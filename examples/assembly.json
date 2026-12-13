@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "name": "Orbital lamp",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "shell": { "kind": "metal", "color": "#ed9456", "roughness": 0.23 },
+    "base": { "kind": "matte", "color": "#253536", "roughness": 0.32 },
+    "opal": { "kind": "matte", "color": "#f9f1d9", "roughness": 0.17 }
+  },
+  "parts": {
+    "foot": {
+      "shape": "cylinder",
+      "material": "base",
+      "position": [0, 0, -6],
+      "dimensions": [11, 11, 1]
+    },
+    "stem": {
+      "shape": "cylinder",
+      "material": "shell",
+      "position": [0, 0, -2.6],
+      "dimensions": [1, 1, 6]
+    },
+    "socket": {
+      "shape": "cone",
+      "material": "base",
+      "position": [0, 0, -1],
+      "dimensions": [4, 4, 3],
+      "rotation": [180, 0, 0]
+    },
+    "globe": { "shape": "sphere", "material": "opal", "position": [0, 0, 3], "dimensions": [8, 8, 8] },
+    "shade": {
+      "shape": "cylinder",
+      "material": "shell",
+      "position": [0, 0, 7.2],
+      "dimensions": [14, 14, 0.5]
+    }
+  },
+  "camera": { "eye": [16, -35, 14], "target": [0, 0, 0], "span": 20 },
+  "lights": {
+    "key": { "position": [-12, -20, 21], "size": 13, "power": 2600, "color": "#fff6ed" },
+    "fill": { "position": [18, 4, 13], "size": 10, "power": 1450, "color": "#e4eeff" }
+  },
+  "exposure": 0.65
+}

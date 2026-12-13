@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "Allegra",
+  "generator": "eternity-band",
+  "parameters": {},
+  "materials": {
+    "metal": { "kind": "metal", "color": "#eeece8", "roughness": 0.105 },
+    "stone": { "kind": "glass", "color": "#ffffff", "roughness": 0.003, "ior": 2.417 }
+  },
+  "camera": { "eye": [4, -40, 24], "target": [0, 0, -0.15], "span": 19 },
+  "lights": {
+    "key": { "position": [-19, -14, 28], "size": 23, "power": 1850, "color": "#fffcf7" },
+    "strip": { "position": [21, -5, 12], "size": 11, "power": 980, "color": "#eef6ff" },
+    "rim": { "position": [-1, 20, 24], "size": 18, "power": 3500, "color": "#ffffff" },
+    "accent": { "position": [-8, -24, 6], "size": 3, "power": 480, "color": "#ffffff" }
+  },
+  "exposure": 1.2
+}

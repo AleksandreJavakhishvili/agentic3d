@@ -1,0 +1,60 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { commands } from '../src/commands.js'
+
+test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'ex-mcp-'))
+  const client = new Client({ name: 'integration-test', version: '1' })
+  t.after(async () => {
+    await client.close()
+    rmSync(home, { recursive: true })
+  })
+  await client.connect(
+    new StdioClientTransport({
+      command: process.execPath,
+      args: ['--import', 'tsx', 'src/mcp.ts'],
+      env: { EXPLORATIUM_HOME: home, PATH: process.env.PATH ?? '' },
+    }),
+  )
+  const { tools } = await client.listTools()
+  assert.deepEqual(tools.map((t) => t.name).sort(), Object.keys(commands).sort())
+  const call = (name: string, args: Record<string, unknown> = {}) =>
+    client.callTool({ name, arguments: args })
+  const ok = async (name: string, args: Record<string, unknown> = {}) => {
+    const reply = await call(name, args)
+    assert.ok(!reply.isError, JSON.stringify(reply.content))
+    return JSON.parse((reply.content as { text: string }[])[0].text)
+  }
+  const initial = await ok('inspect')
+  assert.equal(initial.revision, 1)
+  const change = {
+    base: 1,
+    label: 'Ice',
+    changes: { materials: { stone: { color: '#bce4ff' } }, lights: { key: { power: 1800 } } },
+  }
+  assert.equal((await ok('edit', change)).revision, 2)
+  assert.equal((await call('edit', change)).isError, true)
+  if (process.env.TEST_CYCLES) {
+    const result = await call('render', {
+      width: 160,
+      height: 120,
+      samples: 2,
+      changes: { exposure: 0.5 },
+    })
+    const shots = await ok('renders', { includeScene: true })
+    assert.equal(shots[0].scene.exposure, 0.5)
+    assert.equal((await ok('inspect')).scene.exposure, initial.scene.exposure)
+    assert.ok(!result.isError, JSON.stringify(result.content))
+    assert.equal((result.content as { type: string }[])[1].type, 'image')
+  }
+  assert.deepEqual(
+    (await ok('restore', { revision: 1, base: 2, label: 'Restore' })).scene,
+    initial.scene,
+  )
+  assert.equal((await ok('history')).length, 3)
+})

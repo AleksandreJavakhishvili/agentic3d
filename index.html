@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Exploratium · Studio</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 32 32" width="30" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M16 2 30 10 16 18 2 10Z M2 16 16 24 30 16 M2 22 16 30 30 22" /></svg
+        >Exploratium
+      </div>
+      <div class="project"><span id="title"></span><small id="rev"></small></div>
+      <button id="inspect" aria-expanded="false">{ } &nbsp; Scene</button>
+    </header>
+    <main>
+      <div id="canvas"></div>
+      <img id="photo" hidden alt="Selected studio render" />
+      <nav><button id="orbit">Live 3D</button><button id="still">Renders</button></nav>
+      <button id="reset" hidden>↻ &nbsp; Reset view</button>
+      <a id="download" hidden download>↓ &nbsp; Save PNG</a>
+      <output id="error"></output>
+      <aside hidden>
+        <div class="row">Scene JSON<button id="save">↓ &nbsp; Save</button></div>
+        <pre></pre>
+      </aside>
+    </main>
+    <footer>
+      <div class="row">
+        <div><strong id="caption"></strong><small id="meta"></small></div>
+        <span id="status">Connecting</span>
+      </div>
+      <div id="strip"></div>
+    </footer>
+    <script type="module" src="/src/viewer.ts"></script>
+  </body>
+</html>

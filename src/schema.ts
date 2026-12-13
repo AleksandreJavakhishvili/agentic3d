@@ -1,0 +1,54 @@
+import { z } from 'zod'
+const id = z
+  .string()
+  .regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/)
+  .refine((k) => !Object.hasOwn(Object.prototype, k))
+const coordinate = z.number().min(-10000).max(10000)
+const vec = z.tuple([coordinate, coordinate, coordinate])
+const color = z.string().regex(/^#[a-fA-F0-9]{6}$/)
+const camera = z.strictObject({ eye: vec, target: vec, span: z.number().min(0.01).max(10000) })
+const light = z.strictObject({
+  position: vec,
+  power: z.number().min(0).max(1e6),
+  size: z.number().min(0.01).max(1000),
+  color,
+})
+const material = z.strictObject({
+  kind: z.enum(['metal', 'matte', 'glass']),
+  color,
+  roughness: z.number().min(0).max(1),
+  ior: z.number().min(1).max(5).optional(),
+})
+export const torusParameters = z.strictObject({
+  radius: z.number().min(1).max(100).default(7),
+  tube: z.number().min(0.1).max(20).default(2.5),
+})
+
+const size = z.number().min(0.001).max(10000)
+const part = z.strictObject({
+  shape: z.enum(['box', 'sphere', 'cylinder', 'cone']),
+  material: id,
+  position: vec,
+  dimensions: z.tuple([size, size, size]),
+  rotation: vec.optional().describe('XYZ degrees'),
+})
+export const sceneSchema = z.strictObject({
+  version: z.literal(1),
+  name: z.string().trim().min(1).max(80),
+  generator: z.enum(['eternity-band', 'torus', 'assembly']),
+  parts: z.record(id, part).optional(),
+  parameters: z.record(id, z.number()),
+  materials: z.record(id, material),
+  camera,
+  lights: z.record(id, light),
+  exposure: z.number().min(-8).max(8),
+})
+export const patchSchema = sceneSchema
+  .omit({ version: true, generator: true })
+  .extend({
+    parts: z.record(id, part.partial().nullable()),
+    camera: camera.partial(),
+    lights: z.record(id, light.partial()),
+    materials: z.record(id, material.partial()),
+  })
+  .partial()

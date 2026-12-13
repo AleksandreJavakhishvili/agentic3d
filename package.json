@@ -1,0 +1,39 @@
+{
+  "name": "exploratium",
+  "version": "0.1.0",
+  "description": "Local agent-operated 3D studio with versioned scenes and Cycles rendering",
+  "scripts": {
+    "test": "tsx --test tests/*.test.ts",
+    "check": "tsc --noEmit",
+    "dev": "vite build && tsx src/server.ts",
+    "x": "tsx src/cli.ts",
+    "mcp": "tsx src/mcp.ts",
+    "build": "tsc --noEmit && vite build",
+    "study": "tsx examples/study.ts",
+    "open": "tsx tools/example.ts",
+    "review": "node tools/review.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "pngjs": "^7.0.0",
+    "three": "^0.187.0",
+    "tsx": "^4.23.16",
+    "zod": "^4.6.7"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "@types/three": "^0.187.0",
+    "playwright-core": "^1.66.0",
+    "prettier": "^3.10.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

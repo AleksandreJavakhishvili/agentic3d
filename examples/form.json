@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "Ceramic form",
+  "generator": "torus",
+  "parameters": {},
+  "materials": { "surface": { "kind": "matte", "color": "#446c82", "roughness": 0.33 } },
+  "camera": { "eye": [12, -31, 26], "target": [0, 0, 0], "span": 21 },
+  "lights": { "key": { "position": [-12, -18, 30], "size": 18, "power": 2500, "color": "#ffffff" } },
+  "exposure": 0
+}
