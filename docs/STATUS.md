@@ -1,19 +1,23 @@
 # Exploratium 0.2 · 2026-12-14
 
-The studio, native renderers, model exchange, animation, initial physics adapter and standalone game runtime are integrated. All run locally. The [objective](GOAL.md) includes the physics follow-up.
+The studio, native renderers, model exchange, animation, two physics backends and standalone game runtime are integrated. All run locally. The [objective](GOAL.md) includes the physics follow-up.
 
 ## Platform evidence
 
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 60 passed without skips before the physics follow-up. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 72 passed without skips including the physics follow-up. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | Lighting | Temporary scored candidates, preserved snapshots and visible clipping diagnostics. |
 | CAD | Full ring STEP 180 surfaces, 184,450 triangles. Metal-only STL 170,256 triangles. Round-trip tests include analytic solids and faceted geometry. |
 | Games | Two offline HTML files and deterministic headless replays. Chrome tests cover input, collisions, retries and winning. |
-| Motion | MP4 exports for a keyframed vane and the physics marble. Validated with ffprobe. |
+| Motion | MP4 exports for a keyframed vane, rolling brass sphere and twin marble course. Validated with ffprobe. |
+
+## Physics follow-up
+
+Both backends passed the Switchback course and replay tests. Agent calls can inspect contacts and switch the solver without changing the project. On the 120 Hz free-fall fixture, Rapier peak error fell from 1716.34 mm to 5.11 mm after scale and solver adjustments. The [comparison](PHYSICS-BENCHMARK.md) records accuracy and timing for both. Native dynamics currently cover spheres only.
 
 ## Jewelry study
 

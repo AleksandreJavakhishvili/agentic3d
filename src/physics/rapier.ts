@@ -4,6 +4,10 @@ import type { PhysicsBackend, PhysicsInput } from '../physics.js'
 
 const ready = RAPIER.init()
 
+function compareNames(a: string, b: string) {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
 function collider({ config, half: { x, y, z } }: PhysicsInput['instances'][number]) {
   switch (config.shape) {
     case 'box':
@@ -25,8 +29,13 @@ export const backend: PhysicsBackend = {
     const world = new RAPIER.World(new Vector3(...gravity))
     try {
       world.timestep = dt
-      // Set solver tolerances for centimetre-sized objects in millimetre coordinates.
-      world.lengthUnit = 10
+      // Avoid premature velocity saturation during metre-scale drops. Keep
+      // contact error and prediction distances at 0.01 and 0.02 mm.
+      world.lengthUnit = 100
+      world.integrationParameters.normalizedAllowedLinearError = 0.0001
+      world.integrationParameters.normalizedPredictionDistance = 0.0002
+      world.numSolverIterations = 8
+      const names = new Map<number, string>()
       const bodies = instances.map((instance) => {
         const { config, position, rotation, center } = instance
         const desc =
@@ -44,11 +53,27 @@ export const backend: PhysicsBackend = {
           .setFriction(config.friction)
           .setRestitution(config.restitution)
         if (config.type === 'dynamic') shape.setMass(config.mass)
-        world.createCollider(shape, body)
+        names.set(world.createCollider(shape, body).handle, instance.name)
         return { body, instance }
       })
       return {
         step: () => world.step(),
+        contacts(): [string, string][] {
+          const pairs: [string, string][] = []
+          for (const [handle, name] of names) {
+            world.narrowPhase.contactPairsWith(handle, (other) => {
+              const peer = names.get(other)!
+              if (name >= peer) return
+              // The narrow phase also retains nearby pairs without active solver contacts.
+              let touching = false
+              world.narrowPhase.contactPair(handle, other, world.bodies, (manifold) => {
+                if (manifold.numSolverContacts() > 0) touching = true
+              })
+              if (touching) pairs.push([name, peer])
+            })
+          }
+          return pairs.sort(([a, b], [c, d]) => compareNames(a, c) || compareNames(b, d))
+        },
         transforms: () =>
           Object.fromEntries(
             bodies.map(({ body, instance }) => {

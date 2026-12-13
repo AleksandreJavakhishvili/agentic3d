@@ -67,3 +67,17 @@ test('SDK edits nested models, shares revisions, and exports reproducible assets
   a.close()
   await assert.rejects(a.call('inspect', {}), /closed/)
 })
+
+test('simulation backend override is local to an agent call', async (t) => {
+  const { openStudio, sceneSchema } = await import('../src/sdk.js')
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const scene = sceneSchema.parse(JSON.parse(readFileSync('examples/marble-run.json', 'utf8')))
+  const { revision: base } = await studio.call('inspect', {})
+  await studio.call('replace', { base, scene, label: 'Twin race' })
+  const before = await studio.call('inspect', {})
+  const trial = await studio.call('simulate', { backend: 'rapier', steps: 20 })
+  assert.equal(trial.backend, 'rapier3d-compat')
+  assert.equal((await studio.call('simulate', { steps: 20 })).backend, 'exploratium-spheres-v1')
+  assert.deepEqual(await studio.call('inspect', {}), before)
+})

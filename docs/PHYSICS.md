@@ -14,8 +14,9 @@ for (const [name, matrix] of Object.entries(result.frames.at(-1)!.transforms)) {
 
 ## Scene fields
 
-`physics` accepts three keys. All objects use strict schemas.
+`physics` accepts four keys. All objects use strict schemas.
 
+- `backend` defaults to `rapier`. Choose `native` for the Exploratium sphere solver.
 - `gravity` defaults to `[0, 0, -9810]` in mm/s². Studio uses world Z up.
 - `dt` is the fixed timestep in seconds, from 1/1000 through 1/30. The default is 1/120.
 - `bodies` maps exact model object names to body descriptions. Only listed objects participate in collisions and appear in samples.
@@ -24,12 +25,32 @@ Each body requires `type` (`fixed` or `dynamic`) and `shape` (`box`, `sphere` or
 
 Colliders use the center and scaled dimensions of the mesh's local bounding box. Boxes follow object rotation. Spheres use half the largest dimension as radius. Cylinders use half the larger XY dimension as radius and extend along local Z. These are solid approximations. A torus represented by a box will have no collision hole.
 
+## Compare solvers
+
+The [Switchback scene](../examples/marble-run.json) uses the native solver. Run these commands in a temporary project from the studio directory.
+
+```sh
+(
+  export EXPLORATIUM_HOME="$(mktemp -d)"
+  npm run -s open -- examples/marble-run.json
+  npm run -s x simulate '{"steps":120,"stride":10}'
+  npm run -s x simulate '{"backend":"rapier","steps":120,"stride":10}'
+)
+npm run -s physics:bench
+```
+
+The override applies to one call. Movies use the scene's physics setting. The movie backend option selects the renderer. See [measurements](PHYSICS-BENCHMARK.md).
+
+Native supports dynamic spheres against each other and fixed spheres or oriented boxes. It integrates uniform gravity, resolves contacts with normal and friction impulses including spin, and makes up to six passes per subdivision. With CCD enabled, predicted travel controls subdivision at 35% of radius. Above 512 subdivisions the step fails explicitly. This discrete approximation can miss grazing impacts. The solver scans body pairs directly and targets small scenes. Use Rapier for dynamic boxes, cylinders and larger worlds.
+
 ## Sampling and replay
 
 `simulate(frame, steps, stride)` returns `{ backend, dt, frames }`. Use a nonnegative integer step count and positive integer stride. Each sample contains `step` and `transforms`, a map of column-major world matrices with translation in millimetres at indices 12–14. Step zero copies the original matrices exactly. The final step is always included once, even for zero steps or a partial stride. Sampling leaves the solver timestep unchanged.
+
+Each sample includes sorted `contacts` pairs of object names. Step zero has an empty list. Native reports contacts encountered within the sampled step, including brief rebounds. Rapier reports active solver contacts from its narrow phase. Use stride one to capture successive steps. A larger stride omits contacts in skipped steps.
 
 Each call creates a fresh world and leaves the input untouched. For deterministic replay with the same engine build and runtime, restore step zero and use the same scene settings. Body creation follows sorted object names. Later samples can restore visual poses only. They omit velocities and solver state.
 
 ## Replacing the engine
 
-`src/physics.ts` owns validation, collider fitting, sampling and cleanup. Implement its `PhysicsBackend` interface and change the lazy adapter import in `simulate`. The adapter owns initialization, stepping, pose extraction with original scale, and native resource release. The current adapter loads the installed Rapier compatibility package only when simulation runs.
+`src/physics.ts` owns validation, collider fitting, sampling and cleanup. Implement its `PhysicsBackend` interface and change the lazy adapter import in `simulate`. The adapter owns initialization, stepping, pose extraction with original scale, and native resource release. Each simulation loads the chosen adapter on demand. Register new names in physicsEngineSchema, shared with the agent command.

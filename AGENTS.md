@@ -50,4 +50,4 @@ The last command launches installed Chrome headlessly against the running local 
 - Exchange models with export (GLB and JSON) and cad (STEP or STL). The ring exports as faceted surfaces.
 - Evaluate motion with sample or simulate, then produce MP4 with movie. Use separate animation and physics projects.
 - Use play to replay scripted inputs and package_game for an offline HTML file. See docs/GAME.md for controls.
-- Continue with the physics follow-up after completing the platform acceptance checks. Keep the scene portable and compare solver changes with measured tests.
+- Run npm run physics:bench and the twin marble tests after physics changes. Keep the scene portable and compare solver changes with measured tests.

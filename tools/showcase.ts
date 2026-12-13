@@ -35,6 +35,7 @@ try {
   await save((await studio.call('export', {})).asset, 'Tea set.glb')
   for (const [name, title, duration] of [
     ['physics', 'Rolling brass', 1],
+    ['marble-run', 'Switchback', 3],
     ['animation', 'Copper vane', 4],
   ] as const) {
     await load(name)

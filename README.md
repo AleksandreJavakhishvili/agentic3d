@@ -59,6 +59,6 @@ The default workspace is `.local`. Set EXPLORATIUM_HOME to the same absolute dir
 - [Agent guide](AGENTS.md), [goal](docs/GOAL.md), [plan](docs/PLAN.md), [verification](docs/STATUS.md), [architecture](docs/ARCHITECTURE.md)
 - [Procedural modeling](docs/MODELING.md), [OBJ assets](docs/ASSETS.md), [STEP and STL](docs/CAD.md)
 - [Lighting optimization](docs/LIGHTING.md), [Metal host](docs/METAL.md), [render benchmarks](docs/BENCHMARK.md)
-- [Keyframes](docs/ANIMATION.md), [rigid bodies](docs/PHYSICS.md), [video](docs/MOVIE.md), [standalone games](docs/GAME.md)
+- [Keyframes](docs/ANIMATION.md), [rigid bodies](docs/PHYSICS.md), [native and Rapier comparison](docs/PHYSICS-BENCHMARK.md), [video](docs/MOVIE.md), [standalone games](docs/GAME.md)
 
-Run `npm run showcase` to produce two standalone HTML games, a modeled tea set, and two videos in `release/Showcase` using a temporary project. Run `npm run study` against the ring to produce six images. The original [Majestic Allegra listing](https://majestic-ny.com/products/allegra-eternity-band) informed the estimated ring proportions. The example is a visualization with approximate materials and individually modeled pieces. It has no manufacturing tolerance or stone certification.
+Run `npm run showcase` to produce two standalone HTML games, a modeled tea set, and three videos in `release/Showcase` using a temporary project. Run `npm run study` against the ring to produce six images. The original [Majestic Allegra listing](https://majestic-ny.com/products/allegra-eternity-band) informed the estimated ring proportions. The example is a visualization with approximate materials and individually modeled pieces. It has no manufacturing tolerance or stone certification.

@@ -20,7 +20,9 @@ const body = z.discriminatedUnion('type', [
   }),
 ])
 
+export const physicsEngineSchema = z.enum(['rapier', 'native'])
 export const physicsSchema = z.strictObject({
+  backend: physicsEngineSchema.default('rapier'),
   gravity: vector.default([0, 0, -9810]),
   dt: z
     .number()
@@ -32,12 +34,20 @@ export const physicsSchema = z.strictObject({
 
 function prepare(frame: Frame) {
   if (!('physics' in frame.scene) || frame.scene.physics === undefined) return
-  const { gravity, dt, bodies } = physicsSchema.parse(frame.scene.physics)
+  const { gravity, dt, bodies, backend } = physicsSchema.parse(frame.scene.physics)
   const names = Object.keys(bodies).sort()
   if (!names.length) throw Error('Physics needs at least one body')
   const bounds = new Map<string, Box3>()
   const instances = names.map((name) => {
     if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown physics object ' + name)
+    const config = bodies[name]
+    if (
+      backend === 'native' &&
+      !(config.shape === 'sphere' || (config.shape === 'box' && config.type === 'fixed'))
+    )
+      throw Error(
+        'Native physics supports moving spheres and fixed spheres or boxes. Select rapier for ' + name,
+      )
     const { mesh, matrix } = frame.model.objects[name]
     const position = new Vector3()
     const rotation = new Quaternion()
@@ -65,19 +75,20 @@ function prepare(frame: Frame) {
       half,
     }
   })
-  return { gravity, dt, instances }
+  return { gravity, dt, instances, backend }
 }
 
 export function validatePhysics(frame: Frame): void {
   prepare(frame)
 }
 
-export type PhysicsInput = NonNullable<ReturnType<typeof prepare>>
+export type PhysicsInput = Omit<NonNullable<ReturnType<typeof prepare>>, 'backend'>
 type Transforms = Record<string, number[]>
 export type PhysicsBackend = {
   name: string
   create(input: PhysicsInput): Promise<{
     step(): void
+    contacts(): [string, string][]
     transforms(): Transforms
     free(): void
   }>
@@ -88,18 +99,23 @@ export async function simulate(frame: Frame, steps: number, stride: number) {
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
   const input = prepare(frame)
   if (!input) throw Error('Scene has no physics')
-  const { backend } = await import('./physics/rapier.js')
+  const { backend } =
+    input.backend === 'native'
+      ? await import('./physics/native.js')
+      : await import('./physics/rapier.js')
   const world = await backend.create(input)
   try {
     const frames = [
       {
         step: 0,
+        contacts: [] as [string, string][],
         transforms: Object.fromEntries(input.instances.map(({ name, matrix }) => [name, matrix])),
       },
     ]
     for (let step = 1; step <= steps; step++) {
       world.step()
-      if (step % stride === 0 || step === steps) frames.push({ step, transforms: world.transforms() })
+      if (step % stride === 0 || step === steps)
+        frames.push({ step, contacts: world.contacts(), transforms: world.transforms() })
     }
     return { backend: backend.name, dt: input.dt, frames }
   } finally {

@@ -16,7 +16,8 @@
     "desktop:test": "node tools/desktop-test.mjs",
     "verify": "TEST_RENDER=1 TEST_CHROME=1 TEST_CAD_RING=1 npm test",
     "bench": "tsx tools/benchmark.ts",
-    "showcase": "tsx tools/showcase.ts"
+    "showcase": "tsx tools/showcase.ts",
+    "physics:bench": "tsx tools/physics-benchmark.ts"
   },
   "type": "module",
   "dependencies": {

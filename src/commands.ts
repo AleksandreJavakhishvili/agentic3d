@@ -3,7 +3,7 @@ import { importOBJ } from './assets.js'
 import { id } from './schema.js'
 import { exportCad } from './cad.js'
 import { sampleScene } from './animation.js'
-import { simulate } from './physics.js'
+import { simulate, physicsEngineSchema } from './physics.js'
 import { inputSchema, playGame, packageGame } from './game.js'
 import { movieShape, makeMovie } from './movie.js'
 import { join } from 'node:path'
@@ -75,9 +75,16 @@ export const commands = {
   ),
   simulate: command(
     'Run fixed-step rigid bodies and inspect world transforms.',
-    { ...read, steps: z.int().min(0).max(12000), stride: z.int().positive().default(10) },
+    {
+      ...read,
+      backend: physicsEngineSchema.optional(),
+      steps: z.int().min(0).max(12000),
+      stride: z.int().positive().default(10),
+    },
     (store, a) => {
-      const frame = evaluate(store.get(a.revision).scene)
+      const { scene } = store.get(a.revision)
+      if (a.backend && scene.physics) scene.physics.backend = a.backend
+      const frame = evaluate(scene)
       if (
         (Math.ceil(a.steps / a.stride) + 1) * Object.keys(frame.scene.physics?.bodies ?? {}).length >
         20000
