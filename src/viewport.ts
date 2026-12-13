@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
+import { panels } from './optics.js'
 import type { Frame, Material } from './types.js'
 
 // Vertical silk panels, black flags and a warm floor in a Z-up studio.
@@ -65,9 +66,40 @@ function facets(geometry: THREE.BufferGeometry) {
   return texture
 }
 
-function diamond(material: Material, cut: THREE.DataTexture, studio: THREE.Texture) {
+function lighting(scene: THREE.Scene, frame: Frame) {
+  const yaw = THREE.MathUtils.degToRad(frame.scene.environment?.yaw ?? 0)
+  scene.environmentRotation.z = yaw
+  scene.environmentIntensity = frame.scene.environment?.strength ?? 1
+  const emitters = panels(frame.scene).map((light) => {
+    const panel = new THREE.RectAreaLight(light.radiance, 1, light.size, light.height)
+    panel.position.fromArray(light.position)
+    panel.quaternion.copy(light.rotation)
+    scene.add(panel)
+    return {
+      center: panel.position,
+      right: new THREE.Vector4(...light.right.toArray(), light.size / 2),
+      up: new THREE.Vector4(...light.up.toArray(), light.height / 2),
+      emission: light.radiance,
+    }
+  })
+  return {
+    emitters: { value: emitters },
+    // Match Three's inverse environment rotation when sampling in world space.
+    worldToStudio: { value: new THREE.Matrix3().makeRotation(-yaw) },
+    strength: { value: scene.environmentIntensity },
+  }
+}
+
+function diamond(
+  material: Material,
+  cut: THREE.DataTexture,
+  studio: THREE.Texture,
+  lights: ReturnType<typeof lighting>,
+) {
   return new THREE.ShaderMaterial({
+    defines: { PANEL_COUNT: lights.emitters.value.length },
     uniforms: {
+      ...lights,
       cut: { value: cut },
       studio: { value: studio },
       tint: { value: new THREE.Color(material.color) },
@@ -90,8 +122,39 @@ function diamond(material: Material, cut: THREE.DataTexture, studio: THREE.Textu
       uniform mat4 modelMatrix;
       varying vec3 localPoint, worldPoint;
 
-      vec3 radiance(vec3 d) {
-        return textureLod(studio, equirectUv(normalize(d)), blur).rgb;
+      uniform mat3 worldToStudio;
+      uniform float strength;
+      #if PANEL_COUNT > 0
+        struct Panel {
+          vec3 center;
+          vec4 right;
+          vec4 up;
+          vec3 emission;
+        };
+        uniform Panel emitters[PANEL_COUNT];
+      #endif
+
+      vec3 radiance(vec3 origin, vec3 d) {
+        #if PANEL_COUNT > 0
+          float nearest = 1e10;
+          vec3 light = vec3(0.);
+          for (int i = 0; i < PANEL_COUNT; ++i) {
+            Panel panel = emitters[i];
+            vec3 normal = cross(panel.up.xyz, panel.right.xyz);
+            float angle = dot(d, normal);
+            if (angle >= -1e-5) continue;
+            vec3 offset = origin - panel.center;
+            float t = -dot(offset, normal) / angle;
+            if (t <= .0001 || t >= nearest) continue;
+            vec3 hit = offset + t*d;
+            if (abs(dot(hit, panel.right.xyz)) > panel.right.w ||
+                abs(dot(hit, panel.up.xyz)) > panel.up.w) continue;
+            nearest = t;
+            light = panel.emission;
+          }
+          if (nearest < 1e10) return light;
+        #endif
+        return strength * textureLod(studio, equirectUv(normalize(worldToStudio*d)), blur).rgb;
       }
 
       // Moller-Trumbore intersection in mesh coordinates, refraction in world space.
@@ -123,7 +186,7 @@ function diamond(material: Material, cut: THREE.DataTexture, studio: THREE.Textu
       void main() {
         vec3 ray = -vec3(viewMatrix[0].z, viewMatrix[1].z, viewMatrix[2].z);
         vec3 n = normalize(cross(dFdx(worldPoint), dFdy(worldPoint)));
-        vec3 surface = radiance(reflect(ray,n));
+        vec3 surface = radiance(worldPoint, reflect(ray,n));
         float f0 = pow((ior-1.)/(ior+1.), 2.);
         float fresnel = f0 + (1.-f0)*pow(clamp(1.+dot(ray,n),0.,1.),5.);
         vec3 p = localPoint;
@@ -141,7 +204,8 @@ function diamond(material: Material, cut: THREE.DataTexture, studio: THREE.Textu
           }
           ray = reflect(ray,n);
         }
-        gl_FragColor = vec4(mix(tint*radiance(ray), surface, fresnel), 1.);
+        vec3 exitPoint = (modelMatrix * vec4(p, 1.)).xyz;
+        gl_FragColor = vec4(mix(tint*radiance(exitPoint, ray), surface, fresnel), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -217,6 +281,8 @@ export function viewport(host: HTMLElement, frame: Frame): { reset: () => void; 
   camera.updateMatrixWorld()
 
   const studio = studioMap()
+  if (!('LTC_FLOAT_1' in THREE.UniformsLib)) RectAreaLightUniformsLib.init()
+  const lights = lighting(scene, frame)
   const geometries = new Map<string, THREE.BufferGeometry>()
   const materials = new Map<string, THREE.Material>()
   const cuts = new Map<string, THREE.DataTexture>()
@@ -245,7 +311,7 @@ export function viewport(host: HTMLElement, frame: Frame): { reset: () => void; 
       if (spec.kind === 'glass' && triangles <= 512) {
         const cut = cuts.get(instance.mesh) ?? facets(geometry)
         cuts.set(instance.mesh, cut)
-        material = diamond(spec, cut, studio)
+        material = diamond(spec, cut, studio, lights)
       } else {
         material = new THREE.MeshPhysicalMaterial({
           color: spec.color,
@@ -272,16 +338,6 @@ export function viewport(host: HTMLElement, frame: Frame): { reset: () => void; 
   const releaseShadow = bounds.isEmpty() ? undefined : contactShadow(renderer, scene, bounds)
   scene.environment = studio
   renderer.setClearColor(0xedece9)
-  if (!('LTC_FLOAT_1' in THREE.UniformsLib)) RectAreaLightUniformsLib.init()
-  for (const light of Object.values(frame.scene.lights)) {
-    const panel = new THREE.RectAreaLight(light.color, 1, light.size, light.size)
-    panel.power = light.power
-    panel.position.fromArray(light.position)
-    panel.up.set(0, 0, 1)
-    panel.lookAt(0, 0, 0)
-    scene.add(panel)
-  }
-
   const draw = () => renderer.render(scene, camera)
   const resize = () => {
     const w = host.clientWidth,

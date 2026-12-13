@@ -7,7 +7,7 @@ Use the command layer for scene work. Editing TypeScript is only necessary for n
 1. Run `npm run -s x inspect` or MCP inspect. Keep the returned revision. Read generators for parameter limits and objects for per-instance bounds. All coordinates use millimetres, Z up.
 2. Render a small test with temporary changes. Compare the actual PNG and exposure metrics. Pin revision when comparing candidates. A render never commits changes.
 3. Apply the selected changes with edit and a descriptive label. Set base to the revision you inspected. On conflict, inspect again, review the difference, and merge intentionally.
-4. Run export for scene.json and model.glb. For the editable Blender scene request a render with blend set to true.
+4. Run export for scene.json and model.glb. Use cad for STEP or STL. Keep the source JSON for editable construction history. See [the objective](docs/GOAL.md).
 5. To recover, use history and restore. Restore creates a new revision. Prior renders remain available under their source revision through renders.
 
 The CLI uses the same tool names and argument objects as MCP. Use `npm run -s x help` for generated JSON schemas. Pass a single dash as the argument to read JSON from stdin. CLI errors go to stderr and return a nonzero status. MCP failures return isError.
@@ -27,7 +27,7 @@ For independent scenes, use replace with the complete scene object, base and lab
 
 ### Assembly
 
-Create a scene with generator assembly, empty parameters and at least one named part. Parts may also be added to generated models. Use box, cylinder, cone or sphere. Set dimensions as full XYZ extents, position as XYZ coordinates and optional rotation as XYZ Euler angles in degrees. Cylinder and cone axes are Z. Edit merges by part name. A null part removes it. Generated instances are controlled by generator parameters. Use replace to change generators or remove materials or lights.
+Create a scene with generator assembly, empty parameters and at least one named part. Parts may also be added to generated models. Use box, cylinder, cone, sphere, mesh or procedural. For the last two set asset to an entry in assets or shapes. Parent transforms apply translation and rotation, while dimensions only resize the individual shape. Set dimensions as full XYZ extents, position as XYZ coordinates and optional rotation as XYZ Euler angles in degrees. Cylinder and cone axes are Z. Edit merges by part name. A null part removes it. Generated instances are controlled by generator parameters. Use replace to change generators or remove materials or lights.
 
 ### Code changes
 
@@ -36,8 +36,18 @@ Keep business logic in the shared command layer. Declare schemas once and derive
 ```sh
 npm run build
 npm test
-TEST_CYCLES=1 npm test
+npm run verify
 npm run review
 ```
 
-The last command launches installed Chrome headlessly against the running local viewer with the color study loaded. Screenshots go to .local/review. The Cycles test starts a real MCP subprocess with an isolated temporary store. Default tests require no Blender install.
+The last command launches installed Chrome headlessly against the running local viewer with the color study loaded. Screenshots go to .local/review. The native render integration test starts a real MCP subprocess with an isolated temporary store. Use the native Metal or CPU renderer only. Do not launch Blender or import bpy.
+
+
+## Command groups
+
+- Author with inspect, generators, objects, import_obj, edit, replace, history and restore. The SDK in src/sdk.ts exposes the same command names as the CLI and MCP.
+- Review with render, optimize_lighting and renders. Temporary shots belong to their original revision. The renderer supports auto, metal and cpu. The default auto setting tries Metal on Apple silicon and reports fallback failures when the CPU takes over.
+- Exchange models with export (GLB and JSON) and cad (STEP or STL). The ring exports as faceted surfaces.
+- Evaluate motion with sample or simulate, then produce MP4 with movie. Use separate animation and physics projects.
+- Use play to replay scripted inputs and package_game for an offline HTML file. See docs/GAME.md for controls.
+- Continue with the physics follow-up after completing the platform acceptance checks. Keep the scene portable and compare solver changes with measured tests.

@@ -1,0 +1,320 @@
+{
+  "version": 1,
+  "name": "Aurora Relay",
+  "generator": "assembly",
+  "parameters": {},
+  "game": {
+    "floor": "deck",
+    "player": "orb",
+    "pickups": ["spark"],
+    "obstacles": ["spine", "tower0", "tower1", "tower2"],
+    "doors": [
+      {
+        "object": "gate",
+        "switches": ["relay"]
+      }
+    ],
+    "checkpoints": ["west", "east"],
+    "hazards": ["vent", "rift"],
+    "speed": 6
+  },
+  "materials": {
+    "ink": {
+      "kind": "matte",
+      "color": "#192042",
+      "roughness": 0.5
+    },
+    "slate": {
+      "kind": "matte",
+      "color": "#344269",
+      "roughness": 0.5
+    },
+    "ice": {
+      "kind": "matte",
+      "color": "#aeeaff",
+      "roughness": 0.5
+    },
+    "mint": {
+      "kind": "matte",
+      "color": "#13edbe",
+      "roughness": 0.5
+    },
+    "violet": {
+      "kind": "matte",
+      "color": "#ae87ff",
+      "roughness": 0.5
+    },
+    "ember": {
+      "kind": "matte",
+      "color": "#ff374b",
+      "roughness": 0.5
+    },
+    "gold": {
+      "kind": "matte",
+      "color": "#ffc137",
+      "roughness": 0.5
+    },
+    "white": {
+      "kind": "matte",
+      "color": "#fffce8",
+      "roughness": 0.5
+    }
+  },
+  "parts": {
+    "base": {
+      "shape": "box",
+      "material": "ink",
+      "position": [0, 0, -0.9],
+      "dimensions": [24, 16, 1]
+    },
+    "deck": {
+      "shape": "box",
+      "material": "slate",
+      "position": [0, 0, -0.2],
+      "dimensions": [24, 16, 0.4]
+    },
+    "orb": {
+      "shape": "sphere",
+      "material": "white",
+      "position": [-10, -6, 0.75],
+      "dimensions": [1.5, 1.5, 1.5]
+    },
+    "spine": {
+      "shape": "box",
+      "material": "ink",
+      "position": [0, -3, 0.75],
+      "dimensions": [1.5, 10, 1.5]
+    },
+    "rail": {
+      "shape": "box",
+      "material": "ice",
+      "position": [0, -3, 1.55],
+      "dimensions": [0.22, 9.5, 0.1]
+    },
+    "gate": {
+      "shape": "box",
+      "material": "mint",
+      "position": [0, 5, 0.65],
+      "dimensions": [0.6, 6, 1.3]
+    },
+    "relay": {
+      "shape": "box",
+      "material": "mint",
+      "position": [-10, 6, 0.15],
+      "dimensions": [2.4, 1.6, 0.3]
+    },
+    "westBase": {
+      "shape": "cylinder",
+      "material": "ink",
+      "position": [-5, 6, 0.04],
+      "dimensions": [3, 3, 0.08]
+    },
+    "west": {
+      "shape": "cylinder",
+      "material": "violet",
+      "position": [-5, 6, 0.12],
+      "dimensions": [2.5, 2.5, 0.16]
+    },
+    "eastBase": {
+      "shape": "cylinder",
+      "material": "ink",
+      "position": [10, -6, 0.04],
+      "dimensions": [3, 3, 0.08]
+    },
+    "east": {
+      "shape": "cylinder",
+      "material": "violet",
+      "position": [10, -6, 0.12],
+      "dimensions": [2.5, 2.5, 0.16]
+    },
+    "spark": {
+      "shape": "box",
+      "material": "gold",
+      "position": [10, 6, 1.2],
+      "dimensions": [1.3, 1.3, 1.3],
+      "rotation": [0, 45, 35]
+    },
+    "vent": {
+      "shape": "box",
+      "material": "ember",
+      "position": [-5, -6, 0.08],
+      "dimensions": [2, 4, 0.16]
+    },
+    "rift": {
+      "shape": "box",
+      "material": "ember",
+      "position": [-5, 0, 0.08],
+      "dimensions": [5, 2, 0.16]
+    },
+    "fin0": {
+      "shape": "box",
+      "material": "ink",
+      "position": [-5, -7.5, 0.18],
+      "dimensions": [1.6, 0.28, 0.08]
+    },
+    "slot0": {
+      "shape": "box",
+      "material": "ink",
+      "position": [-7, 0, 0.18],
+      "dimensions": [0.4, 1.6, 0.08]
+    },
+    "guide0": {
+      "shape": "cylinder",
+      "material": "ice",
+      "position": [-10, -4, 0.02],
+      "dimensions": [0.22, 0.22, 0.04]
+    },
+    "lane0": {
+      "shape": "cylinder",
+      "material": "ice",
+      "position": [10, -4, 0.02],
+      "dimensions": [0.22, 0.22, 0.04]
+    },
+    "fin1": {
+      "shape": "box",
+      "material": "ink",
+      "position": [-5, -6.75, 0.18],
+      "dimensions": [1.6, 0.28, 0.08]
+    },
+    "slot1": {
+      "shape": "box",
+      "material": "ink",
+      "position": [-6, 0, 0.18],
+      "dimensions": [0.4, 1.6, 0.08]
+    },
+    "guide1": {
+      "shape": "cylinder",
+      "material": "ice",
+      "position": [-10, -2, 0.02],
+      "dimensions": [0.22, 0.22, 0.04]
+    },
+    "lane1": {
+      "shape": "cylinder",
+      "material": "ice",
+      "position": [10, -2, 0.02],
+      "dimensions": [0.22, 0.22, 0.04]
+    },
+    "fin2": {
+      "shape": "box",
+      "material": "ink",
+      "position": [-5, -6, 0.18],
+      "dimensions": [1.6, 0.28, 0.08]
+    },
+    "slot2": {
+      "shape": "box",
+      "material": "ink",
+      "position": [-5, 0, 0.18],
+      "dimensions": [0.4, 1.6, 0.08]
+    },
+    "guide2": {
+      "shape": "cylinder",
+      "material": "ice",
+      "position": [-10, 0, 0.02],
+      "dimensions": [0.22, 0.22, 0.04]
+    },
+    "lane2": {
+      "shape": "cylinder",
+      "material": "ice",
+      "position": [10, 0, 0.02],
+      "dimensions": [0.22, 0.22, 0.04]
+    },
+    "fin3": {
+      "shape": "box",
+      "material": "ink",
+      "position": [-5, -5.25, 0.18],
+      "dimensions": [1.6, 0.28, 0.08]
+    },
+    "slot3": {
+      "shape": "box",
+      "material": "ink",
+      "position": [-4, 0, 0.18],
+      "dimensions": [0.4, 1.6, 0.08]
+    },
+    "guide3": {
+      "shape": "cylinder",
+      "material": "ice",
+      "position": [-10, 2, 0.02],
+      "dimensions": [0.22, 0.22, 0.04]
+    },
+    "lane3": {
+      "shape": "cylinder",
+      "material": "ice",
+      "position": [10, 2, 0.02],
+      "dimensions": [0.22, 0.22, 0.04]
+    },
+    "fin4": {
+      "shape": "box",
+      "material": "ink",
+      "position": [-5, -4.5, 0.18],
+      "dimensions": [1.6, 0.28, 0.08]
+    },
+    "slot4": {
+      "shape": "box",
+      "material": "ink",
+      "position": [-3, 0, 0.18],
+      "dimensions": [0.4, 1.6, 0.08]
+    },
+    "guide4": {
+      "shape": "cylinder",
+      "material": "ice",
+      "position": [-10, 4, 0.02],
+      "dimensions": [0.22, 0.22, 0.04]
+    },
+    "lane4": {
+      "shape": "cylinder",
+      "material": "ice",
+      "position": [10, 4, 0.02],
+      "dimensions": [0.22, 0.22, 0.04]
+    },
+    "tower0": {
+      "shape": "cylinder",
+      "material": "ink",
+      "position": [4, -5, 0.25],
+      "dimensions": [3, 3, 0.5]
+    },
+    "core0": {
+      "shape": "cylinder",
+      "material": "slate",
+      "position": [4, -5, 0.55],
+      "dimensions": [2, 2, 0.1]
+    },
+    "tower1": {
+      "shape": "cylinder",
+      "material": "ink",
+      "position": [4, -2, 0.25],
+      "dimensions": [3, 3, 0.5]
+    },
+    "core1": {
+      "shape": "cylinder",
+      "material": "slate",
+      "position": [4, -2, 0.55],
+      "dimensions": [2, 2, 0.1]
+    },
+    "tower2": {
+      "shape": "cylinder",
+      "material": "ink",
+      "position": [4, 1, 0.25],
+      "dimensions": [3, 3, 0.5]
+    },
+    "core2": {
+      "shape": "cylinder",
+      "material": "slate",
+      "position": [4, 1, 0.55],
+      "dimensions": [2, 2, 0.1]
+    }
+  },
+  "camera": {
+    "eye": [0, -20, 30],
+    "target": [0, 0, 0],
+    "span": 28
+  },
+  "lights": {
+    "sun": {
+      "position": [-10, 8, 20],
+      "power": 3200,
+      "size": 8,
+      "color": "#fff3dd"
+    }
+  },
+  "exposure": 0
+}

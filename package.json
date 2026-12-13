@@ -1,7 +1,7 @@
 {
   "name": "exploratium",
-  "version": "0.1.0",
-  "description": "Local agent-operated 3D studio with versioned scenes and Cycles rendering",
+  "version": "0.2.0",
+  "description": "Agent-native 3D creation, rendering, simulation and game studio",
   "scripts": {
     "test": "tsx --test tests/*.test.ts",
     "check": "tsc --noEmit",
@@ -11,10 +11,16 @@
     "build": "tsc --noEmit && vite build",
     "study": "tsx examples/study.ts",
     "open": "tsx tools/example.ts",
-    "review": "node tools/review.mjs"
+    "review": "node tools/review.mjs",
+    "desktop": "npm run build && node tools/desktop.mjs",
+    "desktop:test": "node tools/desktop-test.mjs",
+    "verify": "TEST_RENDER=1 TEST_CHROME=1 TEST_CAD_RING=1 npm test",
+    "bench": "tsx tools/benchmark.ts",
+    "showcase": "tsx tools/showcase.ts"
   },
   "type": "module",
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -28,9 +34,11 @@
     "node": ">=24.0.0"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "@types/node": "^26.6.12",
     "@types/pngjs": "^6.0.5",
     "@types/three": "^0.187.0",
+    "electron": "^45.7.0",
     "playwright-core": "^1.66.0",
     "prettier": "^3.10.2",
     "typescript": "^7.0.2",

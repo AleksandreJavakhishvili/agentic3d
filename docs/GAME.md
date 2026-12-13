@@ -1,0 +1,81 @@
+# Standalone games
+
+Open the exported `index.html` in a WebGL 2 browser. The file contains the evaluated scene, Three.js and the game. It works offline and can be moved by itself.
+
+## [Pearl Lagoon](../examples/game.json)
+
+Steer the white pearl through the four gold lights with the arrow keys, WASD or the on-screen direction pad. Hold two directions to move diagonally. The coral banks and trees block the pearl. Try the outside loop first, then slip between the upper bank and the left bank for the center light. Press R or use Restart to reset, including after a win.
+
+## [Aurora Relay](../examples/game-relay.json)
+
+Move up from the lower left to the mint switch. The matching gate disappears. Turn right, cross the pulsing violet checkpoint and collect the gold light. Head down the far right lane to the second checkpoint. Red vents send you back. Try crossing the lower vent before activating the switch to see a retry from spawn.
+
+From the studio directory, load the scene in an isolated project, replay the route and package the game.
+
+```sh
+export EXPLORATIUM_HOME="$(mktemp -d)"
+npm run -s open -- examples/game-relay.json
+npm run -s x play '{"inputs":[{"x":0,"y":1,"ticks":120},{"x":1,"y":0,"ticks":200},{"x":0,"y":-1,"ticks":120}]}'
+npm run -s x package_game '{}'
+```
+
+## Configure a level
+
+[The example](../examples/game.json) uses an assembly. The same settings work with named objects from an evaluated generator. Put the following field on the scene.
+
+```json
+{
+  "game": {
+    "floor": "island",
+    "player": "pearl",
+    "pickups": ["east", "north", "west", "heart"],
+    "obstacles": ["bank0", "bank1", "bank2", "bank3", "tree0", "tree1"],
+    "speed": 6
+  }
+}
+```
+
+Each role takes a distinct object name. Supply 1–128 pickups and up to 256 obstacles. Omitting obstacles gives an empty list. Other objects are scenery. Place the player at its initial position and set all heights in the scene. An orthographic camera frames the floor with positive Y up on screen. The game uses its own lights and approximates materials using base color, roughness and metal type.
+
+Collision uses the XY projection of each object's world-axis-aligned bounding box, including transformed vertices. Z is visual only. The player must fit on the floor at spawn without overlapping pickups or obstacles. Each pickup center must be a legal player position. Validation does not check for a connected route. Leave gaps wider than the player and verify a solution by replay.
+
+Speed is in mm/s, positive and at most 10000. Each 60 Hz step is limited to half the smaller player dimension by rejecting excessive speeds. The simulation clips movement to the floor and resolves X before Y, allowing sliding along walls. Overlap collects a light once. Edge contact alone does not count.
+
+## Optional triggers
+
+Aurora Relay adds these fields inside `game`. Each list defaults to empty. An edit replaces the whole game configuration. Set `game` to `null` in an edit to remove it.
+
+```json
+{
+  "doors": [{ "object": "gate", "switches": ["relay"] }],
+  "checkpoints": ["west", "east"],
+  "hazards": ["vent", "rift"]
+}
+```
+
+- Configure up to 64 doors with 1–32 distinct switch names each. Multiple doors can reference the same switch. Each switch stays active after contact. A door blocks like a wall until all its switches activate, then disappears and allows movement from the next tick. Opening doors is optional for victory.
+- List up to 128 checkpoints in order. Only the next pad pulses and counts, at most one per tick. Touching a later pad early gives no credit. Win by visiting every checkpoint in order and collecting all pickups in any order.
+- List up to 128 hazards. Hazard overlap takes priority over switches, checkpoints and pickups after movement. It consumes the tick and returns the player to the last credited pad's center or the initial spawn. Progress persists, and remaining inputs continue. Restart clears all progress and retries.
+
+Keep spawn clear of every role. Trigger centers must fit on the floor clear of walls and closed doors. Pickup, switch and checkpoint centers must also be safe from hazards. Use distinctive materials for hazards and matching colors for linked switches and doors. The browser dims activated switches and completed pads.
+
+## Runtime API
+
+Import from `src/game.ts`. Call `validateGame(frame)` after evaluation to check references and placement. It accepts ordinary scenes without game settings. Both `packageGame(frame, revision)` and `playGame(frame, inputs)` require settings and validate them. Packaging returns `{html}` with a path under `$EXPLORATIUM_HOME/exports/r<revision>-<uuid>/` (default home `.local`). No server or build step is needed on the receiving machine.
+
+`inputSchema` parses the entire replay array. Supply up to 120 runs of 1–600 integer ticks. Both axes range from −1 to 1. Vectors longer than one are normalized. This replay wins the example.
+
+```json
+[
+  { "x": 1, "y": 0, "ticks": 160 },
+  { "x": 0, "y": 1, "ticks": 100 },
+  { "x": -1, "y": 0, "ticks": 160 },
+  { "x": 1, "y": 0, "ticks": 60 },
+  { "x": 0, "y": -1, "ticks": 50 },
+  { "x": 1, "y": 0, "ticks": 20 }
+]
+```
+
+Every call starts fresh. The result contains player center `x` and `y`, elapsed `ticks`, a `won` flag, ordered `collected` IDs and `total` pickup count. The result also lists `activated` switch IDs, `opened` door IDs, credited `checkpoints`, `checkpointTotal` and the number of `failures`. Simulation stops on the winning tick.
+
+Run `TEST_CHROME=1 node_modules/.bin/tsx --test tests/game.test.ts` from studio with Google Chrome installed. Both browser tests load local files with networking disabled. They cover keyboard and touch play, restarts, a hazard retry and a complete Aurora Relay run. Headless tests replay both full levels.

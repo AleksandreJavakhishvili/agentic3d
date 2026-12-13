@@ -1,9 +1,8 @@
 // Run with npm run study. Render variations against one pinned revision.
-import { Store } from '../src/store.js'
-import { execute } from '../src/commands.js'
-const store = new Store()
+import { openStudio } from '../src/sdk.js'
+const studio = openStudio()
 try {
-  const { revision, scene } = store.get()
+  const { revision, scene } = await studio.call('inspect', {})
   if (scene.generator !== 'eternity-band') throw Error('Load examples/allegra.json first')
   for (const [label, color] of Object.entries({
     Colorless: '#ffffff',
@@ -14,17 +13,16 @@ try {
     Champagne: '#ffdaac',
   })) {
     const master = label === 'Colorless'
-    const result = await execute(store, 'render', {
+    const result = await studio.call('render', {
       revision,
       label,
       width: master ? 1600 : 960,
       height: master ? 1200 : 720,
-      samples: master ? 72 : 40,
-      blend: master,
+      samples: master ? 480 : 240,
       changes: { materials: { stone: { color } } },
     })
-    console.log(JSON.stringify({ label, ...(result as object) }))
+    console.log(JSON.stringify({ label, ...result }))
   }
 } finally {
-  store.close()
+  studio.close()
 }

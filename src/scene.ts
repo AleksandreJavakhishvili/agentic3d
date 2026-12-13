@@ -1,3 +1,8 @@
+import { shapeGeometry } from './modeling.js'
+import { validateAnimation } from './animation.js'
+import { validateGame } from './game.js'
+import { validatePhysics } from './physics.js'
+import { assetGeometry } from './assets.js'
 import { z } from 'zod'
 import { sceneSchema, patchSchema, torusParameters } from './schema.js'
 import { serialize } from './geometry.js'
@@ -31,14 +36,17 @@ const generators = {
 export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
   const next = structuredClone(scene)
   for (const [key, value] of Object.entries(changes)) {
-    if (key === 'parts' && changes.parts) {
+    if ((key === 'animation' || key === 'game' || key === 'physics') && value === null) delete next[key]
+    else if (key === 'assets' || key === 'shapes' || key === 'environment')
+      Object.assign(next, { [key]: { ...next[key], ...changes[key] } })
+    else if (key === 'parts' && changes.parts) {
       const parts = (next.parts ??= {})
       for (const [id, fields] of Object.entries(changes.parts)) {
         if (fields === null) delete parts[id]
         else Object.assign(parts, { [id]: { ...parts[id], ...fields } })
       }
     } else if (key === 'lights' || key === 'materials') {
-      for (const [id, fields] of Object.entries(value))
+      for (const [id, fields] of Object.entries(changes[key] ?? {}))
         Object.assign(next[key], { [id]: { ...next[key][id], ...fields } })
     } else if (key === 'camera' || key === 'parameters') Object.assign(next[key], value)
     else Object.assign(next, { [key]: value })
@@ -60,22 +68,61 @@ export function evaluate(input: unknown) {
   scene.parameters = generator.schema.parse(scene.parameters)
   const model = generator.generate(scene.parameters)
   if (Object.keys(scene.parts ?? {}).length > 512) throw Error('Limit of 512 parts exceeded')
+  // Child positions are local millimetres. Parent dimensions resize its geometry only.
+  const poses = new Map<string, Matrix4>(),
+    resolving = new Set<string>()
+  function pose(name: string): Matrix4 {
+    const cached = poses.get(name)
+    if (cached) return cached
+    if (resolving.has(name)) throw Error('Parent cycle at ' + name)
+    resolving.add(name)
+    const part = scene.parts?.[name]
+    if (!part) throw Error('Missing parent ' + name)
+    const [x, y, z] = (part.rotation ?? [0, 0, 0]).map((deg) => (deg * Math.PI) / 180)
+    const transform = new Matrix4()
+      .makeRotationFromEuler(new Euler(x, y, z))
+      .setPosition(...part.position)
+    if (part.parent) transform.premultiply(pose(part.parent))
+    resolving.delete(name)
+    poses.set(name, transform)
+    return transform
+  }
   for (const [name, part] of Object.entries(scene.parts ?? {})) {
     if (Object.hasOwn(model.objects, name)) throw Error('Duplicate object ' + name)
-    const mesh = 'primitive-' + part.shape
-    model.meshes[mesh] ??= serialize(primitives[part.shape]())
-    const [x, y, z] = (part.rotation ?? [0, 0, 0]).map((deg) => (deg * Math.PI) / 180)
-    const matrix = new Matrix4()
-      .makeRotationFromEuler(new Euler(x, y, z))
+    let mesh: string
+    if (part.shape === 'procedural') {
+      const profile = part.asset && scene.shapes?.[part.asset]
+      if (!profile) throw Error('Missing procedural definition for ' + name)
+      mesh = 'procedural-' + part.asset
+      model.meshes[mesh] ??= shapeGeometry(profile)
+    } else if (part.shape === 'mesh') {
+      const asset = part.asset && scene.assets?.[part.asset]
+      if (!asset) throw Error('Missing mesh asset for ' + name)
+      mesh = 'asset-' + part.asset
+      model.meshes[mesh] ??= assetGeometry(asset)
+    } else {
+      mesh = 'primitive-' + part.shape
+      model.meshes[mesh] ??= serialize(primitives[part.shape]())
+    }
+    const matrix = pose(name)
+      .clone()
       .scale(new Vector3(...part.dimensions))
-      .setPosition(...part.position)
     model.objects[name] = { mesh, material: part.material, matrix: matrix.toArray() }
   }
   if (!Object.keys(model.objects).length) throw Error('Add at least one part to the assembly')
   for (const o of Object.values(model.objects)) {
     if (!Object.hasOwn(scene.materials, o.material)) throw Error('Missing material ' + o.material)
   }
-  return { scene, model }
+  for (const [name, light] of Object.entries(scene.lights)) {
+    const target = light.target ?? [0, 0, 0]
+    if (light.position.every((v, i) => v === target[i]))
+      throw Error('Light and target coincide: ' + name)
+  }
+  const frame = { scene, model }
+  validatePhysics(frame)
+  validateGame(frame)
+  validateAnimation(scene)
+  return frame
 }
 export function describeGenerators() {
   return Object.fromEntries(

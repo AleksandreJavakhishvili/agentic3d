@@ -3,27 +3,29 @@
 ## Data flow
 
 ```text
-External agent → MCP stdio or CLI → commands → validated scene → SQLite
-                                                    ↓
-                                              evaluated Frame
-                                              ↙      ↓      ↘
-                                     WebGL viewer  Cycles   GLB
+External agent → MCP / CLI / SDK → shared commands → versioned scene → SQLite
+                                                        ↓
+                                                evaluated Frame
+                                     ┌──────────┬───────┼────────┬─────────┐
+                                   WebGL     Metal/CPU  CAD   simulation  games
+                                     ↓          ↓        ↓        ↓         ↓
+                                 desktop     PNG/MP4   STEP   transforms   HTML
+                                 browser                STL
 ```
 
-The browser reads the live scene through a loopback GET server. It has no scene write endpoints. External agents select goals and make changes. There is no embedded model or background agent. The viewer can remain closed.
+The review clients access a read-only loopback server. Agents decide which edits to make through the command layer. Rendering, exporting and simulation run without an open viewer or hosted model.
 
-## Decisions for 0.1
+## Decisions
 
-1. **Use TypeScript and one command registry.** CLI, MCP and scripts run the same Zod schemas and handlers in src/commands.ts. Node 24 supplies SQLite. TypeScript allows reuse of the scene definitions and geometry library between Node and the browser. Introduce a native backend when profiling or a required algorithm justifies it.
-2. **Own the document.** The portable input is version 1 JSON. The schema lives in src/schema.ts. Each name maps to a material, light or primitive. Scene values are data with no embedded executable code. Coordinates are right-handed, Z up in millimetres. Colors use sRGB hex, camera span is vertical in millimetres, and exposure is in stops. Square panels face the origin. Preview brightness and floor shading are renderer-specific.
-3. **Separate procedural authoring and evaluated geometry.** src/scene.ts selects a generator and adds primitives. src/ring.ts contains the jewelry-specific geometry. Reusable vertex arrays, triangle indices and optional normals live in a mesh table. Instances reference a mesh and material and carry a column-major 4×4 world matrix. These plain data structures form the Frame handoff to renderers. No Blender objects are serialized into the source document.
-4. **Keep history append-only.** One local directory holds one project. The store initializes the ring once. A SQLite conditional insert compares the caller's base against the latest revision in one statement. Stale writes return a conflict. Restore appends a copy. Scene revisions are independent from the format version. Label and UTC time are stored in history. Local revision IDs do not identify revisions in other projects.
-5. **Publish finished renders atomically.** Each job snapshots a revision, applies temporary changes and runs a separate Python process with the evaluated Frame. The renderer has a ten-minute process timeout. Only after decoding the PNG does the caller rename the completed metadata to shot.json. The gallery lists completed renders by source revision. The agent can inspect whole-frame channel clipping and mean luma or retrieve the exact scene used for each variation. The diagnostics describe image exposure only.
-6. **Portability has explicit boundaries.** The source JSON requires matching generator code. GLB preserves the evaluated asset, converts millimetres and Z up to metres and Y up, and uses transmission and index-of-refraction extensions. The Blender export includes the studio camera, lights, materials and floor. GLB omits the studio environment. Differences between rendering implementations are expected.
+1. **Keep a single API.** TypeScript types for the SDK and machine-readable input descriptions for CLI and MCP derive from the Zod command registry. New operations go in src/commands.ts. The scene schema is independent of all three transports.
+2. **Own the scene.** Version 1 JSON uses millimetres and Z up. Materials and light colors are sRGB hex. Camera span is vertical. Exposure is in stops. Named rectangular panels have position, target, roll and power. Scene documents contain declarative data. No arbitrary scripts execute when a scene loads.
+3. **Keep geometry portable.** The evaluator creates a mesh table of positions, indices and optional normals plus instances with named materials and column-major world matrices. Parent rotation and translation propagate to children. Parent dimensions affect only the parent mesh. Cycles in the hierarchy and missing references fail before committing. Procedural geometry, imported OBJ and ring meshes share this representation. The JSON retains construction intent. GLB bakes the evaluated geometry, converts to metres and Y up, and omits the studio lighting rig. The export manifest records engine version, source revision and SHA-256 hashes for both files and all evaluated meshes.
+4. **Keep history append-only.** A workspace is one directory with SQLite revisions, render records and exports. A conditional insert compares the supplied base against the latest revision atomically. Stale writes fail. Restoring appends a copy. Project revisions and file format versions are separate. Tests set an isolated directory before loading application modules.
+5. **Render locally.** src/tracer.ts flattens one Frame into shared, aligned world-space buffers. The C++ renderer uses CPU threads and a BVH. The Swift host dispatches native Metal kernels against hardware ray intersections. Both return linear sample sums for a shared tone mapping and PNG encoding step. Auto mode reports why it fell back to CPU. The WebGL preview is approximate. Three-band dispersion approximates gem color separation. This is not a full spectral solver.
+6. **Publish completed renders.** Each job snapshots a revision and may apply temporary changes. The gallery receives metadata via atomic rename after PNG decoding. A foreground mask, computed by projecting mesh triangles, guides optional lighting trials. Agents can compare actual images, scores and patches before committing.
+7. **Isolate runtime state.** Animation sampling copies the authored document. Physics operates on evaluated world transforms through a fixed-step adapter. Video export streams PNGs to ffmpeg. Games use a shared deterministic simulation for the command-line agent and browser runtime. Packaged HTML contains compiled game code, evaluated assets and rules. It does not need an editor or project database.
+8. **Preserve honest interchange.** OpenCascade creates analytic CAD solids for eligible primitives. Mesh geometry exports as faceted surfaces. STEP and STL outputs require validation for fabrication. The general modeling and render paths have no CAD installation dependency.
 
-## Adding capabilities
+## Extending the platform
 
-- Add a command once in src/commands.ts. Keep storage and side effects outside the geometry generator. Add invalid-input, concurrency or round-trip coverage as appropriate.
-- For a generator, add a bounded parameter schema, register it in the scene evaluator and generator enum, and supply geometry tests and an example. Existing documents will need migrations if a future generator changes existing semantics.
-- For a new renderer, consume Frame. Compare geometry bounds, camera projection and light calibration using the same examples before adding renderer-specific controls.
-- For simulation, define the minimal contract with a working fixed-step demo and an adapter. Preserve stable instance identities, time units and cached transforms independently of the chosen solver. Keep game packaging outside the authoring path.
+Validate new generator parameters before allocation, test topology and keep fixture scenes with the implementation. Add explicit migrations before breaking existing generator semantics. For new rendering or simulation backends, reuse the input fixtures and compare units, geometry, replay, image convergence and timing separately.

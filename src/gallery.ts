@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { local } from './store.js'
+import { local } from './workspace.js'
 import type { measure } from './render.js'
 import type { Scene } from './types.js'
 export const folder = join(local, 'renders')
@@ -11,7 +11,8 @@ export type Shot = {
   label: string
   width: number
   height: number
-  blend: boolean
+  backend: string
+  elapsedMs: number
   metrics: ReturnType<typeof measure>
   samples: number
   time: number

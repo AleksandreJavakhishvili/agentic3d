@@ -1,3 +1,11 @@
+import { lightingShape, optimizeLighting } from './lighting.js'
+import { importOBJ } from './assets.js'
+import { id } from './schema.js'
+import { exportCad } from './cad.js'
+import { sampleScene } from './animation.js'
+import { simulate } from './physics.js'
+import { inputSchema, playGame, packageGame } from './game.js'
+import { movieShape, makeMovie } from './movie.js'
 import { join } from 'node:path'
 import { shots, folder } from './gallery.js'
 import { inventory } from './inspect.js'
@@ -13,10 +21,10 @@ const write = {
   base: revision.describe('Current revision from inspect'),
   label: z.string().trim().min(1).max(120),
 }
-function command<S extends z.ZodRawShape>(
+function command<S extends z.ZodRawShape, R>(
   description: string,
   shape: S,
-  fn: (store: Store, args: z.output<z.ZodObject<S>>) => unknown,
+  fn: (store: Store, args: z.output<z.ZodObject<S>>) => R,
 ) {
   const schema = z.strictObject(shape)
   return {
@@ -25,7 +33,68 @@ function command<S extends z.ZodRawShape>(
     run: async (store: Store, args: unknown) => fn(store, schema.parse(args)),
   }
 }
+const read = { revision: revision.optional() }
 export const commands = {
+  import_obj: command(
+    'Import inline OBJ mesh text as a reusable named asset.',
+    { ...write, name: id, text: z.string().min(1).max(8000000) },
+    (store, a) => {
+      const asset = importOBJ(a.text)
+      const result = store.edit(a.base, a.label, { assets: { [a.name]: asset } })
+      return { revision: result.revision, name: a.name, triangles: asset.indices.length / 3 }
+    },
+  ),
+  cad: command(
+    'Export millimetre STEP or binary STL. Optional material selects a subset.',
+    { ...read, format: z.enum(['step', 'stl']), material: id.optional() },
+    (store, a) => {
+      const r = store.get(a.revision)
+      return exportCad(evaluate(r.scene), r.revision, a.format, a.material)
+    },
+  ),
+  optimize_lighting: command(
+    'Compare native renders and return a suggested temporary edit with scores.',
+    { ...read, ...lightingShape },
+    (store, { revision, ...options }) => {
+      const r = store.get(revision)
+      return optimizeLighting(r.scene, r.revision, options)
+    },
+  ),
+  sample: command(
+    'Sample animation tracks at a time in seconds.',
+    { ...read, time: z.number().min(0) },
+    (store, a) => sampleScene(store.get(a.revision).scene, a.time),
+  ),
+  movie: command(
+    'Render an animation or rigid body simulation to MP4.',
+    { ...read, ...movieShape },
+    (store, { revision, ...options }) => {
+      const r = store.get(revision)
+      return makeMovie(r.scene, r.revision, options)
+    },
+  ),
+  simulate: command(
+    'Run fixed-step rigid bodies and inspect world transforms.',
+    { ...read, steps: z.int().min(0).max(12000), stride: z.int().positive().default(10) },
+    (store, a) => {
+      const frame = evaluate(store.get(a.revision).scene)
+      if (
+        (Math.ceil(a.steps / a.stride) + 1) * Object.keys(frame.scene.physics?.bodies ?? {}).length >
+        20000
+      )
+        throw Error('Too many poses, increase stride')
+      return simulate(frame, a.steps, a.stride)
+    },
+  ),
+  play: command(
+    'Run a deterministic headless game replay.',
+    { ...read, inputs: inputSchema },
+    (store, a) => playGame(evaluate(store.get(a.revision).scene), a.inputs),
+  ),
+  package_game: command('Build a standalone offline HTML game.', read, (store, a) => {
+    const r = store.get(a.revision)
+    return packageGame(evaluate(r.scene), r.revision)
+  }),
   renders: command(
     'List completed renders with paths, exposure metrics and optional exact scene snapshots.',
     { revision: revision.optional(), includeScene: z.boolean().default(false) },
@@ -35,7 +104,6 @@ export const commands = {
         ...s,
         scene: args.includeScene ? scene : undefined,
         png: join(folder, s.id, 'render.png'),
-        blend: s.blend ? join(folder, s.id, 'scene.blend') : undefined,
       }))
     },
   ),
@@ -101,7 +169,7 @@ export const commands = {
     (store, a) => store.commit(a.base, a.label, store.get(a.revision).scene),
   ),
   render: command(
-    'Render Cycles PNG and report whole-image exposure metrics. Optional changes are temporary. Request blend for a Blender file.',
+    'Render native PNG and report whole-image exposure metrics. Optional changes are temporary.',
     {
       label: z.string().trim().min(1).max(64).default('Studio render'),
       revision: revision.optional(),
@@ -109,12 +177,13 @@ export const commands = {
       width: z.number().int().min(64).max(4096).default(800),
       height: z.number().int().min(64).max(4096).default(600),
       samples: z.number().int().min(1).max(512).default(16),
-      blend: z.boolean().default(false),
+      backend: z.enum(['auto', 'metal', 'cpu']).default('auto'),
+      time: z.number().min(0).optional(),
     },
     (store, a) => {
       const record = store.get(a.revision)
       return render(
-        evaluate(a.changes ? patch(record.scene, a.changes) : record.scene),
+        evaluate(sampleScene(a.changes ? patch(record.scene, a.changes) : record.scene, a.time ?? 0)),
         record.revision,
         a,
       )

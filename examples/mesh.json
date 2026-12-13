@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "name": "Twin wedges",
+  "generator": "assembly",
+  "parameters": {},
+  "assets": {
+    "wedge": {
+      "positions": [0, 0, 0, 2, 0, 0, 2, 1, 0, 0, 1, 0, 2, 0, 1, 2, 1, 1],
+      "indices": [0, 3, 2, 0, 2, 1, 0, 1, 4, 3, 5, 2, 1, 2, 5, 1, 5, 4, 0, 4, 5, 0, 5, 3]
+    }
+  },
+  "materials": {
+    "clay": { "kind": "matte", "color": "#cd6044", "roughness": 0.55 },
+    "slate": { "kind": "metal", "color": "#486983", "roughness": 0.3 }
+  },
+  "parts": {
+    "front": {
+      "shape": "mesh",
+      "asset": "wedge",
+      "material": "clay",
+      "position": [0, -3, 3],
+      "dimensions": [14, 5, 6]
+    },
+    "back": {
+      "shape": "mesh",
+      "asset": "wedge",
+      "material": "slate",
+      "position": [0, 3, 4],
+      "dimensions": [14, 5, 8],
+      "rotation": [0, 0, 180]
+    }
+  },
+  "camera": { "eye": [18, -36, 22], "target": [0, 0, 4], "span": 22 },
+  "lights": {
+    "key": { "position": [-12, -20, 21], "size": 13, "power": 2600, "color": "#fff6ed" },
+    "fill": { "position": [18, 4, 13], "size": 10, "power": 1450, "color": "#e4eeff" }
+  },
+  "exposure": 0.65
+}

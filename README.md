@@ -1,31 +1,27 @@
 # Exploratium Studio
 
-Local, agent-operated 3D studio. Create scenes through CLI or MCP, inspect them in a read-only WebGL viewer, and produce offline images with Blender Cycles. No agent service, model weights, account or API key required.
+Exploratium is a local 3D creation environment operated by external agents. The CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or macOS viewer. Two native renderers run independently of third-party 3D applications.
 
-## Run
+## Start here
 
-From the studio directory, with Node 24 and Python 3.11 on macOS arm64:
+In the supplied workspace, open [Exploratium for Apple silicon](release/Exploratium-darwin-arm64/Exploratium.app), or run `npm run dev` from `studio/` and open [the local viewer](http://127.0.0.1:4173). The desktop app reads the project directory configured at build time. **Live 3D** follows saved revisions. **Renders** switches between temporary variants. **Lighting** displays individual panels and the command to reproduce their settings. Use **Compare** and A/B to compare renders. **Scene** exports the selected JSON.
+
+For a fresh checkout, use Node 24 with npm and run `npm ci`. The native CPU renderer needs a C++20 compiler on PATH. The Metal backend needs an Apple silicon Mac with Swift and hardware ray tracing. Rendering compiles the selected host on first use. The game packager uses Vite. Chrome is used for browser verification. For video, install ffmpeg with libx264 and ffprobe. CAD export uses Python 3.11 and OpenCascade.
 
 ```sh
-npm ci
 uv venv --python 3.11 ../.venv
 uv pip install --python ../.venv/bin/python -r requirements.txt
+npm run build
+npm run verify
+npm run study
 npm run dev
 ```
 
-The supplied workspace already has dependencies installed. Skip setup here. Open [the viewer](http://127.0.0.1:4173). Live 3D uses the saved revision. Orbit with drag, pan with right drag, zoom with scroll. The filmstrip shows completed Cycles renders of the current revision, including temporary variations. Scene shows the JSON for the selected image or live view. On a new install, run the following from a second terminal to populate the filmstrip.
+For desktop builds, ensure the Electron binary has been downloaded with `node node_modules/electron/install.js` if npm skipped its install script. Run `npm run desktop` and `npm run desktop:test`. This local build is ad hoc signed. See [desktop details](docs/DESKTOP.md).
 
-```sh
-npm run study
-```
+## Agent access
 
-This creates six PNGs and a Blender master. The first render is 1600 × 1200 at 72 samples. The other five use 960 × 720 at 40 samples. They share a camera and lighting. If you changed the project, load the starting example with `npm run open -- examples/allegra.json` before the study. Opening creates a revision.
-
-Node alone runs the command layer, GLB export and viewer. Set EXPLORATIUM_PYTHON to an absolute Python executable with the pinned dependencies for a different render environment. Set EXPLORATIUM_HOME to an absolute directory to isolate projects. Use the same value in every client. The default is .local inside this repository. PORT overrides 4173. The viewer builds once at startup. Restart it after changing source code.
-
-## Give an agent access
-
-Configure an MCP stdio process with the absolute studio folder substituted below. The silent flag keeps stdout reserved for protocol messages. This example works from outside the repository.
+Give an MCP stdio client the following configuration with your absolute directory. The silent flag reserves stdout for protocol messages.
 
 ```json
 {
@@ -38,21 +34,31 @@ Configure an MCP stdio process with the absolute studio folder substituted below
 }
 ```
 
-Agents with shell access can use the CLI immediately. [Agent guide](AGENTS.md) covers the workflow, conflicts, examples and tests.
+With shell access use `npm run -s x help` to discover input schemas. The SDK runs in Node via tsx. See [the color study](examples/study.ts) for a complete program.
 
-```sh
-npm run -s x inspect
-npm run -s x objects '{"material":"stone","limit":1}'
-npm run -s x render '{"label":"Rose study","changes":{"materials":{"stone":{"color":"#ffd0dd"}}}}'
-npm run -s x export
+```ts
+import { openStudio } from './src/sdk.js'
+
+const studio = openStudio()
+try {
+  const { revision } = await studio.call('inspect', {})
+  const trial = await studio.call('render', {
+    revision, label: 'Blue', samples: 96,
+    changes: { materials: { stone: { color: '#bce4ff' } } },
+  })
+  console.log(trial.png, trial.metrics)
+} finally {
+  studio.close()
+}
 ```
 
-## Project map
+The default workspace is `.local`. Set EXPLORATIUM_HOME to the same absolute directory in every participating process before launch. Set PORT to change the browser port. Server and desktop builds need a restart after source changes.
 
-- [Implementation plan](docs/PLAN.md)
-- [Verified milestones and limitations](docs/STATUS.md)
-- [Architecture and decision log](docs/ARCHITECTURE.md)
-- [Ring](examples/allegra.json), [primitive assembly](examples/assembly.json) and [torus](examples/form.json)
-- [Command definitions](src/commands.ts) and [scene schema](src/schema.ts)
+## Examples and documentation
 
-The [Majestic Allegra reference](https://majestic-ny.com/products/allegra-eternity-band) informed the ring study. Dimensions, cuts and stone count are estimates for visualization. No manufacturing tolerances, stone weights, certification or calibrated spectral color are implied.
+- [Agent guide](AGENTS.md), [goal](docs/GOAL.md), [plan](docs/PLAN.md), [verification](docs/STATUS.md), [architecture](docs/ARCHITECTURE.md)
+- [Procedural modeling](docs/MODELING.md), [OBJ assets](docs/ASSETS.md), [STEP and STL](docs/CAD.md)
+- [Lighting optimization](docs/LIGHTING.md), [Metal host](docs/METAL.md), [render benchmarks](docs/BENCHMARK.md)
+- [Keyframes](docs/ANIMATION.md), [rigid bodies](docs/PHYSICS.md), [video](docs/MOVIE.md), [standalone games](docs/GAME.md)
+
+Run `npm run showcase` to produce two standalone HTML games, a modeled tea set, and two videos in `release/Showcase` using a temporary project. Run `npm run study` against the ring to produce six images. The original [Majestic Allegra listing](https://majestic-ny.com/products/allegra-eternity-band) informed the estimated ring proportions. The example is a visualization with approximate materials and individually modeled pieces. It has no manufacturing tolerance or stone certification.

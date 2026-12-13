@@ -1,0 +1,134 @@
+import { z } from 'zod'
+import type { Scene } from './types.js'
+
+const coordinate = z.number().min(-10000).max(10000)
+const vector = z.tuple([coordinate, coordinate, coordinate])
+type Vector = z.infer<typeof vector>
+
+function keys<T extends z.ZodType>(value: T) {
+  return z
+    .array(z.strictObject({ time: z.number().nonnegative(), value }))
+    .min(1)
+    .max(1024)
+}
+
+const track = z.union([
+  z.strictObject({
+    target: z.union([
+      z.enum(['camera.eye', 'camera.target']),
+      z.string().regex(/^parts\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.(position|rotation)$/),
+      z.string().regex(/^lights\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.position$/),
+    ]),
+    keys: keys(vector),
+  }),
+  z.strictObject({
+    target: z.string().regex(/^lights\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.power$/),
+    keys: keys(z.number().min(0).max(1e6)),
+  }),
+  z.strictObject({ target: z.literal('camera.span'), keys: keys(z.number().min(0.01).max(10000)) }),
+  z.strictObject({ target: z.literal('exposure'), keys: keys(z.number().min(-8).max(8)) }),
+])
+
+export const animationSchema = z
+  .strictObject({
+    duration: z.number().positive().max(3600).describe('Seconds'),
+    loop: z.boolean().optional(),
+    tracks: z.array(track).min(1).max(256),
+  })
+  .superRefine(({ duration, tracks }, ctx) => {
+    const seen = new Set<string>()
+    let count = 0
+    for (const [i, { target, keys }] of tracks.entries()) {
+      if (seen.has(target))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['tracks', i, 'target'],
+          message: 'Duplicate track ' + target,
+        })
+      seen.add(target)
+      count += keys.length
+      for (const [j, key] of keys.entries()) {
+        if (key.time > duration || (j > 0 && key.time <= keys[j - 1].time)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['tracks', i, 'keys', j, 'time'],
+            message: 'Key times must strictly increase within the duration',
+          })
+          break
+        }
+      }
+    }
+    if (count > 16384)
+      ctx.addIssue({ code: 'custom', path: ['tracks'], message: 'Limit of 16384 keys exceeded' })
+  })
+
+type Animation = z.infer<typeof animationSchema>
+function checkedAnimation(scene: Scene & { animation?: Animation }) {
+  if (scene.animation === undefined) return
+  const animation = animationSchema.parse(scene.animation)
+  for (const { target } of animation.tracks) {
+    const [group, id] = target.split('.')
+    if (group === 'parts' && !Object.hasOwn(scene.parts ?? {}, id))
+      throw Error('Missing authored part for ' + target)
+    if (group === 'lights' && !Object.hasOwn(scene.lights, id))
+      throw Error('Missing light for ' + target)
+  }
+  return animation
+}
+
+export function validateAnimation(scene: Scene): void {
+  checkedAnimation(scene)
+}
+
+function angle(a: number, b: number, t: number) {
+  let delta = b - a
+  // Preserve authored turns and the sign of a half turn.
+  if (Math.abs(delta) > 180 && Math.abs(delta) < 360) delta -= Math.sign(delta) * 360
+  const value = a + t * delta
+  // Keep equivalent angles inside the scene's coordinate limits.
+  return Math.abs(value) > 10000 ? value % 360 : value
+}
+
+function linear(a: number, b: number, t: number) {
+  return a + (b - a) * t
+}
+
+function sample({ target, keys }: Animation['tracks'][number], time: number) {
+  const i = keys.findIndex((key) => key.time >= time)
+  if (i < 0) return keys[keys.length - 1].value
+  const right = keys[i]
+  if (!i || time === right.time) return right.value
+  const left = keys[i - 1]
+  const t = (time - left.time) / (right.time - left.time)
+  const a = left.value,
+    b = right.value
+  if (typeof a === 'number' && typeof b === 'number') return linear(a, b, t)
+  if (typeof a === 'number' || typeof b === 'number') throw Error('Inconsistent keys for ' + target)
+  const mix = target.endsWith('.rotation') ? angle : linear
+  return a.map((v, j) => mix(v, b[j], t)) as Vector
+}
+
+export function sampleScene(scene: Scene, seconds: number): Scene {
+  if (!Number.isFinite(seconds)) throw Error('Sample time must be finite')
+  const animation = checkedAnimation(scene)
+  const result = structuredClone(scene)
+  if (!animation) return result
+  const { duration, loop, tracks } = animation
+  let time = loop ? seconds % duration : Math.max(0, Math.min(seconds, duration))
+  if (time < 0) time += duration
+  for (const track of tracks) {
+    const [group, id, field] = track.target.split('.')
+    const value = sample(track, time)
+    if (typeof value === 'number') {
+      if (group === 'exposure') result.exposure = value
+      else if (group === 'camera') result.camera.span = value
+      else result.lights[id].power = value
+    } else if (group === 'camera') result.camera[id === 'eye' ? 'eye' : 'target'] = value
+    else if (group === 'lights') result.lights[id].position = value
+    else result.parts![id][field === 'rotation' ? 'rotation' : 'position'] = value
+  }
+  const { eye, target } = result.camera
+  if (Math.hypot(...eye.map((v, i) => v - target[i])) < 0.001)
+    throw Error('Camera eye and target coincide')
+  return result
+}

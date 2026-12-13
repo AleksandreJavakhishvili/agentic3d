@@ -2,13 +2,11 @@ import { patchSchema } from './schema.js'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { local } from './workspace.js'
 import { evaluate, patch } from './scene.js'
 import example from '../examples/allegra.json' with { type: 'json' }
 import type { Scene } from './types.js'
 import type { z } from 'zod'
-export const root = dirname(dirname(fileURLToPath(import.meta.url)))
-export const local = process.env.EXPLORATIUM_HOME || join(root, '.local')
 type Entry = { revision: number; scene: Scene }
 export class Store {
   private db: DatabaseSync

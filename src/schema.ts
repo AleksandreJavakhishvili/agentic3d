@@ -1,5 +1,10 @@
+import { shapeSchema } from './modeling.js'
+import { gameSchema } from './game.js'
+import { animationSchema } from './animation.js'
+import { physicsSchema } from './physics.js'
+import { assetSchema } from './assets.js'
 import { z } from 'zod'
-const id = z
+export const id = z
   .string()
   .regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/)
   .refine((k) => !Object.hasOwn(Object.prototype, k))
@@ -9,6 +14,9 @@ const color = z.string().regex(/^#[a-fA-F0-9]{6}$/)
 const camera = z.strictObject({ eye: vec, target: vec, span: z.number().min(0.01).max(10000) })
 const light = z.strictObject({
   position: vec,
+  target: vec.optional(),
+  height: z.number().min(0.01).max(1000).optional(),
+  roll: coordinate.optional(),
   power: z.number().min(0).max(1e6),
   size: z.number().min(0.01).max(1000),
   color,
@@ -17,6 +25,7 @@ const material = z.strictObject({
   kind: z.enum(['metal', 'matte', 'glass']),
   color,
   roughness: z.number().min(0).max(1),
+  dispersion: z.number().min(0).max(0.2).optional(),
   ior: z.number().min(1).max(5).optional(),
 })
 export const torusParameters = z.strictObject({
@@ -26,7 +35,9 @@ export const torusParameters = z.strictObject({
 
 const size = z.number().min(0.001).max(10000)
 const part = z.strictObject({
-  shape: z.enum(['box', 'sphere', 'cylinder', 'cone']),
+  shape: z.enum(['box', 'sphere', 'cylinder', 'cone', 'mesh', 'procedural']),
+  asset: id.optional(),
+  parent: id.nullable().optional(),
   material: id,
   position: vec,
   dimensions: z.tuple([size, size, size]),
@@ -34,6 +45,14 @@ const part = z.strictObject({
 })
 export const sceneSchema = z.strictObject({
   version: z.literal(1),
+  environment: z
+    .strictObject({ strength: z.number().min(0).max(20).optional(), yaw: coordinate.optional() })
+    .optional(),
+  assets: z.record(id, assetSchema).optional(),
+  shapes: z.record(id, shapeSchema).optional(),
+  physics: physicsSchema.optional(),
+  animation: animationSchema.optional(),
+  game: gameSchema.optional(),
   name: z.string().trim().min(1).max(80),
   generator: z.enum(['eternity-band', 'torus', 'assembly']),
   parts: z.record(id, part).optional(),
@@ -46,6 +65,9 @@ export const sceneSchema = z.strictObject({
 export const patchSchema = sceneSchema
   .omit({ version: true, generator: true })
   .extend({
+    physics: physicsSchema.nullable(),
+    game: gameSchema.nullable(),
+    animation: animationSchema.nullable(),
     parts: z.record(id, part.partial().nullable()),
     camera: camera.partial(),
     lights: z.record(id, light.partial()),

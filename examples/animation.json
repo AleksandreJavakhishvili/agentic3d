@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "name": "Floating copper vane",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "copper": { "kind": "metal", "color": "#ed9456", "roughness": 0.27 },
+    "slate": { "kind": "matte", "color": "#253536", "roughness": 0.45 }
+  },
+  "parts": {
+    "base": {
+      "shape": "cylinder",
+      "material": "slate",
+      "position": [0, 0, -1],
+      "dimensions": [14, 14, 2]
+    },
+    "vane": { "shape": "box", "material": "copper", "position": [0, 0, 4], "dimensions": [11, 2, 5] }
+  },
+  "camera": { "eye": [16, -35, 17], "target": [0, 0, 3], "span": 21 },
+  "lights": {
+    "key": { "position": [-12, -20, 21], "size": 13, "power": 2600, "color": "#fff6ed" },
+    "fill": { "position": [18, 4, 13], "size": 10, "power": 1450, "color": "#e4eeff" }
+  },
+  "exposure": 0.5,
+  "animation": {
+    "duration": 4,
+    "loop": true,
+    "tracks": [
+      {
+        "target": "parts.vane.rotation",
+        "keys": [
+          { "time": 0, "value": [0, 0, 0] },
+          { "time": 4, "value": [0, 0, 360] }
+        ]
+      },
+      {
+        "target": "parts.vane.position",
+        "keys": [
+          { "time": 0, "value": [0, 0, 4] },
+          { "time": 2, "value": [0, 0, 7] },
+          { "time": 4, "value": [0, 0, 4] }
+        ]
+      },
+      {
+        "target": "camera.span",
+        "keys": [
+          { "time": 0, "value": 21 },
+          { "time": 2, "value": 18 },
+          { "time": 4, "value": 21 }
+        ]
+      },
+      {
+        "target": "lights.key.power",
+        "keys": [
+          { "time": 0, "value": 2600 },
+          { "time": 2, "value": 3400 },
+          { "time": 4, "value": 2600 }
+        ]
+      }
+    ]
+  }
+}

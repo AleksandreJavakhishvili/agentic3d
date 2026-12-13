@@ -1,0 +1,148 @@
+import { createHash } from 'node:crypto'
+import { cpus, release } from 'node:os'
+import { parseArgs } from 'node:util'
+import { PNG } from 'pngjs'
+import { z } from 'zod'
+import allegra from '../examples/allegra.json' with { type: 'json' }
+import lamp from '../examples/assembly.json' with { type: 'json' }
+import { evaluate } from '../src/scene.js'
+import { traceImage } from '../src/tracer.js'
+
+const fixtures = { allegra, lamp }
+const defaults = { width: 96, height: 72, samples: 4, reference: 64, warmup: 1, repeats: 3 }
+type Backend = 'metal' | 'cpu'
+const diagnostics = z.object({
+  device: z.string(),
+  threads: z.number().optional(),
+  renderMs: z.number().nonnegative(),
+  buildMs: z.number().nonnegative(),
+})
+
+function settings() {
+  const { values } = parseArgs({
+    options: {
+      backend: { type: 'string' },
+      fixture: { type: 'string' },
+      help: { type: 'boolean' },
+      width: { type: 'string' },
+      height: { type: 'string' },
+      samples: { type: 'string' },
+      reference: { type: 'string' },
+      warmup: { type: 'string' },
+      repeats: { type: 'string' },
+    },
+  })
+  if (values.help) {
+    console.log(
+      'npm run -s bench -- [--backend cpu|metal|both] [--fixture allegra|lamp|both] ' +
+        Object.entries(defaults)
+          .map(([k, v]) => '[--' + k + ' ' + v + ']')
+          .join(' '),
+    )
+    process.exit(0)
+  }
+  const config = { ...defaults }
+  for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
+    const n = Number(values[key] ?? defaults[key])
+    if (!Number.isSafeInteger(n) || n < 1) throw Error('--' + key + ' requires a positive integer')
+    config[key] = n
+  }
+  if (config.reference <= config.samples) throw Error('--reference must exceed --samples')
+  if (config.width * config.height > 4096 * 4096 || config.reference > 65536)
+    throw Error('Maximum 16,777,216 pixels and 65,536 reference samples')
+  const backend =
+    values.backend ?? (process.platform === 'darwin' && process.arch === 'arm64' ? 'both' : 'cpu')
+  const fixture = values.fixture ?? 'both'
+  if (backend !== 'both' && backend !== 'cpu' && backend !== 'metal')
+    throw Error('Expected --backend cpu|metal|both')
+  if (fixture !== 'both' && fixture !== 'allegra' && fixture !== 'lamp')
+    throw Error('Expected --fixture allegra|lamp|both')
+  const backends: Backend[] = backend === 'both' ? ['metal', 'cpu'] : [backend]
+  return { ...config, fixture, backends }
+}
+
+function median(values: number[]) {
+  const sorted = values.toSorted((a, b) => a - b)
+  const i = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[i] : (sorted[i - 1] + sorted[i]) / 2
+}
+
+function compare(image: Buffer, reference: Buffer) {
+  const a = PNG.sync.read(image),
+    b = PNG.sync.read(reference)
+  if (a.width !== b.width || a.height !== b.height) throw Error('Reference size mismatch')
+  let squared = 0
+  for (let i = 0; i < a.data.length; i += 4) {
+    for (let c = 0; c < 3; c++) squared += (a.data[i + c] - b.data[i + c]) ** 2
+  }
+  const mse = squared / (3 * a.width * a.height)
+  return { mse, psnrDb: mse === 0 ? 'Infinity' : 10 * Math.log10(255 ** 2 / mse) }
+}
+
+async function benchmark(input: unknown, backend: Backend, config: ReturnType<typeof settings>) {
+  const { width, height, samples, reference, warmup, repeats } = config
+  const options = { width, height, samples, backend }
+  const runs: Record<string, number>[] = []
+  let image: Buffer | undefined
+  let device = '',
+    threads: number | undefined
+  for (let i = -warmup; i < repeats; i++) {
+    const start = performance.now()
+    const frame = evaluate(input)
+    const evaluated = performance.now()
+    const result = await traceImage(frame, options)
+    const end = performance.now()
+    if (result.backend !== backend) throw Error('Unexpected backend ' + result.backend)
+    const info = diagnostics.parse(JSON.parse(result.diagnostics))
+    if (i < 0) continue
+    device = info.device
+    threads = info.threads
+    image = result.png
+    runs.push({
+      geometryMs: evaluated - start,
+      buildMs: info.buildMs,
+      traceMs: info.renderMs,
+      traceImageMs: end - evaluated,
+      endToEndMs: end - start,
+    })
+  }
+  const high = await traceImage(evaluate(input), { ...options, samples: reference })
+  if (high.backend !== backend) throw Error('Unexpected reference backend ' + high.backend)
+  const keys = Object.keys(runs[0])
+  const medians = Object.fromEntries(keys.map((key) => [key, median(runs.map((run) => run[key]))]))
+  return { backend, device, threads, medians, ...compare(image!, high.png), runs }
+}
+
+async function main() {
+  const config = settings()
+  const results = []
+  for (const [fixture, input] of Object.entries(fixtures)) {
+    if (config.fixture !== 'both' && fixture !== config.fixture) continue
+    const fixtureSha256 = createHash('sha256').update(JSON.stringify(input)).digest('hex')
+    for (const backend of config.backends) {
+      console.error('Benchmarking', fixture, backend)
+      results.push({ fixture, fixtureSha256, ...(await benchmark(input, backend, config)) })
+    }
+  }
+  console.log(
+    JSON.stringify(
+      {
+        host: {
+          platform: process.platform,
+          arch: process.arch,
+          os: release(),
+          cpu: cpus()[0]?.model,
+          node: process.version,
+        },
+        config,
+        results,
+      },
+      null,
+      2,
+    ),
+  )
+}
+main().catch((error) => {
+  console.error(error.message)
+  process.exitCode = 1
+})

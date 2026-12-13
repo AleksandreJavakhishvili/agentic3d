@@ -1,30 +1,28 @@
-# Studio 0.1 verification · 2026-12-14
+# Exploratium 0.2 · 2026-12-14
 
-The first product-visualization milestone works locally. The default workspace remains at revision 1 with six color renders. The active project and generated artifacts live under .local and are excluded from source control.
+The studio, native renderers, model exchange, animation, initial physics adapter and standalone game runtime are integrated. All run locally. The [objective](GOAL.md) includes the physics follow-up.
 
-## Implemented
+## Platform evidence
 
-- Ten shared tools across CLI and MCP. Inspect scenes, filter world bounds, discover parameters, edit, replace, review history, restore, render, list renders and export.
-- Three procedural entry points. The ring has 15 face stones and two rows of 16 stones at default dimensions, 180 instances and 184,450 triangles across instances. The assembly example uses cylinders, a cone and a sphere. The torus example uses a separate parameter schema.
-- Blender Cycles produces the catalog images. A first lighting trial lost the rear outline against the floor. Adjusting the reflection tent and darkening the floor seen in glossy rays improved separation. The result is art-directed studio lighting.
-- The fixed-camera series contains colorless, ice blue, blush, canary, mint and champagne stones. The 1600 × 1200 colorless image has about 0.41% of pixels with a channel at or above 254. The series can be recreated with npm run study.
-
-## Checks run on Apple silicon
-
-| Check | Result |
+| Acceptance check | Observed result |
 | --- | --- |
-| Node 24.22.1, strict TypeScript and Vite build | Passed. Lazy WebGL chunk about 810 kB minified, 244 kB compressed, above Vite's size advisory. |
-| TEST_CYCLES=1 npm test | 11 passed. Geometry, validation, stale writes, history, assembly, GLB round trip, MCP stdio, image response and temporary changes. |
-| External npm MCP launch from /tmp | Discovered ten tools and read six render records. |
-| npm run review | Passed desktop and narrow mobile Chrome layouts, render selection, scene inspection, orbit and reset. |
-| Live change in an isolated project | A separate process opened the lamp example. Viewer detected revision 2 and displayed the newly completed Cycles render. |
-| Blender 4.5.3 Python module | Reopened master, verified Cycles, 47 stone objects, millimetre scale and 72 samples. |
-| Delivery archive | Checked archive integrity. Contains six images, Blender master, GLB, source scene and README. |
+| Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
+| Full test suite with real render, browser and ring CAD checks | 60 passed without skips before the physics follow-up. The test runner leaves the demo database checksum unchanged. |
+| MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
+| Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
+| Lighting | Temporary scored candidates, preserved snapshots and visible clipping diagnostics. |
+| CAD | Full ring STEP 180 surfaces, 184,450 triangles. Metal-only STL 170,256 triangles. Round-trip tests include analytic solids and faceted geometry. |
+| Games | Two offline HTML files and deterministic headless replays. Chrome tests cover input, collisions, retries and winning. |
+| Motion | MP4 exports for a keyframed vane and the physics marble. Validated with ffprobe. |
 
-## Limits and follow-up
+## Jewelry study
 
-This is a local POC. The browser uses WebGL 2 and a fast preview shader. It cannot predict exact Cycles output. Cycles glass uses RGB tint and a single IOR. There is no measured gemstone dispersion or spectral grading. The ring is a photo-based model. Check intersections, wall thicknesses, seats and dimensions separately before any fabrication.
+The demo project at revision 3 restores the original scene after a lighting test wrote a temporary baseline to the live database. Tests now set an isolated directory before loading application modules. The complete revision history remains intact. Six native Metal renders were recreated for revision 3. The 1600 × 1200 colorless render at 480 samples took 1.18 seconds including host startup, buffer preparation and PNG encoding in one local run with a cached executable. This is a single observation. See [benchmarks](BENCHMARK.md) for controlled comparisons with independent high-sample references.
 
-The editor supports generated geometry and simple assemblies. There is no general mesh editor, solver, timeline, game runtime, network collaboration service, or automatic aesthetic optimizer. MCP is available as a process and has not been registered in any global client configuration.
+## Limits
 
-Next, test a more complex non-jewelry scene with imported meshes and hierarchical transforms, add versioned asset references and a fixed-camera regression suite, then benchmark a standalone simulation adapter. See [the plan](PLAN.md).
+- The macOS app reviews the shared workspace. CLI, MCP and SDK provide authoring. The app is ad hoc signed for local use.
+- The renderer supports dielectric and metal ray paths, area lights, a studio environment, and approximate three-band dispersion. The preview and final render differ. No measured spectral grading or unqualified speed advantage over other applications is claimed.
+- The ring is estimated from the reference photograph. CAD surfaces may intersect and have not been fused into a single fabrication-ready solid.
+- Animation and physics are separate movie modes. Game scripts use declarative triggers, checkpoints, pickups and doors. Networking, multiplayer, unrestricted scripting and cross-platform desktop installers have not been verified.
+- Native build tools are required for a new machine. Tests exercised macOS on Apple silicon. Required dependencies are listed in [setup](../README.md).

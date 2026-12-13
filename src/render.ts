@@ -1,10 +1,9 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
-import { mkdtemp, writeFile, readFile, mkdir, unlink, rename } from 'node:fs/promises'
+import { traceImage, type TraceOptions } from './tracer.js'
+import { mkdtemp, mkdir, writeFile, rename } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { PNG } from 'pngjs'
 import { folder, type Shot } from './gallery.js'
-import { root } from './store.js'
+
 import type { Frame } from './types.js'
 
 export function measure(png: Buffer) {
@@ -27,51 +26,27 @@ export function measure(png: Buffer) {
     shadowFraction: shadows / pixels,
   }
 }
-export async function render(
-  frame: Frame,
-  revision: number,
-  options: { width: number; height: number; samples: number; blend: boolean; label: string },
-) {
-  const parent = folder
-  await mkdir(parent, { recursive: true })
-  const dir = await mkdtemp(join(parent, 'r' + revision + '-'))
-  const input = join(dir, 'frame.json'),
-    png = join(dir, 'render.png')
-  const blend = options.blend ? join(dir, 'scene.blend') : undefined
-  await writeFile(input, JSON.stringify(frame))
-
-  try {
-    await promisify(execFile)(
-      process.env.EXPLORATIUM_PYTHON || join(root, '..', '.venv', 'bin', 'python'),
-      [
-        join(root, 'tools/render.py'),
-        input,
-        png,
-        String(options.width),
-        String(options.height),
-        String(options.samples),
-        ...(blend ? [blend] : []),
-      ],
-      { timeout: 600_000, maxBuffer: 16 * 1024 * 1024 },
-    )
-    const metrics = measure(await readFile(png))
-    const { label, width, height, samples } = options
-    const metadata: Shot = {
-      label,
-      width,
-      height,
-      samples,
-      blend: options.blend,
-      revision,
-      id: basename(dir),
-      time: Date.now(),
-      scene: frame.scene,
-      metrics,
-    }
-    await writeFile(join(dir, 'pending.json'), JSON.stringify(metadata))
-    await rename(join(dir, 'pending.json'), join(dir, 'shot.json'))
-    return { revision, png, blend, metrics }
-  } finally {
-    await unlink(input)
+export async function render(frame: Frame, revision: number, options: TraceOptions & { label: string }) {
+  const { png: bytes, ...info } = await traceImage(frame, options)
+  const metrics = measure(bytes)
+  await mkdir(folder, { recursive: true })
+  const dir = await mkdtemp(join(folder, 'r' + revision + '-'))
+  const png = join(dir, 'render.png')
+  await writeFile(png, bytes)
+  const { label, width, height, samples } = options
+  const metadata: Shot = {
+    label,
+    width,
+    height,
+    samples,
+    ...info,
+    revision,
+    id: basename(dir),
+    time: Date.now(),
+    scene: frame.scene,
+    metrics,
   }
+  await writeFile(join(dir, 'pending.json'), JSON.stringify(metadata))
+  await rename(join(dir, 'pending.json'), join(dir, 'shot.json'))
+  return { revision, png, metrics, ...info }
 }

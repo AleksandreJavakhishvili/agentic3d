@@ -1,10 +1,11 @@
 import { Document, NodeIO, type Mesh, type mat4 } from '@gltf-transform/core'
 import { KHRMaterialsTransmission, KHRMaterialsIOR } from '@gltf-transform/extensions'
 import { Color } from 'three'
-import { mkdir, writeFile } from 'node:fs/promises'
-import { randomUUID } from 'node:crypto'
+import { writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import pkg from '../package.json' with { type: 'json' }
 import { join } from 'node:path'
-import { local } from './store.js'
+import { exportDirectory } from './workspace.js'
 import type { Frame } from './types.js'
 export async function glb({ scene, model }: Frame) {
   const doc = new Document(),
@@ -70,11 +71,27 @@ export async function glb({ scene, model }: Frame) {
   return new NodeIO().registerExtensions([KHRMaterialsTransmission, KHRMaterialsIOR]).writeBinary(doc)
 }
 export async function exportProject(frame: Frame, revision: number) {
-  const folder = join(local, 'exports', 'r' + revision + '-' + randomUUID())
-  await mkdir(folder, { recursive: true })
+  const folder = await exportDirectory(revision)
   const asset = join(folder, 'model.glb'),
-    project = join(folder, 'scene.json')
-  await writeFile(asset, await glb(frame))
-  await writeFile(project, JSON.stringify(frame.scene, null, 2))
-  return { revision, asset, project }
+    project = join(folder, 'scene.json'),
+    manifest = join(folder, 'manifest.json')
+  const source = JSON.stringify(frame.scene, null, 2)
+  const binary = await glb(frame)
+  const hash = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex')
+  const inventory = {
+    version: 1,
+    engine: pkg.version,
+    revision,
+    generator: frame.scene.generator,
+    sha256: { 'scene.json': hash(source), 'model.glb': hash(binary) },
+    meshes: Object.fromEntries(
+      Object.entries(frame.model.meshes).map(([key, g]) => [key, hash(JSON.stringify(g))]),
+    ),
+  }
+  await Promise.all([
+    writeFile(asset, binary),
+    writeFile(project, source),
+    writeFile(manifest, JSON.stringify(inventory, null, 2)),
+  ])
+  return { revision, asset, project, manifest }
 }

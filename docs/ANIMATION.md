@@ -1,0 +1,49 @@
+# Keyframed scenes
+
+[The example scene](../examples/animation.json) lifts a copper vane as it spins once every four seconds. At one second the vane is 5.5 mm above the origin and has rotated 90° around Z.
+
+Add an optional `animation` object to a scene. This track raises the vane over two seconds and holds it there.
+
+```json
+{
+  "duration": 4,
+  "tracks": [
+    {
+      "target": "parts.vane.position",
+      "keys": [
+        { "time": 0, "value": [0, 0, 4] },
+        { "time": 2, "value": [0, 0, 7] }
+      ]
+    }
+  ]
+}
+```
+
+## Targets and units
+
+Replace `id` with an existing authored part or light name. Generated instances cannot be targeted. A part can have a rotation track even if its base rotation is omitted.
+
+| Target                                    | Absolute key value          |
+| ----------------------------------------- | --------------------------- |
+| `parts.id.position`, `lights.id.position` | XYZ in mm, Z up             |
+| `parts.id.rotation`                       | XYZ Euler angles in degrees |
+| `camera.eye`, `camera.target`             | XYZ in mm, Z up             |
+| `camera.span`                             | 0.01 to 10,000 mm           |
+| `lights.id.power`                         | 0 to 1,000,000              |
+| `exposure`                                | −8 to +8 stops              |
+
+All numbers must be finite. XYZ values have exactly three components, each between −10,000 and 10,000. Unknown fields and duplicate targets are rejected.
+
+## Timing
+
+- Set `duration` in seconds, greater than zero and at most 3,600. Key times increase strictly from within the inclusive range of zero to duration.
+- Use 1–256 tracks with 1–1,024 keys each and at most 16,384 keys overall.
+- By default, sample times clamp to the clip. Set `"loop": true` to wrap in both directions. The exact end wraps to zero. Match the final pose to the first for a seamless loop.
+- Each track holds its first and last values outside its keyed interval. A single key holds a constant value. Untracked properties retain their authored values.
+- Scalars and vector components interpolate linearly. Rotation uses the shorter arc on each axis for differences under 360°. From 350° to 10° the midpoint is 360°. Exactly 180° follows the signed difference. Differences of 360° or more preserve authored turns. To turn +270°, insert a 135° midpoint.
+
+## TypeScript
+
+Parse the animation with `animationSchema`. Call `validateAnimation(scene)` after loading or editing the scene to catch missing targets, including parts removed by an edit.
+
+`sampleScene(scene, seconds)` returns an independent scene with the tracks preserved. It checks the animation and rejects nonfinite times and animated camera samples where the eye and target are less than 0.001 mm apart. A scene without animation returns an unchanged copy. Sampling requires no frame rate or previous frame.

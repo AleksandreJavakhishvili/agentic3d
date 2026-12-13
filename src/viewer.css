@@ -145,9 +145,7 @@ strong {
   font-size: 16px;
   font-weight: 500;
 }
-#meta {
-  margin-left: 18px;
-}
+
 #status:before {
   content: '';
   display: inline-block;
@@ -217,8 +215,6 @@ output {
     gap: 0;
   }
   #meta {
-    display: block;
-    margin: 5px 0 0;
     font-size: 10px;
   }
   #download,
@@ -235,5 +231,174 @@ output {
   }
   #strip img {
     width: 47px;
+  }
+}
+main,
+.actions,
+#pair {
+  display: flex;
+}
+.actions,
+#pair {
+  align-items: center;
+  gap: 6px;
+}
+#stage {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+}
+#lighting {
+  flex: none;
+  width: 302px;
+  max-width: 100%;
+  padding: 20px;
+  overflow: auto;
+  background: #202123;
+  font-size: 13px;
+}
+#exposure,
+#feedback {
+  color: #c4f696;
+}
+h2 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin: 22px 0 10px;
+  color: #afb2b4;
+}
+h2 small {
+  text-transform: none;
+  font-weight: normal;
+}
+#panels > div {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 5px 10px;
+  padding: 11px 0;
+  border-block-end: 1px solid #37383a;
+  overflow-wrap: anywhere;
+}
+#panels i {
+  width: 24px;
+  height: 24px;
+  border: 1px solid #ffffff38;
+  border-radius: 6px;
+  grid-row: span 2;
+}
+#panels small:last-child {
+  grid-column: 2 / -1;
+  white-space: normal;
+  color: #c9cbcc;
+  letter-spacing: 0;
+}
+dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 7px;
+  margin: 0;
+}
+dd {
+  text-align: right;
+  font: 12px monospace;
+}
+#lighting p,
+#feedback {
+  font-size: 12px;
+  line-height: 1.5;
+}
+#lighting p {
+  color: #bdc0c2;
+}
+#copy,
+#command {
+  width: 100%;
+  margin-bottom: 6px;
+}
+#command {
+  height: 80px;
+}
+.actions button[aria-expanded='true'],
+.actions button[aria-pressed='true'],
+#copy {
+  background: #30382c;
+  border-color: #89a86d;
+  color: #d2ffac;
+}
+#status {
+  margin-left: 12px;
+}
+#strip button[data-slot]::after {
+  content: attr(data-slot);
+  background: #c4f696;
+  color: #17181a;
+  border-radius: 4px;
+  font-weight: bold;
+  padding: 3px 6px;
+}
+footer .row {
+  gap: 8px;
+}
+footer .row > :first-child,
+#caption,
+#meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#caption,
+#meta {
+  display: block;
+}
+#meta {
+  margin: 4px 0 0;
+}
+@media (max-width: 850px) {
+  #hint {
+    display: none;
+  }
+  #lighting {
+    position: absolute;
+    inset: 0 0 0 auto;
+    box-shadow: -8px 0 16px #0002;
+  }
+}
+@media (max-width: 560px) {
+  .actions button {
+    padding: 8px 9px;
+  }
+  .project {
+    gap: 5px;
+  }
+  #status {
+    display: none;
+  }
+  #strip button {
+    gap: 6px;
+    padding-right: 8px;
+  }
+  #strip:not(:empty) {
+    margin-top: 10px;
+  }
+}
+@media (max-height: 520px) {
+  header {
+    height: 46px;
+  }
+  footer {
+    padding-block: 6px;
+  }
+  #strip:not(:empty) {
+    margin-top: 6px;
+  }
+  #strip img {
+    width: 36px;
   }
 }

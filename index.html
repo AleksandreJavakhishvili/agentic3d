@@ -14,15 +14,44 @@
         >Exploratium
       </div>
       <div class="project"><span id="title"></span><small id="rev"></small></div>
-      <button id="inspect" aria-expanded="false">{ } &nbsp; Scene</button>
+      <div class="actions">
+        <button id="lights" aria-controls="lighting" aria-expanded="false">Lighting</button>
+        <button id="inspect" aria-expanded="false">{ } &nbsp; Scene</button>
+      </div>
     </header>
     <main>
-      <div id="canvas"></div>
-      <img id="photo" hidden alt="Selected studio render" />
-      <nav><button id="orbit">Live 3D</button><button id="still">Renders</button></nav>
-      <button id="reset" hidden>↻ &nbsp; Reset view</button>
-      <a id="download" hidden download>↓ &nbsp; Save PNG</a>
-      <output id="error"></output>
+      <div id="stage">
+        <div id="canvas"></div>
+        <img id="photo" hidden alt="Selected studio render" />
+        <nav><button id="orbit">Live 3D</button><button id="still">Renders</button></nav>
+        <button id="reset" hidden>↻ &nbsp; Reset view</button>
+        <a id="download" hidden download>↓ &nbsp; Save PNG</a>
+        <output id="error"></output>
+      </div>
+      <section id="lighting" hidden aria-label="Lighting">
+        <div class="row"><strong>Lighting</strong><span id="exposure"></span></div>
+        <h2>Panels <small>XYZ in mm · Z up</small></h2>
+        <div id="panels"></div>
+        <div id="metrics">
+          <h2>Shot metrics</h2>
+          <dl>
+            <dt>Mean luma</dt>
+            <dd id="luma"></dd>
+            <dt>Highlights</dt>
+            <dd id="highlights"></dd>
+            <dt>Shadows</dt>
+            <dd id="shadows"></dd>
+          </dl>
+        </div>
+        <h2>Agent workflow</h2>
+        <p>
+          Test these lights and exposure on the saved revision. Paste into the studio terminal for a
+          temporary render.
+        </p>
+        <button id="copy">Copy render command</button>
+        <textarea id="command" readonly hidden aria-label="Render command"></textarea>
+        <span id="feedback" role="status"></span>
+      </section>
       <aside hidden>
         <div class="row">Scene JSON<button id="save">↓ &nbsp; Save</button></div>
         <pre></pre>
@@ -31,7 +60,22 @@
     <footer>
       <div class="row">
         <div><strong id="caption"></strong><small id="meta"></small></div>
-        <span id="status">Connecting</span>
+        <div class="actions">
+          <small id="hint" hidden>A pinned · Select B below · Press A or B</small>
+          <button
+            title="Pin this render as A and choose B from the filmstrip"
+            id="compare"
+            hidden
+            aria-pressed="false"
+          >
+            Compare
+          </button>
+          <div id="pair" hidden role="group" aria-label="Switch renders">
+            <button id="a" aria-keyshortcuts="a" title="Show pinned render (A)">A</button>
+            <button id="b" aria-keyshortcuts="b" title="Show comparison render (B)">B</button>
+          </div>
+          <span id="status">Connecting</span>
+        </div>
       </div>
       <div id="strip"></div>
     </footer>

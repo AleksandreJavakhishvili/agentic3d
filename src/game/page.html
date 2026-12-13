@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Collection run</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      color: #fff9e7;
+      background: radial-gradient(ellipse at 50% 30%, #335783, #172843 70%, #111932);
+      font:
+        600 16px system-ui,
+        sans-serif;
+    }
+    canvas {
+      display: block;
+    }
+    header,
+    footer {
+      position: absolute;
+      left: 5%;
+      right: 5%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header {
+      top: 4%;
+    }
+    footer {
+      bottom: 4%;
+      color: #c3d6ee;
+      font-size: 14px;
+    }
+    h1 {
+      font-size: clamp(21px, 4vw, 38px);
+      letter-spacing: -0.04em;
+      margin: 0;
+      overflow-wrap: anywhere;
+      max-height: 2.6em;
+      overflow: hidden;
+    }
+    small {
+      color: #ffcf66;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      font-size: 11px;
+    }
+    output,
+    button {
+      background: #102039aa;
+      color: inherit;
+      border: 1px solid #ffffff38;
+      padding: 12px 20px;
+      border-radius: 24px;
+      white-space: nowrap;
+      font: inherit;
+    }
+    output {
+      color: #ffdc78;
+      white-space: pre;
+      font-variant-numeric: tabular-nums;
+    }
+    #progress {
+      font-size: 13px;
+      color: #c3d6ee;
+      max-width: 32ch;
+    }
+    button {
+      cursor: pointer;
+      touch-action: none;
+    }
+    button:active,
+    button.held {
+      background: #477c91;
+    }
+    #pad {
+      display: none;
+      grid-template-columns: repeat(3, 54px);
+      gap: 5px;
+    }
+    #pad button {
+      height: 52px;
+      padding: 0;
+      font-size: 23px;
+    }
+    #win {
+      text-align: center;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: #102039ee;
+      border-radius: 26px;
+      padding: 32px;
+      min-width: 270px;
+    }
+    #win button {
+      background: #ffdc78;
+      color: #142640;
+    }
+    @media (pointer: coarse), (max-width: 700px) {
+      #pad {
+        display: grid;
+      }
+      footer span {
+        display: none;
+      }
+      footer {
+        bottom: 2%;
+      }
+    }
+    @media (max-height: 480px) and (orientation: landscape) {
+      header,
+      footer {
+        left: 2%;
+        right: 2%;
+      }
+      h1 {
+        font-size: 19px;
+        max-width: 22vw;
+      }
+      small,
+      footer span {
+        display: none;
+      }
+      #pad {
+        grid-template-columns: repeat(3, 44px);
+        gap: 2px;
+      }
+      #pad button {
+        height: 44px;
+      }
+      output,
+      button {
+        padding: 9px 12px;
+      }
+    }
+  </style>
+  <header>
+    <div>
+      <small>Collect every light</small>
+      <h1></h1>
+      <div id="progress"></div>
+    </div>
+    <output></output>
+  </header>
+  <footer>
+    <span>Move with WASD or arrow keys</span>
+    <div id="pad">
+      <button style="grid-column: 2" aria-label="Up" data-key="ArrowUp">↑</button>
+      <button style="grid-column: 1" aria-label="Left" data-key="ArrowLeft">←</button>
+      <button aria-label="Down" data-key="ArrowDown">↓</button>
+      <button aria-label="Right" data-key="ArrowRight">→</button>
+    </div>
+    <button id="reset">Restart · R</button>
+  </footer>
+  <section id="win" hidden aria-live="polite">
+    <small>All lights collected</small>
+    <h2>Run complete</h2>
+    <button>Play again</button>
+  </section>
+  <!-- game -->
+</html>

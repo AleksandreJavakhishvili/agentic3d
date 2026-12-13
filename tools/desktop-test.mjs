@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
+import { _electron } from 'playwright-core'
+
+const executablePath = resolve(
+  import.meta.dirname,
+  '../release',
+  'Exploratium-darwin-' + process.arch,
+  'Exploratium.app/Contents/MacOS/Exploratium',
+)
+const app = await _electron.launch({ executablePath, timeout: 15000 })
+let origin
+try {
+  const page = await app.firstWindow({ timeout: 10000 })
+  page.setDefaultTimeout(12000)
+  page.on('pageerror', console.error)
+  await page.locator('#orbit:enabled').waitFor()
+  origin = new URL(page.url()).origin
+  assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
+  const state = await (await fetch(origin + '/api/state')).json()
+  assert.equal(await page.locator('#title').textContent(), state.scene.name)
+  assert.equal((await fetch(origin + '/api/state', { method: 'POST' })).status, 403)
+  assert.equal((await fetch(origin + '/.local/studio.sqlite')).status, 404)
+  if (state.shots.length)
+    await page.waitForFunction(() => document.querySelector('#photo').naturalWidth > 0)
+  await page.locator('#orbit').click()
+  await page.locator('#canvas canvas').waitFor()
+  const gpu = await app.evaluate(({ app, BrowserWindow }) => {
+    const prefs = BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences()
+    return {
+      packaged: app.isPackaged,
+      sandbox: prefs.sandbox,
+      contextIsolation: prefs.contextIsolation,
+      nodeIntegration: prefs.nodeIntegration,
+      webgl: app.getGPUFeatureStatus().webgl,
+    }
+  })
+  const renderer = await page.evaluate(() => {
+    const gl = document.querySelector('#canvas canvas').getContext('webgl2')
+    return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)
+  })
+  console.log({
+    origin,
+    revision: state.revision,
+    scene: state.scene.name,
+    shots: state.shots.length,
+    gpu,
+    renderer,
+  })
+  assert.deepEqual(gpu, {
+    packaged: true,
+    sandbox: true,
+    contextIsolation: true,
+    nodeIntegration: false,
+    webgl: 'enabled',
+  })
+  assert.doesNotMatch(renderer, /swiftshader|software/i)
+  assert.equal(await page.evaluate(() => typeof process), 'undefined')
+  assert.equal(await page.locator('#error').textContent(), '')
+} finally {
+  await app.close()
+}
+await assert.rejects(fetch(origin + '/api/state'))

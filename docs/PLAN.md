@@ -1,23 +1,19 @@
 # Exploratium implementation plan
 
-## 01 · Agent-operated product studio
+[Original objective and follow-up](GOAL.md) · [Evidence and limits](STATUS.md)
 
-One local scene, one validated command surface, multiple clients. Acceptance requires an agent to inspect the scene, change a stone and lighting in a single revision, render, evaluate the image, and restore a previous revision. A second client must detect stale edits. A person can review the same scene without installing a model or connecting an account.
+## Platform acceptance
 
-- Define a versioned scene and evaluated triangle geometry. Use two generators to exercise the boundary.
-- Expose identical operations over CLI and MCP stdio. Persist complete revisions transactionally.
-- Implement the three-sided half eternity band as a procedural example. Compare to the reference visually.
-- Review geometry in a small orbit viewer. Render offline in Cycles, including a portable Blender export.
-- Test validation, concurrency, geometry, transport, rendering and browser behavior. Record exact results in STATUS.md.
+1. Validate one versioned project across CLI, MCP, SDK, browser and desktop. Demonstrate atomic conflict handling, restore and an isolated temporary render.
+2. Exercise the same modeling API with jewelry, a lamp, a procedural tea set and imported geometry. Share named geometry, test parent transforms and reject invalid references. Verify interchangeable GLB and JSON plus CAD export and content digests.
+3. Render the jewelry study with native code, six colors under fixed lighting. Compare CPU and Metal workloads against higher-sample references. Expose light geometry, brightness, diagnostics, variation scoring, and A/B inspection.
+4. Exercise fixed-step rigid bodies, deterministic replay, collisions and baked video. Check keyframe interpolation and looping independently. Keep solver state separate from editable scene data.
+5. Deliver two offline playable levels with input, collision, game rules, retry and deterministic headless testing. Test locally packaged HTML in Chrome and desktop hardware rendering on Apple silicon.
 
-## 02 · Authoring beyond the demo
+## Physics follow-up
 
-Add reusable meshes, hierarchies, transforms, asset hashes and glTF interchange driven by a second product scene. Version generator implementations before external distribution. Add an image comparison harness with fixed cameras and lighting. Keep target selection and aesthetic evaluation in external agents.
+Use simple fixtures with known answers to compare a custom solver and the existing adapter. Measure free fall, supported contacts, rebound and deterministic replay. Explicitly report unsupported shapes. Keep Rapier available. Add agent-readable contact and performance diagnostics. Preserve reproducibility of the existing games and studio.
 
-## 03 · Simulation and playback
+## Longer-term engineering
 
-Introduce a fixed-step runtime only when a demo needs motion. Start with a rigid-body adapter. Check gravity, contact, sleep, replay and state capture on identical fixtures. Keep solver-native state separate from portable transforms. Compare a custom solver using the same tests. Record backend versions and baked output.
-
-## 04 · Game creation
-
-Ship a standalone runtime consuming optimized scene assets without the studio. Add input, scripting, play mode, packaging and headless tests, beginning with one interactive demo. Expand based on measured bottlenecks. Avoid building speculative plugin APIs before multiple implementations exist.
+Measure large-scene costs before replacing the binary triangle format or adding persistent rendering workers. Track cross-platform support with actual device tests. Extend modeling, material, animation and game tools against new projects. Keep machine-verified results separate from aspirations such as matching the breadth of an established editor.

@@ -39,7 +39,7 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   }
   assert.equal((await ok('edit', change)).revision, 2)
   assert.equal((await call('edit', change)).isError, true)
-  if (process.env.TEST_CYCLES) {
+  if (process.env.TEST_RENDER) {
     const result = await call('render', {
       width: 160,
       height: 120,

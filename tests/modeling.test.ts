@@ -1,0 +1,193 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Vector3 } from 'three'
+import { z } from 'zod'
+import example from '../examples/modeling.json' with { type: 'json' }
+import { evaluate } from '../src/scene.js'
+import { assetSchema } from '../src/assets.js'
+import { shapeGeometry, shapeSchema } from '../src/modeling.js'
+
+function solid(input: unknown) {
+  const mesh = shapeGeometry(shapeSchema.parse(input))
+  assetSchema.parse(mesh)
+  const { positions, indices, normals } = mesh
+  const vertices: Vector3[] = []
+  for (let i = 0; i < positions.length; i += 3) {
+    vertices.push(new Vector3().fromArray(positions, i))
+    assert.ok(Math.abs(new Vector3().fromArray(normals!, i).length() - 1) < 1e-5)
+  }
+  for (const axis of ['x', 'y', 'z'] as const) {
+    const values = vertices.map((p) => p[axis])
+    assert.equal(Math.min(...values), -0.5)
+    assert.equal(Math.max(...values), 0.5)
+  }
+  const edges = new Set<number>()
+  const key = (a: number, b: number) => a * vertices.length + b
+  let volume = 0
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = indices.slice(i, i + 3)
+    volume += vertices[a].dot(vertices[b].clone().cross(vertices[c])) / 6
+    for (const [u, v] of [
+      [a, b],
+      [b, c],
+      [c, a],
+    ]) {
+      assert.ok(!edges.has(key(u, v)), 'duplicate directed edge')
+      edges.add(key(u, v))
+    }
+  }
+  for (const edge of edges)
+    assert.ok(edges.has(key(edge % vertices.length, Math.floor(edge / vertices.length))), 'open seam')
+  assert.equal(vertices.length - edges.size / 2 + indices.length / 3, 2)
+  assert.ok(volume > 0 && volume <= 1.000001)
+  return volume
+}
+
+test('profile winding, automatic caps and axis poles', () => {
+  const cylinder = solid({
+    kind: 'lathe',
+    profile: [
+      [2, 4],
+      [2, 0],
+    ],
+  })
+  assert.ok(Math.abs(cylinder - Math.PI / 4) < 0.001)
+  const cone = solid({
+    kind: 'lathe',
+    profile: [
+      [0, 0],
+      [2, 0],
+      [0, 4],
+    ],
+  })
+  assert.ok(Math.abs(cone - cylinder / 3) < 1e-8)
+})
+test('concave polygon supports a chamfer and either winding', () => {
+  const polygon = [
+    [0, 0],
+    [4, 0],
+    [4, 2],
+    [2, 2],
+    [2, 4],
+    [0, 4],
+  ]
+  const base = solid({ kind: 'extrude', polygon })
+  assert.ok(Math.abs(base - 0.75) < 1e-8)
+  assert.ok(solid({ kind: 'extrude', polygon: polygon.reverse(), bevel: 0.2 }) < base)
+})
+test('sweeps close both ends and transport sections around 3D bends', () => {
+  solid({
+    kind: 'sweep',
+    path: [
+      [0, 0, 2],
+      [0, 0, -2],
+    ],
+    radius: 1,
+  })
+  solid({
+    kind: 'sweep',
+    path: [
+      [0, 0, 0],
+      [0, 0, 2],
+      [3, 1, 3],
+      [3, 4, 2],
+    ],
+    radius: 0.3,
+  })
+})
+test('rounded box welds face boundaries at both segment limits', () => {
+  for (const segments of [1, 16]) solid({ kind: 'roundedBox', size: [3, 4, 2], radius: 0.8, segments })
+})
+test('sample reuses valid named solids', () => {
+  const { model } = evaluate(example)
+  assert.equal(Object.keys(model.meshes).length, 5)
+  assert.equal(model.objects.dawn.mesh, model.objects.dusk.mesh)
+  assert.equal(model.objects.dawn.matrix[0], 84)
+  assert.equal(model.objects.dawn.matrix[14], 48.5)
+  const used = new Set(Object.values(example.parts).map((p) => p.asset))
+  assert.deepEqual(used, new Set(Object.keys(example.shapes)))
+  for (const s of Object.values(example.shapes)) solid(s)
+})
+test('reject invalid outlines, offsets, paths and tessellation limits', () => {
+  const square = [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+  ]
+  const sweep = { kind: 'sweep', radius: 0.2 }
+  for (const input of [
+    {
+      kind: 'lathe',
+      profile: [
+        [1, 0],
+        [0, 1],
+        [1, 2],
+      ],
+    },
+    {
+      kind: 'lathe',
+      profile: [
+        [1, 0],
+        [1, 1],
+      ],
+      segments: 257,
+    },
+    {
+      kind: 'lathe',
+      profile: [
+        [-1, 0],
+        [2, 1],
+      ],
+    },
+    {
+      kind: 'extrude',
+      polygon: [
+        [0, 0],
+        [2, 2],
+        [0, 2],
+        [3, 0],
+      ],
+    },
+    { kind: 'extrude', polygon: square, bevel: 0.5 },
+    { kind: 'extrude', polygon: square, depth: 4, bevel: 0.6 },
+    { kind: 'extrude', polygon: Array(129).fill([1, 1]) },
+    {
+      ...sweep,
+      path: [
+        [0, 0, 0],
+        [0, 0, 0],
+      ],
+    },
+    {
+      ...sweep,
+      path: [
+        [0, 0, 0],
+        [0, 0, 1],
+        [0, 0, 0],
+      ],
+    },
+    {
+      ...sweep,
+      path: [
+        [0, 0, 0],
+        [2, 2, 0],
+        [2, 0, 0],
+        [0, 2, 0],
+      ],
+    },
+    {
+      ...sweep,
+      path: [
+        [0, 0, 0],
+        [0.1, 0, 0],
+        [0.1, 1, 0],
+      ],
+    },
+    { kind: 'roundedBox', radius: 0.5 },
+    { kind: 'roundedBox', segments: 2.5 },
+    { kind: 'roundedBox', typo: 1 },
+  ])
+    assert.equal(shapeSchema.safeParse(input).success, false, JSON.stringify(input))
+  assert.ok(z.toJSONSchema(shapeSchema))
+})
