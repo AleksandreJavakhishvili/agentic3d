@@ -265,7 +265,7 @@ Use `contact` to respond to the start of touching. Use `impact` to respond to a 
 
 Supply distinct rigid body names in either order. At least one must be dynamic. Name a compound by its root. A response with positive normal impulse qualifies when its fastest loaded point approaches within the specified speed range and its total normal impulse falls within `minNormalImpulseKgMmS` and `maxNormalImpulseKgMmS`. Bounds include both endpoints. Omitted minima default to zero and omitted maxima are unbounded. A resting support can transfer momentum on successive ticks. Set a minimum speed to ignore slow contacts.
 
-[Tempo](../examples/tempo.json) uses native entry timing. To replay the [same inputs](../examples/replays/tempo.json) on both backends, remove `physics.contactTiming`, set `physics.bodies.pulse.shape` to `sphere` and choose `physics.backend`. This proxy preserves the puck’s horizontal radius and changes how it responds to tilt. The original cylinder missed the final speed threshold on Rapier. The [replay test](../tests/impact-rules.test.ts) checks both engines with the spherical proxy and unchanged rules.
+[Tempo](../examples/tempo.json) sets `physics.bodies.pulse.rotationAxis` to `z` so the puck can spin without tipping. To run the [same inputs](../examples/replays/tempo.json) on Rapier, remove the native-only `physics.contactTiming` field and set `physics.backend` to `rapier`. The [replay test](../tests/impact-rules.test.ts) keeps the original cylinder and speed thresholds on both engines.
 
 Each rule retains its first qualifying response per tick. The solver checks the bounds together on each response, so separate bounces cannot add up to pass a threshold. After physics, normal rule order and guards apply. The `once` guard restricts the rule to one successful activation per session. A rule entry in `trace_game` includes the matching [impact](PHYSICS.md#ordered-impulse-log), even when a guard prevents the action. Use a rule breakpoint to inspect it. The optional impulse log has independent filters and pagination.
 
@@ -282,7 +282,7 @@ Build the standalone game with the commands below. Drive the white puck with the
 )
 ```
 
-The [recording](../examples/replays/tempo.json) scores at ticks 136, 391 and 543. The breakpoint at the second pad reports about 23.58 mm/s closing speed and 27.24 kg·mm/s normal impulse. Open the packaged HTML offline to watch the replay or take control.
+The [recording](../examples/replays/tempo.json) scores at ticks 136, 391 and 543 on native and 137, 392 and 544 on Rapier. The native breakpoint at the second pad reports about 23.58 mm/s closing speed and 27.24 kg·mm/s normal impulse. Open the packaged HTML offline to watch the replay or take control.
 
 ## Plan and drive a route
 

@@ -123,14 +123,13 @@ test('multiple rebounds activate a rule once per tick and keep the first qualify
 
 function portableTempo(backend: string) {
   const { contactTiming, ...physics } = level.physics
-  const { bodies } = physics
   return evaluate({
     ...level,
-    physics: { ...physics, backend, bodies: { ...bodies, pulse: { ...bodies.pulse, shape: 'sphere' } } },
+    physics: { ...physics, backend },
   })
 }
 
-test('the same planar proxy, replay and strike thresholds win on both backends', async () => {
+test('the same cylinder, replay and strike thresholds win on both backends', async () => {
   for (const backend of ['native', 'rapier']) {
     const result = await traceGame(portableTempo(backend), {
       ...demo,

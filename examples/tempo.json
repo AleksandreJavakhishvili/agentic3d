@@ -360,6 +360,7 @@
       },
       "pulse": {
         "type": "dynamic",
+        "rotationAxis": "z",
         "shape": "cylinder",
         "friction": 0,
         "restitution": 0.06
