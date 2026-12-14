@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Agentic3D · Weather comparison</title>
+  <style>
+    body {
+      margin: 0;
+      background: #0a1420;
+      color: #eef5ff;
+      font: 15px system-ui;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 1000px;
+      margin: 5vh auto;
+      padding: 0 5%;
+    }
+    h1 {
+      font-size: clamp(30px, 5vw, 52px);
+      letter-spacing: -0.04em;
+      margin: 10px 0;
+    }
+    small {
+      color: #53e9bd;
+      letter-spacing: 0.16em;
+      font-weight: bold;
+    }
+    p {
+      color: #abc0d4;
+      line-height: 1.6;
+      max-width: 84ch;
+    }
+    section,
+    select,
+    button {
+      background: #142434;
+      border: 1px solid #294153;
+      color: inherit;
+      border-radius: 12px;
+    }
+    select,
+    button {
+      font: inherit;
+      padding: 9px 12px;
+      cursor: pointer;
+    }
+    section {
+      padding: 18px;
+      margin: 24px 0;
+      overflow: auto;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    svg {
+      width: 100%;
+      min-width: 480px;
+      display: block;
+    }
+    text {
+      fill: #adc6d8;
+      font-size: 13px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      white-space: nowrap;
+      text-align: right;
+      font-size: 14px;
+    }
+    th,
+    td {
+      padding: 10px;
+      border-bottom: 1px solid #2c4054;
+    }
+    th {
+      color: #bcd0df;
+      font-weight: 500;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+    }
+    tr:hover {
+      background: #1e3649;
+    }
+    strong {
+      color: #75efd2;
+    }
+  </style>
+  <main>
+    <small>AGENTIC3D &nbsp; / &nbsp; FLIGHT DECK</small>
+    <h1>Weather comparison</h1>
+    <p id="summary"></p>
+    <section>
+      <header>
+        <label
+          >Compare
+          <select id="metric">
+            <option value="offset">Final horizontal displacement (m)</option>
+            <option value="altitudeRms">RMS altitude change (m)</option>
+            <option value="energyWh">Energy used (Wh)</option>
+            <option value="peakSpeed">Peak speed (m/s)</option>
+            <option value="contacts">Contact events</option>
+          </select></label
+        ><span id="stats"></span>
+      </header>
+      <svg viewBox="0 0 800 285" role="img" aria-label="Selected metric against wind speed"></svg>
+      <p>
+        Each point represents one flight. Orange marks contact with the ground or an obstacle. Hover over
+        a point for case details. Gusts, wind direction and obstacles can affect the result.
+      </p>
+    </section>
+    <header>
+      <h2>Cases</h2>
+      <button>Download JSON</button>
+    </header>
+    <section>
+      <table>
+        <thead>
+          <tr>
+            <th>Case</th>
+            <th>Wind XYZ (m/s)</th>
+            <th>Gust</th>
+            <th>Offset (m)</th>
+            <th>Altitude RMS (m)</th>
+            <th>Wh</th>
+            <th>Contacts</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+  <script>
+    const report = __WEATHER__
+    const $ = (s) => document.querySelector(s)
+    const rows = report.results.map((r, i) => ({
+      ...r,
+      i: i + 1,
+      speed: Math.hypot(...r.weather.wind),
+      offset: Math.hypot(
+        r.finalPosition[0] - report.config.start[0],
+        r.finalPosition[1] - report.config.start[1],
+      ),
+    }))
+    $('#summary').textContent =
+      rows.length +
+      ' flights · ' +
+      rows[0].seconds.toFixed(2) +
+      ' seconds each · ' +
+      report.hz +
+      ' Hz · ' +
+      report.engine +
+      ' · ' +
+      report.config.massKg +
+      ' kg. All cases use the same starting pose and control inputs. Altitude change and horizontal displacement are measured from the start.'
+    const wind = (r) => r.weather.wind.map((v) => v.toFixed(2)).join(' / ')
+    function draw() {
+      const m = $('#metric').value
+      const maxX = Math.max(1, ...rows.map((r) => r.speed)),
+        maxY = Math.max(0.001, ...rows.map((r) => r[m]))
+      const mean = rows.reduce((v, r) => v + r[m], 0) / rows.length
+      $('#stats').innerHTML =
+        'Mean <strong>' +
+        mean.toFixed(3) +
+        '</strong> &nbsp; Max <strong>' +
+        Math.max(...rows.map((r) => r[m])).toFixed(3) +
+        '</strong>'
+      let svg = ''
+      for (let i = 0; i <= 4; i++) {
+        const y = 224 - i * 50
+        svg +=
+          '<path stroke="#324658" d="M74 ' +
+          y +
+          'H778"/><text text-anchor="end" x="64" y="' +
+          (y + 5) +
+          '">' +
+          ((maxY * i) / 4).toFixed(maxY < 0.01 ? 5 : 3) +
+          '</text><text text-anchor="middle" x="' +
+          (74 + i * 176) +
+          '" y="248">' +
+          ((maxX * i) / 4).toFixed(2) +
+          '</text>'
+      }
+      svg += '<text x="426" y="277" text-anchor="middle">Wind speed (m/s)</text>'
+      for (const r of rows)
+        svg +=
+          '<circle cx="' +
+          (74 + (r.speed / maxX) * 704) +
+          '" cy="' +
+          (224 - (r[m] / maxY) * 200) +
+          '" r="5" fill="' +
+          (r.contacts ? '#ff996b' : '#53e9bd') +
+          '" opacity=".8"><title>Case ' +
+          r.i +
+          ' · ' +
+          r[m].toFixed(4) +
+          '</title></circle>'
+      $('svg').innerHTML = svg
+      $('tbody').innerHTML = rows
+        .slice()
+        .sort((a, b) => b[m] - a[m])
+        .map(
+          (r) =>
+            '<tr>' +
+            [
+              r.i,
+              wind(r),
+              r.weather.gust.toFixed(2),
+              r.offset.toFixed(2),
+              r.altitudeRms.toFixed(3),
+              r.energyWh.toFixed(4),
+              r.contacts,
+            ]
+              .map((v) => '<td>' + v + '</td>')
+              .join('') +
+            '</tr>',
+        )
+        .join('')
+    }
+    $('button').onclick = () => {
+      const a = document.createElement('a')
+      a.download = 'flight-study.json'
+      a.href = URL.createObjectURL(
+        new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }),
+      )
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+    }
+    $('#metric').onchange = draw
+    draw()
+  </script>
+</html>

@@ -1,0 +1,13 @@
+{
+  "config": { "start": [0, 0, 2], "seed": 42 },
+  "inputs": [
+    { "ticks": 120 },
+    { "ticks": 420, "forward": 0.85 },
+    { "ticks": 100, "forward": 0.35, "climb": 0.6 },
+    { "ticks": 130, "yaw": 0.6 },
+    { "ticks": 135, "forward": 0.5 },
+    { "ticks": 130 },
+    { "ticks": 180, "climb": -0.45 },
+    { "ticks": 120 }
+  ]
+}

@@ -53,3 +53,5 @@ The last command launches installed Chrome headlessly against the running local 
 - Run npm run physics:bench and the twin marble tests after physics changes. Keep the scene portable and compare solver changes with measured tests.
 
 For jewelry studies, call diamond_search with a pinned revision and pass its cuts and revision to diamond_lab. Review the offline HTML, then use replace with the selected scene only when a project change is intended. [Diamond Lab guide and measurement limits](docs/DIAMOND-LAB.md).
+
+For [Drone Park](docs/DRONES.md), run npm run core:build before drone_simulate, drone_sweep or package_drone. Replay exported JSON through stdin. The flight course uses metres and simulation ticks at 120 Hz.

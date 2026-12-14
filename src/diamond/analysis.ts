@@ -1,10 +1,9 @@
 import { PNG } from 'pngjs'
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { native, wasmFile } from '../portable/files.js'
 import { endianness } from 'node:os'
 import { z } from 'zod'
-import { root } from '../workspace.js'
 import type { Geometry } from '../types.js'
 import {
   fractions,
@@ -17,9 +16,6 @@ import {
 } from '../portable/optics.js'
 import { referenceTrace } from './reference.js'
 
-const target = join(root, 'portable', 'target')
-const native = join(target, 'release', 'agentic3d-core' + (process.platform === 'win32' ? '.exe' : ''))
-export const wasmFile = join(target, 'wasm32-unknown-unknown', 'release', 'agentic3d_core.wasm')
 export const opticsSchema = z.enum(['auto', 'typescript', 'wasm', 'native']).default('auto')
 type Engine = z.output<typeof opticsSchema>
 let wasm: Trace | undefined

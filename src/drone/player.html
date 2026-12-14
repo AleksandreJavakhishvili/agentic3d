@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Flight Deck · Quadcopter Simulator</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --mint: #81f5ce;
+        --glass: rgba(10, 23, 32, 0.88);
+        --line: #ffffff24;
+        --gap: clamp(10px, 2vw, 26px);
+        font:
+          14px system-ui,
+          sans-serif;
+        color: #f6fbff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #152735;
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100dvh;
+      }
+      header,
+      footer,
+      section,
+      nav,
+      .row,
+      button,
+      .panel {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      header,
+      footer {
+        position: fixed;
+        left: var(--gap);
+        right: var(--gap);
+        justify-content: space-between;
+        pointer-events: none;
+      }
+      header {
+        top: max(var(--gap), env(safe-area-inset-top));
+      }
+      footer {
+        bottom: max(var(--gap), env(safe-area-inset-bottom));
+        flex-direction: column;
+      }
+      .panel,
+      aside {
+        pointer-events: auto;
+        background: var(--glass);
+        backdrop-filter: blur(16px);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        box-shadow: 0 5px 20px #08141e29;
+      }
+      .panel {
+        padding: 6px;
+      }
+      section {
+        padding: 0 9px;
+        min-height: 36px;
+      }
+      svg {
+        width: 18px;
+        height: 18px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .logo {
+        color: var(--mint);
+        width: 26px;
+        height: 26px;
+      }
+      strong {
+        font-size: 15px;
+        letter-spacing: -0.3px;
+      }
+      small,
+      dt {
+        color: #b9cbd6;
+        font: 600 10px system-ui;
+        letter-spacing: 1.3px;
+        text-transform: uppercase;
+      }
+      #status {
+        color: var(--mint);
+      }
+      #status:before,
+      #record:before {
+        content: '';
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+        margin-right: 6px;
+        vertical-align: 1px;
+      }
+      #record:before {
+        background: #ff8079;
+        margin: 0;
+        width: 10px;
+        height: 10px;
+      }
+      #record[aria-pressed='true']:before {
+        border-radius: 2px;
+      }
+      #status[data-mode='recording'],
+      #contact {
+        color: #ff988e;
+      }
+      #status[data-mode='paused'],
+      #battery.low {
+        color: #ffcc79;
+      }
+      #battery {
+        color: var(--mint);
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      #battery i {
+        width: 30px;
+        height: 14px;
+        border: 1.5px solid currentColor;
+        border-radius: 4px;
+        padding: 2px;
+        position: relative;
+      }
+      #battery i:after {
+        content: '';
+        position: absolute;
+        right: -4px;
+        top: 3px;
+        width: 2px;
+        height: 6px;
+        background: currentColor;
+      }
+      #charge {
+        display: block;
+        height: 100%;
+        background: currentColor;
+        border-radius: 1px;
+      }
+      button {
+        font: 600 13px system-ui;
+        color: inherit;
+        cursor: pointer;
+        border: 0;
+        background: transparent;
+        border-radius: 10px;
+        min-height: 36px;
+        padding: 0 10px;
+        gap: 7px;
+        justify-content: center;
+      }
+      button:hover:enabled,
+      button:focus-visible {
+        background: #ffffff20;
+      }
+      button:focus-visible {
+        outline: 2px solid var(--mint);
+      }
+      button:disabled {
+        opacity: 0.42;
+        cursor: default;
+      }
+      button[aria-pressed='true'],
+      button[aria-expanded='true'] {
+        background: #81f5ce22;
+        color: var(--mint);
+      }
+      #record[aria-pressed='true'] {
+        background: #ff807922;
+        color: #ffaaa4;
+      }
+      kbd,
+      output,
+      b,
+      time {
+        font:
+          500 13px ui-monospace,
+          monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      kbd {
+        padding: 2px 5px;
+        font-size: 11px;
+        border: 1px solid var(--line);
+        background: #ffffff0a;
+        border-radius: 5px;
+        color: #d4e3ec;
+      }
+      .sep {
+        width: 1px;
+        height: 22px;
+        background: var(--line);
+      }
+      #metrics {
+        padding: 12px 18px;
+        gap: 18px;
+      }
+      #metrics div {
+        min-width: 82px;
+      }
+      #metrics small {
+        display: block;
+        margin-bottom: 3px;
+      }
+      #metrics output {
+        font-size: 20px;
+        letter-spacing: -0.7px;
+      }
+      em {
+        font: 12px system-ui;
+        color: #bdd0da;
+      }
+      #notice {
+        position: fixed;
+        top: calc(62px + var(--gap));
+        text-align: center;
+        padding: 8px 14px;
+        font-size: 13px;
+      }
+      aside {
+        position: fixed;
+        right: var(--gap);
+        top: calc(66px + max(var(--gap), env(safe-area-inset-top)));
+        width: min(355px, 100vw - 2 * var(--gap));
+        padding: 16px;
+        max-height: calc(
+          100dvh - 130px - 2 * var(--gap) - var(--extra, 0px) - env(safe-area-inset-bottom) -
+            env(safe-area-inset-top)
+        );
+        overflow: auto;
+      }
+      aside .row {
+        justify-content: space-between;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 0;
+      }
+      dl {
+        margin: 0;
+      }
+      dt {
+        border-top: 1px solid var(--line);
+        padding-top: 12px;
+        margin: 12px 0 6px;
+        color: var(--mint);
+      }
+      dd {
+        margin: 0;
+        display: flex;
+        justify-content: space-between;
+        padding: 4px 0;
+        gap: 6px;
+        flex-wrap: wrap;
+        font-size: 13px;
+      }
+      p {
+        font-size: 13px;
+        color: #ccdae3;
+        line-height: 1.5;
+        margin: 10px 0 0;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 850px) {
+        nav kbd,
+        .brand {
+          display: none;
+        }
+        nav.panel {
+          gap: 3px;
+        }
+      }
+      @media (max-width: 690px) {
+        aside {
+          --extra: 40px;
+        }
+        header .panel:first-child section:first-child {
+          display: none;
+        }
+        header button {
+          min-width: 32px;
+        }
+        #battery {
+          gap: 5px;
+        }
+        .panel,
+        section {
+          gap: 6px;
+          padding: 4px;
+        }
+        header button {
+          padding: 0 6px;
+        }
+        header button span,
+        .logo,
+        nav .sep {
+          display: none;
+        }
+        nav.panel {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          width: min(410px, 100%);
+        }
+        nav button {
+          padding: 0 4px;
+          font-size: 12px;
+        }
+        #metrics {
+          padding: 10px;
+          gap: 8px;
+          width: min(410px, 100%);
+          justify-content: space-around;
+        }
+        #metrics div {
+          min-width: 0;
+        }
+        #metrics output {
+          font-size: 16px;
+        }
+        #metrics small {
+          font-size: 9px;
+          letter-spacing: 0.6px;
+        }
+        #metrics em {
+          font-size: 10px;
+        }
+        #battery i {
+          width: 22px;
+        }
+      }
+      @media (max-height: 520px) {
+        :root {
+          --gap: 6px;
+        }
+        #metrics {
+          padding: 6px 12px;
+        }
+        footer {
+          gap: 4px;
+        }
+        #metrics small {
+          display: inline;
+          margin-right: 5px;
+        }
+        #metrics output {
+          font-size: 14px;
+        }
+        aside {
+          top: 62px;
+          max-height: calc(100dvh - 128px - var(--extra, 0px) - env(safe-area-inset-bottom));
+        }
+      }
+      @media (max-height: 600px) and (min-width: 520px) {
+        nav.panel {
+          display: flex;
+          width: auto;
+          gap: 2px;
+        }
+        nav button {
+          padding: 0 6px;
+        }
+        nav kbd,
+        nav .sep {
+          display: none;
+        }
+        aside {
+          --extra: 0px;
+        }
+        #metrics {
+          position: fixed;
+          left: var(--gap);
+          bottom: 66px;
+          flex-direction: column;
+          width: auto;
+          align-items: start;
+          gap: 6px;
+          padding: 8px;
+        }
+        #metrics small {
+          display: block;
+          font-size: 9px;
+        }
+        #metrics output {
+          font-size: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="view" aria-label="Quadcopter flight view"></canvas>
+    <header>
+      <div class="panel">
+        <section>
+          <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M6 6l20 20M6 26L26 6" />
+            <circle cx="6" cy="6" r="5" />
+            <circle cx="26" cy="6" r="5" />
+            <circle cx="6" cy="26" r="5" />
+            <circle cx="26" cy="26" r="5" />
+            <path fill="currentColor" d="M16 10l5 10-5-2-5 2z" />
+          </svg>
+          <strong class="brand">Flight Deck</strong>
+        </section>
+        <section><small id="status">Live</small><time id="clock">00:00</time></section>
+      </div>
+      <div class="panel">
+        <section id="battery">
+          <i><span id="charge"></span></i><output id="percent">100%</output>
+        </section>
+        <button
+          id="telemetry"
+          aria-label="Telemetry"
+          aria-controls="sensors"
+          aria-expanded="false"
+          title="Telemetry (T)"
+        >
+          <svg viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5" /></svg><span>Telemetry</span>
+        </button>
+        <button
+          id="help"
+          aria-label="Help"
+          aria-controls="controls"
+          aria-expanded="false"
+          title="Controls (?)"
+        >
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M9 9a3 3 0 1 1 4 2.83q-1 .4-1 2M12 17v-.2" /></svg
+          ><span>Help</span>
+        </button>
+      </div>
+    </header>
+    <footer>
+      <div class="panel" id="notice" role="status" hidden></div>
+      <div class="panel" id="metrics">
+        <div><small>Altitude</small><output id="altitude"></output> <em>m</em></div>
+        <div><small>Speed</small><output id="speed"></output> <em>m/s</em></div>
+        <div><small>Climb</small><output id="climb"></output> <em>m/s</em></div>
+        <div><small>Heading</small><output id="heading"></output></div>
+      </div>
+      <nav class="panel" aria-label="Flight controls">
+        <button id="fpv" aria-pressed="false">
+          <svg viewBox="0 0 24 24">
+            <rect x="2" y="6" width="13" height="12" rx="2" />
+            <path d="M15 10l7-4v12l-7-4" /></svg
+          >FPV <kbd>F</kbd>
+        </button>
+        <button id="pause"><span>Pause</span> <kbd>Space</kbd></button>
+        <button id="reset">Reset <kbd>R</kbd></button>
+        <i class="sep"></i>
+        <button id="record" aria-pressed="false"><span>Record</span> <kbd>C</kbd></button>
+        <button id="replay" disabled><span>Replay</span> <kbd>P</kbd></button>
+        <button id="download" disabled title="Download recording as JSON">
+          <svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5" /></svg>JSON
+        </button>
+      </nav>
+    </footer>
+    <aside id="controls" hidden>
+      <div class="row">
+        <h2>Flight controls</h2>
+        <button aria-label="Close help">✕</button>
+      </div>
+      <dl>
+        <dt>Keyboard</dt>
+        <dd>Forward / backward <kbd>W / S</kbd></dd>
+        <dd>Left / right <kbd>A / D</kbd></dd>
+        <dd>Climb / descend <kbd>↑ / ↓</kbd></dd>
+        <dd>Yaw left / right <kbd>← / →</kbd></dd>
+        <dd>First-person view <kbd>F</kbd></dd>
+        <dd>Pause / resume <kbd>Space</kbd></dd>
+        <dd>Reset flight <kbd>R</kbd></dd>
+        <dd>Record / stop <kbd>C</kbd></dd>
+        <dd>Replay / exit <kbd>P</kbd></dd>
+        <dd>Telemetry / help <kbd>T / ?</kbd></dd>
+        <dt>Gamepad</dt>
+        <dd>Move <kbd>Right stick</kbd></dd>
+        <dd>Climb and yaw <kbd>Left stick</kbd></dd>
+      </dl>
+      <p id="pad">Press a gamepad button to connect.</p>
+      <p>Release controls to level out and hold vertical speed at zero. Wind can carry you sideways.</p>
+      <p>
+        Record restarts the flight and replaces the last take. Capture up to 10 minutes at 120 Hz. Reset keeps
+        the take. JSON saves the settings and recorded inputs.
+      </p>
+    </aside>
+    <aside id="sensors" hidden>
+      <div class="row">
+        <h2>Telemetry</h2>
+        <button aria-label="Close telemetry">✕</button>
+      </div>
+      <dl>
+        <dt>World · X Y Z</dt>
+        <dd>Position (m) <b id="position"></b></dd>
+        <dd>Velocity (m/s) <b id="velocity"></b></dd>
+        <dd>Wind (m/s) <b id="wind"></b></dd>
+        <dt>Sensors · X Y Z</dt>
+        <dd>GPS (m) <b id="gps"></b></dd>
+        <dd>Accel (m/s²) <b id="accel"></b></dd>
+        <dd>Gyro (rad/s) <b id="gyro"></b></dd>
+        <dt>Aircraft</dt>
+        <dd>Body ω (rad/s) <b id="omega"></b></dd>
+        <dd>Motors (N) <b id="motors"></b></dd>
+        <dd>Energy <b id="energy"></b></dd>
+        <dd>Power <b id="power"></b></dd>
+        <dd>Collisions <b id="collisions"></b></dd>
+        <dd>Contact <b id="contact"></b></dd>
+        <dd>Tick <b id="tick"></b></dd>
+        <dd>Recorded ticks <b id="duration"></b></dd>
+      </dl>
+    </aside>
+    <!-- player -->
+  </body>
+</html>

@@ -29,3 +29,7 @@ The review clients access a read-only loopback server. Agents decide which edits
 ## Extending the platform
 
 Validate new generator parameters before allocation, test topology and keep fixture scenes with the implementation. Add explicit migrations before breaking existing generator semantics. For new rendering or simulation backends, reuse the input fixtures and compare units, geometry, replay, image convergence and timing separately.
+
+## Portable motion simulation
+
+[Drone Park](DRONES.md) uses a separate fixed-step SI simulation alongside studio rigid bodies. The shared Rust dynamics and components have no browser, scene database or controller dependency. A vehicle adapter maps controls to motor loads. Native and WASM entry points share one batch runner, while the browser advances the same vehicle one tick at a time. Settings and inputs can be versioned in the scene. Visualization and sensor noise do not feed back into the vehicle controls.

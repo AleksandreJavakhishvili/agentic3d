@@ -2,6 +2,10 @@
 
 Agentic3D is a local 3D creation environment operated by external agents. The CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or macOS viewer. Two native renderers run independently of third-party 3D applications.
 
+## Drone Park
+
+Run `npm run drone` to build the offline quadcopter trainer and a 100-case weather comparison. [Controls, flight replay and simulation commands](docs/DRONES.md).
+
 ## Diamond Lab
 
 [Build Diamond Live and the portable Rust core](docs/PORTABLE.md) for interactive offline ray maps and accelerated cut screening.

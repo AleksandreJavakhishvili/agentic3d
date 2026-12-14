@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { offlineScript } from '../src/offline.js'
-import { wasmFile } from '../src/diamond/analysis.js'
+import { wasmFile } from '../src/portable/files.js'
 import { cutSchema } from '../src/diamond/cuts.js'
 const source = new URL('../src/diamond/worker.ts', import.meta.url)
 const worker = await offlineScript(source, {

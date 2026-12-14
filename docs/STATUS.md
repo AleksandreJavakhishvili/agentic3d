@@ -38,3 +38,7 @@ The demo project at revision 3 restores the original scene after a lighting test
 - The ring is estimated from the reference photograph. CAD surfaces may intersect and have not been fused into a single fabrication-ready solid.
 - Animation and physics are separate movie modes. Game scripts use declarative triggers, checkpoints, pickups and doors. Networking, multiplayer, unrestricted scripting and cross-platform desktop installers have not been verified.
 - Native build tools are required for a new machine. Tests exercised macOS on Apple silicon. Required dependencies are listed in [setup](../README.md).
+
+## Drone Park
+
+The [flight trainer](DRONES.md) supports replay, local telemetry and weather sweeps. Native batch and WebAssembly replay agreed on the seeded gust fixture. Chrome verified offline cameras, recording download and headless playback. The example flight lasts 1,335 ticks with zero contacts.

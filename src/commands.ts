@@ -1,3 +1,4 @@
+import { flightShape, runShape, sweepShape, fly, sweep, packageDrone } from './drone/run.js'
 import { searchShape, screenCuts } from './diamond/search.js'
 import { diamondShape, diamondLab, stoneIor } from './diamond/lab.js'
 import { expandedPhysics } from './game/prefabs.js'
@@ -40,6 +41,22 @@ function command<S extends z.ZodRawShape, R>(
 const read = { revision: revision.optional() }
 const output = { shot: z.boolean().default(true), aspect: aspectSchema.optional() }
 export const commands = {
+  drone_simulate: command(
+    'Simulate a virtual quadcopter at 120 Hz in SI units. Replay recorded axes or hover for ten seconds. Stride affects telemetry only.',
+    { ...read, ...runShape },
+    (store, { revision, ...options }) => fly(store.get(revision), options),
+  ),
+  drone_sweep: command(
+    'Compare identical virtual flights in different weather. Native cases run in parallel and results preserve input order.',
+    { ...read, ...sweepShape },
+    (store, { revision, ...options }) => sweep(store.get(revision), options),
+  ),
+  package_drone: command(
+    'Build a standalone offline WebAssembly flight trainer with an optional recording.',
+    { ...read, ...flightShape },
+    (store, { revision, ...options }) => packageDrone(store.get(revision), options),
+  ),
+
   compile_glb: command(
     'Evaluate inline scene JSON and write a single GLB without modifying the project or history.',
     { source: z.string().max(32000000).describe('Agentic3D scene JSON'), ...output },

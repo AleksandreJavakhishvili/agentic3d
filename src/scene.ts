@@ -37,7 +37,11 @@ const generators = {
 export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
   const next = structuredClone(scene)
   for (const [key, value] of Object.entries(changes)) {
-    if ((key === 'animation' || key === 'game' || key === 'physics') && value === null) delete next[key]
+    if (
+      (key === 'drone' || key === 'animation' || key === 'game' || key === 'physics') &&
+      value === null
+    )
+      delete next[key]
     else if (key === 'assets' || key === 'shapes' || key === 'environment')
       Object.assign(next, { [key]: { ...next[key], ...changes[key] } })
     else if (key === 'parts' || key === 'instances' || key === 'prefabs') {

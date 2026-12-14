@@ -1,3 +1,4 @@
+import { droneSchema } from './drone/scenario.js'
 import { shapeSchema } from './modeling.js'
 import { gameSchema } from './game.js'
 import { animationSchema } from './animation.js'
@@ -58,6 +59,7 @@ export const sceneSchema = z.strictObject({
     .optional(),
   assets: z.record(id, assetSchema).optional(),
   shapes: z.record(id, shapeSchema).optional(),
+  drone: droneSchema.optional(),
   physics: physicsSchema.optional(),
   animation: animationSchema.optional(),
   game: gameSchema.optional(),
@@ -75,6 +77,7 @@ export const sceneSchema = z.strictObject({
 export const patchSchema = sceneSchema
   .omit({ version: true, generator: true })
   .extend({
+    drone: droneSchema.nullable(),
     physics: physicsSchema.nullable(),
     game: gameSchema.nullable(),
     animation: animationSchema.nullable(),
