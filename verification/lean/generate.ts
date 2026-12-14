@@ -1,0 +1,45 @@
+import { readFileSync } from 'node:fs'
+import assert from 'node:assert/strict'
+import { centralImpacts } from '../central.js'
+
+// Multiplying by a power of two is exact for these finite values.
+// Fail closed if a future fixture needs a finer denominator.
+function literal(value: number, scale: number) {
+  const n = BigInt(value * scale)
+  assert.ok(Number(n) / scale === value)
+  return n < 0n ? `(${n})` : String(n)
+}
+
+const statements = new Set<string>()
+const S = 2 ** 64
+for (const { ma, mb, va, vb, e, x, y } of centralImpacts()) {
+  const args = [
+    literal(ma, 8),
+    literal(mb, 8),
+    literal(va, S),
+    literal(vb, S),
+    literal(e, 4),
+    literal(x, S),
+    literal(y, S),
+  ]
+  statements.add(`Impact.accepts ${args.join(' ')}`)
+}
+assert.equal(statements.size, 768)
+console.log(readFileSync(new URL('./Impact.lean', import.meta.url), 'utf8'))
+for (const [i, statement] of [...statements].entries()) {
+  console.log(`theorem observed${i} : ${statement} = true := by decide +kernel`)
+}
+// Separating at the right speed while drifting together violates momentum.
+// Stopping an elastic pair preserves momentum but violates restitution.
+console.log(`
+example : Impact.accepts 8 8 (-Impact.scale) Impact.scale 4 (2*Impact.scale) 0 = false := by decide +kernel
+example : Impact.accepts 8 8 (-Impact.scale) Impact.scale 4 0 0 = false := by decide +kernel
+-- Common drift of about 1e-11 mm/s at 1e6 mm/s passes the speed and
+-- momentum tolerances but injects excess kinetic energy.
+example : Impact.accepts 8 8 (1000000*Impact.scale) (1000000*Impact.scale) 0
+    (1000000*Impact.scale + 184467441) (1000000*Impact.scale + 184467441) = false := by decide +kernel
+#print axioms Impact.velocityBalance
+#print axioms Impact.centralImpact
+#print axioms Impact.energyBalance
+#print axioms observed767
+`)

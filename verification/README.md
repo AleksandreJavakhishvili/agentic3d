@@ -60,3 +60,32 @@ The [three-sphere sweep](../tests/violation.test.ts) tests ten powers of ten fro
 For a pivot with two neighbors, Z3 checks that eliminating the pivot preserves the quadratic form and correctly transforms the right-hand side. The cross coefficient changes by −mn for normalized column entries m and n. If either entry vanishes, the update can be skipped. Deliberately omitting the update for two coupled neighbors produces a counterexample even when their original cross coefficient is zero.
 
 These are local algebraic identities. The [solver tests](../tests/impulse-verification.test.ts) separately exercise floating-point elimination on a branching tree and check that a dense group exceeding the work budget leaves impulses untouched. Neither check proves convergence for arbitrary contact networks.
+
+## Lean impact certificates
+
+The optional proof path uses Lean 4.24.0 and its standard library. With Lean available on PATH (or via elan), run from studio in a shell that stops on failure.
+
+```sh
+(
+  set -e
+  cd verification/lean
+  output="$(mktemp -d)/Observed.lean"
+  node --import tsx generate.ts > "$output"
+  lean -DwarningAsError=true "$output"
+  echo "$output"
+)
+```
+
+The generated file is self-contained. A second reviewer can run Lean on it without Node, the engine, Z3 or any network access once the pinned toolchain is installed. The Linux simulation workflow regenerates it from the current checkout. The proofs use kernel reduction for concrete observations. The final commands print the axioms used by the general results and one observation.
+
+[Impact.lean](lean/Impact.lean) proves identities for any integer masses and velocities. Scale rational quantities by common denominators for each dimension. With outgoing normal velocities x and y, let dp be the signed momentum error and ds the signed error in x − y relative to target t. The identities give each outgoing velocity and the energy change in terms of dp and ds. For positive masses, zero errors and a target whose magnitude does not exceed the incident relative speed, twice kinetic energy cannot increase. The central impact theorem derives that target bound from the same piecewise rule used for observations, including the resting threshold and restitution in quarters from 0 to 1. It concerns the ideal solution.
+
+[The generator](lean/generate.ts) records the 768 individual [native constraint results](central.ts) as separate theorem statements. Mass is scaled by 8, restitution by 4, and velocity by 2⁶⁴. Conversion fails if the round trip changes a value or the scaled value is nonintegral. Lean computes the target for a 1 mm/s resting threshold and checks the following absolute limits in the original units using exact integer comparisons.
+
+| Quantity | Allowed discrepancy |
+| --- | ---: |
+| Relative normal speed | 10⁻¹¹ mm/s |
+| Linear momentum | 10⁻¹⁰ mass units × mm/s |
+| Increase in twice kinetic energy | 10⁻⁹ mass units × (mm/s)² |
+
+Three false observations must be rejected. They exercise momentum drift, missing rebound and energy injection at high common speed. The certificates establish bounded errors for the numbers in the file. Their provenance depends on the generator and the run. They do not verify the TypeScript implementation for arbitrary inputs, the floating-point hardware, collision detection or friction.

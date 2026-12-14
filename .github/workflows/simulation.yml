@@ -21,5 +21,15 @@ jobs:
       - run: node --import tsx --test tests/impulse-verification.test.ts tests/native-physics.test.ts tests/violation.test.ts tests/strands.test.ts
       - if: runner.os == 'Linux'
         run: pipx run --spec uv==0.9.1 uv run verification/contact.py
+      - name: Check native impact certificates with Lean
+        if: runner.os == 'Linux'
+        run: |
+          version=$(sed 's/.*:v//' verification/lean/lean-toolchain)
+          archive="lean-$version-linux.tar.zst"
+          curl -fsSL --retry 3 "https://github.com/leanprover/lean4/releases/download/v$version/$archive" -o "$RUNNER_TEMP/$archive"
+          echo "b14f5e5159219dd1a1956c3b806813319f5e94ccd5bdfd56f54520609a5bb5ec  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar --zstd -xf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          node --import tsx verification/lean/generate.ts > "$RUNNER_TEMP/Observed.lean"
+          "$RUNNER_TEMP/lean-$version-linux/bin/lean" -DwarningAsError=true "$RUNNER_TEMP/Observed.lean"
       - run: npm run drone
       - run: npm run core:test
