@@ -211,7 +211,7 @@ export async function packageGame(frame: Frame, revision: number): Promise<{ htm
     revision,
   }).replaceAll('<', '\\u003c')
   const script = await offlineScript(new URL('./game/' + entry + '.ts', import.meta.url), {
-    __EXPLORATIUM_NATIVE_ONLY__: JSON.stringify(frame.scene.physics?.backend === 'native'),
+    __AGENTIC3D_NATIVE_ONLY__: JSON.stringify(frame.scene.physics?.backend === 'native'),
   })
   const page = await readFile(new URL('./game/' + template + '.html', import.meta.url), 'utf8')
   const folder = await exportDirectory(revision)

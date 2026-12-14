@@ -1,4 +1,4 @@
-# Working in Exploratium
+# Working in Agentic3D
 
 Use the command layer for scene work. Editing TypeScript is only necessary for new capabilities. No GUI automation required.
 
@@ -23,7 +23,7 @@ npm run -s x history
 npm run -s x restore '{"base":2,"revision":1,"label":"Restore original"}'
 ```
 
-For independent scenes, use replace with the complete scene object, base and label. The local shortcut `npm run open -- examples/assembly.json` takes the current revision as its base. Use a separate EXPLORATIUM_HOME when experimenting. Agents can also use replace with a scene returned by renders to commit a candidate.
+For independent scenes, use replace with the complete scene object, base and label. The local shortcut `npm run open -- examples/assembly.json` takes the current revision as its base. Use a separate AGENTIC3D_HOME when experimenting. Agents can also use replace with a scene returned by renders to commit a candidate.
 
 ### Assembly
 

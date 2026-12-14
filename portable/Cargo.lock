@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "exploratium-core"
+name = "agentic3d-core"
 version = "0.1.0"

@@ -10,7 +10,7 @@ Use this isolated project to test the route and build a fresh copy from `studio/
 
 ```sh
 (
-  export EXPLORATIUM_HOME="$(mktemp -d)"
+  export AGENTIC3D_HOME="$(mktemp -d)"
   npm run -s open -- examples/orchard.json
   npm run -s x play '{"inputs":[{"x":0,"y":1,"ticks":190},{"x":1,"y":0,"ticks":300},{"x":0,"y":-1,"ticks":60},{"x":0,"y":-1,"action":true,"ticks":100}]}'
   npm run -s x package_game

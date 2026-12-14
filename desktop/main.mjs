@@ -3,7 +3,9 @@ import { join, resolve } from 'node:path'
 import project from './project.json' with { type: 'json' }
 
 app.enableSandbox()
-process.env.EXPLORATIUM_HOME = resolve(process.env.EXPLORATIUM_HOME || project.home)
+process.env.AGENTIC3D_HOME = resolve(
+  process.env.AGENTIC3D_HOME || process.env.EXPLORATIUM_HOME || project.home,
+)
 
 let viewer
 let window
@@ -48,6 +50,6 @@ async function launch() {
 }
 
 launch().catch((error) => {
-  dialog.showErrorBox('Cannot open Exploratium', process.env.EXPLORATIUM_HOME + '\n' + error.message)
+  dialog.showErrorBox('Cannot open Agentic3D', process.env.AGENTIC3D_HOME + '\n' + error.message)
   app.quit()
 })

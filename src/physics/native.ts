@@ -97,7 +97,7 @@ function transform(body: Body) {
 }
 
 export const backend: PhysicsBackend = {
-  name: 'exploratium-spheres-v1',
+  name: 'agentic3d-spheres-v1',
   async create({ instances, gravity, dt }) {
     const bodies = instances.map(makeBody),
       moving = bodies.filter((b) => b.invMass)

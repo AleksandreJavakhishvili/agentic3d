@@ -14,7 +14,7 @@ Run `npm run sunskip` from `studio/` to generate [the scene](../examples/sunskip
 
 ```sh
 (
- export EXPLORATIUM_HOME="$(mktemp -d)"
+ export AGENTIC3D_HOME="$(mktemp -d)"
  npm run -s open -- examples/sunskip.json
  npm run -s x play '{"inputs":[{"x":0,"y":0,"ticks":156}]}'
  npm run -s x package_game
@@ -36,7 +36,7 @@ Move up from the lower left to the mint switch. The matching gate disappears. Tu
 From the studio directory, load the scene in an isolated project, replay the route and package the game.
 
 ```sh
-export EXPLORATIUM_HOME="$(mktemp -d)"
+export AGENTIC3D_HOME="$(mktemp -d)"
 npm run -s open -- examples/game-relay.json
 npm run -s x play '{"inputs":[{"x":0,"y":1,"ticks":120},{"x":1,"y":0,"ticks":200},{"x":0,"y":-1,"ticks":120}]}'
 npm run -s x package_game '{}'
@@ -84,7 +84,7 @@ Keep spawn clear of every role. Trigger centers must fit on the floor clear of w
 
 ## Runtime API
 
-Import from `src/game.ts`. Call `validateGame(frame)` after evaluation to check references and placement. It accepts ordinary scenes without game settings. Both `packageGame(frame, revision)` and `playGame(frame, inputs)` require settings and validate them. Packaging returns `{html}` with a path under `$EXPLORATIUM_HOME/exports/r<revision>-<uuid>/` (default home `.local`). No server or build step is needed on the receiving machine.
+Import from `src/game.ts`. Call `validateGame(frame)` after evaluation to check references and placement. It accepts ordinary scenes without game settings. Both `packageGame(frame, revision)` and `playGame(frame, inputs)` require settings and validate them. Packaging returns `{html}` with a path under `$AGENTIC3D_HOME/exports/r<revision>-<uuid>/` (default home `.local`). No server or build step is needed on the receiving machine.
 
 `inputSchema` parses the entire replay array. Supply up to 120 runs of 1–600 integer ticks. Both axes range from −1 to 1. Vectors longer than one are normalized. This replay wins the example.
 

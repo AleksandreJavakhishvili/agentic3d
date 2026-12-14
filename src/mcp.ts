@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { Store } from './store.js'
 import { commands } from './commands.js'
 const store = new Store()
-const server = new McpServer({ name: 'exploratium', version: pkg.version })
+const server = new McpServer({ name: 'agentic3d', version: pkg.version })
 for (const [name, command] of Object.entries(commands)) {
   server.registerTool(
     name,

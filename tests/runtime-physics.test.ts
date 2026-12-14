@@ -164,7 +164,7 @@ test('native-only Vite game can run without bundling Rapier', async (t) => {
     publicDir: false,
     envFile: false,
     logLevel: 'silent',
-    define: { __EXPLORATIUM_NATIVE_ONLY__: 'true' },
+    define: { __AGENTIC3D_NATIVE_ONLY__: 'true' },
     build: {
       write: false,
       lib: {

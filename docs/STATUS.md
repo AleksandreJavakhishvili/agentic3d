@@ -1,4 +1,4 @@
-# Exploratium 0.2 · 2026-12-14
+# Agentic3D 0.2 · 2026-12-14
 
 The studio, native renderers, model exchange, animation, two physics backends and standalone game runtime are integrated. All run locally. The [objective](GOAL.md) includes the physics follow-up.
 

@@ -18,8 +18,8 @@ import {
 import { referenceTrace } from './reference.js'
 
 const target = join(root, 'portable', 'target')
-const native = join(target, 'release', 'exploratium-core' + (process.platform === 'win32' ? '.exe' : ''))
-export const wasmFile = join(target, 'wasm32-unknown-unknown', 'release', 'exploratium_core.wasm')
+const native = join(target, 'release', 'agentic3d-core' + (process.platform === 'win32' ? '.exe' : ''))
+export const wasmFile = join(target, 'wasm32-unknown-unknown', 'release', 'agentic3d_core.wasm')
 export const opticsSchema = z.enum(['auto', 'typescript', 'wasm', 'native']).default('auto')
 type Engine = z.output<typeof opticsSchema>
 let wasm: Trace | undefined

@@ -101,5 +101,5 @@ if (import.meta.main && !process.versions.electron) {
   // Preserve the development server's first-run project initialization.
   new Store().close()
   const { origin } = await startViewer({ port: Number(process.env.PORT ?? 4173) })
-  console.log('Exploratium • ' + origin)
+  console.log('Agentic3D • ' + origin)
 }

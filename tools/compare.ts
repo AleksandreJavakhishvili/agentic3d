@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
 const pin = 'ad920b892b0e4db71b7876c4367418a1d02ffeca'
-const engines = ['Exploratium', 'Sculta'] as const
+const engines = ['Agentic3D', 'Sculta'] as const
 type Engine = (typeof engines)[number]
 
 function assembly(count: number) {
@@ -33,7 +33,7 @@ function assembly(count: number) {
     'units("mm")',
     ...parts.map((p) => p.name + ' = box(' + p.dimensions + ', at=(' + p.position + '))'),
   ].join('\n')
-  return { parts, Exploratium: JSON.stringify(scene), Sculta: script }
+  return { parts, Agentic3D: JSON.stringify(scene), Sculta: script }
 }
 
 // Match all six faces per box. Either quad diagonal and any vertex order are valid.
@@ -97,7 +97,7 @@ async function benchmark(repo: string, dir: string) {
   assert.equal(execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), pin)
   execFileSync('git', ['-C', repo, 'diff', '--quiet', 'HEAD', '--'])
   const args = {
-    Exploratium: [
+    Agentic3D: [
       process.execPath,
       '--import',
       import.meta.resolve('tsx'),
@@ -105,7 +105,7 @@ async function benchmark(repo: string, dir: string) {
     ],
     Sculta: [join(repo, 'target/release/sculta-mcp'), '--root', dir],
   }
-  const options = { cwd: dir, env: { ...process.env, EXPLORATIUM_HOME: dir } }
+  const options = { cwd: dir, env: { ...process.env, AGENTIC3D_HOME: dir } }
   const request = (name: string, params: object) =>
     JSON.stringify({
       jsonrpc: '2.0',
@@ -137,9 +137,9 @@ async function benchmark(repo: string, dir: string) {
     for (const mode of ['cold', 'warm']) {
       const warm = mode === 'warm'
       const workers = warm
-        ? { Exploratium: persistent('Exploratium'), Sculta: persistent('Sculta') }
+        ? { Agentic3D: persistent('Agentic3D'), Sculta: persistent('Sculta') }
         : null
-      const samples: Record<Engine, number[]> = { Exploratium: [], Sculta: [] }
+      const samples: Record<Engine, number[]> = { Agentic3D: [], Sculta: [] }
       const responseBytes = new Map<Engine, number>()
       const sizes = new Map<Engine, number>()
       try {
@@ -148,7 +148,7 @@ async function benchmark(repo: string, dir: string) {
             const path = join(dir, engine + '.glb')
             rmSync(path, { force: true })
             const line =
-              engine === 'Exploratium'
+              engine === 'Agentic3D'
                 ? request('compile_glb', { source: input[engine], shot: false })
                 : request('eval', {
                     code: input[engine],
@@ -179,12 +179,12 @@ async function benchmark(repo: string, dir: string) {
             const artifact =
               engine === 'Sculta' ? path : JSON.parse(JSON.parse(reply).result.content[0].text).asset
             const bytes = readFileSync(artifact)
-            if (engine === 'Exploratium') {
+            if (engine === 'Agentic3D') {
               const header = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
-              assert.equal(header.asset.generator, 'Exploratium')
+              assert.equal(header.asset.generator, 'Agentic3D')
             }
             await verify(bytes, input.parts)
-            if (engine === 'Exploratium') {
+            if (engine === 'Agentic3D') {
               assert.equal(dirname(dirname(artifact)), join(dir, 'exports'))
               rmSync(artifact)
             }
@@ -194,7 +194,7 @@ async function benchmark(repo: string, dir: string) {
           }
         }
       } finally {
-        workers?.Exploratium.close()
+        workers?.Agentic3D.close()
         workers?.Sculta.close()
       }
       for (const engine of engines) {
@@ -220,7 +220,7 @@ async function benchmark(repo: string, dir: string) {
 
 {
   assert(process.argv[2], 'Pass the pinned Sculta checkout with the release MCP executable')
-  const dir = mkdtempSync(join(tmpdir(), 'exploratium-compare-'))
+  const dir = mkdtempSync(join(tmpdir(), 'agentic3d-compare-'))
   try {
     await benchmark(resolve(process.argv[2]), dir)
   } finally {

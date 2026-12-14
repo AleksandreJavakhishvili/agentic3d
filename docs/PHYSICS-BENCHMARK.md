@@ -12,7 +12,7 @@ npm run -s physics:bench -- --backend native
 
 ## Measured results
 
-One local run on Apple M5 Max, macOS arm64, Node v24.22.1, with `exploratium-spheres-v1` and `rapier3d-compat` 0.21.0. Values are rounded. Both solvers were measured through the studio adapters.
+One local run on Apple M5 Max, macOS arm64, Node v24.22.1, with `agentic3d-spheres-v1` and `rapier3d-compat` 0.21.0. Values are rounded. Both solvers were measured through the studio adapters.
 
 | Measurement                                     |    Native |   Rapier |
 | ----------------------------------------------- | --------: | -------: |

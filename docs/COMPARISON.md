@@ -1,27 +1,27 @@
 # Repeated box assemblies to GLB
 
-Sculta started faster at all four sizes. With persistent processes, Sculta had the lower median at 8 boxes and Exploratium at 64, 256 and 512. Exploratium wrote smaller GLBs at every size. Both runs gave the same ordering.
+Sculta started faster at all four sizes. With persistent processes, Sculta had the lower median at 8 boxes and Agentic3D at 64, 256 and 512. Agentic3D wrote smaller GLBs at every size. Both runs gave the same ordering.
 
-Both runs used the production MCP entry points. Exploratium received `compile_glb` with `shot: false` and wrote to a fresh workspace export directory. Sculta received `eval` and wrote to the specified path. This measures a particular file export workflow. It cannot establish general modeling performance, rendering quality or performance on other hardware.
+Both runs used the production MCP entry points. Agentic3D received `compile_glb` with `shot: false` and wrote to a fresh workspace export directory. Sculta received `eval` and wrote to the specified path. This measures a particular file export workflow. It cannot establish general modeling performance, rendering quality or performance on other hardware.
 
 ## Measurements
 
 Each timing cell gives the median in milliseconds for run 1 / run 2. Each run used six fresh process samples and twenty persistent process samples per engine and size. Sizes are exact GLB bytes, identical across runs and modes.
 
-| Boxes |  Cold Exploratium | Cold Sculta MCP | Warm Exploratium | Warm Sculta MCP | Exploratium bytes | Sculta bytes |
+| Boxes |  Cold Agentic3D | Cold Sculta MCP | Warm Agentic3D | Warm Sculta MCP | Agentic3D bytes | Sculta bytes |
 | ----: | ----------------: | --------------: | ---------------: | --------------: | ----------------: | -----------: |
 |     8 | 177.833 / 180.697 |   2.914 / 3.007 |    0.409 / 0.377 |   0.239 / 0.241 |             2,260 |        3,452 |
 |    64 | 177.195 / 179.409 |   3.856 / 4.087 |    0.616 / 0.749 |   0.723 / 0.774 |             6,364 |       17,768 |
 |   256 | 175.263 / 177.717 |   6.001 / 5.817 |    1.163 / 1.259 |   2.489 / 2.488 |            20,964 |       67,600 |
 |   512 | 176.634 / 178.512 |   9.059 / 9.293 |    1.615 / 1.628 |   5.331 / 5.369 |            40,528 |      133,960 |
 
-Sculta includes per-part diagnostics and export information. At 512 boxes the response was 101,942 bytes versus 244 bytes for Exploratium. Generating and transporting those diagnostics costs time. The input languages, metadata, material defaults and mesh reuse strategies also differ. GLB sizes include each writer's metadata. The small warm differences at 8 boxes are particularly sensitive to scheduling.
+Sculta includes per-part diagnostics and export information. At 512 boxes the response was 101,942 bytes versus 244 bytes for Agentic3D. Generating and transporting those diagnostics costs time. The input languages, metadata, material defaults and mesh reuse strategies also differ. GLB sizes include each writer's metadata. The small warm differences at 8 boxes are particularly sensitive to scheduling.
 
 ## Measurement boundaries
 
 - Both receive one prebuilt newline-delimited JSON-RPC tool request on stdin, parse native scene text, evaluate all named parts, write a new GLB on the same temporary filesystem and reply on stdout. Sculta receives `scene: true` and `strict: false`. The benchmark invokes the tool directly without MCP discovery or negotiation. Engine order alternates within each pair of trials.
-- Cold measures wall time from process launch through exit, including Node and tsx loading for Exploratium. OS and compiler caches may be warm. Build time is excluded.
-- Warm measures wall time from request submission through receipt of the complete response line. Each size starts fresh workers and discards five warmup requests per engine. Sculta receives a separate untimed `tx reset` before each evaluation. Exploratium constructs a fresh scene per request. No previous output file exists at submission.
+- Cold measures wall time from process launch through exit, including Node and tsx loading for Agentic3D. OS and compiler caches may be warm. Build time is excluded.
+- Warm measures wall time from request submission through receipt of the complete response line. Each size starts fresh workers and discards five warmup requests per engine. Sculta receives a separate untimed `tx reset` before each evaluation. Agentic3D constructs a fresh scene per request. No previous output file exists at submission.
 - Fixture construction, file removal, response validation and GLB verification run outside the timer. Neither path requests a disk durability barrier. The report retains every measured time without outlier filtering.
 
 ## Geometry checks

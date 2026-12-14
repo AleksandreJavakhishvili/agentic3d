@@ -43,7 +43,7 @@ def triangles(obj, meshes):
 def stl(path, objects, meshes):
     count = 0
     with open(path, 'wb') as out:
-        out.write(b'Exploratium mm'.ljust(84, b'\0'))
+        out.write(b'Agentic3D mm'.ljust(84, b'\0'))
         for obj in objects:
             for a, b, c, n in triangles(obj, meshes):
                 out.write(struct.pack('<12fH', *n, *a, *b, *c, 0))
@@ -221,7 +221,7 @@ def step(path, objects, meshes):
             prefix = f"""ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('Studio mesh'),'2;1');
-FILE_NAME('model.step','{timestamp}',('Studio'),('Studio'),'Exploratium','Exploratium','');
+FILE_NAME('model.step','{timestamp}',('Studio'),('Studio'),'Agentic3D','Agentic3D','');
 FILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));
 ENDSEC;
 DATA;

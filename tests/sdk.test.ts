@@ -78,6 +78,6 @@ test('simulation backend override is local to an agent call', async (t) => {
   const before = await studio.call('inspect', {})
   const trial = await studio.call('simulate', { backend: 'rapier', steps: 20 })
   assert.equal(trial.backend, 'rapier3d-compat')
-  assert.equal((await studio.call('simulate', { steps: 20 })).backend, 'exploratium-spheres-v1')
+  assert.equal((await studio.call('simulate', { steps: 20 })).backend, 'agentic3d-spheres-v1')
   assert.deepEqual(await studio.call('inspect', {}), before)
 })

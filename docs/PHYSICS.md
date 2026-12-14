@@ -16,7 +16,7 @@ for (const [name, matrix] of Object.entries(result.frames.at(-1)!.transforms)) {
 
 `physics` accepts four keys. All objects use strict schemas.
 
-- `backend` defaults to `rapier`. Choose `native` for the Exploratium sphere solver.
+- `backend` defaults to `rapier`. Choose `native` for the Agentic3D sphere solver.
 - `gravity` defaults to `[0, 0, -9810]` in mm/s². Studio uses world Z up.
 - `dt` is the fixed timestep in seconds, from 1/1000 through 1/30. The default is 1/120.
 - `bodies` maps exact model object names to body descriptions. Only listed objects participate in collisions and appear in samples.
@@ -31,7 +31,7 @@ The [Switchback scene](../examples/marble-run.json) uses the native solver. Run 
 
 ```sh
 (
-  export EXPLORATIUM_HOME="$(mktemp -d)"
+  export AGENTIC3D_HOME="$(mktemp -d)"
   npm run -s open -- examples/marble-run.json
   npm run -s x simulate '{"steps":120,"stride":10}'
   npm run -s x simulate '{"backend":"rapier","steps":120,"stride":10}'

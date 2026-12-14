@@ -3,8 +3,8 @@ import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 
 // Use an isolated workspace even if another project is active in the shell.
-const workspace = await mkdtemp(join(tmpdir(), 'exploratium-showcase-'))
-process.env.EXPLORATIUM_HOME = workspace
+const workspace = await mkdtemp(join(tmpdir(), 'agentic3d-showcase-'))
+process.env.AGENTIC3D_HOME = workspace
 const { openStudio } = await import('../src/sdk.js')
 const studio = openStudio()
 const output = resolve(process.argv[2] ?? 'release/Showcase')

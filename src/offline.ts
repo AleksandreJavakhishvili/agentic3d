@@ -15,7 +15,7 @@ export async function offlineScript(entry: URL, define: Record<string, string> =
       lib: {
         entry: fileURLToPath(entry),
         formats: ['iife'],
-        name: 'Exploratium',
+        name: 'Agentic3D',
       },
       minify: 'oxc',
     },

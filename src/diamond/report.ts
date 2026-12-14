@@ -26,7 +26,7 @@ export function report(items: Candidate[], angles: number[]): string {
           http-equiv="Content-Security-Policy"
           content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'"
         />
-        <title>Diamond Lab · Exploratium</title>
+        <title>Diamond Lab · Agentic3D</title>
         <style>
           :root {
             color-scheme: dark;
@@ -333,7 +333,7 @@ export function report(items: Candidate[], angles: number[]): string {
               />
             </svg>
             <div>
-              <small>Exploratium</small>
+              <small>Agentic3D</small>
               <h1>Diamond Lab</h1>
             </div>
           </header>

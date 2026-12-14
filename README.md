@@ -1,6 +1,6 @@
-# Exploratium Studio
+# Agentic3D Studio
 
-Exploratium is a local 3D creation environment operated by external agents. The CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or macOS viewer. Two native renderers run independently of third-party 3D applications.
+Agentic3D is a local 3D creation environment operated by external agents. The CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or macOS viewer. Two native renderers run independently of third-party 3D applications.
 
 ## Diamond Lab
 
@@ -40,7 +40,7 @@ Give an MCP stdio client the following configuration with your absolute director
 ```json
 {
   "mcpServers": {
-    "exploratium": {
+    "agentic3d": {
       "command": "npm",
       "args": ["--prefix", "/absolute/path/to/studio", "run", "-s", "mcp"]
     }
@@ -66,7 +66,7 @@ try {
 }
 ```
 
-The default workspace is `.local`. Set EXPLORATIUM_HOME to the same absolute directory in every participating process before launch. Set PORT to change the browser port. Server and desktop builds need a restart after source changes.
+The default workspace is `.local`. Set AGENTIC3D_HOME to the same absolute directory in every participating process before launch. Set PORT to change the browser port. Server and desktop builds need a restart after source changes.
 
 ## Examples and documentation
 

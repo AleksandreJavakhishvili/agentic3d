@@ -102,10 +102,10 @@ export type PhysicsBackend = {
 }
 
 // Vite define for single-file games. Ordinary builds load only the requested module.
-declare const __EXPLORATIUM_NATIVE_ONLY__: boolean
+declare const __AGENTIC3D_NATIVE_ONLY__: boolean
 async function loadBackend(name: PhysicsInputName) {
   if (name === 'native') return (await import('./physics/native.js')).backend
-  if (typeof __EXPLORATIUM_NATIVE_ONLY__ !== 'undefined' && __EXPLORATIUM_NATIVE_ONLY__)
+  if (typeof __AGENTIC3D_NATIVE_ONLY__ !== 'undefined' && __AGENTIC3D_NATIVE_ONLY__)
     throw Error('This game was built for native physics only')
   return (await import('./physics/rapier.js')).backend
 }

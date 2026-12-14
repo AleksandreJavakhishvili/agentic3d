@@ -34,7 +34,9 @@ export async function exportCad(
   try {
     const counts = await new Promise<Counts>((resolve, reject) => {
       const child = execFile(
-        process.env.EXPLORATIUM_PYTHON || join(root, '../.venv/bin/python'),
+        process.env.AGENTIC3D_PYTHON ||
+          process.env.EXPLORATIUM_PYTHON ||
+          join(root, '../.venv/bin/python'),
         [join(root, 'tools/cad.py'), path],
         (error, stdout) => {
           if (error) return reject(error)

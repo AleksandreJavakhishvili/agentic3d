@@ -147,7 +147,7 @@ function encodePNG(bytes: Buffer, options: TraceOptions, exposure: number) {
 }
 export async function traceImage(frame: Frame, options: TraceOptions) {
   const start = performance.now()
-  const dir = await mkdtemp(join(tmpdir(), 'exploratium-'))
+  const dir = await mkdtemp(join(tmpdir(), 'agentic3d-'))
   const input = join(dir, 'in.bin'),
     output = join(dir, 'out.bin')
   try {

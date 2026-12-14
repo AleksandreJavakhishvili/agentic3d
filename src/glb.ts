@@ -37,7 +37,7 @@ export async function glb({ scene, model }: Frame, { shot = true, aspect = 4 / 3
     meshes: GLTF.IMesh[] = [],
     materials: GLTF.IMaterial[] = []
   const doc: GLTF.IGLTF = {
-    asset: { version: '2.0', generator: 'Exploratium' },
+    asset: { version: '2.0', generator: 'Agentic3D' },
     scene: 0,
     scenes: [{ name: scene.name, nodes: [0] }],
     nodes,

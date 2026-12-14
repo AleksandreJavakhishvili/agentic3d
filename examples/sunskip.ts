@@ -153,7 +153,7 @@ for (let i = 0; i < 42; i++) {
   )
 }
 const home = await mkdtemp(join(tmpdir(), 'sunskip-'))
-process.env.EXPLORATIUM_HOME = home
+process.env.AGENTIC3D_HOME = home
 const { openStudio, sceneSchema } = await import('../src/sdk.js')
 const scene = sceneSchema.parse({
   version: 1,

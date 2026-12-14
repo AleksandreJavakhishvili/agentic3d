@@ -1,4 +1,4 @@
-use exploratium_core::{analyze, valid};
+use agentic3d_core::{analyze, valid};
 use std::io::{self, BufRead, Read, Write};
 
 fn main() -> io::Result<()> {

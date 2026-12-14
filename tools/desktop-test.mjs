@@ -5,8 +5,8 @@ import { _electron } from 'playwright-core'
 const executablePath = resolve(
   import.meta.dirname,
   '../release',
-  'Exploratium-darwin-' + process.arch,
-  'Exploratium.app/Contents/MacOS/Exploratium',
+  'Agentic3D-darwin-' + process.arch,
+  'Agentic3D.app/Contents/MacOS/Agentic3D',
 )
 const app = await _electron.launch({ executablePath, timeout: 15000 })
 let origin

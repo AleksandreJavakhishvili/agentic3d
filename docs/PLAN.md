@@ -1,4 +1,4 @@
-# Exploratium implementation plan
+# Agentic3D implementation plan
 
 [Original objective and follow-up](GOAL.md) · [Evidence and limits](STATUS.md)
 

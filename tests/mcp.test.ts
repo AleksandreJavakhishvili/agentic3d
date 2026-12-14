@@ -18,7 +18,7 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     new StdioClientTransport({
       command: process.execPath,
       args: ['--import', 'tsx', 'src/mcp.ts'],
-      env: { EXPLORATIUM_HOME: home, PATH: process.env.PATH ?? '' },
+      env: { AGENTIC3D_HOME: home, PATH: process.env.PATH ?? '' },
     }),
   )
   const { tools } = await client.listTools()

@@ -7,12 +7,12 @@ import { build } from 'vite'
 
 if (process.platform !== 'darwin') throw Error('Build the macOS app on macOS')
 const root = resolve(import.meta.dirname, '..')
-const home = resolve(process.env.EXPLORATIUM_HOME || join(root, '.local'))
+const home = resolve(process.env.AGENTIC3D_HOME || process.env.EXPLORATIUM_HOME || join(root, '.local'))
 const runtime = join(root, 'node_modules/electron/dist')
 const electronVersion = (await readFile(join(runtime, 'version'), 'utf8')).trim()
 const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 await access(join(root, 'dist/index.html'))
-const temp = await mkdtemp(join(tmpdir(), 'exploratium-'))
+const temp = await mkdtemp(join(tmpdir(), 'agentic3d-'))
 const dir = join(temp, 'app')
 try {
   await mkdir(dir)
@@ -36,7 +36,7 @@ try {
   await writeFile(
     join(dir, 'package.json'),
     JSON.stringify({
-      name: 'exploratium',
+      name: 'agentic3d',
       version,
       type: 'module',
       main: 'main.mjs',
@@ -51,8 +51,8 @@ try {
   ])
   const [out] = await packager({
     dir,
-    name: 'Exploratium',
-    appBundleId: 'studio.exploratium.viewer',
+    name: 'Agentic3D',
+    appBundleId: 'studio.agentic3d.viewer',
     platform: 'darwin',
     arch: process.arch,
     electronVersion,
@@ -62,7 +62,7 @@ try {
     overwrite: true,
     out: join(root, 'release'),
   })
-  const app = join(out, 'Exploratium.app')
+  const app = join(out, 'Agentic3D.app')
   execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app])
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app])
   console.log(app)

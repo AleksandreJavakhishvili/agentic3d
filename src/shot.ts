@@ -35,7 +35,7 @@ export function addShot(doc: GLTF.IGLTF, scene: Scene, aspect: number) {
   const shot = sceneShot(scene, aspect)
   const { camera, lights } = shot
   const { eye, target, span } = camera
-  doc.scenes![0].extras = { exploratiumShot: shot }
+  doc.scenes![0].extras = { agentic3dShot: shot }
   function attach(node: GLTF.INode) {
     doc.scenes![0].nodes!.push(doc.nodes!.push(node) - 1)
   }
@@ -89,8 +89,9 @@ export function readShot(bytes: Uint8Array) {
   const doc = JSON.parse(
     new TextDecoder('utf8', { fatal: true }).decode(bytes.subarray(20, 20 + u32(12))),
   )
-  const shot = doc?.scenes?.[doc.scene ?? 0]?.extras?.exploratiumShot
-  if (!shot) throw Error('GLB lacks Exploratium shot metadata')
+  const extras = doc?.scenes?.[doc.scene ?? 0]?.extras
+  const shot = extras?.agentic3dShot ?? extras?.exploratiumShot
+  if (!shot) throw Error('GLB lacks Agentic3D shot metadata')
   return shotSchema.parse(shot)
 }
 

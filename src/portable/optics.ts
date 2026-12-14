@@ -51,7 +51,7 @@ export function wasmTracer(bytes: BufferSource): Trace {
     typeof triangles_v1 !== 'function' ||
     typeof trace_v1 !== 'function'
   )
-    throw Error('Expected Exploratium optics ABI v1')
+    throw Error('Expected Agentic3D optics ABI v1')
   return (geometry, options) => {
     validate(geometry, options)
     const n = geometry.indices.length * 3

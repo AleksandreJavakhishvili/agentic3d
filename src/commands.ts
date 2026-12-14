@@ -42,7 +42,7 @@ const output = { shot: z.boolean().default(true), aspect: aspectSchema.optional(
 export const commands = {
   compile_glb: command(
     'Evaluate inline scene JSON and write a single GLB without modifying the project or history.',
-    { source: z.string().max(32000000).describe('Exploratium scene JSON'), ...output },
+    { source: z.string().max(32000000).describe('Agentic3D scene JSON'), ...output },
     (_, { source, ...options }) => compileGlb(evaluate(JSON.parse(source)), options),
   ),
   import_obj: command(
