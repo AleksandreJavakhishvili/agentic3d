@@ -1,3 +1,4 @@
+import { assetBounds } from './assets.js'
 import { sampleTimes, previewDuration, previewFps, type Clip } from './clip.js'
 import { Euler, Vector3, Matrix4 } from 'three'
 import { sampleScene } from './animation.js'
@@ -136,26 +137,70 @@ function worldAngles(matrix: Matrix4): [number, number, number] {
 /** Make a static, independently editable scene that reproduces the sampled pose. */
 export async function freezeMotion(scene: Scene, time: number): Promise<Scene> {
   for await (const frame of motionFrames(scene, [time])) {
-    const frozen = structuredClone(frame.scene)
-    delete frozen.animation
-    delete frozen.game
-    delete frozen.physics
-    if (frame.scene.physics) {
-      const { parts } = expandedParts(frozen)
-      for (const [name, part] of Object.entries(parts)) {
-        const matrix = new Matrix4().fromArray(frame.model.objects[name].matrix)
-        parts[name] = {
-          ...part,
-          parent: null,
-          position: new Vector3().setFromMatrixPosition(matrix).toArray(),
-          rotation: worldAngles(matrix),
-        }
-      }
-      frozen.parts = parts
-      delete frozen.instances
-      delete frozen.prefabs
-    }
-    return evaluate(frozen).scene
+    return freezeFrame(frame)
   }
   throw Error('Missing motion frame')
+}
+
+export function freezeFrame(frame: Frame): Scene {
+  const frozen = structuredClone(frame.scene)
+  delete frozen.animation
+  delete frozen.game
+  delete frozen.physics
+  if (frame.scene.physics) {
+    const { parts } = expandedParts(frozen)
+    for (const [name, part] of Object.entries(parts)) {
+      if (!Object.hasOwn(frame.model.objects, name)) {
+        delete parts[name]
+        continue
+      }
+      const matrix = new Matrix4().fromArray(frame.model.objects[name].matrix)
+      parts[name] = {
+        ...part,
+        parent: null,
+        position: new Vector3().setFromMatrixPosition(matrix).toArray(),
+        rotation: worldAngles(matrix),
+      }
+    }
+    // A generated object has no editable part. Bake its shared geometry
+    // once and undo the asset loader's centering and unit normalization.
+    if (frozen.generator !== 'assembly') {
+      frozen.generator = 'assembly'
+      frozen.parameters = {}
+      const assets = (frozen.assets ??= {})
+      const meshes = new Map<string, { asset: string; bounds: ReturnType<typeof assetBounds> }>()
+      for (const [name, obj] of Object.entries(frame.model.objects)) {
+        if (Object.hasOwn(parts, name)) continue
+        const geometry = frame.model.meshes[obj.mesh]
+        let shared = meshes.get(obj.mesh)
+        if (!shared) {
+          let asset = 'baked' + meshes.size
+          while (Object.hasOwn(assets, asset)) asset += 'x'
+          shared = { asset, bounds: assetBounds(geometry.positions) }
+          meshes.set(obj.mesh, shared)
+          assets[asset] = structuredClone(geometry)
+        }
+        const {
+          asset,
+          bounds: { min, extent },
+        } = shared
+        const matrix = new Matrix4().fromArray(obj.matrix)
+        parts[name] = {
+          shape: 'mesh',
+          material: obj.material,
+          asset,
+          dimensions: new Vector3()
+            .setFromMatrixScale(matrix)
+            .multiply(new Vector3(...extent.map((v) => v || 1)))
+            .toArray(),
+          rotation: worldAngles(matrix),
+          position: new Vector3(...min.map((x, i) => x + extent[i] / 2)).applyMatrix4(matrix).toArray(),
+        }
+      }
+    }
+    frozen.parts = parts
+    delete frozen.instances
+    delete frozen.prefabs
+  }
+  return evaluate(frozen).scene
 }

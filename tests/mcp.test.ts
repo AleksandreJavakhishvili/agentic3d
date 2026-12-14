@@ -107,5 +107,12 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   })
   assert.equal(trace.breakpoint.decision, 'fired')
   assert.equal(trace.samples.at(-1).objects.door.visible, false)
+  const still = await ok('sample', {
+    revision: trace.revision,
+    replay: { inputs: [{ x: 0, y: 1, ticks: 190 }], tick: trace.breakpoint.tick },
+  })
+  assert.equal(still.parts.door, undefined)
+  assert.ok(still.parts.moon)
+  assert.equal(still.game, undefined)
   assert.equal((await ok('inspect')).revision, orchard.revision)
 })

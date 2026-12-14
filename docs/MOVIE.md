@@ -41,3 +41,9 @@ Frame zero shows the initial pose. The exporter samples at `i / fps` seconds for
 - The SDK exports `motionFrames(scene, times)`. Iterate with `for await` over the result to access sampled frames at nondecreasing seconds from 0 through 60. The stream keeps one solver alive and releases it on completion, error or early exit. Read world poses from `frame.model.objects`. The scene retains authored physics data. Treat shared mesh data as immutable.
 
 Run `node --import tsx --test tests/movie.test.ts` from `studio` to exercise the CPU tracer, ffmpeg and ffprobe in a temporary export directory.
+
+## Sandbox recordings
+
+Pass `replay: {inputs}` with the same control runs used by `play`. The [Moon Orchard example](SANDBOX.md#capture-an-input-replay) includes a complete recording. One session advances through every input tick, even when the output frame rate skips over an event. Physics, actions, visibility and attached objects follow the game runtime. The studio tracer uses the authored camera and lights.
+
+By default playback includes the spawn frame and a final sample at the first frame boundary at or after the last tick. A 650-tick recording at 120 Hz produces 131 frames at 24 fps. An explicit duration uses the ordinary half-open movie interval. Extending past a win, loss or the end of the input holds the final state. Existing frame and sample limits still apply.

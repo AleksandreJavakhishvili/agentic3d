@@ -1,3 +1,5 @@
+import { stillReplay, freezeGame } from './game/capture.js'
+import type { Scene } from './types.js'
 import { traceShape, traceGame } from './game/trace.js'
 import { freezeMotion } from './motion.js'
 import { bakeSchema } from './glb-motion.js'
@@ -33,6 +35,17 @@ const freeze = z
   .boolean()
   .optional()
   .describe('Bake both rigid bodies and keyframes into an editable still at time 0–60 seconds.')
+const playback = { time: z.number().min(0).optional(), freeze, replay: stillReplay.optional() }
+async function still(scene: Scene, a: z.output<z.ZodObject<typeof playback>>, defaultTime?: number) {
+  if (a.replay) {
+    if (a.time !== undefined || a.freeze !== undefined)
+      throw Error('Replay uses tick. Omit time and freeze.')
+    return freezeGame(scene, a.replay)
+  }
+  const time = a.time ?? defaultTime
+  if (time === undefined) throw Error('Expected time or replay')
+  return a.freeze ? freezeMotion(scene, time) : sampleScene(scene, time)
+}
 const revision = z.number().int().positive()
 const write = {
   base: revision.describe('Current revision from inspect'),
@@ -139,15 +152,12 @@ export const commands = {
     },
   ),
   sample: command(
-    'Sample animation tracks at a time in seconds.',
-    { ...read, time: z.number().min(0), freeze },
-    async (store, a) => {
-      const scene = store.get(a.revision).scene
-      return a.freeze ? freezeMotion(scene, a.time) : sampleScene(scene, a.time)
-    },
+    'Sample animation at time in seconds or freeze an editable sandbox replay at a tick.',
+    { ...read, ...playback },
+    (store, a) => still(store.get(a.revision).scene, a),
   ),
   movie: command(
-    'Render keyframes, rigid body motion or both together to MP4.',
+    'Render animation, physics or a sandbox input replay to MP4.',
     { ...read, ...movieShape },
     (store, { revision, ...options }) => {
       const r = store.get(revision)
@@ -349,17 +359,12 @@ export const commands = {
       height: z.number().int().min(64).max(4096).default(600),
       samples: z.number().int().min(1).max(512).default(16),
       backend: z.enum(['auto', 'metal', 'cpu']).default('auto'),
-      time: z.number().min(0).optional(),
-      freeze,
+      ...playback,
     },
     async (store, a) => {
       const record = store.get(a.revision)
       const scene = a.changes ? patch(record.scene, a.changes) : record.scene
-      return render(
-        evaluate(a.freeze ? await freezeMotion(scene, a.time ?? 0) : sampleScene(scene, a.time ?? 0)),
-        record.revision,
-        a,
-      )
+      return render(evaluate(await still(scene, a, 0)), record.revision, a)
     },
   ),
 }

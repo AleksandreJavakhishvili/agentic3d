@@ -85,3 +85,25 @@ The native example reaches the unlock on tick 143. The last sample shows score 1
 - Each rule reports how often it fired and how often a matching trigger was blocked. Only the first failed check counts, in order of once, minScore and touching. A finish skips remaining rules.
 - The timeline interleaves events and decisions in execution order. Follow nextOffset by repeating the same request with the returned revision and offset until nextOffset is null. Each page replays from spawn and includes the same totals and samples. The default page size is 256, with a maximum limit of 2048.
 - Watch defaults to the player. Up to 16 names and 4096 requested object poses are allowed. Each sample includes world matrices and visibility at tick zero, stride intervals and the last tick. Stride defaults to 30 and leaves event collection unchanged.
+
+## Capture an input replay
+
+Use the same revision and inputs as `trace_game`. Pass the breakpoint tick to `sample` for an editable static scene or to `render` for a PNG. Tick zero is spawn. Omit tick to capture the end of the recording. Replay replaces both time and freeze. A terminal game holds its last pose.
+
+From `studio/`, reproduce the [gate unlock](../../Moon%20Orchard%20unlock.png) and [winning movie](../../Moon%20Orchard%20replay.mp4) in an isolated workspace.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/orchard.json
+  recording=$(cat examples/replays/orchard.json)
+  unlock=$(node -p 'JSON.stringify({...require("./examples/replays/orchard.json"),tick:143})')
+  npm run -s x sample "{\"replay\":$unlock}" > "$AGENTIC3D_HOME/unlock.json"
+  npm run -s x render "{\"replay\":$unlock,\"width\":1440,\"height\":900,\"samples\":64,\"denoise\":true,\"toneMapping\":\"filmic\"}"
+  npm run -s x movie "{\"replay\":$recording,\"width\":864,\"height\":540,\"fps\":24,\"samples\":12,\"denoise\":true,\"toneMapping\":\"filmic\"}"
+)
+```
+
+In the SDK, iterate `gameFrames(scene, {inputs}, [0, 142, 143])` with `for await` for the visible world objects at nondecreasing integer ticks. The stream shares immutable geometry and releases the session on early exit. Call `freezeGame(scene, {inputs, tick:143})` to flatten visible parts into an editable assembly with world poses. This removes runtime settings, expands prefabs and converts generator output to shared mesh assets. The result needs at least one visible part and must fit normal scene size and coordinate limits. The saved game stays unchanged.
+
+Capture uses the sandbox simulation and studio lighting. Only tracks driving the game session affect motion. Browser overlays, sound and the WebGL lighting rig are excluded. See [MP4 timing](MOVIE.md#sandbox-recordings).

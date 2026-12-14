@@ -218,18 +218,21 @@ export async function createSession(frame: Frame, observer?: Observer) {
   }
 }
 
+export function* inputTicks(inputs: (Input & { ticks: number })[]) {
+  for (const { ticks, ...axes } of inputs) for (let i = 0; i < ticks; i++) yield axes
+}
+
 export function runInputs(
   session: Awaited<ReturnType<typeof createSession>>,
   inputs: (Input & { ticks: number })[],
   after?: (tick: number) => boolean,
 ) {
   let tick = 0
-  for (const { ticks, ...axes } of inputs)
-    for (let i = 0; i < ticks; i++) {
-      session.step(axes)
-      tick++
-      if (after?.(tick) || session.finished) return
-    }
+  for (const axes of inputTicks(inputs)) {
+    session.step(axes)
+    tick++
+    if (after?.(tick) || session.finished) return
+  }
 }
 
 export async function replay(frame: Frame, inputs: (Input & { ticks: number })[]) {

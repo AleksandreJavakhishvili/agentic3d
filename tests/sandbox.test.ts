@@ -8,12 +8,8 @@ import { createSession, evaluate, openStudio, sceneSchema } from '../src/sdk.js'
 import { packageGame, playGame } from '../src/game.js'
 import source from '../examples/orchard.json' with { type: 'json' }
 
-const route = [
-  { x: 0, y: 1, ticks: 190 },
-  { x: 1, y: 0, ticks: 300 },
-  { x: 0, y: -1, ticks: 60 },
-  { x: 0, y: -1, action: true, ticks: 100 },
-]
+import recording from '../examples/replays/orchard.json' with { type: 'json' }
+const route = recording.inputs
 const idle = { x: 0, y: 0 }
 for (const backend of ['native', 'rapier'] as const) {
   test(backend + ' Tidal Crossing rewards a timed start and detects gate contacts', async () => {
