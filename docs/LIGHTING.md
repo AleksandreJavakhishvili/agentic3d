@@ -131,3 +131,24 @@ npm run -s x render '{"width":1024,"height":1024,"samples":64,"sampler":"progres
 The native CPU and Metal renderers accept `sampler` values `random` (default) and `progressive`. `sampleSeed` is an integer from 0 through 65535 and defaults to 0. Both controls apply to stills, lighting search, the diamond lab and movies. Keep the seed fixed across lighting and material candidates. Change it when measuring convergence against a higher-sample reference. The seed applies to tracing only. The real-time viewport uses its own rendering path.
 
 See [paired measurements](BENCHMARK.md#progressive-sampling) for quality and speed on two scenes. Earlier projects use random sampling with seed 0 when the options are absent.
+
+## Metal finishes
+
+The [brass study](../examples/metal-study.json) holds base color and geometry constant and varies roughness across three spheres from 0.10 to 0.35 to 0.62. The rectangular light shapes should be clear on the left and spread out on the right. The environment is off so that the panel reflections are easy to see.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+npm run -s open -- examples/metal-study.json
+npm run -s x render '{"width":1440,"height":600,"samples":256,"sampler":"progressive","denoise":true,"toneMapping":"filmic"}'
+```
+
+For a full view of the ring at lower exposure, use a temporary shot.
+
+```sh
+npm run -s open -- examples/allegra.json
+npm run -s x render '{"width":1024,"height":1024,"samples":256,"sampler":"progressive","denoise":true,"toneMapping":"filmic","changes":{"camera":{"span":25},"exposure":0}}'
+```
+
+The CPU and Metal paths share [opaque reflection calculations](../native/surface.h). A metal's linear RGB color represents normal-incidence reflectance. Roughness below 0.04 gives mirror reflection. At or above that threshold, GGX models the distribution of surface orientations. The renderer samples normals visible from the incoming direction. It combines panel and reflection samples using their probability densities. This also applies to the glossy component of matte materials. These are isotropic models with approximate Fresnel color. They do not simulate directional brushing or measured spectral metal data.
+
+Panels emit toward their targets. They illuminate the scene and appear in reflections while remaining invisible to direct camera rays. Both native backends use the same procedural studio environment, including yaw, and floor color. The viewport uses its own preview shaders. Glass scattering, maximum path depth and ray offsets still differ between native backends. Earlier renders can change even with the same seed. See the [paired study](BENCHMARK.md#metal-reflection-study).

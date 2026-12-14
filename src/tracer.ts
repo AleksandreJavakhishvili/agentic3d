@@ -81,12 +81,11 @@ async function build(backend: string) {
   const executable = join(dir, name)
   await mkdir(dir, { recursive: true })
   const cached = await stat(executable).catch(() => null)
-  if (
-    cached &&
-    cached.mtimeMs > (await stat(source)).mtimeMs &&
-    (metal || cached.mtimeMs > (await stat(join(native, 'sampling.h'))).mtimeMs)
-  )
-    return executable
+  if (cached) {
+    const inputs = metal ? [source] : [source, join(native, 'sampling.h'), join(native, 'surface.h')]
+    const dependencies = await Promise.all(inputs.map((path) => stat(path)))
+    if (dependencies.every((file) => cached.mtimeMs > file.mtimeMs)) return executable
+  }
 
   const staging = await mkdtemp(join(dir, backend + '-'))
   try {

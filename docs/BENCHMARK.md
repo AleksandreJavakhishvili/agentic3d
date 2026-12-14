@@ -97,3 +97,20 @@ The [jade tea set](../examples/subdivision.json) has six subdivision surfaces wi
 | Lighting search | 1571, 1248, 1237 | 389, 377, 364 | 3.3× |
 
 Measured on Apple M5 Max, Metal, Node 24.22.1. The old checkout ran first. System load, caches and other test processes can affect these timings. Each trial returned the same sampled matrix and exposure sum (66.51497721079309) and lighting score (99.96943554297388). Separate tests compare sampled poses with full evaluation and verify byte-identical CPU PNGs for independently evaluated candidate scenes. These timings apply to this geometry-heavy workload. At larger image sizes tracing can dominate.
+
+## Metal reflection study
+
+Run `node --import tsx tools/reflection-study.ts` on a ray-tracing Mac. It prints JSON and saves two offline CPU versus Metal comparison pages under the workspace exports directory. The [baseline](results/reflections-before.json) used the native renderer from commit `a839e1a` with the same harness and fixtures as the [updated run](results/reflections-after.json).
+
+The 384 × 160 brass study varies roughness under three panels with the environment off. The 224 × 224 Allegra study uses the default ring scene including its environment and glass. Each path uses progressive sampling, standard display mapping and no denoising. Within each renderer, compare 16 samples at seeds 0–4 against its own 256-sample image at seed 65535. The first two rows for each scene show mean RGB squared error across those five runs. The last row compares the two 256-sample reference images directly.
+
+| Scene | Comparison | Before | After |
+| --- | --- | ---: | ---: |
+| Brass | Metal against own reference | 629.11 | 68.70 |
+| Brass | CPU against own reference | 80.57 | 68.63 |
+| Brass | CPU against Metal | 1008.30 | 2.43 |
+| Allegra | Metal against own reference | 142.95 | 142.31 |
+| Allegra | CPU against own reference | 142.24 | 160.09 |
+| Allegra | CPU against Metal | 149.47 | 30.13 |
+
+The two backends agree more closely on both fixtures. The CPU ring has 12.6% more error at this low sample budget. The environment, emitter visibility and reflection model changed together, so this experiment cannot attribute that regression to a single change. Lower disagreement alone does not prove physical accuracy. A [separate test](../tests/reflection.test.ts) integrates radiance numerically over an off-axis panel and checks both native paths at four roughness values. It also checks back-facing panels, direct camera visibility and mirror reflection.

@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 340 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 343 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | [Surface gaps](MODELING.md#measure-the-gap-between-surfaces) | The lid fit preview closed a 1.485 mm gap. Rotated test boxes matched analytic distances. See the [original character measurements](../benchmarks/pip/README.md#round-three-geometry-diagnostics). |
@@ -15,6 +15,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | [Mesh fusion](MODELING.md#mesh-fusion) | The six Gesture parts formed one closed component with 34,040 triangles. Matched Metal renders and GLB checked. Sixty rotated assemblies passed the outward normal audit. |
 | [Variable sweeps](MODELING.md#shape-definitions) | The Gesture example rendered from two angles on Metal. All five digit surfaces meet or intersect the palm. The parts remain separate shells. |
 | [Motion audits](MODELING.md#audit-gaps-during-motion) | A sampled 4 mm separation failed even though both endpoints passed. Marble and sandbox player distances matched independently frozen poses. |
+| [Metal reflections](BENCHMARK.md#metal-reflection-study) | The brass study and Allegra showed closer CPU and Metal agreement. Both paths passed independent panel integration checks. CPU Allegra error rose 12.6% at 16 samples. |
 | [Progressive sampling](BENCHMARK.md#progressive-sampling) | All 20 paired CPU and Metal trials reduced display error at 32 samples. The [Pip follow-up](../benchmarks/pip/README.md#round-four-sampling-follow-up) at 64 samples reduced error by 28% with a 6% increase in measured tracing time. |
 | [Frame preparation](BENCHMARK.md#frame-preparation-and-lighting-search) | On the jade fixture the median for preparing 12 animated frames fell from 2,150 to 183 ms. The 96-frame MP4 and four-channel animated GLB were verified. |
 | [Loop subdivision](MODELING.md#loop-subdivision) | Six jade tea service assets expanded from 2,132 to 136,448 triangles. Reopened the GLB and verified the triangle count on each part. JSON keeps the original meshes. |

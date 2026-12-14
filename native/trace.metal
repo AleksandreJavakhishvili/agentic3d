@@ -15,17 +15,7 @@ float random01(thread Random& rng) {
     return float((w >> 22u) ^ w) * 2.32830643654e-10f;
 }
 
-float3 tent(float3 d, float yaw) {
-    float theta = atan2(d.y,d.x) - yaw;
-    float k = cos(5*theta+.65*d.z)+.53*sin(9*theta);
-    float silk = smoothstep(-.05f,.09f,k);
-    float strip = smoothstep(.95f,.982f,cos(7*theta-.62));
-    float horizon = smoothstep(.025f,.10f,abs(d.z+.1f));
-    float wall = .018f + (.68f*silk + 2.f*strip)*horizon;
-    float silkBand = smoothstep(.28f,.49f,d.z)*(1-smoothstep(.6f,.72f,d.z));
-    wall=mix(wall,.32f+.17f*d.x,silkBand);
-    return mix(float3(.98f,1.f,1.04f)*wall,float3(.48f),smoothstep(.71f,.88f,d.z));
-}
+#include "surface.h"
 
 float3 glossy(float3 d,float3 n,float roughness,thread Random& state) {
     if(roughness<.008f) return d;
@@ -35,29 +25,6 @@ float3 glossy(float3 d,float3 n,float roughness,thread Random& state) {
     float radius=min(1.f,roughness*roughness*sqrt(u/max(.0001f,1-u)));
     float3 sampleDir=normalize(d+radius*(tangent*cos(a)+cross(d,tangent)*sin(a)));
     return dot(d,n)*dot(sampleDir,n)>0?sampleDir:d;
-}
-
-float schlick(float f0,float c) {
-    float x=1-saturate(c);
-    return f0+(1-f0)*x*x*x*x*x;
-}
-
-float smith(float c,float a2) {
-    return 2*c/(c+sqrt(a2+(1-a2)*c*c));
-}
-
-// xyz = BSDF times cosine, w = full mixture density in solid angle.
-float4 matte(float3 color,float3 n,float3 v,float3 l,float a2,float f0,float prob) {
-    float nv=dot(n,v), nl=dot(n,l);
-    if(nv<=0 || nl<=0) return 0;
-    float3 h=normalize(v+l);
-    float nh=saturate(dot(n,h)), vh=saturate(dot(v,h));
-    if(vh<=0 || nh<=0) return 0;
-    float denom=(1-nh*nh)+a2*nh*nh;
-    float D=a2/(M_PI_F*denom*denom);
-    float spec=schlick(f0,vh)*D*smith(nv,a2)*smith(nl,a2)/(4*nv);
-    float diffuse=(1-schlick(f0,nv))*(1-schlick(f0,nl))*nl/M_PI_F;
-    return float4(color*diffuse+spec,prob*D*nh/(4*vh)+(1-prob)*nl/M_PI_F);
 }
 
 float3 hemisphere(float3 n,float c,thread Random& seed) {
@@ -143,7 +110,7 @@ kernel void trace(
             prevPdf=0;
             if(missed&&!floorHit){sum+=throughput*tent(r.direction,camera[3].w)*env;break;}
             float3 p=r.origin+distance*r.direction;
-            float3 n=float3(0,0,1);
+            float3 n=float3(0,0,1), geometric=n;
             float4 material=float4(.95f,.94f,.92f,0);
             float4 properties=float4(1,1.5f,0,0);
             bool entering=true;
@@ -156,16 +123,22 @@ kernel void trace(
                 uint m=2*uint(vertices[i].w);
                 material=materials[m];
                 properties=materials[m+1];
+                if(material.w<1.5f){
+                    float3 a=vertices[i].xyz;
+                    geometric=normalize(cross(vertices[i+1].xyz-a,vertices[i+2].xyz-a));
+                    if(dot(geometric,r.direction)>0) geometric=-geometric;
+                    if(dot(n,geometric)<0) n=geometric;
+                }
             }
-            if(material.w<.5f){
+            bool conductor=material.w==1.f;
+            if(material.w<.5f || (conductor && properties.x>=.04f)){
                 float rough=max(.04f,properties.x);
                 float a2=rough*rough*rough*rough;
-                float f0=(properties.y-1)/(properties.y+1);
-                f0*=f0;
+                float f0=dielectricF0(properties.y);
                 float3 v=-r.direction;
                 float f=schlick(f0,dot(n,v));
                 float albedo=max(material.x,max(material.y,material.z));
-                float prob=clamp(f/max(.001f,f+(1-f)*albedo),.1f,.9f);
+                float prob=conductor?1.f:clamp(f/max(.001f,f+(1-f)*albedo),.1f,.9f);
                 for(uint j=0;j<config.w;j++){
                     device const float4 *l=lights+4*j;
                     float3 delta=l[0].xyz-p+l[1].xyz*l[0].w*(2*random01(seed)-1)+l[2].xyz*l[1].w*(2*random01(seed)-1);
@@ -176,31 +149,32 @@ kernel void trace(
                     vis.direction=delta*rsqrt(d2);
                     vis.min_distance=eps;
                     vis.max_distance=sqrt(d2)-eps;
-                    if(dot(n,vis.direction)<=0 || dot(cross(l[1].xyz,l[2].xyz),vis.direction)<=.00001f) continue;
+                    if(dot(geometric,vis.direction)<=0 || dot(n,vis.direction)<=0 || dot(cross(l[1].xyz,l[2].xyz),vis.direction)<=.00001f) continue;
                     if(delta.z<0 && p.z+delta.z<floorZ) continue;
                     if(shadow.intersect(vis,acceleration).type!=intersection_type::none) continue;
                     bool blocked=false;
                     for(uint k=0;k<config.w;k++)
                         if(k!=j && panelHit(vis,lights+4*k,vis.max_distance)<vis.max_distance){blocked=true;break;}
                     if(blocked) continue;
-                    float4 bs=matte(material.xyz,n,v,vis.direction,a2,f0,prob);
+                    Eval bs=reflection(material.xyz,conductor,n,v,vis.direction,a2,f0,prob);
                     float pdf=panelPdf(l,vis.direction,d2);
-                    sum+=throughput*bs.xyz*l[3].xyz/(pdf+(depth<21 ? bs.w : 0));
+                    sum+=throughput*bs.value*l[3].xyz/(pdf+(depth<21 ? bs.pdf : 0));
                 }
                 if(depth==21) break;
-                bool spec=random01(seed)<prob;
+                bool spec=conductor || random01(seed)<prob;
                 float u=min(random01(seed),0x1.fffffep-1f);
-                float c=spec?sqrt((1-u)/((1-u)+a2*u)):sqrt(u);
-                float3 d=hemisphere(n,c,seed);
-                if(spec) d=reflect(r.direction,d);
-                float4 bs=matte(material.xyz,n,v,d,a2,f0,prob);
-                if(bs.w<=0) break;
-                prevPdf=bs.w;
-                throughput*=bs.xyz/bs.w;
+                float3 d=spec ? reflect(r.direction,visibleNormal(n,v,rough*rough,u,random01(seed)))
+                              : hemisphere(n,sqrt(u),seed);
+                if(dot(d,geometric)<=0) break;
+                Eval bs=reflection(material.xyz,conductor,n,v,d,a2,f0,prob);
+                if(bs.pdf<=0) break;
+                prevPdf=bs.pdf;
+                throughput*=bs.value/bs.pdf;
                 r.direction=d;
             }else if(material.w<1.5f){
-                throughput*=mix(material.xyz,float3(1),powr(1-saturate(-dot(n,r.direction)),5.f));
-                r.direction=glossy(reflect(r.direction,n),n,properties.x,seed);
+                throughput*=conductorFresnel(material.xyz,-dot(n,r.direction));
+                float3 d=reflect(r.direction,n);
+                r.direction=dot(d,geometric)>0 ? d : reflect(r.direction,geometric);
             }else{
                 float ior=properties.y;
                 // Three-band dispersion, stratified so neutral tones stay neutral.

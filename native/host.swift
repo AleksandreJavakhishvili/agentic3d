@@ -151,9 +151,12 @@ func run() throws {
           let queue = device.makeCommandQueue() else { throw HostError("Metal ray tracing unavailable") }
     let scene = try Scene(device: device, data: Data(contentsOf: URL(fileURLWithPath: args[2]), options: .mappedIfSafe))
     let shader = URL(fileURLWithPath: args[1])
-    let shared = try String(contentsOf: shader.deletingLastPathComponent().appendingPathComponent("sampling.h"), encoding: .utf8)
-    let source = try String(contentsOf: shader, encoding: .utf8)
-        .replacingOccurrences(of: "#include \"sampling.h\"", with: shared)
+    var source = try String(contentsOf: shader, encoding: .utf8)
+    for name in ["sampling.h", "surface.h"] {
+        let header = shader.deletingLastPathComponent().appendingPathComponent(name)
+        let shared = try String(contentsOf: header, encoding: .utf8)
+        source = source.replacingOccurrences(of: "#include \"\(name)\"", with: shared)
+    }
     let compileStart = ProcessInfo.processInfo.systemUptime
     let library = try device.makeLibrary(source: source, options: nil)
     guard let trace = library.makeFunction(name: "trace") else { throw HostError("Missing kernel 'trace'") }

@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "name": "Brass • surface finishes",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "polished": { "kind": "metal", "color": "#f4c178", "roughness": 0.1 },
+    "satin": { "kind": "metal", "color": "#f4c178", "roughness": 0.35 },
+    "brushed": { "kind": "metal", "color": "#f4c178", "roughness": 0.62 },
+    "slate": { "kind": "matte", "color": "#28313d", "roughness": 0.74 }
+  },
+  "parts": {
+    "left": {
+      "shape": "sphere",
+      "material": "polished",
+      "dimensions": [16, 16, 16],
+      "position": [-19, 0, 8]
+    },
+    "center": {
+      "shape": "sphere",
+      "material": "satin",
+      "dimensions": [16, 16, 16],
+      "position": [0, 0, 8]
+    },
+    "right": {
+      "shape": "sphere",
+      "material": "brushed",
+      "dimensions": [16, 16, 16],
+      "position": [19, 0, 8]
+    },
+    "stage": { "shape": "box", "material": "slate", "dimensions": [800, 800, 2], "position": [0, 0, -1] }
+  },
+  "camera": { "eye": [0, -110, 37], "target": [0, 0, 7.5], "span": 25 },
+  "environment": { "strength": 0 },
+  "lights": {
+    "key": {
+      "position": [-24, -25, 40],
+      "target": [0, 0, 8],
+      "size": 44,
+      "height": 17,
+      "roll": -20,
+      "power": 22500,
+      "color": "#fff0dd"
+    },
+    "fill": {
+      "position": [38, -12, 27],
+      "target": [0, 0, 8],
+      "size": 10,
+      "height": 36,
+      "power": 8400,
+      "color": "#c9e3ff"
+    },
+    "rim": {
+      "position": [0, 24, 19],
+      "target": [0, 0, 8],
+      "size": 60,
+      "height": 5,
+      "power": 12600,
+      "color": "#fff5e0"
+    }
+  },
+  "exposure": 0
+}

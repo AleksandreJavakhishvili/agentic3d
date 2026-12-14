@@ -142,48 +142,26 @@ struct Panel {
     float w,h;
     float intersect(Ray r) const {
         float c=dot(n,r.d);
-        if (c==0) return inf;
+        if (c<=.00001f) return inf;
         float t=dot(n,pos-r.o)/c;
         if (t<=0) return inf;
         V p=r.o+r.d*t-pos;
         return std::abs(dot(p,right))<=w && std::abs(dot(p,up))<=h ? t : inf;
     }
     float pdf(V d,float distance) const {
-        return sq(distance)/(4*w*h*std::abs(dot(n,d)));
+        return sq(distance)/(4*w*h*dot(n,d));
     }
 };
 struct Material { V color; int kind; float roughness,ior,dispersion; };
-constexpr Material ground{{.84f,.815f,.775f},0,1,1.5f,0};
+constexpr Material ground{{.95f,.94f,.92f},0,1,1.5f,0};
 
-float schlick(float f0,float c) {
-    float x=1-std::clamp(c,0.f,1.f);
-    return f0+(1-f0)*sq(sq(x))*x;
-}
-float dielectricF0(float ior) { return sq((ior-1)/(ior+1)); }
+#include "surface.h"
 float specProbability(Material m,float nv) {
     if (m.kind) return 1;
     float f=schlick(dielectricF0(m.ior),nv);
     return std::clamp(f/std::max(.001f,f+(1-f)*peak(m.color)),.1f,.9f);
 }
 
-// Return BSDF times projected cosine and density in solid angle.
-struct Eval { V value; float pdf; };
-Eval evaluate(Material m,V n,V view,V l,float prob) {
-    float nl=dot(n,l), nv=dot(n,view);
-    if (nl<=0 || nv<=0) return {};
-    V h=unit(view+l);
-    float nh=std::min(1.f,dot(n,h)), vh=std::min(1.f,dot(view,h));
-    if (vh<=0 || nh<=0) return {};
-    float a2=sq(sq(m.roughness));
-    float D=a2/(pi*sq((1-sq(nh))+a2*sq(nh)));
-    auto smith=[a2](float c){ return 2*c/(c+std::sqrt(a2+(1-a2)*sq(c))); };
-    float spec=D*smith(nv)*smith(nl)/(4*nv), pdf=D*nh/(4*vh);
-    if (m.kind) return {(m.color+(white-m.color)*schlick(0,vh))*spec,pdf};
-    // Light reaching the diffuse substrate crosses the dielectric twice.
-    float f0=dielectricF0(m.ior);
-    float diffuse=(1-schlick(f0,nv))*(1-schlick(f0,nl))*nl/pi;
-    return {m.color*diffuse+white*(schlick(f0,vh)*spec),prob*pdf+(1-prob)*nl/pi};
-}
 V microNormal(Random& rng,V n,float roughness) {
     float u=rng.next();
     return rng.hemisphere(n,std::sqrt((1-u)/((1-u)+sq(sq(roughness))*u)));
@@ -203,12 +181,6 @@ struct Scene {
     std::vector<Material> materials;
     std::vector<Panel> lights;
     F4 eye,right,up,forward;
-    V environment(V d) const {
-        float yaw=std::atan2(d.y,d.x)-forward.w;
-        float stripe=std::cos(4*yaw)>0 ? .9f : .015f;
-        float sky=std::clamp((d.z-.25f)*2,0.f,1.f);
-        return white*(up.w*(stripe+(.5f-stripe)*sky));
-    }
     float floorHit(Ray r) const {
         if (!r.d.z) return inf;
         float t=(eye.w-r.o.z)/r.d.z;
@@ -228,7 +200,7 @@ struct Scene {
         for (int depth=0;depth<16;++depth) {
             Hit hit{floorHit(r)};
             const Panel* emitter=nullptr;
-            for (auto& light:lights) {
+            if (depth>0) for (auto& light:lights) {
                 float t=light.intersect(r);
                 if (t<hit.t) { hit.t=t; emitter=&light; }
             }
@@ -244,7 +216,7 @@ struct Scene {
                 // Balance light sampling and BSDF sampling to count each path once.
                 float balance=prevPdf==0 ? 1 : prevPdf/(prevPdf+emitter->pdf(r.d,hit.t));
                 return sum+weight*emitter->color*balance;
-            } else if (hit.t==inf) return sum+weight*environment(r.d);
+            } else if (hit.t==inf) return sum+weight*tent(r.d,forward.w)*up.w;
 
             bool entering=dot(r.d,g)<0;
             if (!entering) { g=-g; n=-n; }
@@ -278,30 +250,33 @@ struct Scene {
             } else if (m.kind==1 && m.roughness<.04f) {
                 V d=reflect(r.d,n);
                 if (dot(d,g)<=0) d=reflect(r.d,g);
-                float f=1+dot(r.d,n);
-                weight=weight*(m.color+(white-m.color)*(sq(sq(f))*f));
+                weight=weight*conductorFresnel(m.color,-dot(r.d,n));
                 r={origin,d};
             } else {
                 m.roughness=std::max(.04f,m.roughness);
                 float prob=specProbability(m,-dot(n,r.d));
+                auto evaluate=[&](V l) {
+                    return reflection(m.color,m.kind==1,n,-r.d,l,sq(sq(m.roughness)),dielectricF0(m.ior),prob);
+                };
                 for (auto& light:lights) {
                     float x=2*rng.next()-1, y=2*rng.next()-1;
                     V delta=light.pos-origin+light.right*(x*light.w)+light.up*(y*light.h);
                     float distance=std::sqrt(dot(delta,delta));
                     if (distance<=eps) continue;
                     V l=delta*(1/distance);
-                    if (dot(g,l)<=0 || dot(n,l)<=0) continue;
+                    if (dot(g,l)<=0 || dot(n,l)<=0 || dot(light.n,l)<=.00001f) continue;
                     float pdf=light.pdf(l,distance);
-                    Eval bs=evaluate(m,n,-r.d,l,prob);
+                    Eval bs=evaluate(l);
                     if (!blocked({origin,l},distance,light))
                         sum=sum+weight*bs.value*light.color*(1/(pdf+(depth<15 ? bs.pdf : 0)));
                 }
                 if (depth==15) break;
                 bool spec=m.kind || rng.next()<prob;
-                V d=spec ? reflect(r.d,microNormal(rng,n,m.roughness))
-                         : rng.hemisphere(n,std::sqrt(rng.next()));
+                float u=rng.next();
+                V d=spec ? reflect(r.d,visibleNormal(n,-r.d,sq(m.roughness),u,rng.next()))
+                         : rng.hemisphere(n,std::sqrt(u));
                 if (dot(d,g)<=0) break;
-                Eval bs=evaluate(m,n,-r.d,d,prob);
+                Eval bs=evaluate(d);
                 if (bs.pdf<=0) break;
                 prevPdf=bs.pdf;
                 weight=weight*bs.value*(1/bs.pdf);
