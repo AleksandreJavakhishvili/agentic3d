@@ -1,3 +1,6 @@
 agentic3d/.home/
 agentic3d/scene.json
 blender/source.blend*
+round2/agentic3d/.studio/
+round2/agentic3d/scene.json
+round2/blender/*.blend*

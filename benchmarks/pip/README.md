@@ -34,3 +34,19 @@ node --import tsx benchmarks/pip/quality.ts
 ```
 
 The first follow-up uses the updated native renderer with filmic mapping and denoising at 64 samples. The second also uses adaptive sampling and the highest-scoring patch from six trials. The benchmark supplies a normalized face region. The [report](agentic3d/portrait.json) preserves the settings, patch, scores and sample counts. These scores measure a lighting target within that region. They do not estimate aesthetic preference.
+
+## Fresh matched trial after the engine changes
+
+Run `node benchmarks/pip/compare.mjs fresh` to create `../Pip round 2.html` from the two new PNGs. The modes `fixed` and `lighting` hold the original Blender image fixed against the two Agentic3D follow-ups.
+
+Two new isolated Codex agents received the original art prompt and the same procedural-only constraints. Each knew its own tool and could use automated lighting search within a six-preview budget. Neither saw a preview or the earlier entries. Both final images used 64 samples at 1024 square. Blender used Cycles CPU, AgX and OpenImageDenoise. Agentic3D used the native auto backend, filmic mapping, denoising and six automated lighting trials metered over an agent-selected rectangle. Each script produced its image on first execution. The agents chose different geometry, pose, materials and camera settings. There is no controlled performance comparison here.
+
+The second Blender figure has a cleaner tail tip and stronger eye highlights. Agentic3D has clearly articulated paws around the letter. The dark patch on the tail tip disappeared in a separate diagnostic render after removing only the supplied normals on surface8. The original submission remains unchanged. The mesh audit found opposing normals on 941 triangles of that asset.
+
+Rebuild with the following commands in a disposable checkout to avoid overwriting the submitted images.
+
+```sh
+node --import tsx benchmarks/pip/round2/agentic3d/make.ts
+blender --background --factory-startup --python-exit-code 1 --python benchmarks/pip/round2/blender/make.py
+node benchmarks/pip/compare.mjs fresh
+```

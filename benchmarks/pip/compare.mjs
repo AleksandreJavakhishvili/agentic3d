@@ -3,8 +3,26 @@ import { createHash } from 'node:crypto'
 import { PNG } from 'pngjs'
 
 const read = (name) => readFileSync(new URL(name, import.meta.url))
+const studies = {
+  original: ['01 / Original one shot', 'Pip comparison', 'result.png'],
+  fixed: ['02 / Same lights · updated engine', 'Pip same lights', 'fixed.png'],
+  lighting: ['03 / Updated engine + camera fill', 'Pip relit', 'portrait.png'],
+  fresh: ['04 / Fresh one shot', 'Pip round 2', 'result.png'],
+}
+const mode = process.argv[2] ?? 'original'
+if (!Object.hasOwn(studies, mode)) throw Error('Choose original, fixed, lighting or fresh')
+const [heading, filename, render] = studies[mode]
+const note =
+  mode === 'lighting' || mode === 'fixed'
+    ? 'Blender’s first render is held fixed. Agentic3D reuses its first scene and camera with the updated renderer' +
+      (mode === 'lighting'
+        ? ' and an automatically selected fill and exposure based on a manually chosen face region.'
+        : ' and original lights.')
+    : 'Each agent authored its own geometry from the same brief without seeing a preview.'
 const runs = ['agentic3d', 'blender'].map((dir) => {
-  const bytes = read(dir + '/result.png')
+  const bytes = read(
+    (mode === 'fresh' ? 'round2/' : '') + dir + '/' + (dir === 'blender' ? 'result.png' : render),
+  )
   const { width, height } = PNG.sync.read(bytes)
   if (width !== 1024 || height !== 1024) throw Error('Expected square 1024px PNG in ' + dir)
   const hash = createHash('sha256').update(bytes).digest('hex')
@@ -31,9 +49,9 @@ details{margin:1em 0}summary{cursor:pointer}
 dialog{border:0;background:transparent;padding:0;max-width:96vw;max-height:96vh}dialog::backdrop{background:#000d}dialog img{width:min(94vw,94vh,1024px);cursor:zoom-out}
 @media(max-width:680px){main,footer{display:block}button{padding:10px}}
 </style>
-<header><div><small>01 / One shot · Codex</small><h1>Pip, the courier</h1></div><button id="reveal">Reveal engines</button></header>
+<header><div><small>${heading} · Codex</small><h1>Pip, the courier</h1></div><button id="reveal">Reveal engines</button></header>
 <main>${runs.map(({ image, name }, i) => `<section><img tabindex="0" alt="Render ${'AB'[i]}. Open full size" src="data:image/png;base64,${image}"><nav><strong>${'AB'[i]} &nbsp; <span hidden>${name}</span></strong>1024 × 1024</nav></section>`).join('')}</main>
-<footer><p>Compare expression, silhouette, materials, lighting and fidelity to the brief. Select an image to enlarge it. Each agent authored its own geometry from the same brief without seeing a preview.</p></footer>
+<footer><p>Compare expression, silhouette, materials, lighting and fidelity to the brief. Select an image to enlarge it. ${note}</p></footer>
 <details><summary>Read the shared prompt</summary><p>${read('prompt.txt').toString().replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</p></details>
 <dialog><img alt="Enlarged render"></dialog>
 <script>
@@ -49,4 +67,4 @@ button.onclick=()=>{
  button.textContent=document.querySelector('span').hidden?'Reveal engines':'Hide engines'
 }
 </script></html>`
-writeFileSync(new URL('../../../Pip comparison.html', import.meta.url), html)
+writeFileSync(new URL('../../../' + filename + '.html', import.meta.url), html)
