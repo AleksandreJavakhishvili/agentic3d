@@ -269,3 +269,17 @@ npm run -s x audit_support '{"objects":["left","right"],"planeZ":0,"loads":[{"ob
 - Every sample needs a positive-area footprint and at least `minContacts` seated supports (default all). Embedded supports always fail. The projected mass center must meet `minMargin` in mm (default zero). A missing area gives a null margin and is excluded from the lowest finite margin search.
 - `summaryOnly: true` keeps just the first failure and lowest finite margin rows, deduplicated. `review: true` writes a standalone HTML timeline with every sample, including when the JSON summary is compact. Review supports up to 256 hull vertices per sample.
 - The metric assumes a vertical load on a horizontal plane. It omits acceleration, external forces, material strength and events between samples. It cannot certify stability or predict tipping.
+
+## Continuous material bands
+
+Use one sweep for a curved part with multiple finishes. `bandedTube(materials, path, radius)` in [compose](COMPOSE.md) creates one definition and returns the part IDs of consecutive material runs. The array of material IDs has one fewer element than the path. To close a loop, repeat the starting point and radius at the end. Run `node --import tsx examples/coil.ts` from studio to create the Signal cable scene, PNG and GLB beside the repository.
+
+For direct JSON authoring set `sweepSpans: [start, end]` on each procedural part. Index zero is the segment from path point zero to one. End is exclusive. For example, [0, 2] and [2, 5] cover five spans. Use one shared asset and identical transforms. Dimensions and position describe the full path. The renderer builds the whole sweep before selecting spans so neighboring regions share the same vertices and shading at the cut. Only outer ends have caps. Each band remains a separate object for selection and material edits. Moving one independently can open a gap. Clear the range with null to use the whole mesh. The [CAD exporter](CAD.md) checks for complete coverage before producing a solid.
+
+For existing independent tubes, run this CLI or MCP operation on a static scene with the actual base revision and part IDs.
+
+```sh
+npm run -s x join_sweeps '{"base":2,"label":"Join cable","asset":"cable","parts":["lead","stripe","end"]}'
+```
+
+List two or more complete circular sweeps in path order. Each end must coincide with the next start, including radius, within 0.0000001 mm. The operation uses world coordinates, supports rotations and uniform scaling, and bakes parent transforms into the new definition. It preserves part IDs and materials and leaves original shape definitions available. It rejects parents with attached children, already sliced parts, animation, games and physics. The combined path must pass ordinary sweep clearance checks and fit within 128 points. Joins replace flat ends with shared miter sections. Check clearance against nearby objects afterwards. Invalid or stale edits do not advance history.

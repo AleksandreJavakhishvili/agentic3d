@@ -46,6 +46,13 @@ const size = z.number().min(0.001).max(10000)
 const part = z.strictObject({
   shape: z.enum(['box', 'sphere', 'cylinder', 'cone', 'mesh', 'procedural']),
   asset: id.optional(),
+  sweepSpans: z
+    .tuple([z.int().min(0).max(126), z.int().min(1).max(127)])
+    .nullable()
+    .optional()
+    .describe(
+      'Half-open span range on a procedural sweep. Keeps the full sweep transform and shared normals.',
+    ),
   parent: id.nullable().optional(),
   material: id,
   position: vec,

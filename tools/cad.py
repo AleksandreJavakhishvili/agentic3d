@@ -75,7 +75,7 @@ def placement(obj):
     return (x, y, z), unit
 
 
-def extrusion(mesh, matrix):
+def planar_solid(mesh, matrix):
     from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon,
                                     BRepBuilderAPI_MakeSolid, BRepBuilderAPI_Sewing)
     from OCP.BRepCheck import BRepCheck_Analyzer
@@ -94,7 +94,12 @@ def extrusion(mesh, matrix):
         return polygon.Wire()
 
     sewing = BRepBuilderAPI_Sewing()
-    for outer, *holes in mesh['faces']:
+    if mesh.get('sweep'):
+        indices = mesh['indices']
+        faces = ([indices[i:i+3]] for i in range(0, len(indices), 3))
+    else:
+        faces = mesh['faces']
+    for outer, *holes in faces:
         face = BRepBuilderAPI_MakeFace(wire(outer), True)
         for hole in holes:
             face.Add(wire(hole))
@@ -102,10 +107,10 @@ def extrusion(mesh, matrix):
     sewing.Perform()
     shell = sewing.SewedShape()
     if shell.IsNull() or shell.ShapeType() != TopAbs_SHELL or sewing.NbFreeEdges():
-        raise ValueError('Extrusion faces did not form a closed shell')
+        raise ValueError('Planar faces did not form a closed shell')
     body = BRepBuilderAPI_MakeSolid(TopoDS.Shell(shell)).Solid()
     if not BRepLib.OrientClosedSolid_s(body) or not BRepCheck_Analyzer(body).IsValid():
-        raise ValueError('Invalid extrusion solid')
+        raise ValueError('Invalid planar solid')
     return body
 
 
@@ -241,8 +246,8 @@ def step(path, objects, meshes):
     surfaces = []
     for obj in objects:
         mesh = meshes[obj['mesh']]
-        if 'faces' in mesh:
-            body = extrusion(mesh, obj['matrix'])
+        if 'faces' in mesh or mesh.get('sweep'):
+            body = planar_solid(mesh, obj['matrix'])
         else:
             body = solid(obj) if 'shape' in obj or 'torus' in obj else None
         if body is None:

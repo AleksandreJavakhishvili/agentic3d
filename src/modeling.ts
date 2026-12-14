@@ -518,3 +518,36 @@ export function sweepPlacement(shape: z.output<typeof sweep>) {
   const points = sweepRings(shape).points.flatMap((ring) => ring.flatMap((p) => p.toArray()))
   return assetPlacement(points)
 }
+
+// Cut only after normal generation. Keep the coordinate system of the full
+// sweep, but omit unused vertices so bounds and visibility remain local.
+export function sweepSlice(
+  shape: z.output<typeof sweep>,
+  source: Geometry,
+  [start, end]: [number, number],
+): Geometry {
+  const spans = shape.path.length - 1
+  requireShape(start < end && end <= spans, 'Invalid sweep span range')
+  if (start === 0 && end === spans) return source
+  const stride = 6 * shape.segments
+  // Each span is a strip of quads. For open paths there are two extra
+  // triangle fans of half a strip each, attached only to the outside ends.
+  const cap = (source.indices.length - spans * stride) / 2
+  const from = start === 0 ? 0 : cap + start * stride
+  const to = end === spans ? source.indices.length : cap + end * stride
+  const positions: number[] = [],
+    normals: number[] = []
+  const used = new Map<number, number>()
+  const indices = source.indices.slice(from, to).map((index) => {
+    const existing = used.get(index)
+    if (existing !== undefined) return existing
+    const local = used.size
+    used.set(index, local)
+    for (let i = 3 * index; i < 3 * index + 3; i++) {
+      positions.push(source.positions[i])
+      normals.push(source.normals![i])
+    }
+    return local
+  })
+  return { positions, indices, normals }
+}

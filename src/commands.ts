@@ -1,3 +1,4 @@
+import { joinSweeps, joinSweepsShape } from './join-sweeps.js'
 import { readFile } from 'node:fs/promises'
 import { schedule } from './physics/push.js'
 import { auditSupport, supportAuditShape } from './support-audit.js'
@@ -133,6 +134,15 @@ export const commands = {
     'Evaluate inline scene JSON and write a single GLB without modifying the project or history.',
     { source: z.string().max(32000000).describe('Agentic3D scene JSON'), ...output },
     (_, { source, ...options }) => compileGlb(evaluate(JSON.parse(source)), options),
+  ),
+  join_sweeps: command(
+    'Join matching static circular tubes in path order into one continuous sweep, retaining material bands and object IDs.',
+    { ...write, ...joinSweepsShape },
+    (store, a) => {
+      const changes = joinSweeps(evaluate(store.get(a.base).scene), a.parts, a.asset)
+      const { revision } = store.edit(a.base, a.label, changes)
+      return { revision, asset: a.asset, parts: a.parts }
+    },
   ),
   fuse_parts: command(
     'Replace selected closed static parts with one sampled mesh in a new revision. Small features may merge or disappear.',

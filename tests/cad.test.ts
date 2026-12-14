@@ -234,3 +234,27 @@ test('binary STL filters by material and keeps exports separate', async () => {
   }
   assert.equal(paths.size, 2)
 })
+
+test('STEP joins a complete material sweep and leaves a selected band open', async () => {
+  const { compose } = await import('../src/compose.js')
+  const { mat, bandedTube, scene } = compose('Sleeve')
+  const [a, b] = [mat('blue', '#1255ee'), mat('red', '#ee3211')]
+  bandedTube(
+    [a, b],
+    [
+      [0, 0, 0],
+      [0, 0, 2],
+      [0, 0, 4],
+    ],
+    0.5,
+  )
+  const frame = evaluate(scene([4, -9, 5], [0, 0, 2], 6))
+  const file = await exportCad(frame, 1, 'step')
+  assert.equal(file.solids, 1)
+  const imported = readStep(file.path)
+  assert.equal(imported.solids, 1)
+  close(imported.bounds, bounds(frame))
+  const sleeve = await exportCad(frame, 1, 'step', a)
+  assert.equal(sleeve.solids, 0)
+  assert.equal(sleeve.surfaces, 1)
+})

@@ -3,7 +3,7 @@ import { subdivide } from './subdivision.js'
 import { localPose } from './pose.js'
 import { recomputeNormals } from './mesh.js'
 import { expandedParts } from './game/prefabs.js'
-import { shapeGeometry } from './modeling.js'
+import { shapeGeometry, sweepSlice } from './modeling.js'
 import { sceneSampler, stageTrack, validateAnimation } from './animation.js'
 import { validateGame } from './game.js'
 import { validatePhysics } from './physics.js'
@@ -96,14 +96,22 @@ export function evaluate(input: unknown) {
     if (!asset) throw Error('Unknown subdivision asset ' + name)
     refined.set(name, assetGeometry(subdivide(asset, settings)))
   }
+  const procedural = new Map<string, Geometry>()
   placeParts(scene, (name, part, matrix) => {
     if (Object.hasOwn(model.objects, name)) throw Error('Duplicate object ' + name)
+    if (part.sweepSpans && part.shape !== 'procedural') throw Error('Expected sweep for ' + name)
     let mesh: string
     if (part.shape === 'procedural') {
       const profile = part.asset && scene.shapes?.[part.asset]
       if (!profile) throw Error('Missing procedural definition for ' + name)
       mesh = 'procedural-' + part.asset
-      model.meshes[mesh] ??= shapeGeometry(profile)
+      const source = procedural.get(mesh) ?? shapeGeometry(profile)
+      procedural.set(mesh, source)
+      if (part.sweepSpans) {
+        if (profile.kind !== 'sweep') throw Error('Expected sweep for ' + name)
+        mesh += ':' + part.sweepSpans.join('-')
+        model.meshes[mesh] ??= sweepSlice(profile, source, part.sweepSpans)
+      } else model.meshes[mesh] = source
     } else if (part.shape === 'mesh') {
       const asset = part.asset && scene.assets?.[part.asset]
       if (!asset) throw Error('Missing mesh asset for ' + name)

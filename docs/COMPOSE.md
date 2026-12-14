@@ -51,3 +51,5 @@ await save([0, -6, 2], [0, 0, 1], 3, { autoExposure: { objects: [subject] } })
 ```
 
 The returned exposure is saved in scene.json. Omitting the option keeps the authored exposure. See [metering](LIGHTING.md#automatic-exposure) for tuning and limitations.
+
+For changing colors along one path, use `bandedTube([red, blue], [[0,0,0], [0,0,3], [1,0,5]], .2)` with material IDs returned by `mat`. Supply one material per span. Consecutive equal IDs form one part. The returned IDs follow path order. See the [coil](../examples/coil.ts) and [joining existing tubes](MODELING.md#continuous-material-bands).

@@ -2,12 +2,13 @@ import { expandedParts } from './game/prefabs.js'
 import { execFile } from 'node:child_process'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { extrusionTopology } from './modeling.js'
+import { extrusionTopology, shapeGeometry } from './modeling.js'
 import { exportDirectory, root } from './workspace.js'
 import type { Frame } from './types.js'
 
 type CadMesh = Pick<Frame['model']['meshes'][string], 'positions' | 'indices'> & {
   faces?: number[][][]
+  sweep?: boolean
 }
 
 type Counts = { solids: number; surfaces: number; triangles: number }
@@ -21,9 +22,49 @@ export async function exportCad(
   if (format !== 'step' && format !== 'stl') throw Error('Expected step or stl')
   const meshes = new Map<string, CadMesh>()
   const { parts } = expandedParts(scene)
-  const objects = Object.entries(model.objects)
-    .filter(([, o]) => material === undefined || o.material === material)
-    .map(([name, { mesh, matrix }]) => {
+  const selected = Object.entries(model.objects).filter(
+    ([, o]) => material === undefined || o.material === material,
+  )
+  // CAD has no band materials. Recover the original closed topology only
+  // when the selected surfaces cover every span exactly once in one pose.
+  const bands = new Map<string, string[]>()
+  for (const [name, { matrix }] of selected) {
+    const part = parts[name]
+    if (!part?.sweepSpans) continue
+    const key = JSON.stringify([part.asset, matrix])
+    if (!bands.has(key)) bands.set(key, [])
+    bands.get(key)!.push(name)
+  }
+  const complete = new Map<string, string>()
+  const skip = new Set<string>()
+  for (const group of bands.values()) {
+    const asset = parts[group[0]].asset!
+    const shape = scene.shapes?.[asset]
+    if (shape?.kind !== 'sweep') continue
+    group.sort((a, b) => parts[a].sweepSpans![0] - parts[b].sweepSpans![0])
+    let cursor = 0
+    for (const name of group) {
+      const [from, to] = parts[name].sweepSpans!
+      if (from !== cursor) {
+        cursor = -1
+        break
+      }
+      cursor = to
+    }
+    if (cursor !== shape.path.length - 1) continue
+    const key = 'procedural-' + asset
+    if (!meshes.has(key)) {
+      const { positions, indices } = shapeGeometry(shape)
+      meshes.set(key, { positions, indices, sweep: true })
+    }
+    complete.set(group[0], key)
+    for (const name of group.slice(1)) skip.add(name)
+  }
+  const objects = selected
+    .filter(([name]) => !skip.has(name))
+    .map(([name, instance]) => {
+      const mesh = complete.get(name) ?? instance.mesh
+      const { matrix } = instance
       const part = parts[name]
       if (!meshes.has(mesh)) {
         const { positions, indices } = model.meshes[mesh]
@@ -36,6 +77,7 @@ export async function exportCad(
         ) {
           const profile = scene.shapes?.[part.asset]
           // Face indices still address the normalized vertices after normal splitting.
+          if (profile?.kind === 'sweep') data.sweep = true
           if (profile?.kind === 'extrude') data.faces = extrusionTopology(profile).faces
         }
         meshes.set(mesh, data)
