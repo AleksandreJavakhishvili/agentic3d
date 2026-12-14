@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agentic3D · Camera review</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        background: #0b111b;
+        color: #ecf2fb;
+        font: 15px/1.5 system-ui;
+        margin: 0;
+        padding: clamp(16px, 4vw, 70px);
+      }
+      main {
+        max-width: 1350px;
+        margin: auto;
+      }
+      small {
+        color: #81eac9;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        font-weight: 700;
+      }
+      h1 {
+        font-size: clamp(25px, 3vw, 42px);
+        margin: 5px 0;
+        letter-spacing: -0.04em;
+      }
+      p {
+        color: #adbbce;
+        margin: 4px 0 18px;
+      }
+      section {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 280px;
+        gap: 22px;
+      }
+      canvas {
+        width: 100%;
+        height: auto;
+        display: block;
+        cursor: crosshair;
+        border-radius: 12px;
+      }
+      aside {
+        background: #121d2c;
+        border: 1px solid #29384b;
+        border-radius: 12px;
+        padding: 18px;
+        overflow-wrap: anywhere;
+      }
+      button,
+      select {
+        background: #182639;
+        color: inherit;
+        border: 1px solid #3a4c65;
+        border-radius: 8px;
+        font: inherit;
+        padding: 7px 12px;
+        cursor: pointer;
+      }
+      select {
+        width: 100%;
+        margin: 8px 0 15px;
+      }
+      button[aria-pressed='true'] {
+        background: #9ff5d6;
+        color: #052c27;
+      }
+      nav {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+      }
+      label {
+        cursor: pointer;
+      }
+      nav label {
+        margin-left: 8px;
+      }
+      input {
+        accent-color: #86f7cc;
+      }
+      dl {
+        margin: 0;
+      }
+      dt {
+        color: #9caec6;
+        font-size: 13px;
+        margin: 12px 0 1px;
+      }
+      dd {
+        margin: 0;
+        font-variant-numeric: tabular-nums;
+      }
+      #hint {
+        margin-top: 10px;
+        font-size: 13px;
+      }
+      @media (max-width: 800px) {
+        section {
+          grid-template-columns: 1fr;
+        }
+        aside {
+          padding: 15px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <small>Agentic3D / Camera review</small>
+      <h1 id="title"></h1>
+      <p id="summary"></p>
+      <section>
+        <div>
+          <nav>
+            <button id="photo" aria-pressed="true">Camera</button
+            ><button id="ids" aria-pressed="false">Object mask</button
+            ><label><input id="outline" type="checkbox" checked /> Show bounds</label>
+          </nav>
+          <canvas aria-label="Game view. Select a visible object or use the object menu."></canvas>
+          <p id="hint">
+            Click any visible part to identify it. Watched parts include visibility and lighting
+            measurements.
+          </p>
+        </div>
+        <aside>
+          <label for="object">Scene object</label
+          ><select id="object"></select>
+          <small id="state"></small>
+          <dl id="details"></dl>
+        </aside>
+      </section>
+    </main>
+    <script id="report" type="application/json">
+      <!-- data -->
+    </script>
+    <script>
+      const byId = (id) => document.getElementById(id)
+      const data = JSON.parse(byId('report').textContent)
+      const { palette, observations } = data
+      const select = byId('object'),
+        canvas = document.querySelector('canvas'),
+        context = canvas.getContext('2d')
+      const camera = new Image(),
+        mask = new Image()
+      camera.src = 'data:image/png;base64,' + data.camera
+      mask.src = 'data:image/png;base64,' + data.mask
+      byId('title').textContent = data.name
+      byId('summary').textContent = [
+        'Revision ' + data.revision + (data.temporary ? ' · temporary edit' : ''),
+        'Tick ' + data.tick,
+        data.status,
+        'Score ' + data.score,
+      ].join('   /   ')
+      const names = new Map()
+      for (const id of new Set([...Object.keys(observations), ...Object.keys(palette)])) {
+        select.add(new Option(id + (Object.hasOwn(observations, id) ? '  · watched' : ''), id))
+        names.set(parseInt(palette[id].slice(1), 16), id)
+      }
+      let showMask = false
+      function detail(label, value) {
+        const key = document.createElement('dt'),
+          content = document.createElement('dd')
+        key.textContent = label
+        content.textContent = value
+        byId('details').append(key, content)
+      }
+      function draw() {
+        const name = select.value,
+          info = observations[name]
+        context.drawImage(showMask ? mask : camera, 0, 0)
+        byId('photo').setAttribute('aria-pressed', String(!showMask))
+        byId('ids').setAttribute('aria-pressed', String(showMask))
+        byId('state').textContent = info?.state ?? 'Not watched'
+        byId('details').replaceChildren()
+        detail('Mask color', palette[name])
+        if (!info) return
+        detail('Visible pixels', info.visiblePixels.toLocaleString())
+        if (info.visibleFraction != null)
+          detail('Visible share inside frame', (100 * info.visibleFraction).toFixed(1) + '%')
+        if (info.clippedBy?.length) detail('Beyond camera', info.clippedBy.join(', '))
+        if (info.bounds) {
+          const { x, y, width, height } = info.bounds
+          detail('Bounds in pixels', width + ' × ' + height + ' at (' + x + ', ' + y + ')')
+          if (byId('outline').checked) {
+            context.strokeStyle = '#abffcd'
+            context.lineWidth = Math.max(1, canvas.width / 540)
+            context.strokeRect(x, y, width, height)
+          }
+        }
+        if (info.metrics) {
+          detail('Mean luma', info.metrics.meanLuma.toFixed(1) + ' / 255')
+          detail('Contrast', info.metrics.contrast.toFixed(1))
+          detail('Clipped highlights or shadows', (100 * info.metrics.clipping).toFixed(1) + '%')
+        }
+        for (const item of info.blockers ?? [])
+          detail('Blocked by ' + item.object, item.pixels.toLocaleString() + ' pixels')
+      }
+      Promise.all([camera.decode(), mask.decode()]).then(() => {
+        canvas.width = mask.width
+        canvas.height = mask.height
+        context.drawImage(mask, 0, 0)
+        const pixels = context.getImageData(0, 0, mask.width, mask.height).data
+        canvas.onclick = (e) => {
+          const box = canvas.getBoundingClientRect()
+          const x = Math.floor(((e.clientX - box.left) * canvas.width) / box.width),
+            y = Math.floor(((e.clientY - box.top) * canvas.height) / box.height)
+          const i = 4 * (y * canvas.width + x)
+          const id = names.get((pixels[i] << 16) | (pixels[i + 1] << 8) | pixels[i + 2])
+          if (id) {
+            select.value = id
+            draw()
+          }
+        }
+        byId('photo').onclick = () => {
+          showMask = false
+          draw()
+        }
+        byId('ids').onclick = () => {
+          showMask = true
+          draw()
+        }
+        byId('outline').onchange = select.onchange = draw
+        draw()
+      })
+    </script>
+  </body>
+</html>

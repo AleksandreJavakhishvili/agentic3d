@@ -39,6 +39,40 @@ Run from `studio/` to package the interactive replay. Select **Watch replay** or
 - Camera tracks apply to the packaged view, stills and movies. Live display fits the authored span to the available window. A win or loss freezes the clock for transforms, camera, lights and exposure.
 - The default browser rig uses directional lighting with shadows. Set `game.lighting` to `"studio"` to use the authored rectangular panels with animated positions, power and exposure. This mode uses the studio viewport’s panel orientation, radiance and filmic exposure mapping. Enable [preview shadows](SHOT.md#panel-shadows-in-webgl) on up to four individual panels. Environment reflections, gem optics and indirect lighting still require separate rendering. Use the studio renderer for final captures.
 
+## Inspect the game camera
+
+Use `observe_game` through the CLI, MCP or `studio.call` to check what a sandbox camera can see. It runs the simulation in the local engine and draws the resulting snapshot through the packaged game's WebGL viewport in offline Chrome. Run `npm ci` and install Google Chrome on the host. A GPU is optional. The reviewer uses the full requested width and height for the game area and excludes controls and overlays. Match the size of the game's canvas when comparing framing.
+
+From `studio/`, capture the opening shot and then follow the recording to a specific tick.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/orbit-arcade.json
+  npm run -s x observe_game '{"watch":["pearl","mid_sun","deck"]}'
+  node -p "JSON.stringify({replay:{...require('./examples/replays/orbit-arcade.json'),tick:200},watch:['pearl','west_sun']})" | npm run -s x observe_game -
+)
+```
+
+Pin `revision` to compare shots. Pass temporary scene patches in `changes` to try lighting, camera or layout edits without writing history. Omit `replay` for spawn. Omit `replay.tick` for the end of the inputs. If a game finishes early, the response includes both the requested tick and the held terminal tick. Set `width` and `height` individually from 128 to 1920 pixels. Defaults are 960 × 640. The default watch list contains the player. Supply up to 16 expanded object names to inspect other parts.
+
+Open the returned `review` HTML offline to switch between the color image and the object mask. Select a visible pixel or use the menu. Only watched objects have measurements. The page embeds the two images and object names. It omits local paths, scene geometry and recorded controls. MCP also sends the camera image inline when it is under 3,000,000 bytes.
+
+The result includes `png`, `segmentation` and `manifest` paths. The manifest records the object-to-RGB palette, scene and image hashes, browser version, inputs and temporary changes. A black mask pixel is background. Object colors stay fixed across ticks of one scene, including after objects disappear. Use names to match objects across different scenes.
+
+| State | Interpretation |
+| --- | --- |
+| `hidden` | Game logic removed the object from view, possibly through its parent. |
+| `outside` | Projected geometry bounds lie beyond a camera plane. |
+| `no-samples` | Bounds overlap the view but no face covered a pixel center in isolation. Check tiny geometry, facing and clipping. |
+| `occluded` | Other meshes cover every in-frame sample. |
+| `partial` | Other meshes cover some samples. |
+| `visible` | All sampled in-frame pixels of this part are visible. |
+
+The ID pass uses opaque, single-sample depth testing. It measures each watched mesh in isolation to get `projectedPixels`, then compares the full scene at those positions. `visibleFraction` uses only the portion inside the frame. Check `clippedBy` separately for vertices outside any camera plane. `bounds` uses visible pixels in top-left coordinates. `blockers` lists up to eight frontmost objects by covered pixel count. An attached decoration may legitimately cover its parent. Rule traces alone cannot identify this.
+
+Visible pixels also get mean luma and luma standard deviation on a 0–255 scale. The clipping fraction counts pixels whose largest channel is at most 2 or at least 254. Antialiased edges in the color image can include both foreground and background. These metrics describe the WebGL preview. Use `render` with the same replay for a studio-quality still.
+
 ## Entities and components
 
 Set `game.mode` to `sandbox`. Each evaluated object is addressable by name. A [prefab instance](PREFABS.md) named `east` with a part named `core` exposes `east_core`. Put collision bodies in physics and components in `game.entities`. The player must be a dynamic body. A controller is optional.

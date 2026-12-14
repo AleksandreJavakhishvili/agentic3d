@@ -1,3 +1,4 @@
+import { measurePixels } from './metrics.js'
 import { encodeImage, traceRadiance, type TraceOptions, type Radiance } from './tracer.js'
 import { mkdtemp, mkdir, writeFile, rename } from 'node:fs/promises'
 import { basename, join } from 'node:path'
@@ -8,25 +9,6 @@ import type { Frame } from './types.js'
 
 export function measure(png: Buffer) {
   return measurePixels(PNG.sync.read(png))
-}
-function measurePixels({ data, width, height }: Pick<PNG, 'data' | 'width' | 'height'>) {
-  let highlights = 0,
-    shadows = 0,
-    total = 0
-  for (let i = 0; i < data.length; i += 4) {
-    const [r, g, b] = [data[i], data[i + 1], data[i + 2]]
-    if (Math.max(r, g, b) >= 254) highlights++
-    if (Math.max(r, g, b) <= 2) shadows++
-    total += 0.2126 * r + 0.7152 * g + 0.0722 * b
-  }
-  const pixels = width * height
-  return {
-    width,
-    height,
-    meanLuma: total / pixels,
-    highlightFraction: highlights / pixels,
-    shadowFraction: shadows / pixels,
-  }
 }
 export async function render(frame: Frame, revision: number, options: TraceOptions & { label: string }) {
   return (await renderTrial(frame, revision, options)).result

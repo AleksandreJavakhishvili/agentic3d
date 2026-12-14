@@ -114,5 +114,21 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   assert.equal(still.parts.door, undefined)
   assert.ok(still.parts.moon)
   assert.equal(still.game, undefined)
+  if (process.env.TEST_CHROME) {
+    const observed = await call('observe_game', {
+      revision: orchard.revision,
+      width: 400,
+      height: 300,
+      watch: ['door', 'moon'],
+      replay: { inputs: [{ x: 0, y: 1, ticks: 190 }], tick: trace.breakpoint.tick },
+    })
+    assert.ok(!observed.isError, JSON.stringify(observed.content))
+    const [info, image] = observed.content as { type: string; text: string; data: string }[]
+    const report = JSON.parse(info.text)
+    assert.equal(report.observations.door.state, 'hidden')
+    assert.ok(report.observations.moon.visiblePixels > 0)
+    assert.equal(image.type, 'image')
+    assert.deepEqual(Buffer.from(image.data, 'base64'), readFileSync(report.png))
+  }
   assert.equal((await ok('inspect')).revision, orchard.revision)
 })

@@ -189,6 +189,15 @@ export function playGame(frame: Frame, inputs: z.input<typeof inputSchema>): unk
   }
 }
 
+export function gameScript(frame: Frame, entry: string) {
+  return offlineScript(new URL('./game/' + entry + '.ts', import.meta.url), {
+    __AGENTIC3D_STUDIO_LIGHTS__: JSON.stringify(
+      frame.scene.game && 'lighting' in frame.scene.game && frame.scene.game.lighting === 'studio',
+    ),
+    __AGENTIC3D_NATIVE_ONLY__: JSON.stringify(frame.scene.physics?.backend === 'native'),
+  })
+}
+
 export async function packageGame(
   frame: Frame,
   revision: number,
@@ -208,12 +217,7 @@ export async function packageGame(
     level: sandbox ? undefined : flying ? course(frame) : level(frame),
     revision,
   }).replaceAll('<', '\\u003c')
-  const script = await offlineScript(new URL('./game/' + entry + '.ts', import.meta.url), {
-    __AGENTIC3D_STUDIO_LIGHTS__: JSON.stringify(
-      frame.scene.game && 'lighting' in frame.scene.game && frame.scene.game.lighting === 'studio',
-    ),
-    __AGENTIC3D_NATIVE_ONLY__: JSON.stringify(frame.scene.physics?.backend === 'native'),
-  })
+  const script = await gameScript(frame, entry)
   const page = await readFile(new URL('./game/' + template + '.html', import.meta.url), 'utf8')
   const folder = await exportDirectory(revision)
   const html = join(folder, 'index.html')

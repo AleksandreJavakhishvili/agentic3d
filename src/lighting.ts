@@ -1,3 +1,4 @@
+import { measureForeground } from './metrics.js'
 import { isDeepStrictEqual } from 'node:util'
 import { Matrix4, Vector3 } from 'three'
 import { z } from 'zod'
@@ -96,35 +97,6 @@ function silhouette(
   if (!mask.includes(1))
     throw Error('No foreground pixels. Check camera framing or increase resolution.')
   return mask
-}
-
-function measureForeground(mask: Uint8Array, data: Buffer, shadowFloor?: number) {
-  let pixels = 0,
-    sum = 0,
-    squares = 0,
-    shadowDeficit = 0,
-    clipped = 0
-  for (let i = 0; i < mask.length; i++) {
-    if (!mask[i]) continue
-    const r = data[4 * i],
-      g = data[4 * i + 1],
-      b = data[4 * i + 2]
-    const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
-    const peak = Math.max(r, g, b)
-    if (peak >= 254 || peak <= 2) clipped++
-    if (shadowFloor) shadowDeficit += Math.max(0, 1 - luma / shadowFloor)
-    sum += luma
-    squares += luma * luma
-    pixels++
-  }
-  const meanLuma = sum / pixels
-  return {
-    pixels,
-    meanLuma,
-    contrast: Math.sqrt(Math.max(0, squares / pixels - meanLuma ** 2)),
-    clipping: clipped / pixels,
-    ...(shadowFloor !== undefined && { shadowDeficit: shadowDeficit / pixels }),
-  }
 }
 
 function cameraFill({ camera, lights, exposure }: Scene) {
