@@ -5,7 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import test from 'node:test'
 import { openStudio, sceneSchema } from '../src/sdk.js'
 import { sha256 } from '../src/digest.js'
-import { contactSource, contactCertificate } from '../src/physics/certificate.js'
+import { contactSource, contactCertificate, checkContactSource } from '../src/physics/certificate.js'
 import stress from '../examples/contact-stress.json' with { type: 'json' }
 import rolling from '../examples/rolling.json' with { type: 'json' }
 import { incompatibleSupports } from '../examples/incompatible-supports.js'
@@ -108,6 +108,84 @@ test(
         assert.equal(checked.status, 1)
         assert.match(checked.stderr, /is false/)
       }
+    }
+  },
+)
+
+test('balance certificates cover complete solver subdivisions and reject incomplete records', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Balances',
+    scene: sceneSchema.parse(stress),
+  })
+  const certificate = { tick: 3, balances: true }
+  const result = await studio.call('simulate', { revision, steps: 3, profile: true, certificate })
+  const cert = result.certificate!
+  const data = JSON.parse(await readFile(cert.observations, 'utf8'))
+  assert.equal(data.version, 2)
+  assert.equal(cert.bodyChecks, 9)
+  assert.equal(cert.energyChecks, 4)
+  for (const partial of [{ point: 0 }, { pair: ['left', 'middle'] as [string, string] }])
+    await assert.rejects(
+      studio.call('simulate', { revision, steps: 3, certificate: { ...certificate, ...partial } }),
+      /all points and pairs/,
+    )
+  await assert.rejects(
+    contactSource(JSON.stringify({ ...data, samples: [...data.samples, data.samples[0]] })),
+    /Duplicate/,
+  )
+  const bad = structuredClone(data)
+  delete bad.samples[0].ends
+  await assert.rejects(contactSource(JSON.stringify(bad)), /endpoints/)
+  const last = data.samples.at(-1)
+  last.ends[last.pair.indexOf('middle')].before.angular[0]++
+  await assert.rejects(contactSource(JSON.stringify(data)), /Inconsistent/)
+})
+
+test(
+  'Lean checks support work and detects altered body and group balances',
+  { skip: !process.env.TEST_LEAN },
+  async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const scene = structuredClone(incompatibleSupports)
+    scene.animation!.tracks.pop()
+    scene.physics!.bodies.right.type = 'fixed'
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      label: 'Moving support',
+      scene,
+    })
+    const result = await studio.call('simulate', {
+      revision,
+      steps: 3,
+      profile: true,
+      certificate: { tick: 3, balances: true, check: true },
+    })
+    const cert = result.certificate!
+    assert.equal(cert.status, 'verified', JSON.stringify(cert))
+    assert.ok(result.profile!.diagnostics!.impacts!.drivenGroups > 0)
+    const text = await readFile(cert.observations, 'utf8')
+    for (const field of ['angular', 'momentum', 'velocity', 'energy']) {
+      const data = JSON.parse(text)
+      const sample = data.samples.at(-1)
+      const moving = sample.ends[sample.pair.indexOf('middle')]
+      assert.ok(moving.after.velocity[0] > 0)
+      if (field === 'energy') {
+        // An offset in both momenta preserves the impulse difference.
+        moving.before.momentum[0] += 1000
+        moving.after.momentum[0] += 1000
+      } else moving.after[field][1] += 100
+      const { source } = await contactSource(JSON.stringify(data))
+      const checked = await checkContactSource(source)
+      assert.equal(checked.status, 'rejected', field)
+      if (checked.status === 'rejected')
+        assert.equal(
+          checked.failedCheck,
+          field === 'energy' ? 'energy' : field === 'velocity' ? 'relative' : 'body',
+        )
     }
   },
 )

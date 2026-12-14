@@ -1,41 +1,11 @@
+import { contactGroups } from './contact-groups.js'
 import type { constraint } from './impulse.js'
 
 type Row = ReturnType<typeof constraint>
 type Body = Row['normal']['a']
 
-// Group only rows which share a moving body. Two piles on the same floor
-// are independent, and a sliding pile should not disable other groups.
 export function normalGroups(rows: Row[]) {
-  const links = new Map<Body, Row[]>()
-  for (const row of rows) {
-    for (const body of [row.normal.a, row.normal.b]) {
-      if (!body.invMass) continue
-      const list = links.get(body)
-      if (list) list.push(row)
-      else links.set(body, [row])
-    }
-  }
-  const groups: Row[][] = []
-  const seen = new Set<Row>()
-  for (const start of rows) {
-    if (seen.has(start)) continue
-    const group = [start]
-    seen.add(start)
-    for (const { normal } of group) {
-      for (const body of [normal.a, normal.b]) {
-        const neighbors = links.get(body)
-        if (!neighbors) continue
-        links.delete(body)
-        for (const next of neighbors) {
-          if (seen.has(next)) continue
-          seen.add(next)
-          group.push(next)
-        }
-      }
-    }
-    groups.push(group)
-  }
-  return groups
+  return contactGroups(rows, ({ normal }) => [normal.a, normal.b].filter((body) => body.invMass))
 }
 
 // A tangential update must leave every normal speed unchanged, including

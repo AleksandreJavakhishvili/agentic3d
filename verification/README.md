@@ -150,3 +150,25 @@ The digest argument is optional. This command validates up to 1 MiB of JSON, reb
 Recorded vectors are the contact normal, relative point velocities before and after the main rigid velocity solve, and the accumulated world impulse on the first body. Each finite binary64 component is decoded exactly into an integer with a shared power-of-two denominator per sample. Lean checks the squared normal length within 10⁻¹² of one, coefficient ranges, compressive load, Coulomb limit, friction direction and the thresholded restitution target. Loads up to 10⁻¹¹ kg·mm/s may separate faster. Absolute speed and impulse tolerances are 10⁻⁸ in mm/s and kg·mm/s. The work tolerance is 10⁻⁸ times the greater of one and the friction budget in these units. This fixed specification differs from the runtime audit's scale-dependent tolerances.
 
 A checked packet establishes these inequalities for the listed observations. It does not establish whether every collision was detected, whether the supplied velocities came from the claimed scene, or whether the solver conserves energy or momentum across the whole system. Request `profile:true` for the separate runtime group checks. The emitter and checker tests run with `TEST_LEAN=1 node --import tsx --test tests/contact-certificate.test.ts`.
+
+### Body and group balances
+
+Set `certificate.balances` to true for a version 2 packet. For example, after opening `examples/contact-stress.json`, run the following from studio.
+
+```sh
+npm run -s x simulate '{"steps":6,"stride":6,"certificate":{"tick":3,"balances":true,"check":true}}'
+```
+
+At tick 3 this example produced five contact points, nine dynamic body checks and four connected group energy checks. The response reports these counts as `points`, `bodyChecks` and `energyChecks`. Repeated appearances of one body in different solver subdivisions count separately. The same `physics:check` command checks both packet versions. Existing point-only packets remain version 1.
+
+Balance capture requires every pair and manifold point in a selected subdivision. Use `substep` and `subdivision` to narrow a busy tick. Pair and point filters would omit impulses needed for the sums, so they are rejected in this mode. The checker validates repeated endpoint states and rejects duplicate points. It rebuilds groups from the recorded pairs within each subdivision. Two bodies resting on the same fixed floor remain independent unless another dynamic body connects them.
+
+[Balance.lean](lean/Balance.lean) uses the vector convention from [Contact.lean](lean/Contact.lean). Each group uses a common power-of-two denominator for its measurements. The checker performs the following additional checks.
+
+- `relative` reconstructs the relative point velocity before and after the solve using each center velocity, spin and frozen lever arm.
+- `body` checks the change in world linear momentum against the signed sum of point impulses. It checks angular momentum about the center against the sum of lever arms crossed with those impulses.
+- `energy` computes kinetic energy as half the sum of velocity dotted with momentum and spin dotted with angular momentum. Across the connected group the gain cannot exceed the work supplied by moving supports, up to the stated tolerance. Each support contributes its point velocity dotted with the impulse on the dynamic body.
+
+Vector residuals use a Euclidean tolerance of 10⁻⁸ in mm/s, kg·mm/s or kg·mm²/s as appropriate. The energy allowance is 10⁻⁸ kg·mm²/s². The file also proves the point-work identity and a kinetic energy identity assuming a symmetric mass or inertia map. On rejection, `failedCheck` names the assertion, `failedSample` locates the point or the first sample of the body or group, and `failedEndpoint` selects the zero-based pair member for a body failure.
+
+These checks use recorded momentum and motion. They do not independently derive the inertia tensor from geometry, authenticate the inputs, prove collision detection complete, or cover integration between subdivisions. A verified result applies only to the main rigid velocity solves represented in the packet.

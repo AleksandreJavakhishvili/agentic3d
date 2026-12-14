@@ -1,3 +1,5 @@
+import { literals } from './lean-values.js'
+import { balanceStatements, endpointSchema, vectorSchema as vec } from './balance-certificate.js'
 import { existsSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -9,7 +11,7 @@ import { sha256 } from '../digest.js'
 import { simulationTick } from '../motion.js'
 import type { Scene } from '../types.js'
 import { exportDirectory, root } from '../workspace.js'
-import type { ContactSample } from './impact-audit.js'
+import type { ContactSample, ContactDetails } from './impact-audit.js'
 import { contactPair } from './monitor.js'
 
 const selection = z.strictObject({
@@ -18,6 +20,10 @@ const selection = z.strictObject({
   substep: z.int().positive().optional(),
   subdivision: z.int().positive().optional(),
   point: z.int().nonnegative().optional(),
+  balances: z
+    .boolean()
+    .optional()
+    .describe('Include all bodies in each subdivision. Cannot filter by pair or point.'),
 })
 export const certificateSchema = selection
   .extend({ check: z.boolean().optional() })
@@ -25,49 +31,22 @@ export const certificateSchema = selection
     'Export up to 256 native contact points as JSON and Lean assertions. Set check to true to run local Lean.',
   )
 
-// Decode each finite binary64 value without a decimal round trip. A shared
-// power of two handles very small components, including subnormals.
 function statement(sample: ContactSample, index: number) {
-  const view = new DataView(new ArrayBuffer(8))
-  const values = [
-    sample.mu,
-    sample.restitution,
-    sample.threshold,
-    ...sample.normal,
-    ...sample.before,
-    ...sample.after,
-    ...sample.impulse,
-  ]
-  const terms = values.map((x) => {
-    if (!Number.isFinite(x)) throw Error('Nonfinite contact observation')
-    view.setFloat64(0, x)
-    const bits = view.getBigUint64(0)
-    const exponent = Number((bits >> 52n) & 2047n)
-    const fraction = bits & ((1n << 52n) - 1n)
-    const significand = exponent ? (1n << 52n) + fraction : fraction
-    return {
-      integer: x < 0 ? -significand : significand,
-      power: x === 0 ? 0 : Math.max(1, exponent) - 1075,
-    }
-  })
-  const shift = Math.max(64, ...terms.map((t) => -t.power))
-  const ints = terms.map((t) => {
-    const value = t.integer << BigInt(shift + t.power)
-    return value < 0n ? `(${value})` : String(value)
-  })
-  const args = [1n << BigInt(shift), ...ints.slice(0, 3)]
-  for (let i = 3; i < ints.length; i += 3) args.push('⟨' + ints.slice(i, i + 3).join(', ') + '⟩')
+  const params = [sample.mu, sample.restitution, sample.threshold]
+  const vectors = [sample.normal, sample.before, sample.after, sample.impulse]
+  const { scale, literal, vector } = literals([...params, ...vectors.flat()])
+  const args = [scale, ...params.map(literal), ...vectors.map(vector)]
   return `theorem contact${index} : Contact.accepts ${args.join(' ')} = true := by decide +kernel`
 }
 
 type Filter = z.output<typeof certificateSchema>
-const vec = z.tuple([z.number(), z.number(), z.number()])
 const sampleSchema = z.strictObject({
   tick: simulationTick.min(1),
   substep: z.int().positive(),
   subdivision: z.int().positive(),
   point: z.int().nonnegative(),
   pair: contactPair,
+  ends: z.tuple([endpointSchema, endpointSchema]).optional(),
   normal: vec,
   before: vec,
   after: vec,
@@ -78,7 +57,7 @@ const sampleSchema = z.strictObject({
 })
 const limit = 256
 const packet = z.strictObject({
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
   filter: selection,
@@ -98,12 +77,27 @@ function matches(sample: ContactSample, { pair, tick, substep, subdivision, poin
 // Only numeric literals and a locally computed digest enter the Lean file.
 // Always use the local specification when checking an outside observation.
 export async function contactSource(data: string) {
-  const { filter, samples, revision, sceneSha256 } = packet.parse(JSON.parse(data))
+  const { version, filter, samples, revision, sceneSha256 } = packet.parse(JSON.parse(data))
   if (!samples.every((sample) => matches(sample, filter)))
     throw Error('Observation outside requested contact filter')
+  if (
+    (version === 2) !== !!filter.balances ||
+    samples.some((sample) => !!sample.ends !== !!filter.balances)
+  )
+    throw Error('Invalid balance packet version or endpoints')
+  if (filter.balances) requireComplete(filter)
+  const balance = filter.balances ? balanceStatements(samples) : undefined
   const spec = await readFile(join(root, 'verification/lean/Contact.lean'), 'utf8')
   const digest = sha256(data)
-  const source = [spec, `-- Observations SHA-256 ${digest}`, ...samples.map(statement), ''].join('\n')
+  const source = [
+    spec,
+    `-- Observations SHA-256 ${digest}`,
+    ...samples.map(statement),
+    ...(balance
+      ? [await readFile(join(root, 'verification/lean/Balance.lean'), 'utf8'), ...balance.lines]
+      : []),
+    '',
+  ].join('\n')
   return {
     source,
     sha256: digest,
@@ -111,6 +105,7 @@ export async function contactSource(data: string) {
     revision,
     sceneSha256,
     points: samples.length,
+    ...(balance ? { bodyChecks: balance.bodies, energyChecks: balance.groups } : {}),
     filter,
   }
 }
@@ -140,12 +135,18 @@ export async function checkContactSource(source: string) {
     const hit = /Observed\.lean:(\d+):\d+: error: Tactic .decide. proved that the proposition/.exec(
       message,
     )
-    const index = hit && /^theorem contact(\d+) :/.exec(source.split('\n')[Number(hit[1]) - 1] ?? '')
+    const index =
+      hit &&
+      /^theorem (contact|relative|body|energy)(\d+)(?:_(\d+))? :/.exec(
+        source.split('\n')[Number(hit[1]) - 1] ?? '',
+      )
     if (index)
       return {
         status: 'rejected' as const,
         checker,
-        failedSample: Number(index[1]),
+        failedSample: Number(index[2]),
+        failedCheck: index[1],
+        ...(index[3] !== undefined ? { failedEndpoint: Number(index[3]) } : {}),
         message: message.slice(0, 2000),
       }
     return { status: 'error' as const, checker, message: message.slice(0, 2000) }
@@ -154,26 +155,40 @@ export async function checkContactSource(source: string) {
   }
 }
 
+function requireComplete(filter: Filter) {
+  if (filter.pair || filter.point !== undefined)
+    throw Error('Balance checks require all points and pairs in each subdivision')
+}
+
 export function contactCertificate({ check, ...filter }: Filter, steps: number) {
   if (filter.tick > steps) throw Error('Certificate tick exceeds simulation steps')
-  const samples: ContactSample[] = []
+  if (filter.balances) requireComplete(filter)
+  const samples: (ContactSample & { ends?: ReturnType<ContactDetails> })[] = []
   return {
-    record(sample: ContactSample) {
+    record(sample: ContactSample, details?: ContactDetails) {
       if (!matches(sample, filter)) return
       if (samples.length === limit)
         throw Error(
-          'More than 256 matching contact points. Narrow certificate by pair, substep, subdivision or point.',
+          filter.balances
+            ? 'More than 256 matching contact points. Narrow balances by substep or subdivision.'
+            : 'More than 256 matching contact points. Narrow certificate by pair, substep, subdivision or point.',
         )
-      samples.push(sample)
+      samples.push(filter.balances ? { ...sample, ends: details?.() } : sample)
     },
     async write(revision: number, scene: Scene) {
       if (!samples.length)
         throw Error('No contact points matched the certificate request before simulation ended')
       const data =
         JSON.stringify(
-          { version: 1, revision, sceneSha256: sha256(JSON.stringify(scene)), filter, samples },
+          {
+            version: filter.balances ? 2 : 1,
+            revision,
+            sceneSha256: sha256(JSON.stringify(scene)),
+            filter,
+            samples,
+          },
           null,
-          2,
+          filter.balances ? undefined : 2,
         ) + '\n'
       const { source, ...info } = await contactSource(data)
       const dir = await exportDirectory(revision)

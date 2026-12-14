@@ -36,7 +36,15 @@ export type ContactSample = Event & {
   restitution: number
   threshold: number
 }
-export type ContactSink = (sample: ContactSample) => void
+export type BodyReading = {
+  velocity: number[]
+  spin: number[]
+  momentum: number[]
+  angular: number[]
+}
+export type ContactEnd = { arm: number[]; dynamic: boolean; before: BodyReading; after: BodyReading }
+export type ContactDetails = () => [ContactEnd, ContactEnd]
+export type ContactSink = (sample: ContactSample, details: ContactDetails) => void
 type Failure = Event & { metric: Metric; error: number | null; tolerance: number | null }
 export type ImpactReport = {
   checked: number
@@ -64,7 +72,17 @@ function state(body: State) {
   return { momentum, angular, energy: (body.velocity.dot(momentum) + body.spin.dot(angular)) / 2 }
 }
 
+function reading(body: State, measured = state(body)): BodyReading {
+  return {
+    velocity: body.velocity.toArray(),
+    spin: body.spin.toArray(),
+    momentum: measured.momentum.toArray(),
+    angular: measured.angular.toArray(),
+  }
+}
+
 type Account = {
+  initial?: BodyReading
   body: State
   event: Event
   before: ReturnType<typeof state>
@@ -90,6 +108,10 @@ function endpoint(
     ? normal.clone().multiplyScalar(-sign * body.radius)
     : point.clone().sub(body.position)
   return {
+    details(): ContactEnd {
+      const after = reading(body)
+      return { arm: arm.toArray(), dynamic: !!account, before: account?.initial ?? after, after }
+    },
     velocity: () => new Vector3().crossVectors(body.spin, arm).add(body.velocity),
     apply(impulse: Vector3) {
       if (!account) return
@@ -133,10 +155,12 @@ export function impactAudit(onContact?: ContactSink) {
     if (!body.invMass) return
     let account = accounts.get(body)
     if (!account) {
+      const before = state(body)
       account = {
+        initial: onContact ? reading(body, before) : undefined,
         body,
         event,
-        before: state(body),
+        before,
         net: new Vector3(),
         torque: new Vector3(),
         impulseScale: 0,
@@ -196,17 +220,20 @@ export function impactAudit(onContact?: ContactSink) {
         // another point on the same body carries the reaction.
         const relative = x.velocity().sub(y.velocity())
         // Snapshot before removing the normal component to compute slip.
-        onContact?.({
-          ...at,
-          pair: [...at.pair],
-          normal: n.toArray(),
-          before: va.toArray(),
-          after: relative.toArray(),
-          impulse: impulse.toArray(),
-          mu,
-          restitution,
-          threshold,
-        })
+        onContact?.(
+          {
+            ...at,
+            pair: [...at.pair],
+            normal: n.toArray(),
+            before: va.toArray(),
+            after: relative.toArray(),
+            impulse: impulse.toArray(),
+            mu,
+            restitution,
+            threshold,
+          },
+          () => [x.details(), y.details()],
+        )
         const speed = relative.dot(n)
         if (budget > 0) {
           // Coulomb friction minimizes the dot product with final slip over

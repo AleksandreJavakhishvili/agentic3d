@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 530 passed with two test workers and no skips including physics gameplay and sandbox replay debugging, stills and video. The [native physics tests](../tests/native-physics.test.ts) cover 96 off-center approaches and coupled rolling contacts. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 532 passed with two test workers and no skips including physics gameplay and sandbox replay debugging, stills and video. The [native physics tests](../tests/native-physics.test.ts) cover 96 off-center approaches and coupled rolling contacts. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | [Editable fusion assets](MODELING.md#editable-fusion-assets) | The [compact grip](../benchmarks/fibers/README.md#editable-grip) opened through the CLI with 197 objects and 1,436,320 triangles. The GLB matched the baked scene byte for byte. Verified world-space clearance edits, baking and revision restore. |
@@ -61,7 +61,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Rigid contact verification
 
-The [scene certificate](../verification/README.md#check-contacts-from-your-scene) checked the native rolling example at tick three and rejected incompatible supports and a zeroed normal.
+The [scene certificate](../verification/README.md#check-contacts-from-your-scene) checked the native rolling example at tick three and rejected incompatible supports and a zeroed normal. [Body and group checks](../verification/README.md#body-and-group-balances) accepted moving support work and rejected altered linear momentum, angular momentum, point velocity and group energy.
 
 [Lean certificates](../verification/README.md#lean-impact-certificates) cover 768 measured central impacts, 75 friction and spin cases, nine [coupled chains](../verification/README.md#chains-with-friction), 15 [bent impacts](../verification/README.md#bent-impacts) and six negative controls. The general ideal energy proof applies to isolated one-dimensional impacts with positive masses and exact momentum and target speed. The observed velocities are checked against numerical tolerances.
 
