@@ -1,3 +1,4 @@
+import type { JointObserver } from '../physics/joint-audit.js'
 import { impactLogSchema, impactLog, type ImpactEvent } from '../physics/impact-log.js'
 import { vehicleBudget } from '../physics/vehicle.js'
 import { sensorBudget } from '../physics/sensors.js'
@@ -64,7 +65,11 @@ type Entry =
   | ({ kind: 'event' } & GameEvent)
   | { kind: 'rule'; tick: number; index: number; decision: RuleDecision; impact?: ImpactEvent }
 
-export async function traceGame(frame: Frame, options: z.output<z.ZodObject<typeof traceShape>>) {
+export async function traceGame(
+  frame: Frame,
+  options: z.output<z.ZodObject<typeof traceShape>>,
+  onJointSolve?: JointObserver,
+) {
   const game = frame.scene.game
   if (!game || !('mode' in game) || game.mode !== 'sandbox') throw Error('Expected sandbox game')
   const { stop, inputs, offset, limit, stride } = options
@@ -117,6 +122,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
   const energy = options.energy || stop?.kind === 'energyGain'
   const log = options.impactLog && impactLog(frame.scene, options.impactLog)
   const session = await createSession(frame, {
+    onJointSolve,
     onImpact: log?.record,
     energy,
     auditImpacts: stop?.kind === 'violation',

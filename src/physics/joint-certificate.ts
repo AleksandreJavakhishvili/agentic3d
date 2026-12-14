@@ -12,9 +12,10 @@ export const jointVersion = z.union([
   z.literal(3),
   z.literal(4),
   z.literal(5),
+  z.literal(6),
 ])
 export type JointVersion = z.infer<typeof jointVersion>
-export const latestJointVersion = 5
+export const latestJointVersion = 6
 const kinds = ['fixed', 'ball', 'hinge', 'slider'] as const
 const motion = z.strictObject({ velocity: vec, spin: vec })
 const mount = z.strictObject({

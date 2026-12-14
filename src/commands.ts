@@ -28,6 +28,7 @@ import { observeGame, observationShape, auditShape } from './game/observe.js'
 import { recording } from './game/inputs.js'
 import { stillReplay, freezeGame } from './game/capture.js'
 import type { Scene } from './types.js'
+import { jointRecording, jointRequest } from './physics/joint-packet.js'
 import { traceShape, traceGame } from './game/trace.js'
 import {
   freezeMotion,
@@ -325,6 +326,7 @@ export const commands = {
       ...read,
       ...simulationOverrides,
       certificate: certificateSchema.optional(),
+      jointCertificate: jointRequest.optional(),
       impactLog: impactLogSchema.optional(),
       capture: z
         .union([z.boolean(), z.literal('impact')])
@@ -375,8 +377,10 @@ export const commands = {
       if ((Math.ceil(a.steps / a.stride) + 1) * perFrame > 20000)
         throw Error('Too many poses, increase stride')
       const certificate = a.certificate && contactCertificate(a.certificate, a.steps)
+      const joints = a.jointCertificate && jointRecording(frame, a.jointCertificate)
       const result = await simulate(frame, a.steps, a.stride, {
         ...certificate?.probes,
+        onJointSolve: joints?.observer,
         energy: a.energy,
         profile: a.profile,
         casts: a.casts,
@@ -399,6 +403,9 @@ export const commands = {
           : undefined
       return {
         ...result,
+        ...(joints
+          ? { jointCertificate: await joints.write(record.revision, result.frames.at(-1)!.step) }
+          : {}),
         ...(certificate ? { certificate: await certificate.write(record.revision, scene) } : {}),
         ...(simulation ? { capture: { revision: record.revision, simulation } } : {}),
       }
@@ -424,13 +431,18 @@ export const commands = {
   ),
   trace_game: command(
     'Debug a sandbox replay with rules, trigger events, ray and shape hits, poses, peak speeds and loads. Stop at events or physical thresholds.',
-    { ...read, ...traceShape, capture },
+    { ...read, ...traceShape, jointCertificate: jointRequest.optional(), capture },
     async (store, a) => {
       const r = store.get(a.revision)
-      const trace = await traceGame(evaluate(r.scene), a)
+      const frame = evaluate(r.scene)
+      const joints = a.jointCertificate && jointRecording(frame, a.jointCertificate, a.inputs)
+      const trace = await traceGame(frame, a, joints?.observer)
       return {
         revision: r.revision,
         ...trace,
+        ...(joints
+          ? { jointCertificate: await joints.write(r.revision, trace.samples.at(-1)!.tick) }
+          : {}),
         ...(a.capture
           ? {
               capture: {

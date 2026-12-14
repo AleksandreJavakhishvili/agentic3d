@@ -1,3 +1,4 @@
+import type { JointObserver } from '../physics/joint-audit.js'
 import { matchesImpact, type ImpactSink, type ImpactEvent } from '../physics/impact-log.js'
 import { wheelVisuals } from '../physics/vehicle.js'
 import { fiberMotion } from '../fibers.js'
@@ -14,6 +15,7 @@ import { Vector3, Matrix4 } from 'three'
 const pairKey = (a: string, b: string) => (a < b ? a + ':' + b : b + ':' + a)
 type Observer = {
   auditImpacts?: boolean
+  onJointSolve?: JointObserver
   onImpact?: ImpactSink
   energy?: boolean
   event(event: GameEvent): void
@@ -68,6 +70,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
   }
   const world = await openPhysics(frame, {
     auditImpacts: observer?.auditImpacts,
+    onJointSolve: observer?.onJointSolve,
     onImpact: impactRules.size ? acceptImpact : observer?.onImpact,
     energy: observer?.energy,
   })

@@ -71,6 +71,8 @@ export type JointSolve = {
     contactAngular: number[]
   }[]
 }
+// Select before allocating evidence. Index counts integration substeps from zero.
+export type JointObserver = JointSink | { atStep(index: number): JointSink | undefined }
 export type JointSink = (solve: JointSolve) => void
 
 export function jointAudit(

@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
 import type { Body } from './native.js'
-import { motion, placement, jointAudit, type JointSink, type Reaction } from './joint-audit.js'
+import { motion, placement, jointAudit, type JointObserver, type Reaction } from './joint-audit.js'
 import type { Assembly } from './assembly-certificate.js'
 import { torque, type constraint } from './impulse.js'
 import { hingeAngle } from './joints.js'
@@ -267,7 +267,7 @@ function add(change: Change, response: Change, scale: number) {
 export function nativeJoints(
   joints: Mount[],
   roots: Body[],
-  sink: JointSink | undefined,
+  observations: JointObserver | undefined,
   assembly: (b: Body) => Assembly | undefined,
 ) {
   let observer: Observer | undefined
@@ -342,7 +342,9 @@ export function nativeJoints(
       h: number,
       contacts: ReturnType<typeof constraint>[],
       stats: { velocityPasses: number; velocityLimitHits: number },
+      index: number,
     ) {
+      const sink = typeof observations === 'function' ? observations : observations?.atStep(index)
       const active = pairs.filter(({ a, b }) => a.enabled && b.enabled)
       const capture = sink
         ? jointAudit(

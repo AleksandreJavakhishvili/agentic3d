@@ -485,7 +485,7 @@ export const backend: PhysicsBackend = {
           for (const row of group) (coupled ? linked : independent).push(row)
         }
         solveContacts(independent, supported)
-        mounts.velocity(h, linked, stats)
+        mounts.velocity(h, linked, stats, integrationStep - 1)
       } else solveContacts(constraints, supported)
       audit?.finish()
       // The ballistic prediction includes gravity over h but no friction.

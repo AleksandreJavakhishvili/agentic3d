@@ -45,7 +45,7 @@ import { planPath, type PathQuery } from './physics/path.js'
 import { castShapes, type ShapeCast } from './physics/shape-casts.js'
 import { castRays, type RayQuery } from './physics/rays.js'
 import { collisionLayers, layerFields, layerList, canCollide } from './physics/layers.js'
-import type { JointSink } from './physics/joint-audit.js'
+import type { JointObserver } from './physics/joint-audit.js'
 import { jointSchema, prepareJoints, jointReadings, validateMotorTarget } from './physics/joints.js'
 import { springSystem, springSchema } from './physics/springs.js'
 import { id } from './id.js'
@@ -287,7 +287,12 @@ export function validatePhysics(frame: Frame): void {
 export type PhysicsInput = Omit<
   NonNullable<ReturnType<typeof prepare>>,
   'backend' | 'groups' | 'impulses' | 'forces' | 'medium'
-> & { auditSubsteps?: number; onImpact?: ImpactSink; onContact?: ContactSink; onJointSolve?: JointSink }
+> & {
+  auditSubsteps?: number
+  onImpact?: ImpactSink
+  onContact?: ContactSink
+  onJointSolve?: JointObserver
+}
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
 type ImpactProbe = {
@@ -358,7 +363,7 @@ export async function openPhysics(
     energy?: boolean
     onEnergy?: (reading: EnergyReading) => void
     onMotor?: MotorSink
-    onJointSolve?: JointSink
+    onJointSolve?: JointObserver
     auditSprings?: boolean
     auditImpacts?: boolean
     onImpact?: ImpactSink
@@ -864,6 +869,7 @@ export async function simulate(
     stop?: SimulationStop
     impact?: boolean
     impactLog?: ImpactLogOptions
+    onJointSolve?: JointObserver
     onContact?: ContactSink
     fiberProbe?: FiberProbe
     carrierProbe?: CarrierProbe
@@ -879,6 +885,7 @@ export async function simulate(
   const log = options.impactLog && impactLog(frame.scene, options.impactLog)
   const world: PhysicsWorld = await openPhysics(frame, {
     onImpact: log?.record,
+    onJointSolve: options.onJointSolve,
     onEnergy: probe
       ? (r) => {
           if (r.samples === (probe.tick - 1) * count + (probe.substep ?? count))
