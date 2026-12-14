@@ -7,7 +7,7 @@ async function check(path: string, expected?: string) {
   if (!file.isFile() || file.size > 1024 * 1024) throw Error('Expected a JSON file of at most 1 MiB')
   const { source, ...info } = await contactSource(await readFile(path, 'utf8'))
   if (expected !== undefined && expected !== info.sha256) throw Error('Observation SHA-256 mismatch')
-  const result = await checkContactSource(source)
+  const result = await checkContactSource(source, info.formulaChecks)
   const output = JSON.stringify({ ...info, ...result })
   if (result.status === 'verified') console.log(output)
   else {

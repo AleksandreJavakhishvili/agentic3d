@@ -75,7 +75,7 @@ export async function* movingFiberChecks() {
       const name = 'Drag_' + backend + '_' + index
       yield [
         'namespace ' + name,
-        ...impactStatements(['normalClosure', 'coulomb', 'passivity'], reading),
+        ...impactStatements(['normalClosure', 'coulomb', 'passivity'], reading).statements,
         'end ' + name,
       ].join('\n')
     }

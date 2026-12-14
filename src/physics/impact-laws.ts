@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { vectorSchema } from './balance-certificate.js'
+import { compileFormulas } from './impact-formulas.js'
 import { literals } from './lean-values.js'
 
 // The grammar is closed. Only approved names and exact numeric literals
@@ -22,12 +23,14 @@ export function impactStatements(
   laws: z.output<typeof impactLaws>,
   sample: ImpactReading,
   velocityToleranceMmS = defaultVelocityToleranceMmS,
+  { checks, constants } = compileFormulas(),
 ) {
   const vectors = [sample.beforeMmS, sample.afterMmS, sample.impulsePerMassMmS]
   const { scale, literal, vector } = literals([
     velocityToleranceMmS,
     sample.coefficient,
     ...vectors.flat(),
+    ...constants,
   ])
   const values = [
     scale,
@@ -35,8 +38,12 @@ export function impactStatements(
     literal(sample.coefficient),
     ...vectors.map(vector),
   ]
-  return [
-    `def measured : ImpactLaw.Reading := ⟨${values.join(', ')}⟩`,
-    ...laws.map((name) => `theorem ${name}0 : ImpactLaw.${name} measured = true := by decide +kernel`),
-  ]
+  return {
+    formulaChecks: checks.map(({ name, velocityPower }) => ({ name, velocityPower })),
+    statements: [
+      `def measured : ImpactLaw.Reading := ⟨${values.join(', ')}⟩`,
+      ...laws.map((name) => `theorem ${name}0 : ImpactLaw.${name} measured = true := by decide +kernel`),
+      ...checks.map((x) => x.statement(literal)),
+    ],
+  }
 }

@@ -131,3 +131,83 @@ test('coupled impulses satisfy closure, work and the circular friction bound', (
             assert.ok(n * (-2 + post[0]) + j * (x + post[1]) + k * (y + post[2]) <= 1e-10)
           }
 })
+
+test('custom impact equations carry units and replay from the recorded impulse', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'impact equations',
+    scene: frictionCrossing('native', 0.15),
+  })
+  const simulate = (expression: string) =>
+    studio.call('simulate', {
+      revision,
+      steps: 1,
+      certificate: {
+        tick: 1,
+        fiber,
+        check,
+        formulas: [
+          { name: 'closure', expression: 'abs(after.n) <= 0.0001 * mm_s' },
+          { name: 'slip', expression },
+        ],
+      },
+    })
+  for (const [expression, pattern] of [
+    ['after.n < 2', /Incompatible units/],
+    ['after.n + sq(before.u) >= 0', /Incompatible units/],
+    ['abs(after.n) <= 0; end', /Unexpected token/],
+    ['before.z == 0', /impact field/],
+    ['sq(sq(sq(sq(mu)))) > 0', /degree/],
+    ['1 == 1', /observed/],
+    ['mu' + '+1'.repeat(50) + ' > 0', /96 tokens/],
+    ['mu < ' + '9'.repeat(25), /24 characters/],
+  ] as const)
+    await assert.rejects(simulate(expression), pattern)
+  const slip = 'sq(after.u) + sq(after.v)'
+  const cert = (await simulate(slip + ' > sq(80 * mm_s)')).certificate!
+  assert.equal(cert.status, check ? 'verified' : 'unchecked', JSON.stringify(cert))
+  assert.deepEqual(cert.formulaChecks, [
+    { name: 'closure', velocityPower: 1 },
+    { name: 'slip', velocityPower: 2 },
+  ])
+  const data = await readFile(cert.observations, 'utf8')
+  const packet = JSON.parse(data)
+  assert.equal(packet.version, 14)
+  assert.equal((await contactSource(data)).source, await readFile(cert.lean, 'utf8'))
+  const downgraded = { ...packet, version: 13 }
+  await assert.rejects(contactSource(JSON.stringify(downgraded)))
+  packet.filter.formulas[0].expression = 'mu + after.n == 0'
+  await assert.rejects(contactSource(JSON.stringify(packet)), /closure.*units/)
+  if (!check) return
+  const failed = (await simulate(slip + ' <= sq(1 * mm_s)')).certificate!
+  assert.equal(failed.status, 'rejected', JSON.stringify(failed))
+  if (failed.status === 'rejected') assert.equal(failed.failedFormula, 'slip')
+  const altered = JSON.parse(data)
+  altered.impact.afterMmS[0] = 2
+  const replay = await contactSource(JSON.stringify(altered))
+  const result = await checkContactSource(replay.source, replay.formulaChecks)
+  assert.equal(result.status, 'rejected')
+  if (result.status === 'rejected') assert.equal(result.failedFormula, 'closure')
+  const mixed = JSON.parse(data)
+  mixed.filter.laws = ['passivity']
+  mixed.filter.formulas = [
+    { name: 'exact', expression: '(9007199254740992 + mu) - 9007199254740992 == mu' },
+    { name: 'load', expression: 'impulse.n > -before.n' },
+  ]
+  const verified = await checkContactSource((await contactSource(JSON.stringify(mixed))).source)
+  assert.equal(verified.status, 'verified', JSON.stringify(verified))
+})
+
+test('impact formula identifiers are unique and bounded', () => {
+  const formula = { name: 'approach', expression: 'before.n < 0' }
+  for (const formulas of [
+    [],
+    [formula, formula],
+    [{ ...formula, name: 'unsafe; sorry' }],
+    Array.from({ length: 9 }, (_, i) => ({ ...formula, name: 'case' + i })),
+  ]) {
+    assert.throws(() => certificateSchema.parse({ tick: 1, fiber, formulas }))
+  }
+})

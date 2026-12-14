@@ -395,6 +395,8 @@ For a [moving fiber and sphere](../verification/README.md#verify-a-moving-fiber-
 
 For a selected approaching fiber impact, add `"laws":["normalClosure","coulomb","passivity"]` to the certificate. Set `velocityToleranceMmS` to control the normal closure and sticking thresholds. [Reproduce the measured example and inspect the equations](../verification/README.md#declare-impact-laws).
 
+Use [custom impact formulas](../verification/README.md#write-an-impact-formula) on either backend to set your own acceptance criteria. For example, `"formulas":[{"name":"closure","expression":"abs(after.n) <= 0.01 * mm_s"}]` bounds residual normal speed. Supply the same fiber selection and set `check` to true to verify immediately.
+
 For [first entry between samples](../verification/README.md#first-entry-for-a-scene-collision), open [Glancing impact](../examples/glancing.json) and run `simulate` with `{"steps":1,"certificate":{"tick":1,"sweeps":true,"check":true}}`. The certificate checks a narrow time bracket and the contact normal for each selected sphere pair that triggered a split. Inspect `sweepChecks` and `status`. A request with no matching split fails. This option also works with balances.
 
 For [body and group balances](../verification/README.md#body-and-group-balances), set `"certificate":{"tick":3,"balances":true,"check":true}`. This also checks relative point velocity, linear and angular impulse balances, and group kinetic energy including moving support work. Omit the pair and point filters so all reactions for the selected subdivisions are included. On failure inspect `failedCheck`, `failedSample` and, for body checks, `failedEndpoint`.

@@ -464,3 +464,39 @@ Version 13 records relative velocities immediately before and after the impulse 
 `velocityToleranceMmS` ranges from 0 to 1 and changes the closure and sticking tests only. Select any nonempty subset without duplicates. The [symbolic checks](lean/Strand.lean) establish normal closure and opposition to final slip under the coupled equations and local passivity for a positive semidefinite response. The proof generator also evaluates all three laws on eight measured sphere impacts across four coefficients and two backends.
 
 The observation capture, choice of contact frame and reported impulse remain trusted. These laws test a single instantaneous velocity change. They do not certify global energy conservation, later projection, the full tick, or an object's real-world material properties.
+
+### Write an impact formula
+
+Agents can supply their own comparison in a version 14 observation. Try this in the Rapier example under [Declare impact laws](#declare-impact-laws) after loading the crossing scene.
+
+```sh
+npm run -s x simulate - <<'JSON'
+{
+  "steps": 1,
+  "certificate": {
+    "tick": 1,
+    "fiber": {"entity":"brush","body":"shoe","link":0},
+    "formulas": [
+      {"name":"inward", "expression":"before.n < 0"},
+      {"name":"slip", "expression":"sq(after.u) + sq(after.v) <= sq(0.0001 * mm_s)"}
+    ],
+    "check": true
+  }
+}
+JSON
+```
+
+The first comparison checks approach. The second compares squared tangential speed with the square of the allowed speed. Reduce the limit to 0.00001 mm/s to see a rejection in this scene. A rejected formula gives `failedFormula` and its zero-based `failedSample` index. A successful export without checking has status `unchecked`. For offline verification use `npm run -s physics:check PATH SHA256` with the returned observations path and a separately retained digest.
+
+| Input | Meaning |
+| --- | --- |
+| `before`, `after` | Relative velocity immediately before and after the impulse |
+| `impulse` | Impulse per unit mobile node mass in mm/s |
+| `.n`, `.u`, `.v` | Select normal or either tangential coordinate of one of those vectors |
+| `mu`, `mm_s` | Dimensionless friction coefficient and one mm/s respectively |
+
+Use parentheses, unary minus, multiplication, addition, subtraction, `abs(x)`, `sq(x)` and one comparison from `< <= == >= >`. A formula must mention at least one measured field. Addition and comparison require matching velocity powers. Zero can take any unit. For instance `after.n < 1` mixes speed and a dimensionless number. Write `after.n < 1 * mm_s`. The returned `formulaChecks` give the velocity exponent for each comparison. Preset laws can run alongside formulas. Specify any formula tolerance explicitly.
+
+Use up to eight distinct names (letter first, then letters, digits or underscores, up to 48 ASCII characters total). Each expression allows 512 characters, 96 tokens and scaled degree eight. Each leaf counts as one degree, products add degrees, squares double them and sums take the larger degree. Use ordinary decimal notation with a leading digit, up to 24 characters per literal. Constants round once to binary64, just like observations. Lean compares the resulting values with exact integer arithmetic after clearing positive powers of the shared denominator.
+
+The local compiler accepts a fixed grammar and generates numbered Lean statements. Replay rebuilds the statements from JSON and the local specifications. The compiler, unit checker and recording process remain trusted. A proof applies to the chosen comparison on this one observation. It cannot establish the accuracy of the input data or the solver across all scenes.
