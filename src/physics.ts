@@ -45,19 +45,13 @@ function prepare(frame: Frame) {
   const ids = new Set(names)
   const instances = names.map((name) => {
     if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown physics object ' + name)
-    const config = bodies[name]
-    if (backend === 'native' && config.type === 'dynamic' && config.shape === 'cylinder')
-      throw Error(
-        'Native physics supports dynamic spheres and boxes and fixed or kinematic spheres, boxes or cylinders. Select rapier for ' +
-          name,
-      )
     const { mesh, matrix } = frame.model.objects[name]
     const position = new Vector3()
     const rotation = new Quaternion()
     const scale = new Vector3()
     new Matrix4().fromArray(matrix).decompose(position, rotation, scale)
 
-    const drive = config.type === 'kinematic' ? driver(frame.scene, name, ids) : undefined
+    const drive = bodies[name].type === 'kinematic' ? driver(frame.scene, name, ids) : undefined
     if (drive) {
       const start = drive(0)
       position.copy(start.position)

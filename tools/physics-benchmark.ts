@@ -47,6 +47,122 @@ function median(values: number[]) {
   return sorted.length % 2 ? sorted[i] : (sorted[i - 1] + sorted[i]) / 2
 }
 
+async function replayAndTime(
+  frame: ReturnType<typeof evaluate>,
+  first: Awaited<ReturnType<typeof simulate>>,
+  repeats: number,
+) {
+  const second = await simulate(frame, steps, 1)
+  const identical = isDeepStrictEqual(first, second)
+  if (!identical) process.exitCode = 1
+
+  for (let i = 0; i < warmups; i++) await simulate(frame, steps, steps)
+  const samplesMs = []
+  for (let i = 0; i < repeats; i++) {
+    const before = performance.now()
+    await simulate(frame, steps, steps)
+    samplesMs.push(performance.now() - before)
+  }
+  const medianMs = median(samplesMs)
+  return {
+    replay: { steps, stride: 1, identical },
+    timing: {
+      steps,
+      stride: steps,
+      warmups,
+      samplesMs,
+      medianMs,
+      medianUsPerStep: (medianMs * 1000) / steps,
+    },
+  }
+}
+
+async function rollingCylinder(backend: Backend, solver: string, repeats: number) {
+  const inclineDegrees = 10
+  const angle = (inclineDegrees * Math.PI) / 180
+  const sin = Math.sin(angle)
+  const cos = Math.cos(angle)
+  const radius = 100
+  const friction = 0.8
+  // The ramp's top passes through the origin. Downhill is (cos, 0, -sin).
+  const frame = evaluate({
+    ...example,
+    parts: {
+      ramp: {
+        shape: 'box',
+        material: 'slate',
+        dimensions: [10000, 1000, 100],
+        position: [-50 * sin, 0, -50 * cos],
+        rotation: [0, inclineDegrees, 0],
+      },
+      roller: {
+        shape: 'cylinder',
+        material: 'brass',
+        dimensions: [2 * radius, 2 * radius, 300],
+        position: [radius * sin, 0, radius * cos],
+        rotation: [-90, 0, 0], // Local Z becomes world Y, across the ramp.
+      },
+    },
+    physics: {
+      backend,
+      dt,
+      gravity: [0, 0, gravity],
+      bodies: {
+        ramp: { type: 'fixed', shape: 'box', friction },
+        roller: {
+          type: 'dynamic',
+          shape: 'cylinder',
+          friction,
+          velocity: [0, 0, 0],
+          angularVelocity: [0, 0, 0],
+        },
+      },
+    },
+  })
+  const first = await simulate(frame, steps, 1)
+  if (first.backend !== solver || first.dt !== dt || first.frames.length !== steps + 1)
+    throw Error('Unexpected cylinder solver, timestep or sample count')
+
+  // I = m r² / 2, so rolling without slip requires static friction >= tan(angle) / 3.
+  const idealAcceleration = (2 / 3) * -gravity * sin
+  const initial = first.frames[0].transforms.roller
+  let distance = 0
+  let maxAbsErrorMm = 0
+  let maxAbsSlipMm = 0
+  let rotation = 0
+  let previous = 0
+  for (const [i, { step, transforms }] of first.frames.entries()) {
+    const m = transforms.roller
+    if (step !== i || m.length !== 16 || !m.every(Number.isFinite))
+      throw Error(`Invalid cylinder sample ${i}`)
+    distance = (m[12] - initial[12]) * cos - (m[14] - initial[14]) * sin
+    const ideal = 0.5 * idealAcceleration * (step * dt) ** 2
+    maxAbsErrorMm = Math.max(maxAbsErrorMm, Math.abs(distance - ideal))
+    // Unwrap the local X direction about world Y over multiple revolutions.
+    const current = Math.atan2(-m[2], m[0])
+    const delta = current - previous
+    rotation += Math.atan2(Math.sin(delta), Math.cos(delta))
+    previous = current
+    maxAbsSlipMm = Math.max(maxAbsSlipMm, Math.abs(distance - radius * rotation))
+  }
+  const duration = steps * dt
+  const acceleration = (2 * distance) / duration ** 2
+  return {
+    inclineDegrees,
+    radiusMm: radius,
+    friction,
+    minimumStaticFriction: Math.tan(angle) / 3,
+    idealAccelerationMmPerSec2: idealAcceleration,
+    accelerationFromRestMmPerSec2: acceleration,
+    accelerationErrorPercent: 100 * (acceleration / idealAcceleration - 1),
+    idealDistanceMm: 0.5 * idealAcceleration * duration ** 2,
+    distanceMm: distance,
+    maxAbsErrorMm,
+    maxAbsSlipMm,
+    ...(await replayAndTime(frame, first, repeats)),
+  }
+}
+
 async function benchmark(backend: Backend, repeats: number) {
   const frame = fixture(backend, 'example')
   const first = await simulate(frame, steps, 1)
@@ -74,18 +190,6 @@ async function benchmark(backend: Backend, repeats: number) {
   const rest = await heights('rest', 600)
   const drift = rest.map((z) => z - contact)
 
-  const second = await simulate(frame, steps, 1)
-  const identical = isDeepStrictEqual(first, second)
-  if (!identical) process.exitCode = 1
-
-  for (let i = 0; i < warmups; i++) await simulate(frame, steps, steps)
-  const samplesMs = []
-  for (let i = 0; i < repeats; i++) {
-    const before = performance.now()
-    await simulate(frame, steps, steps)
-    samplesMs.push(performance.now() - before)
-  }
-  const medianMs = median(samplesMs)
   return {
     solver,
     freeFall: {
@@ -111,16 +215,14 @@ async function benchmark(backend: Backend, repeats: number) {
       finalDriftMm: drift.at(-1),
       maxAbsDriftMm: Math.max(...drift.map(Math.abs)),
     },
-    replay: { steps, stride: 1, identical },
-    timing: {
-      steps,
-      stride: steps,
-      warmups,
-      samplesMs,
-      medianMs,
-      medianUsPerStep: (medianMs * 1000) / steps,
-    },
+    ...(await replayAndTime(frame, first, repeats)),
+    rollingCylinder: await rollingCylinder(backend, solver, repeats).catch(reportError),
   }
+}
+
+function reportError(error: unknown) {
+  process.exitCode = 1
+  return { error: error instanceof Error ? error.message : String(error) }
 }
 
 const { values } = parseArgs({
@@ -145,8 +247,7 @@ for (const backend of backends) {
   try {
     results[backend] = await benchmark(backend, repeats)
   } catch (error) {
-    results[backend] = { error: error instanceof Error ? error.message : String(error) }
-    process.exitCode = 1
+    results[backend] = reportError(error)
   }
 }
 console.log(

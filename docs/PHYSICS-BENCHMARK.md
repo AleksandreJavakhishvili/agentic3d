@@ -12,7 +12,7 @@ npm run -s physics:bench -- --backend native
 
 ## Measured results
 
-One local run on Apple M5 Max, macOS arm64, Node v24.22.1, with `agentic3d-spheres-v1` and `rapier3d-compat` 0.21.0. Values are rounded. Both solvers were measured through the studio adapters.
+One local run on Apple M5 Max, macOS arm64, Node v24.22.1, with `agentic3d-rigid-v2` and `rapier3d-compat` 0.21.0. Values are rounded. Both solvers were measured through the studio adapters.
 
 | Measurement                                     |    Native |   Rapier |
 | ----------------------------------------------- | --------: | -------: |
@@ -25,8 +25,23 @@ One local run on Apple M5 Max, macOS arm64, Node v24.22.1, with `agentic3d-spher
 | Peak absolute resting drift over 5 s (mm)       |  8.88e-16 |   0.0690 |
 | Final resting drift (mm)                        |         0 |  −0.0690 |
 | Two full replays identical                      |       yes |      yes |
-| Median time for 240 steps (ms)                  |     0.234 |    2.007 |
-| Median amortized cost (µs/step)                 |     0.976 |    8.364 |
+| Median time for 240 steps (ms)                  |     0.827 |    2.034 |
+| Median amortized cost (µs/step)                 |     3.446 |    8.474 |
+
+### Solid cylinder on a ramp
+
+The benchmark also runs a horizontal cylinder of radius 100 mm and length 300 mm down a 10° plane for two seconds at 120 Hz. Both surfaces have friction 0.8, above the no-slip minimum tan(10°)/3. Starting from rest, the ideal downhill acceleration is 2g sin(10°)/3. The expected distance is 2,271.318 mm. Slip is the difference between center travel and radius times unwrapped angular displacement.
+
+| Measurement | Native | Rapier |
+| --- | ---: | ---: |
+| Acceleration from final distance (mm/s²) | 1135.659 | 1133.203 |
+| Maximum distance error (mm) | < 1e-9 | 4.911 |
+| Maximum accumulated slip (mm) | < 1e-9 | 5.420 |
+| Two full replays identical | yes | yes |
+| Median time for 240 steps (ms) | 2.755 | 3.198 |
+| Median amortized cost (µs/step) | 11.480 | 13.326 |
+
+Native uses a midpoint correction for friction on an isolated cylinder already in continuous line contact with a stationary box face. This ideal case has constant acceleration. Results do not predict performance on impacts, skew cylinders or uneven terrain. The reported times include simulation setup and cleanup, with three warmups and 11 measured runs per backend.
 
 ## Reading the measurements
 
@@ -40,4 +55,4 @@ One local run on Apple M5 Max, macOS arm64, Node v24.22.1, with `agentic3d-spher
 
 Timing uses three warmups followed by 11 timed calls by default. Each call samples only the initial and final transforms. The reported cost divides median wall time by 240 and includes preparation, world creation, sampling and cleanup. Scene evaluation and initial module loading occur outside the timer. Inspect `samplesMs` for runtime variation.
 
-These small scenes exercise a single dynamic sphere and at most two fixed boxes. They establish neither general solver equivalence nor performance on stacks, many-body collisions, joints or other collider shapes.
+These small scenes exercise a single moving object at a time. They establish neither general solver equivalence nor performance on stacks, many-body collisions, joints or other collider shapes.

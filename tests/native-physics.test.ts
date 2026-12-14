@@ -60,5 +60,5 @@ test('a sphere stays supported at rest for ten seconds', async () => {
   }
 })
 test('does not silently approximate unsupported native bodies', () => {
-  assert.throws(() => setup({ ball: sphere(0) }, { ball: { ...dynamic, shape: 'cylinder' } }), /rapier/)
+  assert.throws(() => setup({ ball: sphere(0) }, { ball: { ...dynamic, shape: 'cone' } }), /shape/)
 })

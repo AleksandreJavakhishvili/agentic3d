@@ -32,3 +32,45 @@ export function clip(vertices: Vector3[], axis: Vector3, limit: number, toleranc
   }
   return result
 }
+
+// Keep widely separated supports, merging duplicate clipping intersections.
+export function spread(poly: Vector3[], eps: number) {
+  const result: Vector3[] = []
+  const distances = poly.map(() => Infinity)
+  while (result.length < 4) {
+    let best = eps * eps,
+      index = -1
+    for (let i = 0; i < poly.length; i++) {
+      const last = result.at(-1)
+      if (last) distances[i] = Math.min(distances[i], poly[i].distanceToSquared(last))
+      if (distances[i] > best) {
+        best = distances[i]
+        index = i
+      }
+    }
+    if (index < 0) break
+    result.push(poly[index])
+  }
+  return result
+}
+
+// Select the extremal cap, edge or side of a regular prism with unit rim
+// vectors. Preserve cyclic ordering for the subsequent half-space clips.
+export function prismSupport(
+  rim: Vector3[],
+  axis: Vector3,
+  radius: number,
+  halfHeight: number,
+  n: Vector3,
+  eps: number,
+) {
+  let max = -Infinity
+  for (const p of rim) max = Math.max(max, p.dot(n))
+  const support = rim.filter((p) => (max - p.dot(n)) * radius <= eps)
+  const h = n.dot(axis) < 0 ? -halfHeight : halfHeight
+  const cap = (offset: number) =>
+    support.map((p) => p.clone().multiplyScalar(radius).addScaledVector(axis, offset))
+  const poly = cap(h)
+  if (Math.abs(n.dot(axis) * h) <= eps) poly.push(...cap(-h).reverse())
+  return poly
+}

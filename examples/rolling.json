@@ -1,0 +1,169 @@
+{
+  "name": "Roll and tumble",
+  "version": 1,
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "ink": { "kind": "matte", "color": "#203750", "roughness": 0.35 },
+    "paper": { "kind": "matte", "color": "#eeeae3", "roughness": 0.35 },
+    "red": { "kind": "matte", "color": "#e5482c", "roughness": 0.35 },
+    "gold": { "kind": "matte", "color": "#f8af30", "roughness": 0.35 },
+    "mint": { "kind": "matte", "color": "#1eb296", "roughness": 0.35 },
+    "cream": { "kind": "matte", "color": "#fff1c8", "roughness": 0.35 },
+    "teal": { "kind": "matte", "color": "#116d7d", "roughness": 0.35 }
+  },
+  "parts": {
+    "slope": {
+      "shape": "box",
+      "dimensions": [140, 46, 6],
+      "position": [-0.623735072453278, 0, -2.934442802201417],
+      "rotation": [0, 12, 0],
+      "material": "ink"
+    },
+    "stop": {
+      "shape": "box",
+      "dimensions": [4, 46, 13],
+      "position": [67.86546284021422, 0, -7.780035570837898],
+      "rotation": [0, 12, 0],
+      "material": "teal"
+    },
+    "drum": {
+      "shape": "cylinder",
+      "dimensions": [21, 21, 28],
+      "position": [-48.68060248457142, 0, 21.081957730228446],
+      "rotation": [-90, 0, 0],
+      "material": "red"
+    },
+    "rim0": {
+      "shape": "cylinder",
+      "dimensions": [21.02, 21.02, 1.6],
+      "position": [0, 0, -11.5],
+      "rotation": [0, 0, 0],
+      "material": "gold",
+      "parent": "drum"
+    },
+    "hub0": {
+      "shape": "cylinder",
+      "dimensions": [15, 15, 0.45],
+      "position": [0, 0, -14],
+      "rotation": [0, 0, 0],
+      "material": "cream",
+      "parent": "drum"
+    },
+    "dot0": {
+      "shape": "cylinder",
+      "dimensions": [4, 4, 0.6],
+      "position": [4, 0, -14.25],
+      "rotation": [0, 0, 0],
+      "material": "ink",
+      "parent": "drum"
+    },
+    "rim1": {
+      "shape": "cylinder",
+      "dimensions": [21.02, 21.02, 1.6],
+      "position": [0, 0, 11.5],
+      "rotation": [0, 0, 0],
+      "material": "gold",
+      "parent": "drum"
+    },
+    "hub1": {
+      "shape": "cylinder",
+      "dimensions": [15, 15, 0.45],
+      "position": [0, 0, 14],
+      "rotation": [0, 0, 0],
+      "material": "cream",
+      "parent": "drum"
+    },
+    "dot1": {
+      "shape": "cylinder",
+      "dimensions": [4, 4, 0.6],
+      "position": [4, 0, 14.25],
+      "rotation": [0, 0, 0],
+      "material": "ink",
+      "parent": "drum"
+    },
+    "block00": {
+      "shape": "box",
+      "dimensions": [10, 10, 10],
+      "position": [18.6462152672973, -11, 1.1483275689493602],
+      "rotation": [0, 12, 0],
+      "material": "mint"
+    },
+    "block01": {
+      "shape": "box",
+      "dimensions": [10, 10, 10],
+      "position": [20.725332175474893, -11, 10.929803576287417],
+      "rotation": [0, 12, 0],
+      "material": "gold"
+    },
+    "block10": {
+      "shape": "box",
+      "dimensions": [10, 10, 10],
+      "position": [18.6462152672973, 0, 1.1483275689493602],
+      "rotation": [0, 12, 0],
+      "material": "gold"
+    },
+    "block11": {
+      "shape": "box",
+      "dimensions": [10, 10, 10],
+      "position": [20.725332175474893, 0, 10.929803576287417],
+      "rotation": [0, 12, 0],
+      "material": "teal"
+    },
+    "block20": {
+      "shape": "box",
+      "dimensions": [10, 10, 10],
+      "position": [18.6462152672973, 11, 1.1483275689493602],
+      "rotation": [0, 12, 0],
+      "material": "teal"
+    },
+    "block21": {
+      "shape": "box",
+      "dimensions": [10, 10, 10],
+      "position": [20.725332175474893, 11, 10.929803576287417],
+      "rotation": [0, 12, 0],
+      "material": "mint"
+    },
+    "ground": {
+      "shape": "box",
+      "dimensions": [500, 500, 2],
+      "position": [0, 0, -24],
+      "material": "paper"
+    },
+    "support0": {
+      "shape": "box",
+      "dimensions": [9, 38, 30.903167453521235],
+      "position": [-56, 0, -7.548416273239383],
+      "material": "teal"
+    },
+    "support1": {
+      "shape": "box",
+      "dimensions": [9, 38, 7.947058793158849],
+      "position": [52, 0, -19.026470603420577],
+      "material": "teal"
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.005555555555555556,
+    "gravity": [0, 0, -800],
+    "bodies": {
+      "slope": { "type": "fixed", "shape": "box", "friction": 0.72 },
+      "stop": { "type": "fixed", "shape": "box", "friction": 0.72 },
+      "drum": { "type": "dynamic", "shape": "cylinder", "friction": 0.72, "mass": 18 },
+      "block00": { "type": "dynamic", "shape": "box", "friction": 0.72 },
+      "block01": { "type": "dynamic", "shape": "box", "friction": 0.72 },
+      "block10": { "type": "dynamic", "shape": "box", "friction": 0.72 },
+      "block11": { "type": "dynamic", "shape": "box", "friction": 0.72 },
+      "block20": { "type": "dynamic", "shape": "box", "friction": 0.72 },
+      "block21": { "type": "dynamic", "shape": "box", "friction": 0.72 },
+      "ground": { "type": "fixed", "shape": "box" }
+    }
+  },
+  "camera": { "eye": [60, -176, 92], "target": [0, 0, 10], "span": 106 },
+  "lights": {
+    "key": { "position": [-36, -50, 92], "size": 55, "power": 26000, "color": "#fff1da" },
+    "rim": { "position": [22, 54, 78], "size": 48, "power": 28000, "color": "#dfefff" }
+  },
+  "exposure": 0.24
+}

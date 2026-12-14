@@ -1,3 +1,4 @@
+import { cylinderPair } from './cylinder-pair.js'
 import { boxContact } from './box-contact.js'
 import { boxCylinder } from './box-cylinder.js'
 import { constraint } from './impulse.js'
@@ -12,19 +13,27 @@ function makeBody(instance: Instance) {
   const dynamic = config.type === 'dynamic'
   const invMass = dynamic ? 1 / config.mass : 0
   const { x, y, z } = half
+  const cylinder = config.shape === 'cylinder'
+  const r = Math.max(x, y)
+  // Principal inverse moments of a uniform solid cylinder about local Z.
+  const transverse = (12 * invMass) / (3 * r * r + 4 * z * z)
   const invInertia = !dynamic
     ? new Vector3()
     : radius
       ? new Vector3().setScalar((2.5 * invMass) / (radius * radius))
-      : new Vector3(
-          (3 * invMass) / (y * y + z * z),
-          (3 * invMass) / (x * x + z * z),
-          (3 * invMass) / (x * x + y * y),
-        )
+      : cylinder
+        ? new Vector3(transverse, transverse, (2 * invMass) / (r * r))
+        : new Vector3(
+            (3 * invMass) / (y * y + z * z),
+            (3 * invMass) / (x * x + z * z),
+            (3 * invMass) / (x * x + y * y),
+          )
   return {
     instance,
     enabled: true,
-    bound: radius || (config.shape === 'cylinder' ? Math.hypot(Math.max(x, y), z) : half.length()),
+    bound: radius || (cylinder ? Math.hypot(r, z) : half.length()),
+    size: radius || (cylinder ? Math.min(r, z) : Math.min(x, y, z)),
+    cylinder,
     radius,
     invMass,
     travel: new Vector3(),
@@ -103,11 +112,15 @@ function contact(a: Body, b: Body): Manifold | undefined {
     const point = sphere.position.clone().addScaledVector(c.n, -sphere.radius)
     return { n: a.radius ? c.n : c.n.negate(), overlap: c.overlap, points: [point] }
   }
-  return b.instance.config.shape === 'cylinder' ? boxCylinder(a, b) : boxContact(a, b)
+  if (!a.cylinder) return b.cylinder ? boxCylinder(a, b) : boxContact(a, b)
+  if (b.cylinder) return cylinderPair(a, b)
+  const hit = boxCylinder(b, a)
+  if (hit) hit.n.negate()
+  return hit
 }
 
 // Free rotation preserves angular momentum in world space. A midpoint
-// estimate lets a nonuniform box tumble about a changing angular velocity.
+// estimate lets a nonuniform body tumble about a changing angular velocity.
 function rotate(b: Body, h: number) {
   const speed = b.spin.length()
   if (!speed) return
@@ -149,7 +162,7 @@ export const backend: PhysicsBackend = {
   async create({ instances, gravity, dt }) {
     const bodies = instances.map(makeBody),
       moving = bodies.filter((b) => b.invMass)
-    const boxes = moving.some((b) => !b.radius)
+    const hasAngularContacts = moving.some((b) => !b.radius)
     const fixed = bodies.filter((b) => !b.invMass)
     const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)
@@ -168,8 +181,9 @@ export const backend: PhysicsBackend = {
       const constraints: ReturnType<typeof constraint>[] = []
       const supported = new Set<Body>()
       const resolved = new Set<number>()
+      const rolling = new Map<Body, { normal: Vector3; velocity: Vector3; spin: Vector3 } | null>()
       const threshold = 2 * g.length() * h
-      for (let pass = 0; pass < (boxes ? 24 : 6); pass++) {
+      for (let pass = 0; pass < (hasAngularContacts ? 24 : 6); pass++) {
         let penetrations = false
         for (let i = 0; i < moving.length; i++) {
           const a = moving[i]
@@ -189,6 +203,23 @@ export const backend: PhysicsBackend = {
             // Keep one constraint per manifold point through all solver iterations.
             const first = !resolved.has(key)
             if (first) {
+              // A line contact with a stationary plane can roll continuously.
+              // Exclude impacts, rim contacts and bodies in another collision.
+              if (b.cylinder && b.invMass) rolling.set(b, null)
+              if (a.cylinder) {
+                const steady =
+                  !rolling.has(a) &&
+                  b.instance.config.shape === 'box' &&
+                  !b.invMass &&
+                  !b.instance.drive &&
+                  c.points.length === 2 &&
+                  Math.abs(overlap + a.travel.dot(n)) < 1e-7 &&
+                  Math.abs(a.velocity.dot(n)) <= threshold
+                rolling.set(
+                  a,
+                  steady ? { normal: n, velocity: a.velocity.clone(), spin: a.spin.clone() } : null,
+                )
+              }
               if (c.points.length >= 3) {
                 if (a.invMass && !a.radius) supported.add(a)
                 if (b.invMass && !b.radius) supported.add(b)
@@ -219,7 +250,18 @@ export const backend: PhysicsBackend = {
       // Distribute the normal load before friction. Otherwise transient
       // slip at the first corner can torque an entire resting stack.
       if (supported.size) relax(Math.min(480, 18 * supported.size ** 2), false)
-      relax(boxes ? 64 : 6, true)
+      relax(hasAngularContacts ? 64 : 6, true)
+      // The ballistic prediction includes gravity over h but no friction.
+      // Integrate the isolated contact's tangential impulse at mid-step.
+      for (const [body, start] of rolling) {
+        if (!start) continue
+        const dv = body.velocity.clone().sub(start.velocity).projectOnPlane(start.normal)
+        body.position.addScaledVector(dv, h / 2)
+        const axis = new Vector3(0, 0, 1).applyQuaternion(body.orientation)
+        const angle = (body.spin.clone().sub(start.spin).dot(axis) * h) / 2
+        body.orientation.premultiply(new Quaternion().setFromAxisAngle(axis, angle)).normalize()
+        body.inverse.copy(body.orientation).invert()
+      }
       for (const b of supported) {
         // Remove roundoff at rest, measured as maximum surface speed in mm/s.
         if (b.velocity.length() + b.spin.length() * b.instance.half.length() < 1e-8) {
@@ -266,11 +308,9 @@ export const backend: PhysicsBackend = {
           if (!b.enabled) continue
           const config = b.instance.config
           if (config.type === 'dynamic' && config.ccd) {
-            const half = b.instance.half
-            const size = b.radius || Math.min(half.x, half.y, half.z)
-            const sweep = b.radius ? 0 : b.spin.length() * half.length()
+            const sweep = b.radius ? 0 : b.spin.length() * b.bound
             const travel = (b.velocity.length() + sweep + g.length() * dt) * dt + obstacleTravel
-            count = Math.max(count, Math.ceil(travel / (0.35 * size)))
+            count = Math.max(count, Math.ceil(travel / (0.35 * b.size)))
           }
         }
         if (count > 512)

@@ -41,11 +41,26 @@ npm run -s physics:bench
 
 The override applies to one call. Movies use the scene's physics setting. The movie backend option selects the renderer. See [measurements](PHYSICS-BENCHMARK.md).
 
-Native (`agentic3d-rigid-v2`) supports dynamic spheres and oriented boxes. Fixed or kinematic bodies can also use cylinders. Use Rapier for dynamic cylinders. A sphere touches the curved cylinder side, flat caps or circular rim analytically. Box contacts use an adaptive 128-sided inscribed prism with exact cap planes. Its radial shortfall is at most 0.0302% of the radius. Contact normals can change abruptly near facet boundaries.
+Both native (`agentic3d-rigid-v2`) and Rapier support dynamic, fixed and kinematic spheres, boxes and cylinders. A cylinder's radius uses the larger local X or Y half-extent. Height follows local Z. For a dynamic solid cylinder, the native solver uses axial inertia mr²/2 and transverse inertia m(3r² + height²)/12.
+
+Native sphere-to-cylinder contacts use the circular side, cap or rim directly. Parallel cylinders use overlapping discs and axial intervals. Contacts with a single box face use the exact supporting feature when the cylinder projects inside the face. More complex cases use inscribed prisms with exact cap planes. Box edges use 128 sides and skew cylinder pairs use 64 sides per cylinder. Maximum radial shortfalls are 0.0302% and 0.121% respectively. Grazing contacts can be missed and normals can change abruptly near facet boundaries.
 
 Box pairs use 15 separating axes followed by face clipping or closest edge points. Nearly coplanar faces take priority over isolated edge contacts within 0.6% of the smallest half-extent. Each contact transfers linear and angular momentum. The solver distributes load across resting faces before friction. It checks body pairs directly and targets small scenes. Tall stacks, large mass ratios and prolonged sliding can accumulate drift.
 
-With CCD enabled, predicted travel includes box rotation and moving obstacles. Subdivision targets 35% of the sphere radius or the smallest box half-extent. Above 512 subdivisions a step fails explicitly. The discrete approximation can miss grazing impacts.
+With CCD enabled, predicted travel includes box and cylinder rotation and moving obstacles. Subdivision targets 35% of the sphere radius, the smallest box half-extent or the smaller of cylinder radius and half-height. Above 512 subdivisions a step fails explicitly. The discrete approximation can miss grazing impacts.
+
+### Rolling example
+
+In [Roll and tumble](../examples/rolling.json), a decorated cylinder rolls downhill into six dynamic boxes. Only the drum participates in collision detection for the wheel assembly. The hub and trim follow their parent. The example uses reduced gravity of 800 mm/s² and runs at 180 Hz.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+npm run -s open -- examples/rolling.json
+npm run -s x simulate '{"steps":360,"stride":45}'
+npm run -s x render '{"freeze":true,"time":1.38,"width":1280,"height":800,"samples":180,"toneMapping":"filmic","denoise":true}'
+npm run -s x movie '{"duration":2,"width":800,"height":500,"fps":30,"samples":40,"toneMapping":"filmic","denoise":true}'
+npm run -s x export '{"motion":{"duration":2,"fps":30}}'
+```
 
 ### Domino example
 

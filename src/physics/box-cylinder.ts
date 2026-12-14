@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { axesOf, clip, corners, type Shape, type Manifold } from './contact.js'
+import { prismSupport, axesOf, clip, corners, spread, type Shape, type Manifold } from './contact.js'
 
 const sides = 128
 const step = (2 * Math.PI) / sides
@@ -42,25 +42,48 @@ function radialDirection(center: Vector3, edges: Vector3[], height: number) {
   return Math.atan2(nearest.y, nearest.x)
 }
 
-// Keep widely separated supports, merging duplicate clipping intersections.
-function spread(poly: Vector3[], eps: number) {
-  const result: Vector3[] = []
-  const distances = poly.map(() => Infinity)
-  while (result.length < 4) {
-    let best = eps * eps,
-      index = -1
-    for (let i = 0; i < poly.length; i++) {
-      const last = result.at(-1)
-      if (last) distances[i] = Math.min(distances[i], poly[i].distanceToSquared(last))
-      if (distances[i] > best) {
-        best = distances[i]
-        index = i
-      }
+// When the entire cylinder projects inside one box face, its support
+// feature against that plane is exact. This avoids prism work for wheels
+// rolling on a floor and discs resting on a table.
+function faceContact(box: Shape, cylinder: Shape, r: number, h: number): Manifold | null | undefined {
+  const axes = axesOf(box.orientation)
+  const z = new Vector3(0, 0, 1).applyQuaternion(cylinder.orientation)
+  const d = box.position.clone().sub(cylinder.position)
+  const half = box.instance.half
+  let face = -1,
+    depth = Infinity
+  for (let i = 0; i < 3; i++) {
+    const dot = Math.abs(z.dot(axes[i]))
+    const extent = dot * h + r * axes[i].clone().cross(z).length()
+    const center = Math.abs(d.dot(axes[i]))
+    const gap = half.getComponent(i) - center
+    if (gap + extent < -1e-8) return null
+    if (gap < extent) {
+      if (face !== -1 || gap > 0) return
+      face = i
+      depth = gap + extent
     }
-    if (index < 0) break
-    result.push(poly[index])
   }
-  return result
+  if (face < 0) return
+  const n = axes[face]
+  if (d.dot(n) < 0) n.negate()
+  const axial = z.dot(n)
+  const radial = n.clone().addScaledVector(z, -axial)
+  const origin = cylinder.position.clone()
+  let points: Vector3[]
+  if (radial.length() * r < 1e-8) {
+    origin.addScaledVector(z, axial < 0 ? -h : h)
+    const u = axes[(face + 1) % 3],
+      v = axes[(face + 2) % 3]
+    points = [u, v].flatMap((axis) => [-r, r].map((k) => origin.clone().addScaledVector(axis, k)))
+  } else {
+    origin.addScaledVector(radial.normalize(), r)
+    points =
+      Math.abs(axial) * h < 1e-8
+        ? [origin.clone().addScaledVector(z, h), origin.addScaledVector(z, -h)]
+        : [origin.addScaledVector(z, axial < 0 ? -h : h)]
+  }
+  return { n, overlap: Math.max(0, depth), points }
 }
 
 /**
@@ -74,6 +97,8 @@ export function boxCylinder(a: Shape, b: Shape): Manifold | undefined {
   const half = b.instance.half
   const r = Math.max(half.x, half.y),
     h = half.z
+  const face = faceContact(a, b, r, h)
+  if (face !== undefined) return face ?? undefined
   const inv = b.orientation.clone().invert()
   const center = a.position.clone().sub(b.position).applyQuaternion(inv)
   const rotation = inv.multiply(a.orientation)
@@ -128,14 +153,7 @@ export function boxCylinder(a: Shape, b: Shape): Manifold | undefined {
 
   // Intersect B's supporting cap, facet, edge or vertex with the translated
   // box. This also handles a cap entirely inside the footprint of a large box.
-  let max = -Infinity
-  for (const p of rim) max = Math.max(max, p.dot(n))
-  const support = rim.filter((p) => (max - p.dot(n)) * r <= eps)
-  const top = n.z < 0 ? -h : h
-  let poly = support.map((p) => p.clone().multiplyScalar(r).setZ(top))
-  if (Math.abs(n.z) * h <= eps) {
-    poly.push(...support.reverse().map((p) => p.clone().multiplyScalar(r).setZ(-top)))
-  }
+  let poly = prismSupport(rim, z, r, h, n, eps)
   const moved = center.clone().addScaledVector(n, depth)
   for (let i = 0; i < 3; i++) {
     const offset = moved.dot(axes[i])

@@ -73,6 +73,8 @@ test('native cylinder misses spheres outside the circular side and beyond the ri
   }
 })
 
-test('native rejects dynamic cylinders', () => {
-  assert.throws(() => fixture([0, 0, 0], [0, 0, 0], 'cylinder'), /rapier for ball/)
+test('a dynamic cylinder hits a fixed cylinder on a perpendicular axis', async () => {
+  const { frames } = await simulate(fixture([10, 27, 30], [0, -100, 0], 'cylinder'), 2, 1)
+  assert.deepEqual(frames[1].contacts, [['ball', 'post']])
+  checkPosition(frames[2].transforms.ball, [10, 27, 30])
 })
