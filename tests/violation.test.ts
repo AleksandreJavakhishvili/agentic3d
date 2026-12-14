@@ -1,4 +1,5 @@
 import './isolated.js'
+import { impactChain } from '../examples/impact-chain.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { evaluate, openStudio, sceneSchema } from '../src/sdk.js'
@@ -66,16 +67,14 @@ test('simulation and sandbox stop on the same failed subdivision and capture the
 })
 
 test('coupled frictionless impacts converge to the simultaneous elastic solution', async () => {
-  for (const count of [4, 8, 16, 32]) {
-    const keys = Array.from({ length: count }, (_, i) => 'ball' + i)
-    const parts = Object.fromEntries(
-      keys.map((k, i) => [k, { ...stress.parts.left, position: [i ? i * 2 : -3, 0, 0] }]),
-    )
-    const bodies = Object.fromEntries(
-      keys.map((k, i) => [k, i ? stress.physics.bodies.right : stress.physics.bodies.left]),
-    )
-    const frame = evaluate({ ...stress, game: undefined, parts, physics: { ...stress.physics, bodies } })
-    const run = await simulate(frame, 6, 6, { stop, observe: keys })
+  for (const count of [4, 8, 16, 32, 65, 66, 128, 256, 512]) {
+    const { frame, keys } = impactChain(count)
+    const run = await simulate(frame, 6, 6, { stop, observe: keys, profile: true })
+    if (count >= 65) {
+      const diagnostics = run.profile!.diagnostics!
+      assert.equal(diagnostics.peakFactorEntries, 2 * count - 3)
+      assert.equal(diagnostics.velocityLimitHits, 0)
+    }
     assert.equal(run.breakpoint, null)
     assert.equal(run.impactAudit!.violations, 0)
     assert.ok(run.impactAudit!.coupled > 0)

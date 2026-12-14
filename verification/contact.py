@@ -355,3 +355,52 @@ check(
     [speed > 0],
     ~And(follower >= speed, follower <= -speed),
 )
+
+# One sparse Cholesky pivot with two remaining neighbors. Parameterize
+# the pivot as l² and its column below the diagonal as [l*m, l*n].
+# Subtracting the column outer product must include the off-diagonal
+# fill term even if the two neighbors were originally independent.
+l, m, n, d1, d2, cross = Reals("l m n d1 d2 cross")
+x0, x1, x2, rhs0 = Reals("x0 x1 x2 rhs0")
+quadratic = (
+    (l * x0) ** 2
+    + 2 * l * x0 * (m * x1 + n * x2)
+    + d1 * x1**2
+    + 2 * cross * x1 * x2
+    + d2 * x2**2
+)
+
+
+def reduced(coupling):
+    return (
+        (l * x0 + m * x1 + n * x2) ** 2
+        + (d1 - m * m) * x1 * x1
+        + 2 * coupling * x1 * x2
+        + (d2 - n * n) * x2 * x2
+    )
+
+
+check(
+    "sparse pivot preserves quadratic form",
+    [l > 0],
+    quadratic == reduced(cross - m * n),
+)
+check(
+    "negative control, missing fill",
+    [l > 0, cross == 0],
+    quadratic == reduced(cross),
+    sat,
+)
+# Substitution in the original neighboring equation gives the same
+# reduced right-hand side as the forward triangular solve.
+check(
+    "sparse forward elimination",
+    [l > 0, l * x0 + m * x1 + n * x2 == rhs0],
+    l * m * x0 + d1 * x1 + cross * x2
+    == m * rhs0 + (d1 - m * m) * x1 + (cross - m * n) * x2,
+)
+check(
+    "independent rows need no fill",
+    [l > 0, Or(m == 0, n == 0)],
+    quadratic == reduced(cross),
+)

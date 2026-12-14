@@ -211,6 +211,7 @@ export const backend: PhysicsBackend = {
     const fixed = bodies.filter((b) => !b.invMass)
     const stats = {
       normalBlocks: 0,
+      peakFactorEntries: 0,
       velocityPasses: 0,
       velocityLimitHits: 0,
       substeps: 0,
@@ -246,7 +247,7 @@ export const backend: PhysicsBackend = {
       if (relax(hasAngularContacts ? 256 : 32, true)) return
       let refined = false
       for (const group of normalGroups(constraints)) {
-        if (refineNormals(group)) {
+        if (refineNormals(group, stats)) {
           stats.normalBlocks++
           refined = true
         }

@@ -201,3 +201,29 @@ test('singular or frictional normal blocks decline without applying partial corr
   assert.equal(a.velocity.x, -0.9)
   assert.equal(b.velocity.x, -0.1)
 })
+
+test('a branching normal system stays sparse and reaches common speed', () => {
+  const bodies = Array.from({ length: 511 }, (_, i) => sphere(1, Math.floor(Math.log2(i + 1))))
+  const mean = bodies.reduce((sum, b) => sum + b.velocity.x, 0) / bodies.length
+  const rows = bodies
+    .slice(1)
+    .map((b, i) => constraint(bodies[i >> 1], b, new Vector3(), new Vector3(1, 0, 0), 0, 0, 0))
+  const stats = { peakFactorEntries: 0 }
+  const groups = normalGroups(rows)
+  assert.equal(groups.length, 1)
+  assert.ok(refineNormals(groups[0], stats))
+  assert.ok(stats.peakFactorEntries < 3 * rows.length)
+  for (const body of bodies) assert.ok(Math.abs(body.velocity.x - mean) < 1e-10)
+})
+
+test('dense shared endpoints decline sparse factorization without mutating velocities', () => {
+  const center = sphere(1, -1)
+  const rows = Array.from({ length: 256 }, () =>
+    constraint(center, sphere(1, 0), new Vector3(), new Vector3(1, 0, 0), 0, 0, 0),
+  )
+  const stats = { peakFactorEntries: 0 }
+  assert.equal(refineNormals(rows, stats), false)
+  assert.equal(stats.peakFactorEntries, 0)
+  assert.equal(center.velocity.x, -1)
+  assert.ok(rows.every((row) => row.normal.total() === 0))
+})

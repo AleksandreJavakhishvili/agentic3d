@@ -212,6 +212,7 @@ export type Solver = {
     sweepPasses: number
     pairChecks: number
     narrowPhaseTests: number
+    peakFactorEntries: number
     normalBlocks: number
     velocityPasses: number
     velocityLimitHits: number

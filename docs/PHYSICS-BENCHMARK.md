@@ -87,3 +87,23 @@ Three alternating baseline and optimized runs on Apple silicon using Node 24.22.
 | --- | ---: | ---: | ---: |
 | Roll and tumble | 118.57 ms | 77.70 ms | 34.5% |
 | Switchback | 1.190 ms | 0.831 ms | 30.2% |
+
+### Sparse contact scaling
+
+Run from studio, using a fresh process for each size.
+
+```sh
+for n in 65 66 128 256 512; do node --import tsx tools/contact-scale.ts "$n"; done
+```
+
+The [chain](../examples/impact-chain.ts) has N equal spheres and N − 1 simultaneous frictionless contacts. A 120 mm/s strike with unit restitution predicts 240/N mm/s for each follower and 240/N − 120 mm/s for the striker. The previous direct solver at 298f43d stopped at 64 contacts. The table compares the largest absolute axial velocity error across bodies, in mm/s.
+
+| Spheres | Previous error | Sparse error | Factor entries | Median impact ms | Peak process KiB |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 65 | unrecorded | 1.15e-13 | 127 | 0.570 | 143152 |
+| 66 | 0.612 | 1.18e-13 | 129 | 0.605 | 139904 |
+| 128 | 3.858 | 2.27e-13 | 253 | 1.023 | 143200 |
+| 256 | 7.069 | 1.14e-13 | 509 | 1.832 | 162192 |
+| 512 | 10.578 | 3.98e-13 | 1021 | 4.143 | 243456 |
+
+Local Apple silicon run with Node 24.22.1. The [harness](../tools/contact-scale.ts) creates ten worlds, audits the first and checks every velocity in all ten. Timing covers step three only and reports the median of the last seven worlds. All audited sparse runs passed. Factor entries count stored coefficients including the diagonal. Peak RSS includes Node, TypeScript tooling, scene data and all other process memory. These measurements describe one chain family. Branched or dense contacts can require much more fill.

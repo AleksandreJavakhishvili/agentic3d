@@ -39,45 +39,106 @@ export function normalGroups(rows: Row[]) {
   return groups
 }
 
-// Solve the active principal submatrix by Cholesky factorization.
-// Reject dependent constraints without regularizing the physical system.
-function solveActive(matrix: Float64Array[], rhs: Float64Array, indices: number[]) {
-  const n = indices.length
-  const lower = new Float64Array(n * n)
-  const solution = new Float64Array(n)
-  for (let i = 0; i < n; i++) {
-    const row = matrix[indices[i]]
-    let value = rhs[indices[i]]
-    for (let j = 0; j <= i; j++) {
-      let term = row[indices[j]]
-      for (let k = 0; k < j; k++) term -= lower[i * n + k] * lower[j * n + k]
-      if (j === i) {
-        if (!(term > 1e-12 * row[indices[i]])) return
-        lower[i * n + i] = Math.sqrt(term)
-      } else {
-        lower[i * n + j] = term / lower[j * n + j]
-        value -= lower[i * n + j] * solution[j]
+// Only rows with a shared dynamic endpoint can affect each other.
+// Store the symmetric graph for residual checks. Bound work even when
+// hundreds of contacts share one body and the graph becomes dense.
+function responses(rows: Row[]) {
+  const links = new Map<Body, number[]>()
+  const matrix = rows.map(() => new Map<number, number>())
+  let budget = Math.max(4096, 64 * rows.length) - rows.length
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i].normal
+    matrix[i].set(i, row.response(row))
+    for (const body of [row.a, row.b]) {
+      if (!body.invMass) continue
+      const neighbors = links.get(body)
+      if (!neighbors) {
+        links.set(body, [i])
+        continue
+      }
+      for (const j of neighbors) {
+        if (--budget < 0) return
+        if (matrix[i].has(j)) continue
+        const value = row.response(rows[j].normal)
+        if (value !== 0) {
+          matrix[i].set(j, value)
+          matrix[j].set(i, value)
+        }
+      }
+      neighbors.push(i)
+    }
+  }
+  return matrix
+}
+
+// Factor only the loaded principal submatrix, one sparse column at a
+// time. Keep the factor for refinement without forming a matrix inverse.
+function factor(matrix: Map<number, number>[], active: boolean[], indices: number[]) {
+  // Groups arrive in breadth-first order. Eliminate the outer layers
+  // first to avoid connecting an entire frontier through its parents.
+  const order = indices.slice().reverse()
+  const columns = matrix.map(() => new Map<number, number>())
+  const diagonal = new Float64Array(matrix.length)
+  let entries = indices.length
+  for (const i of order) {
+    for (const [j, value] of matrix[i]) {
+      if (j === i) diagonal[i] = value
+      if (j < i && active[j]) {
+        columns[i].set(j, value)
+        entries++
       }
     }
-    solution[i] = value / lower[i * n + i]
   }
-  for (let i = n - 1; i >= 0; i--) {
-    for (let j = i + 1; j < n; j++) solution[i] -= lower[j * n + i] * solution[j]
-    solution[i] /= lower[i * n + i]
+  let products = Math.max(65536, 256 * matrix.length)
+  const maxEntries = Math.max(4096, 64 * matrix.length)
+  if (entries > maxEntries) return
+  for (const i of order) {
+    if (!(diagonal[i] > 1e-12 * matrix[i].get(i)!)) return
+    const pivot = Math.sqrt(diagonal[i])
+    diagonal[i] = pivot
+    const col = columns[i]
+    products -= col.size * col.size
+    if (products < 0) return
+    for (const [j, value] of col) col.set(j, value / pivot)
+    for (const [j, x] of col) {
+      diagonal[j] -= x * x
+      for (const [k, y] of col) {
+        if (k >= j) continue
+        const previous = columns[j].get(k)
+        if (previous === undefined && ++entries > maxEntries) return
+        columns[j].set(k, (previous ?? 0) - x * y)
+      }
+    }
   }
-  return solution
+  function solve(rhs: Float64Array) {
+    const solution = rhs.slice()
+    for (const i of order) {
+      solution[i] /= diagonal[i]
+      for (const [j, v] of columns[i]) solution[j] -= v * solution[i]
+    }
+    for (let k = indices.length - 1; k >= 0; k--) {
+      const i = order[k]
+      for (const [j, v] of columns[i]) solution[i] -= v * solution[j]
+      solution[i] /= diagonal[i]
+    }
+    return solution
+  }
+  return { solve, entries }
 }
 
 // Correct existing impulses so loaded contacts reach the target speed
 // and unloaded ones can separate. Keep the live rows untouched until
 // the entire candidate satisfies unilateral contact.
-export function refineNormals(rows: Row[]) {
+export function refineNormals(rows: Row[], stats?: { peakFactorEntries: number }) {
   const n = rows.length
-  if (n < 2 || n > 64 || rows.some((row) => row.friction)) return false
-  const matrix = rows.map((a) => Float64Array.from(rows, (b) => a.normal.response(b.normal)))
+  if (n < 2 || rows.some((row) => row.friction)) return false
+  const matrix = responses(rows)
+  if (!matrix) return false
   const current = Float64Array.from(rows, (r) => r.normal.total())
   const residual = Float64Array.from(rows, (r) => r.target - r.normal.speed())
-  const active = rows.map((_, i) => current[i] > 0 || residual[i] > 0)
+  // Include touching rows even if the first scalar passes have not yet
+  // propagated motion to them (for example, a long row of spheres).
+  const active = rows.map((_, i) => current[i] > 0 || residual[i] >= 0)
   for (let pass = 0; pass < 8; pass++) {
     const indices: number[] = []
     const rhs = residual.slice()
@@ -86,15 +147,16 @@ export function refineNormals(rows: Row[]) {
       if (active[i]) indices.push(i)
       else {
         delta[i] = -current[i]
-        for (let j = 0; j < n; j++) rhs[j] += matrix[j][i] * current[i]
+        for (const [j, v] of matrix[i]) rhs[j] += v * current[i]
       }
     }
-    const correction = solveActive(matrix, rhs, indices)
-    if (!correction) return false
+    const block = factor(matrix, active, indices)
+    if (!block) return false
+    if (stats) stats.peakFactorEntries = Math.max(stats.peakFactorEntries, block.entries)
+    const correction = block.solve(rhs)
     let drop = -1
-    for (let k = 0; k < indices.length; k++) {
-      const i = indices[k]
-      delta[i] = correction[k]
+    for (const i of indices) {
+      delta[i] = correction[i]
       if (!Number.isFinite(delta[i] + current[i])) return false
       if (delta[i] + current[i] < 0) drop = i
     }
@@ -106,14 +168,14 @@ export function refineNormals(rows: Row[]) {
     for (let i = 0; i < n; i++) {
       let gap = -residual[i]
       let magnitude = Math.abs(gap)
-      for (let j = 0; j < n; j++) {
-        const term = matrix[i][j] * delta[j]
+      for (const [j, v] of matrix[i]) {
+        const term = v * delta[j]
         magnitude += Math.abs(term)
         gap += term
       }
       // Bound cancellation in the matrix product. The runtime audit
       // independently measures the final velocities in world units.
-      const roundoff = (n + 2) * Number.EPSILON * magnitude
+      const roundoff = (matrix[i].size + 2) * Number.EPSILON * magnitude
       if (!Number.isFinite(gap)) return false
       if (active[i]) {
         if (Math.abs(gap) > 1e-10 + roundoff) return false
@@ -129,16 +191,15 @@ export function refineNormals(rows: Row[]) {
     for (let refinement = 0; refinement < 2; refinement++) {
       const errors = Float64Array.from(rows, (r) => r.target - r.normal.speed())
       if (indices.every((i) => Math.abs(errors[i]) <= 1e-11)) break
-      const update = solveActive(matrix, errors, indices)
+      const update = block.solve(errors)
       if (
-        !update ||
-        indices.some((i, k) => {
-          const load = rows[i].normal.total() + update[k]
+        indices.some((i) => {
+          const load = rows[i].normal.total() + update[i]
           return !Number.isFinite(load) || load < 0
         })
       )
         break
-      for (let k = 0; k < indices.length; k++) rows[indices[k]].normal.correct(update[k])
+      for (const i of indices) rows[i].normal.correct(update[i])
     }
     return true
   }

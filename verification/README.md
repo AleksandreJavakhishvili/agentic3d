@@ -45,7 +45,7 @@ Later penetration correction passes for a previously resolved box pair still eva
 
 For an individual frictionless normal row with positive effective inverse mass, freeze the other rows. The quadratic objective differs from squared distance to the unconstrained impulse optimum by a positive scale and an additive constant. Z3 verifies that moving toward this optimum with a relaxation factor strictly between zero and two and projecting onto nonnegative loads preserves feasibility and decreases this objective whenever the load changes. A factor of three admits a counterexample. This local result gives no fixed pass count for an entire coupled system.
 
-For a simultaneous elastic strike on a line of N equal masses, let the incoming speed be V and assume all followers leave at a common speed. The first contact must separate at V. Conservation of momentum gives a follower speed of 2V/N and a leader speed of 2V/N − V. The verifier checks follower speed and kinetic energy. [Numerical tests](../tests/violation.test.ts) compare every final velocity at 4, 8, 16 and 32 bodies. The [stress scene](../examples/contact-stress.json) checks unequal masses through both simulation and sandbox replay.
+For a simultaneous elastic strike on a line of N equal masses, let the incoming speed be V and assume all followers leave at a common speed. The first contact must separate at V. Conservation of momentum gives a follower speed of 2V/N and a leader speed of 2V/N − V. The verifier checks follower speed and kinetic energy. [Numerical tests](../tests/violation.test.ts) compare every final velocity at 4, 8, 16, 32, 65, 66, 128, 256 and 512 bodies. The [stress scene](../examples/contact-stress.json) checks unequal masses through both simulation and sandbox replay.
 
 ## Coupled normal blocks
 
@@ -54,3 +54,9 @@ Two outer bodies of unit mass contact one middle body of inverse mass k. For col
 The [three-sphere sweep](../tests/violation.test.ts) tests ten powers of ten from 1 through 10⁹ on three axes, with both body orderings and four restitution values. The simultaneous solution predicts a common follower speed of (1 + e)kV/(2k + 1) for incoming speed V and restitution e. The test checks all three velocities within 10⁻⁸ mm/s and requires zero audit failures. The production solver checks candidate rows against a matrix residual bound including floating-point cancellation, then refines from actual velocities. The independent runtime audit retains its existing tolerances.
 
 [Contact tests](../tests/impulse-verification.test.ts) cover release, activation, reversed body order, angular coupling and singular fallback. The [incompatible supports](../examples/incompatible-supports.ts) example supplies an impossible separation condition verified over exact numbers. Both agent commands must stop and identify the same failure. None of these results proves convergence for arbitrary 3D contact networks.
+
+## Sparse contact elimination
+
+For a pivot with two neighbors, Z3 checks that eliminating the pivot preserves the quadratic form and correctly transforms the right-hand side. The cross coefficient changes by −mn for normalized column entries m and n. If either entry vanishes, the update can be skipped. Deliberately omitting the update for two coupled neighbors produces a counterexample even when their original cross coefficient is zero.
+
+These are local algebraic identities. The [solver tests](../tests/impulse-verification.test.ts) separately exercise floating-point elimination on a branching tree and check that a dense group exceeding the work budget leaves impulses untouched. Neither check proves convergence for arbitrary contact networks.
