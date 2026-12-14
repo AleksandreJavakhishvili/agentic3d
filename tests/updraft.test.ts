@@ -1,4 +1,5 @@
 import './isolated.js'
+import { openStudio } from '../src/sdk.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
@@ -51,3 +52,45 @@ test(
     assert.deepEqual(errors, [])
   },
 )
+
+for (const backend of ['native', 'rapier'] as const) {
+  test(
+    backend + ' sparse game traces retain unsampled force peaks and break at integration',
+    async (t) => {
+      const studio = openStudio()
+      t.after(() => studio.close())
+      const { revision } = await studio.call('replace', {
+        base: (await studio.call('inspect', {})).revision,
+        label: 'Lift',
+        scene: updraft(backend).scene,
+      })
+      const args = { revision, inputs: demo.inputs, stride: 600 }
+      const plain = await studio.call('trace_game', args)
+      assert.ok(!('peaks' in plain))
+      assert.ok(!('motion' in plain.samples[0]))
+      const sparse = await studio.call('trace_game', { ...args, observe: ['part1'] })
+      assert.deepEqual(
+        sparse.samples.map((s) => s.tick),
+        [0, 432],
+      )
+      assert.deepEqual(sparse.peaks!.part1.forceN, { tick: 163, value: 0.011 })
+      assert.deepEqual(sparse.samples[0].appliedLoads, {})
+      assert.deepEqual(sparse.timeline, plain.timeline)
+      const dense = await studio.call('trace_game', { ...args, stride: 1, observe: ['part1'] })
+      assert.deepEqual(sparse.peaks, dense.peaks)
+      const stop = { kind: 'physics', entity: 'part1', metric: 'forceN', atLeast: 0.01 } as const
+      const hit = await studio.call('trace_game', { ...args, stop })
+      assert.deepEqual(hit.breakpoint, { ...stop, tick: 163, value: 0.011 })
+      assert.deepEqual(hit.samples.at(-1), dense.samples[163])
+      assert.deepEqual(hit.samples.at(-1)!.appliedLoads!.part1.newtons, [0, 0, 0.011])
+      const miss = await studio.call('trace_game', { ...args, stop: { ...stop, atLeast: 1 } })
+      assert.equal(miss.breakpoint, null)
+      assert.equal(miss.samples.at(-1)!.status, 'won')
+      await assert.rejects(
+        studio.call('trace_game', { ...args, observe: ['absent'] }),
+        /Unknown physics body/,
+      )
+      assert.equal((await studio.call('inspect', {})).revision, revision)
+    },
+  )
+}

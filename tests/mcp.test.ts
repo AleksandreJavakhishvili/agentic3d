@@ -140,8 +140,11 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     revision: orchard.revision,
     inputs: [{ x: 0, y: 1, ticks: 190 }],
     watch: ['door'],
+    observe: ['moon'],
     stop: { kind: 'rule', index: 2 },
   })
+  assert.ok(trace.peaks.moon.speedMmS.value > 0)
+  assert.ok(trace.samples.at(-1).motion.moon.enabled)
   assert.equal(trace.breakpoint.decision, 'fired')
   assert.equal(trace.samples.at(-1).objects.door.visible, false)
   const still = await ok('sample', {

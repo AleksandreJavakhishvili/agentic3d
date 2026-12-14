@@ -1,4 +1,4 @@
-import { forceSystem, type Loads } from './physics/forces.js'
+import { forceSystem, readLoad, type Loads } from './physics/forces.js'
 import {
   forceDuration,
   applicationPoint,
@@ -239,16 +239,15 @@ export async function openPhysics(frame: Frame) {
       forces.add(load, index(load.target, true), ticks + 1)
       hasForces = true
     },
+    appliedLoad(name: string) {
+      const i = index(name, true)
+      const load = external?.get(i)
+      return load && readLoad(load)
+    },
     appliedLoads() {
       check()
       return Object.fromEntries(
-        Array.from(external ?? [], ([i, load]) => [
-          instances[i].name,
-          {
-            newtons: load.force.clone().multiplyScalar(0.001).toArray(),
-            torqueNmm: load.moment.clone().multiplyScalar(0.001).toArray(),
-          },
-        ]),
+        Array.from(external ?? [], ([i, load]) => [instances[i].name, readLoad(load)] as const),
       )
     },
     dt,

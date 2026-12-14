@@ -5,7 +5,15 @@ import type { forceSchedule, forceDuration } from './push.js'
 
 // Both solvers work in kg, mm and seconds. Hold the net world load constant
 // through a fixed tick, independent of solver subdivisions.
-export type Loads = Map<number, { force: Vector3; moment: Vector3 }>
+type Load = { force: Vector3; moment: Vector3 }
+export type Loads = Map<number, Load>
+
+export function readLoad(load: Load) {
+  return {
+    newtons: load.force.clone().multiplyScalar(0.001).toArray(),
+    torqueNmm: load.moment.clone().multiplyScalar(0.001).toArray(),
+  }
+}
 
 export function forceSystem(schedule: z.output<typeof forceSchedule>, indices: Map<string, number>) {
   const pending = schedule

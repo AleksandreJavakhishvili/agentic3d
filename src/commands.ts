@@ -264,7 +264,7 @@ export const commands = {
     },
   ),
   trace_game: command(
-    'Debug a sandbox replay with rule outcomes, event breakpoints, ray hits and sampled world poses.',
+    'Debug a sandbox replay with rules, ray hits, poses, peak speeds and loads. Stop at events or physical thresholds.',
     { ...read, ...traceShape },
     async (store, a) => {
       const r = store.get(a.revision)

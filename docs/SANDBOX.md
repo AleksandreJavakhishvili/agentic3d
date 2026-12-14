@@ -331,7 +331,21 @@ The native example reaches the unlock on tick 143. The last sample shows score 1
 - Event breakpoints can match either participant. A rule breakpoint such as `{"kind":"rule","index":0,"decision":"touching"}` stops when the jump trigger occurs without the required contact. Indices start at zero. The default decision is `fired`.
 - Each rule reports how often it fired and how often a matching trigger was blocked. Only the first failed check counts, in order of once, minScore and touching. A finish skips remaining rules.
 - The timeline interleaves events and decisions in execution order. Follow nextOffset by repeating the same request with the returned revision and offset until nextOffset is null. Each page replays from spawn and includes the same totals and samples. The default page size is 256, with a maximum limit of 2048.
-- Watch defaults to the player. Up to 16 names and 4096 requested object poses are allowed. Each sample includes world matrices and visibility at tick zero, stride intervals and the last tick. Stride defaults to 30 and leaves event collection unchanged.
+- Watch defaults to the player. Watch accepts up to 16 names. The 4096 sample budget counts watched poses, observed bodies and rays together. Each sample includes world matrices and visibility at tick zero, stride intervals and the last tick. Stride defaults to 30 and leaves event collection unchanged.
+
+### Find a brief peak with a sparse trace
+
+Pass `observe` with up to 16 dynamic body names. Each returned sample includes `motion` and `appliedLoads` for those bodies. The top-level `peaks` records the first maximum magnitude and its tick for linear speed, angular speed, external force and external torque. Peak collection includes spawn and every completed tick, even with a large stride. Force and torque cover only [sustained loads](PHYSICS.md#sustained-forces) during the last integration. Motion reflects the state after game rules, including impulses and resets.
+
+A physics breakpoint adds its target to observation automatically and tests after every completed tick starting at tick 1. Choose `speedMmS`, `spinRadS`, `forceN` or `torqueNmm` with a positive inclusive threshold. The first match ends the replay and returns its magnitude and tick in `breakpoint`. This leaves the rule and event timeline unchanged through that tick.
+
+With the generated Updraft scene loaded, run this from the studio directory.
+
+```sh
+node -p "JSON.stringify({...require('../Updraft replay.json'),stride:600,stop:{kind:'physics',entity:'part1',metric:'forceN',atLeast:0.01}})" | npm run -s x trace_game -
+```
+
+The action fires at tick 162. The load reaches 0.011 N at tick 163. For the entire replay replace `stop` with `observe:['part1']`. Stride 600 then returns two samples and the same peaks as all 433 samples at stride 1. Fewer samples reduce response size while the engine still simulates every tick.
 
 ## Record and take control
 
