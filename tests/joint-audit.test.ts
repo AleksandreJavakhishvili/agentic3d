@@ -494,3 +494,117 @@ test('compound hinge retains small transverse offsets on long arms', async () =>
   assembly.parts.find((p) => p.name === 'a')!.name = 'base'
   await assert.rejects(jointSource(samples), /collider ownership/)
 })
+
+function restrictedMount(type: string, first: string, second: string) {
+  const body = (axis: string) =>
+    axis === 'fixed'
+      ? { shape: 'sphere', type: 'fixed' }
+      : {
+          shape: 'sphere',
+          type: 'dynamic',
+          velocity: [3, -2, 1],
+          ...(axis === 'free' ? {} : { rotationAxis: axis }),
+        }
+  const axial = type === 'slider' || type === 'hinge'
+  return evaluate({
+    ...scene,
+    physics: {
+      backend: 'native',
+      gravity: [0, 0, 0],
+      bodies: { left: body(first), right: body(second) },
+      joints: {
+        mount: {
+          type,
+          a: 'left',
+          b: 'right',
+          anchorA: [0.5, 0.2, 1],
+          ...(axial
+            ? {
+                axis: type === 'hinge' ? [0, 0, 1] : [1, 0, 0],
+                motor: { velocity: 1, damping: 20, maxEffort: 100 },
+              }
+            : {}),
+        },
+      },
+    },
+  })
+}
+
+test('redundant angular locks preserve the independent joint motions', async () => {
+  for (const [kind, a, b] of [
+    ['slider', 'locked', 'locked'],
+    ['slider', 'fixed', 'z'],
+    ['fixed', 'z', 'z'],
+    ['hinge', 'fixed', 'z'],
+  ] as const) {
+    const frame = restrictedMount(kind, a, b)
+    const { samples, transforms } = await observe(frame, 120)
+    const world = await openPhysics(frame)
+    try {
+      for (let i = 0; i < 120; i++) world.step()
+      assert.deepEqual(world.transforms(), transforms)
+      for (const body of samples.at(-1)!.bodies) {
+        assert.equal(body.after.spin[0], 0)
+        assert.equal(body.after.spin[1], 0)
+      }
+      if (kind === 'slider')
+        assert.ok(Math.abs(samples[0].joints[0].control!.inverseMass - (a === 'fixed' ? 1 : 2)) < 1e-10)
+      if (kind === 'hinge') {
+        // One kg sphere of radius 1, offset from the world Z hinge.
+        const moment = 0.4 + 0.35 ** 2 + 2.199 ** 2
+        assert.ok(Math.abs(samples[0].joints[0].control!.inverseMass * moment - 1) < 1e-10)
+        assert.ok(Math.abs(world.motion('right').spinRadS[2]) > 0.1)
+      }
+    } finally {
+      world.free()
+    }
+  }
+  await assert.rejects(observe(restrictedMount('hinge', 'locked', 'x')), /Hinge axis blocked/)
+})
+
+test('joint proofs cover all mount types and both orders of constrained bodies', enabled, async () => {
+  const results: JointSolve[] = []
+  for (const [kind, a, b] of [
+    ['slider', 'z', 'x'],
+    ['slider', 'z', 'z'],
+    ['slider', 'locked', 'locked'],
+    ['hinge', 'z', 'x'],
+    ['hinge', 'free', 'x'],
+    ['hinge', 'free', 'locked'],
+    ['hinge', 'z', 'free'],
+    ['hinge', 'z', 'fixed'],
+    ['hinge', 'z', 'z'],
+    ['fixed', 'locked', 'locked'],
+    ['ball', 'fixed', 'z'],
+  ]) {
+    const { samples } = await observe(restrictedMount(kind, a, b), 180)
+    results.push(samples.at(-1)!)
+  }
+  const verdict = await verifyJointSolves(results)
+  assert.equal(verdict.status, 'verified', JSON.stringify(verdict))
+})
+
+test('joint certificates bind constrained inertia and world reaction separately', async () => {
+  const { samples } = await observe(restrictedMount('hinge', 'z', 'z'))
+  const sample = samples[0]
+  assert.ok(Math.hypot(...sample.bodies[0].reactionKgMm2S!) > 1e-6)
+  await assert.rejects(jointSource(samples, 4), /rotation reaction/)
+  const broken = structuredClone(sample)
+  delete broken.bodies[0].reactionKgMm2S
+  await assert.rejects(jointSource([broken]), /rotation reaction/)
+  if (!process.env.TEST_LEAN) return
+  for (const field of ['inertia', 'moment', 'forbidden']) {
+    const bad = structuredClone(sample)
+    const body = bad.bodies[0]
+    if (field === 'inertia') bad.joints[0].control!.inverseMass *= 1.001
+    else if (field === 'moment') body.reactionKgMm2S![0] += 1
+    else {
+      // Preserve the full angular balance while injecting an inadmissible reaction.
+      body.reactionKgMm2S![2] += 1
+      body.contactAngular[2] -= 1
+    }
+    const verdict = await verifyJointSolves([bad])
+    assert.ok(verdict.status === 'rejected', JSON.stringify(verdict))
+    assert.equal(verdict.failedCheck, field === 'inertia' ? 'jointInertia' : 'jointBody')
+  }
+})

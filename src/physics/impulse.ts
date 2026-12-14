@@ -36,6 +36,20 @@ export function inverseInertiaBound(body: Pick<Body, 'inverseTensor' | 'invInert
 export function spinMomentum(b: Pick<Body, 'tensor' | 'invInertia'>, local: Vector3) {
   return b.tensor ? local.applyMatrix3(b.tensor) : local.divide(b.invInertia)
 }
+// At a fixed pose the angular momentum change is I_world times the
+// spin change, including off-axis components for asymmetric bodies.
+export function angularChange(
+  body: Pick<Body, 'tensor' | 'invInertia'>,
+  orientation: Quaternion,
+  before: number[],
+  after: Vector3,
+) {
+  const delta = after
+    .clone()
+    .sub(new Vector3(...before))
+    .applyQuaternion(orientation.clone().invert())
+  return spinMomentum(body, delta).applyQuaternion(orientation)
+}
 export function angularVelocity(b: Pick<Body, 'inverseTensor' | 'invInertia'>, local: Vector3) {
   return b.inverseTensor ? local.applyMatrix3(b.inverseTensor) : local.multiply(b.invInertia)
 }

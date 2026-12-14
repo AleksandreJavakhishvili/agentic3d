@@ -2,7 +2,7 @@ import type { FiberProbe } from './fiber-certificate.js'
 import { strandSolids, minimumRise } from './strand-solid.js'
 import type { CarrierProbe } from './carrier-certificate.js'
 import { reactionImpulse } from './rotation-axis.js'
-import { carrierMotion, massProperties, spinMomentum } from './impulse.js'
+import { carrierMotion, massProperties, angularChange } from './impulse.js'
 import { strandLoads } from './strand-load.js'
 import { strandReaction } from './strand-reaction.js'
 import { layout, strandContacts } from './strand-contact.js'
@@ -518,11 +518,12 @@ export function strandSystem(
         let reactionKgMm2S
         if (config.rotationAxis) {
           // The attachment and pin impulses are instantaneous at a fixed pose.
-          const delta = state.spin.clone().sub(new Vector3(...before.spinRadS))
-          const change = spinMomentum(
+          const change = angularChange(
             massProperties(config, half),
-            delta.applyQuaternion(state.orientation.clone().invert()),
-          ).applyQuaternion(state.orientation)
+            state.orientation,
+            before.spinRadS,
+            state.spin,
+          )
           for (const load of observed)
             change.addScaledVector(new Vector3(...load.torqueNmm), -1000 * input.dt)
           reactionKgMm2S = reactionImpulse(config.rotationAxis, change)

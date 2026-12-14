@@ -38,8 +38,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
   )
   const reaction = audited ? { linear: new Vector3(), couple: new Vector3() } : undefined
   const locked: ReturnType<typeof row>[] = []
-  function row(i: number, angular: boolean, error: number) {
-    const axis = axes[i]
+  function row(axis: Vector3, angular: boolean, error: number) {
     const linear = angular ? new Vector3() : axis
     // Slider directions rotate with A, so the derivative uses B's mount
     // relative to A's center even after travel along the free axis.
@@ -88,7 +87,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     return { response, diagonal, dot, speed, push, error, couple }
   }
   for (let i = config.type === 'slider' ? 1 : 0; i < 3; i++)
-    locked.push(row(i, false, delta.dot(axes[i])))
+    locked.push(row(axes[i], false, delta.dot(axes[i])))
   if (config.type !== 'ball') {
     const rotation = new Vector3(relative.x, relative.y, relative.z)
     if (config.type === 'hinge') {
@@ -98,11 +97,36 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       )
       rotation.set(swing.x, swing.y, swing.z).multiplyScalar(2)
     } else rotation.multiplyScalar(relative.w < 0 ? -2 : 2)
-    for (let i = config.type === 'hinge' ? 1 : 0; i < 3; i++)
-      locked.push(row(i, true, rotation.getComponent(i)))
+    if ((a.invMass && !a.spinAxis) || (b.invMass && !b.spinAxis)) {
+      for (let i = config.type === 'hinge' ? 1 : 0; i < 3; i++)
+        locked.push(row(axes[i], true, rotation.getComponent(i)))
+    } else {
+      // Both endpoints have at most one spin direction. Build the angular
+      // rows in their union so a world lock never adds a duplicate row.
+      const directions: Vector3[] = []
+      for (const { spinAxis } of [a, b])
+        if (spinAxis?.lengthSq() && !directions.some((d) => d.equals(spinAxis)))
+          directions.push(spinAxis)
+      const unsupported = (v: Vector3) =>
+        directions.reduce((r, d) => r.addScaledVector(d, -d.dot(v)), v.clone())
+      rotation.applyQuaternion(qa)
+      if (
+        unsupported(b.spin.clone().sub(a.spin)).length() > 1e-9 ||
+        unsupported(rotation).length() > 1e-8
+      )
+        throw Error('Joint motion conflicts with rotationAxis: ' + j.name)
+      if (config.type === 'hinge') {
+        if (unsupported(axes[0]).length() > 1e-10)
+          throw Error('Hinge axis blocked by rotationAxis: ' + j.name)
+        if (directions.length === 2) {
+          const normal = directions[0].clone().cross(directions[1]).cross(axes[0]).normalize()
+          locked.push(row(normal, true, normal.dot(rotation)))
+        }
+      } else for (const axis of directions) locked.push(row(axis, true, axis.dot(rotation)))
+    }
   }
   const value = config.type === 'slider' ? delta.dot(axes[0]) : hingeAngle(relative)
-  const axial = 'axis' in config ? row(0, config.type === 'hinge', 0) : undefined
+  const axial = 'axis' in config ? row(axes[0], config.type === 'hinge', 0) : undefined
   const limits = 'axis' in config ? config.limits : undefined
   const motor = 'axis' in config ? config.motor : undefined
   const speedBefore = observe && motor && axial ? axial.speed() : 0
@@ -344,12 +368,10 @@ export function nativeJoints(
           if (i + 1 === passes) stats.velocityLimitHits++
         }
       }
-      if (sink && capture && blocks.length)
-        sink({
-          seconds: h,
-          bodies: capture(),
-          joints: blocks.map((b) => b.constraint.reaction(b.target)),
-        })
+      if (sink && capture && blocks.length) {
+        const joints = blocks.map((b) => b.constraint.reaction(b.target))
+        sink({ seconds: h, bodies: capture(joints), joints })
+      }
       if (observer) for (const { constraint } of blocks) constraint.report(h)
     },
   }

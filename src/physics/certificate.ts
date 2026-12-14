@@ -249,6 +249,7 @@ export async function specification(
     | 'Balance'
     | 'RotationReaction'
     | 'ConstrainedCarrier'
+    | 'ConstrainedJoint'
     | 'Carrier'
     | 'Mechanical'
     | 'Transfer'

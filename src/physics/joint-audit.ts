@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 import type { Body } from './native.js'
-import type { constraint } from './impulse.js'
+import { reactionImpulse, type RotationAxis } from './rotation-axis.js'
+import { angularChange, type constraint } from './impulse.js'
 import type { Assembly } from './assembly-certificate.js'
 
 type MountSample = {
@@ -64,6 +65,8 @@ export type JointSolve = {
     assembly?: Assembly
     before: ReturnType<typeof motion>
     after: ReturnType<typeof motion>
+    rotationAxis?: RotationAxis
+    reactionKgMm2S?: number[]
     contactLinear: number[]
     contactAngular: number[]
   }[]
@@ -93,7 +96,7 @@ export function jointAudit(
     })
   const loads = new Map<object, { linear: Vector3; angular: Vector3 }>()
   for (const { b } of states) loads.set(b, { linear: new Vector3(), angular: new Vector3() })
-  return () => {
+  return (joints: Reaction[]) => {
     for (const contact of contacts)
       for (const row of [contact.normal, contact.u, contact.v]) {
         const first = loads.get(row.a),
@@ -103,8 +106,24 @@ export function jointAudit(
       }
     return states.map(({ b, ...state }) => {
       const { linear, angular } = loads.get(b)!
+      const config = b.instance.config
+      const axis = config.type === 'dynamic' && config.rotationAxis
+      let support
+      if (axis) {
+        const remaining = angularChange(b, b.orientation, state.before.spin, b.spin).sub(angular)
+        for (const row of joints) {
+          const first = row.a === state.name
+          if (!first && row.b !== state.name) continue
+          const moment = new Vector3(...(first ? row.armA : row.armB))
+            .cross(new Vector3(...row.linear))
+            .add(new Vector3(...row.couple))
+          remaining.addScaledVector(moment, first ? 1 : -1)
+        }
+        support = { rotationAxis: axis, reactionKgMm2S: reactionImpulse(axis, remaining) }
+      }
       return {
         ...state,
+        ...support,
         after: motion(b),
         contactLinear: linear.toArray(),
         contactAngular: angular.toArray(),

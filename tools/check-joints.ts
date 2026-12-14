@@ -79,7 +79,15 @@ async function check() {
       solves: packet.samples.length,
       controlChecks,
       ...(packet.version >= 3 ? { geometryChecks: mountCount } : {}),
-      ...(packet.version === 4 ? { setupChecks: mountCount } : {}),
+      ...(packet.version >= 4 ? { setupChecks: mountCount } : {}),
+      ...(packet.version >= 5
+        ? {
+            reactionChecks: packet.samples.reduce(
+              (n: number, s: JointSolve) => n + s.bodies.filter((b) => b.rotationAxis).length,
+              0,
+            ),
+          }
+        : {}),
       inertiaChecks: controlChecks,
       sceneReplayed,
       sha256: sha256(data),

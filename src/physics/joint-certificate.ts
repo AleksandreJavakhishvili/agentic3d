@@ -1,3 +1,4 @@
+import { rotationAxis } from './rotation-axis.js'
 import { z } from 'zod'
 import { id } from '../id.js'
 import { assembly, assemblyDefinition, assemblyValues, matchingRoot } from './assembly-certificate.js'
@@ -5,9 +6,15 @@ import { literals, solidShapes, orientationSchema, vectorSchema as vec } from '.
 import { checkContactSource, specification } from './certificate.js'
 import type { JointSolve } from './joint-audit.js'
 
-export const jointVersion = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])
+export const jointVersion = z.union([
+  z.literal(1),
+  z.literal(2),
+  z.literal(3),
+  z.literal(4),
+  z.literal(5),
+])
 export type JointVersion = z.infer<typeof jointVersion>
-export const latestJointVersion = 4
+export const latestJointVersion = 5
 const kinds = ['fixed', 'ball', 'hinge', 'slider'] as const
 const motion = z.strictObject({ velocity: vec, spin: vec })
 const mount = z.strictObject({
@@ -51,6 +58,8 @@ const reaction = z.strictObject({
     .optional(),
 })
 const body = z.strictObject({
+  rotationAxis: rotationAxis.optional(),
+  reactionKgMm2S: vec.optional(),
   name: id,
   mass: z.number().positive(),
   shape: z.enum(solidShapes),
@@ -75,6 +84,7 @@ export function jointStatements(
 ) {
   const legacy = version === 1
   const requiresMounts = version >= 3
+  const requiresSetup = version >= 4
   const { seconds, joints, bodies } = sample.parse(observation)
   const endpoints = new Map(bodies.map((b) => [b.name, b]))
   if (endpoints.size !== bodies.length || new Set(joints.map((j) => j.name)).size !== joints.length)
@@ -83,6 +93,8 @@ export function jointStatements(
   const poses = new Map<string, number[]>()
   const owners = new Set(joints.flatMap((r) => [r.a, r.b]))
   for (const b of bodies) {
+    if (!!b.rotationAxis !== !!b.reactionKgMm2S || (version < 5 && b.rotationAxis))
+      throw Error('Missing or unexpected world rotation reaction')
     for (const part of b.assembly?.parts ?? []) {
       if (part.name === b.name) continue
       if (owners.has(part.name)) throw Error('Duplicate joint collider ownership')
@@ -100,7 +112,7 @@ export function jointStatements(
       throw Error('Missing dynamic endpoint')
     values.push(...r.armA, ...r.armB, ...r.axis, ...r.linear, ...r.couple, r.drive, r.limit, r.maxEffort)
     if (!!r.mounts !== requiresMounts) throw Error('Missing or unexpected joint mounts')
-    if (!!r.setup !== (version === 4)) throw Error('Missing or unexpected joint setup')
+    if (!!r.setup !== requiresSetup) throw Error('Missing or unexpected joint setup')
     if (r.setup) {
       values.push(...r.setup.anchor, ...r.setup.axis)
       r.setup.placements.forEach((p, i) => {
@@ -155,6 +167,7 @@ export function jointStatements(
       ...b.after.spin,
       ...b.contactLinear,
       ...b.contactAngular,
+      ...(b.reactionKgMm2S ?? []),
     )
     if (b.assembly) {
       if (!matchingRoot(b.assembly, b.name, b.shape, b.dimensions))
@@ -234,7 +247,9 @@ export function jointStatements(
         index +
         '_' +
         i +
-        ' : Joint.balanced ' +
+        (b.rotationAxis
+          ? ` : Joint.supportedBody .${b.rotationAxis} ${v(b.reactionKgMm2S!)} `
+          : ' : Joint.balanced ') +
         s +
         ' ' +
         bodyRef +
@@ -290,12 +305,20 @@ export function jointStatements(
     const endpoint = (name: string) =>
       bodyRefs.has(name) ? '(some ' + bodyRefs.get(name) + ')' : 'none'
     const r = joints[i]
+    const axis = (name: string) => endpoints.get(name)?.rotationAxis
+    const restriction = (name: string) => (axis(name) ? `(some .${axis(name)})` : 'none')
+    const check =
+      axis(r.a) || axis(r.b)
+        ? `Joint.restrictedEffective ${restriction(r.a)} ${restriction(r.b)}`
+        : 'Joint.effective'
     lines.push(
       'theorem jointInertia' +
         index +
         '_' +
         i +
-        ' : Joint.effective ' +
+        ' : ' +
+        check +
+        ' ' +
         s +
         ' ' +
         n(r.control!.inverseMass) +
@@ -339,7 +362,9 @@ export async function jointSource(samples: JointSolve[], version: JointVersion =
   )
   if (version !== 1) specs.push(await specification('Control'), await specification('JointInertia'))
   if (version >= 3) specs.push(await specification('JointGeometry'))
-  if (version === 4) specs.push(await specification('JointSetup'))
+  if (version >= 4) specs.push(await specification('JointSetup'))
+  if (version >= 5 && samples.some((sample) => sample.bodies.some((b) => b.rotationAxis)))
+    specs.push(await specification('RotationReaction'), await specification('ConstrainedJoint'))
   return [...specs.map((spec, i) => (i ? spec.replace(/^import Std\n/, '') : spec)), ...lines].join('\n')
 }
 

@@ -407,7 +407,7 @@ Version 21 balance packets include `rotationAxis` and `reactionKgMm2S` on constr
 
 [RotationReaction.lean](lean/RotationReaction.lean) independently sums the recorded loads through [Balance.lean](lean/Balance.lean). It requires zero spin on forbidden axes before and after contact and exactly zero reaction on any free axis. The `noWork` theorem proves orthogonality for every allowed spin and supported reaction. The balance check subtracts the reaction from the angular momentum change and keeps the original energy check. Residual tolerances are the same as for [unconstrained balances](#body-and-group-balances).
 
-With `balances: true` the checker trusts recorded momenta. With `"inertia"` it also reconstructs momentum from collider data. In both modes the reaction is inferred. A verified packet establishes consistency with the recorded constraint and loads. Supply the original scene and digest for replay to check that the authored axis and measurements match. The [carrier checker](#verify-a-constrained-brush) also handles world rotation constraints. Joint certificates still exclude them.
+With `balances: true` the checker trusts recorded momenta. With `"inertia"` it also reconstructs momentum from collider data. In both modes the reaction is inferred. A verified packet establishes consistency with the recorded constraint and loads. Supply the original scene and digest for replay to check that the authored axis and measurements match. The [carrier checker](#verify-a-constrained-brush) also handles world rotation constraints. For jointed bodies, use the [joint reaction checker](#verify-rotation-constrained-joints).
 
 ### Verify contact geometry
 
@@ -445,6 +445,39 @@ For live control use `openPhysics(frame, {onJointSolve: sample => samples.push(s
 [Joint.lean](lean/Joint.lean) reconstructs the linear momentum change from mass and velocity change. It reconstructs the angular change from orientation, inertia and spin change. For compound bodies the supplied inertia tensor must agree with the volume-weighted parts. For each dynamic body the checker sums every incident joint's linear impulse, its moment about the center and its pure angular impulse, plus the reported contact loads. The same reaction appears with opposite signs on the two ends. A sliding mount uses the second mount's world point for both arms because the free axis rotates with the first body. Momentum checks use the [inertia tolerance](lean/Inertia.lean).
 
 A ball joint must transmit zero pure angular impulse within 10⁻⁸ kg mm²/s. A hinge's axial angular impulse or a slider's axial linear impulse must equal motor plus stop impulse within 10⁻⁸ in the corresponding units. The drive also obeys the [motor effort bound](#motor-work). [Regression tests](../tests/joint-audit.test.ts) corrupt spin, drive, lever arms, contact loads and stop impulses.
+
+### Verify rotation-constrained joints
+
+Version 5 adds `rotationAxis` and `reactionKgMm2S` on constrained dynamic endpoints. `reactionChecks` counts those endpoints across the captured velocity solves. The reaction is the inferred world angular impulse left after subtracting contact moments and all signed joint moments from the angular momentum change. A joint couple acts in opposite directions on its endpoints. The world reaction belongs to a single body.
+
+[ConstrainedJoint.lean](lean/ConstrainedJoint.lean) checks that both spins obey the body's world constraint and the reaction vanishes along any free axis. [Orthogonality](lean/RotationReaction.lean) gives zero constraint work. The checker then includes this reaction in the [joint impulse balance](#joint-impulse-balances). The recorded contact loads remain inputs to this check. Use the original scene and digest to reproduce the observed axis and loads.
+
+The [effective inertia calculation](#effective-joint-inertia) still minimizes kinetic energy at unit joint speed. For an anchored endpoint the checker first tests whether the required spin is available. For two dynamic endpoints with at least one constrained, it splits relative spin between the permitted world directions. The common spin then has at most one free component. If that component exists, the checker evaluates the energy at scalar offsets 0, +1 and −1 and computes the quadratic minimum with integer products. The `scalarMinimum` theorem gives the completed-square identity. This calculation is independent of the solver's row projections.
+
+To reproduce the offset hinge example from `studio`, run
+
+```sh
+(
+  set -e
+  out="$(mktemp -d)"
+  node > "$out/beam.json" <<'JS'
+const scene = require(process.cwd() + '/examples/counterweight.json')
+scene.physics.bodies.beam.rotationAxis = 'y'
+scene.physics.joints = {
+  pivot: {
+    a: 'hook', b: 'beam', type: 'hinge', anchorA: [0, 1, -8], axis: [0, 1, 0],
+    limits: [-0.8, 0.8], motor: { velocity: 1, damping: 30, maxEffort: 200 }
+  }
+}
+console.log(JSON.stringify(scene, null, 2))
+JS
+  npm run -s physics:joints -- "$out/beam.json" 60 "$out/proof" > "$out/verdict.json"
+  digest=$(node -p "require(process.argv[1]).sha256" "$out/verdict.json")
+  npm run -s physics:joints -- --replay "$out/proof/observations.json" "$digest" "$out/beam.json"
+)
+```
+
+The beam can spin around Y. The measured angular reaction at tick 60 was approximately [−0.85445, 0, 0.01872] kg·mm²/s. Expect one reaction check, one inertia check, one control check and `sceneReplayed: true`. The certificate covers the recorded velocity solve. It does not prove the preceding position correction, long-term trajectory or uniqueness of the load distribution.
 
 ### Initial joint placement
 
