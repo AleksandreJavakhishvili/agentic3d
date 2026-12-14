@@ -68,9 +68,14 @@ function advancePlanes(
 // Interior edges come from box edges or face/cap intersections. Vertices
 // come from box corners or edge/cap intersections. Lift each candidate
 // back to a 3D support plane and check both full shapes before advancing.
-function obliqueEntry(p: Vector3, v: Vector3, a: Vector3, r: number, h: number, edges: Vector3[]) {
+function obliquePlanes(cylinder: Body, box: Body, normal: Vector3) {
+  const half = cylinder.instance.half
+  const r = Math.max(half.x, half.y),
+    h = half.z
+  const edges = axesOf(cylinder.inverse.clone().multiply(box.orientation)).map((e, i) =>
+    e.multiplyScalar(box.instance.half.getComponent(i)),
+  )
   const center = new Vector3(),
-    normal = new Vector3(),
     candidate = new Vector3()
   const fixed = [new Vector3(0, 0, 1)]
   const zero = new Vector3()
@@ -96,11 +101,8 @@ function obliqueEntry(p: Vector3, v: Vector3, a: Vector3, r: number, h: number, 
       normal.copy(n).multiplyScalar((d < 0 ? -1 : 1) / length)
     }
   }
-  function distance(t: number) {
-    center
-      .copy(p)
-      .addScaledVector(v, t)
-      .addScaledVector(a, t * t)
+  return (point: Vector3) => {
+    center.copy(point)
     gap = -Infinity
     for (const n of fixed) test(n)
     for (const { e, midpoints } of groups) {
@@ -127,7 +129,13 @@ function obliqueEntry(p: Vector3, v: Vector3, a: Vector3, r: number, h: number, 
     }
     return gap
   }
-  return advancePlanes(v, a, normal, distance, 1e-8)
+}
+
+export function boxCylinderGap(box: Body, cylinder: Body) {
+  const n = new Vector3()
+  const point = box.position.clone().sub(cylinder.position).applyQuaternion(cylinder.inverse)
+  const gap = obliquePlanes(cylinder, box, n)(point)
+  return { gap, n: n.applyQuaternion(cylinder.orientation) }
 }
 
 function axis(body: Body) {
@@ -164,16 +172,24 @@ export function cylinderCrossing(cylinder: Body, other: Body, p: Vector3, v: Vec
       if (index === undefined) {
         if (!v.lengthSq() && !a.lengthSq()) return
         const inv = cylinder.inverse
-        const edges = axesOf(inv.clone().multiply(other.orientation)).map((e, i) =>
-          e.multiplyScalar(h.getComponent(i)),
-        )
-        return obliqueEntry(
-          p.applyQuaternion(inv),
-          v.applyQuaternion(inv),
-          a.applyQuaternion(inv),
-          radius,
-          height,
-          edges,
+        const normal = new Vector3(),
+          point = new Vector3()
+        const planes = obliquePlanes(cylinder, other, normal)
+        p.applyQuaternion(inv)
+        v.applyQuaternion(inv)
+        a.applyQuaternion(inv)
+        return advancePlanes(
+          v,
+          a,
+          normal,
+          (t) =>
+            planes(
+              point
+                .copy(p)
+                .addScaledVector(v, t)
+                .addScaledVector(a, t * t),
+            ),
+          1e-8,
         )
       }
       const permute = (q: Vector3) =>

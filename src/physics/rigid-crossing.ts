@@ -1,4 +1,4 @@
-import { drivenSphereEntry } from './driven-crossing.js'
+import { arcEntry, principalSpin } from './arc-crossing.js'
 import { cylinderCrossing, changesOrientation } from './cylinder-crossing.js'
 import { boxPairEntry } from './box-contact.js'
 import { planeCuts } from './contact.js'
@@ -134,19 +134,26 @@ export function rigidCrossings(
   const p = new Vector3(),
     v = new Vector3(),
     a = new Vector3()
-  return (h: number, drivenAt: (body: Body, u: number) => Body, observe: boolean) => {
+  return (h: number, poseAt: (body: Body, u: number) => Body, observe: boolean) => {
     for (const row of paths) {
       const b = row.body
-      row.enabled = b.enabled && (!!b.instance.drive || !changesOrientation(b))
+      const rotating = changesOrientation(b)
+      row.enabled = b.enabled && (!!b.instance.drive || !rotating || principalSpin(b))
+      row.arc = rotating ? b.spin.length() * h : 0
       if (!row.enabled) continue
       if (b.invMass) {
         row.v.copy(b.velocity).multiplyScalar(h)
         row.a.copy(b.acceleration).multiplyScalar(0.5 * h * h)
       } else if (b.instance.drive) {
-        row.v.subVectors(drivenAt(b, 1).position, b.position)
-        row.arc = changesOrientation(b) || b.instance.center.lengthSq() ? b.spin.length() * h : 0
+        row.v.subVectors(poseAt(b, 1).position, b.position)
+        if (b.instance.center.lengthSq()) row.arc = b.spin.length() * h
       }
       row.bound = b.bound + row.v.length() + row.a.length() + row.arc * b.instance.center.length()
+    }
+    function curvature(row: Path) {
+      const b = row.body
+      const pivot = b.instance.drive ? b.instance.center.length() : 0
+      return 2 * row.a.length() + row.arc ** 2 * (pivot + (b.radius ? 0 : b.bound))
     }
     let first = 1,
       counter: 'sphereSplits' | 'boxSplits' | 'cylinderSplits' = 'sphereSplits'
@@ -157,24 +164,17 @@ export function rigidCrossings(
       const radius = x.body.radius + y.body.radius
       if (distance <= (radius + 1e-8) ** 2 || distance > (x.bound + y.bound + 1e-8) ** 2) return
       if (excluded?.(x.body, y.body) || !canCollide(x.body.groups, y.body.groups)) return
-      if (y.arc) {
-        if (!radius) return
-        const t = drivenSphereEntry(x.body, y.body, x.v, x.a, y.arc, (u) => drivenAt(y.body, u))
-        if (t !== undefined && t < first) {
-          first = t
-          counter = 'sphereSplits'
-          witness = undefined
-        }
-        return
-      }
       p.subVectors(x.position, y.position)
       v.subVectors(x.v, y.v)
       a.subVectors(x.a, y.a)
-      if (!x.body.radius || !y.body.radius) {
+      if (x.arc || y.arc || !x.body.radius || !y.body.radius) {
         const box = x.body.radius ? y.body : x.body
         let t: number | undefined
         const cylinder = x.body.cylinder || y.body.cylinder
-        if (cylinder) {
+        if (x.arc || y.arc) {
+          if (x.body.cylinder && y.body.cylinder) return
+          t = arcEntry(x.body, y.body, curvature(x) + curvature(y), poseAt)
+        } else if (cylinder) {
           t = x.body.cylinder
             ? cylinderCrossing(x.body, y.body, p, v, a)
             : cylinderCrossing(y.body, x.body, p, v, a)

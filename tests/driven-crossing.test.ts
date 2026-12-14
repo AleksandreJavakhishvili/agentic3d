@@ -102,3 +102,56 @@ test('driven sphere arc reaches a dynamic box face and rejects the outer near mi
   assert.ok(Math.abs(hit.impact!.fraction - (1 - (angle * 180) / Math.PI) / 2) < 1e-7)
   assert.ok(!(await run(fixture(true, 'sphere', 2.0001, 'box'))).impact)
 })
+
+for (const shape of ['box', 'cylinder'])
+  test('rotating box corner reaches a dynamic ' + shape + ' between samples', async () => {
+    const r = Math.sqrt(26)
+    const phase = (-Math.atan(1 / 5) * 180) / Math.PI
+    const x = r + 1 - 0.0002
+    const frame = fixture(true, 'box', x - 4, shape, phase)
+    const hit = await run(frame)
+    assert.equal(hit.profile!.diagnostics![shape === 'box' ? 'boxSplits' : 'cylinderSplits'], 1)
+    const angle =
+      shape === 'box' ? Math.acos((x - 1 - 2e-8) / r) : Math.acos((r * r + x * x - 1) / (2 * r * x))
+    assert.ok(Math.abs(hit.impact!.fraction - (1 - (angle * 180) / Math.PI) / 2) < 2e-6)
+    assert.deepEqual(hit.frames, (await run(frame, false)).frames)
+    assert.ok(!(await run(fixture(true, 'box', r + 1.0002 - 4, shape, phase))).impact)
+  })
+test('rotating offset cylinder grazes a dynamic box face', async () => {
+  const hit = await run(fixture(true, 'cylinder', 1.9997, 'box'))
+  assert.equal(hit.profile!.diagnostics!.cylinderSplits, 1)
+  const angle = Math.acos((4 - 0.0003) / 4)
+  assert.ok(Math.abs(hit.impact!.fraction - (1 - (angle * 180) / Math.PI) / 2) < 1e-5)
+})
+for (const shape of ['sphere', 'box', 'cylinder'])
+  test('free box spinning about a principal axis grazes a fixed ' + shape, async () => {
+    const r = Math.SQRT2
+    const x = r + 1 - 0.0002
+    const scene = evaluate({
+      ...source,
+      parts: {
+        left: { ...source.parts.left, shape: 'box', position: [0, 0, 0], rotation: [0, 0, -46] },
+        right: { ...source.parts.right, shape, position: [x, 0, 0] },
+      },
+      physics: {
+        ...source.physics,
+        bodies: {
+          left: {
+            ...source.physics.bodies.left,
+            shape: 'box',
+            velocity: [0, 0, 0],
+            angularVelocity: [0, 0, Math.PI / 90 / dt],
+          },
+          right: { ...source.physics.bodies.right, shape },
+        },
+      },
+    })
+    const hit = await run(scene)
+    assert.ok(hit.impact)
+    const angle =
+      shape === 'box'
+        ? Math.acos((x - 1 - 2e-8) / r)
+        : Math.acos((r * r + x * x - (1 + (shape === 'sphere' ? 1e-8 : 0)) ** 2) / (2 * r * x))
+    assert.ok(Math.abs(hit.impact.fraction - (1 - (angle * 180) / Math.PI) / 2) < 2e-6)
+    assert.deepEqual(hit.frames, (await run(scene, false)).frames)
+  })

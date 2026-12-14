@@ -171,3 +171,23 @@ export function boxPairEntry(a: Shape, b: Shape, v: Vector3, curve: Vector3) {
     testAxes(A, B, (axis) => test(axis, radius(A, axis) + radius(B, axis))),
   )
 }
+
+// The sweep needs the strongest separating plane even where the contact
+// solver would prefer a nearly coplanar patch for stable stacking.
+export function boxPairGap(a: Shape, b: Shape) {
+  const delta = a.position.clone().sub(b.position)
+  const A = frame(a, delta),
+    B = frame(b, new Vector3())
+  let gap = -Infinity
+  const n = new Vector3()
+  testAxes(A, B, (axis) => {
+    const d = delta.dot(axis)
+    const separation = Math.abs(d) - radius(A, axis) - radius(B, axis)
+    if (separation > gap) {
+      gap = separation
+      n.copy(axis).multiplyScalar(d < 0 ? -1 : 1)
+    }
+    return true
+  })
+  return { gap, n }
+}
