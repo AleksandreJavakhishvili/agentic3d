@@ -31,7 +31,13 @@ export function strandReaction(
         layer,
       }
     },
-    response(normal: Vector3, left: Root | undefined, right: Root | undefined, scale: number) {
+    response(
+      normal: Vector3,
+      left: Root | undefined,
+      right: Root | undefined,
+      scale: number,
+      change?: Vector3,
+    ) {
       const roots = [left, right].filter((r): r is Root => !!r)
       const kg = nodeMassKg * scale
       let speed = 0,
@@ -47,16 +53,27 @@ export function strandReaction(
             moment.addScaledVector(root.point.clone().sub(body.position).cross(normal), root.weight)
           }
         speed += weight * normal.dot(body.velocity) + moment.dot(body.spin)
-        inverseMass += weight * weight * body.invMass + moment.dot(torque(body, moment))
+        const spin = torque(body, moment)
+        inverseMass += weight * weight * body.invMass + moment.dot(spin)
+        // Off-axis entries of the contact response include rotation.
+        if (change) {
+          change.addScaledVector(normal, kg * weight * weight * body.invMass)
+          for (const root of roots)
+            if (root.body === i)
+              change.addScaledVector(
+                spin.clone().cross(root.point.clone().sub(body.position)),
+                kg * root.weight,
+              )
+        }
       }
       // The strand arrays store displacement per substep. The rigid
       // backend accepts world impulses in kg mm/s at world points in mm.
       return {
         speed: speed * input.dt,
         inverseMass: inverseMass * kg,
-        apply(impulse: number) {
+        apply(impulse: number, direction = normal) {
           for (const root of roots) {
-            const push = normal.clone().multiplyScalar((root.weight * impulse * kg) / input.dt)
+            const push = direction.clone().multiplyScalar((root.weight * impulse * kg) / input.dt)
             if (root.layer) impact?.(root.layer, root.point, push)
             if (root.dynamic) solver.impulse(root.body, push.toArray(), root.point)
           }

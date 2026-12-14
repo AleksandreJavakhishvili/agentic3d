@@ -1,4 +1,11 @@
 import {
+  defaultVelocityToleranceMmS,
+  impactLaws,
+  impactReading,
+  impactStatements,
+  type ImpactReading,
+} from './impact-laws.js'
+import {
   fiberData,
   fiberSelection,
   fiberStatement,
@@ -39,6 +46,19 @@ import { contactPair } from './monitor.js'
 
 const selection = z.strictObject({
   tick: simulationTick.min(1),
+  velocityToleranceMmS: z
+    .number()
+    .min(0)
+    .max(1)
+    .optional()
+    .describe(
+      'Normal closure and sticking tolerance in mm/s for impact laws. Defaults to 0.0001. Zero requires exact closure.',
+    ),
+  laws: impactLaws
+    .optional()
+    .describe(
+      'Additional laws for the selected swept fiber impulse. Requires an actual approaching contact.',
+    ),
   fiber: fiberSelection
     .optional()
     .describe(
@@ -124,6 +144,7 @@ const packet = z.strictObject({
     z.literal(10),
     z.literal(11),
     z.literal(12),
+    z.literal(13),
   ]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -131,6 +152,7 @@ const packet = z.strictObject({
   samples: z.array(sampleSchema).max(limit),
   carrier: carrierData.optional(),
   fiber: fiberData.optional(),
+  impact: impactReading.optional(),
   mechanical: mechanicalData.optional(),
 })
 
@@ -146,7 +168,16 @@ function matches(sample: ContactSample, { pair, tick, substep, subdivision, poin
 
 // Keep regenerated certificate hashes stable across checkout line endings.
 async function specification(
-  name: 'Contact' | 'Sweep' | 'Balance' | 'Carrier' | 'Mechanical' | 'Transfer' | 'Fiber' | 'FiberSolid',
+  name:
+    | 'Contact'
+    | 'Sweep'
+    | 'Balance'
+    | 'Carrier'
+    | 'Mechanical'
+    | 'Transfer'
+    | 'Fiber'
+    | 'FiberSolid'
+    | 'ImpactLaw',
 ) {
   const text = await readFile(join(root, 'verification/lean', name + '.lean'), 'utf8')
   return text.replaceAll('\r\n', '\n')
@@ -155,10 +186,11 @@ async function specification(
 // Only numeric literals and a locally computed digest enter the Lean file.
 // Always use the local specification when checking an outside observation.
 export async function contactSource(data: string) {
-  const { version, filter, samples, revision, sceneSha256, carrier, mechanical, fiber } = packet.parse(
-    JSON.parse(data),
-  )
+  const { version, filter, samples, revision, sceneSha256, carrier, mechanical, fiber, impact } =
+    packet.parse(JSON.parse(data))
   validateSelection(filter)
+  if (!!filter.laws !== !!impact || (impact && !fiber?.entry))
+    throw Error('Impact laws require an observed fiber entry and impulse')
   if (
     !!filter.fiber !== !!fiber ||
     (fiber &&
@@ -211,6 +243,12 @@ export async function contactSource(data: string) {
     spec,
     `-- Observations SHA-256 ${digest}`,
     ...samples.map(statement),
+    ...(filter.laws && impact
+      ? [
+          await specification('ImpactLaw'),
+          ...impactStatements(filter.laws, impact, filter.velocityToleranceMmS),
+        ]
+      : []),
     ...(fiber
       ? [
           await specification('Fiber'),
@@ -257,6 +295,12 @@ export async function contactSource(data: string) {
     revision,
     sceneSha256,
     points: samples.length,
+    ...(filter.laws
+      ? {
+          laws: filter.laws,
+          velocityToleranceMmS: filter.velocityToleranceMmS ?? defaultVelocityToleranceMmS,
+        }
+      : {}),
     ...(fiber ? { fiberChecks: 1, substep: fiber.substep, entry: fiber.entry ?? null } : {}),
     ...(mechanical
       ? {
@@ -309,7 +353,7 @@ export async function checkContactSource(source: string) {
       )
     const index =
       hit &&
-      /^theorem (contact|relative|body|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage)(\d+)(?:_(\d+))? :/.exec(
+      /^theorem (contact|relative|body|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage|normalClosure|coulomb|passivity)(\d+)(?:_(\d+))? :/.exec(
         source.split('\n')[Number(hit[1]) - 1] ?? '',
       )
     if (index?.[1] === 'coverage')
@@ -335,6 +379,7 @@ export async function checkContactSource(source: string) {
 }
 
 function packetVersion(filter: Filter, mechanical?: MechanicalData, fiber?: FiberData) {
+  if (filter.laws) return 13
   if (filter.fiber) return fiber && 'solid' in fiber ? 12 : 11
   if (mechanical?.layers.some((l) => l.bending)) return 10
   if (mechanical?.suspension?.transfers)
@@ -344,8 +389,16 @@ function packetVersion(filter: Filter, mechanical?: MechanicalData, fiber?: Fibe
 }
 
 function validateSelection(filter: Filter) {
-  if (filter.fiber && Object.keys(filter).some((key) => !['tick', 'substep', 'fiber'].includes(key)))
-    throw Error('Fiber certificates allow only tick, substep and fiber filters')
+  if (filter.velocityToleranceMmS !== undefined && !filter.laws?.some((name) => name !== 'passivity'))
+    throw Error('Velocity tolerance requires normalClosure or coulomb')
+  if (filter.laws && !filter.fiber) throw Error('Impact laws require a fiber selection')
+  if (
+    filter.fiber &&
+    Object.keys(filter).some(
+      (key) => !['tick', 'substep', 'fiber', 'laws', 'velocityToleranceMmS'].includes(key),
+    )
+  )
+    throw Error('Fiber certificates allow only tick, substep, fiber and laws filters')
   if (
     filter.mechanical &&
     (filter.carrier ||
@@ -377,12 +430,18 @@ function requireComplete(filter: Filter) {
 export function contactCertificate({ check, ...filter }: Filter, steps: number) {
   if (filter.tick > steps) throw Error('Certificate tick exceeds simulation steps')
   validateSelection(filter)
+  let impact: ImpactReading | undefined
   let fiber: FiberData | undefined
   const fiberProbe: FiberProbe | undefined = filter.fiber
     ? {
         ...filter.fiber,
         tick: filter.tick,
         substep: filter.substep ?? 1,
+        impact: filter.laws
+          ? (reading) => {
+              impact = reading
+            }
+          : undefined,
         record(sample) {
           fiber = sample
         },
@@ -432,6 +491,8 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
       if (carrierProbe && !carrier) throw Error('No carrier observations before simulation ended')
       if (mechanicalProbe && !mechanical)
         throw Error('No mechanical observation before simulation ended')
+      if (filter.laws && !impact)
+        throw Error('No approaching swept impulse on the selected link for impact laws')
       if (fiberProbe && !fiber) throw Error('No fiber observation before simulation ended')
       if (!fiber && !carrier && !mechanical && !samples.length)
         throw Error('No contact points matched the certificate request before simulation ended')
@@ -446,6 +507,7 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
             carrier,
             mechanical,
             fiber,
+            impact,
           },
           null,
           filter.balances || carrier || mechanical ? undefined : 2,

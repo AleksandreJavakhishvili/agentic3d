@@ -102,6 +102,7 @@ for (const source of [
   'Sweep',
   'Strand',
   'Contact',
+  'ImpactLaw',
   'Fiber',
   'FiberSolid',
   'Balance',
@@ -222,6 +223,10 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms Sweep.solidPlane
 #print axioms Sweep.solidCover
 #print axioms Sweep.solidBlend
+#print axioms FiberFriction.coupled
+#print axioms FiberFriction.passive
+#print axioms Drag_native_1.coulomb0
+#print axioms Drag_rapier_2.passivity0
 #print axioms Sweep.fiberSlab
 #print axioms Sweep.fiberSupport
 #print axioms Sweep.fiberPolarization

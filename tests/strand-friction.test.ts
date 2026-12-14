@@ -1,0 +1,133 @@
+import './isolated.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { openStudio, openPhysics } from '../src/sdk.js'
+import { single } from '../verification/strand-fixture.js'
+import { frictionCrossing } from '../examples/fiber-crossing.js'
+import { checkContactSource, contactSource, certificateSchema } from '../src/physics/certificate.js'
+import { frictionImpulse } from '../src/physics/contact-friction.js'
+
+const check = !!process.env.TEST_LEAN
+const fiber = { entity: 'brush', body: 'shoe', link: 0 }
+const laws = ['normalClosure', 'coulomb', 'passivity'] as const
+for (const backend of ['native', 'rapier'] as const) {
+  test(backend + ' an uncoupled fiber sticks or slips under the same lateral drive', async (t) => {
+    for (const ccd of [false, true])
+      for (const mu of [0, 0.1, 2]) {
+        const frame = single(backend, 'box', [-0.25, 0, 11.2], false, [18, 24, -60], ccd)
+        frame.scene.fibers!.brush.dynamics!.solidFriction = mu
+        const w = await openPhysics(frame)
+        t.after(() => w.free())
+        w.step()
+        const tip = w.strandNodes('brush')[0].tip
+        const vel = tip.positionMm.map((x, i) => (x - tip.previousMm[i]) / w.dt)
+        const ratio = Math.min(1, (mu * 60) / 30)
+        for (const [i, expected] of [18 * ratio, 24 * ratio, -60].entries())
+          assert.ok(Math.abs(vel[i] - expected) < 1e-4, JSON.stringify(vel))
+        const { friction } = w.strandState().brush.solidContact!
+        if (!mu) assert.equal(friction, undefined)
+        else
+          assert.deepEqual(friction, {
+            coefficient: mu,
+            sticking: Number(mu === 2),
+            sliding: Number(mu === 0.1),
+            limitHits: 0,
+          })
+        w.reset('shoe')
+        assert.equal(w.strandState().brush.solidContact!.friction?.sliding ?? 0, 0)
+      }
+  })
+  test(
+    backend + ' off-center friction transfers the opposite impulse and preserves linear momentum',
+    async (t) => {
+      for (const mu of [0.1, 2]) {
+        const frame = single(backend, 'box', [-0.25, 0, 11.2], true, [30, 0, -60], true)
+        frame.scene.fibers!.brush.dynamics!.solidFriction = mu
+        const w = await openPhysics(frame)
+        t.after(() => w.free())
+        w.step()
+        const tip = w.strandNodes('brush')[0].tip
+        const report = w.strandState().brush.solidContact!
+        const v = w.motion('shoe').velocityMmS
+        const push = report.impulseKgMmS!.shoe
+        for (const [i, initial] of [30, 0, -60].entries()) {
+          const speed = (tip.positionMm[i] - tip.previousMm[i]) / w.dt
+          assert.ok(Math.abs(v[i] + speed - initial) < 1e-4)
+          assert.ok(Math.abs(push[i] + speed) < 1e-4)
+        }
+        assert.ok(push[0] < 0 && push[2] > 0)
+        assert.ok(Math.abs(push[0]) <= mu * push[2] + 1e-7)
+        assert.equal(report.friction!.sliding, Number(mu === 0.1))
+      }
+    },
+  )
+  test(backend + ' swept contact laws recheck measured normal speed, slip and work', async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    for (const mu of [0.15, 1]) {
+      const scene = frictionCrossing(backend, mu)
+      const { revision } = await studio.call('replace', {
+        base: (await studio.call('inspect', {})).revision,
+        label: 'Coulomb friction',
+        scene,
+      })
+      const args = { revision, steps: 1 }
+      const out = await studio.call('simulate', {
+        ...args,
+        certificate: { tick: 1, fiber, laws: [...laws], check },
+      })
+      assert.deepEqual(out.frames, (await studio.call('simulate', args)).frames)
+      const cert = out.certificate!
+      assert.equal(cert.status, check ? 'verified' : 'unchecked', JSON.stringify(cert))
+      const text = await readFile(cert.observations, 'utf8')
+      const packet = JSON.parse(text)
+      assert.equal(packet.version, 13)
+      assert.equal(packet.impact.coefficient, mu)
+      const slip = Math.hypot(...packet.impact.afterMmS.slice(1))
+      assert.ok(mu === 1 ? slip < 1e-4 : slip > 80)
+      assert.equal((await contactSource(text)).source, await readFile(cert.lean, 'utf8'))
+      if (!check) continue
+      if (mu === 0.15)
+        for (const name of laws) {
+          const altered = JSON.parse(text)
+          altered.filter.laws = [name]
+          if (name === 'normalClosure') altered.impact.afterMmS[0] = 5
+          if (name === 'coulomb') altered.impact.impulsePerMassMmS[1] = 1e4
+          if (name === 'passivity') altered.impact.afterMmS[0] = 1e5
+          const result = await checkContactSource((await contactSource(JSON.stringify(altered))).source)
+          assert.equal(result.status, 'rejected')
+          if (result.status === 'rejected') assert.equal(result.failedCheck, name)
+        }
+      if (mu === 1 && backend === 'rapier') {
+        packet.filter.laws = ['coulomb']
+        packet.filter.velocityToleranceMmS = 0
+        const strict = await checkContactSource((await contactSource(JSON.stringify(packet))).source)
+        assert.equal(strict.status, 'rejected')
+      }
+    }
+  })
+}
+test('law names are closed and cannot inject proof text', () => {
+  for (const names of [[], ['unknown'], ['normalClosure', 'normalClosure'], ['passivity; sorry']])
+    assert.throws(() => certificateSchema.parse({ tick: 1, fiber, laws: names }))
+})
+test('coupled impulses satisfy closure, work and the circular friction bound', () => {
+  for (const nu of [-1, 0, 1])
+    for (const nv of [-0.8, 0.8])
+      for (const mu of [0.01, 0.5, 2, 10])
+        for (const x of [-10, 0, 10])
+          for (const y of [0, 3]) {
+            const { n, j, k, limited } = frictionImpulse(-2, x, y, mu, 3, nu, nv, 2, 0.2, 1)
+            assert.ok(!limited)
+            const post = [
+              -2 + 3 * n + nu * j + nv * k,
+              x + nu * n + 2 * j + 0.2 * k,
+              y + nv * n + 0.2 * j + k,
+            ]
+            assert.ok(Math.abs(post[0]) < 1e-10)
+            assert.ok(Math.hypot(j, k) <= mu * n + 1e-10)
+            assert.ok(j * post[1] + k * post[2] + mu * n * Math.hypot(post[1], post[2]) < 1e-9)
+            assert.ok(n * (-2 + post[0]) + j * (x + post[1]) + k * (y + post[2]) <= 1e-10)
+          }
+})

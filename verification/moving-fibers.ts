@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { movingCrossing } from '../examples/fiber-crossing.js'
+import { impactStatements, type ImpactReading } from '../src/physics/impact-laws.js'
+import { movingCrossing, frictionCrossing } from '../examples/fiber-crossing.js'
 import { evaluate, openPhysics } from '../src/sdk.js'
 import { fiberStatement, type FiberData } from '../src/physics/fiber-certificate.js'
 
@@ -49,4 +50,34 @@ export async function* movingFiberChecks() {
     assert.equal(hits, expected, shape)
   }
   assert.equal(count, 120)
+  for (const backend of ['native', 'rapier'] as const) {
+    for (const [index, mu] of [0, 0.15, 1, 4].entries()) {
+      let reading: ImpactReading | undefined
+      const world = await openPhysics(evaluate(frictionCrossing(backend, mu)), {
+        fiberProbe: {
+          entity: 'brush',
+          body: 'shoe',
+          tick: 1,
+          substep: 1,
+          link: 0,
+          record() {},
+          impact(sample) {
+            reading = sample
+          },
+        },
+      })
+      try {
+        world.step()
+      } finally {
+        world.free()
+      }
+      assert.ok(reading)
+      const name = 'Drag_' + backend + '_' + index
+      yield [
+        'namespace ' + name,
+        ...impactStatements(['normalClosure', 'coulomb', 'passivity'], reading),
+        'end ' + name,
+      ].join('\n')
+    }
+  }
 }

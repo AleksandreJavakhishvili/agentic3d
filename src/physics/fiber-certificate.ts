@@ -1,3 +1,4 @@
+import type { ImpactReading } from './impact-laws.js'
 import { Vector3, Quaternion } from 'three'
 import { taperedContact, strandTolerance as tolerance } from './sphere-contact.js'
 import { z } from 'zod'
@@ -34,6 +35,7 @@ export type FiberProbe = z.output<typeof fiberSelection> & {
   tick: number
   substep: number
   record: (sample: FiberData) => void
+  impact?: (reading: ImpactReading) => void
 }
 
 export function fiberStatement(data: FiberData) {

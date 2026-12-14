@@ -95,7 +95,15 @@ export const fiberRecipe = settings.omit({ name: true }).extend({
         .max(32)
         .refine((names) => new Set(names).size === names.length, 'Expected distinct solid bodies')
         .optional()
-        .describe('Rigid body IDs for frictionless tapered strand contact at substep ends'),
+        .describe('Rigid body IDs for tapered strand contact'),
+      solidFriction: z
+        .number()
+        .min(0)
+        .max(10)
+        .optional()
+        .describe(
+          'Coulomb coefficient for listed solid contacts, independent of rigid body friction. Defaults to zero.',
+        ),
       selfCollision: z.boolean().optional().describe('Separate strands within this layer'),
     })
     .nullable()

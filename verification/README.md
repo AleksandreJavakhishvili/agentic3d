@@ -430,3 +430,37 @@ The [engine](../src/physics/fiber-certificate.ts) proposes a list of time interv
 For an entry, Lean checks the upper time and reported link coordinate against the signed distance and requires a bracket no wider than 2⁻²⁴ of the substep. It can refute a missed penetration at a proposed earlier point. Failed plane coverage alone yields `inconclusive`. Plane generation has a 64-interval search budget and a depth limit of 12. Separate rational lemmas in [Strand.lean](lean/Strand.lean) check the interpolation and a radical comparison. They do not establish full correctness of the checker or the floating-point solver.
 
 The moving-fiber grid also exercises 40 tilted box paths (34 entries) and 40 tilted cylinder paths (26 entries). The tests independently check the press, altered half-extents, deleted entries, passing beside a tip and unsupported changing orientations.
+
+### Declare impact laws
+
+The optional `certificate.laws` array requests individual checks on the impulse applied to the selected fiber link during a sweep. It works with native and Rapier. The [compiler](../src/physics/impact-laws.ts) accepts a fixed vocabulary, validates units and ranges through the command schema, and generates [Lean predicates](lean/ImpactLaw.lean) with exact integer inputs. Agents can select laws and set a speed tolerance. Arbitrary user formulas are outside this version.
+
+Run the following from studio with Lean installed. The two requests use the same authored scene and different tolerances.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  node --import tsx --input-type=module -e "
+    import { frictionCrossing } from './examples/fiber-crossing.ts'
+    console.log(JSON.stringify({base:1,label:'Impact laws',scene:frictionCrossing('rapier',1)}))
+  " | npm run -s x replace -
+  for tol in 0.0001 0; do
+    npm run -s x simulate '{"steps":1,"certificate":{"tick":1,"fiber":{"entity":"brush","body":"shoe","link":0},"laws":["coulomb","normalClosure","passivity"],"velocityToleranceMmS":'"${tol}"',"check":true}}'
+  done
+)
+```
+
+The measured final slip in this Rapier example was about 0.000063 mm/s. All three checks passed with the default 0.0001 mm/s tolerance. At zero tolerance the first failed check was `coulomb`. Inspect `status`, `failedCheck` and the recorded `impact` fields. Run `npm run -s physics:check PATH SHA256` to repeat the check on the exported observation. A missing entry, a miss or a link that received no swept impulse cannot satisfy a law request and stops export.
+
+Version 13 records relative velocities immediately before and after the impulse and the impulse per unit mobile node mass. Each vector uses mm/s in normal, tangent and bitangent order. Let J denote that impulse vector, v the final relative velocity, u the initial relative velocity and B = μ Jₙ. The subscript t selects the two tangent coordinates.
+
+| Law | Acceptance condition |
+| --- | --- |
+| `normalClosure` | Approaching initial motion, positive normal impulse and absolute final normal speed within the selected tolerance |
+| `coulomb` | Positive normal impulse and ‖Jₜ‖ ≤ B + 10⁻⁹ mm/s. Either ‖vₜ‖ is within the sticking tolerance or Jₜ·vₜ + B ‖vₜ‖ ≤ 10⁻⁴ mm²/s² |
+| `passivity` | J·(u + v) ≤ 10⁻⁴ mm²/s², bounding twice the work per unit mass in the local relative frame |
+
+`velocityToleranceMmS` ranges from 0 to 1 and changes the closure and sticking tests only. Select any nonempty subset without duplicates. The [symbolic checks](lean/Strand.lean) establish normal closure and opposition to final slip under the coupled equations and local passivity for a positive semidefinite response. The proof generator also evaluates all three laws on eight measured sphere impacts across four coefficients and two backends.
+
+The observation capture, choice of contact frame and reported impulse remain trusted. These laws test a single instantaneous velocity change. They do not certify global energy conservation, later projection, the full tick, or an object's real-world material properties.

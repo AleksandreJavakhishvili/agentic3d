@@ -95,12 +95,15 @@ function prepare(frame: Frame) {
   const dynamic = Object.values(frame.scene.fibers ?? {}).filter((f) => f.dynamics)
   if (dynamic.length) {
     if (!config) throw Error('Dynamic fibers require scene.physics')
-    for (const f of dynamic)
+    for (const f of dynamic) {
+      if (f.dynamics?.solidFriction && !f.dynamics.solidContacts)
+        throw Error('solidFriction requires solidContacts')
       for (const name of f.dynamics?.solidContacts ?? []) {
         if (!Object.hasOwn(config.bodies, name)) throw Error('Unknown strand contact body: ' + name)
         if (f.compressAgainst === name)
           throw Error('Choose simulated contact or visual compression for ' + name)
       }
+    }
     if (dynamic.some((f) => f.supportPlane))
       throw Error('Dynamic fibers cannot use a static support plane')
     const game = frame.scene.game

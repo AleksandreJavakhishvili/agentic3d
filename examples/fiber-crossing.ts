@@ -42,3 +42,10 @@ export function movingCrossing(backend: 'native' | 'rapier' = 'native') {
   })
   return scene
 }
+
+export function frictionCrossing(backend: 'native' | 'rapier', coefficient: number) {
+  const scene = movingCrossing(backend)
+  scene.fibers!.brush.dynamics!.solidFriction = coefficient
+  scene.physics!.strandNodeMassKg = 0.1
+  return scene
+}

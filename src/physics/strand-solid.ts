@@ -1,8 +1,9 @@
+import { frictionImpulse } from './contact-friction.js'
 import type { FiberProbe, FiberData } from './fiber-certificate.js'
 import { Vector3, type Matrix4 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
 import { firstEntry, planeSpanClear } from './strand-sweep.js'
-import { massProperties } from './impulse.js'
+import { contactBasis, massProperties } from './impulse.js'
 import {
   sphereContact,
   taperedContact,
@@ -66,6 +67,7 @@ type Layer = {
   settings: {
     ccd?: boolean
     solidContacts?: string[]
+    solidFriction?: number
     relativeMass?: number
     collisionIterations?: number
   }
@@ -82,6 +84,10 @@ export function strandSolids(
   const names = layer.settings.solidContacts
   if (!names) return
   const { data, velocity } = layer.system
+  const mu = layer.settings.solidFriction ?? 0
+  let sticking = 0,
+    sliding = 0,
+    frictionLimits = 0
   const continuous = !!layer.settings.ccd
   const previous = new Float64Array((data.length / stride) * (continuous ? 9 : 3))
   const oldJoints = previous.length / 3,
@@ -111,6 +117,7 @@ export function strandSolids(
     end = new Vector3(),
     base = new Vector3()
   function reset() {
+    sticking = sliding = frictionLimits = 0
     corrections = 0
     firstSweep = undefined
     sweepLimitHits = sweptCorrections = 0
@@ -127,6 +134,7 @@ export function strandSolids(
     t: number,
     n: Vector3,
     point: Vector3,
+    observe?: FiberProbe['impact'],
   ) {
     const { instance, index } = motion
     const p = 1 - t,
@@ -135,33 +143,95 @@ export function strandSolids(
     const target = reaction
       ? { body: index, weight: -1, point, dynamic: instance.config.type === 'dynamic' }
       : undefined
-    const response = reaction?.response(n, root, target, layer.settings.relativeMass ?? 1)
-    const v = new Vector3().fromArray(velocity!, 6 * i).multiplyScalar(p)
-    if (side) v.addScaledVector(new Vector3().fromArray(velocity!, 6 * i + 3), q)
-    else if (!root?.dynamic || layer.driven) {
-      const old = root?.dynamic
-        ? base.clone().applyMatrix4(layer.driven!)
-        : new Vector3().fromArray(previous, 3 * i)
-      v.addScaledVector(base.clone().sub(old), t)
+    const scale = layer.settings.relativeMass ?? 1
+    const column = mu && reaction ? new Vector3() : undefined
+    const response = reaction?.response(n, root, target, scale, column)
+    function relative() {
+      const v = new Vector3().fromArray(velocity!, 6 * i).multiplyScalar(p)
+      if (side) v.addScaledVector(new Vector3().fromArray(velocity!, 6 * i + 3), q)
+      else if (!root?.dynamic || layer.driven) {
+        const old = root?.dynamic
+          ? base.clone().applyMatrix4(layer.driven!)
+          : new Vector3().fromArray(previous, 3 * i)
+        v.addScaledVector(base.clone().sub(old), t)
+      }
+      if (!target?.dynamic) {
+        const surface = motion.spin
+          .clone()
+          .cross(point.clone().sub(motion.position))
+          .add(motion.velocity)
+        v.addScaledVector(surface, -input.dt)
+      }
+      return v
     }
-    if (!target?.dynamic) {
-      const surface = motion.spin.clone().cross(point.clone().sub(motion.position)).add(motion.velocity)
-      v.addScaledVector(surface, -input.dt)
+    const v = relative()
+    function measure(value: Vector3, axes: Vector3[]) {
+      return axes.map(
+        (axis) =>
+          (value.dot(axis) + (reaction?.response(axis, root, target, scale).speed ?? 0)) / input.dt,
+      ) as [number, number, number]
     }
     const speed = v.dot(n) + (response?.speed ?? 0)
     const inv = p * p + q * q + (response?.inverseMass ?? 0)
     if (speed < 0 && inv > 1e-12) {
-      const impulse = -speed / inv
-      const physical = response?.apply(impulse)
+      let impulse = -speed / inv
+      let direction = n
+      const basis = mu || observe ? contactBasis(n) : undefined
+      const axes = observe && basis ? [n, basis.tangent, basis.bitangent] : undefined
+      const beforeMmS = axes ? measure(v, axes) : undefined
+      if (mu && basis) {
+        const { tangent, bitangent } = basis
+        const cross = reaction ? new Vector3() : undefined
+        const u = reaction?.response(tangent, root, target, scale, cross)
+        const w = reaction?.response(bitangent, root, target, scale)
+        const mobile = p * p + q * q
+        const first = v.dot(tangent) + (u?.speed ?? 0)
+        const second = v.dot(bitangent) + (w?.speed ?? 0)
+        const solution = frictionImpulse(
+          speed,
+          first,
+          second,
+          mu,
+          inv,
+          column?.dot(tangent) ?? 0,
+          column?.dot(bitangent) ?? 0,
+          mobile + (u?.inverseMass ?? 0),
+          cross?.dot(bitangent) ?? 0,
+          mobile + (w?.inverseMass ?? 0),
+        )
+        if (solution.limited) frictionLimits++
+        else if (solution.sliding) sliding++
+        else sticking++
+        direction = n
+          .clone()
+          .multiplyScalar(solution.n)
+          .addScaledVector(tangent, solution.j)
+          .addScaledVector(bitangent, solution.k)
+        // The vector now includes the magnitudes of all three components.
+        impulse = 1
+      }
+      const physical = response?.apply(impulse, direction)
       if (target?.dynamic && physical !== undefined) {
         const delta = impulses.get(instance.name) ?? new Vector3()
-        delta.addScaledVector(n, -physical)
+        delta.addScaledVector(direction, -physical)
         impulses.set(instance.name, delta)
       }
       for (let k = 0; k < 3; k++) {
-        const push = n.getComponent(k) * impulse
+        const push = direction.getComponent(k) * impulse
         velocity![6 * i + k] += p * push
         velocity![6 * i + 3 + k] += q * push
+      }
+      if (observe && axes && beforeMmS) {
+        observe({
+          coefficient: mu,
+          beforeMmS,
+          afterMmS: measure(relative(), axes),
+          impulsePerMassMmS: axes.map((axis) => (direction.dot(axis) * impulse) / input.dt) as [
+            number,
+            number,
+            number,
+          ],
+        })
       }
     }
   }
@@ -368,7 +438,16 @@ export function strandSolids(
         targets.add(instance.name)
         corrections++
         sweptCorrections++
-        impact(target, j, i, side, t, n, arm.add(motion.position))
+        impact(
+          target,
+          j,
+          i,
+          side,
+          t,
+          n,
+          arm.add(motion.position),
+          watched?.link === 2 * i + side ? watched.impact : undefined,
+        )
         project(j, finalNormal, plane)
         changed = true
       }
@@ -460,6 +539,7 @@ export function strandSolids(
         solidContact: {
           corrections,
           bodies: [...targets],
+          ...(mu ? { friction: { coefficient: mu, sticking, sliding, limitHits: frictionLimits } } : {}),
           ...(continuous
             ? {
                 sweepLimitHits,

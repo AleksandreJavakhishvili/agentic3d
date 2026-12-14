@@ -149,6 +149,13 @@ class ImpulseRow {
 export function impulseRow(a: Body, b: Body, ra: Vector3, rb: Vector3, axis: Vector3) {
   return new ImpulseRow(a, b, ra, rb, axis)
 }
+export function contactBasis(n: Vector3) {
+  const tangent = new Vector3()
+    .crossVectors(Math.abs(n.x) < 0.8 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0), n)
+    .normalize()
+  const bitangent = new Vector3().crossVectors(n, tangent)
+  return { tangent, bitangent }
+}
 export function constraint(
   a: Body,
   b: Body,
@@ -165,10 +172,7 @@ export function constraint(
   const normal = row(n)
   const approach = normal.speed()
   const target = approach < -threshold ? -restitution * approach : 0
-  const tangent = new Vector3()
-    .crossVectors(Math.abs(n.x) < 0.8 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0), n)
-    .normalize()
-  const bitangent = new Vector3().crossVectors(n, tangent)
+  const { tangent, bitangent } = contactBasis(n)
   const u = row(tangent),
     v = row(bitangent)
   // Projecting onto a circular Coulomb disk requires the same step in

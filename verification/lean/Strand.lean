@@ -329,3 +329,37 @@ def withinNanojoule (scale : Int) (a b : Reading) : Bool :=
   decide (0 < scale ∧ (net b - net a) * 1000000000 < scale)
 
 end Energy
+namespace FiberFriction
+
+-- Eliminate the normal row of a symmetric 3x3 contact response.
+-- The reduced system includes the normal/tangent spin coupling.
+-- Equations are multiplied by a (normal inverse mass) to avoid division.
+theorem coupled (a b c d e f vn vu vv j k l lam : Rat)
+    (positive : 0 < a)
+    (normal : a*j = -vn-b*k-c*l)
+    (first : (a*d-b*b+a*lam)*k + (a*e-b*c)*l = b*vn-a*vu)
+    (second : (a*e-b*c)*k + (a*f-c*c+a*lam)*l = c*vn-a*vv) :
+    vn+a*j+b*k+c*l = 0 ∧
+    vu+b*j+d*k+e*l = -lam*k ∧
+    vv+c*j+e*k+f*l = -lam*l := by
+  have nz : a ≠ 0 := by grind
+  have x : a*(vu+b*j+d*k+e*l+lam*k) = 0 := by
+    have aux := congrArg (fun z => b*z) normal
+    grind
+  have y : a*(vv+c*j+e*k+f*l+lam*l) = 0 := by
+    have aux := congrArg (fun z => c*z) normal
+    grind
+  have := (Rat.mul_eq_zero.mp x).resolve_left nz
+  have := (Rat.mul_eq_zero.mp y).resolve_left nz
+  grind
+
+-- In the relative contact frame J dot (v0+v1) is twice the work.
+-- A positive semidefinite response gives J dot (v1-v0) >= 0.
+theorem passive (vn vu vv j k l lam : Rat) (rate : 0 ≤ lam)
+    (response : 0 ≤ j*(0-vn)+k*(-lam*k-vu)+l*(-lam*l-vv)) :
+    j*vn+k*(vu-lam*k)+l*(vv-lam*l) ≤ 0 := by
+  have := Rat.mul_nonneg rate (Sweep.square k)
+  have := Rat.mul_nonneg rate (Sweep.square l)
+  grind
+
+end FiberFriction
