@@ -214,11 +214,16 @@ Read `results.native.loadedMotorResponse` and `results.rapier.loadedMotorRespons
 
 | Mode | Peak travel error (mm) | Peak speed error (mm/s) | Median for 60 ticks (ms) |
 | --- | ---: | ---: | ---: |
-| Native baseline | 13.308333 | 1.12402 | 0.387 |
-| Native refined | 2.001667 | 0.02326 | 1.875 |
-| Native predicted | 0.002662 | 0.15970 | 2.020 |
-| Rapier baseline | 0.006480 | 0.38924 | 0.537 |
+| Native baseline | 13.308333 | 1.12402 | 0.467 |
+| Native refined | 2.001667 | 0.02326 | 1.982 |
+| Native predicted, fixed | 0.002662 | 0.15970 | 2.125 |
+| Native predicted, adaptive | 0.002662 | 0.15970 | 0.569 |
+| Rapier baseline | 0.006480 | 0.38924 | 0.598 |
 
-The figures use the same three-process bundled procedure as above, with 93 timed runs per mode. All replays matched. The native predicted run used 1,200 intervals because a sustained load keeps refinement active. It achieved lower travel and speed errors than Rapier at about 3.8 times the runtime. The refined mode's low speed error coexists with considerable travel drift. The native baseline and refined modes retain the old preparation and drift rules. Inspect both errors when comparing methods.
+The figures use the same three-process bundled procedure as above, with 93 timed runs per mode. All replays matched. Compare `predictedFixed` and `predicted` to isolate the effect of settling. Both use a motor step limit of 0.1. With a 0.01 mm/s tolerance, the drive relaxed on 56 of 60 ticks, reducing intervals from 1,200 to 304. The median run was 3.7 times faster with unchanged peak errors on this trajectory.
+
+Adaptive prediction had smaller peak errors than Rapier here. The timing lead varied across processes. Native medians were 0.573, 0.567 and 0.567 ms against Rapier’s 0.631, 0.536 and 0.604 ms. Treat these runtimes as comparable.
+
+The refined mode's low speed error coexists with considerable travel drift. The native baseline and refined modes retain the old preparation and drift rules. Inspect both errors when comparing methods.
 
 The [separate reversal tests](../tests/motor-resolution.test.ts) move the stops clear of the starting pose, reverse the command after one second and release the external force after two seconds. The [balanced hold](../verification/README.md#motor-work) checks a stationary drive with a different opposing load.

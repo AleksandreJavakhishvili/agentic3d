@@ -226,6 +226,7 @@ async function motorResponse(backend: Backend, repeats: number, forceN = 0) {
     ...(backend === 'native' && {
       refined: await run(0.1),
       ...(!forceN && { adaptive: await run(0.1, 0.01), precise: await run(0.025, 0.01) }),
+      ...(forceN && { predictedFixed: await run(0.1, undefined, true) }),
       predicted: await run(0.1, 0.01, true),
     }),
   }

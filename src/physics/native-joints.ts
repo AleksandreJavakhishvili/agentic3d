@@ -129,6 +129,17 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
   const axial = 'axis' in config ? row(axes[0], config.type === 'hinge', 0) : undefined
   const limits = 'axis' in config ? config.limits : undefined
   const motor = 'axis' in config ? config.motor : undefined
+  // Project applied forces and moments through the locked rows. The
+  // angular responses already include world inverse inertia. Loads are
+  // live even when a cached joint block still matches the current pose.
+  function axialAcceleration({ linear, first, second }: Change) {
+    return (
+      (b.invMass ? linear.dot(b.acceleration) : 0) -
+      (a.invMass ? linear.dot(a.acceleration) : 0) +
+      (a.moment ? first.dot(a.moment) : 0) +
+      (b.moment ? second.dot(b.moment) : 0)
+    )
+  }
   const speedBefore = observe && motor && axial ? axial.speed() : 0
   let applied = 0,
     stopped = 0
@@ -141,15 +152,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       if (!axial || !motor || !('velocity' in motor)) return
       const speed = axial.speed()
       const gain = h * motor.damping
-      // Project applied forces and moments through the locked rows. The
-      // angular responses already include world inverse inertia.
-      const { linear, first, second } = axial.response
-      const load =
-        h *
-        ((b.invMass ? linear.dot(b.acceleration) : 0) -
-          (a.invMass ? linear.dot(a.acceleration) : 0) +
-          (a.moment ? first.dot(a.moment) : 0) +
-          (b.moment ? second.dot(b.moment) : 0))
+      const load = h * axialAcceleration(axial.response)
       const cap = motor.maxEffort * h * axial.diagonal
       const drive = (gain * (target - speed - load)) / (1 + gain)
       // advance() already drifts with half the load kick. Complete the
@@ -175,7 +178,17 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         // Convert remaining displacement to a speed on the spring time scale.
         // A turning point can have zero speed while far from equilibrium.
         if (Math.hypot(speed, Math.sqrt(motor.stiffness) * (target - value)) > tolerance) return false
-      } else if (Math.abs(speed - target) > tolerance) return false
+      } else {
+        const acceleration = motor.predictTravel ? axialAcceleration(axial.response) : 0
+        // An unsaturated velocity motor balances the load at v = target + a/d.
+        // Require enough effort to cover the entire speed tolerance band.
+        if (
+          acceleration &&
+          Math.abs(acceleration) + motor.damping * tolerance >= motor.maxEffort * axial.diagonal
+        )
+          return false
+        if (Math.abs(speed - (target + acceleration / motor.damping)) > tolerance) return false
+      }
       const travel = (Math.abs(speed) + tolerance) * dt
       if (config.type === 'hinge' && travel > 0.75) return false
       return !limits || (value - travel > limits[0] && value + travel < limits[1])
@@ -437,18 +450,19 @@ export function nativeJoints(
     motorDivisions(dt: number, limit: number, minimum: number) {
       let requested = minimum,
         divisions = minimum
-      for (const { a, b, j, rate, tolerance, acquire } of pairs) {
+      for (const { a, b, j, rate, tolerance, predict, acquire } of pairs) {
         if (!rate || !a.enabled || !b.enabled) continue
         const count = Math.ceil((dt * rate) / limit)
         requested = Math.max(requested, count)
         if (count <= divisions) continue
-        // Keep the full schedule for driven supports and external loads.
+        // Only predicted velocity motors compensate for loads during drift.
         if (
           tolerance !== undefined &&
           !a.instance.drive &&
           !b.instance.drive &&
-          !(a.invMass && (a.moment || a.acceleration.lengthSq())) &&
-          !(b.invMass && (b.moment || b.acceleration.lengthSq())) &&
+          (predict ||
+            (!(a.invMass && (a.moment || a.acceleration.lengthSq())) &&
+              !(b.invMass && (b.moment || b.acceleration.lengthSq())))) &&
           acquire().settled(targets.get(j.name)!, dt, tolerance)
         )
           continue

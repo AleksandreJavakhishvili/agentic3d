@@ -178,7 +178,7 @@ test('settled velocity motor reduces work and resumes full resolution on a new c
   assert.ok(adaptive.jointState().shuttle.speedMmS! < 0)
 })
 
-test('settling keeps refinement for loaded motors and near a travel stop', async (t) => {
+test('settling keeps refinement for loaded motors without prediction and near a travel stop', async (t) => {
   const loaded = await openPhysics(adaptiveSlider(0.01, { gravity: [0.01, 0, 0] }))
   const free = await openPhysics(adaptiveSlider())
   t.after(() => {
@@ -384,12 +384,21 @@ test('oblique predicted travel shares the drive across unequal dynamic masses', 
   }
 })
 
-function loadedSlider(forceN: number, ticks: number) {
+function loadedSlider(
+  forceN: number,
+  ticks: number,
+  settleSpeed?: number,
+  maxEffort = trip.physics.joints.shuttle.motor.maxEffort,
+) {
   const { shuttle } = trip.physics.joints
   return slider(0.1, {
     forces: [{ target: 'car', start: 1, end: ticks, newtons: [forceN, 0, 0] }],
     joints: {
-      shuttle: { ...shuttle, limits: [-100, 100], motor: { ...shuttle.motor, predictTravel: true } },
+      shuttle: {
+        ...shuttle,
+        limits: [-100, 100],
+        motor: { ...shuttle.motor, predictTravel: true, settleSpeed, maxEffort },
+      },
     },
   })
 }
@@ -436,45 +445,53 @@ for (const forceN of [-1.2, 0.6])
     },
   )
 
-test('an opposing torque holds a motorized hinge with no angular drift', async (t) => {
-  const { hub, hand } = dial.physics.bodies
-  const [width, height] = dial.parts.hand.dimensions
-  const inertia = (hand.mass * (width ** 2 + height ** 2)) / 12
-  const frame = evaluate({
-    ...dial,
-    game: undefined,
-    parts: { ...dial.parts, hand: { ...dial.parts.hand, position: dial.parts.hub.position } },
-    physics: {
-      backend: 'native',
-      dt: 1 / 60,
-      gravity: [0, 0, 0],
-      bodies: { hub, hand },
-      joints: {
-        shaft: {
-          type: 'hinge',
-          axis: [0, 0, 1],
-          a: 'hub',
-          b: 'hand',
-          motor: { velocity: 1, damping: 30, maxEffort: 1e6, predictTravel: true },
+for (const constrained of [false, true])
+  test(`an opposing torque holds a motorized hinge with no angular drift (axis constraint ${constrained})`, async (t) => {
+    const { hub, hand } = dial.physics.bodies
+    const [width, height] = dial.parts.hand.dimensions
+    const inertia = (hand.mass * (width ** 2 + height ** 2)) / 12
+    const frame = evaluate({
+      ...dial,
+      game: undefined,
+      parts: { ...dial.parts, hand: { ...dial.parts.hand, position: dial.parts.hub.position } },
+      physics: {
+        backend: 'native',
+        dt: 1 / 60,
+        motorStepLimit: 0.025,
+        gravity: [0, 0, 0],
+        bodies: { hub, hand: constrained ? { ...hand, rotationAxis: 'z' } : hand },
+        joints: {
+          shaft: {
+            type: 'hinge',
+            axis: [0, 0, 1],
+            a: 'hub',
+            b: 'hand',
+            motor: { velocity: 1, damping: 30, maxEffort: 1e6, predictTravel: true, settleSpeed: 0.001 },
+          },
         },
       },
-    },
-  })
-  const w = await openPhysics(frame, { energy: true })
-  t.after(() => w.free())
-  for (const sign of [-1, 1])
-    w.force({
-      target: 'hand',
-      space: 'local',
-      newtons: [0, (-sign * 30 * inertia) / 2000, 0],
-      at: { local: [sign, 0, 0] },
-      ticks: 60,
     })
-  for (let i = 0; i < 60; i++) w.step()
-  assert.ok(Math.abs(w.jointState().shaft.angleRad!) < 1e-10)
-  assert.ok(Math.abs(w.jointState().shaft.speedRadS!) < 1e-10)
-  assert.ok(Math.abs(w.energy()!.motorWorkJ) < 1e-12)
-})
+    const w = await openPhysics(frame, { energy: true })
+    t.after(() => w.free())
+    for (const sign of [-1, 1])
+      w.force({
+        target: 'hand',
+        space: 'local',
+        newtons: [0, (-sign * 30 * inertia) / 2000, 0],
+        at: { local: [sign, 0, 0] },
+        ticks: 60,
+      })
+    for (let i = 0; i < 60; i++) w.step()
+    assert.ok(Math.abs(w.jointState().shaft.angleRad!) < 1e-10)
+    assert.ok(Math.abs(w.jointState().shaft.speedRadS!) < 1e-10)
+    assert.ok(Math.abs(w.energy()!.motorWorkJ) < 1e-12)
+    const held = w.diagnostics()!
+    assert.equal(held.motorRelaxedIntervals, constrained ? 60 : 0)
+    assert.ok(constrained ? held.substeps < 1200 : held.substeps >= 1200)
+    w.step()
+    assert.equal(w.diagnostics()!.substeps - held.substeps, 20)
+    assert.ok(w.jointState().shaft.speedRadS! > 0.38)
+  })
 
 test('a stop reacts to the combined motor and load, then releases on cutoff', async (t) => {
   for (const forceN of [-1.92, -3]) {
@@ -495,5 +512,41 @@ test('a stop reacts to the combined motor and load, then releases on cutoff', as
     }
     w.step()
     assert.ok(w.jointState().shuttle.travelMm! > 0.5)
+  }
+})
+
+test('under load the motor settles at terminal speed and wakes on reversal and cutoff', async (t) => {
+  const fixed = await openPhysics(loadedSlider(-1.2, 60))
+  const adaptive = await openPhysics(loadedSlider(-1.2, 60, 0.01))
+  t.after(() => {
+    fixed.free()
+    adaptive.free()
+  })
+  let peak = 0
+  for (let tick = 1; tick <= 75; tick++) {
+    const before = adaptive.diagnostics()!
+    if (tick === 31) for (const w of [fixed, adaptive]) w.setMotorTarget('shuttle', -32)
+    for (const w of [fixed, adaptive]) w.step()
+    const { travelMm, speedMmS } = adaptive.jointState().shuttle
+    peak = Math.max(peak, Math.abs(travelMm! - fixed.jointState().shuttle.travelMm!))
+    if (tick === 30) assert.ok(Math.abs(speedMmS! - 12) < 1e-8)
+    if (tick === 60) assert.ok(Math.abs(speedMmS! + 52) < 1e-8)
+    if (tick === 31 || tick === 61) {
+      assert.ok(before.motorRelaxedIntervals! > 0)
+      assert.equal(adaptive.diagnostics()!.substeps - before.substeps, 20)
+    }
+  }
+  assert.ok(peak < 0.0001, String(peak))
+  assert.ok(adaptive.diagnostics()!.substeps < fixed.diagnostics()!.substeps / 2)
+})
+
+test('loaded settling reserves effort for the entire tolerance band', async (t) => {
+  // Holding still needs 1920 kg mm/s², plus 60 × 0.01 to cover the band.
+  for (const maxEffort of [1920, 1920.5, 1921]) {
+    const world = await openPhysics(loadedSlider(-1.92, 3, 0.01, maxEffort))
+    t.after(() => world.free())
+    for (let i = 0; i < 3; i++) world.step()
+    assert.equal(world.diagnostics()!.motorRelaxedIntervals, maxEffort === 1921 ? 3 : 0)
+    assert.ok(Math.abs(world.jointState().shuttle.travelMm!) < 1e-10)
   }
 })
