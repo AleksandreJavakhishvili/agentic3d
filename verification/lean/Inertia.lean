@@ -10,11 +10,16 @@ def agrees (scale : Int) (prediction reported : Vec) : Bool :=
   let tolerance := 10000*scale.natAbs + size
   decide ((dot error error).natAbs * 10^24 ≤ tolerance^2)
 
-def accepts (s mass : Int) (shape : Nat) (dims xyz : Vec) (w : Int) (body : Body) : Bool :=
+def momentum (s mass : Int) (xyz : Vec) (w : Int) (body : Body)
+    (rot : Carrier.Motion → Vec) : Bool :=
   let check := fun (b : State) =>
     agrees (s*s) (mul mass b.v) (mul s b.p) &&
-    agrees (240*s^8) (Carrier.angular shape dims mass ⟨b.v,b.w,xyz,w⟩) (mul (240*s^7) b.l)
-  decide (0 < s ∧ 0 < mass ∧ shape ≤ 2 ∧ 0 < dims.x ∧ 0 < dims.y ∧ 0 < dims.z) &&
+    agrees (240*s^8) (rot ⟨b.v,b.w,xyz,w⟩) (mul (240*s^7) b.l)
+  decide (0 < s ∧ 0 < mass) &&
   Carrier.unitRotation s xyz w && check body.initial && check body.final
+
+def accepts (s mass : Int) (shape : Nat) (dims xyz : Vec) (w : Int) (body : Body) : Bool :=
+  decide (shape ≤ 2 ∧ 0 < dims.x ∧ 0 < dims.y ∧ 0 < dims.z) &&
+    momentum s mass xyz w body (Carrier.angular shape dims mass)
 
 end Inertia

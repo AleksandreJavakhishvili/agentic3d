@@ -1,3 +1,4 @@
+import { assembly, type Assembly } from './assembly-certificate.js'
 import {
   captureMaterials,
   contactMaterials,
@@ -50,7 +51,7 @@ import { sha256 } from '../digest.js'
 import { simulationTick } from '../motion.js'
 import type { Scene } from '../types.js'
 import { exportDirectory, local, root } from '../workspace.js'
-import type { ContactSample, ContactDetails } from './impact-audit.js'
+import type { ContactSample, ContactDetails, ContactEnd } from './impact-audit.js'
 import { contactPair } from './monitor.js'
 
 const selection = z.strictObject({
@@ -196,12 +197,14 @@ const packet = z.strictObject({
     z.literal(16),
     z.literal(17),
     z.literal(18),
+    z.literal(19),
   ]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
   filter: selection,
   samples: z.array(sampleSchema).max(limit),
   materials: contactMaterials.optional(),
+  assemblies: z.record(id, assembly).optional(),
   carrier: carrierData.optional(),
   fiber: fiberData.optional(),
   impact: impactReading.optional(),
@@ -224,6 +227,7 @@ async function specification(
     | 'Contact'
     | 'Sweep'
     | 'Inertia'
+    | 'CompoundImpact'
     | 'Balance'
     | 'Carrier'
     | 'Mechanical'
@@ -274,7 +278,8 @@ function readObservations(data: string) {
   if (!samples.every((sample) => matches(sample, filter)))
     throw Error('Observation outside requested contact filter')
   if (
-    version !== packetVersion(filter, mechanical, fiber) ||
+    version !== packetVersion(filter, mechanical, fiber, samples) ||
+    !!parsed.assemblies !== (version === 19 && filter.balances === 'inertia') ||
     samples.some((sample) => sample.sweep && !filter.sweeps) ||
     samples.some((sample) => !!sample.ends !== !!filter.balances)
   )
@@ -325,7 +330,7 @@ export async function contactSource(data: string) {
   const { filter, samples, revision, sceneSha256, carrier, mechanical, fiber, impact, materials } =
     parsed
   const inertia = filter.balances === 'inertia'
-  const balance = filter.balances ? balanceStatements(samples, inertia) : undefined
+  const balance = filter.balances ? balanceStatements(samples, inertia, parsed.assemblies) : undefined
   const sweeps = samples.flatMap(({ sweep, normal }, i) =>
     // Rat reduction failures can look like an inconclusive decision. Only
     // report a rejection after the kernel has proved the opposite value.
@@ -380,6 +385,9 @@ export async function contactSource(data: string) {
       ? [
           await specification('Balance'),
           ...(inertia ? [await specification('Carrier'), await specification('Inertia')] : []),
+          ...(parsed.assemblies
+            ? [await specification('Mechanical'), await specification('CompoundImpact')]
+            : []),
           ...balance.lines,
         ]
       : []),
@@ -431,6 +439,7 @@ export async function contactSource(data: string) {
       ? { carrierChecks: carrier.samples.length, layers: carrier.samples[0].loads.map((l) => l.name) }
       : {}),
     ...(sweeps.length ? { sweepChecks: sweeps.length } : {}),
+    ...(balance?.arms ? { armChecks: balance.arms } : {}),
     ...(balance && inertia ? { inertiaChecks: balance.bodies } : {}),
     ...(balance ? { bodyChecks: balance.bodies, energyChecks: balance.groups } : {}),
     filter,
@@ -486,7 +495,7 @@ export async function checkContactSource(source: string, formulas?: { name: stri
       )
     const index =
       hit &&
-      /^theorem (contact|material|relative|body|inertia|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage|normalClosure|coulomb|passivity|formula|rigidFormula)(\d+)(?:_(\d+))? :/.exec(
+      /^theorem (contact|material|relative|body|inertia|arm|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage|normalClosure|coulomb|passivity|formula|rigidFormula)(\d+)(?:_(\d+))? :/.exec(
         source.split('\n')[Number(hit[1]) - 1] ?? '',
       )
     if (index?.[1] === 'coverage')
@@ -519,7 +528,13 @@ export async function checkContactSource(source: string, formulas?: { name: stri
   }
 }
 
-function packetVersion(filter: Filter, mechanical?: MechanicalData, fiber?: FiberData) {
+function packetVersion(
+  filter: Filter,
+  mechanical?: MechanicalData,
+  fiber?: FiberData,
+  samples: { ends?: ContactEnd[] }[] = [],
+) {
+  if (samples.some((s) => s.ends?.some((e) => e.owner))) return 19
   if (mechanical?.solids.some((b) => b.assembly)) return 18
   if (filter.materials) return 17
   if (filter.balances === 'inertia') return 16
@@ -619,6 +634,7 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
         },
       }
     : undefined
+  const assemblies: Record<string, Assembly> = {}
   const samples: (ContactSample & { ends?: ReturnType<ContactDetails>; sweep?: SweepSample })[] = []
   function record(sample: ContactSample, details?: ContactDetails, sweep?: SweepSample) {
     if (!matches(sample, filter)) return
@@ -630,7 +646,11 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
       )
     samples.push({
       ...sample,
-      ...(filter.balances ? { ends: details?.(filter.balances === 'inertia') } : {}),
+      ...(filter.balances
+        ? {
+            ends: details?.(filter.balances === 'inertia', assemblies),
+          }
+        : {}),
       ...(filter.sweeps && sweep ? { sweep } : {}),
     })
   }
@@ -647,7 +667,8 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
     return (
       JSON.stringify(
         {
-          version: packetVersion(selection, mechanical, fiber),
+          version: packetVersion(selection, mechanical, fiber, samples),
+          assemblies: Object.keys(assemblies).length ? assemblies : undefined,
           revision,
           sceneSha256: sha256(JSON.stringify(scene)),
           filter: selection,
@@ -734,7 +755,7 @@ export async function reviewImpact(input: z.output<z.ZodObject<typeof reviewImpa
   if (!child.samples.length && !child.impact)
     throw Error('Expected rigid contacts or a recorded fiber impulse')
   child.filter.formulas = formulas
-  child.version = packetVersion(child.filter)
+  child.version = packetVersion(child.filter, undefined, undefined, child.samples)
   const candidate = JSON.stringify(child) + '\n'
   if (Buffer.byteLength(candidate) > maxBytes) throw Error('Candidate exceeds 1 MiB')
   const certificate = await exportPacket(candidate, input.check)

@@ -10,8 +10,9 @@ import arcade from '../examples/sun-arcade.json' with { type: 'json' }
 import recording from '../examples/replays/sun-arcade.json' with { type: 'json' }
 import source from '../examples/glancing.json' with { type: 'json' }
 
+import twin from '../examples/twin-impact.json' with { type: 'json' }
 import counterweight from '../examples/counterweight.json' with { type: 'json' }
-import { checkContactSource, contactSource } from '../src/physics/certificate.js'
+import { contactCertificate, checkContactSource, contactSource } from '../src/physics/certificate.js'
 
 function gate(backend = 'native', x = 0) {
   const part = (shape: string, position: number[], dimensions: number[]) => ({
@@ -356,11 +357,72 @@ for (const backend of ['native', 'rapier']) {
     closeTo(w.motion('root').spinRadS[2], 1 / 5.9)
   })
 }
-test('dynamic compound refuses a primitive-only proof request', async () => {
-  await assert.rejects(
-    openPhysics(evaluate(dumbbell('native')), { auditImpacts: true }),
-    /single dynamic colliders/,
-  )
+test('simultaneous child contacts share one momentum balance and verify both arms', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    scene: evaluate(twin).scene,
+    label: 'Twin impact',
+  })
+  const result = await studio.call('simulate', {
+    revision,
+    steps: 14,
+    stride: 14,
+    profile: true,
+    certificate: { tick: 12, balances: 'inertia', materials: true, check: !!process.env.TEST_LEAN },
+  })
+  const c = result.certificate!
+  assert.equal(c.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(c))
+  assert.equal(c.bodyChecks, 3)
+  assert.equal(c.armChecks, 2)
+  assert.equal(c.inertiaChecks, 3)
+  assert.equal(c.materialChecks, 2)
+  assert.equal(c.energyChecks, 1)
+  assert.equal(result.profile!.diagnostics!.impacts!.violations, 0)
+  const data = await readFile(c.observations, 'utf8')
+  const packet = JSON.parse(data)
+  assert.equal(packet.version, 19)
+  assert.deepEqual(Object.keys(packet.assemblies), ['bridge'])
+  const [first, second] = packet.samples
+  const right = first.ends[first.pair.indexOf('right')]
+  const left = second.ends[second.pair.indexOf('left')]
+  assert.equal(right.owner, 'bridge')
+  assert.equal(left.owner, 'bridge')
+  assert.deepEqual(right.after, left.after)
+  closeTo(right.arm[0], 3)
+  closeTo(left.arm[0], -3)
+  closeTo(right.memberArm[0], 0)
+  closeTo(right.after.angular[2], 3 * (Math.abs(first.impulse[1]) - Math.abs(second.impulse[1])))
+  function damaged() {
+    const packet = JSON.parse(data)
+    const sample = packet.samples[0]
+    const end = sample.ends[sample.pair.indexOf('right')]
+    return { packet, end }
+  }
+  for (const corrupt of [
+    ({ end }: ReturnType<typeof damaged>) => delete end.memberArm,
+    ({ end }: ReturnType<typeof damaged>) => (end.owner = 'left'),
+    ({ packet }: ReturnType<typeof damaged>) => (packet.version = 17),
+    ({ packet }: ReturnType<typeof damaged>) => delete packet.assemblies,
+  ]) {
+    const bad = damaged()
+    corrupt(bad)
+    await assert.rejects(contactSource(JSON.stringify(bad.packet)))
+  }
+  if (process.env.TEST_LEAN) {
+    for (const change of ['arm', 'inertia', 'symmetry']) {
+      const expected = change === 'arm' ? 'arm' : 'inertia'
+      const { packet, end } = damaged()
+      if (change === 'arm') end.memberArm[0] += 1
+      // Below the column tolerance, but violates exact tensor symmetry.
+      else if (change === 'symmetry') packet.assemblies.bridge.inertiaKgMm2[1] += 1e-15
+      else packet.assemblies.bridge.inertiaKgMm2[0] += 1
+      const checked = await checkContactSource((await contactSource(JSON.stringify(packet))).source)
+      assert.equal(checked.status, 'rejected', JSON.stringify(checked))
+      if (checked.status === 'rejected') assert.equal(checked.failedCheck, expected)
+    }
+  }
 })
 
 for (const backend of ['native', 'rapier']) {
@@ -415,3 +477,30 @@ for (const backend of ['native', 'rapier']) {
     }
   })
 }
+
+test('rotated assembly reconstructs its lever arm in world axes and replays deterministically', async (t) => {
+  const scene = dumbbell('native')
+  Object.assign(scene.parts.root, { rotation: [0, 0, 90] })
+  Object.assign(scene.parts, { ball: { ...source.parts.left, position: [2.1, 6, 0] } })
+  Object.assign(scene.physics.bodies, {
+    ball: { type: 'dynamic', shape: 'sphere', velocity: [-12, 0, 0] },
+  })
+  const frame = evaluate(scene)
+  async function run() {
+    const packet = contactCertificate({ tick: 1, balances: 'inertia' }, 1)
+    const w = await openPhysics(frame, packet.probes)
+    t.after(() => w.free())
+    w.step()
+    return packet.serialize(1, frame.scene)
+  }
+  const data = await run()
+  assert.equal(await run(), data)
+  const {
+    samples: [sample],
+  } = JSON.parse(data)
+  const end = sample.ends[sample.pair.indexOf('end')]
+  closeTo(end.arm[1], 3)
+  closeTo(end.memberArm[1], 0)
+  const proof = await contactSource(data)
+  if (process.env.TEST_LEAN) assert.equal((await checkContactSource(proof.source)).status, 'verified')
+})

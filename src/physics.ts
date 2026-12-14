@@ -2,6 +2,7 @@ import {
   expandCompounds,
   colliderGroups,
   prepareAssemblies,
+  compoundMass,
   type DynamicPiece,
 } from './physics/compound.js'
 import { vehicles, vehicleSchema, type VehicleInput } from './physics/vehicle.js'
@@ -354,11 +355,6 @@ export async function openPhysics(
       throw Error('Expected dynamic carrier: ' + name)
   }
   const { instances, dt } = input
-  if (
-    instances.some((i) => i.assembly) &&
-    (options.auditImpacts || options.onContact || options.carrierProbe)
-  )
-    throw Error('Rigid impact certificates and impact audits require single dynamic colliders')
   const count = frame.scene.physics?.substeps ?? 1
   if (options.fiberProbe) {
     const { entity, body, link, substep } = options.fiberProbe
@@ -737,23 +733,8 @@ export async function openPhysics(
       return [...unique.values()].sort()
     },
     compoundMass(name: string) {
-      const assembly = instances[index(name)].assembly
-      if (!assembly) return null
-      return {
-        centerLocalMm: assembly.center.toArray(),
-        inertiaKgMm2: assembly.tensor.toArray(),
-        parts: members.get(name)!.map((j) => {
-          const { name, half, config, assembly: piece } = instances[j]
-          return {
-            name,
-            massKg: piece!.mass,
-            shape: config.shape,
-            dimensionsMm: half.clone().multiplyScalar(2).toArray(),
-            centerLocalMm: piece!.localCenter.toArray(),
-            orientation: piece!.rotation.toArray(),
-          }
-        }),
-      }
+      const root = index(name)
+      return compoundMass(instances, root, members.get(name)!)
     },
     dynamicCenter(name: string) {
       const i = mobileIndex(name)

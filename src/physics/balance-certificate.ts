@@ -1,3 +1,10 @@
+import { id } from '../id.js'
+import {
+  assemblyValues,
+  assemblyDefinition,
+  matchingRoot,
+  type Assembly,
+} from './assembly-certificate.js'
 import { z } from 'zod'
 import type { BodyReading, ContactSample, ContactEnd } from './impact-audit.js'
 import { literals, vectorSchema, solidShapes, orientationSchema } from './lean-values.js'
@@ -10,6 +17,8 @@ const reading = z.strictObject({
   angular: vectorSchema,
 })
 export const endpointSchema = z.strictObject({
+  owner: id.optional(),
+  memberArm: vectorSchema.optional(),
   inertia: z
     .strictObject({
       mass: z.number().positive(),
@@ -30,14 +39,41 @@ function vectors(r: BodyReading) {
 
 // Keep occurrences in different solver subdivisions independent, even for
 // the same named body. Fixed surfaces do not join independent groups.
-export function balanceStatements(samples: Sample[], inertia: boolean) {
+export function balanceStatements(
+  samples: Sample[],
+  inertia: boolean,
+  assemblies?: Record<string, Assembly>,
+) {
+  const owners = new Map<string, string>()
+  const used = new Set<string>()
+  for (const [owner, a] of Object.entries(assemblies ?? {})) {
+    for (const p of a.parts) {
+      if (owners.has(p.name)) throw Error('Repeated compound member')
+      owners.set(p.name, owner)
+    }
+  }
+  const observed = new Map<string, string>()
   const properties = new Map<string, string>()
   const seen = new Map<string, string>()
   const rows = samples.map((sample, index) => {
     const clock = [sample.substep, sample.subdivision].join('/')
     if (!sample.ends) throw Error('Missing balance endpoints')
     const ends = sample.ends.map((end, i) => {
-      const body = sample.pair[i]
+      const part = sample.pair[i]
+      const body = end.owner ?? part
+      if (end.owner && !end.dynamic) throw Error('Expected a dynamic compound endpoint')
+      if (observed.has(part) && observed.get(part) !== body)
+        throw Error('Inconsistent compound ownership')
+      observed.set(part, body)
+      const assembly = end.owner ? assemblies?.[body] : undefined
+      if (inertia && (owners.get(part) !== end.owner || (end.owner && !assembly)))
+        throw Error('Invalid compound endpoint')
+      if (!!end.memberArm !== !!assembly) throw Error('Missing or unexpected compound arm')
+      if (assembly) {
+        if (!end.inertia || !matchingRoot(assembly, body, end.inertia.shape, end.inertia.dimensions))
+          throw Error('Invalid compound root')
+        used.add(body)
+      }
       if (!!end.inertia !== (inertia && end.dynamic))
         throw Error('Missing or unexpected contact inertia')
       if (inertia) {
@@ -57,14 +93,20 @@ export function balanceStatements(samples: Sample[], inertia: boolean) {
       seen.set(key, signature)
       if (!end.dynamic && JSON.stringify(end.before) !== JSON.stringify(end.after))
         throw Error('Support changed during impulse solve')
-      return { key, end }
+      return { key, end, assembly }
     })
+    if (ends[0].key === ends[1].key) throw Error('Self contact inside a compound')
     if (!ends.some((e) => e.end.dynamic)) throw Error('No dynamic body in contact')
     return { ends, sample, index }
   })
+  if (used.size !== Object.keys(assemblies ?? {}).length) throw Error('Unused compound properties')
+  for (const owner of observed.values())
+    if (observed.has(owner) && observed.get(owner) !== owner)
+      throw Error('Invalid nested compound owner')
   const groups = contactGroups(rows, (row) => row.ends.filter((e) => e.end.dynamic).map((e) => e.key))
   const lines: string[] = []
-  let bodies = 0
+  let bodies = 0,
+    arms = 0
   for (const group of groups) {
     const values = group.flatMap(({ sample, ends }) => [
       ...sample.impulse,
@@ -72,6 +114,7 @@ export function balanceStatements(samples: Sample[], inertia: boolean) {
       ...sample.after,
       ...ends.flatMap(({ end }) => [
         ...end.arm,
+        ...(end.memberArm ?? []),
         ...(end.inertia
           ? [end.inertia.mass, ...end.inertia.dimensions, ...end.inertia.orientation]
           : []),
@@ -79,7 +122,14 @@ export function balanceStatements(samples: Sample[], inertia: boolean) {
         ...vectors(end.after).flat(),
       ]),
     ])
-    const { scale, vector, literal } = literals(values)
+    const shapes = new Map(
+      group.flatMap((row) =>
+        row.ends.filter((e) => e.assembly).map((e) => [e.key, e.assembly!] as const),
+      ),
+    )
+    for (const a of shapes.values()) values.push(...assemblyValues(a))
+    const enc = literals(values)
+    const { scale, vector, literal } = enc
     const state = (r: BodyReading) => '⟨' + vectors(r).map(vector).join(', ') + '⟩'
     const accounts = new Map<string, { name: string; loads: string[] }>()
     const work: string[] = []
@@ -101,14 +151,38 @@ export function balanceStatements(samples: Sample[], inertia: boolean) {
               literal(orientation[3]),
               name,
             ]
+            const assembly = shapes.get(key)
+            if (assembly) {
+              const ref = name + 'Assembly'
+              lines.push(assemblyDefinition(ref, assembly, enc))
+              args.push(ref)
+            }
             lines.push(
-              `theorem inertia${index}_${side} : Inertia.accepts ${args.join(' ')} = true := by decide +kernel`,
+              `theorem inertia${index}_${side} : ${assembly ? 'CompoundImpact' : 'Inertia'}.accepts ${args.join(' ')} = true := by decide +kernel`,
             )
           }
           account = { name, loads: [] }
           accounts.set(key, account)
         }
         const arm = vector(end.arm)
+        if (end.memberArm) {
+          const ref = account.name + 'Assembly'
+          const part = shapes.get(key)!.parts.findIndex((p) => p.name === sample.pair[side])
+          const q = end.inertia!.orientation
+          const args = [
+            scale,
+            ref,
+            part,
+            vector(q.slice(0, 3)),
+            literal(q[3]),
+            vector(end.memberArm),
+            arm,
+          ]
+          lines.push(
+            `theorem arm${index}_${side} : CompoundImpact.arm ${args.join(' ')} = true := by decide +kernel`,
+          )
+          arms++
+        }
         const opposite = `(Balance.mul (-1) ${impulse})`
         if (end.dynamic) account.loads.push(`⟨${arm}, ${side ? opposite : impulse}⟩`)
         else
@@ -134,5 +208,5 @@ export function balanceStatements(samples: Sample[], inertia: boolean) {
       `theorem energy${group[0].index} : Balance.passive ${scale} [${moving.join(', ')}] [${work.join(', ')}] = true := by decide +kernel`,
     )
   }
-  return { lines, bodies, groups: groups.length }
+  return { lines, bodies, arms, groups: groups.length }
 }

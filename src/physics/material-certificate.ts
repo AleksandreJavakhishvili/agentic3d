@@ -22,10 +22,16 @@ export function captureMaterials(scene: Scene, samples: ContactSample[], request
   if (!samples.length) return
   const bodies = expandedPhysics(scene)?.bodies
   const selected = names(samples)
-  if (!requested && ![...selected].some((name) => bodies?.[name]?.restitutionCurve)) return
+  const members = new Map(
+    Object.values(bodies ?? {}).flatMap((b) =>
+      Object.keys(b.compound ?? {}).map((name) => [name, b] as const),
+    ),
+  )
+  const material = (name: string) => bodies?.[name] ?? members.get(name)
+  if (!requested && ![...selected].some((name) => material(name)?.restitutionCurve)) return
   const materials: ContactMaterials = {}
   for (const name of selected) {
-    const body = bodies?.[name]
+    const body = material(name)
     if (!body) throw Error('Missing contact body ' + name)
     const { friction, restitution, restitutionCurve } = body
     materials[name] = { friction, restitution, restitutionCurve }

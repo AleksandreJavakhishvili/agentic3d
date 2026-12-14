@@ -1,3 +1,4 @@
+import { assembly, matchingRoot, assemblyValues, assemblyDefinition } from './assembly-certificate.js'
 import { expandedPhysics } from '../game/prefabs.js'
 import { z } from 'zod'
 import { springSchema, minimumSpringLength } from './springs.js'
@@ -9,23 +10,6 @@ import { motionLiteral, carrierMotionSchema } from './carrier-certificate.js'
 import { literals, vectorSchema as vec, solidShapes } from './lean-values.js'
 
 const nodeLimit = 512
-const assembly = z.strictObject({
-  centerLocalMm: vec,
-  inertiaKgMm2: z.array(z.number()).length(9),
-  parts: z
-    .array(
-      z.strictObject({
-        name: id,
-        shape: z.enum(solidShapes),
-        dimensionsMm: vec,
-        orientation: carrierMotionSchema.shape.orientation,
-        centerLocalMm: vec,
-        massKg: z.number().positive(),
-      }),
-    )
-    .min(2)
-    .max(64),
-})
 const solid = carrierMotionSchema.extend({
   assembly: assembly.optional(),
   name: id,
@@ -163,14 +147,7 @@ export const mechanicalData = z
     const children: string[] = []
     for (const b of solids) {
       if (!b.assembly) continue
-      const root = b.assembly.parts.find((p) => p.name === b.name)
-      if (
-        !root ||
-        root.shape !== b.shape ||
-        root.dimensionsMm.some((d, i) => d !== b.dimensionsMm[i]) ||
-        root.orientation.some((n, i) => n !== (i === 3 ? 1 : 0)) ||
-        b.assembly.parts.filter((p) => p.name === b.name).length !== 1
-      )
+      if (!matchingRoot(b.assembly, b.name, b.shape, b.dimensionsMm))
         ctx.addIssue({ code: 'custom', message: 'Expected a matching assembly root in its own frame' })
       children.push(...b.assembly.parts.filter((p) => p.name !== b.name).map((p) => p.name))
     }
@@ -292,12 +269,7 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
       ...m.orientation,
       ...m.centerMm,
     )
-  for (const { assembly } of solids) {
-    if (!assembly) continue
-    values.push(...assembly.centerLocalMm, ...assembly.inertiaKgMm2)
-    for (const part of assembly.parts)
-      values.push(part.massKg, ...part.dimensionsMm, ...part.centerLocalMm, ...part.orientation)
-  }
+  for (const { assembly } of solids) if (assembly) values.push(...assemblyValues(assembly))
   for (const { mass, hz, nodes, bending } of layers) {
     values.push(mass, hz)
     if (bending) values.push(bending.hz, ...bending.fractions)
@@ -333,28 +305,7 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
     if (!b.assembly) continue
     const ref = name + 'Assembly' + i
     assemblies.set(b.name, '(some ' + ref + ')')
-    const { centerLocalMm, inertiaKgMm2, parts } = b.assembly
-    const columns = [0, 3, 6].map((start) => vector(inertiaKgMm2.slice(start, start + 3)))
-    const pieces = parts.map(
-      (p) =>
-        '⟨' +
-        [
-          solidShapes.indexOf(p.shape),
-          vector(p.dimensionsMm),
-          vector(p.centerLocalMm),
-          vector(p.orientation.slice(0, 3)),
-          literal(p.orientation[3]),
-          literal(p.massKg),
-        ].join(',') +
-        '⟩',
-    )
-    assemblyDefs.push(
-      'def ' +
-        ref +
-        ' : Mechanical.Assembly := ⟨' +
-        [vector(centerLocalMm), ...columns, '[' + pieces.join(',') + ']'].join(',') +
-        '⟩',
-    )
+    assemblyDefs.push(assemblyDefinition(ref, b.assembly, enc))
   }
   const anchor = (body: string, offset: number[], source = poses) => {
     const { centerMm, orientation } = source.get(body)!

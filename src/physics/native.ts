@@ -1,3 +1,4 @@
+import { colliderGroups, compoundMass } from './compound.js'
 import { pairRestitution, atSpeed } from './restitution.js'
 import { sphereContact } from './sphere-contact.js'
 import { rigidCrossings } from './rigid-crossing.js'
@@ -149,7 +150,12 @@ function transform(body: Body) {
 export const backend: PhysicsBackend = {
   name: 'agentic3d-rigid-v2',
   async create({ instances, gravity, dt, cloth, onContact, auditSubsteps = 0 }) {
-    const audit = auditSubsteps ? impactAudit(onContact) : undefined
+    const groups = onContact ? colliderGroups(instances) : undefined
+    const audit = auditSubsteps
+      ? impactAudit(onContact, (root) =>
+          compoundMass(instances, root, groups!.get(instances[root].name)!)!,
+        )
+      : undefined
     let integrationStep = 0
     const bodies = instances.map((i) => makeBody(i)),
       moving = bodies.filter((b) => b.invMass)
@@ -343,7 +349,7 @@ export const backend: PhysicsBackend = {
             const elasticity = pairRestitution(a.instance.config, b.instance.config)
             const mu = (a.instance.config.friction + b.instance.config.friction) / 2
             if (first) {
-              const receipts = audit?.record(a, b, c, mu, elasticity, threshold)
+              const receipts = audit?.record(carrier(a), carrier(b), c, mu, elasticity, threshold, a, b)
               // A line contact with a stationary plane can roll continuously.
               // Exclude impacts, rim contacts and bodies in another collision.
               if (b.cylinder && b.invMass) rolling.set(b, null)

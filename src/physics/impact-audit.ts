@@ -1,3 +1,4 @@
+import type { Assembly } from './assembly-certificate.js'
 import { spinMomentum } from './impulse.js'
 import { atSpeed, type Restitution } from './restitution.js'
 import type { SweepHit, SweepSample } from './rigid-crossing.js'
@@ -9,7 +10,9 @@ type State = Pick<
   Body,
   'velocity' | 'spin' | 'orientation' | 'position' | 'inverse' | 'invInertia' | 'invMass' | 'radius'
 > & {
-  instance: { name: string; drive?: unknown } & Partial<Pick<Body['instance'], 'config' | 'half'>>
+  instance: { name: string; drive?: unknown } & Partial<
+    Pick<Body['instance'], 'config' | 'half' | 'assembly'>
+  >
 }
 type Metric =
   | 'momentum'
@@ -46,6 +49,8 @@ export type BodyReading = {
   angular: number[]
 }
 export type ContactEnd = {
+  owner?: string
+  memberArm?: number[]
   inertia?: {
     mass: number
     shape: Body['instance']['config']['shape']
@@ -57,7 +62,10 @@ export type ContactEnd = {
   before: BodyReading
   after: BodyReading
 }
-export type ContactDetails = (inertia?: boolean) => [ContactEnd, ContactEnd]
+export type ContactDetails = (
+  inertia?: boolean,
+  assemblies?: Record<string, Assembly>,
+) => [ContactEnd, ContactEnd]
 export type ContactSink = (sample: ContactSample, details: ContactDetails, sweep?: SweepSample) => void
 type Failure = Event & { metric: Metric; error: number | null; tolerance: number | null }
 export type ImpactReport = {
@@ -117,7 +125,9 @@ function endpoint(
   point: Vector3,
   normal: Vector3,
   sign: number,
+  part: State,
 ) {
+  const memberArm = body.instance.assembly ? point.clone().sub(part.position) : undefined
   const arm = body.radius
     ? normal.clone().multiplyScalar(-sign * body.radius)
     : point.clone().sub(body.position)
@@ -125,12 +135,14 @@ function endpoint(
     details(inertia = false): ContactEnd {
       const after = reading(body)
       const end: ContactEnd = {
+        ...(body.instance.assembly ? { owner: body.instance.name } : {}),
         arm: arm.toArray(),
         dynamic: !!account,
         before: account?.initial ?? after,
         after,
       }
       if (inertia && account) {
+        if (memberArm) end.memberArm = memberArm.toArray()
         const { config, half } = body.instance
         if (config?.type !== 'dynamic' || !half)
           throw Error('Missing collider properties for contact inertia')
@@ -154,7 +166,7 @@ function endpoint(
   }
 }
 
-export function impactAudit(onContact?: ContactSink) {
+export function impactAudit(onContact?: ContactSink, lookup?: (root: number) => Assembly) {
   const report: ImpactReport = {
     checked: 0,
     points: 0,
@@ -216,8 +228,10 @@ export function impactAudit(onContact?: ContactSink) {
     mu: number,
     law: Restitution,
     threshold: number,
+    partA: State = a,
+    partB: State = b,
   ) {
-    const event: Event = { ...clock, pair: [a.instance.name, b.instance.name] }
+    const event: Event = { ...clock, pair: [partA.instance.name, partB.instance.name] }
     const left = register(a, b, event),
       right = register(b, a, event)
     if (left && right) {
@@ -227,8 +241,8 @@ export function impactAudit(onContact?: ContactSink) {
     const receipts: Array<() => Vector3> = []
     const n = contact.n.clone()
     const points = contact.points.map((point, index) => {
-      const x = endpoint(a, left, point, n, 1),
-        y = endpoint(b, right, point, n, -1)
+      const x = endpoint(a, left, point, n, 1, partA),
+        y = endpoint(b, right, point, n, -1, partB)
       const va = x.velocity(),
         vb = y.velocity()
       const scale = va.length() + vb.length()
@@ -265,8 +279,13 @@ export function impactAudit(onContact?: ContactSink) {
             restitution,
             threshold,
           },
-          (inertia) => [x.details(inertia), y.details(inertia)],
-          split?.first === a && split.second === b ? split.sample : undefined,
+          (inertia, assemblies) => {
+            if (inertia && assemblies && lookup)
+              for (const { instance } of [a, b])
+                if (instance.assembly) assemblies[instance.name] ??= lookup(instance.assembly.root)
+            return [x.details(inertia), y.details(inertia)]
+          },
+          split?.first === partA && split.second === partB ? split.sample : undefined,
         )
         const speed = relative.dot(n)
         if (budget > 0) {

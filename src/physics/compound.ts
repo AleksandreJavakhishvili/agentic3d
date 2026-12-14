@@ -137,3 +137,23 @@ export function prepareAssemblies(instances: Instances): void {
       instance.assembly = { ...piece, root, center, tensor, inverseTensor, size, bound }
   }
 }
+
+export function compoundMass(instances: Instances, root: number, indices: number[]) {
+  const assembly = instances[root].assembly
+  if (!assembly) return null
+  return {
+    centerLocalMm: assembly.center.toArray(),
+    inertiaKgMm2: assembly.tensor.toArray(),
+    parts: indices.map((j) => {
+      const { name, half, config, assembly: piece } = instances[j]
+      return {
+        name,
+        massKg: piece!.mass,
+        shape: config.shape,
+        dimensionsMm: half.clone().multiplyScalar(2).toArray(),
+        centerLocalMm: piece!.localCenter.toArray(),
+        orientation: piece!.rotation.toArray(),
+      }
+    }),
+  }
+}

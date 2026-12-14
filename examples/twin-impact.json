@@ -1,0 +1,71 @@
+{
+  "name": "Twin impact",
+  "version": 1,
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "blue": { "kind": "matte", "color": "#2a699b", "roughness": 0.4 },
+    "orange": { "kind": "matte", "color": "#e88c36", "roughness": 0.3 }
+  },
+  "parts": {
+    "bridge": { "shape": "box", "position": [0, 0, 0], "dimensions": [6, 0.5, 0.5], "material": "blue" },
+    "left": {
+      "shape": "box",
+      "position": [-3, 0, 0],
+      "dimensions": [2, 2, 2],
+      "material": "blue",
+      "parent": "bridge"
+    },
+    "right": {
+      "shape": "box",
+      "position": [3, 0, 0],
+      "dimensions": [2, 2, 2],
+      "material": "blue",
+      "parent": "bridge"
+    },
+    "slow": {
+      "shape": "sphere",
+      "position": [-3, -3.2, 0],
+      "dimensions": [2, 2, 2],
+      "material": "orange"
+    },
+    "fast": {
+      "shape": "sphere",
+      "position": [3, -4.4, 0],
+      "dimensions": [2, 2, 2],
+      "material": "orange"
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.008333333333333333,
+    "gravity": [0, 0, 0],
+    "bodies": {
+      "bridge": {
+        "type": "dynamic",
+        "shape": "box",
+        "compound": { "left": "box", "right": "box" },
+        "mass": 2,
+        "friction": 0,
+        "restitution": 0.8
+      },
+      "slow": {
+        "type": "dynamic",
+        "shape": "sphere",
+        "velocity": [0, 12, 0],
+        "friction": 0,
+        "restitution": 0.8
+      },
+      "fast": {
+        "type": "dynamic",
+        "shape": "sphere",
+        "velocity": [0, 24, 0],
+        "friction": 0,
+        "restitution": 0.8
+      }
+    }
+  },
+  "camera": { "eye": [0, -10, 25], "target": [0, -1, 0], "span": 12 },
+  "lights": { "key": { "position": [-10, -12, 16], "power": 500, "size": 10, "color": "#ffffff" } },
+  "exposure": 0
+}

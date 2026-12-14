@@ -302,6 +302,27 @@ For each momentum vector the Euclidean residual may be at most 10⁻⁸ plus 10�
 
 [InertiaSymmetry.lean](lean/InertiaSymmetry.lean) proves that the angular momentum map used by the checker is symmetric at fixed pose. The proof moves the world rotation across the dot product and applies symmetry of the diagonal principal moments. Substitution into `Balance.workChange` proves the rotational work identity for arbitrary initial and final spins using that map. This symbolic result concerns the exact scaled formula. The recorded state comparisons separately test the numerical implementation.
 
+### Compound impact balances
+
+In [Twin impact](../examples/twin-impact.json), two spheres moving at 12 and 24 mm/s hit opposite ends of a freely moving beam at tick 12. Each impulse acts 3 mm from the center along the beam. Their difference determines the angular response. The two simultaneous hits form one coupled solve.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/twin-impact.json > /dev/null
+  npm run -s x simulate '{"steps":14,"stride":14,"profile":true,"certificate":{"tick":12,"balances":"inertia","materials":true,"check":true}}'
+)
+```
+
+Expect two contact points, two material checks, two arm checks, three inertia checks, three body balances and one energy check. Use the native backend. Runtime profiling uses the same body grouping even without a certificate.
+
+Version 19 keeps the physical part IDs in `pair`. Each dynamic compound endpoint names its root in `owner`. All impulses on that root in the same subdivision enter one linear and angular momentum balance. The ordinary `balances: true` mode uses the observed momenta. With `balances: "inertia"`, the observation stores one [assembly description](#compound-mass-and-spring-transfer) per root, shared across contact points and subdivisions. The checker enforces unique membership, consistent mass properties and one common before and after state for each body within a subdivision.
+
+[CompoundImpact.lean](lean/CompoundImpact.lean) checks the root-relative lever arm by rotating the offset from the mass center to the part center and adding the part-relative `memberArm`. Both observed arms are world vectors in millimeters, captured before positional correction. The residual bound is 10⁻⁸ mm plus 10⁻¹² times the sum of absolute expected components. The checker also reconstructs absolute momentum at both ends of the solve using the assembly tensor. `Inertia.compoundWork` proves the corresponding rotational work identity for any symmetric tensor at a fixed orientation.
+
+These checks assume that the recorded point is a real contact and that the observation includes all relevant impulses. They cannot independently establish surface intersection or rule out a skipped collision. See the [tests](../tests/compound.test.ts) for rotated arms, deterministic replay and deliberately altered evidence.
+
 ## Energy bounds
 
 The generated Lean file includes three rational identities and implications from [Strand.lean](lean/Strand.lean).
@@ -362,7 +383,7 @@ The [counterweight](../examples/counterweight.json) hangs a beam, a wheel and a 
 
 Version 18 records 2–64 fitted primitives per moving compound, including the root. Dimensions and centers use scaled millimeters in each primitive's axes and the root frame respectively. Orientations are relative to the root. The inertia array holds three consecutive columns in kg mm².
 
-[Mechanical.lean](lean/Mechanical.lean) independently computes each volume using the recorded binary64 value of π. Uniform density assigns each part its fraction of total mass. Overlaps count once for each contributing part. Lean checks each mass to relative tolerance 10⁻¹². For the center and each inertia column, the allowed Euclidean error is 10⁻¹² × √(1 + ‖expected‖²) in the reported units. All three columns are checked even when spin is zero. The kernel computes each rotated principal contribution and the parallel-axis term m r × (e × r) for each basis vector e. The separate theorem `Mechanical.parallelAxis` proves the kinetic energy decomposition for any finite list of integer masses and offsets with zero mass-weighted first moment. This algebraic result holds in common exact units. Recorded floating-point observations use the bounds above.
+[Mechanical.lean](lean/Mechanical.lean) independently computes each volume using the recorded binary64 value of π. Uniform density assigns each part its fraction of total mass. Overlaps count once for each contributing part. Lean checks each mass to relative tolerance 10⁻¹². For the center and each inertia column, the allowed Euclidean error is 10⁻¹² × √(1 + ‖expected‖²) in the reported units. All three columns are checked even when spin is zero. Lean separately requires exact symmetry and three strictly positive leading principal minors for positive definiteness. The kernel computes each rotated principal contribution and the parallel-axis term m r × (e × r) for each basis vector e. The separate theorem `Mechanical.parallelAxis` proves the kinetic energy decomposition for any finite list of integer masses and offsets with zero mass-weighted first moment. This algebraic result holds in common exact units. Recorded floating-point observations use the bounds above.
 
 The validated tensor supplies angular momentum for the energy reading and [spring transfer checks](lean/Transfer.lean). A successful check covers that snapshot and the recorded spring impulses. It cannot validate the fit of a collider to the original mesh, the intervening trajectory or a collision response. [Regression tests](../tests/compound.test.ts) change one observation at a time and require rejection for altered dimensions, rotation, mass allocation, center, inertia and spin after the impulse.
 

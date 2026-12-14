@@ -72,6 +72,15 @@ def column (s : Int) (center e : Vec) (p : Part) : Vec :=
   let intrinsic := Carrier.angular p.shape p.dims 1 ⟨⟨0,0,0⟩,e,p.xyz,p.w⟩
   add intrinsic (mul (240*s^4) arm)
 
+-- Check symmetry and all three leading principal minors exactly,
+-- independently of the per-column tolerance (Sylvester's criterion).
+abbrev symmetric (a : Assembly) : Prop :=
+  a.x.y = a.y.x ∧ a.x.z = a.z.x ∧ a.y.z = a.z.y
+
+def validTensor (a : Assembly) : Bool :=
+  decide (symmetric a ∧
+    a.x.x > 0 ∧ a.x.x*a.y.y > a.x.y*a.y.x ∧ dot a.x (cross a.y a.z) > 0)
+
 def validAssembly (s pi mass : Int) (a : Assembly) : Bool :=
   let total := a.parts.foldl (fun t p => t + volume s pi p) 0
   let weighted := fun f : Part → Vec =>
@@ -79,7 +88,7 @@ def validAssembly (s pi mass : Int) (a : Assembly) : Bool :=
   let check := fun (e c : Vec) =>
     let k := 240*s^6*total
     within (s*k) (mul k c) (mul mass (weighted (column s a.center e)))
-  decide (total > 0) &&
+  validTensor a && decide (total > 0) &&
     a.parts.all (fun p =>
       decide (p.shape ≤ 2 ∧ p.dims.x > 0 ∧ p.dims.y > 0 ∧ p.dims.z > 0 ∧ p.mass > 0 ∧
         (p.mass*total - mass*volume s pi p).natAbs * 10^12 ≤ (mass*volume s pi p).natAbs) &&
