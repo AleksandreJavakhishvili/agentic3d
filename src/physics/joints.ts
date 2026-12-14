@@ -16,6 +16,14 @@ const common = {
   contacts: z.boolean().default(false),
 }
 const drive = {
+  settleSpeed: z
+    .number()
+    .positive()
+    .max(1e6)
+    .optional()
+    .describe(
+      'Native motorStepLimit only. Relax extra subdivisions near the target within this speed tolerance in mm/s or rad/s.',
+    ),
   damping: z.number().positive().max(1e8),
   maxEffort: z
     .number()

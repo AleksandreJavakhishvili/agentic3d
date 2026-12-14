@@ -165,10 +165,12 @@ function prepare(frame: Frame) {
   if (!config) return
   const parsed = physicsSchema.parse(config)
   const { gravity, dt, bodies, backend, medium, joints, impulses = [], forces = [] } = parsed
+  const motors = Object.values(joints ?? {}).flatMap((j) => ('motor' in j && j.motor ? [j.motor] : []))
+  if (parsed.motorStepLimit === undefined && motors.some((m) => m.settleSpeed !== undefined))
+    throw Error('settleSpeed requires motorStepLimit')
   if (parsed.motorStepLimit !== undefined) {
     if (backend !== 'native') throw Error('motorStepLimit requires native physics')
-    if (!Object.values(joints ?? {}).some((j) => 'motor' in j && j.motor))
-      throw Error('motorStepLimit requires a motorized joint')
+    if (!motors.length) throw Error('motorStepLimit requires a motorized joint')
   }
   if (parsed.contactTiming && backend !== 'native') throw Error('contactTiming requires native physics')
   for (const { target } of impulses) {
@@ -330,6 +332,7 @@ export type Solver = {
   diagnostics?(): {
     substeps: number
     motorExtraSteps?: number
+    motorRelaxedIntervals?: number
     sphereSplits: number
     boxSplits: number
     cylinderSplits: number

@@ -134,6 +134,18 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     stopped = 0
   return {
     locked,
+    settled(target: number, dt: number, tolerance: number) {
+      if (!axial || !motor) return false
+      const speed = axial.speed()
+      if ('position' in motor) {
+        // Convert remaining displacement to a speed on the spring time scale.
+        // A turning point can have zero speed while far from equilibrium.
+        if (Math.hypot(speed, Math.sqrt(motor.stiffness) * (target - value)) > tolerance) return false
+      } else if (Math.abs(speed - target) > tolerance) return false
+      const travel = (Math.abs(speed) + tolerance) * dt
+      if (config.type === 'hinge' && travel > 0.75) return false
+      return !limits || (value - travel > limits[0] && value + travel < limits[1])
+    },
     reaction(target?: number): Reaction {
       return {
         name: j.name,
@@ -285,26 +297,41 @@ export function nativeJoints(
         excluded.get(x)!.add(y)
       }
     }
-    if ('motor' in c && c.motor)
-      targets.set(j.name, 'velocity' in c.motor ? c.motor.velocity : c.motor.position)
     const motor = 'motor' in c ? c.motor : undefined
+    if (motor) targets.set(j.name, 'velocity' in motor ? motor.velocity : motor.position)
     const rate = motor
       ? Math.max(motor.damping, 'stiffness' in motor ? Math.sqrt(motor.stiffness) : 0)
       : 0
-    return { j, a: roots[j.a], b: roots[j.b], rate }
+    return { j, a: roots[j.a], b: roots[j.b], rate, tolerance: motor?.settleSpeed }
   })
   const start = new Map<Mount, ReturnType<typeof block>['locked']>()
   const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
   return {
-    motorDivisions(dt: number, limit: number) {
-      let rate = 0
-      for (const pair of pairs) if (pair.a.enabled && pair.b.enabled) rate = Math.max(rate, pair.rate)
-      const divisions = Math.ceil((dt * rate) / limit)
-      if (divisions > 512)
+    motorDivisions(dt: number, limit: number, minimum: number) {
+      let requested = minimum,
+        divisions = minimum
+      for (const { a, b, j, rate, tolerance } of pairs) {
+        if (!rate || !a.enabled || !b.enabled) continue
+        const count = Math.ceil((dt * rate) / limit)
+        requested = Math.max(requested, count)
+        if (count <= divisions) continue
+        // Keep the full schedule for driven supports and external loads.
+        if (
+          tolerance !== undefined &&
+          !a.instance.drive &&
+          !b.instance.drive &&
+          !(a.invMass && (a.moment || a.acceleration.lengthSq())) &&
+          !(b.invMass && (b.moment || b.acceleration.lengthSq())) &&
+          block(j, a, b).settled(targets.get(j.name)!, dt, tolerance)
+        )
+          continue
+        divisions = count
+      }
+      if (requested > 512)
         throw Error(
           'Native motor requires more than 512 subdivisions. Increase motorStepLimit or substeps, or reduce dt.',
         )
-      return Math.max(1, divisions)
+      return { divisions, relaxed: divisions < requested }
     },
     observe: (sink: Observer) => {
       observer = sink

@@ -261,7 +261,7 @@ export const backend: PhysicsBackend = {
       velocityPasses: 0,
       velocityLimitHits: 0,
       substeps: 0,
-      ...(motorStepLimit !== undefined && { motorExtraSteps: 0 }),
+      ...(motorStepLimit !== undefined && { motorExtraSteps: 0, motorRelaxedIntervals: 0 }),
       sphereSplits: 0,
       boxSplits: 0,
       cylinderSplits: 0,
@@ -606,7 +606,8 @@ export const backend: PhysicsBackend = {
         // CCD and motors share the same interval. Integrate the coupled world
         // together so contacts, travel stops and effort caps see the same h.
         if (motorStepLimit !== undefined && mounts) {
-          const divisions = Math.max(count, mounts.motorDivisions(dt, motorStepLimit))
+          const { divisions, relaxed } = mounts.motorDivisions(dt, motorStepLimit, count)
+          if (relaxed) stats.motorRelaxedIntervals!++
           stats.motorExtraSteps! += divisions - count
           count = divisions
         }

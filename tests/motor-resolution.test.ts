@@ -64,7 +64,7 @@ test('position hinge uses stiffness even with low damping and pauses refinement 
           axis: [0, 0, 1],
           a: 'hub',
           b: 'hand',
-          motor: { position: 1, stiffness: 3600, damping: 0.001, maxEffort: 1e9 },
+          motor: { position: 0, settleSpeed: 0.01, stiffness: 3600, damping: 0.001, maxEffort: 1e9 },
         },
       },
     },
@@ -76,8 +76,12 @@ test('position hinge uses stiffness even with low damping and pauses refinement 
   assert.equal(w.diagnostics()!.substeps, 1)
   w.enable('hand', true)
   w.step()
+  assert.equal(w.diagnostics()!.motorRelaxedIntervals, 1)
+  assert.equal(w.diagnostics()!.substeps, 2)
+  w.setMotorTarget('shaft', 1)
+  w.step()
   assert.equal(w.diagnostics()!.motorExtraSteps, 79)
-  assert.equal(w.diagnostics()!.substeps, 81)
+  assert.equal(w.diagnostics()!.substeps, 82)
   const angle = w.jointState().shaft.angleRad!
   assert.ok(Math.abs(angle - (1 - Math.cos(2))) < 0.04, String(angle))
 })
@@ -109,7 +113,7 @@ test('joint evidence replays every extra motor solve in authored time', async (t
   const studio = openStudio()
   t.after(() => studio.close())
   const { revision } = await studio.call('replace', {
-    base: 1,
+    base: (await studio.call('inspect', {})).revision,
     scene: slider(0.5, { substeps: 2 }).scene,
     label: 'Motor evidence',
   })
@@ -130,6 +134,100 @@ test(
   'offline game uses the refined native motor clock',
   { skip: !process.env.TEST_CHROME },
   async (t) => {
-    await verifyOfflineWin(t, slider(0.1, { dt: 1 / 120, substeps: 2 }), recording)
+    await verifyOfflineWin(t, adaptiveSlider(0.01, { dt: 1 / 120, substeps: 2 }), recording)
   },
 )
+
+function adaptiveSlider(settleSpeed = 0.01, overrides: object = {}) {
+  const joint = trip.physics.joints.shuttle
+  return slider(0.1, {
+    joints: { shuttle: { ...joint, motor: { ...joint.motor, settleSpeed } } },
+    ...overrides,
+  })
+}
+
+test('settled velocity motor reduces work and resumes full resolution on a new command or impulse', async (t) => {
+  const adaptive = await openPhysics(adaptiveSlider())
+  const fixed = await openPhysics(slider(0.1))
+  t.after(() => {
+    adaptive.free()
+    fixed.free()
+  })
+  let peak = 0
+  for (let tick = 1; tick <= 60; tick++) {
+    fixed.step()
+    adaptive.step()
+    peak = Math.max(
+      peak,
+      Math.abs(fixed.jointState().shuttle.travelMm! - adaptive.jointState().shuttle.travelMm!),
+    )
+  }
+  assert.ok(peak < 0.00004)
+  assert.equal(fixed.diagnostics()!.substeps, 1200)
+  assert.equal(adaptive.diagnostics()!.substeps, 210)
+  assert.equal(adaptive.diagnostics()!.motorRelaxedIntervals, 55)
+  adaptive.impulse('car', [-4, 0, 0])
+  adaptive.step()
+  assert.equal(adaptive.diagnostics()!.substeps, 230)
+  for (let i = 0; i < 5; i++) adaptive.step()
+  const before = adaptive.diagnostics()!
+  assert.ok(before.motorRelaxedIntervals! > 55)
+  adaptive.setMotorTarget('shuttle', -32)
+  adaptive.step()
+  assert.equal(adaptive.diagnostics()!.substeps - before.substeps, 20)
+  assert.ok(adaptive.jointState().shuttle.speedMmS! < 0)
+})
+
+test('settling keeps refinement for loaded motors and near a travel stop', async (t) => {
+  const loaded = await openPhysics(adaptiveSlider(0.01, { gravity: [0.01, 0, 0] }))
+  const free = await openPhysics(adaptiveSlider())
+  t.after(() => {
+    loaded.free()
+    free.free()
+  })
+  for (let i = 0; i < 75; i++) {
+    loaded.step()
+    free.step()
+  }
+  assert.equal(loaded.diagnostics()!.motorRelaxedIntervals, 0)
+  assert.ok(free.jointState().shuttle.travelMm! > 79)
+  const before = free.diagnostics()!.substeps
+  free.step()
+  assert.equal(free.diagnostics()!.substeps - before, 20)
+  assert.ok(free.jointState().shuttle.travelMm! <= 80 + 1e-9)
+})
+
+test('settling needs an explicit speed tolerance and the native step limit', () => {
+  assert.throws(() => adaptiveSlider(0))
+  assert.throws(
+    () => adaptiveSlider(0.01, { motorStepLimit: undefined }),
+    /settleSpeed requires motorStepLimit/,
+  )
+  assert.throws(() => adaptiveSlider(0.01, { backend: 'rapier' }), /requires native/)
+})
+
+test('relaxed and full intervals reproduce across joint certificate replay', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const frame = adaptiveSlider(0.01, { substeps: 2, dt: 1 / 120 })
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    scene: frame.scene,
+    label: 'Settling',
+  })
+  const { jointCertificate: proof } = await studio.call('simulate', {
+    revision,
+    steps: 18,
+    jointCertificate: { tick: 17, throughTick: 18 },
+  })
+  assert.ok(proof)
+  const { packetId, sha256 } = proof
+  const verified = await studio.call('verify_joints', {
+    packetId,
+    sha256,
+    check: !!process.env.TEST_LEAN,
+  })
+  assert.equal(verified.sceneReplayed, true)
+  assert.equal(verified.solves, 8)
+  assert.equal(verified.status, process.env.TEST_LEAN ? 'verified' : 'unchecked')
+})

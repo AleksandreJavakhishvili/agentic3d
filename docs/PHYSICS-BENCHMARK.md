@@ -153,3 +153,19 @@ The last command requires the [Lean setup](../verification/README.md). Peak abso
 | Rapier symplectic | 0.11890 | 0.05052 | 0.02302 | 0.01114 |
 
 The [refinement command](PHYSICS.md#check-timestep-sensitivity) measures differences between adjacent resolutions. For native symplectic integration these were 0.06834, 0.02749 and 0.01208 mm. Only the analytical reference gives the errors in the table. These results cover an isolated resolved oscillator. Stiff networks may require implicit integration.
+
+## Motor response
+
+Run `npm run -s physics:bench -- --repeats 21` and read `results.native.motorResponse` and `results.rapier.motorResponse`. This additional fixture uses [Return Trip](../examples/return-trip.json) at 30 Hz with one configured substep, no game actions and 60 ticks. The slider stays inside its travel limits. The reference is [unloaded exponential velocity response](PHYSICS.md#resolve-fast-native-motors). Peak error covers the travel at every tick endpoint. Replay compares two complete runs. Timings use only the start and end frames, include world construction and exclude the separate profiling run.
+
+One run on Apple M5 Max, macOS arm64, Node v24.22.1 used three warmups and 21 timed repeats per row. Every row replayed identically on this machine.
+
+| Mode | Motor step limit | Settle speed (mm/s) | Native intervals | Peak error (mm) | Median for 60 ticks (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native baseline | — | — | 119 | 0.888889 | 1.689 |
+| Native refined | 0.1 | — | 1,200 | 0.053333 | 14.748 |
+| Native adaptive | 0.1 | 0.01 | 210 | 0.053368 | 2.853 |
+| Native precise | 0.025 | 0.01 | 510 | 0.013360 | 6.426 |
+| Rapier baseline | — | — | — | 0.017298 | 0.533 |
+
+At a fixed 0.1 step limit, settling cut median runtime by about 81% with a 0.000035 mm increase in peak error. The tighter native setting reduced peak error below Rapier's for this fixture. Rapier remained about 12 times faster than that setting. This comparison covers a single unloaded slider. Timing and accuracy can change with external forces, contacts, or multiple coupled motors.

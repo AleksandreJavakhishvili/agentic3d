@@ -742,7 +742,7 @@ The [energy monitor](#mechanical-energy) tracks native motor work. Rapier motor 
 
 Set `physics.motorStepLimit` on a native scene with a motorized hinge or slider. Omit it to preserve the existing integration schedule. Try 0.1, then halve it and compare position, speed, [crossing windows](#compare-crossing-times) and cost. The allowed range is greater than zero through one. This dimensionless setting limits the step relative to motor response time. It gives no absolute guarantee on position error.
 
-For each configured substep the solver finds the highest rate among motors with both endpoints enabled. A velocity motor uses damping. A position motor uses the larger of damping and the square root of stiffness. For substep duration H the solver uses at least `ceil(H × rate / motorStepLimit)` subdivisions. CCD can require more. All bodies advance together so contact and stop constraints share the motor's effort budget. Motors at rest still incur the cost. The native cap remains 512 subdivisions per configured substep. If exceeded, increase the limit or configured substeps, or reduce dt.
+For each configured substep the solver finds the highest rate among motors with both endpoints enabled. A velocity motor uses damping. A position motor uses the larger of damping and the square root of stiffness. For substep duration H the solver uses at least `ceil(H × rate / motorStepLimit)` subdivisions. CCD can require more. All bodies advance together so contact and stop constraints share the motor's effort budget. By default motors at rest still incur the cost. The native cap remains 512 subdivisions per configured substep. If exceeded, increase the limit or configured substeps, or reduce dt.
 
 The extra solves leave game inputs, scheduled forces and configured spring and strand sampling on their original clocks. They can change trajectories throughout the world. Solver-sampled watches see the added intervals. Joint certificates include all solves, so shorten the capture range if needed. In `simulate` with `profile:true`, `profile.diagnostics.substeps` counts all native integration intervals. `motorExtraSteps` counts intervals added above the initial CCD subdivision count at each step. It excludes later contact splits. This counter cannot predict the cost of a separate run with different motion.
 
@@ -768,6 +768,20 @@ The unloaded slider starts from rest and follows the reference equation dv/dt = 
 | 0.05 | 0.02667 | 280 |
 
 At 0.1 the four resolutions have overlapping 6 mm crossing windows, with a maximum possible spread of 2.5 ms. The analytical crossing is about 204.17 ms. The one-substep run brackets it late, at 205.00–206.67 ms. Shared internal subdivisions can make coarse and fine runs agree while both retain integration error.
+
+### Reduce work near the motor target
+
+For a native scene with `physics.motorStepLimit`, set `settleSpeed` on individual motors that can tolerate coarser motion near the target. Use mm/s for sliders and rad/s for hinges. For the slider example above, add this line before printing the scene.
+
+```js
+s.physics.joints.shuttle.motor.settleSpeed = 0.01
+```
+
+At the start of every configured substep, the solver checks each enabled motor. Velocity motors compare the absolute speed error with the tolerance. Position motors compare the square root of speed squared plus stiffness times position error squared. This keeps full resolution at turning points far from the target. If the residual is within tolerance, the motor can drop its request for extra subdivisions. The motor still applies impulses, and CCD and other motors still determine the minimum number of intervals. The 512 subdivision budget applies even if the motor starts settled.
+
+The solver retains full motor sampling for animated supports, direct acceleration or torque on either dynamic endpoint, and hinges with projected travel above 0.75 radians. It also keeps full sampling when either stop lies within the current speed magnitude plus tolerance multiplied by the substep duration. A command or impulse that moves the residual outside tolerance restores refinement at the next configured boundary.
+
+`profile.diagnostics.motorRelaxedIntervals` counts configured substeps where settling actually reduced the requested number of intervals. Check it alongside `substeps` and [compare against the fixed schedule](PHYSICS-BENCHMARK.md#motor-response). Contacts or loads transmitted by other joints can arrive during a relaxed interval. Changes to the shared solver clock can affect other bodies and solver-sampled game rules. Leave the tolerance unset when those changes matter.
 
 ## Springs and elastic cables
 

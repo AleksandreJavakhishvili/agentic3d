@@ -1,5 +1,6 @@
 import { cpus } from 'node:os'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
+import trip from '../examples/return-trip.json' with { type: 'json' }
 import example from '../examples/physics.json' with { type: 'json' }
 import { simulate } from '../src/physics.js'
 import { evaluate } from '../src/scene.js'
@@ -52,6 +53,7 @@ async function replayAndTime(
   first: Awaited<ReturnType<typeof simulate>>,
   repeats: number,
 ) {
+  const steps = first.frames.length - 1
   const second = await simulate(frame, steps, 1)
   const identical = isDeepStrictEqual(first, second)
   if (!identical) process.exitCode = 1
@@ -163,6 +165,56 @@ async function rollingCylinder(backend: Backend, solver: string, repeats: number
   }
 }
 
+async function motorResponse(backend: Backend, repeats: number) {
+  const { shuttle } = trip.physics.joints
+  const { velocity, damping } = shuttle.motor
+  const dt = 1 / 30,
+    ticks = 60
+  async function run(motorStepLimit?: number, settleSpeed?: number) {
+    const frame = evaluate({
+      ...trip,
+      physics: {
+        ...trip.physics,
+        backend,
+        dt,
+        substeps: 1,
+        motorStepLimit,
+        joints: { shuttle: { ...shuttle, motor: { ...shuttle.motor, settleSpeed } } },
+      },
+    })
+    const first = await simulate(frame, ticks, 1)
+    if (first.frames.length !== ticks + 1 || first.dt !== dt) throw Error('Unexpected motor clock')
+    const errors = first.frames.map(({ step, joints }, i) => {
+      const travel = joints?.shuttle.travelMm
+      if (step !== i || travel === undefined || !Number.isFinite(travel))
+        throw Error('Invalid motor sample ' + i)
+      const t = step * dt
+      return Math.abs(travel - velocity * (t + Math.expm1(-damping * t) / damping))
+    })
+    const stats = (await simulate(frame, ticks, ticks, { profile: true })).profile!.diagnostics
+    return {
+      motorStepLimit,
+      settleSpeed,
+      peakErrorMm: Math.max(...errors),
+      intervals: stats?.substeps,
+      relaxedIntervals: stats?.motorRelaxedIntervals,
+      ...(await replayAndTime(frame, first, repeats)),
+    }
+  }
+  return {
+    fixture: 'examples/return-trip.json',
+    dtSeconds: dt,
+    velocityMmS: velocity,
+    damping,
+    baseline: await run(),
+    ...(backend === 'native' && {
+      refined: await run(0.1),
+      adaptive: await run(0.1, 0.01),
+      precise: await run(0.025, 0.01),
+    }),
+  }
+}
+
 async function benchmark(backend: Backend, repeats: number) {
   const frame = fixture(backend, 'example')
   const first = await simulate(frame, steps, 1)
@@ -216,6 +268,7 @@ async function benchmark(backend: Backend, repeats: number) {
       maxAbsDriftMm: Math.max(...drift.map(Math.abs)),
     },
     ...(await replayAndTime(frame, first, repeats)),
+    motorResponse: await motorResponse(backend, repeats).catch(reportError),
     rollingCylinder: await rollingCylinder(backend, solver, repeats).catch(reportError),
   }
 }
