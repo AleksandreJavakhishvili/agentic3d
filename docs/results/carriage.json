@@ -1,0 +1,102 @@
+[
+  {
+    "label": "Carriage",
+    "revision": 2,
+    "axis": "seconds",
+    "planeZ": 0,
+    "tolerance": 0.001,
+    "masses": [
+      {
+        "object": "base",
+        "kg": 2
+      },
+      {
+        "object": "payload",
+        "kg": 3
+      }
+    ],
+    "totalKg": 5,
+    "minContacts": 2,
+    "minMargin": 2,
+    "passed": false,
+    "failures": 43,
+    "firstFailure": 1.3,
+    "lowestMarginSample": 2,
+    "sampleCount": 121,
+    "timeline": [
+      {
+        "sample": 1.3,
+        "centerMm": [
+          10.02,
+          0,
+          14.299999999999999
+        ],
+        "contacts": 2,
+        "areaMm2": 432,
+        "marginMm": 1.9800000000000004,
+        "floating": [],
+        "embedded": [],
+        "failures": [
+          "margin"
+        ]
+      },
+      {
+        "sample": 2,
+        "centerMm": [
+          18,
+          0,
+          14.299999999999999
+        ],
+        "contacts": 2,
+        "areaMm2": 432,
+        "marginMm": -6,
+        "floating": [],
+        "embedded": [],
+        "failures": [
+          "margin"
+        ]
+      }
+    ]
+  },
+  {
+    "label": "Carriage wide",
+    "revision": 2,
+    "axis": "seconds",
+    "planeZ": 0,
+    "tolerance": 0.001,
+    "masses": [
+      {
+        "object": "base",
+        "kg": 2
+      },
+      {
+        "object": "payload",
+        "kg": 3
+      }
+    ],
+    "totalKg": 5,
+    "minContacts": 2,
+    "minMargin": 2,
+    "passed": true,
+    "failures": 0,
+    "firstFailure": null,
+    "lowestMarginSample": 2,
+    "sampleCount": 121,
+    "timeline": [
+      {
+        "sample": 2,
+        "centerMm": [
+          18,
+          0,
+          14.299999999999999
+        ],
+        "contacts": 2,
+        "areaMm2": 594,
+        "marginMm": 3,
+        "floating": [],
+        "embedded": [],
+        "failures": []
+      }
+    ]
+  }
+]

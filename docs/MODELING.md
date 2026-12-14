@@ -252,3 +252,20 @@ npm run -s x support '{"objects":["boot16","boot21"],"planeZ":0.29,"loadXY":[0,0
 - Optional `loadXY` supplies a fixed world load projection. `marginMm` is the minimum signed distance to an inward-facing edge line. Positive means inside, negative means outside. It is null without a load or a polygon of positive area. Choose the load from the application. A support polygon alone cannot establish mass distribution, friction, joint strength or dynamic balance.
 - Read-only checks accept the same revision, temporary changes, motion time, freeze or replay options as `surface_gap`. Set `seat` for static authored parts to request a verified temporary patch. Each selected part moves vertically until its lowest point touches the plane. Descendants follow. Select independent roots only. Siblings stay in place, so attach dependent pieces before fitting.
 - With `seat` and `loadXY`, optional `minMargin` requests the shortest common XY translation that meets the edge margin after seating. Corrections require a positive-area hull with at most 256 vertices. Impossible margins fail. Check `fit.shiftXY` and `fit.verified`, then preview `fit.changes` before committing. Check other attachments with `audit_gaps` and verify finite platform edges separately.
+
+## Audit moving loads
+
+Run `node --import tsx examples/carriage-study.ts` to generate two offline HTML reviews and CPU renders beside the repository. The script uses a temporary project. It samples a four-second traversal at 30 Hz, including both endpoints. The assumed 2 kg base and 3 kg payload represent the entire load in this example. The required 2 mm edge margin fails at 43 of 121 samples, first at 1.3 s. At 2 s the center is 6 mm beyond the footprint. Moving the right support from x = 10 to x = 19 mm in a temporary edit brings the minimum margin to 3 mm. See [recorded results](results/carriage.json).
+
+With the [carriage](../examples/carriage.json) loaded, try five samples via CLI, SDK or MCP.
+
+```sh
+npm run -s x audit_support '{"objects":["left","right"],"planeZ":0,"loads":[{"object":"base","kg":2},{"object":"payload","kg":3}],"times":[0,1,2,3,4],"minMargin":2,"review":true}'
+```
+
+- Select supports with `objects`, `planeZ` and optional `tolerance` as in [support placement](#check-and-seat-supports). The footprint is recomputed at every sample. Use `revision` or temporary `changes` to compare alternatives without committing.
+- List 1–64 distinct load objects. Only listed masses contribute. Supply `kg` or use a dynamic body's configured mass. The default center is the center of the local mesh bounds transformed to world space, matching the box, cylinder and sphere collider convention. For an asymmetric part you can provide `centerMm` as an offset from its origin in local millimetres. The offset follows rotation without scaling. These inputs affect the measurement only.
+- Choose increasing `times` in seconds (default [0]) or `replay` with `inputs` and increasing `ticks`, as in [gap audits](#audit-gaps-during-motion). The limit is 600 samples and 15 million support triangles across the run. Hidden or missing objects stop the audit.
+- Every sample needs a positive-area footprint and at least `minContacts` seated supports (default all). Embedded supports always fail. The projected mass center must meet `minMargin` in mm (default zero). A missing area gives a null margin and is excluded from the lowest finite margin search.
+- `summaryOnly: true` keeps just the first failure and lowest finite margin rows, deduplicated. `review: true` writes a standalone HTML timeline with every sample, including when the JSON summary is compact. Review supports up to 256 hull vertices per sample.
+- The metric assumes a vertical load on a horizontal plane. It omits acceleration, external forces, material strength and events between samples. It cannot certify stability or predict tipping.

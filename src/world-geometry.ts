@@ -1,5 +1,5 @@
-import { Matrix4, Vector3 } from 'three'
-import type { Frame, Model } from './types.js'
+import { Box3, Matrix4, Vector3 } from 'three'
+import type { Frame, Geometry, Model } from './types.js'
 
 export function worldMesh(model: Model, name: string) {
   const object = model.objects[name]
@@ -23,4 +23,17 @@ export function shiftedPosition({ scene, model }: Frame, name: string, delta: Ve
     delta.applyMatrix4(rotation.transpose())
   }
   return delta.add(new Vector3(...part.position)).toArray()
+}
+
+// Per operation. Animated geometry can change while keeping the same mesh ID.
+export function boundsReader() {
+  const boxes = new WeakMap<Geometry, Box3>()
+  return (mesh: Geometry) => {
+    let box = boxes.get(mesh)
+    if (!box) {
+      box = new Box3().setFromArray(mesh.positions)
+      boxes.set(mesh, box)
+    }
+    return box
+  }
 }

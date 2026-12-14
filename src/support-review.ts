@@ -1,0 +1,75 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { exportDirectory } from './workspace.js'
+
+type Sample = {
+  sample: number
+  centerMm: number[]
+  marginMm: number | null
+  contacts: number
+  failures: string[]
+  embedded: string[]
+  floating: string[]
+}
+export async function supportReview(
+  axis: string,
+  limit: number,
+  rows: Sample[],
+  polygons: number[][][],
+) {
+  const data = JSON.stringify({ axis, limit, rows, polygons }).replaceAll('<', '\\u003c')
+  const html = `<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support study</title>
+<style>
+*{box-sizing:border-box}body{background:#10191f;color:#edf4f0;font:16px/1.45 system-ui;margin:4vh auto;padding:0 5%;max-width:1040px}
+h1{font:normal clamp(30px,5vw,52px) Georgia;margin:0}header,nav,section{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+header,section{padding:16px 0}small,footer{color:#a8bac4}output{font:16px monospace}canvas{display:block;width:100%;background:#17252f;border-radius:12px}
+input{width:100%;accent-color:#83ebcc}button{font:inherit;border-radius:20px;background:#253945;color:inherit;border:1px solid #506979;padding:5px 14px}
+button:disabled{opacity:.4}button:enabled{cursor:pointer}footer{margin:16px 0;font-size:14px}p{min-height:1.5em;margin:8px 0}
+</style>
+<header><h1>Support study</h1><output id="status"></output></header>
+<canvas width="1440" height="660" aria-label="Top view of support hull and projected load"></canvas>
+<section><small>World XY · mm &nbsp; / &nbsp; +Y up</small><output id="margin"></output><output id="contacts"></output></section>
+<nav><output id="time"></output><div><button id="first">First failure</button> <button id="worst">Lowest margin</button></div></nav>
+<input id="cursor" type="range" min="0" step="1" aria-label="Sample">
+<p id="detail" aria-live="polite"></p>
+<footer>The outline shows the convex contact footprint. The dot marks the projected center of mass. The faint line connects sampled positions. This geometric check excludes dynamic forces.</footer>
+<script>
+const {axis,limit,rows,polygons}=${data}
+const el=id=>document.getElementById(id), cursor=el('cursor'), ctx=document.querySelector('canvas').getContext('2d')
+const points=polygons.flat().concat(rows.map(r=>r.centerMm))
+function bounds(i){let lo=Infinity,hi=-Infinity;for(const p of points){lo=Math.min(lo,p[i]);hi=Math.max(hi,p[i])}return [(lo+hi)/2,hi-lo]}
+const [cx,w]=bounds(0),[cy,h]=bounds(1),scale=Math.min(1280/(w||1),540/(h||1))
+const x=p=>720+(p[0]-cx)*scale,y=p=>330-(p[1]-cy)*scale
+function path(list){ctx.beginPath();for(const p of list)ctx.lineTo(x(p),y(p))}
+function show(i){
+ cursor.value=i
+ const row=rows[i],poly=polygons[i],bad=row.failures.length>0,color=bad?'#ffa575':'#83ebcc'
+ ctx.clearRect(0,0,1440,660)
+ ctx.strokeStyle='#3c535e';ctx.lineWidth=2;ctx.setLineDash([9,9]);path(rows.map(r=>r.centerMm));ctx.stroke()
+ ctx.setLineDash([]);path(poly);ctx.closePath();ctx.fillStyle=color+'20';ctx.strokeStyle=color;ctx.lineWidth=4;ctx.fill();ctx.stroke()
+ ctx.beginPath();ctx.arc(x(row.centerMm),y(row.centerMm),13,0,2*Math.PI);ctx.fillStyle=color;ctx.fill()
+ el('status').style.color=color;el('status').textContent=bad?'Failed':'Passed'
+ el('time').textContent=row.sample+' '+axis+' · '+(i+1)+' / '+rows.length
+ el('margin').textContent=(row.marginMm===null?'No footprint area':row.marginMm.toFixed(3)+' mm margin')+' · '+limit+' mm required'
+ el('contacts').textContent=row.contacts+' in contact'
+ const details=[]
+ if(row.failures.includes('margin'))details.push('Below required margin')
+ if(row.failures.includes('contacts'))details.push('Too few contacts')
+ if(row.failures.includes('noArea'))details.push('No support area')
+ if(row.floating.length)details.push('Floating — '+row.floating.join(', '))
+ if(row.embedded.length)details.push('Embedded — '+row.embedded.join(', '))
+ el('detail').textContent=details.join(' · ')
+}
+cursor.max=rows.length-1;cursor.oninput=()=>show(+cursor.value)
+function jump(id,index){el(id).disabled=index<0;el(id).onclick=()=>show(index)}
+jump('first',rows.findIndex(r=>r.failures.length))
+const lowest=Math.min(...rows.map(r=>r.marginMm??Infinity))
+jump('worst',rows.findIndex(r=>r.marginMm===lowest))
+show(0)
+</script></html>`
+  const file = join(await exportDirectory(), 'support.html')
+  await writeFile(file, html)
+  return file
+}

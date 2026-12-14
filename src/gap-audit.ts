@@ -1,8 +1,6 @@
+import { auditFrames, sampleShape } from './audit-frames.js'
 import { z } from 'zod'
-import { gameFrames } from './game/capture.js'
-import { recording } from './game/inputs.js'
 import { id } from './id.js'
-import { motionFrames } from './motion.js'
 import { gapReader, type surfaceGap } from './surface-gap.js'
 import type { Scene } from './types.js'
 
@@ -14,13 +12,7 @@ const rule = z.strictObject({
 })
 export const gapAuditShape = {
   pairs: z.array(rule).min(1).max(64),
-  times: z
-    .array(z.number().min(0).max(60))
-    .min(1)
-    .max(600)
-    .optional()
-    .describe('Increasing seconds, default [0]. Includes rigid body simulation.'),
-  replay: recording.extend({ ticks: z.array(z.int().nonnegative()).min(1).max(600) }).optional(),
+  ...sampleShape,
 }
 const options = z.strictObject(gapAuditShape)
 type Witness = ReturnType<typeof surfaceGap> & { sample: number }
@@ -33,11 +25,8 @@ type Summary = {
 }
 
 export async function auditGaps(scene: Scene, args: z.output<typeof options>) {
-  const { pairs, times, replay } = args
-  if (times && replay) throw Error('Choose times or replay ticks')
-  const samples = replay?.ticks ?? times ?? [0]
-  if (samples.some((v, i) => i > 0 && v <= samples[i - 1]))
-    throw Error('Samples must be strictly increasing')
+  const { pairs } = args
+  const { frames, axis, samples } = auditFrames(scene, args)
   if (pairs.length * samples.length > 4096) throw Error('Maximum 4096 pair measurements per audit')
   const results: Summary[] = pairs.map((limits) => {
     if (limits.min === undefined && limits.max === undefined)
@@ -45,10 +34,6 @@ export async function auditGaps(scene: Scene, args: z.output<typeof options>) {
     if ((limits.min ?? 0) > (limits.max ?? Infinity)) throw Error('Minimum exceeds maximum')
     return { limits, failures: 0 }
   })
-  const frames = replay
-    ? gameFrames(scene, { inputs: replay.inputs }, samples)
-    : motionFrames(scene, samples)
-  const axis = replay ? 'tick' : 'seconds'
   let index = 0
   for await (const { model } of frames) {
     const read = gapReader(model)

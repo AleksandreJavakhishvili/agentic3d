@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 349 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 354 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | [Support placement](MODELING.md#check-and-seat-supports) | Verified signed clearances, clipped contact hulls, parent-relative edits and load margins with boxes, a cone and the [stance study](../benchmarks/pip/README.md#stance-study). |
@@ -15,6 +15,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | [Pip round four](../benchmarks/pip/README.md#round-four) | Two anonymous reviews preferred Agentic3D on face and grip, Blender on stance, composition, lighting and overall. A separate boundary repair closed two 56-edge loops on the shared pedestal asset. |
 | [Mesh fusion](MODELING.md#mesh-fusion) | The six Gesture parts formed one closed component with 34,040 triangles. Matched Metal renders and GLB checked. Sixty rotated assemblies passed the outward normal audit. |
 | [Variable sweeps](MODELING.md#shape-definitions) | The Gesture example rendered from two angles on Metal. All five digit surfaces meet or intersect the palm. The parts remain separate shells. |
+| [Moving loads](MODELING.md#audit-moving-loads) | The carriage missed its margin in 43 of 121 samples. Wider support passed all 121. Native and Rapier replays tracked the player mass. Offline Chrome checked compact review navigation. |
 | [Motion audits](MODELING.md#audit-gaps-during-motion) | A sampled 4 mm separation failed even though both endpoints passed. Marble and sandbox player distances matched independently frozen poses. |
 | [Metal reflections](BENCHMARK.md#metal-reflection-study) | The brass study and Allegra showed closer CPU and Metal agreement. Both paths passed independent panel integration checks. The [multi-bounce follow-up](BENCHMARK.md#multi-bounce-noise) reduced 16-sample Allegra error 29.6% on CPU and 35.5% on Metal with longer render times. |
 | [Progressive sampling](BENCHMARK.md#progressive-sampling) | All 20 paired CPU and Metal trials reduced display error at 32 samples. The [Pip follow-up](../benchmarks/pip/README.md#round-four-sampling-follow-up) at 64 samples reduced error by 28% with a 6% increase in measured tracing time. |

@@ -6,10 +6,13 @@ import { patch, evaluate } from './scene.js'
 import { worldMesh, shiftedPosition } from './world-geometry.js'
 import type { Frame, Scene } from './types.js'
 
-export const supportShape = {
+export const footprintShape = {
   objects: z.array(id).min(1).max(64),
   planeZ: z.number().describe('World Z of an infinite horizontal support plane in mm'),
   tolerance: z.number().min(0).default(0.001),
+}
+export const supportShape = {
+  ...footprintShape,
   loadXY: z
     .tuple([z.number(), z.number()])
     .optional()
@@ -96,7 +99,10 @@ function edgeDistance(a: XY, b: XY, p: XY) {
   return cross(a, b, p) / Math.hypot(a[0] - b[0], a[1] - b[1])
 }
 
-function measure({ model }: Frame, { objects, planeZ, tolerance, loadXY }: Options) {
+export function measureSupport(
+  { model }: Frame,
+  { objects, planeZ, tolerance, loadXY }: Omit<Options, 'seat' | 'minMargin'>,
+) {
   const footprint: XY[] = []
   let corners = 0
   const parts = objects.map((name) => {
@@ -160,7 +166,7 @@ export function support(
   const { minMargin, loadXY } = args
   if (minMargin !== undefined && (!loadXY || !args.seat))
     throw Error('minMargin requires seat and loadXY')
-  const report = measure(frame, args)
+  const report = measureSupport(frame, args)
   if (!args.seat) return { ...report, fit: undefined }
   function trial([x, y]: XY) {
     const parts = { ...temporary?.parts }
@@ -173,7 +179,7 @@ export function support(
       }
     }
     const changes = { ...temporary, parts }
-    const verified = measure(evaluate(patch(source, changes)), args)
+    const verified = measureSupport(evaluate(patch(source, changes)), args)
     return { changes, verified }
   }
   let shiftXY: XY = [0, 0]

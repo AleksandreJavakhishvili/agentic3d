@@ -1,3 +1,4 @@
+import { auditSupport, supportAuditShape } from './support-audit.js'
 import { support, supportShape } from './support.js'
 import { describeBoundaries } from './boundaries.js'
 import { fuseParts, fusionShape } from './fusion.js'
@@ -326,6 +327,15 @@ export const commands = {
         ...(planRepairs ? { normalPlan: prepareNormals(assets, meshes).normalPlan } : {}),
         meshes,
       }
+    },
+  ),
+  audit_support: command(
+    'Check the projected center of selected masses against a horizontal support footprint over motion or replay. Reports geometric margins, not dynamic stability.',
+    { ...read, changes: patchSchema.optional(), ...supportAuditShape },
+    async (store, a) => {
+      const record = store.get(a.revision)
+      const scene = a.changes ? patch(record.scene, a.changes) : record.scene
+      return { revision: record.revision, ...(await auditSupport(scene, a)) }
     },
   ),
   audit_gaps: command(

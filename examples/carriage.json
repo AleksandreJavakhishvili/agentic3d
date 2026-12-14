@@ -1,0 +1,109 @@
+{
+  "exposure": 0,
+  "version": 1,
+  "name": "Cobalt • traversing carriage",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "ink": { "kind": "matte", "color": "#192432", "roughness": 0.55 },
+    "blue": { "kind": "metal", "color": "#377ca6", "roughness": 0.35 },
+    "alloy": { "kind": "metal", "color": "#c9d6dc", "roughness": 0.24 },
+    "brass": { "kind": "metal", "color": "#edaa55", "roughness": 0.28 },
+    "accent": { "kind": "matte", "color": "#fc6e39", "roughness": 0.32 }
+  },
+  "parts": {
+    "left": { "shape": "box", "material": "ink", "dimensions": [4, 18, 5], "position": [-10, 0, 2.5] },
+    "right": { "shape": "box", "material": "ink", "dimensions": [4, 18, 5], "position": [10, 0, 2.5] },
+    "base": { "shape": "box", "material": "blue", "dimensions": [76, 18, 3], "position": [0, 0, 6.5] },
+    "stripe": {
+      "shape": "box",
+      "material": "brass",
+      "dimensions": [68, 0.18, 0.55],
+      "position": [0, -9, 6.5]
+    },
+    "near": {
+      "shape": "cylinder",
+      "material": "alloy",
+      "dimensions": [2, 2, 72],
+      "rotation": [0, 90, 0],
+      "position": [0, -6, 9]
+    },
+    "far": {
+      "shape": "cylinder",
+      "material": "alloy",
+      "dimensions": [2, 2, 72],
+      "rotation": [0, 90, 0],
+      "position": [0, 6, 9]
+    },
+    "drive": {
+      "shape": "cylinder",
+      "material": "brass",
+      "dimensions": [1.8, 1.8, 72],
+      "rotation": [0, 90, 0],
+      "position": [0, 0, 9]
+    },
+    "stopL": { "shape": "box", "material": "ink", "dimensions": [2, 17, 4], "position": [-37, 0, 10] },
+    "stopR": { "shape": "box", "material": "ink", "dimensions": [2, 17, 4], "position": [37, 0, 10] },
+    "sled": { "shape": "box", "material": "ink", "position": [-8, 0, 11.5], "dimensions": [12, 17, 3] },
+    "pointer": {
+      "shape": "box",
+      "material": "accent",
+      "parent": "sled",
+      "position": [0, -8.5, 0],
+      "dimensions": [1, 0.2, 3]
+    },
+    "disk": {
+      "shape": "cylinder",
+      "material": "brass",
+      "parent": "sled",
+      "position": [0, 0, 2.25],
+      "dimensions": [11, 11, 1.5]
+    },
+    "payload": {
+      "shape": "cylinder",
+      "material": "blue",
+      "parent": "sled",
+      "position": [0, 0, 8],
+      "dimensions": [10, 10, 10]
+    },
+    "cap": {
+      "shape": "cylinder",
+      "material": "alloy",
+      "parent": "sled",
+      "position": [0, 0, 13.5],
+      "dimensions": [9, 9, 1]
+    }
+  },
+  "camera": { "eye": [48, -125, 65], "target": [0, 0, 10], "span": 58 },
+  "lights": {
+    "key": {
+      "position": [-35, -45, 75],
+      "target": [0, 0, 7],
+      "size": 68,
+      "power": 20000,
+      "color": "#fff3e3"
+    },
+    "rim": {
+      "position": [10, 35, 50],
+      "target": [0, 0, 10],
+      "size": 75,
+      "height": 14,
+      "power": 9500,
+      "color": "#e7f4ff"
+    }
+  },
+  "animation": {
+    "duration": 4,
+    "loop": true,
+    "tracks": [
+      {
+        "target": "parts.sled.position",
+        "keys": [
+          { "time": 0, "value": [-8, 0, 11.5] },
+          { "time": 2, "value": [30, 0, 11.5] },
+          { "time": 4, "value": [-8, 0, 11.5] }
+        ]
+      }
+    ]
+  }
+}

@@ -1,3 +1,4 @@
+import { boundsReader } from './world-geometry.js'
 import { planPath, type PathQuery } from './physics/path.js'
 import { castRays, type RayQuery } from './physics/rays.js'
 import { collisionLayers, layerFields, layerList, canCollide } from './physics/layers.js'
@@ -6,7 +7,7 @@ import { id } from './id.js'
 import { driver } from './physics/kinematic.js'
 import { poseSampler } from './animated-pose.js'
 import { expandedPhysics } from './game/prefabs.js'
-import { Box3, Matrix4, Quaternion, Vector3 } from 'three'
+import { Matrix4, Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
 import type { Frame } from './types.js'
 
@@ -50,7 +51,7 @@ function prepare(frame: Frame) {
   const groups = collisionLayers(bodies)
   const names = Object.keys(bodies).sort()
   if (!names.length) throw Error('Physics needs at least one body')
-  const bounds = new Map<string, Box3>()
+  const bounds = boundsReader()
   const ids = new Set(names)
   let compile: ReturnType<typeof poseSampler> | undefined
   const instances = names.map((name) => {
@@ -72,11 +73,7 @@ function prepare(frame: Frame) {
     }
 
     // Mesh vertices are local. Scale the collider once, keeping its offset from the object origin.
-    let box = bounds.get(mesh)
-    if (!box) {
-      box = new Box3().setFromArray(frame.model.meshes[mesh].positions)
-      bounds.set(mesh, box)
-    }
+    const box = bounds(frame.model.meshes[mesh])
     const center = box.getCenter(new Vector3()).multiply(scale)
     const half = box.getSize(new Vector3()).multiply(scale).multiplyScalar(0.5)
     if (!half.toArray().every((v) => Number.isFinite(v) && v > 0))
