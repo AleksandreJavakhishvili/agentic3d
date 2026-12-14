@@ -4,7 +4,7 @@ Run these from the studio directory after installing Node dependencies. The firs
 
 ```sh
 uv run verification/contact.py
-node --import tsx --test tests/impulse-verification.test.ts tests/native-physics.test.ts tests/violation.test.ts tests/strands.test.ts
+node --import tsx --test tests/sphere-crossing.test.ts tests/impulse-verification.test.ts tests/native-physics.test.ts tests/violation.test.ts tests/strands.test.ts
 ```
 
 ## What the results mean
@@ -15,10 +15,18 @@ For [strand contact](../src/physics/strand-contact.ts), the checks cover positiv
 
 For a [central rigid impact](../src/physics/impulse.ts), two finite positive masses approach along one normal without friction or spin coupling. The effective restitution is between zero and one, including zero for a resting contact. Checks cover momentum, separating speed, the kinetic energy identity, nonnegative impulse and nonpositive energy change. External work, multiple simultaneous contacts, rotation and friction need separate claims.
 
+## First contact between samples
+
+Write relative displacement as p + vu + au² over normalized time 0 ≤ u ≤ 1. Here v is relative velocity times the interval length, a is half the relative acceleration times its squared length, and r is the sum of radii. Contact occurs when squared displacement is at most r².
+
+- [Z3](contact.py) proves the linear closest-approach inequality. It also compares [production entries](crossings.mjs) against 160 exact polynomial feasibility queries with separated endpoints, including turnarounds and tangencies. For a miss, contact must be impossible throughout the interval. For a hit, contact must be impossible through the reported time minus 10⁻⁷ and possible by that time plus 10⁻⁷.
+- [Lean](lean/Sweep.lean) independently reconstructs the linear polynomial from the vectors and proves its geometric identity. For an accepted bracket, all rational times through the lower bound are separated and the upper bound is touching or inside. Width is at most 10⁻⁷ of an interval. The generator checks four linear outputs with dyadic bounds on either side of the computed time. A deliberately incorrect exit bracket must fail.
+- [Integration tests](../tests/sphere-crossing.test.ts) check the split, rebound, elapsed time, filters and repeated impacts in a sparse scene. The formal checks cover the mathematical predicates and specific outputs. Broad-phase enumeration, the full floating-point implementation and the physical validity of a scene remain outside the proof.
+
 ## Connecting equations to the engine
 
 - For each of 128 seeded or boundary pairs, [Node](pairs.mjs) runs one production contact pass. Z3 independently asks whether any two points on the tapered links overlap beyond the squared-gap tolerance, using bounded real parameters. The oracle shares no sorting, boundary search or stationary point logic with the engine. Inputs use binary fractions. The zero-width outer endpoints and the tolerance are shared modeling assumptions.
-- [Rigid impact tests](../tests/impulse-verification.test.ts) run 768 mass, speed and restitution combinations through the native constraint. They also exercise the resting threshold, separating bodies and an additional iteration.
+- [Rigid impact tests](../tests/sphere-crossing.test.ts tests/impulse-verification.test.ts) run 768 mass, speed and restitution combinations through the native constraint. They also exercise the resting threshold, separating bodies and an additional iteration.
 - [Strand tests](../tests/strands.test.ts) check crossing, parallel overlap, root anchoring and link lengths after integration. The three existing scene hashes check the default path separately.
 
 A passing run gives mathematical guarantees under the listed assumptions and finite evidence about floating-point behavior. It cannot establish physical accuracy against real materials. For that, record measured trajectories and compare errors while varying the step size, contact density and material parameters.
@@ -33,7 +41,7 @@ Two-point checks establish how angular impulses add and how the resulting work d
 
 The normal work check assumes an incoming or stationary point. Dropping that assumption produces a counterexample. A point starting at +0.5 mm/s can finish at zero with a positive impulse when other constraints act on the body. Unilateral complementarity alone allows positive work at that point. The verifier therefore monitors kinetic energy across connected groups of dynamic bodies, excluding groups driven by moving supports. This numerical check does not prove global passivity.
 
-[Fault injection tests](../tests/impulse-verification.test.ts) corrupt velocities, spin and point impulses. [Integration tests](../tests/native-physics.test.ts) exercise coupled contacts, sliding spheres, off-center strikes, stationary targets, the rolling cylinder and sparse output. See [agent profiling](../docs/PHYSICS.md#native-impact-checks) for fields, units and exclusions.
+[Fault injection tests](../tests/sphere-crossing.test.ts tests/impulse-verification.test.ts) corrupt velocities, spin and point impulses. [Integration tests](../tests/native-physics.test.ts) exercise coupled contacts, sliding spheres, off-center strikes, stationary targets, the rolling cylinder and sparse output. See [agent profiling](../docs/PHYSICS.md#native-impact-checks) for fields, units and exclusions.
 
 ## Contact solver optimizations
 
@@ -53,13 +61,13 @@ Two outer bodies of unit mass contact one middle body of inverse mass k. For col
 
 The [three-sphere sweep](../tests/violation.test.ts) tests ten powers of ten from 1 through 10⁹ on three axes, with both body orderings and four restitution values. The simultaneous solution predicts a common follower speed of (1 + e)kV/(2k + 1) for incoming speed V and restitution e. The test checks all three velocities within 10⁻⁸ mm/s and requires zero audit failures. The production solver checks candidate rows against a matrix residual bound including floating-point cancellation, then refines from actual velocities. The independent runtime audit retains its existing tolerances.
 
-[Contact tests](../tests/impulse-verification.test.ts) cover release, activation, reversed body order, angular coupling and singular fallback. The [incompatible supports](../examples/incompatible-supports.ts) example supplies an impossible separation condition verified over exact numbers. Both agent commands must stop and identify the same failure. None of these results proves convergence for arbitrary 3D contact networks.
+[Contact tests](../tests/sphere-crossing.test.ts tests/impulse-verification.test.ts) cover release, activation, reversed body order, angular coupling and singular fallback. The [incompatible supports](../examples/incompatible-supports.ts) example supplies an impossible separation condition verified over exact numbers. Both agent commands must stop and identify the same failure. None of these results proves convergence for arbitrary 3D contact networks.
 
 ## Sparse contact elimination
 
 For a pivot with two neighbors, Z3 checks that eliminating the pivot preserves the quadratic form and correctly transforms the right-hand side. The cross coefficient changes by −mn for normalized column entries m and n. If either entry vanishes, the update can be skipped. Deliberately omitting the update for two coupled neighbors produces a counterexample even when their original cross coefficient is zero.
 
-These are local algebraic identities. The [solver tests](../tests/impulse-verification.test.ts) separately exercise floating-point elimination on a branching tree and check that a dense group exceeding the work budget leaves impulses untouched. Neither check proves convergence for arbitrary contact networks.
+These are local algebraic identities. The [solver tests](../tests/sphere-crossing.test.ts tests/impulse-verification.test.ts) separately exercise floating-point elimination on a branching tree and check that a dense group exceeding the work budget leaves impulses untouched. Neither check proves convergence for arbitrary contact networks.
 
 ## Lean impact certificates
 
@@ -118,7 +126,7 @@ The checker works in integers scaled by 2⁶⁴ and bounds the displayed equatio
 
 [Band.lean](lean/Band.lean) proves bounds on the possible nonzero columns during partial pivoting. For half-bandwidth B and pivot i, only rows through i + B can supply a pivot. Their rightmost live column is at most i + 2B. Swapping rows and taking linear combinations within this window preserves the envelope for the next pivot. A separate lemma checks the compact array offsets. These are structural bounds under the stated sparsity assumptions. They do not establish numerical conditioning or convergence.
 
-The [matrix tests](../tests/impulse-verification.test.ts) force pivots at the bottom of the search window for five bandwidths and compare against known solutions. [Simulation tests](../tests/violation.test.ts) vary the bend position, friction, spin and ordering over 144 cases, checking the audit, transmission to the last sphere, storage bounds and agreement of every measured velocity and spin component under reversal.
+The [matrix tests](../tests/sphere-crossing.test.ts tests/impulse-verification.test.ts) force pivots at the bottom of the search window for five bandwidths and compare against known solutions. [Simulation tests](../tests/violation.test.ts) vary the bend position, friction, spin and ordering over 144 cases, checking the audit, transmission to the last sphere, storage bounds and agreement of every measured velocity and spin component under reversal.
 
 ## Check contacts from your scene
 

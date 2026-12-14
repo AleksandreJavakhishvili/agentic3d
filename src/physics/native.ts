@@ -1,3 +1,4 @@
+import { sphereCrossings } from './sphere-crossing.js'
 import { refineFriction } from './friction-block.js'
 import { normalGroups, refineNormals } from './normal-block.js'
 import { impactAudit } from './impact-audit.js'
@@ -219,12 +220,14 @@ export const backend: PhysicsBackend = {
       velocityPasses: 0,
       velocityLimitHits: 0,
       substeps: 0,
+      sphereSplits: 0,
       directPasses: 0,
       sweepPasses: 0,
       pairChecks: 0,
       narrowPhaseTests: 0,
     }
     const sweep = makeSweep(fixed, moving)
+    const crossings = sphereCrossings(fixed, moving)
     const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)
     const contacts = new Map<number, [string, string]>()
@@ -503,7 +506,7 @@ export const backend: PhysicsBackend = {
         }
         if (count > 512)
           throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
-        const h = dt / count
+        const base = dt / count
         // Probe copies of the free trajectories before the contact solver applies
         // its impulses and position corrections. Never rewind the live bodies.
         const pair = probe?.indices.map((i) => bodies[i])
@@ -518,41 +521,60 @@ export const backend: PhysicsBackend = {
             spin: body.spin.clone(),
             travel: new Vector3(),
           }
-          if (copy.invMass) advance(copy, h * fraction)
+          if (copy.invMass) advance(copy, base * fraction)
           else {
             const path = paths.find((p) => p.b === body)!
-            drive(copy, path.start, path.origin, path.target, (substep + fraction) / count, h)
+            drive(copy, path.start, path.origin, path.target, (substep + fraction) / count, base)
           }
           return copy
         }
+        let subdivision = 0
         for (let i = 1; i <= count; i++) {
-          if (probe && !probe.hit && pair) {
-            const [a, b] = pair
-            if (a.enabled && b.enabled && (a.invMass || b.invMass) && canCollide(a.groups, b.groups)) {
-              const pose = (body: Body, u: number) => predict(body, i - 1, u)
-              const hit = locateContact((u) => contact(pose(a, u), pose(b, u)))
-              if (hit) {
-                const { u, manifold } = hit
-                probe.hit = {
-                  fraction: (i - 1 + u) / count,
-                  normal: manifold.n.toArray(),
-                  points: manifold.points.map((p) => p.toArray()),
-                  overlapMm: Math.max(0, manifold.overlap),
-                  transforms: Object.fromEntries(
-                    bodies.map((body) => [body.instance.name, transform(pose(body, u))]),
-                  ),
+          let elapsed = i - 1
+          while (elapsed < i) {
+            const fraction =
+              crossings?.(base * (i - elapsed), (b, out) => {
+                const path = paths.find((p) => p.b === b)!
+                out
+                  .copy(path.origin)
+                  .lerp(path.target.position, i / count)
+                  .sub(b.position)
+              }) ?? 1
+            const end = fraction === 1 ? i : elapsed + (i - elapsed) * fraction
+            if (end <= elapsed || ++subdivision > 512)
+              throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
+            if (end < i) stats.sphereSplits++
+            const h = base * (end - elapsed)
+            if (probe && !probe.hit && pair) {
+              const [a, b] = pair
+              if (a.enabled && b.enabled && (a.invMass || b.invMass) && canCollide(a.groups, b.groups)) {
+                const pose = (body: Body, u: number) => predict(body, elapsed, u * (end - elapsed))
+                const hit = locateContact((u) => contact(pose(a, u), pose(b, u)))
+                if (hit) {
+                  const { u, manifold } = hit
+                  probe.hit = {
+                    fraction: (elapsed + u * (end - elapsed)) / count,
+                    normal: manifold.n.toArray(),
+                    points: manifold.points.map((p) => p.toArray()),
+                    overlapMm: Math.max(0, manifold.overlap),
+                    transforms: Object.fromEntries(
+                      bodies.map((body) => [body.instance.name, transform(pose(body, u))]),
+                    ),
+                  }
                 }
               }
             }
+            for (const { b, target, start, origin } of paths)
+              drive(b, start, origin, target, end / count, h)
+            audit?.begin(
+              Math.ceil(integrationStep / auditSubsteps),
+              1 + ((integrationStep - 1) % auditSubsteps),
+              subdivision,
+            )
+            integrate(h, !!external?.size)
+            stepCloth(h, g, dt, end === count)
+            elapsed = end
           }
-          for (const { b, target, start, origin } of paths) drive(b, start, origin, target, i / count, h)
-          audit?.begin(
-            Math.ceil(integrationStep / auditSubsteps),
-            1 + ((integrationStep - 1) % auditSubsteps),
-            i,
-          )
-          integrate(h, !!external?.size)
-          stepCloth(h, g, dt, i === count)
         }
       },
       firstViolation: audit?.firstViolation,

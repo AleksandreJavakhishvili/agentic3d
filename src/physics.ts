@@ -208,6 +208,7 @@ export type Solver = {
   firstViolation?(): ImpactReport['firstViolation']
   diagnostics?(): {
     substeps: number
+    sphereSplits: number
     directPasses: number
     sweepPasses: number
     pairChecks: number

@@ -206,7 +206,13 @@ Native sphere-to-cylinder contacts use the circular side, cap or rim directly. P
 
 Box pairs use 15 separating axes followed by face clipping or closest edge points. Nearly coplanar faces take priority over isolated edge contacts within 0.6% of the smallest half-extent. Each contact transfers linear and angular momentum. The solver distributes load across resting faces before friction. It checks body pairs directly and targets small scenes. Tall stacks, large mass ratios and prolonged sliding can accumulate drift.
 
-With CCD enabled, predicted travel includes box and cylinder rotation and moving obstacles. Subdivision targets 35% of the sphere radius, the smallest box half-extent or the smaller of cylinder radius and half-height. Above 512 subdivisions a step fails explicitly. The discrete approximation can miss grazing impacts.
+With CCD enabled, predicted travel includes box and cylinder rotation and moving obstacles. Subdivision targets 35% of the sphere radius, the smallest box half-extent or the smaller of cylinder radius and half-height. Above 512 subdivisions, including extra splits, a step fails explicitly.
+
+### Hidden sphere crossings
+
+When either dynamic sphere has CCD enabled and both endpoints are separated beyond the contact tolerance, the native solver checks relative motion between samples. It uses closest approach for linear paths and stationary points of squared distance for constant acceleration. It splits at the earliest detected entry, solves contacts and checks the remaining motion again. Playback and impact capture use the same splits. Read `profile.diagnostics.sphereSplits` for the extra subdivision count. The ordinary pair counters cover discrete passes.
+
+This works with dynamic spheres, fixed spheres and driven spheres centered on their local origin. Endpoints already in contact use the existing solver. Other shapes and offset driven centers still rely on discrete samples. Floating-point rounding can affect near tangencies. See the [verification scope](../verification/README.md#first-contact-between-samples).
 
 ### Rolling example
 
@@ -509,7 +515,7 @@ Use `capture: "impact"` with native standalone simulation and a contact begin br
 
 The native solver tests the pair at each free substep endpoint, then bisects a detected crossing up to 32 times using copies of the bodies. Dynamic motion uses the same acceleration and rotation integration as the normal step. Driven bodies follow their interpolated paths. The frozen scene samples attached objects, animation and lighting at the estimated time.
 
-For this isolated example, the first contact estimate is 0.094712398 s. Free fall through 44 mm under 9810 mm/s² predicts the same value to nine decimal places. The measured mesh clearance is below 0.000001 mm. At tick end (0.1 s) the gap is 2.0964 mm. These figures describe one fixture. Collision shapes can differ from visual meshes. Secondary contacts created by constraint corrections, crossings between separated endpoints and multiple crossings within one substep can be missed or misordered. The estimate uses the solver's contact tolerance.
+For this isolated example, the first contact estimate is 0.094712398 s. Free fall through 44 mm under 9810 mm/s² predicts the same value to nine decimal places. The measured mesh clearance is below 0.000001 mm. At tick end (0.1 s) the gap is 2.0964 mm. These figures describe one fixture. Collision shapes can differ from visual meshes. Secondary contacts created by constraint corrections, crossings outside the sphere sweep and multiple crossings within one substep can be missed or misordered. The estimate uses the solver's contact tolerance.
 
 ## Quadratic drag
 

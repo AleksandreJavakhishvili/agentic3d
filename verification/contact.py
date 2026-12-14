@@ -3,7 +3,12 @@
 # ///
 """Exact real arithmetic obligations for strand contacts and central rigid impacts."""
 
-from z3 import And, Or, Reals, Real, If, SolverFor, sat, unsat
+import json
+from pathlib import Path
+from random import Random
+import subprocess
+
+from z3 import RealVal, And, Or, Reals, Real, If, SolverFor, sat, unsat
 
 
 def check(name, hypotheses, claim, expected=unsat):
@@ -72,13 +77,80 @@ check(
 )
 
 
+def production(script, cases):
+    run = subprocess.run(
+        ["node", "--import", "tsx", f"verification/{script}.mjs"],
+        cwd=Path(__file__).resolve().parent.parent,
+        input=json.dumps(cases),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(run.stdout)
+
+
+# For a linear trajectory, A = v.v and B = p.v. Completing the square
+# certifies that the projected time minimizes squared separation.
+A, B, C, u, t0 = Reals("A B C u t0")
+check(
+    "linear closest approach",
+    [A > 0, 0 < t0, t0 < 1, A * t0 == -B, 0 <= u, u <= 1],
+    A*u*u + 2*B*u + C >= A*t0*t0 + 2*B*t0 + C,
+)
+
+
+def compare_crossings():
+    """Decide the swept inequality directly, without computing stationary points."""
+    zero = [0, 0, 0]
+    cases = [
+        ([3, 0, 0], [-16, 0, 0], [16, 0, 0], 0.5),
+        ([-1, 1, 0], [2, 0, 0], zero, 1),
+        ([0, 2, 0], [0, -4, 0], [0, 4, 0], 1),
+        ([2, 0, 0], zero, zero, 1),
+    ]
+    rng = Random(914)
+    while len(cases) < 160:
+        p = [rng.randrange(-16, 17) / 8 for _ in range(3)]
+        end = [rng.randrange(-16, 17) / 8 for _ in range(3)]
+        if min(sum(x*x for x in point) for point in [p, end]) <= 1:
+            continue
+        a = [rng.randrange(-32, 33) / 8 for _ in range(3)] if len(cases) % 2 else zero
+        v = [y-x-z for x, y, z in zip(p, end, a)]
+        cases.append((p, v, a, 1))
+
+    results = production("crossings", cases)
+    for case, time in zip(cases, results, strict=True):
+        p, v, a, radius = case
+        distance2 = sum(
+            (RealVal(x) + u*RealVal(y) + u*u*RealVal(z))**2
+            for x, y, z in zip(p, v, a)
+        )
+
+        def possible_until(limit):
+            solver = SolverFor("QF_NRA")
+            solver.set(timeout=3000)
+            solver.add(0 <= u, u <= 1, u <= limit, distance2 <= RealVal(radius)**2)
+            result = solver.check()
+            if result not in (sat, unsat):
+                raise RuntimeError(solver.reason_unknown())
+            return result == sat
+
+        if time is None:
+            if possible_until(1):
+                raise AssertionError(("missed crossing", case))
+        else:
+            eps = RealVal("0.0000001")
+            if not 0 < time < 1 or possible_until(RealVal(time) - eps) or not possible_until(RealVal(time) + eps):
+                raise AssertionError(("wrong first crossing", case, time))
+    hits = sum(t is not None for t in results)
+    print(f"TypeScript matched {len(results)} exact swept decisions ({hits} entries within 1e-7)")
+
+
+compare_crossings()
+
+
 def compare_pairs():
     """Test actual production pair detection against exact overlap feasibility."""
-    import json
-    from pathlib import Path
-    from random import Random
-    import subprocess
-
     rng = Random(721)
     cases = []
     for i in range(128):
@@ -95,15 +167,7 @@ def compare_pairs():
                 for offset in (0, [0, 0.25, 0.5, 0.75][i])
             ]
         cases.append(dict(strands=strands, radius=0.25))
-    run = subprocess.run(
-        ["node", "--import", "tsx", "verification/pairs.mjs"],
-        cwd=Path(__file__).resolve().parent.parent,
-        input=json.dumps(cases),
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    results = json.loads(run.stdout)
+    results = production("pairs", cases)
     s, t = Reals("s t")
 
     def intersects(case):
