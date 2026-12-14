@@ -7,21 +7,27 @@ const studies = {
   original: ['01 / Original one shot', 'Pip comparison', 'result.png'],
   fixed: ['02 / Same lights · updated engine', 'Pip same lights', 'fixed.png'],
   lighting: ['03 / Updated engine + camera fill', 'Pip relit', 'portrait.png'],
+  repair: ['05 / Normal repair follow-up', 'Pip repair comparison', 'repaired.png'],
   fresh: ['04 / Fresh one shot', 'Pip round 2', 'result.png'],
 }
 const mode = process.argv[2] ?? 'original'
-if (!Object.hasOwn(studies, mode)) throw Error('Choose original, fixed, lighting or fresh')
+if (!Object.hasOwn(studies, mode)) throw Error('Choose original, fixed, lighting, fresh or repair')
 const [heading, filename, render] = studies[mode]
 const note =
-  mode === 'lighting' || mode === 'fixed'
-    ? 'Blender’s first render is held fixed. Agentic3D reuses its first scene and camera with the updated renderer' +
-      (mode === 'lighting'
-        ? ' and an automatically selected fill and exposure based on a manually chosen face region.'
-        : ' and original lights.')
-    : 'Each agent authored its own geometry from the same brief without seeing a preview.'
+  mode === 'repair'
+    ? 'Agentic3D’s three flagged meshes have recomputed normals. Blender’s round two submission is unchanged. This is an edited follow-up outside the one-shot trial.'
+    : mode === 'lighting' || mode === 'fixed'
+      ? 'Blender’s first render is held fixed. Agentic3D reuses its first scene and camera with the updated renderer' +
+        (mode === 'lighting'
+          ? ' and an automatically selected fill and exposure based on a manually chosen face region.'
+          : ' and original lights.')
+      : 'Each agent authored its own geometry from the same brief without seeing a preview.'
 const runs = ['agentic3d', 'blender'].map((dir) => {
   const bytes = read(
-    (mode === 'fresh' ? 'round2/' : '') + dir + '/' + (dir === 'blender' ? 'result.png' : render),
+    (mode === 'fresh' || mode === 'repair' ? 'round2/' : '') +
+      dir +
+      '/' +
+      (dir === 'blender' ? 'result.png' : render),
   )
   const { width, height } = PNG.sync.read(bytes)
   if (width !== 1024 || height !== 1024) throw Error('Expected square 1024px PNG in ' + dir)
@@ -33,7 +39,7 @@ const runs = ['agentic3d', 'blender'].map((dir) => {
 runs.sort((a, b) => a.hash.localeCompare(b.hash))
 const html = `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pip · One shot study</title>
+<title>Pip · Render study</title>
 <style>
 *{box-sizing:border-box}
 body{margin:auto;background:#10181e;color:#faf5eb;font:16px/1.55 system-ui;max-width:1900px;padding:3vw}

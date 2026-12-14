@@ -63,3 +63,5 @@ npm run -s x render '{"changes":{"recomputeNormals":{"surface2":120,"surface7":1
 ```
 
 The three flagged assets had 625, 48 and 941 triangles with opposing normals respectively. All three reached zero after recomputation. In an isolated copy, the temporary render matched the committed render byte for byte and restore recovered the original scene. The [repaired image](round2/agentic3d/repaired.png) is a follow-up outside the one-shot trial.
+
+Run `node benchmarks/pip/compare.mjs repair` to view the normal repair beside the unchanged second Blender image. This comparison uses saved pixels and does not rerun either renderer. Use `fresh` for the unedited second trial.
