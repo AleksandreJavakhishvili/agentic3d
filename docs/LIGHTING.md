@@ -18,28 +18,59 @@ the new scene before applying a patch.
 
 ## Render budget and goals
 
-| Option | Default | Range | Meaning |
-| --- | ---: | ---: | --- |
-| budget | 5 | 1–8 | Maximum sequential renders, including the baseline |
-| width | 320 | 64–640 | PNG width in pixels |
-| height | 240 | 64–640 | PNG height in pixels |
-| samples | 4 | 1–32 | native samples per pixel |
-| targetLuma | 145 | 0–255 | Desired mean foreground brightness |
-| minContrast | 45 | 0–127.5 | Minimum foreground luma standard deviation |
-| maxClipping | 0.02 | 0–1 | Allowed fraction of clipped foreground pixels |
+| Option      | Default |   Range | Meaning                                            |
+| ----------- | ------: | ------: | -------------------------------------------------- |
+| budget      |       5 |     1–8 | Maximum sequential renders, including the baseline |
+| width       |     320 |  64–640 | PNG width in pixels                                |
+| height      |     240 |  64–640 | PNG height in pixels                               |
+| samples     |       4 |    1–32 | native samples per pixel                           |
+| targetLuma  |     145 |   0–255 | Desired mean foreground brightness                 |
+| minContrast |      45 | 0–127.5 | Minimum foreground luma standard deviation         |
+| maxClipping |    0.02 |     0–1 | Allowed fraction of clipped foreground pixels      |
 
-The search estimates an exposure correction from the measured brightness error,
+Every trial accepts the same optional quality settings as `render`. Use
+`toneMapping` (`standard` or `filmic`), `denoise` (boolean) and `adaptive` (boolean).
+With adaptive sampling, `samples` is the per-pixel maximum. The optimizer scores
+the resulting display PNG, so use the quality settings intended for the final image.
+
+With `strategy` omitted, the search estimates an exposure correction from the measured brightness error,
 limited to three stops. It tries doubling key power while halving fill power and
 then the inverse, both at the better of the initial exposures. Active lights named
 `key` and `fill` have priority. Other positive-power lights substitute in scene order.
 With one active light only its power varies. With none the search varies exposure alone.
 Remaining trials refine exposure around the current winner. Duplicate patches are skipped.
 
+## Camera fill and spot metering
+
+Use camera fill on any scene to preserve shadow detail. The default metering area is the projected model. For a product on a modeled sweep or a character in front of a wall, optionally meter a rectangle over the subject.
+This example covers the middle 30% of the image width, from 15% to 50% down the frame.
+
+```sh
+npm run -s x optimize_lighting '{"strategy":"camera-fill","region":{"x":0.35,"y":0.15,"width":0.3,"height":0.35},"budget":6,"toneMapping":"filmic","denoise":true,"adaptive":true}'
+```
+
+The optional `region` works with either search. Coordinates start at the top left,
+increase rightward and downward, and use fractions of the full image. Width and
+height must be positive and the rectangle must fit inside the frame. Only silhouette
+pixel centers inside the rectangle count. All PNGs retain their full dimensions.
+Without a region the search meters the entire silhouette, including modeled scenery.
+
+With `strategy: "camera-fill"`, the second trial adds a broad white panel just behind
+the camera, aimed at its target. Power scales with squared distance and compensates
+for the starting exposure. The panel uses `fill` or the first free `cameraFillN`
+name, leaving existing lights intact. If the panel would exceed scene coordinate
+limits, the search proceeds with exposure alone.
+
+As budget permits, the optimizer corrects exposure separately for the filled and
+original scenes. At the winning exposure it tries double fill power if a filled
+scene won and is still dark, or half power otherwise. Remaining trials refine
+exposure. A budget of one always returns just the baseline.
+
 ## Measurement
 
 The optimizer projects evaluated triangles through the orthographic camera once.
 Pixel centers inside the model silhouette count toward `pixels`. This excludes the
-backdrop and holes while including glass and its transmitted light. This geometric
+unmodeled background and holes while including glass and its transmitted light. This geometric
 estimate can differ from native at antialiased edges or where the studio floor
 occludes geometry. An empty mask stops the search before the first render.
 
@@ -54,9 +85,29 @@ loss = abs(meanLuma - targetLuma) / 255
 score = 100 / (1 + loss)
 ```
 
+Camera fill scoring adds `metrics.shadowDeficit` to the loss before computing the score.
+Each pixel below 40% of `targetLuma` contributes its fractional shortfall from that
+threshold, from zero at the threshold to one at black. The metric averages over
+all metered pixels and is zero when the target is zero. This favors visible detail
+in dark regions even when bright highlights raise the mean.
+
 A score of 100 meets all goals exactly or within their thresholds. Low sample
 counts can inflate contrast through noise. Review the winning PNG at final quality
 before committing consequential changes.
 
 Run `TEST_RENDER=1 node_modules/.bin/tsx --test tests/lighting.test.ts` from
 `studio/` for the isolated native checks.
+
+## Render quality
+
+`render`, `movie`, `diamond_lab` and `optimize_lighting` expose the same three controls through CLI, SDK and MCP. These affect the native render and leave scene geometry and history unchanged. Only the optimizer searches for lighting edits. Pass its returned `changes` into a subsequent render and repeat the desired display settings.
+
+```sh
+npm run -s x render '{"samples":96,"width":1024,"height":1024,"toneMapping":"filmic","denoise":true,"adaptive":true}'
+```
+
+- `toneMapping` defaults to `standard`. The `filmic` curve compresses exposed RGB together to retain hue through the shoulder, then converts the result to sRGB.
+- `denoise` defaults to false. Two edge-aware spatial passes filter linear radiance before exposure. Examine thin lines and small gem reflections with filtering disabled too. Each movie frame is filtered independently.
+- `adaptive` defaults to false. The CPU and Metal backends check RGB variance every 24 samples and require two consecutive successful checks. Below 49 samples this cannot save work. Uneven dispersion sequences run to the cap once detected. The `render` response and saved metadata include `sampling.minimum`, `maximum`, `mean` and `total`. Early stopping is an estimate and can miss rare bright paths. Benchmark actual elapsed time before selecting it for a workload.
+
+Both renderers now use a rough dielectric reflection lobe over diffuse color for matte surfaces. The roughness floor is 0.04 and default IOR is 1.5. The path tracer samples the diffuse and GGX lobes as a mixture and balances direct panel samples with indirect paths. Existing matte materials therefore render differently even with default display options. The interactive preview uses a separate rendering path.

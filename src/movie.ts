@@ -9,11 +9,12 @@ import { sampleScene } from './animation.js'
 import { simulate } from './physics.js'
 import { evaluate } from './scene.js'
 import { local } from './workspace.js'
-import { traceImage } from './tracer.js'
+import { traceImage, qualityShape } from './tracer.js'
 import type { Scene } from './types.js'
 
 const dimension = z.int().min(64).max(4096).multipleOf(2)
 export const movieShape = {
+  ...qualityShape,
   width: dimension.default(640),
   height: dimension.default(360),
   samples: z.int().min(1).max(512).default(4),

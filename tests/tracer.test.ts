@@ -30,3 +30,43 @@ for (const backend of ['cpu', 'metal'] as const) {
     },
   )
 }
+
+for (const backend of ['cpu', 'metal'] as const) {
+  test(
+    backend + ' measures actual sample counts and preserves exposure with adaptive filmic renders',
+    { skip: !process.env.TEST_RENDER || (backend === 'metal' && process.platform !== 'darwin') },
+    async () => {
+      const frame = evaluate(wedges)
+      const options = {
+        backend,
+        width: 72,
+        height: 66,
+        samples: 73,
+        denoise: true,
+        toneMapping: 'filmic' as const,
+      }
+      const fixed = await traceImage(frame, options)
+      const reduced = await traceImage(frame, { ...options, adaptive: true })
+      const { minimum, maximum, total } = reduced.sampling
+      assert.equal(fixed.sampling.total, 72 * 66 * 73)
+      assert.ok(minimum >= 1 && maximum <= 73 && minimum <= maximum)
+      assert.equal(reduced.sampling.mean, total / (72 * 66))
+      const a = PNG.sync.read(fixed.png).data,
+        b = PNG.sync.read(reduced.png).data
+      let delta = 0
+      for (let i = 0; i < a.length; i++) delta += Math.abs(a[i] - b[i])
+      assert.ok(delta / (72 * 66 * 3) < 3)
+      // Smooth and rough dielectrics must give different highlights for the same seed.
+      frame.scene.materials.clay.roughness = 0
+      const smooth = await traceImage(frame, options)
+      assert.ok(!fixed.png.equals(smooth.png))
+
+      // A constant black field should converge well before its cap.
+      frame.scene.environment = { strength: 0 }
+      for (const light of Object.values(frame.scene.lights)) light.power = 0
+      const black = await traceImage(frame, { ...options, adaptive: true })
+      assert.ok(black.sampling.maximum < 73)
+      assert.ok(PNG.sync.read(black.png).data.every((v, i) => v === (i % 4 === 3 ? 255 : 0)))
+    },
+  )
+}

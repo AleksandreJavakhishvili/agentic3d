@@ -2,7 +2,7 @@ import { home } from './isolated.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { PNG } from 'pngjs'
 import { evaluate, patch } from '../src/scene.js'
@@ -16,7 +16,11 @@ test('bounded lighting options compose with revision', async () => {
   assert.ok(!('revision' in lightingShape))
   const schema = z.strictObject({ revision: z.int().positive().optional(), ...lightingShape })
   assert.equal(schema.parse({ revision: 1 }).budget, 5)
+  assert.equal(schema.parse({}).strategy, undefined)
+  assert.equal(schema.safeParse({ strategy: 'invalid' }).success, false)
   for (const invalid of [
+    { region: { x: 0.6, y: 0, width: 0.5, height: 1 } },
+    { region: { x: 0, y: 0, width: 1, height: 0 } },
     { budget: 0 },
     { budget: 9 },
     { budget: 2.5 },
@@ -61,6 +65,7 @@ test(
     assert.equal(result.candidates.length, 3)
     assert.deepEqual(result.candidates[0].changes, {})
     assert.ok(result.candidates[2].changes.lights)
+    assert.ok(!('shadowDeficit' in result.metrics))
     assert.ok(result.score > result.candidates[0].score)
     assert.equal(result.score, Math.max(...result.candidates.map((c) => c.score)))
     const winner = result.candidates.find((c) => c.png === result.png)!
@@ -100,5 +105,133 @@ test(
         sum += data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722
       }
     assert.equal(result.metrics.meanLuma, sum / (32 * 16))
+  },
+)
+
+test('empty metering region fails before rendering', async () => {
+  const { scene } = evaluate({
+    ...example,
+    generator: 'assembly',
+    camera: { eye: [0, 0, 20], target: [0, 0, 0], span: 16 },
+    parts: { block: { shape: 'box', material: 'metal', position: [0, 0, 0], dimensions: [4, 4, 2] } },
+  })
+  await assert.rejects(
+    optimizeLighting(scene, 1, {
+      strategy: 'camera-fill',
+      region: { x: 0, y: 0, width: 0.2, height: 0.2 },
+    }),
+    /No foreground/,
+  )
+})
+
+test(
+  'portrait meters the face against a modeled backdrop and tries fill plus exposure',
+  { skip: !process.env.TEST_RENDER },
+  async (t) => {
+    const store = new Store()
+    t.after(() => store.close())
+    const { scene, revision } = store.commit(store.get().revision, 'Unlit portrait', {
+      ...example,
+      generator: 'assembly',
+      camera: { eye: [0, 0, 20], target: [0, 0, 0], span: 16 },
+      materials: {
+        skin: { kind: 'matte', color: '#ae7357', roughness: 0.8 },
+        white: { kind: 'matte', color: '#ffffff', roughness: 1 },
+      },
+      parts: {
+        head: { shape: 'sphere', material: 'skin', position: [0, 2, 0], dimensions: [8, 8, 6] },
+        backdrop: { shape: 'box', material: 'white', position: [0, 0, -5], dimensions: [24, 24, 1] },
+      },
+      environment: { strength: 0 },
+      exposure: 0,
+      lights: { fill: { ...example.lights.key, power: 0 } },
+    })
+    const original = structuredClone(scene)
+    const result = await optimizeLighting(scene, revision, {
+      strategy: 'camera-fill',
+      region: { x: 0.375, y: 0.25, width: 0.25, height: 0.25 },
+      width: 64,
+      height: 64,
+      samples: 4,
+      budget: 5,
+      toneMapping: 'filmic',
+      denoise: true,
+      adaptive: true,
+    })
+    assert.deepEqual(store.get(), { scene: original, revision })
+    assert.deepEqual(scene, original)
+    assert.equal(result.candidates.length, 5)
+    const [baseline, filled, corrected, exposureOnly, balanced] = result.candidates
+    assert.equal(baseline.metrics.shadowDeficit, 1)
+    assert.ok(result.score > baseline.score)
+    assert.ok(result.metrics.shadowDeficit! < 1)
+    assert.ok(filled.changes.lights?.cameraFill1)
+    assert.ok(corrected.changes.exposure)
+    assert.deepEqual(corrected.changes.lights, filled.changes.lights)
+    assert.equal(exposureOnly.changes.lights, undefined)
+    assert.equal(exposureOnly.changes.exposure, 3)
+    const initialPower = filled.changes.lights.cameraFill1.power!
+    const balancedPower = balanced.changes.lights!.cameraFill1.power!
+    assert.ok([0.5, 2].includes(balancedPower / initialPower))
+    const winner = evaluate(patch(scene, patchSchema.parse(result.changes))).scene
+    assert.deepEqual(winner.lights.fill, scene.lights.fill)
+    assert.ok(winner.lights.cameraFill1.power > 0)
+    const { data } = PNG.sync.read(readFileSync(result.png))
+    let sum = 0
+    for (let y = 16; y < 32; y++)
+      for (let x = 24; x < 40; x++) {
+        const i = 4 * (y * 64 + x)
+        sum += data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722
+      }
+    assert.equal(result.metrics.meanLuma, sum / (16 * 16))
+    for (const candidate of result.candidates) {
+      assert.equal(candidate.metrics.pixels, 16 * 16)
+      const shot = JSON.parse(readFileSync(join(dirname(candidate.png), 'shot.json'), 'utf8'))
+      assert.equal(shot.toneMapping, 'filmic')
+      assert.equal(shot.denoise, true)
+      assert.equal(shot.adaptive, true)
+    }
+  },
+)
+
+test(
+  'camera fill applies to a lamp and a ring without a custom metering region',
+  { skip: !process.env.TEST_RENDER },
+  async (t) => {
+    const { openStudio } = await import('../src/sdk.js')
+    const studio = openStudio()
+    t.after(() => studio.close())
+    for (const name of ['assembly', 'allegra']) {
+      const scene = JSON.parse(
+        readFileSync(new URL('../examples/' + name + '.json', import.meta.url), 'utf8'),
+      )
+      const { revision } = await studio.call('replace', {
+        base: (await studio.call('inspect', {})).revision,
+        label: name,
+        scene,
+      })
+      const quality = { toneMapping: 'filmic', denoise: true, adaptive: true } as const
+      const result = await studio.call('optimize_lighting', {
+        revision,
+        ...quality,
+        strategy: 'camera-fill',
+        width: 96,
+        height: 96,
+        budget: 3,
+      })
+      assert.ok(result.candidates[1].changes.lights)
+      assert.ok(result.score >= result.candidates[0].score)
+      const final = await studio.call('render', {
+        revision,
+        ...quality,
+        width: 96,
+        height: 96,
+        samples: 64,
+        changes: result.changes,
+      })
+      assert.ok(final.sampling.maximum <= 64 && final.sampling.minimum >= 48)
+      assert.ok(final.metrics.meanLuma > 0 && final.metrics.meanLuma < 255)
+      assert.equal((await studio.call('inspect', {})).revision, revision)
+    }
   },
 )

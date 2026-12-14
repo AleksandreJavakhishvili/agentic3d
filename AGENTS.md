@@ -52,6 +52,8 @@ The last command launches installed Chrome headlessly against the running local 
 - Use play to replay scripted inputs and package_game for an offline HTML file. See docs/GAME.md for controls, docs/SANDBOX.md for physics gameplay and docs/PREFABS.md for reusable parts.
 - Run npm run physics:bench and the twin marble tests after physics changes. Keep the scene portable and compare solver changes with measured tests.
 
+For character portraits try `optimize_lighting` with `strategy: "camera-fill"`, a normalized `region` around the face, `toneMapping: "filmic"` and `denoise: true`. Pass the returned changes and the same display options into `render`. See [render quality](docs/LIGHTING.md#render-quality) for sample budgets and tradeoffs.
+
 For jewelry studies, call diamond_search with a pinned revision and pass its cuts and revision to diamond_lab. Review the offline HTML, then use replace with the selected scene only when a project change is intended. [Diamond Lab guide and measurement limits](docs/DIAMOND-LAB.md).
 
 For [Drone Park](docs/DRONES.md), run npm run core:build before drone_simulate, drone_sweep or package_drone. Replay exported JSON through stdin. The flight course uses metres and simulation ticks at 120 Hz.

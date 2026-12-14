@@ -1,3 +1,4 @@
+import { qualityShape } from './tracer.js'
 import { labShape, packageLab } from './surfaces/lab.js'
 import { fleetShape, simulateFleet } from './drone/fleet.js'
 import { validateFlight, validationShape } from './drone/validation.js'
@@ -270,6 +271,7 @@ export const commands = {
   render: command(
     'Render native PNG and report whole-image exposure metrics. Optional changes are temporary.',
     {
+      ...qualityShape,
       label: z.string().trim().min(1).max(64).default('Studio render'),
       revision: revision.optional(),
       changes: patchSchema.optional(),

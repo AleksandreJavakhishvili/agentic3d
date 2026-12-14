@@ -8,6 +8,7 @@ struct HostError: Error, CustomStringConvertible {
 
 struct Scene {
     let vertices, normals, materials, lights, settings: MTLBuffer
+    let adaptive: Bool
     let triangles, width, height, samples, lightCount, imageBytes: Int
 
     init(device: MTLDevice, data: Data) throws {
@@ -21,7 +22,8 @@ struct Scene {
         lightCount = header[2]
         width = header[3]
         height = header[4]
-        samples = header[5]
+        adaptive = header[5] & 0x80000000 != 0
+        samples = header[5] & 0x7fffffff
         guard triangles > 0, materialCount > 0, width > 0, height > 0, samples > 0 else {
             throw HostError("Triangle count, material count, dimensions and samples must be positive")
         }
@@ -107,8 +109,12 @@ func render(_ scene: Scene, structure: MTLAccelerationStructure, pipeline: MTLCo
     guard let output = queue.device.makeBuffer(length: scene.imageBytes, options: .storageModeShared)
     else { throw HostError("Cannot allocate output image") }
     memset(output.contents(), 0, scene.imageBytes)
+    let statsLength = scene.adaptive ? scene.imageBytes : 16
+    guard let stats = queue.device.makeBuffer(length: statsLength, options: .storageModeShared)
+    else { throw HostError("Cannot allocate adaptive sampling statistics") }
+    memset(stats.contents(), 0, statsLength)
     var dimensions = SIMD4<UInt32>(UInt32(scene.width), UInt32(scene.height),
-                                   UInt32(scene.samples), UInt32(scene.lightCount))
+                                   UInt32(scene.samples) | (scene.adaptive ? 0x80000000 : 0), UInt32(scene.lightCount))
     let grid = MTLSize(width: scene.width, height: scene.height, depth: 1)
     let group = MTLSize(width: 8, height: 8, depth: 1)
     for start in stride(from: 0, to: scene.samples, by: 8) {
@@ -127,6 +133,7 @@ func render(_ scene: Scene, structure: MTLAccelerationStructure, pipeline: MTLCo
             encoder.setBytes(&dimensions, length: 16, index: 6)
             encoder.setBuffer(output, offset: 0, index: 7)
             encoder.setBytes(&batch, length: 8, index: 8)
+            encoder.setBuffer(stats, offset: 0, index: 9)
             encoder.dispatchThreads(grid, threadsPerThreadgroup: group)
             encoder.endEncoding()
         }

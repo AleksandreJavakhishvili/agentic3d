@@ -8,7 +8,7 @@ import { z } from 'zod'
 import example from '../../examples/allegra.json' with { type: 'json' }
 import { assetBounds } from '../assets.js'
 import { evaluate } from '../scene.js'
-import { traceImage } from '../tracer.js'
+import { traceImage, qualityShape } from '../tracer.js'
 import type { Scene } from '../types.js'
 import { exportDirectory } from '../workspace.js'
 import { analyzeCut, opticsSchema, opticalEngine } from './analysis.js'
@@ -17,6 +17,7 @@ import { report, type Candidate } from './report.js'
 
 const rig = z.enum(['studio', 'strip', 'pin', 'scene'])
 export const diamondShape = {
+  ...qualityShape,
   view: z.enum(['loose', 'ring']).default('loose'),
   cuts: z.array(cutSchema).min(1).max(24).optional(),
   rigs: z.array(rig).min(1).max(4).default(['studio']),
@@ -118,7 +119,7 @@ export async function diamondLab(
   { scene, revision }: { scene: Scene; revision: number },
   options: Options,
 ) {
-  const { view, steps, size, samples } = options
+  const { view, steps, size, samples, toneMapping, denoise, adaptive } = options
   const rigs = [...new Set(options.rigs)]
   const cuts =
     options.cuts ??
@@ -166,6 +167,9 @@ export async function diamondLab(
             width: size,
             height: size,
             samples,
+            toneMapping,
+            denoise,
+            adaptive,
             backend,
           },
         )
@@ -198,7 +202,19 @@ export async function diamondLab(
       summaries.push({ ...entry, rig, scene: file, map: mapFile, frames: files })
     }
   }
-  const result = { revision, view, angles, backend, optics, size, samples, items: summaries }
+  const result = {
+    revision,
+    view,
+    angles,
+    backend,
+    optics,
+    size,
+    samples,
+    toneMapping,
+    denoise,
+    adaptive,
+    items: summaries,
+  }
   const html = join(directory, 'index.html')
   await writeFile(join(directory, 'study.json'), JSON.stringify(result, null, 2))
   await writeFile(html, report(items, angles))

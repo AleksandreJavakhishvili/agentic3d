@@ -151,22 +151,36 @@ struct Panel {
     }
 };
 struct Material { V color; int kind; float roughness,ior,dispersion; };
-constexpr Material ground{{.84f,.815f,.775f},0,1,1,0};
+constexpr Material ground{{.84f,.815f,.775f},0,1,1.5f,0};
+
+float schlick(float f0,float c) {
+    float x=1-std::clamp(c,0.f,1.f);
+    return f0+(1-f0)*sq(sq(x))*x;
+}
+float dielectricF0(float ior) { return sq((ior-1)/(ior+1)); }
+float specProbability(Material m,float nv) {
+    if (m.kind) return 1;
+    float f=schlick(dielectricF0(m.ior),nv);
+    return std::clamp(f/std::max(.001f,f+(1-f)*peak(m.color)),.1f,.9f);
+}
 
 // Return BSDF times projected cosine and density in solid angle.
 struct Eval { V value; float pdf; };
-Eval evaluate(Material m,V n,V view,V l) {
+Eval evaluate(Material m,V n,V view,V l,float prob) {
     float nl=dot(n,l), nv=dot(n,view);
     if (nl<=0 || nv<=0) return {};
-    if (!m.kind) return {m.color*(nl/pi),nl/pi};
     V h=unit(view+l);
     float nh=std::min(1.f,dot(n,h)), vh=std::min(1.f,dot(view,h));
     if (vh<=0 || nh<=0) return {};
     float a2=sq(sq(m.roughness));
     float D=a2/(pi*sq((1-sq(nh))+a2*sq(nh)));
     auto smith=[a2](float c){ return 2*c/(c+std::sqrt(a2+(1-a2)*sq(c))); };
-    V fresnel=m.color+(white-m.color)*(sq(sq(1-vh))*(1-vh));
-    return {fresnel*(D*smith(nv)*smith(nl)/(4*nv)),D*nh/(4*vh)};
+    float spec=D*smith(nv)*smith(nl)/(4*nv), pdf=D*nh/(4*vh);
+    if (m.kind) return {(m.color+(white-m.color)*schlick(0,vh))*spec,pdf};
+    // Light reaching the diffuse substrate crosses the dielectric twice.
+    float f0=dielectricF0(m.ior);
+    float diffuse=(1-schlick(f0,nv))*(1-schlick(f0,nl))*nl/pi;
+    return {m.color*diffuse+white*(schlick(f0,vh)*spec),prob*pdf+(1-prob)*nl/pi};
 }
 V microNormal(Random& rng,V n,float roughness) {
     float u=rng.next();
@@ -205,7 +219,7 @@ struct Scene {
         Hit h{end};
         return bvh.intersect(r,h,true);
     }
-    V trace(Ray r,Random& rng,U sample,U samples) const {
+    V trace(Ray r,Random& rng,U sample,U samples,bool& spectral) const {
         V sum{}, weight=white;
         float prevPdf=0;
         int channel=-1;
@@ -242,6 +256,7 @@ struct Scene {
                 if (m.dispersion>0 && samples>=3) {
                     // Keep a single wavelength group through all subsequent interfaces.
                     if (channel<0) {
+                        spectral=true;
                         channel=sample%3;
                         float scale=float(samples)/(samples/3+(U(channel)<samples%3));
                         weight=weight*(channel==0 ? V{scale,0,0} : channel==1 ? V{0,scale,0} : V{0,0,scale});
@@ -265,6 +280,8 @@ struct Scene {
                 weight=weight*(m.color+(white-m.color)*(sq(sq(f))*f));
                 r={origin,d};
             } else {
+                m.roughness=std::max(.04f,m.roughness);
+                float prob=specProbability(m,-dot(n,r.d));
                 for (auto& light:lights) {
                     float x=2*rng.next()-1, y=2*rng.next()-1;
                     V delta=light.pos-origin+light.right*(x*light.w)+light.up*(y*light.h);
@@ -273,14 +290,16 @@ struct Scene {
                     V l=delta*(1/distance);
                     if (dot(g,l)<=0 || dot(n,l)<=0) continue;
                     float pdf=light.pdf(l,distance);
-                    Eval bs=evaluate(m,n,-r.d,l);
+                    Eval bs=evaluate(m,n,-r.d,l,prob);
                     if (!blocked({origin,l},distance,light))
-                        sum=sum+weight*bs.value*light.color*(1/(pdf+bs.pdf));
+                        sum=sum+weight*bs.value*light.color*(1/(pdf+(depth<15 ? bs.pdf : 0)));
                 }
-                V d=m.kind ? reflect(r.d,microNormal(rng,n,m.roughness))
-                           : rng.hemisphere(n,std::sqrt(rng.next()));
+                if (depth==15) break;
+                bool spec=m.kind || rng.next()<prob;
+                V d=spec ? reflect(r.d,microNormal(rng,n,m.roughness))
+                         : rng.hemisphere(n,std::sqrt(rng.next()));
                 if (dot(d,g)<=0) break;
-                Eval bs=evaluate(m,n,-r.d,d);
+                Eval bs=evaluate(m,n,-r.d,d,prob);
                 if (bs.pdf<=0) break;
                 prevPdf=bs.pdf;
                 weight=weight*bs.value*(1/bs.pdf);
@@ -314,12 +333,14 @@ struct Input {
     }
     F4 vec() { F4 a; words(&a,4); return a; }
 };
-struct Frame { U width,height,samples; };
+struct Frame { U width,height,samples; bool adaptive; };
 
 Frame load(Input& in,Scene& scene) {
     U header[6];
     in.words(header,6);
     auto [nt,nm,nl,w,h,s]=header;
+    bool adaptive=s>>31;
+    s &= 0x7fffffffu;
     if (!w || !h || !s || std::uint64_t(w)*h>std::vector<F4>().max_size())
         throw std::runtime_error("invalid frame dimensions or sample count");
     scene.eye=in.vec(); scene.right=in.vec(); scene.up=in.vec(); scene.forward=in.vec();
@@ -346,11 +367,11 @@ Frame load(Input& in,Scene& scene) {
         if (p.w>0 && r.w>0 && dot(n,n)>0)
             scene.lights.push_back({p.v,unit(r.v),unit(u.v),n,color.v,p.w,r.w});
     }
-    return {w,h,s};
+    return {w,h,s,adaptive};
 }
 
 unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels) {
-    auto [width,height,samples]=frame;
+    auto [width,height,samples,adaptive]=frame;
     float scale=scene.right.w/height;
     constexpr size_t batch=64;
     std::atomic<size_t> next{};
@@ -363,13 +384,30 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels) {
             for (size_t i=start;i<std::min(start+batch,pixels.size());++i) {
                 Random rng{U(i)^0x9e3779b9u};
                 float x=float(i%width)-.5f*width, y=.5f*height-float(i/width);
-                V sum{};
+                V sum{},m2{};
+                U count=0;
+                bool stable=false, spectral=false;
                 for (U s=0;s<samples;++s) {
                     float dx=x+rng.next(), dy=y-rng.next();
                     V o=scene.eye.v+scene.right.v*(dx*scale)+scene.up.v*(dy*scale);
-                    sum=sum+scene.trace({o,scene.forward.v},rng,s,samples);
+                    V value=scene.trace({o,scene.forward.v},rng,s,samples,spectral);
+                    count=s+1;
+                    sum=sum+value;
+                    if (!adaptive) continue;
+                    // Welford M2 from the updated mean. Require two confident
+                    // RGB checks on complete wavelength cycles and GPU batches.
+                    V mean=sum*(1.f/count), delta=value-mean;
+                    if (s) m2=m2+delta*delta*(float(count)/s);
+                    // Unequal spectral weights require the full requested sequence.
+                    if (count%24 || (spectral && samples%3)) continue;
+                    V tol=white*.002f+mean*.03f;
+                    bool confident=true;
+                    for (int c=0;c<3;++c)
+                        confident &= 9*m2[c]<=sq(tol[c])*count*s;
+                    if (stable && confident) break;
+                    stable=confident;
                 }
-                pixels[i]={sum,1};
+                pixels[i]={sum*(float(samples)/count),float(count)};
             }
         }
     };
