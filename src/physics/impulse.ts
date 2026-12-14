@@ -163,6 +163,10 @@ export function constraint(
   const bitangent = new Vector3().crossVectors(n, tangent)
   const u = row(tangent),
     v = row(bitangent)
+  // Projecting onto a circular Coulomb disk requires the same step in
+  // both directions. Twice the inverse trace is invariant under rotation
+  // of the tangent basis and minimizes the spectral radius for a 2x2 SPD block.
+  const step = u.mass === v.mass ? u.mass : 2 / (1 / u.mass + 1 / v.mass)
   // Read the accumulated rows only after the final relaxation pass.
   receipts?.push(() =>
     n
@@ -178,8 +182,8 @@ export function constraint(
     const delta = normal.apply(load)
     if (!mu || !friction) return delta
     if (load === 0) return Math.max(delta, u.applyPair(0, v, 0))
-    const x = u.predict(),
-      y = v.predict()
+    const x = u.total() - step * u.speed(),
+      y = v.total() - step * v.speed()
     // The sum of absolute values bounds the tangent impulse length.
     // Keep a margin for rounding before bypassing the radial clamp.
     const budget = load * mu

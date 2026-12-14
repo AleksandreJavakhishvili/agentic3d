@@ -1,3 +1,4 @@
+import { frictionImpacts, oblique } from '../verification/friction.js'
 import { normalGroups, refineNormals } from '../src/physics/normal-block.js'
 import { impactAudit } from '../src/physics/impact-audit.js'
 import test from 'node:test'
@@ -204,4 +205,25 @@ test('dense shared endpoints decline sparse factorization without mutating veloc
   assert.equal(stats.peakFactorEntries, 0)
   assert.equal(center.velocity.x, -1)
   assert.ok(rows.every((row) => row.normal.total() === 0))
+})
+
+test('friction opposes final slip across inertia ratios, sliding and sticking', () => {
+  for (const { mu, vy, vz, iy, iz, impulse, spin, velocity, report } of frictionImpacts()) {
+    assert.equal(report.violations, 0, JSON.stringify(report.firstViolation))
+    const sy = velocity.y - spin.z,
+      sz = velocity.z + spin.y
+    const slip = Math.hypot(sy, sz)
+    const required = Math.hypot(vy / (1 + iz), vz / (1 + iy))
+    if (required <= 2 * mu) assert.ok(slip < 1e-9)
+    else {
+      assert.ok(slip > 0)
+      assert.ok(Math.abs(impulse.y + (2 * mu * sy) / slip) < 1e-9)
+      assert.ok(Math.abs(impulse.z + (2 * mu * sz) / slip) < 1e-9)
+    }
+  }
+})
+
+test('audit catches unused friction even when the cone and energy checks pass', () => {
+  const { report } = oblique(2, 4, 3, 4, 2, true)
+  assert.deepEqual(report.failures, { frictionWork: 1 })
 })

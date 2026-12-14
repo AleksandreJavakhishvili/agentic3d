@@ -76,7 +76,7 @@ The optional proof path uses Lean 4.24.0 and its standard library. With Lean ava
 )
 ```
 
-The generated file is self-contained. A second reviewer can run Lean on it without Node, the engine, Z3 or any network access once the pinned toolchain is installed. The Linux simulation workflow regenerates it from the current checkout. The proofs use kernel reduction for concrete observations. The final commands print the axioms used by the general results and one observation.
+The generated file is self-contained. A second reviewer can run Lean on it without Node, the engine, Z3 or any network access once the pinned toolchain is installed. The Linux simulation workflow regenerates it from the current checkout. The proofs use kernel reduction for concrete observations. The final commands print the axioms used by the general results and one observation per family.
 
 [Impact.lean](lean/Impact.lean) proves identities for any integer masses and velocities. Scale rational quantities by common denominators for each dimension. With outgoing normal velocities x and y, let dp be the signed momentum error and ds the signed error in x − y relative to target t. The identities give each outgoing velocity and the energy change in terms of dp and ds. For positive masses, zero errors and a target whose magnitude does not exceed the incident relative speed, twice kinetic energy cannot increase. The central impact theorem derives that target bound from the same piecewise rule used for observations, including the resting threshold and restitution in quarters from 0 to 1. It concerns the ideal solution.
 
@@ -89,3 +89,11 @@ The generated file is self-contained. A second reviewer can run Lean on it witho
 | Increase in twice kinetic energy | 10⁻⁹ mass units × (mm/s)² |
 
 Three false observations must be rejected. They exercise momentum drift, missing rebound and energy injection at high common speed. The certificates establish bounded errors for the numbers in the file. Their provenance depends on the generator and the run. They do not verify the TypeScript implementation for arbitrary inputs, the floating-point hardware, collision detection or friction.
+
+### Friction and spin
+
+[Friction.lean](lean/Friction.lean) proves that a feasible impulse opposing final slip with saturated work minimizes the dot product with that slip over the entire friction disk. The proof compares against arbitrary feasible alternatives. A second theorem shows that an opposing impulse cannot increase combined tangential and rotational kinetic energy for a unit mass with a unit normal lever, diagonal inertia, no initial spin and a stationary plane.
+
+The same command generates 75 [oblique observations](friction.ts) with three inverse inertia pairs, five velocity pairs and five friction coefficients. Lean checks the recorded outgoing velocity, spin and load against the impulse within 10⁻¹⁰ in the corresponding units. The cap is twice the coefficient because the prescribed normal impulse is two. The squared impulse limit and maximum dissipation condition each allow 10⁻⁹ in their respective units. For cap B, slip s, impulse j and tolerance ε, the checker tests B²‖s‖² ≤ (ε − j·s)² and ε − j·s ≥ 0. This avoids a rounded square root. An additional negative control omits friction entirely.
+
+The native runtime audit evaluates the same work condition with a scale-dependent tolerance and reports `frictionWork`. In the unit fixture with initial tangential velocity (4, 3), inverse moments (4, 2) and coefficient 0.5, the previous axis-specific step left an excess of 0.03831 against a tolerance of 5.39 × 10⁻⁹. The common step passes. The proof covers the stated contact assumptions. Convergence of the iterative solver on arbitrary coupled scenes remains open.

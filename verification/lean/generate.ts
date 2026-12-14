@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
+import { frictionImpacts } from '../friction.js'
 import { centralImpacts } from '../central.js'
 
 // Multiplying by a power of two is exact for these finite values.
@@ -25,7 +26,25 @@ for (const { ma, mb, va, vb, e, x, y } of centralImpacts()) {
   statements.add(`Impact.accepts ${args.join(' ')}`)
 }
 assert.equal(statements.size, 768)
-console.log(readFileSync(new URL('./Impact.lean', import.meta.url), 'utf8'))
+for (const { mu, vy, vz, iy, iz, velocity, spin, impulse } of frictionImpacts()) {
+  const args = [
+    literal(1, S),
+    literal(mu, 4),
+    literal(vy, S),
+    literal(vz, S),
+    literal(iy, 1),
+    literal(iz, 1),
+    ...[...velocity, ...spin, ...impulse].map((value) => literal(value, S)),
+  ]
+  statements.add(`Friction.accepts ${args.join(' ')}`)
+}
+assert.equal(statements.size, 843)
+console.log('import Std')
+for (const source of ['Impact', 'Friction']) {
+  console.log(
+    readFileSync(new URL(`./${source}.lean`, import.meta.url), 'utf8').replace(/^import Std\n/, ''),
+  )
+}
 for (const [i, statement] of [...statements].entries()) {
   console.log(`theorem observed${i} : ${statement} = true := by decide +kernel`)
 }
@@ -42,4 +61,10 @@ example : Impact.accepts 8 8 (1000000*Impact.scale) (1000000*Impact.scale) 0
 #print axioms Impact.centralImpact
 #print axioms Impact.energyBalance
 #print axioms observed767
+-- Dropping the entire tangential impulse leaves excessive slip.
+example : Friction.accepts Impact.scale 8 (4*Impact.scale) (3*Impact.scale) 4 2
+    0 (4*Impact.scale) (3*Impact.scale) 0 0 0 (2*Impact.scale) 0 0 = false := by decide +kernel
+#print axioms Friction.minimumWork
+#print axioms Friction.passiveFriction
+#print axioms observed842
 `)

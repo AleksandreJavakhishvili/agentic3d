@@ -16,6 +16,7 @@ type Metric =
   | 'angularImpulse'
   | 'normalImpulse'
   | 'frictionCone'
+  | 'frictionWork'
   | 'missingImpulse'
 type Event = {
   pair: [string, string]
@@ -176,12 +177,26 @@ export function impactAudit() {
         x.apply(impulse)
         y.apply(impulse)
         const load = impulse.dot(n)
-        const friction = impulse.clone().addScaledVector(n, -load).length()
+        const tangent = impulse.clone().addScaledVector(n, -load)
+        const budget = mu * Math.max(0, load)
         test(at, 'normalImpulse', -load, impulse.length())
-        test(at, 'frictionCone', friction - mu * Math.max(0, load), impulse.length())
+        test(at, 'frictionCone', tangent.length() - budget, impulse.length())
         // A point with no load may separate faster than its target because
         // another point on the same body carries the reaction.
-        const speed = x.velocity().sub(y.velocity()).dot(n)
+        const relative = x.velocity().sub(y.velocity())
+        const speed = relative.dot(n)
+        if (budget > 0) {
+          // Coulomb friction minimizes the dot product with final slip over
+          // the impulse disk. Sticking gives zero slip, sliding uses the rim.
+          const slip = relative.addScaledVector(n, -speed)
+          const slipSpeed = slip.length()
+          test(
+            at,
+            'frictionWork',
+            budget * slipSpeed + tangent.dot(slip),
+            budget * Math.max(scale, slipSpeed),
+          )
+        }
         const error = load > 1e-11 ? Math.abs(speed - target) : Math.max(0, target - speed)
         test(at, 'normalSpeed', error, scale)
       }

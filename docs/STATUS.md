@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 519 passed with two test workers and no skips including physics gameplay and sandbox replay debugging, stills and video. The [native physics tests](../tests/native-physics.test.ts) cover 96 off-center approaches and coupled rolling contacts. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 521 passed with two test workers and no skips including physics gameplay and sandbox replay debugging, stills and video. The [native physics tests](../tests/native-physics.test.ts) cover 96 off-center approaches and coupled rolling contacts. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | [Editable fusion assets](MODELING.md#editable-fusion-assets) | The [compact grip](../benchmarks/fibers/README.md#editable-grip) opened through the CLI with 197 objects and 1,436,320 triangles. The GLB matched the baked scene byte for byte. Verified world-space clearance edits, baking and revision restore. |
@@ -61,7 +61,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Deformable sheets
 
-[Lean certificates](../verification/README.md#lean-impact-certificates) cover 768 measured central impacts and three negative controls. The general ideal energy proof applies to isolated one-dimensional impacts with positive masses and exact momentum and target speed. The observed velocities are checked against numerical tolerances.
+[Lean certificates](../verification/README.md#lean-impact-certificates) cover 768 measured central impacts, 75 friction and spin cases and four negative controls. The general ideal energy proof applies to isolated one-dimensional impacts with positive masses and exact momentum and target speed. The observed velocities are checked against numerical tolerances.
 
 [Violation breakpoints](PHYSICS.md#stop-on-a-failed-contact-check) stop native simulation and game replay on the same failed contact tick. Frictionless chains of 4, 8, 16, 32, 65, 66, 128, 256 and 512 equal masses matched the analytic response. The [coupled normal solver](PHYSICS.md#coupled-normal-impulses) resolved the 1,000-to-1 mass ratio example. The three-sphere sweep passed 240 cases. Opposing moving supports still trigger the expected audit failure.
 
