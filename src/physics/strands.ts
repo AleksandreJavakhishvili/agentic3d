@@ -1,3 +1,4 @@
+import { layout, strandContacts } from './strand-contact.js'
 import { Matrix4, Vector3 } from 'three'
 import { poseSampler } from '../animated-pose.js'
 import { fiberGeometry } from '../fibers.js'
@@ -20,6 +21,7 @@ function strands(
   initial: Matrix4,
   dt: number,
   gravity: Vector3,
+  radius: number,
 ) {
   function store(data: Float64Array, i: number, v: Vector3) {
     data[i] = v.x
@@ -33,15 +35,7 @@ function strands(
   const edge = new Vector3(),
     other = new Vector3(),
     normal = new Vector3()
-  // Each contiguous record holds two link lengths, four world-space rest
-  // vectors, and current/previous positions for both moving nodes.
-  const stride = 26,
-    baseIndex = 2,
-    normalIndex = 5,
-    jointTarget = 8,
-    tipTarget = 11,
-    joint = 14,
-    tip = 20
+  const { stride, baseIndex, normalIndex, jointTarget, tipTarget, joint, tip } = layout
   const count = xyz.length / 21
   const data = new Float64Array(count * stride)
   const rest = new Float64Array(count * 12)
@@ -121,8 +115,11 @@ function strands(
     if (edge.lengthSq() < 1e-20) edge.copy(normal).multiplyScalar(length)
     else edge.setLength(Math.sqrt(length * length - min * min)).addScaledVector(normal, min)
   }
+  const contacts = settings.selfCollision ? strandContacts(data, radius * 0.6) : undefined
+  const velocity = contacts && new Float64Array(count * 6)
   let maxTipDisplacementMm = 0
   function reset(pose: Matrix4, motion?: ReturnType<Solver['motion']>) {
+    contacts?.reset()
     previousPose.copy(pose)
     inverse.copy(pose).invert()
     maxTipDisplacementMm = 0
@@ -201,6 +198,34 @@ function strands(
         }
       }
     }
+    if (contacts && velocity) {
+      // Split positional correction from the velocity estimate. Dense
+      // overlapping grooms would otherwise launch their neighbors.
+      for (let j = 0, k = 0; j < data.length; j += stride) {
+        for (let p = j + joint; p <= j + tip; p += 6)
+          for (let axis = p; axis < p + 3; axis++) velocity[k++] = data[axis] - data[axis + 3]
+      }
+      contacts.reset()
+      for (let pass = 0; pass < 4 && contacts.pass(); pass++) {
+        peak = 0
+        for (let j = 0; j < data.length; j += stride) {
+          base.fromArray(data, j + baseIndex)
+          normal.fromArray(data, j + normalIndex)
+          mid.fromArray(data, j + joint)
+          end.fromArray(data, j + tip)
+          constrain(base, mid, data[j])
+          constrain(mid, end, data[j + 1])
+          store(data, j + joint, mid)
+          store(data, j + tip, end)
+          peak = Math.max(peak, end.distanceToSquared(target.fromArray(data, j + tipTarget)))
+        }
+      }
+      if (contacts.contactingStrands)
+        for (let j = 0, k = 0; j < data.length; j += stride) {
+          for (let p = j + joint; p <= j + tip; p += 6)
+            for (let axis = p; axis < p + 3; axis++) data[axis + 3] = data[axis] - velocity[k++]
+        }
+    }
     if (!Number.isFinite(peak)) throw Error('Nonfinite strand displacement')
     maxTipDisplacementMm = Math.sqrt(peak)
     if (moved) {
@@ -224,7 +249,16 @@ function strands(
     }
     return { positions, indices: asset.indices.slice() }
   }
-  return { step, geometry, reset, summary: () => ({ count, maxTipDisplacementMm }) }
+  return {
+    step,
+    geometry,
+    reset,
+    summary: () => ({
+      count,
+      maxTipDisplacementMm,
+      ...(contacts && { contactingStrands: contacts.contactingStrands }),
+    }),
+  }
 }
 
 export function strandSystem(frame: Frame, input: PhysicsInput, solver: Solver) {
@@ -252,7 +286,7 @@ export function strandSystem(frame: Frame, input: PhysicsInput, solver: Solver) 
     const asset = recipe.compressAgainst
       ? fiberGeometry(frame, { ...recipe, compressAgainst: null }).asset
       : frame.model.meshes[frame.model.objects[name].mesh]
-    const system = strands(asset, recipe.dynamics!, pose(0), input.dt, gravity)
+    const system = strands(asset, recipe.dynamics!, pose(0), input.dt, gravity, recipe.radius)
     function reset(seconds: number) {
       system.reset(pose(seconds), body === undefined ? undefined : solver.motion(body))
     }

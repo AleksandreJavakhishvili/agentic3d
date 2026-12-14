@@ -217,3 +217,80 @@ test('rotating strands match a single-strand solve across full and partial batch
     positions.fill(NaN)
   }
 })
+
+for (const backend of ['native', 'rapier'] as const)
+  test(backend + ' separates crossing strands across batches and preserves pinned roots', async (t) => {
+    const scene = brush(backend)
+    scene.physics!.bodies = {}
+    scene.physics!.gravity = [0, 0, 0]
+    scene.physics!.substeps = 1
+    const layer = scene.fibers!.pile
+    layer.count = 33
+    layer.dynamics!.selfCollision = true
+    const frame = evaluate(scene)
+    const xyz = frame.model.meshes[frame.model.objects.pile.mesh].positions
+    function ring(x: number, z: number, r: number) {
+      return [x + r, 0, z, x - r / 2, r, z, x - r / 2, -r, z]
+    }
+    for (let i = 0; i < 33; i++) {
+      const sign = i === 0 ? -1 : 1
+      const x = i === 0 || i === 32 ? 0 : i * 10
+      xyz.splice(
+        i * 21,
+        21,
+        ...ring(x + 2 * sign, 0, layer.radius),
+        ...ring(x + sign, 4, layer.radius * 0.6),
+        x - sign,
+        0,
+        8,
+      )
+    }
+    const w = await openPhysics(frame)
+    t.after(() => w.free())
+    const rest = w.strandGeometry('pile').positions
+    w.step()
+    const p = w.strandGeometry('pile').positions
+    assert.equal(w.strandState().pile.contactingStrands, 2)
+    const crossing = (i: number) =>
+      new Vector3()
+        .fromArray(p, i + 9)
+        .add(new Vector3().fromArray(p, i + 12))
+        .add(new Vector3().fromArray(p, i + 15))
+        .divideScalar(3)
+        .lerp(new Vector3().fromArray(p, i + 18), 0.5)
+    assert.ok(crossing(0).distanceTo(crossing(32 * 21)) >= layer.radius * 0.6 - 1e-6)
+    for (let i = 0; i < p.length; i += 21) {
+      assert.deepEqual(p.slice(i, i + 9), rest.slice(i, i + 9))
+      lengths(p, i).forEach((d, k) => assert.ok(Math.abs(d - lengths(rest, i)[k]) < 1e-8))
+    }
+    assert.ok(
+      Math.abs(
+        w.strandState().pile.maxTipDisplacementMm -
+          new Vector3().fromArray(p, 18).distanceTo(new Vector3().fromArray(rest, 18)),
+      ) < 1e-7,
+    )
+  })
+
+test('parallel overlapping fibers separate without gaining launch velocity', async (t) => {
+  const scene = brush()
+  delete scene.animation
+  scene.physics!.bodies = {}
+  scene.physics!.gravity = [0, 0, 0]
+  scene.physics!.substeps = 1
+  const layer = scene.fibers!.pile
+  layer.count = 2
+  layer.spread = 0
+  layer.variation = 0
+  layer.dynamics = { frequencyHz: 1e-6, damping: 0, selfCollision: true }
+  const frame = evaluate(scene)
+  const xyz = frame.model.meshes[frame.model.objects.pile.mesh].positions
+  for (let k = 0; k < 21; k++) xyz[k + 21] = xyz[k] + (k % 3 === 0 ? 0.12 : 0)
+  const w = await openPhysics(frame)
+  t.after(() => w.free())
+  w.step()
+  const p = w.strandGeometry('pile').positions
+  assert.ok(p[30] - p[9] > layer.radius * 1.19)
+  for (let i = 0; i < 30; i++) w.step()
+  const end = w.strandGeometry('pile').positions
+  assert.ok(end.every((x, i) => Math.abs(x - p[i]) < 1e-6))
+})

@@ -56,6 +56,7 @@ export const fiberRecipe = settings.omit({ name: true }).extend({
     .strictObject({
       frequencyHz: z.number().positive().max(1000).describe('Restoring spring frequency in Hz'),
       damping: z.number().nonnegative().max(1000).describe('Relative velocity decay per second'),
+      selfCollision: z.boolean().optional().describe('Separate strands within this layer'),
     })
     .nullable()
     .optional()

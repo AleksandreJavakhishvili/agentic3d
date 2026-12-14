@@ -105,3 +105,11 @@ The sampling benchmark records wall time in milliseconds. `totalMs` measures 120
 | Solver plus 30 mesh samples | 2,516 ms | 1,711 ms |
 
 The machine ran other CPU-intensive tasks during this series. Combined times varied from 1.29 to 8.08 seconds for the batched solver. In a separate lighter-load run, the batched solver took 797 ms plus 101 ms for mesh extraction. The latter run reached the one-second compute budget. Neither measurement establishes a sustained interactive frame rate. Pip's carrier was stationary. The moving brush comparisons check coordinates only.
+
+### Within-layer contact
+
+Run `node --import tsx benchmarks/fibers/brush.ts --contact` for a separate Brush Contact scene, still and animated GLB. Add `--movie` to render video. The [verification guide](../../verification/README.md) describes the independent collision checks.
+
+On a native 1,152-strand run, 1,147 strands received a correction in the final substep of tick 20, 1,149 at tick 37 and 1,151 at tick 144. Mean tip X offsets were −1.828, +2.117 and +0.011 mm respectively. These counts measure solver work. They cannot certify that all penetrations were removed.
+
+One local timing of 144 calls to `world.step()` took 13.38 seconds with contact and 0.059 seconds without, excluding initialization and output. The test suite was running concurrently. Treat dense contact as an offline feature for now. The [default path](#batched-strand-integration) keeps contact disabled.

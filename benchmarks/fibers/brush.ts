@@ -5,6 +5,8 @@ import { traceImage } from '../../src/tracer.js'
 import { makeMovie } from '../../src/movie.js'
 
 const scene = brushScene(process.argv.includes('--rapier') ? 'rapier' : 'native')
+const contact = process.argv.includes('--contact')
+if (contact) scene.fibers!.pile.dynamics!.selfCollision = true
 const frame = evaluate(scene)
 const world = await openPhysics(frame)
 try {
@@ -20,7 +22,7 @@ try {
 } finally {
   world.free()
 }
-const stem = '../Brush'
+const stem = contact ? '../Brush Contact' : '../Brush'
 await writeFile(stem + '.json', JSON.stringify(scene, null, 2) + '\n')
 const quality = { toneMapping: 'filmic', sampler: 'progressive', denoise: true } as const
 for await (const f of motionFrames(scene, [37 / 120])) {

@@ -65,7 +65,7 @@ for (const backend of ['rapier', 'native'] as const) {
           bend: 0,
           spread: 0.1,
           seed: 2,
-          dynamics: { frequencyHz: 8, damping: 8 },
+          dynamics: { frequencyHz: 8, damping: 8, selfCollision: true },
         },
       }
       const { html } = await packageGame(evaluate(moving), 1, demo)
