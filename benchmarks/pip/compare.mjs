@@ -1,0 +1,52 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { PNG } from 'pngjs'
+
+const read = (name) => readFileSync(new URL(name, import.meta.url))
+const runs = ['agentic3d', 'blender'].map((dir) => {
+  const bytes = read(dir + '/result.png')
+  const { width, height } = PNG.sync.read(bytes)
+  if (width !== 1024 || height !== 1024) throw Error('Expected square 1024px PNG in ' + dir)
+  const hash = createHash('sha256').update(bytes).digest('hex')
+  console.log(dir, hash)
+  return { name: dir === 'blender' ? 'Blender' : 'Agentic3D', hash, image: bytes.toString('base64') }
+})
+// Deterministic order based on file content, independent of engine names.
+runs.sort((a, b) => a.hash.localeCompare(b.hash))
+const html = `<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pip · One shot study</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;background:#10181e;color:#faf5eb;font:16px/1.55 system-ui;max-width:1900px;padding:3vw}
+header,main,footer,nav{display:flex;gap:1.5vw;align-items:center;justify-content:space-between}
+section{flex:1;min-width:0}
+h1{font:normal clamp(28px,4vw,66px)/1 Georgia;margin:.18em 0 .45em}
+small,summary{color:#7be1c1;letter-spacing:.13em;font:600 12px monospace;text-transform:uppercase}
+p{max-width:86ch;color:#c6d3d9}
+img{display:block;width:100%;border-radius:10px;cursor:zoom-in}
+button{cursor:pointer;background:#80eac7;color:#10212c;border:none;border-radius:24px;padding:12px 20px;font:bold 14px system-ui}
+nav{padding:12px 0;color:#ffcb97}
+details{margin:1em 0}summary{cursor:pointer}
+dialog{border:0;background:transparent;padding:0;max-width:96vw;max-height:96vh}dialog::backdrop{background:#000d}dialog img{width:min(94vw,94vh,1024px);cursor:zoom-out}
+@media(max-width:680px){main,footer{display:block}button{padding:10px}}
+</style>
+<header><div><small>01 / One shot · Codex</small><h1>Pip, the courier</h1></div><button id="reveal">Reveal engines</button></header>
+<main>${runs.map(({ image, name }, i) => `<section><img tabindex="0" alt="Render ${'AB'[i]}. Open full size" src="data:image/png;base64,${image}"><nav><strong>${'AB'[i]} &nbsp; <span hidden>${name}</span></strong>1024 × 1024</nav></section>`).join('')}</main>
+<footer><p>Compare expression, silhouette, materials, lighting and fidelity to the brief. Select an image to enlarge it. Each agent authored its own geometry from the same brief without seeing a preview.</p></footer>
+<details><summary>Read the shared prompt</summary><p>${read('prompt.txt').toString().replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</p></details>
+<dialog><img alt="Enlarged render"></dialog>
+<script>
+const dialog=document.querySelector('dialog')
+for(const img of document.querySelectorAll('main img')){
+ img.onclick=()=>{dialog.firstChild.src=img.src;dialog.showModal()}
+ img.onkeydown=e=>{if(e.key==='Enter')img.click()}
+}
+dialog.onclick=()=>dialog.close()
+const button=document.querySelector('button')
+button.onclick=()=>{
+ for(const name of document.querySelectorAll('span'))name.hidden=!name.hidden
+ button.textContent=document.querySelector('span').hidden?'Reveal engines':'Hide engines'
+}
+</script></html>`
+writeFileSync(new URL('../../../Pip comparison.html', import.meta.url), html)

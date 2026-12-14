@@ -1,0 +1,25 @@
+# Pip • one-shot character study
+
+Run `node benchmarks/pip/compare.mjs` from the repository root after `npm ci`. Open `../Pip comparison.html` offline. It embeds the two original PNG files unchanged, orders them by SHA-256 and hides the labels. Select a picture to enlarge it. Record your preference for expression, silhouette, materials, light and adherence to the brief before revealing the engines.
+
+## Method
+
+Two fresh Codex agents inherited the same model and received the identical [art prompt](prompt.txt). Their tool assignments differed. Each wrote one procedural scene script in isolation with no asset downloads, image generation, preview or visual feedback. Both had the same approximate 3,000-token authoring target and a 64 sample ceiling. The setup permitted reading local engine code. I ran the scripts on an Apple silicon Mac. An early invocation of the Agentic3D script during authoring failed validation on zero normals before rendering. The author independently handled the pole normals in its completed script. No failure details or images were sent back to either agent. Both finished scripts produced a 1024 × 1024 image at 64 samples on their first execution after handoff.
+
+This compares end-to-end authoring from one description. Each agent chose geometry, camera, light levels and materials independently. Blender 4.5.3 used Cycles CPU with denoising. Agentic3D used its automatic native backend selection and no denoising. The run does not control for hardware, rendering time or random variation. It cannot rank raw engine speed or isolate renderer quality.
+
+## Rebuild scenes
+
+Use a fresh checkout to keep the reference PNGs intact. These commands overwrite the corresponding results. Blender is only needed to regenerate its entry.
+
+```sh
+node --import tsx benchmarks/pip/agentic3d/make.ts
+blender --background --factory-startup --python-exit-code 1 --python benchmarks/pip/blender/make.py
+node benchmarks/pip/compare.mjs
+```
+
+The scripts write editable scene.json and source.blend beside their respective PNGs. Rebuilds may vary by backend and version.
+
+## Review after reveal
+
+My preference was Blender in this pair. Its key and fill keep the eyes and paws legible, with soft highlights on the hat, bag and arms. Agentic3D has distinctive cheek tufts, a clear strap and a strong striped tail silhouette. The cap obscures the eyebrows in shadow, dark areas lose detail, small gold fragments interrupt the cap and the backdrop shows a floor seam. Both poses are fairly static. These observations suggest a follow-up with neutral exposure checks, softer fill, improved surface highlights and a continuous studio sweep. Keep that experiment separate from these originals.
