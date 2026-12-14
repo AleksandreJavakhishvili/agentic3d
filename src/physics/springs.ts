@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { id } from '../id.js'
 import type { PhysicsInput, Solver } from '../physics.js'
 import type { Frame } from '../types.js'
-import { impulseRow, massProperties, torque } from './impulse.js'
+import { carrierMotion, impulseRow, massProperties, torque } from './impulse.js'
 
 export const minimumSpringLength = 1e-10
 type SpringSolve = {
@@ -82,6 +82,16 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
     })
   const properties = instances.map(({ config, half }) => massProperties(config, half))
   const g = new Vector3(...gravity)
+  type State = ReturnType<typeof carrierMotion>
+  let transfers:
+    | {
+        name: string
+        centerMm: [number, number, number]
+        before: State
+        after: State
+        predicted: State
+      }[]
+    | undefined
   let observations: Record<string, SpringSolve> | undefined
   const stats = {
     sparseGroups: 0,
@@ -106,12 +116,15 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
   ) {
     const samples: Record<string, SpringSolve> | undefined = audit ? {} : undefined
     observations = samples
+    const starts = audit ? new Map<number, State>() : undefined
     // Work on snapshots so coupled springs see one another's predicted
     // velocities without applying intermediate impulses to either backend.
     const bodies = new Map(
       [...involved].map((i) => {
         const state = solver.motion(i)
         const prop = properties[i]
+        if (starts && prop.invMass && !disabled.has(instances[i].name))
+          starts.set(i, carrierMotion(state))
         const body = { ...state, ...prop, inverse: state.orientation.clone().invert() }
         // Predict mean drift including gravity and the current tick's load.
         if (prop.invMass) {
@@ -242,6 +255,21 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
       }
     }
     for (const row of rows) row.commit()
+    transfers =
+      starts &&
+      Array.from(starts, ([i, before]) => {
+        const after = solver.motion(i)
+        const predicted = bodies.get(i)!
+        if (!after.position.equals(predicted.position))
+          throw Error('Spring impulse changed body position before integration: ' + instances[i].name)
+        return {
+          name: instances[i].name,
+          centerMm: predicted.position.toArray(),
+          before,
+          after: carrierMotion(after),
+          predicted: carrierMotion(predicted),
+        }
+      })
     return loads
   }
   function place(get: (name: string) => number[], set: (name: string, matrix: number[]) => void) {
@@ -278,6 +306,7 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
     step,
     place,
     potential,
+    transfers: () => transfers && structuredClone(transfers),
     profile: () => observations && structuredClone(stats),
     read: () => observations && structuredClone(observations),
   }

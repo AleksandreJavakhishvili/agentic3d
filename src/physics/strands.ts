@@ -1,5 +1,6 @@
 import type { CarrierProbe } from './carrier-certificate.js'
-import { carrierMotion, strandLoads } from './strand-load.js'
+import { carrierMotion } from './impulse.js'
+import { strandLoads } from './strand-load.js'
 import { strandReaction } from './strand-reaction.js'
 import { layout, strandContacts } from './strand-contact.js'
 import { Matrix4, Vector3 } from 'three'

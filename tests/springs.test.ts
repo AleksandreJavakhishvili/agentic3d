@@ -312,3 +312,35 @@ for (const backend of ['native', 'rapier'] as const)
       assert.deepEqual(sample.springLoads, (await simulate(f, 1, 1)).frames[1].springLoads)
     }
   })
+
+for (const backend of ['native', 'rapier'] as const)
+  test(
+    backend + ' spring transfers isolate the applied impulse from gravity and held loads',
+    async (t) => {
+      const scene = fixture(
+        backend,
+        { anchorB: [0.8, 0, 0] },
+        {
+          gravity: [0, 0, -1000],
+          forces: [{ target: 'bob', start: 1, end: 1, newtons: [1, 0, 0] }],
+        },
+      )
+      const world = await openPhysics(scene, { auditSprings: true })
+      t.after(() => world.free())
+      assert.equal(world.springTransfers(), undefined)
+      world.step()
+      const transfers = world.springTransfers()!
+      assert.equal(transfers.length, 1)
+      const { name, before, after } = transfers[0]
+      assert.equal(name, 'bob')
+      assert.deepEqual(before.velocityMmS, [0, 0, 0])
+      const [x, , z] = after.velocityMmS
+      assert.ok(z > 0)
+      assert.ok(Math.abs(after.spinRadS[1] + (0.8 * z) / 0.4) < 1e-5)
+      const final = world.motion('bob').velocityMmS
+      assert.ok(Math.abs(final[0] - x - 1) < 1e-5)
+      assert.ok(Math.abs(final[2] - z + 1) < 1e-5)
+      after.velocityMmS[0] = 12345
+      assert.equal(world.springTransfers()![0].after.velocityMmS[0], x)
+    },
+  )

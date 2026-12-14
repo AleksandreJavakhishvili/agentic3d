@@ -4,14 +4,6 @@ import { layout } from './strand-contact.js'
 import { massProperties } from './impulse.js'
 import { readLoad } from './forces.js'
 
-export function carrierMotion({ velocity, spin, orientation }: ReturnType<Solver['motion']>) {
-  return {
-    velocityMmS: velocity.toArray(),
-    spinRadS: spin.toArray(),
-    orientation: orientation.toArray(),
-  }
-}
-
 const { stride, joint, tip } = layout
 type Layer = {
   name: string

@@ -107,6 +107,7 @@ const packet = z.strictObject({
     z.literal(5),
     z.literal(6),
     z.literal(7),
+    z.literal(8),
   ]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -127,7 +128,9 @@ function matches(sample: ContactSample, { pair, tick, substep, subdivision, poin
 }
 
 // Keep regenerated certificate hashes stable across checkout line endings.
-async function specification(name: 'Contact' | 'Sweep' | 'Balance' | 'Carrier' | 'Mechanical') {
+async function specification(
+  name: 'Contact' | 'Sweep' | 'Balance' | 'Carrier' | 'Mechanical' | 'Transfer',
+) {
   const text = await readFile(join(root, 'verification/lean', name + '.lean'), 'utf8')
   return text.replaceAll('\r\n', '\n')
 }
@@ -188,6 +191,14 @@ export async function contactSource(data: string) {
           ...raw.definitions,
           raw.theorem,
           ...raw.impulseChecks,
+          ...(raw.transferChecks.length
+            ? [
+                await specification('Transfer'),
+                ...raw.transferDefs,
+                ...raw.transferChecks,
+                ...raw.closingChecks,
+              ]
+            : []),
         ]
       : []),
     ...(sweeps.length ? [(await specification('Sweep')).replace(/^import Std\n/, ''), ...sweeps] : []),
@@ -214,6 +225,9 @@ export async function contactSource(data: string) {
     ...(mechanical
       ? {
           mechanicalChecks: 1,
+          ...(raw?.transferChecks.length
+            ? { transferChecks: raw.transferChecks.length, closingChecks: raw.closingChecks.length }
+            : {}),
           ...(raw?.impulseChecks.length ? { springChecks: raw.impulseChecks.length } : {}),
           ...(mechanical.suspension ? { springs: mechanical.suspension.links.length } : {}),
           substep: mechanical.substep,
@@ -254,12 +268,12 @@ export async function checkContactSource(source: string) {
     const e = error as Error & { stdout?: string; stderr?: string }
     const message = (e.stdout || e.stderr || e.message).trim()
     const hit =
-      /Observed\.lean:(\d+):\d+: error: (?:Tactic .decide. proved that the proposition|Sweep predicate refuted|Mechanical predicate refuted)/.exec(
+      /Observed\.lean:(\d+):\d+: error: (?:Tactic .decide. proved that the proposition|Sweep predicate refuted|Mechanical predicate refuted|Transfer predicate refuted)/.exec(
         message,
       )
     const index =
       hit &&
-      /^theorem (contact|relative|body|energy|sweep|carrier|mechanical|spring)(\d+)(?:_(\d+))? :/.exec(
+      /^theorem (contact|relative|body|energy|sweep|carrier|mechanical|spring|transfer|closing)(\d+)(?:_(\d+))? :/.exec(
         source.split('\n')[Number(hit[1]) - 1] ?? '',
       )
     if (index)
@@ -278,6 +292,7 @@ export async function checkContactSource(source: string) {
 }
 
 function packetVersion(filter: Filter, mechanical?: MechanicalData) {
+  if (mechanical?.suspension?.transfers) return 8
   if (mechanical?.suspension) return mechanical.suspension.links[0].solve ? 7 : 6
   return filter.mechanical ? 5 : filter.carrier ? 4 : filter.sweeps ? 3 : filter.balances ? 2 : 1
 }

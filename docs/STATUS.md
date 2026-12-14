@@ -138,3 +138,7 @@ The CLI, SDK and MCP expose read-only field diffs and stale edit review. The bro
 ## Stiff spring regression
 
 Two springs at 10⁶ N/m and 10 kg/s damping act along the same axis on a 1 kg body at a separation of 11 mm. Their rest lengths are 10 and 12 mm. At a 10 ms step the old twelve-pass solve produced 78.7 mm/s of unintended speed and 0.622 J of extra energy on both backends. The coupled correction left the body stationary. [Regression tests](../tests/springs.test.ts) also cover reversed link order, load sharing, cable release and 128 parallel links. Lean verified all 64 equations in a dense certificate. Larger simulations can use [spring profiles](PHYSICS.md#inspect-spring-convergence) to locate convergence problems.
+
+## Spring transfer verification
+
+[Version 8 certificates](../verification/README.md#verify-spring-momentum-transfer) check actual backend momentum changes, the solver's velocity prediction and the closing speed of every spring. Both backends passed the pendulum sample at tick 60 and an off-center loaded assembly of spinning box, cylinder and sphere colliders. Regression tests remove each recorded velocity or spin increment, remove applied torque and change damping and speed together while preserving the original spring equation. The new checks rejected those changes. Offline replay also passed on earlier version 5, 6 and 7 files.

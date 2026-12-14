@@ -43,7 +43,17 @@ const spring = z.strictObject({
   stiffness: springSchema.shape.stiffness,
   tensionOnly: z.boolean(),
 })
+const transfer = z.strictObject({
+  name: id,
+  centerMm: vec,
+  before: carrierMotionSchema,
+  after: carrierMotionSchema,
+  predicted: carrierMotionSchema,
+  newtons: vec,
+  torqueNmm: vec,
+})
 const suspension = z.strictObject({
+  transfers: z.array(transfer).min(1).max(64).optional(),
   supports: z.array(support).max(64),
   links: z.array(spring).min(1).max(64),
 })
@@ -95,6 +105,19 @@ export const mechanicalData = z
       const moving = new Set(solids.map((b) => b.name))
       const fixed = new Set(supports.map((b) => b.name))
       const used = new Set(links.flatMap((l) => [l.a, l.b]))
+      if (suspension.transfers) {
+        const names = new Set(suspension.transfers.map((t) => t.name))
+        if (
+          !links[0].solve ||
+          names.size !== suspension.transfers.length ||
+          [...names].some((n) => !moving.has(n) || !used.has(n)) ||
+          [...used].some((n) => moving.has(n) && !names.has(n))
+        )
+          ctx.addIssue({
+            code: 'custom',
+            message: 'Expected one impulse transfer per connected dynamic body and all spring equations',
+          })
+      }
       if (
         fixed.size !== supports.length ||
         new Set(links.map((l) => l.name)).size !== links.length ||
@@ -130,6 +153,10 @@ export type MechanicalProbe = {
 export function observeMechanical(scene: Scene, world: PhysicsWorld, r: EnergyReading) {
   const p = expandedPhysics(scene)!
   const observations = world.springSolve()
+  const transfers = world.springTransfers()?.map((t) => ({
+    ...t,
+    ...(world.appliedLoad(t.name) ?? { newtons: [0, 0, 0], torqueNmm: [0, 0, 0] }),
+  }))
   const links = Object.entries(p.springs ?? {}).map(
     ([name, { a, b, anchorA, anchorB, restLength, stiffness, tensionOnly }]) => ({
       name,
@@ -143,7 +170,8 @@ export function observeMechanical(scene: Scene, world: PhysicsWorld, r: EnergyRe
       tensionOnly,
     }),
   )
-  if (links.some((l) => !l.solve)) throw Error('Missing spring solve observation')
+  if (links.length && (!transfers || links.some((l) => !l.solve)))
+    throw Error('Missing spring solve observation')
   const supports = [...new Set(links.flatMap((l) => [l.a, l.b]))]
     .filter((name) => p.bodies[name].type !== 'dynamic')
     .map((name) => {
@@ -184,7 +212,7 @@ export function observeMechanical(scene: Scene, world: PhysicsWorld, r: EnergyRe
     backend: p.backend,
     dt: p.dt / substeps,
     gravity: p.gravity,
-    ...(links.length ? { suspension: { supports, links } } : {}),
+    ...(links.length ? { suspension: { supports, links, transfers } } : {}),
     solids,
     layers,
     reading: { rigidKineticJ, fiberKineticJ, springJ, fiberSpringJ, gravityJ },
@@ -225,10 +253,16 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
   const poses = new Map([...solids, ...supports].map((b) => [b.name, b]))
   for (const b of supports) values.push(...b.centerMm, ...b.orientation)
   for (const l of links) values.push(...l.anchorA, ...l.anchorB, l.stiffness, l.restLength)
+  const transfers = data.suspension?.transfers ?? []
+  for (const t of transfers) {
+    values.push(...t.centerMm, ...t.newtons, ...t.torqueNmm)
+    for (const m of [t.before, t.after, t.predicted])
+      values.push(...m.orientation, ...m.velocityMmS, ...m.spinRadS)
+  }
   const enc = literals(values)
   const { literal, vector, scale } = enc
-  const anchor = (body: string, offset: number[]) => {
-    const { centerMm, orientation } = poses.get(body)!
+  const anchor = (body: string, offset: number[], source = poses) => {
+    const { centerMm, orientation } = source.get(body)!
     return (
       '⟨' +
       [vector(centerMm), vector(orientation.slice(0, 3)), literal(orientation[3]), vector(offset)].join(
@@ -249,6 +283,77 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
       ].join(',') +
       '⟩',
   )
+  const transferDefs: string[] = []
+  const transferChecks: string[] = []
+  const closingChecks: string[] = []
+  if (transfers.length) {
+    const initial = new Map(poses)
+    for (const t of transfers)
+      initial.set(t.name, { name: t.name, centerMm: t.centerMm, orientation: t.before.orientation })
+    const predictions = new Map(transfers.map((t, i) => [t.name, name + 'Prediction' + i]))
+    for (const t of transfers)
+      transferDefs.push(
+        'def ' + predictions.get(t.name) + ' : Carrier.Motion := ' + motionLiteral(t.predicted, enc),
+      )
+    const loads = new Map(transfers.map((t) => [t.name, [] as string[]]))
+    for (const [i, l] of links.entries()) {
+      const { mode, axes } = l.solve!
+      const pack = (key: 'separationMm' | 'impulseKgMmS' | 'closingMmS') =>
+        vector([axes[0][key], axes[1]?.[key] ?? 0, axes[2]?.[key] ?? 0])
+      const ref = name + 'Start' + i
+      transferDefs.push(
+        'def ' +
+          ref +
+          ' : Transfer.Link := ⟨' +
+          [
+            anchor(l.a, l.anchorA, initial),
+            anchor(l.b, l.anchorB, initial),
+            mode === 'point',
+            pack('separationMm'),
+            pack('impulseKgMmS'),
+          ].join(',') +
+          '⟩',
+      )
+      const closingArgs = [
+        scale,
+        literal(minimumSpringLength),
+        literal(l.restLength),
+        l.tensionOnly,
+        ref,
+        pack('closingMmS'),
+        predictions.get(l.a) ?? 'Transfer.still',
+        predictions.get(l.b) ?? 'Transfer.still',
+      ]
+      closingChecks.push(
+        `theorem closing${i} : Transfer.closing ${closingArgs.join(' ')} = true := by decide +kernel`,
+      )
+      loads.get(l.a)?.push('Transfer.contribution ' + scale + ' ' + ref + ' true')
+      loads.get(l.b)?.push('Transfer.contribution ' + scale + ' ' + ref + ' false')
+    }
+    for (const [i, t] of transfers.entries()) {
+      const solid = solids.find((b) => b.name === t.name)!
+      const args = [
+        scale,
+        literal(solid.mass),
+        data.backend === 'rapier',
+        solidShapes.indexOf(solid.shape),
+        vector(solid.dimensionsMm),
+        motionLiteral(t.before, enc),
+        motionLiteral(t.after, enc),
+        predictions.get(t.name),
+        literal(dt),
+        vector(gravity),
+        vector(t.newtons),
+        vector(t.torqueNmm),
+        '[' + loads.get(t.name)!.join(',') + ']',
+      ]
+      const ref = name + 'Transfer' + i
+      transferDefs.push('def ' + ref + ' := Transfer.accepts ' + args.join(' '))
+      transferChecks.push(
+        `theorem transfer${i} : ${ref} = true := by first | decide +kernel | (have bad : ${ref} = false := by decide +kernel; fail "Transfer predicate refuted")`,
+      )
+    }
+  }
   const impulseChecks = equations.map(({ axis, damping, link, point }, i) => {
     const args = [
       scale,
@@ -314,6 +419,9 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
   return {
     definitions,
     impulseChecks,
+    transferDefs,
+    transferChecks,
+    closingChecks,
     check,
     actual,
     vector,

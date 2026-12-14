@@ -1,5 +1,13 @@
-import type { PhysicsInput } from '../physics.js'
+import type { PhysicsInput, Solver } from '../physics.js'
 import { Quaternion, Vector3 } from 'three'
+
+export function carrierMotion({ velocity, spin, orientation }: ReturnType<Solver['motion']>) {
+  return {
+    velocityMmS: velocity.toArray(),
+    spinRadS: spin.toArray(),
+    orientation: orientation.toArray(),
+  }
+}
 
 type Body = {
   invMass: number

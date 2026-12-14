@@ -1,3 +1,4 @@
+import { carrierMotion } from './physics/impulse.js'
 import type { MechanicalProbe } from './physics/mechanical-certificate.js'
 import { energyAudit, type EnergyReading } from './physics/energy.js'
 import type { CarrierProbe } from './physics/carrier-certificate.js'
@@ -514,6 +515,10 @@ export async function openPhysics(
         }
       }
     },
+    springTransfers() {
+      check()
+      return springs?.transfers()
+    },
     springProfile() {
       check()
       return springs?.profile()
@@ -566,13 +571,11 @@ export async function openPhysics(
     impulse,
     motion(name: string) {
       const i = index(name)
-      const { position, orientation, velocity, spin } = solver.motion(i)
+      const state = solver.motion(i)
       return {
         enabled: !disabled.has(name),
-        centerMm: position.toArray(),
-        orientation: orientation.toArray(),
-        velocityMmS: velocity.toArray(),
-        spinRadS: spin.toArray(),
+        centerMm: state.position.toArray(),
+        ...carrierMotion(state),
       }
     },
     reset(name: string) {

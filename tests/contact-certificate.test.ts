@@ -442,7 +442,8 @@ test('mechanical snapshots account for instantiated bodies and pendulum springs'
   )
   assert.equal(pendulum.springs, 14)
   const packet = JSON.parse(await readFile(pendulum.observations, 'utf8'))
-  assert.equal(packet.version, 7)
+  assert.equal(packet.version, 8)
+  assert.equal(pendulum.transferChecks, 7)
   assert.equal(pendulum.springChecks, 14)
   assert.equal(packet.mechanical.suspension.supports.length, 1)
 })
@@ -473,6 +474,16 @@ for (const backend of ['native', 'rapier'] as const)
         physics: {
           ...base.physics,
           substeps: 3,
+          gravity: [230, -70, -9810],
+          forces: [
+            {
+              target: 'lower',
+              start: 1,
+              end: 4,
+              newtons: [0.02, -0.01, 0.03],
+              at: { local: [1, 2, 3] },
+            },
+          ],
           bodies: { ...base.physics!.bodies, mount: { type: 'fixed', shape: 'box' } },
           springs: {
             compressed: { ...link, restLength: 40 },
@@ -498,6 +509,8 @@ for (const backend of ['native', 'rapier'] as const)
       assert.equal(cert.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(cert))
       assert.equal(cert.springs, 4)
       assert.equal(cert.springChecks, 6)
+      assert.equal(cert.transferChecks, 2)
+      assert.equal(cert.closingChecks, 4)
       assert.equal(cert.nodes, 16)
       const data = await readFile(cert.observations, 'utf8')
       const { mechanical: m } = JSON.parse(data)
@@ -506,6 +519,10 @@ for (const backend of ['native', 'rapier'] as const)
       assert.equal(out.frames.at(-1)!.springLoads!.slack, 0)
       for (const change of [
         (s: typeof m) => s.suspension.supports.pop(),
+        (s: typeof m) => s.suspension.transfers.pop(),
+        (s: typeof m) => (s.suspension.transfers[0].name = s.suspension.transfers[1].name),
+        (s: typeof m) => (s.suspension.transfers[0].name = 'mount'),
+        (s: typeof m) => (s.suspension.transfers[0].after.velocityMmS[0] = '0; sorry'),
         (s: typeof m) => (s.suspension.links[0].b = 'mount'),
         (s: typeof m) => (s.suspension.links[1].name = s.suspension.links[0].name),
         (s: typeof m) => (s.suspension.links[0].stiffness = -1),
@@ -520,6 +537,11 @@ for (const backend of ['native', 'rapier'] as const)
         /packet version/,
       )
       const prior = JSON.parse(data)
+      delete prior.mechanical.suspension.transfers
+      prior.version = 7
+      const v7 = await contactSource(JSON.stringify(prior))
+      assert.equal(v7.transferChecks, undefined)
+      assert.equal(v7.springChecks, 6)
       prior.version = 6
       for (const l of prior.mechanical.suspension.links) delete l.solve
       assert.equal((await contactSource(JSON.stringify(prior))).springChecks, undefined)
@@ -527,6 +549,37 @@ for (const backend of ['native', 'rapier'] as const)
       delete missing.mechanical.suspension.links[0].solve
       await assert.rejects(contactSource(JSON.stringify(missing)), /equations/)
       if (process.env.TEST_LEAN) {
+        // The spring law and final energy are unchanged. Only the momentum
+        // check can detect an impulse that never reached the body.
+        for (const field of ['velocityMmS', 'spinRadS']) {
+          const bad = JSON.parse(data)
+          const body = bad.mechanical.suspension.transfers[0]
+          assert.notDeepEqual(body.before[field], body.after[field])
+          body.after[field] = body.before[field]
+          const result = await checkContactSource((await contactSource(JSON.stringify(bad))).source)
+          assert.equal(result.status, 'rejected', JSON.stringify(result))
+          if (result.status === 'rejected') {
+            assert.equal(result.failedCheck, 'transfer')
+            assert.equal(result.failedSample, 0)
+          }
+        }
+        // Change the damping and velocity together to preserve the exact
+        // constitutive impulse up to roundoff. The anchor speed must fail.
+        const altered = JSON.parse(data)
+        const l = altered.mechanical.suspension.links[0]
+        l.solve.damping = altered.mechanical.dt * l.stiffness
+        l.solve.axes[0].closingMmS /= 2
+        const check = await checkContactSource((await contactSource(JSON.stringify(altered))).source)
+        assert.equal(check.status, 'rejected', JSON.stringify(check))
+        if (check.status === 'rejected') assert.equal(check.failedCheck, 'closing')
+        const noTorque = JSON.parse(data)
+        const moving = noTorque.mechanical.suspension.transfers.find(
+          (b: { name: string }) => b.name === 'lower',
+        )
+        moving.torqueNmm = [0, 0, 0]
+        const drift = await checkContactSource((await contactSource(JSON.stringify(noTorque))).source)
+        assert.equal(drift.status, 'rejected', JSON.stringify(drift))
+        if (drift.status === 'rejected') assert.equal(drift.failedCheck, 'transfer')
         for (const field of ['damping', 'impulseKgMmS', 'closingMmS']) {
           const bad = JSON.parse(data)
           const solve = bad.mechanical.suspension.links[0].solve

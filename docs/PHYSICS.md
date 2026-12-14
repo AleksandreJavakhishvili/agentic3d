@@ -604,7 +604,7 @@ npm run -s x simulate '{"steps":15,"stride":15,"certificate":{"tick":12,"substep
 
 The CLI, MCP and SDK command share this request. Omit `substep` to use the last substep of the selected tick. The certificate is independent of frame stride. It reconstructs stored and kinetic energies at one instant. To locate a gain over time first use the [runtime monitor](#mechanical-energy), then request a certificate for the reported tick and substep on the same inputs.
 
-The same request automatically includes rigid spring energy when the scene has springs. Version 7 records anchor offsets, rest lengths, stiffness, damping, cable behavior, poses of stationary supports and the [implicit impulse equations](../verification/README.md#verify-the-spring-solve). The SDK also exposes stationary bodies through `world.motion(name)`. Scenes without springs keep the version 5 format.
+The same request automatically includes rigid spring energy when the scene has springs. Version 8 includes stored energy, [implicit impulse equations](../verification/README.md#verify-the-spring-solve), [anchor speeds and momentum transfer](../verification/README.md#verify-spring-momentum-transfer). The SDK also exposes stationary bodies through `world.motion(name)`. Scenes without springs keep the version 5 format.
 
 See [mechanical observations](../verification/README.md#verify-a-mechanical-snapshot) for the assumptions, limits and offline checker, and the [pendulum example](../verification/README.md#verify-spring-energy) for a run with 14 cables.
 
@@ -613,5 +613,7 @@ See [mechanical observations](../verification/README.md#verify-a-mechanical-snap
 Pass `profile:true` to `simulate` and read `profile.springs`. The counters `sparseGroups` and `matrixFreeGroups` count successful correction solves across all substeps. Check `unresolvedGroups` before relying on a stiff simulation. `axes` counts active scalar equations, including three per point mount. `worst` identifies the largest absolute impulse residual in kg mm/s, with the tick, substep, spring name and zero-based axis. It is null if all links were skipped. A low equation residual alone cannot establish accuracy over time. Compare trajectories at smaller timesteps.
 
 For an SDK world opened with `energy:true` or `auditSprings:true`, use `world.springProfile()` for cumulative statistics and `world.springSolve()` for the latest substep's detached observations. The latter includes zero impulse and a zero speed placeholder for a slack or coincident axial link. The public `springLoads` field still gives tick averages in mN.
+
+Use `world.springTransfers()` to inspect each connected dynamic body in the latest audited substep. The detached records include the mass center in mm and three motion samples. `before` precedes the spring impulses, `after` comes from the backend immediately after them and `predicted` includes the solver's half-step estimate for gravity and held loads. All three precede collision resolution and pose integration. These records are available during `onEnergy` callbacks.
 
 To inspect the worst substep, repeat the same simulation with `certificate:{mechanical:true,tick,substep,check:true}`. The pendulum example's largest error over 120 ticks was 1.20 × 10⁻¹¹ kg mm/s at tick 48, substep 1. Lean verified all 14 axis equations at that sample.
