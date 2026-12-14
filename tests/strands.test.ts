@@ -112,9 +112,8 @@ test('sparse samples, previews, frozen geometry and GLB follow the same simulati
   )
 })
 
-test('replay and agent motion summaries advance even without visual samples', async (t) => {
-  const base = brush()
-  const frame = evaluate({
+function brushGame(base: ReturnType<typeof brush>) {
+  return evaluate({
     ...base,
     parts: {
       ...base.parts,
@@ -133,6 +132,9 @@ test('replay and agent motion summaries advance even without visual samples', as
       rules: [],
     },
   })
+}
+test('replay and agent motion summaries advance even without visual samples', async (t) => {
+  const frame = brushGame(brush())
   const studio = openStudio()
   t.after(() => studio.close())
   const { revision } = await studio.call('replace', { scene: frame.scene, base: 1, label: 'Brush' })
@@ -293,4 +295,99 @@ test('parallel overlapping fibers separate without gaining launch velocity', asy
   for (let i = 0; i < 30; i++) w.step()
   const end = w.strandGeometry('pile').positions
   assert.ok(end.every((x, i) => Math.abs(x - p[i]) < 1e-6))
+})
+
+test('strand overlap stops simulation and game replay between sparse samples', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const base = brush()
+  base.fibers!.pile.count = 128
+  base.fibers!.pile.dynamics!.selfCollision = true
+  const frame = brushGame(base)
+  const { revision } = await studio.call('replace', {
+    scene: frame.scene,
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Dense brush',
+  })
+  const stop = { kind: 'strandOverlap' as const, entity: 'pile', atLeastMm2: 0.001 }
+  const sim = await studio.call('simulate', { revision, steps: 12, stride: 12, stop })
+  const game = await studio.call('trace_game', {
+    revision,
+    inputs: [{ x: 0, y: 0, ticks: 12 }],
+    watch: ['pile'],
+    stride: 12,
+    stop,
+  })
+  assert.deepEqual(game.breakpoint, sim.breakpoint)
+  assert.equal(sim.breakpoint?.tick, 7)
+  const state = sim.frames.at(-1)!.strands!.pile
+  assert.deepEqual(game.samples.at(-1)!.objects.pile.strands, state)
+  assert.equal(sim.breakpoint?.kind, 'strandOverlap')
+  if (sim.breakpoint?.kind === 'strandOverlap')
+    assert.equal(sim.breakpoint.value, state.maxSquaredDeficitMm2)
+  assert.ok(state.overlappingLinks! > 0)
+  assert.equal(state.collisionPasses, 4)
+  await assert.rejects(
+    studio.call('simulate', { revision, steps: 1, stop: { ...stop, entity: 'ball' } }),
+    /selfCollision/,
+  )
+})
+
+test('strand inspection is read-only and reports a reproducible geometric witness', async (t) => {
+  const scene = brush()
+  scene.fibers!.pile.count = 128
+  scene.fibers!.pile.dynamics!.selfCollision = true
+  const frame = evaluate(scene)
+  const w = await openPhysics(frame),
+    control = await openPhysics(frame)
+  t.after(() => {
+    w.free()
+    control.free()
+  })
+  for (let i = 0; i < 8; i++) {
+    const report = w.strandState('pile').pile
+    const witness = report.worstOverlap
+    if (witness) {
+      const positions = w.strandGeometry('pile').positions
+      function point(link: number, u: number) {
+        const i = (link >> 1) * 21
+        const ring = (j: number) =>
+          [0, 3, 6]
+            .reduce((sum, k) => sum.add(new Vector3().fromArray(positions, i + j + k)), new Vector3())
+            .divideScalar(3)
+        return ring(9).lerp(link % 2 ? new Vector3().fromArray(positions, i + 18) : ring(0), u)
+      }
+      const { firstLink, secondLink, s, t } = witness
+      const d = point(firstLink, s).distanceTo(point(secondLink, t))
+      const width = scene.fibers!.pile.radius * 0.6 * (2 - s - t)
+      assert.ok(Math.abs(width - d - witness.depthMm) < 1e-10)
+      assert.ok(Math.abs(width ** 2 - d ** 2 - report.maxSquaredDeficitMm2!) < 1e-10)
+      witness.s = -1
+      assert.equal(w.strandState().pile.worstOverlap!.s, s)
+    }
+    w.step()
+    control.step()
+  }
+  assert.deepEqual(w.strandGeometry('pile'), control.strandGeometry('pile'))
+})
+
+test('a larger iteration budget reduces the first dense brush residual', async (t) => {
+  const scene = brushScene()
+  const dynamics = scene.fibers!.pile.dynamics!
+  dynamics.selfCollision = true
+  async function first(iterations: number) {
+    dynamics.collisionIterations = iterations
+    const w = await openPhysics(evaluate(scene))
+    t.after(() => w.free())
+    w.step()
+    const r = w.strandState().pile
+    assert.equal(r.collisionPasses, iterations)
+    return r
+  }
+  const standard = await first(4),
+    refined = await first(12)
+  assert.ok(refined.maxSquaredDeficitMm2! < standard.maxSquaredDeficitMm2! * 0.02)
+  assert.ok(refined.overlappingLinks! < standard.overlappingLinks!)
+  dynamics.collisionIterations = 33
+  assert.throws(() => evaluate(scene))
 })

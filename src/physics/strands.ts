@@ -117,8 +117,12 @@ function strands(
   }
   const contacts = settings.selfCollision ? strandContacts(data, radius * 0.6) : undefined
   const velocity = contacts && new Float64Array(count * 6)
+  let residual: ReturnType<NonNullable<typeof contacts>['inspect']> | undefined
+  let collisionPasses = 0
   let maxTipDisplacementMm = 0
   function reset(pose: Matrix4, motion?: ReturnType<Solver['motion']>) {
+    residual = undefined
+    collisionPasses = 0
     contacts?.reset()
     previousPose.copy(pose)
     inverse.copy(pose).invert()
@@ -206,7 +210,10 @@ function strands(
           for (let axis = p; axis < p + 3; axis++) velocity[k++] = data[axis] - data[axis + 3]
       }
       contacts.reset()
-      for (let pass = 0; pass < 4 && contacts.pass(); pass++) {
+      residual = undefined
+      collisionPasses = 0
+      while (collisionPasses < (settings.collisionIterations ?? 4) && contacts.pass()) {
+        collisionPasses++
         peak = 0
         for (let j = 0; j < data.length; j += stride) {
           base.fromArray(data, j + baseIndex)
@@ -256,7 +263,11 @@ function strands(
     summary: () => ({
       count,
       maxTipDisplacementMm,
-      ...(contacts && { contactingStrands: contacts.contactingStrands }),
+      ...(contacts && {
+        contactingStrands: contacts.contactingStrands,
+        collisionPasses,
+        ...structuredClone((residual ??= contacts.inspect())),
+      }),
     }),
   }
 }
@@ -293,6 +304,11 @@ export function strandSystem(frame: Frame, input: PhysicsInput, solver: Solver) 
     if (body !== undefined && input.instances[body].config.type === 'dynamic') reset(0)
     return { name, pose, system, reset, body }
   })
+  function findLayer(name: string) {
+    const layer = layers.find((l) => l.name === name)
+    if (!layer) throw Error('Unknown dynamic fiber layer ' + name)
+    return layer.system
+  }
   return {
     reset(index: number, seconds: number) {
       for (const layer of layers) if (layer.body === index) layer.reset(seconds)
@@ -301,10 +317,11 @@ export function strandSystem(frame: Frame, input: PhysicsInput, solver: Solver) 
       for (const { pose, system } of layers) system.step(pose(seconds))
     },
     geometry(name: string) {
-      const layer = layers.find((l) => l.name === name)
-      if (!layer) throw Error('Unknown dynamic fiber layer ' + name)
-      return layer.system.geometry()
+      return findLayer(name).geometry()
     },
-    state: () => Object.fromEntries(layers.map((l) => [l.name, l.system.summary()])),
+    state: (name?: string) =>
+      name === undefined
+        ? Object.fromEntries(layers.map((l) => [l.name, l.system.summary()]))
+        : { [name]: findLayer(name).summary() },
   }
 }

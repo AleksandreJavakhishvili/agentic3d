@@ -279,6 +279,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     diagnostics: world.diagnostics,
     firstViolation: world.firstViolation,
     selfContact: world.selfContact,
+    strandState: world.strandState,
     appliedLoad: world.appliedLoad,
     castRays: world.castRays,
     planPath: world.planPath,

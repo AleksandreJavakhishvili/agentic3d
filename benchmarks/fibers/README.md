@@ -113,3 +113,25 @@ Run `node --import tsx benchmarks/fibers/brush.ts --contact` for a separate Brus
 On a native 1,152-strand run, 1,147 strands received a correction in the final substep of tick 20, 1,149 at tick 37 and 1,151 at tick 144. Mean tip X offsets were −1.828, +2.117 and +0.011 mm respectively. These counts measure solver work. They cannot certify that all penetrations were removed.
 
 One local timing of 144 calls to `world.step()` took 13.38 seconds with contact and 0.059 seconds without, excluding initialization and output. The test suite was running concurrently. Treat dense contact as an offline feature for now. The [default path](#batched-strand-integration) keeps contact disabled.
+
+## Residual strand overlap
+
+Run these commands from studio. The first uses the built-in brush. The second reads the scene written by the strand dynamics benchmark. The script enables self-collision for each dynamic layer in memory and compares two solver budgets from the same initial state.
+
+```sh
+node --import tsx benchmarks/fibers/overlap.ts - 37
+node --import tsx benchmarks/fibers/overlap.ts "../Pip dynamics.json"
+```
+
+| Fixture | Tick | Pass limit | Overlapping link pairs | Largest squared deficit (mm²) |
+| --- | ---: | ---: | ---: | ---: |
+| Brush | 1 | 4 | 577 | 0.015835 |
+| Brush | 1 | 12 | 334 | 0.000150 |
+| Brush | 37 | 4 | 3,756 | 0.055559 |
+| Brush | 37 | 12 | 3,471 | 0.046889 |
+| Pip | 1 | 4 | 8,408 | 0.006017 |
+| Pip | 1 | 12 | 4,139 | 0.000681 |
+
+Pip started with 14,923 overlapping link pairs across nine layers. Local elapsed time through the initial and first tick inspections was 1.91 s at four passes and 4.45 s at twelve. Timings include diagnostic scans and vary with machine load. Later ticks can diverge because earlier corrections change the motion. Increasing the budget does not guarantee monotonic improvement.
+
+These counts measure [tapered collision proxies](../../docs/MODELING.md#strand-dynamics) within each layer. Root rings in the visible mesh are wider. The test excludes contacts between layers and visual compression. It cannot certify a clear rendered surface.

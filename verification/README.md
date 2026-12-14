@@ -25,7 +25,7 @@ Write relative displacement as p + vu + au² over normalized time 0 ≤ u ≤ 1.
 
 ## Connecting equations to the engine
 
-- For each of 128 seeded or boundary pairs, [Node](pairs.mjs) runs one production contact pass. Z3 independently asks whether any two points on the tapered links overlap beyond the squared-gap tolerance, using bounded real parameters. The oracle shares no sorting, boundary search or stationary point logic with the engine. Inputs use binary fractions. The zero-width outer endpoints and the tolerance are shared modeling assumptions.
+- For each of 128 seeded or boundary pairs, [Node](pairs.mjs) runs one production contact pass. Z3 independently asks whether any two points on the tapered links overlap beyond the squared-gap tolerance, using bounded real parameters. It also counts all four link combinations and checks that no squared deficit exceeds the reported maximum by more than 10⁻¹² mm². Python reconstructs the witness from its exact binary fractions and checks the attained value to the same tolerance. The oracle shares no sorting, boundary search or stationary point logic with the engine. Inputs use binary fractions. The zero-width outer endpoints and the tolerance are shared modeling assumptions.
 - [Rigid impact tests](../tests/impulse-verification.test.ts) run 768 mass, speed and restitution combinations through the native constraint. They also exercise the resting threshold, separating bodies and an additional iteration.
 - [Strand tests](../tests/strands.test.ts) check crossing, parallel overlap, root anchoring and link lengths after integration. The three existing scene hashes check the default path separately.
 

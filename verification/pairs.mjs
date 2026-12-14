@@ -11,6 +11,7 @@ const results = fixtures.map(({ strands, radius }) => {
     data.set(end, i * stride + tip)
   })
   const contacts = strandContacts(data, radius)
-  return contacts.pass()
+  const residual = contacts.inspect()
+  return { detected: contacts.pass(), ...residual }
 })
 console.log(JSON.stringify(results))

@@ -58,7 +58,19 @@ export function strandContacts(data: Float64Array, radius: number) {
   function move(index: number, weight: number) {
     for (let k = 0; k < 3; k++) data[index + k] += weight * n.getComponent(k)
   }
-  function project(i: number, j: number) {
+  // Measure exactly the same tapered-link objective without moving any
+  // nodes. One strand pair may have up to four overlapping link pairs.
+  type Residual = {
+    overlappingLinks: number
+    maxSquaredDeficitMm2: number
+    worstOverlap?: { firstLink: number; secondLink: number; s: number; t: number; depthMm: number }
+  }
+  function inspect() {
+    const result: Residual = { overlappingLinks: 0, maxSquaredDeficitMm2: 0 }
+    scan(result)
+    return result
+  }
+  function project(i: number, j: number, residual?: Residual) {
     const ai = (i >> 1) * stride,
       bi = (j >> 1) * stride
     a.fromArray(data, ai + joint)
@@ -83,6 +95,21 @@ export function strandContacts(data: Float64Array, radius: number) {
     candidate(boundary(A, D), 0)
     candidate(boundary(A, D + B), 1)
     if (best === -rr * 1e-10) return false
+    if (residual) {
+      residual.overlappingLinks++
+      if (-best > residual.maxSquaredDeficitMm2) {
+        residual.maxSquaredDeficitMm2 = -best
+        const width = radius * (2 - s - t)
+        residual.worstOverlap = {
+          firstLink: i,
+          secondLink: j,
+          s,
+          t,
+          depthMm: width - n.copy(w).addScaledVector(u, s).addScaledVector(v, -t).length(),
+        }
+      }
+      return true
+    }
     n.copy(w).addScaledVector(u, s).addScaledVector(v, -t)
     const d = n.length()
     if (d < 1e-10) {
@@ -106,7 +133,7 @@ export function strandContacts(data: Float64Array, radius: number) {
     mark(j >> 1)
     return true
   }
-  function pass() {
+  function scan(residual?: Residual) {
     let dx = 0,
       dy = 0,
       dz = 0
@@ -144,13 +171,14 @@ export function strandContacts(data: Float64Array, radius: number) {
           bounds[other + z] > bounds[lo + z + 3]
         )
           continue
-        if (project(i, j)) changed = true
+        if (project(i, j, residual)) changed = true
       }
     }
     return changed
   }
   return {
-    pass,
+    pass: () => scan(),
+    inspect,
     reset,
     get contactingStrands() {
       return contactingStrands

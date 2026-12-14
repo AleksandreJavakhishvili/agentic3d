@@ -39,6 +39,16 @@ export const contactPair = z
 const phase = z.enum(['begin', 'end']).describe('First touching tick or first subsequent separated tick')
 export const simulationStop = z.discriminatedUnion('kind', [
   physicalStop,
+  z.strictObject({
+    kind: z.literal('strandOverlap'),
+    entity: id,
+    atLeastMm2: z
+      .number()
+      .positive()
+      .describe(
+        'Stop on the first completed tick with a tapered-link squared deficit at least this large in mm²',
+      ),
+  }),
   z
     .strictObject({ kind: z.literal('violation') })
     .describe('Stop at the first native rigid contact audit failure'),
@@ -54,8 +64,22 @@ export type SimulationStop = z.output<typeof simulationStop>
 type ContactStop = Extract<SimulationStop, { kind: 'contact' | 'selfContact' }>
 export type SimulationHit =
   | PhysicalHit
+  | (Extract<SimulationStop, { kind: 'strandOverlap' }> & { tick: number; value: number })
   | (ContactStop & { tick: number })
   | ({ kind: 'violation' } & NonNullable<ImpactReport['firstViolation']>)
+
+export function monitorStrands(
+  frame: Frame,
+  session: Pick<PhysicsWorld, 'strandState'>,
+  stop: Extract<SimulationStop, { kind: 'strandOverlap' }>,
+) {
+  if (!frame.scene.fibers?.[stop.entity]?.dynamics?.selfCollision)
+    throw Error('Expected dynamic fibers with selfCollision enabled: ' + stop.entity)
+  return (tick: number) => {
+    const value = session.strandState(stop.entity)[stop.entity].maxSquaredDeficitMm2!
+    return value >= stop.atLeastMm2 ? { ...stop, tick, value } : null
+  }
+}
 
 export function monitorViolations(session: Pick<PhysicsWorld, 'diagnostics' | 'firstViolation'>) {
   if (!session.diagnostics()?.impacts) throw Error('Violation breakpoints require native physics')

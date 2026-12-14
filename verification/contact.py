@@ -4,6 +4,7 @@
 """Exact real arithmetic obligations for strand contacts and central rigid impacts."""
 
 import json
+from fractions import Fraction
 from pathlib import Path
 from random import Random
 import subprocess
@@ -170,7 +171,15 @@ def compare_pairs():
     results = production("pairs", cases)
     s, t = Reals("s t")
 
-    def intersects(case):
+    def point(strands, link, u):
+        strand = strands[link // 2]
+        return [
+            (1 - u) * Fraction(x) + u * Fraction(y)
+            for x, y in zip(strand[1], strand[2 * (link % 2)])
+        ]
+
+    def count_links(case, maximum):
+        count = 0
         first, second = case["strands"]
         for i in [0, 2]:
             for j in [0, 2]:
@@ -183,20 +192,43 @@ def compare_pairs():
                 )
                 # Match the production squared-gap tolerance. No sweep, determinant
                 # or minimizer code is shared with TypeScript.
-                solver.add(distance2 < case["radius"] ** 2 * ((2 - s - t) ** 2 - 1e-10))
+                deficit = case["radius"] ** 2 * (2 - s - t) ** 2 - distance2
+                solver.add(deficit > case["radius"] ** 2 * 1e-10)
                 verdict = solver.check()
-                if verdict == sat:
-                    return True
-                if verdict != unsat:
+                if verdict == unsat:
+                    continue
+                if verdict != sat:
                     raise RuntimeError(solver.reason_unknown())
-        return False
+                count += 1
+                # No point on any link pair may exceed the reported maximum.
+                solver.add(deficit > RealVal(str(Fraction(maximum))) + RealVal("1e-12"))
+                if solver.check() != unsat:
+                    raise AssertionError(("unbounded residual", case, maximum))
+        return count
 
-    for case, detected in zip(cases, results, strict=True):
-        if intersects(case) != detected:
-            raise AssertionError((case, detected))
-    print(
-        f"TypeScript matched {len(results)} exact pair decisions ({sum(results)} contacts)"
-    )
+    for case, report in zip(cases, results, strict=True):
+        maximum = report["maxSquaredDeficitMm2"]
+        count = count_links(case, maximum)
+        if count != report["overlappingLinks"] or bool(count) != report["detected"]:
+            raise AssertionError((case, report))
+        if count:
+            witness = report["worstOverlap"]
+            x, y = Fraction(witness["s"]), Fraction(witness["t"])
+            first, second = witness["firstLink"], witness["secondLink"]
+            if not (0 <= x <= 1 and 0 <= y <= 1 and {first // 2, second // 2} == {0, 1}):
+                raise AssertionError(witness)
+            a = point(case["strands"], first, x)
+            b = point(case["strands"], second, y)
+            d2 = sum((u - v) ** 2 for u, v in zip(a, b))
+            width = Fraction(case["radius"]) * (2 - x - y)
+            if abs(width**2 - d2 - Fraction(maximum)) > Fraction(1, 10**12):
+                raise AssertionError((case, report))
+            if abs(float(width) - float(d2)**0.5 - witness["depthMm"]) > 1e-10:
+                raise AssertionError((case, report))
+        elif maximum or "worstOverlap" in report:
+            raise AssertionError(report)
+    hits = sum(row["detected"] for row in results)
+    print(f"TypeScript matched {len(results)} exact pair decisions ({hits} contacts), link counts and residual bounds")
 
 
 compare_pairs()
