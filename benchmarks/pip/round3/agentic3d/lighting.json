@@ -1,0 +1,57 @@
+{
+  "search": {
+    "strategy": "camera-fill",
+    "budget": 6,
+    "targetLuma": 165,
+    "width": 384,
+    "height": 384,
+    "samples": 8,
+    "toneMapping": "filmic",
+    "denoise": true,
+    "region": {
+      "x": 0.25,
+      "y": 0.29,
+      "width": 0.36,
+      "height": 0.18
+    }
+  },
+  "changes": {
+    "lights": {
+      "cameraFill1": {
+        "position": [
+          1,
+          -395.89294759767637,
+          98.82199063926562
+        ],
+        "target": [
+          1,
+          0,
+          43.6
+        ],
+        "size": 319.78061900770876,
+        "power": 564155.5901062908,
+        "color": "#ffffff"
+      }
+    },
+    "exposure": 0.8898511241802642
+  },
+  "score": 96.6793840912022,
+  "metrics": {
+    "pixels": 9522,
+    "meanLuma": 161.26288802772507,
+    "contrast": 54.46496035928711,
+    "clipping": 0,
+    "shadowDeficit": 0.0196913393544774
+  },
+  "original": {
+    "pixels": 9522,
+    "meanLuma": 139.23333950850744,
+    "contrast": 54.64890561470743,
+    "clipping": 0,
+    "shadowDeficit": 0.05170027687078728
+  },
+  "hashes": [
+    "5f45898da40e5e4f54168738b2ff946bfe51f0a247c6b0013cb43a97093c0a38",
+    "dba815cdd6a6d49fcc3bf31e236837b116a436e14b9c0c50e4fcb302b5116b65"
+  ]
+}

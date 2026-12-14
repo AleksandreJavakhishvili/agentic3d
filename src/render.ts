@@ -49,5 +49,5 @@ export async function renderTrial(
   }
   await writeFile(join(dir, 'pending.json'), JSON.stringify(metadata))
   await rename(join(dir, 'pending.json'), join(dir, 'shot.json'))
-  return { radiance, rgba, result: { revision, png, metrics, ...info } }
+  return { radiance, rgba, result: { revision, renderId: metadata.id, png, metrics, ...info } }
 }

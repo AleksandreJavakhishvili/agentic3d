@@ -40,7 +40,12 @@ export async function shots(revision: number) {
 
 export async function snapshot(record: Pick<Summary, 'revision' | 'scene'>, renderId?: string) {
   if (!renderId) return { scene: record.scene, aspect: 4 / 3 }
-  const saved = (await shots(record.revision)).find((s) => s.id === renderId)
-  if (!saved) throw Error('Unknown render for revision ' + record.revision)
+  const saved = await savedShot(record.revision, renderId)
   return { scene: saved.scene, aspect: saved.width / saved.height }
+}
+
+export async function savedShot(revision: number, renderId: string) {
+  const saved = (await shots(revision)).find((s) => s.id === renderId)
+  if (!saved) throw Error('Unknown render for revision ' + revision)
+  return saved
 }

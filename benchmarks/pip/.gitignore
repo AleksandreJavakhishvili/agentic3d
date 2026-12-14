@@ -4,3 +4,6 @@ blender/source.blend*
 round2/agentic3d/.studio/
 round2/agentic3d/scene.json
 round2/blender/*.blend*
+round3/agentic3d/scene.json
+round3/blender/*.blend*
+round3/blender/execution.log

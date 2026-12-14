@@ -108,3 +108,27 @@ for policy in check repair; do
 done
 npm run -s x history
 ```
+
+## Round three · no previews
+
+Two isolated agents received the [original prompt](prompt.txt) and produced their own scripts, without previews, downloads, or postprocessing. Each used 1024 × 1024 pixels, 64 samples and denoising. Blender 4.5.3 used Cycles CPU and AgX. Agentic3D used Metal and filmic mapping. Its [automatic repair report](round3/agentic3d/report.json) found no opposing normals. The trial predates the blend shape.
+
+Run `node --import tsx benchmarks/pip/round3/review.ts` from the repository root. Open `../Pip round 3.html` offline and reveal labels after choosing. The companion PNG shows the same pair without labels. The review uses the same [comparison code](../../docs/REVISIONS.md#compare-saved-images) as the gallery command.
+
+<details>
+<summary>Recorded judgments and follow-ups</summary>
+
+Both the orchestrator and an independent agent reviewing only the unlabeled PNG preferred A (Blender). The brighter face, eye highlights and more distinct fingers made the expression and grip easier to read. B (Agentic3D) had a detailed winged badge and visible strap, but the toes and fingers blended into their surroundings. Different scene geometry, poses, material choices and renderers all contribute. This one pair cannot isolate renderer quality or establish a speed advantage.
+
+Two separate exploratory edits are outside the trial. The [lighting search](round3/agentic3d/lighting.json) used a manually chosen face region. The [paw study](round3/agentic3d/paws.ts) changes individual parts and compares the renders under the same revised lighting. Neither follow-up contributes to the one-shot result.
+
+</details>
+
+To recreate the editable sources, run these commands in a disposable checkout. They overwrite the saved submissions. Only the Blender benchmark requires Blender.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+(cd benchmarks/pip/round3/agentic3d && node --import tsx make.ts)
+blender -b --factory-startup --python-exit-code 1 --python benchmarks/pip/round3/blender/make.py
+node --import tsx benchmarks/pip/round3/review.ts
+```

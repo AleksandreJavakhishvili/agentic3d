@@ -43,3 +43,26 @@ The write still compares its base atomically. If another write wins during revie
 ## Viewer polling
 
 The read-only server uses the saved revision and completed shot IDs to identify unchanged responses. A conditional poll for the same state receives HTTP 304. A new saved revision or a new completed render invalidates that response. Revision history loads only when the disclosure opens. **Fit all** includes distant backdrops. **Reset view** restores the authored camera with a square safe area on narrow screens.
+
+## Compare saved images
+
+The CLI, SDK and MCP expose `compare_renders`. Each `render` returns a `revision` and `renderId`. For an older image use the `id` from `renders` at the corresponding revision. Temporary renders can share the same revision.
+
+```ts
+const { revision } = await studio.call('inspect', {})
+const settings = { revision, width: 512, height: 512, samples: 32 }
+const first = await studio.call('render', { ...settings, label: 'Original' })
+const second = await studio.call('render', {
+  ...settings, label: 'Rebuilt normals', normalPolicy: 'repair',
+})
+const review = await studio.call('compare_renders', {
+  first: { revision, renderId: first.renderId },
+  second: { revision, renderId: second.renderId },
+  tolerance: 2,
+})
+console.log(review.path, review.metrics)
+```
+
+Open the returned HTML offline to compare the original images side by side, move a wipe across the frame or amplify absolute RGB differences fourfold. Reveal labels after choosing. SHA-256 digests determine the A/B order independently of the input order for distinct PNGs. The returned `hashes` follow input order and `displayOrder` contains zero-based input indices. Labels are embedded in the file, so blind review depends on leaving them hidden.
+
+Images must have the same pixel dimensions. Error measurements use all decoded 8-bit RGB channels and ignore alpha. A pixel counts as changed when any channel differs by more than the integer tolerance (0–255, default 0). The threshold affects only the count, fraction and bounding rectangle. The rectangle uses top-left pixel coordinates and is null for no changes. Identical RGB values yield zero RMSE and the string `Infinity` for PSNR. Use these numbers for regression tests on matched views. Different geometry or camera placement can produce large errors even when both pictures look good.

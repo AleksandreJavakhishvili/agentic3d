@@ -1,3 +1,4 @@
+import { pixelDifference } from '../src/metrics.js'
 import { createHash } from 'node:crypto'
 import { cpus, release } from 'node:os'
 import { parseArgs } from 'node:util'
@@ -70,13 +71,8 @@ function median(values: number[]) {
 function compare(image: Buffer, reference: Buffer) {
   const a = PNG.sync.read(image),
     b = PNG.sync.read(reference)
-  if (a.width !== b.width || a.height !== b.height) throw Error('Reference size mismatch')
-  let squared = 0
-  for (let i = 0; i < a.data.length; i += 4) {
-    for (let c = 0; c < 3; c++) squared += (a.data[i + c] - b.data[i + c]) ** 2
-  }
-  const mse = squared / (3 * a.width * a.height)
-  return { mse, psnrDb: mse === 0 ? 'Infinity' : 10 * Math.log10(255 ** 2 / mse) }
+  const { mse, psnrDb } = pixelDifference(a, b)
+  return { mse, psnrDb }
 }
 
 async function benchmark(input: unknown, backend: Backend, config: ReturnType<typeof settings>) {

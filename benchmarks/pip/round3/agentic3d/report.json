@@ -1,0 +1,27 @@
+{
+  "settings": {
+    "backend": "auto",
+    "toneMapping": "filmic",
+    "normalPolicy": "repair",
+    "width": 1024,
+    "height": 1024,
+    "samples": 64,
+    "denoise": true,
+    "adaptive": false,
+    "label": "Special Delivery"
+  },
+  "backend": "metal",
+  "metrics": {
+    "width": 1024,
+    "height": 1024,
+    "meanLuma": 127.3027672223976,
+    "highlightFraction": 0,
+    "shadowFraction": 0
+  },
+  "normalPlan": {
+    "issues": [],
+    "changes": {
+      "recomputeNormals": {}
+    }
+  }
+}

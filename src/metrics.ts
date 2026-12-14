@@ -56,3 +56,48 @@ export function measureForeground(
     ...(shadowFloor !== undefined && { shadowDeficit: shadowDeficit / pixels }),
   }
 }
+
+type Raster = Pick<PNG, 'data' | 'width' | 'height'>
+export function pixelDifference(a: Raster, b: Raster, tolerance = 0) {
+  const { width, height } = a
+  if (width !== b.width || height !== b.height) throw Error('Render dimensions must match')
+  if (!Number.isInteger(tolerance) || tolerance < 0 || tolerance > 255)
+    throw Error('Expected integer tolerance from 0 to 255')
+  let squared = 0,
+    changed = 0,
+    peak = 0,
+    left = width,
+    top = height,
+    right = -1,
+    bottom = -1
+  for (let i = 0; i < width * height; i++) {
+    let delta = 0
+    for (let c = 4 * i; c < 4 * i + 3; c++) {
+      const error = Math.abs(a.data[c] - b.data[c])
+      squared += error * error
+      delta = Math.max(delta, error)
+    }
+    peak = Math.max(peak, delta)
+    if (delta <= tolerance) continue
+    changed++
+    const x = i % width,
+      y = Math.floor(i / width)
+    left = Math.min(left, x)
+    right = Math.max(right, x)
+    top = Math.min(top, y)
+    bottom = Math.max(bottom, y)
+  }
+  const mse = squared / (3 * width * height)
+  return {
+    width,
+    height,
+    mse,
+    rmse: Math.sqrt(mse),
+    psnrDb: mse === 0 ? 'Infinity' : 10 * Math.log10(255 ** 2 / mse),
+    peak,
+    tolerance,
+    changed,
+    changedFraction: changed / (width * height),
+    bounds: changed ? { x: left, y: top, width: right - left + 1, height: bottom - top + 1 } : null,
+  }
+}

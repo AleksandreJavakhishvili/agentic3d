@@ -1,3 +1,4 @@
+import { compareRenders } from './render-review.js'
 import { navigationShape, navigateGame } from './game/navigate.js'
 import { raysSchema } from './physics/rays.js'
 import { observeGame, observationShape, auditShape } from './game/observe.js'
@@ -52,6 +53,7 @@ async function still(scene: Scene, a: z.output<z.ZodObject<typeof playback>>, de
   return a.freeze ? freezeMotion(scene, time) : sampleScene(scene, time)
 }
 const revision = z.number().int().positive()
+const renderRef = z.strictObject({ revision, renderId: z.string().regex(/^r[0-9]+-[a-zA-Z0-9_-]+$/) })
 const write = {
   base: revision.describe('Current revision from inspect'),
   label: z.string().trim().min(1).max(120),
@@ -235,6 +237,15 @@ export const commands = {
     (store, a) => {
       const r = store.get(a.revision)
       return packageGame(evaluate(r.scene), r.revision, a.replay)
+    },
+  ),
+  compare_renders: command(
+    'Compare equal-sized saved PNGs by revision and renderId. Return RGB errors, changed bounds and an offline blind review with wipe and difference modes.',
+    { first: renderRef, second: renderRef, tolerance: z.int().min(0).max(255).default(0) },
+    (store, { first, second, tolerance }) => {
+      store.get(first.revision)
+      store.get(second.revision)
+      return compareRenders(first, second, tolerance)
     },
   ),
   renders: command(
