@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import calibration from '../examples/impact-calibration.json' with { type: 'json' }
 import { commands } from '../src/commands.js'
 
 async function connect(t: TestContext, ...flags: string[]) {
@@ -73,6 +74,10 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     return JSON.parse((reply.content as { text: string }[])[0].text)
   }
   assert.match((await ok('authoring_guide')).guide, /compose\(/)
+  const fitted = await ok('calibrate_impact', calibration)
+  assert.equal(fitted.status, 'validated')
+  assert.equal(fitted.friction, 0.25)
+  assert.equal(fitted.holdout.maxErrorMmS, 0)
   const initial = await ok('inspect')
   assert.equal(initial.revision, 1)
   const gap = await ok('surface_gap', { first: 'face-0', second: 'face-1' })

@@ -67,6 +67,45 @@ Each body requires `type` (`fixed`, `kinematic` or `dynamic`) and `shape` (`box`
 
 Colliders use the center and scaled dimensions of the mesh's local bounding box. Boxes follow object rotation. Spheres use half the largest dimension as radius. Cylinders use half the larger XY dimension as radius and extend along local Z. These are solid approximations. A torus represented by a box will have no collision hole.
 
+## Calibrate a sphere impact
+
+Use `calibrate_impact` from the SDK, CLI or MCP to estimate a pair's effective restitution and friction. Use a uniform solid sphere and a stationary flat support. The motion must lie in the XZ plane with spin about Y. The model assumes a single instantaneous impact, a +Z surface normal and negligible external impulse during contact. It omits rolling resistance, deformation history and speed-dependent coefficients.
+
+```sh
+npm run -s x calibrate_impact - <examples/impact-calibration.json
+npm run -s x help calibrate_impact 'fit.*.before'
+```
+
+The [synthetic example](../examples/impact-calibration.json) has three fitting impacts and two independent test cases. It recovers restitution 0.6 and friction 0.25 with zero held-out error. This verifies the calculation on constructed inputs. No measured material properties ship with this example.
+
+### Prepare observations
+
+1. Use one sphere radius in millimetres and one pair of materials per request. Transform each impact to the same contact axes. A positive Y spin gives the bottom of the sphere a negative X velocity relative to its center.
+2. Record the incoming and outgoing states at contact as `[vx, vz, wy]`. The first two numbers are center velocities in mm/s and the third is angular velocity in rad/s. Use negative incoming Z velocity and nonnegative outgoing Z velocity. For video estimates extrapolate the free-flight trajectories to contact. Samples far from contact can include a significant gravity contribution.
+3. Set `toleranceMmS` from measurement accuracy before fitting. It applies separately to each velocity component and to spin error multiplied by radius. Use a unique `id` per impact and keep 1–256 records each in `fit` and `holdout`. Exact before/after copies across the split are rejected. Keep separate trials at new speeds for the holdout. Include sliding in both sets and vary initial spin to test slip reversal.
+4. Inspect `status`, the estimated pair parameters and the per-impact predictions. Save the input alongside `inputSha256`, which covers the normalized observations, radius and tolerance. The optional edit target has no effect on the fit.
+
+### Interpret the fit
+
+The normal fit minimizes squared rebound velocity error for restitution e between zero and one. The tangential fit holds e fixed. Let R denote radius, u = vx − R wy, and j the signed tangential impulse per unit mass. For a uniform sphere, the center speed changes by j and the surface spin term R wy changes by −2.5 j. Sticking takes |u|/3.5 impulse per mass. Sliding caps that magnitude at μ (1 + e) |vz|. The estimator minimizes the sum of squared tangential velocity and surface spin errors over the intervals between all sticking thresholds.
+
+The native contact constraint predicts `after` for each trial using the fitted pair values at first touch with a zero bounce cutoff. This isolates the impulse response from collision detection, gravity and time integration. Each `residualMmS` array is predicted minus observed, with the last component converted to surface speed. `maxErrorMmS` is the largest absolute component. RMS covers all three components across all trials.
+
+| Status | Interpretation |
+| --- | --- |
+| `validated` | Predictions meet the supplied tolerance on both sets and the holdout constrains friction. This concerns only the supplied observations. |
+| `underdetermined` | Fitting data cannot uniquely identify friction. Inspect `frictionLowerBound` and `evaluatedFriction`. Trials with no initial slip provide no friction information. |
+| `outsideTolerance` | An identified fit misses at least one component on the fit or holdout set. Inspect the offending trial before changing parameters. |
+| `unconfirmedFriction` | Predictions pass but the holdout does not establish a finite friction range. Collect independent sliding impacts. |
+
+`fitFrictionRange` and `holdoutFrictionRange` intersect the friction values satisfying the tangential and spin tolerances at the fitted restitution. A null upper bound means all larger friction values are also compatible. A null range means the tangential constraints disagree. These are deterministic tolerance intervals, without a statistical confidence interpretation. For exact sticking data the reported friction lower bound is the onset of sticking, while the tolerance interval may extend lower.
+
+### Preview and apply
+
+Optionally supply `"target":{"revision":2,"sphere":"ball","support":"floor"}` using names from a saved native scene. A validated fit returns an `edit` request with a pinned base. Review it with `review_edit` and commit with `edit` only when desired. The command itself leaves history unchanged. The preview checks body types and collider shapes. It does not check that the selected geometry, speed, material or contact orientation matches the experiment.
+
+The native solver averages coefficients across each contact. The proposed edit sets **both** the dynamic sphere and fixed box to the fitted pair values, affecting all their other contacts. The observations alone cannot separate the individual bodies' coefficients. Use `simulate` with `observe` to check velocity and spin in the target scene. Use [timestep refinement](#check-timestep-sensitivity) to measure integration sensitivity.
+
 ## Cloth and rigid contact
 
 Run `node --import tsx benchmarks/cloth/review.ts --movie` from the studio directory to reproduce [Catch](../examples/catch.ts). The script writes the editable JSON, a still and an animated GLB in the parent directory. Add `--native` to select the in-house solver and write separate `Native Catch` files. The optional movie flag uses ffmpeg to encode a one-second MP4.

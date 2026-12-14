@@ -1,0 +1,13 @@
+{
+  "radiusMm": 10,
+  "toleranceMmS": 0.01,
+  "fit": [
+    {"id":"synthetic-forward","before":[150,-100,-5],"after":[110,60,5]},
+    {"id":"synthetic-reverse","before":[40,-100,24],"after":[80,60,14]},
+    {"id":"synthetic-stick","before":[100,-100,3],"after":[80,60,8]}
+  ],
+  "holdout": [
+    {"id":"synthetic-fast","before":[100,-200,50],"after":[180,120,30]},
+    {"id":"synthetic-slow","before":[15,-50,-2],"after":[5,30,0.5]}
+  ]
+}

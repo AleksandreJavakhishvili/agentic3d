@@ -1,3 +1,4 @@
+import { calibrationShape, calibrateImpact, calibrationEdit } from './physics/impact-calibration.js'
 import { certificateSchema, contactCertificate } from './physics/certificate.js'
 import { growFibers, fiberShape } from './fibers.js'
 import { simulationStop, observedNames, energyOption } from './physics/monitor.js'
@@ -260,6 +261,31 @@ export const commands = {
     (store, { revision, ...options }) => {
       const r = store.get(revision)
       return makeMovie(r.scene, r.revision, options)
+    },
+  ),
+  calibrate_impact: command(
+    'Fit pair restitution and friction for a solid sphere hitting a fixed plane. Score held-out velocities and spin with the native impulse solver. Leaves scene history unchanged.',
+    {
+      ...calibrationShape,
+      target: z
+        .strictObject({ revision, sphere: id, support: id })
+        .optional()
+        .describe(
+          'Optionally propose an edit for a native dynamic sphere and fixed box. Sets both bodies to the pair values, affecting their other contacts.',
+        ),
+    },
+    (store, { target, ...input }) => {
+      const report = calibrateImpact(input)
+      const edit = target
+        ? calibrationEdit(
+            store.get(target.revision).scene,
+            target.revision,
+            target.sphere,
+            target.support,
+            report,
+          )
+        : null
+      return { ...report, edit }
     },
   ),
   refine_physics: command(
