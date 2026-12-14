@@ -29,7 +29,7 @@ This checklist counts workflows an agent can request through Agentic3D's scene f
 
 | Workflow | Boundary |
 | --- | --- |
-| Detect collisions between timesteps | Native solves [hidden sphere crossings](PHYSICS.md#hidden-sphere-crossings) under specific conditions. Other rigid shapes rely on bounded subdivisions. |
+| Detect collisions between timesteps | Native checks [sphere and box crossings](PHYSICS.md#hidden-sphere-and-box-crossings) between samples. Rotating boxes, offset driven centers and cylinders still rely on bounded subdivisions. |
 
 ## Missing workflows (1)
 

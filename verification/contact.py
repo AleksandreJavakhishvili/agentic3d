@@ -128,18 +128,76 @@ def compare_crossings():
         v = [y-x-z for x, y, z in zip(p, end, a)]
         cases.append((p, v, a, 1))
 
-    results = production("crossings", cases)
+    check_entries("sphere", cases)
+    cube = [1, 1, 1]
+    cases = [
+        ([2, 1.75, 0], [-4, 1, 0], [4, 0, 0], 1, cube),
+        ([0, 2.25, 0], [0, -1, 0], [0, 1, 0], 1, cube),
+        ([4, 0, 0], [-24, 0, 0], [24, 0, 0], 1, cube),
+        ([-2, -2, -2], [4, 4, 4], zero, 1, cube),
+    ]
+    while len(cases) < 160:
+        half = [rng.randrange(1, 13) / 8 for _ in range(3)]
+        p, end = [[rng.randrange(-24, 25) / 8 for _ in range(3)] for _ in range(2)]
+        if min(sum(max(0, abs(x)-h)**2 for x, h in zip(point, half)) for point in [p, end]) <= 1:
+            continue
+        a = [rng.randrange(-48, 49) / 8 for _ in range(3)] if len(cases) % 2 else zero
+        v = [y-x-z for x, y, z in zip(p, end, a)]
+        cases.append((p, v, a, 1, half))
+    check_entries("sphere-box", cases)
+
+    def box():
+        half = [rng.randrange(1, 9) / 8 for _ in range(3)]
+        rotation = [rng.randrange(-3, 4) for _ in range(3)] + [2]
+        return half, rotation
+
+    cases = []
+    for i in range(64):
+        p = [-4, rng.randrange(-20, 21)/8, rng.randrange(-20, 21)/8]
+        v = [8, rng.randrange(-12, 13)/8, rng.randrange(-12, 13)/8]
+        a = [0, rng.randrange(-24, 25)/8, rng.randrange(-24, 25)/8] if i % 2 else zero
+        cases.append((p, v, a, box(), box()))
+    check_entries("box-box", cases)
+
+
+def inside_box(point, box):
+    # Apply the inverse rotation with integer quaternion coefficients. Keep
+    # the norm squared on the right to avoid any square root or rounding.
+    half, (x, y, z, w) = box
+    scale = x*x + y*y + z*z + w*w
+    rows = [
+        [scale-2*(y*y+z*z), 2*(x*y+w*z), 2*(x*z-w*y)],
+        [2*(x*y-w*z), scale-2*(x*x+z*z), 2*(y*z+w*x)],
+        [2*(x*z+w*y), 2*(y*z-w*x), scale-2*(x*x+y*y)],
+    ]
+    local = [sum(k*q for k, q in zip(row, point)) for row in rows]
+    return And(*[And(-h*scale <= q, q <= h*scale) for q, h in zip(local, half)])
+
+
+def check_entries(shape, cases):
+    results = production("crossings", dict(shape=shape, cases=cases))
     for case, time in zip(cases, results, strict=True):
-        p, v, a, radius = case
-        distance2 = sum(
-            (RealVal(x) + u*RealVal(y) + u*u*RealVal(z))**2
-            for x, y, z in zip(p, v, a)
-        )
+        p, v, a, *geometry = case
+        coords = [RealVal(x) + u*RealVal(y) + u*u*RealVal(z) for x, y, z in zip(p, v, a)]
+        if shape == "box-box":
+            # Ask for a common point in both solids, independent of the
+            # production separating-axis projections and candidate times.
+            point = Reals("px py pz")
+            relative = [x-c for x, c in zip(point, coords)]
+            contact = And(inside_box(relative, geometry[0]), inside_box(point, geometry[1]))
+        else:
+            radius, *bounds = geometry
+            if bounds:
+                # Exact squared distance to the closed box, independent
+                # of root finding and feature intervals.
+                coords = [If(x > h, x-h, If(x < -h, x+h, 0))
+                          for x, h in zip(coords, map(RealVal, bounds[0]))]
+            contact = sum(x*x for x in coords) <= RealVal(radius)**2
 
         def possible_until(limit):
             solver = SolverFor("QF_NRA")
             solver.set(timeout=3000)
-            solver.add(0 <= u, u <= 1, u <= limit, distance2 <= RealVal(radius)**2)
+            solver.add(0 <= u, u <= 1, u <= limit, contact)
             result = solver.check()
             if result not in (sat, unsat):
                 raise RuntimeError(solver.reason_unknown())
@@ -153,7 +211,7 @@ def compare_crossings():
             if not 0 < time < 1 or possible_until(RealVal(time) - eps) or not possible_until(RealVal(time) + eps):
                 raise AssertionError(("wrong first crossing", case, time))
     hits = sum(t is not None for t in results)
-    print(f"TypeScript matched {len(results)} exact swept decisions ({hits} entries within 1e-7)")
+    print(f"TypeScript matched {len(results)} exact {shape} swept decisions ({hits} entries within 1e-7)")
 
 
 compare_crossings()

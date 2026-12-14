@@ -35,7 +35,7 @@ import {
   type CarrierProbe,
 } from './carrier-certificate.js'
 import { id } from '../id.js'
-import type { SweepSample } from './sphere-crossing.js'
+import type { SweepSample } from './rigid-crossing.js'
 import { sweepPredicate } from './sweep-certificate.js'
 import { literals, vectorSchema as vec } from './lean-values.js'
 import { balanceStatements, endpointSchema } from './balance-certificate.js'

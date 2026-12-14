@@ -1,5 +1,5 @@
 import { literals } from './lean-values.js'
-import type { SweepSample } from './sphere-crossing.js'
+import type { SweepSample } from './rigid-crossing.js'
 
 // Keep the bracket tied to the recorded split. The prover reconstructs
 // the polynomial from the binary inputs, independent of the root finder.

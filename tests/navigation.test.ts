@@ -4,7 +4,9 @@ import timedRoute from '../examples/replays/crossing.json' with { type: 'json' }
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { evaluate, openStudio, openPhysics, type PathQuery } from '../src/sdk.js'
-import { replay } from '../src/game/session.js'
+import { createSession, replay, runInputs } from '../src/game/session.js'
+import { verifyOfflineWin } from './offline-win.js'
+import { Line3, Vector3 } from 'three'
 import garden from '../examples/tide-gardens.json' with { type: 'json' }
 import recording from '../examples/replays/tide-gardens.json' with { type: 'json' }
 
@@ -191,3 +193,46 @@ for (const backend of ['native', 'rapier']) {
     },
   )
 }
+
+test('Tidal Crossing records the short gate graze and the revised route clears both backends', async () => {
+  const old = structuredClone(timedRoute.inputs)
+  old[1].ticks = 60
+  old[3].ticks = 30
+
+  // Recover the free path by disabling only the gate collision. Both ends
+  // of tick 179 are outside, but the segment cuts across the rounded corner.
+  const ghost = structuredClone(crossing)
+  Object.assign(ghost.physics.bodies.gate0, { collidesWith: [] })
+  const session = await createSession(evaluate(ghost))
+  try {
+    const corners: Vector3[] = []
+    const [width, depth] = ghost.parts.gate0.dimensions
+    const radius = ghost.parts.pearl.dimensions[0] / 2
+    runInputs(session, old, (tick) => {
+      if (tick < 178) return false
+      const { gate0, pearl } = session.snapshot().transforms
+      const corner = new Vector3(gate0[12] - width / 2 - pearl[12], pearl[13] - gate0[13] - depth / 2, 0)
+      assert.ok(corner.x > 0 && corner.y > 0 && corner.length() > radius)
+      corners.push(corner)
+      return tick === 179
+    })
+    const segment = new Line3(corners[0], corners[1])
+    const closest = segment.closestPointToPoint(new Vector3(), true, new Vector3())
+    assert.ok(Math.abs(radius - closest.length() - 0.00014011) < 1e-8)
+  } finally {
+    session.free()
+  }
+  for (const backend of ['native', 'rapier']) {
+    const frame = evaluate({ ...crossing, physics: { ...crossing.physics, backend } })
+    const lost = await replay(frame, old)
+    assert.equal(lost.status, 'lost')
+    assert.ok(lost.events.some((e) => e.type === 'contact' && e.entity === 'gate0'))
+    if (backend === 'native') assert.equal(lost.ticks, 179)
+    const win = await replay(frame, timedRoute.inputs)
+    assert.equal(win.status, 'won')
+    assert.equal(win.ticks, 542)
+  }
+})
+test('Tidal Crossing timed route wins offline', { skip: !process.env.TEST_CHROME }, async (t) => {
+  await verifyOfflineWin(t, evaluate(crossing), timedRoute)
+})

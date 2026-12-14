@@ -284,7 +284,9 @@ The timed planner leaves kinematic obstacles out of the planar graph and lists t
 - Each entry in `timing.pauses` names the body and the number of neutral ticks. The `after` offset counts elapsed ticks since the end of the prefix, including previous waits. `timing.trials` lists absolute end ticks and any impact. `timing.simulated` adds all trial lengths including repeated prefixes.
 - On failure `replay` contains the last tested candidate, which may stop at impact. Inspect `timing.reason` for a blocked route, loss, unsafe wait or exhausted budget. A plan-only call reports no timing verification. By default the search adjusts pauses on one path. Enable [rerouting](#reroute-around-moving-obstacles) to try detours.
 
-The [saved native recording](../examples/replays/crossing.json) brakes twice. Run `node --import tsx tools/navigation-benchmark.ts --timed` to compare timed and ordinary planning at four speeds and eight starting phases per solver. Each generated recording runs again in a separate session that tracks player contacts.
+The [saved recording](../examples/replays/crossing.json) waits 66 ticks at the first gate and 24 at the second. The earlier 60/30 timing grazes the first gate during tick 179 on the native backend. A [regression test](../tests/navigation.test.ts) disables that collision to recover the free path. Both endpoints clear the corner, yet the horizontal segment passes about 0.00014 mm inside the pearl radius. The revised route wins on both solvers at tick 542.
+
+Run `node --import tsx tools/navigation-benchmark.ts --timed` to compare timed and ordinary planning at four speeds and eight starting phases per solver. Each generated recording runs again in a separate session that tracks player contacts.
 
 ## Reroute around moving obstacles
 

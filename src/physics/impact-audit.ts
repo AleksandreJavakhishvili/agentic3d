@@ -1,5 +1,5 @@
 import { atSpeed, type Restitution } from './restitution.js'
-import type { SweepHit, SweepSample } from './sphere-crossing.js'
+import type { SweepHit, SweepSample } from './rigid-crossing.js'
 import { Vector3 } from 'three'
 import type { Body } from './native.js'
 import type { Manifold } from './contact.js'

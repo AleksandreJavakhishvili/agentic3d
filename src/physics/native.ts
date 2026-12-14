@@ -1,6 +1,6 @@
 import { pairRestitution, atSpeed } from './restitution.js'
 import { sphereContact } from './sphere-contact.js'
-import { sphereCrossings, type SweepHit } from './sphere-crossing.js'
+import { rigidCrossings } from './rigid-crossing.js'
 import { refineFriction } from './friction-block.js'
 import { normalGroups, refineNormals } from './normal-block.js'
 import { impactAudit } from './impact-audit.js'
@@ -165,13 +165,14 @@ export const backend: PhysicsBackend = {
       velocityLimitHits: 0,
       substeps: 0,
       sphereSplits: 0,
+      boxSplits: 0,
       directPasses: 0,
       sweepPasses: 0,
       pairChecks: 0,
       narrowPhaseTests: 0,
     }
     const sweep = makeSweep(fixed, moving)
-    const crossings = sphereCrossings(fixed, moving)
+    const crossings = rigidCrossings(fixed, moving)
     const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)
     const contacts = new Map<number, [string, string]>()
@@ -480,27 +481,25 @@ export const backend: PhysicsBackend = {
         for (let i = 1; i <= count; i++) {
           let elapsed = i - 1
           while (elapsed < i) {
-            let split: SweepHit | undefined
-            const fraction =
-              crossings?.(
-                base * (i - elapsed),
-                (b, out) => {
-                  const path = paths.find((p) => p.b === b)!
-                  out
-                    .copy(path.origin)
-                    .lerp(path.target.position, i / count)
-                    .sub(b.position)
-                },
-                onContact
-                  ? (hit) => {
-                      split = hit
-                    }
-                  : undefined,
-              ) ?? 1
+            const split = crossings?.(
+              base * (i - elapsed),
+              (b, out) => {
+                const path = paths.find((p) => p.b === b)!
+                out
+                  .copy(path.origin)
+                  .lerp(path.target.position, i / count)
+                  .sub(b.position)
+              },
+              !!onContact,
+            )
+            const fraction = split?.fraction ?? 1
             const end = fraction === 1 ? i : elapsed + (i - elapsed) * fraction
             if (end <= elapsed || ++subdivision > 512)
               throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
-            if (end < i) stats.sphereSplits++
+            if (end < i) {
+              if (split?.boxPair) stats.boxSplits++
+              else stats.sphereSplits++
+            }
             const h = base * (end - elapsed)
             if (probe && !probe.hit && pair) {
               const [a, b] = pair
@@ -527,7 +526,7 @@ export const backend: PhysicsBackend = {
               Math.ceil(integrationStep / auditSubsteps),
               1 + ((integrationStep - 1) % auditSubsteps),
               subdivision,
-              split,
+              split?.witness,
             )
             integrate(h, !!external?.size)
             stepCloth(h, g, dt, end === count)

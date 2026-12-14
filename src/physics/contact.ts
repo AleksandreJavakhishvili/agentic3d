@@ -74,3 +74,24 @@ export function prismSupport(
   if (Math.abs(n.dot(axis) * h) <= eps) poly.push(...cap(-h).reverse())
   return poly
 }
+
+// Append the interior times at which p + vt + at² crosses zero.
+export function planeCuts(cuts: number[], p: number, v: number, a: number) {
+  function add(t: number) {
+    if (t > 0 && t < 1) cuts.push(t)
+  }
+  if (!a) {
+    if (v) add(-p / v)
+    return
+  }
+  const d = v * v - 4 * a * p
+  if (d < 0) return
+  // A tangent can coincide with the midpoint used to classify the interval.
+  if (d === 0) {
+    add(-v / (2 * a))
+    return
+  }
+  const q = -0.5 * (v + (v < 0 ? -1 : 1) * Math.sqrt(d))
+  add(q / a)
+  add(p / q)
+}

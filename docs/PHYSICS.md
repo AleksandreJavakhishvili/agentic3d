@@ -401,11 +401,19 @@ Box pairs use 15 separating axes followed by face clipping or closest edge point
 
 With CCD enabled, predicted travel includes box and cylinder rotation and moving obstacles. Subdivision targets 35% of the sphere radius, the smallest box half-extent or the smaller of cylinder radius and half-height. Above 512 subdivisions, including extra splits, a step fails explicitly.
 
-### Hidden sphere crossings
+### Hidden sphere and box crossings
 
-When either dynamic sphere has CCD enabled and both endpoints are separated beyond the contact tolerance, the native solver checks relative motion between samples. It uses closest approach for linear paths and stationary points of squared distance for constant acceleration. It splits at the earliest detected entry, solves contacts and checks the remaining motion again. Playback and impact capture use the same splits. Read `profile.diagnostics.sphereSplits` for the extra subdivision count. The ordinary pair counters cover discrete passes.
+If a dynamic member of the pair has CCD enabled and both endpoints are separated beyond contact tolerance, the native solver checks motion between samples. It splits at the earliest detected entry, solves contacts and checks the remaining time again. Playback and impact capture share the same splits.
 
-This works with dynamic spheres, fixed spheres and driven spheres centered on their local origin. Endpoints already in contact use the existing solver. Other shapes and offset driven centers still rely on discrete samples. Floating-point rounding can affect near tangencies. See the [verification scope](../verification/README.md#first-contact-between-samples).
+| Pair | Between-sample test |
+| --- | --- |
+| Sphere and sphere | Closest approach for linear paths and stationary points of squared distance for constant acceleration |
+| Sphere and box | Split the relative center path at face planes in box space. Test distance to the nearest face, edge or corner on each interval |
+| Box and box | Find times when projected extents meet on each separating axis. Accept the earliest candidate with overlap on every axis |
+
+Boxes may have arbitrary initial orientations and translate during the interval. Rotation or applied torque on a box, offset driven centers and cylinders still rely on bounded subdivisions. Endpoints already in contact use the ordinary solver. Floating-point rounding can affect near tangencies.
+
+Read `profile.diagnostics.sphereSplits` for extra subdivisions involving a sphere and `boxSplits` for two boxes. The ordinary pair counters cover discrete passes. The Lean sweep certificate currently applies to sphere pairs. The [Z3 checks](../verification/README.md#first-contact-between-samples) exercise all three paths.
 
 ### Rolling example
 

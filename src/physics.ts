@@ -268,6 +268,7 @@ export type Solver = {
   diagnostics?(): {
     substeps: number
     sphereSplits: number
+    boxSplits: number
     directPasses: number
     sweepPasses: number
     pairChecks: number

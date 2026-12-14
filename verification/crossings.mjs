@@ -1,10 +1,31 @@
 import { readFileSync } from 'node:fs'
-import { Vector3 } from 'three'
-import { sphereEntry } from '../src/physics/sphere-crossing.ts'
+import { boxPairEntry } from '../src/physics/box-contact.ts'
+import { Quaternion, Vector3 } from 'three'
+import { boxEntry, sphereEntry } from '../src/physics/rigid-crossing.ts'
 
-const cases = JSON.parse(readFileSync(0, 'utf8'))
-const results = cases.map(([p, v, a, radius]) => {
-  const time = sphereEntry(new Vector3(...p), new Vector3(...v), new Vector3(...a), radius)
+function box(position, [half, rotation]) {
+  return {
+    position,
+    orientation: new Quaternion(...rotation).normalize(),
+    instance: { half: new Vector3(...half) },
+  }
+}
+const { shape, cases } = JSON.parse(readFileSync(0, 'utf8'))
+function entry([p, v, a, ...geometry]) {
+  const start = new Vector3(...p),
+    velocity = new Vector3(...v),
+    curve = new Vector3(...a)
+  if (shape === 'box-box') {
+    const [first, second] = geometry
+    return boxPairEntry(box(start, first), box(new Vector3(), second), velocity, curve)
+  }
+  const [radius, half] = geometry
+  if (shape === 'sphere-box') return boxEntry(start, velocity, curve, radius, new Vector3(...half))
+  if (shape === 'sphere') return sphereEntry(start, velocity, curve, radius)
+  throw Error('Unknown pair ' + shape)
+}
+const results = cases.map((sample) => {
+  const time = entry(sample)
   if (time !== undefined && !Number.isFinite(time)) throw Error('Invalid entry time')
   return time ?? null
 })
