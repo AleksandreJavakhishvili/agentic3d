@@ -93,4 +93,19 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   assert.equal(review.revision, 4)
   assert.equal(review.canApply, true)
   assert.equal((await ok('history')).length, 4)
+
+  const orchard = await ok('replace', {
+    base: 4,
+    label: 'debug',
+    scene: JSON.parse(readFileSync('examples/orchard.json', 'utf8')),
+  })
+  const trace = await ok('trace_game', {
+    revision: orchard.revision,
+    inputs: [{ x: 0, y: 1, ticks: 190 }],
+    watch: ['door'],
+    stop: { kind: 'rule', index: 2 },
+  })
+  assert.equal(trace.breakpoint.decision, 'fired')
+  assert.equal(trace.samples.at(-1).objects.door.visible, false)
+  assert.equal((await ok('inspect')).revision, orchard.revision)
 })

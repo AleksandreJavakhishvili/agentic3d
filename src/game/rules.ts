@@ -51,7 +51,22 @@ export const sandboxSchema = z.strictObject({
     )
     .max(256),
 })
-export type GameEvent = { type: string; entity: string; other?: string; tick: number }
+export const ruleDecision = z.enum(['fired', 'once', 'minScore', 'touching'])
+export const eventType = z.enum([
+  'enter',
+  'exit',
+  'action',
+  'contact',
+  'timer',
+  'score',
+  'reset',
+  'impulse',
+  'enabled',
+  'disabled',
+  'won',
+  'lost',
+])
+export type GameEvent = { type: z.infer<typeof eventType>; entity: string; other?: string; tick: number }
 
 export function validateSandbox(frame: Frame) {
   const { game } = frame.scene
@@ -89,3 +104,4 @@ export function validateSandbox(frame: Frame) {
   }
   return { game, bodies }
 }
+export type RuleDecision = z.infer<typeof ruleDecision>

@@ -1,3 +1,4 @@
+import { traceShape, traceGame } from './game/trace.js'
 import { freezeMotion } from './motion.js'
 import { bakeSchema } from './glb-motion.js'
 import { compareRevisions, reviewEdit } from './revisions.js'
@@ -178,6 +179,14 @@ export const commands = {
       )
         throw Error('Too many poses, increase stride')
       return simulate(frame, a.steps, a.stride, { profile: a.profile })
+    },
+  ),
+  trace_game: command(
+    'Debug a sandbox replay with rule outcomes, event breakpoints and sampled world poses.',
+    { ...read, ...traceShape },
+    async (store, a) => {
+      const r = store.get(a.revision)
+      return { revision: r.revision, ...(await traceGame(evaluate(r.scene), a)) }
     },
   ),
   play: command(

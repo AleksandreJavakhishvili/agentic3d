@@ -1,12 +1,16 @@
 import { openPhysics } from '../physics.js'
-import { validateSandbox, type GameEvent } from './rules.js'
+import { validateSandbox, type GameEvent, type RuleDecision } from './rules.js'
 import type { Frame } from '../types.js'
 import { expandedParts } from './prefabs.js'
 import { Vector3, Matrix4 } from 'three'
 
 const pairKey = (a: string, b: string) => (a < b ? a + ':' + b : b + ':' + a)
 type Input = { x: number; y: number; action?: boolean }
-export async function createSession(frame: Frame) {
+type Observer = {
+  event(event: GameEvent): void
+  rule(tick: number, index: number, decision: RuleDecision): void
+}
+export async function createSession(frame: Frame, observer?: Observer) {
   const { game, bodies } = validateSandbox(frame)
   // Attach visual descendants using relative world transforms. Bodies are independent roots.
   const parts = expandedParts(frame.scene).parts
@@ -52,8 +56,9 @@ export async function createSession(frame: Frame) {
   let touching = new Set<string>()
   const point = (id: string, matrices = poses) =>
     new Vector3().fromArray(matrices[id] ?? frame.model.objects[id].matrix, 12)
-  function emit(type: string, entity: string, other?: string) {
+  function emit(type: GameEvent['type'], entity: string, other?: string) {
     events.push({ type, entity, tick: ticks, ...(other ? { other } : {}) })
+    if (observer) observer.event({ ...events[events.length - 1] })
     if (events.length > 128) events.shift()
   }
   function step(input: Input) {
@@ -126,8 +131,6 @@ export async function createSession(frame: Frame) {
     touching = contacts
     if (action) emit('action', game.player)
     for (const [index, { on, actions, once, minScore, touching: required }] of game.rules.entries()) {
-      if (spent.has(index) || (minScore !== undefined && score < minScore)) continue
-      if (required && !contacts.has(pairKey(...required))) continue
       const active =
         on.type === 'timer'
           ? ticks % on.ticks === 0
@@ -139,6 +142,15 @@ export async function createSession(frame: Frame) {
                 ? entered.has(on.entity)
                 : exited.has(on.entity)
       if (!active) continue
+      const decision = spent.has(index)
+        ? 'once'
+        : minScore !== undefined && score < minScore
+          ? 'minScore'
+          : required && !contacts.has(pairKey(...required))
+            ? 'touching'
+            : 'fired'
+      observer?.rule(ticks, index, decision)
+      if (decision !== 'fired') continue
       if (once) spent.add(index)
       const source = 'entity' in on ? on.entity : game.player
       if (on.type === 'timer') emit('timer', source)
@@ -193,6 +205,9 @@ export async function createSession(frame: Frame) {
     dt,
     backend: world.backend,
     step,
+    get finished() {
+      return status !== 'playing'
+    },
     snapshot,
     free() {
       if (!closed) {
@@ -203,10 +218,24 @@ export async function createSession(frame: Frame) {
   }
 }
 
+export function runInputs(
+  session: Awaited<ReturnType<typeof createSession>>,
+  inputs: (Input & { ticks: number })[],
+  after?: (tick: number) => boolean,
+) {
+  let tick = 0
+  for (const { ticks, ...axes } of inputs)
+    for (let i = 0; i < ticks; i++) {
+      session.step(axes)
+      tick++
+      if (after?.(tick) || session.finished) return
+    }
+}
+
 export async function replay(frame: Frame, inputs: (Input & { ticks: number })[]) {
   const session = await createSession(frame)
   try {
-    for (const { ticks, ...axes } of inputs) for (let i = 0; i < ticks; i++) session.step(axes)
+    runInputs(session, inputs)
     const result = session.snapshot()
     return { ...result, won: result.status === 'won', backend: session.backend, dt: session.dt }
   } finally {

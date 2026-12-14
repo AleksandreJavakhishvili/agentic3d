@@ -178,3 +178,78 @@ test('a moving body crossing a tiny sensor between ticks causes one enter and on
   const result = await playGame(evaluate(scene), [{ ...idle, ticks: 2 }])
   assert.partialDeepStrictEqual(result, { score: 2, status: 'playing' })
 })
+
+test('trace stops after a whole tick and preserves the winning route on both solvers', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  for (const backend of ['native', 'rapier']) {
+    const { revision: base } = await studio.call('inspect', {})
+    const scene = sceneSchema.parse({ ...source, physics: { ...source.physics, backend } })
+    const { revision } = await studio.call('replace', { base, label: 'trace ' + backend, scene })
+    const args = { revision, inputs: route, watch: ['moon', 'sun0_core', 'door'], stride: 600 }
+    const gate = await studio.call('trace_game', { ...args, stop: { kind: 'rule', index: 2 } })
+    const end = gate.samples.at(-1)!
+    assert.equal(end.tick, gate.breakpoint?.tick)
+    assert.equal(end.score, 1)
+    assert.equal(end.objects.door.visible, false)
+    assert.equal(end.objects.sun0_core.visible, false)
+    assert.equal(gate.samples[0].objects.door.visible, true)
+    const full = await studio.call('trace_game', args)
+    const final = full.samples.at(-1)!
+    assert.equal(final.status, 'won')
+    assert.equal(full.rules[0].fired, 1)
+    assert.partialDeepStrictEqual(await studio.call('play', { revision, inputs: route }), {
+      ticks: final.tick,
+      transforms: { moon: final.objects.moon.matrix },
+    })
+    const event = await studio.call('trace_game', {
+      ...args,
+      stop: { kind: 'event', type: 'disabled', entity: 'door' },
+    })
+    assert.deepEqual(event.samples, gate.samples)
+    assert.equal((await studio.call('inspect', {})).revision, revision)
+  }
+})
+
+test('trace paginates beyond session history and diagnoses blocked rules', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision: base } = await studio.call('inspect', {})
+  const trigger = { on: { type: 'timer', ticks: 1 }, actions: [{ type: 'score', amount: 1 }] }
+  const scene = sceneSchema.parse({
+    ...source,
+    game: {
+      ...source.game,
+      goal: 1000,
+      rules: [
+        trigger,
+        { ...trigger, once: true },
+        { ...trigger, minScore: 700 },
+        { ...trigger, touching: ['moon', 'door'] },
+      ],
+    },
+  })
+  const { revision } = await studio.call('replace', { base, label: 'rules', scene })
+  const args = { revision, inputs: [{ ...idle, ticks: 80 }] }
+  const full = await studio.call('trace_game', { ...args, limit: 2048 })
+  assert.ok(full.count > 128)
+  assert.equal(full.rules[1].once, 79)
+  assert.equal(full.rules[2].minScore, 80)
+  assert.equal(full.rules[3].touching, 80)
+  const page = await studio.call('trace_game', { ...args, limit: 17 })
+  const next = await studio.call('trace_game', { ...args, offset: page.nextOffset!, limit: 2048 })
+  assert.deepEqual([...page.timeline, ...next.timeline], full.timeline)
+  assert.equal(next.nextOffset, null)
+  const stopped = await studio.call('trace_game', {
+    ...args,
+    limit: 1,
+    stop: { kind: 'rule', index: 1, decision: 'once' },
+  })
+  assert.equal(stopped.breakpoint?.tick, 2)
+  assert.equal(stopped.samples.at(-1)?.score, 3)
+  await assert.rejects(studio.call('trace_game', { ...args, watch: ['missing'] }), /Unknown entity/)
+  await assert.rejects(
+    studio.call('trace_game', { ...args, stop: { kind: 'rule', index: 4 } }),
+    /Unknown rule/,
+  )
+})

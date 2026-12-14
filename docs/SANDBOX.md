@@ -70,3 +70,18 @@ try {
 The snapshot contains world transforms of bodies and attached visuals, the hidden IDs, score, tick, status and the most recent 128 events. Read static transforms from the evaluated frame. The session owns the world until freed. A snapshot is an observation and lacks internal solver state. Replay the same input sequence on the same build to reproduce a run. Different solvers can take different paths.
 
 The bundled player supports a fixed orthographic camera, studio-style game lights, simple materials, one local input stream and a score HUD. Other game modes keep their own movement rules. Custom behavior types still require engine code.
+
+## Debug a replay
+
+Use `trace_game` through CLI, MCP or `studio.call` to inspect a sandbox revision without editing it. With Moon Orchard loaded, this command follows the moon and gate through the first unlock.
+
+```sh
+npm run -s x trace_game '{"inputs":[{"x":0,"y":1,"ticks":190}],"watch":["moon","door"],"stride":60,"stop":{"kind":"event","type":"disabled","entity":"door"}}'
+```
+
+The native example reaches the unlock on tick 143. The last sample shows score 1 and a hidden door. A breakpoint finishes the whole tick, including later actions, before sampling. Omit stop to run until the game ends or input runs out. An unmatched breakpoint returns null.
+
+- Event breakpoints can match either participant. A rule breakpoint such as `{"kind":"rule","index":0,"decision":"touching"}` stops when the jump trigger occurs without the required contact. Indices start at zero. The default decision is `fired`.
+- Each rule reports how often it fired and how often a matching trigger was blocked. Only the first failed check counts, in order of once, minScore and touching. A finish skips remaining rules.
+- The timeline interleaves events and decisions in execution order. Follow nextOffset by repeating the same request with the returned revision and offset until nextOffset is null. Each page replays from spawn and includes the same totals and samples. The default page size is 256, with a maximum limit of 2048.
+- Watch defaults to the player. Up to 16 names and 4096 requested object poses are allowed. Each sample includes world matrices and visibility at tick zero, stride intervals and the last tick. Stride defaults to 30 and leaves event collection unchanged.
