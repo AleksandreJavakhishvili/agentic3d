@@ -179,12 +179,13 @@ export const commands = {
     {
       ...read,
       asset: id.optional(),
+      changes: patchSchema.pick({ assets: true, recomputeNormals: true }).optional(),
       offset: z.int().nonnegative().default(0),
       limit: z.int().min(1).max(64).default(16),
     },
-    (store, { revision, asset, offset, limit }) => {
+    (store, { revision, asset, offset, limit, changes }) => {
       const record = store.get(revision)
-      const assets = record.scene.assets ?? {}
+      const assets = (changes ? patch(record.scene, changes) : record.scene).assets ?? {}
       if (asset && !Object.hasOwn(assets, asset)) throw Error('Unknown mesh asset ' + asset)
       const names = asset ? [asset] : Object.keys(assets).sort()
       return {

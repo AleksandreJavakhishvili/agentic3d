@@ -77,6 +77,11 @@ export const sceneSchema = z.strictObject({
 export const patchSchema = sceneSchema
   .omit({ version: true, generator: true })
   .extend({
+    recomputeNormals: z
+      .record(id, z.number().min(0).max(180))
+      .describe(
+        'Mesh asset ID to crease angle in degrees. 0 for flat faces, 180 to smooth across shared edges.',
+      ),
     drone: droneSchema.nullable(),
     physics: physicsSchema.nullable(),
     game: gameSchema.nullable(),

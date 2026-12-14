@@ -50,3 +50,16 @@ node --import tsx benchmarks/pip/round2/agentic3d/make.ts
 blender --background --factory-startup --python-exit-code 1 --python benchmarks/pip/round2/blender/make.py
 node benchmarks/pip/compare.mjs fresh
 ```
+
+### Inspect and repair the fresh submission
+
+After building round 2, open the isolated workspace created beside the Agentic3D script. These POSIX commands leave both scored submissions intact.
+
+```sh
+export AGENTIC3D_HOME="$PWD/benchmarks/pip/round2/agentic3d/.studio"
+npm run -s x audit_meshes
+npm run -s x audit_meshes '{"changes":{"recomputeNormals":{"surface2":120,"surface7":120,"surface8":120}}}'
+npm run -s x render '{"changes":{"recomputeNormals":{"surface2":120,"surface7":120,"surface8":120}},"width":1024,"height":1024,"samples":64,"toneMapping":"filmic","denoise":true}'
+```
+
+The three flagged assets had 625, 48 and 941 triangles with opposing normals respectively. All three reached zero after recomputation. In an isolated copy, the temporary render matched the committed render byte for byte and restore recovered the original scene. The [repaired image](round2/agentic3d/repaired.png) is a follow-up outside the one-shot trial.

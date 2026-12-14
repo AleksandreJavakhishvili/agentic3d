@@ -1,3 +1,4 @@
+import { recomputeNormals } from './mesh.js'
 import { expandedParts } from './game/prefabs.js'
 import { shapeGeometry } from './modeling.js'
 import { validateAnimation } from './animation.js'
@@ -36,7 +37,8 @@ const generators = {
 }
 export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
   const next = structuredClone(scene)
-  for (const [key, value] of Object.entries(changes)) {
+  const { recomputeNormals: angles, ...fields } = changes
+  for (const [key, value] of Object.entries(fields)) {
     if (
       (key === 'drone' || key === 'animation' || key === 'game' || key === 'physics') &&
       value === null
@@ -55,6 +57,10 @@ export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
         Object.assign(next[key], { [id]: { ...next[key][id], ...fields } })
     } else if (key === 'camera' || key === 'parameters') Object.assign(next[key], value)
     else Object.assign(next, { [key]: value })
+  }
+  for (const [name, angle] of Object.entries(angles ?? {})) {
+    if (!next.assets || !Object.hasOwn(next.assets, name)) throw Error('Unknown mesh asset ' + name)
+    next.assets[name] = recomputeNormals(next.assets[name], angle)
   }
   return next
 }

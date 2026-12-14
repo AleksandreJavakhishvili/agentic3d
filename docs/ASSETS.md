@@ -47,3 +47,23 @@ Part `dimensions` specify full local XYZ extents in millimetres before rotation.
 Call `npm run -s x audit_meshes` to inspect indexed assets in a saved scene without changing them. Pass `revision`, an optional `asset` name and optional `offset` and `limit` for pagination. Results count edges with one face, more than two faces and inconsistent winding between two faces. Seams with split vertex indices count as open edges. Open surfaces can be intentional.
 
 When vertex normals are present the report counts corners where the supplied normal points against the geometric face normal, affected triangles and up to eight zero-based triangle indices. Inspect the source winding and normals before changing them. To test generated shading on a smooth surface, omit that asset's normals and compare renders. This is a diagnostic for indexed topology and shading. It cannot establish watertightness or manufacturing suitability.
+
+## Preview and save a shading repair
+
+Use the same `changes.recomputeNormals` map with `audit_meshes`, `render` and `edit`. Each entry is a source asset ID and a crease angle in degrees. A change affects every instance of that asset. The saved project contains ordinary indexed geometry and normals. A reader needs no repair code to load it.
+
+```ts
+const { revision } = await studio.call('inspect', {})
+const asset = 'wedge'
+const changes = { recomputeNormals: { [asset]: 60 } }
+const before = await studio.call('audit_meshes', { revision, asset })
+const after = await studio.call('audit_meshes', { revision, asset, changes })
+const preview = await studio.call('render', { revision, changes, samples: 64 })
+// After review, commit against the same revision.
+const saved = await studio.call('edit', { base: revision, changes, label: 'Rebuild wedge normals' })
+// To undo this edit, call restore with base set to saved.revision and revision set to the original revision.
+```
+
+The operation runs after asset replacements, so import and repair can share one atomic edit. At zero degrees each triangle gets independent vertices. At positive angles adjacent faces with consistent winding join across shared manifold edges at or below the threshold. Normals are area weighted in source coordinates. Existing index seams remain split even at 180 degrees. To soften an edge after splitting it, start from the original revision. Position bounds, surface shape and triangle order are preserved. A split exceeding 100,000 vertices fails before commit.
+
+Review the result when winding conflicts or non-manifold edges are present. A shading repair cannot determine the intended outside of a surface or close gaps. New index seams count as boundary edges in subsequent audits. Canceling face normals require a smaller angle or corrected winding.
