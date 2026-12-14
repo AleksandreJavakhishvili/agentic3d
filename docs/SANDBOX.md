@@ -210,6 +210,25 @@ Each such action emits a `collisions` event. Session and play results include ac
 )
 ```
 
+## Steer from live measurements
+
+The [Prism controller](../examples/prism-agent.ts) reads one [forward ray](PHYSICS.md#measure-surfaces-with-rays) on every simulation tick. It holds right and pulses Action when the nearest solid face reaches the pearl's radius, allowing 0.02 mm of contact tolerance. After the switch changes the filter, the same ray can see the next barrier. This example assumes a straight course and a spherical player.
+
+Generate an input recording from the external controller and verify its first switch. The offline package embeds the recording. The controller itself runs in the SDK process.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/prism-lock.json
+  node --import tsx examples/prism-agent.ts > "$AGENTIC3D_HOME/route.json"
+  npm run -s x play - < "$AGENTIC3D_HOME/route.json"
+  node -p "JSON.stringify({...require(process.env.AGENTIC3D_HOME+'/route.json'),rays:[{from:'pearl',direction:[1,0,0],maxDistance:200}],stop:{kind:'event',type:'collisions'}})" | npm run -s x trace_game -
+  node -p "JSON.stringify({replay:require(process.env.AGENTIC3D_HOME+'/route.json')})" | npm run -s x package_game -
+)
+```
+
+Use `node --import tsx tools/prism-benchmark.ts` to vary two barrier positions and four controller speeds. For each solver the benchmark first records a run of the original scene. It compares replaying those inputs, extending the same inputs with rightward motion to 1,200 ticks, and recording fresh inputs using distance feedback within the same budget. Each line of JSON includes individual results and win counts. The benchmark measures adaptation on this course only.
+
 ## Live SDK control
 
 ```ts
@@ -229,7 +248,7 @@ try {
 
 The snapshot contains world transforms of bodies and attached visuals, the hidden IDs, score, tick, status and the most recent 128 events. Read static transforms from the evaluated frame. The session owns the world until freed. A snapshot is an observation and lacks internal solver state. Replay the same input sequence on the same build to reproduce a run. Different solvers can take different paths.
 
-The bundled player supports a fixed orthographic camera, studio-style game lights, simple materials, one local input stream and a score HUD. Other game modes keep their own movement rules. Custom behavior types still require engine code.
+The bundled player supports fixed, animated and following orthographic cameras, studio-style game lights, simple materials, one local input stream and a score HUD. Other game modes keep their own movement rules. Custom behavior types still require engine code.
 
 ## Debug a replay
 

@@ -16,6 +16,8 @@ Run `npm run diamond` to compare loose cuts and mounted stones under rotating li
 
 ## Play a physics game
 
+Run a [sensor-driven controller](docs/SANDBOX.md#steer-from-live-measurements) using live collider distances and replay its inputs offline.
+
 Try [Prism Lock](docs/SANDBOX.md#change-collisions-during-play) to switch collision layers at runtime and inspect the exact tick when a barrier becomes passable.
 
 Play [Lantern Run](docs/SANDBOX.md#follow-a-moving-object) to follow a rolling pearl across a long course and verify the framing at every tick.

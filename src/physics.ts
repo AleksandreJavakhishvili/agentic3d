@@ -1,3 +1,4 @@
+import { castRays, type RayQuery } from './physics/rays.js'
 import { collisionLayers, layerFields, layerList, canCollide } from './physics/layers.js'
 import { springSystem, springSchema } from './physics/springs.js'
 import { id } from './id.js'
@@ -169,6 +170,12 @@ export async function openPhysics(frame: Frame) {
     if (dynamic && instances[i].config.type !== 'dynamic') throw Error('Expected dynamic body ' + name)
     return i
   }
+  function transforms() {
+    check()
+    const matrices = solver.transforms()
+    for (const name of authored) matrices[name] = instances[indices.get(name)!].matrix.slice()
+    return matrices
+  }
   return {
     backend: backend.name,
     hasSprings: !!springs,
@@ -203,10 +210,11 @@ export async function openPhysics(frame: Frame) {
             canCollide(activeGroups[indices.get(a)!], activeGroups[indices.get(b)!]),
         )
     },
+    castRays(queries: RayQuery[]) {
+      return castRays(queries, instances, transforms(), activeGroups, disabled, index)
+    },
     transforms() {
-      check()
-      const matrices = solver.transforms()
-      for (const name of authored) matrices[name] = instances[indices.get(name)!].matrix.slice()
+      const matrices = transforms()
       springs?.place(
         (name) => matrices[name],
         (name, matrix) => {
@@ -266,7 +274,7 @@ export async function simulate(
   frame: Frame,
   steps: number,
   stride: number,
-  options: { profile?: boolean } = {},
+  options: { profile?: boolean; rays?: RayQuery[] } = {},
 ) {
   if (!Number.isSafeInteger(steps) || steps < 0) throw Error('Expected nonnegative integer steps')
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
@@ -286,6 +294,7 @@ export async function simulate(
       step,
       contacts,
       transforms: world.transforms(),
+      ...(options.rays ? { hits: world.castRays(options.rays) } : {}),
       ...(world.hasSprings ? { springLoads: world.springLoads() } : {}),
     })
     const frames = [snapshot(0)]

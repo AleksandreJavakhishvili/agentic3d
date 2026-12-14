@@ -1,3 +1,4 @@
+import { raysSchema } from '../physics/rays.js'
 import { z } from 'zod'
 import { inputSchema } from './inputs.js'
 import { totalTicks } from '../recording.js'
@@ -7,6 +8,7 @@ import { createSession, runInputs } from './session.js'
 
 export const traceShape = {
   inputs: inputSchema,
+  rays: raysSchema.optional(),
   watch: z.array(z.string().min(1)).min(1).max(16).optional().describe('Object names, default player'),
   stride: z.int().positive().default(30),
   offset: z.int().nonnegative().default(0).describe('Skip this many timeline entries'),
@@ -42,7 +44,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
     if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown entity ' + name)
   if (stop?.kind === 'rule' && stop.index >= game.rules.length) throw Error('Unknown rule ' + stop.index)
   const total = totalTicks(inputs)
-  if ((Math.ceil(total / stride) + 1) * watch.length > 4096)
+  if ((Math.ceil(total / stride) + 1) * (watch.length + (options.rays?.length ?? 0)) > 4096)
     throw Error('Too many watched poses, increase stride')
   const timeline: Entry[] = []
   const rules = game.rules.map((_, index) => ({ index, fired: 0, once: 0, minScore: 0, touching: 0 }))
@@ -82,7 +84,14 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
           },
         ]),
       )
-      return { tick: ticks, status, score, objects, ...(camera ? { camera } : {}) }
+      return {
+        tick: ticks,
+        status,
+        score,
+        objects,
+        ...(options.rays ? { hits: session.castRays(options.rays) } : {}),
+        ...(camera ? { camera } : {}),
+      }
     }
     const samples = [sample()]
     runInputs(session, inputs, (tick) => {

@@ -152,9 +152,12 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   })
   const layerChange = await ok('trace_game', {
     revision: prism.revision,
+    rays: [{ from: 'pearl', direction: [1, 0, 0], maxDistance: 150 }],
     ...JSON.parse(readFileSync('examples/replays/prism-lock.json', 'utf8')),
     stop: { kind: 'event', type: 'collisions', entity: 'pearl' },
   })
   assert.equal(layerChange.breakpoint.tick, 121)
+  assert.equal(layerChange.samples[0].hits[0].body, 'coral_field')
+  assert.equal(layerChange.samples.at(-1).hits[0].body, 'foam_field')
   assert.deepEqual(layerChange.samples.at(-1).objects.pearl.collidesWith, ['default', 'foam'])
 })

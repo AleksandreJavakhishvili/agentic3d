@@ -29,7 +29,9 @@ export function openStudio() {
 }
 export { glb } from './glb.js'
 export { readShot, fitShot, sceneShot } from './shot.js'
+export { createRecorder, type Recording } from './game/inputs.js'
 export { createSession } from './game/session.js'
+export type { RayHit, RayQuery } from './physics/rays.js'
 export { openPhysics } from './physics.js'
 export { cutSchema, cutGeometry } from './diamond/cuts.js'
 export { analyzeCut } from './diamond/analysis.js'

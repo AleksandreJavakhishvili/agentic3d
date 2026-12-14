@@ -1,3 +1,4 @@
+import { raysSchema } from './physics/rays.js'
 import { observeGame, observationShape, auditShape } from './game/observe.js'
 import { recording } from './game/inputs.js'
 import { stillReplay, freezeGame } from './game/capture.js'
@@ -167,10 +168,11 @@ export const commands = {
     },
   ),
   simulate: command(
-    'Run fixed-step rigid bodies and inspect world transforms, contacts and signed spring loads.',
+    'Run fixed-step rigid bodies and inspect world transforms, contacts, ray hits and signed spring loads.',
     {
       ...read,
       backend: physicsEngineSchema.optional(),
+      rays: raysSchema.optional(),
       profile: z
         .boolean()
         .optional()
@@ -186,10 +188,12 @@ export const commands = {
       const frame = evaluate(scene)
       const config = expandedPhysics(frame.scene)
       const perFrame =
-        Object.keys(config?.bodies ?? {}).length + Object.keys(config?.springs ?? {}).length
+        Object.keys(config?.bodies ?? {}).length +
+        Object.keys(config?.springs ?? {}).length +
+        (a.rays?.length ?? 0)
       if ((Math.ceil(a.steps / a.stride) + 1) * perFrame > 20000)
         throw Error('Too many poses, increase stride')
-      return simulate(frame, a.steps, a.stride, { profile: a.profile })
+      return simulate(frame, a.steps, a.stride, { profile: a.profile, rays: a.rays })
     },
   ),
   audit_game: command(
@@ -203,7 +207,7 @@ export const commands = {
     (store, { revision, ...options }) => observeGame(store.get(revision), options),
   ),
   trace_game: command(
-    'Debug a sandbox replay with rule outcomes, event breakpoints and sampled world poses.',
+    'Debug a sandbox replay with rule outcomes, event breakpoints, ray hits and sampled world poses.',
     { ...read, ...traceShape },
     async (store, a) => {
       const r = store.get(a.revision)

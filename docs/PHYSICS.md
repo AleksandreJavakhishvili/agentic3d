@@ -26,6 +26,26 @@ Each body requires `type` (`fixed`, `kinematic` or `dynamic`) and `shape` (`box`
 
 Colliders use the center and scaled dimensions of the mesh's local bounding box. Boxes follow object rotation. Spheres use half the largest dimension as radius. Cylinders use half the larger XY dimension as radius and extend along local Z. These are solid approximations. A torus represented by a box will have no collision hole.
 
+## Measure surfaces with rays
+
+Use `castRays` on a live physics world or sandbox session. Through CLI, MCP or the SDK, pass the same array as `rays` to `simulate` or `trace_game`. Each sampled frame or trace sample gains a `hits` array in input order. For example, measure the space ahead of the player and the distance from its center to the floor.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/prism-lock.json
+  npm run -s x simulate '{"steps":0,"rays":[{"from":"pearl","direction":[1,0,0],"maxDistance":200},{"from":"pearl","direction":[0,0,-1],"maxDistance":10}]}'
+)
+```
+
+At spawn, the first hit is the coral barrier 33 mm ahead and the second is the deck 4 mm below the center. The ball has a 4 mm radius, so its bottom touches the deck.
+
+- Each query requires a nonzero world `direction` and positive inclusive `maxDistance` in mm. The engine normalizes directions. Set `origin` to a world point, defaulting to zero. With `from`, the origin becomes a world-axis offset from a named collider center. Directions and offsets stay aligned to world axes as a ball rolls.
+- A body-relative ray skips itself and respects both bodies' current collision filters. A disabled source returns null. A world ray sees all enabled bodies regardless of contact filters. Narrow either query with an optional `layers` allow list or an `exclude` list of body names. Unknown references fail validation.
+- Each result is null on a miss or contains `body`, `layer`, `distance`, world `point` and outward unit `normal`. A ray starting strictly inside a body reports the exit surface. Equal distances resolve in ascending body name order. Queries leave solver state untouched.
+- Both solvers use the same box, sphere and capped cylinder queries against their current poses. These measure fitted colliders. To check rendered pixels and visual occlusion use [game observation](SANDBOX.md#inspect-the-game-camera).
+- Batch 1 to 128 rays at a time. Each ray counts toward the command's per-sample output budget. The implementation scans bodies linearly and shares transformed collider geometry across a batch. See the [feedback example](SANDBOX.md#steer-from-live-measurements).
+
 ## Collision layers
 
 Assign a `layer` and an optional `collidesWith` list to any fixed, dynamic or kinematic body. The same fields work inside prefabs. For example, two runners can share a platform and pass through one another.

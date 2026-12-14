@@ -231,6 +231,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
   return {
     dt,
     backend: world.backend,
+    castRays: world.castRays,
     step,
     get finished() {
       return status !== 'playing'
