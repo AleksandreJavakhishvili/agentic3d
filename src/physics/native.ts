@@ -1,4 +1,4 @@
-import { sphereCrossings } from './sphere-crossing.js'
+import { sphereCrossings, type SweepHit } from './sphere-crossing.js'
 import { refineFriction } from './friction-block.js'
 import { normalGroups, refineNormals } from './normal-block.js'
 import { impactAudit } from './impact-audit.js'
@@ -532,14 +532,23 @@ export const backend: PhysicsBackend = {
         for (let i = 1; i <= count; i++) {
           let elapsed = i - 1
           while (elapsed < i) {
+            let split: SweepHit | undefined
             const fraction =
-              crossings?.(base * (i - elapsed), (b, out) => {
-                const path = paths.find((p) => p.b === b)!
-                out
-                  .copy(path.origin)
-                  .lerp(path.target.position, i / count)
-                  .sub(b.position)
-              }) ?? 1
+              crossings?.(
+                base * (i - elapsed),
+                (b, out) => {
+                  const path = paths.find((p) => p.b === b)!
+                  out
+                    .copy(path.origin)
+                    .lerp(path.target.position, i / count)
+                    .sub(b.position)
+                },
+                onContact
+                  ? (hit) => {
+                      split = hit
+                    }
+                  : undefined,
+              ) ?? 1
             const end = fraction === 1 ? i : elapsed + (i - elapsed) * fraction
             if (end <= elapsed || ++subdivision > 512)
               throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
@@ -570,6 +579,7 @@ export const backend: PhysicsBackend = {
               Math.ceil(integrationStep / auditSubsteps),
               1 + ((integrationStep - 1) % auditSubsteps),
               subdivision,
+              split,
             )
             integrate(h, !!external?.size)
             stepCloth(h, g, dt, end === count)

@@ -1,3 +1,4 @@
+import { sweepPredicate } from '../../src/physics/sweep-certificate.js'
 import { sphereEntry } from '../../src/physics/sphere-crossing.js'
 import { Vector3 } from 'three'
 import { bentImpacts } from '../bent.js'
@@ -72,31 +73,24 @@ for await (const { p, q, m, run, end } of bentImpacts()) {
   statements.add(`Bent.accepts ${[literal(1, S), p, q, m, ...motion].join(' ')}`)
 }
 assert.equal(statements.size, 867)
-// Widen the reported time by one dyadic unit on each side. Lean
-// reconstructs the separation polynomial from the original inputs.
-function rational(n: number) {
-  return `(${literal(n, S)} / ${BigInt(S)})`
-}
-function vector(v: Vector3) {
-  return '⟨' + v.toArray().map(rational).join(',') + '⟩'
-}
-for (const [p, v, r] of [
+for (const [p, v, r, a = new Vector3()] of [
   [new Vector3(-0.15, 1.999, 0), new Vector3(0.3, 0, 0), 2],
   [new Vector3(2, 0, 0), new Vector3(-4, 0, 0), 1],
   [new Vector3(1, 2, -2), new Vector3(-2, -4, 5), 1],
   [new Vector3(-3, 1, 0), new Vector3(5, -1, 0), 1],
+  [new Vector3(0, 2.005, 0), new Vector3(0, -0.04, 0), 2, new Vector3(0, 0.04, 0)],
 ] as const) {
-  const t = sphereEntry(p, v, new Vector3(), r)
+  const t = sphereEntry(p, v, a, r)
   assert.ok(t !== undefined)
-  const lo = rational(t - 2 ** -26)
-  const hi = rational(t + 2 ** -26)
-  statements.add(`Sweep.accepts ${vector(p)} ${vector(v)} ${r} ${lo} ${hi}`)
+  statements.add(
+    sweepPredicate({ p: p.toArray(), v: v.toArray(), a: a.toArray(), radius: r, fraction: t }),
+  )
 }
-assert.equal(statements.size, 871)
+assert.equal(statements.size, 872)
 console.log('import Std')
 for (const source of ['Impact', 'Friction', 'Chain', 'Bent', 'Band', 'Sweep']) {
   console.log(
-    readFileSync(new URL(`./${source}.lean`, import.meta.url), 'utf8').replace(/^import Std\n/, ''),
+    readFileSync(new URL(`./${source}.lean`, import.meta.url), 'utf8').replace(/^import Std\r?\n/, ''),
   )
 }
 for (const [i, statement] of [...statements].entries()) {
@@ -136,5 +130,5 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms Band.offset
 #print axioms Sweep.certified
 #print axioms Sweep.separation
-#print axioms observed870
+#print axioms observed871
 `)

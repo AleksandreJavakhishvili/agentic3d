@@ -5,22 +5,12 @@ import { Vector3 } from 'three'
 import { evaluate } from '../src/scene.js'
 import { simulate } from '../src/physics.js'
 import { sphereEntry } from '../src/physics/sphere-crossing.js'
-import stress from '../examples/contact-stress.json' with { type: 'json' }
+import graze from '../examples/glancing.json' with { type: 'json' }
 
 function fixture(y = 1.999) {
-  const left = { ...stress.physics.bodies.left, velocity: [36, 0, 0], ccd: true }
-  return {
-    ...stress,
-    parts: {
-      left: { ...stress.parts.left, position: [-0.15, y, 0] },
-      right: { ...stress.parts.right, position: [0, 0, 0] },
-    },
-    physics: {
-      ...stress.physics,
-      substeps: 1,
-      bodies: { left, right: { type: 'fixed', shape: 'sphere', friction: 0, restitution: 1 } },
-    },
-  }
+  const scene = structuredClone(graze)
+  scene.parts.left.position[1] = y
+  return scene
 }
 function run(scene: ReturnType<typeof fixture>, impact = true) {
   return simulate(evaluate(scene), 1, 1, {

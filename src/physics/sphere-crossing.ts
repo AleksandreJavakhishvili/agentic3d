@@ -68,6 +68,9 @@ function path(body: Body) {
 }
 type Path = ReturnType<typeof path>
 
+export type SweepSample = { p: number[]; v: number[]; a: number[]; radius: number; fraction: number }
+export type SweepHit = { first: Body; second: Body; sample: SweepSample }
+
 // Reuse the rigid broad phase with bounds expanded by maximum travel.
 // Only spherical centers following affine or ballistic paths qualify.
 export function sphereCrossings(fixed: Body[], moving: Body[]) {
@@ -81,7 +84,11 @@ export function sphereCrossings(fixed: Body[], moving: Body[]) {
   const p = new Vector3(),
     v = new Vector3(),
     a = new Vector3()
-  return (h: number, driveDelta: (body: Body, out: Vector3) => void) => {
+  return (
+    h: number,
+    driveDelta: (body: Body, out: Vector3) => void,
+    observe?: (hit: SweepHit) => void,
+  ) => {
     for (const row of paths) {
       const b = row.body
       row.enabled = b.enabled
@@ -108,7 +115,14 @@ export function sphereCrossings(fixed: Body[], moving: Body[]) {
         dz = p.z + v.z + a.z
       if (dx * dx + dy * dy + dz * dz <= (radius + 1e-8) ** 2) return
       const t = sphereEntry(p, v, a, radius)
-      if (t !== undefined && t < first) first = t
+      if (t !== undefined && t < first) {
+        first = t
+        observe?.({
+          first: x.body,
+          second: y.body,
+          sample: { p: p.toArray(), v: v.toArray(), a: a.toArray(), radius, fraction: t },
+        })
+      }
     }
     const candidates = sweep?.()
     for (let i = 0; i < movers.length; i++) {

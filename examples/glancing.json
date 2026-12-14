@@ -1,0 +1,69 @@
+{
+  "name": "Glancing impact",
+  "version": 1,
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "blue": {
+      "kind": "matte",
+      "roughness": 0.5,
+      "color": "#3271ad"
+    },
+    "amber": {
+      "kind": "matte",
+      "roughness": 0.5,
+      "color": "#ffa730"
+    }
+  },
+  "parts": {
+    "left": {
+      "shape": "sphere",
+      "material": "blue",
+      "dimensions": [2, 2, 2],
+      "position": [-0.15, 1.999, 0]
+    },
+    "right": {
+      "shape": "sphere",
+      "material": "amber",
+      "dimensions": [2, 2, 2],
+      "position": [0, 0, 0]
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.008333333333333333,
+    "gravity": [0, 0, 0],
+    "substeps": 1,
+    "bodies": {
+      "left": {
+        "shape": "sphere",
+        "type": "dynamic",
+        "mass": 1,
+        "friction": 0,
+        "restitution": 1,
+        "velocity": [36, 0, 0],
+        "ccd": true
+      },
+      "right": {
+        "shape": "sphere",
+        "type": "fixed",
+        "friction": 0,
+        "restitution": 1
+      }
+    }
+  },
+  "camera": {
+    "eye": [0, -3, 16],
+    "target": [0, 1, 0],
+    "span": 5
+  },
+  "lights": {
+    "key": {
+      "position": [-7, -5, 12],
+      "power": 250,
+      "size": 5,
+      "color": "#ffffff"
+    }
+  },
+  "exposure": 0
+}

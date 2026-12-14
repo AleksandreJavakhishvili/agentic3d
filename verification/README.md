@@ -20,13 +20,13 @@ For a [central rigid impact](../src/physics/impulse.ts), two finite positive mas
 Write relative displacement as p + vu + au² over normalized time 0 ≤ u ≤ 1. Here v is relative velocity times the interval length, a is half the relative acceleration times its squared length, and r is the sum of radii. Contact occurs when squared displacement is at most r².
 
 - [Z3](contact.py) proves the linear closest-approach inequality. It also compares [production entries](crossings.mjs) against 160 exact polynomial feasibility queries with separated endpoints, including turnarounds and tangencies. For a miss, contact must be impossible throughout the interval. For a hit, contact must be impossible through the reported time minus 10⁻⁷ and possible by that time plus 10⁻⁷.
-- [Lean](lean/Sweep.lean) independently reconstructs the linear polynomial from the vectors and proves its geometric identity. For an accepted bracket, all rational times through the lower bound are separated and the upper bound is touching or inside. Width is at most 10⁻⁷ of an interval. The generator checks four linear outputs with dyadic bounds on either side of the computed time. A deliberately incorrect exit bracket must fail.
+- [Lean](lean/Sweep.lean) reconstructs the center path from the vectors. For an accepted bracket, every rational time from zero through the lower bound is separated and the upper bound is touching or inside. Width is at most 10⁻⁷ of an interval. The generator checks four linear paths and a ballistic turnaround with dyadic bounds on either side of the computed time. A deliberately incorrect exit bracket must fail.
 - [Integration tests](../tests/sphere-crossing.test.ts) check the split, rebound, elapsed time, filters and repeated impacts in a sparse scene. The formal checks cover the mathematical predicates and specific outputs. Broad-phase enumeration, the full floating-point implementation and the physical validity of a scene remain outside the proof.
 
 ## Connecting equations to the engine
 
 - For each of 128 seeded or boundary pairs, [Node](pairs.mjs) runs one production contact pass. Z3 independently asks whether any two points on the tapered links overlap beyond the squared-gap tolerance, using bounded real parameters. The oracle shares no sorting, boundary search or stationary point logic with the engine. Inputs use binary fractions. The zero-width outer endpoints and the tolerance are shared modeling assumptions.
-- [Rigid impact tests](../tests/sphere-crossing.test.ts tests/impulse-verification.test.ts) run 768 mass, speed and restitution combinations through the native constraint. They also exercise the resting threshold, separating bodies and an additional iteration.
+- [Rigid impact tests](../tests/impulse-verification.test.ts) run 768 mass, speed and restitution combinations through the native constraint. They also exercise the resting threshold, separating bodies and an additional iteration.
 - [Strand tests](../tests/strands.test.ts) check crossing, parallel overlap, root anchoring and link lengths after integration. The three existing scene hashes check the default path separately.
 
 A passing run gives mathematical guarantees under the listed assumptions and finite evidence about floating-point behavior. It cannot establish physical accuracy against real materials. For that, record measured trajectories and compare errors while varying the step size, contact density and material parameters.
@@ -41,7 +41,7 @@ Two-point checks establish how angular impulses add and how the resulting work d
 
 The normal work check assumes an incoming or stationary point. Dropping that assumption produces a counterexample. A point starting at +0.5 mm/s can finish at zero with a positive impulse when other constraints act on the body. Unilateral complementarity alone allows positive work at that point. The verifier therefore monitors kinetic energy across connected groups of dynamic bodies, excluding groups driven by moving supports. This numerical check does not prove global passivity.
 
-[Fault injection tests](../tests/sphere-crossing.test.ts tests/impulse-verification.test.ts) corrupt velocities, spin and point impulses. [Integration tests](../tests/native-physics.test.ts) exercise coupled contacts, sliding spheres, off-center strikes, stationary targets, the rolling cylinder and sparse output. See [agent profiling](../docs/PHYSICS.md#native-impact-checks) for fields, units and exclusions.
+[Fault injection tests](../tests/impulse-verification.test.ts) corrupt velocities, spin and point impulses. [Integration tests](../tests/native-physics.test.ts) exercise coupled contacts, sliding spheres, off-center strikes, stationary targets, the rolling cylinder and sparse output. See [agent profiling](../docs/PHYSICS.md#native-impact-checks) for fields, units and exclusions.
 
 ## Contact solver optimizations
 
@@ -61,13 +61,13 @@ Two outer bodies of unit mass contact one middle body of inverse mass k. For col
 
 The [three-sphere sweep](../tests/violation.test.ts) tests ten powers of ten from 1 through 10⁹ on three axes, with both body orderings and four restitution values. The simultaneous solution predicts a common follower speed of (1 + e)kV/(2k + 1) for incoming speed V and restitution e. The test checks all three velocities within 10⁻⁸ mm/s and requires zero audit failures. The production solver checks candidate rows against a matrix residual bound including floating-point cancellation, then refines from actual velocities. The independent runtime audit retains its existing tolerances.
 
-[Contact tests](../tests/sphere-crossing.test.ts tests/impulse-verification.test.ts) cover release, activation, reversed body order, angular coupling and singular fallback. The [incompatible supports](../examples/incompatible-supports.ts) example supplies an impossible separation condition verified over exact numbers. Both agent commands must stop and identify the same failure. None of these results proves convergence for arbitrary 3D contact networks.
+[Contact tests](../tests/impulse-verification.test.ts) cover release, activation, reversed body order, angular coupling and singular fallback. The [incompatible supports](../examples/incompatible-supports.ts) example supplies an impossible separation condition verified over exact numbers. Both agent commands must stop and identify the same failure. None of these results proves convergence for arbitrary 3D contact networks.
 
 ## Sparse contact elimination
 
 For a pivot with two neighbors, Z3 checks that eliminating the pivot preserves the quadratic form and correctly transforms the right-hand side. The cross coefficient changes by −mn for normalized column entries m and n. If either entry vanishes, the update can be skipped. Deliberately omitting the update for two coupled neighbors produces a counterexample even when their original cross coefficient is zero.
 
-These are local algebraic identities. The [solver tests](../tests/sphere-crossing.test.ts tests/impulse-verification.test.ts) separately exercise floating-point elimination on a branching tree and check that a dense group exceeding the work budget leaves impulses untouched. Neither check proves convergence for arbitrary contact networks.
+These are local algebraic identities. The [solver tests](../tests/impulse-verification.test.ts) separately exercise floating-point elimination on a branching tree and check that a dense group exceeding the work budget leaves impulses untouched. Neither check proves convergence for arbitrary contact networks.
 
 ## Lean impact certificates
 
@@ -126,7 +126,7 @@ The checker works in integers scaled by 2⁶⁴ and bounds the displayed equatio
 
 [Band.lean](lean/Band.lean) proves bounds on the possible nonzero columns during partial pivoting. For half-bandwidth B and pivot i, only rows through i + B can supply a pivot. Their rightmost live column is at most i + 2B. Swapping rows and taking linear combinations within this window preserves the envelope for the next pivot. A separate lemma checks the compact array offsets. These are structural bounds under the stated sparsity assumptions. They do not establish numerical conditioning or convergence.
 
-The [matrix tests](../tests/sphere-crossing.test.ts tests/impulse-verification.test.ts) force pivots at the bottom of the search window for five bandwidths and compare against known solutions. [Simulation tests](../tests/violation.test.ts) vary the bend position, friction, spin and ordering over 144 cases, checking the audit, transmission to the last sphere, storage bounds and agreement of every measured velocity and spin component under reversal.
+The [matrix tests](../tests/impulse-verification.test.ts) force pivots at the bottom of the search window for five bandwidths and compare against known solutions. [Simulation tests](../tests/violation.test.ts) vary the bend position, friction, spin and ordering over 144 cases, checking the audit, transmission to the last sphere, storage bounds and agreement of every measured velocity and spin component under reversal.
 
 ## Check contacts from your scene
 
@@ -159,6 +159,27 @@ Recorded vectors are the contact normal, relative point velocities before and af
 
 A checked packet establishes these inequalities for the listed observations. It does not establish whether every collision was detected, whether the supplied velocities came from the claimed scene, or whether the solver conserves energy or momentum across the whole system. Request `profile:true` for the separate runtime group checks. The emitter and checker tests run with `TEST_LEAN=1 node --import tsx --test tests/contact-certificate.test.ts`.
 
+### First entry for a scene collision
+
+Request `certificate.sweeps` on the tick where the native sphere solver splits an interval. The following example also checks the impulse, body balances and energy.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/glancing.json > /dev/null
+  npm run -s x simulate '{"steps":1,"certificate":{"tick":1,"sweeps":true,"balances":true,"check":true}}'
+)
+```
+
+The version 3 packet retains the selected contact samples. Only the pair that triggered each split carries a `sweep`. For tied candidates the first encountered pair supplies the observation. The response counts these as `sweepChecks`. A selection with no such pair fails. Ordinary endpoint contacts still get the point checks. Use `pair` to isolate a graze when balances are off.
+
+Each sweep stores relative center position `p`, linear and quadratic displacements `v` and `a` in mm, summed `radius` in mm and the solver's `fraction` of the remaining interval. This fraction is local to that search, unlike the tick fraction in an impact capture. The checker brackets it by ±2⁻²⁶ clipped to [0,1]. At the recorded fraction, center displacement must agree with radius times the recorded contact normal to within 10⁻⁸ times the radius in Euclidean norm.
+
+For the lower bound L, let q = p + vL + aL². Lean checks that q lies outside the sphere and that q·(v + (L+t)a) ≤ 0 at t = 0 and t = L. This expression is affine in t, so it stays nonpositive in between. The displacement from q to any earlier point has nonnegative projection on q and cannot bring the centers closer. The upper bound must have squared separation at most r².
+
+This sufficient test may reject a real contact if the trajectory curves around the sphere, grazes it for less than the bracket width or only touches at a single instant. A rejected sweep identifies a failed predicate at `failedSample`. It does not diagnose which input is wrong. The proof uses the supplied relative trajectory and does not reconstruct it from scene forces or rule out an earlier hit by a different pair.
+
 ### Body and group balances
 
 Set `certificate.balances` to true for a version 2 packet. For example, after opening `examples/contact-stress.json`, run the following from studio.
@@ -167,7 +188,7 @@ Set `certificate.balances` to true for a version 2 packet. For example, after op
 npm run -s x simulate '{"steps":6,"stride":6,"certificate":{"tick":3,"balances":true,"check":true}}'
 ```
 
-At tick 3 this example produced five contact points, nine dynamic body checks and four connected group energy checks. The response reports these counts as `points`, `bodyChecks` and `energyChecks`. Repeated appearances of one body in different solver subdivisions count separately. The same `physics:check` command checks both packet versions. Existing point-only packets remain version 1.
+At tick 3 this example produced five contact points, nine dynamic body checks and four connected group energy checks. The response reports these counts as `points`, `bodyChecks` and `energyChecks`. Repeated appearances of one body in different solver subdivisions count separately. The same `physics:check` command checks all three packet versions. Existing point-only packets remain version 1.
 
 Balance capture requires every pair and manifold point in a selected subdivision. Use `substep` and `subdivision` to narrow a busy tick. Pair and point filters would omit impulses needed for the sums, so they are rejected in this mode. The checker validates repeated endpoint states and rejects duplicate points. It rebuilds groups from the recorded pairs within each subdivision. Two bodies resting on the same fixed floor remain independent unless another dynamic body connects them.
 

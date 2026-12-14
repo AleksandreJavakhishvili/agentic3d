@@ -1,3 +1,5 @@
+import type { SweepSample } from './sphere-crossing.js'
+import { sweepPredicate } from './sweep-certificate.js'
 import { literals } from './lean-values.js'
 import { balanceStatements, endpointSchema, vectorSchema as vec } from './balance-certificate.js'
 import { existsSync } from 'node:fs'
@@ -20,6 +22,12 @@ const selection = z.strictObject({
   substep: z.int().positive().optional(),
   subdivision: z.int().positive().optional(),
   point: z.int().nonnegative().optional(),
+  sweeps: z
+    .boolean()
+    .optional()
+    .describe(
+      'Check first entry for native sphere pairs that triggered a CCD split. Requires at least one matching split.',
+    ),
   balances: z
     .boolean()
     .optional()
@@ -47,6 +55,15 @@ const sampleSchema = z.strictObject({
   point: z.int().nonnegative(),
   pair: contactPair,
   ends: z.tuple([endpointSchema, endpointSchema]).optional(),
+  sweep: z
+    .strictObject({
+      p: vec,
+      v: vec,
+      a: vec,
+      radius: z.number().positive(),
+      fraction: z.number().gt(0).lt(1),
+    })
+    .optional(),
   normal: vec,
   before: vec,
   after: vec,
@@ -57,7 +74,7 @@ const sampleSchema = z.strictObject({
 })
 const limit = 256
 const packet = z.strictObject({
-  version: z.union([z.literal(1), z.literal(2)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
   filter: selection,
@@ -74,6 +91,12 @@ function matches(sample: ContactSample, { pair, tick, substep, subdivision, poin
   )
 }
 
+// Keep regenerated certificate hashes stable across checkout line endings.
+async function specification(name: 'Contact' | 'Sweep' | 'Balance') {
+  const text = await readFile(join(root, 'verification/lean', name + '.lean'), 'utf8')
+  return text.replaceAll('\r\n', '\n')
+}
+
 // Only numeric literals and a locally computed digest enter the Lean file.
 // Always use the local specification when checking an outside observation.
 export async function contactSource(data: string) {
@@ -81,21 +104,32 @@ export async function contactSource(data: string) {
   if (!samples.every((sample) => matches(sample, filter)))
     throw Error('Observation outside requested contact filter')
   if (
-    (version === 2) !== !!filter.balances ||
+    version !== packetVersion(filter) ||
+    samples.some((sample) => sample.sweep && !filter.sweeps) ||
     samples.some((sample) => !!sample.ends !== !!filter.balances)
   )
-    throw Error('Invalid balance packet version or endpoints')
+    throw Error('Invalid packet version, balance endpoints or sweep data')
   if (filter.balances) requireComplete(filter)
   const balance = filter.balances ? balanceStatements(samples) : undefined
-  const spec = await readFile(join(root, 'verification/lean/Contact.lean'), 'utf8')
+  const sweeps = samples.flatMap(({ sweep, normal }, i) =>
+    // Rat reduction failures can look like an inconclusive decision. Only
+    // report a rejection after the kernel has proved the opposite value.
+    sweep
+      ? [
+          `def entry${i} := ${sweepPredicate(sweep, normal)}\ntheorem sweep${i} : entry${i} = true := by first | decide +kernel | (have bad : entry${i} = false := by decide +kernel; fail "Sweep predicate refuted")`,
+        ]
+      : [],
+  )
+  if (filter.sweeps && !sweeps.length)
+    throw Error('No sphere CCD splits matched the certificate request')
+  const spec = await specification('Contact')
   const digest = sha256(data)
   const source = [
     spec,
     `-- Observations SHA-256 ${digest}`,
     ...samples.map(statement),
-    ...(balance
-      ? [await readFile(join(root, 'verification/lean/Balance.lean'), 'utf8'), ...balance.lines]
-      : []),
+    ...(sweeps.length ? [(await specification('Sweep')).replace(/^import Std\n/, ''), ...sweeps] : []),
+    ...(balance ? [await specification('Balance'), ...balance.lines] : []),
     '',
   ].join('\n')
   return {
@@ -105,6 +139,7 @@ export async function contactSource(data: string) {
     revision,
     sceneSha256,
     points: samples.length,
+    ...(sweeps.length ? { sweepChecks: sweeps.length } : {}),
     ...(balance ? { bodyChecks: balance.bodies, energyChecks: balance.groups } : {}),
     filter,
   }
@@ -132,12 +167,13 @@ export async function checkContactSource(source: string) {
   } catch (error) {
     const e = error as Error & { stdout?: string; stderr?: string }
     const message = (e.stdout || e.stderr || e.message).trim()
-    const hit = /Observed\.lean:(\d+):\d+: error: Tactic .decide. proved that the proposition/.exec(
-      message,
-    )
+    const hit =
+      /Observed\.lean:(\d+):\d+: error: (?:Tactic .decide. proved that the proposition|Sweep predicate refuted)/.exec(
+        message,
+      )
     const index =
       hit &&
-      /^theorem (contact|relative|body|energy)(\d+)(?:_(\d+))? :/.exec(
+      /^theorem (contact|relative|body|energy|sweep)(\d+)(?:_(\d+))? :/.exec(
         source.split('\n')[Number(hit[1]) - 1] ?? '',
       )
     if (index)
@@ -155,6 +191,10 @@ export async function checkContactSource(source: string) {
   }
 }
 
+function packetVersion(filter: Filter) {
+  return filter.sweeps ? 3 : filter.balances ? 2 : 1
+}
+
 function requireComplete(filter: Filter) {
   if (filter.pair || filter.point !== undefined)
     throw Error('Balance checks require all points and pairs in each subdivision')
@@ -163,9 +203,9 @@ function requireComplete(filter: Filter) {
 export function contactCertificate({ check, ...filter }: Filter, steps: number) {
   if (filter.tick > steps) throw Error('Certificate tick exceeds simulation steps')
   if (filter.balances) requireComplete(filter)
-  const samples: (ContactSample & { ends?: ReturnType<ContactDetails> })[] = []
+  const samples: (ContactSample & { ends?: ReturnType<ContactDetails>; sweep?: SweepSample })[] = []
   return {
-    record(sample: ContactSample, details?: ContactDetails) {
+    record(sample: ContactSample, details?: ContactDetails, sweep?: SweepSample) {
       if (!matches(sample, filter)) return
       if (samples.length === limit)
         throw Error(
@@ -173,7 +213,11 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
             ? 'More than 256 matching contact points. Narrow balances by substep or subdivision.'
             : 'More than 256 matching contact points. Narrow certificate by pair, substep, subdivision or point.',
         )
-      samples.push(filter.balances ? { ...sample, ends: details?.() } : sample)
+      samples.push({
+        ...sample,
+        ...(filter.balances ? { ends: details?.() } : {}),
+        ...(filter.sweeps && sweep ? { sweep } : {}),
+      })
     },
     async write(revision: number, scene: Scene) {
       if (!samples.length)
@@ -181,7 +225,7 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
       const data =
         JSON.stringify(
           {
-            version: filter.balances ? 2 : 1,
+            version: packetVersion(filter),
             revision,
             sceneSha256: sha256(JSON.stringify(scene)),
             filter,

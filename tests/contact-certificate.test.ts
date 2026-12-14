@@ -6,6 +6,7 @@ import test from 'node:test'
 import { openStudio, sceneSchema } from '../src/sdk.js'
 import { sha256 } from '../src/digest.js'
 import { contactSource, contactCertificate, checkContactSource } from '../src/physics/certificate.js'
+import graze from '../examples/glancing.json' with { type: 'json' }
 import stress from '../examples/contact-stress.json' with { type: 'json' }
 import rolling from '../examples/rolling.json' with { type: 'json' }
 import { incompatibleSupports } from '../examples/incompatible-supports.js'
@@ -189,3 +190,53 @@ test(
     }
   },
 )
+
+test('scene sweep certificates preserve playback and reject altered first entry', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  for (const curved of [false, true]) {
+    const scene = structuredClone(graze)
+    if (curved) {
+      scene.parts.left.position = [0, 2.005, 0]
+      scene.physics.bodies.left.velocity = [0, -4.8, 0]
+      scene.physics.gravity = [0, 1152, 0]
+    }
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      label: 'Sweep',
+      scene: sceneSchema.parse(scene),
+    })
+    const args = { revision, steps: 1, profile: true }
+    const plain = await studio.call('simulate', args)
+    const result = await studio.call('simulate', {
+      ...args,
+      certificate: { tick: 1, sweeps: true, balances: curved, check: !!process.env.TEST_LEAN },
+    })
+    assert.deepEqual(result.frames, plain.frames)
+    const cert = result.certificate!
+    assert.equal(cert.sweepChecks, 1)
+    assert.equal(cert.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(cert))
+    const text = await readFile(cert.observations, 'utf8')
+    const packet = JSON.parse(text)
+    assert.equal(packet.version, 3)
+    const sample = packet.samples[0]
+    assert.equal(sample.sweep.radius, 2)
+    assert.equal(sample.sweep.a[1], curved ? 0.04 : 0)
+    assert.equal((await contactSource(text)).source, await readFile(cert.lean, 'utf8'))
+    // Reversing every trajectory component preserves all separation
+    // distances but disagrees with the recorded normal.
+    if (curved) {
+      for (const key of ['p', 'v', 'a']) sample.sweep[key] = sample.sweep[key].map((x: number) => -x)
+    } else sample.sweep.fraction = 0.8
+    if (process.env.TEST_LEAN) {
+      const check = await checkContactSource((await contactSource(JSON.stringify(packet))).source)
+      assert.equal(check.status, 'rejected', JSON.stringify(check))
+      if (check.status === 'rejected') {
+        assert.equal(check.failedCheck, 'sweep')
+        assert.equal(check.failedSample, 0)
+      }
+    }
+    delete sample.sweep
+    await assert.rejects(contactSource(JSON.stringify(packet)), /No sphere CCD splits/)
+  }
+})

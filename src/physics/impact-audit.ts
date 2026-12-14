@@ -1,3 +1,4 @@
+import type { SweepHit, SweepSample } from './sphere-crossing.js'
 import { Vector3 } from 'three'
 import type { Body } from './native.js'
 import type { Manifold } from './contact.js'
@@ -44,7 +45,7 @@ export type BodyReading = {
 }
 export type ContactEnd = { arm: number[]; dynamic: boolean; before: BodyReading; after: BodyReading }
 export type ContactDetails = () => [ContactEnd, ContactEnd]
-export type ContactSink = (sample: ContactSample, details: ContactDetails) => void
+export type ContactSink = (sample: ContactSample, details: ContactDetails, sweep?: SweepSample) => void
 type Failure = Event & { metric: Metric; error: number | null; tolerance: number | null }
 export type ImpactReport = {
   checked: number
@@ -138,6 +139,7 @@ export function impactAudit(onContact?: ContactSink) {
   }
   const accounts = new Map<State, Account>()
   const pending: Array<() => void> = []
+  let split: SweepHit | undefined
   let clock: Pick<Event, 'tick' | 'substep' | 'subdivision'>
   function test(event: Event, metric: Metric, error: number, scale: number) {
     const tolerance = 1e-9 * Math.max(1, scale)
@@ -233,6 +235,7 @@ export function impactAudit(onContact?: ContactSink) {
             threshold,
           },
           () => [x.details(), y.details()],
+          split?.first === a && split.second === b ? split.sample : undefined,
         )
         const speed = relative.dot(n)
         if (budget > 0) {
@@ -304,7 +307,8 @@ export function impactAudit(onContact?: ContactSink) {
     }
   }
   return {
-    begin(tick: number, substep: number, subdivision: number) {
+    begin(tick: number, substep: number, subdivision: number, hit?: SweepHit) {
+      split = hit
       clock = { tick, substep, subdivision }
       accounts.clear()
       pending.length = 0
