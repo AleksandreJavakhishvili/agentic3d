@@ -349,7 +349,11 @@ test('mount evidence binds shared poses and cannot silently downgrade', async ()
   await assert.rejects(jointSource(samples), /Inconsistent joint pose/)
   delete row.mounts
   await assert.rejects(jointSource(samples), /joint mounts/)
-  for (const sample of samples) for (const joint of sample.joints) delete joint.mounts
+  for (const sample of samples)
+    for (const joint of sample.joints) {
+      delete joint.mounts
+      delete joint.setup
+    }
   assert.doesNotMatch(await jointSource(samples, 2), /Joint.mounted/)
 })
 
@@ -376,16 +380,25 @@ test('Lean rejects substituted travel, twist and mount offsets at rest', enabled
         const sample = structuredClone(samples[0])
         const joint = sample.joints[0]
         joint.control!.coordinate = angle
-        joint.mounts![1].frame = [-Math.sin(angle / 2), 0, 0, -Math.cos(angle / 2)]
+        joint.mounts![0].orientation = [Math.sin(angle / 2), 0, 0, -Math.cos(angle / 2)]
         return sample
       })
       const wrapped = await verifyJointSolves(cases)
       assert.equal(wrapped.status, 'verified', JSON.stringify(wrapped))
-      cases[0].joints[0].mounts![1].frame = [0, 1, 0, 0]
+      cases[0].joints[0].mounts![0].orientation = [0, 1, 0, 0]
       const singular = await verifyJointSolves([cases[0]])
       assert.equal(singular.status, 'rejected')
       if (singular.status === 'rejected') assert.equal(singular.failedCheck, 'jointGeometry')
     }
+    // Translate both local anchors together. The arms and coordinates
+    // remain consistent with each other and the idle momentum balance.
+    const shifted = structuredClone(samples)
+    const reaction = shifted[0].joints[0]
+    for (const arm of [reaction.armA, reaction.armB, ...reaction.mounts!.map((m) => m.offset)])
+      arm[0] += 0.01
+    const rejected = await verifyJointSolves(shifted)
+    assert.equal(rejected.status, 'rejected', JSON.stringify(rejected))
+    if (rejected.status === 'rejected') assert.equal(rejected.failedCheck, 'jointSetup')
     for (const change of ['coordinate', 'offset']) {
       const copy = structuredClone(samples)
       const joint = copy[0].joints[0]
@@ -396,4 +409,38 @@ test('Lean rejects substituted travel, twist and mount offsets at rest', enabled
       if (result.status === 'rejected') assert.equal(result.failedCheck, 'jointGeometry')
     }
   }
+})
+
+test('axial mounts preserve near-antiparallel directions and their sign', async () => {
+  const records: JointSolve[] = []
+  for (const axis of [
+    [-1, 0, 0],
+    [-1, 1e-7, 0],
+    [-1, 1e-9, -1e-8],
+    [-2, -1e-5, 2e-7],
+  ]) {
+    const frame = evaluate({
+      ...scene,
+      physics: {
+        backend: 'native',
+        gravity: [0, 0, 0],
+        bodies: {
+          left: { type: 'fixed', shape: 'sphere' },
+          right: { type: 'dynamic', shape: 'sphere', mass: 1 },
+        },
+        joints: { bearing: { type: 'hinge', a: 'left', b: 'right', axis } },
+      },
+    })
+    const { samples } = await observe(frame)
+    const direction = samples[0].joints[0].axis
+    assert.ok(Math.hypot(...axis.map((x, i) => x / Math.hypot(...axis) - direction[i])) < 1e-14)
+    records.push(samples[0])
+  }
+  if (!process.env.TEST_LEAN) return
+  const result = await verifyJointSolves(records)
+  assert.equal(result.status, 'verified', JSON.stringify(result))
+  records[0].joints[0].setup!.axis = [1, 0, 0]
+  const reversed = await verifyJointSolves([records[0]])
+  assert.equal(reversed.status, 'rejected')
+  if (reversed.status === 'rejected') assert.equal(reversed.failedCheck, 'jointSetup')
 })

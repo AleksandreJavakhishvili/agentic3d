@@ -9,6 +9,13 @@ type MountSample = {
   offset: number[]
   frame: number[]
 }
+export function placement({ instance }: Body) {
+  return {
+    origin: instance.position.toArray(),
+    rotation: instance.rotation.toArray(),
+    center: (instance.assembly?.center ?? instance.center).toArray(),
+  }
+}
 export type Reaction = {
   name: string
   type: 'ball' | 'fixed' | 'slider' | 'hinge'
@@ -16,6 +23,11 @@ export type Reaction = {
   b: string
   dynamicA: boolean
   dynamicB: boolean
+  setup?: {
+    anchor: number[]
+    axis: number[]
+    placements: [ReturnType<typeof placement>, ReturnType<typeof placement>]
+  }
   mounts?: [MountSample, MountSample]
   armA: number[]
   armB: number[]

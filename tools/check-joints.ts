@@ -1,10 +1,11 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { jointVersion, latestJointVersion, type JointVersion } from '../src/physics/joint-certificate.js'
 import { sha256 } from '../src/digest.js'
 import { evaluate, openPhysics, jointSource, type JointSolve } from '../src/sdk.js'
 import { checkContactSource, readObservationFile } from '../src/physics/certificate.js'
 
-async function capture(path: string, tick: number, version: 1 | 2 | 3 = 3) {
+async function capture(path: string, tick: number, version: JointVersion = latestJointVersion) {
   const scene = JSON.parse(await readFile(path, 'utf8'))
   const frame = evaluate({ ...scene, physics: { ...scene.physics, backend: 'native' } })
   const samples: JointSolve[] = []
@@ -12,6 +13,7 @@ async function capture(path: string, tick: number, version: 1 | 2 | 3 = 3) {
   const w = await openPhysics(frame, {
     onJointSolve: (sample) => {
       if (current !== tick) return
+      if (version < 4) for (const r of sample.joints) delete r.setup
       if (version < 3) for (const r of sample.joints) delete r.mounts
       if (version === 1) for (const r of sample.joints) delete r.control
       samples.push(sample)
@@ -47,7 +49,7 @@ async function check() {
   }
   const packet = JSON.parse(data)
   if (
-    (packet.version !== 1 && packet.version !== 2 && packet.version !== 3) ||
+    !jointVersion.safeParse(packet.version).success ||
     packet.backend !== 'native' ||
     !Number.isSafeInteger(packet.tick) ||
     packet.tick > 10000 ||
@@ -64,6 +66,7 @@ async function check() {
     await writeFile(join(folder, 'Observed.lean'), source, { flag: 'wx' })
   }
   const result = await checkContactSource(source)
+  const mountCount = packet.samples.reduce((n: number, s: JointSolve) => n + s.joints.length, 0)
   const controlChecks = packet.samples.reduce(
     (n: number, s: JointSolve) => n + s.joints.filter((j) => j.control).length,
     0,
@@ -75,9 +78,8 @@ async function check() {
       version: packet.version,
       solves: packet.samples.length,
       controlChecks,
-      ...(packet.version === 3
-        ? { geometryChecks: packet.samples.reduce((n: number, s: JointSolve) => n + s.joints.length, 0) }
-        : {}),
+      ...(packet.version >= 3 ? { geometryChecks: mountCount } : {}),
+      ...(packet.version === 4 ? { setupChecks: mountCount } : {}),
       inertiaChecks: controlChecks,
       sceneReplayed,
       sha256: sha256(data),

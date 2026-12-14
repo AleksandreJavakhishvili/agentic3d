@@ -354,11 +354,17 @@ npm run -s physics:joints -- --replay "$out/observations.json" "$digest" example
 
 The first run writes `observations.json` and `Observed.lean`. Replay checks the supplied digest and generates fresh Lean from the local specification. Supplying the scene also requires a byte-identical rerun. Omit the scene to check a previously pinned packet offline. A digest taken from the same untrusted packet cannot establish provenance. The CLI accepts ticks 1 through 10000 and up to 1 MiB of observations.
 
-For live control use `openPhysics(frame, {onJointSolve: sample => samples.push(sample)})` with a native joint scene. Each callback holds the active mounts and their dynamic endpoints around one coupled velocity solve. Keep the desired samples and call `await verifyJointSolves(samples)` to run Lean or `await jointSource(samples)` to generate the file. The SDK accepts 1 through 512 solves per call. The checker reports zero-based `failedSample` and `failedEndpoint`. The latter indexes the joints for a `joint`, `jointGeometry`, `jointInertia` or `jointControl` failure or the dynamic bodies for a `jointBody` failure.
+For live control use `openPhysics(frame, {onJointSolve: sample => samples.push(sample)})` with a native joint scene. Each callback holds the active mounts and their dynamic endpoints around one coupled velocity solve. Keep the desired samples and call `await verifyJointSolves(samples)` to run Lean or `await jointSource(samples)` to generate the file. The SDK accepts 1 through 512 solves per call. The checker reports zero-based `failedSample` and `failedEndpoint`. The latter indexes the joints for a `joint`, `jointSetup`, `jointGeometry`, `jointInertia` or `jointControl` failure or the dynamic bodies for a `jointBody` failure.
 
 [Joint.lean](lean/Joint.lean) reconstructs the linear momentum change from mass and velocity change. It reconstructs the angular change from orientation, inertia and spin change. For compound bodies the supplied inertia tensor must agree with the volume-weighted parts. For each dynamic body the checker sums every incident joint's linear impulse, its moment about the center and its pure angular impulse, plus the reported contact loads. The same reaction appears with opposite signs on the two ends. A sliding mount uses the second mount's world point for both arms because the free axis rotates with the first body. Momentum checks use the [inertia tolerance](lean/Inertia.lean).
 
 A ball joint must transmit zero pure angular impulse within 10⁻⁸ kg mm²/s. A hinge's axial angular impulse or a slider's axial linear impulse must equal motor plus stop impulse within 10⁻⁸ in the corresponding units. The drive also obeys the [motor effort bound](#motor-work). [Regression tests](../tests/joint-audit.test.ts) corrupt spin, drive, lever arms, contact loads and stop impulses.
+
+### Initial joint placement
+
+Version 4 adds one `jointSetup` check per active connection. [JointSetup.lean](lean/JointSetup.lean) checks A’s local offset against the authored anchor. It reconstructs both initial world points as origin + rotation applied to (local center of mass + offset). They must coincide within 10⁻⁸ mm. Initial world frame orientations must agree up to quaternion sign with relative imaginary norm at most 10⁻⁸. The local X direction must have positive dot product with the requested axis and sine error at most 10⁻¹⁰. Fixed and ball mounts use local X by convention. Common roll around the axis is unconstrained.
+
+The CLI reports `setupChecks`. [Tests](../tests/joint-audit.test.ts) shift both anchors and arms together at rest, reverse the axis and cover axes close to negative X. The packet takes evaluated root placements, centers of mass and joint configuration as inputs. Scene replay checks the link to the scene file. Lean does not evaluate the scene graph or prove the integration history.
 
 ### Joint geometry
 
@@ -366,7 +372,7 @@ Version 3 records each endpoint’s center of mass, orientation, local offset an
 
 For a hinge the verifier compares the twist of the relative mount rotation with the reported angle in [−π, π]. The normalized half-angle cross product must be within 10⁻⁹ of zero. Either quaternion sign is valid. A twist projection shorter than 10⁻⁶ fails because the angle becomes ill-conditioned. The kernel evaluates integer Taylor polynomials at the half-angle. This verifies a numerical predicate. The Taylor error bound and agreement with the runtime’s atan2 have no formal proof here.
 
-The check assumes the supplied local offsets, frames and instantaneous poses. Use scene replay to compare them with a fresh run. Versions 1 and 2 contain no mount samples and retain their previous checks.
+Version 3 assumes the supplied local offsets, frames and instantaneous poses. Version 4 checks the local mounts against the starting placements. Use scene replay to compare them with a fresh run. Versions 1 and 2 contain no mount samples and retain their previous checks.
 
 ### Effective joint inertia
 

@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
 import type { Body } from './native.js'
-import { motion, jointAudit, type JointSink, type Reaction } from './joint-audit.js'
+import { motion, placement, jointAudit, type JointSink, type Reaction } from './joint-audit.js'
 import type { Assembly } from './assembly-certificate.js'
 import { torque, type constraint } from './impulse.js'
 import { hingeAngle } from './joints.js'
@@ -118,6 +118,11 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         b: config.b,
         dynamicA: !!a.invMass,
         dynamicB: !!b.invMass,
+        setup: {
+          anchor: [...config.anchorA],
+          axis: 'axis' in config ? [...config.axis] : [1, 0, 0],
+          placements: [placement(a), placement(b)],
+        },
         mounts: [
           {
             center: a.position.toArray(),

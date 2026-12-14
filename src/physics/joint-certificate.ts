@@ -5,6 +5,9 @@ import { literals, solidShapes, orientationSchema, vectorSchema as vec } from '.
 import { checkContactSource, specification } from './certificate.js'
 import type { JointSolve } from './joint-audit.js'
 
+export const jointVersion = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)])
+export type JointVersion = z.infer<typeof jointVersion>
+export const latestJointVersion = 4
 const kinds = ['fixed', 'ball', 'hinge', 'slider'] as const
 const motion = z.strictObject({ velocity: vec, spin: vec })
 const mount = z.strictObject({
@@ -13,6 +16,7 @@ const mount = z.strictObject({
   offset: vec,
   frame: orientationSchema,
 })
+const placement = z.strictObject({ origin: vec, rotation: orientationSchema, center: vec })
 const reaction = z.strictObject({
   name: id,
   type: z.enum(kinds),
@@ -20,6 +24,9 @@ const reaction = z.strictObject({
   b: id,
   dynamicA: z.boolean(),
   dynamicB: z.boolean(),
+  setup: z
+    .strictObject({ anchor: vec, axis: vec, placements: z.tuple([placement, placement]) })
+    .optional(),
   mounts: z.tuple([mount, mount]).optional(),
   armA: vec,
   armB: vec,
@@ -61,12 +68,18 @@ const sample = z.strictObject({
   bodies: z.array(body).min(1).max(1024),
 })
 
-export function jointStatements(observation: JointSolve, index: number, version: 1 | 2 | 3 = 3) {
+export function jointStatements(
+  observation: JointSolve,
+  index: number,
+  version: JointVersion = latestJointVersion,
+) {
   const legacy = version === 1
+  const requiresMounts = version >= 3
   const { seconds, joints, bodies } = sample.parse(observation)
   const names = new Map(bodies.map((b) => [b.name, b.after]))
   if (names.size !== bodies.length || new Set(joints.map((j) => j.name)).size !== joints.length)
     throw Error('Duplicate joint or body')
+  const placements = new Map<string, number[]>()
   const poses = new Map<string, number[]>()
   const orientations = new Map(bodies.map((b) => [b.name, b.orientation]))
   const values = [seconds]
@@ -79,7 +92,19 @@ export function jointStatements(observation: JointSolve, index: number, version:
     )
       throw Error('Missing dynamic endpoint')
     values.push(...r.armA, ...r.armB, ...r.axis, ...r.linear, ...r.couple, r.drive, r.limit, r.maxEffort)
-    if (!!r.mounts !== (version === 3)) throw Error('Missing or unexpected joint mounts')
+    if (!!r.mounts !== requiresMounts) throw Error('Missing or unexpected joint mounts')
+    if (!!r.setup !== (version === 4)) throw Error('Missing or unexpected joint setup')
+    if (r.setup) {
+      values.push(...r.setup.anchor, ...r.setup.axis)
+      r.setup.placements.forEach((p, i) => {
+        const name = i === 0 ? r.a : r.b
+        const data = [...p.origin, ...p.rotation, ...p.center]
+        if (placements.get(name)?.some((x, k) => x !== data[k]))
+          throw Error('Inconsistent starting placement')
+        placements.set(name, data)
+        values.push(...data)
+      })
+    }
     r.mounts?.forEach((m, i) => {
       const name = i === 0 ? r.a : r.b
       const pose = [...m.orientation, ...m.center]
@@ -229,6 +254,24 @@ export function jointStatements(observation: JointSolve, index: number, version:
         mounts.join(' ') +
         ' = true := by decide +kernel',
     )
+    if (r.setup) {
+      const { anchor, axis, placements } = r.setup
+      const initial = placements.map(
+        (p) => '⟨' + [v(p.origin), rotation(p.rotation), v(p.center)].join(',') + '⟩',
+      )
+      lines.push(
+        [
+          'theorem jointSetup' + index + '_' + i,
+          ': Joint.initialized',
+          s,
+          v(anchor),
+          v(axis),
+          ...initial,
+          ...mounts,
+          '= true := by decide +kernel',
+        ].join(' '),
+      )
+    }
   })
   controls.forEach((control, i) => {
     if (!control) return
@@ -273,7 +316,8 @@ export function jointStatements(observation: JointSolve, index: number, version:
 }
 
 // Generate Lean only from validated numeric values, fixed tags and indices.
-export async function jointSource(samples: JointSolve[], version: 1 | 2 | 3 = 3) {
+export async function jointSource(samples: JointSolve[], version: JointVersion = latestJointVersion) {
+  jointVersion.parse(version)
   if (!Array.isArray(samples) || !samples.length || samples.length > 512)
     throw Error('Expected 1 to 512 joint solves')
   const lines = Array.from(samples, (sample, index) => jointStatements(sample, index, version)).flat()
@@ -283,7 +327,8 @@ export async function jointSource(samples: JointSolve[], version: 1 | 2 | 3 = 3)
     ),
   )
   if (version !== 1) specs.push(await specification('Control'), await specification('JointInertia'))
-  if (version === 3) specs.push(await specification('JointGeometry'))
+  if (version >= 3) specs.push(await specification('JointGeometry'))
+  if (version === 4) specs.push(await specification('JointSetup'))
   return [...specs.map((spec, i) => (i ? spec.replace(/^import Std\n/, '') : spec)), ...lines].join('\n')
 }
 

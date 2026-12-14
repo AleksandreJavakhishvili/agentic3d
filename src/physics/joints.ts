@@ -105,8 +105,16 @@ export function prepareJoints(joints: Record<string, Joint>, instances: Instance
     const offsetB = anchorB.clone().sub(second.assembly?.center ?? second.center)
     // Both frames start coincident even for rotated bodies and prefab placements.
     const frameA = new Quaternion()
-    if ('axis' in config)
-      frameA.setFromUnitVectors(new Vector3(1, 0, 0), new Vector3(...config.axis).normalize())
+    if ('axis' in config) {
+      const axis = new Vector3(...config.axis).normalize()
+      // Near -X the usual 1+x loses precision and setFromUnitVectors
+      // can snap to a half turn. Rationalize the scalar component.
+      const { x, y, z } = axis
+      const transverse = Math.hypot(y, z)
+      if (x < -0.99999 && transverse > 0)
+        frameA.set(0, -z / transverse, y / transverse, transverse / (1 - x)).normalize()
+      else frameA.setFromUnitVectors(new Vector3(1, 0, 0), axis)
+    }
     const frameB = inverse.multiply(first.rotation).multiply(frameA).normalize()
     return { name, config, a, b, anchorA, anchorB, offsetA, offsetB, frameA, frameB }
   })
