@@ -43,13 +43,13 @@ import { existsSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
-import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdtemp, rm, readFile, writeFile, lstat, stat } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { z } from 'zod'
 import { sha256 } from '../digest.js'
 import { simulationTick } from '../motion.js'
 import type { Scene } from '../types.js'
-import { exportDirectory, root } from '../workspace.js'
+import { exportDirectory, local, root } from '../workspace.js'
 import type { ContactSample, ContactDetails } from './impact-audit.js'
 import { contactPair } from './monitor.js'
 
@@ -671,15 +671,77 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
     },
     serialize,
     async write(revision: number, scene: Scene) {
-      const data = serialize(revision, scene)
-      const packet = await contactSource(data)
-      const { source, ...info } = packet
-      const dir = await exportDirectory(revision)
-      const lean = join(dir, 'Observed.lean'),
-        observations = join(dir, 'observations.json')
-      await Promise.all([writeFile(lean, source), writeFile(observations, data)])
-      const result = check ? await checkContactPacket(packet) : { status: 'unchecked' as const }
-      return { ...info, observations, lean, ...result }
+      return exportPacket(serialize(revision, scene), check)
     },
   }
+}
+
+async function exportPacket(data: string, check?: boolean) {
+  const packet = await contactSource(data)
+  const { source, ...info } = packet
+  const dir = await exportDirectory(info.revision)
+  const lean = join(dir, 'Observed.lean'),
+    observations = join(dir, 'observations.json')
+  await Promise.all([writeFile(lean, source), writeFile(observations, data)])
+  const result = check ? await checkContactPacket(packet) : { status: 'unchecked' as const }
+  return { ...info, packetId: basename(dir), observations, lean, ...result }
+}
+
+const maxBytes = 1024 * 1024
+export async function readObservationFile(path: string) {
+  if (!path) throw Error('Supply observations.json')
+  const file = await stat(path)
+  if (!file.isFile() || file.size > maxBytes) throw Error('Expected a JSON file of at most 1 MiB')
+  return readFile(path, 'utf8')
+}
+
+export const reviewImpactShape = {
+  packetId: z
+    .string()
+    .regex(/^r[1-9][0-9]{0,15}-[a-zA-Z0-9_-]{6}$/)
+    .describe('Workspace packetId from a simulation certificate or another review.'),
+  sha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .describe('Expected SHA-256 of the original observation file.'),
+  formulas: impactFormulas,
+  mode: z
+    .enum(['append', 'replace'])
+    .default('append')
+    .describe('Append preserves all prior comparisons. Replace changes only custom formulas.'),
+  check: z
+    .boolean()
+    .default(true)
+    .describe('Run Lean. False exports an unchecked candidate and local diagnostics.'),
+}
+
+export async function reviewImpact(input: z.output<z.ZodObject<typeof reviewImpactShape>>) {
+  const dir = join(local, 'exports', input.packetId)
+  const file = join(dir, 'observations.json')
+  if (!(await lstat(dir)).isDirectory() || !(await lstat(file)).isFile())
+    throw Error('Expected a workspace observation packet')
+  const data = await readObservationFile(file)
+  if (sha256(data) !== input.sha256) throw Error('Observation SHA-256 mismatch')
+  const parent = await contactSource(data)
+  if (!input.packetId.startsWith('r' + parent.revision + '-')) throw Error('Packet revision mismatch')
+  const previous = parent.filter.formulas ?? []
+  const formulas =
+    input.mode === 'append' ? impactFormulas.parse([...previous, ...input.formulas]) : input.formulas
+  // Reuse the captured values verbatim, even when schema parsing supplies defaults.
+  const child = JSON.parse(data)
+  if (!child.samples.length && !child.impact)
+    throw Error('Expected rigid contacts or a recorded fiber impulse')
+  child.filter.formulas = formulas
+  child.version = packetVersion(child.filter)
+  const candidate = JSON.stringify(child) + '\n'
+  if (Buffer.byteLength(candidate) > maxBytes) throw Error('Candidate exceeds 1 MiB')
+  const certificate = await exportPacket(candidate, input.check)
+  const review = {
+    mode: input.mode,
+    parent: { packetId: input.packetId, sha256: parent.sha256, formulas: previous },
+    candidate: { packetId: certificate.packetId, sha256: certificate.sha256, formulas },
+  }
+  const manifest = join(local, 'exports', certificate.packetId, 'review.json')
+  await writeFile(manifest, JSON.stringify(review, null, 2) + '\n')
+  return { review, manifest, certificate }
 }

@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+The [physics coverage checklist](PHYSICS-COVERAGE.md) separates supported workflows from partial features and gaps. Agents can [review a saved impact](../verification/README.md#review-saved-impact-evidence) with additional formulas through CLI, SDK or MCP.
+
 Rigid and fiber formulas provide [exact local diagnostics](../verification/README.md#diagnose-a-failed-formula). Live capture and offline scene replay both identified the same 0.05997 kg·mm/s excess at sample 3 of the contact stress example.
 
 The [contact verifier](../verification/README.md#verify-contact-materials-and-replay-a-scene) checks material curves in Lean and can replay a supplied scene. Three local glancing-impact runs with an exact decimal formula produced matching observation and Lean digests. Replay rejected a changed point index that still satisfied the contact equations. Lean proves [bounds and symmetry](../verification/lean/MaterialBounds.lean) for the exact restitution law and a normal speed bound for accepted loaded contacts. The simulation workflow now pins the observation and Lean source digests for one impact. Cross-platform agreement on this fixture awaits CI.

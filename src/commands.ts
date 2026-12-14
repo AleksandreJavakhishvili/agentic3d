@@ -1,6 +1,11 @@
 import { reboundShape, calibrateRestitution } from './physics/restitution-calibration.js'
 import { calibrationShape, calibrateImpact, calibrationEdit } from './physics/impact-calibration.js'
-import { certificateSchema, contactCertificate } from './physics/certificate.js'
+import {
+  certificateSchema,
+  contactCertificate,
+  reviewImpact,
+  reviewImpactShape,
+} from './physics/certificate.js'
 import { growFibers, fiberShape } from './fibers.js'
 import { simulationStop, observedNames, energyOption } from './physics/monitor.js'
 import { joinSweeps, joinSweepsShape } from './join-sweeps.js'
@@ -268,6 +273,11 @@ export const commands = {
     'Compare constant and linear restitution fits on independent normal impacts with the native solver. Returns an optional scene curve without changing history.',
     reboundShape,
     (_, input) => calibrateRestitution(input),
+  ),
+  review_impact: command(
+    'Check new formulas against saved rigid contacts or a fiber impulse. Export a separate certificate and review manifest without resimulating or editing history.',
+    reviewImpactShape,
+    (_, input) => reviewImpact(input),
   ),
   calibrate_impact: command(
     'Fit pair restitution and friction for a solid sphere hitting a fixed plane. Score held-out velocities and spin with the native impulse solver. Leaves scene history unchanged.',

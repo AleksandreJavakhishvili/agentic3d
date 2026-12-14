@@ -578,6 +578,27 @@ npm run -s physics:diagnose -- /path/to/observations.json '[{"name":"load","expr
 
 This reads the packet without writing a revision, generating proof files or rerunning physics. The response includes the original `observationsSha256`, candidate `formulas`, unit metadata, point count and violations. It always returns `status: "unchecked"`. A successful command means evaluation finished. Inspect the violations array to decide whether the comparisons held. Use a rigid packet or a fiber packet containing an impact reading. Geometry alone cannot supply impulse data. Keep independent evaluation cases separate from the packets used to tune limits.
 
+### Review saved impact evidence
+
+Use `review_impact` through MCP, the SDK or the CLI. Start with a rigid certificate or a fiber certificate that recorded an approaching impulse. Supply its workspace packet ID and original observation digest. The default mode appends formulas, retains all existing checks and runs Lean. Combined formulas must have distinct names and stay within the original limits. Use `check:false` to export without Lean.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/glancing.json >/dev/null
+  npm run -s x simulate '{"steps":1,"certificate":{"tick":1,"sweeps":true,"materials":true}}' > "$AGENTIC3D_HOME/run.json"
+  node -e '
+    const {packetId,sha256} = require(process.env.AGENTIC3D_HOME + "/run.json").certificate
+    console.log(JSON.stringify({packetId,sha256,formulas:[{name:"compressive",expression:"impulse.n >= 0"}]}))
+  ' | npm run -s x review_impact -
+)
+```
+
+The response contains a new `certificate`, the `review` record and a path to its `review.json` manifest. The record lists the parent and candidate packet IDs, SHA-256 digests and custom formulas. The command keeps the saved revision, measurements, filters and built-in laws. It leaves the original files and scene history untouched. The candidate can be reviewed again or [replayed against the original scene](#verify-contact-materials-and-replay-a-scene).
+
+Use `mode:"replace"` only when evaluating an alternative set of custom comparisons. A successful replacement says nothing about omitted formulas. The manifest is an unsigned change record. Keep trusted digests separately. Checking a saved observation does not resimulate the scene or validate new physical measurements.
+
 ### Check rigid impacts with formulas
 
 Omit `fiber` to apply each comparison to every matching native rigid contact point. The version 15 packet retains the point samples and filter. Lean evaluates the built-in contact checks and the custom comparisons on the same reading. Pair, point, substep and subdivision filters work as for ordinary contact certificates. The product of the number of formulas and selected points may be at most 256. An empty selection fails.

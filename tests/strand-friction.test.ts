@@ -83,6 +83,23 @@ for (const backend of ['native', 'rapier'] as const) {
       const text = await readFile(cert.observations, 'utf8')
       const packet = JSON.parse(text)
       assert.equal(packet.version, 13)
+      if (mu === 1) {
+        const review = await studio.call('review_impact', {
+          packetId: cert.packetId,
+          sha256: cert.sha256,
+          check,
+          formulas: [{ name: 'approach', expression: 'before.n < 0' }],
+        })
+        assert.equal(
+          review.certificate.status,
+          check ? 'verified' : 'unchecked',
+          JSON.stringify(review.certificate),
+        )
+        const child = JSON.parse(await readFile(review.certificate.observations, 'utf8'))
+        assert.equal(child.version, 14)
+        assert.deepEqual(child.filter.laws, packet.filter.laws)
+        assert.deepEqual(child.impact, packet.impact)
+      }
       assert.equal(packet.impact.coefficient, mu)
       const slip = Math.hypot(...packet.impact.afterMmS.slice(1))
       assert.ok(mu === 1 ? slip < 1e-4 : slip > 80)

@@ -1002,3 +1002,92 @@ test('inertia replay binds collider properties across subdivisions', async (t) =
   data.samples[0].ends[0].inertia.mass *= 2
   await assert.rejects(contactSource(JSON.stringify(data)), /Inconsistent collider properties/)
 })
+
+test('review_impact binds prior evidence, keeps filters and forks a replayable candidate', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    scene: sceneSchema.parse(graze),
+    label: 'Saved glancing impact',
+  })
+  const original = (
+    await studio.call('simulate', {
+      steps: 1,
+      certificate: { tick: 1, materials: true, sweeps: true, balances: 'inertia' },
+    })
+  ).certificate!
+  const before = await readFile(original.observations, 'utf8')
+  const next = await studio.call('replace', {
+    base: revision,
+    scene: sceneSchema.parse(stress),
+    label: 'Different scene',
+  })
+  const input = {
+    packetId: original.packetId,
+    sha256: original.sha256,
+    formulas: [{ name: 'load', expression: 'impulse.n < 0' }],
+    check: !!process.env.TEST_LEAN,
+  }
+  await assert.rejects(studio.call('review_impact', { ...input, packetId: '../' + input.packetId }))
+  await assert.rejects(
+    studio.call('review_impact', { ...input, sha256: '0'.repeat(64) }),
+    /SHA-256 mismatch/,
+  )
+  const strict = await studio.call('review_impact', input)
+  assert.equal(strict.certificate.revision, revision)
+  assert.equal(strict.certificate.status, input.check ? 'rejected' : 'unchecked')
+  assert.equal(strict.certificate.formulaViolations?.[0].name, 'load')
+  assert.deepEqual(strict.review.parent, {
+    packetId: original.packetId,
+    sha256: original.sha256,
+    formulas: [],
+  })
+  assert.notEqual(strict.certificate.sha256, original.sha256)
+  assert.notEqual(strict.certificate.packetId, original.packetId)
+  const { packetId, sha256: digest } = strict.certificate
+  const followup = {
+    packetId,
+    sha256: digest,
+    formulas: [{ name: 'compressive', expression: 'impulse.n >= 0' }],
+  }
+  await assert.rejects(
+    studio.call('review_impact', { ...followup, formulas: input.formulas }),
+    /distinct/,
+  )
+  const appended = await studio.call('review_impact', { ...followup, check: false })
+  assert.deepEqual(appended.review.candidate.formulas, [...input.formulas, ...followup.formulas])
+  assert.equal(appended.certificate.formulaViolations?.[0].name, 'load')
+  const replacement = await studio.call('review_impact', {
+    ...followup,
+    mode: 'replace',
+    ...(input.check ? {} : { check: false }),
+  })
+  const { certificate, review, manifest } = replacement
+  assert.equal(certificate.status, input.check ? 'verified' : 'unchecked', JSON.stringify(certificate))
+  assert.deepEqual(JSON.parse(await readFile(manifest, 'utf8')), review)
+  assert.deepEqual(review.parent.formulas, input.formulas)
+  assert.deepEqual(review.candidate.formulas, followup.formulas)
+  assert.equal(review.candidate.sha256, certificate.sha256)
+  const derived = JSON.parse(await readFile(certificate.observations, 'utf8'))
+  delete derived.filter.formulas
+  assert.deepEqual(derived, JSON.parse(before))
+  assert.equal(await readFile(original.observations, 'utf8'), before)
+  assert.equal((await studio.call('inspect', {})).revision, next.revision)
+  if (input.check) {
+    const replay = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        'tools/check-contacts.ts',
+        certificate.observations,
+        certificate.sha256,
+        'examples/glancing.json',
+      ],
+      { encoding: 'utf8' },
+    )
+    assert.equal(replay.status, 0, replay.stderr)
+    assert.equal(JSON.parse(replay.stdout).sceneReplayed, true)
+  }
+})

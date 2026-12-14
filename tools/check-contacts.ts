@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { sha256 } from '../src/digest.js'
 import { sceneSchema } from '../src/schema.js'
@@ -7,19 +7,13 @@ import { simulate } from '../src/physics.js'
 import {
   checkContactPacket,
   diagnoseImpact,
+  readObservationFile,
   contactSource,
   contactCertificate,
 } from '../src/physics/certificate.js'
 
-async function observations(path: string) {
-  if (!path) throw Error('Supply observations.json')
-  const file = await stat(path)
-  if (!file.isFile() || file.size > 1024 * 1024) throw Error('Expected a JSON file of at most 1 MiB')
-  return readFile(path, 'utf8')
-}
-
 async function check(path: string, expected?: string, scenePath?: string) {
-  const data = await observations(path)
+  const data = await readObservationFile(path)
   const packet = await contactSource(data)
   const { source, ...info } = packet
   if (expected !== undefined && expected !== info.sha256) throw Error('Observation SHA-256 mismatch')
@@ -45,7 +39,7 @@ async function check(path: string, expected?: string, scenePath?: string) {
 try {
   if (process.argv.length > 5) throw Error('Expected observations.json [SHA256 [scene.json]]')
   if (process.argv[2] === '--diagnose') {
-    const data = await observations(process.argv[3])
+    const data = await readObservationFile(process.argv[3])
     console.log(
       JSON.stringify(
         diagnoseImpact(data, process.argv[4] === undefined ? undefined : JSON.parse(process.argv[4])),

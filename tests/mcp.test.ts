@@ -312,3 +312,27 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     assert.equal((await ok('inspect')).revision, crossing.revision)
   }
 })
+
+test('compact MCP reviews an impact using only its workspace handle and digest', async (t) => {
+  const client = await connect(t, '--compact', '--tools', 'replace,simulate,review_impact')
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const result = await client.callTool({ name, arguments: args })
+    assert.ok(!result.isError, JSON.stringify(result.content))
+    return JSON.parse((result.content as { text: string }[])[0].text)
+  }
+  await call('replace', {
+    base: 1,
+    label: 'Contact',
+    scene: JSON.parse(readFileSync('examples/glancing.json', 'utf8')),
+  })
+  const { certificate } = await call('simulate', { steps: 1, certificate: { tick: 1 } })
+  const reviewed = await call('review_impact', {
+    packetId: certificate.packetId,
+    sha256: certificate.sha256,
+    check: false,
+    formulas: [{ name: 'approach', expression: 'before.n < 0' }],
+  })
+  assert.equal(reviewed.review.mode, 'append')
+  assert.deepEqual(reviewed.certificate.formulaViolations, [])
+  assert.equal(JSON.parse(readFileSync(reviewed.certificate.observations, 'utf8')).version, 15)
+})

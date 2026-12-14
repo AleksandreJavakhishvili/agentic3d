@@ -1,5 +1,7 @@
 # Fixed-step physics
 
+[Supported workflows and gaps](PHYSICS-COVERAGE.md) · [Speed and accuracy benchmarks](PHYSICS-BENCHMARK.md)
+
 [The marble example](../examples/physics.json) drops a brass sphere onto a tray with horizontal velocity. Over one second it rolls toward the raised stop, hits it and travels back.
 
 After evaluating a scene with physics, call `validatePhysics(frame)` to check references against the generated model. Scenes without physics pass validation. Simulation requires at least one rigid body, cloth mesh or [dynamic fiber layer](MODELING.md#strand-dynamics).
@@ -460,6 +462,8 @@ For a selected approaching fiber impact, add `"laws":["normalClosure","coulomb",
 Use [custom impact formulas](../verification/README.md#write-an-impact-formula) on either backend to set your own acceptance criteria. For example, `"formulas":[{"name":"closure","expression":"abs(after.n) <= 0.01 * mm_s"}]` bounds residual normal speed. Supply the same fiber selection and set `check` to true to verify immediately.
 
 Omit `fiber` to [check every selected native rigid point](../verification/README.md#check-rigid-impacts-with-formulas). For example, `"formulas":[{"name":"load","expression":"impulse.n < 121 * kg * mm_s"}]` limits normal impulse per contact. For both rigid and fiber formulas, [formulaViolations](../verification/README.md#diagnose-a-failed-formula) reports failure counts, worst samples and exact signed differences even when Lean is disabled.
+
+Use [review_impact](../verification/README.md#review-saved-impact-evidence) with a saved certificate’s `packetId` and `sha256` to verify additional comparisons without simulating again.
 
 For [first entry between samples](../verification/README.md#first-entry-for-a-scene-collision), open [Glancing impact](../examples/glancing.json) and run `simulate` with `{"steps":1,"certificate":{"tick":1,"sweeps":true,"check":true}}`. The certificate checks a narrow time bracket and the contact normal for each selected sphere pair that triggered a split. Inspect `sweepChecks` and `status`. A request with no matching split fails. This option also works with balances.
 
