@@ -119,3 +119,34 @@ The checker works in integers scaled by 2⁶⁴ and bounds the displayed equatio
 [Band.lean](lean/Band.lean) proves bounds on the possible nonzero columns during partial pivoting. For half-bandwidth B and pivot i, only rows through i + B can supply a pivot. Their rightmost live column is at most i + 2B. Swapping rows and taking linear combinations within this window preserves the envelope for the next pivot. A separate lemma checks the compact array offsets. These are structural bounds under the stated sparsity assumptions. They do not establish numerical conditioning or convergence.
 
 The [matrix tests](../tests/impulse-verification.test.ts) force pivots at the bottom of the search window for five bandwidths and compare against known solutions. [Simulation tests](../tests/violation.test.ts) vary the bend position, friction, spin and ordering over 144 cases, checking the audit, transmission to the last sphere, storage bounds and agreement of every measured velocity and spin component under reversal.
+
+## Check contacts from your scene
+
+The CLI, SDK and MCP share the `simulate` command. Add `certificate` to select native rigid contact points at one tick. The example uses a temporary workspace and checks an unsampled tick.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/contact-stress.json > /dev/null
+  npm run -s x simulate '{"steps":6,"stride":6,"certificate":{"tick":3,"pair":["left","middle"],"check":true}}'
+)
+```
+
+Lean 4.24.0 is needed only for checking. The checker looks in `studio/.local/lean-4.24.0/bin` and then on PATH. It runs from `verification/lean` so elan can use the pinned toolchain. Omitting `check` exports the files with status `unchecked`. Inline verification returns `verified`, `rejected` for a false assertion, or `error` for checker problems. Inspect `certificate.status` even if simulation succeeded. For a rejection, `failedSample` is a zero-based index into the JSON samples. The checker has a 60 second timeout.
+
+Tick, substep and subdivision count from one. Point indices start at zero in each manifold. Only tick is required. The optional pair can be given in either order. Capture includes all matches even when stride skips that tick. If the simulation stops too early, the selection is empty or it exceeds 256 samples, the command fails. Narrow the filter with `pair`, `substep`, `subdivision` or `point`. Rapier has no compatible impulse capture. To compare on native, explicitly request `"backend":"native"` for the run.
+
+The response includes the revision, a SHA-256 of the scene JSON with run overrides, the JSON and Lean paths, and both file digests. To review an exported packet from a collaborator, use the local checker and a digest obtained from a trusted source.
+
+```sh
+npm run -s physics:check -- /path/to/observations.json EXPECTED_SHA256
+```
+
+The digest argument is optional. This command validates up to 1 MiB of JSON, rebuilds numeric assertions against the local [contact specification](lean/Contact.lean), and runs Lean on a fresh temporary file. It ignores any supplied Lean source. A nonzero exit means verification did not succeed. Compare the returned Lean digest with the original to detect specification changes. Digests alone cannot establish provenance.
+
+### What the packet proves
+
+Recorded vectors are the contact normal, relative point velocities before and after the main rigid velocity solve, and the accumulated world impulse on the first body. Each finite binary64 component is decoded exactly into an integer with a shared power-of-two denominator per sample. Lean checks the squared normal length within 10⁻¹² of one, coefficient ranges, compressive load, Coulomb limit, friction direction and the thresholded restitution target. Loads up to 10⁻¹¹ kg·mm/s may separate faster. Absolute speed and impulse tolerances are 10⁻⁸ in mm/s and kg·mm/s. The work tolerance is 10⁻⁸ times the greater of one and the friction budget in these units. This fixed specification differs from the runtime audit's scale-dependent tolerances.
+
+A checked packet establishes these inequalities for the listed observations. It does not establish whether every collision was detected, whether the supplied velocities came from the claimed scene, or whether the solver conserves energy or momentum across the whole system. Request `profile:true` for the separate runtime group checks. The emitter and checker tests run with `TEST_LEAN=1 node --import tsx --test tests/contact-certificate.test.ts`.

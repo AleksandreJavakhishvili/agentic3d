@@ -31,5 +31,6 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
           node --import tsx verification/lean/generate.ts > "$RUNNER_TEMP/Observed.lean"
           "$RUNNER_TEMP/lean-$version-linux/bin/lean" -DwarningAsError=true "$RUNNER_TEMP/Observed.lean"
+          PATH="$RUNNER_TEMP/lean-$version-linux/bin:$PATH" TEST_LEAN=1 node --import tsx --test tests/contact-certificate.test.ts
       - run: npm run drone
       - run: npm run core:test

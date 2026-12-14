@@ -20,6 +20,7 @@
     "showcase": "tsx tools/showcase.ts",
     "physics:scale": "tsx tools/physics-scale.ts",
     "physics:bench": "tsx tools/physics-benchmark.ts",
+    "physics:check": "tsx tools/check-contacts.ts",
     "sunskip": "tsx examples/sunskip.ts",
     "diamond": "tsx examples/diamond.ts",
     "core:build": "cargo build --locked --manifest-path portable/Cargo.toml --release --bin agentic3d-core && cargo build --locked --manifest-path portable/Cargo.toml --release --lib --target wasm32-unknown-unknown",

@@ -197,8 +197,8 @@ function transform(body: Body) {
 
 export const backend: PhysicsBackend = {
   name: 'agentic3d-rigid-v2',
-  async create({ instances, gravity, dt, cloth, auditSubsteps = 0 }) {
-    const audit = auditSubsteps ? impactAudit() : undefined
+  async create({ instances, gravity, dt, cloth, onContact, auditSubsteps = 0 }) {
+    const audit = auditSubsteps ? impactAudit(onContact) : undefined
     let integrationStep = 0
     const bodies = instances.map(makeBody),
       moving = bodies.filter((b) => b.invMass)

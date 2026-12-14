@@ -26,6 +26,17 @@ type Event = {
   point?: number
   body?: string
 }
+export type ContactSample = Event & {
+  point: number
+  normal: number[]
+  before: number[]
+  after: number[]
+  impulse: number[]
+  mu: number
+  restitution: number
+  threshold: number
+}
+export type ContactSink = (sample: ContactSample) => void
 type Failure = Event & { metric: Metric; error: number | null; tolerance: number | null }
 export type ImpactReport = {
   checked: number
@@ -90,7 +101,7 @@ function endpoint(
   }
 }
 
-export function impactAudit() {
+export function impactAudit(onContact?: ContactSink) {
   const report: ImpactReport = {
     checked: 0,
     points: 0,
@@ -184,6 +195,18 @@ export function impactAudit() {
         // A point with no load may separate faster than its target because
         // another point on the same body carries the reaction.
         const relative = x.velocity().sub(y.velocity())
+        // Snapshot before removing the normal component to compute slip.
+        onContact?.({
+          ...at,
+          pair: [...at.pair],
+          normal: n.toArray(),
+          before: va.toArray(),
+          after: relative.toArray(),
+          impulse: impulse.toArray(),
+          mu,
+          restitution,
+          threshold,
+        })
         const speed = relative.dot(n)
         if (budget > 0) {
           // Coulomb friction minimizes the dot product with final slip over

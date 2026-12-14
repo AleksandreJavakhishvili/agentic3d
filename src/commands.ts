@@ -1,3 +1,4 @@
+import { certificateSchema, contactCertificate } from './physics/certificate.js'
 import { growFibers, fiberShape } from './fibers.js'
 import { simulationStop, observedNames } from './physics/monitor.js'
 import { joinSweeps, joinSweepsShape } from './join-sweeps.js'
@@ -265,6 +266,7 @@ export const commands = {
     {
       ...read,
       ...simulationOverrides,
+      certificate: certificateSchema.optional(),
       capture: z
         .union([z.boolean(), z.literal('impact')])
         .optional()
@@ -305,7 +307,9 @@ export const commands = {
         (a.rays?.length ?? 0)
       if ((Math.ceil(a.steps / a.stride) + 1) * perFrame > 20000)
         throw Error('Too many poses, increase stride')
+      const certificate = a.certificate && contactCertificate(a.certificate, a.steps)
       const result = await simulate(frame, a.steps, a.stride, {
+        onContact: certificate?.record,
         profile: a.profile,
         rays: a.rays,
         observe: a.observe,
@@ -323,7 +327,11 @@ export const commands = {
               ...(a.impulses ? { impulses: a.impulses } : {}),
             })
           : undefined
-      return { ...result, ...(simulation ? { capture: { revision: record.revision, simulation } } : {}) }
+      return {
+        ...result,
+        ...(certificate ? { certificate: await certificate.write(record.revision, scene) } : {}),
+        ...(simulation ? { capture: { revision: record.revision, simulation } } : {}),
+      }
     },
   ),
   audit_game: command(

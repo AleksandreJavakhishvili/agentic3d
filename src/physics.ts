@@ -1,4 +1,4 @@
-import type { ImpactReport } from './physics/impact-audit.js'
+import type { ContactSink, ImpactReport } from './physics/impact-audit.js'
 import { strandSystem } from './physics/strands.js'
 import { clothSchema, clothInput, clothSummary } from './physics/cloth.js'
 import {
@@ -187,7 +187,7 @@ export function validatePhysics(frame: Frame): void {
 export type PhysicsInput = Omit<
   NonNullable<ReturnType<typeof prepare>>,
   'backend' | 'groups' | 'impulses' | 'forces' | 'medium'
-> & { auditSubsteps?: number }
+> & { auditSubsteps?: number; onContact?: ContactSink }
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
 type ImpactProbe = {
@@ -247,15 +247,21 @@ async function loadBackend(name: PhysicsInputName) {
 type PhysicsInputName = z.infer<typeof physicsEngineSchema>
 
 /** One fixed-step world. Snapshots belong to the caller. Dispose with free(). */
-export async function openPhysics(frame: Frame, options: { auditImpacts?: boolean } = {}) {
+export async function openPhysics(
+  frame: Frame,
+  options: { auditImpacts?: boolean; onContact?: ContactSink } = {},
+) {
   const input = prepare(frame)
   if (!input) throw Error('Scene has no physics')
+  if (options.onContact && input.backend !== 'native')
+    throw Error('Contact certificates require native physics')
   const { instances, dt } = input
   const count = frame.scene.physics?.substeps ?? 1
   const integration = {
     ...input,
     dt: dt / count,
-    auditSubsteps: options.auditImpacts ? count : undefined,
+    auditSubsteps: options.auditImpacts || options.onContact ? count : undefined,
+    onContact: options.onContact,
   }
   const springs = springSystem(frame, integration)
   const contacts = new Map<string, [string, string]>()
@@ -540,12 +546,14 @@ export async function simulate(
     observe?: string[]
     stop?: SimulationStop
     impact?: boolean
+    onContact?: ContactSink
   } = {},
 ) {
   if (!Number.isSafeInteger(steps) || steps < 0) throw Error('Expected nonnegative integer steps')
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
   const start = options.profile ? performance.now() : 0
   const world = await openPhysics(frame, {
+    onContact: options.onContact,
     auditImpacts: options.profile || options.stop?.kind === 'violation',
   })
   const profile = options.profile
