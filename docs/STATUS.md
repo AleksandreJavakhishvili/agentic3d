@@ -7,9 +7,11 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 304 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 310 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
+| [Smooth unions](MODELING.md#smooth-unions) | The 32-stroke sea fan produced 30,212 triangles with no boundary, non-manifold or winding errors and no opposing normals. GLB preserved the triangle count. |
+| [Image review](REVISIONS.md#compare-saved-images) | Offline Chrome exercised concealed labels, reveal, wipe, difference and paired images from distinct saved revisions. |
 | [Shading checks](ASSETS.md#automatic-shading-checks) | Automatic normal repair reproduced the [Pip follow-up](../benchmarks/pip/README.md#automatic-shading-check-on-the-saved-submission) with zero pixel RMSE on M5 Max. The saved revision stayed unchanged. |
 | Lighting | Temporary scored candidates, per-rig radiance reuse, preserved snapshots and visible clipping diagnostics. See [render timings](BENCHMARK.md#frame-preparation-and-repeated-rendering). |
 | CAD | Full ring STEP 180 surfaces, 184,450 triangles. Metal-only STL 170,256 triangles. Round-trip tests include analytic solids and faceted geometry. |

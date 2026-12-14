@@ -1,3 +1,4 @@
+import { blendGeometry, blendGrid } from './blend.js'
 import { cutGeometry, cutSchema } from './diamond/cuts.js'
 import { BufferGeometry, Float32BufferAttribute, Quaternion, ShapeUtils, Vector2, Vector3 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -10,6 +11,28 @@ import type { Geometry } from './types.js'
 const coord = z.number().min(-10000).max(10000)
 const size = z.number().min(0.001).max(10000)
 const xy = z.tuple([coord, coord])
+const xyz = z.tuple([coord, coord, coord])
+const blend = z.strictObject({
+  kind: z.literal('blend'),
+  strokes: z
+    .array(z.strictObject({ start: xyz, end: xyz, radius: size, endRadius: size.optional() }))
+    .min(1)
+    .max(32)
+    .describe('Ordered smooth union of tapered round strokes. Use equal endpoints for a sphere.'),
+  smooth: z
+    .number()
+    .min(0)
+    .max(10000)
+    .default(0)
+    .describe('Blend distance in source coordinates. Zero keeps sharp joins.'),
+  resolution: z
+    .int()
+    .min(12)
+    .max(96)
+    .default(48)
+    .describe('Grid cells across the longest source dimension.'),
+})
+export type Blend = z.output<typeof blend>
 const lathe = z.strictObject({
   kind: z.literal('lathe'),
   profile: z
@@ -28,10 +51,7 @@ const extrude = z.strictObject({
 })
 const sweep = z.strictObject({
   kind: z.literal('sweep'),
-  path: z
-    .array(z.tuple([coord, coord, coord]))
-    .min(2)
-    .max(128),
+  path: z.array(xyz).min(2).max(128),
   radius: size,
   segments: z.int().min(6).max(96).default(32),
 })
@@ -286,6 +306,7 @@ function sections({ path, radius }: z.output<typeof sweep>) {
 
 export const shapeSchema = z
   .discriminatedUnion('kind', [
+    blend,
     lathe,
     extrude,
     sweep,
@@ -295,6 +316,9 @@ export const shapeSchema = z
   .superRefine((s, ctx) => {
     try {
       switch (s.kind) {
+        case 'blend':
+          blendGrid(s)
+          break
         case 'lathe':
           profile(s)
           break
@@ -314,6 +338,7 @@ export const shapeSchema = z
 
 // Shared indices close seams and poles. A one-vertex ring is a triangle fan.
 export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
+  if (shape.kind === 'blend') return assetGeometry(blendGeometry(shape))
   if (shape.kind === 'diamond') {
     const { kind, ...cut } = shape
     return assetGeometry(cutGeometry(cut))

@@ -29,6 +29,8 @@ For independent scenes, use replace with the complete scene object, base and lab
 
 Create a scene with generator assembly, empty parameters and at least one named part. Parts may also be added to generated models. Use box, cylinder, cone, sphere, mesh or procedural. For the last two set asset to an entry in assets or shapes. Parent transforms apply translation and rotation, while dimensions only resize the individual shape. Set dimensions as full XYZ extents, position as XYZ coordinates and optional rotation as XYZ Euler angles in degrees. Cylinder and cone axes are Z. Edit merges by part name. A null part removes it. Generated instances are controlled by generator parameters. Use replace to change generators or remove materials or lights.
 
+For continuous rounded or branching geometry, use the [blend shape](docs/MODELING.md#smooth-unions) with overlapping tapered strokes. The [sea fan](examples/coral.json) demonstrates one connected mesh. Keep parts separate when they move independently.
+
 ### Code changes
 
 Keep business logic in the shared command layer. Declare schemas once and derive TypeScript types. Keep generator logic out of the renderer and viewer. Keep agent decisions outside the engine. Never hand-edit the SQLite store. Update docs/STATUS.md and relevant decisions when behavior changes.

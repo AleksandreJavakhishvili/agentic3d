@@ -244,3 +244,75 @@ test('crease angle isolates flat caps and inward facing hole walls', () => {
   }
   assert.deepEqual(normals, new Set(['0,0,1', '1,0,0', '0,1,0']))
 })
+
+test('surface nets converge on sphere volume with shared edges and outward normals', () => {
+  const ball = { kind: 'blend', strokes: [{ start: [0, 0, 0], end: [0, 0, 0], radius: 1 }] }
+  const coarse = solid({ ...ball, resolution: 16 }),
+    fine = solid({ ...ball, resolution: 48 })
+  assert.ok(Math.abs(fine - Math.PI / 6) < 0.002)
+  assert.ok(Math.abs(fine - Math.PI / 6) < Math.abs(coarse - Math.PI / 6))
+  const g = shapeGeometry(shapeSchema.parse(ball))
+  for (let i = 0; i < g.positions.length; i += 3) {
+    const p = new Vector3().fromArray(g.positions, i).normalize()
+    assert.ok(p.dot(new Vector3().fromArray(g.normals!, i)) > 0.999)
+  }
+})
+
+test('a tapered Y joint joins branches with continuous increasing volume', () => {
+  const fork = {
+    kind: 'blend',
+    resolution: 40,
+    strokes: [
+      { start: [0, 0, -3], end: [0, 0, 0], radius: 1.6, endRadius: 1.25 },
+      { start: [0, 0, -1], end: [-3, 0, 3], radius: 1, endRadius: 0.7 },
+      { start: [0, 0, -1], end: [3, 0, 3], radius: 1, endRadius: 0.7 },
+    ],
+  }
+  const volume = solid(fork)
+  assert.ok(solid({ ...fork, smooth: 1 }) > volume)
+  const reverse = {
+    ...fork,
+    strokes: fork.strokes.map((s) => ({
+      start: s.end,
+      end: s.start,
+      radius: s.endRadius,
+      endRadius: s.radius,
+    })),
+  }
+  assert.ok(Math.abs(solid(reverse) - volume) < 0.00001)
+})
+test('blends bound resolution, reject undersampling and handle a contained endpoint', () => {
+  const stroke = { start: [0, 0, 0], end: [0.1, 0, 0], radius: 2, endRadius: 1 }
+  const shape = { kind: 'blend', strokes: [stroke] }
+  assert.ok(Math.abs(solid(shape) - Math.PI / 6) < 0.002)
+  for (const change of [
+    { smooth: 2 },
+    { resolution: 97 },
+    { strokes: [] },
+    { strokes: Array(33).fill(stroke) },
+    { strokes: [{ ...stroke, endRadius: 0.01 }] },
+  ]) {
+    assert.equal(shapeSchema.safeParse({ ...shape, ...change }).success, false)
+  }
+})
+
+test('the 32-stroke coral compiles to a closed shaded surface in the agent SDK and GLB', async () => {
+  const { default: coral } = await import('../examples/coral.json', { with: { type: 'json' } })
+  const { glb } = await import('../src/sdk.js')
+  const { NodeIO } = await import('@gltf-transform/core')
+  const { auditMesh } = await import('../src/mesh.js')
+  const frame = evaluate(coral)
+  const mesh = frame.model.meshes['procedural-fan']
+  const audit = auditMesh(mesh)
+  assert.deepEqual(audit.edges, { boundary: 0, nonManifold: 0, windingConflicts: 0 })
+  assert.equal(audit.degenerate, 0)
+  assert.equal(audit.normals?.opposingTriangles, 0)
+  assert.equal(audit.vertices - audit.triangles / 2, 2)
+  const bytes = await glb(frame, { shot: false })
+  const doc = await new NodeIO().readBinary(bytes)
+  const node = doc
+    .getRoot()
+    .listNodes()
+    .find((n) => n.getName() === 'coral')
+  assert.equal(node?.getMesh()?.listPrimitives()[0].getIndices()?.getCount(), mesh.indices.length)
+})
