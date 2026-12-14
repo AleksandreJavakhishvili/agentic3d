@@ -261,7 +261,10 @@ function contactShadow(renderer: THREE.WebGLRenderer, scene: THREE.Scene, bounds
   }
 }
 
-export function viewport(host: HTMLElement, frame: Frame): { reset: () => void; dispose: () => void } {
+export function viewport(
+  host: HTMLElement,
+  frame: Frame,
+): { reset: () => void; fit: () => void; dispose: () => void } {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 2 ** (frame.scene.exposure - 1.35)
@@ -288,8 +291,7 @@ export function viewport(host: HTMLElement, frame: Frame): { reset: () => void; 
   const cuts = new Map<string, THREE.DataTexture>()
   const bounds = new THREE.Box3()
   const point = new THREE.Vector3()
-  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0)
-  let halfWidth = 0
+  let fitting = false
   for (const instance of Object.values(frame.model.objects)) {
     const source = frame.model.meshes[instance.mesh]
     let geometry = geometries.get(instance.mesh)
@@ -331,13 +333,13 @@ export function viewport(host: HTMLElement, frame: Frame): { reset: () => void; 
     for (let i = 0; i < positions.count; i++) {
       point.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrix)
       bounds.expandByPoint(point)
-      halfWidth = Math.max(halfWidth, Math.abs(point.sub(controls.target).dot(right)))
     }
   }
 
   const releaseShadow = bounds.isEmpty() ? undefined : contactShadow(renderer, scene, bounds)
   scene.environment = studio
   renderer.setClearColor(0xedece9)
+  const sphere = bounds.getBoundingSphere(new THREE.Sphere())
   const draw = () => renderer.render(scene, camera)
   const resize = () => {
     const w = host.clientWidth,
@@ -346,7 +348,10 @@ export function viewport(host: HTMLElement, frame: Frame): { reset: () => void; 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.setSize(w, h, false)
     const aspect = w / h
-    camera.top = Math.max(view.span / 2, (halfWidth * 1.12) / aspect)
+    // Background geometry can extend far outside the intended composition.
+    // Maintain a square safe area on portrait screens.
+    const half = fitting ? sphere.radius * 1.06 : view.span / 2
+    camera.top = half / Math.min(1, aspect)
     camera.bottom = -camera.top
     camera.right = camera.top * aspect
     camera.left = -camera.right
@@ -359,8 +364,21 @@ export function viewport(host: HTMLElement, frame: Frame): { reset: () => void; 
   resize()
   return {
     reset() {
+      fitting = false
       controls.reset()
-      draw()
+      camera.far = 20000
+      resize()
+    },
+    fit() {
+      if (!(sphere.radius > 0)) return
+      fitting = true
+      const axis = camera.position.clone().sub(controls.target).normalize()
+      controls.target.copy(sphere.center)
+      camera.position.copy(sphere.center).addScaledVector(axis, 2 * sphere.radius + 1)
+      camera.zoom = 1
+      camera.far = 4 * sphere.radius + 2
+      controls.update()
+      resize()
     },
     dispose() {
       observer.disconnect()

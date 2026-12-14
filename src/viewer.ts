@@ -1,10 +1,12 @@
 import './viewer.css'
+import { revisionView } from './revision-view.js'
 import type { Shot, Summary } from './gallery.js'
 import type { Frame } from './types.js'
 const el = (id: string) => document.getElementById(id)!
 const photo = el('photo') as HTMLImageElement
 const download = el('download') as HTMLAnchorElement
 const aside = document.querySelector('aside')!
+const historyView = revisionView(aside)
 let state: Summary, view: ReturnType<typeof import('./viewport.js').viewport> | undefined
 let chosen: Shot | undefined,
   lastShot: Shot | undefined,
@@ -26,6 +28,7 @@ function drawer(open?: HTMLElement) {
     panel.hidden = panel !== open
     el(id).setAttribute('aria-expanded', String(!panel.hidden))
   }
+  historyView()
 }
 function inspectLighting() {
   const { lights, exposure } = scene()
@@ -120,13 +123,15 @@ el('b').onclick = () => pair && select(pair[1])
 document.addEventListener('keydown', (event) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return
   if (event.key === 'Escape') {
-    if (!aside.hidden) el('inspect').click()
-    else if (!lighting.hidden && compact.matches) drawer()
+    if (!aside.hidden) {
+      el('inspect').click()
+      el('inspect').focus()
+    } else if (!lighting.hidden && compact.matches) drawer()
     else if (pair) el('compare').click()
     else drawer()
     return
   }
-  if (!chosen || event.target === command) return
+  if (!chosen || event.target === command || event.target instanceof HTMLSelectElement) return
   const key = event.key.toLowerCase()
   if (pair && (key === 'a' || key === 'b')) void select(pair[key === 'a' ? 0 : 1])
   if (key === 'arrowleft' || key === 'arrowright') {
@@ -157,7 +162,7 @@ async function select(shot?: Shot) {
   ] as const)
     el(id).setAttribute('aria-pressed', String(active))
   el('canvas').hidden = !!shot
-  el('reset').hidden = !!shot
+  el('fit').hidden = el('reset').hidden = !!shot
   photo.hidden = download.hidden = !shot
   el('caption').textContent = shot?.label ?? 'Interactive preview'
   el('meta').textContent = shot
@@ -185,13 +190,25 @@ async function select(shot?: Shot) {
     el('error').textContent = 'Could not load 3D view. Check WebGL 2 support. ' + String(e)
   }
 }
+let stateTag: string | null = null
 async function refresh() {
   try {
-    const response = await fetch('/api/state')
+    const response = await fetch('/api/state', {
+      headers: stateTag ? { 'If-None-Match': stateTag } : {},
+    })
+    if (response.status === 304) {
+      el('status').textContent = 'Live'
+      return
+    }
+    if (!response.ok) throw Error('Cannot read scene')
     const next: Summary = await response.json()
     el('status').textContent = 'Live'
     const changed = state?.revision !== next.revision
-    if (changed || state.shots.length !== next.shots.length) {
+    if (
+      changed ||
+      state.shots.length !== next.shots.length ||
+      state.shots.some((s, i) => s.id !== next.shots[i].id)
+    ) {
       if (!state && !compact.matches) drawer(lighting)
       state = next
       el('title').textContent = state.scene.name
@@ -210,6 +227,7 @@ async function refresh() {
         }),
       )
       if (changed) {
+        historyView()
         pair = undefined
         lastShot = undefined
         view?.dispose()
@@ -219,6 +237,7 @@ async function refresh() {
         comparison()
       }
     }
+    stateTag = response.headers.get('ETag')
   } catch {
     el('status').textContent = 'Reconnecting'
   } finally {
@@ -227,6 +246,7 @@ async function refresh() {
 }
 el('orbit').onclick = () => select()
 el('still').onclick = () => select(lastShot ?? state.shots.at(-1))
+el('fit').onclick = () => view?.fit()
 el('reset').onclick = () => view?.reset()
 let restoreLighting = false
 el('lights').onclick = () => drawer(lighting.hidden ? lighting : undefined)

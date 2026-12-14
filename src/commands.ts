@@ -1,3 +1,4 @@
+import { compareRevisions, reviewEdit } from './revisions.js'
 import { qualityShape } from './tracer.js'
 import { labShape, packageLab } from './surfaces/lab.js'
 import { fleetShape, simulateFleet } from './drone/fleet.js'
@@ -41,6 +42,11 @@ function command<S extends z.ZodRawShape, R>(
     schema,
     run: async (store: Store, args: unknown) => fn(store, schema.parse(args)),
   }
+}
+const revisionPage = {
+  base: revision.describe('Saved revision to compare from'),
+  offset: z.int().nonnegative().default(0),
+  limit: z.int().min(1).max(100).default(30),
 }
 const read = { revision: revision.optional() }
 const output = { shot: z.boolean().default(true), aspect: aspectSchema.optional() }
@@ -270,6 +276,16 @@ export const commands = {
   ),
   generators: command('List available procedural generators and parameter limits.', {}, () =>
     describeGenerators(),
+  ),
+  diff: command(
+    'Compare two saved revisions by field. Omit revision for the latest. Large values return byte counts and SHA-256.',
+    { ...revisionPage, ...read },
+    (store, a) => compareRevisions(store, a.base, a.revision, a),
+  ),
+  review_edit: command(
+    'Check a patch authored at base against the latest revision without writing. If canApply, review the changes and use the returned revision as edit base.',
+    { ...revisionPage, changes: patchSchema },
+    (store, a) => reviewEdit(store, a.base, a.changes, a),
   ),
   history: command(
     'List recent scene revisions, newest first.',

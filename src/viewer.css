@@ -111,6 +111,7 @@ canvas {
   background: radial-gradient(#ececeb, #d2d2d2);
 }
 nav,
+#fit,
 #reset,
 #download {
   position: absolute;
@@ -132,6 +133,10 @@ nav button {
 nav button[aria-pressed='true'] {
   background: #fafafa;
   color: #17181a;
+}
+#fit {
+  left: 22px;
+  top: 23px;
 }
 #reset,
 #download {
@@ -182,14 +187,15 @@ strong {
 }
 aside {
   background: #1d1e20;
-  position: absolute;
-  inset: 0 0 0 auto;
-  min-width: min(360px, 100vw);
+  flex: none;
+  width: min(440px, 41vw);
   max-width: 100%;
   overflow: auto;
   padding: 16px;
 }
 pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font:
     12px/1.65 ui-monospace,
     monospace;
@@ -216,6 +222,11 @@ output {
   }
   #meta {
     font-size: 10px;
+  }
+  #fit {
+    bottom: 12px;
+    top: auto;
+    left: 12px;
   }
   #download,
   #reset {
@@ -361,6 +372,11 @@ footer .row > :first-child,
   margin: 4px 0 0;
 }
 @media (max-width: 850px) {
+  aside {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(440px, 100%);
+  }
   #hint {
     display: none;
   }
@@ -400,5 +416,112 @@ footer .row > :first-child,
   }
   #strip img {
     width: 36px;
+  }
+}
+
+#history {
+  color-scheme: dark;
+  font-size: 13px;
+  border-bottom: 1px solid #404143;
+  margin-bottom: 16px;
+  padding-bottom: 6px;
+}
+#history summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+#history summary::marker,
+#historyHead {
+  color: #c4f696;
+}
+#history :focus-visible {
+  outline: 2px solid #c4f696;
+  outline-offset: 2px;
+}
+#history > .row {
+  gap: 8px;
+  font-size: 12px;
+  color: #c2c5c7;
+}
+#historyBase {
+  margin-top: 7px;
+  width: 100%;
+  height: 42px;
+  border: 1px solid #515356;
+  border-radius: 8px;
+  padding-inline: 8px;
+  font: inherit;
+  background: #292b2d;
+  color: inherit;
+  text-overflow: ellipsis;
+}
+#historyBase:disabled:empty {
+  display: none;
+}
+.historyBar {
+  position: sticky;
+  top: -16px;
+  background: #1d1e20;
+  min-height: 48px;
+  padding-block: 6px;
+  font-variant-numeric: tabular-nums;
+}
+#historyPages {
+  display: flex;
+  gap: 4px;
+}
+#history button {
+  padding-inline: 10px;
+}
+#historyChanges {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#historyChanges li {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr);
+  gap: 5px 8px;
+  align-items: baseline;
+  border-top: 1px solid #37383a;
+  padding-block: 12px;
+  font-size: 12px;
+  color: #afb2b4;
+}
+#historyChanges span:first-child {
+  color: #b7d7ff;
+  background: #293441;
+  padding: 3px 0;
+  border-radius: 4px;
+  text-align: center;
+  text-transform: capitalize;
+}
+#historyChanges [data-kind='added'] span:first-child {
+  color: #c4f696;
+  background: #30382c;
+}
+#historyChanges [data-kind='removed'] span:first-child {
+  color: #ffbcae;
+  background: #412e2c;
+}
+#historyChanges code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  color: #d3d5d6;
+}
+#historyChanges code:first-of-type {
+  color: white;
+  font-weight: bold;
+}
+@media (max-width: 560px), (pointer: coarse) {
+  #historyBase {
+    font-size: 16px;
+    height: 44px;
+  }
+  #history button {
+    min-height: 44px;
   }
 }

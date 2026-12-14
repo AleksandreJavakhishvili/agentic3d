@@ -35,28 +35,31 @@ const generators = {
   'eternity-band': { schema: ringParameters, generate: ring },
   torus: { schema: torusParameters, generate: torus },
 }
+// Keep review and application in agreement about the smallest independently
+// editable unit. Arrays and whole simulation configurations are atomic.
+export function patchDepth(key: string) {
+  if (['parts', 'instances', 'lights', 'materials'].includes(key)) return 2
+  if (['assets', 'shapes', 'prefabs', 'environment', 'camera', 'parameters'].includes(key)) return 1
+  return 0
+}
 export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
   const next = structuredClone(scene)
   const { recomputeNormals: angles, ...fields } = changes
   for (const [key, value] of Object.entries(fields)) {
-    if (
-      (key === 'drone' || key === 'animation' || key === 'game' || key === 'physics') &&
-      value === null
-    )
-      delete next[key]
-    else if (key === 'assets' || key === 'shapes' || key === 'environment')
-      Object.assign(next, { [key]: { ...next[key], ...changes[key] } })
-    else if (key === 'parts' || key === 'instances' || key === 'prefabs') {
-      const parts = (next[key] ??= {})
-      for (const [id, fields] of Object.entries(changes[key] ?? {})) {
-        if (fields === null) delete parts[id]
-        else Object.assign(parts, { [id]: key === 'prefabs' ? fields : { ...parts[id], ...fields } })
-      }
-    } else if (key === 'lights' || key === 'materials') {
-      for (const [id, fields] of Object.entries(changes[key] ?? {}))
-        Object.assign(next[key], { [id]: { ...next[key][id], ...fields } })
-    } else if (key === 'camera' || key === 'parameters') Object.assign(next[key], value)
-    else Object.assign(next, { [key]: value })
+    const depth = patchDepth(key)
+    if (depth === 0) {
+      if (value === null) Reflect.deleteProperty(next, key)
+      else Object.assign(next, { [key]: value })
+      continue
+    }
+    const group = key as keyof typeof fields
+    const entries = { ...(next[group] as Record<string, unknown>) }
+    for (const [name, item] of Object.entries(value ?? {})) {
+      if (item === null) delete entries[name]
+      else if (depth === 1) entries[name] = item
+      else entries[name] = { ...(entries[name] as object), ...item }
+    }
+    Object.assign(next, { [key]: entries })
   }
   for (const [name, angle] of Object.entries(angles ?? {})) {
     if (!next.assets || !Object.hasOwn(next.assets, name)) throw Error('Unknown mesh asset ' + name)

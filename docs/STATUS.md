@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 167 passed without skips including physics gameplay. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 171 passed without skips including physics gameplay. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | Lighting | Temporary scored candidates, preserved snapshots and visible clipping diagnostics. |
@@ -44,3 +44,7 @@ The demo project at revision 3 restores the original scene after a lighting test
 The [flight trainer](DRONES.md) supports replay, local telemetry and weather sweeps. Native batch and WebAssembly replay agreed on the seeded gust fixture. Chrome verified offline cameras, recording download and headless playback. The example flight lasts 1,335 ticks with zero contacts.
 
 Enhanced flight adds compound contacts, wind shear, electrical telemetry and sampled sensors. Fleet replay, trace comparison, hover episodes and Motion Lab have automated checks. Measured flight validation remains open. See [platform checks](PORTABLE.md#platform-checks) for host coverage.
+
+## Revision review
+
+The CLI, SDK and MCP expose read-only field diffs and stale edit review. The browser and desktop Scene drawer compare saved revisions. Chrome exercised pagination, head refresh and camera reset. The packaged macOS app passed the same-project smoke test on Apple M5 Max. With the round-two character fixture and no renders, one local state response was 1,657,455 bytes, the next unchanged conditional response carried zero body bytes and the three-field normals diff used 821 compact JSON bytes. These measurements exclude headers.

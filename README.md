@@ -84,3 +84,5 @@ The default workspace is `.local`. Set AGENTIC3D_HOME to the same absolute direc
 Run `npm run showcase` to produce four standalone HTML games, a modeled tea set, and three videos in `release/Showcase` using a temporary project. Run `npm run study` against the ring to produce six images. The original [Majestic Allegra listing](https://majestic-ny.com/products/allegra-eternity-band) informed the estimated ring proportions. The example is a visualization with approximate materials and individually modeled pieces. It has no manufacturing tolerance or stone certification.
 
 [One-shot character comparison](benchmarks/pip/README.md) pairs independent Codex builds from one red panda courier brief.
+
+See [revision review](docs/REVISIONS.md) for field diffs, conflict detection and the read-only history panel.

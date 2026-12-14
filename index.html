@@ -16,7 +16,7 @@
       <div class="project"><span id="title"></span><small id="rev"></small></div>
       <div class="actions">
         <button id="lights" aria-controls="lighting" aria-expanded="false">Lighting</button>
-        <button id="inspect" aria-expanded="false">{ } &nbsp; Scene</button>
+        <button id="inspect" aria-controls="scene" aria-expanded="false">{ } &nbsp; Scene</button>
       </div>
     </header>
     <main>
@@ -24,6 +24,7 @@
         <div id="canvas"></div>
         <img id="photo" hidden alt="Selected studio render" />
         <nav><button id="orbit">Live 3D</button><button id="still">Renders</button></nav>
+        <button id="fit" hidden title="Show all geometry, including backdrops">Fit all</button>
         <button id="reset" hidden>↻ &nbsp; Reset view</button>
         <a id="download" hidden download>↓ &nbsp; Save PNG</a>
         <output id="error"></output>
@@ -52,7 +53,24 @@
         <textarea id="command" readonly hidden aria-label="Render command"></textarea>
         <span id="feedback" role="status"></span>
       </section>
-      <aside hidden>
+      <aside id="scene" hidden aria-label="Scene">
+        <details id="history">
+          <summary>Revision history</summary>
+          <div class="row">
+            <label for="historyBase">Compare from</label>
+            <span id="historyHead"></span>
+          </div>
+          <select id="historyBase" aria-describedby="historyHead" disabled></select>
+          <div class="row historyBar">
+            <span id="historyStatus" role="status" tabindex="-1"></span>
+            <button id="historyRetry" hidden>Retry</button>
+            <div id="historyPages" role="group" aria-label="Change pages" hidden>
+              <button id="historyPrev">Previous</button>
+              <button id="historyNext">Next</button>
+            </div>
+          </div>
+          <ul id="historyChanges" aria-label="Field changes"></ul>
+        </details>
         <div class="row">
           Save scene<button id="save">↓ &nbsp; JSON</button
           ><a id="saveGlb" download title="Model with authored camera and lighting">↓ &nbsp; GLB</a>

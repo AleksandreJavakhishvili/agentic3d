@@ -32,6 +32,18 @@ try {
     await page.waitForFunction(() => document.querySelector('#photo').naturalWidth > 0)
   await page.locator('#orbit').click()
   await page.locator('#canvas canvas').waitFor()
+  await page.click('#inspect')
+  await page.click('#history summary')
+  const { entries } = await (await fetch(origin + '/api/history')).json()
+  assert.equal(entries[0].revision, state.revision)
+  await page.waitForFunction(() =>
+    document.querySelector('#historyStatus').textContent.match(/of \d+ change|No earlier|No field/),
+  )
+  if (entries.length > 1)
+    assert.equal(await page.inputValue('#historyBase'), String(entries[1].revision))
+  await page.click('#inspect')
+  await page.click('#fit')
+  await page.click('#reset')
   const gpu = await app.evaluate(({ app, BrowserWindow }) => {
     const prefs = BrowserWindow.getAllWindows()[0].webContents.getLastWebPreferences()
     return {

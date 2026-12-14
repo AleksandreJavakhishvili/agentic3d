@@ -57,3 +57,5 @@ For character portraits try `optimize_lighting` with `strategy: "camera-fill"`, 
 For jewelry studies, call diamond_search with a pinned revision and pass its cuts and revision to diamond_lab. Review the offline HTML, then use replace with the selected scene only when a project change is intended. [Diamond Lab guide and measurement limits](docs/DIAMOND-LAB.md).
 
 For [Drone Park](docs/DRONES.md), run npm run core:build before drone_simulate, drone_sweep or package_drone. Replay exported JSON through stdin. The flight course uses metres and simulation ticks at 120 Hz.
+
+Before retrying a stale patch, call `review_edit` with the original base and inspect `diff`. See [revision review](docs/REVISIONS.md).

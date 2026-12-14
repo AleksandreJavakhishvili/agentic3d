@@ -2,17 +2,16 @@ import { glb } from './glb.js'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { compareRevisions } from './revisions.js'
 import { once } from 'node:events'
 import { local, root } from './workspace.js'
-import { Store } from './store.js'
+import { sha256 } from './digest.js'
+import { Store, UnknownRevision } from './store.js'
 import { evaluate } from './scene.js'
 import { shots, folder, snapshot } from './gallery.js'
 export async function startViewer({ port = 0, dist = join(root, 'dist') } = {}) {
-  const db = new DatabaseSync(join(local, 'studio.sqlite'), { readOnly: true })
+  const store = new Store(join(local, 'studio.sqlite'), true)
   try {
-    db.exec('PRAGMA busy_timeout=5000')
-    const latest = db.prepare('SELECT revision,scene FROM revisions ORDER BY revision DESC LIMIT 1')
     const server = createServer(async (req, res) => {
       const port = req.socket.localPort
       const url = req.url || ''
@@ -30,28 +29,58 @@ export async function startViewer({ port = 0, dist = join(root, 'dist') } = {}) 
         return
       }
       try {
-        if (url === '/api/state' || url === '/api/frame') {
-          const row = latest.get()
-          if (!row) throw Error('Missing scene')
-          const state = { revision: Number(row.revision), scene: JSON.parse(String(row.scene)) }
+        if (url === '/api/state') {
+          const revision = store.head()
+          const images = await shots(revision)
+          // Revisions and completed shot files are immutable. Avoid loading large
+          // scene buffers on a poll when neither changed.
+          const tag =
+            '"' + revision + '-' + sha256(JSON.stringify(images.map((image) => image.id))) + '"'
+          res.setHeader('ETag', tag)
+          if (req.headers['if-none-match'] === tag) {
+            res.writeHead(304).end()
+            return
+          }
           res.setHeader('Content-Type', 'application/json')
-          res.end(
-            JSON.stringify(
-              url === '/api/state'
-                ? { ...state, shots: await shots(state.revision) }
-                : { revision: state.revision, ...evaluate(state.scene) },
-            ),
-          )
+          res.end(JSON.stringify({ ...store.get(revision), shots: images }))
+          return
+        }
+        if (url === '/api/frame') {
+          const state = store.get()
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ revision: state.revision, ...evaluate(state.scene) }))
+          return
+        }
+        if (url === '/api/history') {
+          const entries = store.history(500)
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ revision: entries[0].revision, entries }))
+          return
+        }
+        const comparison = url.match(/^\/api\/diff\/([1-9]\d*)\/([1-9]\d*)\/(\d+)$/)
+        if (comparison) {
+          const [base, revision, offset] = comparison.slice(1).map(Number)
+          if (![base, revision, offset].every(Number.isSafeInteger)) {
+            res.writeHead(400).end()
+            return
+          }
+          try {
+            const report = compareRevisions(store, base, revision, { offset, limit: 30 })
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify(report))
+          } catch (error) {
+            if (!(error instanceof UnknownRevision)) throw error
+            res.writeHead(404).end()
+          }
           return
         }
         const model = url.match(/^\/api\/model\/(\d+)(?:\/(r\d+-[a-zA-Z0-9]+))?\.glb$/)
         if (model) {
-          const row = latest.get()
-          if (!row || String(row.revision) !== model[1]) {
+          const state = store.get()
+          if (String(state.revision) !== model[1]) {
             res.writeHead(409).end()
             return
           }
-          const state = { revision: Number(row.revision), scene: JSON.parse(String(row.scene)) }
           const saved = await snapshot(state, model[2]).catch(() => null)
           if (!saved) {
             res.writeHead(404).end()
@@ -87,12 +116,12 @@ export async function startViewer({ port = 0, dist = join(root, 'dist') } = {}) 
     })
     server.listen(port, '127.0.0.1')
     await once(server, 'listening')
-    server.once('close', () => db.close())
+    server.once('close', () => store.close())
     const address = server.address()!
     if (typeof address === 'string') throw Error('Expected a TCP listener')
     return { server, origin: 'http://127.0.0.1:' + address.port }
   } catch (error) {
-    db.close()
+    store.close()
     throw error
   }
 }

@@ -1,7 +1,7 @@
 import { glb, type ExportOptions } from './glb.js'
 export { glb }
 import { writeFile } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
+import { sha256 as hash } from './digest.js'
 import pkg from '../package.json' with { type: 'json' }
 import { join } from 'node:path'
 import { exportDirectory } from './workspace.js'
@@ -17,7 +17,6 @@ export async function exportProject(
     manifest = join(folder, 'manifest.json')
   const source = JSON.stringify(frame.scene, null, 2)
   const binary = await glb(frame, options)
-  const hash = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex')
   const inventory = {
     version: 1,
     engine: pkg.version,

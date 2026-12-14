@@ -8,24 +8,31 @@ import example from '../examples/allegra.json' with { type: 'json' }
 import type { Scene } from './types.js'
 import type { z } from 'zod'
 type Entry = { revision: number; scene: Scene }
+export class UnknownRevision extends Error {}
 export class Store {
   private db: DatabaseSync
-  constructor(path = join(local, 'studio.sqlite')) {
-    mkdirSync(dirname(path), { recursive: true })
-    this.db = new DatabaseSync(path)
-    this.db.exec(`PRAGMA busy_timeout=5000;
-    CREATE TABLE IF NOT EXISTS revisions(revision INTEGER PRIMARY KEY,created TEXT DEFAULT CURRENT_TIMESTAMP,label TEXT NOT NULL,scene TEXT NOT NULL)`)
+  constructor(path = join(local, 'studio.sqlite'), readOnly = false) {
+    if (!readOnly) mkdirSync(dirname(path), { recursive: true })
+    this.db = new DatabaseSync(path, { readOnly })
+    this.db.exec('PRAGMA busy_timeout=5000')
+    if (readOnly) return
+    this.db.exec(
+      `CREATE TABLE IF NOT EXISTS revisions(revision INTEGER PRIMARY KEY,created TEXT DEFAULT CURRENT_TIMESTAMP,label TEXT NOT NULL,scene TEXT NOT NULL)`,
+    )
     if (!this.history(1).length)
       this.db
         .prepare("INSERT OR IGNORE INTO revisions(revision,label,scene) VALUES(1,'Initial scene',?)")
         .run(JSON.stringify(evaluate(example).scene))
+  }
+  head() {
+    return Number(this.db.prepare('SELECT max(revision) AS revision FROM revisions').get()!.revision)
   }
   get(revision?: number): Entry {
     const row =
       revision === undefined
         ? this.db.prepare('SELECT * FROM revisions ORDER BY revision DESC LIMIT 1').get()
         : this.db.prepare('SELECT * FROM revisions WHERE revision=?').get(revision)
-    if (!row) throw Error('Unknown revision ' + revision)
+    if (!row) throw new UnknownRevision('Unknown revision ' + revision)
     return { revision: Number(row.revision), scene: JSON.parse(String(row.scene)) }
   }
   history(limit = 30) {
