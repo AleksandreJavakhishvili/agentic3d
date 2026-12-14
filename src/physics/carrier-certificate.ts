@@ -1,3 +1,4 @@
+import { rotationAxis } from './rotation-axis.js'
 import { z } from 'zod'
 import { id } from '../id.js'
 import { literals, vectorSchema as vec, solidShapes, orientationSchema } from './lean-values.js'
@@ -8,6 +9,7 @@ export const carrierMotionSchema = z.strictObject({
   orientation: orientationSchema,
 })
 const spec = z.strictObject({
+  rotationAxis: rotationAxis.optional(),
   mass: z.number().positive(),
   shape: z.enum(solidShapes),
   dimensions: vec,
@@ -15,6 +17,7 @@ const spec = z.strictObject({
 })
 const layer = z.strictObject({ name: id, newtons: vec, torqueNmm: vec })
 const reading = z.strictObject({
+  reactionKgMm2S: vec.optional(),
   before: carrierMotionSchema,
   after: carrierMotionSchema,
   loads: z.array(layer).min(1).max(256),
@@ -29,7 +32,12 @@ export const carrierData = spec
       .min(1)
       .max(8),
   })
-  .superRefine(({ samples, substeps }, ctx) => {
+  .superRefine(({ samples, substeps, rotationAxis }, ctx) => {
+    if (samples.some((s) => !!s.reactionKgMm2S !== !!rotationAxis))
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Expected a reaction exactly when carrier rotation is constrained',
+      })
     const names = samples[0]?.loads.map((l) => l.name) ?? []
     if (
       samples.length !== substeps ||
@@ -76,10 +84,10 @@ export function motionLiteral(
 // Only validated numbers enter the predicate. Preserve the per-layer
 // values so the Lean kernel performs the sum, including cancellation.
 export function carrierPredicate(
-  { mass, shape, dimensions, dt }: z.output<typeof spec>,
-  { before, after, loads }: z.output<typeof reading>,
+  { mass, shape, dimensions, dt, rotationAxis }: z.output<typeof spec>,
+  { before, after, loads, reactionKgMm2S }: z.output<typeof reading>,
 ) {
-  const values = [mass, dt, ...dimensions]
+  const values = [mass, dt, ...dimensions, ...(reactionKgMm2S ?? [])]
   for (const state of [before, after])
     values.push(...state.velocityMmS, ...state.spinRadS, ...state.orientation)
   for (const load of loads) values.push(...load.newtons, ...load.torqueNmm)
@@ -87,7 +95,9 @@ export function carrierPredicate(
   const { scale, literal, vector } = encoding
   const list = loads.map((l) => '⟨' + vector(l.newtons) + ',' + vector(l.torqueNmm) + '⟩')
   return (
-    'Carrier.accepts ' +
+    (rotationAxis && reactionKgMm2S
+      ? `ConstrainedCarrier.accepts .${rotationAxis} ${vector(reactionKgMm2S)} `
+      : 'Carrier.accepts ') +
     [
       scale,
       literal(mass),

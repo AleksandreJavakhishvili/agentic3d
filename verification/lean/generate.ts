@@ -112,6 +112,7 @@ for (const source of [
   'Balance',
   'RotationReaction',
   'Carrier',
+  'ConstrainedCarrier',
   'Inertia',
   'Mechanical',
   'Joint',

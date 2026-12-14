@@ -1,7 +1,8 @@
 import type { FiberProbe } from './fiber-certificate.js'
 import { strandSolids, minimumRise } from './strand-solid.js'
 import type { CarrierProbe } from './carrier-certificate.js'
-import { carrierMotion } from './impulse.js'
+import { reactionImpulse } from './rotation-axis.js'
+import { carrierMotion, massProperties, spinMomentum } from './impulse.js'
 import { strandLoads } from './strand-load.js'
 import { strandReaction } from './strand-reaction.js'
 import { layout, strandContacts } from './strand-contact.js'
@@ -512,9 +513,24 @@ export function strandSystem(
         const observed = layers.filter((l) => l.body === body).map((l) => loads.substep(l.name))
         if (!observed.length || config.type !== 'dynamic')
           throw Error('Expected dynamic carrier with attached fibers: ' + probe.name)
+        const state = solver.motion(body)
+        const after = carrierMotion(state)
+        let reactionKgMm2S
+        if (config.rotationAxis) {
+          // The attachment and pin impulses are instantaneous at a fixed pose.
+          const delta = state.spin.clone().sub(new Vector3(...before.spinRadS))
+          const change = spinMomentum(
+            massProperties(config, half),
+            delta.applyQuaternion(state.orientation.clone().invert()),
+          ).applyQuaternion(state.orientation)
+          for (const load of observed)
+            change.addScaledVector(new Vector3(...load.torqueNmm), -1000 * input.dt)
+          reactionKgMm2S = reactionImpulse(config.rotationAxis, change)
+        }
         probe.record(
-          { substep: index + 1, before, after: carrierMotion(solver.motion(body)), loads: observed },
+          { substep: index + 1, before, after, loads: observed, reactionKgMm2S },
           {
+            rotationAxis: config.rotationAxis,
             mass: config.mass,
             shape: config.shape,
             dimensions: half.clone().multiplyScalar(2).toArray(),

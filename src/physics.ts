@@ -370,10 +370,10 @@ export async function openPhysics(
   const input = prepare(frame)
   if (!input) throw Error('Scene has no physics')
   if (
-    (options.onJointSolve || options.carrierProbe) &&
+    options.onJointSolve &&
     input.instances.some(({ config }) => config.type === 'dynamic' && config.rotationAxis)
   )
-    throw Error('Joint and carrier certificates exclude rotationAxis reactions')
+    throw Error('Joint certificates exclude rotationAxis reactions')
   if (options.onJointSolve && (input.backend !== 'native' || !input.joints?.length))
     throw Error('Joint observations require native joints')
   if ((options.onContact || options.carrierProbe) && input.backend !== 'native')

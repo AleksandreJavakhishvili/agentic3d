@@ -10,6 +10,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 [Sun Arcade](GAME.md#sun-arcade) uses two animated compound obstacles with open passages. Native and Rapier both win at tick 560 using the same planned inputs. The native replay wins in offline Chrome. [Integration tests](../tests/compound.test.ts) cover body filters, part-level queries, trigger coalescing, contact capture and validation of a selected fiber contact with Lean.
 
+[Constrained fiber recoil](../verification/README.md#verify-a-constrained-brush) uses the carrier’s permitted axes on both backends. In the [offset load test](../tests/strand-load.test.ts), the original locked carrier moved sideways at 30.77 mm/s after a vertical impulse. The corrected solver gives 100 mm/s vertically with lateral speed below 0.0001 mm/s. Native version 22 certificates check the reaction on every substep, including a tilted brush with two layers.
+
 [Rotation reaction certificates](../verification/README.md#verify-rotation-reactions) check native rigid contacts under world-axis constraints. Lean verified a two-strike compound beam with an inferred Z reaction of −64.8 kg·mm²/s. [Tests](../tests/rotation-axis.test.ts) cover all three axes and locked orientation, including a forged free-axis reaction that preserves the overall momentum balance.
 
 [Impact logs](PHYSICS.md#ordered-impulse-log) and [game rules](SANDBOX.md#impact-rules) work with both rigid backends. Rapier reports normal impulses at public substep boundaries. Tests cover moving platforms, compound contacts, friction and offline replay. Formal contact verification remains native-only.

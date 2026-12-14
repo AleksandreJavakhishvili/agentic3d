@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { rotationAxis } from './rotation-axis.js'
+import { reactionImpulse, rotationAxis } from './rotation-axis.js'
 import { id } from '../id.js'
 import {
   assemblyValues,
@@ -62,9 +62,8 @@ export function captureReactions(samples: Sample[]) {
       account.reaction.addScaledVector(torque, side ? 1 : -1)
     })
   for (const { reaction, ends } of accounts.values()) {
-    const axis = ends[0].rotationAxis!
-    if (axis !== 'locked') reaction[axis] = 0
-    for (const end of ends) end.reactionKgMm2S = reaction.toArray()
+    const vector = reactionImpulse(ends[0].rotationAxis!, reaction)
+    for (const end of ends) end.reactionKgMm2S = vector.slice()
   }
 }
 function vectors(r: BodyReading) {

@@ -11,6 +11,7 @@ function fixture(
   substeps = 1,
   masses = [1],
   rotationAxis?: string,
+  x = 0,
 ) {
   const scene = brushScene(backend)
   delete scene.animation
@@ -45,10 +46,10 @@ function fixture(
   // Straight links make the axial velocity constraint exact. The test
   // deliberately uses nodes as heavy as the box to expose explicit lag.
   function ring(z: number) {
-    return [1, offset, z, -0.5, offset + 1, z, -0.5, offset - 1, z]
+    return [x + 1, offset, z, x - 0.5, offset + 1, z, x - 0.5, offset - 1, z]
   }
   for (const name of Object.keys(fibers))
-    f.model.meshes[f.model.objects[name].mesh].positions = [...ring(0), ...ring(5), 0, offset, 10]
+    f.model.meshes[f.model.objects[name].mesh].positions = [...ring(0), ...ring(5), x, offset, 10]
   return openPhysics(f)
 }
 
@@ -124,7 +125,9 @@ for (const backend of ['native', 'rapier'] as const) {
     test(
       backend + ' an eccentric load rotates about the combined center of mass ' + (axis ?? 'free'),
       async (t) => {
-        const w = await fixture(backend, 'axial', 2, 1, [1], axis)
+        // A simultaneous Y moment must not leak into the X solve through
+        // the off-diagonal inertia of the two offset nodes.
+        const w = await fixture(backend, 'axial', 2, 1, [1], axis, axis ? 3 : 0)
         t.after(() => w.free())
         w.impulse('carriage', [0, 0, 300])
         w.step()
@@ -132,6 +135,7 @@ for (const backend of ['native', 'rapier'] as const) {
         const inertia = (12 ** 2 + 2 ** 2) / 12 + 8 + 125 - 3 * ((4 / 3) ** 2 + 5 ** 2)
         const spin = -400 / inertia
         const { velocityMmS, spinRadS } = w.motion('carriage')
+        assert.ok(Math.hypot(spinRadS[1], spinRadS[2]) < 0.0001)
         assert.ok(Math.abs(spinRadS[0] - spin) < 0.0001)
         assert.ok(Math.abs(velocityMmS[1] - 5 * spin) < 0.0001)
         assert.ok(Math.abs(velocityMmS[2] - (100 - (4 * spin) / 3)) < 0.0001)

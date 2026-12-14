@@ -203,6 +203,38 @@ The version 4 packet records the effective collider shape, full dimensions, mass
 
 A passing result establishes the net linear and angular balances for the recorded transitions. Equal and opposite errors across layers can cancel. It cannot authenticate the scene or prove individual layer attribution, the peak selection algorithm or the preceding rigid solve. The [tests](../tests/contact-certificate.test.ts) exercise all three shapes with two layers and gravity, compare the captured and uncaptured frames and perturb a force to check rejection.
 
+### Verify a constrained brush
+
+A dynamic carrier with `rotationAxis` produces a version 22 packet. Each sample includes a world angular impulse `reactionKgMm2S` in kg·mm²/s. The recorder estimates this impulse from the carrier’s angular momentum change minus the integrated layer torques on locked axes. The total torque applied by the layers remains in their individual `torqueNmm` readings.
+
+[Lean](lean/ConstrainedCarrier.lean) reconstructs the initial and final angular momentum using the collider inertia and orientation. The pose must remain fixed during the instantaneous fiber solve. Spin must respect the selected axis before and after the solve. The reaction must be zero along a free axis even if the carrier is stationary. These conditions imply [zero constraint work](lean/RotationReaction.lean). The checker compares both linear and angular momentum changes against the signed sums of the loads, including the inferred reaction. A matching total can still conceal compensating errors in individual layers.
+
+Run from `studio` to tilt one moving pad, allow spin about world X, attach a second fiber layer and replay the proof from the saved scene and digest.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  scene="$AGENTIC3D_HOME/brush.json"
+  result="$AGENTIC3D_HOME/result.json"
+  node --import tsx --input-type=module > "$scene" <<'JS'
+import { coastingBrush } from './examples/paired-brush.ts'
+const scene = coastingBrush('native', 1e-6)
+scene.physics.bodies.lower.rotationAxis = 'x'
+scene.parts.lower.rotation = [3, 2, 5]
+scene.fibers.extra = { ...scene.fibers.coarse, seed: 454, count: 21 }
+console.log(JSON.stringify(scene, null, 2))
+JS
+  npm run -s open -- "$scene" > /dev/null
+  npm run -s x simulate '{"steps":25,"stride":25,"certificate":{"tick":20,"carrier":"lower","check":true}}' > "$result"
+  observations="$(node -p "require('$result').certificate.observations")"
+  digest="$(node -p "require('$result').certificate.sha256")"
+  npm run -s physics:check -- "$observations" "$digest" "$scene"
+)
+```
+
+Expect `sceneReplayed: true`, two carrier checks and two reaction checks. For the first substep the observed X spin changed from about 0.14278 to 0.15696 rad/s. The inferred angular reaction was approximately [0, 0.04343, −0.00629] kg·mm²/s. The [analytical tests](../tests/strand-load.test.ts) independently check the recoil calculation on both backends. The [certificate tests](../tests/contact-certificate.test.ts) alter the applied torque and reaction together to exercise the free-axis check.
+
 ## Check contacts from your scene
 
 The CLI, SDK and MCP share the `simulate` command. Add `certificate` to select native rigid contact points at one tick. The example uses a temporary workspace and checks an unsampled tick.
@@ -375,7 +407,7 @@ Version 21 balance packets include `rotationAxis` and `reactionKgMm2S` on constr
 
 [RotationReaction.lean](lean/RotationReaction.lean) independently sums the recorded loads through [Balance.lean](lean/Balance.lean). It requires zero spin on forbidden axes before and after contact and exactly zero reaction on any free axis. The `noWork` theorem proves orthogonality for every allowed spin and supported reaction. The balance check subtracts the reaction from the angular momentum change and keeps the original energy check. Residual tolerances are the same as for [unconstrained balances](#body-and-group-balances).
 
-With `balances: true` the checker trusts recorded momenta. With `"inertia"` it also reconstructs momentum from collider data. In both modes the reaction is inferred. A verified packet establishes consistency with the recorded constraint and loads. Supply the original scene and digest for replay to check that the authored axis and measurements match. Joint and carrier certificates still exclude world rotation constraints.
+With `balances: true` the checker trusts recorded momenta. With `"inertia"` it also reconstructs momentum from collider data. In both modes the reaction is inferred. A verified packet establishes consistency with the recorded constraint and loads. Supply the original scene and digest for replay to check that the authored axis and measurements match. The [carrier checker](#verify-a-constrained-brush) also handles world rotation constraints. Joint certificates still exclude them.
 
 ### Verify contact geometry
 

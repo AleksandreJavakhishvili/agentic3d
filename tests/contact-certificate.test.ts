@@ -1091,3 +1091,61 @@ test('review_impact binds prior evidence, keeps filters and forks a replayable c
     assert.equal(JSON.parse(replay.stdout).sceneReplayed, true)
   }
 })
+
+test('rotation-constrained carriers verify every layer and reject a balanced free-axis forgery', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  for (const axis of ['locked', 'x', 'y', 'z'] as const) {
+    const scene = coastingBrush('native', 1e-6)
+    const carrier = scene.physics!.bodies.lower
+    assert.ok(carrier.type === 'dynamic')
+    carrier.rotationAxis = axis
+    scene.parts!.lower.rotation = [3, 2, 5]
+    scene.fibers!.extra = { ...scene.fibers!.coarse, seed: 454, count: 21 }
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      label: 'Carrier rotation ' + axis,
+      scene,
+    })
+    const args = { revision, steps: 25, stride: 25 }
+    const run = await studio.call('simulate', {
+      ...args,
+      certificate: { carrier: 'lower', tick: 20, check: !!process.env.TEST_LEAN },
+    })
+    assert.deepEqual(run.frames, (await studio.call('simulate', args)).frames)
+    const cert = run.certificate!
+    assert.equal(cert.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(cert))
+    assert.equal(cert.reactionChecks, 2)
+    assert.deepEqual(cert.layers, ['coarse', 'extra'])
+    const data = await readFile(cert.observations, 'utf8')
+    const packet = JSON.parse(data)
+    assert.equal(packet.version, 22)
+    const { samples, dt, rotationAxis } = packet.carrier
+    assert.equal(rotationAxis, axis)
+    for (const s of samples) {
+      assert.ok(Math.hypot(...s.reactionKgMm2S) > 1e-6)
+      if (axis === 'locked') {
+        for (let i = 0; i < 3; i++) {
+          const torque = s.loads[0].torqueNmm[i] + s.loads[1].torqueNmm[i]
+          assert.ok(Math.abs(s.reactionKgMm2S[i] + 1000 * dt * torque) < 1e-10)
+        }
+      } else assert.equal(s.reactionKgMm2S['xyz'.indexOf(axis)], 0)
+    }
+    delete samples[1].reactionKgMm2S
+    await assert.rejects(contactSource(JSON.stringify(packet)), /reaction/)
+    if (axis !== 'x' || !process.env.TEST_LEAN) continue
+    for (const change of ['missingMoment', 'freeAxis', 'orientation']) {
+      const altered = JSON.parse(data)
+      const sample = altered.carrier.samples[1]
+      if (change === 'missingMoment') sample.reactionKgMm2S[1] += 0.1
+      else if (change === 'freeAxis') {
+        sample.loads[0].torqueNmm[0] += 0.01
+        sample.reactionKgMm2S[0] -= 0.01 * dt * 1000
+      } else sample.after.orientation = sample.after.orientation.map((v: number) => -v)
+      const verdict = await checkContactPacket(await contactSource(JSON.stringify(altered)))
+      assert.ok(verdict.status === 'rejected', JSON.stringify(verdict))
+      assert.equal(verdict.failedCheck, 'carrier')
+      assert.equal(verdict.failedSample, 1)
+    }
+  }
+})

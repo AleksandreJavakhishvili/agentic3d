@@ -42,7 +42,8 @@ structure Load where
 
 -- The reported averages are in N and N mm. Convert to kg mm/s
 -- and kg mm²/s over the entire tick before comparing momenta.
-def accepts (s mass dt : Int) (shape : Nat) (dims : Vec) (a b : Motion) (loads : List Carrier.Load) : Bool :=
+def accepts (s mass dt : Int) (shape : Nat) (dims : Vec) (a b : Motion) (loads : List Carrier.Load)
+    (reaction : Vec := ⟨0,0,0⟩) : Bool :=
   let s2 := s*s
   let factor := 240*s2*s2*s2
   let zero : Vec := ⟨0,0,0⟩
@@ -52,6 +53,6 @@ def accepts (s mass dt : Int) (shape : Nat) (dims : Vec) (a b : Motion) (loads :
   unit s a && unit s b &&
   near s2 (sub (mul mass (sub b.velocity a.velocity)) (mul (1000*dt) force)) &&
   near (factor*s2) (sub (sub (angular shape dims mass b) (angular shape dims mass a))
-    (mul (factor*1000*dt) moment))
+    (mul factor (add (mul (1000*dt) moment) (mul s reaction))))
 
 end Carrier

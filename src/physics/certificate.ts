@@ -208,6 +208,7 @@ const packet = z.strictObject({
     z.literal(19),
     z.literal(20),
     z.literal(21),
+    z.literal(22),
   ]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -247,6 +248,7 @@ export async function specification(
     | 'ContactGeometry'
     | 'Balance'
     | 'RotationReaction'
+    | 'ConstrainedCarrier'
     | 'Carrier'
     | 'Mechanical'
     | 'Transfer'
@@ -296,7 +298,7 @@ function readObservations(data: string) {
   if (!samples.every((sample) => matches(sample, filter)))
     throw Error('Observation outside requested contact filter')
   if (
-    version !== packetVersion(filter, mechanical, fiber, samples) ||
+    version !== packetVersion(filter, mechanical, fiber, samples, carrier) ||
     !!parsed.assemblies !==
       (samples.some((s) => s.ends?.some((e) => e.owner)) && filter.balances === 'inertia') ||
     samples.some((s) => !!s.geometry !== !!filter.geometry) ||
@@ -419,6 +421,9 @@ export async function contactSource(data: string) {
       ? [
           await specification('Balance'),
           await specification('Carrier'),
+          ...(carrier.rotationAxis
+            ? [await specification('RotationReaction'), await specification('ConstrainedCarrier')]
+            : []),
           ...carrier.samples.map(
             (sample, i) =>
               `theorem carrier${i} : ${carrierPredicate(carrier, sample)} = true := by decide +kernel`,
@@ -460,7 +465,11 @@ export async function contactSource(data: string) {
         }
       : {}),
     ...(carrier
-      ? { carrierChecks: carrier.samples.length, layers: carrier.samples[0].loads.map((l) => l.name) }
+      ? {
+          carrierChecks: carrier.samples.length,
+          ...(carrier.rotationAxis ? { reactionChecks: carrier.samples.length } : {}),
+          layers: carrier.samples[0].loads.map((l) => l.name),
+        }
       : {}),
     ...(sweeps.length ? { sweepChecks: sweeps.length } : {}),
     ...(geometry.length ? { geometryChecks: geometry.length } : {}),
@@ -559,7 +568,9 @@ function packetVersion(
   mechanical?: MechanicalData,
   fiber?: FiberData,
   samples: { ends?: ContactEnd[] }[] = [],
+  carrier?: CarrierData,
 ) {
+  if (carrier?.rotationAxis) return 22
   if (samples.some((s) => s.ends?.some((e) => e.rotationAxis))) return 21
   if (filter.geometry) return 20
   if (samples.some((s) => s.ends?.some((e) => e.owner))) return 19
@@ -709,7 +720,7 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
     return (
       JSON.stringify(
         {
-          version: packetVersion(selection, mechanical, fiber, samples),
+          version: packetVersion(selection, mechanical, fiber, samples, carrier),
           assemblies: Object.keys(assemblies).length ? assemblies : undefined,
           revision,
           sceneSha256: sha256(JSON.stringify(scene)),

@@ -18,7 +18,7 @@ for (const [name, matrix] of Object.entries(result.frames.at(-1)!.transforms)) {
 
 Set `physics.strandNodeMassKg` between 10⁻¹² and 1000 kg to enable feedback. Enable [strand contact](MODELING.md#strand-dynamics) for impact feedback. The first pass resolves closing velocity for persistent overlaps and discrete contacts. CCD also detects swept entries. The effective mass of each mobile node is this value times its layer's `relativeMass`. Rigid body masses stay as authored.
 
-After each rigid substep the [attachment solve](../src/physics/strand-load.ts) measures how far strand velocities depart from free flight under gravity. It includes restoring springs, relative drag and the initial length projection. Layers on one carrier share a single recoil solve about their combined center of mass. The solver changes velocities only. Position changes from recoil appear on the next substep.
+After each rigid substep the [attachment solve](../src/physics/strand-load.ts) measures how far strand velocities depart from free flight under gravity. It includes restoring springs, relative drag and the initial length projection. Layers on one carrier share a single recoil solve about their combined center of mass. A locked carrier shares translational recoil only. A single-axis carrier uses the combined moment of inertia about that world axis. This constraint affects node velocities as well as rigid motion. The solver changes velocities only. Position changes from recoil appear on the next substep.
 
 Read `strands.<layer>.attachmentLoad` from a simulation sample or `world.strandState()` in the SDK. The world vectors `newtons` and `torqueNmm` are tick averages for that layer, with torque about the carrier center. Fixed and kinematic supports report the load they would receive. No field is emitted without a carrier or when the mass option is absent. This measurement excludes subsequent contact impulses.
 
@@ -48,7 +48,7 @@ The [coasting brush check](../verification/README.md#attachment-loads) compares 
 {"steps":25,"stride":25,"certificate":{"carrier":"lower","tick":20,"check":true}}
 ```
 
-The [carrier certificate](../verification/README.md#verify-fiber-reactions-in-your-scene) covers the fiber phase of every substep at the chosen tick, even between saved frames. It checks the net effect on one dynamic box, sphere or cylinder. Each sample includes all attached layers, including those on child parts. Inspect `certificate.status`, `carrierChecks` and `layers`. The contact point count is zero in this mode. Use a separate run for rigid contact filters.
+The [carrier certificate](../verification/README.md#verify-fiber-reactions-in-your-scene) covers the fiber phase of every substep at the chosen tick, even between saved frames. It checks the net effect on one dynamic box, sphere or cylinder. Each sample includes all attached layers, including those on child parts. Inspect `certificate.status`, `carrierChecks` and `layers`. For a rotation constraint, `reactionChecks` counts the substeps with a [verified angular reaction](../verification/README.md#verify-a-constrained-brush). The contact point count is zero in this mode. Use a separate run for rigid contact filters.
 
 ## Scene fields
 
@@ -76,7 +76,7 @@ Dynamic bodies can set `rotationAxis` to `x`, `y` or `z` for spin about one worl
 
 Both backends use the scalar moment of inertia about the permitted axis, including the parallel-axis contribution of compound children. The [rotor tests](../tests/rotation-axis.test.ts) exercise tilted boxes, compounds, reset, loads and impacts. Rapier preserves the free spin rate across unloaded substeps for single-axis bodies without joints in scenes without cloth. It keeps the solver’s axial response on substeps with applied loads or contact forces. Floating-point pose integration can still drift.
 
-The native contact audit checks angular impulse balance along the free axis. The constraint absorbs the other torque components. A fully locked body has no free angular component. For [verified contact reactions](../verification/README.md#verify-rotation-reactions), request `certificate.balances: "inertia"`. The observations include the inferred angular impulse from the world constraint and the checker reports `reactionChecks`. Joint and carrier certificates still exclude scenes with rotation constraints.
+The native contact audit checks angular impulse balance along the free axis. The constraint absorbs the other torque components. A fully locked body has no free angular component. For [verified contact reactions](../verification/README.md#verify-rotation-reactions), request `certificate.balances: "inertia"`. The observations include the inferred angular impulse from the world constraint and the checker reports `reactionChecks`. Joint certificates still exclude scenes with rotation constraints.
 
 Colliders use the center and scaled dimensions of the mesh's local bounding box. Boxes follow object rotation. Spheres use half the largest dimension as radius. Cylinders use half the larger XY dimension as radius and extend along local Z. These are solid approximations. A torus represented by a box will have no collision hole.
 
