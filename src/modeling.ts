@@ -1,3 +1,4 @@
+import { cutGeometry, cutSchema } from './diamond/cuts.js'
 import { BufferGeometry, Float32BufferAttribute, Quaternion, ShapeUtils, Vector2, Vector3 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { z } from 'zod'
@@ -191,7 +192,13 @@ function sections({ path, radius }: z.output<typeof sweep>) {
 }
 
 export const shapeSchema = z
-  .discriminatedUnion('kind', [lathe, extrude, sweep, roundedBox])
+  .discriminatedUnion('kind', [
+    lathe,
+    extrude,
+    sweep,
+    roundedBox,
+    cutSchema.extend({ kind: z.literal('diamond') }),
+  ])
   .superRefine((s, ctx) => {
     try {
       switch (s.kind) {
@@ -214,6 +221,10 @@ export const shapeSchema = z
 
 // Shared indices close seams and poles. A one-vertex ring is a triangle fan.
 export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
+  if (shape.kind === 'diamond') {
+    const { kind, ...cut } = shape
+    return assetGeometry(cutGeometry(cut))
+  }
   const positions: number[] = [],
     indices: number[] = [],
     normals: number[] = []

@@ -1,3 +1,5 @@
+import { searchShape, screenCuts } from './diamond/search.js'
+import { diamondShape, diamondLab, stoneIor } from './diamond/lab.js'
 import { expandedPhysics } from './game/prefabs.js'
 import { readShot, aspectSchema, fitShot, sceneShot } from './shot.js'
 import { lightingShape, optimizeLighting } from './lighting.js'
@@ -59,6 +61,19 @@ export const commands = {
       const r = store.get(a.revision)
       return exportCad(evaluate(r.scene), r.revision, a.format, a.material)
     },
+  ),
+  diamond_search: command(
+    'Screen a parameter grid by estimated face-up upper exit fraction. Pass returned cuts to diamond_lab for visual review.',
+    { ...read, ...searchShape },
+    (store, { revision, ...options }) => {
+      const entry = store.get(revision)
+      return { revision: entry.revision, ...screenCuts(options, stoneIor(entry.scene)) }
+    },
+  ),
+  diamond_lab: command(
+    'Compare loose cuts or round eternity-band stones under rotating lights. Returns optical estimates, scene files and an offline report without editing history.',
+    { ...read, ...diamondShape },
+    (store, { revision, ...options }) => diamondLab(store.get(revision), options),
   ),
   optimize_lighting: command(
     'Compare native renders and return a suggested temporary edit with scores.',

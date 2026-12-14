@@ -1,76 +1,18 @@
+import { cutGeometry, cutSchema } from './diamond/cuts.js'
 import { serialize } from './geometry.js'
 import { BufferGeometry, Float32BufferAttribute, LatheGeometry, Matrix4, Vector2, Vector3 } from 'three'
 import { z } from 'zod'
-import type { Geometry, Model } from './types.js'
+import type { Model } from './types.js'
 
 export const ringParameters = z.strictObject({
   innerDiameter: z.number().min(14).max(22).default(16.5),
   bandWidth: z.number().min(2.4).max(2.65).default(2.46),
-  tableRatio: z.number().min(0.53).max(0.61).default(0.57),
+  ...cutSchema.omit({ cut: true }).shape,
   beadRadius: z.number().min(0.22).max(0.26).default(0.24),
 })
 
 const { sin, cos, PI } = Math
 const arc = 1.54
-
-// Unit diameter, table up. Each optical facet owns its vertices, including
-// the subdivisions along the scalloped edges of the girdle.
-function brilliant(tableRatio: number) {
-  const vertices: number[] = [],
-    normals: number[] = [],
-    indices: number[] = []
-  function facet(...points: Vector3[]) {
-    const [a, b, c] = points
-    const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize()
-    const start = vertices.length / 3
-    points.forEach((p, i) => {
-      vertices.push(...p.toArray())
-      normals.push(...n.toArray())
-      if (i >= 2) indices.push(start, start + i - 1, start + i)
-    })
-  }
-  const step = PI / 8,
-    rim = 0.021
-  const polar = (r: number, i: number, h: number) => new Vector3(r * cos(i * step), r * sin(i * step), h)
-  const crown = Math.tan((34.5 * PI) / 180),
-    pavilion = Math.tan((40.75 * PI) / 180)
-  const table = Array.from({ length: 8 }, (_, i) =>
-    polar(tableRatio / 2, 2 * i, rim + crown * (0.5 - tableRatio / 2)),
-  )
-  // Solve the kite and pavilion main planes at the half-sector azimuth.
-  const star = (i: number) => polar(0.397, 2 * i + 1, rim + crown * (0.5 - 0.397 * cos(step)))
-  const lower = (i: number) => polar(0.12, 2 * i + 1, -rim - pavilion * (0.5 - 0.12 * cos(step)))
-  const tip = new Vector3(0, 0, -rim - 0.5 * pavilion)
-  facet(...table)
-  for (let i = 0; i < 8; i++) {
-    const j = i * 2
-    facet(table[i], star(i), table[(i + 1) % 8])
-    facet(table[i], star(i - 1), polar(0.5, j, rim), star(i))
-    facet(tip, lower(i), polar(0.5, j, -rim), lower(i - 1))
-    for (const k of [j, j + 1]) {
-      // Intersect each half-facet plane with a circular girdle at five points.
-      const edge = (apex: Vector3, h: number) => {
-        const chord = 0.5 * cos(step / 2)
-        const slope =
-          (apex.z - h) / (apex.x * cos((k + 0.5) * step) + apex.y * sin((k + 0.5) * step) - chord)
-        return Array.from({ length: 5 }, (_, m) =>
-          polar(0.5, k + m / 4, h + slope * (0.5 * cos((m / 4 - 0.5) * step) - chord)),
-        )
-      }
-      const top = edge(star(i), rim),
-        bottom = edge(lower(i), -rim)
-      facet(star(i), ...top)
-      for (let m = 0; m < 4; m++) facet(top[m], bottom[m], bottom[m + 1], top[m + 1])
-      facet(lower(i), ...bottom.reverse())
-    }
-  }
-  return serialize(
-    new BufferGeometry()
-      .setAttribute('position', new Float32BufferAttribute(vertices, 3))
-      .setAttribute('normal', new Float32BufferAttribute(normals, 3))
-      .setIndex(indices),
-  )
-}
 
 // Sweep a rolled edge around both boundaries of the band. The outer
 // boundary steps inward under the stones, leaving a continuous comfort rim.
@@ -197,14 +139,19 @@ function claw() {
 }
 
 export function ring(params: Record<string, number>): Model {
-  const { innerDiameter, bandWidth, tableRatio, beadRadius } = ringParameters.parse(params)
+  const { innerDiameter, bandWidth, tableRatio, crownAngle, pavilionAngle, beadRadius } =
+    ringParameters.parse(params)
   const inner = innerDiameter / 2,
     half = bandWidth / 2
   const objects: Model['objects'] = {
     shank: { mesh: 'shank', material: 'metal', matrix: new Matrix4().toArray() },
   }
   const model: Model = {
-    meshes: { shank: shank(inner, half), brilliant: brilliant(tableRatio), claw: claw() },
+    meshes: {
+      shank: shank(inner, half),
+      brilliant: cutGeometry({ tableRatio, crownAngle, pavilionAngle }),
+      claw: claw(),
+    },
     objects,
   }
   function place(

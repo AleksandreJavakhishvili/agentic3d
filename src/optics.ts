@@ -23,3 +23,23 @@ export function panels(scene: Scene) {
     return { ...l, height, radiance, right, up, rotation }
   })
 }
+
+export function rotateRig(scene: Scene, degrees: number) {
+  const result = structuredClone(scene)
+  const a = (degrees * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a)
+  function rotate([x, y, z]: number[]): [number, number, number] {
+    return [x * c - y * s, x * s + y * c, z]
+  }
+  for (const light of Object.values(result.lights)) {
+    // For vertical panels basis() uses a fixed Y reference instead of world Z.
+    const { forward } = basis(light.position, light.target ?? [0, 0, 0])
+    if (Math.abs(forward.z) > 0.999999)
+      light.roll = ((light.roll ?? 0) - Math.sign(forward.z) * degrees) % 360
+    light.position = rotate(light.position)
+    if (light.target) light.target = rotate(light.target)
+  }
+  result.environment = { ...scene.environment, yaw: ((scene.environment?.yaw ?? 0) + degrees) % 360 }
+  return result
+}

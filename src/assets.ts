@@ -15,7 +15,7 @@ function unit(v: Vector3) {
   return v.set(v.x / length, v.y / length, v.z / length)
 }
 
-function bounds(positions: number[]) {
+export function assetBounds(positions: number[]) {
   const min = [Infinity, Infinity, Infinity]
   const max = [-Infinity, -Infinity, -Infinity]
   positions.forEach((v, i) => {
@@ -26,7 +26,7 @@ function bounds(positions: number[]) {
   return { min, extent: max.map((v, i) => v - min[i]) }
 }
 
-function centered(positions: number[], { min, extent }: ReturnType<typeof bounds>) {
+function centered(positions: number[], { min, extent }: ReturnType<typeof assetBounds>) {
   return positions.map((v, i) => {
     const axis = i % 3
     return extent[axis] ? (v - min[axis]) / extent[axis] - 0.5 : 0
@@ -58,7 +58,7 @@ export const assetSchema = z
       }
     }
     // Check triangles at the precision used by the viewer and GLB export.
-    const points = new Float32Array(centered(positions, bounds(positions)))
+    const points = new Float32Array(centered(positions, assetBounds(positions)))
     const a = new Vector3(),
       b = new Vector3(),
       c = new Vector3()
@@ -73,7 +73,7 @@ export const assetSchema = z
 type Asset = z.infer<typeof assetSchema>
 
 export function assetGeometry(asset: Asset): Geometry {
-  const box = bounds(asset.positions)
+  const box = assetBounds(asset.positions)
   const geometry: Geometry = {
     positions: centered(asset.positions, box),
     indices: asset.indices.slice(),

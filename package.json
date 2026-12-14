@@ -18,7 +18,8 @@
     "bench": "tsx tools/benchmark.ts",
     "showcase": "tsx tools/showcase.ts",
     "physics:bench": "tsx tools/physics-benchmark.ts",
-    "sunskip": "tsx examples/sunskip.ts"
+    "sunskip": "tsx examples/sunskip.ts",
+    "diamond": "tsx examples/diamond.ts"
   },
   "type": "module",
   "dependencies": {

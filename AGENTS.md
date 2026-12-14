@@ -51,3 +51,5 @@ The last command launches installed Chrome headlessly against the running local 
 - Evaluate motion with sample or simulate, then produce MP4 with movie. Use separate animation and physics projects.
 - Use play to replay scripted inputs and package_game for an offline HTML file. See docs/GAME.md for controls, docs/SANDBOX.md for physics gameplay and docs/PREFABS.md for reusable parts.
 - Run npm run physics:bench and the twin marble tests after physics changes. Keep the scene portable and compare solver changes with measured tests.
+
+For jewelry studies, call diamond_search with a pinned revision and pass its cuts and revision to diamond_lab. Review the offline HTML, then use replace with the selected scene only when a project change is intended. [Diamond Lab guide and measurement limits](docs/DIAMOND-LAB.md).

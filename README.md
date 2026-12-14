@@ -2,6 +2,10 @@
 
 Exploratium is a local 3D creation environment operated by external agents. The CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or macOS viewer. Two native renderers run independently of third-party 3D applications.
 
+## Diamond Lab
+
+Compare [loose cuts](../Diamond%20Lab.html) and [mounted stones](../Ring%20Lab.html) under rotating lights. [Screen and render designs with agents](docs/DIAMOND-LAB.md).
+
 ## Play Moon Orchard
 
 [Open the offline physics game](../Moon%20Orchard.html). [Authoring and SDK guide](docs/SANDBOX.md) · [Reusable assemblies](docs/PREFABS.md)

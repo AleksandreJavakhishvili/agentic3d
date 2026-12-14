@@ -10,7 +10,7 @@ float random01(thread uint& state) {
 }
 
 float3 tent(float3 d, float yaw) {
-    float theta = atan2(d.y,d.x) + yaw;
+    float theta = atan2(d.y,d.x) - yaw;
     float k = cos(5*theta+.65*d.z)+.53*sin(9*theta);
     float silk = smoothstep(-.05f,.09f,k);
     float strip = smoothstep(.95f,.982f,cos(7*theta-.62));
