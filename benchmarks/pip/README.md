@@ -199,3 +199,9 @@ node --import tsx benchmarks/pip/round4/check-cap.ts
 With the original Agentic3D scene JSON present, run `node --import tsx benchmarks/pip/round4/sampling.ts`. This creates `../Pip sampling.html` for offline review. It uses the unmodified submission, including the original open pedestal. Both candidates use 1024 × 1024 pixels, Metal, 64 samples, seed 0, filmic mapping and denoising. The reference uses 512 random samples with seed 65535 and the same display settings.
 
 Mean squared RGB error fell from 2.536 to 1.824 with progressive sampling, a 28% decrease. PSNR rose from 44.09 to 45.52 dB. Native tracing took 106 and 112 ms respectively in this single run. The random mode reproduced the original submission's RGB values exactly on the test Mac. This measures convergence within Agentic3D. The blind comparison has not been rescored.
+
+### Renderer follow-up
+
+Run `node --import tsx benchmarks/pip/round4/sampling.ts --compare` on a Metal ray-tracing Mac. This writes PNG and HTML pairs beside the repository. Each pair puts the current progressive render on the left and the saved Blender submission on the right. The first pair, `Pip renderer follow-up`, keeps the original scene. The second, `Pip closed pedestal`, caps both open coin loops in memory. Neither rewrites the submitted files. These are follow-up views outside the blind review.
+
+With shared GGX shading and the [updated path survival rule](../../docs/BENCHMARK.md#multi-bounce-noise), the unchanged scene measured 1.832 MSE with random sampling and 1.232 with progressive sampling against the new 512-sample reference. Closing the pedestal reduced the dark pixel count in the original test rectangle from 592 to zero. The hands and feet retain the original geometry.

@@ -114,3 +114,18 @@ The 384 × 160 brass study varies roughness under three panels with the environm
 | Allegra | CPU against Metal | 149.47 | 30.13 |
 
 The two backends agree more closely on both fixtures. The CPU ring has 12.6% more error at this low sample budget. The environment, emitter visibility and reflection model changed together, so this experiment cannot attribute that regression to a single change. Lower disagreement alone does not prove physical accuracy. A [separate test](../tests/reflection.test.ts) integrates radiance numerically over an off-axis panel and checks both native paths at four roughness values. It also checks back-facing panels, direct camera visibility and mirror reflection.
+
+### Multi-bounce noise
+
+The [baseline](results/roulette-before.json) at `773de95` and the [follow-up](results/roulette-after.json) used the reflection study above on the same Apple M5 Max. Run `node --import tsx tools/reflection-study.ts` with the current harness on each renderer. Each row reports mean display MSE across five seeds at 16 samples against that version's own 256-sample reference, and median native render time for the five trials. Timings exclude scene preparation and PNG encoding.
+
+| Scene | Backend | Previous MSE | Current MSE | Previous ms | Current ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Allegra | CPU | 160.09 | 112.77 | 207.84 | 250.41 |
+| Allegra | Metal | 142.31 | 91.80 | 15.95 | 17.59 |
+| Brass | CPU | 68.63 | 68.46 | 122.11 | 125.51 |
+| Brass | Metal | 68.70 | 68.48 | 11.37 | 10.89 |
+
+Previously even a perfectly transparent boundary risked terminating a bright path after the fifth bounce. Random termination needs extra weight on surviving paths to preserve the mean, which can produce noisy highlights. Both renderers now keep paths whose strongest RGB weight is at least 1/8 until they exit or reach the existing depth limit. Dimmer paths survive with probability `max(0.05, 8 × peak weight)` and receive inverse probability weighting. The threshold trades time for lower variance. A one-sample regression test sends light through eight index-matched interfaces and checks every pixel against the expected display value.
+
+The ring's error fell 29.6% on CPU and 35.5% on Metal. Median native time rose 20.5% and 10.3% respectively. Brass showed little change. The ring's CPU versus Metal reference MSE also fell from 30.13 to 23.64. These measurements cover two scenes at fixed sample counts. Equal-time quality and performance on other hardware remain unmeasured.

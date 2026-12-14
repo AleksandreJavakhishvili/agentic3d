@@ -37,6 +37,28 @@ function expectedValue(roughness: number) {
 }
 for (const backend of ['metal', 'cpu'] as const) {
   test(
+    backend + ' preserves unit radiance through eight index-matched interfaces at one sample',
+    { skip: !process.env.TEST_RENDER || (backend === 'metal' && process.platform !== 'darwin') },
+    async () => {
+      const frame = evaluate({
+        ...mirror,
+        materials: { clear: { kind: 'glass', color: '#ffffff', ior: 1, roughness: 0 } },
+        parts: Object.fromEntries(
+          // The off-axis pane at z=0 keeps the automatic floor below the emitter.
+          [0, 4, 8, 12, 16].map((z) => [
+            'pane' + z,
+            { shape: 'box', material: 'clear', dimensions: [10, 10, 1], position: [z ? 0 : 12, 0, z] },
+          ]),
+        ),
+        lights: { key: { ...light, position: [0, 0, 1], target: [0, 0, 2] } },
+      })
+      const image = await traceImage(frame, { backend, width: 16, height: 16, samples: 1 })
+      const { data } = PNG.sync.read(image.png)
+      assert.ok(Math.abs(data[0] - 222) <= 1)
+      assert.ok(data.every((value, i) => i % 4 === 3 || value === data[0]))
+    },
+  )
+  test(
     backend + ' rough conductor matches integrated panel radiance and excludes camera and back faces',
     { skip: !process.env.TEST_RENDER || (backend === 'metal' && process.platform !== 'darwin') },
     async () => {

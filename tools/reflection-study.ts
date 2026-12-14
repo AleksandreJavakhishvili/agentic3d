@@ -26,11 +26,13 @@ for (const [name, input, width, height] of [
     const { png } = await traceImage(frame, { ...options, ...reference })
     const target = PNG.sync.read(png)
     const errors = []
+    const renderMs: number[] = []
     for (let sampleSeed = 0; sampleSeed < 5; sampleSeed++) {
       const shot = await traceImage(frame, { ...options, ...settings, sampleSeed })
+      renderMs.push(JSON.parse(shot.diagnostics).renderMs)
       errors.push(pixelDifference(PNG.sync.read(shot.png), target).mse)
     }
-    runs.push({ backend, errors, meanMse: errors.reduce((a, b) => a + b) / errors.length })
+    runs.push({ backend, renderMs, errors, meanMse: errors.reduce((a, b) => a + b) / errors.length })
     entries.push({ label: backend, png })
   }
   const { html, metrics, hashes } = reviewPair(entries[0], entries[1])

@@ -206,7 +206,8 @@ kernel void trace(
             }
             r.origin=p;
             if(depth>=4){
-                float survival=clamp(max(throughput.x,max(throughput.y,throughput.z)),.05f,.95f);
+                float survival=pathSurvival(max(throughput.x,max(throughput.y,throughput.z)));
+                if(survival==1) continue;
                 if(random01(seed)>=survival) break;
                 throughput/=survival;
             }

@@ -283,7 +283,8 @@ struct Scene {
                 r={origin,d};
             }
             if (depth>=4) {
-                float survival=std::clamp(peak(weight),.05f,.95f);
+                float survival=pathSurvival(peak(weight));
+                if (survival==1) continue;
                 if (rng.next()>=survival) break;
                 weight=weight*(1/survival);
             }

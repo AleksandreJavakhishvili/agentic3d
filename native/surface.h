@@ -1,9 +1,10 @@
-// Shared CPU and Metal opaque scattering. V is a three-channel vector.
+// Shared CPU and Metal scattering. V is a three-channel vector.
 #ifdef __METAL_VERSION__
 using V = float3;
 inline V unit(V v) { return normalize(v); }
 #else
 using std::atan2;
+using std::clamp;
 using std::abs;
 using std::cos;
 using std::sin;
@@ -14,6 +15,13 @@ inline float smoothstep(float a,float b,float x) {
     return u*u*(3-2*u);
 }
 #endif
+
+// Avoid amplifying noise on bright multi-bounce paths. Below 1/8 throughput,
+// roulette restores the peak surviving weight to 1/8 (or less for dim tails).
+// Both integrators also enforce a finite bounce limit.
+inline float pathSurvival(float peakWeight) {
+    return clamp(8.f*peakWeight,.05f,1.f);
+}
 
 inline float schlick(float f0,float c) {
     float x=1-saturate(c);
