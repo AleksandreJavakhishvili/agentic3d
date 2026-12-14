@@ -4,12 +4,30 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { readFile } from 'node:fs/promises'
 import { Store } from './store.js'
 import { commands } from './commands.js'
+import { compactSchema, describeInput, lookupShape, selectedCommands } from './discovery.js'
+import { parseArgs } from 'node:util'
+const { values } = parseArgs({ options: { compact: { type: 'boolean' }, tools: { type: 'string' } } })
+const names = selectedCommands(values.tools)
 const store = new Store()
 const server = new McpServer({ name: 'agentic3d', version: pkg.version })
-for (const [name, command] of Object.entries(commands)) {
+if (values.compact)
+  server.registerTool(
+    'describe_input',
+    {
+      description:
+        'Inspect one tool input or a nested field. Use paths like changes.materials.*. Set full for the complete schema.',
+      inputSchema: lookupShape,
+    },
+    (args) => ({ content: [{ type: 'text', text: JSON.stringify(describeInput(args, names)) }] }),
+  )
+for (const name of names) {
+  const command = commands[name]
   server.registerTool(
     name,
-    { description: command.description, inputSchema: command.schema },
+    {
+      description: command.description,
+      inputSchema: values.compact ? compactSchema(name) : command.schema,
+    },
     async (args: unknown) => {
       try {
         const result = await command.run(store, args)

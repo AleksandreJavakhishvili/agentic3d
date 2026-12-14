@@ -4,6 +4,22 @@ Two different questions need separate measurements. The artist comparison measur
 
 Run `node benchmarks/cost/dashboard.mjs` for `../Agent cost.html` with the image pairs, editable token rates and renderer timings. The report works offline.
 
+## Discovery token counts
+
+Run `uv run benchmarks/cost/discovery.py` from the studio directory after installing the Node dependencies. The first run downloads the pinned tokenizer and vocabulary. The [collector](discovery.mjs) launches the real CLI and local MCP servers using temporary server workspaces. It performs no model calls. The example asks which material properties a temporary render override accepts.
+
+| Interface | Listing | Follow-up responses | Total tokens | Reduction within interface |
+| --- | ---: | ---: | ---: | ---: |
+| CLI full help | 236,565 | 0 | 236,565 | baseline |
+| CLI compact index, render help, material fields | 988 | 578 + 127 | 1,693 | 99.3% |
+| MCP full tool schemas | 135,662 | 0 | 135,662 | baseline |
+| MCP compact, all commands | 13,265 | 147 | 13,412 | 90.1% |
+| MCP compact, inspect + edit + render only | 955 | 147 | 1,102 | 99.2% |
+
+Counts use `o200k_base` on CLI stdout including its trailing newline, or compact JSON serialization of the SDK's MCP list and tool results. Full listings already contain the requested fields. Compact MCP retains the individual tool names and resolves `changes.materials.*` with one additional call. The three-command selection deliberately narrows the available tools. [Configuration and examples](../../README.md#agent-access) cover both modes.
+
+These measurements isolate discovery. A client may cache, transform or defer tool schemas. Request messages, protocol envelopes, model output, reasoning, render images and repeated turns are excluded. The earlier Pip tasks below have separate billing counters. This study does not measure a new end-to-end cost advantage over Blender.
+
 ## Agent usage
 
 Run `node benchmarks/cost/compare.mjs` to read the [aggregate counters](usage.json). Add three rates per million tokens in the order uncached input, cached input, output. For example, `node benchmarks/cost/compare.mjs 1 0.1 5` uses illustrative weights. Use your own contract rates for money estimates.

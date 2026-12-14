@@ -74,7 +74,22 @@ Give an MCP stdio client the following configuration with your absolute director
 }
 ```
 
-With shell access use `npm run -s x help` to discover input schemas. The SDK runs in Node via tsx. See [the color study](examples/study.ts) for a complete program.
+For a smaller discovery response append `"--", "--compact"` to the MCP args array. Large object and array fields then advertise a lookup hint. Request the exact material fields with `describe_input` and `{"command":"render","path":"changes.materials.*"}`. Add `"full":true` to expand all nested fields. Every call still runs the complete command validator. Clients that need every property up front can keep the default configuration.
+
+To restrict which tools the server registers, append `"--", "--compact", "--tools", "inspect,edit,render"` to the original args array. This selection still allows editing the project. With compact mode the server also exposes `describe_input` for the selected names. Omit `--compact` to keep their full schemas. Restart the server to change the selection.
+
+Use focused CLI discovery to keep tool output short.
+
+```sh
+npm run -s x -- --compact help
+npm run -s x -- --compact help render
+npm run -s x -- --compact help render 'changes.materials.*'
+npm run -s x -- --compact inspect
+```
+
+A star selects an array item or named map value. Quote paths containing stars. For ordinary commands `--compact` removes JSON indentation only. Omit the flag for a complete command schema or run `npm run -s x help` for all schemas. The [discovery benchmark](benchmarks/cost/README.md#discovery-token-counts) measures the response sizes.
+
+The SDK runs in Node via tsx. Call `describeInput({command:'render',path:'changes.materials.*'})` from the SDK for the same lookup. See [the color study](examples/study.ts) for a complete program.
 
 ```ts
 import { openStudio } from './src/sdk.js'

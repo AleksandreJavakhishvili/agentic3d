@@ -1,13 +1,13 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { commands } from '../src/commands.js'
 
-test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
+async function connect(t: TestContext, ...flags: string[]) {
   const home = mkdtempSync(join(tmpdir(), 'ex-mcp-'))
   const client = new Client({ name: 'integration-test', version: '1' })
   t.after(async () => {
@@ -17,10 +17,42 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
-      args: ['--import', 'tsx', 'src/mcp.ts'],
+      args: ['--import', 'tsx', 'src/mcp.ts', ...flags],
       env: { AGENTIC3D_HOME: home, PATH: process.env.PATH ?? '' },
     }),
   )
+  return client
+}
+
+test('compact discovery scopes available tools and retains validation and revision checks', async (t) => {
+  const client = await connect(t, '--compact', '--tools', 'edit,inspect')
+  const { tools } = await client.listTools()
+  assert.deepEqual(tools.map((o) => o.name).sort(), ['describe_input', 'edit', 'inspect'])
+  const edit = tools.find((o) => o.name === 'edit')!
+  assert.ok(JSON.stringify(edit.inputSchema).length < 1000)
+  assert.ok(edit.inputSchema.required?.includes('changes'))
+  const call = (name: string, args: Record<string, unknown>) =>
+    client.callTool({ name, arguments: args })
+  const lookup = await call('describe_input', { command: 'edit', path: 'changes.materials.*' })
+  const decoded = JSON.parse((lookup.content as { text: string }[])[0].text)
+  assert.equal(decoded.input.properties.roughness.maximum, 1)
+  assert.equal((await call('describe_input', { command: 'restore' })).isError, true)
+  assert.equal((await call('restore', { revision: 1, base: 1, label: 'bad' })).isError, true)
+  const change = { base: 1, label: 'blue', changes: { materials: { stone: { color: '#bce4ff' } } } }
+  assert.equal(
+    (await call('edit', { ...change, changes: { materials: { stone: { roughness: 8 } } } })).isError,
+    true,
+  )
+  const accepted = await call('edit', change)
+  assert.ok(!accepted.isError, JSON.stringify(accepted.content))
+  const saved = JSON.parse((accepted.content as { text: string }[])[0].text)
+  assert.equal(saved.scene.materials.stone.color, '#bce4ff')
+  assert.equal(saved.revision, 2)
+  assert.equal((await call('edit', change)).isError, true)
+})
+
+test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
+  const client = await connect(t)
   const { tools } = await client.listTools()
   assert.deepEqual(tools.map((t) => t.name).sort(), Object.keys(commands).sort())
   const call = (name: string, args: Record<string, unknown> = {}) =>
