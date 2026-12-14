@@ -74,10 +74,17 @@ test(
   async (t) => {
     const studio = openStudio()
     t.after(() => studio.close())
-    function check(path: string, digest?: string) {
+    function check(path: string, digest?: string, scenePath?: string) {
       return spawnSync(
         process.execPath,
-        ['--import', 'tsx', 'tools/check-contacts.ts', path, ...(digest ? [digest] : [])],
+        [
+          '--import',
+          'tsx',
+          'tools/check-contacts.ts',
+          path,
+          ...(digest ? [digest] : []),
+          ...(scenePath ? [scenePath] : []),
+        ],
         { encoding: 'utf8' },
       )
     }
@@ -103,6 +110,26 @@ test(
         assert.equal(checked.status, 0, checked.stderr)
         assert.equal(JSON.parse(checked.stdout).leanSha256, cert.leanSha256)
         const packet = JSON.parse(await readFile(cert.observations, 'utf8'))
+        const scenePath = cert.observations + '.scene.json'
+        await writeFile(
+          scenePath,
+          JSON.stringify({ ...rolling, physics: { ...rolling.physics, backend: 'native' } }),
+        )
+        const replayed = check(cert.observations, cert.sha256, scenePath)
+        assert.equal(replayed.status, 0, replayed.stderr)
+        assert.equal(JSON.parse(replayed.stdout).sceneReplayed, true)
+        assert.match(
+          check(cert.observations, cert.sha256, 'examples/glancing.json').stderr,
+          /scene SHA-256 mismatch/,
+        )
+        // A renamed point still satisfies the local equations. Replaying
+        // from the scene must reject it even with the new file's digest.
+        const altered = structuredClone(packet)
+        altered.samples[0].point += 100
+        const data = JSON.stringify(altered)
+        await writeFile(cert.observations, data)
+        assert.equal(check(cert.observations, sha256(data)).status, 0)
+        assert.match(check(cert.observations, sha256(data), scenePath).stderr, /did not reproduce/)
         packet.samples[0].normal = [0, 0, 0]
         await writeFile(cert.observations, JSON.stringify(packet))
         assert.match(check(cert.observations, cert.sha256).stderr, /SHA-256 mismatch/)
@@ -726,7 +753,7 @@ test('rigid formulas check every selected point with independent mass and veloci
   await assert.rejects(run('impulse.n <= before.n'), /Incompatible units/)
   await assert.rejects(run('after.u == 0'), /impact field/)
   await assert.rejects(run('kg > 0'), /observed/)
-  const out = await run('impulse.n < 121 * kg * mm_s')
+  const out = await run('impulse.n < exact(121.00) * kg * mm_s')
   const cert = out.certificate!
   assert.equal(cert.status, check ? 'verified' : 'unchecked', JSON.stringify(cert))
   assert.deepEqual(cert.formulaChecks?.[2], { name: 'load', massPower: 1, velocityPower: 1 })

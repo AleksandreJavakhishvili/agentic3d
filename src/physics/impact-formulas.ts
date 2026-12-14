@@ -9,7 +9,7 @@ export const impactFormulas = z
         .min(1)
         .max(512)
         .describe(
-          'Compare before, after (mm/s), impulse, mu or numbers. Rigid points support .n/.x/.y/.z, normal.xyz components, restitution, threshold and kg (impulse in kg mm/s). Fibers use .n/.u/.v and impulse per mass in mm/s. Use mm_s for one mm/s, + - * sq() abs() and one of == < <= > >=.',
+          'Compare before, after (mm/s), impulse, mu or numbers. Rigid points support .n/.x/.y/.z, normal.xyz components, restitution, threshold and kg (impulse in kg mm/s). Fibers use .n/.u/.v and impulse per mass in mm/s. Use exact(0.1) for rational decimals, mm_s for one mm/s, + - * sq() abs() and one of == < <= > >=.',
         ),
     }),
   )
@@ -18,7 +18,7 @@ export const impactFormulas = z
   .refine((xs) => new Set(xs.map((x) => x.name)).size === xs.length, 'Expected distinct formula names')
 
 type Unit = { velocity: number; mass: number }
-type Term = { code: string; degree: number; unit: Unit | null }
+type Term = { code: string; degree: number; places: number; unit: Unit | null }
 const scalar = { velocity: 0, mass: 0 }
 const speed = { velocity: 1, mass: 0 }
 const mass = { velocity: 0, mass: 1 }
@@ -27,7 +27,7 @@ const momentum = { velocity: 1, mass: 1 }
 function impactFields(rigid: boolean) {
   const fields = new Map<string, Term>()
   function add(name: string, code: string, unit: Unit, degree = 1) {
-    fields.set(name, { code, unit, degree })
+    fields.set(name, { code, unit, degree, places: 0 })
   }
   add('mu', 'measured.mu', scalar)
   add('mm_s', 'measured.s', speed)
@@ -55,7 +55,7 @@ const relations = new Map([
   ['>', '>'],
 ])
 
-// Each numerator has denominator measured.s ^ degree. Track physical
+// Each numerator has denominator measured.s ^ degree times 10 ^ places. Track physical
 // dimensions separately because even dimensionless readings are scaled.
 function align(a: Term, b: Term) {
   if (a.unit && b.unit && (a.unit.velocity !== b.unit.velocity || a.unit.mass !== b.unit.mass)) {
@@ -63,10 +63,13 @@ function align(a: Term, b: Term) {
     throw Error('Incompatible units ' + describe(a.unit) + ' and ' + describe(b.unit))
   }
   const degree = Math.max(a.degree, b.degree)
+  const places = Math.max(a.places, b.places)
   function scaled(x: Term) {
-    return x.degree === degree ? x.code : '(' + x.code + ' * measured.s ^ ' + (degree - x.degree) + ')'
+    const binary =
+      x.degree === degree ? x.code : '(' + x.code + ' * measured.s ^ ' + (degree - x.degree) + ')'
+    return x.places === places ? binary : '(' + binary + ' * (10 : Int) ^ ' + (places - x.places) + ')'
   }
-  return { left: scaled(a), right: scaled(b), degree, unit: a.unit ?? b.unit }
+  return { left: scaled(a), right: scaled(b), degree, places, unit: a.unit ?? b.unit }
 }
 function product(a: Term, b: Term, code: string): Term {
   const degree = a.degree + b.degree
@@ -75,7 +78,7 @@ function product(a: Term, b: Term, code: string): Term {
     a.unit && b.unit
       ? { mass: a.unit.mass + b.unit.mass, velocity: a.unit.velocity + b.unit.velocity }
       : null
-  return { degree, unit, code }
+  return { degree, unit, code, places: a.places + b.places }
 }
 
 function compile(fields: Map<string, Term>, expression: string, literal: (x: number) => string) {
@@ -97,10 +100,25 @@ function compile(fields: Map<string, Term>, expression: string, literal: (x: num
       if (token === 'abs') return { ...x, code: '(Int.ofNat (Int.natAbs ' + x.code + '))' }
       return x
     }
-    if (token && /^\d/.test(token)) {
-      const n = Number(token)
-      if (token.length > 24) throw Error('Numeric literal exceeds 24 characters')
-      return { degree: 1, unit: n === 0 ? null : scalar, code: '(' + literal(n) + ' : Int)' }
+    if (token === 'exact' || (token && /^\d/.test(token))) {
+      const exact = token === 'exact'
+      if (exact && tokens[i++] !== '(') throw Error('Expected exact(decimal)')
+      const digits = exact ? tokens[i++] : token
+      if (exact && (!digits || !/^\d/.test(digits) || tokens[i++] !== ')'))
+        throw Error('Expected exact(decimal)')
+      if (digits.length > 24) throw Error('Numeric literal exceeds 24 characters')
+      if (exact) {
+        const numerator = BigInt(digits.replace('.', ''))
+        const places = digits.split('.')[1]?.length ?? 0
+        return {
+          degree: 1,
+          places,
+          unit: numerator === 0n ? null : scalar,
+          code: '(' + numerator + ' * measured.s)',
+        }
+      }
+      const n = Number(digits)
+      return { degree: 1, places: 0, unit: n === 0 ? null : scalar, code: '(' + literal(n) + ' : Int)' }
     }
     const term = fields.get(token)
     if (!term) throw Error('Expected a number or impact field, got ' + (token ?? 'end'))
@@ -120,8 +138,8 @@ function compile(fields: Map<string, Term>, expression: string, literal: (x: num
     let a = multiply()
     while (tokens[i] === '+' || tokens[i] === '-') {
       const op = tokens[i++]
-      const { left, right, degree, unit } = align(a, multiply())
-      a = { degree, unit, code: '(' + left + ' ' + op + ' ' + right + ')' }
+      const { left, right, degree, places, unit } = align(a, multiply())
+      a = { degree, places, unit, code: '(' + left + ' ' + op + ' ' + right + ')' }
     }
     return a
   }

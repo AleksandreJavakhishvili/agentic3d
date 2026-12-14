@@ -155,6 +155,9 @@ test('custom impact equations carry units and replay from the recorded impulse',
       },
     })
   for (const [expression, pattern] of [
+    ['mu < exact(mu)', /Expected exact/],
+    ['mu < exact(1 + 2)', /Expected exact/],
+    ['after.n < exact(0.1)', /Incompatible units/],
     ['after.n < 2', /Incompatible units/],
     ['after.n + sq(before.u) >= 0', /Incompatible units/],
     ['abs(after.n) <= 0; end', /Unexpected token/],
@@ -181,6 +184,16 @@ test('custom impact equations carry units and replay from the recorded impulse',
   packet.filter.formulas[0].expression = 'mu + after.n == 0'
   await assert.rejects(contactSource(JSON.stringify(packet)), /closure.*units/)
   if (!check) return
+  for (const expression of [
+    'mu + exact(0.1) + exact(0.20) == mu + exact(0.3)',
+    'sq(exact(0.1) * after.u) == exact(0.01) * sq(after.u)',
+    'mu + exact(9007199254740993) > mu + 9007199254740992',
+    'mu + exact(0.1) < mu + 0.1',
+  ]) {
+    const result = (await simulate(expression)).certificate!
+    assert.equal(result.status, 'verified', expression + JSON.stringify(result))
+  }
+  assert.equal((await simulate('mu + exact(0.1) == mu + 0.1')).certificate!.status, 'rejected')
   const failed = (await simulate(slip + ' <= sq(1 * mm_s)')).certificate!
   assert.equal(failed.status, 'rejected', JSON.stringify(failed))
   if (failed.status === 'rejected') assert.equal(failed.failedFormula, 'slip')

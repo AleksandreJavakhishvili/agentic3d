@@ -197,6 +197,27 @@ npm run -s physics:check -- /path/to/observations.json EXPECTED_SHA256
 
 The digest argument is optional. This command validates up to 1 MiB of JSON, rebuilds numeric assertions against the local [contact specification](lean/Contact.lean), and runs Lean on a fresh temporary file. It ignores any supplied Lean source. A nonzero exit means verification did not succeed. Compare the returned Lean digest with the original to detect specification changes. Digests alone cannot establish provenance.
 
+### Verify contact materials and replay a scene
+
+A native rigid packet includes a material table for exactly the bodies in the selected samples when any uses a restitution curve. Use `materials:true` to include constant materials too. Version 17 adds `materialChecks`, one per point. [Material.lean](lean/Material.lean) projects incoming relative velocity onto the normal, clamps closing speed at zero, interpolates each curve with fixed endpoint values outside its range, and checks the pair means. Integer cross multiplication avoids floating-point interpolation. The absolute restitution tolerance is 10⁻¹². Friction tolerance is 10⁻¹² times one plus the pair mean. A sufficiently steep curve can expose rounding differences.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/glancing.json >/dev/null
+  npm run -s x simulate '{"steps":1,"certificate":{"tick":1,"materials":true,"balances":"inertia","sweeps":true,"check":true}}'
+)
+```
+
+Use the returned `observations` path and `sha256` to reproduce that run. For independent review keep the expected digest separately from the packet.
+
+```sh
+npm run -s physics:check -- /path/to/observations.json EXPECTED_SHA256 examples/glancing.json
+```
+
+Supply a trusted scene with the effective run settings, including backend and overrides. The checker hashes the schema-parsed scene in JSON serialization order, starts a fresh simulation at step zero and compares the complete parsed packet at the requested tick before checking the equations. A match adds `sceneReplayed:true`. Pin the engine build and runtime for replay. The revision number comes from the packet. Replay checks the selected observations only. It cannot establish database history, recover unobserved contacts or establish that the material data fit real measurements.
+
 ### What the packet proves
 
 Recorded vectors are the contact normal, relative point velocities before and after the main rigid velocity solve, and the accumulated world impulse on the first body. Each finite binary64 component is decoded exactly into an integer with a shared power-of-two denominator per sample. Lean checks the squared normal length within 10⁻¹² of one, coefficient ranges, compressive load, Coulomb limit, friction direction and the thresholded restitution target. Loads up to 10⁻¹¹ kg·mm/s may separate faster. Absolute speed and impulse tolerances are 10⁻⁸ in mm/s and kg·mm/s. The work tolerance is 10⁻⁸ times the greater of one and the friction budget in these units. This fixed specification differs from the runtime audit's scale-dependent tolerances.
@@ -453,7 +474,7 @@ The moving-fiber grid also exercises 40 tilted box paths (34 entries) and 40 til
 
 ### Declare impact laws
 
-The optional `certificate.laws` array requests individual checks on the impulse applied to the selected fiber link during a sweep. It works with native and Rapier. The [compiler](../src/physics/impact-laws.ts) accepts a fixed vocabulary, validates units and ranges through the command schema, and generates [Lean predicates](lean/ImpactLaw.lean) with exact integer inputs. Agents can select laws and set a speed tolerance. Arbitrary user formulas are outside this version.
+The optional `certificate.laws` array requests individual checks on the impulse applied to the selected fiber link during a sweep. It works with native and Rapier. The [compiler](../src/physics/impact-laws.ts) accepts a fixed vocabulary, validates units and ranges through the command schema, and generates [Lean predicates](lean/ImpactLaw.lean) with exact integer inputs. Agents can select laws and set a speed tolerance. Use the separate `formulas` option below for custom comparisons.
 
 Run the following from studio with Lean installed. The two requests use the same authored scene and different tolerances.
 
@@ -517,7 +538,7 @@ The first comparison checks approach. The second compares squared tangential spe
 
 Use parentheses, unary minus, multiplication, addition, subtraction, `abs(x)`, `sq(x)` and one comparison from `< <= == >= >`. A formula must mention at least one measured field. Addition and comparison require matching velocity powers. Zero can take any unit. For instance `after.n < 1` mixes speed and a dimensionless number. Write `after.n < 1 * mm_s`. The returned `formulaChecks` give the velocity exponent for each comparison. Preset laws can run alongside formulas. Specify any formula tolerance explicitly.
 
-Use up to eight distinct names (letter first, then letters, digits or underscores, up to 48 ASCII characters total). Each expression allows 512 characters, 96 tokens and scaled degree eight. Each leaf counts as one degree, products add degrees, squares double them and sums take the larger degree. Use ordinary decimal notation with a leading digit, up to 24 characters per literal. Constants round once to binary64, just like observations. Lean compares the resulting values with exact integer arithmetic after clearing positive powers of the shared denominator.
+Use up to eight distinct names (letter first, then letters, digits or underscores, up to 48 ASCII characters total). Each expression allows 512 characters, 96 tokens and scaled degree eight. Each leaf counts as one degree, products add degrees, squares double them and sums take the larger degree. Use ordinary decimal notation with a leading digit, up to 24 characters per literal. Bare constants round once to binary64, just like observations. Use `exact(0.1)` for the rational number 1/10. The argument must be a single unsigned decimal literal. Write a minus sign outside the call for negative values. The compiler tracks decimal places separately from binary scale and physical dimensions. It clears powers of ten with integer multiplication. For example, `mu + exact(0.1) + exact(0.2) == mu + exact(0.3)` holds for every recorded friction value. The comparison `mu + exact(0.1) == mu + 0.1` fails because the binary64 value is slightly larger. This syntax affects formula constants only. Lean compares the resulting values with exact integer arithmetic after clearing positive powers of the shared denominator.
 
 The local compiler accepts a fixed grammar and generates numbered Lean statements. Replay rebuilds the statements from JSON and the local specifications. The compiler, unit checker and recording process remain trusted. A proof applies to the chosen comparison on this one observation. It cannot establish the accuracy of the input data or the solver across all scenes.
 

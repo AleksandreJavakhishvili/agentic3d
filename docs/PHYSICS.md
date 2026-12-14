@@ -80,7 +80,7 @@ For native rigid bodies, set `restitutionCurve` on a body to override its scalar
 
 At each point the native impulse solver evaluates both materials at the incoming relative normal speed, including angular velocity. It interpolates linearly between knots, holds the nearest endpoint outside the range, and averages the two results. A scalar material contributes the same value at all speeds. The existing low-speed resting cutoff still applies. Penetration correction uses the normal component of relative center travel per second. Rapier rejects curve scenes, including backend overrides. Omit the field to use scalar restitution again.
 
-The contact audit and certificate report the effective pair coefficient at each point. Lean checks contact response for that reported coefficient. Curve selection and measurement provenance remain outside the proof.
+The contact audit and certificate report the effective pair coefficient at each point. For speed curves, Lean independently computes the effective coefficient from the recorded body properties and incoming velocity. Set `certificate.materials:true` to check constant materials too. See [contact material checks and scene replay](../verification/README.md#verify-contact-materials-and-replay-a-scene). Measurement provenance remains a separate question.
 
 ### Fit a curve from normal impacts
 

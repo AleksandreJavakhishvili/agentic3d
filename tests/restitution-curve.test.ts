@@ -1,4 +1,5 @@
 import './isolated.js'
+import { checkContactSource, contactSource } from '../src/physics/certificate.js'
 import measured from '../benchmarks/restitution/measured.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -209,4 +210,88 @@ test('each of nine measured balls improves when held out in turn', async (t) => 
       id,
     )
   }
+})
+
+test('material replay checks a rotating manifold and rejects altered pair properties', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const input = impact('box', 200, curve, 10)
+  Object.assign(input.physics.bodies.floor, {
+    restitutionCurve: [
+      { speedMmS: 0, restitution: 0.2 },
+      { speedMmS: 300, restitution: 0.8 },
+    ],
+  })
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Verify curves',
+    scene: sceneSchema.parse(input),
+  })
+  const check = !!process.env.TEST_LEAN
+  const out = await studio.call('simulate', {
+    steps: 1,
+    revision,
+    certificate: { tick: 1, check, formulas: [{ name: 'bound', expression: 'restitution <= 1' }] },
+  })
+  const cert = out.certificate!
+  assert.equal(cert.status, check ? 'verified' : 'unchecked', JSON.stringify(cert))
+  assert.equal(cert.materialChecks, cert.points)
+  assert.ok(cert.points > 1)
+  const data = await readFile(cert.observations, 'utf8')
+  const packet = JSON.parse(data)
+  assert.equal(packet.version, 17)
+  assert.equal(packet.filter.materials, true)
+  assert.deepEqual(packet.materials.body.restitutionCurve, curve)
+  assert.equal((await contactSource(data)).source, await readFile(cert.lean, 'utf8'))
+  delete packet.materials.floor
+  await assert.rejects(contactSource(JSON.stringify(packet)), /exactly the materials/)
+  if (!check) return
+  for (const field of ['friction', 'curve', 'scalar']) {
+    const altered = JSON.parse(data)
+    if (field === 'friction') altered.materials.body.friction = 0.25
+    if (field === 'curve') altered.materials.floor.restitutionCurve[1].restitution = 0.4
+    if (field === 'scalar') delete altered.materials.body.restitutionCurve
+    const replay = await contactSource(JSON.stringify(altered))
+    const rejected = await checkContactSource(replay.source, replay.formulaChecks)
+    assert.equal(rejected.status, 'rejected', JSON.stringify({ field, rejected }))
+    if (rejected.status === 'rejected') assert.equal(rejected.failedCheck, 'material')
+  }
+})
+
+test('Lean checks endpoints, interpolation and scalar material averaging', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const check = !!process.env.TEST_LEAN
+  const long = Array.from({ length: 32 }, (_, i) => ({
+    speedMmS: 10 * (i + 1),
+    restitution: 1 - i / 32,
+  }))
+  for (const speed of [5, 100, 315, 350]) {
+    const scene = sceneSchema.parse(impact('sphere', speed, long))
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      label: 'Endpoint',
+      scene,
+    })
+    const { certificate } = await studio.call('simulate', {
+      revision,
+      steps: 1,
+      certificate: { tick: 1, check, balances: 'inertia' },
+    })
+    assert.equal(certificate?.status, check ? 'verified' : 'unchecked', JSON.stringify(certificate))
+    assert.equal(certificate?.materialChecks, 1)
+  }
+  const scalar = sceneSchema.parse(example)
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Scalar',
+    scene: scalar,
+  })
+  const { certificate } = await studio.call('simulate', {
+    revision,
+    steps: 1,
+    certificate: { tick: 1, check, materials: true, sweeps: true },
+  })
+  assert.equal(certificate?.status, check ? 'verified' : 'unchecked', JSON.stringify(certificate))
+  assert.equal(certificate?.materialChecks, 1)
 })

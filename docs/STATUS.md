@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+The [contact verifier](../verification/README.md#verify-contact-materials-and-replay-a-scene) checks material curves in Lean and can replay a supplied scene. Three local glancing-impact runs with an exact decimal formula produced matching observation and Lean digests. Replay rejected a changed point index that still satisfied the contact equations. Cross-platform bitwise identity remains untested.
+
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
