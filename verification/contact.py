@@ -260,3 +260,16 @@ check("passive incoming normal work", unilateral + [incoming <= 0], passive)
 check(
     "negative control, pointwise passivity without approach", unilateral, passive, sat
 )
+
+# Inside this sufficient bound the solver can omit the length and clamp.
+budget = Real("budget")
+check(
+    "unclamped tangent shortcut",
+    [If(tx >= 0, tx, -tx) + If(ty >= 0, ty, -ty) < budget],
+    tx * tx + ty * ty < budget * budget,
+)
+check(
+    "release at zero load",
+    [budget == 0, tx * tx + ty * ty <= budget * budget],
+    And(tx == 0, ty == 0),
+)

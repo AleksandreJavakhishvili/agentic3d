@@ -68,3 +68,22 @@ Run `npm run -s physics:scale`. The harness times 120 world steps per trial, ski
 | 511 spheres on a deck | 2437.8 | 1078.4 | 314.9 |
 
 Small scenes still use direct iteration. At 16 bodies native timings rose by 0.2–0.4 µs in these runs. Rapier remains substantially faster on resting contacts. Small differences may reflect run variation. These fixtures exercise spheres, with one fixed box in the resting case. They do not predict general game performance or measure simulation accuracy.
+
+## Contact solver replay and timing
+
+Run the same [harness](../tools/contact-benchmark.ts) on two source revisions under the same Node runtime. Copy the harness into the older checkout if necessary. Store the first output outside the checkout.
+
+```sh
+node --import tsx tools/contact-benchmark.ts > /tmp/contact-baseline.jsonl
+# Run from the second checkout
+node --import tsx tools/contact-benchmark.ts --compare /tmp/contact-baseline.jsonl
+```
+
+Each scene runs 120 native ticks. The harness verifies that audited and ordinary frames agree. It hashes every frame including transforms, dynamic body motion and contact pairs. Comparison fails on a changed hash, a changed audit summary, missing coverage or any failed impact check. Timing uses seven new worlds after three warmups, excludes setup and snapshots, and reports median milliseconds with the audit off. SHA-256 equality is expected for this optimization on the same platform. Other solver revisions or different floating-point runtimes may legitimately change the replay.
+
+Three alternating baseline and optimized runs on Apple silicon using Node 24.22.1 produced these medians of run medians. Both scenes retained identical replay hashes and contact audit summaries in all comparisons. Times depend on machine load.
+
+| 120 native ticks | Baseline `e8635b2` | Paired friction updates and box separation shortcut | Time reduction |
+| --- | ---: | ---: | ---: |
+| Roll and tumble | 118.57 ms | 77.70 ms | 34.5% |
+| Switchback | 1.190 ms | 0.831 ms | 30.2% |

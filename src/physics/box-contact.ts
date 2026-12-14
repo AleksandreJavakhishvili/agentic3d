@@ -92,7 +92,7 @@ function faceContacts(ref: Frame, inc: Frame, index: number, outward: Vector3, m
   return [p]
 }
 
-export function boxContact(a: Shape, b: Shape): Manifold | undefined {
+export function boxContact(a: Shape, b: Shape, includePoints = true): Manifold | undefined {
   // Keep all projections relative to B until the final world-space conversion.
   const delta = a.position.clone().sub(b.position)
   const A = frame(a, delta),
@@ -100,7 +100,10 @@ export function boxContact(a: Shape, b: Shape): Manifold | undefined {
   const n = new Vector3()
   // Prefer nearly coplanar face patches over isolated edge contacts to keep
   // resting stacks stable. All 15 separation tests still use strict tolerance.
-  const margin = Math.max(tolerance, 0.006 * Math.min(...A.half.toArray(), ...B.half.toArray()))
+  const margin = Math.max(
+    tolerance,
+    0.006 * Math.min(A.half.x, A.half.y, A.half.z, B.half.x, B.half.y, B.half.z),
+  )
   let overlap = Infinity,
     ai = -1,
     bi = -1
@@ -127,6 +130,7 @@ export function boxContact(a: Shape, b: Shape): Manifold | undefined {
     }
   }
 
+  if (!includePoints) return { n, overlap, points: [] }
   const candidates =
     ai < 0
       ? faceContacts(B, A, bi, n, margin)

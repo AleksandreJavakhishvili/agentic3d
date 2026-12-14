@@ -34,3 +34,9 @@ Two-point checks establish how angular impulses add and how the resulting work d
 The normal work check assumes an incoming or stationary point. Dropping that assumption produces a counterexample. A point starting at +0.5 mm/s can finish at zero with a positive impulse when other constraints act on the body. Unilateral complementarity alone allows positive work at that point. The verifier therefore monitors kinetic energy across connected groups of dynamic bodies, excluding groups driven by moving supports. This numerical check does not prove global passivity.
 
 [Fault injection tests](../tests/impulse-verification.test.ts) corrupt velocities, spin and point impulses. [Integration tests](../tests/native-physics.test.ts) exercise coupled contacts, sliding spheres, off-center strikes, stationary targets, the rolling cylinder and sparse output. See [agent profiling](../docs/PHYSICS.md#native-impact-checks) for fields, units and exclusions.
+
+## Contact solver optimizations
+
+The friction solver uses the sum of absolute tangent components as an upper bound on their Euclidean length. If that bound fits inside the friction budget with room for rounding, the impulse needs no radial clamp. The exact checks cover this sufficient condition and the zero-load case. The latter must clear any previously accumulated friction. The numerical regression compares paired tangent updates with sequential scalar updates on both moving and fixed supports.
+
+Later penetration correction passes for a previously resolved box pair still evaluate the separating axes. They omit the contact polygon because the impulse rows were built on the first pass. The [box regression](../tests/native-physics.test.ts) compares normals and depths for separated, grazing, overlapping and rotated boxes. The [contact benchmark](../tools/contact-benchmark.ts) compares complete sampled replays and audit counts between builds.

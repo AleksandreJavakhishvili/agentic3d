@@ -1,3 +1,5 @@
+import { Quaternion, Vector3 } from 'three'
+import { boxContact } from '../src/physics/box-contact.js'
 import rolling from '../examples/rolling.json' with { type: 'json' }
 import marbles from '../examples/marble-run.json' with { type: 'json' }
 import assert from 'node:assert/strict'
@@ -171,4 +173,25 @@ test('rolling and marble examples satisfy coupled contact balances without chang
     assert.equal(report.violations, 0, JSON.stringify(report))
     assert.deepEqual(result.frames, (await simulate(frame, 120, 30)).frames)
   }
+})
+
+test('box separation passes retain the full contact axis and signed depth', () => {
+  const shape = (x: number, angle: number) => ({
+    position: new Vector3(x, 0.15, 0.25),
+    orientation: new Quaternion().setFromAxisAngle(new Vector3(0.2, 0.4, 0.7).normalize(), angle),
+    instance: { half: new Vector3(1, 1.25, 0.8) },
+  })
+  const a = shape(0, 0)
+  for (const angle of [0, 0.01, 0.7, 1.57, 2.1])
+    for (const x of [0, 1, 2, 2.00000001, 3, 5]) {
+      const b = shape(x, angle)
+      const full = boxContact(a, b)
+      const depth = boxContact(a, b, false)
+      if (!full) {
+        assert.equal(depth, undefined)
+        continue
+      }
+      assert.ok(full.points.length)
+      assert.deepEqual(depth, { ...full, points: [] })
+    }
 })

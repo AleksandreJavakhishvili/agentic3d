@@ -51,30 +51,75 @@ export function massProperties(config: PhysicsInput['instances'][number]['config
     size: radius || (cylinder ? Math.min(r, z) : Math.min(x, y, z)),
   }
 }
-export function impulseRow(a: Body, b: Body, ra: Vector3, rb: Vector3, axis: Vector3) {
-  const crossA = new Vector3().crossVectors(ra, axis),
-    crossB = new Vector3().crossVectors(rb, axis)
-  const spinA = torque(a, crossA),
-    spinB = torque(b, crossB)
-  const mass = 1 / (a.invMass + b.invMass + crossA.dot(spinA) + crossB.dot(spinB))
-  const speed = () =>
-    a.velocity.dot(axis) - b.velocity.dot(axis) + a.spin.dot(crossA) - b.spin.dot(crossB)
-  let total = 0
-  return {
-    speed,
-    mass,
-    total: () => total,
-    predict: (target = 0) => total + (target - speed()) * mass,
-    apply(next: number) {
-      const change = next - total
-      total = next
-      a.velocity.addScaledVector(axis, change * a.invMass)
-      b.velocity.addScaledVector(axis, -change * b.invMass)
-      a.spin.addScaledVector(spinA, change)
-      b.spin.addScaledVector(spinB, -change)
-      return Math.abs(change)
-    },
+// Keep the same addition order as two Vector3.addScaledVector calls.
+function addPair(v: Vector3, u: Vector3, x: number, w: Vector3, y: number) {
+  v.x = v.x + u.x * x + w.x * y
+  v.y = v.y + u.y * x + w.y * y
+  v.z = v.z + u.z * x + w.z * y
+}
+// Keep the hot relaxation methods shared across rows. Contacts and
+// springs both read the same accumulated scalar impulse.
+class ImpulseRow {
+  private readonly crossA: Vector3
+  private readonly crossB: Vector3
+  private readonly spinA: Vector3
+  private readonly spinB: Vector3
+  readonly mass: number
+  private accumulated = 0
+  constructor(
+    private readonly a: Body,
+    private readonly b: Body,
+    ra: Vector3,
+    rb: Vector3,
+    private readonly axis: Vector3,
+  ) {
+    this.crossA = new Vector3().crossVectors(ra, axis)
+    this.crossB = new Vector3().crossVectors(rb, axis)
+    this.spinA = torque(a, this.crossA)
+    this.spinB = torque(b, this.crossB)
+    this.mass = 1 / (a.invMass + b.invMass + this.crossA.dot(this.spinA) + this.crossB.dot(this.spinB))
   }
+  speed() {
+    const { a, b, axis, crossA, crossB } = this
+    return a.velocity.dot(axis) - b.velocity.dot(axis) + a.spin.dot(crossA) - b.spin.dot(crossB)
+  }
+  total() {
+    return this.accumulated
+  }
+  predict(target = 0) {
+    return this.accumulated + (target - this.speed()) * this.mass
+  }
+  // Both tangent impulses use the same pre-friction velocity. Write each
+  // component once, including when a contact releases its previous load.
+  applyPair(next: number, second: ImpulseRow, other: number) {
+    const x = next - this.accumulated,
+      y = other - second.accumulated
+    this.accumulated = next
+    second.accumulated = other
+    if (x === 0 && y === 0) return 0
+    const { a, b } = this
+    addPair(a.velocity, this.axis, x * a.invMass, second.axis, y * a.invMass)
+    addPair(a.spin, this.spinA, x, second.spinA, y)
+    if (b.invMass) {
+      addPair(b.velocity, this.axis, -x * b.invMass, second.axis, -y * b.invMass)
+      addPair(b.spin, this.spinB, -x, second.spinB, -y)
+    }
+    return Math.max(Math.abs(x), Math.abs(y))
+  }
+  apply(next: number) {
+    const change = next - this.accumulated
+    this.accumulated = next
+    if (change === 0) return 0
+    const { a, b, axis, spinA, spinB } = this
+    a.velocity.addScaledVector(axis, change * a.invMass)
+    b.velocity.addScaledVector(axis, -change * b.invMass)
+    a.spin.addScaledVector(spinA, change)
+    b.spin.addScaledVector(spinB, -change)
+    return Math.abs(change)
+  }
+}
+export function impulseRow(a: Body, b: Body, ra: Vector3, rb: Vector3, axis: Vector3) {
+  return new ImpulseRow(a, b, ra, rb, axis)
 }
 export function constraint(
   a: Body,
@@ -111,10 +156,16 @@ export function constraint(
     const load = Math.max(0, normal.predict(target))
     const delta = normal.apply(load)
     if (!mu || !friction) return delta
+    if (load === 0) return Math.max(delta, u.applyPair(0, v, 0))
     const x = u.predict(),
       y = v.predict()
+    // The sum of absolute values bounds the tangent impulse length.
+    // Keep a margin for rounding before bypassing the radial clamp.
+    const budget = load * mu
+    if (Math.abs(x) + Math.abs(y) < budget * (1 - 4 * Number.EPSILON))
+      return Math.max(delta, u.applyPair(x, v, y))
     const length = Math.hypot(x, y)
-    const scale = length > 0 ? Math.min(1, (load * mu) / length) : 0
-    return Math.max(delta, u.apply(x * scale), v.apply(y * scale))
+    const scale = length > 0 ? Math.min(1, budget / length) : 0
+    return Math.max(delta, u.applyPair(x * scale, v, y * scale))
   }
 }

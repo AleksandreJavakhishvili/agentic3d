@@ -2,7 +2,7 @@ import { impactAudit } from '../src/physics/impact-audit.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Quaternion, Vector3 } from 'three'
-import { constraint } from '../src/physics/impulse.js'
+import { constraint, impulseRow } from '../src/physics/impulse.js'
 
 function sphere(m: number, v: number) {
   return {
@@ -111,5 +111,45 @@ test('point impulse checks detect invalid friction and torque even when total im
     assert.equal(report.failures.linearImpulse, undefined)
     if (metric) assert.ok(report.failures[metric])
     else assert.equal(report.violations, 0)
+  }
+})
+
+test('paired friction updates match scalar rows through loading, sliding and release', () => {
+  for (const dynamic of [true, false]) {
+    const a = sphere(3, 0),
+      b = sphere(7, 0)
+    if (!dynamic) {
+      b.invMass = 0
+      b.invInertia.setScalar(0)
+    }
+    a.spin.set(0.2, 0.4, -0.6)
+    b.spin.set(-0.3, 0.7, 0.1)
+    const n = new Vector3(2, -1, 3).normalize()
+    const t = new Vector3(1, 0, 0).cross(n).normalize()
+    const u = n.clone().cross(t)
+    const ra = new Vector3(0.5, 0.2, -0.1),
+      rb = new Vector3(-0.4, 0.3, 0.7)
+    const x = impulseRow(a, b, ra, rb, t),
+      y = impulseRow(a, b, ra, rb, u)
+    const first = { ...a, velocity: a.velocity.clone(), spin: a.spin.clone() }
+    const second = { ...b, velocity: b.velocity.clone(), spin: b.spin.clone() }
+    const left = impulseRow(first, second, ra, rb, t),
+      right = impulseRow(first, second, ra, rb, u)
+    for (const [p, q] of [
+      [1, 0.5],
+      [2, 0],
+      [2, -3],
+      [-0.1, 4],
+      [0, 0],
+      [0, 0],
+    ]) {
+      assert.equal(x.applyPair(p, y, q), Math.max(left.apply(p), right.apply(q)))
+      for (const key of ['velocity', 'spin'] as const) {
+        assert.deepEqual(a[key], first[key])
+        assert.deepEqual(b[key], second[key])
+      }
+      assert.equal(x.total(), p)
+      assert.equal(y.total(), q)
+    }
   }
 })

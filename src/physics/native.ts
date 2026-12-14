@@ -88,7 +88,7 @@ function sphereContact(position: Vector3, radius: number, b: Body): Contact | un
   n.set(0, 0, 0).setComponent(axis, nearest.getComponent(axis) < 0 ? -1 : 1)
   return { n: n.applyQuaternion(b.orientation), overlap: radius + gap }
 }
-function contact(a: Body, b: Body): Manifold | undefined {
+function contact(a: Body, b: Body, includePoints = true): Manifold | undefined {
   if (a.radius || b.radius) {
     const [sphere, other] = a.radius ? [a, b] : [b, a]
     const c = sphereContact(sphere.position, sphere.radius, other)
@@ -96,7 +96,7 @@ function contact(a: Body, b: Body): Manifold | undefined {
     const point = sphere.position.clone().addScaledVector(c.n, -sphere.radius)
     return { n: a.radius ? c.n : c.n.negate(), overlap: c.overlap, points: [point] }
   }
-  if (!a.cylinder) return b.cylinder ? boxCylinder(a, b) : boxContact(a, b)
+  if (!a.cylinder) return b.cylinder ? boxCylinder(a, b) : boxContact(a, b, includePoints)
   if (b.cylinder) return cylinderPair(a, b)
   const hit = boxCylinder(b, a)
   if (hit) hit.n.negate()
@@ -274,9 +274,12 @@ export const backend: PhysicsBackend = {
             stats.pairChecks++
             if (a.position.distanceToSquared(b.position) > (a.bound + b.bound + 2e-8) ** 2) return
             stats.narrowPhaseTests++
-            const c = contact(a, b)
-            if (!c) return
             const key = i * bodies.length + index
+            // Later position passes need updated separation, but the solver
+            // has already captured this pair's contact points.
+            const first = !resolved.has(key)
+            const c = contact(a, b, first)
+            if (!c) return
             if (!contacts.has(key))
               contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
             if (c.overlap > 1e-7) penetrations = true
@@ -286,8 +289,6 @@ export const backend: PhysicsBackend = {
             const { n, overlap } = c
             const elasticity = (a.instance.config.restitution + b.instance.config.restitution) / 2
             const mu = (a.instance.config.friction + b.instance.config.friction) / 2
-            // Keep one constraint per manifold point through all solver iterations.
-            const first = !resolved.has(key)
             if (first) {
               const receipts = audit?.record(a, b, c, mu, elasticity, threshold)
               // A line contact with a stationary plane can roll continuously.

@@ -315,7 +315,7 @@ Read `profile.diagnostics.impacts`. The SDK equivalent for manual stepping is `o
 
 The marble example above checked 114 pairs, including two coupled pairs. The same command on `examples/rolling.json` checked 840 multi-point pairs with 3,120 points. Both had zero violations. The audit observes the main rigid velocity solve. Cloth, fiber, pre-drift push transfer, positional correction and missed collisions fall outside it. The [verification guide](../verification/README.md) distinguishes the equation proofs from these floating-point observations.
 
-The native friction solve now allows up to 256 passes when dynamic nonspheres are present and 32 otherwise. It exits early when impulse changes fall below 10⁻¹¹. A local 120-tick rolling run with profiling off took 132 ms versus 65 ms with the previous 64-pass cap (median of five runs after warmup). Increasing the limit removed the observed speed residuals, and can change trajectories. The iteration cap does not guarantee convergence in arbitrary stacks.
+The native friction solve now allows up to 256 passes when dynamic nonspheres are present and 32 otherwise. It exits early when impulse changes fall below 10⁻¹¹. Increasing the limit removed the observed speed residuals and can change trajectories. [Paired friction updates and box separation checks](PHYSICS-BENCHMARK.md#contact-solver-replay-and-timing) reduced the cost while preserving the measured replays. The iteration cap does not guarantee convergence in arbitrary stacks.
 
 ## Springs and elastic cables
 
