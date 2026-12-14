@@ -1,3 +1,4 @@
+import { energyChecks } from '../energy.js'
 import { carrierChecks } from '../carriers.js'
 import { sweepPredicate } from '../../src/physics/sweep-certificate.js'
 import { sphereEntry } from '../../src/physics/sphere-crossing.js'
@@ -110,6 +111,7 @@ for (const [i, statement] of [...statements].entries()) {
 }
 for await (const statement of carrierChecks()) console.log(statement)
 console.log('#print axioms upper40')
+for await (const statement of energyChecks()) console.log(statement)
 // Separating at the right speed while drifting together violates momentum.
 // Stopping an elastic pair preserves momentum but violates restitution.
 console.log(`

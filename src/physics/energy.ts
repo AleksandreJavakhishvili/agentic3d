@@ -122,3 +122,5 @@ export function energyAudit(
     }),
   }
 }
+
+export type EnergyReading = ReturnType<ReturnType<typeof energyAudit>['read']>

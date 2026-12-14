@@ -130,3 +130,22 @@ test('gravity, compressed springs and removing a body balance in joules', async 
     }
   }
 })
+
+test('SDK observers get independent snapshots in substep order', async (t) => {
+  const scene = coastingBrush('native', 1e-6)
+  scene.physics!.substeps = 4
+  const counts: number[] = []
+  const w = await openPhysics(evaluate(scene), {
+    onEnergy: (r) => {
+      counts.push(r.samples)
+      r.peakGain.valueJ = 10
+      r.totalJ = 10
+    },
+  })
+  t.after(() => w.free())
+  w.step()
+  w.step()
+  assert.deepEqual(counts, [1, 2, 3, 4, 5, 6, 7, 8])
+  assert.ok(w.energy()!.totalJ < 1e-4)
+  assert.ok(w.energy()!.peakGain.valueJ < 1e-9)
+})

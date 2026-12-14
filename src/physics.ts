@@ -1,4 +1,4 @@
-import { energyAudit } from './physics/energy.js'
+import { energyAudit, type EnergyReading } from './physics/energy.js'
 import type { CarrierProbe } from './physics/carrier-certificate.js'
 import type { ContactSink, ImpactReport } from './physics/impact-audit.js'
 import { strandSystem } from './physics/strands.js'
@@ -265,6 +265,7 @@ export async function openPhysics(
   frame: Frame,
   options: {
     energy?: boolean
+    onEnergy?: (reading: EnergyReading) => void
     auditImpacts?: boolean
     onContact?: ContactSink
     carrierProbe?: CarrierProbe
@@ -297,7 +298,7 @@ export async function openPhysics(
   const disabled = new Set<string>()
   const strands = strandSystem(frame, integration, solver, disabled)
   let energy: ReturnType<typeof energyAudit> | undefined
-  if (options.energy) {
+  if (options.energy || options.onEnergy) {
     try {
       energy = energyAudit(integration, solver, disabled, springs, strands)
     } catch (error) {
@@ -476,6 +477,7 @@ export async function openPhysics(
           energy?.afterAttachment,
         )
         energy?.sample(ticks + 1, i + 1, external)
+        if (options.onEnergy) options.onEnergy(energy!.read())
         if (solver.selfContacts) for (const name of solver.selfContacts) selfContacts.add(name)
         if (count > 1) {
           if (capture?.hit) capture.hit.fraction = (i + capture.hit.fraction) / count
