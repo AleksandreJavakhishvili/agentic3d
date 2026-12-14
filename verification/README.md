@@ -457,10 +457,22 @@ Use `jointCertificate` with `trace_game` for player inputs and game rules, or wi
   npm run -s open -- "$AGENTIC3D_HOME/dial.json" > /dev/null
   node -p "JSON.stringify({...require('./examples/replays/dial-catch.json'),stride:250,jointCertificate:{tick:162,throughTick:163,check:true}})" |
     npm run -s x trace_game - > "$AGENTIC3D_HOME/trace.json"
+  node -p 'JSON.stringify((({packetId,sha256,leanSha256})=>({packetId,sha256,leanSha256}))(require(process.argv[1]).jointCertificate))' "$AGENTIC3D_HOME/trace.json" |
+    npm run -s x verify_joints -
   joint_field() { node -p 'require(process.argv[1]).jointCertificate[process.argv[2]]' "$AGENTIC3D_HOME/trace.json" "$1"; }
   npm run -s physics:joints -- --replay "$(joint_field observations)" "$(joint_field sha256)" "$(joint_field scene)"
 )
 ```
+
+The SDK, CLI and MCP expose the same command. Keep the handles from a trusted capture. Verification uses the saved effective scene, even after a project restore or a temporary backend override. It leaves history and evidence files untouched.
+
+```ts
+const { packetId, sha256, leanSha256 } = trace.jointCertificate
+const verdict = await studio.call('verify_joints', { packetId, sha256, leanSha256 })
+if (!verdict.sceneReplayed || verdict.status !== 'verified') throw Error('Unverified joint motion')
+```
+
+The observation digest pins the scene digest and recorded inputs. The optional `leanSha256` pins the generated equations and local Lean specifications. The verifier regenerates the source and ignores the archived `Observed.lean`. Use `check:false` to require exact replay without running Lean. This returns `sceneReplayed:true` and `status:"unchecked"`. A mismatch fails the command before Lean runs and identifies the first differing solve and its tick and substep when available. The portable `physics:joints -- --replay` command in the example also works outside the original workspace.
 
 The action fires after tick 162. The slider target changes from 0 to 20 mm for tick 163. The [regression test](../tests/joint-packet.test.ts) checks all eight solves despite the sparse pose samples. A physics-only run keeps the target at zero.
 

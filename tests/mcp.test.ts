@@ -313,8 +313,13 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   }
 })
 
-test('compact MCP reviews an impact using only its workspace handle and digest', async (t) => {
-  const client = await connect(t, '--compact', '--tools', 'replace,simulate,review_impact')
+test('compact MCP reviews impacts and verifies game joints using only workspace handles and digests', async (t) => {
+  const client = await connect(
+    t,
+    '--compact',
+    '--tools',
+    'replace,simulate,review_impact,trace_game,verify_joints',
+  )
   const call = async (name: string, args: Record<string, unknown>) => {
     const result = await client.callTool({ name, arguments: args })
     assert.ok(!result.isError, JSON.stringify(result.content))
@@ -335,4 +340,19 @@ test('compact MCP reviews an impact using only its workspace handle and digest',
   assert.equal(reviewed.review.mode, 'append')
   assert.deepEqual(reviewed.certificate.formulaViolations, [])
   assert.equal(JSON.parse(readFileSync(reviewed.certificate.observations, 'utf8')).version, 15)
+
+  const scene = JSON.parse(readFileSync('examples/dial-catch.json', 'utf8'))
+  scene.physics.backend = 'native'
+  await call('replace', { base: 2, label: 'Game', scene })
+  const {
+    jointCertificate: { packetId, sha256 },
+  } = await call('trace_game', {
+    ...JSON.parse(readFileSync('examples/replays/dial-catch.json', 'utf8')),
+    stride: 250,
+    jointCertificate: { tick: 162, throughTick: 163 },
+  })
+  const verified = await call('verify_joints', { packetId, sha256, check: false })
+  assert.equal(verified.sceneReplayed, true)
+  assert.equal(verified.status, 'unchecked')
+  assert.equal(verified.solves, 8)
 })

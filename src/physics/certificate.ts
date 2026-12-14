@@ -772,7 +772,7 @@ export async function readObservationFile(path: string) {
   return readFile(path, 'utf8')
 }
 
-export const reviewImpactShape = {
+export const packetReference = {
   packetId: z
     .string()
     .regex(/^r[1-9][0-9]{0,15}-[a-zA-Z0-9_-]{6}$/)
@@ -781,6 +781,9 @@ export const reviewImpactShape = {
     .string()
     .regex(/^[0-9a-f]{64}$/)
     .describe('Expected SHA-256 of the original observation file.'),
+}
+export const reviewImpactShape = {
+  ...packetReference,
   formulas: impactFormulas,
   mode: z
     .enum(['append', 'replace'])
@@ -792,13 +795,17 @@ export const reviewImpactShape = {
     .describe('Run Lean. False exports an unchecked candidate and local diagnostics.'),
 }
 
-export async function reviewImpact(input: z.output<z.ZodObject<typeof reviewImpactShape>>) {
+export async function readWorkspacePacket(input: z.output<z.ZodObject<typeof packetReference>>) {
   const dir = join(local, 'exports', input.packetId)
   const file = join(dir, 'observations.json')
   if (!(await lstat(dir)).isDirectory() || !(await lstat(file)).isFile())
     throw Error('Expected a workspace observation packet')
   const data = await readObservationFile(file)
   if (sha256(data) !== input.sha256) throw Error('Observation SHA-256 mismatch')
+  return { dir, data }
+}
+export async function reviewImpact(input: z.output<z.ZodObject<typeof reviewImpactShape>>) {
+  const { data } = await readWorkspacePacket(input)
   const parent = await contactSource(data)
   if (!input.packetId.startsWith('r' + parent.revision + '-')) throw Error('Packet revision mismatch')
   const previous = parent.filter.formulas ?? []

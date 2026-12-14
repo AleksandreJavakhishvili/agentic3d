@@ -63,7 +63,8 @@ test('joint evidence follows player actions between sparse pose samples', async 
   await writeFile(file, altered)
   const mismatch = verify(file, sha256(altered))
   assert.equal(mismatch.status, 1)
-  assert.match(mismatch.stderr, /did not reproduce/)
+  assert.match(mismatch.stderr, /did not reproduce observations at solve 4 .*tick 163, substep 1/)
+  assert.match(mismatch.stderr, /Motor slide target was 20, replay used 0/)
   const gap = structuredClone(packet)
   gap.clock.splice(2, 2)
   gap.samples.splice(2, 2)
@@ -82,4 +83,45 @@ test('joint evidence follows player actions between sparse pose samples', async 
     studio.call('simulate', { revision, steps: 2, backend: 'rapier', jointCertificate: { tick: 1 } }),
     /native joints/,
   )
+})
+
+test('a pinned verification survives project changes and distrusts saved Lean and edited files', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    scene: evaluate(dial).scene,
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Rapier source',
+  })
+  const { jointCertificate: proof } = await studio.call('simulate', {
+    revision,
+    steps: 2,
+    backend: 'native',
+    jointCertificate: { tick: 2 },
+  })
+  assert.ok(proof)
+  const { packetId, sha256: digest } = proof
+  const ref = { packetId, sha256: digest, leanSha256: proof.leanSha256 }
+  await studio.call('restore', { base: revision, revision: 1, label: 'different project' })
+  const before = await studio.call('history', {})
+  await writeFile(proof.lean, 'corrupt')
+  const result = await studio.call('verify_joints', { ...ref, check: !!process.env.TEST_LEAN })
+  assert.equal(result.sceneReplayed, true)
+  assert.equal(result.status, process.env.TEST_LEAN ? 'verified' : 'unchecked')
+  assert.equal(result.leanSha256, proof.leanSha256)
+  assert.equal(await readFile(proof.lean, 'utf8'), 'corrupt')
+  await assert.rejects(studio.call('verify_joints', { ...ref, packetId: '../' + packetId }))
+  await assert.rejects(
+    studio.call('verify_joints', { ...ref, sha256: '0'.repeat(64) }),
+    /SHA-256 mismatch/,
+  )
+  await assert.rejects(
+    studio.call('verify_joints', { ...ref, check: false, leanSha256: '0'.repeat(64) }),
+    /Regenerated Lean SHA-256 mismatch/,
+  )
+  await writeFile(proof.scene, '{}')
+  await assert.rejects(studio.call('verify_joints', ref), /scene digest mismatch/)
+  await writeFile(proof.observations, '{}')
+  await assert.rejects(studio.call('verify_joints', ref), /SHA-256 mismatch/)
+  assert.deepEqual(await studio.call('history', {}), before)
 })
