@@ -7,7 +7,7 @@ import { evaluate } from '../src/scene.js'
 import { assetSchema } from '../src/assets.js'
 import { shapeGeometry, shapeSchema } from '../src/modeling.js'
 
-function solid(input: unknown) {
+function solid(input: unknown, holes = 0) {
   const mesh = shapeGeometry(shapeSchema.parse(input))
   assetSchema.parse(mesh)
   const { positions, indices, normals } = mesh
@@ -38,7 +38,7 @@ function solid(input: unknown) {
   }
   for (const edge of edges)
     assert.ok(edges.has(key(edge % vertices.length, Math.floor(edge / vertices.length))), 'open seam')
-  assert.equal(vertices.length - edges.size / 2 + indices.length / 3, 2)
+  assert.equal(vertices.length - edges.size / 2 + indices.length / 3, 2 - 2 * holes)
   assert.ok(volume > 0 && volume <= 1.000001)
   return volume
 }
@@ -190,4 +190,57 @@ test('reject invalid outlines, offsets, paths and tessellation limits', () => {
   ])
     assert.equal(shapeSchema.safeParse(input).success, false, JSON.stringify(input))
   assert.ok(z.toJSONSchema(shapeSchema))
+})
+
+const rectangle = (x: number, y: number, w = 2, h = 2) => [
+  [x, y],
+  [x + w, y],
+  [x + w, y + h],
+  [x, y + h],
+]
+const plate = {
+  kind: 'extrude',
+  polygon: rectangle(0, 0, 10, 6),
+  depth: 2,
+  holes: [rectangle(2, 2), rectangle(6, 2).reverse()],
+}
+
+test('two aligned openings preserve manifold seams, signed volume and genus', () => {
+  const volume = solid(plate, 2)
+  assert.ok(Math.abs(volume - 52 / 60) < 1e-6)
+  const reversed = {
+    ...plate,
+    polygon: plate.polygon.slice().reverse(),
+    holes: plate.holes.map((h) => h.slice().reverse()),
+  }
+  assert.ok(Math.abs(solid(reversed, 2) - volume) < 1e-6)
+  const cut = solid({ ...plate, bevel: 0.25 }, 2)
+  assert.ok(cut < volume && cut > 0.8)
+})
+
+test('extrusion rejects intersecting, touching, exterior, nested and bevel-colliding openings', () => {
+  for (const holes of [
+    [rectangle(0, 2)],
+    [rectangle(11, 2)],
+    [rectangle(9, 2)],
+    [rectangle(2, 2), rectangle(4, 2)],
+    [rectangle(2, 2), rectangle(3, 1)],
+    [rectangle(1, 1, 5, 4), rectangle(2, 2)],
+  ]) {
+    assert.equal(shapeSchema.safeParse({ ...plate, holes }).success, false)
+  }
+  for (const holes of [[rectangle(0.4, 2)], [rectangle(2, 2), rectangle(4.5, 2)]]) {
+    assert.equal(shapeSchema.safeParse({ ...plate, holes, bevel: 0.3 }).success, false)
+  }
+})
+
+test('crease angle isolates flat caps and inward facing hole walls', () => {
+  const mesh = shapeGeometry(shapeSchema.parse({ ...plate, creaseAngle: 30 }))
+  const normals = new Set<string>()
+  for (let i = 0; i < mesh.positions.length; i += 3) {
+    const p = new Vector3().fromArray(mesh.positions, i)
+    if (p.distanceTo(new Vector3(-0.3, -1 / 6, 0.5)) < 1e-6)
+      normals.add(mesh.normals!.slice(i, i + 3).join(','))
+  }
+  assert.deepEqual(normals, new Set(['0,0,1', '1,0,0', '0,1,0']))
 })

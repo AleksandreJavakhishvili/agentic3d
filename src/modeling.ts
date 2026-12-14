@@ -3,6 +3,7 @@ import { BufferGeometry, Float32BufferAttribute, Quaternion, ShapeUtils, Vector2
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { z } from 'zod'
 import { assetGeometry } from './assets.js'
+import { recomputeNormals } from './mesh.js'
 import { serialize } from './geometry.js'
 import type { Geometry } from './types.js'
 
@@ -20,6 +21,8 @@ const lathe = z.strictObject({
 const extrude = z.strictObject({
   kind: z.literal('extrude'),
   polygon: z.array(xy).min(3).max(128),
+  holes: z.array(z.array(xy).min(3).max(128)).max(32).optional(),
+  creaseAngle: z.number().min(0).max(180).optional(),
   depth: size.default(1),
   bevel: z.number().min(0).max(5000).default(0),
 })
@@ -93,9 +96,7 @@ function profile({ profile }: z.output<typeof lathe>) {
   return outline(p)
 }
 
-function footprint({ polygon, depth, bevel }: z.output<typeof extrude>) {
-  requireShape(2 * bevel < depth, 'Bevel must be below half the depth')
-  const p = outline(polygon.map((v) => new Vector2(...v)))
+function rim(p: Vector2[], bevel: number) {
   if (!bevel) return { p, cap: p }
   const n = p.length
   const edges = p.map((a, i) => difference(p[(i + 1) % n], a).normalize())
@@ -121,6 +122,98 @@ function footprint({ polygon, depth, bevel }: z.output<typeof extrude>) {
   }
   requireShape(ShapeUtils.area(cap) > 0, 'Bevel collapses polygon')
   return { p, cap: outline(cap) }
+}
+
+function contains(loop: Vector2[], p: Vector2) {
+  let inside = false
+  for (let i = 0; i < loop.length; i++) {
+    const a = loop[i],
+      b = loop[(i + 1) % loop.length]
+    if (a.y > p.y !== b.y > p.y && p.x < a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y))
+      inside = !inside
+  }
+  return inside
+}
+
+function footprint({ polygon, holes = [], bevel, depth }: z.output<typeof extrude>) {
+  requireShape(2 * bevel < depth, 'Bevel must be below half the depth')
+  const loops = [polygon, ...holes]
+  requireShape(
+    loops.reduce((n, l) => n + l.length, 0) <= 1024,
+    'Extrusion exceeds 1024 vertices per layer',
+  )
+  const rings = loops.map((loop, i) => {
+    const { p, cap } = rim(outline(loop.map((v) => new Vector2(...v))), i ? -bevel : bevel)
+    return i ? { p: p.slice().reverse(), cap: cap.slice().reverse() } : { p, cap }
+  })
+  for (const key of (bevel ? ['p', 'cap'] : ['p']) as ('p' | 'cap')[]) {
+    rings.forEach((ring, i) => {
+      const a = ring[key]
+      for (let j = 0; j < i; j++) {
+        const b = rings[j][key]
+        requireShape(
+          contains(b, a[0]) === (j === 0) && !contains(a, b[0]),
+          'Holes must stay inside the outline and cannot nest',
+        )
+        for (let u = 0; u < a.length; u++)
+          for (let v = 0; v < b.length; v++)
+            requireShape(
+              !intersects(a[u], a[(u + 1) % a.length], b[v], b[(v + 1) % b.length]),
+              'Extrusion contours touch or intersect',
+            )
+      }
+    })
+  }
+  return rings
+}
+
+// The CAD writer uses the same vertex ids as the mesh before shading splits.
+export function extrusionTopology(shape: z.output<typeof extrude>) {
+  const rings = footprint(shape)
+  const positions: number[] = [],
+    indices: number[] = [],
+    faces: number[][][] = []
+  const layer = (key: 'p' | 'cap', z: number) =>
+    rings.map((r) => r[key].map((v) => positions.push(v.x, v.y, z) / 3 - 1))
+  const bottom = layer('cap', 0),
+    top = layer('cap', shape.depth)
+  faces.push(
+    bottom.map((loop) => loop.slice().reverse()),
+    top,
+  )
+  const layers = [bottom]
+  if (shape.bevel) layers.push(layer('p', shape.bevel), layer('p', shape.depth - shape.bevel))
+  layers.push(top)
+  for (let k = 1; k < layers.length; k++)
+    layers[k - 1].forEach((a, r) => {
+      const b = layers[k][r]
+      for (let i = 0; i < a.length; i++) {
+        const j = (i + 1) % a.length
+        faces.push([[a[i], a[j], b[j], b[i]]])
+        indices.push(a[i], a[j], b[j], a[i], b[j], b[i])
+      }
+    })
+  const lo = bottom.flat(),
+    hi = top.flat()
+  const caps = rings.map((r) => r.cap)
+  const points = caps.flat()
+  // Retry with a different sweep direction if aligned holes merge bridge edges.
+  for (const angle of [0, 0.413, 1.17]) {
+    const [outer, ...holes] = angle
+      ? caps.map((l) => l.map((v) => v.clone().rotateAround(new Vector2(), angle)))
+      : caps
+    const triangles = ShapeUtils.triangulateShape(outer, holes)
+    if (
+      triangles.length !== lo.length + 2 * holes.length - 2 ||
+      triangles.some(
+        ([a, b, c]) => difference(points[b], points[a]).cross(difference(points[c], points[a])) <= 0,
+      )
+    )
+      continue
+    for (const [a, b, c] of triangles) indices.push(lo[c], lo[b], lo[a], hi[a], hi[b], hi[c])
+    return { positions, indices, faces }
+  }
+  throw new Error('Could not triangulate polygon')
 }
 
 type Section = { center: Vector3; u: Vector3; v: Vector3 }
@@ -267,21 +360,9 @@ export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
       break
     }
     case 'extrude': {
-      const { p, cap } = footprint(shape)
-      const layer = (points: Vector2[], z: number) => points.map((a) => vertex(new Vector3(a.x, a.y, z)))
-      const bottom = layer(cap, 0),
-        top = layer(cap, shape.depth)
-      if (shape.bevel) {
-        const low = layer(p, shape.bevel),
-          high = layer(p, shape.depth - shape.bevel)
-        bridge(bottom, low)
-        bridge(low, high)
-        bridge(high, top)
-      } else bridge(bottom, top)
-      const faces = ShapeUtils.triangulateShape(cap, [])
-      requireShape(faces.length === cap.length - 2, 'Could not triangulate polygon')
-      for (const [a, b, c] of faces)
-        indices.push(bottom[c], bottom[b], bottom[a], top[a], top[b], top[c])
+      const mesh = extrusionTopology(shape)
+      positions.push(...mesh.positions)
+      indices.push(...mesh.indices)
       break
     }
     case 'sweep': {
@@ -318,7 +399,11 @@ export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
       break
     }
   }
-  const result = assetGeometry({ positions, indices, normals: normals.length ? normals : undefined })
+  const result = assetGeometry(
+    shape.kind === 'extrude' && shape.creaseAngle !== undefined
+      ? recomputeNormals({ positions, indices }, shape.creaseAngle)
+      : { positions, indices, normals: normals.length ? normals : undefined },
+  )
   const points = new Float32Array(result.positions)
   const a = new Vector3(),
     b = new Vector3(),

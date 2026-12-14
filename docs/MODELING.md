@@ -42,7 +42,25 @@ The snippet assumes a material named `clay`. The cup stands on Z = 0. The genera
 
 **Lathe** revolves a continuous outline around Z through one full turn. The ends connect horizontally to the axis automatically. Only the ends may have zero radius. For a vessel, follow the exterior up to the lip and return along the interior to the floor. Include both wall thickness and base thickness.
 
-**Extrude** fills a simple XY polygon and extends it along Z. Concave outlines work. A positive bevel cuts a 45° chamfer into both caps in source coordinates. Keep it below half the depth and small enough for every inset edge to survive. Holes and multiple contours are unsupported.
+**Extrude** fills a simple XY polygon and extends it along Z. Concave outlines work. A positive bevel cuts a 45° chamfer into both caps in source coordinates. Keep it below half the depth and small enough for every inset edge to survive. The optional `holes` array cuts up to 32 through openings. Each loop takes 3–128 XY pairs, with a total limit of 1,024 points including the outer polygon. Openings must stay strictly inside the perimeter and clear of each other, including after the bevel expands them. Nested holes are invalid. Set `creaseAngle` in degrees from 0 to 180 to split shading at sharp edges before scaling. Omitting it keeps the original smooth shading.
+
+For a mounting plate, use this shape with part dimensions `[10, 6, 2]` in millimetres.
+
+```json
+{
+  "kind": "extrude",
+  "polygon": [[0,0],[10,0],[10,6],[0,6]],
+  "holes": [
+    [[2,2],[4,2],[4,4],[2,4]],
+    [[6,2],[8,2],[8,4],[6,4]]
+  ],
+  "depth": 2,
+  "bevel": 0.25,
+  "creaseAngle": 30
+}
+```
+
+The [openwork pendant](../examples/openwork.json) uses 21 openings in one beveled plate. Run `npm run -s open -- examples/openwork.json` to inspect it. The [STEP writer](CAD.md) preserves each extrusion as a solid with planar faces.
 
 For either outline, use either winding, omit repeated closing points and remove redundant collinear vertices. Outlines must have positive area in magnitude and cannot cross or touch themselves.
 

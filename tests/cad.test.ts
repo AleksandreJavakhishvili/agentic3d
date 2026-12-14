@@ -44,23 +44,29 @@ from OCP.TopExp import TopExp_Explorer
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.Bnd import Bnd_Box
+from OCP.BRepGProp import BRepGProp
+from OCP.GProp import GProp_GProps
 reader=STEPControl_Reader()
 assert reader.ReadFile(sys.argv[1]) == IFSelect_RetDone
 assert reader.TransferRoots()
 shape=reader.OneShape()
+volume=GProp_GProps()
 def count(kind):
     explorer=TopExp_Explorer(shape,kind)
     n=0
     while explorer.More():
         if kind == TopAbs_SOLID:
             assert BRepCheck_Analyzer(explorer.Current()).IsValid()
+            props=GProp_GProps()
+            BRepGProp.VolumeProperties_s(explorer.Current(),props)
+            volume.Add(props)
         n+=1
         explorer.Next()
     return n
 box=Bnd_Box()
 BRepBndLib.AddOptimal_s(shape,box,False,False)
 print(json.dumps(dict(bounds=box.CornerMin().Coord()+box.CornerMax().Coord(),
-                      solids=count(TopAbs_SOLID),faces=count(TopAbs_FACE))),flush=True)
+                      solids=count(TopAbs_SOLID),faces=count(TopAbs_FACE),volume=volume.Mass())),flush=True)
 `,
       path,
     ],
@@ -98,6 +104,64 @@ test('STEP round trips analytic solids in mm', async () => {
     assert.equal(file.solids, imported.solids)
     assert.equal(file.triangles, 0)
     close(imported.bounds, bounds(frame))
+  }
+})
+
+test('STEP preserves through holes and beveled rims as planar solid faces', async () => {
+  for (const bevel of [0, 0.5]) {
+    const frame = evaluate({
+      ...assembly,
+      shapes: {
+        plate: {
+          kind: 'extrude',
+          polygon: [
+            [0, 0],
+            [12, 0],
+            [12, 8],
+            [0, 8],
+          ],
+          holes: [
+            [
+              [2, 3],
+              [4, 3],
+              [4, 5],
+              [2, 5],
+            ],
+            [
+              [8, 3],
+              [8, 5],
+              [10, 5],
+              [10, 3],
+            ],
+          ],
+          depth: 4,
+          bevel,
+          creaseAngle: 15,
+        },
+      },
+      parts: {
+        plate: {
+          shape: 'procedural',
+          asset: 'plate',
+          material: 'shell',
+          dimensions: [18, 8, 4],
+          position: [7, -2, 5],
+          rotation: [23, 45, 17],
+        },
+      },
+    })
+    const file = await exportCad(frame, 9, 'step')
+    assert.equal(file.solids, 1)
+    assert.equal(file.surfaces, 0)
+    assert.equal(file.triangles, 0)
+    const imported = readStep(file.path)
+    assert.equal(imported.solids, 1)
+    assert.equal(imported.faces, 2 + 12 * (bevel ? 3 : 1))
+    close(imported.bounds, bounds(frame))
+    // At inset t the area is (12-2t)(8-2t) - 2(2+2t)^2.
+    // Integrate both bevels and apply the part's 1.5x stretch along X.
+    const expected = 1.5 * (88 * 4 - 56 * bevel ** 2 - (8 / 3) * bevel ** 3)
+    assert.ok(Math.abs(imported.volume - expected) < 1e-6, String(imported.volume))
   }
 })
 

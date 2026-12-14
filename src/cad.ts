@@ -2,8 +2,13 @@ import { expandedParts } from './game/prefabs.js'
 import { execFile } from 'node:child_process'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { extrusionTopology } from './modeling.js'
 import { exportDirectory, root } from './workspace.js'
 import type { Frame } from './types.js'
+
+type CadMesh = Pick<Frame['model']['meshes'][string], 'positions' | 'indices'> & {
+  faces?: number[][][]
+}
 
 type Counts = { solids: number; surfaces: number; triangles: number }
 
@@ -14,14 +19,27 @@ export async function exportCad(
   material?: string,
 ) {
   if (format !== 'step' && format !== 'stl') throw Error('Expected step or stl')
-  const meshes = new Map<string, Pick<Frame['model']['meshes'][string], 'positions' | 'indices'>>()
+  const meshes = new Map<string, CadMesh>()
   const { parts } = expandedParts(scene)
   const objects = Object.entries(model.objects)
     .filter(([, o]) => material === undefined || o.material === material)
     .map(([name, { mesh, matrix }]) => {
-      const { positions, indices } = model.meshes[mesh]
-      meshes.set(mesh, { positions, indices })
       const part = parts[name]
+      if (!meshes.has(mesh)) {
+        const { positions, indices } = model.meshes[mesh]
+        const data: CadMesh = { positions, indices }
+        if (
+          format === 'step' &&
+          part?.shape === 'procedural' &&
+          part.asset &&
+          mesh === 'procedural-' + part.asset
+        ) {
+          const profile = scene.shapes?.[part.asset]
+          // Face indices still address the normalized vertices after normal splitting.
+          if (profile?.kind === 'extrude') data.faces = extrusionTopology(profile).faces
+        }
+        meshes.set(mesh, data)
+      }
       const shape = part && mesh === 'primitive-' + part.shape ? part.shape : undefined
       const torus =
         scene.generator === 'torus' && name === 'form' && mesh === 'form' ? scene.parameters : undefined

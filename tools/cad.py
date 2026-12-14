@@ -21,14 +21,19 @@ def dot(a, b):
     return sum(x*y for x, y in zip(a, b))
 
 
-def triangles(obj, meshes):
-    mesh = meshes[obj['mesh']]
-    m = obj['matrix']
-    mirrored = dot(cross(m[:3], m[4:7]), m[8:11]) < 0
+def world_points(mesh, m):
     points = []
     coords = iter(mesh['positions'])
     for x, y, z in zip(coords, coords, coords, strict=True):
         points.append(tuple(m[i]*x + m[i+4]*y + m[i+8]*z + m[i+12] for i in range(3)))
+    return points
+
+
+def triangles(obj, meshes):
+    mesh = meshes[obj['mesh']]
+    m = obj['matrix']
+    mirrored = dot(cross(m[:3], m[4:7]), m[8:11]) < 0
+    points = world_points(mesh, m)
     ids = iter(mesh['indices'])
     for i, j, k in zip(ids, ids, ids, strict=True):
         a, b, c = points[i], points[j], points[k]
@@ -68,6 +73,40 @@ def placement(obj):
     if dot(cross(*unit[:2]), unit[2]) < 0:
         y = -y
     return (x, y, z), unit
+
+
+def extrusion(mesh, matrix):
+    from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon,
+                                    BRepBuilderAPI_MakeSolid, BRepBuilderAPI_Sewing)
+    from OCP.BRepCheck import BRepCheck_Analyzer
+    from OCP.BRepLib import BRepLib
+    from OCP.TopAbs import TopAbs_SHELL
+    from OCP.TopoDS import TopoDS
+    from OCP.gp import gp_Pnt
+
+    points = [gp_Pnt(*p) for p in world_points(mesh, matrix)]
+
+    def wire(loop):
+        polygon = BRepBuilderAPI_MakePolygon()
+        for index in loop:
+            polygon.Add(points[index])
+        polygon.Close()
+        return polygon.Wire()
+
+    sewing = BRepBuilderAPI_Sewing()
+    for outer, *holes in mesh['faces']:
+        face = BRepBuilderAPI_MakeFace(wire(outer), True)
+        for hole in holes:
+            face.Add(wire(hole))
+        sewing.Add(face.Face())
+    sewing.Perform()
+    shell = sewing.SewedShape()
+    if shell.IsNull() or shell.ShapeType() != TopAbs_SHELL or sewing.NbFreeEdges():
+        raise ValueError('Extrusion faces did not form a closed shell')
+    body = BRepBuilderAPI_MakeSolid(TopoDS.Shell(shell)).Solid()
+    if not BRepLib.OrientClosedSolid_s(body) or not BRepCheck_Analyzer(body).IsValid():
+        raise ValueError('Invalid extrusion solid')
+    return body
 
 
 def solid(obj):
@@ -201,7 +240,11 @@ def step(path, objects, meshes):
     writer = STEPControl_Writer()
     surfaces = []
     for obj in objects:
-        body = solid(obj) if 'shape' in obj or 'torus' in obj else None
+        mesh = meshes[obj['mesh']]
+        if 'faces' in mesh:
+            body = extrusion(mesh, obj['matrix'])
+        else:
+            body = solid(obj) if 'shape' in obj or 'torus' in obj else None
         if body is None:
             surfaces.append(obj)
         elif writer.Transfer(body, STEPControl_AsIs) != IFSelect_RetDone:
