@@ -1,0 +1,336 @@
+import './isolated.js'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Vector3 } from 'three'
+import { evaluate, openPhysics, openStudio, type ShapeCast } from '../src/sdk.js'
+import { localPose } from '../src/pose.js'
+import example from '../examples/physics.json' with { type: 'json' }
+import level from '../examples/prism-lock.json' with { type: 'json' }
+import route from '../examples/replays/prism-lock.json' with { type: 'json' }
+
+type XYZ = [number, number, number]
+function sequence(seed: number) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 2 ** 32
+  }
+}
+function scene(shape: string, rotation: XYZ = [0, 0, 0], backend = 'native') {
+  return evaluate({
+    ...example,
+    parts: {
+      body: {
+        shape,
+        material: 'brass',
+        dimensions: shape === 'sphere' ? [6, 6, 6] : [6, 6, 10],
+        rotation,
+        position: [0, 0, 0],
+      },
+    },
+    physics: { backend, bodies: { body: { type: 'fixed', shape } } },
+  })
+}
+function near(actual: number, expected: number) {
+  assert.ok(Math.abs(actual - expected) < 1e-6, actual + ' vs ' + expected)
+}
+const forward: ShapeCast = { from: 'pearl', direction: [1, 0, 0], maxDistance: 200, exclude: ['deck'] }
+const path: ShapeCast = {
+  origin: [-10, 0, 0],
+  direction: [2, 0, 0],
+  maxDistance: 20,
+  shape: { type: 'sphere', radius: 2 },
+}
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' sweeps oriented probes and reports target witnesses', async (t) => {
+    const w = await openPhysics(scene('box', undefined, backend))
+    t.after(() => w.free())
+    const probes: ShapeCast[] = [
+      { ...path, maxDistance: 5 },
+      { ...path, shape: { type: 'box', halfExtents: [1, 2, 3], rotation: [0, 90, 0] } },
+      { ...path, shape: { type: 'cylinder', radius: 1, halfHeight: 2, rotation: [0, 90, 0] } },
+      {
+        ...path,
+        shape: { type: 'capsule', radius: 1, halfSegment: 2, rotation: [0, 90, 0] },
+        margin: 0.25,
+      },
+      {
+        ...path,
+        shape: {
+          type: 'hull',
+          points: [
+            [0, -1, 0],
+            [0, 2, 0],
+          ],
+          rotation: [0, 0, -90],
+        },
+      },
+      { ...path, origin: [-10, 4, 0] },
+    ]
+    const hits = w.castShapes(probes)
+    hits.forEach((hit, i) => {
+      assert.ok(hit?.point && hit.normal)
+      near(hit.distance, [5, 4, 5, 3.75, 5, 7 - Math.sqrt(3)][i])
+      near(hit.center[0], hit.distance - 10)
+      near(hit.point[0], -3)
+      near(hit.normal[0], i === 5 ? -Math.sqrt(3) / 2 : -1)
+    })
+    assert.deepEqual(w.castShapes([{ ...path, maxDistance: 4.99 }]), [null])
+    for (const x of [0, -5]) {
+      const [hit] = w.castShapes([{ ...path, origin: [x, 0, 0], direction: [-1, 0, 0] }])
+      assert.ok(hit?.initialContact)
+      assert.equal(hit.distance, 0)
+      assert.equal(hit.normal, null)
+      assert.equal(hit.point, null)
+    }
+    assert.throws(() => w.castShapes([{ ...path, shape: undefined }]), /Specify/)
+    assert.throws(() => w.castShapes([{ ...path, margin: -1 }]))
+    assert.throws(() => w.castShapes(Array(33).fill(path)))
+  })
+  test(backend + ' sweeps the current collider with live filters', async (t) => {
+    const w = await openPhysics(evaluate({ ...level, physics: { ...level.physics, backend } }))
+    t.after(() => w.free())
+    near(w.castShapes([forward])[0]!.distance, 29)
+    w.setCollisions('pearl', ['foam', 'default'])
+    assert.equal(w.castShapes([forward])[0]?.body, 'foam_field')
+    w.enable('foam_field', false)
+    near(w.castShapes([forward])[0]!.distance, 144)
+    w.impulse('pearl', [40, 0, 0])
+    w.step()
+    assert.ok(w.castShapes([forward])[0]!.distance < 144)
+    w.reset('pearl')
+    near(w.castShapes([forward])[0]!.distance, 144)
+    w.enable('pearl', false)
+    assert.deepEqual(w.castShapes([forward]), [null])
+    w.free()
+    assert.throws(() => w.castShapes([forward]), /freed/)
+  })
+}
+test('exact tangency and near misses on a sphere', async (t) => {
+  const w = await openPhysics(scene('sphere'))
+  t.after(() => w.free())
+  const [hit, miss] = w.castShapes([
+    { ...path, origin: [-10, 5, 0] },
+    { ...path, origin: [-10, 5.00001, 0] },
+  ])
+  assert.equal(hit?.distance, 10)
+  assert.deepEqual(hit.point, [0, 3, 0])
+  assert.equal(miss, null)
+})
+test('casts in simulation and traces see the filter at each sample', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    scene: evaluate(level).scene,
+    base: 1,
+    label: 'sweep',
+  })
+  const sim = await studio.call('simulate', { revision, steps: 3, stride: 2, casts: [forward] })
+  assert.deepEqual(
+    sim.frames.map((f) => f.castHits?.[0]?.distance),
+    [29, 29, 29],
+  )
+  const trace = await studio.call('trace_game', {
+    revision,
+    ...route,
+    casts: [forward],
+    stop: { kind: 'event', type: 'collisions' },
+  })
+  assert.equal(trace.samples.at(-2)?.castHits?.[0]?.body, 'coral_field')
+  assert.equal(trace.samples.at(-1)?.castHits?.[0]?.body, 'foam_field')
+})
+test('near-parallel and grazing regression cases', async (t) => {
+  const rotation: XYZ = [184.43201864138246, 350.8135173562914, 314.9619511887431]
+  const box = await openPhysics(scene('box', rotation))
+  t.after(() => box.free())
+  const cases: ShapeCast[] = [
+    {
+      origin: [-15, -7.9968932047486305, -0.8845466487109661],
+      direction: [1, 0, 0],
+      maxDistance: 30,
+      shape: {
+        type: 'box',
+        rotation: [127.65970135107636, 329.375870609656, 16.011007837951183],
+        halfExtents: [1.7308302430808544, 1.7308302430808544, 2.8750002097710965],
+      },
+    },
+    {
+      origin: [-15, 0.3921952471137047, 6.5707895047962666],
+      direction: [1, 0, 0],
+      maxDistance: 30,
+      shape: {
+        type: 'cylinder',
+        rotation: [81.46823862567544, 124.88287263549864, 268.5580736026168],
+        radius: 0.9071948213875294,
+        halfHeight: 3.374412046037614,
+      },
+    },
+    {
+      origin: [-15, -0.615956362336874, -6.986931219696999],
+      direction: [1, 0, 0],
+      maxDistance: 30,
+      shape: {
+        type: 'capsule',
+        rotation: [235.88188734836876, 263.52301374077797, 169.4313386734575],
+        radius: 1.2710776773653925,
+        halfSegment: 3.5961051511019466,
+      },
+    },
+  ]
+  // A separating direction perpendicular to the path proves a miss for
+  // the entire sweep, including both sub-micron clearances.
+  const target = axes(rotation)
+  cases.forEach(({ origin, shape }, i) => {
+    const angle = [4.635042969253309, 0.08073893119725768, 3.222331584787051][i]
+    const n = new Vector3(0, Math.sin(angle), Math.cos(angle))
+    function span(basis: Vector3[], half: XYZ) {
+      return basis.reduce((sum, v, j) => sum + Math.abs(n.dot(v)) * half[j], 0)
+    }
+    assert.ok(shape && (shape.type === 'box' || shape.type === 'cylinder' || shape.type === 'capsule'))
+    const basis = axes(shape.rotation!)
+    const axial = Math.abs(n.dot(basis[2]))
+    const r =
+      shape.type === 'box'
+        ? span(basis, shape.halfExtents)
+        : shape.type === 'cylinder'
+          ? shape.halfHeight * axial + shape.radius * Math.sqrt(1 - axial ** 2)
+          : shape.halfSegment * axial + shape.radius
+    const gap = n.dot(new Vector3(...origin!)) - span(target, [3, 3, 5]) - r
+    assert.ok(gap > 0.0003)
+  })
+  assert.deepEqual(box.castShapes(cases), [null, null, null])
+  const cylinder = await openPhysics(
+    scene('cylinder', [201.11052612774074, 23.48724788054824, 276.2628397811204]),
+  )
+  t.after(() => cylinder.free())
+  near(
+    cylinder.castShapes([
+      {
+        origin: [-15, 2.757050447165966, -0.8273435048758984],
+        direction: [1, 0, 0],
+        maxDistance: 30,
+        shape: {
+          type: 'cylinder',
+          rotation: [321.73178689554334, 87.56677449680865, 10.303770639002323],
+          radius: 1.7387042513489723,
+          halfHeight: 3.842225187681615,
+        },
+      },
+    ])[0]!.distance,
+    8.33087727,
+  )
+})
+test('a discarded support point recovers without stalling', async (t) => {
+  const w = await openPhysics(scene('box', [51.50813290849328, 139.9139800015837, 282.5466063246131]))
+  t.after(() => w.free())
+  near(
+    w.castShapes([
+      {
+        origin: [-15, 7.601204801350832, -0.8009439408779144],
+        direction: [1, 0, 0],
+        maxDistance: 30,
+        shape: {
+          type: 'cylinder',
+          rotation: [56.73194878734648, 232.03972812741995, 293.44576391391456],
+          radius: 0.5804872193746269,
+          halfHeight: 1.431930992975831,
+        },
+      },
+    ])[0]!.distance,
+    15.59744183,
+  )
+})
+// Independent continuous separating-axis test. Each axis bounds the interval
+// during which the two projected boxes overlap.
+function axes(rotation: XYZ) {
+  const matrix = localPose({ position: [0, 0, 0], rotation })
+  return [0, 1, 2].map((i) => new Vector3().setFromMatrixColumn(matrix, i))
+}
+function interval(a: Vector3[], b: Vector3[], origin: Vector3, direction: Vector3) {
+  let lo = 0,
+    hi = 30
+  const edges = a.flatMap((x) => b.map((y) => x.clone().cross(y)))
+  for (const n of [...a, ...b, ...edges]) {
+    const r = [...a, ...b].reduce((sum, v, i) => sum + Math.abs(n.dot(v)) * [3, 3, 5, 1, 2, 3][i], 0)
+    const p = origin.dot(n),
+      v = direction.dot(n)
+    if (!v) {
+      if (Math.abs(p) > r) return null
+      continue
+    }
+    const x = (-r - p) / v,
+      y = (r - p) / v
+    lo = Math.max(lo, Math.min(x, y))
+    hi = Math.min(hi, Math.max(x, y))
+    if (lo > hi) return null
+  }
+  return lo
+}
+test('oriented box sweeps match continuous separating axes', async (t) => {
+  const rotation: XYZ = [81, 23, 46]
+  const w = await openPhysics(scene('box', rotation))
+  t.after(() => w.free())
+  const random = sequence(12345)
+  const a = axes(rotation)
+  for (let i = 0; i < 1000; i++) {
+    const p = new Vector3(-15, 16 * random() - 8, 16 * random() - 8)
+    const d = new Vector3(1, random() - 0.5, random() - 0.5).normalize()
+    const rot: XYZ = [360 * random(), 360 * random(), 360 * random()]
+    const expected = interval(a, axes(rot), p, d)
+    const [hit] = w.castShapes([
+      {
+        origin: p.toArray(),
+        direction: d.toArray(),
+        maxDistance: 30,
+        shape: { type: 'box', rotation: rot, halfExtents: [1, 2, 3] },
+      },
+    ])
+    if (expected === null) assert.equal(hit, null)
+    else near(hit!.distance, expected)
+  }
+})
+
+// Find first contact independently by minimizing point-to-solid distance
+// along the path, then bisecting the approach up to that minimum.
+test('9,000 sphere casts match distances to rotated primitive solids', async (t) => {
+  const random = sequence(572347)
+  for (const type of ['cylinder', 'box', 'sphere']) {
+    const rotation: XYZ = [random() * 360, random() * 360, random() * 360]
+    const inverse = localPose({ position: [0, 0, 0], rotation }).invert()
+    const w = await openPhysics(scene(type, rotation))
+    t.after(() => w.free())
+    for (let i = 0; i < 3000; i++) {
+      const origin: XYZ = [-10, random() * 16 - 8, random() * 16 - 8]
+      const radius = 0.01 + random() * 2
+      function gap(t: number) {
+        const { x, y, z } = new Vector3(...origin).addScaledVector(axis, t).applyMatrix4(inverse)
+        if (type === 'sphere') return Math.hypot(x, y, z) - 3 - radius
+        const radial =
+          type === 'cylinder'
+            ? Math.max(0, Math.hypot(x, y) - 3)
+            : Math.hypot(Math.max(0, Math.abs(x) - 3), Math.max(0, Math.abs(y) - 3))
+        return Math.hypot(radial, Math.max(0, Math.abs(z) - 5)) - radius
+      }
+      const axis = new Vector3(1, 0, 0)
+      let a = 0,
+        b = 20
+      for (let j = 0; j < 65; j++) {
+        const l = (2 * a + b) / 3,
+          r = (a + 2 * b) / 3
+        if (gap(l) < gap(r)) b = r
+        else a = l
+      }
+      const [hit] = w.castShapes([{ ...path, origin, shape: { type: 'sphere', radius } }])
+      if (gap(b) > 0) {
+        assert.equal(hit, null)
+        continue
+      }
+      a = 0
+      for (let j = 0; j < 55; j++) {
+        const c = (a + b) / 2
+        if (gap(c) > 0) a = c
+        else b = c
+      }
+      near(hit!.distance, b)
+    }
+  }
+})

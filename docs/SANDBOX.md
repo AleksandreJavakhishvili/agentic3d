@@ -360,7 +360,7 @@ The native example reaches the unlock on tick 143. The last sample shows score 1
 - Event breakpoints can match either participant. A rule breakpoint such as `{"kind":"rule","index":0,"decision":"touching"}` stops when the jump trigger occurs without the required contact. Indices start at zero. The default decision is `fired`.
 - Each rule reports how often it fired and how often a matching trigger was blocked. Only the first failed check counts, in order of once, minScore and touching. A finish skips remaining rules.
 - The timeline interleaves events and decisions in execution order. Follow nextOffset by repeating the same request with the returned revision and offset until nextOffset is null. Each page replays from spawn and includes the same totals and samples. The default page size is 256, with a maximum limit of 2048.
-- Watch defaults to the player. Watch accepts up to 16 names. The 4096 sample budget counts watched poses, observed bodies and rays together. Each sample includes world matrices and visibility at tick zero, stride intervals and the last tick. Stride defaults to 30 and leaves event collection unchanged.
+- Watch defaults to the player. Watch accepts up to 16 names. The 4096 sample budget counts watched poses, observed bodies, joints, rays and [shape casts](PHYSICS.md#sweep-a-shape) together. Each sample includes world matrices and visibility at tick zero, stride intervals and the last tick. Stride defaults to 30 and leaves event collection unchanged.
 
 ### Find a brief peak with a sparse trace
 

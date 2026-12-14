@@ -265,6 +265,36 @@ At spawn, the first hit is the coral barrier 33 mm ahead and the second is the d
 - Both solvers use the same box, sphere and capped cylinder queries against their current poses. These measure fitted colliders. To check rendered pixels and visual occlusion use [game observation](SANDBOX.md#inspect-the-game-camera).
 - Batch 1 to 128 rays at a time. Each ray counts toward the command's per-sample output budget. The implementation scans bodies linearly and shares transformed collider geometry across a batch. See the [feedback example](SANDBOX.md#steer-from-live-measurements).
 
+## Sweep a shape
+
+Use `world.castShapes(queries)` or `session.castShapes(queries)` to check clearance without advancing time. In `simulate` and `trace_game`, supply 1–32 queries as `casts`. Each sample returns `castHits` in input order. Every cast counts against the sample budget.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/prism-lock.json
+  npm run -s x simulate '{"steps":0,"casts":[{"from":"pearl","direction":[1,0,0],"maxDistance":200,"exclude":["deck"]},{"from":"pearl","shape":{"type":"capsule","halfSegment":2,"radius":2},"direction":[1,0,0],"maxDistance":200,"exclude":["deck"],"margin":1}]}'
+)
+```
+
+The ball can travel 29 mm before touching the coral barrier. The upright capsule with 1 mm of extra clearance can travel 30 mm. Both queries exclude the supporting deck to avoid an immediate hit.
+
+Use the same direction, range, origin and filters as [rays](#measure-surfaces-with-rays). Supply `from` to sweep the body's fitted collider at its current rotation. An explicit `shape` overrides the moving geometry while retaining the source position and filters. Without `from`, supply a shape and use a world origin. Optional `margin` expands the probe in every direction.
+
+| Probe type | Dimensions in mm |
+| --- | --- |
+| sphere | `radius` |
+| box | `halfExtents` as three positive lengths |
+| cylinder | `radius` and `halfHeight` |
+| capsule | `radius` and `halfSegment` from center to either cap center |
+| hull | `points` with 1–128 local XYZ coordinates, treated as a convex hull |
+
+Explicit nonspherical probes accept a world `rotation` in XYZ degrees, default zero. Cylinders and capsules run along local Z. The hull origin stays at local zero even for asymmetric points.
+
+A miss returns null. A hit gives the nearest body and layer, translation distance, translated probe origin (`center`), a target surface `point` and outward `normal`. Starting in contact or overlap returns `initialContact: true`, zero distance and null point and normal. Otherwise `initialContact` is false.
+
+Both backends share a linear scan and a convex support query with a 96-iteration limit. Nonconvergence raises an error. Near grazing contact, floating-point tolerance can affect the reported distance. The sweep holds orientation and target poses fixed. It covers rigid spheres, boxes and cylinders. It does not predict simultaneous target motion or provide continuous collision response. Capsule and hull probes are query geometry only.
+
 ## Collision layers
 
 Assign a `layer` and an optional `collidesWith` list to any fixed, dynamic or kinematic body. The same fields work inside prefabs. For example, two runners can share a platform and pass through one another.

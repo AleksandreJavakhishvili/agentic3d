@@ -29,6 +29,7 @@ import {
 } from './physics/push.js'
 import { boundsReader } from './world-geometry.js'
 import { planPath, type PathQuery } from './physics/path.js'
+import { castShapes, type ShapeCast } from './physics/shape-casts.js'
 import { castRays, type RayQuery } from './physics/rays.js'
 import { collisionLayers, layerFields, layerList, canCollide } from './physics/layers.js'
 import { jointSchema, prepareJoints, jointReadings, validateMotorTarget } from './physics/joints.js'
@@ -400,6 +401,9 @@ export async function openPhysics(
     for (const name of authored) matrices[name] = instances[indices.get(name)!].matrix.slice()
     return matrices
   }
+  function queryWorld() {
+    return { instances, poses: transforms(), groups: activeGroups, disabled, index }
+  }
   function withSprings(matrices: Transforms) {
     springs?.place(
       (name) => matrices[name],
@@ -611,8 +615,11 @@ export async function openPhysics(
     planPath(query: PathQuery) {
       return planPath(query, instances, transforms(), activeGroups, disabled, index, ticks, dt)
     },
+    castShapes(queries: ShapeCast[]) {
+      return castShapes(queries, queryWorld())
+    },
     castRays(queries: RayQuery[]) {
-      return castRays(queries, instances, transforms(), activeGroups, disabled, index)
+      return castRays(queries, queryWorld())
     },
     transforms() {
       return withSprings(transforms())
@@ -677,6 +684,7 @@ export async function simulate(
   options: {
     energy?: boolean
     profile?: boolean
+    casts?: ShapeCast[]
     rays?: RayQuery[]
     observe?: string[]
     stop?: SimulationStop
@@ -738,6 +746,7 @@ export async function simulate(
       contacts,
       transforms: world.transforms(),
       ...(observe.length ? { motion: monitor.motion() } : {}),
+      ...(options.casts ? { castHits: world.castShapes(options.casts) } : {}),
       ...(options.rays ? { hits: world.castRays(options.rays) } : {}),
       ...(world.hasForces ? { appliedLoads: world.appliedLoads() } : {}),
       ...(world.hasStrands ? { strands: world.strandState() } : {}),

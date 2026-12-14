@@ -11,6 +11,7 @@ import {
   type SimulationHit,
 } from '../physics/monitor.js'
 import { id } from '../id.js'
+import { castsSchema } from '../physics/shape-casts.js'
 import { raysSchema } from '../physics/rays.js'
 import { z } from 'zod'
 import { inputSchema } from './inputs.js'
@@ -29,6 +30,7 @@ export const traceShape = {
     .max(16)
     .optional()
     .describe('Dynamic bodies for motion, applied loads and peaks over every replay tick'),
+  casts: castsSchema.optional(),
   rays: raysSchema.optional(),
   watch: z.array(z.string().min(1)).min(1).max(16).optional().describe('Object names, default player'),
   stride: z.int().positive().default(30),
@@ -79,7 +81,11 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
   const total = totalTicks(inputs)
   if (
     (Math.ceil(total / stride) + 1) *
-      (watch.length + observe.length + Object.keys(jointMap).length + (options.rays?.length ?? 0)) >
+      (watch.length +
+        observe.length +
+        Object.keys(jointMap).length +
+        (options.casts?.length ?? 0) +
+        (options.rays?.length ?? 0)) >
     4096
   )
     throw Error('Too many watched poses, increase stride')
@@ -153,6 +159,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
               appliedLoads: monitor.loads(),
             }
           : {}),
+        ...(options.casts ? { castHits: session.castShapes(options.casts) } : {}),
         ...(options.rays ? { hits: session.castRays(options.rays) } : {}),
         ...(camera ? { camera } : {}),
       }

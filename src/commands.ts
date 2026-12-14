@@ -19,6 +19,7 @@ import { surfaceGap, fitGap } from './surface-gap.js'
 import { subdivide } from './subdivision.js'
 import { compareRenders } from './render-review.js'
 import { navigationShape, navigateGame } from './game/navigate.js'
+import { castsSchema } from './physics/shape-casts.js'
 import { raysSchema } from './physics/rays.js'
 import { observeGame, observationShape, auditShape } from './game/observe.js'
 import { recording } from './game/inputs.js'
@@ -316,7 +317,7 @@ export const commands = {
     },
   ),
   simulate: command(
-    'Simulate rigid bodies and Rapier cloth. Report contacts, cloth displacement, rigid ray hits, spring loads and motion peaks. Stop at contacts or thresholds.',
+    'Simulate rigid bodies and Rapier cloth. Report contacts, cloth displacement, rigid ray and shape hits, spring loads and motion peaks. Stop at contacts or thresholds.',
     {
       ...read,
       ...simulationOverrides,
@@ -327,6 +328,7 @@ export const commands = {
         .describe(
           'Return a pinned request at tick end (true) or the native substep contact estimate (impact with contact begin stop).',
         ),
+      casts: castsSchema.optional(),
       rays: raysSchema.optional(),
       stop: simulationStop.optional(),
       energy: energyOption,
@@ -360,6 +362,7 @@ export const commands = {
           ...Object.keys(config?.medium?.dragAreaMm2 ?? {}),
         ]).size +
         observedNames(a.observe, a.stop).length +
+        (a.casts?.length ?? 0) +
         (a.rays?.length ?? 0)
       if ((Math.ceil(a.steps / a.stride) + 1) * perFrame > 20000)
         throw Error('Too many poses, increase stride')
@@ -368,6 +371,7 @@ export const commands = {
         ...certificate?.probes,
         energy: a.energy,
         profile: a.profile,
+        casts: a.casts,
         rays: a.rays,
         observe: a.observe,
         stop: a.stop,
@@ -410,7 +414,7 @@ export const commands = {
     },
   ),
   trace_game: command(
-    'Debug a sandbox replay with rules, ray hits, poses, peak speeds and loads. Stop at events or physical thresholds.',
+    'Debug a sandbox replay with rules, ray and shape hits, poses, peak speeds and loads. Stop at events or physical thresholds.',
     { ...read, ...traceShape, capture },
     async (store, a) => {
       const r = store.get(a.revision)
