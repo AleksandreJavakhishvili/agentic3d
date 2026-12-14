@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Loaded motor prediction](PHYSICS.md#predict-velocity-motor-travel) accounts for applied force and torque. The [balanced slider check](../verification/README.md#motor-work) verifies observed impulse balance, motion and work in Lean. Tests exercise reversals, load cutoff and release from the travel stop.
+
 [Travel prediction](PHYSICS.md#predict-velocity-motor-travel) for native velocity motors reduces peak slider error from 0.05337 to 0.00710 mm over the same 210 solver intervals. The unloaded test preserves motor work and speed at every tick. Collision subdivision now includes predicted startup motion for these motors.
 
 [Joint equation reuse](PHYSICS-BENCHMARK.md#joint-equation-reuse) reduced median bundled runtime for the precise native slider from 1.662 to 0.808 ms over 60 ticks, preserving measured travel error.

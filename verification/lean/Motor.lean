@@ -28,4 +28,14 @@ def accepts (scale : Int) (s : Sample) : Bool :=
   decide (0 < scale ∧ 0 < s.seconds ∧ 0 < s.maxEffort ∧
     diff.natAbs * 1000000000 ≤ 2 * scale * scale)
 
+-- A stationary motor opposes a constant axial force (kg mm/s²).
+-- Check the interval endpoints independently of the work formula.
+def holds (scale force start finish : Int) (s : Sample) : Bool :=
+  let net := scale * s.impulse + force * s.seconds
+  accepts scale s &&
+  decide (net.natAbs * 10^10 ≤ scale * scale ∧
+    (finish - start).natAbs * 10^10 ≤ scale ∧
+    s.initialSpeed.natAbs * 10^10 ≤ scale ∧ s.finalSpeed.natAbs * 10^10 ≤ scale ∧
+    s.workJ.natAbs * 10^15 ≤ scale)
+
 end Motor

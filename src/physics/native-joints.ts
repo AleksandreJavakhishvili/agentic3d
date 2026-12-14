@@ -141,16 +141,31 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       if (!axial || !motor || !('velocity' in motor)) return
       const speed = axial.speed()
       const gain = h * motor.damping
-      // Use the backward Euler endpoint for drift. Under constant maximum
-      // effort, the mean speed can change by at most half the full kick.
-      const cap = (motor.maxEffort * h * axial.diagonal) / 2
-      let change = clamp((gain * (target - speed)) / (1 + gain), -cap, cap)
-      if (limits)
+      // Project applied forces and moments through the locked rows. The
+      // angular responses already include world inverse inertia.
+      const { linear, first, second } = axial.response
+      const load =
+        h *
+        ((b.invMass ? linear.dot(b.acceleration) : 0) -
+          (a.invMass ? linear.dot(a.acceleration) : 0) +
+          (a.moment ? first.dot(a.moment) : 0) +
+          (b.moment ? second.dot(b.moment) : 0))
+      const cap = motor.maxEffort * h * axial.diagonal
+      const drive = (gain * (target - speed - load)) / (1 + gain)
+      // advance() already drifts with half the load kick. Complete the
+      // implicit endpoint estimate, or use the mean kick at saturation.
+      let change =
+        Math.abs(drive) >= cap
+          ? (Math.sign(drive) * cap) / 2
+          : clamp(drive + load / 2, -cap / 2, cap / 2)
+      if (limits) {
+        const drift = speed + load / 2
         change = clamp(
           change,
-          Math.min(0, (limits[0] - value) / h - speed),
-          Math.max(0, (limits[1] - value) / h - speed),
+          Math.min(0, (limits[0] - value) / h - drift),
+          Math.max(0, (limits[1] - value) / h - drift),
         )
+      }
       axial.push(change / axial.diagonal)
     },
     settled(target: number, dt: number, tolerance: number) {
@@ -217,14 +232,16 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
           : {}),
       }
     },
-    report(seconds: number) {
+    axialSpeed: axial?.speed,
+    report(seconds: number, intervalStart?: number) {
       if (observe && motor && axial && 'axis' in config)
         observe({
           name: j.name,
           type: config.type,
           seconds,
           impulse: applied / axial.diagonal,
-          speedBefore,
+          speedBefore: intervalStart ?? speedBefore,
+          ...(intervalStart !== undefined && { speedBeforeSolve: speedBefore }),
           speedAfter: axial.speed(),
         })
     },
@@ -256,6 +273,10 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     velocity(h: number, target?: number) {
       for (const r of locked) r.push(-r.speed() / r.diagonal)
       if (!axial || (!limits && target === undefined)) return
+      // During preparation the motor has not acted yet. Applying a stop to
+      // the external half-kick alone would launch a balanced drive off the
+      // stop. Predicted travel and the final coupled solve enforce its limits.
+      if (target === undefined && motor && 'velocity' in motor && motor.predictTravel) return
       // Remove the previous axial response before solving the implicit
       // drive and unilateral stop together. Both use the same speed.
       const previous = applied + stopped
@@ -408,6 +429,7 @@ export function nativeJoints(
       }
     }
   }
+  const motorStart = new Map<Mount, number>()
   const start = new Map<Mount, ReturnType<typeof block>['locked']>()
   const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
   return {
@@ -451,6 +473,13 @@ export function nativeJoints(
             b.velocity.addScaledVector(b.acceleration, time)
             if (b.moment) b.spin.addScaledVector(torque(b, b.moment), time)
           }
+      }
+      // Predicted motors act during drift. Capture before external kicks,
+      // otherwise a balanced shaft appears to absorb energy while at rest.
+      if (observer) {
+        motorStart.clear()
+        for (const { j, a, b, acquire } of predictors)
+          if (a.enabled && b.enabled) motorStart.set(j, acquire().axialSpeed!())
       }
       kick(h / 2)
       start.clear()
@@ -497,6 +526,7 @@ export function nativeJoints(
           )
         : undefined
       const blocks = active.map(({ j, acquire }) => ({
+        joint: j,
         constraint: acquire(observer, !!sink),
         target: targets.get(j.name),
       }))
@@ -517,7 +547,8 @@ export function nativeJoints(
         const joints = blocks.map((b) => b.constraint.reaction(b.target))
         sink({ seconds: h, bodies: capture(joints), joints })
       }
-      if (observer) for (const { constraint } of blocks) constraint.report(h)
+      if (observer)
+        for (const { constraint, joint } of blocks) constraint.report(h, motorStart.get(joint))
     },
   }
 }

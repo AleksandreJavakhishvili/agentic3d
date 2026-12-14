@@ -563,6 +563,8 @@ The checks cover the final velocity solve. They assume the supplied bodies, pose
 
 [Motor.lean](lean/Motor.lean) proves the midpoint work identity for a single constant-inertia coordinate given its impulse balance. The [generator](energy.ts) sets the native Dial Catch slider target to 20 mm before the first tick and records four motor observations over two substeps. Lean checks each signed work value to 10⁻¹⁵ J and bounds the absolute impulse by effort times duration with 10⁻¹² relative slack. Each observation has two negative controls. One alters only the work. The other doubles the permitted impulse and recomputes consistent work so the effort check must catch the change.
 
+The combined generator also checks a native slider held between its stops by a −1.92 N load. `Motor.holds` checks the signed motor impulse against force times duration within 10⁻¹⁰ kg mm/s. It checks displacement and endpoint speeds within 10⁻¹⁰ in mm and mm/s and work within 10⁻¹⁵ J. The kernel rejects a changed force, changed displacement and an intermediate speed paired with the work computed from that speed. The last case catches the previous reporting error even though its midpoint arithmetic was internally consistent.
+
 This checks reported observations. It assumes the supplied speeds, effort cap, time and impulse. It does not derive the joint constraint forces from body states, prove the controller selected the correct impulse or certify a complete replay. The [replay experiment](../docs/PHYSICS-COVERAGE.md#reproduce-motor-work) measures coupled behavior separately.
 
 ## Energy bounds

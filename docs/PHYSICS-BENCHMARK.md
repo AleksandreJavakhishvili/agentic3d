@@ -207,3 +207,18 @@ The `predicted` row enables [velocity motor travel prediction](PHYSICS.md#predic
 | Rapier baseline | 0.017298 | 1.03798 | 0.545 |
 
 Here the predictor reduced travel lag at unchanged axial speed and motor work compared with adaptive integration. The precise setting retained the smallest speed error. All comparisons are specific to the unloaded slider and these adapters. The benchmark excludes rendering, certificate checks and gameplay. Compare on representative workloads before choosing a backend.
+
+### Opposing load
+
+Read `results.native.loadedMotorResponse` and `results.rapier.loadedMotorResponse` in the same benchmark. The slider starts at the lower travel limit. A constant −1.2 N axial force acts on the 1 kg carriage over all 60 ticks. With damping 60/s and target speed 32 mm/s, the reference terminal speed is 32 − 1200/60 = 12 mm/s. The analytical trajectory leaves the stop immediately. Compare speed with 12(1 − exp(−60t)) and travel with 12(t − (1 − exp(−60t))/60).
+
+| Mode | Peak travel error (mm) | Peak speed error (mm/s) | Median for 60 ticks (ms) |
+| --- | ---: | ---: | ---: |
+| Native baseline | 13.308333 | 1.12402 | 0.387 |
+| Native refined | 2.001667 | 0.02326 | 1.875 |
+| Native predicted | 0.002662 | 0.15970 | 2.020 |
+| Rapier baseline | 0.006480 | 0.38924 | 0.537 |
+
+The figures use the same three-process bundled procedure as above, with 93 timed runs per mode. All replays matched. The native predicted run used 1,200 intervals because a sustained load keeps refinement active. It achieved lower travel and speed errors than Rapier at about 3.8 times the runtime. The refined mode's low speed error coexists with considerable travel drift. The native baseline and refined modes retain the old preparation and drift rules. Inspect both errors when comparing methods.
+
+The [separate reversal tests](../tests/motor-resolution.test.ts) move the stops clear of the starting pose, reverse the command after one second and release the external force after two seconds. The [balanced hold](../verification/README.md#motor-work) checks a stationary drive with a different opposing load.

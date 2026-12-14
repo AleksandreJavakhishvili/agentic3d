@@ -383,3 +383,117 @@ test('oblique predicted travel shares the drive across unequal dynamic masses', 
     assert.ok(Math.abs(world.jointState().shuttle.travelMm! - reference) < 0.0081)
   }
 })
+
+function loadedSlider(forceN: number, ticks: number) {
+  const { shuttle } = trip.physics.joints
+  return slider(0.1, {
+    forces: [{ target: 'car', start: 1, end: ticks, newtons: [forceN, 0, 0] }],
+    joints: {
+      shuttle: { ...shuttle, limits: [-100, 100], motor: { ...shuttle.motor, predictTravel: true } },
+    },
+  })
+}
+
+test('a balanced drive holds off both stops without spurious travel or motor work', async (t) => {
+  let samples = 0
+  const w = await openPhysics(loadedSlider(-1.92, 30), {
+    onMotor: (s) => {
+      samples++
+      assert.ok(Math.abs(s.speedBefore) < 1e-10)
+      assert.ok(Math.abs(s.speedBeforeSolve! + 3.2) < 1e-10)
+      assert.ok(Math.abs(s.impulse - 3.2) < 1e-10)
+    },
+  })
+  t.after(() => w.free())
+  for (let i = 0; i < 30; i++) w.step()
+  assert.equal(samples, 600)
+  assert.ok(Math.abs(w.jointState().shuttle.travelMm!) < 1e-10)
+  assert.ok(Math.abs(w.energy()!.motorWorkJ) < 1e-14)
+  assert.ok(Math.abs(w.energy()!.residualJ) < 1e-14)
+})
+
+for (const forceN of [-1.2, 0.6])
+  test(
+    'predicted travel under ' + forceN + ' N follows velocity reversal and force cutoff',
+    async (t) => {
+      const w = await openPhysics(loadedSlider(forceN, 60))
+      t.after(() => w.free())
+      let x = 0,
+        v = 0
+      for (let i = 1; i <= 75; i++) {
+        const target = i > 30 ? -32 : 32
+        if (i === 31) w.setMotorTarget('shuttle', target)
+        // v' = 60 (target - v) + force / mass in mm/s².
+        const terminal = target + (i <= 60 ? (1000 * forceN) / 60 : 0)
+        const dv = (terminal - v) * -Math.expm1(-60 * w.dt)
+        x += terminal * w.dt - dv / 60
+        v += dv
+        w.step()
+        const reading = w.jointState().shuttle
+        assert.ok(Math.abs(reading.travelMm! - x) < 0.015)
+        assert.ok(Math.abs(reading.speedMmS! - v) < 0.86)
+      }
+    },
+  )
+
+test('an opposing torque holds a motorized hinge with no angular drift', async (t) => {
+  const { hub, hand } = dial.physics.bodies
+  const [width, height] = dial.parts.hand.dimensions
+  const inertia = (hand.mass * (width ** 2 + height ** 2)) / 12
+  const frame = evaluate({
+    ...dial,
+    game: undefined,
+    parts: { ...dial.parts, hand: { ...dial.parts.hand, position: dial.parts.hub.position } },
+    physics: {
+      backend: 'native',
+      dt: 1 / 60,
+      gravity: [0, 0, 0],
+      bodies: { hub, hand },
+      joints: {
+        shaft: {
+          type: 'hinge',
+          axis: [0, 0, 1],
+          a: 'hub',
+          b: 'hand',
+          motor: { velocity: 1, damping: 30, maxEffort: 1e6, predictTravel: true },
+        },
+      },
+    },
+  })
+  const w = await openPhysics(frame, { energy: true })
+  t.after(() => w.free())
+  for (const sign of [-1, 1])
+    w.force({
+      target: 'hand',
+      space: 'local',
+      newtons: [0, (-sign * 30 * inertia) / 2000, 0],
+      at: { local: [sign, 0, 0] },
+      ticks: 60,
+    })
+  for (let i = 0; i < 60; i++) w.step()
+  assert.ok(Math.abs(w.jointState().shaft.angleRad!) < 1e-10)
+  assert.ok(Math.abs(w.jointState().shaft.speedRadS!) < 1e-10)
+  assert.ok(Math.abs(w.energy()!.motorWorkJ) < 1e-12)
+})
+
+test('a stop reacts to the combined motor and load, then releases on cutoff', async (t) => {
+  for (const forceN of [-1.92, -3]) {
+    const w = await openPhysics(
+      adaptiveSlider(
+        0.01,
+        { forces: [{ target: 'car', start: 1, end: 3, newtons: [forceN, 0, 0] }] },
+        true,
+      ),
+      { energy: true },
+    )
+    t.after(() => w.free())
+    for (let i = 0; i < 3; i++) {
+      w.step()
+      assert.ok(Math.abs(w.jointState().shuttle.travelMm!) < 1e-10)
+      assert.ok(Math.abs(w.jointState().shuttle.speedMmS!) < 1e-10)
+      assert.ok(Math.abs(w.energy()!.motorWorkJ) < 1e-14)
+    }
+    w.step()
+    assert.ok(w.jointState().shuttle.travelMm! > 0.5)
+  }
+})

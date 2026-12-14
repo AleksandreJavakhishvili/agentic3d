@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { coastingBrush } from '../examples/paired-brush.js'
 import { evaluate } from '../src/scene.js'
+import trip from '../examples/return-trip.json' with { type: 'json' }
 import dial from '../examples/dial-catch.json' with { type: 'json' }
 import { type MotorImpulse, openPhysics, type EnergyReading as Reading } from '../src/sdk.js'
 import { jointStatements } from '../src/physics/joint-certificate.js'
@@ -29,6 +30,7 @@ function budget(a: Reading, b: Reading) {
 
 export async function* energyChecks() {
   yield* motorChecks()
+  yield* holdChecks()
   for (const backend of ['native', 'rapier'] as const) {
     const scene = coastingBrush(backend, 1e-6)
     scene.physics!.substeps = 8
@@ -161,6 +163,59 @@ async function* motorChecks() {
       )
       if (i === 0) yield '#print axioms ' + name
     }
+  } finally {
+    world.free()
+  }
+}
+
+export async function* holdChecks() {
+  const { shuttle } = trip.physics.joints
+  const force = -shuttle.motor.damping * shuttle.motor.velocity * trip.physics.bodies.car.mass
+  const samples: MotorImpulse[] = []
+  const frame = evaluate({
+    ...trip,
+    physics: {
+      ...trip.physics,
+      substeps: 1,
+      forces: [{ target: 'car', start: 1, end: 1, newtons: [force / 1000, 0, 0] }],
+      joints: {
+        shuttle: { ...shuttle, limits: [-80, 80], motor: { ...shuttle.motor, predictTravel: true } },
+      },
+    },
+  })
+  const world = await openPhysics(frame, { onMotor: (s) => samples.push(s) })
+  try {
+    const start = world.jointState().shuttle.travelMm!
+    world.step()
+    const finish = world.jointState().shuttle.travelMm!
+    assert.equal(samples.length, 1)
+    const s = samples[0]
+    assert.ok(s.speedBeforeSolve !== undefined && s.speedBeforeSolve < 0)
+    function check(load: number, end: number, initial: number, work: number) {
+      const data = [s.seconds, shuttle.motor.maxEffort, s.impulse, initial, s.speedAfter, work]
+      const { scale, vector, literal } = literals([load, start, end, ...data])
+      return (
+        'Motor.holds ' + scale + ' ' + [load, start, end].map(literal).join(' ') + ' ' + vector(data)
+      )
+    }
+    yield (
+      'theorem balancedMotor : ' +
+      check(force, finish, s.speedBefore, s.workJ) +
+      ' = true := by decide +kernel'
+    )
+    yield (
+      'example : ' + check(force + 1, finish, s.speedBefore, s.workJ) + ' = false := by decide +kernel'
+    )
+    yield (
+      'example : ' +
+      check(force, finish + 1e-5, s.speedBefore, s.workJ) +
+      ' = false := by decide +kernel'
+    )
+    const oldWork = s.impulse * (s.speedBeforeSolve + s.speedAfter) * 0.5e-6
+    yield (
+      'example : ' + check(force, finish, s.speedBeforeSolve, oldWork) + ' = false := by decide +kernel'
+    )
+    yield '#print axioms balancedMotor'
   } finally {
     world.free()
   }

@@ -165,9 +165,10 @@ async function rollingCylinder(backend: Backend, solver: string, repeats: number
   }
 }
 
-async function motorResponse(backend: Backend, repeats: number) {
+async function motorResponse(backend: Backend, repeats: number, forceN = 0) {
   const { shuttle } = trip.physics.joints
   const { velocity, damping } = shuttle.motor
+  const terminal = velocity + (forceN * 1000) / (trip.physics.bodies.car.mass * damping)
   const dt = 1 / 30,
     ticks = 60
   async function run(motorStepLimit?: number, settleSpeed?: number, predictTravel?: boolean) {
@@ -179,6 +180,7 @@ async function motorResponse(backend: Backend, repeats: number) {
         dt,
         substeps: 1,
         motorStepLimit,
+        ...(forceN && { forces: [{ target: 'car', start: 1, end: ticks, newtons: [forceN, 0, 0] }] }),
         joints: { shuttle: { ...shuttle, motor: { ...shuttle.motor, settleSpeed, predictTravel } } },
       },
     })
@@ -198,8 +200,8 @@ async function motorResponse(backend: Backend, repeats: number) {
         throw Error('Invalid motor sample ' + i)
       const t = step * dt
       const response = -Math.expm1(-damping * t)
-      peakSpeedErrorMmS = Math.max(peakSpeedErrorMmS, Math.abs(speed - velocity * response))
-      return Math.abs(travel - velocity * (t - response / damping))
+      peakSpeedErrorMmS = Math.max(peakSpeedErrorMmS, Math.abs(speed - terminal * response))
+      return Math.abs(travel - terminal * (t - response / damping))
     })
     const stats = (await simulate(frame, ticks, ticks, { profile: true })).profile!.diagnostics
     return {
@@ -217,12 +219,13 @@ async function motorResponse(backend: Backend, repeats: number) {
     fixture: 'examples/return-trip.json',
     dtSeconds: dt,
     velocityMmS: velocity,
+    forceN,
+    terminalMmS: terminal,
     damping,
     baseline: await run(),
     ...(backend === 'native' && {
       refined: await run(0.1),
-      adaptive: await run(0.1, 0.01),
-      precise: await run(0.025, 0.01),
+      ...(!forceN && { adaptive: await run(0.1, 0.01), precise: await run(0.025, 0.01) }),
       predicted: await run(0.1, 0.01, true),
     }),
   }
@@ -282,6 +285,7 @@ async function benchmark(backend: Backend, repeats: number) {
     },
     ...(await replayAndTime(frame, first, repeats)),
     motorResponse: await motorResponse(backend, repeats).catch(reportError),
+    loadedMotorResponse: await motorResponse(backend, repeats, -1.2).catch(reportError),
     rollingCylinder: await rollingCylinder(backend, solver, repeats).catch(reportError),
   }
 }
