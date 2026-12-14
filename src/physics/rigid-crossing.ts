@@ -141,6 +141,9 @@ export function rigidCrossings(
       row.enabled = b.enabled && (!!b.instance.drive || !rotating || principalSpin(b))
       row.arc = rotating ? b.spin.length() * h : 0
       if (!row.enabled) continue
+      // A world reset replaces the body's position vector. Refresh the
+      // broad-phase row before projecting the next segment.
+      row.position = b.position
       if (b.invMass) {
         row.v.copy(b.velocity).multiplyScalar(h)
         row.a.copy(b.acceleration).multiplyScalar(0.5 * h * h)

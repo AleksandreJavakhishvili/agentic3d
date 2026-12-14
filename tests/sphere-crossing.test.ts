@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Quaternion, Vector3 } from 'three'
 import { evaluate } from '../src/scene.js'
-import { simulate } from '../src/physics.js'
+import { openPhysics, simulate } from '../src/physics.js'
 import { boxPairEntry } from '../src/physics/box-contact.js'
 import { boxEntry, sphereEntry } from '../src/physics/rigid-crossing.js'
 import graze from '../examples/glancing.json' with { type: 'json' }
@@ -251,5 +251,19 @@ test('swept boxes retain isolated tangencies and the second overlap interval', (
     const v = swap ? new Vector3(4, -24, 0) : new Vector3(-24, 4, 0)
     const a = swap ? new Vector3(0, 24, 0) : new Vector3(24, 0, 0)
     close(boxPairEntry(start, target, v, a)!, 0.5 + Math.sqrt(1 / 24))
+  }
+})
+
+test('resetting a live body repeats the hidden collision from its authored pose', async (t) => {
+  const world = await openPhysics(evaluate(fixture()))
+  t.after(() => world.free())
+  world.step()
+  const first = world.motion('left')
+  assert.ok(first.velocityMmS[1] > 0)
+  for (let n = 2; n <= 4; n++) {
+    world.reset('left')
+    world.step()
+    assert.deepEqual(world.motion('left'), first)
+    assert.equal(world.diagnostics()!.sphereSplits, n)
   }
 })
