@@ -2,28 +2,55 @@ import type { constraint } from './impulse.js'
 
 type Contact = ReturnType<typeof constraint>
 
-// Sliding couples the friction radius to the normal load. Its Jacobian
-// is nonsymmetric, so use row pivoting instead of the normal Cholesky.
-function eliminate(matrix: Float64Array[], rhs: Float64Array) {
+// Rows are already in breadth-first order. A body can only transmit
+// impulse between its first and last contact. Fixed supports are inert.
+function bandwidth(rows: Contact[]) {
+  const first = new Map<Contact['normal']['a'], number>()
+  let span = 0
+  for (const [index, { normal }] of rows.entries()) {
+    for (const body of [normal.a, normal.b]) {
+      if (!body.invMass) continue
+      const start = first.get(body)
+      if (start === undefined) first.set(body, index)
+      else span = Math.max(span, index - start)
+    }
+  }
+  return 3 * span + 2
+}
+
+// Store column j of row i at band + j - i. Row pivoting can double
+// the upper bandwidth. Swap only the still-live portion of each row.
+export function eliminateBand(matrix: Float64Array[], rhs: Float64Array, band: number) {
   const n = rhs.length
   for (let i = 0; i < n; i++) {
-    let pivot = i
-    for (let j = i + 1; j < n; j++) if (Math.abs(matrix[j][i]) > Math.abs(matrix[pivot][i])) pivot = j
-    if (!(Math.abs(matrix[pivot][i]) > 1e-13)) return false
-    if (pivot !== i) {
-      ;[matrix[i], matrix[pivot]] = [matrix[pivot], matrix[i]]
-      ;[rhs[i], rhs[pivot]] = [rhs[pivot], rhs[i]]
+    const below = Math.min(band, n - 1 - i),
+      right = Math.min(2 * band, n - 1 - i)
+    const row = matrix[i]
+    let pivot = 0
+    for (let d = 1; d <= below; d++)
+      if (Math.abs(matrix[i + d][band - d]) > Math.abs(matrix[i + pivot][band - pivot])) pivot = d
+    if (!(Math.abs(matrix[i + pivot][band - pivot]) > 1e-13)) return false
+    if (pivot) {
+      const other = matrix[i + pivot]
+      for (let k = band; k <= band + right; k++) {
+        const value = row[k]
+        row[k] = other[k - pivot]
+        other[k - pivot] = value
+      }
+      ;[rhs[i], rhs[i + pivot]] = [rhs[i + pivot], rhs[i]]
     }
-    for (let j = i + 1; j < n; j++) {
-      const ratio = matrix[j][i] / matrix[i][i]
-      if (!ratio) continue
-      rhs[j] -= ratio * rhs[i]
-      for (let k = i + 1; k < n; k++) matrix[j][k] -= ratio * matrix[i][k]
+    for (let d = 1; d <= below; d++) {
+      const other = matrix[i + d]
+      const ratio = other[band - d] / row[band]
+      if (ratio === 0) continue
+      rhs[i + d] -= ratio * rhs[i]
+      for (let k = band + 1; k <= band + right; k++) other[k - d] -= ratio * row[k]
     }
   }
   for (let i = n - 1; i >= 0; i--) {
-    for (let j = i + 1; j < n; j++) rhs[i] -= matrix[i][j] * rhs[j]
-    rhs[i] /= matrix[i][i]
+    const right = Math.min(2 * band, n - 1 - i)
+    for (let d = 1; d <= right; d++) rhs[i] -= matrix[i][band + d] * rhs[i + d]
+    rhs[i] /= matrix[i][band]
     if (!Number.isFinite(rhs[i])) return false
   }
   return true
@@ -31,15 +58,34 @@ function eliminate(matrix: Float64Array[], rhs: Float64Array) {
 
 // Semismooth Newton solve of the normal half-line and tangential disk
 // projections. Work on trial totals until the entire group passes.
-export function refineFriction(rows: Contact[]) {
-  if (!rows.length || rows.length > 24) return false
+export function refineFriction(
+  rows: Contact[],
+  stats?: { peakFrictionEntries: number; frictionBudgetHits: number },
+) {
+  if (!rows.length) return false
+  const band = bandwidth(rows)
+  // Keep the original 72-axis dense work allowance. Narrow graphs
+  // instead pay O(n * band²) and can span the full scene.
+  if (rows.length * 3 * (band + 1) ** 2 > Math.max(72 ** 3, rows.length * 3 * 32 ** 2)) {
+    if (stats) stats.frictionBudgetHits++
+    return false
+  }
   const axes = rows.flatMap((r) => [r.normal, r.u, r.v])
   const n = axes.length
   const current = Float64Array.from(axes, (r) => r.total())
   const measured = (i: number) => axes[i].speed() - (i % 3 === 0 ? rows[i / 3].target : 0)
   const initial = Float64Array.from(axes, (_, i) => measured(i))
-  const response = axes.map((r) => Float64Array.from(axes, (other) => r.response(other)))
-  const jac = axes.map(() => new Float64Array(n))
+  const start = axes.map((_, i) => Math.max(0, i - (i % 3) + 2 - band))
+  const response = axes.map((r, i) => {
+    const end = Math.min(n, i - (i % 3) + band + 1)
+    return Float64Array.from(axes.slice(start[i], end), (other) => r.response(other))
+  })
+  const jac = axes.map(() => new Float64Array(3 * band + 1))
+  if (stats)
+    stats.peakFrictionEntries = Math.max(
+      stats.peakFrictionEntries,
+      n * (3 * band + 1) + response.reduce((sum, row) => sum + row.length, 0),
+    )
   const error = new Float64Array(n)
   const velocity = new Float64Array(n)
   function evaluate(trial: Float64Array, derivative: boolean, correction?: Float64Array) {
@@ -49,26 +95,30 @@ export function refineFriction(rows: Contact[]) {
     for (let i = 0; i < n; i++) {
       let speed = initial[i]
       let magnitude = Math.abs(speed)
-      for (let j = 0; j < n; j++) {
-        const term = response[i][j] * (correction ? -correction[j] : trial[j] - current[j])
+      for (let k = 0; k < response[i].length; k++) {
+        const j = start[i] + k
+        const term = response[i][k] * (correction ? -correction[j] : trial[j] - current[j])
         speed += term
         magnitude += Math.abs(term)
       }
-      roundoff = Math.max(roundoff, (n + 2) * Number.EPSILON * magnitude)
+      roundoff = Math.max(roundoff, (response[i].length + 2) * Number.EPSILON * magnitude)
       velocity[i] = speed
     }
     const tolerance = 1e-10 + Math.min(1e-8, roundoff)
     for (let i = 0; i < n; i += 3) {
       const { normal, friction: mu, step } = rows[i / 3]
+      // At a touching, unloaded contact choose the active derivative.
+      // A strike can then propagate past the last scalar update in either
+      // ordering. A separating point still takes the inactive branch.
       const load = trial[i],
-        active = load > normal.mass * velocity[i]
+        active = load >= normal.mass * velocity[i]
       const cap = mu * Math.max(0, load)
       const a = i + 1,
         b = i + 2
       const x = trial[a] - step * velocity[a],
         y = trial[b] - step * velocity[b]
       const length = Math.hypot(x, y)
-      const stick = cap > 0 && length <= cap
+      const stick = length <= cap && (cap > 0 || (active && load === 0 && mu > 0))
       const radial = cap > 0 && !stick ? cap / length : 0
       error[i] = active ? normal.mass * velocity[i] : load
       error[a] = stick ? step * velocity[a] : trial[a] - radial * x
@@ -82,22 +132,26 @@ export function refineFriction(rows: Contact[]) {
         (load <= 1e-11 || Math.abs(velocity[i]) <= tolerance) &&
         Math.abs(work) <= tolerance * Math.max(1, cap, cap * slip)
       if (!derivative) continue
+      jac[i].fill(0)
+      jac[a].fill(0)
+      jac[b].fill(0)
       const u = length ? x / length : 0,
         v = length ? y / length : 0
-      for (let j = 0; j < n; j++) {
+      for (let k = 0; k < response[i].length; k++) {
+        const j = start[i] + k
         const dn = Number(i === j),
           da = Number(a === j),
           db = Number(b === j)
-        jac[i][j] = active ? normal.mass * response[i][j] : dn
+        jac[i][band + j - i] = active ? normal.mass * response[i][k] : dn
         if (stick) {
-          jac[a][j] = step * response[a][j]
-          jac[b][j] = step * response[b][j]
+          jac[a][band + j - a] = step * response[a][k]
+          jac[b][band + j - b] = step * response[b][k]
         } else {
           // Derivative of cap * normalize(x,y) along column j.
-          const cross = u * (db - step * response[b][j]) - v * (da - step * response[a][j])
+          const cross = u * (db - step * response[b][k]) - v * (da - step * response[a][k])
           const dc = load > 0 ? mu * dn : 0
-          jac[a][j] = da - u * dc + radial * v * cross
-          jac[b][j] = db - v * dc - radial * u * cross
+          jac[a][band + j - a] = da - u * dc + radial * v * cross
+          jac[b][band + j - b] = db - v * dc - radial * u * cross
         }
       }
     }
@@ -118,7 +172,7 @@ export function refineFriction(rows: Contact[]) {
           initial[i] = measured(i)
         }
         const check = evaluate(current, true)
-        if (check.norm < 1e-13 || !eliminate(jac, error)) break
+        if (check.norm < 1e-13 || !eliminateBand(jac, error, band)) break
         const correction = error.slice()
         const next = current.map((value, i) => value - correction[i])
         const estimate = evaluate(next, false, correction)
@@ -127,7 +181,7 @@ export function refineFriction(rows: Contact[]) {
       }
       return true
     }
-    if (!eliminate(jac, error)) return false
+    if (!eliminateBand(jac, error, band)) return false
     const direction = error.slice()
     let accepted = false
     for (let alpha = 1; alpha >= 1 / 64; alpha /= 2) {

@@ -213,6 +213,8 @@ export const backend: PhysicsBackend = {
     const stats = {
       normalBlocks: 0,
       frictionBlocks: 0,
+      peakFrictionEntries: 0,
+      frictionBudgetHits: 0,
       peakFactorEntries: 0,
       velocityPasses: 0,
       velocityLimitHits: 0,
@@ -275,7 +277,7 @@ export const backend: PhysicsBackend = {
           )
             continue
         }
-        if (friction && refineFriction(group)) {
+        if (friction && refineFriction(group, stats)) {
           stats.frictionBlocks++
           if (!relax(group, 4, true)) exhausted = true
           continue

@@ -1,4 +1,4 @@
-import { refineFriction } from '../src/physics/friction-block.js'
+import { eliminateBand, refineFriction } from '../src/physics/friction-block.js'
 import { frictionImpacts, oblique } from '../verification/friction.js'
 import { normalGroups, refineNormals } from '../src/physics/normal-block.js'
 import { impactAudit } from '../src/physics/impact-audit.js'
@@ -256,11 +256,35 @@ test('singular and over-budget friction solves leave all accumulated impulses an
   first.normal.apply(0.1)
   const second = row()
   assert.equal(refineFriction([first, second]), false)
-  assert.equal(refineFriction([first, ...Array.from({ length: 24 }, row)]), false)
+  const stats = { peakFrictionEntries: 0, frictionBudgetHits: 0 }
+  assert.equal(refineFriction([first, ...Array.from({ length: 24 }, row)], stats), false)
+  assert.deepEqual(stats, { peakFrictionEntries: 0, frictionBudgetHits: 1 })
   assert.equal(first.normal.total(), 0.1)
   assert.equal(second.normal.total(), 0)
   assert.equal(a.velocity.x, -0.9)
   assert.equal(a.velocity.y, 2)
   assert.equal(b.velocity.x, -0.1)
   assert.equal(a.spin.length(), 0)
+})
+
+test('banded pivoting retains fill out to twice the upper bandwidth', () => {
+  // Swap full blocks of adjacent equations. The first pivot in each
+  // pair is band rows below the diagonal and carries an upper entry.
+  for (const band of [1, 2, 5, 11, 23]) {
+    const n = band * 8
+    const expected = Float64Array.from({ length: n }, (_, i) => Math.sin(i + 1))
+    const rhs = new Float64Array(n)
+    const matrix = Array.from({ length: n }, (_, i) => {
+      const row = new Float64Array(3 * band + 1)
+      const pivot = i % (2 * band) < band ? i + band : i - band
+      for (let j = Math.max(0, i - band); j <= Math.min(n - 1, i + band); j++) {
+        const value = j === pivot ? 4 : Math.cos(i * 17 + j * 3) / band
+        row[band + j - i] = value
+        rhs[i] += value * expected[j]
+      }
+      return row
+    })
+    assert.ok(eliminateBand(matrix, rhs, band))
+    for (let i = 0; i < n; i++) assert.ok(Math.abs(rhs[i] - expected[i]) < 1e-12)
+  }
 })

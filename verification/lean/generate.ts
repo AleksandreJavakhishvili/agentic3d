@@ -71,7 +71,7 @@ for await (const { p, q, m, run, end } of bentImpacts()) {
 }
 assert.equal(statements.size, 867)
 console.log('import Std')
-for (const source of ['Impact', 'Friction', 'Chain', 'Bent']) {
+for (const source of ['Impact', 'Friction', 'Chain', 'Bent', 'Band']) {
   console.log(
     readFileSync(new URL(`./${source}.lean`, import.meta.url), 'utf8').replace(/^import Std\n/, ''),
   )
@@ -108,4 +108,7 @@ example : Chain.accepts Impact.scale 0 (-40*Impact.scale) 0 0 0 0
 example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scale = false := by decide +kernel
 #print axioms Bent.slidingWork
 #print axioms observed866
+#print axioms Band.pivot
+#print axioms Band.fill
+#print axioms Band.offset
 `)

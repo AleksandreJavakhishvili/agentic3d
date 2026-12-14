@@ -107,3 +107,26 @@ The [chain](../examples/impact-chain.ts) has N equal spheres and N − 1 simulta
 | 512 | 10.578 | 3.98e-13 | 1021 | 4.143 | 243456 |
 
 Local Apple silicon run with Node 24.22.1. The [harness](../tools/contact-scale.ts) creates ten worlds, audits the first and checks every velocity in all ten. Timing covers step three only and reports the median of the last seven worlds. All audited sparse runs passed. Factor entries count stored coefficients including the diagonal. Peak RSS includes Node, TypeScript tooling, scene data and all other process memory. These measurements describe one chain family. Branched or dense contacts can require much more fill.
+
+### Bent chain scaling
+
+Run from studio in fresh processes after the test suite finishes.
+
+```sh
+for n in 25 26 64 128 256 512; do node --import tsx tools/contact-scale.ts "$n" --bend; done
+```
+
+The striker travels at 120 mm/s along X. The remaining centers follow the unit direction (0.96, 0.28, 0) beyond the first contact. Friction is 0.5 and initial spin is zero. This bend couples normal and tangential impulses. At 258361b the 25-sphere case passed. The 26-sphere case had 23 normal speed and 13 friction work failures. At 512 spheres those counts were 74 and 13.
+
+The banded solver passed all audited sizes with no iteration limit hits. The error column measures the largest discrepancy in the first normal opening speed or the projected speed difference between adjacent followers. Matrix slots count allocated 64-bit scalars across the response matrix and Newton Jacobian, including reserved pivot space. The peak process measurement includes the full test harness.
+
+| Spheres | Matrix slots | Median impact ms | Peak process KiB | Max error mm/s |
+| ---: | ---: | ---: | ---: | ---: |
+| 25 | 1782 | 0.474 | 115328 | 3.02e-14 |
+| 26 | 1857 | 0.466 | 117184 | 4.90e-14 |
+| 64 | 4707 | 0.979 | 126464 | 5.61e-14 |
+| 128 | 9507 | 1.664 | 127360 | 5.51e-14 |
+| 256 | 19107 | 3.445 | 169152 | 1.42e-14 |
+| 512 | 38307 | 6.699 | 242448 | 8.88e-16 |
+
+Local Apple silicon run with Node 24.22.1. As in the straight chain test, each timing covers step three only and reports the median of the last seven of ten worlds. This chain has half-bandwidth five. Dense or highly branched groups can exceed the [work budget](PHYSICS.md#coupled-friction-and-rotation).

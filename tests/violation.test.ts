@@ -224,3 +224,33 @@ test('bent impact sweep preserves contact balances through four mass ratios', as
         assert.ok(run.impactAudit!.coupled >= 2, label)
       }
 })
+
+test('bent friction chains transmit the strike in either contact order with bounded matrix storage', async () => {
+  for (const count of [26, 64, 128, 512])
+    for (const bend of [1, count / 2, count - 2])
+      for (const spin of [0, 900])
+        for (const mu of [0.01, 0.1, 0.5]) {
+          let reference: number[] | undefined
+          for (const reverse of [false, true]) {
+            const { frame, keys } = impactChain(count, mu, spin, bend, reverse)
+            const run = await simulate(frame, 3, 3, { stop, observe: keys, profile: true })
+            const label = JSON.stringify({ count, bend, spin, mu, reverse })
+            assert.equal(run.breakpoint, null, label)
+            assert.equal(run.impactAudit!.violations, 0, label)
+            const stats = run.profile!.diagnostics!
+            assert.equal(stats.velocityLimitHits, 0, label)
+            assert.equal(stats.frictionBlocks, 1, label)
+            assert.equal(stats.frictionBudgetHits, 0, label)
+            assert.ok(
+              stats.peakFrictionEntries > 0 && stats.peakFrictionEntries <= 75 * (count - 1),
+              label,
+            )
+            const end = run.frames.at(-1)!.motion!
+            assert.ok(end[keys.at(-1)!].velocityMmS[0] > 0, label)
+            const values = keys.flatMap((key) => [...end[key].velocityMmS, ...end[key].spinRadS])
+            if (reference)
+              for (const [i, x] of values.entries()) assert.ok(Math.abs(x - reference[i]) < 1e-8, label)
+            reference = values
+          }
+        }
+})

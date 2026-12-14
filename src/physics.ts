@@ -215,6 +215,8 @@ export type Solver = {
     peakFactorEntries: number
     normalBlocks: number
     frictionBlocks: number
+    peakFrictionEntries: number
+    frictionBudgetHits: number
     velocityPasses: number
     velocityLimitHits: number
     impacts?: ImpactReport
