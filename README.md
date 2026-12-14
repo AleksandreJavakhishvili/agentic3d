@@ -93,7 +93,7 @@ The default workspace is `.local`. Set AGENTIC3D_HOME to the same absolute direc
 ## Examples and documentation
 
 - [Agent guide](AGENTS.md), [goal](docs/GOAL.md), [plan](docs/PLAN.md), [verification](docs/STATUS.md), [architecture](docs/ARCHITECTURE.md)
-- [Procedural modeling](docs/MODELING.md), [Loop subdivision](docs/MODELING.md#loop-subdivision), [surface gaps](docs/MODELING.md#measure-the-gap-between-surfaces), [blended sea fan](examples/coral.json), [openwork pendant](examples/openwork.json), [OBJ assets](docs/ASSETS.md), [STEP and STL](docs/CAD.md)
+- [Procedural modeling](docs/MODELING.md), [Loop subdivision](docs/MODELING.md#loop-subdivision), [surface gaps](docs/MODELING.md#measure-the-gap-between-surfaces), [motion audits](docs/MODELING.md#audit-gaps-during-motion), [blended sea fan](examples/coral.json), [openwork pendant](examples/openwork.json), [OBJ assets](docs/ASSETS.md), [STEP and STL](docs/CAD.md)
 - [Lighting optimization](docs/LIGHTING.md), [Metal host](docs/METAL.md), [render benchmarks](docs/BENCHMARK.md), [blind image review](docs/REVISIONS.md#compare-saved-images)
 - [Keyframes](docs/ANIMATION.md), [rigid bodies](docs/PHYSICS.md), [native and Rapier comparison](docs/PHYSICS-BENCHMARK.md), [video](docs/MOVIE.md), [standalone games](docs/GAME.md)
 

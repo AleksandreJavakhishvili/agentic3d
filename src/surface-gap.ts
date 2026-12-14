@@ -50,10 +50,30 @@ function lowerBound(a: Box3, b: Box3) {
   return x * x + y * y + z * z
 }
 
+// Keep transformed triangles and split branches local to one evaluated pose.
+export function gapReader(model: Model) {
+  const cache = new Map<string, Tree>()
+  function get(name: string) {
+    let result = cache.get(name)
+    if (!result) {
+      result = surface(model, name)
+      cache.set(name, result)
+    }
+    return result
+  }
+  return (first: string, second: string) => {
+    if (first === second) throw Error('Choose two different objects')
+    return measure(first, second, get(first), get(second))
+  }
+}
+
+export function surfaceGap(model: Model, first: string, second: string) {
+  return gapReader(model)(first, second)
+}
+
 // Compare vertices to faces, edges to faces and interior edge pairs.
 // Endpoint minima are already covered by the vertex-to-face tests.
-export function surfaceGap(model: Model, first: string, second: string) {
-  if (first === second) throw Error('Choose two different objects')
+function measure(first: string, second: string, firstTree: Tree, secondTree: Tree) {
   const left = new Vector3(),
     right = new Vector3(),
     p = new Vector3(),
@@ -129,7 +149,7 @@ export function surfaceGap(model: Model, first: string, second: string) {
       search(a, v)
     }
   }
-  search(surface(model, first), surface(model, second))
+  search(firstTree, secondTree)
   return {
     distance: Math.sqrt(best),
     first: { name: first, triangle: i, point: left.toArray() },

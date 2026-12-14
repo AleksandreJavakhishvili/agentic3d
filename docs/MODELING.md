@@ -174,3 +174,21 @@ export AGENTIC3D_HOME=$(mktemp -d)
 npm run -s open -- examples/subdivision.json >/dev/null
 node --import tsx examples/seat-lid.ts
 ```
+
+### Audit gaps during motion
+
+Use `audit_gaps` to test several relationships together. Each pair needs an inclusive `min`, `max` or both in millimetres. For example, find when a falling marble comes within 40 mm of its tray and check that the stop stays attached.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+npm run -s open -- examples/physics.json >/dev/null
+npm run -s x audit_gaps '{"times":[0,0.05,0.08],"pairs":[{"first":"marble","second":"tray","min":40},{"first":"tray","second":"stop","max":0.01}]}'
+```
+
+The marble starts 44 mm above the tray. Its first sampled failure occurs at 0.05 s. The stop stays at zero gap. Inspect `results` in input order for failure counts, closest and farthest measurements, and the first failure if any. Each measurement includes the sample, distance and two world points with triangle IDs. Use the returned revision and the same temporary `changes` to investigate a failure with `surface_gap` or `render`.
+
+- For a static assembly omit the schedule to sample time zero. For animation and physics supply strictly increasing `times` in seconds from 0 through 60. One simulation advances through the entire schedule. To reproduce a sample in a still use `time` and `freeze:true`.
+- For sandbox games supply `replay` with `inputs` and increasing `ticks` instead of times. An unknown or hidden object aborts the audit. To reproduce a sample use the same inputs and a single `tick`.
+- Requests allow up to 64 pairs, 600 samples and 4,096 pair measurements in total. The audit shares transformed geometry across pairs within each frame. It writes no revisions.
+
+The reported `passed` flag covers only the listed samples. A gap may open or close between them. Use a small positive tolerance for approximate contact. As with `surface_gap`, overlapping surfaces can give zero and nested shells can give positive distances.

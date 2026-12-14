@@ -1,0 +1,12 @@
+{
+  "pairs": [
+    { "first": "forearm_56", "second": "mitten_57", "max": 0.1 },
+    { "first": "forearm_62", "second": "mitten_63", "max": 0.1 },
+    { "first": "digit_59", "second": "envelope_44", "max": 0.1 },
+    { "first": "digit_65", "second": "envelope_44", "max": 0.1 },
+    { "first": "mitten_57", "second": "envelope_44", "max": 0.1 },
+    { "first": "mitten_63", "second": "envelope_44", "max": 0.1 },
+    { "first": "boot_14", "second": "porcelain_2", "max": 0.1 },
+    { "first": "boot_19", "second": "porcelain_2", "max": 0.1 }
+  ]
+}

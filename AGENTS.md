@@ -33,7 +33,7 @@ For continuous rounded or branching geometry, use the [blend shape](docs/MODELIN
 
 For indexed meshes, use [Loop subdivision](docs/MODELING.md#loop-subdivision) to smooth the silhouette while keeping the control mesh editable. Inspect final geometry with `audit_meshes` and `evaluated:true`.
 
-Use [surface_gap](docs/MODELING.md#measure-the-gap-between-surfaces) to measure whether named mesh surfaces meet. For static assembly, preview a smaller gap using `targetGap`. Zero can also mean intersection.
+Use [surface_gap](docs/MODELING.md#measure-the-gap-between-surfaces) to measure whether named mesh surfaces meet. For static assembly, preview a smaller gap using `targetGap`. Zero can also mean intersection. Use [audit_gaps](docs/MODELING.md#audit-gaps-during-motion) for multiple pairs, motion samples or game replay ticks.
 
 ### Code changes
 

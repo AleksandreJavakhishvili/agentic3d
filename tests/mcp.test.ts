@@ -35,6 +35,10 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   const gap = await ok('surface_gap', { first: 'face-0', second: 'face-1' })
   assert.ok(gap.distance > 0.06 && gap.distance < 0.07)
   assert.equal(gap.units, 'mm')
+  const audit = await ok('audit_gaps', {
+    pairs: [{ first: 'face-0', second: 'face-1', min: 0.06, max: 0.07 }],
+  })
+  assert.equal(audit.passed, true)
   const asset = await ok('compile_glb', { source: JSON.stringify(initial.scene) })
   const bytes = readFileSync(asset.asset)
   assert.equal(bytes.length, asset.bytes)

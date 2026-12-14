@@ -141,6 +141,7 @@ Run the read-only [surface gap tool](../../docs/MODELING.md#measure-the-gap-betw
 export AGENTIC3D_HOME=$(mktemp -d)
 npm run -s open -- benchmarks/pip/round3/agentic3d/scene.json >/dev/null
 npm run -s x surface_gap '{"first":"forearm_56","second":"mitten_57"}'
+npm run -s x audit_gaps - < benchmarks/pip/round3/gaps.json
 ```
 
 | Surface pair | Closest distance in mm |
@@ -155,3 +156,5 @@ npm run -s x surface_gap '{"first":"forearm_56","second":"mitten_57"}'
 | boot_19 and porcelain_2 | 0 |
 
 Zero means the triangle surfaces touch or cross. These measurements leave the submitted scene and its one-shot judgment unchanged.
+
+The [batch check](round3/gaps.json) uses a 0.1 mm maximum as an illustrative contact tolerance. Three of eight pairs exceed it. Both wrists and one finger need review. Passing the boot checks establishes proximity to the base only. It says nothing about toe definition or the silhouette.

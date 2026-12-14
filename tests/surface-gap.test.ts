@@ -120,3 +120,110 @@ test('rotated boxes with coplanar side faces agree with analytic local gaps', ()
     close(gap.distance, expected)
   }
 })
+
+test('audit detects a temporary separation even when both endpoints pass', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Lift',
+    scene: JSON.parse(
+      JSON.stringify({
+        ...fixture,
+        animation: {
+          duration: 1,
+          tracks: [
+            {
+              target: 'parts.stand.position',
+              keys: [
+                { time: 0, value: [0, 6, 0] },
+                { time: 0.5, value: [0, 10, 0] },
+                { time: 1, value: [0, 6, 0] },
+              ],
+            },
+          ],
+        },
+      }),
+    ),
+  })
+  const pairs = [
+    { first: 'stand', second: 'child', max: 2.01 },
+    { first: 'parent', second: 'child', min: 0.49, max: 0.51 },
+  ]
+  const result = await studio.call('audit_gaps', { pairs, times: [0, 0.25, 0.5, 0.75, 1], revision })
+  assert.equal(result.passed, false)
+  assert.deepEqual(
+    result.results.map((r) => r.failures),
+    [1, 0],
+  )
+  const lift = result.results[0]
+  assert.equal(lift.firstFailure?.sample, 0.5)
+  close(lift.farthest!.distance, 4)
+  close(lift.closest!.distance, 0)
+  assert.equal((await studio.call('audit_gaps', { pairs, times: [0, 1] })).passed, true)
+  assert.equal(
+    (await studio.call('audit_gaps', { pairs, changes: { parts: { child: { position: [8, 0, 0] } } } }))
+      .passed,
+    false,
+  )
+  assert.equal((await studio.call('inspect', {})).revision, revision)
+  for (const times of [[0.5, 0], [0, 0], [61], []])
+    await assert.rejects(studio.call('audit_gaps', { pairs, times }))
+  await assert.rejects(studio.call('audit_gaps', { pairs: [{ ...pairs[0], min: 4 }] }), /Minimum/)
+  await assert.rejects(
+    studio.call('audit_gaps', { pairs, times: [0], replay: { inputs: [], ticks: [0] } }),
+    /Choose/,
+  )
+})
+
+test('audit streams the physics world and matches a frozen marble pose', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const scene = (await import('../examples/physics.json', { with: { type: 'json' } })).default
+  await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Marble',
+    scene: JSON.parse(JSON.stringify(scene)),
+  })
+  const pair = { first: 'marble', second: 'tray', min: 40 }
+  const check = await studio.call('audit_gaps', { pairs: [pair], times: [0, 0.05, 0.08] })
+  const hit = check.results[0].firstFailure!
+  assert.equal(hit.sample, 0.05)
+  close(check.results[0].farthest!.distance, 44)
+  close(
+    hit.distance,
+    (
+      await studio.call('surface_gap', {
+        first: 'marble',
+        second: 'tray',
+        freeze: true,
+        time: hit.sample,
+      })
+    ).distance,
+  )
+})
+
+test('audit samples the player against scenery at requested sandbox ticks', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const scene = (await import('../examples/orchard.json', { with: { type: 'json' } })).default
+  await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Play',
+    scene: JSON.parse(JSON.stringify(scene)),
+  })
+  const pair = { first: 'moon', second: 'south' }
+  const inputs = [{ x: 0, y: 1, ticks: 60 }]
+  const pairs = [{ ...pair, min: 0 }]
+  const result = await studio.call('audit_gaps', { pairs, replay: { inputs, ticks: [0, 60] } })
+  assert.equal(result.axis, 'tick')
+  assert.equal(result.passed, true)
+  const { closest, farthest } = result.results[0]
+  assert.ok(farthest!.distance > closest!.distance)
+  for (const w of [closest!, farthest!])
+    close(
+      w.distance,
+      (await studio.call('surface_gap', { ...pair, replay: { inputs, tick: w.sample } })).distance,
+    )
+  await assert.rejects(studio.call('audit_gaps', { pairs, replay: { inputs, ticks: [61] } }), /ticks/)
+})

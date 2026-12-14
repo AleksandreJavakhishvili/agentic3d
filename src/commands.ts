@@ -1,3 +1,4 @@
+import { auditGaps, gapAuditShape } from './gap-audit.js'
 import { surfaceGap, fitGap } from './surface-gap.js'
 import { subdivide } from './subdivision.js'
 import { compareRenders } from './render-review.js'
@@ -300,6 +301,15 @@ export const commands = {
         ...(planRepairs ? { normalPlan: prepareNormals(assets, meshes).normalPlan } : {}),
         meshes,
       }
+    },
+  ),
+  audit_gaps: command(
+    'Test named mesh pairs against inclusive unsigned distance limits in mm at specified motion times or replay ticks. Zero includes intersections.',
+    { ...read, changes: patchSchema.optional(), ...gapAuditShape },
+    async (store, a) => {
+      const record = store.get(a.revision)
+      const scene = a.changes ? patch(record.scene, a.changes) : record.scene
+      return { revision: record.revision, ...(await auditGaps(scene, a)) }
     },
   ),
   surface_gap: command(
