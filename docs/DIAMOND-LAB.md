@@ -6,6 +6,8 @@ The engine supplies procedural shapes, panel rotation, scene evaluation and nati
 
 ## Agent workflow
 
+[Portable optics](PORTABLE.md) supports native Rust, WebAssembly and TypeScript. Set `optics` for ray tracing independently of the image renderer.
+
 The CLI, MCP and TypeScript SDK expose the same two read-only commands. Each accepts a revision. Pin the same revision for screening and rendering. The default search tests 125 round designs. A custom grid can have up to 4,096 designs and 4.2 million primary rays.
 
 ```sh

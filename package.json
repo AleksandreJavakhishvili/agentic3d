@@ -19,7 +19,11 @@
     "showcase": "tsx tools/showcase.ts",
     "physics:bench": "tsx tools/physics-benchmark.ts",
     "sunskip": "tsx examples/sunskip.ts",
-    "diamond": "tsx examples/diamond.ts"
+    "diamond": "tsx examples/diamond.ts",
+    "core:build": "cargo build --locked --manifest-path portable/Cargo.toml --release --bin exploratium-core && cargo build --locked --manifest-path portable/Cargo.toml --release --lib --target wasm32-unknown-unknown",
+    "core:bench": "tsx tools/optics-benchmark.ts",
+    "diamond:live": "npm run core:build && tsx tools/diamond-live.ts",
+    "core:test": "npm run diamond:live && cargo test --manifest-path portable/Cargo.toml && TEST_CORE=1 TEST_CHROME=1 tsx --test tests/portable.test.ts"
   },
   "type": "module",
   "dependencies": {

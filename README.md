@@ -4,6 +4,8 @@ Exploratium is a local 3D creation environment operated by external agents. The 
 
 ## Diamond Lab
 
+[Build Diamond Live and the portable Rust core](docs/PORTABLE.md) for interactive offline ray maps and accelerated cut screening.
+
 Run `npm run diamond` to compare loose cuts and mounted stones under rotating lights. [Screen and render designs with agents](docs/DIAMOND-LAB.md).
 
 ## Play Moon Orchard

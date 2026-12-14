@@ -11,7 +11,7 @@ import { evaluate } from '../scene.js'
 import { traceImage } from '../tracer.js'
 import type { Scene } from '../types.js'
 import { exportDirectory } from '../workspace.js'
-import { analyzeCut } from './analysis.js'
+import { analyzeCut, opticsSchema, opticalEngine } from './analysis.js'
 import { cutGeometry, cutSchema } from './cuts.js'
 import { report, type Candidate } from './report.js'
 
@@ -27,6 +27,7 @@ export const diamondShape = {
     .string()
     .regex(/^#[a-fA-F0-9]{6}$/)
     .optional(),
+  optics: opticsSchema,
   backend: z.enum(['auto', 'metal', 'cpu']).default('auto'),
 }
 type Options = z.output<z.ZodObject<typeof diamondShape>>
@@ -129,6 +130,7 @@ export async function diamondLab(
   const pixels = steps * size * size * cuts.length * rigs.length
   if (pixels > 32e6 || pixels * samples > 12e9)
     throw Error('Study exceeds render budget. Reduce size, steps, samples or candidates.')
+  const { engine: optics } = opticalEngine(options.optics)
   const directory = await exportDirectory(revision)
   const angles = Array.from({ length: steps }, (_, i) => (360 * i) / steps)
   const items: Candidate[] = []
@@ -143,6 +145,7 @@ export async function diamondLab(
     ]
     const base = studyScene(scene, cut, dimensions, options)
     const { map, ...metrics } = analyzeCut(geometry, {
+      optics,
       ior: stoneIor(base),
       size: Math.min(size, 256),
     })
@@ -195,7 +198,7 @@ export async function diamondLab(
       summaries.push({ ...entry, rig, scene: file, map: mapFile, frames: files })
     }
   }
-  const result = { revision, view, angles, backend, size, samples, items: summaries }
+  const result = { revision, view, angles, backend, optics, size, samples, items: summaries }
   const html = join(directory, 'index.html')
   await writeFile(join(directory, 'study.json'), JSON.stringify(result, null, 2))
   await writeFile(html, report(items, angles))

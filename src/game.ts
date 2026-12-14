@@ -2,10 +2,10 @@ import { sandboxSchema, validateSandbox } from './game/rules.js'
 import { replay } from './game/session.js'
 import { corridor, flight, type Course } from './game/flight.js'
 import { z } from 'zod'
-import { exportDirectory, root } from './workspace.js'
+import { exportDirectory } from './workspace.js'
 import { writeFile, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { offlineScript } from './offline.js'
 import { inventory } from './inspect.js'
 import type { Frame } from './types.js'
 import { hz, inside, start, type Level } from './game/simulation.js'
@@ -210,28 +210,9 @@ export async function packageGame(frame: Frame, revision: number): Promise<{ htm
     level: sandbox ? undefined : flying ? course(frame) : level(frame),
     revision,
   }).replaceAll('<', '\\u003c')
-  const { build } = await import('vite')
-  const result = await build({
-    root,
-    configFile: false,
-    publicDir: false,
-    envFile: false,
-    logLevel: 'silent',
-    define: { __EXPLORATIUM_NATIVE_ONLY__: JSON.stringify(frame.scene.physics?.backend === 'native') },
-    build: {
-      write: false,
-      lib: {
-        entry: fileURLToPath(new URL('./game/' + entry + '.ts', import.meta.url)),
-        formats: ['iife'],
-        name: 'Game',
-      },
-      minify: 'oxc',
-    },
+  const script = await offlineScript(new URL('./game/' + entry + '.ts', import.meta.url), {
+    __EXPLORATIUM_NATIVE_ONLY__: JSON.stringify(frame.scene.physics?.backend === 'native'),
   })
-  const bundle = Array.isArray(result) ? result[0] : result
-  if (!('output' in bundle) || bundle.output.length !== 1 || bundle.output[0].type !== 'chunk')
-    throw Error('Expected one game bundle')
-  const script = bundle.output[0].code.replace(/<\/script/gi, '<\\/script')
   const page = await readFile(new URL('./game/' + template + '.html', import.meta.url), 'utf8')
   const folder = await exportDirectory(revision)
   const html = join(folder, 'index.html')
