@@ -1,7 +1,8 @@
 import { springSystem, springSchema } from './physics/springs.js'
 import { id } from './id.js'
 import { driver } from './physics/kinematic.js'
-import { expandedPhysics, expandedParts } from './game/prefabs.js'
+import { poseSampler } from './animated-pose.js'
+import { expandedPhysics } from './game/prefabs.js'
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
 import type { Frame } from './types.js'
@@ -46,7 +47,7 @@ function prepare(frame: Frame) {
   if (!names.length) throw Error('Physics needs at least one body')
   const bounds = new Map<string, Box3>()
   const ids = new Set(names)
-  let layout: ReturnType<typeof expandedParts> | undefined
+  let compile: ReturnType<typeof poseSampler> | undefined
   const instances = names.map((name) => {
     if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown physics object ' + name)
     const { mesh, matrix } = frame.model.objects[name]
@@ -57,7 +58,7 @@ function prepare(frame: Frame) {
 
     const drive =
       bodies[name].type === 'kinematic'
-        ? driver(frame.scene, name, ids, (layout ??= expandedParts(frame.scene)))
+        ? driver(frame.scene, name, (compile ??= poseSampler(frame.scene, ids)))
         : undefined
     if (drive) {
       const start = drive(0)

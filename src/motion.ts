@@ -1,3 +1,4 @@
+import { validateBodyTracks } from './animated-pose.js'
 import { assetBounds } from './assets.js'
 import { sampleTimes, previewDuration, previewFps, type Clip } from './clip.js'
 import { Euler, Vector3, Matrix4 } from 'three'
@@ -11,16 +12,9 @@ import type { Scene, Frame } from './types.js'
 // the motion of its closest simulated ancestor, plus its own local tracks.
 function bindings(scene: Scene, config: NonNullable<Scene['physics']>) {
   const bodies = new Set(Object.keys(config.bodies))
-  const { parts, targets } = expandedParts(scene)
-  const keyed = new Set(scene.animation?.tracks.map((t) => t.target.slice(0, t.target.lastIndexOf('.'))))
-  for (const body of bodies) {
-    if (config.bodies[body].type === 'kinematic') continue
-    for (let name: string | null | undefined = body; name; name = parts[name]?.parent) {
-      const { part, placement } = targets(name)
-      if (keyed.has(part) || (placement && keyed.has(placement)))
-        throw Error('Animation of ' + name + ' conflicts with physics body ' + body)
-    }
-  }
+  const layout = expandedParts(scene)
+  validateBodyTracks(scene, config, layout)
+  const { parts } = layout
   const attachments = new Map<string, string>()
   for (const [name, part] of Object.entries(parts)) {
     if (bodies.has(name)) continue

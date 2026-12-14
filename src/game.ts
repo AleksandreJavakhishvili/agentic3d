@@ -209,6 +209,9 @@ export async function packageGame(
     revision,
   }).replaceAll('<', '\\u003c')
   const script = await offlineScript(new URL('./game/' + entry + '.ts', import.meta.url), {
+    __AGENTIC3D_STUDIO_LIGHTS__: JSON.stringify(
+      frame.scene.game && 'lighting' in frame.scene.game && frame.scene.game.lighting === 'studio',
+    ),
     __AGENTIC3D_NATIVE_ONLY__: JSON.stringify(frame.scene.physics?.backend === 'native'),
   })
   const page = await readFile(new URL('./game/' + template + '.html', import.meta.url), 'utf8')

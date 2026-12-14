@@ -19,6 +19,26 @@ Use this isolated project to test the route and build a fresh copy from `studio/
 
 The same arguments work through MCP and the TypeScript SDK. Each play call starts from the chosen revision. The packaged game uses the physics backend saved in that revision. To switch engines, replace the physics field with its full configuration and a different backend. Package again. Native-only builds exclude Rapier.
 
+## Animated gameplay and lighting
+
+[Orbit Arcade](../examples/orbit-arcade.json) uses a shared rotating prefab to move three pairs of pickups and hazards. Steer the white ball with the arrow keys or WASD. Collect gold coins and avoid the red discs. A red hit returns the ball to spawn without clearing the score. The [recording](../examples/replays/orbit-arcade.json) wins on native at tick 418 and Rapier at tick 420 in the tested build. The solvers can differ by a few ticks, so route checks should use events and final state.
+
+Run from `studio/` to package the interactive replay. Select **Watch replay** or **Take control** in the resulting offline HTML.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/orbit-arcade.json
+  npm run -s x play - < examples/replays/orbit-arcade.json
+  node -p "JSON.stringify({replay:require('./examples/replays/orbit-arcade.json')})" | npm run -s x package_game -
+)
+```
+
+- A session samples [transform tracks](ANIMATION.md) at simulation time, including tick zero. Animated parts without bodies can act as sensors. Their motion participates in the same swept distance check as moving players. Each fixed step approximates the path between its endpoints with a line. Use a smaller physics timestep for very fast curved paths.
+- A decoration inherits the nearest body’s simulated position and orientation. Its own local animation and intermediate parents still apply. Geometry dimensions never stretch child offsets. Animate kinematic bodies for moving colliders. The sandbox rejects a track that would reposition a dynamic or fixed body, including through a parent.
+- Camera tracks apply to the packaged view, stills and movies. Live display fits the authored span to the available window. A win or loss freezes the clock for transforms, camera, lights and exposure.
+- The default browser rig uses directional lighting with shadows. Set `game.lighting` to `"studio"` to use the authored rectangular panels with animated positions, power and exposure. This mode uses the studio viewport’s panel orientation, radiance and filmic exposure mapping. WebGL area lights have no cast shadows here. Environment reflections, gem optics and indirect lighting still require separate rendering. Use the studio renderer for final captures.
+
 ## Entities and components
 
 Set `game.mode` to `sandbox`. Each evaluated object is addressable by name. A [prefab instance](PREFABS.md) named `east` with a part named `core` exposes `east_core`. Put collision bodies in physics and components in `game.entities`. The player must be a dynamic body. A controller is optional.
@@ -123,4 +143,4 @@ From `studio/`, reproduce the [gate unlock](../../Moon%20Orchard%20unlock.png) a
 
 In the SDK, iterate `gameFrames(scene, {inputs}, [0, 142, 143])` with `for await` for the visible world objects at nondecreasing integer ticks. The stream shares immutable geometry and releases the session on early exit. Call `freezeGame(scene, {inputs, tick:143})` to flatten visible parts into an editable assembly with world poses. This removes runtime settings, expands prefabs and converts generator output to shared mesh assets. The result needs at least one visible part and must fit normal scene size and coordinate limits. The saved game stays unchanged.
 
-Capture uses the sandbox simulation and studio lighting. Only tracks driving the game session affect motion. Browser overlays, sound and the WebGL lighting rig are excluded. See [MP4 timing](MOVIE.md#sandbox-recordings).
+Capture uses the sandbox simulation and studio lighting. Camera, lighting and exposure tracks sample the actual session tick. Browser overlays, sound and the WebGL lighting rig are excluded. See [MP4 timing](MOVIE.md#sandbox-recordings).

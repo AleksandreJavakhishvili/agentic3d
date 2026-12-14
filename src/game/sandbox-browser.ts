@@ -1,3 +1,6 @@
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
+import { stageSampler, stageTrack } from '../animation.js'
+import { panels, updatePanel, viewportExposure } from '../optics.js'
 import { createRecorder, recording, inputTicks, type Recording } from './inputs.js'
 import { downloadJSON, totalTicks, maxTicks } from '../recording.js'
 import * as T from 'three'
@@ -5,13 +8,15 @@ import type { Frame } from '../types.js'
 import { buildMeshes } from './meshes.js'
 import { createSession } from './session.js'
 
+declare const __AGENTIC3D_STUDIO_LIGHTS__: boolean
+
 const el = (id: string) => document.getElementById(id)!
 const button = (id: string) => el(id) as HTMLButtonElement
 
 function viewport(frame: Frame) {
   const stage = document.querySelector('main')!
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true })
-  renderer.shadowMap.enabled = true
+  renderer.shadowMap.enabled = !__AGENTIC3D_STUDIO_LIGHTS__
   renderer.shadowMap.type = T.PCFShadowMap
   stage.prepend(renderer.domElement)
   const world = new T.Scene()
@@ -27,36 +32,82 @@ function viewport(frame: Frame) {
   camera.near = 0
   camera.far = camera.position.distanceTo(center) + span * 8
 
-  const sky = new T.HemisphereLight(0xfff8ef, 0xaabbef, 1.55)
-  sky.position.set(0, 0, 1)
-  const rim = new T.DirectionalLight(0xb0dfff, 1.2)
-  rim.position.set(1, 1, 0.6)
-  const key = new T.DirectionalLight(0xffedd5, 2.45)
-  key.position.copy(center).addScaledVector(new T.Vector3(-1, -0.75, 2), span)
-  key.target.position.copy(center)
-  key.castShadow = true
-  key.shadow.mapSize.set(1536, 1536)
-  key.shadow.camera = new T.OrthographicCamera(-span, span, span, -span, 0.01 * span, 5 * span)
-  key.shadow.normalBias = span * 0.0006
-  key.shadow.bias = -0.00015
-  world.add(sky, rim, key, key.target)
+  const sampleStage = stageSampler(frame.scene)
+  const dt = frame.scene.physics!.dt
+  const tracked = frame.scene.animation?.tracks.some((t) => stageTrack(t.target))
+  let lastTick = -1
+  const lights: T.RectAreaLight[] = []
+  if (__AGENTIC3D_STUDIO_LIGHTS__) {
+    RectAreaLightUniformsLib.init()
+    renderer.toneMapping = T.ACESFilmicToneMapping
+    for (const light of panels(frame.scene)) {
+      const panel = new T.RectAreaLight()
+      updatePanel(panel, light)
+      lights.push(panel)
+      world.add(panel)
+    }
+  } else {
+    const sky = new T.HemisphereLight(0xfff8ef, 0xaabbef, 1.55)
+    sky.position.set(0, 0, 1)
+    const rim = new T.DirectionalLight(0xb0dfff, 1.2)
+    rim.position.set(1, 1, 0.6)
+    const key = new T.DirectionalLight(0xffedd5, 2.45)
+    key.position.copy(center).addScaledVector(new T.Vector3(-1, -0.75, 2), span)
+    key.target.position.copy(center)
+    key.castShadow = true
+    key.shadow.mapSize.set(1536, 1536)
+    key.shadow.camera = new T.OrthographicCamera(-span, span, span, -span, 0.01 * span, 5 * span)
+    key.shadow.normalBias = span * 0.0006
+    key.shadow.bias = -0.00015
+    world.add(sky, rim, key, key.target)
+  }
   const render = () => renderer.render(world, camera)
-  new ResizeObserver(() => {
+  let viewSpan = span
+  function project() {
     const w = Math.max(1, stage.clientWidth),
       h = Math.max(1, stage.clientHeight)
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
-    renderer.setSize(w, h, false)
     const aspect = w / h
-    const half = (span / 2) * Math.max(1, 4 / 3 / aspect)
+    const half = (viewSpan / 2) * Math.max(1, 4 / 3 / aspect)
     camera.left = -half * aspect
     camera.right = half * aspect
     camera.top = half
     camera.bottom = -half
     camera.updateProjectionMatrix()
+  }
+  new ResizeObserver(() => {
+    const w = Math.max(1, stage.clientWidth),
+      h = Math.max(1, stage.clientHeight)
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+    renderer.setSize(w, h, false)
+    project()
     render()
   }).observe(stage)
 
-  return ({ transforms, hidden }: { transforms: Record<string, number[]>; hidden: string[] }) => {
+  return ({
+    transforms,
+    hidden,
+    ticks,
+  }: {
+    transforms: Record<string, number[]>
+    hidden: string[]
+    ticks: number
+  }) => {
+    if (lastTick === -1 || (tracked && lastTick !== ticks)) {
+      lastTick = ticks
+      const shot = sampleStage(ticks * dt)
+      viewSpan = shot.camera.span
+      camera.position.fromArray(shot.camera.eye)
+      center.fromArray(shot.camera.target)
+      camera.lookAt(center)
+      camera.far = camera.position.distanceTo(center) + viewSpan * 8
+      project()
+      if (__AGENTIC3D_STUDIO_LIGHTS__) {
+        renderer.toneMappingExposure = viewportExposure(shot.exposure)
+        panels(shot).forEach((light, i) => {
+          updatePanel(lights[i], light)
+        })
+      }
+    }
     const invisible = new Set(hidden)
     for (const [id, mesh] of meshes) {
       mesh.visible = !invisible.has(id)

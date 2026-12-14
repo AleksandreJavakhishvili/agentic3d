@@ -1,4 +1,5 @@
-import { expandedPhysics } from './prefabs.js'
+import { validateBodyTracks } from '../animated-pose.js'
+import { expandedParts, expandedPhysics } from './prefabs.js'
 import { z } from 'zod'
 import type { Frame } from '../types.js'
 
@@ -35,6 +36,7 @@ const trigger = z.discriminatedUnion('type', [
 ])
 export const sandboxSchema = z.strictObject({
   mode: z.literal('sandbox'),
+  lighting: z.enum(['default', 'studio']).optional(),
   player: name,
   instructions: z.string().trim().min(1).max(180),
   goal: z.int().positive().max(1e6),
@@ -73,6 +75,8 @@ export function validateSandbox(frame: Frame) {
   const physics = expandedPhysics(frame.scene)
   if (!game || !('mode' in game) || game.mode !== 'sandbox') throw Error('Expected sandbox game')
   if (!physics) throw Error('Sandbox requires physics')
+  const layout = expandedParts(frame.scene)
+  validateBodyTracks(frame.scene, physics, layout)
   const bodies = physics.bodies
   function check(id: string, role: 'object' | 'body' | 'dynamic' = 'object') {
     if (!Object.hasOwn(frame.model.objects, id)) throw Error('Unknown entity ' + id)
@@ -102,6 +106,6 @@ export function validateSandbox(frame: Frame) {
       if (a.type === 'enable') check(a.target)
     }
   }
-  return { game, bodies, springs: physics.springs }
+  return { game, bodies, springs: physics.springs, layout }
 }
 export type RuleDecision = z.infer<typeof ruleDecision>

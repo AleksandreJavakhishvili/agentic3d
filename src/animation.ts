@@ -142,34 +142,55 @@ export function animationTime(animation: Animation, seconds: number) {
   return time
 }
 
+type Stage = Pick<Scene, 'camera' | 'lights' | 'exposure'>
+
+export function stageTrack(target: string) {
+  return target === 'exposure' || target.startsWith('camera.') || target.startsWith('lights.')
+}
+
+// Scene has already passed animation validation. Never clone geometry on game ticks.
+export function stageSampler(scene: Scene) {
+  const { camera, lights, exposure, animation } = scene
+  const tracks = animation?.tracks.filter((t) => stageTrack(t.target)) ?? []
+  return (seconds: number): Stage => {
+    const result = structuredClone({ camera, lights, exposure })
+    if (!animation || !tracks.length) return result
+    const time = animationTime(animation, seconds)
+    for (const track of tracks) {
+      const [group, id] = track.target.split('.')
+      const value = sampleTrack(track, time)
+      if (typeof value === 'number') {
+        if (group === 'exposure') result.exposure = value
+        else if (group === 'camera') result.camera.span = value
+        else result.lights[id].power = value
+      } else if (group === 'camera') result.camera[id === 'eye' ? 'eye' : 'target'] = [...value]
+      else if (group === 'lights') result.lights[id].position = [...value]
+    }
+    const { eye, target } = result.camera
+    if (Math.hypot(...eye.map((v, i) => v - target[i])) < 0.001)
+      throw Error('Camera eye and target coincide')
+    return result
+  }
+}
 export function sampleScene(scene: Scene, seconds: number): Scene {
   if (!Number.isFinite(seconds)) throw Error('Sample time must be finite')
   const animation = checkedAnimation(scene)
   const result = structuredClone(scene)
   if (!animation) return result
   const time = animationTime(animation, seconds)
-  const { tracks } = animation
-  for (const track of tracks) {
+  Object.assign(result, stageSampler(scene)(seconds))
+  for (const track of animation.tracks) {
+    if (stageTrack(track.target)) continue
     const [group, id, , local] = track.target.split('.')
     const value = sampleTrack(track, time)
-    if (typeof value === 'number') {
-      if (group === 'exposure') result.exposure = value
-      else if (group === 'camera') result.camera.span = value
-      else result.lights[id].power = value
-    } else if (group === 'camera') result.camera[id === 'eye' ? 'eye' : 'target'] = value
-    else if (group === 'lights') result.lights[id].position = value
-    else {
-      const owner =
-        group === 'instances'
-          ? result.instances![id]
-          : group === 'prefabs'
-            ? result.prefabs![id].parts[local]
-            : result.parts![id]
-      owner[track.target.endsWith('.rotation') ? 'rotation' : 'position'] = value
-    }
+    if (typeof value === 'number') throw Error('Expected a transform track')
+    const owner =
+      group === 'instances'
+        ? result.instances![id]
+        : group === 'prefabs'
+          ? result.prefabs![id].parts[local]
+          : result.parts![id]
+    owner[track.target.endsWith('.rotation') ? 'rotation' : 'position'] = value
   }
-  const { eye, target } = result.camera
-  if (Math.hypot(...eye.map((v, i) => v - target[i])) < 0.001)
-    throw Error('Camera eye and target coincide')
   return result
 }

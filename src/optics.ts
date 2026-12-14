@@ -1,4 +1,4 @@
-import { Vector3, Color, Quaternion, Matrix4 } from 'three'
+import { type RectAreaLight, Vector3, Color, Quaternion, Matrix4 } from 'three'
 import type { Scene } from './types.js'
 export function basis(position: number[], target: number[], roll = 0) {
   const forward = new Vector3().fromArray(target).sub(new Vector3().fromArray(position)).normalize()
@@ -14,7 +14,10 @@ export function rotationOf({ right, up, forward }: ReturnType<typeof basis>) {
     new Matrix4().makeBasis(right, up, forward.clone().negate()),
   )
 }
-export function panels(scene: Scene) {
+export function viewportExposure(exposure: number) {
+  return 2 ** (exposure - 1.35)
+}
+export function panels(scene: Pick<Scene, 'lights'>) {
   return Object.values(scene.lights).map((l) => {
     const { right, up, forward } = basis(l.position, l.target ?? [0, 0, 0], l.roll)
     const height = l.height ?? l.size
@@ -22,6 +25,14 @@ export function panels(scene: Scene) {
     const rotation = rotationOf({ right, up, forward })
     return { ...l, height, radiance, right, up, rotation }
   })
+}
+
+export function updatePanel(panel: RectAreaLight, light: ReturnType<typeof panels>[number]) {
+  panel.position.fromArray(light.position)
+  panel.quaternion.copy(light.rotation)
+  panel.color.copy(light.radiance)
+  panel.width = light.size
+  panel.height = light.height
 }
 
 export function rotateRig(scene: Scene, degrees: number) {

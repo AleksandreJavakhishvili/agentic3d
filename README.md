@@ -14,7 +14,9 @@ The offline files run in a WebGL 2 and WebAssembly browser. The engine targets L
 
 Run `npm run diamond` to compare loose cuts and mounted stones under rotating lights. [Screen and render designs with agents](docs/DIAMOND-LAB.md).
 
-## Play Moon Orchard
+## Play a physics game
+
+Try [Orbit Arcade](docs/SANDBOX.md#animated-gameplay-and-lighting) for moving sensors, animated lighting and a winning replay you can take over.
 
 Play [Tidal Crossing](docs/PHYSICS.md#moving-platforms) to test moving colliders. Build the [Moon Orchard physics game](examples/orchard.json) using the packaging steps in the guide. [Authoring and SDK guide](docs/SANDBOX.md) · [Reusable assemblies](docs/PREFABS.md)
 

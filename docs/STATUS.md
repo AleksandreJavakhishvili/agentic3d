@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 253 passed without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 259 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | Lighting | Temporary scored candidates, per-rig radiance reuse, preserved snapshots and visible clipping diagnostics. See [render timings](BENCHMARK.md#frame-preparation-and-repeated-rendering). |
@@ -15,7 +15,13 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Games | Five offline games and deterministic headless replays. The full Sunskip course scored 18/18 in Chrome with simulated pointer input. Chrome tests cover input, collisions, retries and winning. |
 | Motion | Chrome verified [timeline playback](SHOT.md#reviewing-motion), seeking, animated downloads and revision switches. Static pose round trips cover both solvers. MP4 exports for a keyframed vane, rolling brass sphere and twin marble course. Validated with ffprobe. Animated GLBs passed Khronos validation and third-party readback for simulated attachments, loop rotations, cameras and lights. |
 
+## Sandbox animation
+
+[Orbit Arcade](SANDBOX.md#animated-gameplay-and-lighting) uses shared prefab tracks, moving sensors and studio panels. The recorded controls won on native at tick 418 and Rapier at tick 420. Chrome completed the bundled replay offline with the native backend. Tests compare moving parent and child poses with studio samples and verify the camera and light tracks hold at victory. The rendered H.264 replay decoded to 115 frames at 864 × 576 and 30 fps. The browser’s optional area lights lack cast shadows.
+
 ## Connected rigid bodies
+
+[Resonance](../examples/resonance.json) connects independent copies of the same chime. Both solvers passed shared animation, load and frozen connector checks. Its five-second native movie decoded to 150 frames. The animated GLB passed Khronos validation without errors or warnings.
 
 The [pendulum wave](../examples/pendulum-wave.json) uses seven masses and fourteen elastic cables. Both backends pass motion, load, offset torque, disabling, kinematic and connector placement checks. The five-second native movie has 150 decoded frames. The animated GLB has translation, rotation and scale channels on the cables. Khronos validation reported zero warnings and errors. See [spring parameters and limits](PHYSICS.md#springs-and-elastic-cables).
 

@@ -44,6 +44,6 @@ Run `node --import tsx --test tests/movie.test.ts` from `studio` to exercise the
 
 ## Sandbox recordings
 
-Pass `replay: {inputs}` with the same control runs used by `play`. The [Moon Orchard example](SANDBOX.md#capture-an-input-replay) includes a complete recording. One session advances through every input tick, even when the output frame rate skips over an event. Physics, actions, visibility and attached objects follow the game runtime. The studio tracer uses the authored camera and lights.
+Pass `replay: {inputs}` with the same control runs used by `play`. The [Moon Orchard example](SANDBOX.md#capture-an-input-replay) includes a complete recording. One session advances through every input tick, even when the output frame rate skips over an event. Physics, actions, visibility and attached objects follow the game runtime. The studio tracer samples camera, light and exposure tracks at the actual simulation tick. See [Orbit Arcade](SANDBOX.md#animated-gameplay-and-lighting) for an example with moving panels.
 
 By default playback includes the spawn frame and a final sample at the first frame boundary at or after the last tick. A 650-tick recording at 120 Hz produces 131 frames at 24 fps. An explicit duration uses the ordinary half-open movie interval. Extending past a win, loss or the end of the input holds the final state. Existing frame and sample limits still apply.

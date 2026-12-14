@@ -1,0 +1,498 @@
+{
+  "version": 1,
+  "name": "Orbit Arcade",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "ocean": {
+      "kind": "matte",
+      "roughness": 0.4,
+      "color": "#112437"
+    },
+    "blue": {
+      "kind": "matte",
+      "roughness": 0.4,
+      "color": "#266479"
+    },
+    "foam": {
+      "kind": "matte",
+      "roughness": 0.4,
+      "color": "#a7f6e4"
+    },
+    "coral": {
+      "kind": "matte",
+      "roughness": 0.4,
+      "color": "#ff6349"
+    },
+    "lemon": {
+      "kind": "matte",
+      "roughness": 0.4,
+      "color": "#ffcc44"
+    },
+    "white": {
+      "kind": "matte",
+      "roughness": 0.4,
+      "color": "#fff6db"
+    },
+    "pine": {
+      "kind": "matte",
+      "roughness": 0.4,
+      "color": "#126456"
+    },
+    "gold": {
+      "kind": "metal",
+      "color": "#ffba17",
+      "roughness": 0.27
+    }
+  },
+  "parts": {
+    "hull": {
+      "shape": "box",
+      "position": [0, 0, -5],
+      "dimensions": [136, 74, 6],
+      "material": "blue"
+    },
+    "deck": {
+      "shape": "box",
+      "position": [0, 0, -1],
+      "dimensions": [132, 70, 2],
+      "material": "ocean"
+    },
+    "rail0": {
+      "shape": "box",
+      "position": [0, 34, 2],
+      "dimensions": [132, 2, 5],
+      "material": "foam"
+    },
+    "end0": {
+      "shape": "box",
+      "position": [65, 0, 2],
+      "dimensions": [2, 66, 5],
+      "material": "ocean"
+    },
+    "rail1": {
+      "shape": "box",
+      "position": [0, -34, 2],
+      "dimensions": [132, 2, 5],
+      "material": "foam"
+    },
+    "end1": {
+      "shape": "box",
+      "position": [-65, 0, 2],
+      "dimensions": [2, 66, 5],
+      "material": "ocean"
+    },
+    "pearl": {
+      "shape": "sphere",
+      "position": [-58, 0, 4],
+      "dimensions": [8, 8, 8],
+      "material": "white"
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, -600],
+    "bodies": {
+      "deck": {
+        "type": "fixed",
+        "shape": "box",
+        "friction": 0.2
+      },
+      "rail0": {
+        "type": "fixed",
+        "shape": "box",
+        "friction": 0.2
+      },
+      "end0": {
+        "type": "fixed",
+        "shape": "box",
+        "friction": 0.2
+      },
+      "rail1": {
+        "type": "fixed",
+        "shape": "box",
+        "friction": 0.2
+      },
+      "end1": {
+        "type": "fixed",
+        "shape": "box",
+        "friction": 0.2
+      },
+      "pearl": {
+        "type": "dynamic",
+        "shape": "sphere",
+        "friction": 0.2
+      }
+    }
+  },
+  "animation": {
+    "duration": 4,
+    "loop": true,
+    "tracks": [
+      {
+        "target": "prefabs.dial.parts.axis.rotation",
+        "keys": [
+          {
+            "time": 0.0,
+            "value": [0, 0, 0]
+          },
+          {
+            "time": 4.0,
+            "value": [0, 0, 360]
+          }
+        ]
+      },
+      {
+        "target": "camera.eye",
+        "keys": [
+          {
+            "time": 0.0,
+            "value": [-10, -104, 180]
+          },
+          {
+            "time": 2.0,
+            "value": [10, -104, 180]
+          },
+          {
+            "time": 4.0,
+            "value": [-10, -104, 180]
+          }
+        ]
+      },
+      {
+        "target": "camera.span",
+        "keys": [
+          {
+            "time": 0.0,
+            "value": 112
+          },
+          {
+            "time": 2.0,
+            "value": 106
+          },
+          {
+            "time": 4.0,
+            "value": 112
+          }
+        ]
+      },
+      {
+        "target": "lights.rim.position",
+        "keys": [
+          {
+            "time": 0.0,
+            "value": [-75, 45, 58]
+          },
+          {
+            "time": 2.0,
+            "value": [75, 45, 58]
+          },
+          {
+            "time": 4.0,
+            "value": [-75, 45, 58]
+          }
+        ]
+      },
+      {
+        "target": "lights.rim.power",
+        "keys": [
+          {
+            "time": 0.0,
+            "value": 14000
+          },
+          {
+            "time": 2.0,
+            "value": 28000
+          },
+          {
+            "time": 4.0,
+            "value": 14000
+          }
+        ]
+      }
+    ]
+  },
+  "camera": {
+    "eye": [0, -94, 155],
+    "target": [0, 0, 0],
+    "span": 111
+  },
+  "exposure": 1,
+  "lights": {
+    "key": {
+      "position": [-40, -42, 100],
+      "size": 86,
+      "power": 74000,
+      "color": "#fff8ee"
+    },
+    "rim": {
+      "position": [-75, 45, 58],
+      "size": 65,
+      "power": 14000,
+      "color": "#74deff"
+    },
+    "fill": {
+      "position": [65, -14, 55],
+      "size": 54,
+      "power": 18500,
+      "color": "#ffb686"
+    }
+  },
+  "game": {
+    "mode": "sandbox",
+    "player": "pearl",
+    "instructions": "Catch the three gold coins. Dodge the red discs or return to the start. Steer with arrows or WASD.",
+    "goal": 3,
+    "entities": {
+      "pearl": {
+        "controller": {
+          "speed": 32,
+          "response": 20
+        }
+      },
+      "west_sun": {
+        "sensor": {
+          "radius": 8
+        }
+      },
+      "west_danger": {
+        "sensor": {
+          "radius": 7
+        }
+      },
+      "mid_sun": {
+        "sensor": {
+          "radius": 8
+        }
+      },
+      "mid_danger": {
+        "sensor": {
+          "radius": 7
+        }
+      },
+      "east_sun": {
+        "sensor": {
+          "radius": 8
+        }
+      },
+      "east_danger": {
+        "sensor": {
+          "radius": 7
+        }
+      }
+    },
+    "rules": [
+      {
+        "on": {
+          "type": "enter",
+          "entity": "west_sun"
+        },
+        "once": true,
+        "actions": [
+          {
+            "type": "enable",
+            "target": "west_sun",
+            "value": false
+          },
+          {
+            "type": "enable",
+            "target": "west_center",
+            "value": false
+          },
+          {
+            "type": "enable",
+            "target": "west_danger",
+            "value": false
+          },
+          {
+            "type": "enable",
+            "target": "west_hand",
+            "value": false
+          },
+          {
+            "type": "score",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "enter",
+          "entity": "west_danger"
+        },
+        "actions": [
+          {
+            "type": "reset",
+            "target": "pearl"
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "enter",
+          "entity": "mid_sun"
+        },
+        "once": true,
+        "actions": [
+          {
+            "type": "enable",
+            "target": "mid_sun",
+            "value": false
+          },
+          {
+            "type": "enable",
+            "target": "mid_center",
+            "value": false
+          },
+          {
+            "type": "enable",
+            "target": "mid_danger",
+            "value": false
+          },
+          {
+            "type": "enable",
+            "target": "mid_hand",
+            "value": false
+          },
+          {
+            "type": "score",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "enter",
+          "entity": "mid_danger"
+        },
+        "actions": [
+          {
+            "type": "reset",
+            "target": "pearl"
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "enter",
+          "entity": "east_sun"
+        },
+        "once": true,
+        "actions": [
+          {
+            "type": "enable",
+            "target": "east_sun",
+            "value": false
+          },
+          {
+            "type": "enable",
+            "target": "east_center",
+            "value": false
+          },
+          {
+            "type": "enable",
+            "target": "east_danger",
+            "value": false
+          },
+          {
+            "type": "enable",
+            "target": "east_hand",
+            "value": false
+          },
+          {
+            "type": "score",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "enter",
+          "entity": "east_danger"
+        },
+        "actions": [
+          {
+            "type": "reset",
+            "target": "pearl"
+          }
+        ]
+      }
+    ],
+    "lighting": "studio"
+  },
+  "prefabs": {
+    "dial": {
+      "parts": {
+        "plate": {
+          "material": "blue",
+          "position": [0, 0, 0.05],
+          "shape": "cylinder",
+          "dimensions": [33, 33, 0.1]
+        },
+        "bezel": {
+          "material": "foam",
+          "position": [0, 0, 0.125],
+          "shape": "cylinder",
+          "dimensions": [28, 28, 0.05]
+        },
+        "face": {
+          "material": "ocean",
+          "position": [0, 0, 0.175],
+          "shape": "cylinder",
+          "dimensions": [27, 27, 0.05]
+        },
+        "hand": {
+          "shape": "box",
+          "position": [6.5, 0, 0.6],
+          "dimensions": [13, 1.2, 0.5],
+          "material": "foam",
+          "parent": "axis"
+        },
+        "axis": {
+          "material": "white",
+          "position": [0, 0, 0.5],
+          "shape": "cylinder",
+          "dimensions": [4, 4, 0.6]
+        },
+        "sun": {
+          "material": "gold",
+          "position": [13, 0, 3.5],
+          "shape": "cylinder",
+          "dimensions": [8, 8, 3],
+          "parent": "axis"
+        },
+        "center": {
+          "material": "lemon",
+          "position": [0, 0, 1.6],
+          "shape": "cylinder",
+          "dimensions": [5.8, 5.8, 0.3],
+          "parent": "sun"
+        },
+        "danger": {
+          "material": "coral",
+          "position": [-13, 0, 2],
+          "shape": "cylinder",
+          "dimensions": [7, 7, 3],
+          "parent": "axis"
+        }
+      }
+    }
+  },
+  "instances": {
+    "west": {
+      "prefab": "dial",
+      "position": [-38, 0, 0],
+      "rotation": [0, 0, -30]
+    },
+    "mid": {
+      "prefab": "dial",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 90]
+    },
+    "east": {
+      "prefab": "dial",
+      "position": [38, 0, 0],
+      "rotation": [0, 0, 180]
+    }
+  }
+}

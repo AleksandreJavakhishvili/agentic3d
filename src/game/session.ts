@@ -2,7 +2,7 @@ import { inputTicks, type Input } from './inputs.js'
 import { openPhysics } from '../physics.js'
 import { validateSandbox, type GameEvent, type RuleDecision } from './rules.js'
 import type { Frame } from '../types.js'
-import { expandedParts } from './prefabs.js'
+import { poseSampler } from '../animated-pose.js'
 import { Vector3, Matrix4 } from 'three'
 
 const pairKey = (a: string, b: string) => (a < b ? a + ':' + b : b + ':' + a)
@@ -11,27 +11,36 @@ type Observer = {
   rule(tick: number, index: number, decision: RuleDecision): void
 }
 export async function createSession(frame: Frame, observer?: Observer) {
-  const { game, bodies, springs } = validateSandbox(frame)
-  // Attach visual descendants using relative world transforms. Bodies are independent roots.
-  const parts = expandedParts(frame.scene).parts
-  const children = new Map<string, { root: string; local: Matrix4 }>()
-  for (const [id, part] of Object.entries(parts)) {
-    if (Object.hasOwn(bodies, id)) continue
-    let root = part.parent
-    while (root && !Object.hasOwn(bodies, root)) root = parts[root]?.parent
-    if (root) {
-      const inverse = new Matrix4().fromArray(frame.model.objects[root].matrix).invert()
-      children.set(id, {
-        root,
-        local: inverse.multiply(new Matrix4().fromArray(frame.model.objects[id].matrix)),
-      })
-    }
+  const { game, bodies, springs, layout } = validateSandbox(frame)
+  const ids = new Set(Object.keys(bodies))
+  const compile = poseSampler(frame.scene, ids, layout)
+  const connectors = Object.values(springs ?? {}).filter((s) => s.visual)
+  const visuals = new Set(connectors.map((s) => s.visual))
+  const children = new Map<string, string>()
+  const animated: { id: string; pose: ReturnType<typeof compile>; size: Vector3 }[] = []
+  for (const [id, part] of Object.entries(layout.parts)) {
+    if (ids.has(id) || visuals.has(id)) continue
+    const pose = compile(id)
+    if (pose.root) children.set(id, pose.root)
+    if (pose.root || pose.driven) animated.push({ id, pose, size: new Vector3(...part.dimensions) })
   }
   const world = await openPhysics(frame)
   function transforms() {
     const matrices = world.transforms()
-    for (const [id, { root, local }] of children)
-      matrices[id] = new Matrix4().fromArray(matrices[root]).multiply(local).toArray()
+    const roots = new Map<string, Matrix4>()
+    for (const { id, pose, size } of animated) {
+      const local = pose.at(ticks * dt).clone()
+      if (pose.root) {
+        let parent = roots.get(pose.root)
+        if (!parent) {
+          const body = new Matrix4().fromArray(matrices[pose.root])
+          parent = new Matrix4().extractRotation(body).copyPosition(body)
+          roots.set(pose.root, parent)
+        }
+        local.premultiply(parent)
+      }
+      matrices[id] = local.scale(size).toArray()
+    }
     return matrices
   }
   const { dt } = world
@@ -44,7 +53,6 @@ export async function createSession(frame: Frame, observer?: Observer) {
   const hidden = new Set<string>(),
     inside = new Set<string>(),
     spent = new Set<number>()
-  const connectors = Object.values(springs ?? {}).filter((s) => s.visual)
   const components = Object.entries(game.entities)
   const velocities = new Map<string, Vector3>()
   function clearVelocity(id: string) {
@@ -192,7 +200,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
   }
   function snapshot() {
     const invisible = new Set(hidden)
-    for (const [id, { root }] of children) if (hidden.has(root)) invisible.add(id)
+    for (const [id, root] of children) if (hidden.has(root)) invisible.add(id)
     for (const { a, b, visual } of connectors)
       if (visual && (hidden.has(a) || hidden.has(b))) invisible.add(visual)
     return {

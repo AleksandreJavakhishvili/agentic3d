@@ -2,7 +2,7 @@ import type { Pose } from './clip.js'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
-import { panels } from './optics.js'
+import { panels, updatePanel, viewportExposure } from './optics.js'
 import type { Frame, Material } from './types.js'
 
 // Vertical silk panels, black flags and a warm floor in a Z-up studio.
@@ -72,9 +72,8 @@ function lighting(scene: THREE.Scene, frame: Frame) {
   scene.environmentRotation.z = yaw
   scene.environmentIntensity = frame.scene.environment?.strength ?? 1
   const emitters = panels(frame.scene).map((light) => {
-    const panel = new THREE.RectAreaLight(light.radiance, 1, light.size, light.height)
-    panel.position.fromArray(light.position)
-    panel.quaternion.copy(light.rotation)
+    const panel = new THREE.RectAreaLight()
+    updatePanel(panel, light)
     scene.add(panel)
     return {
       panel,
@@ -269,7 +268,7 @@ function contactShadow(renderer: THREE.WebGLRenderer, scene: THREE.Scene, bounds
 export function viewport(host: HTMLElement, frame: Frame) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 2 ** (frame.scene.exposure - 1.35)
+  renderer.toneMappingExposure = viewportExposure(frame.scene.exposure)
   const canvas = renderer.domElement
   canvas.style.cssText = 'display:block;width:100%;height:100%'
   host.appendChild(canvas)
@@ -382,12 +381,10 @@ export function viewport(host: HTMLElement, frame: Frame) {
         mesh.matrixWorldNeedsUpdate = true
       })
       const shot = sample ?? frame.scene
-      renderer.toneMappingExposure = 2 ** (shot.exposure - 1.35)
-      panels({ ...frame.scene, lights: shot.lights }).forEach((light, i) => {
+      renderer.toneMappingExposure = viewportExposure(shot.exposure)
+      panels(shot).forEach((light, i) => {
         const e = lights.emitters.value[i]
-        e.panel.position.fromArray(light.position)
-        e.panel.quaternion.copy(light.rotation)
-        e.panel.color.copy(light.radiance)
+        updatePanel(e.panel, light)
         e.emission.copy(light.radiance)
         e.right.set(...light.right.toArray(), light.size / 2)
         e.up.set(...light.up.toArray(), light.height / 2)

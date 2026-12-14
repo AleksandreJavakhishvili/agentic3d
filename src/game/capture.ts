@@ -1,3 +1,4 @@
+import { stageSampler } from '../animation.js'
 import { z } from 'zod'
 import { inputTicks, recording, type Recording } from './inputs.js'
 import { totalTicks } from '../recording.js'
@@ -20,6 +21,7 @@ export async function* gameFrames(
   ticks: Iterable<number>,
 ): AsyncGenerator<Frame> {
   const rest = evaluate(scene)
+  const stage = stageSampler(rest.scene)
   const data = recording.parse(recorded)
   const end = totalTicks(data.inputs)
   const controls = inputTicks(data.inputs)
@@ -36,14 +38,17 @@ export async function* gameFrames(
         previous++
       }
       previous = tick
-      const { transforms, hidden } = session.snapshot()
+      const { transforms, hidden, ticks: elapsed } = session.snapshot()
       const invisible = new Set(hidden)
       const objects: Frame['model']['objects'] = {}
       for (const [name, object] of Object.entries(rest.model.objects)) {
         if (!invisible.has(name))
           objects[name] = { ...object, matrix: transforms[name] ?? object.matrix.slice() }
       }
-      yield { scene: rest.scene, model: { meshes: rest.model.meshes, objects } }
+      yield {
+        scene: { ...rest.scene, ...stage(elapsed * session.dt) },
+        model: { meshes: rest.model.meshes, objects },
+      }
     }
   } finally {
     session.free()
