@@ -1,3 +1,4 @@
+import { planPath, type PathQuery } from './physics/path.js'
 import { castRays, type RayQuery } from './physics/rays.js'
 import { collisionLayers, layerFields, layerList, canCollide } from './physics/layers.js'
 import { springSystem, springSchema } from './physics/springs.js'
@@ -209,6 +210,16 @@ export async function openPhysics(frame: Frame) {
             !invalidated.has(b) &&
             canCollide(activeGroups[indices.get(a)!], activeGroups[indices.get(b)!]),
         )
+    },
+    dynamicCenter(name: string) {
+      const i = index(name, true)
+      const { center, position, rotation } = instances[i]
+      return authored.has(name)
+        ? center.clone().applyQuaternion(rotation).add(position)
+        : solver.motion(i).position
+    },
+    planPath(query: PathQuery) {
+      return planPath(query, instances, transforms(), activeGroups, disabled, index)
     },
     castRays(queries: RayQuery[]) {
       return castRays(queries, instances, transforms(), activeGroups, disabled, index)

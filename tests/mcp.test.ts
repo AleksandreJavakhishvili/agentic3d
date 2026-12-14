@@ -160,4 +160,17 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   assert.equal(layerChange.samples[0].hits[0].body, 'coral_field')
   assert.equal(layerChange.samples.at(-1).hits[0].body, 'foam_field')
   assert.deepEqual(layerChange.samples.at(-1).objects.pearl.collidesWith, ['default', 'foam'])
+  const garden = await ok('replace', {
+    base: prism.revision,
+    label: 'navigation',
+    scene: JSON.parse(readFileSync('examples/tide-gardens.json', 'utf8')),
+  })
+  const route = await ok('navigate_game', {
+    revision: garden.revision,
+    floor: 'deck',
+    target: [76, 0],
+    margin: 1.5,
+  })
+  assert.equal(route.status, 'won')
+  assert.equal((await ok('play', { revision: garden.revision, ...route.replay })).ticks, route.ticks)
 })

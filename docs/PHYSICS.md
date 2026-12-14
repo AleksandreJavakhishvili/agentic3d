@@ -26,6 +26,14 @@ Each body requires `type` (`fixed`, `kinematic` or `dynamic`) and `shape` (`box`
 
 Colliders use the center and scaled dimensions of the mesh's local bounding box. Boxes follow object rotation. Spheres use half the largest dimension as radius. Cylinders use half the larger XY dimension as radius and extend along local Z. These are solid approximations. A torus represented by a box will have no collision hole.
 
+## Plan a planar path
+
+Call `world.planPath({from:'pearl',floor:'deck',target:[76,0],margin:1.5})` or the identical method on a live sandbox session. This reads current poses without advancing the simulation. See [Tide Gardens](SANDBOX.md#plan-and-drive-a-route) for automatic steering and replay.
+
+The planner shrinks the supporting box by the mover's radius plus margin. It expands obstacle footprints by the same amount and discards shapes outside the height occupied by a sphere resting on the floor. Upright boxes retain their yaw with square expanded corners. Round obstacles use circumscribed 16-sided polygons. Tilted boxes and cylinders use bounding spheres. These conservative shapes can close a narrow route. The planner checks direct visibility first, then runs A* over mutually visible corners with Euclidean distance costs. The graph accepts up to 512 nodes including the endpoints. Equal-cost choices follow stable body and vertex order.
+
+`start-blocked` and `target-blocked` can indicate insufficient clearance from the edge of the floor itself. The returned clearance describes the geometric plan. Inertia and controller response affect the driven trajectory. The planner assumes the player is supported and uses XY positions throughout. It does not check whether the mover is airborne or able to climb a step.
+
 ## Measure surfaces with rays
 
 Use `castRays` on a live physics world or sandbox session. Through CLI, MCP or the SDK, pass the same array as `rays` to `simulate` or `trace_game`. Each sampled frame or trace sample gains a `hits` array in input order. For example, measure the space ahead of the player and the distance from its center to the floor.

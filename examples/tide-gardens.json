@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "name": "Tide Gardens",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "ocean": { "kind": "matte", "roughness": 0.4, "color": "#112437" },
+    "blue": { "kind": "matte", "roughness": 0.4, "color": "#266479" },
+    "foam": { "kind": "matte", "roughness": 0.4, "color": "#a7f6e4" },
+    "coral": { "kind": "matte", "roughness": 0.4, "color": "#ff6349" },
+    "lemon": { "kind": "matte", "roughness": 0.4, "color": "#ffcc44" },
+    "white": { "kind": "matte", "roughness": 0.4, "color": "#fff6db" },
+    "pine": { "kind": "matte", "roughness": 0.4, "color": "#126456" },
+    "slate": { "kind": "matte", "color": "#194356", "roughness": 0.42 },
+    "blush": { "kind": "matte", "color": "#ffaf80", "roughness": 0.48 }
+  },
+  "parts": {
+    "hull": { "material": "ocean", "position": [0, 0, -4], "dimensions": [184, 114, 5], "shape": "box" },
+    "deck": { "material": "blue", "position": [0, 0, -1], "dimensions": [180, 110, 2], "shape": "box" },
+    "pearl": {
+      "material": "white",
+      "position": [-76, 0, 4],
+      "dimensions": [8, 8, 8],
+      "shape": "sphere"
+    },
+    "finish": {
+      "material": "lemon",
+      "position": [76, 0, 0.2],
+      "dimensions": [19, 19, 0.4],
+      "shape": "cylinder"
+    },
+    "pad": {
+      "material": "ocean",
+      "position": [76, 0, 0.45],
+      "dimensions": [15, 15, 0.3],
+      "shape": "cylinder"
+    },
+    "star": { "material": "lemon", "position": [76, 0, 3], "dimensions": [7, 7, 5], "shape": "sphere" },
+    "rail0": { "material": "ocean", "position": [0, 54, 2], "dimensions": [180, 2, 6], "shape": "box" },
+    "end0": { "material": "ocean", "position": [89, 0, 2], "dimensions": [2, 106, 6], "shape": "box" },
+    "rail1": { "material": "ocean", "position": [0, -54, 2], "dimensions": [180, 2, 6], "shape": "box" },
+    "end1": { "material": "ocean", "position": [-89, 0, 2], "dimensions": [2, 106, 6], "shape": "box" }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, -600],
+    "bodies": {
+      "deck": { "type": "fixed", "shape": "box", "friction": 0.1 },
+      "pearl": { "type": "dynamic", "shape": "sphere", "friction": 0.12 },
+      "end0": { "type": "fixed", "shape": "box", "friction": 0.1 },
+      "rail0": { "type": "fixed", "shape": "box", "friction": 0.1 },
+      "end1": { "type": "fixed", "shape": "box", "friction": 0.1 },
+      "rail1": { "type": "fixed", "shape": "box", "friction": 0.1 }
+    }
+  },
+  "camera": { "eye": [0, -87, 192], "target": [0, 0, 0], "span": 148 },
+  "exposure": 1.25,
+  "lights": {
+    "key": { "position": [-55, -40, 130], "size": 105, "power": 44000, "color": "#fff5de" },
+    "fill": { "position": [62, 30, 100], "size": 80, "power": 28000, "color": "#cce9ff" }
+  },
+  "game": {
+    "mode": "sandbox",
+    "player": "pearl",
+    "instructions": "Guide the pearl around the coral walls and turquoise reefs to the gold star on the right.",
+    "goal": 1,
+    "entities": {
+      "pearl": { "controller": { "speed": 68, "response": 24 } },
+      "finish": { "sensor": { "radius": 9 } }
+    },
+    "rules": [
+      { "on": { "type": "enter", "entity": "finish" }, "actions": [{ "type": "score", "amount": 1 }] }
+    ]
+  },
+  "prefabs": {
+    "wall": {
+      "parts": {
+        "base": { "material": "ocean", "position": [0, 0, 3], "dimensions": [8, 65, 6], "shape": "box" },
+        "rim": {
+          "material": "coral",
+          "position": [0, 0, 6.25],
+          "dimensions": [8, 65, 0.5],
+          "shape": "box"
+        },
+        "inset": {
+          "material": "blush",
+          "position": [0, 0, 6.6],
+          "dimensions": [3, 56, 0.2],
+          "shape": "box"
+        }
+      },
+      "bodies": { "base": { "type": "fixed", "shape": "box", "friction": 0.1 } }
+    },
+    "reef": {
+      "parts": {
+        "core": {
+          "material": "slate",
+          "position": [0, 0, 3],
+          "dimensions": [16, 16, 6],
+          "shape": "cylinder"
+        },
+        "rim": {
+          "material": "foam",
+          "position": [0, 0, 6.3],
+          "dimensions": [16, 16, 0.6],
+          "shape": "cylinder"
+        },
+        "cap": {
+          "material": "pine",
+          "position": [0, 0, 6.8],
+          "dimensions": [12, 12, 0.4],
+          "shape": "cylinder"
+        },
+        "bead": {
+          "material": "foam",
+          "position": [0, 0, 7.3],
+          "dimensions": [4, 4, 0.6],
+          "shape": "cylinder"
+        }
+      },
+      "bodies": { "core": { "type": "fixed", "shape": "cylinder", "friction": 0.1 } }
+    },
+    "wave": {
+      "parts": {
+        "bar": {
+          "material": "slate",
+          "position": [0, 0, 0.03],
+          "dimensions": [8, 1, 0.06],
+          "shape": "box"
+        }
+      }
+    }
+  },
+  "instances": {
+    "lock0": { "prefab": "wall", "position": [-45, -22, 0], "rotation": [0, 0, 0] },
+    "lock1": { "prefab": "wall", "position": [0, 22, 0], "rotation": [0, 0, 10] },
+    "lock2": { "prefab": "wall", "position": [45, -22, 0], "rotation": [0, 0, -7] },
+    "reef0": { "prefab": "reef", "position": [-70, 31, 0] },
+    "reef1": { "prefab": "reef", "position": [-21, 7, 0] },
+    "reef2": { "prefab": "reef", "position": [18, 8, 0] },
+    "reef3": { "prefab": "reef", "position": [69, -31, 0] },
+    "reef4": { "prefab": "reef", "position": [-22, -40, 0] },
+    "reef5": { "prefab": "reef", "position": [35, 42, 0] },
+    "wave0_0": { "prefab": "wave", "position": [-76, -40, 0] },
+    "wave0_1": { "prefab": "wave", "position": [-76, -20, 0] },
+    "wave0_2": { "prefab": "wave", "position": [-76, 0, 0] },
+    "wave0_3": { "prefab": "wave", "position": [-76, 20, 0] },
+    "wave0_4": { "prefab": "wave", "position": [-76, 40, 0] },
+    "wave1_0": { "prefab": "wave", "position": [-57, -40, 0] },
+    "wave1_1": { "prefab": "wave", "position": [-57, -20, 0] },
+    "wave1_2": { "prefab": "wave", "position": [-57, 0, 0] },
+    "wave1_3": { "prefab": "wave", "position": [-57, 20, 0] },
+    "wave1_4": { "prefab": "wave", "position": [-57, 40, 0] },
+    "wave2_0": { "prefab": "wave", "position": [-38, -40, 0] },
+    "wave2_1": { "prefab": "wave", "position": [-38, -20, 0] },
+    "wave2_2": { "prefab": "wave", "position": [-38, 0, 0] },
+    "wave2_3": { "prefab": "wave", "position": [-38, 20, 0] },
+    "wave2_4": { "prefab": "wave", "position": [-38, 40, 0] },
+    "wave3_0": { "prefab": "wave", "position": [-19, -40, 0] },
+    "wave3_1": { "prefab": "wave", "position": [-19, -20, 0] },
+    "wave3_2": { "prefab": "wave", "position": [-19, 0, 0] },
+    "wave3_3": { "prefab": "wave", "position": [-19, 20, 0] },
+    "wave3_4": { "prefab": "wave", "position": [-19, 40, 0] },
+    "wave4_0": { "prefab": "wave", "position": [0, -40, 0] },
+    "wave4_1": { "prefab": "wave", "position": [0, -20, 0] },
+    "wave4_2": { "prefab": "wave", "position": [0, 0, 0] },
+    "wave4_3": { "prefab": "wave", "position": [0, 20, 0] },
+    "wave4_4": { "prefab": "wave", "position": [0, 40, 0] },
+    "wave5_0": { "prefab": "wave", "position": [19, -40, 0] },
+    "wave5_1": { "prefab": "wave", "position": [19, -20, 0] },
+    "wave5_2": { "prefab": "wave", "position": [19, 0, 0] },
+    "wave5_3": { "prefab": "wave", "position": [19, 20, 0] },
+    "wave5_4": { "prefab": "wave", "position": [19, 40, 0] },
+    "wave6_0": { "prefab": "wave", "position": [38, -40, 0] },
+    "wave6_1": { "prefab": "wave", "position": [38, -20, 0] },
+    "wave6_2": { "prefab": "wave", "position": [38, 0, 0] },
+    "wave6_3": { "prefab": "wave", "position": [38, 20, 0] },
+    "wave6_4": { "prefab": "wave", "position": [38, 40, 0] },
+    "wave7_0": { "prefab": "wave", "position": [57, -40, 0] },
+    "wave7_1": { "prefab": "wave", "position": [57, -20, 0] },
+    "wave7_2": { "prefab": "wave", "position": [57, 0, 0] },
+    "wave7_3": { "prefab": "wave", "position": [57, 20, 0] },
+    "wave7_4": { "prefab": "wave", "position": [57, 40, 0] },
+    "wave8_0": { "prefab": "wave", "position": [76, -40, 0] },
+    "wave8_1": { "prefab": "wave", "position": [76, -20, 0] },
+    "wave8_2": { "prefab": "wave", "position": [76, 0, 0] },
+    "wave8_3": { "prefab": "wave", "position": [76, 20, 0] },
+    "wave8_4": { "prefab": "wave", "position": [76, 40, 0] }
+  }
+}

@@ -16,6 +16,8 @@ Run `npm run diamond` to compare loose cuts and mounted stones under rotating li
 
 ## Play a physics game
 
+Plan and drive a route through [Tide Gardens](docs/SANDBOX.md#plan-and-drive-a-route) with `navigate_game`, then package the returned inputs for offline play.
+
 Run a [sensor-driven controller](docs/SANDBOX.md#steer-from-live-measurements) using live collider distances and replay its inputs offline.
 
 Try [Prism Lock](docs/SANDBOX.md#change-collisions-during-play) to switch collision layers at runtime and inspect the exact tick when a barrier becomes passable.

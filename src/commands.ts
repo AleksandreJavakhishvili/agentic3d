@@ -1,3 +1,4 @@
+import { navigationShape, navigateGame } from './game/navigate.js'
 import { raysSchema } from './physics/rays.js'
 import { observeGame, observationShape, auditShape } from './game/observe.js'
 import { recording } from './game/inputs.js'
@@ -205,6 +206,14 @@ export const commands = {
     'Capture the sandbox WebGL camera at an exact replay tick in local Chrome. Return a PNG, object mask, pixel bounds, visibility fractions and blockers. Changes are temporary.',
     { ...read, ...observationShape },
     (store, { revision, ...options }) => observeGame(store.get(revision), options),
+  ),
+  navigate_game: command(
+    'Plan a path on a horizontal floor for a spherical sandbox player, drive the route and return replayable inputs with observed status.',
+    { ...read, ...navigationShape },
+    async (store, a) => {
+      const r = store.get(a.revision)
+      return { revision: r.revision, ...(await navigateGame(evaluate(r.scene), a)) }
+    },
   ),
   trace_game: command(
     'Debug a sandbox replay with rule outcomes, event breakpoints, ray hits and sampled world poses.',

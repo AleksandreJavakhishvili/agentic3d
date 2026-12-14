@@ -1,4 +1,5 @@
-import { Box3, Matrix4, Quaternion, Ray, Vector3 } from 'three'
+import { collider } from './collider.js'
+import { Ray, Vector3 } from 'three'
 import { z } from 'zod'
 import type { PhysicsInput } from '../physics.js'
 import { canCollide, layerList } from './layers.js'
@@ -35,24 +36,6 @@ type XYZ = [number, number, number]
 export type RayHit = { body: string; layer: string; distance: number; point: XYZ; normal: XYZ }
 
 type Instance = PhysicsInput['instances'][number]
-function collider(instance: Instance, matrix: number[]) {
-  const center = new Vector3(),
-    rotation = new Quaternion()
-  new Matrix4().fromArray(matrix).decompose(center, rotation, new Vector3())
-  // Local center and half extents already include object scale.
-  center.add(instance.center.clone().applyQuaternion(rotation))
-  const { half, config } = instance
-  return {
-    center,
-    rotation,
-    inverse: rotation.clone().invert(),
-    box: config.shape === 'box' ? new Box3(half.clone().negate(), half) : undefined,
-    ball: config.shape === 'sphere' ? Math.max(half.x, half.y, half.z) : undefined,
-    radius: Math.max(half.x, half.y),
-    half,
-  }
-}
-
 // The closest forward surface can be a cap or either wall root, including
 // the far root when the origin lies inside the finite cylinder.
 function cylinder(ray: Ray, r: number, h: number, normal: Vector3) {

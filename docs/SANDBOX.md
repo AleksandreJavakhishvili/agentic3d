@@ -210,6 +210,28 @@ Each such action emits a `collisions` event. Session and play results include ac
 )
 ```
 
+## Plan and drive a route
+
+[Tide Gardens](../examples/tide-gardens.json) has three staggered barriers and round reefs. Steer the white pearl to the gold star using the arrow keys or the touch stick. For an autonomous run, use `navigate_game` from the CLI, MCP or `studio.call`. It plans on the current collider layout, steers the actual controller through the physics simulation and returns a replay. You can inspect a plan without driving by setting `maxTicks` to zero.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/tide-gardens.json
+  npm run -s x navigate_game '{"floor":"deck","target":[76,0],"margin":1.5}' > "$AGENTIC3D_HOME/plan.json"
+  node -p "JSON.stringify(require(process.env.AGENTIC3D_HOME+'/plan.json').replay)" | npm run -s x play -
+  node -p "JSON.stringify({replay:require(process.env.AGENTIC3D_HOME+'/plan.json').replay})" | npm run -s x package_game -
+)
+```
+
+- Supply a horizontal fixed box as `floor` and a world XY `target` in mm. The player needs a spherical collider and a movement controller for driving. The default extra `margin` is 1 mm beyond its radius. Set `tolerance` to adjust the arrival radius, initially 0.5 mm.
+- Optional `inputs` run before planning. The measured start tick appears as `startTick`. The returned `replay.inputs` include this prefix. Pass them to another call for a second destination. Allow up to 12,000 additional ticks per call, default 2,400. The whole recording must fit 72,000 ticks.
+- Check `plan.reason` first. A route with `found` has XY waypoints, total planned distance and clearance. A blocked start or target identifies the blocking body. A disconnected route has no waypoints and null distance. The command leaves the project unchanged.
+- Check the observed `status`, `reached`, final XYZ `position` and remaining XY distance separately. A game can end before reaching the target center. In Tide Gardens the pickup triggers about 8 mm from the star. A valid plan can also time out if the controller cannot follow a turn. The steering logic slows near corners and does not press Action.
+- The planner assumes a continuous flat deck. It accounts for enabled bodies and current collision filters at the moment of planning. Moving obstacles can invalidate the route. Replan from a recorded prefix when needed. For jumps, switches or timing puzzles, supply those inputs separately.
+
+Use the [saved recording](../examples/replays/tide-gardens.json) to reproduce the example. Run `node --import tsx tools/navigation-benchmark.ts` to change wall rotation, wall position and player speed across 27 courses per backend. The script replays every generated route and records contacts with obstacles.
+
 ## Steer from live measurements
 
 The [Prism controller](../examples/prism-agent.ts) reads one [forward ray](PHYSICS.md#measure-surfaces-with-rays) on every simulation tick. It holds right and pulses Action when the nearest solid face reaches the pearl's radius, allowing 0.02 mm of contact tolerance. After the switch changes the filter, the same ray can see the next barrier. This example assumes a straight course and a spherical player.

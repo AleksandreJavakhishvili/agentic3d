@@ -232,6 +232,8 @@ export async function createSession(frame: Frame, observer?: Observer) {
     dt,
     backend: world.backend,
     castRays: world.castRays,
+    planPath: world.planPath,
+    playerCenter: () => world.dynamicCenter(game.player),
     step,
     get finished() {
       return status !== 'playing'

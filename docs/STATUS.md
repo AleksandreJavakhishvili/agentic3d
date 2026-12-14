@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 285 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 289 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | Lighting | Temporary scored candidates, per-rig radiance reuse, preserved snapshots and visible clipping diagnostics. See [render timings](BENCHMARK.md#frame-preparation-and-repeated-rendering). |
@@ -16,6 +16,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Motion | Chrome verified [timeline playback](SHOT.md#reviewing-motion), seeking, animated downloads and revision switches. Static pose round trips cover both solvers. MP4 exports for a keyframed vane, rolling brass sphere and twin marble course. Validated with ffprobe. Animated GLBs passed Khronos validation and third-party readback for simulated attachments, loop rotations, cameras and lights. |
 
 ## Sandbox camera inspection
+
+[Tide Gardens](SANDBOX.md#plan-and-drive-a-route) used a 196.66 mm plan with 12 waypoints and a 5.5 mm clearance radius. Both solvers won at tick 390. The native recording won offline in Chrome. In the [navigation benchmark](../tools/navigation-benchmark.ts) each solver completed 27 of 27 modified courses without obstacle contacts. These tests use a continuous flat deck and static barriers.
 
 [Live ray queries](PHYSICS.md#measure-surfaces-with-rays) drove Prism Lock to victory at tick 342. The resulting recording also won offline in Chrome. Across 36 combinations of player speed and barrier placement per backend, replaying the original controller inputs won 4 times, extending rightward motion to 1,200 ticks won 7 times and measuring the next barrier on each tick won all 36. Native and Rapier had the same win counts. The [benchmark](../tools/prism-benchmark.ts) tests a straight course with a known control scheme.
 
