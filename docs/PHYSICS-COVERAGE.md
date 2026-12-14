@@ -25,15 +25,12 @@ This checklist counts workflows an agent can request through Agentic3D's scene f
 | Simulate flexible fibers | Strand motion, friction and reaction. [Impulse tests](../tests/strand-friction.test.ts) |
 | Verify recorded impacts | Exact comparisons, diagnostics and Lean checks for native rigid contacts and selected fiber impacts. [Certificate tests](../tests/contact-certificate.test.ts) |
 
-## Partial workflows (1)
+## Partial workflows (2)
 
 | Workflow | Boundary |
 | --- | --- |
 | Detect collisions between timesteps | Native checks [all six primitive pair types](PHYSICS.md#hidden-rigid-crossings) under specific orientation and motion conditions. Tumbling shapes, skew cylinder pairs, oblique box–cylinder pairs and offset driven centers rely on bounded subdivisions. |
-
-## Missing workflows (1)
-
-The [scene and world interfaces](../src/physics.ts) lack capsule, convex hull, compound, triangle mesh and terrain colliders for rigid bodies. Render meshes and cloth triangles serve other purposes.
+| Attach complex colliders | [Compound colliders](PHYSICS.md#compound-colliders) support fixed and animated assemblies on both backends. Dynamic compounds, rigid capsules, convex hulls, triangle meshes and terrain remain open. [Tests](../tests/compound.test.ts) |
 
 ## How to interpret the result
 

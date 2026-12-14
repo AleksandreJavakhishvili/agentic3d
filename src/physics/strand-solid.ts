@@ -92,18 +92,19 @@ export function strandSolids(
   const previous = new Float64Array((data.length / stride) * (continuous ? 9 : 3))
   const oldJoints = previous.length / 3,
     oldTips = oldJoints * 2
-  const obstacles = names.map((name) => {
-    const index = input.instances.findIndex((v) => v.name === name)
-    const instance = input.instances[index]
-    const { radius, bound } = massProperties(instance.config, instance.half)
-    return {
-      index,
-      instance,
-      radius,
-      bound,
-      before: undefined as ReturnType<Solver['motion']> | undefined,
-    }
-  })
+  const obstacles = names
+    .flatMap((name) => input.instances.flatMap((v, i) => (v.owner === name ? [i] : [])))
+    .map((index) => {
+      const instance = input.instances[index]
+      const { radius, bound } = massProperties(instance.config, instance.half)
+      return {
+        index,
+        instance,
+        radius,
+        bound,
+        before: undefined as ReturnType<Solver['motion']> | undefined,
+      }
+    })
   let peak: Witness | undefined
   let firstSweep:
     | { lowerFraction: number; fraction: number; link: number; t: number; body: string; substep: number }
@@ -429,13 +430,13 @@ export function strandSolids(
         if (!firstSweep || fraction < firstSweep.fraction)
           firstSweep = {
             lowerFraction: (index + earliest.lower) / count,
-            body: instance.name,
+            body: instance.owner,
             link: 2 * i + side,
             t,
             fraction,
             substep: index + 1,
           }
-        targets.add(instance.name)
+        targets.add(instance.owner)
         corrections++
         sweptCorrections++
         impact(
@@ -475,10 +476,10 @@ export function strandSolids(
           const endRadius = side ? 0 : layer.rootRadius
           const { n, t, overlap } = taperedContact(mid, end, layer.radius, endRadius, solid)
           if (overlap <= tolerance) continue
-          const witness = { body: instance.name, link: 2 * i + side, t, depthMm: overlap, substep }
+          const witness = { body: instance.owner, link: 2 * i + side, t, depthMm: overlap, substep }
           if (!worst || overlap > worst.depthMm) worst = witness
           if (inspect) continue
-          targets.add(instance.name)
+          targets.add(instance.owner)
           corrections++
           if (!peak || peak.depthMm < overlap) peak = witness
           const p = 1 - t

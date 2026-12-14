@@ -1,7 +1,14 @@
 import { Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
 import { localPose } from '../pose.js'
-import { castFields, queryBatch, xyz, type Collider, type QueryWorld } from './query.js'
+import {
+  castFields,
+  queryBatch,
+  xyz,
+  type Collider,
+  type HitIdentity,
+  type QueryWorld,
+} from './query.js'
 import { sweepConvex, type Convex, type CastContact } from './convex-cast.js'
 
 const size = z.number().positive().max(1e6)
@@ -40,7 +47,7 @@ export const castsSchema = z
     'Sweep convex shapes against rigid bodies at the current pose. Returns nearest hits in order or null for misses.',
   )
 export type ShapeCast = z.input<typeof castsSchema>[number]
-export type ShapeHit = CastContact & { body: string; layer: string }
+export type ShapeHit = CastContact & HitIdentity
 
 function ball(radius: number): Convex {
   return { ball: true, radius, bound: radius, support: () => new Vector3() }
@@ -96,11 +103,16 @@ function probe(s: z.output<typeof shape>): Convex {
   }
 }
 export function castShapes(queries: ShapeCast[], world: QueryWorld): (ShapeHit | null)[] {
-  return queryBatch(castsSchema.parse(queries), world, (query, origin, direction, source) => {
-    const moving = query.shape ? probe(query.shape) : fitted(source!)
-    moving.radius += query.margin ?? 0
-    moving.bound += query.margin ?? 0
-    return (target, range) =>
-      sweepConvex(moving, origin, direction, fitted(target), target.center, range)
-  })
+  return queryBatch(
+    castsSchema.parse(queries),
+    world,
+    (query, origin, direction, source) => {
+      const moving = query.shape ? probe(query.shape) : fitted(source!)
+      moving.radius += query.margin ?? 0
+      moving.bound += query.margin ?? 0
+      return (target, range) =>
+        sweepConvex(moving, origin, direction, fitted(target), target.center, range)
+    },
+    (q) => !q.shape,
+  )
 }

@@ -23,6 +23,7 @@ for (const backend of [native, rapier])
       instances: [
         {
           name: 'ball',
+          owner: 'ball',
           config: bodies.ball,
           groups: 0x10001,
           drive: undefined,

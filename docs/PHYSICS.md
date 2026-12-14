@@ -486,6 +486,27 @@ Use a sphere, box or cylinder. A track on an ancestor also works when the ancest
 
 Keep per-tick turns below 180 degrees. Use matching endpoints for loops. Discontinuous keys and loop seams can produce high surface velocities because the collider moves through the gap in one tick. Native CCD accounts for obstacle translation and angular sweep in its subdivision estimate. Contacts and trajectories can differ across backends.
 
+### Compound colliders
+
+A fixed or animated kinematic body can include several rigid descendants. Give each collider its own visible part. In [Sun Arcade](../examples/sun-arcade.json) the crossbar and two posts form a single obstacle with an open middle. The prefab defines this body.
+
+```json
+{
+  "bridge": {
+    "type": "kinematic",
+    "shape": "box",
+    "compound": { "near": "cylinder", "far": "cylinder" }
+  }
+}
+```
+
+The root shape always participates. The keys of `compound` name parts in the same assembly or prefab. Each value is `box`, `sphere` or `cylinder`. Each shape fits that part's own scaled mesh bounds. Offsets and rotations follow the part hierarchy in millimetres. Animate the root or its parent. Members must keep a fixed pose relative to the root and cannot have their own bodies, cloth, live fibers or independent animation.
+
+- Use the root ID for contacts, rules, springs, joints, collision filters, enabling, exclusions and `solidContacts`. A compound sensor emits one overlap per other body, even when several parts intersect. Low-level impact and fiber certificates select the specific physical part by ID.
+- `world.colliderParts(name)` lists fitted part IDs, primitive types and dimensions. `colliderDimensions(name)` still measures the root primitive. A ray or shape hit returns the root as `body` and a child hit adds `part`. A cast from a compound with no explicit shape sweeps each member by the same displacement. A child probe adds `sourcePart`. A ray from a body uses the root collider center. Queries skip the entire source.
+- Route planning checks each obstacle primitive and groups deferred motion by root. Timed planning checks the resulting trajectory. For a floor, use the main supporting box as the root. Each child remains an obstacle.
+- Both backends use separate primitive handles internally and sample animated poses on the shared integration clock. Increase substeps for rapid rotations, because each offset member interpolates its own motion between samples. This implementation covers fixed and kinematic bodies. Freely moving compounds need shared inertia and impulse response. Walking characters still use one collider.
+
 ### Tidal Crossing
 
 To find pauses automatically, see [timed navigation](SANDBOX.md#time-a-route-through-moving-gates). The low-level `planPath` option `deferKinematic: true` omits kinematic bodies without a requested [forecast](#forecast-a-moving-body) from the visibility graph and returns their names. A caller using this option must check the driven trajectory for contacts. During live play, `session.touching(a, b)` reports whether a pair was in the latest fixed-step contact set before rule actions.

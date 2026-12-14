@@ -219,7 +219,7 @@ export function walkingSystem(
         if (disabled.has(name)) continue
         const obstacles = instances.flatMap((b, j) =>
           i !== j && !b.config.sensor && !disabled.has(b.name) && canCollide(groups[i], groups[j])
-            ? [{ name: b.name, body: shapes[j], travel: travel[j] }]
+            ? [{ name: b.owner, body: shapes[j], travel: travel[j] }]
             : [],
         )
         const input = pending.get(name) ?? { x: 0, y: 0 }

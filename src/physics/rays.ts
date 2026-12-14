@@ -1,6 +1,13 @@
 import { Ray, Vector3 } from 'three'
 import { z } from 'zod'
-import { sphereDistance, castFields, queryBatch, type QueryWorld, type Collider } from './query.js'
+import {
+  sphereDistance,
+  castFields,
+  queryBatch,
+  type HitIdentity,
+  type QueryWorld,
+  type Collider,
+} from './query.js'
 
 export const raysSchema = z
   .array(z.strictObject(castFields))
@@ -9,7 +16,7 @@ export const raysSchema = z
   .describe('Nearest collider surface per ray in input order. A miss returns null.')
 export type RayQuery = z.input<typeof raysSchema>[number]
 type XYZ = [number, number, number]
-export type RayHit = { body: string; layer: string; distance: number; point: XYZ; normal: XYZ }
+export type RayHit = HitIdentity & { distance: number; point: XYZ; normal: XYZ }
 
 // The closest forward surface can be a cap or either wall root, including
 // the far root when the origin lies inside the finite cylinder.

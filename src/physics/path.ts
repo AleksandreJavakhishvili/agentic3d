@@ -217,21 +217,26 @@ export function planPath(
     const body = instances[i]
     if (body.config.sensor) continue
     if (deferKinematic && body.config.type === 'kinematic') {
-      deferred.push(body.name)
-      if (!reserved.has(body.name)) continue
+      if (body.owner === body.name) deferred.push(body.name)
+      if (!reserved.has(body.owner)) continue
     }
     if (i === base || i === source || disabled.has(body.name) || !canCollide(groups[source], groups[i]))
       continue
     let s: Shape = collider(body, poses[body.name])
-    if (sweep && reserved.has(body.name)) {
+    if (sweep && reserved.has(body.owner)) {
       const envelope = motionBounds(body, s, tick, sweep.ticks, dt)
-      swept.push({ body: body.name, min: envelope.box.min.toArray(), max: envelope.box.max.toArray() })
+      swept.push({
+        body: body.owner,
+        ...(body.owner === body.name ? {} : { part: body.name }),
+        min: envelope.box.min.toArray(),
+        max: envelope.box.max.toArray(),
+      })
       s = envelope
     }
     const h =
       s.ball ?? (upright(s) ? s.half.z : s.box ? s.half.length() : Math.hypot(s.radius, s.half.z))
     if (s.center.z + h <= top + epsilon || s.center.z - h >= top + 2 * player.ball - epsilon) continue
-    obstacles.push(footprint(body.name, s, padding))
+    obstacles.push(footprint(body.owner, s, padding))
   }
   const { points, ...result } = route(
     new Vector2(player.center.x, player.center.y),

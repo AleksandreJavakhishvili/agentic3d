@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Sun Arcade](GAME.md#sun-arcade) uses two animated compound obstacles with open passages. Native and Rapier both win at tick 560 using the same planned inputs. The native replay wins in offline Chrome. [Integration tests](../tests/compound.test.ts) cover body filters, part-level queries, trigger coalescing, contact capture and validation of a selected fiber contact with Lean.
+
 [Native continuous collision checks](PHYSICS.md#hidden-rigid-crossings) include translating boxes and cylinders. The engine matched all 672 Z3 hit decisions. All 267 reported first entries agreed within 10⁻⁷ of the normalized interval. These cases have separated endpoints and constant shape orientations. [Cylinder tests](../tests/cylinder-crossing.test.ts) also check axial spin and tilted posts.
 
 [Canal Sprint](GAME.md#canal-sprint) uses the shared raycast wheel controller. Both backends reach the finish on tick 263. The native package wins in offline Chrome. [Reference checks](PHYSICS-COVERAGE.md#reproduce-the-vehicle-checks) cover flat-ground equilibrium, acceleration and the tire force limit.

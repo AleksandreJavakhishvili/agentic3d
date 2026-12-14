@@ -1,0 +1,368 @@
+{
+  "version": 1,
+  "name": "Sun Arcade",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "ocean": { "kind": "matte", "roughness": 0.4, "color": "#122542" },
+    "blue": { "kind": "matte", "roughness": 0.4, "color": "#254462" },
+    "foam": { "kind": "matte", "roughness": 0.4, "color": "#a7f6e4" },
+    "coral": { "kind": "matte", "roughness": 0.4, "color": "#ff6243" },
+    "lemon": { "kind": "matte", "roughness": 0.4, "color": "#ffcc44" },
+    "white": { "kind": "matte", "roughness": 0.4, "color": "#fff6db" },
+    "pine": { "kind": "matte", "roughness": 0.4, "color": "#32bb9a" }
+  },
+  "parts": {
+    "hull": { "shape": "box", "position": [0, 0, -5], "dimensions": [136, 74, 6], "material": "ocean" },
+    "deck": { "shape": "box", "position": [0, 0, -1], "dimensions": [132, 70, 2], "material": "blue" },
+    "rail0": { "shape": "box", "position": [0, 34, 2], "dimensions": [132, 2, 5], "material": "foam" },
+    "end0": { "shape": "box", "position": [65, 0, 2], "dimensions": [2, 66, 5], "material": "ocean" },
+    "line0": {
+      "shape": "box",
+      "position": [-22, 0, 0.05],
+      "dimensions": [6, 66, 0.1],
+      "material": "ocean"
+    },
+    "rail1": { "shape": "box", "position": [0, -34, 2], "dimensions": [132, 2, 5], "material": "foam" },
+    "end1": { "shape": "box", "position": [-65, 0, 2], "dimensions": [2, 66, 5], "material": "ocean" },
+    "line1": {
+      "shape": "box",
+      "position": [22, 0, 0.05],
+      "dimensions": [6, 66, 0.1],
+      "material": "ocean"
+    },
+    "pearl": {
+      "shape": "sphere",
+      "position": [-50, 0, 4],
+      "dimensions": [8, 8, 8],
+      "material": "white"
+    },
+    "dock": {
+      "shape": "cylinder",
+      "position": [50, 0, 0.1],
+      "dimensions": [19, 19, 0.3],
+      "material": "pine"
+    },
+    "sun": { "shape": "sphere", "position": [50, 0, 4], "dimensions": [10, 10, 7], "material": "lemon" },
+    "mark00": {
+      "shape": "box",
+      "position": [-22, -28, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark01": {
+      "shape": "box",
+      "position": [-22, -21, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark02": {
+      "shape": "box",
+      "position": [-22, -14, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark03": {
+      "shape": "box",
+      "position": [-22, -7, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark04": {
+      "shape": "box",
+      "position": [-22, 0, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark05": {
+      "shape": "box",
+      "position": [-22, 7, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark06": {
+      "shape": "box",
+      "position": [-22, 14, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark07": {
+      "shape": "box",
+      "position": [-22, 21, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark08": {
+      "shape": "box",
+      "position": [-22, 28, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark10": {
+      "shape": "box",
+      "position": [22, -28, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark11": {
+      "shape": "box",
+      "position": [22, -21, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark12": {
+      "shape": "box",
+      "position": [22, -14, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark13": {
+      "shape": "box",
+      "position": [22, -7, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark14": {
+      "shape": "box",
+      "position": [22, 0, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark15": {
+      "shape": "box",
+      "position": [22, 7, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark16": {
+      "shape": "box",
+      "position": [22, 14, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark17": {
+      "shape": "box",
+      "position": [22, 21, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "mark18": {
+      "shape": "box",
+      "position": [22, 28, 0.12],
+      "dimensions": [2, 0.5, 0.1],
+      "material": "foam"
+    },
+    "path0": {
+      "shape": "box",
+      "position": [-40, 0, 0.14],
+      "dimensions": [3, 0.65, 0.1],
+      "material": "lemon"
+    },
+    "path1": {
+      "shape": "box",
+      "position": [-32, 0, 0.14],
+      "dimensions": [3, 0.65, 0.1],
+      "material": "lemon"
+    },
+    "path2": {
+      "shape": "box",
+      "position": [-24, 0, 0.14],
+      "dimensions": [3, 0.65, 0.1],
+      "material": "lemon"
+    },
+    "path3": {
+      "shape": "box",
+      "position": [-16, 0, 0.14],
+      "dimensions": [3, 0.65, 0.1],
+      "material": "lemon"
+    },
+    "path4": {
+      "shape": "box",
+      "position": [-8, 0, 0.14],
+      "dimensions": [3, 0.65, 0.1],
+      "material": "lemon"
+    },
+    "path5": {
+      "shape": "box",
+      "position": [0, 0, 0.14],
+      "dimensions": [3, 0.65, 0.1],
+      "material": "lemon"
+    },
+    "path6": {
+      "shape": "box",
+      "position": [8, 0, 0.14],
+      "dimensions": [3, 0.65, 0.1],
+      "material": "lemon"
+    },
+    "path7": {
+      "shape": "box",
+      "position": [16, 0, 0.14],
+      "dimensions": [3, 0.65, 0.1],
+      "material": "lemon"
+    },
+    "path8": {
+      "shape": "box",
+      "position": [24, 0, 0.14],
+      "dimensions": [3, 0.65, 0.1],
+      "material": "lemon"
+    },
+    "path9": {
+      "shape": "box",
+      "position": [32, 0, 0.14],
+      "dimensions": [3, 0.65, 0.1],
+      "material": "lemon"
+    },
+    "path10": {
+      "shape": "box",
+      "position": [40, 0, 0.14],
+      "dimensions": [3, 0.65, 0.1],
+      "material": "lemon"
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, -600],
+    "bodies": {
+      "deck": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "rail0": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "end0": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "rail1": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "end1": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "pearl": { "type": "dynamic", "shape": "sphere", "friction": 0.2 }
+    }
+  },
+  "animation": {
+    "duration": 5.6,
+    "loop": true,
+    "tracks": [
+      {
+        "target": "instances.gate0.position",
+        "interpolation": "smoothstep",
+        "keys": [
+          { "time": 0, "value": [-22, 14, 0] },
+          { "time": 2.8, "value": [-22, -14, 0] },
+          { "time": 5.6, "value": [-22, 14, 0] }
+        ]
+      },
+      {
+        "target": "instances.gate1.position",
+        "interpolation": "smoothstep",
+        "keys": [
+          { "time": 0, "value": [22, -14, 0] },
+          { "time": 2.8, "value": [22, 14, 0] },
+          { "time": 5.6, "value": [22, -14, 0] }
+        ]
+      }
+    ]
+  },
+  "camera": { "eye": [-50, -162, 118], "target": [0, 0, 3], "span": 99 },
+  "exposure": 0,
+  "lights": { "key": { "position": [-40, -42, 100], "size": 75, "power": 33000, "color": "#fff8ee" } },
+  "game": {
+    "mode": "sandbox",
+    "player": "pearl",
+    "instructions": "Roll through the archways to the sun. Wait for the posts to clear your path.",
+    "goal": 1,
+    "entities": {
+      "pearl": { "controller": { "speed": 25, "response": 16 } },
+      "sun": { "sensor": { "radius": 8 } }
+    },
+    "rules": [
+      {
+        "on": { "type": "contact", "entity": "pearl", "other": "gate0_bridge" },
+        "actions": [{ "type": "finish", "status": "lost" }]
+      },
+      {
+        "on": { "type": "contact", "entity": "pearl", "other": "gate1_bridge" },
+        "actions": [{ "type": "finish", "status": "lost" }]
+      },
+      { "on": { "type": "enter", "entity": "sun" }, "actions": [{ "type": "score", "amount": 1 }] }
+    ]
+  },
+  "prefabs": {
+    "arch": {
+      "parts": {
+        "bridge": {
+          "shape": "box",
+          "position": [0, 0, 12],
+          "dimensions": [4, 31, 2],
+          "material": "coral"
+        },
+        "near": {
+          "shape": "cylinder",
+          "position": [0, -13, -6.5],
+          "dimensions": [5, 5, 11],
+          "material": "coral",
+          "parent": "bridge"
+        },
+        "nearbase": {
+          "shape": "cylinder",
+          "position": [0, 0, -4],
+          "dimensions": [5.4, 5.4, 1],
+          "material": "lemon",
+          "parent": "near"
+        },
+        "nearband": {
+          "shape": "cylinder",
+          "position": [0, 0, 3],
+          "dimensions": [5.25, 5.25, 1.75],
+          "material": "white",
+          "parent": "near"
+        },
+        "nearlamp": {
+          "shape": "sphere",
+          "position": [0, -13, 1.5],
+          "dimensions": [3, 3, 2],
+          "material": "lemon",
+          "parent": "bridge"
+        },
+        "far": {
+          "shape": "cylinder",
+          "position": [0, 13, -6.5],
+          "dimensions": [5, 5, 11],
+          "material": "coral",
+          "parent": "bridge"
+        },
+        "farbase": {
+          "shape": "cylinder",
+          "position": [0, 0, -4],
+          "dimensions": [5.4, 5.4, 1],
+          "material": "lemon",
+          "parent": "far"
+        },
+        "farband": {
+          "shape": "cylinder",
+          "position": [0, 0, 3],
+          "dimensions": [5.25, 5.25, 1.75],
+          "material": "white",
+          "parent": "far"
+        },
+        "farlamp": {
+          "shape": "sphere",
+          "position": [0, 13, 1.5],
+          "dimensions": [3, 3, 2],
+          "material": "lemon",
+          "parent": "bridge"
+        },
+        "light": {
+          "shape": "box",
+          "position": [0, 0, 1.1],
+          "dimensions": [2, 15, 0.3],
+          "material": "foam",
+          "parent": "bridge"
+        }
+      },
+      "bodies": {
+        "bridge": {
+          "type": "kinematic",
+          "shape": "box",
+          "compound": { "near": "cylinder", "far": "cylinder" }
+        }
+      }
+    }
+  },
+  "instances": {
+    "gate0": { "prefab": "arch", "position": [-22, 14, 0] },
+    "gate1": { "prefab": "arch", "position": [22, -14, 0] }
+  }
+}

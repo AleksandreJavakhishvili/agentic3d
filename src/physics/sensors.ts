@@ -16,10 +16,11 @@ export function sensorSystem(
   instances: PhysicsInput['instances'],
   groups: number[],
   disabled: ReadonlySet<string>,
+  members: ReadonlyMap<string, number[]>,
 ) {
-  const sensors = instances.flatMap((b, i) => (b.config.sensor ? [i] : []))
+  const sensors = instances.flatMap((b, i) => (b.config.sensor && b.owner === b.name ? [i] : []))
   if (!sensors.length) return
-  const actors = instances.flatMap((b, i) => (b.config.sensor ? [] : [i]))
+  const actors = instances.flatMap((b, i) => (b.config.sensor || b.owner !== b.name ? [] : [i]))
   const inside = new Map<number, Pair>()
   const events: SensorEvent[] = []
   function read(poses: Poses) {
@@ -45,24 +46,35 @@ export function sensorSystem(
           let hit = false,
             transit = false
           if (!disabled.has(sensor) && !disabled.has(other) && canCollide(groups[i], groups[j])) {
-            const a = current[i],
-              b = current[j]
-            hit = !!sweepConvex(b.shape, b.center, forward, a.shape, a.center, 0)
-            if (!hit && !was) {
-              // Linear relative motion between samples. Never sweep a teleport made
-              // between ticks, or substitute a fixed orientation for a rotating solid.
-              const p = previous[i],
-                q = previous[j]
-              const stable = (u: typeof a, v: typeof a) =>
-                u.shape.ball || Math.abs(u.rotation.dot(v.rotation)) >= 1 - 1e-12
-              if (stable(a, p) && stable(b, q)) {
-                const delta = b.center.clone().sub(q.center).sub(a.center).add(p.center)
-                const range = delta.length()
-                if (range > 0)
-                  transit = !!sweepConvex(q.shape, q.center, delta.normalize(), p.shape, p.center, range)
-              } else if (substep === 1)
-                transit = !!sweepConvex(q.shape, q.center, forward, p.shape, p.center, 0)
-            }
+            parts: for (const si of members.get(sensor)!)
+              for (const aj of members.get(other)!) {
+                const a = current[si],
+                  b = current[aj]
+                hit = !!sweepConvex(b.shape, b.center, forward, a.shape, a.center, 0)
+                if (hit) break parts
+                if (!transit && !was) {
+                  // Linear relative motion between samples. Never sweep a teleport made
+                  // between ticks, or substitute a fixed orientation for a rotating solid.
+                  const p = previous[si],
+                    q = previous[aj]
+                  const stable = (u: typeof a, v: typeof a) =>
+                    u.shape.ball || Math.abs(u.rotation.dot(v.rotation)) >= 1 - 1e-12
+                  if (stable(a, p) && stable(b, q)) {
+                    const delta = b.center.clone().sub(q.center).sub(a.center).add(p.center)
+                    const range = delta.length()
+                    if (range > 0)
+                      transit = !!sweepConvex(
+                        q.shape,
+                        q.center,
+                        delta.normalize(),
+                        p.shape,
+                        p.center,
+                        range,
+                      )
+                  } else if (substep === 1)
+                    transit = !!sweepConvex(q.shape, q.center, forward, p.shape, p.center, 0)
+                }
+              }
           }
           if (!was && (hit || transit)) events.push({ sensor, other, phase: 'begin', substep })
           if (!hit && (was || transit)) events.push({ sensor, other, phase: 'end', substep })

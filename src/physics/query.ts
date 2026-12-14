@@ -28,6 +28,7 @@ export const castFields = {
 
 const base = z.strictObject(castFields)
 export type Collider = ReturnType<typeof collider>
+export type HitIdentity = { body: string; layer: string; part?: string; sourcePart?: string }
 export type QueryWorld = {
   instances: PhysicsInput['instances']
   poses: Record<string, number[]>
@@ -45,12 +46,13 @@ export function queryBatch<Query extends z.output<typeof base>, Hit extends { di
     direction: Vector3,
     source?: Collider,
   ) => (shape: Collider, range: number) => Hit | null,
+  sweepSource?: (q: Query) => boolean,
 ) {
   const layers = new Set(instances.map((b) => b.config.layer ?? 'default'))
   const shapes = instances.map((b) => collider(b, poses[b.name]))
   return queries.map((q) => {
     const source = q.from === undefined ? undefined : index(q.from)
-    const exclude = new Set(q.exclude?.map((name) => index(name)))
+    const exclude = new Set(q.exclude?.map((name) => instances[index(name)].owner))
     for (const name of q.layers ?? [])
       if (!layers.has(name)) throw Error('Unknown collision layer ' + name)
     if (q.from && disabled.has(q.from)) return null
@@ -59,25 +61,46 @@ export function queryBatch<Query extends z.output<typeof base>, Hit extends { di
     const [x, y, z] = q.direction
     const scale = Math.max(Math.abs(x), Math.abs(y), Math.abs(z))
     const direction = new Vector3(x / scale, y / scale, z / scale).normalize()
-    const test = prepare(q, origin, direction, source === undefined ? undefined : shapes[source])
-    let hit: (Hit & { body: string; layer: string }) | null = null
+    const probes =
+      source !== undefined && sweepSource?.(q)
+        ? instances.flatMap((b, i) => (b.owner === q.from ? [i] : []))
+        : [source]
+    const tests = probes.map((i) => {
+      const start =
+        i === source || i === undefined
+          ? origin
+          : shapes[i].center.clone().add(new Vector3(...(q.origin ?? [0, 0, 0])))
+      return {
+        test: prepare(q, start, direction, i === undefined ? undefined : shapes[i]),
+        sourcePart: i !== undefined && i !== source ? instances[i].name : undefined,
+      }
+    })
+    let hit: (Hit & HitIdentity) | null = null
     // Instances are sorted by name, so exact ties keep the first body.
     for (let i = 0; i < instances.length; i++) {
-      const { name, config } = instances[i]
+      const { name, config, owner } = instances[i]
       const layer = config.layer ?? 'default'
       if (
-        i === source ||
+        owner === q.from ||
         (config.sensor && !q.includeSensors) ||
         disabled.has(name) ||
-        exclude.has(i) ||
+        exclude.has(owner) ||
         (q.layers && !q.layers.includes(layer))
       )
         continue
       if (source !== undefined && !canCollide(groups[source], groups[i])) continue
 
-      const candidate = test(shapes[i], hit?.distance ?? q.maxDistance)
-      if (candidate && (!hit || candidate.distance < hit.distance))
-        hit = { body: name, layer, ...candidate }
+      for (const { test, sourcePart } of tests) {
+        const candidate = test(shapes[i], hit?.distance ?? q.maxDistance)
+        if (candidate && (!hit || candidate.distance < hit.distance))
+          hit = {
+            body: owner,
+            ...(owner !== name ? { part: name } : {}),
+            ...(sourcePart ? { sourcePart } : {}),
+            layer,
+            ...candidate,
+          }
+      }
     }
     return hit
   })

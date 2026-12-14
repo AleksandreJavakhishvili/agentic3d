@@ -1,3 +1,4 @@
+import { expandCompounds, colliderGroups } from './physics/compound.js'
 import { vehicles, vehicleSchema, type VehicleInput } from './physics/vehicle.js'
 import { walkingSystem, walkSchema, type WalkInput } from './physics/walk.js'
 import { sensorSystem } from './physics/sensors.js'
@@ -47,20 +48,26 @@ import { z } from 'zod'
 import type { Frame } from './types.js'
 
 const vector = z.tuple([z.number(), z.number(), z.number()])
+const primitive = z.enum(['box', 'sphere', 'cylinder'])
+const compound = z
+  .record(id, primitive)
+  .refine((v) => Object.keys(v).length > 0, 'Expected at least one compound child')
+  .optional()
+  .describe('Rigid descendant part IDs and fitted collider shapes, in addition to the root shape.')
 const contact = {
   ...layerFields,
   sensor: z
     .boolean()
     .optional()
     .describe('Nonblocking trigger for other rigid bodies. Emits begin and end events.'),
-  shape: z.enum(['box', 'sphere', 'cylinder']),
+  shape: primitive,
   friction: z.number().nonnegative().default(0.5),
   restitution: restitutionValue.default(0),
   restitutionCurve: restitutionCurve.optional(),
 }
 const body = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('fixed'), ...contact }),
-  z.strictObject({ type: z.literal('kinematic'), walk: walkSchema.optional(), ...contact }),
+  z.strictObject({ type: z.literal('fixed'), compound, ...contact }),
+  z.strictObject({ type: z.literal('kinematic'), compound, walk: walkSchema.optional(), ...contact }),
   z.strictObject({
     type: z.literal('dynamic'),
     vehicle: vehicleSchema.optional(),
@@ -126,16 +133,8 @@ function prepare(frame: Frame) {
       throw Error('Dynamic fibers require studio or sandbox playback')
   }
   if (!config) return
-  const {
-    gravity,
-    dt,
-    bodies,
-    backend,
-    medium,
-    joints,
-    impulses = [],
-    forces = [],
-  } = physicsSchema.parse(config)
+  const parsed = physicsSchema.parse(config)
+  const { gravity, dt, bodies, backend, medium, joints, impulses = [], forces = [] } = parsed
   for (const { target } of impulses) {
     if (bodies[target]?.type !== 'dynamic')
       throw Error('Scheduled impulse requires dynamic body ' + target)
@@ -145,8 +144,10 @@ function prepare(frame: Frame) {
       throw Error('Scheduled force requires dynamic body ' + target)
   for (const target of Object.keys(medium?.dragAreaMm2 ?? {}))
     if (bodies[target]?.type !== 'dynamic') throw Error('Drag requires dynamic body ' + target)
+  const ids = new Set(Object.keys(bodies))
+  const owners = expandCompounds(frame.scene, parsed, ids)
   const names = Object.keys(bodies).sort()
-  const ids = new Set(names)
+  const childPose = owners.size ? poseSampler(frame.scene, new Set()) : undefined
   const clothNames = Object.keys(config.cloth ?? {}).sort()
   const game = frame.scene.game
   if (clothNames.length && game && (!('mode' in game) || game.mode !== 'sandbox'))
@@ -188,7 +189,11 @@ function prepare(frame: Frame) {
     const drive = walkTarget
       ? (_: number) => walkTarget
       : config.type === 'kinematic'
-        ? driver(frame.scene, name, (compile ??= poseSampler(frame.scene, ids)))
+        ? driver(
+            frame.scene,
+            name,
+            owners.has(name) ? childPose! : (compile ??= poseSampler(frame.scene, ids)),
+          )
         : undefined
     if (drive) {
       const start = drive(0)
@@ -204,6 +209,7 @@ function prepare(frame: Frame) {
       throw Error('Invalid physics dimensions for ' + name)
     return {
       name,
+      owner: owners.get(name) ?? name,
       config: bodies[name],
       groups: groups(bodies[name], bodies[name].collidesWith),
       drive,
@@ -250,7 +256,7 @@ export type PhysicsInput = Omit<
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
 type ImpactProbe = {
-  indices: [number, number]
+  pairs: [number, number][]
   hit?: {
     fraction: number
     normal: number[]
@@ -340,7 +346,8 @@ export async function openPhysics(
   if (options.fiberProbe) {
     const { entity, body, link, substep } = options.fiberProbe
     const layer = frame.scene.fibers?.[entity]
-    if (!layer?.dynamics?.ccd || !layer.dynamics.solidContacts?.includes(body))
+    const target = instances.find((i) => i.name === body)
+    if (!layer?.dynamics?.ccd || !target || !layer.dynamics.solidContacts?.includes(target.owner))
       throw Error('Fiber certificate requires ccd and a listed solidContacts target')
     if (link >= layer.count * 2 || substep > count) throw Error('Fiber link or substep outside scene')
   }
@@ -369,6 +376,8 @@ export async function openPhysics(
     }
   }
   const indices = new Map(instances.map(({ name }, i) => [name, i]))
+  const members = colliderGroups(instances)
+  const hasCompounds = members.size !== instances.length
   const forces = forceSystem(input.forces, indices, input)
   let hasForces = input.forces.length > 0 || forces.hasDrag
   let external: Loads | undefined
@@ -376,7 +385,7 @@ export async function openPhysics(
   // their own handles but share the same collision-layer table.
   const activeGroups = [...instances, ...input.cloth].map((body) => body.groups)
   const walking = walkingSystem(instances, activeGroups, disabled, integration.dt, input.gravity[2])
-  const sensors = sensorSystem(instances, activeGroups, disabled)
+  const sensors = sensorSystem(instances, activeGroups, disabled, members)
   const selfContacts = new Set<string>()
   const clothByName = new Map(input.cloth.map((c, i) => [c.name, { ...c, index: i + instances.length }]))
   const groupOf = (name: string) => activeGroups[indices.get(name) ?? clothByName.get(name)!.index]
@@ -400,7 +409,7 @@ export async function openPhysics(
   function index(name: string, dynamic = false) {
     check()
     const i = indices.get(name)
-    if (i === undefined) throw Error('Unknown physics body ' + name)
+    if (i === undefined || instances[i].owner !== name) throw Error('Unknown physics body ' + name)
     if (dynamic && instances[i].config.type !== 'dynamic') throw Error('Expected dynamic body ' + name)
     return i
   }
@@ -442,6 +451,7 @@ export async function openPhysics(
     return { instances, poses: transforms(), groups: activeGroups, disabled, index }
   }
   function withAttachments(matrices: Transforms) {
+    if (hasCompounds) for (const b of instances) if (b.owner !== b.name) delete matrices[b.name]
     fleet?.place(matrices)
     springs?.place(
       (name) => matrices[name],
@@ -492,6 +502,17 @@ export async function openPhysics(
     strandState(name?: string) {
       check()
       return strands?.state(name) ?? {}
+    },
+    colliderParts(name: string) {
+      index(name)
+      return members.get(name)!.map((i) => {
+        const b = instances[i]
+        return {
+          part: b.name,
+          shape: b.config.shape,
+          dimensions: b.half.clone().multiplyScalar(2).toArray(),
+        }
+      })
     },
     colliderDimensions(name: string) {
       check()
@@ -567,9 +588,16 @@ export async function openPhysics(
       if (pair && pair[0] === pair[1]) throw Error('Contact requires distinct bodies')
       if (pair && !solver.supportsImpact)
         throw Error('Impact capture requires native physics without cloth')
-      const probe: ImpactProbe | undefined = pair
-        ? { indices: [index(pair[0]), index(pair[1])] }
-        : undefined
+      let probe: ImpactProbe | undefined
+      if (pair) {
+        const left = instances[index(pair[0])],
+          right = instances[index(pair[1])]
+        probe = {
+          pairs: members
+            .get(left.name)!
+            .flatMap((i) => members.get(right.name)!.map((j): [number, number] => [i, j])),
+        }
+      }
       while (input.impulses[nextImpulse]?.step === ticks + 1) {
         const { target, vector, at } = input.impulses[nextImpulse++]
         apply(indices.get(target)!, vector, at)
@@ -675,7 +703,7 @@ export async function openPhysics(
     contacts() {
       check()
       const pairs = count === 1 ? solver.contacts() : [...contacts.values()].sort()
-      return pairs.filter(
+      const visible = pairs.filter(
         ([a, b]) =>
           !disabled.has(a) &&
           !disabled.has(b) &&
@@ -683,6 +711,13 @@ export async function openPhysics(
           !invalidated.has(b) &&
           canCollide(groupOf(a), groupOf(b)),
       )
+      if (!hasCompounds) return visible
+      const unique = new Map<string, [string, string]>()
+      for (const pair of visible) {
+        const names = pair.map((n) => instances[indices.get(n)!]?.owner ?? n).sort() as [string, string]
+        if (names[0] !== names[1]) unique.set(names.join('\0'), names)
+      }
+      return [...unique.values()].sort()
     },
     dynamicCenter(name: string) {
       const i = mobileIndex(name)
@@ -736,18 +771,25 @@ export async function openPhysics(
       if (sheet) {
         if (!solver.setClothGroups) throw Error('Backend cannot change cloth collision layers')
         solver.setClothGroups(name, groups)
-      } else if (!instances[i].config.sensor) solver.setGroups(i, groups)
-      activeGroups[i] = groups
+        activeGroups[i] = groups
+      } else
+        for (const j of members.get(name)!) {
+          if (!instances[j].config.sensor) solver.setGroups(j, groups)
+          activeGroups[j] = groups
+        }
     },
     enable(name: string, enabled: boolean) {
       const i = index(name)
       if (typeof enabled !== 'boolean') throw Error('Expected boolean enabled state')
       if (disabled.has(name) === !enabled) return
-      solver.enable(i, enabled)
-      if (enabled) disabled.delete(name)
-      else disabled.add(name)
+      for (const j of members.get(instances[i].owner)!) {
+        const part = instances[j].name
+        solver.enable(j, enabled)
+        if (enabled) disabled.delete(part)
+        else disabled.add(part)
+        invalidated.add(part)
+      }
       energy?.boundary()
-      invalidated.add(name)
     },
     free() {
       if (freed) return

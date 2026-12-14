@@ -2,6 +2,22 @@
 
 Open the exported `index.html` in a WebGL 2 browser. The file contains the evaluated scene, Three.js and the game. It works offline and can be moved by itself.
 
+## Sun Arcade
+
+[Scene](../examples/sun-arcade.json) · [Winning input](../examples/replays/sun-arcade.json) · [Compound colliders](PHYSICS.md#compound-colliders)
+
+Roll right through the first arch. Pause in the middle until the second arch lines up, then continue to the sun. Each arch is a prefab with a single animated body. Hitting either post triggers the same loss rule. The timed planner found the same 560-tick route on both backends.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/sun-arcade.json >/dev/null
+  npm run -s x navigate_game '{"floor":"deck","target":[50,0],"timing":{}}' > "$AGENTIC3D_HOME/plan.json"
+  node -p "JSON.stringify({replay:require(process.env.AGENTIC3D_HOME+'/plan.json').replay})" | npm run -s x package_game -
+)
+```
+
 ## Canal Sprint
 
 [Scene](../examples/canal-sprint.json) · [Winning input](../examples/replays/canal-sprint.json) · [Wheeled vehicles](PHYSICS.md#wheeled-vehicles)

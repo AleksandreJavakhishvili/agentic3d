@@ -459,7 +459,6 @@ export const backend: PhysicsBackend = {
         const base = dt / count
         // Probe copies of the free trajectories before the contact solver applies
         // its impulses and position corrections. Never rewind the live bodies.
-        const pair = probe?.indices.map((i) => bodies[i])
         function predict(body: Body, substep: number, fraction: number) {
           if (!fraction || !body.enabled || (!body.invMass && !body.instance.drive)) return body
           const copy = {
@@ -499,25 +498,34 @@ export const backend: PhysicsBackend = {
               throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
             if (end < i && split) stats[split.counter]++
             const h = base * (end - elapsed)
-            if (probe && !probe.hit && pair) {
-              const [a, b] = pair
-              if (a.enabled && b.enabled && (a.invMass || b.invMass) && canCollide(a.groups, b.groups)) {
-                const pose = (body: Body, u: number) => predict(body, elapsed, u * (end - elapsed))
-                const hit = locateContact((u) => contact(pose(a, u), pose(b, u)))
-                if (hit) {
-                  const { u, manifold } = hit
-                  probe.hit = {
-                    fraction: (elapsed + u * (end - elapsed)) / count,
-                    normal: manifold.n.toArray(),
-                    points: manifold.points.map((p) => p.toArray()),
-                    overlapMm: Math.max(0, manifold.overlap),
-                    transforms: Object.fromEntries(
-                      bodies.map((body) => [body.instance.name, transform(pose(body, u))]),
-                    ),
+            if (probe && !probe.hit)
+              for (const [ia, ib] of probe.pairs) {
+                const a = bodies[ia],
+                  b = bodies[ib]
+                if (
+                  a.enabled &&
+                  b.enabled &&
+                  (a.invMass || b.invMass) &&
+                  canCollide(a.groups, b.groups)
+                ) {
+                  const pose = (body: Body, u: number) => predict(body, elapsed, u * (end - elapsed))
+                  const hit = locateContact((u) => contact(pose(a, u), pose(b, u)))
+                  if (hit) {
+                    const { u, manifold } = hit
+                    const fraction = (elapsed + u * (end - elapsed)) / count
+                    if (probe.hit && probe.hit.fraction <= fraction) continue
+                    probe.hit = {
+                      fraction,
+                      normal: manifold.n.toArray(),
+                      points: manifold.points.map((p) => p.toArray()),
+                      overlapMm: Math.max(0, manifold.overlap),
+                      transforms: Object.fromEntries(
+                        bodies.map((body) => [body.instance.name, transform(pose(body, u))]),
+                      ),
+                    }
                   }
                 }
               }
-            }
             for (const { b, target, start, origin } of paths)
               drive(b, start, origin, target, end / count, h)
             audit?.begin(
