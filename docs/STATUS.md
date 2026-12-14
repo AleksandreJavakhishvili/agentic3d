@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 259 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 261 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | Lighting | Temporary scored candidates, per-rig radiance reuse, preserved snapshots and visible clipping diagnostics. See [render timings](BENCHMARK.md#frame-preparation-and-repeated-rendering). |
@@ -17,7 +17,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Sandbox animation
 
-[Orbit Arcade](SANDBOX.md#animated-gameplay-and-lighting) uses shared prefab tracks, moving sensors and studio panels. The recorded controls won on native at tick 418 and Rapier at tick 420. Chrome completed the bundled replay offline with the native backend. Tests compare moving parent and child poses with studio samples and verify the camera and light tracks hold at victory. The rendered H.264 replay decoded to 115 frames at 864 × 576 and 30 fps. The browser’s optional area lights lack cast shadows.
+[Orbit Arcade](SANDBOX.md#animated-gameplay-and-lighting) uses shared prefab tracks, moving sensors and studio panels. The recorded controls won on native at tick 418 and Rapier at tick 420. Chrome completed the bundled replay offline with the native backend. Tests compare moving parent and child poses with studio samples and verify the camera and light tracks hold at victory. The rendered H.264 replay decoded to 115 frames at 864 × 576 and 30 fps. The [panel shadow check](SHOT.md#panel-shadows-in-webgl) verified that a moving blue panel shadows the correct side of a sphere while the red fill still lights the floor.
 
 ## Connected rigid bodies
 

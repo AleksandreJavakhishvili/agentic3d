@@ -1,3 +1,4 @@
+import { panelShadows } from './panel-shadows.js'
 import type { Pose } from './clip.js'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
@@ -340,6 +341,12 @@ export function viewport(host: HTMLElement, frame: Frame) {
   }
 
   const contact = bounds.isEmpty() ? undefined : contactShadow(renderer, scene, bounds)
+  const shadows = panelShadows(renderer, scene, frame.scene, meshes.values())
+  // Orbit and zoom change only the viewer camera. Keep the light maps until the next pose.
+  if (shadows) {
+    renderer.shadowMap.autoUpdate = false
+    renderer.shadowMap.needsUpdate = true
+  }
   scene.environment = studio
   renderer.setClearColor(0xedece9)
   const sphere = bounds.getBoundingSphere(new THREE.Sphere())
@@ -382,6 +389,10 @@ export function viewport(host: HTMLElement, frame: Frame) {
       })
       const shot = sample ?? frame.scene
       renderer.toneMappingExposure = viewportExposure(shot.exposure)
+      if (shadows) {
+        shadows.update(shot)
+        renderer.shadowMap.needsUpdate = true
+      }
       panels(shot).forEach((light, i) => {
         const e = lights.emitters.value[i]
         updatePanel(e.panel, light)
@@ -423,6 +434,7 @@ export function viewport(host: HTMLElement, frame: Frame) {
       observer.disconnect()
       controls.removeEventListener('change', draw)
       controls.dispose()
+      shadows?.dispose()
       contact?.dispose()
       for (const resource of [...geometries.values(), ...materials.values(), ...cuts.values(), studio])
         resource.dispose()

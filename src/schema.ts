@@ -12,6 +12,15 @@ const vec = z.tuple([coordinate, coordinate, coordinate])
 const color = z.string().regex(/^#[a-fA-F0-9]{6}$/)
 const camera = z.strictObject({ eye: vec, target: vec, span: z.number().min(0.01).max(10000) })
 const light = z.strictObject({
+  previewShadow: z
+    .strictObject({
+      resolution: z.union([z.literal(512), z.literal(1024), z.literal(2048)]).optional(),
+      radius: z.number().min(0).max(8).optional(),
+      strength: z.number().min(0).max(1).optional(),
+    })
+    .nullable()
+    .optional()
+    .describe('Filtered panel-center WebGL shadows. Use null to disable. Up to four panels per scene.'),
   position: vec,
   target: vec.optional(),
   height: z.number().min(0.01).max(1000).optional(),
@@ -72,7 +81,12 @@ export const sceneSchema = z.strictObject({
   parameters: z.record(id, z.number()),
   materials: z.record(id, material),
   camera,
-  lights: z.record(id, light),
+  lights: z
+    .record(id, light)
+    .refine(
+      (lights) => Object.values(lights).filter((l) => l.previewShadow).length <= 4,
+      'Limit of four preview shadow maps exceeded',
+    ),
   exposure: z.number().min(-8).max(8),
 })
 export const patchSchema = sceneSchema

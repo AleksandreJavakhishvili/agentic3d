@@ -223,13 +223,23 @@
       "position": [-40, -42, 100],
       "size": 86,
       "power": 74000,
-      "color": "#fff8ee"
+      "color": "#fff8ee",
+      "previewShadow": {
+        "resolution": 1024,
+        "radius": 2,
+        "strength": 0.85
+      }
     },
     "rim": {
       "position": [-75, 45, 58],
       "size": 65,
       "power": 14000,
-      "color": "#74deff"
+      "color": "#74deff",
+      "previewShadow": {
+        "resolution": 512,
+        "radius": 1.5,
+        "strength": 0.65
+      }
     },
     "fill": {
       "position": [65, -14, 55],

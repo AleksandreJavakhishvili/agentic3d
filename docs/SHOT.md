@@ -2,6 +2,36 @@
 
 Use **Scene → GLB** in the desktop or browser reviewer. Selecting a render exports its saved model, materials, camera, lights and aspect ratio, including temporary edits. Live preview uses the authored camera at 4:3. Orbiting changes only the viewport. The JSON button keeps the source construction parameters.
 
+## Panel shadows in WebGL
+
+For a moving object over a tabletop, enable `previewShadow` on the key light first. An empty object selects the defaults. The setting works in Live 3D and packaged sandbox games with `game.lighting` set to `"studio"`. [Orbit Arcade](../examples/orbit-arcade.json) uses a 1024-pixel key map and a 512-pixel animated rim map.
+
+A sample `edit` payload for a project at revision 2 with a light named `key` follows. Supply the current base revision when applying it.
+
+```json
+{
+  "base": 2,
+  "label": "Preview key shadows",
+  "changes": {
+    "lights": {
+      "key": { "previewShadow": { "resolution": 1024, "radius": 2, "strength": 0.8 } }
+    }
+  }
+}
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `resolution` | 1024 | Square map edge in pixels. Choose 512, 1024 or 2048. Doubling it quadruples pixel storage. |
+| `radius` | 2 | Filter radius in texels, from 0 to 8. Larger values soften the edge and can add grain. |
+| `strength` | 0.8 | Fraction of this panel’s direct light removed under full occlusion, from 0 to 1. |
+
+The options object is replaced as a unit. Set `previewShadow` to `null` to disable it. Up to four panels can cast shadows. Each enabled panel adds a depth pass when geometry or lighting moves. The studio reuses depth maps during camera-only orbit and zoom.
+
+The map projects from the panel center toward its target through a 120° field of view. Depth coverage runs from 0.025 to 20 times the center-to-target distance. Outside that region the panel remains unshadowed. The filter approximates softness with a fixed radius. It cannot reproduce a distance-dependent penumbra, transparent shadow tint or caustics. The studio's custom faceted glass shader is excluded. Sandbox meshes use opaque preview materials. Each depth map attenuates only its own panel. Other lights and environment reflections remain independent.
+
+GLB shot metadata preserves the settings for Agentic3D. Native rendering handles area-light visibility separately. Changing preview settings alone produced identical Metal PNG bytes for Orbit Arcade at 480 × 320 and 12 samples. Run `TEST_CHROME=1 node --import tsx --test tests/panel-shadows.test.ts` to check an offline two-color scene where only the blue light moves and casts a shadow.
+
 ## Agent workflow
 
 Run from `studio/`. These commands read the project without editing its history.

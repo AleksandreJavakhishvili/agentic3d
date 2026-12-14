@@ -1,3 +1,4 @@
+import { panelShadows } from '../panel-shadows.js'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
 import { stageSampler, stageTrack } from '../animation.js'
 import { panels, updatePanel, viewportExposure } from '../optics.js'
@@ -61,6 +62,9 @@ function viewport(frame: Frame) {
     key.shadow.bias = -0.00015
     world.add(sky, rim, key, key.target)
   }
+  const shadows = __AGENTIC3D_STUDIO_LIGHTS__
+    ? panelShadows(renderer, world, frame.scene, meshes.values())
+    : undefined
   const render = () => renderer.render(world, camera)
   let viewSpan = span
   function project() {
@@ -103,6 +107,7 @@ function viewport(frame: Frame) {
       project()
       if (__AGENTIC3D_STUDIO_LIGHTS__) {
         renderer.toneMappingExposure = viewportExposure(shot.exposure)
+        shadows?.update(shot)
         panels(shot).forEach((light, i) => {
           updatePanel(lights[i], light)
         })
