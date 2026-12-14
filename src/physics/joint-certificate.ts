@@ -76,19 +76,26 @@ export function jointStatements(
   const legacy = version === 1
   const requiresMounts = version >= 3
   const { seconds, joints, bodies } = sample.parse(observation)
-  const names = new Map(bodies.map((b) => [b.name, b.after]))
-  if (names.size !== bodies.length || new Set(joints.map((j) => j.name)).size !== joints.length)
+  const endpoints = new Map(bodies.map((b) => [b.name, b]))
+  if (endpoints.size !== bodies.length || new Set(joints.map((j) => j.name)).size !== joints.length)
     throw Error('Duplicate joint or body')
   const placements = new Map<string, number[]>()
   const poses = new Map<string, number[]>()
-  const orientations = new Map(bodies.map((b) => [b.name, b.orientation]))
+  const owners = new Set(joints.flatMap((r) => [r.a, r.b]))
+  for (const b of bodies) {
+    for (const part of b.assembly?.parts ?? []) {
+      if (part.name === b.name) continue
+      if (owners.has(part.name)) throw Error('Duplicate joint collider ownership')
+      owners.add(part.name)
+    }
+  }
   const values = [seconds]
   const controls = joints.map((r) => {
     if (
       r.a === r.b ||
       (!r.dynamicA && !r.dynamicB) ||
-      r.dynamicA !== names.has(r.a) ||
-      r.dynamicB !== names.has(r.b)
+      r.dynamicA !== endpoints.has(r.a) ||
+      r.dynamicB !== endpoints.has(r.b)
     )
       throw Error('Missing dynamic endpoint')
     values.push(...r.armA, ...r.armB, ...r.axis, ...r.linear, ...r.couple, r.drive, r.limit, r.maxEffort)
@@ -98,6 +105,10 @@ export function jointStatements(
       values.push(...r.setup.anchor, ...r.setup.axis)
       r.setup.placements.forEach((p, i) => {
         const name = i === 0 ? r.a : r.b
+        // Mechanical.validAssembly checks this center from the part
+        // volumes. Do not allow the mount to use a second center.
+        const center = endpoints.get(name)?.assembly?.centerLocalMm
+        if (center?.some((x, k) => x !== p.center[k])) throw Error('Inconsistent compound joint center')
         const data = [...p.origin, ...p.rotation, ...p.center]
         if (placements.get(name)?.some((x, k) => x !== data[k]))
           throw Error('Inconsistent starting placement')
@@ -108,7 +119,7 @@ export function jointStatements(
     r.mounts?.forEach((m, i) => {
       const name = i === 0 ? r.a : r.b
       const pose = [...m.orientation, ...m.center]
-      const expected = poses.get(name) ?? orientations.get(name)
+      const expected = poses.get(name) ?? endpoints.get(name)?.orientation
       if (expected?.some((x, k) => x !== pose[k])) throw Error('Inconsistent joint pose')
       poses.set(name, pose)
       values.push(...pose, ...m.offset, ...m.frame)
@@ -119,8 +130,8 @@ export function jointStatements(
     if (!c) return
     if (r.limited !== !!c.limits || r.dynamicA === !!c.supportA || r.dynamicB === !!c.supportB)
       throw Error('Inconsistent joint control')
-    const a = names.get(r.a) ?? c.supportA!,
-      b = names.get(r.b) ?? c.supportB!
+    const a = endpoints.get(r.a)?.after ?? c.supportA!,
+      b = endpoints.get(r.b)?.after ?? c.supportB!
     const scalars = [
       c.coordinate,
       c.inverseMass,

@@ -117,10 +117,13 @@ export function prepareAssemblies(instances: Instances): void {
       size = Math.min(size, props.size)
       // Rotate principal moments and apply the parallel-axis theorem.
       const axes = [0, 1, 2].map((k) => new Vector3().setComponent(k, 1).applyQuaternion(rotation))
+      // Sum the transverse squares directly. Subtracting the axial
+      // square from the full length loses small offsets on long arms.
+      const { x, y, z } = offset
+      const transverse = [y * y + z * z, x * x + z * z, x * x + y * y]
       for (let j = 0; j < 3; j++)
         for (let k = 0; k < 3; k++) {
-          let value =
-            mass * ((j === k ? offset.lengthSq() : 0) - offset.getComponent(j) * offset.getComponent(k))
+          let value = mass * (j === k ? transverse[j] : -offset.getComponent(j) * offset.getComponent(k))
           axes.forEach(
             (axis, l) =>
               (value +=

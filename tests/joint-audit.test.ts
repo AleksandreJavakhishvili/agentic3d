@@ -444,3 +444,53 @@ test('axial mounts preserve near-antiparallel directions and their sign', async 
   assert.equal(reversed.status, 'rejected')
   if (reversed.status === 'rejected') assert.equal(reversed.failedCheck, 'jointSetup')
 })
+
+test('compound hinge retains small transverse offsets on long arms', async () => {
+  const part = (x: number, y: number) => ({ ...scene.parts.right, position: [x, y, 0] })
+  const tip = (x: number, y: number) => ({ ...part(x, y), parent: 'core' })
+  const frame = evaluate({
+    ...scene,
+    parts: {
+      core: part(0, 0),
+      base: part(0, 0),
+      a: tip(10000, 0.01),
+      b: tip(10000, -0.01),
+      c: tip(-10000, 0.01),
+      d: tip(-10000, -0.01),
+    },
+    physics: {
+      backend: 'native',
+      gravity: [0, 0, 0],
+      bodies: {
+        core: {
+          type: 'dynamic',
+          shape: 'sphere',
+          mass: 5,
+          compound: { a: 'sphere', b: 'sphere', c: 'sphere', d: 'sphere' },
+        },
+        base: { type: 'fixed', shape: 'sphere' },
+      },
+      joints: { bearing: { a: 'base', b: 'core', type: 'hinge', axis: [1, 0, 0] } },
+    },
+  })
+  const { samples } = await observe(frame)
+  const body = samples[0].bodies[0]
+  const assembly = body.assembly!
+  // Five 1 kg unit spheres. Only the four tips contribute an offset.
+  const moment = (5 * 2) / 5 + 4 * 0.01 ** 2
+  assert.ok(Math.abs(assembly.inertiaKgMm2[0] - moment) < 1e-14)
+  assert.ok(Math.abs(samples[0].joints[0].control!.inverseMass * moment - 1) < 1e-14)
+  if (process.env.TEST_LEAN) {
+    const result = await verifyJointSolves(samples)
+    assert.equal(result.status, 'verified', JSON.stringify(result))
+  }
+  // Preserve the world-space anchor while shifting the reported local
+  // center. Geometry alone cannot distinguish these two placements.
+  const placement = samples[0].joints[0].setup!.placements[1]
+  placement.center[0] = 1
+  placement.origin[0] = -1
+  await assert.rejects(jointSource(samples), /compound joint center/)
+  placement.center[0] = placement.origin[0] = 0
+  assembly.parts.find((p) => p.name === 'a')!.name = 'base'
+  await assert.rejects(jointSource(samples), /collider ownership/)
+})
