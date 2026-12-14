@@ -24,6 +24,24 @@ The strand contact solver then applies the signed pin share of a closing impact 
 
 Static overlap cleanup after the velocity solve does not add an impulse. Large rotations and impacts within one step are approximated at the sampled pose. Increase substeps and check convergence for sensitive scenes. The rigid contact certificate covers the earlier rigid solve only. See the [single contact proof](../verification/README.md#moving-strand-checks) and [measured velocities](../benchmarks/fibers/README.md#carrier-reaction).
 
+### Carrier load peaks
+
+For the full reaction on the carrier from one layer, read `strands.<layer>.carrierLoad` or `world.strandLoad(layer)`. This includes the attachment load and swept pin impulses. The SDK accessor skips the overlap scan. It returns `undefined` without a measured layer. The field `body` names the nearest physics carrier. Fixed and kinematic bodies report the reaction a support absorbs while maintaining the prescribed pose.
+
+Use this stop in `simulate` or `trace_game` to catch a short load between saved frames.
+
+```json
+{"stop":{"kind":"strandLoad","entity":"fine","metric":"forceN","atLeast":0.0009}}
+```
+
+The result identifies the first completed tick reaching the threshold and the strongest substep in that tick. The vector is in world coordinates. Use `torqueNmm` for torque about the moving carrier center. Substeps start at one and ties select the earliest maximum. Before the first step or after reset, the peak substep is zero.
+
+- `newtons` and `torqueNmm` average the net vectors over the tick.
+- `peakForceN` and `peakTorqueNmm` each report `value`, `vector` and `substep`. Opposing impulses in one substep cancel before the magnitude is measured.
+- Impact contributions are impulse divided by substep duration. Changing substeps changes that duration, so compare peaks at the same time resolution. The simulation does not estimate instantaneous material stress.
+
+The [coasting brush check](../verification/README.md#attachment-loads) compares tick averages with independent momentum changes.
+
 ## Scene fields
 
 `physics` accepts ten keys. All objects use strict schemas.

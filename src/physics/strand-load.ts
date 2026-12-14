@@ -12,6 +12,72 @@ type Layer = {
   system: { data: Float64Array; velocity?: Float64Array }
 }
 
+function vectors() {
+  return { force: new Vector3(), moment: new Vector3() }
+}
+
+type Peak = { value: number; substep: number; vector: [number, number, number] }
+function peak(): Peak {
+  return { value: 0, substep: 0, vector: [0, 0, 0] }
+}
+
+// The solver keeps impulses in kg mm/s and angular impulses in kg mm²/s.
+// Sum vectors before taking magnitudes so opposing loads can cancel.
+function measurement(body: string, center: Vector3, dt: number) {
+  const step = vectors(),
+    attachment = vectors(),
+    total = vectors()
+  const forceN = peak(),
+    torqueNmm = peak()
+  const arm = new Vector3()
+  function update(result: Peak, impulse: Vector3, index: number) {
+    const scale = 0.001 / dt
+    const value = impulse.length() * scale
+    if (index === 0 || value > result.value) {
+      result.value = value
+      result.substep = index + 1
+      result.vector = impulse.clone().multiplyScalar(scale).toArray()
+    }
+  }
+  return {
+    step,
+    reset() {
+      for (const v of [step, attachment, total]) {
+        v.force.setScalar(0)
+        v.moment.setScalar(0)
+      }
+      Object.assign(forceN, peak())
+      Object.assign(torqueNmm, peak())
+    },
+    attached(count: number) {
+      attachment.force.addScaledVector(step.force, 1 / (dt * count))
+      attachment.moment.addScaledVector(step.moment, 1 / (dt * count))
+    },
+    impact(point: Vector3, push: Vector3) {
+      step.force.add(push)
+      step.moment.add(arm.subVectors(point, center).cross(push))
+    },
+    finish(index: number, count: number) {
+      total.force.addScaledVector(step.force, 1 / (dt * count))
+      total.moment.addScaledVector(step.moment, 1 / (dt * count))
+      update(forceN, step.force, index)
+      update(torqueNmm, step.moment, index)
+      step.force.setScalar(0)
+      step.moment.setScalar(0)
+    },
+    read() {
+      return {
+        body,
+        ...readLoad(total),
+        peakForceN: structuredClone(forceN),
+        peakTorqueNmm: structuredClone(torqueNmm),
+      }
+    },
+    attachment: () => readLoad(attachment),
+  }
+}
+type Measurement = ReturnType<typeof measurement>
+
 // Parallel-axis contribution m (|r|² I - r rᵀ), in world coordinates.
 function addPoint(tensor: Matrix3, { x, y, z }: Vector3, mass: number) {
   const e = tensor.elements
@@ -45,7 +111,7 @@ export function strandLoads(
       list.push(layer)
       groups.set(layer.body, list)
     }
-  const records = new Map<string, { force: Vector3; moment: Vector3 }>()
+  const records = new Map<string, Measurement>()
   const carriers = Array.from(groups, ([body, list]) => {
     const { name, config, half } = input.instances[body]
     const { invInertia } = massProperties(config, half)
@@ -56,7 +122,7 @@ export function strandLoads(
       .sort((a, b) => (a.name < b.name ? -1 : 1))
       .map((layer) => {
         const { data, velocity } = layer.system
-        const load = { force: new Vector3(), moment: new Vector3() }
+        const load = measurement(name, previous, dt)
         records.set(layer.name, load)
         return {
           data,
@@ -70,10 +136,7 @@ export function strandLoads(
       delta = new Vector3(),
       cross = new Vector3()
     function clear() {
-      for (const { load } of members) {
-        load.force.setScalar(0)
-        load.moment.setScalar(0)
-      }
+      for (const { load } of members) load.reset()
     }
     return {
       body,
@@ -157,10 +220,8 @@ export function strandLoads(
                 .fromArray(free, k)
                 .add(correction)
                 .multiplyScalar(-mass / dt)
-              push.add(delta)
-              torque.add(cross.crossVectors(arm, delta))
-              load.force.addScaledVector(delta, 1 / (dt * count))
-              load.moment.addScaledVector(cross, 1 / (dt * count))
+              load.step.force.add(delta)
+              load.step.moment.add(cross.crossVectors(arm, delta))
               correction.add(drift)
               delta
                 .fromArray(data, i + 3)
@@ -169,6 +230,9 @@ export function strandLoads(
               if (velocity) cross.fromArray(data, i).sub(delta).toArray(velocity, k)
               k += 3
             }
+          push.add(load.step.force)
+          torque.add(load.step.moment)
+          load.attached(count)
         }
         if (dynamic && (push.lengthSq() || torque.lengthSq()))
           solver.impulse(body, push.toArray(), undefined, torque)
@@ -189,9 +253,21 @@ export function strandLoads(
     solve(count: number) {
       for (const c of carriers) c.solve(count)
     },
-    summary(name: string): { attachmentLoad?: ReturnType<typeof readLoad> } {
+    impact(layer: string, point: Vector3, push: Vector3) {
+      records.get(layer)?.impact(point, push)
+    },
+    finish(index: number, count: number) {
+      for (const load of records.values()) load.finish(index, count)
+    },
+    read(name: string) {
+      return records.get(name)?.read()
+    },
+    summary(name: string): {
+      attachmentLoad?: ReturnType<typeof readLoad>
+      carrierLoad?: ReturnType<Measurement['read']>
+    } {
       const load = records.get(name)
-      return load ? { attachmentLoad: readLoad(load) } : {}
+      return load ? { attachmentLoad: load.attachment(), carrierLoad: load.read() } : {}
     },
   }
 }

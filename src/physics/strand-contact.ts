@@ -291,15 +291,21 @@ export function strandContacts(inputs: ContactLayer[], reaction?: ReturnType<typ
       if (distance >= width(s, t)) return false
       if (left.velocity && right.velocity) {
         const first =
-          !(i & 1) && reaction ? reaction.root(left.body, left.data, ai + baseIndex, s) : undefined
+          !(i & 1) && reaction
+            ? reaction.root(left.body, left.data, ai + baseIndex, s, left.name)
+            : undefined
         const second =
-          !(j & 1) && reaction ? reaction.root(right.body, right.data, bi + baseIndex, -t) : undefined
+          !(j & 1) && reaction
+            ? reaction.root(right.body, right.data, bi + baseIndex, -t, right.name)
+            : undefined
         const response =
           first || second
             ? reaction!.response(n, first, second, equal ? (left.relativeMass ?? 1) : 1)
             : undefined
         const approach =
-          speed(left, i, s, !!first) - speed(right, j, t, !!second) + (response?.speed ?? 0)
+          speed(left, i, s, !!first?.dynamic) -
+          speed(right, j, t, !!second?.dynamic) +
+          (response?.speed ?? 0)
         if (approach < 0) {
           const impulse = -approach / (inverseEffectiveMass + (response?.inverseMass ?? 0))
           response?.apply(impulse)

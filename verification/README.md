@@ -31,6 +31,10 @@ In [Strand.lean](lean/Strand.lean), `Attachment.inertia` checks the point mass t
 
 [Tests on both backends](../tests/strand-load.test.ts) bound this bend below 0.0001 mm. Two 1 kg nodes 2 mm off center produce 19.62 N and 39.24 N mm on a fixed carrier. A 700 kg mm/s axial impulse on a 1 kg carrier with 6 kg of nodes gives 100 mm/s after coupling. These deliberately heavy fixtures test discrete balances. They do not calibrate the material or certify energy stability over a full simulation.
 
+The Lean generator also [records](carriers.ts) both native carriers over all 40 ticks of the [coasting brush benchmark](../benchmarks/fibers/README.md#carrier-reaction). Each freely rotating box carries one layer. There is no gravity, rigid contact or other external load. [Carrier.lean](lean/Carrier.lean) reconstructs the box inertia from its mass and dimensions. It rotates measured world spin into principal axes and rotates the resulting angular momentum back to world space. Quaternion squared norms must differ from one by at most 10⁻¹². All observations use exact binary64 values encoded with a common integer scale per record.
+
+The checker multiplies the reported tick averages by the tick duration and compares with the changes in linear and angular momentum. Allowed residual norms are 10⁻⁸ kg mm/s and 10⁻⁸ kg mm²/s respectively. Two negative cases independently remove force and torque while retaining the same observed motion. This checks the reported totals for those 80 native observations. It leaves substep timing, coupled energy behavior and other shapes to separate checks.
+
 ## Moving strand checks
 
 The [continuous search](../src/physics/strand-sweep.ts) holds two link parameters fixed while considering time. Let F be squared separation minus squared combined radius plus the solver tolerance. Over one interval the relative displacement is affine, so at normalized time u the gap equals the chord between endpoint gaps minus u(1−u) times squared relative travel. Squared travel is convex in each link parameter. The largest of the four endpoint combinations bounds every material point pair.

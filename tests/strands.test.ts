@@ -709,6 +709,19 @@ for (const backend of ['native', 'rapier'] as const)
           kg * pin ** 2 * (2 + (4 * slope ** 2) / ix + (4 * nx ** 2) / iz)
         const j = (kg * 240 * nx) / inv
         const kick = n.clone().multiplyScalar(pin * j)
+        if (kg) {
+          const load = state.carrierLoad!
+          assert.equal(load.body, 'lower')
+          const force = kick.clone().multiplyScalar(0.001 / w.dt)
+          assert.ok(new Vector3(...load.newtons).distanceTo(force) < 1e-5)
+          assert.ok(new Vector3(...load.torqueNmm).distanceTo(new Vector3(0, 2, 0).cross(force)) < 1e-5)
+          assert.ok(Math.abs(load.peakForceN.value - force.length()) < 1e-5)
+          assert.ok(Math.hypot(...state.attachmentLoad!.newtons) < 1e-6)
+          load.peakForceN.vector.fill(0)
+          assert.ok(Math.hypot(...w.strandLoad('coarse')!.peakForceN.vector) > 0)
+          w.reset('lower')
+          assert.equal(w.strandLoad('coarse')!.peakForceN.value, 0)
+        } else assert.equal(state.carrierLoad, undefined)
         const measured = new Vector3(...lower.velocityMmS).sub(new Vector3(120, 0, 0))
         assert.ok(measured.distanceTo(kick) < 0.0001, JSON.stringify({ measured, kick }))
         assert.ok(
@@ -745,4 +758,70 @@ test('moving child transmits a root impulse to its initially stationary parent',
   // The stiff driven layer tracks the freely coasting reference to
   // within one percent despite its mobile nodes starting at rest.
   assert.ok(kicks[1] < 0 && Math.abs(kicks[1] / kicks[0] - 1) < 0.01, JSON.stringify(kicks))
+})
+
+test('sparse simulation and game replay catch a substep load hidden by the tick average', async (t) => {
+  const scene = pairedBrush()
+  scene.physics!.strandNodeMassKg = 1e-6
+  scene.fibers!.coarse.dynamics!.ccd = true
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    scene: brushGame(scene).scene,
+    label: 'Brush reversal',
+  })
+  const stop = {
+    kind: 'strandLoad' as const,
+    entity: 'fine',
+    metric: 'forceN' as const,
+    atLeast: 0.0009,
+  }
+  const sim = await studio.call('simulate', { revision, steps: 100, stride: 100, stop, capture: true })
+  const trace = await studio.call('trace_game', {
+    revision,
+    stride: 100,
+    stop,
+    watch: ['fine'],
+    inputs: [{ x: 0, y: 0, ticks: 100 }],
+  })
+  assert.deepEqual(sim.breakpoint, trace.breakpoint)
+  const hit = sim.breakpoint
+  assert.ok(hit?.kind === 'strandLoad')
+  assert.equal(hit.tick, 61)
+  assert.equal(hit.substep, 2)
+  assert.equal(hit.body, 'upper')
+  assert.equal(sim.capture!.simulation.tick, 61)
+  assert.equal(sim.frames.length, 2)
+  const load = sim.frames.at(-1)!.strands!.fine.carrierLoad!
+  assert.deepEqual(trace.samples.at(-1)!.objects.fine.strands!.carrierLoad, load)
+  assert.ok(Math.hypot(...load.newtons) < stop.atLeast)
+  assert.ok(hit.value >= stop.atLeast)
+  assert.deepEqual(hit.vector, load.peakForceN.vector)
+  assert.ok(Math.abs(hit.value - Math.hypot(...hit.vector)) < 1e-12)
+})
+
+test('strand load stops require mass and a carrier but no collisions', async () => {
+  const scene = brush()
+  const stop = {
+    kind: 'strandLoad' as const,
+    metric: 'torqueNmm' as const,
+    entity: 'pile',
+    atLeast: 1e-8,
+  }
+  await assert.rejects(simulate(evaluate(scene), 4, 4, { stop }), /strandNodeMassKg/)
+  scene.physics!.strandNodeMassKg = 1e-6
+  await assert.rejects(
+    simulate(evaluate(scene), 4, 4, { stop: { ...stop, entity: 'absent' } }),
+    /attached to a physics body/,
+  )
+  const sim = await simulate(evaluate(scene), 4, 4, { stop })
+  assert.ok(sim.breakpoint?.kind === 'strandLoad')
+  assert.equal(sim.breakpoint.body, 'carriage')
+  assert.deepEqual(
+    sim.breakpoint.vector,
+    sim.frames.at(-1)!.strands!.pile.carrierLoad!.peakTorqueNmm.vector,
+  )
+  const miss = await simulate(evaluate(scene), 4, 4, { stop: { ...stop, atLeast: 1e6 } })
+  assert.equal(miss.breakpoint, null)
 })

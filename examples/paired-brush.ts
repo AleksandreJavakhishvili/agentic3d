@@ -38,3 +38,25 @@ export function pairedBrush(backend: 'native' | 'rapier' = 'native') {
     camera: { eye: [28, -100, 25], target: [0, 0, 7.5], span: 34 },
   })
 }
+
+// Isolate the reaction on each coasting pad. Gravity and rigid contacts
+// are disabled so the fiber layer accounts for all of its momentum change.
+export function coastingBrush(backend: 'native' | 'rapier', strandNodeMassKg?: number) {
+  const scene = pairedBrush(backend)
+  delete scene.animation
+  scene.parts!.upper.position = [13, 0, 13]
+  scene.fibers!.coarse.dynamics!.ccd = true
+  scene.fibers!.coarse.dynamics!.relativeMass = 3
+  const pad = (vx: number) => ({
+    type: 'dynamic',
+    shape: 'box',
+    mass: 0.01,
+    velocity: [vx, 0, 0],
+    collidesWith: [],
+  })
+
+  return sceneSchema.parse({
+    ...scene,
+    physics: { ...scene.physics, strandNodeMassKg, bodies: { lower: pad(80), upper: pad(-80) } },
+  })
+}

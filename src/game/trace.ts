@@ -2,6 +2,7 @@ import {
   monitorMotion,
   monitorViolations,
   monitorStrands,
+  isStrandStop,
   observedNames,
   simulationStop,
   monitorContact,
@@ -94,10 +95,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
     },
   })
   try {
-    const fiberStop =
-      stop?.kind === 'strandOverlap' || stop?.kind === 'strandSweep'
-        ? monitorStrands(frame, session, stop)
-        : undefined
+    const fiberStop = isStrandStop(stop) ? monitorStrands(frame, session, stop) : undefined
     const verification = stop?.kind === 'violation' ? monitorViolations(session) : undefined
     const monitor = monitorMotion(session, observe, stop?.kind === 'physics' ? stop : undefined)
     function sample() {

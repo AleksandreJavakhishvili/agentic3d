@@ -1,3 +1,4 @@
+import { carrierChecks } from '../carriers.js'
 import { sweepPredicate } from '../../src/physics/sweep-certificate.js'
 import { sphereEntry } from '../../src/physics/sphere-crossing.js'
 import { Vector3 } from 'three'
@@ -88,7 +89,18 @@ for (const [p, v, r, a = new Vector3()] of [
 }
 assert.equal(statements.size, 872)
 console.log('import Std')
-for (const source of ['Impact', 'Friction', 'Chain', 'Bent', 'Band', 'Sweep', 'Strand']) {
+for (const source of [
+  'Impact',
+  'Friction',
+  'Chain',
+  'Bent',
+  'Band',
+  'Sweep',
+  'Strand',
+  'Contact',
+  'Balance',
+  'Carrier',
+]) {
   console.log(
     readFileSync(new URL(`./${source}.lean`, import.meta.url), 'utf8').replace(/^import Std\r?\n/, ''),
   )
@@ -96,6 +108,8 @@ for (const source of ['Impact', 'Friction', 'Chain', 'Bent', 'Band', 'Sweep', 'S
 for (const [i, statement] of [...statements].entries()) {
   console.log(`theorem observed${i} : ${statement} = true := by decide +kernel`)
 }
+for await (const statement of carrierChecks()) console.log(statement)
+console.log('#print axioms upper40')
 // Separating at the right speed while drifting together violates momentum.
 // Stopping an elastic pair preserves momentum but violates restitution.
 console.log(`

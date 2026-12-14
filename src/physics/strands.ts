@@ -344,7 +344,7 @@ export function strandSystem(
   }
   const summaries = new Map<Layer, () => ReturnType<ReturnType<typeof strandContacts>['summary']>>()
   const loads = kg ? strandLoads(input, solver, disabled, layers, kg) : undefined
-  const reaction = kg ? strandReaction(input, solver, disabled, kg) : undefined
+  const reaction = kg ? strandReaction(input, solver, disabled, kg, loads?.impact) : undefined
   const solvers = Array.from(groups.values(), (members) => {
     members.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     const contacts = strandContacts(
@@ -394,7 +394,9 @@ export function strandSystem(
       for (const { pose, system, body } of layers) system.step(pose(seconds), loads?.drift(body))
       loads?.solve(count)
       for (const group of solvers) group.solve(index, count)
+      loads?.finish(index, count)
     },
+    load: (name: string) => loads?.read(name),
     geometry(name: string) {
       return findLayer(name).system.geometry()
     },

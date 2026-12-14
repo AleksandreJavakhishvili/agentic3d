@@ -18,10 +18,10 @@ jobs:
       - run: npm ci
       - run: rustup target add wasm32-unknown-unknown
       - run: npm run check
-      - run: node --import tsx --test tests/impulse-verification.test.ts tests/native-physics.test.ts tests/violation.test.ts tests/strands.test.ts
+      - run: node --import tsx --test tests/impulse-verification.test.ts tests/native-physics.test.ts tests/violation.test.ts tests/strands.test.ts tests/strand-load.test.ts tests/strand-reaction.test.ts
       - if: runner.os == 'Linux'
         run: pipx run --spec uv==0.9.1 uv run verification/contact.py
-      - name: Check native impact certificates with Lean
+      - name: Check impact and carrier certificates with Lean
         if: runner.os == 'Linux'
         run: |
           version=$(sed 's/.*:v//' verification/lean/lean-toolchain)

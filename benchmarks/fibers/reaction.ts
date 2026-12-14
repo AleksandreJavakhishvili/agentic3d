@@ -1,27 +1,10 @@
 // Compare the same freely coasting carriers with and without swept root impulses.
-import { pairedBrush } from '../../examples/paired-brush.js'
+import { coastingBrush } from '../../examples/paired-brush.js'
 import { evaluate, openPhysics } from '../../src/sdk.js'
 
 for (const backend of ['native', 'rapier'] as const) {
   for (const strandNodeMassKg of [undefined, 1e-6]) {
-    const scene = pairedBrush(backend)
-    delete scene.animation
-    scene.parts!.upper.position = [13, 0, 13]
-    scene.fibers!.coarse.dynamics!.ccd = true
-    scene.fibers!.coarse.dynamics!.relativeMass = 3
-    const pad = (vx: number) => ({
-      type: 'dynamic',
-      shape: 'box',
-      mass: 0.01,
-      velocity: [vx, 0, 0],
-      collidesWith: [],
-    })
-    const w = await openPhysics(
-      evaluate({
-        ...scene,
-        physics: { ...scene.physics, strandNodeMassKg, bodies: { lower: pad(80), upper: pad(-80) } },
-      }),
-    )
+    const w = await openPhysics(evaluate(coastingBrush(backend, strandNodeMassKg)))
     try {
       let corrections = 0,
         limits = 0

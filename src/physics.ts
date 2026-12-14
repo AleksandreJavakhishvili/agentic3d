@@ -9,6 +9,7 @@ import {
   monitorContact,
   monitorViolations,
   monitorStrands,
+  isStrandStop,
 } from './physics/monitor.js'
 import { forceSystem, readLoad, type Loads } from './physics/forces.js'
 import {
@@ -355,6 +356,10 @@ export async function openPhysics(
     clothPositions,
     hasCloth: input.cloth.length > 0,
     hasStrands: !!strands,
+    strandLoad(name: string) {
+      check()
+      return strands?.load(name)
+    },
     strandState(name?: string) {
       check()
       return strands?.state(name) ?? {}
@@ -577,10 +582,7 @@ export async function simulate(
     : undefined
   try {
     const { stop } = options
-    const fiberStop =
-      stop?.kind === 'strandOverlap' || stop?.kind === 'strandSweep'
-        ? monitorStrands(frame, world, stop)
-        : undefined
+    const fiberStop = isStrandStop(stop) ? monitorStrands(frame, world, stop) : undefined
     const verification = stop?.kind === 'violation' ? monitorViolations(world) : undefined
     if (options.impact && !world.supportsImpact)
       throw Error('Impact capture requires native physics without cloth')

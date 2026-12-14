@@ -2,7 +2,7 @@ import { Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
 import { massProperties, torque } from './impulse.js'
 
-export type Root = { body: number; point: Vector3; weight: number }
+export type Root = { body: number; point: Vector3; weight: number; dynamic: boolean; layer?: string }
 
 // A swept contact can load two pins on the same rigid body. Combine
 // their signed Jacobians before computing the effective inverse mass.
@@ -11,6 +11,7 @@ export function strandReaction(
   solver: Solver,
   disabled: ReadonlySet<string>,
   nodeMassKg: number,
+  impact?: (layer: string, point: Vector3, push: Vector3) => void,
 ) {
   const properties = input.instances.map(({ config, half }) => massProperties(config, half))
   return {
@@ -19,22 +20,23 @@ export function strandReaction(
       data: Float64Array,
       offset: number,
       weight: number,
+      layer?: string,
     ): Root | undefined {
-      if (
-        !weight ||
-        body === undefined ||
-        !properties[body].invMass ||
-        disabled.has(input.instances[body].name)
-      )
-        return
-      return { body, point: new Vector3().fromArray(data, offset), weight }
+      if (!weight || body === undefined || disabled.has(input.instances[body].name)) return
+      return {
+        body,
+        point: new Vector3().fromArray(data, offset),
+        weight,
+        dynamic: !!properties[body].invMass,
+        layer,
+      }
     },
     response(normal: Vector3, left: Root | undefined, right: Root | undefined, scale: number) {
       const roots = [left, right].filter((r): r is Root => !!r)
       const kg = nodeMassKg * scale
       let speed = 0,
         inverseMass = 0
-      for (const i of new Set(roots.map((r) => r.body))) {
+      for (const i of new Set(roots.filter((r) => r.dynamic).map((r) => r.body))) {
         const motion = solver.motion(i)
         const body = { ...motion, ...properties[i], inverse: motion.orientation.clone().invert() }
         let weight = 0
@@ -55,7 +57,8 @@ export function strandReaction(
         apply(impulse: number) {
           for (const root of roots) {
             const push = normal.clone().multiplyScalar((root.weight * impulse * kg) / input.dt)
-            solver.impulse(root.body, push.toArray(), root.point)
+            if (root.layer) impact?.(root.layer, root.point, push)
+            if (root.dynamic) solver.impulse(root.body, push.toArray(), root.point)
           }
         },
       }
