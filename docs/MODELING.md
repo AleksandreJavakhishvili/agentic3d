@@ -144,3 +144,33 @@ Smoothing occurs in source coordinates. The engine then fits the refined boundin
 `audit_meshes` defaults to the original cage. With `evaluated:true`, the tool reports geometry after subdivision, including shading splits at creases. It accepts temporary settings in `changes`. Normal repair plans apply to the source only.
 
 JSON preserves the control mesh and settings. GLB, STL, faceted STEP and the viewer use the evaluated triangles. This operation does not change the physics collider definition.
+
+## Measure the gap between surfaces
+
+Use `surface_gap` from the CLI, SDK or MCP to check whether a pair of surfaces meet. Select object names from `objects`. For example, with the default Allegra scene loaded, measure adjacent stones.
+
+```sh
+npm run -s x surface_gap '{"first":"face-0","second":"face-1"}'
+```
+
+The response gives the revision, units, unsigned distance and two closest points in world millimetres. Each point includes its object name and zero-based triangle number in the evaluated mesh. More than one closest pair may exist. In the example, the closest points are about 0.0658 mm apart. Retain the revision when using triangle IDs because a geometry change can reorder triangles.
+
+The engine transforms indexed triangles into world space, skips zero-area faces, and searches pairs of bounding boxes in order of their minimum possible separation. It checks the surviving triangles for face crossings, nearest vertices and edge pairs. This uses the rendered geometry including subdivision, independent of simplified physics colliders. Choose a tolerance appropriate for the scene and tessellation.
+
+**Interpretation** A zero gap includes both contact and intersection. A positive distance can occur when one closed shell lies inside another. This measurement alone cannot prove that solids are separate, check a printable fit or report penetration depth.
+
+The same temporary `changes`, `time`, `freeze` and `replay` options as `render` apply. For a moving assembly sample the desired time, using `freeze:true` to include rigid bodies. For a sandbox replay pass the recording and tick. The tool checks one pose per call.
+
+### Preview a fit
+
+On a static scene, specify `targetGap` in mm to move the first authored part toward the second along the measured shortest segment. The target must be nonnegative and smaller than the measured distance. The tool converts the displacement to the parent's local coordinates and verifies the complete proposed edit by evaluating and measuring again. It rejects references that would move along with the part. Generated objects and prefab placements can be reference surfaces. Only a directly authored part can move.
+
+The result includes `fit.changes` with all temporary input changes and the verified position, and `fit.verified` with the new distance and points. Pass those changes to `render` for review or `edit` with the returned revision as `base` to save. Check other surfaces separately. Descendants move with the part, and the solver does not check obstructions or other pairs.
+
+Run the [lid example](../examples/seat-lid.ts) to compare a raised and seated lid. It attaches the knob to the lid, measures a 1.485 mm gap, and produces an offline review of both poses without committing the fit.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+npm run -s open -- examples/subdivision.json >/dev/null
+node --import tsx examples/seat-lid.ts
+```

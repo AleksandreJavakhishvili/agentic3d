@@ -1,3 +1,4 @@
+import { surfaceGap, fitGap } from './surface-gap.js'
 import { subdivide } from './subdivision.js'
 import { compareRenders } from './render-review.js'
 import { navigationShape, navigateGame } from './game/navigate.js'
@@ -298,6 +299,33 @@ export const commands = {
         total: names.length,
         ...(planRepairs ? { normalPlan: prepareNormals(assets, meshes).normalPlan } : {}),
         meshes,
+      }
+    },
+  ),
+  surface_gap: command(
+    'Measure unsigned distance between two rendered mesh surfaces in mm. Zero can indicate contact or intersection. Optionally propose a verified edit moving the first static part closer.',
+    {
+      ...read,
+      ...playback,
+      first: id,
+      second: id,
+      changes: patchSchema.optional(),
+      targetGap: z.number().nonnegative().optional(),
+    },
+    async (store, a) => {
+      const record = store.get(a.revision)
+      const scene = a.changes ? patch(record.scene, a.changes) : record.scene
+      if (a.targetGap !== undefined && (a.freeze || a.replay || scene.animation || scene.physics))
+        throw Error('Fit requires a static scene')
+      const frame = evaluate(await still(scene, a, 0))
+      const gap = surfaceGap(frame.model, a.first, a.second)
+      return {
+        revision: record.revision,
+        units: 'mm',
+        ...gap,
+        ...(a.targetGap === undefined
+          ? {}
+          : { fit: fitGap(frame, gap, a.targetGap, record.scene, a.changes) }),
       }
     },
   ),

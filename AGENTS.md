@@ -33,6 +33,8 @@ For continuous rounded or branching geometry, use the [blend shape](docs/MODELIN
 
 For indexed meshes, use [Loop subdivision](docs/MODELING.md#loop-subdivision) to smooth the silhouette while keeping the control mesh editable. Inspect final geometry with `audit_meshes` and `evaluated:true`.
 
+Use [surface_gap](docs/MODELING.md#measure-the-gap-between-surfaces) to measure whether named mesh surfaces meet. For static assembly, preview a smaller gap using `targetGap`. Zero can also mean intersection.
+
 ### Code changes
 
 Keep business logic in the shared command layer. Declare schemas once and derive TypeScript types. Keep generator logic out of the renderer and viewer. Keep agent decisions outside the engine. Never hand-edit the SQLite store. Update docs/STATUS.md and relevant decisions when behavior changes.
