@@ -1,3 +1,6 @@
+import { labShape, packageLab } from './surfaces/lab.js'
+import { fleetShape, simulateFleet } from './drone/fleet.js'
+import { validateFlight, validationShape } from './drone/validation.js'
 import { flightShape, runShape, sweepShape, fly, sweep, packageDrone } from './drone/run.js'
 import { searchShape, screenCuts } from './diamond/search.js'
 import { diamondShape, diamondLab, stoneIor } from './diamond/lab.js'
@@ -41,6 +44,21 @@ function command<S extends z.ZodRawShape, R>(
 const read = { revision: revision.optional() }
 const output = { shot: z.boolean().default(true), aspect: aspectSchema.optional() }
 export const commands = {
+  package_motion_lab: command(
+    'Build offline cloth, water and wind simulations.',
+    labShape,
+    (_, options) => packageLab(options),
+  ),
+  drone_fleet: command(
+    'Replay several virtual vehicles in one shared practice park with pair contact counts. Short recordings continue at neutral controls.',
+    fleetShape,
+    (_, options) => simulateFleet(options),
+  ),
+  drone_validate: command(
+    'Compare virtual flight with a time-aligned local reference. Return per-channel errors, provenance and optional tolerance checks.',
+    { ...read, ...validationShape },
+    (store, { revision, ...options }) => validateFlight(store.get(revision), options),
+  ),
   drone_simulate: command(
     'Simulate a virtual quadcopter at 120 Hz in SI units. Replay recorded axes or hover for ten seconds. Stride affects telemetry only.',
     { ...read, ...runShape },

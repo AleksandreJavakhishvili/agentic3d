@@ -2,13 +2,20 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { _electron } from 'playwright-core'
 
+const { platform, arch } = process
+const binary = {
+  darwin: 'Agentic3D.app/Contents/MacOS/Agentic3D',
+  win32: 'Agentic3D.exe',
+  linux: 'Agentic3D',
+}[platform]
+if (!binary) throw Error(`Unsupported desktop platform: ${platform}`)
 const executablePath = resolve(
   import.meta.dirname,
   '../release',
-  'Agentic3D-darwin-' + process.arch,
-  'Agentic3D.app/Contents/MacOS/Agentic3D',
+  `Agentic3D-${platform}-${arch}`,
+  binary,
 )
-const app = await _electron.launch({ executablePath, timeout: 15000 })
+const app = await _electron.launch({ executablePath, chromiumSandbox: true, timeout: 15000 })
 let origin
 try {
   const page = await app.firstWindow({ timeout: 10000 })
@@ -54,7 +61,10 @@ try {
     nodeIntegration: false,
     webgl: 'enabled',
   })
-  assert.doesNotMatch(renderer, /swiftshader|software/i)
+  assert.doesNotMatch(
+    renderer,
+    /swiftshader|software|llvmpipe|softpipe|Microsoft Basic Render Driver|WARP/i,
+  )
   assert.equal(await page.evaluate(() => typeof process), 'undefined')
   assert.equal(await page.locator('#error').textContent(), '')
 } finally {

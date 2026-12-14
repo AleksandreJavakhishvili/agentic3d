@@ -42,3 +42,5 @@ The demo project at revision 3 restores the original scene after a lighting test
 ## Drone Park
 
 The [flight trainer](DRONES.md) supports replay, local telemetry and weather sweeps. Native batch and WebAssembly replay agreed on the seeded gust fixture. Chrome verified offline cameras, recording download and headless playback. The example flight lasts 1,335 ticks with zero contacts.
+
+Enhanced flight adds compound contacts, wind shear, electrical telemetry and sampled sensors. Fleet replay, trace comparison, hover episodes and Motion Lab have automated checks. Measured flight validation remains open. See [platform checks](PORTABLE.md#platform-checks) for host coverage.

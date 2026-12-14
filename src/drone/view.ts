@@ -1,3 +1,4 @@
+import { hz } from './session.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
@@ -18,10 +19,21 @@ function texture(w: number, h: number, draw: (p: Paint) => void) {
 
 function turf(random: () => number) {
   const map = texture(1024, 1024, (p) => {
-    p.fillStyle = '#88b856'
+    p.fillStyle = '#81a657'
     p.fillRect(0, 0, 1024, 1024)
     p.fillStyle = '#45773c24'
     for (let i = 0; i < 4; i++) p.fillRect(i * 256, 0, 128, 1024)
+    // Soft patches of drier grass break up the mowing stripes.
+    for (let i = 0; i < 160; i++) {
+      const x = random() * 1024,
+        y = random() * 1024,
+        r = 12 + random() * 85
+      const patch = p.createRadialGradient(x, y, 0, x, y, r)
+      patch.addColorStop(0, i % 2 ? '#d9be632d' : '#254e3929')
+      patch.addColorStop(1, 'transparent')
+      p.fillStyle = patch
+      p.fillRect(x - r, y - r, r * 2, r * 2)
+    }
     for (let i = 0; i < 110000; i++) {
       p.fillStyle = i % 2 ? '#31582838' : '#fff6a333'
       p.fillRect(random() * 1024, random() * 1024, 1 + random() * 2, 1 + random() * 5)
@@ -122,19 +134,39 @@ function panel(width: number, height: number, index: number) {
 }
 
 function landscape(scene: T.Scene, radius: number, random: () => number) {
+  // Tileable noise sampled at several scales on a virtual cloud layer.
+  const pixels = Uint8Array.from({ length: 256 * 256 }, () => random() * 256)
+  const noise = new T.DataTexture(pixels, 256, 256, T.RedFormat)
+  noise.wrapS = noise.wrapT = T.RepeatWrapping
+  noise.magFilter = noise.minFilter = T.LinearFilter
+  noise.needsUpdate = true
   const sky = new T.Mesh(
     new T.SphereGeometry(1, 48, 24),
     new T.ShaderMaterial({
+      uniforms: { noiseMap: { value: noise } },
       side: T.BackSide,
       depthWrite: false,
       vertexShader: `varying vec3 dir;
       void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `varying vec3 dir;
+      uniform sampler2D noiseMap;
+      float cloud(vec2 p) {
+        return dot(vec4(texture2D(noiseMap,p).r,texture2D(noiseMap,p*2.13).r,
+          texture2D(noiseMap,p*4.32).r,texture2D(noiseMap,p*8.71).r),vec4(.52,.27,.14,.07));
+      }
       void main(){
         vec3 d=normalize(dir);
         float sun=max(0.,dot(d,normalize(vec3(-.6,-.4,1.))));
-        vec3 sky=mix(vec3(.78,.91,1.),vec3(.055,.36,.82),pow(clamp(d.z*1.55,0.,1.),.55));
-        gl_FragColor=vec4(sky+vec3(1.,.87,.6)*(.38*pow(sun,14.)+2.*pow(sun,1600.)),1.);
+        vec3 sky=mix(vec3(.76,.87,.96),vec3(.046,.235,.53),pow(max(d.z,0.),.57));
+        sky+=vec3(1.,.86,.65)*(.34*pow(sun,8.)+.65*pow(sun,140.)+3.*pow(sun,3700.));
+        if(d.z>.035){
+          vec2 uv=d.xy*vec2(.014,.022)/d.z;
+          float n=cloud(uv);
+          float shade=smoothstep(.53,.82,cloud(uv-vec2(.0008)));
+          vec3 vapor=mix(vec3(1.,.98,.94),vec3(.53,.65,.78),shade);
+          sky=mix(sky,vapor,smoothstep(.53,.71,n)*smoothstep(.035,.24,d.z)*.93);
+        }
+        gl_FragColor=vec4(sky,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -147,9 +179,13 @@ function landscape(scene: T.Scene, radius: number, random: () => number) {
   for (let layer = 0; layer < 2; layer++) {
     const geo = new T.PlaneGeometry(1, 1, 192, 20)
     const pos = geo.attributes.position
+    const colors = new T.BufferAttribute(new Float32Array(pos.count * 3), 3)
+    const base = new T.Color(layer ? 0x456775 : 0x506f46)
+    const crest = new T.Color(layer ? 0xa0a6a3 : 0x9aa963)
+    const color = new T.Color()
     for (let j = 0; j <= 20; j++)
       for (let i = 0; i <= 192; i++) {
-        const a = (-tau * i) / 192,
+        const a = (tau * i) / 192,
           t = j / 20
         const r = radius + 12 + layer * 56 + t * 112
         const peak =
@@ -157,43 +193,66 @@ function landscape(scene: T.Scene, radius: number, random: () => number) {
           layer * 19 +
           6 * Math.sin(5 * a + layer * 2) +
           4 * Math.cos(9 * a + layer) +
-          2 * Math.sin(19 * a + t * 3)
-        pos.setXYZ(
-          j * 193 + i,
-          r * Math.cos(a),
-          r * Math.sin(a),
-          peak * Math.sin(Math.PI * t) ** 2 - 0.15,
-        )
+          2 * Math.sin(19 * a + t * 3) +
+          1.4 * Math.sin(37 * a - 8 * t) +
+          0.65 * Math.cos(63 * a + 11 * t)
+        const height = peak * Math.sin(Math.PI * t) ** 2
+        color.copy(base).lerp(crest, Math.min(1, height / (layer ? 42 : 24)) ** 2)
+        color.multiplyScalar(0.88 + 0.18 * random())
+        colors.setXYZ(j * 193 + i, color.r, color.g, color.b)
+        pos.setXYZ(j * 193 + i, r * Math.cos(a), r * Math.sin(a), height - 0.15)
       }
+    geo.setAttribute('color', colors)
     geo.computeVertexNormals()
-    scene.add(new T.Mesh(geo, new T.MeshLambertMaterial({ color: layer ? 0x508580 : 0x73a448 })))
+    scene.add(new T.Mesh(geo, new T.MeshLambertMaterial({ vertexColors: true })))
   }
 
   const matrix = new T.Matrix4(),
     tint = new T.Color()
-  function batch(geo: T.BufferGeometry, count: number, cloud = false) {
-    const mesh = new T.InstancedMesh(geo, new T.MeshLambertMaterial({ fog: !cloud }), count)
-    mesh.castShadow = !cloud
-    mesh.receiveShadow = !cloud
+  function batch(geo: T.BufferGeometry, count: number) {
+    const mesh = new T.InstancedMesh(
+      geo,
+      new T.MeshLambertMaterial({ vertexColors: geo.hasAttribute('color') }),
+      count,
+    )
+    mesh.castShadow = true
+    mesh.receiveShadow = true
     scene.add(mesh)
     let i = 0
     return (x: number, y: number, z: number, w: number, d: number, h: number, color: number) => {
-      matrix.makeScale(w, d, h).setPosition(x, y, z)
+      matrix
+        .makeRotationZ(i * 2.4)
+        .scale(v.set(w, d, h))
+        .setPosition(x, y, z)
       mesh.setMatrixAt(i, matrix)
       mesh.setColorAt(i++, tint.setHex(color))
     }
   }
   const count = Math.ceil(radius * 5)
   const trunk = batch(new T.CylinderGeometry(0.65, 1, 1, 8).rotateX(Math.PI / 2), count)
-  const leaf = batch(new T.DodecahedronGeometry(1, 0), count * 4)
+  // Shade the underside of each crown and break up its silhouette.
+  const crown = new T.IcosahedronGeometry(1, 1)
+  const vertices = crown.attributes.position
+  const tones = new T.BufferAttribute(new Float32Array(vertices.count * 3), 3)
+  const v = new T.Vector3()
+  for (let i = 0; i < vertices.count; i++) {
+    v.fromBufferAttribute(vertices, i)
+    const variation = Math.sin(16 * v.x + 9 * v.y + 21 * v.z)
+    const light = 0.87 + 0.42 * v.z + 0.14 * variation
+    tones.setXYZ(i, light, light, light)
+    v.multiplyScalar(1 + 0.14 * variation)
+    vertices.setXYZ(i, v.x, v.y, v.z)
+  }
+  crown.setAttribute('color', tones)
+  const leaf = batch(crown, count * 4)
   for (let i = 0; i < count; i++) {
     const a = random() * tau,
       r = radius + random() * 17
     const x = r * Math.cos(a),
       y = r * Math.sin(a),
-      h = 3 + random() * 6
+      h = 2 + random() * 9
     trunk(x, y, h * 0.23, h * 0.036, h * 0.036, h * 0.5, 0x74513b)
-    const color = [0x377e50, 0x679936, 0x509441, 0x87aa39][i % 4]
+    const color = [0x305b44, 0x557639, 0x426b36, 0x78933f][i % 4]
     for (let j = 0; j < 4; j++) {
       const b = j * 2.094 + a,
         offset = j === 3 ? 0 : h * 0.14
@@ -201,21 +260,11 @@ function landscape(scene: T.Scene, radius: number, random: () => number) {
         x + offset * Math.cos(b),
         y + offset * Math.sin(b),
         h * (j === 3 ? 0.77 : 0.55),
-        h * 0.22,
-        h * 0.22,
-        h * 0.28,
+        h * (0.16 + random() * 0.09),
+        h * (0.17 + random() * 0.08),
+        h * (0.22 + random() * 0.13),
         color,
       )
-    }
-  }
-  const puff = batch(new T.IcosahedronGeometry(1, 1), 24 * 7, true)
-  for (let i = 0; i < 24; i++) {
-    const a = (i * tau) / 24,
-      r = radius + 100 + random() * 85,
-      z = 26 + random() * 64
-    for (let j = -3; j <= 3; j++) {
-      const h = 3 + random() * (4 - Math.abs(j)) * 3
-      puff(r * Math.cos(a) + j * 6, r * Math.sin(a) + random() * 8, z + h * 0.45, 9, 8, h, 0xfffefa)
     }
   }
   return sky
@@ -229,9 +278,9 @@ function quadcopter() {
   const glass = new T.MeshStandardMaterial({ color: 0x14334b, roughness: 0.12, metalness: 0.4 })
   const rear = new T.MeshBasicMaterial({ color: 0x44ffcc })
   const front = new T.MeshBasicMaterial({ color: 0xff4333 })
-  function part(
+  function part<M extends T.Material>(
     geo: T.BufferGeometry,
-    mat: T.Material,
+    mat: M,
     x: number,
     y: number,
     z: number,
@@ -266,7 +315,7 @@ function quadcopter() {
   for (let i = -2; i <= 2; i++) round(i * 0.012, -0.108, 0.006, 0.008, 0.002, 0.005, 0.001, rear)
   round(0, 0.091, -0.036, 0.076, 0.058, 0.058, 0.014, carbon)
   drum(0, 0.121, -0.036, 0.022, 0.015, glass).rotation.x = -Math.PI / 2
-  const rotors: T.Group[] = []
+  const rotors: { rotor: T.Group; disk: T.Material; channel: number }[] = []
   const blur = new T.MeshBasicMaterial({
     color: 0x172737,
     transparent: true,
@@ -289,37 +338,65 @@ function quadcopter() {
       const rotor = new T.Group()
       rotor.position.set(X, Y, 0.045)
       body.add(rotor)
-      rotors.push(rotor)
+
       for (const side of [-1, 1]) {
         const blade = part(new T.SphereGeometry(1, 12, 6), carbon, side * 0.043, side * 0.003, 0, rotor)
         blade.scale.set(0.042, 0.009, 0.0017)
         blade.rotation.z = 0.08
         part(new T.BoxGeometry(0.007, 0.01, 0.002), orange, side * 0.078, side * 0.006, 0, rotor)
       }
-      const disk = part(new T.CircleGeometry(0.085, 40), blur, X, Y, 0.044)
+      const disk = part(new T.CircleGeometry(0.085, 40), blur.clone(), X, Y, 0.044)
       disk.castShadow = false
+      // State channels run clockwise from front left.
+      const channel = y > 0 ? (x < 0 ? 0 : 1) : x > 0 ? 2 : 3
+      rotors.push({ rotor, disk: disk.material, channel })
     }
   let tick = 0
   function animate(state: Float64Array) {
     body.position.fromArray(state)
     body.quaternion.fromArray(state, 6).normalize()
-    const dt = (state[18] - tick) / 120
+    const dt = Math.max(0, state[18] - tick) / hz
     tick = state[18]
-    let total = 0
-    rotors.forEach((rotor, i) => {
-      const speed = Math.sqrt(Math.max(0, state[13 + i]))
-      rotor.rotation.z = (rotor.rotation.z + dt * speed * 67 * (i === 0 || i === 3 ? 1 : -1)) % tau
-      total += speed
-    })
-    blur.opacity = Math.min(0.16, total * 0.03)
+    for (const { rotor, disk, channel } of rotors) {
+      const speed = Math.sqrt(Math.max(0, state[13 + channel]))
+      if (!tick) rotor.rotation.z = 0
+      rotor.rotation.z = (rotor.rotation.z + dt * speed * (channel % 2 ? 67 : -67)) % tau
+      disk.opacity = Math.min(0.24, speed * 0.09)
+    }
   }
   return { body, animate }
 }
 
-export function createView(
-  canvas: HTMLCanvasElement,
-  boxes: number[][],
-): (state: Float64Array, fpv: boolean) => void {
+function flightTrail(scene: T.Scene) {
+  // Sample simulation time so replay and slow frames leave the same path.
+  const interval = 6
+  const capacity = (30 * hz) / interval
+  const points = new T.BufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage)
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', points)
+  geometry.setDrawRange(0, 0)
+  const line = new T.Line(geometry, new T.LineBasicMaterial({ color: 0xffe163 }))
+  line.frustumCulled = false
+  scene.add(line)
+  let count = 0
+  function clearTrail() {
+    count = 0
+    geometry.setDrawRange(0, 0)
+  }
+  function sampleTrail(state: Float64Array) {
+    if (state[18] % interval) return
+    if (count === capacity) {
+      points.array.copyWithin(0, 3)
+      count--
+    }
+    points.setXYZ(count++, state[0], state[1], state[2])
+    points.needsUpdate = true
+    geometry.setDrawRange(0, count)
+  }
+  return { clearTrail, sampleTrail }
+}
+
+export function createView(canvas: HTMLCanvasElement, boxes: number[][]) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
@@ -335,9 +412,9 @@ export function createView(
   const camera = new T.PerspectiveCamera(54, 1, 0.025, far)
   camera.up.copy(up)
   scene.fog = new T.FogExp2(0xe1f2fc, 1.15 / (radius + 115))
-  const hemi = new T.HemisphereLight(0xe4f3ff, 0xffe4c3, 1.72)
+  const hemi = new T.HemisphereLight(0xd4e9ff, 0xffe4c3, 1.52)
   hemi.position.copy(up)
-  const sun = new T.DirectionalLight(0xfff2d9, 2.15)
+  const sun = new T.DirectionalLight(0xffefd6, 2.55)
   sun.position.set(-42, -28, 70)
   sun.castShadow = true
   const span = Math.min(80, radius)
@@ -420,7 +497,7 @@ export function createView(
   const blockers = bounds.map((b) => b.clone().expandByScalar(0.075))
   const mount = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI / 2 - 0.105)
   const size = new T.Vector2()
-  return (state, fpv) => {
+  function draw(state: Float64Array, fpv: boolean) {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     if (!w || !h) return
@@ -474,4 +551,8 @@ export function createView(
     sky.position.copy(camera.position)
     renderer.render(scene, camera)
   }
+  const gl = renderer.getContext()
+  const info = gl.getExtension('WEBGL_debug_renderer_info')
+  const adapter = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null
+  return { draw, adapter: String(adapter || 'Adapter hidden by browser'), ...flightTrail(scene) }
 }

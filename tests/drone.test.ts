@@ -110,6 +110,7 @@ test(
     await page.click('#fpv')
     assert.equal(await page.getAttribute('#fpv', 'aria-pressed'), 'true')
     await page.click('#telemetry')
+    assert.ok(await page.locator('#adapter').innerText())
     await page.click('#replay')
     await page.waitForFunction(() => document.querySelector('#tick')?.textContent === '64')
     const simulated = await studio.call('drone_simulate', flight)

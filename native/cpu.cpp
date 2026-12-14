@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <limits>
@@ -297,7 +298,7 @@ struct Scene {
 
 struct Input {
     std::ifstream file;
-    explicit Input(const char* path):file(path,std::ios::binary) {
+    explicit Input(const std::filesystem::path& path):file(path,std::ios::binary) {
         if (!file) throw std::runtime_error("cannot open input");
     }
     void words(void* data,size_t count) {
@@ -319,7 +320,7 @@ Frame load(Input& in,Scene& scene) {
     U header[6];
     in.words(header,6);
     auto [nt,nm,nl,w,h,s]=header;
-    if (!w || !h || !s || uint64_t(w)*h>std::vector<F4>().max_size())
+    if (!w || !h || !s || std::uint64_t(w)*h>std::vector<F4>().max_size())
         throw std::runtime_error("invalid frame dimensions or sample count");
     scene.eye=in.vec(); scene.right=in.vec(); scene.up=in.vec(); scene.forward=in.vec();
     scene.forward.v=unit(scene.forward.v);
@@ -379,7 +380,13 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels) {
 }
 } // namespace
 
-int main(int argc,char** argv) try {
+#ifdef _WIN32
+// Keep Unicode paths intact when the Windows temp directory contains non-ASCII names.
+int wmain(int argc,wchar_t** argv)
+#else
+int main(int argc,char** argv)
+#endif
+try {
     if (argc!=3) throw std::runtime_error("usage: cpu inputPath outputPath");
     using Clock=std::chrono::steady_clock;
     auto start=Clock::now();
@@ -396,7 +403,7 @@ int main(int argc,char** argv) try {
     auto ready=Clock::now();
     unsigned threads=render(scene,frame,pixels);
     auto done=Clock::now();
-    std::ofstream out(argv[2],std::ios::binary);
+    std::ofstream out(std::filesystem::path{argv[2]},std::ios::binary);
     if constexpr (std::endian::native==std::endian::big) {
         auto bytes=reinterpret_cast<unsigned char*>(pixels.data());
         for (size_t i=0;i<pixels.size()*sizeof(F4);i+=4)

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { mkdir, mkdtemp, readFile, writeFile, rename, rm, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { BufferGeometry, Float32BufferAttribute, Color, Matrix3, Matrix4, Vector3 } from 'three'
 import { PNG } from 'pngjs'
@@ -18,24 +18,53 @@ export type TraceOptions = {
 }
 const native = join(root, 'native')
 const builds = new Map<string, Promise<string>>()
+const windows = process.platform === 'win32'
+
+async function compileCpu(source: string, out: string) {
+  const compilers = process.env.CXX
+    ? [process.env.CXX]
+    : windows
+      ? ['cl.exe', 'clang-cl.exe', 'g++.exe', 'clang++.exe', 'c++.exe']
+      : ['c++', 'g++', 'clang++']
+  for (const compiler of compilers) {
+    const msvc = /^(cl|clang-cl)(\.exe)?$/i.test(basename(compiler))
+    const args = msvc
+      ? ['/nologo', '/O2', '/std:c++20', '/EHsc', source, '/Fo' + out + '.obj', '/Fe' + out]
+      : ['-O3', '-std=c++20', '-pthread', ...(windows ? ['-municode'] : []), source, '-o', out]
+    try {
+      await run(compiler, args)
+      return
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    }
+  }
+  throw Error(
+    `CPU rendering requires a C++20 compiler. Tried ${compilers.join(', ')}. Set CXX to its executable path.`,
+  )
+}
+
 async function build(backend: string) {
   const metal = backend === 'metal'
   const source = join(native, metal ? 'host.swift' : 'cpu.cpp')
   const dir = join(root, '.local', 'bin')
-  const executable = join(dir, backend + '-' + process.arch)
+  // Preserve existing macOS cache names when a checkout is shared across OSes.
+  const target = process.platform === 'darwin' ? process.arch : process.platform + '-' + process.arch
+  const name = backend + '-' + target + (windows ? '.exe' : '')
+  const executable = join(dir, name)
   await mkdir(dir, { recursive: true })
-  if ((await stat(executable).catch(() => null))?.mtimeMs ?? 0) {
-    if ((await stat(executable)).mtimeMs > (await stat(source)).mtimeMs) return executable
+  const cached = await stat(executable).catch(() => null)
+  if (cached && cached.mtimeMs > (await stat(source)).mtimeMs) return executable
+
+  const staging = await mkdtemp(join(dir, backend + '-'))
+  try {
+    const out = join(staging, name)
+    if (metal) await run('swiftc', ['-O', source, '-o', out])
+    else await compileCpu(source, out)
+    await rename(out, executable)
+    return executable
+  } finally {
+    await rm(staging, { recursive: true, force: true })
   }
-  const out = executable + '.' + process.pid
-  await run(metal ? 'swiftc' : 'c++', [
-    ...(metal ? ['-O'] : ['-O3', '-std=c++20', '-pthread']),
-    source,
-    '-o',
-    out,
-  ])
-  await rename(out, executable)
-  return executable
 }
 // Compact, aligned world-space buffers shared by accelerated Metal and portable CPU kernels.
 export function encodeFrame({ scene, model }: Frame, { width, height, samples }: TraceOptions) {
@@ -154,7 +183,15 @@ export async function traceImage(frame: Frame, options: TraceOptions) {
     await writeFile(input, encodeFrame(frame, options))
     const useMetal = process.platform === 'darwin' && process.arch === 'arm64'
     async function trace(backend: string) {
-      if (!builds.has(backend)) builds.set(backend, build(backend))
+      if (!builds.has(backend)) {
+        builds.set(
+          backend,
+          build(backend).catch((error) => {
+            builds.delete(backend)
+            throw error
+          }),
+        )
+      }
       const exe = await builds.get(backend)!
       const args = backend === 'metal' ? [join(native, 'trace.metal'), input, output] : [input, output]
       const { stdout } = await run(exe, args, { timeout: 600000 })

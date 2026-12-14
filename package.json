@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "description": "Agent-native 3D creation, rendering, simulation and game studio",
   "scripts": {
-    "test": "tsx --test tests/*.test.ts",
+    "test": "node tools/test.mjs",
     "check": "tsc --noEmit",
     "dev": "vite build && tsx src/server.ts",
     "x": "tsx src/cli.ts",
@@ -14,7 +14,7 @@
     "review": "node tools/review.mjs",
     "desktop": "npm run build && node tools/desktop.mjs",
     "desktop:test": "node tools/desktop-test.mjs",
-    "verify": "TEST_RENDER=1 TEST_CHROME=1 TEST_CAD_RING=1 npm test",
+    "verify": "node tools/test.mjs verify",
     "bench": "tsx tools/benchmark.ts",
     "showcase": "tsx tools/showcase.ts",
     "physics:bench": "tsx tools/physics-benchmark.ts",
@@ -23,7 +23,7 @@
     "core:build": "cargo build --locked --manifest-path portable/Cargo.toml --release --bin agentic3d-core && cargo build --locked --manifest-path portable/Cargo.toml --release --lib --target wasm32-unknown-unknown",
     "core:bench": "tsx tools/optics-benchmark.ts",
     "diamond:live": "npm run core:build && tsx tools/diamond-live.ts",
-    "core:test": "npm run diamond:live && cargo test --manifest-path portable/Cargo.toml && TEST_CORE=1 TEST_CHROME=1 tsx --test tests/portable.test.ts tests/drone.test.ts",
+    "core:test": "npm run diamond:live && cargo test --locked --manifest-path portable/Cargo.toml && node tools/test.mjs core",
     "drone": "npm run core:build && tsx examples/drone.ts"
   },
   "type": "module",

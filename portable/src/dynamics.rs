@@ -57,15 +57,23 @@ pub struct Body {
 impl Body {
     /// Semi-implicit Euler with gravity and Euler's rigid-body equation.
     pub fn advance(&mut self, loads: Loads, dt: f64) {
+        self.kick(loads, dt);
+        self.drift(dt);
+    }
+
+    pub(super) fn kick(&mut self, loads: Loads, dt: f64) {
         self.velocity = add(self.velocity, scale(loads.force, dt / self.mass));
         self.velocity[2] -= G * dt;
-        self.position = add(self.position, scale(self.velocity, dt));
 
         let momentum = std::array::from_fn(|i| self.inertia[i] * self.omega[i]);
         let gyro = cross(self.omega, momentum);
         for (i, gyroscopic) in gyro.iter().enumerate() {
             self.omega[i] += dt * (loads.torque[i] - gyroscopic) / self.inertia[i];
         }
+    }
+
+    pub(super) fn drift(&mut self, dt: f64) {
+        self.position = add(self.position, scale(self.velocity, dt));
         // q += q * (omega, 0) dt/2, then project back to the unit sphere.
         let [x, y, z, w] = self.orientation;
         let v = [x, y, z];
@@ -97,25 +105,8 @@ impl Body {
             let before = self.position;
             hit |= self.resolve([0., 0., 1.], radius - self.position[2]);
             for b in boxes.chunks_exact(6) {
-                let local: V = std::array::from_fn(|i| self.position[i] - b[i]);
-                let half: V = std::array::from_fn(|i| b[i + 3].abs() * 0.5);
-                let delta = std::array::from_fn(|i| local[i] - local[i].clamp(-half[i], half[i]));
-                let d = dot(delta, delta).sqrt();
-                if d > 0.0 {
-                    hit |= self.resolve(scale(delta, 1.0 / d), radius - d);
-                } else {
-                    // Embedded center has no closest-point normal. Exit via nearest face.
-                    let gap = |i: usize| half[i] - local[i].abs();
-                    let mut axis = 2;
-                    for i in 0..2 {
-                        if gap(i) < gap(axis) {
-                            axis = i;
-                        }
-                    }
-                    let mut n = [0.; 3];
-                    n[axis] = local[axis].signum();
-                    hit |= self.resolve(n, radius + gap(axis));
-                }
+                let (normal, distance) = box_distance(self.position, b);
+                hit |= self.resolve(normal, radius - distance);
             }
             if self.position == before {
                 break;
@@ -123,6 +114,28 @@ impl Body {
         }
         hit | self.resolve([0., 0., 1.], radius - self.position[2])
     }
+}
+
+/// Outward normal and signed distance to a centered box with full extents.
+pub(super) fn box_distance(point: V, b: &[f64]) -> (V, f64) {
+    let local: V = std::array::from_fn(|i| point[i] - b[i]);
+    let half: V = std::array::from_fn(|i| b[i + 3].abs() * 0.5);
+    let delta = std::array::from_fn(|i| local[i] - local[i].clamp(-half[i], half[i]));
+    let d = dot(delta, delta).sqrt();
+    if d > 0.0 {
+        return (scale(delta, 1.0 / d), d);
+    }
+    // Embedded center has no closest-point normal. Exit via nearest face.
+    let gap = |i: usize| half[i] - local[i].abs();
+    let mut axis = 2;
+    for i in 0..2 {
+        if gap(i) < gap(axis) {
+            axis = i;
+        }
+    }
+    let mut n = [0.; 3];
+    n[axis] = local[axis].signum();
+    (n, -gap(axis))
 }
 
 #[cfg(test)]

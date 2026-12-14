@@ -53,6 +53,23 @@ A scene can store an optional `drone` object containing `config` and `inputs`. U
 
 The reusable [rigid body](../portable/src/dynamics.rs) integrates force, torque, inertia and rotation. [Shared components](../portable/src/components.rs) handle seeded wind, sensor observations, actuator lag and energy accounting. The [vehicle module](../portable/src/quad.rs) supplies the four motor positions, stabilization and a simplified power curve. Motor telemetry runs clockwise from front left. The existing Rapier and sphere backends remain independently available for other simulations.
 
-The air model uses linear drag and smooth gusts. There is no propeller wake or fluid solver. A frictionless, non-bouncing sphere of radius 0.25 m contacts the ground and configured boxes. Trees, scenery and landing markings are decorative. Local GPS-like positions and inertial readings have bounded synthetic noise. The controller reads simulated body state directly. The battery and motor models have no calibration against hardware.
+The example and new commands with no supplied or saved config use enhanced physics. Explicit config objects without a physics field retain classic behavior for old recordings. Include `"physics":{}` in new configs to select enhanced defaults. Classic uses linear drag and a single frictionless 0.25 m sphere. Enhanced uses nine contact spheres, friction, restitution, angular impulses, adaptive contact steps, height-dependent wind, spatial gusts, quadratic drag, near-ground lift and battery voltage sag. The [scenario schema](../src/drone/scenario.ts) lists the ranges for density, resistance, lag, shear, noise and GPS interval. IMU observations have synthetic drift. The controller reads simulated body state directly. Trees and landing markings are decorative. There is no wake interaction or hardware calibration.
 
-Use `npm run core:test` for Rust, replay and browser checks. After building the core and installing the other studio test dependencies, run `TEST_CORE=1 npm run verify` for full integration coverage.
+Press T to inspect telemetry and the WebGL adapter name if the browser discloses it. The name stays local and is omitted from recording JSON. L toggles the trail and F changes camera.
+
+## Agent experiments
+
+Run these examples in a POSIX shell. The same JSON objects work through MCP and the SDK.
+
+```sh
+npm run -s x drone_validate '{"provenance":"synthetic","inputs":[{"ticks":120}],"reference":[{"time":0,"position":[0,0,2]},{"time":1,"position":[0,0,2]}],"thresholds":{"positionM":{"rmse":0.01}}}'
+npm run -s x drone_fleet '{"vehicles":[{"id":"A","start":[-1,0,2],"inputs":[{"ticks":120,"right":1}]},{"id":"B","start":[1,0,2],"inputs":[{"ticks":120,"right":-1}]}]}'
+npm run -s x package_motion_lab '{"grid":28,"wind":4,"particles":16384}'
+```
+
+- Validation interpolates to strictly increasing reference times in seconds. Optional channels are velocity, orientation under `attitude` and `remainingWh`. Provide each channel throughout or omit it. Declare measured or synthetic provenance yourself. The tool cannot authenticate logs. A synthetic pass checks regression only.
+- Fleet runs 2–16 equal-mass WASM sessions in input order. A vehicle holds neutral controls after its last segment. Pair contacts use discrete 0.25 m spheres with four separation passes per tick. Counts are separate from ground and obstacle contacts. Sensor updates reflect pair corrections on subsequent samples. Close clusters or fast crossings may produce residual overlap or missed contacts.
+- SDK `createHoverEpisode(wasmBytes, parsedConfig, seconds)` returns reset and step functions. Call reset for the initial observation and step with four normalized controls at 10 Hz. Observations contain relative GPS, acceleration, gyro and remaining energy fraction. Reward averages 1/(1 + distance squared) from the start. Contact, battery depletion or moving beyond 10 m ends the episode with −1. The time limit sets truncated. Reset before continuing. No policy is supplied.
+- Open `../Motion Lab.html` for the pinned cloth, shallow water and WebGL 2 wind particle experiments. The first two loop samples from the Rust WASM core. Particle advection runs through transform feedback. These independent demonstrations do not feed forces into flight.
+
+Run `npm run core:test` for Rust, replay and browser checks. Use `TEST_CORE=1 npm run verify` in a POSIX shell with the full studio dependencies for integration coverage.

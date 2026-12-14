@@ -1,10 +1,12 @@
 # Agentic3D Studio
 
-Agentic3D is a local 3D creation environment operated by external agents. The CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or macOS viewer. Two native renderers run independently of third-party 3D applications.
+Agentic3D is a local 3D creation environment operated by external agents. The CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or [desktop viewer](docs/DESKTOP.md). Two native renderers run independently of third-party 3D applications.
 
 ## Drone Park
 
-Run `npm run drone` to build the offline quadcopter trainer and a 100-case weather comparison. [Controls, flight replay and simulation commands](docs/DRONES.md).
+Run `npm run drone` to build the offline quadcopter trainer, Motion Lab and a 100-case weather comparison. [Controls, flight replay and simulation commands](docs/DRONES.md).
+
+The offline files run in a WebGL 2 and WebAssembly browser. The engine targets Linux, Windows and macOS. Flight physics runs on the CPU. NVIDIA graphics can be used through the browser graphics driver. Press T in Drone Park to inspect the reported adapter. See [platform checks](docs/PORTABLE.md#platform-checks) for verification coverage.
 
 ## Diamond Lab
 

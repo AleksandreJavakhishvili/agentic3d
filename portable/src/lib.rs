@@ -48,3 +48,31 @@ pub mod components;
 pub mod dynamics;
 pub mod flight;
 mod quad;
+
+pub mod contact;
+pub mod environment;
+
+pub mod cloth;
+pub mod water;
+
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+pub extern "C" fn surface_v1(
+    kind: u32,
+    n: usize,
+    steps: usize,
+    stride: usize,
+    value: f64,
+) -> usize {
+    thread_local! {static FRAMES:std::cell::RefCell<Vec<f64>>=const{std::cell::RefCell::new(Vec::new())};}
+    let data = match kind {
+        0 => cloth::simulate(n, steps, stride, value),
+        1 => water::simulate(n, steps, stride, value),
+        _ => None,
+    };
+    let Some(data) = data else { return 0 };
+    FRAMES.with_borrow_mut(|frames| {
+        *frames = data;
+        frames.as_ptr() as usize
+    })
+}

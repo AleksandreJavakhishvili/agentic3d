@@ -4,7 +4,7 @@ use std::io::{self, BufRead, Read, Write};
 fn main() -> io::Result<()> {
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
-    if std::env::args().nth(1).as_deref() == Some("flight-v1") {
+    if std::env::args().nth(1).as_deref() == Some("flight-v2") {
         return flights(input, output);
     }
     let mut header = [0; 16];

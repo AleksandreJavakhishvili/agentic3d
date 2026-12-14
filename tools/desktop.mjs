@@ -5,10 +5,17 @@ import { join, resolve } from 'node:path'
 import { packager } from '@electron/packager'
 import { build } from 'vite'
 
-if (process.platform !== 'darwin') throw Error('Build the macOS app on macOS')
+const { platform, arch } = process
+const binary = {
+  darwin: 'Electron.app/Contents/MacOS/Electron',
+  win32: 'electron.exe',
+  linux: 'electron',
+}[platform]
+if (!binary) throw Error(`Unsupported desktop platform: ${platform}`)
 const root = resolve(import.meta.dirname, '..')
 const home = resolve(process.env.AGENTIC3D_HOME || process.env.EXPLORATIUM_HOME || join(root, '.local'))
 const runtime = join(root, 'node_modules/electron/dist')
+await access(join(runtime, binary))
 const electronVersion = (await readFile(join(runtime, 'version'), 'utf8')).trim()
 const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
 await access(join(root, 'dist/index.html'))
@@ -42,19 +49,27 @@ try {
       main: 'main.mjs',
     }),
   )
-  // Use only the installed runtime, even when the Electron download cache is empty.
-  execFileSync('/usr/bin/ditto', [
-    '-c',
-    '-k',
-    runtime,
-    join(temp, `electron-v${electronVersion}-darwin-${process.arch}.zip`),
-  ])
+  const zip = join(temp, `electron-v${electronVersion}-${platform}-${arch}.zip`)
+  const afterExtract = []
+  if (platform === 'darwin') {
+    execFileSync('/usr/bin/ditto', ['-c', '-k', runtime, zip])
+  } else {
+    // Packager requires a ZIP for offline builds. Supply an empty ZIP (just the
+    // end-of-central-directory record), then stage the installed runtime directly.
+    const emptyZip = Buffer.alloc(22)
+    emptyZip.writeUInt32LE(0x06054b50)
+    await writeFile(zip, emptyZip)
+    afterExtract.push(({ buildPath }) =>
+      cp(runtime, buildPath, { recursive: true, verbatimSymlinks: true }),
+    )
+  }
   const [out] = await packager({
     dir,
     name: 'Agentic3D',
     appBundleId: 'studio.agentic3d.viewer',
-    platform: 'darwin',
-    arch: process.arch,
+    platform,
+    arch,
+    afterExtract,
     electronVersion,
     electronZipDir: temp,
     asar: true,
@@ -62,10 +77,14 @@ try {
     overwrite: true,
     out: join(root, 'release'),
   })
-  const app = join(out, 'Agentic3D.app')
-  execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app])
-  execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app])
-  console.log(app)
+  if (platform === 'darwin') {
+    const app = join(out, 'Agentic3D.app')
+    execFileSync('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app])
+    execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app])
+    console.log(app)
+  } else {
+    console.log(join(out, platform === 'win32' ? 'Agentic3D.exe' : 'Agentic3D'))
+  }
 } finally {
   await rm(temp, { recursive: true, force: true })
 }

@@ -1,5 +1,5 @@
 {
-  "config": { "start": [0, 0, 2], "seed": 42 },
+  "config": { "start": [0, 0, 2], "seed": 42, "physics":{"model":"enhanced"} },
   "inputs": [
     { "ticks": 120 },
     { "ticks": 420, "forward": 0.85 },

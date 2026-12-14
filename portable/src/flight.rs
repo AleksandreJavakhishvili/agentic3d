@@ -1,7 +1,7 @@
 // Shared deterministic runner. Time and inputs are integer ticks, independent of display FPS.
 use crate::quad;
-const STATE: usize = 32;
-const HEADER: usize = 10;
+pub const STATE: usize = 40;
+pub const HEADER: usize = 19;
 const MAX_CONFIG: usize = HEADER + 6 * 64;
 
 fn valid(c: &[f64]) -> bool {
@@ -10,6 +10,11 @@ fn valid(c: &[f64]) -> bool {
         && c.iter().all(|x| x.is_finite())
         && c[0] > 0.
         && c[1] > 0.
+        && (c[10] == 0. || c[10] == 1.)
+        && c[11] > 0.
+        && c[14] > 0.
+        && c[15] >= 0.
+        && c[17] >= 1.
 }
 
 // Packet: config length, sample stride (0 = final only), config, segments [ticks, four axes].
@@ -82,7 +87,7 @@ mod wasm {
     static OUTPUT:RefCell<Vec<f64>>=const{RefCell::new(Vec::new())};
     }
     #[no_mangle]
-    pub extern "C" fn flight_buffer_v1(n: usize) -> usize {
+    pub extern "C" fn flight_buffer_v2(n: usize) -> usize {
         if !(HEADER..=361000).contains(&n) {
             return 0;
         }
@@ -92,7 +97,7 @@ mod wasm {
         })
     }
     #[no_mangle]
-    pub extern "C" fn flight_run_v1() -> usize {
+    pub extern "C" fn flight_run_v2() -> usize {
         INPUT.with_borrow(|input| {
             let Some(output) = run(input) else { return 0 };
             OUTPUT.with_borrow_mut(|o| {
@@ -102,7 +107,7 @@ mod wasm {
         })
     }
     #[no_mangle]
-    pub extern "C" fn flight_tick_v1(reset: u32) -> usize {
+    pub extern "C" fn flight_tick_v2(reset: u32) -> usize {
         INPUT.with_borrow(|input| {
             let (config, control) = input.split_at(input.len() - 4);
             if !valid(config) {

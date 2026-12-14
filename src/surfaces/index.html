@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    Agentic3D · Motion Lab
+  </title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #e1ecff;
+      background: #060d1a;
+      font: 15px system-ui;
+    }
+    main {
+      max-width: 1100px;
+      padding: 3vw;
+      margin: auto;
+    }
+    section {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    h1 {
+      font-size: clamp(24px, 4vw, 44px);
+      letter-spacing: -0.05em;
+      margin: 14px auto 14px 0;
+    }
+    small {
+      letter-spacing: 0.23em;
+      font-weight: bold;
+      color: #65e1cf;
+    }
+    button {
+      color: inherit;
+      background: #132544;
+      border: 1px solid #2c4261;
+      border-radius: 8px;
+      padding: 10px 15px;
+      font: inherit;
+      cursor: pointer;
+    }
+    button[aria-pressed='true'] {
+      background: #71ebcf;
+      color: #082536;
+    }
+    canvas {
+      width: 100%;
+      height: 58vh;
+      display: block;
+      border: 1px solid #233958;
+      border-radius: 16px;
+      margin: 16px 0;
+      touch-action: none;
+    }
+    [hidden] {
+      display: none;
+    }
+    input {
+      accent-color: #65e1cf;
+      max-width: 100%;
+    }
+    p {
+      font-size: 14px;
+      color: #afc2de;
+      line-height: 1.6;
+    }
+    #data {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+  </style>
+  <main>
+    <small>AGENTIC3D &nbsp; / &nbsp; SIMULATION</small>
+    <section>
+      <h1>Motion Lab</h1>
+      <button id="cloth">Cloth</button><button id="water">Water</button><button id="air">Wind</button>
+    </section>
+    <canvas id="surface" aria-label="Interactive 3D surface"></canvas
+    ><canvas id="particles" hidden aria-label="GPU wind tracers"></canvas>
+    <section>
+      <button id="pause">Pause</button><button id="restart">Restart</button
+      ><label><span id="label"></span><input id="strength" type="range" /><output></output></label
+      ><span id="data"></span>
+    </section>
+    <p id="details"></p>
+  </main>
+  <!--script-->
+</html>

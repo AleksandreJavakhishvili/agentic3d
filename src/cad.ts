@@ -36,7 +36,7 @@ export async function exportCad(
       const child = execFile(
         process.env.AGENTIC3D_PYTHON ||
           process.env.EXPLORATIUM_PYTHON ||
-          join(root, '../.venv/bin/python'),
+          join(root, '..', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python'),
         [join(root, 'tools/cad.py'), path],
         (error, stdout) => {
           if (error) return reject(error)

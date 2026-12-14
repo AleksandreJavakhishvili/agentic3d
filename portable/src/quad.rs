@@ -1,6 +1,10 @@
 //! Fixed-step virtual trainer. All persistent data lives in the caller's state.
 use super::components::{actuator, observe, remaining_wh, wind};
 use super::dynamics::{cross, inverse_rotate, scale, Body, Loads, G, V};
+use crate::{
+    contact, environment as env,
+    flight::{HEADER, STATE},
+};
 
 const DT: f64 = 1.0 / 120.0;
 const RADIUS: f64 = 0.25;
@@ -31,8 +35,34 @@ fn watts(motors: &[f64]) -> f64 {
     4.0 + motors.iter().map(|&n| 7.0 * n * n.sqrt()).sum::<f64>()
 }
 
-fn contact(s: &mut [f64], b: &mut Body, c: &[f64]) {
-    let hit = b.contacts(RADIUS, &c[10..]);
+// The hull, four rotor guards and landing feet are a compound contact proxy.
+// Offsets are body-local metres and each sphere has its own moment arm.
+pub(crate) const SHAPES: [(V, f64); 9] = [
+    ([0., 0., 0.], 0.105),
+    ([-ARM, ARM, 0.], 0.07),
+    ([ARM, ARM, 0.], 0.07),
+    ([ARM, -ARM, 0.], 0.07),
+    ([-ARM, -ARM, 0.], 0.07),
+    ([-0.085, 0.08, -0.10], 0.025),
+    ([0.085, 0.08, -0.10], 0.025),
+    ([0.085, -0.08, -0.10], 0.025),
+    ([-0.085, -0.08, -0.10], 0.025),
+];
+
+fn clearance(b: &Body, boxes: &[f64]) -> f64 {
+    let mut floor = 0.0_f64;
+    for block in boxes.chunks_exact(6) {
+        let top = block[2] + block[5] * 0.5;
+        if top <= b.position[2]
+            && (0..2).all(|i| (b.position[i] - block[i]).abs() < block[i + 3] * 0.5)
+        {
+            floor = floor.max(top)
+        }
+    }
+    (b.position[2] - floor).max(0.)
+}
+
+fn store(s: &mut [f64], b: &Body, hit: bool) {
     if hit && s[19] == 0. {
         s[20] += 1.;
     }
@@ -44,7 +74,7 @@ fn contact(s: &mut [f64], b: &mut Body, c: &[f64]) {
 }
 
 pub fn reset(state: &mut [f64], config: &[f64]) {
-    let s = &mut state[..32];
+    let s = &mut state[..STATE];
     s.fill(0.);
     s[..3].copy_from_slice(&config[7..10]);
     s[9] = 1.;
@@ -54,8 +84,26 @@ pub fn reset(state: &mut [f64], config: &[f64]) {
         s[30] = watts(&s[13..17]);
     }
     let mut b = body(s, config[0]);
-    contact(s, &mut b, config);
-    sensors(s, &b, config[6] as u64, [0.; 3]);
+    let boxes = &config[HEADER..];
+    let enhanced = config[10] == 1.;
+    let hit = !enhanced && b.contacts(RADIUS, boxes);
+    store(s, &b, hit);
+    let base = [config[2], config[3], config[4]];
+    let seed = config[6] as u64;
+    let air = if enhanced {
+        env::sample(s, &b, [0.; 3], seed, config[16], config[17] as u64);
+        let (v, a, p) = env::battery(s[17], config[1], s[30], config[15]);
+        s[32] = v;
+        s[33] = a;
+        s[30] = p;
+        s[37] = env::ground_gain(clearance(&b, boxes));
+        env::air(base, config[5], seed, 0, b.position, config[18])
+    } else {
+        sensors(s, &b, seed, [0.; 3]);
+        s[37] = 1.;
+        wind(base, config[5], seed, 0, 120)
+    };
+    s[34..37].copy_from_slice(&air);
 }
 
 fn targets(b: &Body, u: &[f64], air: V) -> [f64; 4] {
@@ -87,45 +135,86 @@ pub fn step(state: &mut [f64], config: &[f64], control: &[f64]) {
     let s = state;
     let mut b = body(s, config[0]);
     let previous = b.velocity;
-    let air = wind(
-        [config[2], config[3], config[4]],
-        config[5],
-        config[6] as u64,
-        s[18] as u64,
-        120,
-    );
+    let boxes = &config[HEADER..];
+    let enhanced = config[10] == 1.;
+    let seed = config[6] as u64;
+    let tick = s[18] as u64;
+    let base = [config[2], config[3], config[4]];
+    let air = if enhanced {
+        env::air(base, config[5], seed, tick, b.position, config[18])
+    } else {
+        wind(base, config[5], seed, tick, 120)
+    };
+    s[34..37].copy_from_slice(&air);
     let mut loads = Loads::default();
-    loads.drag(previous, air, scale([1.25, 1.25, 0.6], b.mass));
+    if enhanced {
+        loads.force = env::drag(&b, air, config[11]);
+        s[37] = env::ground_gain(clearance(&b, boxes));
+    } else {
+        loads.drag(previous, air, scale([1.25, 1.25, 0.6], b.mass));
+    }
     loads.torque = scale(b.omega, -0.01 * b.mass);
     if s[17] > 0. {
         let demand = targets(&b, control, air);
         for (i, [x, y, sign]) in ROTORS.into_iter().enumerate() {
-            let n = &mut s[13 + i];
-            *n = actuator(*n, demand[i], 0.035, DT);
-            loads.force_at(b.orientation, [0., 0., *n], [ARM * x, ARM * y, 0.]);
-            loads.torque[2] += sign * REACTION * *n;
+            let n = s[13 + i];
+            let thrust = if enhanced {
+                // Available thrust falls as the pack discharges. The stabilizer
+                // still regulates desired thrust below that ceiling.
+                let ceiling = 0.75 * b.mass * G * (s[32] / 16.8).clamp(0., 1.).powi(2);
+                env::motor(n, demand[i].min(ceiling), config[14], DT)
+            } else {
+                actuator(n, demand[i], 0.035, DT)
+            };
+            s[13 + i] = thrust;
+            loads.force_at(
+                b.orientation,
+                [0., 0., thrust * s[37]],
+                [ARM * x, ARM * y, 0.],
+            );
+            loads.torque[2] += sign * REACTION * thrust;
         }
         s[30] = watts(&s[13..17]);
+        if enhanced {
+            let (v, a, p) = env::battery(s[17], config[1], s[30], config[15]);
+            s[32] = v;
+            s[33] = a;
+            s[30] = p;
+        }
         s[17] = remaining_wh(s[17], s[30], DT);
     }
     // Report end-of-tick motor and power state even on the cutoff tick.
     if s[17] == 0. {
         s[13..17].fill(0.);
         s[30] = 0.;
+        s[32] = 0.;
+        s[33] = 0.;
     }
-    b.advance(loads, DT);
-    contact(s, &mut b, config);
+    let hit = if enhanced {
+        contact::advance(&mut b, loads, DT, boxes, &SHAPES, config[12], config[13])
+    } else {
+        b.advance(loads, DT);
+        b.contacts(RADIUS, boxes)
+    };
+    store(s, &b, hit);
     s[18] += 1.;
-    sensors(s, &b, config[6] as u64, previous);
+    if enhanced {
+        env::sample(s, &b, previous, seed, config[16], config[17] as u64)
+    } else {
+        sensors(s, &b, seed, previous)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    const C: [f64; 10] = [1., 30., 0., 0., 0., 0., 42., 0., 0., 2.];
+    const C: [f64; HEADER] = [
+        1., 30., 0., 0., 0., 0., 42., 0., 0., 2., 0., 1.225, 0.55, 0.08, 0.035, 0.045, 1., 12.,
+        0.12,
+    ];
     const IDLE: [f64; 4] = [0.; 4];
-    fn start(c: &[f64]) -> [f64; 32] {
-        let mut s = [f64::NAN; 32];
+    fn start(c: &[f64]) -> [f64; STATE] {
+        let mut s = [f64::NAN; STATE];
         reset(&mut s, c);
         s
     }

@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import project from './project.json' with { type: 'json' }
 
 app.enableSandbox()
+if (process.platform === 'win32') app.setAppUserModelId('studio.agentic3d.viewer')
 process.env.AGENTIC3D_HOME = resolve(
   process.env.AGENTIC3D_HOME || process.env.EXPLORATIUM_HOME || project.home,
 )
@@ -43,6 +44,7 @@ async function launch() {
       webviewTag: false,
     },
   })
+  if (process.platform !== 'darwin') window.removeMenu()
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => event.preventDefault())
   window.once('ready-to-show', () => window.show())

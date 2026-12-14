@@ -6,6 +6,7 @@ import { droneSchema } from '../src/drone/scenario.js'
 
 const studio = openStudio()
 try {
+  await copyFile((await studio.call('package_motion_lab', {})).html, resolve('../Motion Lab.html'))
   const flight = droneSchema.parse(example)
   const pkg = await studio.call('package_drone', flight)
   const target = resolve('../Drone Park.html')

@@ -13,6 +13,12 @@ const session = createSession(bytes, config)
 const element = (id: string) => document.getElementById(id)!
 const button = (id: string) => element(id) as HTMLButtonElement
 const render = createView(element('view') as HTMLCanvasElement, config.boxes)
+const enhanced = config.physics?.model === 'enhanced' && session.state.length >= 38
+element('electrical').hidden = element('groundRow').hidden = !enhanced
+text('adapter', render.adapter)
+text('model', enhanced ? 'Enhanced' : 'Classic')
+text('windLabel', enhanced ? 'Wind' : 'Set wind')
+let trail = false
 const keys = new Set<string>()
 let fpv = false
 let paused = false
@@ -48,6 +54,7 @@ function updateControls() {
 
 function restart(next: 'live' | 'recording' | 'replay') {
   session.reset()
+  render.clearTrail()
   keys.clear()
   mode = next
   if (next === 'recording') {
@@ -78,6 +85,11 @@ button('reset').onclick = () => restart('live')
 button('fpv').onclick = () => {
   fpv = !fpv
   updateControls()
+}
+button('trail').onclick = () => {
+  trail = !trail
+  button('trail').setAttribute('aria-pressed', String(trail))
+  if (!trail) render.clearTrail()
 }
 button('record').onclick = () => {
   if (mode === 'recording') {
@@ -112,6 +124,7 @@ document
   .forEach((node) => node.addEventListener('click', () => panel()))
 
 const actions: Record<string, string> = {
+  KeyL: 'trail',
   KeyF: 'fpv',
   Space: 'pause',
   KeyR: 'reset',
@@ -211,6 +224,16 @@ function telemetry() {
   // Compass bearing of the body's +Y axis, clockwise from world +Y.
   const bearing = Math.atan2(2 * (s[6] * s[7] - s[8] * s[9]), 1 - 2 * (s[6] ** 2 + s[8] ** 2))
   text('heading', String((Math.round((bearing * 180) / Math.PI) + 360) % 360).padStart(3, '0') + '°')
+  const wind = enhanced ? s.subarray(34, 37) : config.wind
+  const horizontal = Math.hypot(wind[0], wind[1])
+  text('windSpeed', horizontal.toFixed(1))
+  const arrow = element('windArrow')
+  arrow.style.visibility = horizontal < 0.05 ? 'hidden' : 'visible'
+  arrow.style.transform = 'rotate(' + (Math.atan2(wind[0], wind[1]) - bearing) + 'rad)'
+  if (enhanced) {
+    text('voltage', s[32].toFixed(2) + ' V')
+    text('current', s[33].toFixed(2) + ' A')
+  }
   const percent = config.batteryWh > 0 ? Math.max(0, Math.min(100, (100 * s[17]) / config.batteryWh)) : 0
   text('percent', Math.round(percent) + '%')
   element('charge').style.width = percent + '%'
@@ -221,9 +244,16 @@ function telemetry() {
     Array.from(s.subarray(start, start + count), (n) => n.toFixed(2)).join('  ')
   text('position', vector(0))
   text('velocity', vector(3))
-  text('wind', config.wind.map((n) => n.toFixed(2)).join('  '))
+  text('wind', enhanced ? vector(34) : config.wind.map((n) => n.toFixed(2)).join('  '))
   text('omega', vector(10))
   text('motors', vector(13, 4))
+  // Shared scale in newtons, with headroom for higher thrust configurations.
+  const scale = Math.max(8, Math.ceil(Math.max(s[13], s[14], s[15], s[16])))
+  text('scale', scale + ' N')
+  for (let i = 0; i < 4; i++) {
+    element('bar' + i).style.transform = 'scaleX(' + s[13 + i] / scale + ')'
+  }
+  if (enhanced) text('ground', s[37].toFixed(3) + '×')
   text('energy', s[17].toFixed(2) + ' Wh')
   text('tick', String(s[18]))
   text('contact', s[19] ? 'Yes' : 'No')
@@ -242,17 +272,18 @@ function frame(now: number) {
     while (pending >= 1 && !paused) {
       pending--
       tick(command)
+      if (trail) render.sampleTrail(session.state)
     }
     if (paused) pending = 0
   }
   previous = now
   telemetry()
-  render(session.state, fpv)
+  render.draw(session.state, fpv)
   requestAnimationFrame(frame)
 }
 
 updateControls()
 telemetry()
-render(session.state, fpv)
+render.draw(session.state, fpv)
 previous = performance.now()
 requestAnimationFrame(frame)

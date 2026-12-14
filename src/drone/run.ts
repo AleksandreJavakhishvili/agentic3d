@@ -29,7 +29,7 @@ export const sweepShape = {
 type Entry = { scene: Scene; revision: number }
 function scenario({ scene }: Entry, options: z.output<z.ZodObject<typeof flightShape>>) {
   return droneSchema.parse({
-    config: options.config ?? scene.drone?.config,
+    config: options.config ?? scene.drone?.config ?? { physics: { model: 'enhanced' } },
     inputs: options.inputs ?? scene.drone?.inputs,
   })
 }
@@ -47,7 +47,7 @@ function nativeRuns(packets: number[][], length: number) {
     return buffer
   })
   const expected = 8 * length * packets.length
-  const result = spawnSync(requireBuild(native), ['flight-v1'], {
+  const result = spawnSync(requireBuild(native), ['flight-v2'], {
     input: Buffer.concat(input),
     maxBuffer: expected + 65536,
     timeout: 60000,
@@ -60,7 +60,7 @@ function nativeRuns(packets: number[][], length: number) {
   )
 }
 
-function telemetry(s: Float64Array) {
+export function telemetry(s: Float64Array) {
   const xyz = (at: number) => Array.from(s.subarray(at, at + 3))
   return {
     tick: s[18],
@@ -72,6 +72,10 @@ function telemetry(s: Float64Array) {
     motors: Array.from(s.subarray(13, 17)),
     remainingWh: s[17],
     watts: s[30],
+    volts: s[32],
+    amps: s[33],
+    wind: xyz(34),
+    groundGain: s[37],
     contact: !!s[19],
     contacts: s[20],
     accelerometer: xyz(21),

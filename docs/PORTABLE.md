@@ -48,3 +48,16 @@ Apple M5 Max, macOS arm64, Node 24, Rust 1.91.1 release build. Each grid used 32
 | 2,160-design search |    11.38 s |      4.33 s |      3.57 s |
 
 These measurements cover optical analysis only. A full lighting study also spends time rendering images and writing files.
+
+## Platform checks
+
+The [flight trainer](DRONES.md) uses a native Rust binary for threaded sweeps and the same CPU kernel in browser WebAssembly for interactive use. For a Windows build install the Rust MSVC toolchain and Visual Studio C++ build tools. On Linux install a system linker and C++ compiler. Node 24 and Rust 1.91.1 were used for local checks. The [desktop viewer](DESKTOP.md) is packaged on each target OS.
+
+| Target | Local evidence |
+| --- | --- |
+| macOS ARM64 | Native and browser tests, desktop packaging and launch |
+| Linux ARM64 in Docker | Rust tests, native replay byte comparison against macOS, Node WASM replay, offline package generation, C++ CPU rendering |
+| Windows x64 | Rust MSVC target checked with cargo check. Native execution and desktop launch pending |
+| NVIDIA | No device tested. Browser WebGL 2 handles rendering and particle simulation when available. Software fallback may be selected |
+
+The native Metal ray tracer requires compatible Apple hardware. Other platforms use the C++ CPU ray tracer. Set CXX to a compiler executable path to override discovery. There is no CUDA or OptiX backend. The [CI workflow](../.github/workflows/simulation.yml) exercises the core and browser packages on all three operating systems. Browser tests permit software rendering and cannot certify any particular GPU.

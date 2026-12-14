@@ -1,8 +1,20 @@
 # CAD export
 
 Call `exportCad` from `src/cad.ts` with an evaluated frame and its revision.
-The CPU worker runs under `../.venv/bin/python` and uses
-`cadquery-ocp-novtk` for STEP. No Blender process is involved.
+The CAD worker uses Python 3.11 and `cadquery-ocp-novtk` for STEP.
+Run these commands from `studio/` to set up the default interpreter.
+
+```sh
+uv venv --python 3.11 ../.venv
+# macOS and Linux
+uv pip install --python ../.venv/bin/python -r requirements.txt
+# Windows (PowerShell), use this install command instead
+uv pip install --python ../.venv/Scripts/python.exe -r requirements.txt
+```
+
+To use another environment, set `AGENTIC3D_PYTHON` to its Python executable.
+Studio checks that variable first, then `EXPLORATIUM_PYTHON`, then the platform
+path shown above. CAD export itself needs neither Blender nor a C++ compiler.
 
 ```ts
 const all = await exportCad(frame, revision, 'step')
@@ -35,9 +47,33 @@ Neither format fuses intersections or repairs gaps. For manufacturing, check
 the imported geometry, sew surfaces and resolve overlaps as needed. Selecting
 only metal does not produce a single watertight casting.
 
+## CPU renderer compiler requirements
+
+Image rendering builds `native/cpu.cpp` on first use. The compiler and standard
+library must support C++20, including `std::jthread` and `std::endian`.
+
+- **Windows** — Use Visual Studio 2022 Build Tools with Desktop development
+  with C++ and a Windows SDK. Start Studio from a Developer shell for your
+  architecture so the compiler, headers and linker are available. Studio tries
+  `cl.exe`, `clang-cl.exe`, then `g++.exe`, `clang++.exe` and `c++.exe`.
+  For MinGW-w64 use a recent toolchain with POSIX threads and keep its
+  runtime DLLs on PATH.
+- **Linux** — Use a recent GCC or Clang with C++ development headers and
+  pthread support. Studio tries `c++`, `g++`, then `clang++`.
+- **macOS** — Use current Xcode Command Line Tools for Apple Clang and
+  libc++. Automatic rendering on Apple silicon tries Metal with `swiftc`
+  first and falls back to CPU.
+
+Set `CXX` to a single compiler executable name or path without flags to override
+discovery. Studio reuses binaries in `.local/bin` across runs until the source
+is newer. To switch compilers immediately, remove the matching CPU binary
+with Studio stopped, then restart.
+
 ## Round-trip checks
 
-Run from `studio/` to include both large ring STEP imports.
+Run from `studio/` on macOS or Linux to include both large ring STEP imports.
+The independent STEP reader in `tests/cad.test.ts` currently calls
+`../.venv/bin/python` directly, even when the export worker uses an override.
 
 ```sh
 TEST_CAD_RING=1 node_modules/.bin/tsx --test tests/cad.test.ts
