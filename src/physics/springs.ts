@@ -1,3 +1,4 @@
+import { expandedParts } from '../game/prefabs.js'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
 import { id } from '../id.js'
@@ -21,6 +22,7 @@ export const springSchema = z.strictObject({
 
 export function springSystem(frame: Frame, { springs, instances, dt, gravity }: PhysicsInput) {
   if (!springs || !Object.keys(springs).length) return
+  const { parts, targets } = expandedParts(frame.scene)
   const names = new Map(instances.map(({ name }, i) => [name, i]))
   const visuals = new Set<string>()
   const involved = new Set<number>()
@@ -38,7 +40,8 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
       involved.add(b)
       let width = 0
       if (s.visual) {
-        const part = frame.scene.parts?.[s.visual]
+        const part = parts[s.visual]
+        const visualTarget = targets(s.visual).part + '.'
         if (
           !part ||
           part.shape !== 'cylinder' ||
@@ -46,8 +49,8 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
           part.dimensions[0] !== part.dimensions[1] ||
           names.has(s.visual) ||
           visuals.has(s.visual) ||
-          Object.values(frame.scene.parts!).some((p) => p.parent === s.visual) ||
-          frame.scene.animation?.tracks.some((t) => t.target.startsWith('parts.' + s.visual + '.'))
+          Object.values(parts).some((p) => p.parent === s.visual) ||
+          frame.scene.animation?.tracks.some((t) => t.target.startsWith(visualTarget))
         )
           throw Error(
             'Spring visual needs its own unparented circular cylinder without children, body or tracks: ' +

@@ -11,16 +11,14 @@ import type { Scene, Frame } from './types.js'
 // the motion of its closest simulated ancestor, plus its own local tracks.
 function bindings(scene: Scene, config: NonNullable<Scene['physics']>) {
   const bodies = new Set(Object.keys(config.bodies))
-  const { parts } = expandedParts(scene)
-  const keyed = new Set(
-    scene.animation?.tracks
-      .filter((t) => t.target.startsWith('parts.'))
-      .map((t) => t.target.split('.')[1]),
-  )
+  const { parts, targets } = expandedParts(scene)
+  const keyed = new Set(scene.animation?.tracks.map((t) => t.target.slice(0, t.target.lastIndexOf('.'))))
   for (const body of bodies) {
     if (config.bodies[body].type === 'kinematic') continue
     for (let name: string | null | undefined = body; name; name = parts[name]?.parent) {
-      if (keyed.has(name)) throw Error('Animation of ' + name + ' conflicts with physics body ' + body)
+      const { part, placement } = targets(name)
+      if (keyed.has(part) || (placement && keyed.has(placement)))
+        throw Error('Animation of ' + name + ' conflicts with physics body ' + body)
     }
   }
   const attachments = new Map<string, string>()
@@ -149,7 +147,9 @@ export function freezeFrame(frame: Frame): Scene {
   delete frozen.physics
   if (frame.scene.physics) {
     const { parts } = expandedParts(frozen)
-    const links = new Set(Object.values(frame.scene.physics.springs ?? {}).map((s) => s.visual))
+    const links = new Set(
+      Object.values(expandedPhysics(frame.scene)?.springs ?? {}).map((s) => s.visual),
+    )
     for (const [name, part] of Object.entries(parts)) {
       if (!Object.hasOwn(frame.model.objects, name)) {
         delete parts[name]

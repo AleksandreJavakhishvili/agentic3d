@@ -1,0 +1,291 @@
+{
+  "version": 1,
+  "name": "Resonance",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "coral": {
+      "color": "#ed4d32",
+      "kind": "matte",
+      "roughness": 0.18
+    },
+    "flame": {
+      "color": "#fe852f",
+      "kind": "matte",
+      "roughness": 0.18
+    },
+    "honey": {
+      "color": "#f7be37",
+      "kind": "matte",
+      "roughness": 0.18
+    },
+    "lime": {
+      "color": "#9cc857",
+      "kind": "matte",
+      "roughness": 0.18
+    },
+    "lagoon": {
+      "color": "#09aea0",
+      "kind": "matte",
+      "roughness": 0.18
+    },
+    "blue": {
+      "color": "#217dcc",
+      "kind": "matte",
+      "roughness": 0.18
+    },
+    "iris": {
+      "color": "#8856dd",
+      "kind": "matte",
+      "roughness": 0.18
+    },
+    "navy": {
+      "color": "#132537",
+      "kind": "metal",
+      "roughness": 0.28
+    },
+    "enamel": {
+      "color": "#1d364d",
+      "kind": "matte",
+      "roughness": 0.36
+    },
+    "brass": {
+      "color": "#fcd280",
+      "kind": "metal",
+      "roughness": 0.2
+    },
+    "cord": {
+      "color": "#354d5d",
+      "kind": "metal",
+      "roughness": 0.38
+    }
+  },
+  "parts": {
+    "base": {
+      "shape": "box",
+      "material": "navy",
+      "position": [0, 0, 3],
+      "dimensions": [158, 70, 6]
+    },
+    "trim": {
+      "shape": "box",
+      "material": "brass",
+      "position": [0, 0, 6.5],
+      "dimensions": [157, 69, 1]
+    },
+    "top": {
+      "shape": "box",
+      "material": "enamel",
+      "position": [0, 0, 8],
+      "dimensions": [156, 68, 2]
+    },
+    "post0": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [-72, 0, 49],
+      "dimensions": [5, 5, 80]
+    },
+    "socket0": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [-72, 0, 12],
+      "dimensions": [10, 10, 6]
+    },
+    "cap0": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [-72, 0, 89],
+      "dimensions": [7, 7, 7]
+    },
+    "post1": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [72, 0, 49],
+      "dimensions": [5, 5, 80]
+    },
+    "socket1": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [72, 0, 12],
+      "dimensions": [10, 10, 6]
+    },
+    "cap1": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [72, 0, 89],
+      "dimensions": [7, 7, 7]
+    },
+    "rail": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [0, 0, 89],
+      "dimensions": [4, 4, 146],
+      "rotation": [0, 90, 0]
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.004166666666666667,
+    "gravity": [0, 0, -800],
+    "bodies": {}
+  },
+  "camera": {
+    "eye": [79, -260, 149],
+    "target": [0, 0, 47],
+    "span": 135
+  },
+  "exposure": 0.45,
+  "lights": {
+    "key": {
+      "position": [-78, -88, 190],
+      "target": [0, 0, 42],
+      "size": 95,
+      "power": 59000,
+      "color": "#fff1de"
+    },
+    "rim": {
+      "position": [100, 80, 130],
+      "target": [0, 0, 50],
+      "size": 55,
+      "power": 38000,
+      "color": "#ddedff"
+    }
+  },
+  "prefabs": {
+    "chime": {
+      "parts": {
+        "pin": {
+          "shape": "cylinder",
+          "material": "navy",
+          "position": [0, 0, 89],
+          "dimensions": [8, 8, 7]
+        },
+        "cord": {
+          "shape": "cylinder",
+          "material": "cord",
+          "position": [0, 0, 65],
+          "dimensions": [0.8, 0.8, 40]
+        },
+        "bob": {
+          "shape": "cylinder",
+          "material": "coral",
+          "position": [0, 0, 42],
+          "dimensions": [13, 13, 23]
+        },
+        "cap": {
+          "shape": "cylinder",
+          "material": "brass",
+          "position": [0, 0, 11],
+          "dimensions": [13.6, 13.6, 2],
+          "parent": "bob"
+        },
+        "rim": {
+          "shape": "cylinder",
+          "material": "brass",
+          "position": [0, 0, -11],
+          "dimensions": [13.6, 13.6, 2],
+          "parent": "bob"
+        },
+        "band": {
+          "shape": "cylinder",
+          "material": "enamel",
+          "position": [0, 0, -7],
+          "dimensions": [13.2, 13.2, 1],
+          "parent": "bob"
+        }
+      },
+      "bodies": {
+        "pin": {
+          "type": "kinematic",
+          "shape": "cylinder"
+        },
+        "bob": {
+          "type": "dynamic",
+          "shape": "cylinder",
+          "mass": 1
+        }
+      },
+      "springs": {
+        "wire": {
+          "a": "pin",
+          "b": "bob",
+          "anchorB": [0, 0, 11],
+          "restLength": 35,
+          "stiffness": 800,
+          "damping": 15,
+          "visual": "cord"
+        }
+      }
+    }
+  },
+  "instances": {
+    "coral": {
+      "prefab": "chime",
+      "position": [-56, 0, 0],
+      "rotation": [0, 0, 0],
+      "materials": {
+        "bob": "coral"
+      }
+    },
+    "honey": {
+      "prefab": "chime",
+      "position": [-28, 0, 0],
+      "rotation": [0, 0, 180],
+      "materials": {
+        "bob": "honey"
+      }
+    },
+    "lagoon": {
+      "prefab": "chime",
+      "position": [0, 0, 0],
+      "rotation": [0, 0, 0],
+      "materials": {
+        "bob": "lagoon"
+      }
+    },
+    "blue": {
+      "prefab": "chime",
+      "position": [28, 0, 0],
+      "rotation": [0, 0, 180],
+      "materials": {
+        "bob": "blue"
+      }
+    },
+    "iris": {
+      "prefab": "chime",
+      "position": [56, 0, 0],
+      "rotation": [0, 0, 0],
+      "materials": {
+        "bob": "iris"
+      }
+    }
+  },
+  "animation": {
+    "duration": 1.6,
+    "loop": true,
+    "tracks": [
+      {
+        "target": "prefabs.chime.parts.pin.position",
+        "interpolation": "smoothstep",
+        "keys": [
+          {
+            "time": 0,
+            "value": [0, 0, 89]
+          },
+          {
+            "time": 0.4,
+            "value": [5, 0, 89]
+          },
+          {
+            "time": 1.2,
+            "value": [-5, 0, 89]
+          },
+          {
+            "time": 1.6,
+            "value": [0, 0, 89]
+          }
+        ]
+      }
+    ]
+  }
+}

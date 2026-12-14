@@ -22,10 +22,12 @@ Add an optional `animation` object to a scene. This track raises the vane over t
 
 ## Targets and units
 
-Replace `id` with an existing authored part or light name. Generated instances cannot be targeted. A part can have a rotation track even if its base rotation is omitted.
+Replace `id` with an existing authored part or light name. For [prefabs](PREFABS.md#reusable-mechanisms), target a definition or placement by its authored path. Expanded object IDs are reserved for runtime references. A part can have a rotation track even if its base rotation is omitted.
 
 | Target                                    | Absolute key value          |
 | ----------------------------------------- | --------------------------- |
+| `instances.id.position`, `prefabs.id.parts.local.position` | Local XYZ in mm |
+| `instances.id.rotation`, `prefabs.id.parts.local.rotation` | Local XYZ Euler angles in degrees |
 | `parts.id.position`, `lights.id.position` | XYZ in mm, Z up             |
 | `parts.id.rotation`                       | XYZ Euler angles in degrees |
 | `camera.eye`, `camera.target`             | XYZ in mm, Z up             |

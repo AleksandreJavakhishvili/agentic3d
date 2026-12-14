@@ -21,6 +21,7 @@ function* placements(scene: Scene) {
 export function expandedParts(scene: Scene) {
   const parts: Parts = scene.instances ? { ...scene.parts } : (scene.parts ?? {})
   const roots = new Map<string, NonNullable<Scene['instances']>[string]>()
+  const sources = new Map<string, { part: string; placement?: string }>()
   let count = Object.keys(parts).length
   if (count > 512) throw Error('Limit of 512 parts exceeded')
   for (const [name, prefab] of Object.entries(scene.prefabs ?? {})) {
@@ -28,6 +29,14 @@ export function expandedParts(scene: Scene) {
     if (!names.length || names.length > 512) throw Error('Expected 1–512 parts in prefab ' + name)
     for (const local of Object.keys(prefab.bodies ?? {}))
       if (!Object.hasOwn(prefab.parts, local)) throw Error('Unknown prefab body ' + name + '.' + local)
+    for (const [local, s] of Object.entries(prefab.springs ?? {})) {
+      for (const endpoint of [s.a, s.b]) {
+        if (!Object.hasOwn(prefab.bodies ?? {}, endpoint))
+          throw Error('Unknown local body ' + endpoint + ' in prefab spring ' + name + '.' + local)
+      }
+      if (s.visual && !Object.hasOwn(prefab.parts, s.visual))
+        throw Error('Unknown local visual ' + s.visual + ' in prefab spring ' + name + '.' + local)
+    }
     for (const part of Object.values(prefab.parts))
       if (part.parent && !Object.hasOwn(prefab.parts, part.parent))
         throw Error('Missing parent in prefab ' + name + ': ' + part.parent)
@@ -40,6 +49,10 @@ export function expandedParts(scene: Scene) {
       const name = objectId(prefix, local)
       if (Object.hasOwn(parts, name)) throw Error('Duplicate object ' + name)
       if (!part.parent) roots.set(name, instance)
+      sources.set(name, {
+        part: 'prefabs.' + instance.prefab + '.parts.' + local,
+        placement: part.parent ? undefined : 'instances.' + prefix,
+      })
       parts[name] = {
         ...part,
         parent: part.parent ? objectId(prefix, part.parent) : null,
@@ -47,12 +60,17 @@ export function expandedParts(scene: Scene) {
       }
     }
   }
-  return { parts, roots }
+  // Keep the source path explicit. Both local IDs and prefixes may contain underscores.
+  function targets(name: string): { part: string; placement?: string } {
+    return sources.get(name) ?? { part: 'parts.' + name }
+  }
+  return { parts, roots, targets }
 }
 
 /** Body velocities use world axes, just like explicitly authored bodies. */
 export function expandedPhysics(scene: Scene): Scene['physics'] {
   if (!scene.instances) return scene.physics
+  const springs = { ...scene.physics?.springs }
   const bodies: Record<string, Body> = { ...scene.physics?.bodies }
   for (const { prefix, prefab } of placements(scene)) {
     for (const [local, body] of Object.entries(prefab.bodies ?? {})) {
@@ -61,6 +79,18 @@ export function expandedPhysics(scene: Scene): Scene['physics'] {
       if (Object.hasOwn(bodies, name)) throw Error('Duplicate physics body ' + name)
       bodies[name] = body
     }
+    for (const [local, spring] of Object.entries(prefab.springs ?? {})) {
+      const name = objectId(prefix, local)
+      if (Object.hasOwn(springs, name)) throw Error('Duplicate physics spring ' + name)
+      springs[name] = {
+        ...spring,
+        a: objectId(prefix, spring.a),
+        b: objectId(prefix, spring.b),
+        ...(spring.visual ? { visual: objectId(prefix, spring.visual) } : {}),
+      }
+    }
   }
-  return scene.physics && { ...scene.physics, bodies }
+  return (
+    scene.physics && { ...scene.physics, bodies, ...(Object.keys(springs).length ? { springs } : {}) }
+  )
 }

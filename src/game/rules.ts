@@ -102,6 +102,6 @@ export function validateSandbox(frame: Frame) {
       if (a.type === 'enable') check(a.target)
     }
   }
-  return { game, bodies }
+  return { game, bodies, springs: physics.springs }
 }
 export type RuleDecision = z.infer<typeof ruleDecision>

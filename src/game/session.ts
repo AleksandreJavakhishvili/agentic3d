@@ -11,7 +11,7 @@ type Observer = {
   rule(tick: number, index: number, decision: RuleDecision): void
 }
 export async function createSession(frame: Frame, observer?: Observer) {
-  const { game, bodies } = validateSandbox(frame)
+  const { game, bodies, springs } = validateSandbox(frame)
   // Attach visual descendants using relative world transforms. Bodies are independent roots.
   const parts = expandedParts(frame.scene).parts
   const children = new Map<string, { root: string; local: Matrix4 }>()
@@ -44,7 +44,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
   const hidden = new Set<string>(),
     inside = new Set<string>(),
     spent = new Set<number>()
-  const connectors = Object.values(frame.scene.physics?.springs ?? {}).filter((s) => s.visual)
+  const connectors = Object.values(springs ?? {}).filter((s) => s.visual)
   const components = Object.entries(game.entities)
   const velocities = new Map<string, Vector3>()
   function clearVelocity(id: string) {

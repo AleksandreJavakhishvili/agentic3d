@@ -17,7 +17,11 @@ const track = z.union([
   z.strictObject({
     target: z.union([
       z.enum(['camera.eye', 'camera.target']),
-      z.string().regex(/^parts\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.(position|rotation)$/),
+      z
+        .string()
+        .regex(
+          /^(?:parts|instances|prefabs\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.parts)\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.(position|rotation)$/,
+        ),
       z.string().regex(/^lights\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.position$/),
     ]),
     interpolation,
@@ -78,9 +82,16 @@ function checkedAnimation(scene: Scene & { animation?: Animation }) {
   if (scene.animation === undefined) return
   const animation = animationSchema.parse(scene.animation)
   for (const { target } of animation.tracks) {
-    const [group, id] = target.split('.')
+    const [group, id, , local] = target.split('.')
     if (group === 'parts' && !Object.hasOwn(scene.parts ?? {}, id))
       throw Error('Missing authored part for ' + target)
+    if (group === 'instances' && !Object.hasOwn(scene.instances ?? {}, id))
+      throw Error('Missing instance for ' + target)
+    if (
+      group === 'prefabs' &&
+      (!Object.hasOwn(scene.prefabs ?? {}, id) || !Object.hasOwn(scene.prefabs![id].parts, local))
+    )
+      throw Error('Missing prefab part for ' + target)
     if (group === 'lights' && !Object.hasOwn(scene.lights, id))
       throw Error('Missing light for ' + target)
   }
@@ -139,7 +150,7 @@ export function sampleScene(scene: Scene, seconds: number): Scene {
   const time = animationTime(animation, seconds)
   const { tracks } = animation
   for (const track of tracks) {
-    const [group, id, field] = track.target.split('.')
+    const [group, id, , local] = track.target.split('.')
     const value = sampleTrack(track, time)
     if (typeof value === 'number') {
       if (group === 'exposure') result.exposure = value
@@ -147,7 +158,15 @@ export function sampleScene(scene: Scene, seconds: number): Scene {
       else result.lights[id].power = value
     } else if (group === 'camera') result.camera[id === 'eye' ? 'eye' : 'target'] = value
     else if (group === 'lights') result.lights[id].position = value
-    else result.parts![id][field === 'rotation' ? 'rotation' : 'position'] = value
+    else {
+      const owner =
+        group === 'instances'
+          ? result.instances![id]
+          : group === 'prefabs'
+            ? result.prefabs![id].parts[local]
+            : result.parts![id]
+      owner[track.target.endsWith('.rotation') ? 'rotation' : 'position'] = value
+    }
   }
   const { eye, target } = result.camera
   if (Math.hypot(...eye.map((v, i) => v - target[i])) < 0.001)

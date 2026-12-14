@@ -45,6 +45,7 @@ const part = z.strictObject({
 const prefab = z.strictObject({
   parts: z.record(id, part),
   bodies: physicsSchema.shape.bodies.optional(),
+  springs: physicsSchema.shape.springs,
 })
 const instance = z.strictObject({
   prefab: id,

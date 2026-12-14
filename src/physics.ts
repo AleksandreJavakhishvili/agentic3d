@@ -1,7 +1,7 @@
 import { springSystem, springSchema } from './physics/springs.js'
 import { id } from './id.js'
 import { driver } from './physics/kinematic.js'
-import { expandedPhysics } from './game/prefabs.js'
+import { expandedPhysics, expandedParts } from './game/prefabs.js'
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
 import type { Frame } from './types.js'
@@ -46,6 +46,7 @@ function prepare(frame: Frame) {
   if (!names.length) throw Error('Physics needs at least one body')
   const bounds = new Map<string, Box3>()
   const ids = new Set(names)
+  let layout: ReturnType<typeof expandedParts> | undefined
   const instances = names.map((name) => {
     if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown physics object ' + name)
     const { mesh, matrix } = frame.model.objects[name]
@@ -54,7 +55,10 @@ function prepare(frame: Frame) {
     const scale = new Vector3()
     new Matrix4().fromArray(matrix).decompose(position, rotation, scale)
 
-    const drive = bodies[name].type === 'kinematic' ? driver(frame.scene, name, ids) : undefined
+    const drive =
+      bodies[name].type === 'kinematic'
+        ? driver(frame.scene, name, ids, (layout ??= expandedParts(frame.scene)))
+        : undefined
     if (drive) {
       const start = drive(0)
       position.copy(start.position)
@@ -160,6 +164,7 @@ export async function openPhysics(frame: Frame) {
   }
   return {
     backend: backend.name,
+    hasSprings: !!springs,
     dt,
     step() {
       check()
@@ -256,7 +261,7 @@ export async function simulate(
       step,
       contacts,
       transforms: world.transforms(),
-      ...(frame.scene.physics?.springs ? { springLoads: world.springLoads() } : {}),
+      ...(world.hasSprings ? { springLoads: world.springLoads() } : {}),
     })
     const frames = [snapshot(0)]
     for (let step = 1; step <= steps; step++) {
