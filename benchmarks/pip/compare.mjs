@@ -8,13 +8,17 @@ const studies = {
   fixed: ['02 / Same lights · updated engine', 'Pip same lights', 'fixed.png'],
   lighting: ['03 / Updated engine + camera fill', 'Pip relit', 'portrait.png'],
   repair: ['05 / Normal repair follow-up', 'Pip repair comparison', 'repaired.png'],
+  review: ['06 / Round two · before and after', 'Pip review', 'result.png'],
   fresh: ['04 / Fresh one shot', 'Pip round 2', 'result.png'],
 }
 const mode = process.argv[2] ?? 'original'
-if (!Object.hasOwn(studies, mode)) throw Error('Choose original, fixed, lighting, fresh or repair')
+if (!Object.hasOwn(studies, mode))
+  throw Error('Choose original, fixed, lighting, fresh, repair or review')
 const [heading, filename, render] = studies[mode]
-const note =
-  mode === 'repair'
+const review = mode === 'review'
+const note = review
+  ? 'The first two images are independent one-shot submissions. The third changes only the mesh normals in Agentic3D. Look at the cream tail tip and the edges of the ears.'
+  : mode === 'repair'
     ? 'Agentic3D’s three flagged meshes have recomputed normals. Blender’s round two submission is unchanged. This is an edited follow-up outside the one-shot trial.'
     : mode === 'lighting' || mode === 'fixed'
       ? 'Blender’s first render is held fixed. Agentic3D reuses its first scene and camera with the updated renderer' +
@@ -22,21 +26,22 @@ const note =
           ? ' and an automatically selected fill and exposure based on a manually chosen face region.'
           : ' and original lights.')
       : 'Each agent authored its own geometry from the same brief without seeing a preview.'
-const runs = ['agentic3d', 'blender'].map((dir) => {
-  const bytes = read(
-    (mode === 'fresh' || mode === 'repair' ? 'round2/' : '') +
-      dir +
-      '/' +
-      (dir === 'blender' ? 'result.png' : render),
-  )
+const root = review || mode === 'fresh' || mode === 'repair' ? 'round2/' : ''
+const entries = [
+  ['Blender', 'blender/result.png'],
+  ['Agentic3D', 'agentic3d/' + render],
+]
+if (review) entries.push(['Agentic3D · repaired', 'agentic3d/repaired.png'])
+const runs = entries.map(([name, path]) => {
+  const bytes = read(root + path)
   const { width, height } = PNG.sync.read(bytes)
-  if (width !== 1024 || height !== 1024) throw Error('Expected square 1024px PNG in ' + dir)
+  if (width !== 1024 || height !== 1024) throw Error('Expected square 1024px PNG in ' + path)
   const hash = createHash('sha256').update(bytes).digest('hex')
-  console.log(dir, hash)
-  return { name: dir === 'blender' ? 'Blender' : 'Agentic3D', hash, image: bytes.toString('base64') }
+  console.log(path, hash)
+  return { name, hash, image: bytes.toString('base64') }
 })
 // Deterministic order based on file content, independent of engine names.
-runs.sort((a, b) => a.hash.localeCompare(b.hash))
+if (!review) runs.sort((a, b) => a.hash.localeCompare(b.hash))
 const html = `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pip · Render study</title>
@@ -55,8 +60,8 @@ details{margin:1em 0}summary{cursor:pointer}
 dialog{border:0;background:transparent;padding:0;max-width:96vw;max-height:96vh}dialog::backdrop{background:#000d}dialog img{width:min(94vw,94vh,1024px);cursor:zoom-out}
 @media(max-width:680px){main,footer{display:block}button{padding:10px}}
 </style>
-<header><div><small>${heading} · Codex</small><h1>Pip, the courier</h1></div><button id="reveal">Reveal engines</button></header>
-<main>${runs.map(({ image, name }, i) => `<section><img tabindex="0" alt="Render ${'AB'[i]}. Open full size" src="data:image/png;base64,${image}"><nav><strong>${'AB'[i]} &nbsp; <span hidden>${name}</span></strong>1024 × 1024</nav></section>`).join('')}</main>
+<header><div><small>${heading} · Codex</small><h1>Pip, the courier</h1></div><button id="reveal">${review ? 'Hide engines' : 'Reveal engines'}</button></header>
+<main>${runs.map(({ image, name }, i) => `<section><img tabindex="0" alt="Render ${'ABC'[i]}. Open full size" src="data:image/png;base64,${image}"><nav><strong>${'ABC'[i]} &nbsp; <span ${review ? '' : 'hidden'}>${name}</span></strong>1024 × 1024</nav></section>`).join('')}</main>
 <footer><p>Compare expression, silhouette, materials, lighting and fidelity to the brief. Select an image to enlarge it. ${note}</p></footer>
 <details><summary>Read the shared prompt</summary><p>${read('prompt.txt').toString().replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</p></details>
 <dialog><img alt="Enlarged render"></dialog>
