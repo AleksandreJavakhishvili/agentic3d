@@ -1,0 +1,9 @@
+# Pip round six
+
+Two independent same-model agents received the [same prompt](../prompt.txt), tool setup guidance, a target of about 3,500 authored tokens, and instructions to minimize calls. Each used procedural geometry and one successful 1024 square Metal render at 64 configured samples with denoising. No previews, aesthetic retries, downloads or postprocessing were allowed. Camera, shapes and lighting were artist choices. Cycles adaptive sampling was left at its default. See [costs](../../cost/README.md) for full task counters.
+
+Run `node --import tsx benchmarks/pip/round6/review.ts --reverse` from studio for anonymous PNG sheets and an interactive review beside the repository. Add `--reveal` to see primary order and hashes. Run each artist script from its own folder to regenerate outputs, using a disposable copy to preserve the submissions. Use `node --import tsx make.ts` or Blender 4.5.3 with `--background --factory-startup --disable-autoexec --python-exit-code 1 --python make.py`.
+
+Two new reviewers received opposite image orders. Both preferred Agentic3D for articulated grip, defined toes and staggered stance. Face and framing split. Both preferred Blender for lighting, materials and overall finish, citing grain, visible tail seams and dark shadows in Agentic3D. Neither found the tails especially fluffy. This is one pair of designs.
+
+The Agentic3D artist checked its working directory and made three execution attempts. Material labels containing spaces and a zero-radius box required corrections. The API now normalizes whitespace in labels and creates a sharp box at radius zero. Replaying the initial script in isolation after the fixes produced a PNG on the first execution. The scored files and token counts still reflect the original attempts. The artist did not use the new skin helper.

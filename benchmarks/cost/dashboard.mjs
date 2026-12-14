@@ -1,9 +1,14 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import usage from './usage.json' with { type: 'json' }
 import timings from './timings.json' with { type: 'json' }
-import { estimate } from '../../tools/agent-cost.mjs'
+import { estimate, scenarios } from '../../tools/agent-cost.mjs'
 
 const engines = ['agentic3d', 'blender']
+const verdicts = {
+  4: 'Both blind reviewers favored Agentic3D on face and grip, and Blender overall. The Agentic3D artist made seven API discovery calls.',
+  5: 'Both blind reviewers favored Blender on all five criteria. Agentic3D used the compact API and needed two validation fixes.',
+  6: 'Both blind reviewers preferred Agentic3D for grip and stance. Both preferred Blender for lighting, materials and overall finish. Agentic3D needed two validation fixes.',
+}
 const pictures = Object.fromEntries(
   Object.keys(usage).map((round) => [
     round,
@@ -47,7 +52,7 @@ p{max-width:75ch;color:#4a5753}#verdict{margin:7px 0 20px}
 @media(max-width:580px){body{font-size:14px}header{display:block}nav{justify-content:start}small,label,figcaption{font-size:10px;letter-spacing:0}nav{margin-bottom:12px}}
 </style>
 <small>Agentic3D / comparative benchmark</small>
-<header><h1>Pip · Agent cost</h1><nav><button id="four">Round 4</button><button id="five">Round 5</button></nav></header>
+<header><h1>Pip · Agent cost</h1><nav>${Object.keys(usage).map(n => '<button value="'+n+'">Round '+n+'</button>').join('')}</nav></header>
 <div class="split"><figure><img alt="Agentic3D submission"><figcaption>Agentic3D</figcaption></figure><figure><img alt="Blender submission"><figcaption>Blender</figcaption></figure></div>
 <p id="verdict"></p>
 <table><thead><tr><th>Artist task</th><th>Agentic3D</th><th>Blender</th></tr></thead><tbody id="counts"></tbody></table>
@@ -55,31 +60,34 @@ p{max-width:75ch;color:#4a5753}#verdict{margin:7px 0 20px}
 <p>Enter rates per million tokens in the same currency. Defaults are illustrative weights. They do not represent a provider’s prices or a subscription bill.</p>
 <div class="rates"><label>Uncached input<input type="number" step="any" min="0" value="1"></label><label>Cached input<input type="number" step="any" min="0" value="0.1"></label><label>Output<input type="number" step="any" min="0" value="5"></label></div>
 <output aria-live="polite"></output>
-<p>Each total includes the artist’s full task, including context, tool responses and retries. The tasks used the same model and art prompt with separate tool instructions. Cache hits vary. Reviewer and orchestration costs are excluded.</p>
+<p>Each total includes the artist’s full task, including context, tool responses and retries. The tasks used the same model and art prompt with separate tool instructions. The matched estimate gives both agents the combined cache hit rate. The no-cache estimate prices all input at the uncached rate. Both keep the original token counts. Reviewer and orchestration costs are excluded.</p>
 <h2>Separate render benchmark</h2>
 <table><thead><tr><th>Median time</th><th>Agentic3D</th><th>Blender</th></tr></thead><tbody>${times}</tbody></table>
 <p>One shared round-four mesh on Apple M5 Max, 1024 square at 64 fixed samples. Three timed renders per backend after warmup. Includes PNG writing. The lighting models and image processing differ. Render time is excluded from the token estimate.</p>
 <script>
 ${estimate.toString()}
+${scenarios.toString()}
 const usage=${JSON.stringify(usage)},pictures=${JSON.stringify(pictures)}
 const select=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
-let round=5
+const verdicts=${JSON.stringify(verdicts)}
+let round=Number(Object.keys(usage).at(-1))
 function update(){
 const rows=[usage[round].agentic3d,usage[round].blender]
-select('#counts').innerHTML=Object.entries({calls:'Tool calls',uncached:'Uncached input',cached:'Cached input',output:'Output',total:'Total tokens'}).map(([k,title])=>'<tr><th>'+title+'</th>'+rows.map(r=>'<td>'+r[k].toLocaleString('en-US')+'</td>').join('')+'</tr>').join('')
+select('#counts').innerHTML=Object.entries({calls:'Tool calls',input:'All input',uncached:'Uncached input',cached:'Cached input',output:'Output',total:'Total tokens'}).map(([k,title])=>'<tr><th>'+title+'</th>'+rows.map(r=>'<td>'+r[k].toLocaleString('en-US')+'</td>').join('')+'</tr>').join('')
 const rates=all('input').map(i=>i.valueAsNumber),out=select('output')
 if(!rates.every(n=>Number.isFinite(n)&&n>=0)){out.textContent='Enter three nonnegative rates.';return}
-const [a,b]=rows.map(r=>estimate(r,rates))
-out.textContent='Agentic3D '+a.toFixed(5)+'  ·  Blender '+b.toFixed(5)+(a===b?'  ·  Equal cost':b?'  ·  Agentic3D '+(100*Math.abs(a/b-1)).toFixed(1)+'% '+(a<b?'lower':'higher'):'')
+const costs=scenarios(rows,rates)
+const line=([a,b])=>'Agentic3D '+a.toFixed(5)+'  ·  Blender '+b.toFixed(5)+(a===b?'  ·  Equal cost':b?'  ·  Agentic3D '+(100*Math.abs(a/b-1)).toFixed(1)+'% '+(a<b?'lower':'higher'):'')
+out.innerHTML='Observed cache · '+line(costs.observed)+'<br>Both at '+(100*costs.share).toFixed(1)+'% cached · '+line(costs.matched)+'<br>No cache · '+line(costs.cold)
 }
 function show(n){
 round=n
-all('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(n===4+i)))
+all('button').forEach(b=>b.setAttribute('aria-pressed',String(n===Number(b.value))))
 all('img').forEach((img,i)=>img.src=pictures[n][i])
-select('#verdict').textContent=n===5?'Both blind reviewers favored Blender on all five criteria. Agentic3D used the new compact API and needed two validation fixes.':'Both blind reviewers favored Agentic3D on face and grip, and Blender overall. The Agentic3D artist made seven API discovery calls.'
+select('#verdict').textContent=verdicts[n]
 update()
 }
-select('#four').onclick=()=>show(4);select('#five').onclick=()=>show(5)
-all('input').forEach(i=>i.oninput=update);show(5)
+all('button').forEach(b=>b.onclick=()=>show(Number(b.value)))
+all('input').forEach(i=>i.oninput=update);show(round)
 </script></html>`
 writeFileSync(new URL('../../../Agent cost.html', import.meta.url), html)

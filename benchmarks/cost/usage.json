@@ -38,5 +38,25 @@
       "output": 4049,
       "total": 87947
     }
+  },
+  "6": {
+    "agentic3d": {
+      "calls": 4,
+      "records": 5,
+      "input": 67472,
+      "cached": 62299,
+      "uncached": 5173,
+      "output": 3794,
+      "total": 71266
+    },
+    "blender": {
+      "calls": 1,
+      "records": 2,
+      "input": 25542,
+      "cached": 20907,
+      "uncached": 4635,
+      "output": 3713,
+      "total": 29255
+    }
   }
 }

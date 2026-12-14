@@ -2,7 +2,7 @@
 
 Two different questions need separate measurements. The artist comparison measures complete Codex tasks. The renderer comparison uses the same geometry in both engines and removes agent work from the timing.
 
-Run `node benchmarks/cost/dashboard.mjs` for `../Agent cost.html` with both image pairs, editable token rates and renderer timings. The report works offline.
+Run `node benchmarks/cost/dashboard.mjs` for `../Agent cost.html` with the image pairs, editable token rates and renderer timings. The report works offline.
 
 ## Agent usage
 
@@ -14,6 +14,8 @@ Run `node benchmarks/cost/compare.mjs` to read the [aggregate counters](usage.js
 | 4 | Blender | 2 | 4,930 | 34,861 | 3,882 | 43,673 | 0.02783 |
 | 5 | Agentic3D | 5 | 5,696 | 78,202 | 4,049 | 87,947 | 0.03376 |
 | 5 | Blender | 5 | 16,239 | 63,255 | 4,399 | 83,893 | 0.04456 |
+| 6 | Agentic3D | 4 | 5,173 | 62,299 | 3,794 | 71,266 | 0.03037 |
+| 6 | Blender | 1 | 4,635 | 20,907 | 3,713 | 29,255 | 0.02529 |
 
 Each row uses the last cumulative token counter from one completed, isolated artist task on the same model. Calls count outer tool invocations, including polls. Output already includes reasoning. Cached input is part of input. Total counts every token, including repeatedly cached context. These figures include tool and system context, instructions and error correction. They exclude orchestrator, reviewer, SDK development and benchmarking work. No dollar invoice was available. Cache state differed across agents. The example weights make Agentic3D 75.8% more expensive in round four and 24.2% less expensive in round five. Equal token weights make it 4.8% more expensive in round five.
 
@@ -21,16 +23,20 @@ For a new isolated task run `node tools/agent-cost.mjs /path/to/single-task.json
 
 The [fourth round](../pip/round4/protocol.md) Agentic3D artist spent seven calls discovering the API. [Round five](../pip/round5/README.md) supplied a short SDK guide and required two validation fixes. Agentic3D used 48.8% fewer total tokens than its previous run. The tasks have different instructions, cache histories and implementations. One pair per round cannot establish a causal effect or population advantage. Review quality before choosing a tool on price.
 
+The CLI and dashboard also calculate two counterfactual prices. The matched column gives both tasks the same cache share, calculated as their combined cached input divided by combined input. The cold column prices every input token at the uncached rate. Neither changes the recorded token counts. At the example rates, round five shifts from a 24.2% saving to a 2.0% saving with equal cache share (86.6%) and a 2.6% premium with no hits. The artist generated 350 fewer output tokens but processed 4,404 more input tokens. The output includes reasoning, so the difference cannot be attributed solely to API syntax.
+
+[Round six](../pip/round6/README.md) used 2.44× as many total tokens for Agentic3D, including 41,392 additional cached tokens. At the same example rates the premium was 20.1% observed, 36.4% with equal cache share and 96.0% with no hits. Both agents had a short tool guide and were asked to minimize calls. A successful script replay after API fixes has no new agent counter. The scored costs include the original retries.
+
 ## Render throughput
 
 The [recorded run](timings.json) used 422,236 triangles on an Apple M5 Max. Median seconds per PNG were as follows.
 
 | Backend | Agentic3D | Blender Cycles |
 | --- | ---: | ---: |
-| Metal | 0.382 | 2.951 |
-| CPU | 33.694 | 11.806 |
+| Metal | 0.377 | 2.743 |
+| CPU | 10.480 | 10.558 |
 
-Agentic3D completed this Metal job 7.7 times as fast, while Cycles completed the CPU job 2.9 times as fast. One host, one scene and three trials give a limited comparison. Other workloads on the host were not controlled.
+Agentic3D completed this Metal job 7.3 times as fast. CPU medians were within 1% and the trial ranges overlap. One host, one scene and three trials give a limited comparison. Other workloads on the host were not controlled.
 
 On an Apple silicon Mac with Blender 4.5.3 and Metal available, run from the studio root.
 
@@ -41,3 +47,10 @@ BLENDER=/Applications/Blender.app/Contents/MacOS/Blender sh benchmarks/cost/run.
 The harness prints a temporary output directory on stderr with paired PNGs and offline comparison pages. It uses the fourth-round Agentic3D scene with both pedestal boundaries closed and the environment disabled. The binary frame supplies identical triangle coordinates, shading normals, material inputs, orthographic camera and three rectangular panel transforms to the adapter. Blender receives an expanded triangle mesh with custom normals. Both render at 1024 square, fixed 64 samples and denoising. This adapter supports the opaque study fixture only. The studio and its runtime never load Blender.
 
 The timer starts with the scene loaded and ends after writing the PNG. Agentic3D includes frame encoding, native process start, rendering and image development. Blender includes Cycles setup inside the render call. Both exclude authoring, host startup and initial scene construction. Each backend has one unscored warmup followed by three measured runs. Compare medians on the same host. The warmup is not a cold-start measurement. Metal kernels may have been compiled previously. BSDFs, light calibration, bounce limits, sampling, denoising and display curves differ. Equal sample counts do not guarantee equal error or visual quality. Wall time gives a compute cost estimate only when multiplied by an applicable machine rate. Energy and billing were not measured.
+
+
+## CPU acceleration check
+
+The [previous run](timings-before-bvh.json) at 4e511a1 and [new run](timings.json) used the same frame hash. A 12-bin surface-area split replaced median splitting for larger CPU tree nodes. The Agentic3D CPU median fell from 33.694 to 10.480 seconds (3.2× speedup). Cycles also varied from 11.806 to 10.558 seconds between runs. Host load was uncontrolled.
+
+Comparing the old and new Agentic3D CPU PNGs with `pixelDifference` at zero tolerance found 58 changed pixels out of 1,048,576. Peak RGB difference was 2/255 and RMSE was 0.00495 on the 0–255 scale. Traversal order and rounding near coincident surfaces can affect output. Run `TEST_RENDER=1 node --import tsx --test tests/bvh.test.ts` to compare closest hits and bounded shadow rays with a linear scan on synthetic geometry.

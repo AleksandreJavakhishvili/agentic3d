@@ -36,3 +36,14 @@ test('agent accounting reads cumulative counters once and prices cache hits sepa
   save()
   await assert.rejects(usage(path), /complete/)
 })
+
+test('matched cache pricing isolates token volume from different hit rates', async () => {
+  const { scenarios } = await import(new URL('../tools/agent-cost.mjs', import.meta.url).href)
+  const rows = [0, 100].map((cached) => ({ input: 100, cached, uncached: 100 - cached, output: 5 }))
+  assert.deepEqual(scenarios(rows, [1, 0, 2]), {
+    observed: [110 / 1e6, 10 / 1e6],
+    share: 0.5,
+    matched: [60 / 1e6, 60 / 1e6],
+    cold: [110 / 1e6, 110 / 1e6],
+  })
+})

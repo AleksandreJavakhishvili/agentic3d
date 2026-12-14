@@ -55,6 +55,20 @@ export function estimate({ uncached, cached, output }, rates) {
     throw Error('Expected three nonnegative rates per million tokens')
   return (uncached * rates[0] + cached * rates[1] + output * rates[2]) / 1e6
 }
+// Hold the token counts fixed while varying the cache discount.
+export function scenarios(rows, rates) {
+  const observed = rows.map((row) => estimate(row, rates))
+  const input = rows.reduce((sum, row) => sum + row.input, 0)
+  const share = input ? rows.reduce((sum, row) => sum + row.cached, 0) / input : 0
+  const priceAt = (fraction) =>
+    rows.map((row) =>
+      estimate(
+        { uncached: row.input * (1 - fraction), cached: row.input * fraction, output: row.output },
+        rates,
+      ),
+    )
+  return { observed, share, matched: priceAt(share), cold: priceAt(0) }
+}
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [file, ...rates] = process.argv.slice(2)
   if (!file)

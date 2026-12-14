@@ -18,7 +18,7 @@ export function compose(name: string) {
   const panels: Scene['lights'][string][] = []
   let next = 0
   function mat(key: string, color: string, roughness = 0.4, kind: Material['kind'] = 'matte') {
-    id.parse(key)
+    key = id.parse(key.trim().replace(/\s+/g, '_'))
     if (materials[key]) throw Error('Duplicate material ' + key)
     materials[key] = { color, roughness, kind }
     return key
@@ -36,6 +36,7 @@ export function compose(name: string) {
   // opposite fillets to preserve the indexed topology at the limit.
   function box(material: string, position: XYZ, size: XYZ, maxRadius: number, rotation?: XYZ) {
     const radius = Math.min(maxRadius, Math.min(...size) * 0.499)
+    if (radius === 0) return add('box', material, position, size, rotation)
     return add({ kind: 'roundedBox', size, radius }, material, position, size, rotation)
   }
   function tube(material: string, path: XYZ[], radius: number | number[]) {

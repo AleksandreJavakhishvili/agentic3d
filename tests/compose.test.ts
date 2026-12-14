@@ -76,3 +76,17 @@ test('skin preserves world placement and compact branches as editable strokes', 
   assert.ok(Math.abs(Math.min(...points.map((p) => p.z)) - 7.5) < 0.03)
   assert.ok(Math.abs(Math.max(...points.map((p) => p.x)) - 6.35) < 0.03)
 })
+
+test('material labels generate collision-checked IDs and zero fillets keep sharp edges', () => {
+  const { mat, box, scene } = compose('Plaque')
+  const key = mat('  Dark  oak ', '#422200')
+  assert.equal(key, 'Dark_oak')
+  assert.throws(() => mat('Dark_oak', '#000000'), /Duplicate/)
+  assert.throws(() => mat('wood/oak', '#000000'))
+  assert.throws(() => box(key, [0, 0, 0], [5, 5, 1], -1))
+  const board = box(key, [0, 0, 0], [5, 5, 1], 0)
+  const snapshot = scene([0, -12, 4], [0, 0, 0], 8)
+  assert.equal(snapshot.parts![board].shape, 'box')
+  assert.equal(snapshot.parts![board].material, key)
+  assert.doesNotThrow(() => evaluate(snapshot))
+})

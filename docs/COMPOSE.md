@@ -35,3 +35,5 @@ skin(mat('bark', '#764329'), [
 ```
 
 Use at most 32 segments total. Each radius must cover at least 1.5 grid cells. Increase resolution up to 96 for thin details. Smoothing can bridge narrow gaps. Disjoint paths can leave separate shells.
+
+Use the ID returned by `mat` when referring to a label with spaces. For example, `mat('Dark oak', '#422200')` returns `Dark_oak`. The helper trims whitespace and converts internal whitespace runs to underscores. Duplicate IDs are rejected. A zero fillet in `box` produces a sharp primitive.
