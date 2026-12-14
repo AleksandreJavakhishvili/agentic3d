@@ -1,3 +1,4 @@
+import { impactAudit } from './impact-audit.js'
 import { clothSystem } from './native-cloth.js'
 import { canCollide } from './layers.js'
 import { makeSweep } from './broadphase.js'
@@ -194,7 +195,9 @@ function transform(body: Body) {
 
 export const backend: PhysicsBackend = {
   name: 'agentic3d-rigid-v2',
-  async create({ instances, gravity, dt, cloth }) {
+  async create({ instances, gravity, dt, cloth, auditSubsteps = 0 }) {
+    const audit = auditSubsteps ? impactAudit() : undefined
+    let integrationStep = 0
     const bodies = instances.map(makeBody),
       moving = bodies.filter((b) => b.invMass)
     const {
@@ -286,6 +289,7 @@ export const backend: PhysicsBackend = {
             // Keep one constraint per manifold point through all solver iterations.
             const first = !resolved.has(key)
             if (first) {
+              audit?.record(a, b, c, mu, elasticity, threshold)
               // A line contact with a stationary plane can roll continuously.
               // Exclude impacts, rim contacts and bodies in another collision.
               if (b.cylinder && b.invMass) rolling.set(b, null)
@@ -332,6 +336,7 @@ export const backend: PhysicsBackend = {
         if (!penetrations) break
       }
       solveContacts(constraints, supported)
+      audit?.finish()
       // The ballistic prediction includes gravity over h but no friction.
       // Integrate the isolated contact's tangential impulse at mid-step.
       for (const [body, start] of rolling) {
@@ -387,6 +392,7 @@ export const backend: PhysicsBackend = {
         bodies[i].enabled = enabled
       },
       step(seconds, external, probe) {
+        integrationStep++
         contacts.clear()
         clothContacts.clear()
         selfContacts.clear()
@@ -480,11 +486,16 @@ export const backend: PhysicsBackend = {
             }
           }
           for (const { b, target, start, origin } of paths) drive(b, start, origin, target, i / count, h)
+          audit?.begin(
+            Math.ceil(integrationStep / auditSubsteps),
+            1 + ((integrationStep - 1) % auditSubsteps),
+            i,
+          )
           integrate(h, !!external?.size)
           stepCloth(h, g, dt, i === count)
         }
       },
-      diagnostics: () => ({ ...stats }),
+      diagnostics: () => ({ ...stats, ...(audit && { impacts: audit.snapshot() }) }),
       contacts: () =>
         [...contacts.values(), ...clothContacts.values()]
           .sort()

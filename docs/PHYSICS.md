@@ -296,6 +296,23 @@ On a revision with physics, run `npm run -s x simulate '{"steps":120,"stride":30
 
 Native world.diagnostics() snapshots cumulative substeps, direct and sweep passes, pairs reaching the distance check and pairs reaching shape tests. Rapier profiles return null for internal diagnostics. At 64 or more bodies with at least 16 dynamic bodies the native solver sweeps bounding intervals along the widest center span. Dense candidate lists fall back to direct iteration. Each correction pass rebuilds candidates in fixed-first order. A correction that creates a new nearby pair can defer it until the next pass, so dense stacks may differ from earlier versions. See [scale measurements](PHYSICS-BENCHMARK.md).
 
+### Native impact checks
+
+Enable profiling on a native simulation to check rigid contact response, including subdivisions between sampled frames. In a fresh workspace run
+
+```sh
+npm run -s open -- examples/physics.json >/dev/null
+npm run -s x simulate '{"backend":"native","steps":120,"stride":30,"profile":true}'
+```
+
+Read `profile.diagnostics.impacts`. The SDK equivalent for manual stepping is `openPhysics(frame, { auditImpacts: true })` followed by `world.diagnostics()?.impacts`. Ordinary simulation avoids the audit. Profile timings include its cost.
+
+- `checked` counts isolated single-point rigid contacts across integration subdivisions, including resting contacts. Each check compares angular impulse, kinetic energy gain and normal rebound speed. `momentumChecks` counts the subset with two dynamic bodies where linear momentum should be conserved.
+- `skipped` counts contacts excluded for multiple points (`manifold`), moving supports (`driven`), friction on moving nonspheres (`friction`) or a dynamic body shared by multiple pairs (`coupled`), in that priority order. A stationary support may be shared. The audit observes the velocity solve only. Cloth, fiber, pre-drift push transfer, positional correction and missing collisions fall outside it.
+- `violations` counts failed quantities. `firstViolation` records the first metric, body pair, one-based tick, authored substep, adaptive subdivision, error and tolerance. Replay the tick with `observe` on the dynamic participants. Units are kg·mm/s for momentum, kg·mm²/s for angular impulse, kg·mm²/s² for energy gain and mm/s for normal speed. Tolerance is 10⁻⁹ times a per-metric magnitude scale with a floor of one on the scale. Nonfinite readings fail and use null for unrepresentable numbers.
+
+The marble example above checked 112 contacts and excluded two coupled contacts with zero failed quantities. The same command on `examples/rolling.json` skipped all 840 multi-point contacts. Always check coverage before interpreting zero violations. The [verification guide](../verification/README.md) distinguishes the equation proofs from these floating-point observations.
+
 ## Springs and elastic cables
 
 The [pendulum wave](../examples/pendulum-wave.json) hangs seven colored spheres from a rotated rail. Each sphere has two elastic cables. Reduced gravity slows the swing for review. Try the [movie](../../Pendulum%20wave.mp4) or [animated GLB](../../Pendulum%20wave.glb). Reproduce from the studio directory in a fresh workspace.

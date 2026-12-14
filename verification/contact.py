@@ -169,3 +169,31 @@ check(
     [va < vb, e >= 0, e <= 1, impulse >= 0, va + da - vb - db == e * (vb - va)],
     impulse * (2 * (va - vb) + da - db) <= 0,
 )
+
+# Off-center impulse projected onto one principal axis, with angular
+# Jacobian j = (arm cross normal) along that axis. Sum over axes for energy.
+inertia, j, omega, change = Reals("inertia j omega change")
+axis = [inertia > 0, inertia * change == j * impulse]
+check(
+    "angular impulse per principal axis",
+    axis,
+    inertia * (omega + change) - inertia * omega == j * impulse,
+)
+check(
+    "rotational energy contribution",
+    axis,
+    inertia * ((omega + change) ** 2 - omega**2) == impulse * j * (2 * omega + change),
+)
+# Normal inverse effective mass includes the nonnegative j^2 / inertia
+# terms. Work is impulse times the mean of incoming and outgoing speeds.
+k, incoming, outgoing = Reals("k incoming outgoing")
+normal = [
+    k > 0,
+    incoming < 0,
+    e >= 0,
+    e <= 1,
+    impulse * k == -(1 + e) * incoming,
+    outgoing == incoming + impulse * k,
+]
+check("off-center normal restitution", normal, outgoing == -e * incoming)
+check("passive normal impulse work", normal, impulse * (incoming + outgoing) <= 0)

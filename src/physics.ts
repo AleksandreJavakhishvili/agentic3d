@@ -1,3 +1,4 @@
+import type { ImpactReport } from './physics/impact-audit.js'
 import { strandSystem } from './physics/strands.js'
 import { clothSchema, clothInput, clothSummary } from './physics/cloth.js'
 import {
@@ -185,7 +186,7 @@ export function validatePhysics(frame: Frame): void {
 export type PhysicsInput = Omit<
   NonNullable<ReturnType<typeof prepare>>,
   'backend' | 'groups' | 'impulses' | 'forces' | 'medium'
->
+> & { auditSubsteps?: number }
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
 type ImpactProbe = {
@@ -209,6 +210,7 @@ export type Solver = {
     sweepPasses: number
     pairChecks: number
     narrowPhaseTests: number
+    impacts?: ImpactReport
   }
   step(seconds: number, external?: Loads, probe?: ImpactProbe): void
   contacts(): [string, string][]
@@ -236,12 +238,16 @@ async function loadBackend(name: PhysicsInputName) {
 type PhysicsInputName = z.infer<typeof physicsEngineSchema>
 
 /** One fixed-step world. Snapshots belong to the caller. Dispose with free(). */
-export async function openPhysics(frame: Frame) {
+export async function openPhysics(frame: Frame, options: { auditImpacts?: boolean } = {}) {
   const input = prepare(frame)
   if (!input) throw Error('Scene has no physics')
   const { instances, dt } = input
   const count = frame.scene.physics?.substeps ?? 1
-  const integration = { ...input, dt: dt / count }
+  const integration = {
+    ...input,
+    dt: dt / count,
+    auditSubsteps: options.auditImpacts ? count : undefined,
+  }
   const springs = springSystem(frame, integration)
   const contacts = new Map<string, [string, string]>()
   let loads: Record<string, number> = {}
@@ -526,7 +532,7 @@ export async function simulate(
   if (!Number.isSafeInteger(steps) || steps < 0) throw Error('Expected nonnegative integer steps')
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
   const start = options.profile ? performance.now() : 0
-  const world = await openPhysics(frame)
+  const world = await openPhysics(frame, { auditImpacts: options.profile })
   const profile = options.profile
     ? {
         setupMs: performance.now() - start,

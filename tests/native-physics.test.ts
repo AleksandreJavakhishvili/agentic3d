@@ -62,3 +62,93 @@ test('a sphere stays supported at rest for ten seconds', async () => {
 test('does not silently approximate unsupported native bodies', () => {
   assert.throws(() => setup({ ball: sphere(0) }, { ball: { ...dynamic, shape: 'cone' } }), /shape/)
 })
+
+test('native profile audits unsampled collisions without changing motion', async () => {
+  const frame = setup(
+    { left: sphere(-3), right: sphere(0) },
+    {
+      left: { ...dynamic, velocity: [120, 8, 0], friction: 0.6 },
+      right: { ...dynamic, mass: 3, friction: 0.6 },
+    },
+  )
+  const result = await simulate(frame, 12, 12, { profile: true })
+  const report = result.profile!.diagnostics!.impacts!
+  assert.ok(report.checked > 0)
+  assert.equal(report.momentumChecks, report.checked)
+  assert.equal(report.violations, 0)
+  assert.deepEqual(result.frames, (await simulate(frame, 12, 12)).frames)
+})
+test('simultaneous dynamic contacts are excluded from isolated impact checks', async () => {
+  const frame = setup(
+    { left: sphere(-3), center: sphere(0), right: sphere(3) },
+    {
+      left: { ...dynamic, velocity: [120, 0, 0] },
+      center: dynamic,
+      right: { ...dynamic, velocity: [-120, 0, 0] },
+    },
+  )
+  const result = await simulate(frame, 1, 1, { profile: true })
+  const report = result.profile!.diagnostics!.impacts!
+  assert.equal(report.skipped.coupled, 2)
+  assert.equal(report.checked, 0)
+})
+test('runtime audit includes stationary targets and off-center rotation', async () => {
+  const frame = setup(
+    { ball: sphere(-3), block: { ...sphere(0, 4.5), shape: 'box' } },
+    {
+      ball: { ...dynamic, velocity: [120, 0, 0] },
+      block: { ...dynamic, shape: 'box' },
+    },
+  )
+  const result = await simulate(frame, 3, 3, { profile: true })
+  const report = result.profile!.diagnostics!.impacts!
+  assert.ok(report.checked > 0)
+  assert.equal(report.violations, 0)
+  const floor = setup(
+    { ball: sphere(-3), wall: { ...sphere(0), shape: 'box' } },
+    {
+      ball: { ...dynamic, velocity: [120, 0, 0] },
+      wall: fixed,
+    },
+  )
+  const wall = (await simulate(floor, 3, 3, { profile: true })).profile!.diagnostics!.impacts!
+  assert.ok(wall.checked > 0)
+  assert.equal(wall.momentumChecks, 0)
+  assert.equal(wall.violations, 0)
+})
+
+test('rotating anisotropic bodies pass the audit across 96 off-center approaches', async () => {
+  for (let i = 0; i < 96; i++) {
+    const frame = evaluate({
+      ...base,
+      parts: {
+        marble: { ...base.parts.marble, position: [-17, (i % 7) - 3, (i % 5) - 2] },
+        stop: {
+          ...base.parts.stop,
+          position: [0, 0, 0],
+          rotation: [i * 11, i * 7, i * 3],
+          dimensions: [10, 12, 18],
+        },
+      },
+      physics: {
+        backend: 'native',
+        dt: 1 / 120,
+        substeps: 1 + (i % 4),
+        gravity: [0, 0, 0],
+        bodies: {
+          marble: { ...base.physics.bodies.marble, velocity: [320, 0, 0], friction: 0 },
+          stop: {
+            ...dynamic,
+            shape: 'box',
+            mass: 0.01 + i / 100,
+            angularVelocity: [0, 1, 2],
+            restitution: (i % 9) / 8,
+          },
+        },
+      },
+    })
+    const report = (await simulate(frame, 12, 12, { profile: true })).profile!.diagnostics!.impacts!
+    assert.ok(report.momentumChecks > 0, 'missing collision at case ' + i)
+    assert.equal(report.violations, 0, JSON.stringify({ i, report }))
+  }
+})
