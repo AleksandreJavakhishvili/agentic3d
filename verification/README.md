@@ -4,7 +4,7 @@ Run these from the studio directory after installing Node dependencies. The firs
 
 ```sh
 uv run verification/contact.py
-node --import tsx --test tests/sphere-crossing.test.ts tests/impulse-verification.test.ts tests/native-physics.test.ts tests/violation.test.ts tests/strands.test.ts
+node --import tsx --test tests/sphere-crossing.test.ts tests/impulse-verification.test.ts tests/native-physics.test.ts tests/violation.test.ts tests/strands.test.ts tests/strand-reaction.test.ts
 ```
 
 ## What the results mean
@@ -30,6 +30,8 @@ The [continuous search](../src/physics/strand-sweep.ts) holds two link parameter
 [Lean](lean/Strand.lean) proves the chord identity and an interval exclusion rule over rationals. Given lower bounds a² and b² on the endpoint gaps, if travel squared is at most (a+b)², the gap stays above or equal to ((1−u)a−ub)². Thus the interval cannot contain a negative gap. The generator loads this after the common vector definitions in Sweep.lean. Numerical minimization, rounding and solver ordering remain outside that proof.
 
 For a single swept contact, `Strand.nodeWork` proves the normal momentum change and the change in twice kinetic energy of a mobile node under a signed impulse along a unit normal. `Strand.projection` combines four such work terms. Let D be the sum of squared mobile interpolation weights times inverse node masses. Let P be the pinned contribution to relative normal speed. Assuming D ≥ 0 and an impulse J solving the closing-speed equation, the outgoing normal speed is zero and twice the mobile kinetic energy change equals −2JP − J²D. Moving roots can supply work. `Strand.freeMomentum` proves cancellation of signed impulses when both mobile weight pairs sum to one. These are rational identities for a frozen contact. The entire simulation also includes springs, damping, length projection and repeated contacts.
+
+For dynamic roots, `Strand.sharedAxis` proves the velocity response and kinetic work of two signed loads on one translational or principal rotation axis. Squaring their sum retains the cross term. `Strand.sumWork` combines independent axes. `Strand.coupled` proves that the combined mobile and rigid energy gain is bounded by work from prescribed motion, assuming a nonnegative effective inverse mass and the solved normal equation. The proof assumes correct axis coefficients and excludes time integration and floating-point error. [A rotating sphere test](../tests/strand-reaction.test.ts) checks the signed couple and energy loss using both actual backends. [Perpendicular links](../tests/strands.test.ts) check off-center impulses, unequal masses and a moving child.
 
 The [exact oracle](contact.py) independently asks Z3 whether two perpendicular translating links can overlap for any pair of link coordinates and any time up to the proposed entry. The 96 fixtures span five mass ratios, equal and unequal widths, misses past a tip and a moving root. All 64 entries agreed within 10⁻⁷ of a substep. Separately, the checker recovers the interior witness analytically and compares every outgoing velocity component at the reported sample to 10⁻¹⁰ in substep units. It checks mobile momentum to 10⁻¹² for free contacts and to 10⁻¹⁰ after accounting for the pin impulse in driven cases. Kinetic energy must decrease after subtracting supplied work. A negative control asks Z3 for a case where ignoring mass fails to close the gap.
 

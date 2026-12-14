@@ -12,6 +12,14 @@ for (const [name, matrix] of Object.entries(result.frames.at(-1)!.transforms)) {
 }
 ```
 
+## Swept fiber reactions
+
+Set `physics.strandNodeMassKg` between 10⁻¹² and 1000 kg to enable feedback. Enable [strand CCD and contact](MODELING.md#strand-dynamics) for the relevant layers. The effective mass of each mobile node is this value times its layer's `relativeMass`. Rigid body masses stay as authored.
+
+After each rigid substep the strand solver applies the signed pin share of a closing impact at the current world root. This changes linear and angular velocities immediately. The next substep integrates the changed pose. Repeated contacts read the updated velocities. For two roots on the same body the solver combines their signed contributions before computing translational and rotational inverse mass. A child animated relative to a dynamic parent contributes prescribed motion in the current parent frame. Fixed and kinematic bodies receive no impulse.
+
+This feature covers normal impulses at swept crossings. Static overlap correction, length projection, gravity and restoring springs do not push the carrier. The rigid contact certificate covers the earlier rigid solve only. See the [single contact proof](../verification/README.md#moving-strand-checks) and [measured velocities](../benchmarks/fibers/README.md#carrier-reaction).
+
 ## Scene fields
 
 `physics` accepts ten keys. All objects use strict schemas.

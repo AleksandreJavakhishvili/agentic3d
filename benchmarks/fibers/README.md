@@ -199,3 +199,16 @@ The native run stopped at tick 8, fraction 0.597699. Five swept corrections occu
 These are 120 ticks of the paired brushes, with one side counted to avoid duplicates. Timing includes inspections and varies with CPU load. One physical impact can produce multiple sweep corrections. Measuring only endpoint overlap can reward missed crossings. At four passes, swept motion produced more endpoint overlap than discrete motion. The example uses twelve passes as a compromise. A zero endpoint deficit does not establish continuous separation of rendered geometry.
 
 The search bisects uncertain intervals up to depth 24 and 256 midpoint evaluations per candidate link pair. It uses the earliest sampled overlap found when limited and reports the incomplete search. An unresolved interval without a sampled hit can miss contact. The [verification notes](../../verification/README.md#moving-strand-checks) describe the mathematical scope.
+
+## Carrier reaction
+
+Run `node --import tsx benchmarks/fibers/reaction.ts` from the studio directory. Two 10 g pads carrying 96 strands each coast past one another for 40 ticks in zero gravity. The rigid colliders ignore one another. The coarse layer has three times the mobile node mass of the fine layer. Both runs use swept contact.
+
+| Backend | Fine node mass | Lower final vx (mm/s) | Upper final vx (mm/s) | Swept corrections |
+| --- | --- | ---: | ---: | ---: |
+| Native | Feedback off | 80 | −80 | 3140 |
+| Native | 1 mg | 77.865 | −77.507 | 3097 |
+| Rapier | Feedback off | 80 | −80 | 3155 |
+| Rapier | 1 mg | 77.907 | −77.488 | 3179 |
+
+Neither backend hit the search limit in this run. The correction counts include repeated interactions. Small trajectory differences change later contacts. The carriers alone form an open system because mobile strand nodes also carry momentum. These numbers exercise [swept root reactions](../../docs/PHYSICS.md#swept-fiber-reactions) and do not establish material accuracy for a real brush.

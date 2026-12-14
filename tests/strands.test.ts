@@ -530,13 +530,33 @@ function crossing(
   offset = 0,
   substeps = 1,
   masses = [1, 1],
+  rootHit?: { kg?: number; animated?: boolean },
 ) {
   const scene = pairedBrush(backend)
   delete scene.animation
+  if (rootHit?.animated) {
+    scene.parts!.slider = { ...scene.parts!.lower, parent: 'lower', position: [0, 0, 0] }
+    scene.fibers!.coarse.source = 'slider'
+    scene.fibers!.coarse.dynamics!.frequencyHz = 1000
+    scene.animation = {
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.slider.position',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 1, value: [120, 0, 0] },
+          ],
+        },
+      ],
+    }
+  }
   const parts = {
     ...scene.parts,
     lower: { ...scene.parts!.lower, position: [-0.5, 0, 0] },
-    upper: { ...scene.parts!.upper, position: [0.5, offset, 10] },
+    upper: rootHit
+      ? { ...scene.parts!.upper, position: [0.5, -0.5, 2.5], rotation: [-90, 0, 0] }
+      : { ...scene.parts!.upper, position: [0.5, offset, 10] },
   }
   const body = (v: number) => ({ type: 'dynamic', shape: 'box', velocity: [v, 0, 0], collidesWith: [] })
   for (const layer of Object.values(scene.fibers!)) {
@@ -549,7 +569,12 @@ function crossing(
   const frame = evaluate({
     ...scene,
     parts,
-    physics: { ...scene.physics, substeps, bodies: { lower: body(120), upper: body(-120) } },
+    physics: {
+      ...scene.physics,
+      strandNodeMassKg: rootHit?.kg,
+      substeps,
+      bodies: { lower: body(rootHit?.animated ? 0 : 120), upper: body(-120) },
+    },
   })
   function ring(z: number, r: number) {
     return [r, 0, z, -r / 2, r, z, -r / 2, -r, z]
@@ -562,6 +587,10 @@ function crossing(
       0,
       9,
     ]
+  if (rootHit) {
+    const xyz = frame.model.meshes[frame.model.objects.coarse.mesh].positions
+    for (let i = 1; i < xyz.length; i += 3) xyz[i] += 2
+  }
   return frame
 }
 
@@ -648,3 +677,67 @@ for (const backend of ['native', 'rapier'] as const)
     assert.ok((await joint([1, 4])) < equal - 0.1)
     assert.equal(heavy, await joint([16, 4]))
   })
+
+for (const backend of ['native', 'rapier'] as const)
+  test(
+    backend + ' off-center swept root impulses include angular inertia and physical node mass',
+    async (t) => {
+      // Perpendicular 5 mm root links cross halfway along each axis.
+      // Minimize their squared gap for a linear taper of 0.15 / 5.
+      const slope = 0.03
+      const nx = Math.sqrt(1 - 2 * slope * slope)
+      const width = 0.15 / (nx * nx)
+      const pin = 0.5 - (slope * width) / 5
+      const n = new Vector3(-nx, -slope, slope)
+      const ix = 122 / 12,
+        iz = 521 / 12
+      for (const [a, b, kg] of [
+        [1, 1, 0],
+        [2, 2, 0.05],
+        [1, 4, 0.1],
+      ]) {
+        const w = await openPhysics(crossing(backend, true, 0, 1, [a, b], { kg: kg || undefined }))
+        t.after(() => w.free())
+        w.step()
+        const state = w.strandState().coarse
+        assert.equal(state.sweptCorrections, 1)
+        assert.ok(Math.abs(state.firstSweepFraction! - (1 - width * nx) / 2) < 1e-6)
+        const lower = w.motion('lower'),
+          upper = w.motion('upper')
+        const inv =
+          (1 - pin) ** 2 * (1 / a + 1 / b) +
+          kg * pin ** 2 * (2 + (4 * slope ** 2) / ix + (4 * nx ** 2) / iz)
+        const j = (kg * 240 * nx) / inv
+        const kick = n.clone().multiplyScalar(pin * j)
+        const measured = new Vector3(...lower.velocityMmS).sub(new Vector3(120, 0, 0))
+        assert.ok(measured.distanceTo(kick) < 0.0001, JSON.stringify({ measured, kick }))
+        assert.ok(
+          new Vector3(...upper.velocityMmS)
+            .add(new Vector3(120, 0, 0))
+            .add(kick)
+            .length() < 0.0001,
+        )
+        assert.ok(
+          new Vector3(...lower.spinRadS).distanceTo(
+            new Vector3((2 * kick.z) / ix, 0, (-2 * kick.x) / iz),
+          ) < 0.00001,
+        )
+        assert.ok(new Vector3(...upper.spinRadS).length() < 0.00001)
+      }
+    },
+  )
+
+test('moving child transmits a root impulse to its initially stationary parent', async (t) => {
+  const kicks = []
+  for (const animated of [false, true]) {
+    const w = await openPhysics(crossing('native', true, 0, 1, [1, 1], { kg: 0.1, animated }))
+    t.after(() => w.free())
+    const before = w.motion('lower').velocityMmS[0]
+    w.step()
+    assert.equal(w.strandState().coarse.sweptCorrections, 1)
+    kicks.push(w.motion('lower').velocityMmS[0] - before)
+  }
+  // The stiff driven layer tracks the freely coasting reference to
+  // within one percent despite its mobile nodes starting at rest.
+  assert.ok(kicks[1] < 0 && Math.abs(kicks[1] / kicks[0] - 1) < 0.01, JSON.stringify(kicks))
+})

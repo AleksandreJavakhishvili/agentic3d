@@ -1,6 +1,7 @@
+import type { strandReaction } from './strand-reaction.js'
 import { strandEntry } from './strand-sweep.js'
 import { linkMasks } from './link-masks.js'
-import { Vector3 } from 'three'
+import { type Matrix4, Vector3 } from 'three'
 
 // Two lengths, four world-space rest vectors, then current and previous
 // positions of each mobile node.
@@ -20,13 +21,15 @@ type ContactLayer = {
   data: Float64Array
   radius: number
   selfCollision: boolean
+  driven?: Matrix4
+  body?: number
   relativeMass?: number
   iterations: number
   ccd?: boolean
   velocity?: Float64Array
 }
 
-export function strandContacts(inputs: ContactLayer[]) {
+export function strandContacts(inputs: ContactLayer[], reaction?: ReturnType<typeof strandReaction>) {
   const continuous = inputs.some((layer) => layer.ccd)
   let count = 0
   const layers = inputs.map((input) => {
@@ -182,9 +185,15 @@ export function strandContacts(inputs: ContactLayer[]) {
     candidate(boundary(A, D + B), 1)
     return best - tolerance
   }
-  function speed(layer: Layer, i: number, weight: number) {
+  function speed(layer: Layer, i: number, weight: number, coupled: boolean) {
     const k = (i >> 1) * 6
     const middle = a.fromArray(layer.velocity!, k).dot(n)
+    if (coupled) {
+      if (!layer.driven) return middle * (1 - weight)
+      const root = a.fromArray(layer.data, (i >> 1) * stride + baseIndex)
+      const drift = root.sub(b.copy(root).applyMatrix4(layer.driven))
+      return middle * (1 - weight) + drift.dot(n) * weight
+    }
     const end =
       i & 1
         ? a.fromArray(layer.velocity!, k + 3).dot(n)
@@ -281,9 +290,19 @@ export function strandContacts(inputs: ContactLayer[]) {
       distance += (1 - fraction) * (n.dot(deltaW) + s * n.dot(deltaU) - t * n.dot(deltaV))
       if (distance >= width(s, t)) return false
       if (left.velocity && right.velocity) {
-        const approach = speed(left, i, s) - speed(right, j, t)
+        const first =
+          !(i & 1) && reaction ? reaction.root(left.body, left.data, ai + baseIndex, s) : undefined
+        const second =
+          !(j & 1) && reaction ? reaction.root(right.body, right.data, bi + baseIndex, -t) : undefined
+        const response =
+          first || second
+            ? reaction!.response(n, first, second, equal ? (left.relativeMass ?? 1) : 1)
+            : undefined
+        const approach =
+          speed(left, i, s, !!first) - speed(right, j, t, !!second) + (response?.speed ?? 0)
         if (approach < 0) {
-          const impulse = -approach / inverseEffectiveMass
+          const impulse = -approach / (inverseEffectiveMass + (response?.inverseMass ?? 0))
+          response?.apply(impulse)
           const x = (i >> 1) * 6,
             y = (j >> 1) * 6
           move(left.velocity, x, invLeft * p * impulse)

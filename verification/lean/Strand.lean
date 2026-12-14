@@ -63,3 +63,40 @@ theorem freeMomentum (p q r h j : Rat) (left : p+r = 1) (right : q+h = 1) :
     p*j-q*j+r*j-h*j = 0 := by grind
 
 end Strand
+
+namespace Strand
+open Sweep
+
+-- For one principal axis, two roots on the same body add their
+-- signed linear or angular coefficients before squaring. Here m
+-- is mass for translation and moment of inertia for rotation.
+theorem sharedAxis (v a b m inv j : Rat) (inverse : m*inv = 1) :
+    let out := v+inv*a*j+inv*b*j
+    let k := inv*(a+b)*(a+b)
+    (a+b)*(out-v) = j*k ∧
+    m*(out*out-v*v) = work ((a+b)*v) k j := by
+  dsimp [work]
+  grind
+
+-- Work terms sum across independent axes and bodies.
+theorem sumWork (v w d e j : Rat) :
+    work v d j + work w e j = work (v+w) (d+e) j := by
+  unfold work
+  grind
+
+-- Node and dynamic root work together. Only a prescribed moving
+-- support can supply external work to this frozen normal solve.
+theorem coupled (nodes roots driven dn dr j : Rat)
+    (positive : 0 ≤ dn+dr)
+    (solve : nodes+roots+driven+j*(dn+dr) = 0) :
+    work nodes dn j + work roots dr j ≤ -2*j*driven := by
+  have loss := Rat.mul_nonneg (square j) positive
+  rw [sumWork]
+  have identity : work (nodes+roots) (dn+dr) j =
+      -2*j*driven-j*j*(dn+dr) := by
+    unfold work
+    grind
+  rw [identity]
+  exact (show ∀ x y : Rat, 0 ≤ y → x-y ≤ x by grind) _ _ loss
+
+end Strand

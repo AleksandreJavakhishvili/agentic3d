@@ -61,6 +61,14 @@ export const physicsSchema = z.strictObject({
     .min(1 / 1000)
     .max(1 / 30)
     .default(1 / 120),
+  strandNodeMassKg: z
+    .number()
+    .min(1e-12)
+    .max(1000)
+    .optional()
+    .describe(
+      'Enable swept root impulses on dynamic carriers. Mass in kg per mobile node at relativeMass 1.',
+    ),
   substeps: z
     .int()
     .min(1)
@@ -270,7 +278,8 @@ export async function openPhysics(
   let loads: Record<string, number> = {}
   const backend = await loadBackend(input.backend)
   const solver = await backend.create(integration)
-  const strands = strandSystem(frame, integration, solver)
+  const disabled = new Set<string>()
+  const strands = strandSystem(frame, integration, solver, disabled)
   const indices = new Map(instances.map(({ name }, i) => [name, i]))
   const forces = forceSystem(input.forces, indices, input)
   let hasForces = input.forces.length > 0 || forces.hasDrag
@@ -289,7 +298,6 @@ export async function openPhysics(
     if (!positions.every(Number.isFinite)) throw Error('Nonfinite cloth positions: ' + name)
     return positions
   }
-  const disabled = new Set<string>()
   const invalidated = new Set<string>()
   // Keep authored matrices exact until integration, even for f32 backends.
   const authored = new Set(indices.keys())

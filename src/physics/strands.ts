@@ -1,3 +1,4 @@
+import { strandReaction } from './strand-reaction.js'
 import { layout, strandContacts } from './strand-contact.js'
 import { Matrix4, Vector3 } from 'three'
 import { poseSampler } from '../animated-pose.js'
@@ -268,18 +269,29 @@ function strands(
   }
 }
 
-export function strandSystem(frame: Frame, input: PhysicsInput, solver: Solver) {
+export function strandSystem(
+  frame: Frame,
+  input: PhysicsInput,
+  solver: Solver,
+  disabled: ReadonlySet<string>,
+) {
   const recipes = Object.entries(frame.scene.fibers ?? {}).filter(([, v]) => v.dynamics)
   if (!recipes.length) return
   const ids = new Map(input.instances.map((v, i) => [v.name, i]))
   const compile = poseSampler(frame.scene, new Set(ids.keys()))
   const gravity = new Vector3(...input.gravity)
+  const kg = frame.scene.physics?.strandNodeMassKg
   const layers = recipes.map(([name, recipe]) => {
     const source = recipe.source
     const local = ids.has(source) ? undefined : compile(source)
     const body = ids.get(local?.root ?? source)
     const matrix = new Matrix4(),
       offset = new Vector3()
+    // For an animated child, compare both local poses in the same rigid
+    // frame. Only the relative animation supplies external work.
+    const driven = kg && local?.driven && body !== undefined ? new Matrix4() : undefined
+    const inversePose = new Matrix4()
+    let lastTime = 0
     function pose(seconds: number) {
       matrix.identity()
       if (body !== undefined) {
@@ -287,7 +299,10 @@ export function strandSystem(frame: Frame, input: PhysicsInput, solver: Solver) 
         offset.copy(input.instances[body].center).applyQuaternion(orientation)
         matrix.makeRotationFromQuaternion(orientation).setPosition(position.sub(offset))
       }
+      if (driven) driven.copy(matrix).multiply(local!.at(lastTime))
       if (local) matrix.multiply(local.at(seconds))
+      if (driven) driven.multiply(inversePose.copy(matrix).invert())
+      lastTime = seconds
       return matrix
     }
     const asset = recipe.compressAgainst
@@ -298,7 +313,16 @@ export function strandSystem(frame: Frame, input: PhysicsInput, solver: Solver) 
       system.reset(pose(seconds), body === undefined ? undefined : solver.motion(body))
     }
     if (body !== undefined && input.instances[body].config.type === 'dynamic') reset(0)
-    return { name, pose, system, reset, body, settings: recipe.dynamics!, radius: recipe.radius * 0.6 }
+    return {
+      name,
+      pose,
+      system,
+      reset,
+      body,
+      driven,
+      settings: recipe.dynamics!,
+      radius: recipe.radius * 0.6,
+    }
   })
   // Separate named groups share no state. A private group retains the
   // original self-contact behavior for layers with no group name.
@@ -313,10 +337,13 @@ export function strandSystem(frame: Frame, input: PhysicsInput, solver: Solver) 
     groups.set(key, members)
   }
   const summaries = new Map<Layer, () => ReturnType<ReturnType<typeof strandContacts>['summary']>>()
+  const reaction = kg ? strandReaction(input, solver, disabled, kg) : undefined
   const solvers = Array.from(groups.values(), (members) => {
     members.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     const contacts = strandContacts(
-      members.map(({ name, system, radius, settings }) => ({
+      members.map(({ name, system, radius, settings, body, driven }) => ({
+        driven,
+        body,
         name,
         data: system.data,
         velocity: system.velocity,
@@ -326,6 +353,7 @@ export function strandSystem(frame: Frame, input: PhysicsInput, solver: Solver) 
         relativeMass: settings.relativeMass,
         iterations: settings.collisionIterations ?? 4,
       })),
+      reaction,
     )
     members.forEach((layer, i) => summaries.set(layer, () => contacts.summary(i)))
     return {
