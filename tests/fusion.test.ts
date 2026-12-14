@@ -111,3 +111,65 @@ test('rotated solids and indexed imports retain outward shading across tight joi
     assert.equal(r.components, 1)
   }
 })
+
+test('subtract cuts a through slot across grid boundaries on all three axes', () => {
+  for (let axis = 0; axis < 3; axis++) {
+    const dimensions = [40, 40, 40]
+    dimensions[axis] = 1
+    const frame = evaluate({
+      ...fixture,
+      parts: { a: cube, b: { ...cube, material: 'slate', dimensions } },
+    })
+    const r = fuseParts(frame, { ...args, parts: ['a'], subtract: { parts: ['b'], clearance: 0.25 } })
+    assert.equal(r.components, 2)
+    assert.ok(r.removedSamples! > 0)
+    assert.equal(r.part.material, 'clay')
+    assert.ok(!Object.hasOwn(r.changes.parts, 'b'))
+    assert.ok(Math.abs(volume(r.changes.assets.joined) - 40) < 0.5)
+    assert.deepEqual(r.audit.edges, { boundary: 0, nonManifold: 0, windingConflicts: 0 })
+    assert.equal(r.audit.degenerate, 0)
+  }
+})
+test('a fully enclosed cutter produces inward faces and the expected net volume', () => {
+  const frame = evaluate({
+    ...fixture,
+    parts: { a: cube, b: { ...cube, dimensions: [2, 2, 2], rotation: [0, 0, 32] } },
+  })
+  const r = fuseParts(frame, { ...args, parts: ['a'], subtract: { parts: ['b'] } })
+  assert.equal(r.components, 2)
+  assert.ok(Math.abs(volume(r.changes.assets.joined) - 56) < 0.5)
+  assert.equal(r.audit.normals?.opposingTriangles, 0)
+})
+test('two overlapping cutters preserve independent placements, failures preserve history', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const scene = evaluate({
+    ...fixture,
+    parts: {
+      a: cube,
+      b: { ...cube, dimensions: [2, 12, 1] },
+      c: { ...cube, dimensions: [1, 12, 2] },
+      far: { ...cube, position: [20, 20, 20] },
+      cover: { ...cube, dimensions: [20, 20, 20] },
+    },
+  }).scene
+  const { revision: base } = await studio.call('replace', {
+    base: (await studio.call('inspect', { select: [] })).revision,
+    scene,
+    label: 'Die',
+  })
+  const request = { ...args, base, label: 'Cut', parts: ['a'] }
+  for (const parts of [['a'], ['b', 'b'], ['cover'], ['far'], ['missing']]) {
+    await assert.rejects(studio.call('fuse_parts', { ...request, subtract: { parts } }))
+  }
+  await assert.rejects(studio.call('fuse_parts', request))
+  await assert.rejects(
+    studio.call('fuse_parts', { ...request, subtract: { parts: ['b'], clearance: -1 } }),
+  )
+  const result = await studio.call('fuse_parts', { ...request, subtract: { parts: ['b', 'c'] } })
+  assert.equal(result.revision, base + 1)
+  const saved = (await studio.call('inspect', {})).scene
+  assert.equal(saved.parts?.a, undefined)
+  for (const name of ['b', 'c']) assert.deepEqual(saved.parts![name], scene.parts![name])
+  assert.ok(Math.abs(volume(saved.assets!.joined) - 52) < 0.5)
+})

@@ -10,10 +10,10 @@ Run `uv run benchmarks/cost/discovery.py` from the studio directory after instal
 
 | Interface | Listing | Follow-up responses | Total tokens | Reduction within interface |
 | --- | ---: | ---: | ---: | ---: |
-| CLI full help | 254,203 | 0 | 254,203 | baseline |
-| CLI compact index, render help, material fields | 1,016 | 578 + 127 | 1,721 | 99.3% |
-| MCP full tool schemas | 146,204 | 0 | 146,204 | baseline |
-| MCP compact, all commands | 14,539 | 147 | 14,686 | 90.0% |
+| CLI full help | 254,370 | 0 | 254,370 | baseline |
+| CLI compact index, render help, material fields | 1,011 | 578 + 127 | 1,716 | 99.3% |
+| MCP full tool schemas | 146,308 | 0 | 146,308 | baseline |
+| MCP compact, all commands | 14,643 | 147 | 14,790 | 89.9% |
 | MCP compact, inspect + edit + render only | 1,096 | 147 | 1,243 | 99.1% |
 
 Counts use `o200k_base` on CLI stdout including its trailing newline, or compact JSON serialization of the SDK's MCP list and tool results. Full listings already contain the requested fields. Compact MCP retains the individual tool names and resolves `changes.materials.*` with one additional call. The three-command selection deliberately narrows the available tools. [Configuration and examples](../../README.md#agent-access) cover both modes.

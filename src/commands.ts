@@ -180,11 +180,12 @@ export const commands = {
     },
   ),
   fuse_parts: command(
-    'Replace selected closed static parts with one sampled mesh in a new revision. Small features may merge or disappear.',
+    'Fuse closed static parts and optionally subtract retained solids. Sampling may lose small features.',
     { ...write, ...fusionShape },
     (store, a) => {
-      const { changes, ...report } = fuseParts(evaluate(store.get(a.base).scene), a)
-      const { revision } = store.edit(a.base, a.label, changes)
+      const { base, label, ...request } = a
+      const { changes, ...report } = fuseParts(evaluate(store.get(base).scene), request)
+      const { revision } = store.edit(base, label, changes)
       return { revision, ...report }
     },
   ),

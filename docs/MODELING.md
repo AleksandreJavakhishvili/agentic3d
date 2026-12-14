@@ -239,6 +239,25 @@ npm run -s x fuse_parts '{"base":2,"label":"Join palm and fingers","name":"glove
 - Sampling can round sharp corners, close holes or lose thin features even at zero smoothing. Edge checks do not establish freedom from self-intersections or manufacturing tolerances. Keep independent moving parts separate. The fused mesh has no procedural link to the sources.
 - Bounds include 200,000 total input triangles, five million grid points, 100 million candidate point-to-triangle checks and the usual output asset limits. Reduce resolution, blend distance or input complexity if the operation exceeds these bounds.
 
+### Cutting a recess or through slot
+
+Use `subtract` with `fuse_parts` to fit a static shell around existing solids. For example, this SDK request joins two pads and leaves space for a pin.
+
+```ts
+const result = await studio.call('fuse_parts', {
+  base, label: 'Fit bearing', name: 'bearing',
+  parts: ['upperPad', 'lowerPad'],
+  subtract: { parts: ['pin'], clearance: 0.15 },
+  smooth: 0.5, resolution: 112,
+})
+```
+
+With subtraction, one target is sufficient. Select up to 16 distinct closed cutters separate from the targets. The engine retains them with their materials and transforms. Remove their placements in a subsequent edit if they were temporary tooling. The pure SDK helper `fuseParts(frame, request)` accepts the same modeling fields without base or label and returns the proposed changes with the report.
+
+The engine first blends the targets. It then subtracts the union of the cutters, expanding each by `clearance` mm (default zero). Cutter size does not change grid spacing. The report includes `removedSamples`, the number of interior grid points excluded across all cuts. The operation fails if the group removes no samples or removes the entire object. A single thin cutter can still be missed when others succeed. Check the resulting geometry against every relevant part.
+
+The requested offset is approximate. Inspect `step`, measured gaps, containment and remaining wall thickness before using the result. The [grip study](../benchmarks/fibers/README.md#fitting-the-envelope) tests separate materials, intersecting details and an unchanged held object. This edit bakes the result and provides no dynamic grip constraint.
+
 ## Check and seat supports
 
 Use `support` through the CLI, SDK or MCP for feet, stands or mounting pads on an infinite horizontal plane. Pick 1–64 visible object IDs and supply the world height in millimetres. For example, with the round four Pip scene loaded, test a hypothetical vertical load at the world origin.

@@ -8,7 +8,17 @@ import { auditMesh, nextCorner } from './mesh.js'
 import type { Frame, Geometry } from './types.js'
 
 export const fusionShape = {
-  parts: z.array(id).min(2).max(16).describe('Ordered static parts to replace by a single mesh'),
+  parts: z.array(id).min(1).max(16).describe('Ordered static parts to replace by a single mesh'),
+  subtract: z
+    .strictObject({
+      parts: z.array(id).min(1).max(16).describe('Closed solids to cut out and retain as scene parts'),
+      clearance: z
+        .number()
+        .nonnegative()
+        .default(0)
+        .describe('Expand each cutter in mm before subtraction. Approximate at grid resolution.'),
+    })
+    .optional(),
   name: id.describe('New part and mesh asset ID'),
   material: id.optional().describe('Required when the parts have different materials'),
   resolution: z.int().min(16).max(160).default(80).describe('Cells across the longest axis'),
@@ -20,23 +30,26 @@ type Grid = ReturnType<typeof fieldGrid>
 function crossings(a: Vector3, b: Vector3, c: Vector3, grid: Grid, events: Int32Array) {
   const {
     origin: [ox, oy, oz],
-    count: [nx, ny],
+    count: [nx, ny, nz],
     step,
   } = grid
   const area = edge(a, b, c.y, c.z)
   if (!area) return
   if (area < 0) [b, c] = [c, b]
-  const y0 = Math.ceil((Math.min(a.y, b.y, c.y) - oy) / step),
-    y1 = Math.floor((Math.max(a.y, b.y, c.y) - oy) / step)
-  const z0 = Math.ceil((Math.min(a.z, b.z, c.z) - oz) / step),
-    z1 = Math.floor((Math.max(a.z, b.z, c.z) - oz) / step)
+  const y0 = Math.max(0, Math.ceil((Math.min(a.y, b.y, c.y) - oy) / step)),
+    y1 = Math.min(ny - 1, Math.floor((Math.max(a.y, b.y, c.y) - oy) / step))
+  const z0 = Math.max(0, Math.ceil((Math.min(a.z, b.z, c.z) - oz) / step)),
+    z1 = Math.min(nz - 1, Math.floor((Math.max(a.z, b.z, c.z) - oz) / step))
   for (let k = z0; k <= z1; k++)
     for (let j = y0; j <= y1; j++) {
       const y = oy + j * step,
         z = oz + k * step
       const x = crossingX(a, b, c, y, z)
       if (x === undefined) continue
-      events[Math.ceil((x - ox) / step) + nx * (j + ny * k)] += Math.sign(area)
+      // Cutters can span the whole grid. Fold crossings to the left into
+      // the first sample and keep a sentinel to check winding at the right.
+      const at = Math.max(0, Math.min(nx, Math.ceil((x - ox) / step)))
+      events[at + (nx + 1) * (j + ny * k)] += Math.sign(area)
     }
 }
 
@@ -46,15 +59,16 @@ function accumulate(
   values: Float64Array,
   smooth: number,
   budget: { left: number },
+  clearance?: number,
 ) {
   const {
     origin: [ox, oy, oz],
     count: [nx, ny, nz],
     step,
   } = grid
-  const events = new Int32Array(values.length)
+  const events = new Int32Array((nx + 1) * ny * nz)
   // Distances beyond the blend band cannot influence the zero surface.
-  const band = smooth + 2 * step
+  const band = (clearance ?? smooth) + 2 * step
   const distances = new Float64Array(values.length).fill(band * band)
   const box = new Box3(),
     triangle = new Triangle(),
@@ -72,7 +86,8 @@ function accumulate(
       y1 = Math.min(ny - 1, Math.floor((box.max.y - oy) / step))
     const z0 = Math.max(0, Math.ceil((box.min.z - oz) / step)),
       z1 = Math.min(nz - 1, Math.floor((box.max.z - oz) / step))
-    budget.left -= (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1)
+    if (y0 > y1 || z0 > z1) continue
+    budget.left -= Math.max(1, x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1)
     if (budget.left < 0)
       throw Error('Fusion work limit exceeded. Reduce resolution, smooth or triangle count')
     crossings(a, b, c, grid, events)
@@ -86,17 +101,26 @@ function accumulate(
         }
   }
   let interior = false
+  let removed = 0
+  let event = 0
   for (let row = 0; row < values.length; row += nx) {
     let winding = 0
     for (let n = row; n < row + nx; n++) {
-      winding += events[n]
+      winding += events[event++]
       const d = Math.sqrt(distances[n])
       if (winding && d > 0) interior = true
-      values[n] = smoothUnion(values[n], winding ? -d : d, smooth)
+      const distance = winding ? -d : d
+      if (clearance === undefined) values[n] = smoothUnion(values[n], distance, smooth)
+      else {
+        if (values[n] < 0 && distance <= clearance) removed++
+        values[n] = Math.max(values[n], clearance - distance)
+      }
     }
-    if (winding) throw Error('Unbalanced mesh crossings. Check geometry or change resolution')
+    if (winding + events[event++])
+      throw Error('Unbalanced mesh crossings. Check geometry or change resolution')
   }
-  if (!interior) throw Error('Fusion missed a thin part. Increase resolution')
+  if (!interior && clearance === undefined) throw Error('Fusion missed a thin part. Increase resolution')
+  return removed
 }
 
 // Average normals over one ring without moving the silhouette. Avoid
@@ -160,10 +184,9 @@ function finishSurface(mesh: Geometry) {
   return components
 }
 
-export function fuseParts(
-  { scene, model }: Frame,
-  { parts, name, material, resolution, smooth }: z.output<typeof options>,
-) {
+export function fuseParts({ scene, model }: Frame, request: z.input<typeof options>) {
+  const { parts, name, material, resolution, smooth, subtract } = options.parse(request)
+  if (parts.length < 2 && !subtract) throw Error('Fusion needs two parts or a subtraction')
   if (scene.physics || scene.game || scene.animation) throw Error('Fusion requires a static scene')
   if (model.objects[name] || scene.assets?.[name]) throw Error('Choose an unused part and asset name')
   const selected = new Set(parts)
@@ -171,18 +194,21 @@ export function fuseParts(
   for (const [key, part] of Object.entries(scene.parts ?? {}))
     if (part.parent && selected.has(part.parent) && !selected.has(key))
       throw Error('Include dependent child ' + key)
+  const cutters = subtract?.parts ?? []
+  if (new Set([...parts, ...cutters]).size !== parts.length + cutters.length)
+    throw Error('Duplicate or overlapping cutter IDs')
   const bounds = new Box3()
   const materials = new Set<string>()
   let triangles = 0
-  const shells = parts.map((key) => {
+  const shells = [...parts, ...cutters].map((key) => {
     if (!scene.parts?.[key]) throw Error('Expected authored part ' + key)
     const obj = model.objects[key]
-    materials.add(obj.material)
+    if (selected.has(key)) materials.add(obj.material)
     const source = model.meshes[obj.mesh]
     triangles += source.indices.length / 3
     if (triangles > maxTriangles) throw Error('Too many input triangles for fusion')
     const result = shell(source, obj.matrix, key)
-    for (const p of result.points) bounds.expandByPoint(p)
+    if (selected.has(key)) for (const p of result.points) bounds.expandByPoint(p)
     return result
   })
   if (!material && materials.size > 1) throw Error('Choose one material for the fused mesh')
@@ -193,7 +219,14 @@ export function fuseParts(
   if (count > 5000000) throw Error('Fusion grid exceeds five million points. Reduce resolution')
   const values = new Float64Array(count).fill(Infinity)
   const budget = { left: 100000000 }
-  for (const shape of shells) accumulate(shape, grid, values, smooth, budget)
+  let removedSamples = 0
+  for (const [i, shape] of shells.entries()) {
+    const clearance = i < parts.length ? undefined : subtract?.clearance
+    removedSamples += accumulate(shape, grid, values, smooth, budget, clearance)
+  }
+  if (subtract && !removedSamples) throw Error('Cutters missed the selected parts at this resolution')
+  if (subtract && !values.some((v) => v < 0))
+    throw Error('Subtraction removed the entire mesh at this resolution')
   const asset = surfaceNets(grid, values)
   const components = finishSurface(asset)
   const audit = auditMesh(asset)
@@ -211,5 +244,5 @@ export function fuseParts(
     assets: { [name]: asset },
     parts: { ...Object.fromEntries(parts.map((key) => [key, null])), [name]: part },
   }
-  return { changes, components, audit, step: grid.step, part }
+  return { changes, components, audit, step: grid.step, part, ...(subtract ? { removedSamples } : {}) }
 }

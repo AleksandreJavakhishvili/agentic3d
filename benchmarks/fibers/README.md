@@ -45,3 +45,20 @@ The test checks triangle gaps and independently classifies every strand against 
 | coat8 | tip part12 | 2,003 | 0 | 0.02232 |
 
 The conservative filter removes 7,514 candidates including partial crossings and nearby misses. Bounding each entire strand with one box removed 8,264 and left a visible notch. Subdividing ambiguous sections recovered 750 strands. The filtered GLB shrank from 14,475,656 to 13,393,636 bytes. Both passed validation without errors or warnings. The visual effect is subtle. The test covers only the five listed pairs at rest. It leaves the envelope grip, facial seams and other interactions unchanged.
+
+## Fitting the envelope
+
+From the studio folder, run `node --import tsx benchmarks/fibers/grip.ts` after generating Pip groom. Use `--cpu` for the CPU renderer. The script writes Pip grip PNG, JSON, GLB and an offline comparison beside the studio folder. The camera, lights and envelope stay fixed.
+
+The original points (−17, −29, 49) and (19, −29, 49) mm were each inside the paper, a wrist cap and a front paw. The script uses [sampled subtraction](../../docs/MODELING.md#cutting-a-recess-or-through-slot) to leave recesses for the envelope and its raised folds. Separate arm and paw meshes retain their materials. Each output has one connected surface. The two points remain in the paper and lie outside both fitted grips.
+
+| Output | Grid step (mm) | Requested cutter expansion (mm) | Nearest envelope detail | Measured minimum gap (mm) |
+| --- | ---: | ---: | --- | ---: |
+| Left arm | 0.3923 | 0.26 | part76 | 0.2017 |
+| Right arm | 0.3923 | 0.26 | part83 | 0.1511 |
+| Left paw | 0.2083 | 0.12 | part72 | 0.0920 |
+| Right paw | 0.2083 | 0.12 | part72 | 0.0588 |
+
+The first run missed the end of a fold (part83) that intersected the right paw. Testing all 25 paper components against all four outputs caught it. The final run passed all 100 gap and containment checks, verified that the arm and paw surfaces meet at both wrists, and produced a GLB with zero validation errors or warnings.
+
+The front view changes little. The static pose leaves a small air gap. It establishes neither pressure nor grip strength. The sampled meshes increase scene JSON from 56,829 to 14,411,622 bytes. Keep the source and script for compact edits. Use selected scene fields when inspecting baked results.
