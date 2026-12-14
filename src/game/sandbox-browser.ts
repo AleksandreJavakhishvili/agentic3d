@@ -189,6 +189,7 @@ async function main() {
   if (!game || !('mode' in game) || game.mode !== 'sandbox') throw Error('Expected sandbox game')
   const { instructions, goal, player } = game
   document.title = document.querySelector('h1')!.textContent = name
+  el('actionHint').hidden = el('action').hidden = !game.rules.some((rule) => rule.on.type === 'action')
   el('instructions').textContent = instructions
   el('goal').textContent = '/ ' + goal
   const draw = viewport(frame),

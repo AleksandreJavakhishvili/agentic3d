@@ -25,7 +25,7 @@ Set `game.mode` to `sandbox`. Each evaluated object is addressable by name. A [p
 
 - A controller applies horizontal impulses toward the requested XY velocity. Speed is in mm/s and response sets how quickly the body approaches that speed. Controllers share a single player's axes. The controller estimates velocity from consecutive poses.
 - A sensor watches a dynamic actor's origin within a spherical radius in millimetres. The player is the default actor. Set `watch` to another body's name to detect a movable puzzle piece. A segment test also detects a complete crossing within one step.
-- Parts without bodies follow their nearest physics ancestor. A part with a separate body moves independently. Enable actions target one object and disable collision and motion if it has a body. Attached visuals follow their body's visibility.
+- Parts without bodies follow their nearest physics ancestor. A part with a separate body moves independently. Enable actions target one object and disable collision when a body is hidden. Dynamic bodies pause while disabled. Kinematic bodies keep tracking the clock so that re-enabling them does not replay missed movement. Attached visuals follow their body's visibility.
 
 ## Rules
 

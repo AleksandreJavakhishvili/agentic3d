@@ -42,7 +42,10 @@ function cylinderContact(n: Vector3, radius: number, cylinder: Body): Contact | 
   } else {
     if (radial > 1e-12) n.set(n.x / radial, n.y / radial, 0)
     else n.set(1, 0, 0)
-    if (rim) n.multiplyScalar(side).setZ(sign * cap).divideScalar(distance)
+    if (rim)
+      n.multiplyScalar(side)
+        .setZ(sign * cap)
+        .divideScalar(distance)
   }
   return { n: n.applyQuaternion(cylinder.orientation), overlap: radius - distance }
 }
@@ -80,6 +83,11 @@ function contact(a: Body, b: Body): Contact | undefined {
 function resolve(a: Body, b: Body, { n, overlap }: Contact, bounceThreshold: number) {
   const inv = a.invMass + b.invMass
   const relative = a.velocity.clone().sub(b.velocity)
+  // A rotating obstacle moves at the contact point even if its origin is fixed.
+  if (b.instance.drive) {
+    const arm = a.position.clone().sub(b.position).addScaledVector(n, -a.radius)
+    relative.sub(b.spin.clone().cross(arm))
+  }
   const vn = relative.dot(n)
   const elasticity =
     -vn > bounceThreshold ? (a.instance.config.restitution + b.instance.config.restitution) / 2 : 0
@@ -98,10 +106,8 @@ function resolve(a: Body, b: Body, { n, overlap }: Contact, bounceThreshold: num
   // Tangential contact velocity includes angular motion at the surface.
   const armA = n.clone().multiplyScalar(-a.radius),
     armB = n.clone().multiplyScalar(b.radius)
-  const tangent = relative
-    .addScaledVector(n, -vn)
-    .add(a.spin.clone().cross(armA))
-    .sub(b.spin.clone().cross(armB))
+  const tangent = relative.addScaledVector(n, -vn).add(a.spin.clone().cross(armA))
+  if (!b.instance.drive) tangent.sub(b.spin.clone().cross(armB))
   const speed = tangent.length()
   if (speed < 1e-10) return
   const mu = (a.instance.config.friction + b.instance.config.friction) / 2
@@ -114,7 +120,7 @@ function resolve(a: Body, b: Body, { n, overlap }: Contact, bounceThreshold: num
 }
 
 function transform(body: Body) {
-  if (!body.invMass) return body.instance.matrix.slice()
+  if (!body.invMass && !body.instance.drive) return body.instance.matrix.slice()
   const { center, scale } = body.instance
   const origin = body.position.clone().sub(center.clone().applyQuaternion(body.orientation))
   return new Matrix4().compose(origin, body.orientation, scale).toArray()
@@ -126,6 +132,7 @@ export const backend: PhysicsBackend = {
     const bodies = instances.map(makeBody),
       moving = bodies.filter((b) => b.invMass)
     const fixed = bodies.filter((b) => !b.invMass)
+    const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)
     const contacts = new Map<number, [string, string]>()
     function integrate(h: number) {
@@ -177,20 +184,54 @@ export const backend: PhysicsBackend = {
       enable(i, enabled) {
         bodies[i].enabled = enabled
       },
-      step() {
+      step(seconds) {
         contacts.clear()
+        const paths = driven.map((b) => {
+          const target = b.instance.drive!(seconds)
+          const start = b.orientation.clone()
+          const delta = target.rotation.clone().multiply(start.clone().invert())
+          // Use the short arc between consecutive ticks, including loop seams.
+          const axis = new Vector3(delta.x, delta.y, delta.z)
+          const angle = 2 * Math.atan2(axis.length(), Math.abs(delta.w))
+          b.spin
+            .copy(axis)
+            .normalize()
+            .multiplyScalar((delta.w < 0 ? -angle : angle) / dt)
+          const distance = b.position.distanceTo(
+            target.position.clone().add(b.instance.center.clone().applyQuaternion(target.rotation)),
+          )
+          const sweep = distance + angle * (b.instance.half.length() + b.instance.center.length())
+          const origin = b.position.clone().sub(b.instance.center.clone().applyQuaternion(start))
+          return { b, target, start, origin, sweep }
+        })
+        const obstacleTravel = paths.reduce((d, p) => (p.b.enabled ? Math.max(d, p.sweep) : d), 0)
         let count = 1
         for (const b of moving) {
           if (!b.enabled) continue
           const config = b.instance.config
           if (config.type === 'dynamic' && config.ccd) {
-            const travel = (b.velocity.length() + g.length() * dt) * dt
+            const travel = (b.velocity.length() + g.length() * dt) * dt + obstacleTravel
             count = Math.max(count, Math.ceil(travel / (0.35 * b.radius)))
           }
         }
         if (count > 512)
           throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
-        for (let i = 0; i < count; i++) integrate(dt / count)
+        const h = dt / count
+        for (let i = 1; i <= count; i++) {
+          for (const { b, target, start, origin } of paths) {
+            const u = i / count
+            b.orientation.slerpQuaternions(start, target.rotation, u)
+            b.inverse.copy(b.orientation).invert()
+            b.travel.copy(b.position).negate()
+            b.position
+              .copy(b.instance.center)
+              .applyQuaternion(b.orientation)
+              .add(origin.clone().lerp(target.position, u))
+            b.travel.add(b.position)
+            b.velocity.copy(b.travel).divideScalar(h)
+          }
+          integrate(h)
+        }
       },
       contacts: () => [...contacts.values()].sort().map(([a, b]): [string, string] => [a, b]),
       transforms: () => Object.fromEntries(bodies.map((b) => [b.instance.name, transform(b)])),

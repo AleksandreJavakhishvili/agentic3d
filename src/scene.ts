@@ -1,3 +1,4 @@
+import { localPose } from './pose.js'
 import { recomputeNormals } from './mesh.js'
 import { expandedParts } from './game/prefabs.js'
 import { shapeGeometry } from './modeling.js'
@@ -13,7 +14,6 @@ import {
   CylinderGeometry,
   SphereGeometry,
   ConeGeometry,
-  Euler,
   Matrix4,
   Vector3,
   TorusGeometry,
@@ -85,15 +85,6 @@ export function evaluate(input: unknown) {
   // Child positions are local millimetres. Parent dimensions resize its geometry only.
   const poses = new Map<string, Matrix4>(),
     resolving = new Set<string>()
-  function localPose(part: Pick<(typeof parts)[string], 'position' | 'rotation'>) {
-    const transform = new Matrix4()
-    if (part.rotation) {
-      const [x, y, z] = part.rotation.map((deg) => (deg * Math.PI) / 180)
-      transform.makeRotationFromEuler(new Euler(x, y, z))
-    }
-    transform.setPosition(...part.position)
-    return transform
-  }
   function pose(name: string): Matrix4 {
     const cached = poses.get(name)
     if (cached) return cached

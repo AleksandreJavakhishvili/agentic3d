@@ -37,7 +37,7 @@ Frame zero shows the initial pose. The exporter samples at `i / fps` seconds for
 - Keyframes follow the scene's loop or clamp setting when duration exceeds the animation length.
 - Physics runs once from step zero with the scene's fixed timestep. Each frame uses the nearest solver step.
 
-- Key camera, light, exposure and decorative part motion alongside either solver. Body transforms come from the solver. Tracks aimed at a body or its ancestors are rejected. An unbound child follows its nearest simulated ancestor and can have local keys. Static scenes still require a motion source.
+- Key camera, light, exposure and decorative part motion alongside either solver. Body transforms come from the solver. Use a [kinematic body](PHYSICS.md#moving-platforms) to animate a collider. Tracks aimed at a fixed or dynamic body or its ancestors are rejected. An unbound child follows its nearest simulated ancestor and can have local keys. Static scenes still require a motion source.
 - The SDK exports `motionFrames(scene, times)`. Iterate with `for await` over the result to access sampled frames at nondecreasing seconds from 0 through 60. The stream keeps one solver alive and releases it on completion, error or early exit. Read world poses from `frame.model.objects`. The scene retains authored physics data. Treat shared mesh data as immutable.
 
 Run `node --import tsx --test tests/movie.test.ts` from `studio` to exercise the CPU tracer, ffmpeg and ffprobe in a temporary export directory.

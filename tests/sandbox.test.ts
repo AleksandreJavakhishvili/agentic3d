@@ -1,3 +1,4 @@
+import crossing from '../examples/crossing.json' with { type: 'json' }
 import './isolated.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -15,6 +16,15 @@ const route = [
 ]
 const idle = { x: 0, y: 0 }
 for (const backend of ['native', 'rapier'] as const) {
+  test(backend + ' Tidal Crossing rewards a timed start and detects gate contacts', async () => {
+    const frame = evaluate({ ...crossing, physics: { ...crossing.physics, backend } })
+    const right = { x: 1, y: 0, ticks: 540 }
+    assert.partialDeepStrictEqual(await playGame(frame, [right]), { status: 'lost' })
+    const route = [{ ...idle, ticks: 120 }, right]
+    const result = await playGame(frame, route)
+    assert.partialDeepStrictEqual(result, { status: 'won', score: 1 })
+    assert.deepEqual(await playGame(frame, route), result)
+  })
   const frame = evaluate({ ...source, physics: { ...source.physics, backend } })
   test(backend + ' opens the gate and clears the rail only with a jump', async () => {
     const miss = await playGame(

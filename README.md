@@ -16,7 +16,7 @@ Run `npm run diamond` to compare loose cuts and mounted stones under rotating li
 
 ## Play Moon Orchard
 
-Build the [Moon Orchard physics game](examples/orchard.json) using the packaging steps in the guide. [Authoring and SDK guide](docs/SANDBOX.md) · [Reusable assemblies](docs/PREFABS.md)
+Play [Tidal Crossing](docs/PHYSICS.md#moving-platforms) to test moving colliders. Build the [Moon Orchard physics game](examples/orchard.json) using the packaging steps in the guide. [Authoring and SDK guide](docs/SANDBOX.md) · [Reusable assemblies](docs/PREFABS.md)
 
 ## Play Sunskip
 
@@ -81,7 +81,7 @@ The default workspace is `.local`. Set AGENTIC3D_HOME to the same absolute direc
 - [Lighting optimization](docs/LIGHTING.md), [Metal host](docs/METAL.md), [render benchmarks](docs/BENCHMARK.md)
 - [Keyframes](docs/ANIMATION.md), [rigid bodies](docs/PHYSICS.md), [native and Rapier comparison](docs/PHYSICS-BENCHMARK.md), [video](docs/MOVIE.md), [standalone games](docs/GAME.md)
 
-Run `npm run showcase` to produce four standalone HTML games, a modeled tea set, and three videos in `release/Showcase` using a temporary project. Run `npm run study` against the ring to produce six images. The original [Majestic Allegra listing](https://majestic-ny.com/products/allegra-eternity-band) informed the estimated ring proportions. The example is a visualization with approximate materials and individually modeled pieces. It has no manufacturing tolerance or stone certification.
+Run `npm run showcase` to produce five standalone HTML games, a modeled tea set, and three videos in `release/Showcase` using a temporary project. Run `npm run study` against the ring to produce six images. The original [Majestic Allegra listing](https://majestic-ny.com/products/allegra-eternity-band) informed the estimated ring proportions. The example is a visualization with approximate materials and individually modeled pieces. It has no manufacturing tolerance or stone certification.
 
 [One-shot character comparison](benchmarks/pip/README.md) pairs independent Codex builds from one red panda courier brief.
 

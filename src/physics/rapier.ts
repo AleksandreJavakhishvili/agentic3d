@@ -41,10 +41,12 @@ export const backend: PhysicsBackend = {
         const desc =
           config.type === 'fixed'
             ? RAPIER.RigidBodyDesc.fixed()
-            : RAPIER.RigidBodyDesc.dynamic()
-                .setLinvel(...config.velocity)
-                .setAngvel(new Vector3(...config.angularVelocity))
-                .setCcdEnabled(config.ccd)
+            : config.type === 'kinematic'
+              ? RAPIER.RigidBodyDesc.kinematicPositionBased()
+              : RAPIER.RigidBodyDesc.dynamic()
+                  .setLinvel(...config.velocity)
+                  .setAngvel(new Vector3(...config.angularVelocity))
+                  .setCcdEnabled(config.ccd)
         const body = world.createRigidBody(
           desc.setTranslation(position.x, position.y, position.z).setRotation(rotation),
         )
@@ -58,6 +60,7 @@ export const backend: PhysicsBackend = {
         if (config.type === 'dynamic') body.recomputeMassPropertiesFromColliders()
         return { body, instance }
       })
+      const driven = bodies.filter((b) => b.instance.drive)
       return {
         impulse(i, delta) {
           bodies[i].body.applyImpulse(new Vector3(...delta), true)
@@ -78,7 +81,18 @@ export const backend: PhysicsBackend = {
           body.setEnabled(enabled)
           if (enabled && body.isDynamic()) body.wakeUp()
         },
-        step: () => world.step(),
+        step(seconds) {
+          for (const { body, instance } of driven) {
+            const target = instance.drive!(seconds)
+            if (!body.isEnabled()) {
+              body.setTranslation(target.position, false)
+              body.setRotation(target.rotation, false)
+            }
+            body.setNextKinematicTranslation(target.position)
+            body.setNextKinematicRotation(target.rotation)
+          }
+          world.step()
+        },
         contacts(): [string, string][] {
           const pairs: [string, string][] = []
           for (const [handle, name] of names) {

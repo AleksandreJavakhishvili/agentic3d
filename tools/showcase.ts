@@ -22,6 +22,7 @@ async function save(path: string, file: string) {
 try {
   for (const [name, title] of [
     ['orchard', 'Moon Orchard'],
+    ['crossing', 'Tidal Crossing'],
     ['sunskip', 'Sunskip'],
     ['game', 'Pearl Lagoon'],
     ['game-relay', 'Aurora Relay'],

@@ -8,7 +8,8 @@ import type { Scene, Frame } from './types.js'
 
 // An independent collider owns its world pose. A decorative child inherits
 // the motion of its closest simulated ancestor, plus its own local tracks.
-function bindings(scene: Scene, bodies: Set<string>) {
+function bindings(scene: Scene, config: NonNullable<Scene['physics']>) {
+  const bodies = new Set(Object.keys(config.bodies))
   const { parts } = expandedParts(scene)
   const keyed = new Set(
     scene.animation?.tracks
@@ -16,6 +17,7 @@ function bindings(scene: Scene, bodies: Set<string>) {
       .map((t) => t.target.split('.')[1]),
   )
   for (const body of bodies) {
+    if (config.bodies[body].type === 'kinematic') continue
     for (let name: string | null | undefined = body; name; name = parts[name]?.parent) {
       if (keyed.has(name)) throw Error('Animation of ' + name + ' conflicts with physics body ' + body)
     }
@@ -37,9 +39,7 @@ function bindings(scene: Scene, bodies: Set<string>) {
 export function motionFrames(scene: Scene, times: Iterable<number>): AsyncGenerator<Frame> {
   const rest = evaluate(scene)
   const config = expandedPhysics(rest.scene)
-  const attachments = config
-    ? bindings(rest.scene, new Set(Object.keys(config.bodies)))
-    : new Map<string, string>()
+  const attachments = config ? bindings(rest.scene, config) : new Map<string, string>()
   return stream()
   async function* stream() {
     const world = config ? await openPhysics(rest) : undefined
@@ -64,7 +64,7 @@ export function motionFrames(scene: Scene, times: Iterable<number>): AsyncGenera
                 ),
               },
             }
-        if (world && Math.round(time / world.dt) > 0) {
+        if (world && time > 0) {
           const end = Math.round(time / world.dt)
           while (tick < end) {
             world.step()

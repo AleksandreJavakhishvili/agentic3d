@@ -104,7 +104,10 @@ function linear(a: number, b: number, t: number) {
   return a + (b - a) * t
 }
 
-function sample({ target, keys, interpolation = 'linear' }: Animation['tracks'][number], time: number) {
+export function sampleTrack(
+  { target, keys, interpolation = 'linear' }: Animation['tracks'][number],
+  time: number,
+) {
   const i = keys.findIndex((key) => key.time >= time)
   if (i < 0) return keys[keys.length - 1].value
   const right = keys[i]
@@ -121,17 +124,23 @@ function sample({ target, keys, interpolation = 'linear' }: Animation['tracks'][
   return a.map((v, j) => mix(v, b[j], t)) as Vector
 }
 
+export function animationTime(animation: Animation, seconds: number) {
+  const { duration, loop } = animation
+  let time = loop ? seconds % duration : Math.max(0, Math.min(seconds, duration))
+  if (time < 0) time += duration
+  return time
+}
+
 export function sampleScene(scene: Scene, seconds: number): Scene {
   if (!Number.isFinite(seconds)) throw Error('Sample time must be finite')
   const animation = checkedAnimation(scene)
   const result = structuredClone(scene)
   if (!animation) return result
-  const { duration, loop, tracks } = animation
-  let time = loop ? seconds % duration : Math.max(0, Math.min(seconds, duration))
-  if (time < 0) time += duration
+  const time = animationTime(animation, seconds)
+  const { tracks } = animation
   for (const track of tracks) {
     const [group, id, field] = track.target.split('.')
-    const value = sample(track, time)
+    const value = sampleTrack(track, time)
     if (typeof value === 'number') {
       if (group === 'exposure') result.exposure = value
       else if (group === 'camera') result.camera.span = value

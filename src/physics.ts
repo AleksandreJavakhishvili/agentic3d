@@ -1,3 +1,4 @@
+import { driver } from './physics/kinematic.js'
 import { expandedPhysics } from './game/prefabs.js'
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
@@ -11,6 +12,7 @@ const contact = {
 }
 const body = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('fixed'), ...contact }),
+  z.strictObject({ type: z.literal('kinematic'), ...contact }),
   z.strictObject({
     type: z.literal('dynamic'),
     ...contact,
@@ -40,18 +42,27 @@ function prepare(frame: Frame) {
   const names = Object.keys(bodies).sort()
   if (!names.length) throw Error('Physics needs at least one body')
   const bounds = new Map<string, Box3>()
+  const ids = new Set(names)
   const instances = names.map((name) => {
     if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown physics object ' + name)
     const config = bodies[name]
     if (backend === 'native' && config.type === 'dynamic' && config.shape !== 'sphere')
       throw Error(
-        'Native physics supports moving spheres and fixed spheres, boxes or cylinders. Select rapier for ' + name,
+        'Native physics supports dynamic spheres and fixed or kinematic spheres, boxes or cylinders. Select rapier for ' +
+          name,
       )
     const { mesh, matrix } = frame.model.objects[name]
     const position = new Vector3()
     const rotation = new Quaternion()
     const scale = new Vector3()
     new Matrix4().fromArray(matrix).decompose(position, rotation, scale)
+
+    const drive = config.type === 'kinematic' ? driver(frame.scene, name, ids) : undefined
+    if (drive) {
+      const start = drive(0)
+      position.copy(start.position)
+      rotation.copy(start.rotation)
+    }
 
     // Mesh vertices are local. Scale the collider once, keeping its offset from the object origin.
     let box = bounds.get(mesh)
@@ -66,7 +77,8 @@ function prepare(frame: Frame) {
     return {
       name,
       config: bodies[name],
-      matrix: matrix.slice(),
+      drive,
+      matrix: drive ? new Matrix4().compose(position, rotation, scale).toArray() : matrix.slice(),
       position,
       rotation,
       scale,
@@ -85,7 +97,7 @@ export type PhysicsInput = Omit<NonNullable<ReturnType<typeof prepare>>, 'backen
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
 type Solver = {
-  step(): void
+  step(seconds: number): void
   contacts(): [string, string][]
   transforms(): Transforms
   free(): void
@@ -120,6 +132,7 @@ export async function openPhysics(frame: Frame) {
   const invalidated = new Set<string>()
   // Keep authored matrices exact until integration, even for f32 backends.
   const authored = new Set(indices.keys())
+  let ticks = 0
   let freed = false
   function check() {
     if (freed) throw Error('Physics world has been freed')
@@ -136,9 +149,11 @@ export async function openPhysics(frame: Frame) {
     dt,
     step() {
       check()
-      solver.step()
+      solver.step((ticks + 1) * dt)
+      ticks++
       invalidated.clear()
-      for (const name of authored) if (!disabled.has(name)) authored.delete(name)
+      for (const name of authored)
+        if (!disabled.has(name) || instances[indices.get(name)!].drive) authored.delete(name)
     },
     contacts() {
       check()
