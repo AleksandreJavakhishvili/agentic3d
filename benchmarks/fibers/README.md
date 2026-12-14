@@ -1,7 +1,21 @@
 # Surface fiber study
 
-From the studio directory run `node --import tsx benchmarks/fibers/review.ts` on Metal or append `--cpu`. The script writes a blind review HTML file, the coated PNG and a GLB beside the studio folder.
+From the studio directory run `node --import tsx benchmarks/fibers/review.ts` on Metal or append `--cpu`. The script writes a blind review HTML file, editable scene JSON, the coated PNG and a GLB beside the studio folder.
 
 The control is the [continuous sweep](../sweeps/README.md) from Pip round six. Both images use the same geometry under the coat, camera, exposure, materials, panel lights, progressive sampling, filmic development and denoising at 1024 square and 64 samples. The added geometry uses 48,400 strands across seven sweep sections and both ellipsoids at the tip. Each comb follows its section's end-to-end direction. The ellipsoids use the last direction in their own local coordinates.
 
 The added 484,000 triangles break up the silhouette and darken the bands through self-shadowing. This also adds visible texture noise and can make the tail look different from the rest of the smooth character. The GLB passed validation without warnings or errors. This is a follow-up on an existing submission. It does not change the original artist scores, measure a new agent's cost or establish a preference over another renderer.
+
+## Recipe and baked storage
+
+The script evaluates both representations, checks every triangle index and rejects vertex differences of 0.00000001 mm or more. On the Metal study, the largest world-space vertex difference was 2.46 × 10⁻¹⁴ mm.
+
+| Compact scene JSON | Bytes |
+| --- | ---: |
+| Original continuous sweep | 53,180 |
+| With nine live layers | 54,902 |
+| With baked assets | 27,570,568 |
+
+The live project adds 1,722 bytes. Both representations still render 484,000 additional triangles. In a comparison with the previous baked PNG, 41,409 channel values differed by up to 7 levels out of 255. The geometry check does not imply pixel equality or faster rendering.
+
+Run `uv run benchmarks/cost/discovery.py fibers` to reproduce the [serialized token counts](../cost/fibers.json) without rendering. Using o200k_base, the entire scene takes 20,394 tokens before adding fibers, 21,084 with the live layers and 12,609,210 with baked assets. The nine recipes alone take 687 tokens. These are payload sizes if an agent reads that JSON in full. An agent using selected fields can avoid reading full meshes in either workflow. No model ran during this measurement.

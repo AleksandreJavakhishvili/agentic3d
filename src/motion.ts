@@ -188,6 +188,11 @@ export function freezeFrame(frame: Frame): Scene {
       Object.values(expandedPhysics(frame.scene)?.springs ?? {}).map((s) => s.visual),
     )
     for (const [name, part] of Object.entries(parts)) {
+      if (frozen.fibers?.[name]) {
+        delete parts[name]
+        if (!Object.hasOwn(frame.model.objects, name)) delete frozen.fibers[name]
+        continue
+      }
       if (!Object.hasOwn(frame.model.objects, name)) {
         delete parts[name]
         continue
@@ -216,7 +221,7 @@ export function freezeFrame(frame: Frame): Scene {
       const assets = (frozen.assets ??= {})
       const meshes = new Map<string, { asset: string; bounds: ReturnType<typeof assetBounds> }>()
       for (const [name, obj] of Object.entries(frame.model.objects)) {
-        if (Object.hasOwn(parts, name)) continue
+        if (Object.hasOwn(parts, name) || frozen.fibers?.[name]) continue
         const geometry = frame.model.meshes[obj.mesh]
         let shared = meshes.get(obj.mesh)
         if (!shared) {

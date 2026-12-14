@@ -1,3 +1,4 @@
+import { fiberRecipe, fiberPatch } from './fibers.js'
 import { subdivisionSchema } from './subdivision.js'
 import { droneSchema } from './drone/scenario.js'
 import { shapeSchema } from './modeling.js'
@@ -76,6 +77,7 @@ export const sceneSchema = z.strictObject({
     .strictObject({ strength: z.number().min(0).max(20).optional(), yaw: coordinate.optional() })
     .optional(),
   assets: z.record(id, assetSchema).optional(),
+  fibers: z.record(id, fiberRecipe).optional(),
   subdivision: z
     .record(id, subdivisionSchema)
     .optional()
@@ -104,6 +106,7 @@ export const sceneSchema = z.strictObject({
 export const patchSchema = sceneSchema
   .omit({ version: true, generator: true })
   .extend({
+    fibers: z.record(id, fiberPatch.nullable()),
     subdivision: z.record(id, subdivisionSchema.nullable()),
     capBoundaries: z
       .record(id, z.array(z.int().nonnegative()).min(1).max(64))

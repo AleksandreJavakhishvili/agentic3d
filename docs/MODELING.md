@@ -286,6 +286,26 @@ List two or more complete circular sweeps in path order. Each end must coincide 
 
 ## Surface fibers
 
+Store a live layer in the scene when the source or styling may change. The layer ID becomes the child object ID. The engine generates the triangles during evaluation and keeps only the recipe in project history. Editing source dimensions or geometry regenerates the surface distribution. A seed reproduces the layout on an unchanged surface.
+
+```ts
+const added = await studio.call('edit', {
+  base, label: 'Add grass', select: [],
+  changes: { fibers: { grass: {
+    source: 'tile', count: 640, length: 2, radius: 0.05,
+    mask: { axis: [0, 0, 1], minDot: 0.95 }, seed: 7,
+  } } },
+})
+await studio.call('edit', {
+  base: added.revision, label: 'Trim grass', select: [],
+  changes: { fibers: { grass: { length: 1.5 } } },
+})
+```
+
+Use `{ fibers: { grass: null } }` to delete a layer. Each layer counts toward the 512 part limit and the project allows up to 100,000 live strands. A layer inherits motion and visibility from its source. A frozen simulation keeps visible recipes editable. GLB export includes the generated triangles.
+
+### Baking for vertex editing
+
 Use `grow_fibers` to add tapered geometry to a named authored part. The command stores a mesh asset and a child part with the same new ID in one revision. It returns the revision, name, strand count, eligible area in square millimetres and triangle count. The SDK also exports `growFibers(frame, options)` for generating a patch without writing.
 
 ```ts
@@ -301,7 +321,7 @@ const coat=await studio.call('grow_fibers',{
 - Root sampling is stratified by triangle area after scaling. Local winding defines outward facing. The optional mask keeps triangles whose unit normal has at least the specified dot product with the normalized local axis.
 - Length is nominal height above the surface in mm. Variation defaults to 0.25, giving a uniform ±25% height range. Radius is the base radius in mm. Each root starts 4% of its height inside the surface.
 - The normalized comb direction projects onto each triangle. Bend scales that tangent by strand height. Spread adds random lateral displacement up to the specified fraction of height. Use zero spread and variation for regular bristles.
-- Each closed strand uses seven vertices and ten triangles. A single asset holds up to 14,285 strands. The child inherits parent translation and rotation. Regenerate after changing the source dimensions or geometry. Overlapping surfaces can produce hidden strands. Fibers can intersect each other and have no independent dynamics.
-- These are ordinary mesh surfaces with the assigned material. Dense coverage increases project size and rendering cost. Use selected field reads to avoid transferring the entire asset when checking edits.
+- Each closed strand uses seven vertices and ten triangles. A single asset holds up to 14,285 strands. The child inherits parent translation and rotation. Regenerate baked fibers after changing the source dimensions or geometry. Overlapping surfaces can produce hidden strands. Fibers can intersect each other and have no independent dynamics.
+- These are ordinary mesh surfaces with the assigned material. Dense coverage increases rendering cost and baked asset size. Use selected field reads to avoid transferring the entire asset when checking edits.
 
-Run `node --import tsx examples/meadow.ts` to generate the [miniature meadow](../examples/meadow.ts) with a CPU render and GLB. The [character study](../benchmarks/fibers/README.md) shows the same process on curved geometry.
+Run `node --import tsx examples/meadow.ts` to generate the [miniature meadow](../examples/meadow.ts) with editable JSON, a CPU render and GLB. The [character study](../benchmarks/fibers/README.md) shows the same process on curved geometry.

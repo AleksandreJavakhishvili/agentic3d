@@ -19,7 +19,7 @@ function* placements(scene: Scene) {
 
 // Keep the authored scene compact. Only root parts receive an instance pose.
 export function expandedParts(scene: Scene) {
-  const parts: Parts = scene.instances ? { ...scene.parts } : (scene.parts ?? {})
+  const parts: Parts = scene.instances || scene.fibers ? { ...scene.parts } : (scene.parts ?? {})
   const roots = new Map<string, NonNullable<Scene['instances']>[string]>()
   const sources = new Map<string, { part: string; placement?: string }>()
   let count = Object.keys(parts).length
@@ -58,6 +58,25 @@ export function expandedParts(scene: Scene) {
         parent: part.parent ? objectId(prefix, part.parent) : null,
         material: instance.materials?.[local] ?? part.material,
       }
+    }
+  }
+  // Surface layers are rigid children with source-local vertices. Register
+  // them in the same layout used by animation, physics and game capture.
+  let strands = 0
+  for (const [name, layer] of Object.entries(scene.fibers ?? {})) {
+    if (++count > 512) throw Error('Limit of 512 parts exceeded')
+    if ((strands += layer.count) > 100000) throw Error('Limit of 100000 live fibers exceeded')
+    if (parts[name] || scene.assets?.[name] || scene.shapes?.[name])
+      throw Error('Name already in use ' + name)
+    const source = scene.parts?.[layer.source]
+    if (!source) throw Error('Expected an authored source part ' + layer.source)
+    if (scene.physics?.bodies[name]) throw Error('Live fibers cannot be independent physics bodies')
+    parts[name] = {
+      shape: 'mesh',
+      parent: layer.source,
+      material: layer.material ?? source.material,
+      position: [0, 0, 0],
+      dimensions: [1, 1, 1],
     }
   }
   // Keep the source path explicit. Both local IDs and prefixes may contain underscores.

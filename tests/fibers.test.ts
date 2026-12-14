@@ -3,7 +3,15 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { Vector3 } from 'three'
-import { evaluate, openStudio, growFibers, sceneSchema, glb, motionFrames } from '../src/sdk.js'
+import {
+  evaluate,
+  openStudio,
+  growFibers,
+  sceneSchema,
+  glb,
+  freezeMotion,
+  motionFrames,
+} from '../src/sdk.js'
 import { auditMesh } from '../src/mesh.js'
 import { worldMesh } from '../src/world-geometry.js'
 import { patch } from '../src/scene.js'
@@ -100,4 +108,75 @@ test('growing fibers is atomic and returns a small receipt', async (t) => {
   const saved = await studio.call('inspect', { select: ['/parts/pile/parent', '/parts/pile/material'] })
   assert.deepEqual(saved.fields['/parts/pile/parent'], { value: source })
   assert.deepEqual(saved.fields['/parts/pile/material'], { value: 'rim' })
+})
+
+test('live layers regenerate on resize and preserve baked world geometry', async () => {
+  const { name, ...recipe } = top
+  const live = evaluate({ ...scene, fibers: { [name]: recipe } })
+  assert.equal(live.scene.assets, undefined)
+  assert.equal(live.scene.parts?.pile, undefined)
+  for (const width of [20, 40]) {
+    const changed = evaluate(patch(live.scene, { parts: { tile: { dimensions: [width, 10, 2] } } }))
+    const baked = evaluate(
+      patch(changed.scene, {
+        fibers: { pile: null },
+        ...growFibers(changed, { ...top, name: 'copy' }).changes,
+      }),
+    )
+    const a = worldMesh(changed.model, name),
+      b = worldMesh(baked.model, 'copy')
+    assert.deepEqual(a.indices, b.indices)
+    assert.ok(a.points.every((p, i) => p.distanceTo(b.points[i]) < 1e-8))
+  }
+  const validator = createRequire(import.meta.url)('gltf-validator')
+  assert.equal((await validator.validateBytes(await glb(live))).issues.numErrors, 0)
+  assert.throws(() => evaluate({ ...scene, fibers: { tile: recipe } }), /already in use/)
+  assert.throws(() => evaluate(patch(live.scene, { parts: { tile: null } })), /source part/)
+})
+test('live layer edits preserve styling and history without saving generated assets', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('inspect', { select: [] })
+  const { name, ...recipe } = top
+  const { revision: base } = await studio.call('replace', {
+    base: revision,
+    label: 'tile',
+    scene,
+    select: [],
+  })
+  const layer = await studio.call('edit', {
+    base,
+    label: 'pile',
+    changes: { fibers: { [name]: { ...recipe, bend: 1.2 } } },
+    select: [],
+  })
+  const edited = await studio.call('edit', {
+    base: layer.revision,
+    label: 'trim',
+    changes: { fibers: { pile: { length: 1 } } },
+  })
+  assert.deepEqual(edited.scene.fibers?.pile, { ...recipe, length: 1, bend: 1.2 })
+  const removed = await studio.call('edit', {
+    base: edited.revision,
+    label: 'remove',
+    changes: { fibers: { pile: null } },
+  })
+  assert.equal(evaluate(removed.scene).model.objects.pile, undefined)
+  const old = await studio.call('inspect', { revision: layer.revision })
+  assert.equal(old.scene.fibers?.pile.length, 2)
+  assert.equal(old.scene.assets, undefined)
+})
+test('freezing simulation keeps the layer attached and editable', async () => {
+  const live = sceneSchema.parse({
+    ...example,
+    fibers: { pile: { source: 'marble', count: 12, length: 1, radius: 0.1 } },
+  })
+  const frozen = await freezeMotion(live, 0.05)
+  assert.deepEqual(frozen.fibers, live.fibers)
+  assert.equal(frozen.parts?.pile, undefined)
+  const after = worldMesh(evaluate(frozen).model, name)
+  for await (const frame of motionFrames(live, [0.05])) {
+    const before = worldMesh(frame.model, name)
+    assert.ok(before.points.every((p, i) => p.distanceTo(after.points[i]) < 1e-5))
+  }
 })

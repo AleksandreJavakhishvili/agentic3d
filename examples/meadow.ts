@@ -1,7 +1,6 @@
 // Two grass colors on the top face only. All measurements are millimetres.
 import { writeFile } from 'node:fs/promises'
-import { compose, evaluate, glb, growFibers } from '../src/sdk.js'
-import { patch } from '../src/scene.js'
+import { compose, evaluate, glb } from '../src/sdk.js'
 import { traceImage } from '../src/tracer.js'
 
 const { mat, add, box, light, scene } = compose('Little meadow')
@@ -64,16 +63,17 @@ for (const [x, y, h] of [
 light([-38, -54, 62], 32, 5600, '#fff0d3')
 light([42, -8, 30], 48, 2600, '#cceaff')
 light([22, 46, 48], 30, 5300)
-let project = scene([53, -96, 56], [0, 0, 4], 45)
+const project = scene([53, -96, 56], [0, 0, 4], 45)
+project.fibers = {}
 for (const [seed, material, count] of [
   [7, moss, 8800],
   [19, lime, 3400],
 ] as const) {
-  const { changes } = growFibers(evaluate(project), {
+  project.fibers['grass' + seed] = {
     source,
     material,
     count,
-    name: 'grass' + seed,
+    bend: 0.6,
     seed,
     length: 1.9,
     radius: 0.12,
@@ -81,11 +81,11 @@ for (const [seed, material, count] of [
     comb: [1, 0, 0],
     variation: 0.42,
     spread: 0.36,
-  })
-  project = patch(project, changes)
+  }
 }
 project.exposure = 1.45
 const frame = evaluate(project)
+await writeFile('../Little meadow.json', JSON.stringify(frame.scene))
 const { png } = await traceImage(frame, {
   backend: 'cpu',
   width: 900,

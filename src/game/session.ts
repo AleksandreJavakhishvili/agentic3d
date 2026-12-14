@@ -222,6 +222,8 @@ export async function createSession(frame: Frame, observer?: Observer) {
   function snapshot() {
     const invisible = new Set(hidden)
     for (const [id, root] of children) if (hidden.has(root)) invisible.add(id)
+    for (const [name, layer] of Object.entries(frame.scene.fibers ?? {}))
+      if (invisible.has(layer.source)) invisible.add(name)
     for (const { a, b, visual } of connectors)
       if (visual && (hidden.has(a) || hidden.has(b))) invisible.add(visual)
     return {

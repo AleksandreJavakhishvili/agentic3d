@@ -12,9 +12,13 @@ import tiktoken
 
 encoding = tiktoken.get_encoding("o200k_base")
 parser = argparse.ArgumentParser()
-parser.add_argument("task", choices=["discovery", "fields"], default="discovery", nargs="?")
+parser.add_argument("task", choices=["discovery", "fields", "fibers"], default="discovery", nargs="?")
 task = parser.parse_args().task
-raw = subprocess.check_output(["node", str(Path(__file__).with_name(task + ".mjs"))])
+directory = Path(__file__).resolve().parent
+command = ["node", str(directory / (task + ".mjs"))]
+if task == "fibers":
+    command = ["node", "--import", "tsx", "benchmarks/fibers/review.ts", "--messages"]
+raw = subprocess.check_output(command, cwd=directory.parent.parent)
 report = {"encoding": encoding.name}
 for name, messages in json.loads(raw).items():
     counts = [len(encoding.encode_ordinary(message)) for message in messages]

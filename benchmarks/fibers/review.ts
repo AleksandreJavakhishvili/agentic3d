@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { evaluate, patch } from '../../src/scene.js'
 import { joinSweeps } from '../../src/join-sweeps.js'
+import { worldMesh } from '../../src/world-geometry.js'
 import { growFibers } from '../../src/sdk.js'
 import { Matrix4, Vector3 } from 'three'
 import { traceImage } from '../../src/tracer.js'
@@ -22,6 +23,8 @@ const settings = {
   toneMapping: 'filmic' as const,
 }
 const scene = structuredClone(joined.scene)
+const live = structuredClone(joined.scene)
+live.fibers = {}
 const profile = scene.shapes!.continuous
 if (profile.kind !== 'sweep') throw Error('Expected sweep')
 // Include the two overlapping ellipsoids forming the tip.
@@ -32,9 +35,9 @@ for (const [i, source] of [...parts, 'part12', 'part13'].entries()) {
     .extractRotation(new Matrix4().fromArray(joined.model.objects[source].matrix))
     .transpose()
   const comb = new Vector3().fromArray(delta).transformDirection(inverse).toArray()
-  const { changes, areaMm2 } = growFibers(joined, {
+  const name = 'coat' + i
+  const recipe = (live.fibers[name] = {
     source,
-    name: 'coat' + i,
     seed: i + 17,
     count: i === 7 ? 7600 : 5100,
     length: 2.7,
@@ -44,15 +47,46 @@ for (const [i, source] of [...parts, 'part12', 'part13'].entries()) {
     variation: 0.38,
     spread: 0.34,
   })
+  const { changes, areaMm2 } = growFibers(joined, { name, ...recipe })
   Object.assign((scene.assets ??= {}), changes.assets)
   Object.assign(scene.parts!, changes.parts)
-  console.log(source, areaMm2)
+  if (!process.argv.includes('--messages')) console.log(source, areaMm2)
 }
-const coated = evaluate(scene)
-const second = { label: 'Seeded fibers', png: (await traceImage(coated, settings)).png }
-writeFileSync('../Pip fibers.png', second.png)
-const first = { label: 'Continuous sweep', png: (await traceImage(joined, settings)).png }
-const pair = reviewPair(first, second)
-writeFileSync('../Pip fibers.html', pair.html)
-writeFileSync('../Pip fibers.glb', await glb(coated, { aspect: 1 }))
-console.log(pair.hashes)
+const coated = evaluate(live)
+const baked = evaluate(scene)
+let maxError = 0
+for (const name of Object.keys(live.fibers)) {
+  const a = worldMesh(coated.model, name)
+  const b = worldMesh(baked.model, name)
+  if (
+    a.points.length !== b.points.length ||
+    a.indices.length !== b.indices.length ||
+    a.indices.some((v, i) => v !== b.indices[i])
+  )
+    throw Error('Topology changed')
+  a.points.forEach((p, i) => {
+    maxError = Math.max(maxError, p.distanceTo(b.points[i]))
+  })
+}
+if (!(maxError < 1e-8)) throw Error('Fiber positions changed')
+if (process.argv.includes('--messages')) {
+  process.stdout.write(
+    JSON.stringify({
+      base: [JSON.stringify(joined.scene)],
+      live: [JSON.stringify(coated.scene)],
+      baked: [JSON.stringify(baked.scene)],
+      recipes: [JSON.stringify(coated.scene.fibers)],
+    }),
+  )
+} else {
+  const bytes = (frame: typeof joined) => Buffer.byteLength(JSON.stringify(frame.scene))
+  console.log({ base: bytes(joined), live: bytes(coated), baked: bytes(baked), maxError })
+  writeFileSync('../Pip fibers.json', JSON.stringify(coated.scene))
+  const second = { label: 'Seeded fibers', png: (await traceImage(coated, settings)).png }
+  writeFileSync('../Pip fibers.png', second.png)
+  const first = { label: 'Continuous sweep', png: (await traceImage(joined, settings)).png }
+  const pair = reviewPair(first, second)
+  writeFileSync('../Pip fibers.html', pair.html)
+  writeFileSync('../Pip fibers.glb', await glb(coated, { aspect: 1 }))
+  console.log(pair.hashes)
+}

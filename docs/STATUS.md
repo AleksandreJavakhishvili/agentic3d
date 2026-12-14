@@ -7,9 +7,10 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 411 passed with two test workers and no skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 414 passed with two test workers and no skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
+| [Surface fibers](MODELING.md#surface-fibers) | [Pip](../benchmarks/fibers/README.md) stores 48,400 strands in nine editable layers. Verified geometry against baked output, GLB export, replay visibility and frozen scenes on both physics backends. |
 | [Support placement](MODELING.md#check-and-seat-supports) | Verified signed clearances, clipped contact hulls, parent-relative edits and load margins with boxes, a cone and the [stance study](../benchmarks/pip/README.md#stance-study). |
 | [Surface gaps](MODELING.md#measure-the-gap-between-surfaces) | The lid fit preview closed a 1.485 mm gap. Rotated test boxes matched analytic distances. See the [original character measurements](../benchmarks/pip/README.md#round-three-geometry-diagnostics). |
 | [Agent and render costs](../benchmarks/cost/README.md) | Both round-six reviewers preferred Agentic3D for grip and stance and Blender overall. Agentic3D used 2.44× the total tokens. Shared mesh timings favored Agentic3D on Metal. CPU medians differed by less than 1%. |

@@ -55,10 +55,19 @@ test('frozen generated motion preserves world vertices and shares meshes', async
 
 for (const backend of ['native', 'rapier']) {
   test(backend + ' replay keeps rule visibility and ends at the winning pose', async () => {
-    const scene = sceneSchema.parse({ ...orchard, physics: { ...orchard.physics, backend } })
+    const scene = sceneSchema.parse({
+      ...orchard,
+      fibers: {
+        fringe: { source: 'door', count: 12, length: 0.2, radius: 0.04 },
+        coat: { source: 'moon', count: 8, length: 0.1, radius: 0.01 },
+      },
+      physics: { ...orchard.physics, backend },
+    })
     const orig = structuredClone(scene)
     const frames = []
     for await (const f of gameFrames(scene, replay, [0, 190, 190, 650])) frames.push(f)
+    assert.ok(frames[0].model.objects.fringe)
+    assert.equal(frames[1].model.objects.fringe, undefined)
     assert.ok(frames[0].model.objects.door)
     assert.equal(frames[1].model.objects.door, undefined)
     assert.equal(frames[1].model.objects.sun0_core, undefined)
@@ -69,6 +78,7 @@ for (const backend of ['native', 'rapier']) {
       transforms: { moon: frames[3].model.objects.moon.matrix },
     })
     const final = await freezeGame(scene, replay)
+    assert.deepEqual(Object.keys(final.fibers!), ['coat'])
     for (const key of ['game', 'physics', 'animation', 'prefabs', 'instances'])
       assert.ok(!(key in final))
     matches(frames[3], evaluate(final))

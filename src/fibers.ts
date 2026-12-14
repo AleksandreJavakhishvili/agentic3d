@@ -35,7 +35,18 @@ export const fiberShape = {
   seed: z.int().min(0).max(0xffffffff).default(1),
 }
 const settings = z.strictObject(fiberShape)
-type Options = z.output<typeof settings>
+export const fiberRecipe = settings.omit({ name: true })
+// Zod applies defaults even inside partial objects. A one-field edit must
+// leave the seed, lengths and other previously authored values alone.
+export const fiberPatch = fiberRecipe
+  .extend({
+    seed: fiberShape.seed.removeDefault(),
+    variation: fiberShape.variation.removeDefault(),
+    spread: fiberShape.spread.removeDefault(),
+    bend: fiberShape.bend.removeDefault(),
+  })
+  .partial()
+type Options = z.output<typeof fiberRecipe>
 
 // Each hair is a closed triangular tube with two rings and a tapered tip.
 // Rings stay parallel so lateral bending never folds a ring onto its neighbour.
@@ -86,7 +97,7 @@ function strand(
 
 export function growFibers({ scene, model }: Frame, request: z.input<typeof settings>) {
   const options = settings.parse(request)
-  const { source, name, material, count, mask, seed } = options
+  const { source, name, material } = options
   const part = scene.parts?.[source]
   if (!part) throw Error('Expected an authored source part ' + source)
   if (scene.assets?.[name] || scene.shapes?.[name] || model.objects[name])
@@ -94,7 +105,26 @@ export function growFibers({ scene, model }: Frame, request: z.input<typeof sett
   const selected = material ?? part.material
   if (!scene.materials[selected]) throw Error('Missing material ' + selected)
   const mesh = model.meshes[model.objects[source].mesh]
-  const scale = new Vector3(...part.dimensions)
+  const { asset, areaMm2 } = fiberGeometry(mesh, part.dimensions, options)
+  const child = {
+    shape: 'mesh' as const,
+    parent: source,
+    asset: name,
+    material: selected,
+    ...assetPlacement(asset.positions),
+  }
+  return {
+    changes: { assets: { [name]: asset }, parts: { [name]: child } },
+    areaMm2,
+    triangles: asset.indices.length / 3,
+  }
+}
+
+// Return vertices in source-local millimetres. Live child instances inherit
+// only the source pose, while standalone baked assets normalize this mesh.
+export function fiberGeometry(mesh: Geometry, dimensions: [number, number, number], options: Options) {
+  const { count, mask, seed } = options
+  const scale = new Vector3(...dimensions)
   const vertex = (i: number) =>
     new Vector3().fromArray(mesh.positions, 3 * mesh.indices[i]).multiply(scale)
   const axis = mask && new Vector3(...mask.axis).normalize()
@@ -128,16 +158,5 @@ export function growFibers({ scene, model }: Frame, request: z.input<typeof sett
     const root = a.addScaledVector(ab, r * (1 - s)).addScaledVector(ac, r * s)
     strand(asset, root, n, comb, options, random)
   }
-  const child = {
-    shape: 'mesh' as const,
-    parent: source,
-    asset: name,
-    material: selected,
-    ...assetPlacement(asset.positions),
-  }
-  return {
-    changes: { assets: { [name]: asset }, parts: { [name]: child } },
-    areaMm2: area,
-    triangles: asset.indices.length / 3,
-  }
+  return { asset, areaMm2: area }
 }

@@ -1,3 +1,4 @@
+import { fiberGeometry } from './fibers.js'
 import { capBoundaries } from './boundaries.js'
 import { subdivide } from './subdivision.js'
 import { localPose } from './pose.js'
@@ -40,7 +41,7 @@ const generators = {
 // Keep review and application in agreement about the smallest independently
 // editable unit. Arrays and whole simulation configurations are atomic.
 export function patchDepth(key: string) {
-  if (['parts', 'instances', 'lights', 'materials'].includes(key)) return 2
+  if (['parts', 'instances', 'lights', 'materials', 'fibers'].includes(key)) return 2
   if (
     ['assets', 'subdivision', 'shapes', 'prefabs', 'environment', 'camera', 'parameters'].includes(key)
   )
@@ -101,7 +102,13 @@ export function evaluate(input: unknown) {
     if (Object.hasOwn(model.objects, name)) throw Error('Duplicate object ' + name)
     if (part.sweepSpans && part.shape !== 'procedural') throw Error('Expected sweep for ' + name)
     let mesh: string
-    if (part.shape === 'procedural') {
+    const layer = scene.fibers?.[name]
+    if (layer) {
+      const source = scene.parts![layer.source]
+      const surface = model.meshes[model.objects[layer.source].mesh]
+      mesh = 'fibers-' + name
+      model.meshes[mesh] = fiberGeometry(surface, source.dimensions, layer).asset
+    } else if (part.shape === 'procedural') {
       const profile = part.asset && scene.shapes?.[part.asset]
       if (!profile) throw Error('Missing procedural definition for ' + name)
       mesh = 'procedural-' + part.asset
