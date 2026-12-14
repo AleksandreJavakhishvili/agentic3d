@@ -1,3 +1,4 @@
+import { vehicleBudget } from './physics/vehicle.js'
 import { sensorBudget } from './physics/sensors.js'
 import { reboundShape, calibrateRestitution } from './physics/restitution-calibration.js'
 import { calibrationShape, calibrateImpact, calibrationEdit } from './physics/impact-calibration.js'
@@ -356,6 +357,7 @@ export const commands = {
       const frame = evaluate(scene)
       const config = expandedPhysics(frame.scene)
       const perFrame =
+        vehicleBudget(config?.bodies) +
         sensorBudget(config) +
         Object.keys(config?.bodies ?? {}).length +
         Object.keys(config?.springs ?? {}).length +

@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Canal Sprint](GAME.md#canal-sprint) uses the shared raycast wheel controller. Both backends reach the finish on tick 263. The native package wins in offline Chrome. [Reference checks](PHYSICS-COVERAGE.md#reproduce-the-vehicle-checks) cover flat-ground equilibrium, acceleration and the tire force limit.
+
 [Beacon Steps](GAME.md#beacon-steps) uses a walking character on both backends. The same input climbs three steps, jumps the gap and follows a ramp to the beacon. Separate tests cover low ceilings, diagonal wall slides, slope rejection, ground snapping, moving lifts and two walkers meeting.
 
 [Signal Run](GAME.md#signal-run) uses nonblocking rigid sensors, one set of rules and the same input on both backends. The disc reaches the three pads on ticks 36, 109 and 181. The packaged native replay also wins in offline Chrome.

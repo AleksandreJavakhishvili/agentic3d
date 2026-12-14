@@ -1,3 +1,4 @@
+import { wheelVisuals } from './physics/vehicle.js'
 import { applyCloth } from './physics/cloth.js'
 import { bakeLayer, fiberMotion } from './fibers.js'
 import { contactPair } from './physics/monitor.js'
@@ -15,7 +16,7 @@ import type { Scene, Frame } from './types.js'
 // An independent collider owns its world pose. A decorative child inherits
 // the motion of its closest simulated ancestor, plus its own local tracks.
 function bindings(scene: Scene, config: NonNullable<Scene['physics']>) {
-  const bodies = new Set(Object.keys(config.bodies))
+  const bodies = new Set([...Object.keys(config.bodies), ...wheelVisuals(config.bodies).keys()])
   const layout = expandedParts(scene)
   validateBodyTracks(scene, config, layout)
   const { parts } = layout

@@ -8,6 +8,13 @@ import type { forceSchedule, forceDuration, mediumSchema } from './push.js'
 type Load = { force: Vector3; moment: Vector3 }
 export type Loads = Map<number, Load>
 
+export function addLoad(loads: Loads, index: number, force: Vector3, offset?: Vector3) {
+  const net = loads.get(index) ?? { force: new Vector3(), moment: new Vector3() }
+  net.force.add(force)
+  if (offset) net.moment.add(new Vector3().crossVectors(offset, force))
+  loads.set(index, net)
+}
+
 export function readLoad(load: Load, duration = 1) {
   return {
     newtons: load.force
@@ -62,21 +69,19 @@ export function forceSystem(
     for (const f of active) {
       if (f.end === tick) active.delete(f)
       if (disabled.has(f.target)) continue
-      const net = result.get(f.index) ?? { force: new Vector3(), moment: new Vector3() }
+      let offset: Vector3 | undefined
       const force = new Vector3(...f.newtons).multiplyScalar(1000)
       if (f.at || f.space === 'local') {
         const { position, orientation } = solver.motion(f.index)
         if (f.space === 'local') force.applyQuaternion(orientation)
         if (f.at) {
-          const offset =
+          offset =
             'local' in f.at
               ? new Vector3(...f.at.local).applyQuaternion(orientation)
               : new Vector3(...f.at.world).sub(position)
-          net.moment.add(offset.cross(force))
         }
       }
-      net.force.add(force)
-      result.set(f.index, net)
+      addLoad(result, f.index, force, offset)
     }
     return result
   }

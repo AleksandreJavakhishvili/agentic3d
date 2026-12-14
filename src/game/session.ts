@@ -1,3 +1,4 @@
+import { wheelVisuals } from '../physics/vehicle.js'
 import { fiberMotion } from '../fibers.js'
 import { applyCloth } from '../physics/cloth.js'
 import { deforms } from '../clip.js'
@@ -30,11 +31,12 @@ export function visibleObjects(
 
 export async function createSession(frame: Frame, observer?: Observer) {
   const { game, bodies, springs, layout } = validateSandbox(frame)
-  const ids = new Set(Object.keys(bodies))
+  const wheelParents = wheelVisuals(bodies)
+  const ids = new Set([...Object.keys(bodies), ...wheelParents.keys()])
   const compile = poseSampler(frame.scene, ids, layout)
   const connectors = Object.values(springs ?? {}).filter((s) => s.visual)
   const visuals = new Set(connectors.map((s) => s.visual))
-  const children = new Map<string, string>()
+  const children = new Map(wheelParents)
   const animated: { id: string; pose: ReturnType<typeof compile>; size: Vector3 }[] = []
   for (const [id, part] of Object.entries(layout.parts)) {
     if (ids.has(id) || visuals.has(id)) continue
@@ -77,6 +79,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     inside = new Set<string>(),
     spent = new Set<number>()
   const player = bodies[game.player]
+  const vehicle = player.type === 'dynamic' && player.vehicle
   const walking = player.type === 'kinematic' && player.walk
   const components = Object.entries(game.entities)
   const velocities = new Map<string, Vector3>()
@@ -122,6 +125,8 @@ export async function createSession(frame: Frame, observer?: Observer) {
         0,
       ])
     }
+    if (vehicle && !hidden.has(game.player))
+      world.driveVehicle(game.player, { throttle: input.y, steer: input.x, brake: input.action ? 1 : 0 })
     if (walking && !hidden.has(game.player))
       world.moveCharacter(game.player, { x: input.x, y: input.y, jump: action })
     world.step()
@@ -256,7 +261,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
   }
   function snapshot() {
     const invisible = new Set(hidden)
-    for (const [id, root] of children) if (hidden.has(root)) invisible.add(id)
+    for (const [id, root] of children) if (invisible.has(root)) invisible.add(id)
     for (const [name, layer] of Object.entries(frame.scene.fibers ?? {}))
       if (invisible.has(layer.source)) invisible.add(name)
     for (const { a, b, visual } of connectors)
@@ -265,6 +270,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       ticks,
       status,
       score,
+      ...(world.hasVehicles ? { vehicles: world.vehicleState() } : {}),
       ...(world.hasCharacters ? { characters: world.characters() } : {}),
       ...(world.hasSensors ? { sensors: world.sensorState() } : {}),
       ...(world.hasJoints ? { joints: world.jointState() } : {}),

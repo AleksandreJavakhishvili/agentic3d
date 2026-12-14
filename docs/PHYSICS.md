@@ -837,3 +837,21 @@ Four independent worlds replay the same ticks with 1, 2, 4 and 8 substeps. The c
 Each comparison reports the largest absolute difference per metric, earliest tick reaching it and object name. Rigid metrics cover dynamic centers, linear velocity, shortest rotation angle and spin. For cloth, `node` is the zero-based vertex. For fibers it is the zero-based strand with `point` selecting joint or tip. `world.strandPositions(name, buffer?)` returns packed joint XYZ then tip XYZ per strand in world mm, optionally reusing a Float64Array. A missing metric means there were no samples for that category.
 
 `contactMismatchTicks` counts ticks whose reported contact pair sets differ. `firstContactMismatch` identifies a differing pair, tick and which substep count reported it. Cloth self-contact uses the cloth name twice. Fiber positions are compared separately from contact pairs. Differences can include changed contact timing or changed driving forces. A small difference cannot rule out a shared modeling error or an event missed by every resolution.
+
+## Wheeled vehicles
+
+Add `vehicle` to a solid dynamic body. [Canal Sprint](../examples/canal-sprint.json) has four driven wheels with front steering. Local +Y points forward, +X right and +Z up. Each of 1–16 wheels has a `mount` in mm relative to the chassis center of mass. Mark steering wheels with `steer` and powered wheels with `driven`. An optional `visual` names a unique child at the unloaded axle, one `restLength` below the mount. The engine drives that child's suspension, yaw and roll. Keep it free of animation tracks and independent bodies.
+
+```ts
+world.driveVehicle('kart', { throttle: 0.7, steer: -0.3, brake: 0 })
+world.step()
+const wheels = world.vehicleState()?.kart.wheels
+```
+
+Throttle and steering range from −1 to 1. Positive steering turns right. Brake ranges from 0 to 1. The last command lasts one tick including all its substeps. Without a command the car coasts with centered steering. Reset clears inputs and roll. The default `maxSteer` is 30 degrees.
+
+A ray along local −Z checks for solid ground within `restLength + radius` mm at each substep. Collision layers apply. The spring rate `stiffness` in N/m and damper `damping` in N·s/m apply per wheel. The controller shares `driveN` among powered wheels and `brakeN` among all wheels. Braking takes priority when the requested braking force is positive. Lateral grip opposes sliding. Combined tire force is limited by normal load times road friction times `grip` (default 1). A dynamic surface receives the opposite force at the contact point.
+
+The `vehicles` field in simulation samples and game traces records the controls and wheel state. Each wheel reports `ground`, `compressionMm`, `steerDeg`, accumulated `rollRad`, `normalN`, signed longitudinal `driveN` including braking, and `lateralN`. Ground and compression describe the start of the last substep. Force readings describe that substep. `appliedLoads()` excludes the tire reactions.
+
+The wheels are massless. A single ray can miss curbs and narrow obstacles. Roll follows ground speed without independent wheel inertia, an engine, gearing or a calibrated tire slip curve. Energy auditing rejects vehicle scenes because the ledger lacks suspension energy and motor work.

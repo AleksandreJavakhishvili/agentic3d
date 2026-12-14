@@ -178,6 +178,7 @@ The trigger uses the center and sensor radius. This adjustment changes only the 
 
 Set `game.mode` to `sandbox`. Each evaluated object is addressable by name. A [prefab instance](PREFABS.md) named `east` with a part named `core` exposes `east_core`. Put collision bodies in physics and components in `game.entities`. The player can be a dynamic body with an optional impulse controller or a [walking character](PHYSICS.md#walking-characters).
 
+- For a driving player, set [`vehicle`](PHYSICS.md#wheeled-vehicles) on a solid dynamic chassis and omit the entity controller. Input `y` sets throttle, `x` steers and holding Action brakes. Inspect `vehicles` in replay and trace samples.
 - For a walking player, set `walk` on the kinematic physics body. Omit the entity controller. The player receives the movement axes directly. Pressing Action requests a jump and also triggers any authored action rules. Holding Action does not repeat the jump. [Beacon Steps](GAME.md#beacon-steps) shows the scene and replay.
 
 - A controller applies horizontal impulses toward the requested XY velocity. Speed is in mm/s and response sets how quickly the body approaches that speed. Controllers share a single player's axes. The controller estimates velocity from consecutive poses.

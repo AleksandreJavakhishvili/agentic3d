@@ -1,0 +1,721 @@
+{
+  "version": 1,
+  "generator": "assembly",
+  "name": "Canal Sprint",
+  "parameters": {},
+  "materials": {
+    "ink": { "kind": "matte", "roughness": 0.4, "color": "#122137" },
+    "sea": { "kind": "matte", "roughness": 0.4, "color": "#25506a" },
+    "brass": { "kind": "metal", "roughness": 0.28, "color": "#f6bb58" },
+    "gold": { "kind": "matte", "roughness": 0.35, "color": "#ffbe44" },
+    "coral": { "kind": "matte", "roughness": 0.32, "color": "#ff6547" },
+    "mint": { "kind": "matte", "roughness": 0.31, "color": "#51f5c1" },
+    "ivory": { "kind": "matte", "roughness": 0.3, "color": "#fff7e2" },
+    "lemon": { "color": "#ffe899", "kind": "matte", "roughness": 0.55 },
+    "berry": { "color": "#aa1222", "kind": "matte", "roughness": 0.55 },
+    "rubber": { "color": "#1c2135", "kind": "matte", "roughness": 0.55 },
+    "asphalt": { "color": "#353953", "kind": "matte", "roughness": 0.55 },
+    "blue": { "color": "#307da9", "kind": "matte", "roughness": 0.55 },
+    "foam": { "color": "#96e8ef", "kind": "matte", "roughness": 0.55 },
+    "tangerine": { "color": "#ff9048", "kind": "matte", "roughness": 0.55 },
+    "rose": { "color": "#e44f57", "kind": "matte", "roughness": 0.55 }
+  },
+  "parts": {
+    "kart": {
+      "shape": "box",
+      "position": [-50, -68, 5],
+      "dimensions": [10, 17, 4],
+      "material": "coral"
+    },
+    "rearL": {
+      "shape": "cylinder",
+      "position": [-5.6, -6, -3],
+      "dimensions": [6, 6, 2],
+      "material": "rubber",
+      "rotation": [0, 90, 0],
+      "parent": "kart"
+    },
+    "rearLCap": {
+      "shape": "cylinder",
+      "position": [0, 0, -1],
+      "dimensions": [3, 3, 0.4],
+      "material": "gold",
+      "parent": "rearL"
+    },
+    "rearLMark": {
+      "shape": "box",
+      "position": [0, 0, -1.25],
+      "dimensions": [2.5, 0.6, 0.1],
+      "material": "ivory",
+      "parent": "rearL"
+    },
+    "frontL": {
+      "shape": "cylinder",
+      "position": [-5.6, 6, -3],
+      "dimensions": [6, 6, 2],
+      "material": "rubber",
+      "rotation": [0, 90, 0],
+      "parent": "kart"
+    },
+    "frontLCap": {
+      "shape": "cylinder",
+      "position": [0, 0, -1],
+      "dimensions": [3, 3, 0.4],
+      "material": "gold",
+      "parent": "frontL"
+    },
+    "frontLMark": {
+      "shape": "box",
+      "position": [0, 0, -1.25],
+      "dimensions": [2.5, 0.6, 0.1],
+      "material": "ivory",
+      "parent": "frontL"
+    },
+    "rearR": {
+      "shape": "cylinder",
+      "position": [5.6, -6, -3],
+      "dimensions": [6, 6, 2],
+      "material": "rubber",
+      "rotation": [0, 90, 0],
+      "parent": "kart"
+    },
+    "rearRCap": {
+      "shape": "cylinder",
+      "position": [0, 0, 1],
+      "dimensions": [3, 3, 0.4],
+      "material": "gold",
+      "parent": "rearR"
+    },
+    "rearRMark": {
+      "shape": "box",
+      "position": [0, 0, 1.25],
+      "dimensions": [2.5, 0.6, 0.1],
+      "material": "ivory",
+      "parent": "rearR"
+    },
+    "frontR": {
+      "shape": "cylinder",
+      "position": [5.6, 6, -3],
+      "dimensions": [6, 6, 2],
+      "material": "rubber",
+      "rotation": [0, 90, 0],
+      "parent": "kart"
+    },
+    "frontRCap": {
+      "shape": "cylinder",
+      "position": [0, 0, 1],
+      "dimensions": [3, 3, 0.4],
+      "material": "gold",
+      "parent": "frontR"
+    },
+    "frontRMark": {
+      "shape": "box",
+      "position": [0, 0, 1.25],
+      "dimensions": [2.5, 0.6, 0.1],
+      "material": "ivory",
+      "parent": "frontR"
+    },
+    "canopy": {
+      "shape": "box",
+      "position": [0, -1, 2.3],
+      "dimensions": [8, 9, 3],
+      "material": "ink",
+      "parent": "kart"
+    },
+    "roof": {
+      "shape": "box",
+      "position": [0, -1.5, 4],
+      "dimensions": [7.8, 6, 0.65],
+      "material": "lemon",
+      "parent": "kart"
+    },
+    "stripe": {
+      "shape": "box",
+      "position": [0, 5.5, 2.1],
+      "dimensions": [2, 6, 0.25],
+      "material": "ivory",
+      "parent": "kart"
+    },
+    "wing": {
+      "shape": "box",
+      "position": [0, -7.5, 3],
+      "dimensions": [11, 1.4, 1.5],
+      "material": "coral",
+      "parent": "kart"
+    },
+    "lamp2": {
+      "shape": "box",
+      "position": [-3, 8.45, 1],
+      "dimensions": [2.5, 0.4, 1.5],
+      "material": "lemon",
+      "parent": "kart"
+    },
+    "tail2": {
+      "shape": "box",
+      "position": [-3, -8.45, 0.4],
+      "dimensions": [2, 0.5, 1],
+      "material": "berry",
+      "parent": "kart"
+    },
+    "lamp8": {
+      "shape": "box",
+      "position": [3, 8.45, 1],
+      "dimensions": [2.5, 0.4, 1.5],
+      "material": "lemon",
+      "parent": "kart"
+    },
+    "tail8": {
+      "shape": "box",
+      "position": [3, -8.45, 0.4],
+      "dimensions": [2, 0.5, 1],
+      "material": "berry",
+      "parent": "kart"
+    },
+    "west": {
+      "shape": "box",
+      "position": [-49, 0, -3],
+      "dimensions": [62, 164, 6],
+      "material": "asphalt"
+    },
+    "east": {
+      "shape": "box",
+      "position": [49, 0, -3],
+      "dimensions": [62, 164, 6],
+      "material": "asphalt"
+    },
+    "bridge": {
+      "shape": "box",
+      "position": [0, 0, -2],
+      "dimensions": [36, 60, 4],
+      "material": "asphalt"
+    },
+    "water": {
+      "shape": "box",
+      "position": [0, 0, -21],
+      "dimensions": [520, 520, 2],
+      "material": "blue"
+    },
+    "gate0line": {
+      "shape": "box",
+      "position": [-49, -48, 0.11],
+      "dimensions": [44, 2, 0.2],
+      "material": "mint"
+    },
+    "gate0": {
+      "shape": "box",
+      "position": [-49, -48, 3.7],
+      "dimensions": [44, 0.35, 0.4],
+      "material": "mint"
+    },
+    "post00": {
+      "shape": "box",
+      "position": [-72, -48, 4],
+      "dimensions": [1.8, 2, 8],
+      "material": "mint"
+    },
+    "post01": {
+      "shape": "box",
+      "position": [-26, -48, 4],
+      "dimensions": [1.8, 2, 8],
+      "material": "mint"
+    },
+    "gate1line": {
+      "shape": "box",
+      "position": [40, 68, 0.11],
+      "dimensions": [44, 2, 0.2],
+      "material": "mint"
+    },
+    "gate1": {
+      "shape": "box",
+      "position": [40, 68, 3.7],
+      "dimensions": [44, 0.35, 0.4],
+      "material": "mint"
+    },
+    "post10": { "shape": "box", "position": [17, 68, 4], "dimensions": [1.8, 2, 8], "material": "mint" },
+    "post11": { "shape": "box", "position": [63, 68, 4], "dimensions": [1.8, 2, 8], "material": "mint" },
+    "rail0": { "shape": "box", "position": [-80, 0, 1.6], "dimensions": [2, 164, 4], "material": "ink" },
+    "rail1": { "shape": "box", "position": [80, 0, 1.6], "dimensions": [2, 164, 4], "material": "ink" },
+    "rail2": {
+      "shape": "box",
+      "position": [-49, -82, 1.6],
+      "dimensions": [62, 2, 4],
+      "material": "ink"
+    },
+    "rail3": { "shape": "box", "position": [49, 82, 1.6], "dimensions": [62, 2, 4], "material": "ink" },
+    "rail4": { "shape": "box", "position": [-49, 82, 1.6], "dimensions": [62, 2, 4], "material": "ink" },
+    "rail5": { "shape": "box", "position": [49, -82, 1.6], "dimensions": [62, 2, 4], "material": "ink" },
+    "edge00": {
+      "shape": "box",
+      "position": [-16, -29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "ivory"
+    },
+    "edge01": {
+      "shape": "box",
+      "position": [-12, -29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "coral"
+    },
+    "edge02": {
+      "shape": "box",
+      "position": [-8, -29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "ivory"
+    },
+    "edge03": {
+      "shape": "box",
+      "position": [-4, -29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "coral"
+    },
+    "edge04": {
+      "shape": "box",
+      "position": [0, -29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "ivory"
+    },
+    "edge05": {
+      "shape": "box",
+      "position": [4, -29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "coral"
+    },
+    "edge06": {
+      "shape": "box",
+      "position": [8, -29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "ivory"
+    },
+    "edge07": {
+      "shape": "box",
+      "position": [12, -29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "coral"
+    },
+    "edge08": {
+      "shape": "box",
+      "position": [16, -29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "ivory"
+    },
+    "foam00": {
+      "shape": "box",
+      "position": [-10, -39, -19.8],
+      "dimensions": [4, 1, 0.5],
+      "material": "foam"
+    },
+    "foam01": {
+      "shape": "box",
+      "position": [3, -46, -19.8],
+      "dimensions": [5, 1, 0.5],
+      "material": "foam"
+    },
+    "foam02": {
+      "shape": "box",
+      "position": [-6, -53, -19.8],
+      "dimensions": [6, 1, 0.5],
+      "material": "foam"
+    },
+    "foam03": {
+      "shape": "box",
+      "position": [7, -60, -19.8],
+      "dimensions": [7, 1, 0.5],
+      "material": "foam"
+    },
+    "foam04": {
+      "shape": "box",
+      "position": [-2, -67, -19.8],
+      "dimensions": [8, 1, 0.5],
+      "material": "foam"
+    },
+    "foam05": {
+      "shape": "box",
+      "position": [11, -74, -19.8],
+      "dimensions": [4, 1, 0.5],
+      "material": "foam"
+    },
+    "foam06": {
+      "shape": "box",
+      "position": [2, -81, -19.8],
+      "dimensions": [5, 1, 0.5],
+      "material": "foam"
+    },
+    "foam07": {
+      "shape": "box",
+      "position": [-7, -88, -19.8],
+      "dimensions": [6, 1, 0.5],
+      "material": "foam"
+    },
+    "edge20": {
+      "shape": "box",
+      "position": [-16, 29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "ivory"
+    },
+    "edge21": {
+      "shape": "box",
+      "position": [-12, 29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "coral"
+    },
+    "edge22": {
+      "shape": "box",
+      "position": [-8, 29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "ivory"
+    },
+    "edge23": {
+      "shape": "box",
+      "position": [-4, 29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "coral"
+    },
+    "edge24": {
+      "shape": "box",
+      "position": [0, 29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "ivory"
+    },
+    "edge25": {
+      "shape": "box",
+      "position": [4, 29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "coral"
+    },
+    "edge26": {
+      "shape": "box",
+      "position": [8, 29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "ivory"
+    },
+    "edge27": {
+      "shape": "box",
+      "position": [12, 29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "coral"
+    },
+    "edge28": {
+      "shape": "box",
+      "position": [16, 29, 0.25],
+      "dimensions": [4, 2, 0.5],
+      "material": "ivory"
+    },
+    "foam20": {
+      "shape": "box",
+      "position": [-10, 39, -19.8],
+      "dimensions": [4, 1, 0.5],
+      "material": "foam"
+    },
+    "foam21": {
+      "shape": "box",
+      "position": [3, 46, -19.8],
+      "dimensions": [5, 1, 0.5],
+      "material": "foam"
+    },
+    "foam22": {
+      "shape": "box",
+      "position": [-6, 53, -19.8],
+      "dimensions": [6, 1, 0.5],
+      "material": "foam"
+    },
+    "foam23": {
+      "shape": "box",
+      "position": [7, 60, -19.8],
+      "dimensions": [7, 1, 0.5],
+      "material": "foam"
+    },
+    "foam24": {
+      "shape": "box",
+      "position": [-2, 67, -19.8],
+      "dimensions": [8, 1, 0.5],
+      "material": "foam"
+    },
+    "foam25": {
+      "shape": "box",
+      "position": [11, 74, -19.8],
+      "dimensions": [4, 1, 0.5],
+      "material": "foam"
+    },
+    "foam26": {
+      "shape": "box",
+      "position": [2, 81, -19.8],
+      "dimensions": [5, 1, 0.5],
+      "material": "foam"
+    },
+    "foam27": {
+      "shape": "box",
+      "position": [-7, 88, -19.8],
+      "dimensions": [6, 1, 0.5],
+      "material": "foam"
+    },
+    "lane0": {
+      "shape": "box",
+      "position": [-49, -57, 0.08],
+      "dimensions": [1.1, 5, 0.16],
+      "material": "ivory",
+      "rotation": [0, 0, 0]
+    },
+    "lane1": {
+      "shape": "box",
+      "position": [-43, -35, 0.08],
+      "dimensions": [1.1, 5, 0.16],
+      "material": "ivory",
+      "rotation": [0, 0, -25]
+    },
+    "lane2": {
+      "shape": "box",
+      "position": [-34, -24, 0.08],
+      "dimensions": [1.1, 5, 0.16],
+      "material": "ivory",
+      "rotation": [0, 0, -44]
+    },
+    "lane3": {
+      "shape": "box",
+      "position": [-19, -14, 0.08],
+      "dimensions": [1.1, 5, 0.16],
+      "material": "ivory",
+      "rotation": [0, 0, -55]
+    },
+    "lane4": {
+      "shape": "box",
+      "position": [-4, -4, 0.08],
+      "dimensions": [1.1, 5, 0.16],
+      "material": "ivory",
+      "rotation": [0, 0, -55]
+    },
+    "lane5": {
+      "shape": "box",
+      "position": [11, 6, 0.08],
+      "dimensions": [1.1, 5, 0.16],
+      "material": "ivory",
+      "rotation": [0, 0, -55]
+    },
+    "lane6": {
+      "shape": "box",
+      "position": [25, 17, 0.08],
+      "dimensions": [1.1, 5, 0.16],
+      "material": "ivory",
+      "rotation": [0, 0, -42]
+    },
+    "lane7": {
+      "shape": "box",
+      "position": [34, 30, 0.08],
+      "dimensions": [1.1, 5, 0.16],
+      "material": "ivory",
+      "rotation": [0, 0, -20]
+    },
+    "lane8": {
+      "shape": "box",
+      "position": [39, 46, 0.08],
+      "dimensions": [1.1, 5, 0.16],
+      "material": "ivory",
+      "rotation": [0, 0, -5]
+    },
+    "lane9": {
+      "shape": "box",
+      "position": [39, 57, 0.08],
+      "dimensions": [1.1, 5, 0.16],
+      "material": "ivory",
+      "rotation": [0, 0, 0]
+    },
+    "planter0": {
+      "shape": "cylinder",
+      "position": [-56, 49, 1],
+      "dimensions": [10, 10, 2],
+      "material": "ink"
+    },
+    "pine0": { "shape": "cone", "position": [-56, 49, 8], "dimensions": [9, 9, 15], "material": "sea" },
+    "tip0": { "shape": "cone", "position": [-56, 49, 13], "dimensions": [7, 7, 10], "material": "mint" },
+    "planter1": {
+      "shape": "cylinder",
+      "position": [-43, 59, 1],
+      "dimensions": [10, 10, 2],
+      "material": "ink"
+    },
+    "pine1": { "shape": "cone", "position": [-43, 59, 8], "dimensions": [9, 9, 15], "material": "sea" },
+    "tip1": { "shape": "cone", "position": [-43, 59, 13], "dimensions": [7, 7, 10], "material": "mint" },
+    "planter2": {
+      "shape": "cylinder",
+      "position": [-34, 39, 1],
+      "dimensions": [10, 10, 2],
+      "material": "ink"
+    },
+    "pine2": { "shape": "cone", "position": [-34, 39, 8], "dimensions": [9, 9, 15], "material": "sea" },
+    "tip2": { "shape": "cone", "position": [-34, 39, 13], "dimensions": [7, 7, 10], "material": "mint" },
+    "planter3": {
+      "shape": "cylinder",
+      "position": [50, -49, 1],
+      "dimensions": [10, 10, 2],
+      "material": "ink"
+    },
+    "pine3": { "shape": "cone", "position": [50, -49, 8], "dimensions": [9, 9, 15], "material": "sea" },
+    "tip3": { "shape": "cone", "position": [50, -49, 13], "dimensions": [7, 7, 10], "material": "mint" },
+    "planter4": {
+      "shape": "cylinder",
+      "position": [61, -34, 1],
+      "dimensions": [10, 10, 2],
+      "material": "ink"
+    },
+    "pine4": { "shape": "cone", "position": [61, -34, 8], "dimensions": [9, 9, 15], "material": "sea" },
+    "tip4": { "shape": "cone", "position": [61, -34, 13], "dimensions": [7, 7, 10], "material": "mint" },
+    "planter5": {
+      "shape": "cylinder",
+      "position": [39, -58, 1],
+      "dimensions": [10, 10, 2],
+      "material": "ink"
+    },
+    "pine5": { "shape": "cone", "position": [39, -58, 8], "dimensions": [9, 9, 15], "material": "sea" },
+    "tip5": { "shape": "cone", "position": [39, -58, 13], "dimensions": [7, 7, 10], "material": "mint" },
+    "finish0": {
+      "shape": "box",
+      "position": [22, 71, 0.1],
+      "dimensions": [4, 4, 0.2],
+      "material": "ink"
+    },
+    "finish1": {
+      "shape": "box",
+      "position": [26, 71, 0.1],
+      "dimensions": [4, 4, 0.2],
+      "material": "ivory"
+    },
+    "finish2": {
+      "shape": "box",
+      "position": [30, 71, 0.1],
+      "dimensions": [4, 4, 0.2],
+      "material": "ink"
+    },
+    "finish3": {
+      "shape": "box",
+      "position": [34, 71, 0.1],
+      "dimensions": [4, 4, 0.2],
+      "material": "ivory"
+    },
+    "finish4": {
+      "shape": "box",
+      "position": [38, 71, 0.1],
+      "dimensions": [4, 4, 0.2],
+      "material": "ink"
+    },
+    "finish5": {
+      "shape": "box",
+      "position": [42, 71, 0.1],
+      "dimensions": [4, 4, 0.2],
+      "material": "ivory"
+    },
+    "finish6": {
+      "shape": "box",
+      "position": [46, 71, 0.1],
+      "dimensions": [4, 4, 0.2],
+      "material": "ink"
+    },
+    "finish7": {
+      "shape": "box",
+      "position": [50, 71, 0.1],
+      "dimensions": [4, 4, 0.2],
+      "material": "ivory"
+    },
+    "finish8": {
+      "shape": "box",
+      "position": [54, 71, 0.1],
+      "dimensions": [4, 4, 0.2],
+      "material": "ink"
+    },
+    "finish9": {
+      "shape": "box",
+      "position": [58, 71, 0.1],
+      "dimensions": [4, 4, 0.2],
+      "material": "ivory"
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.008333333333333333,
+    "gravity": [0, 0, -1000],
+    "bodies": {
+      "kart": {
+        "type": "dynamic",
+        "shape": "box",
+        "mass": 1,
+        "layer": "vehicle",
+        "vehicle": {
+          "wheels": [
+            { "mount": [-5.6, -6, 0], "steer": false, "driven": true, "visual": "rearL" },
+            { "mount": [-5.6, 6, 0], "steer": true, "driven": true, "visual": "frontL" },
+            { "mount": [5.6, -6, 0], "steer": false, "driven": true, "visual": "rearR" },
+            { "mount": [5.6, 6, 0], "steer": true, "driven": true, "visual": "frontR" }
+          ],
+          "radius": 3,
+          "restLength": 3,
+          "stiffness": 250,
+          "damping": 12,
+          "driveN": 0.08,
+          "brakeN": 0.5,
+          "grip": 1,
+          "maxSteer": 14
+        }
+      },
+      "west": { "shape": "box", "type": "fixed", "friction": 1 },
+      "east": { "shape": "box", "type": "fixed", "friction": 1 },
+      "bridge": { "shape": "box", "type": "fixed", "friction": 1 },
+      "water": {
+        "shape": "box",
+        "type": "fixed",
+        "friction": 1,
+        "sensor": true,
+        "collidesWith": ["vehicle"]
+      },
+      "gate0": {
+        "shape": "box",
+        "type": "fixed",
+        "friction": 1,
+        "sensor": true,
+        "collidesWith": ["vehicle"]
+      },
+      "gate1": {
+        "shape": "box",
+        "type": "fixed",
+        "friction": 1,
+        "sensor": true,
+        "collidesWith": ["vehicle"]
+      },
+      "rail0": { "shape": "box", "type": "fixed", "friction": 1 },
+      "rail1": { "shape": "box", "type": "fixed", "friction": 1 },
+      "rail2": { "shape": "box", "type": "fixed", "friction": 1 },
+      "rail3": { "shape": "box", "type": "fixed", "friction": 1 },
+      "rail4": { "shape": "box", "type": "fixed", "friction": 1 },
+      "rail5": { "shape": "box", "type": "fixed", "friction": 1 }
+    }
+  },
+  "camera": { "eye": [0, -144, 236], "target": [0, 0, 0], "span": 180 },
+  "lights": {
+    "key": { "position": [-65, -80, 150], "power": 5500, "size": 85, "color": "#fff1dc" },
+    "fill": { "position": [80, 42, 115], "power": 3500, "size": 70, "color": "#e2faff" }
+  },
+  "exposure": 0,
+  "game": {
+    "mode": "sandbox",
+    "player": "kart",
+    "instructions": "W to accelerate, A and D to steer, Space to brake. Cross both mint lines before the tide rises.",
+    "goal": 2,
+    "entities": {},
+    "rules": [
+      {
+        "on": { "type": "enter", "entity": "gate0", "other": "kart" },
+        "minScore": 0,
+        "once": true,
+        "actions": [{ "type": "score", "amount": 1 }]
+      },
+      {
+        "on": { "type": "enter", "entity": "gate1", "other": "kart" },
+        "minScore": 1,
+        "once": true,
+        "actions": [{ "type": "score", "amount": 1 }]
+      },
+      {
+        "on": { "type": "enter", "entity": "water" },
+        "actions": [{ "type": "finish", "status": "lost" }]
+      },
+      { "on": { "type": "timer", "ticks": 1440 }, "actions": [{ "type": "finish", "status": "lost" }] }
+    ]
+  }
+}

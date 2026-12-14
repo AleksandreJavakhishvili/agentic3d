@@ -2,7 +2,7 @@
 
 This checklist counts workflows an agent can request through Agentic3D's scene format, commands or live world API. It includes both backends and shared engine layers. A dependency's private API does not count. Each row has equal weight for this inventory. The choice of rows favors interactive scenes, asset dynamics and agent verification. It gives no percentage of another library's implementation or physical accuracy.
 
-## Supported workflows (17)
+## Supported workflows (18)
 
 | Workflow | Scope and evidence |
 | --- | --- |
@@ -14,6 +14,7 @@ This checklist counts workflows an agent can request through Agentic3D's scene f
 | Detect and inspect contacts | Query pairs and stop at a contact or motion threshold. [Monitoring](../tests/physics-monitor.test.ts) |
 | Detect nonblocking trigger volumes | Fitted rigid shapes, substep transitions and relative linear sweeps on both backends. [Sensor tests](../tests/sensors.test.ts) |
 | Drive a walking character | Steps, slope limits, ground snap, wall slides, lifts and jumps. [Walking tests](../tests/walk.test.ts) |
+| Drive a wheeled vehicle | Raycast suspension, steering, braking, grip and dynamic ground reaction. [Vehicle tests](../tests/vehicle.test.ts) |
 | Cast rays | Query primitive surfaces. [Ray tests](../tests/physics-rays.test.ts) |
 | Sweep convex probes | Linear casts against all rigid collider types at their sampled poses. [Shape tests](../tests/shape-casts.test.ts) |
 | Connect bodies with springs or cables | Compliant connections with mounted endpoints. [Spring tests](../tests/springs.test.ts) |
@@ -30,12 +31,9 @@ This checklist counts workflows an agent can request through Agentic3D's scene f
 | --- | --- |
 | Detect collisions between timesteps | Native solves [hidden sphere crossings](PHYSICS.md#hidden-sphere-crossings) under specific conditions. Other rigid shapes rely on bounded subdivisions. |
 
-## Missing workflows (2)
+## Missing workflows (1)
 
-The [scene and world interfaces](../src/physics.ts) do not expose the following operations.
-
-1. Attach capsule, convex hull, compound, triangle mesh or terrain colliders to a rigid body. Render meshes and cloth triangles serve other purposes.
-2. Configure a general wheeled vehicle with tires, steering and suspension.
+The [scene and world interfaces](../src/physics.ts) lack capsule, convex hull, compound, triangle mesh and terrain colliders for rigid bodies. Render meshes and cloth triangles serve other purposes.
 
 ## How to interpret the result
 
@@ -54,3 +52,9 @@ The fixed seed generates 30,000 straight paths for each of six probe and target 
 Run `node --import tsx benchmarks/physics/jumps.mjs` in the studio. The [Beacon Steps reference](../benchmarks/physics/jumps.mjs) predicts the first step back at platform height using the closed form of semi-implicit Euler. For step duration h, launch speed v and signed vertical acceleration g, the height change after n steps is `n h v + g h² n(n+1)/2`. The reference checks the foot's horizontal overlap with each pier at departure and landing. It then compares each airborne sample, the landing state and the game outcome with those predictions.
 
 The example crosses the original height on step 31. Both solvers won for jumps on ticks 50 through 67 and lost the other tested attempts within ticks 49–70. The largest measured airborne height difference from the discrete formula was below 0.000013 mm in this run. Both solvers share the controller. This checks its integration and scene geometry for a straight approach to a level gap. A continuous ballistic trajectory follows a different formula.
+
+## Reproduce the vehicle checks
+
+Run `node --import tsx benchmarks/physics/vehicle.mjs`. The [reference](../benchmarks/physics/vehicle.mjs) uses a symmetric chassis on flat ground. With mass m, gravity magnitude g in m/s², N identical springs and stiffness k in N/m, static compression is mg/(Nk) metres. Under constant straight drive below the traction limit the speed change is Ft/m. The script checks these predictions with one and four substeps on both backends and checks the friction bound during a turn.
+
+The largest errors in the local run were below 0.000006 mm for ride height and 0.0004 mm/s for speed. These numerical checks cover this rig and force regime. Both backends use the same wheel controller.

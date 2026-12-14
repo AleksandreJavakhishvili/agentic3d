@@ -1,3 +1,4 @@
+import { vehicles, vehicleSchema, type VehicleInput } from './physics/vehicle.js'
 import { walkingSystem, walkSchema, type WalkInput } from './physics/walk.js'
 import { sensorSystem } from './physics/sensors.js'
 import { restitutionValue, restitutionCurve } from './physics/restitution.js'
@@ -62,6 +63,7 @@ const body = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('kinematic'), walk: walkSchema.optional(), ...contact }),
   z.strictObject({
     type: z.literal('dynamic'),
+    vehicle: vehicleSchema.optional(),
     ...contact,
     mass: z.number().positive().default(1),
     velocity: vector.default([0, 0, 0]),
@@ -231,6 +233,7 @@ function prepare(frame: Frame) {
 
 export function validatePhysics(frame: Frame): void {
   const input = prepare(frame)
+  if (input) vehicles(frame, input)
   if (input)
     springSystem(frame, input)?.place(
       (name) => frame.model.objects[name].matrix,
@@ -346,6 +349,7 @@ export async function openPhysics(
     auditSubsteps: options.auditImpacts || options.onContact ? count : undefined,
     onContact: options.onContact,
   }
+  const fleet = vehicles(frame, integration)
   const springs = springSystem(frame, integration)
   const contacts = new Map<string, [string, string]>()
   let loads: Record<string, number> = {}
@@ -435,7 +439,8 @@ export async function openPhysics(
   function queryWorld() {
     return { instances, poses: transforms(), groups: activeGroups, disabled, index }
   }
-  function withSprings(matrices: Transforms) {
+  function withAttachments(matrices: Transforms) {
+    fleet?.place(matrices)
     springs?.place(
       (name) => matrices[name],
       (name, matrix) => {
@@ -451,6 +456,16 @@ export async function openPhysics(
       return energy?.read()
     },
     clothPositions,
+    hasVehicles: !!fleet,
+    driveVehicle(name: string, input: VehicleInput) {
+      check()
+      if (!fleet) throw Error('Expected vehicle ' + name)
+      fleet.drive(name, input)
+    },
+    vehicleState() {
+      check()
+      return fleet?.snapshot()
+    },
     moveCharacter(name: string, input: WalkInput) {
       check()
       if (!walking) throw Error('Expected walking character ' + name)
@@ -582,9 +597,22 @@ export async function openPhysics(
             for (const [name, value] of Object.entries(sample))
               loads[name] = (loads[name] ?? 0) + value / count
         }
+        const applied =
+          fleet?.step(
+            solver,
+            {
+              instances,
+              poses: i === 0 ? transforms() : solver.transforms(),
+              groups: activeGroups,
+              disabled,
+              index,
+            },
+            external,
+            i === count - 1,
+          ) ?? external
         const capture = probe?.hit ? undefined : probe
         strands?.captureSolids()
-        solver.step(seconds, external, capture)
+        solver.step(seconds, applied, capture)
         energy?.afterRigid()
         strands?.step(
           seconds,
@@ -614,7 +642,7 @@ export async function openPhysics(
         return {
           ...hit,
           seconds: (ticks - 1 + hit.fraction) * dt,
-          transforms: withSprings(hit.transforms),
+          transforms: withAttachments(hit.transforms),
         }
       }
     },
@@ -671,7 +699,7 @@ export async function openPhysics(
       return castRays(queries, queryWorld())
     },
     transforms() {
-      return withSprings(transforms())
+      return withAttachments(transforms())
     },
     /** Apply a world impulse in kg mm/s, optionally away from the center of mass. */
     impulse,
@@ -686,6 +714,7 @@ export async function openPhysics(
     },
     reset(name: string) {
       const i = mobileIndex(name)
+      fleet?.reset(name)
       walking?.reset(name)
       solver.reset(i)
       strands?.reset(i, ticks * dt)
@@ -795,6 +824,7 @@ export async function simulate(
       step,
       ...(options.energy || stop?.kind === 'energyGain' ? { energy: world.energy() } : {}),
       contacts,
+      ...(world.hasVehicles ? { vehicles: world.vehicleState() } : {}),
       ...(world.hasCharacters ? { characters: world.characters() } : {}),
       ...(world.hasSensors ? { sensors: world.sensorState() } : {}),
       transforms: world.transforms(),

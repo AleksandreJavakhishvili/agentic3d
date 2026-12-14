@@ -1,3 +1,4 @@
+import { vehicleBudget } from '../physics/vehicle.js'
 import { sensorBudget } from '../physics/sensors.js'
 import {
   monitorMotion,
@@ -91,7 +92,8 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
   const total = totalTicks(inputs)
   if (
     (Math.ceil(total / stride) + 1) *
-      (sensorBudget(physics, mutableFilters) +
+      (vehicleBudget(physics?.bodies) +
+        sensorBudget(physics, mutableFilters) +
         Object.values(physics?.bodies ?? {}).filter((b) => b.type === 'kinematic' && b.walk).length +
         watch.length +
         observe.length +
@@ -147,6 +149,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
         joints,
         sensors,
         characters,
+        vehicles,
       } = session.snapshot()
       const objects = Object.fromEntries(
         watch.map((name) => [
@@ -162,6 +165,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
       )
       return {
         tick: ticks,
+        ...(vehicles ? { vehicles } : {}),
         ...(characters ? { characters } : {}),
         ...(sensors ? { sensors } : {}),
         ...(joints ? { joints } : {}),

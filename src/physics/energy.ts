@@ -16,6 +16,8 @@ export function energyAudit(
   springs: ReturnType<typeof springSystem>,
   strands: ReturnType<typeof strandSystem>,
 ) {
+  if (input.instances.some(({ config }) => config.type === 'dynamic' && config.vehicle))
+    throw Error('Energy accounting does not cover wheel suspension and drive')
   if (input.joints?.some(({ config }) => 'motor' in config && config.motor))
     throw Error('Energy accounting does not cover joint motors')
   if (input.cloth.length) throw Error('Energy accounting does not cover cloth')

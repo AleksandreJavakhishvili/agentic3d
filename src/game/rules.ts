@@ -104,6 +104,9 @@ export function validateSandbox(frame: Frame) {
   if (game.follow?.entity) check(game.follow.entity)
   for (const [id, c] of Object.entries(game.entities)) {
     check(id, c.controller ? 'dynamic' : 'object')
+    const actor = bodies[id]
+    if (c.controller && actor?.type === 'dynamic' && actor.vehicle)
+      throw Error('Choose vehicle or impulse controller for ' + id)
     if (c.sensor && bodies[id]?.sensor) throw Error('Choose one sensor type for ' + id)
     if (c.sensor) mobile(c.sensor.watch ?? game.player)
   }

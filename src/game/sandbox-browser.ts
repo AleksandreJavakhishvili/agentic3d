@@ -138,11 +138,12 @@ async function main() {
   const { instructions, goal, player } = game
   document.title = document.querySelector('h1')!.textContent = name
   const actor = expandedPhysics(frame.scene)?.bodies[player]
+  const vehicle = actor?.type === 'dynamic' && actor.vehicle
   const walking = actor?.type === 'kinematic' && actor.walk
   el('moveHint').hidden = el('stick').hidden =
-    !walking && !Object.values(game.entities).some((entry) => entry.controller)
+    !vehicle && !walking && !Object.values(game.entities).some((entry) => entry.controller)
   el('actionHint').hidden = el('action').hidden =
-    !(walking && walking.jumpSpeed) && !game.rules.some((rule) => rule.on.type === 'action')
+    !vehicle && !(walking && walking.jumpSpeed) && !game.rules.some((rule) => rule.on.type === 'action')
   el('instructions').textContent = instructions
   el('goal').textContent = '/ ' + goal
   const { draw } = sandboxViewport(frame),

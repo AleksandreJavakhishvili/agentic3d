@@ -2,6 +2,23 @@
 
 Open the exported `index.html` in a WebGL 2 browser. The file contains the evaluated scene, Three.js and the game. It works offline and can be moved by itself.
 
+## Canal Sprint
+
+[Scene](../examples/canal-sprint.json) · [Winning input](../examples/replays/canal-sprint.json) · [Wheeled vehicles](PHYSICS.md#wheeled-vehicles)
+
+Hold W to accelerate. Turn right with D after the first mint gate, straighten across the bridge, then use A to line up with the finish. Space brakes. The replay reaches the second gate on tick 263. Falling into the canal or running out of time ends the race.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/canal-sprint.json >/dev/null
+  npm run -s x play - < examples/replays/canal-sprint.json
+  node -e 'console.log(JSON.stringify({...require("./examples/replays/canal-sprint.json"),stride:10,observe:["kart"]}))' | npm run -s x trace_game - > "$AGENTIC3D_HOME/trace.json"
+  node -e 'console.log(JSON.stringify({replay:require("./examples/replays/canal-sprint.json")}))' | npm run -s x package_game -
+)
+```
+
 ## Beacon Steps
 
 [Scene](../examples/beacon-steps.json) · [Winning input](../examples/replays/beacon-steps.json) · [Walking controller](PHYSICS.md#walking-characters)
