@@ -226,47 +226,57 @@ export const backend: PhysicsBackend = {
     const contacts = new Map<number, [string, string]>()
     const resting = new Map<number, [Body, Body]>()
     const pushed = new Set<Body>()
-    function solveContacts(
-      constraints: ReturnType<typeof constraint>[],
-      supported: Set<Body>,
-      frictionless = false,
-    ) {
-      function relax(limit: number, friction: boolean, omega = 1) {
-        for (let i = 0; i < limit; i++) {
+    type ContactRow = ReturnType<typeof constraint>
+    function solveContacts(constraints: ContactRow[], supported: Set<Body>) {
+      if (!constraints.length) return
+      const limit = hasAngularContacts ? 256 : 32
+      let pending: Set<ContactRow> | undefined
+      function relax(rows: ContactRow[], passes: number, friction: boolean, omega = 1) {
+        for (let i = 0; i < passes; i++) {
           let change = 0
-          for (const solve of constraints) change = Math.max(change, solve(friction, omega))
+          // Only allocate on the final main pass. Record which independent
+          // groups still need work without perturbing settled piles.
+          const track = friction && rows === constraints && i + 1 === passes
+          if (track) pending = new Set()
+          for (const solve of rows) {
+            const delta = solve(friction, omega)
+            if (track && !(delta < 1e-11)) pending!.add(solve)
+            change = Math.max(change, delta)
+          }
           if (friction) stats.velocityPasses++
           if (change < 1e-11) return true
         }
         return false
       }
-      if (!constraints.length) return
       // Distribute the normal load before friction. Otherwise transient
       // slip at the first corner can torque an entire resting stack.
-      if (supported.size) relax(Math.min(480, 18 * supported.size ** 2), false)
-      if (relax(hasAngularContacts ? 256 : 32, true)) return
-      let refined = false
+      if (supported.size) relax(constraints, Math.min(480, 18 * supported.size ** 2), false)
+      if (relax(constraints, limit, true)) return
+      const extra = Math.min(512, Math.floor(12288 / constraints.length))
+      let exhausted = false
       for (const group of normalGroups(constraints)) {
+        if (!group.some((row) => pending!.has(row))) continue
+        const friction = group.some((row) => row.friction > 0)
         if (refineNormals(group, stats)) {
           stats.normalBlocks++
-          refined = true
+          // New normal loads change the friction disks. At least one
+          // projection must run even if the additional pass budget is zero.
+          if (friction) {
+            if (!relax(group, Math.max(1, extra), true)) exhausted = true
+            continue
+          }
+          if (
+            group.every(
+              ({ normal, target }) =>
+                Math.abs(Math.max(0, normal.predict(target)) - normal.total()) < 1e-11,
+            )
+          )
+            continue
         }
+        // Over-relaxation is only valid here for frictionless groups.
+        if (friction || !relax(group, extra, true, 1.7)) exhausted = true
       }
-      // Avoid advancing unrelated frictional groups. Check whether a
-      // further scalar projection would still change any normal load.
-      if (
-        refined &&
-        frictionless &&
-        constraints.every(
-          ({ normal, target }) => Math.abs(Math.max(0, normal.predict(target)) - normal.total()) < 1e-11,
-        )
-      )
-        return
-      // Projected successive over-relaxation for coupled normal rows.
-      // Bound the additional work and leave frictional solves unchanged.
-      const extra = Math.min(512, Math.floor(12288 / constraints.length))
-      if (frictionless && relax(extra, true, 1.7)) return
-      stats.velocityLimitHits++
+      if (exhausted) stats.velocityLimitHits++
     }
     function resolvePush() {
       const constraints: ReturnType<typeof constraint>[] = []
@@ -299,7 +309,6 @@ export const backend: PhysicsBackend = {
       const constraints: ReturnType<typeof constraint>[] = []
       const supported = new Set<Body>()
       const resolved = new Set<number>()
-      let frictionless = true
       const rolling = new Map<Body, { normal: Vector3; velocity: Vector3; spin: Vector3 } | null>()
       const gravityThreshold = 2 * g.length() * h
       for (let pass = 0; pass < (hasAngularContacts ? 24 : 6); pass++) {
@@ -331,7 +340,6 @@ export const backend: PhysicsBackend = {
             const elasticity = (a.instance.config.restitution + b.instance.config.restitution) / 2
             const mu = (a.instance.config.friction + b.instance.config.friction) / 2
             if (first) {
-              if (mu) frictionless = false
               const receipts = audit?.record(a, b, c, mu, elasticity, threshold)
               // A line contact with a stationary plane can roll continuously.
               // Exclude impacts, rim contacts and bodies in another collision.
@@ -378,7 +386,7 @@ export const backend: PhysicsBackend = {
         }
         if (!penetrations) break
       }
-      solveContacts(constraints, supported, frictionless)
+      solveContacts(constraints, supported)
       audit?.finish()
       // The ballistic prediction includes gravity over h but no friction.
       // Integrate the isolated contact's tangential impulse at mid-step.

@@ -160,15 +160,16 @@ test('normal blocks account for rotation, endpoint reversal and separate piles o
   const second = constraint(floor, moving, new Vector3(1, 0, 0), normal.clone().negate(), 0, 0, 0)
   const sliding = constraint(sphere(1, 0), floor, new Vector3(), normal, 0.5, 0, 0)
   const groups = normalGroups([first, sliding, second])
-  assert.equal(groups.length, 1)
+  assert.equal(groups.length, 2)
   assert.deepEqual(groups[0], [first, second])
+  assert.deepEqual(groups[1], [sliding])
   assert.ok(refineNormals(groups[0]))
   assert.ok(moving.velocity.length() < 1e-12)
   assert.ok(moving.spin.length() < 1e-12)
   assert.ok(Math.abs(first.normal.total() + second.normal.total() - 8) < 1e-12)
 })
 
-test('singular or frictional normal blocks decline without applying partial corrections', () => {
+test('singular normal blocks decline without applying partial corrections', () => {
   const a = sphere(1, -1),
     b = sphere(1, 0)
   const row = (mu: number) => constraint(a, b, new Vector3(), new Vector3(1, 0, 0), mu, 0, 0)
@@ -226,4 +227,21 @@ test('friction opposes final slip across inertia ratios, sliding and sticking', 
 test('audit catches unused friction even when the cone and energy checks pass', () => {
   const { report } = oblique(2, 4, 3, 4, 2, true)
   assert.deepEqual(report.failures, { frictionWork: 1 })
+})
+
+test('normal refinement rejects cross-contact and angular friction coupling before mutation', () => {
+  for (const angular of [true, false]) {
+    const a = { ...sphere(1, -1), radius: 0 },
+      floor = sphere(Infinity, 0)
+    const n = new Vector3(1, 0, 0)
+    const first = constraint(a, floor, new Vector3(-1, 0, 0), n, 0.5, 0, 0)
+    const point = new Vector3(0, 1, 0)
+    const second = constraint(a, floor, point, angular ? n : new Vector3(0, 1, 0), 0, 0, 0)
+    assert.equal(refineNormals([first, second]), false)
+    assert.equal(refineNormals([second, first]), false)
+    assert.equal(a.velocity.x, -1)
+    assert.equal(a.spin.length(), 0)
+    assert.equal(first.normal.total(), 0)
+    assert.equal(second.normal.total(), 0)
+  }
 })

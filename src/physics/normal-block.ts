@@ -6,7 +6,6 @@ type Body = Row['normal']['a']
 // Group only rows which share a moving body. Two piles on the same floor
 // are independent, and a sliding pile should not disable other groups.
 export function normalGroups(rows: Row[]) {
-  if (!rows.some((row) => !row.friction)) return []
   const links = new Map<Body, Row[]>()
   for (const row of rows) {
     for (const body of [row.normal.a, row.normal.b]) {
@@ -34,9 +33,15 @@ export function normalGroups(rows: Row[]) {
         }
       }
     }
-    if (group.every((row) => !row.friction)) groups.push(group)
+    groups.push(group)
   }
   return groups
+}
+
+// A tangential update must leave every normal speed unchanged, including
+// neighbors on either body. Include angular response even for parallel axes.
+function coupled(row: Row, other: Row) {
+  return row.friction > 0 && (other.normal.response(row.u) !== 0 || other.normal.response(row.v) !== 0)
 }
 
 // Only rows with a shared dynamic endpoint can affect each other.
@@ -48,6 +53,7 @@ function responses(rows: Row[]) {
   let budget = Math.max(4096, 64 * rows.length) - rows.length
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i].normal
+    if (coupled(rows[i], rows[i])) return
     matrix[i].set(i, row.response(row))
     for (const body of [row.a, row.b]) {
       if (!body.invMass) continue
@@ -59,6 +65,7 @@ function responses(rows: Row[]) {
       for (const j of neighbors) {
         if (--budget < 0) return
         if (matrix[i].has(j)) continue
+        if (coupled(rows[i], rows[j]) || coupled(rows[j], rows[i])) return
         const value = row.response(rows[j].normal)
         if (value !== 0) {
           matrix[i].set(j, value)
@@ -131,7 +138,7 @@ function factor(matrix: Map<number, number>[], active: boolean[], indices: numbe
 // the entire candidate satisfies unilateral contact.
 export function refineNormals(rows: Row[], stats?: { peakFactorEntries: number }) {
   const n = rows.length
-  if (n < 2 || rows.some((row) => row.friction)) return false
+  if (n < 2) return false
   const matrix = responses(rows)
   if (!matrix) return false
   const current = Float64Array.from(rows, (r) => r.normal.total())

@@ -1,4 +1,5 @@
 import './isolated.js'
+import { chainImpacts } from '../verification/chains.js'
 import { impactChain } from '../examples/impact-chain.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -165,4 +166,28 @@ test('mass sweep preserves rebound speed through large opposing impulse cancella
             )
           }
         }
+})
+
+test('chains with friction retain elastic axial speed while sticking or sliding', async () => {
+  for await (const { count, spin, keys, run, end } of chainImpacts()) {
+    assert.equal(run.breakpoint, null)
+    assert.equal(run.impactAudit!.violations, 0)
+    const stats = run.profile!.diagnostics!
+    assert.equal(stats.velocityLimitHits, 0)
+    assert.equal(stats.normalBlocks, 1)
+    for (const [i, key] of keys.entries()) {
+      assert.ok(Math.abs(end[key].velocityMmS[0] - (240 / count - (i ? 0 : 120))) < 1e-9)
+    }
+    const a = end.ball0,
+      b = end.ball1
+    const slip = a.velocityMmS[1] - b.velocityMmS[1] + a.spinRadS[2] + b.spinRadS[2]
+    if (spin === 900) {
+      // Normal impulse equals the striker's loss of axial speed. At
+      // positive slip the tangential impulse saturates the new disk.
+      const cap = 0.5 * (120 - a.velocityMmS[0])
+      assert.ok(slip > 0)
+      assert.ok(Math.abs(a.velocityMmS[1] + cap) < 1e-9)
+      assert.ok(Math.abs(a.spinRadS[2] - (spin - 2.5 * cap)) < 1e-9)
+    } else assert.ok(Math.abs(slip) < 1e-9)
+  }
 })

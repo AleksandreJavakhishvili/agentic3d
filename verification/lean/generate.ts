@@ -1,3 +1,4 @@
+import { chainImpacts } from '../chains.js'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { frictionImpacts } from '../friction.js'
@@ -39,8 +40,25 @@ for (const { mu, vy, vz, iy, iz, velocity, spin, impulse } of frictionImpacts())
   statements.add(`Friction.accepts ${args.join(' ')}`)
 }
 assert.equal(statements.size, 843)
+for await (const { spin, keys, run, end } of chainImpacts()) {
+  assert.equal(run.breakpoint, null)
+  const a = end.ball0,
+    b = end.ball1
+  const args = [
+    1,
+    spin,
+    a.velocityMmS[0],
+    a.velocityMmS[1],
+    a.spinRadS[2],
+    b.velocityMmS[1],
+    b.spinRadS[2],
+  ].map((x) => literal(x, S))
+  const followers = keys.slice(1).map((k) => literal(end[k].velocityMmS[0], S))
+  statements.add(`Chain.accepts ${args.join(' ')} [${followers.join(',')}]`)
+}
+assert.equal(statements.size, 852)
 console.log('import Std')
-for (const source of ['Impact', 'Friction']) {
+for (const source of ['Impact', 'Friction', 'Chain']) {
   console.log(
     readFileSync(new URL(`./${source}.lean`, import.meta.url), 'utf8').replace(/^import Std\n/, ''),
   )
@@ -67,4 +85,10 @@ example : Friction.accepts Impact.scale 8 (4*Impact.scale) (3*Impact.scale) 4 2
 #print axioms Friction.minimumWork
 #print axioms Friction.passiveFriction
 #print axioms observed842
+-- Correct leader speed, one incorrect follower in a three-sphere strike.
+example : Chain.accepts Impact.scale 0 (-40*Impact.scale) 0 0 0 0
+    [80*Impact.scale,79*Impact.scale] = false := by decide +kernel
+#print axioms Chain.independent
+#print axioms Chain.elastic
+#print axioms observed851
 `)
