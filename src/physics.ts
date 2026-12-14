@@ -1,3 +1,10 @@
+import {
+  monitorMotion,
+  observedNames,
+  type SimulationStop,
+  type SimulationHit,
+  monitorContact,
+} from './physics/monitor.js'
 import { forceSystem, readLoad, type Loads } from './physics/forces.js'
 import {
   forceDuration,
@@ -360,7 +367,7 @@ export async function simulate(
   frame: Frame,
   steps: number,
   stride: number,
-  options: { profile?: boolean; rays?: RayQuery[]; observe?: string[] } = {},
+  options: { profile?: boolean; rays?: RayQuery[]; observe?: string[]; stop?: SimulationStop } = {},
 ) {
   if (!Number.isSafeInteger(steps) || steps < 0) throw Error('Expected nonnegative integer steps')
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
@@ -376,13 +383,17 @@ export async function simulate(
       }
     : undefined
   try {
+    const { stop } = options
+    const observe = observedNames(options.observe, stop)
+    const monitor = monitorMotion(world, observe, stop?.kind === 'physics' ? stop : undefined)
+    let breakpoint: SimulationHit | null = null
+    const contact = stop?.kind === 'contact' ? monitorContact(frame, stop) : undefined
+    monitor.inspect(0)
     const snapshot = (step: number, contacts = world.contacts()) => ({
       step,
       contacts,
       transforms: world.transforms(),
-      ...(options.observe
-        ? { motion: Object.fromEntries(options.observe.map((name) => [name, world.motion(name)])) }
-        : {}),
+      ...(observe.length ? { motion: monitor.motion() } : {}),
       ...(options.rays ? { hits: world.castRays(options.rays) } : {}),
       ...(world.hasForces ? { appliedLoads: world.appliedLoads() } : {}),
       ...(world.hasSprings ? { springLoads: world.springLoads() } : {}),
@@ -392,20 +403,29 @@ export async function simulate(
       const before = profile ? performance.now() : 0
       world.step()
       if (profile) profile.stepMs += performance.now() - before
+      if (observe.length) breakpoint = monitor.inspect(step) ?? null
       const sample = step % stride === 0 || step === steps
-      if (!profile && !sample) continue
+      if (!profile && !sample && !breakpoint && stop?.kind !== 'contact') continue
       const contacts = world.contacts()
+      if (contact && stop?.kind === 'contact') {
+        const [a, b] = stop.pair
+        const now = contacts.some(([x, y]) => (x === a && y === b) || (x === b && y === a))
+        breakpoint = contact(step, now)
+      }
       if (profile) {
         if (contacts.length) profile.ticksWithContacts++
         profile.contactPairTicks += contacts.length
         profile.peakPairs = Math.max(profile.peakPairs, contacts.length)
       }
-      if (sample) frames.push(snapshot(step, contacts))
+      if (sample || breakpoint) frames.push(snapshot(step, contacts))
+      if (breakpoint) break
     }
     return {
       backend: world.backend,
       dt: world.dt,
       frames,
+      ...(observe.length ? { peaks: monitor.peaks } : {}),
+      ...(stop ? { breakpoint } : {}),
       ...(profile ? { profile: { ...profile, diagnostics: world.diagnostics() ?? null } } : {}),
     }
   } finally {

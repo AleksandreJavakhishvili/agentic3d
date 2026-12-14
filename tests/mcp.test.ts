@@ -131,10 +131,13 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   })
   const spin = await ok('simulate', {
     revision: orchard.revision,
-    steps: 1,
-    observe: ['moon'],
+    steps: 20,
+    stride: 20,
+    stop: { kind: 'physics', entity: 'moon', metric: 'spinRadS', atLeast: 0.001 },
     impulses: [{ step: 1, target: 'moon', vector: [0, 0, 100], at: { local: [1, 0, 0] } }],
   })
+  assert.equal(spin.breakpoint.tick, 1)
+  assert.equal(spin.peaks.moon.spinRadS.tick, 1)
   assert.ok(spin.frames[1].motion.moon.spinRadS[1] < 0)
   const trace = await ok('trace_game', {
     revision: orchard.revision,

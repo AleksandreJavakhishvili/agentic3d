@@ -1,0 +1,95 @@
+import { expandedPhysics } from '../game/prefabs.js'
+import type { Frame } from '../types.js'
+import { z } from 'zod'
+import { id } from '../id.js'
+import type { PhysicsWorld } from '../physics.js'
+
+const metric = z.enum(['speedMmS', 'spinRadS', 'forceN', 'torqueNmm'])
+export const physicalStop = z.strictObject({
+  kind: z.literal('physics'),
+  entity: id,
+  metric,
+  atLeast: z.number().positive().describe('Stop on the first completed tick at or above this magnitude'),
+})
+type PhysicalHit = z.output<typeof physicalStop> & { tick: number; value: number }
+type Peak = { value: number; tick: number }
+type Peaks = Record<z.output<typeof metric>, Peak>
+type Session = Pick<PhysicsWorld, 'motion' | 'appliedLoad'>
+type Threshold = z.output<typeof physicalStop>
+
+function measure(session: Session, name: string) {
+  const motion = session.motion(name)
+  const load = session.appliedLoad(name)
+  return {
+    motion,
+    load,
+    values: {
+      speedMmS: Math.hypot(...motion.velocityMmS),
+      spinRadS: Math.hypot(...motion.spinRadS),
+      forceN: load ? Math.hypot(...load.newtons) : 0,
+      torqueNmm: load ? Math.hypot(...load.torqueNmm) : 0,
+    },
+  }
+}
+
+export const simulationStop = z.discriminatedUnion('kind', [
+  physicalStop,
+  z.strictObject({
+    kind: z.literal('contact'),
+    pair: z.tuple([id, id]).refine(([a, b]) => a !== b, 'Contact requires distinct bodies'),
+    phase: z.enum(['begin', 'end']).describe('First touching tick or first subsequent separated tick'),
+  }),
+])
+export type SimulationStop = z.output<typeof simulationStop>
+
+type ContactStop = Extract<SimulationStop, { kind: 'contact' }>
+export type SimulationHit = PhysicalHit | (ContactStop & { tick: number })
+
+export function monitorContact(frame: Frame, stop: ContactStop) {
+  const bodies = expandedPhysics(frame.scene)?.bodies
+  for (const name of stop.pair)
+    if (!bodies || !Object.hasOwn(bodies, name)) throw Error('Unknown physics body ' + name)
+  let touching = false
+  return (tick: number, now: boolean) => {
+    const match = now !== touching && now === (stop.phase === 'begin')
+    touching = now
+    return match ? { ...stop, tick } : null
+  }
+}
+
+export function observedNames(names?: string[], stop?: SimulationStop) {
+  return [...new Set([...(names ?? []), ...(stop?.kind === 'physics' ? [stop.entity] : [])])]
+}
+
+// Keep only the current readings and earliest maxima, regardless of replay length.
+export function monitorMotion(session: Session, observe: string[], stop?: Threshold) {
+  const peaks: Record<string, Peaks> = Object.create(null)
+  const latest = new Map<string, ReturnType<typeof measure>>()
+  function inspect(tick: number) {
+    let hit: PhysicalHit | undefined
+    for (const name of observe) {
+      const reading = measure(session, name)
+      latest.set(name, reading)
+      const best = (peaks[name] ??= {} as Peaks)
+      for (const key of metric.options) {
+        const value = reading.values[key]
+        if (!best[key] || value > best[key].value) best[key] = { tick, value }
+      }
+      if (tick && stop?.entity === name) {
+        const value = reading.values[stop.metric]
+        if (value >= stop.atLeast) hit = { ...stop, tick, value }
+      }
+    }
+
+    return hit
+  }
+  return {
+    inspect,
+    peaks,
+    motion: () => Object.fromEntries(Array.from(latest, ([name, r]) => [name, r.motion] as const)),
+    loads: () =>
+      Object.fromEntries(
+        Array.from(latest).flatMap(([name, r]) => (r.load ? [[name, r.load] as const] : [])),
+      ),
+  }
+}

@@ -146,7 +146,23 @@ npm run -s x export '{"motion":{"fps":30,"duration":2}}'
 
 Each sample includes sorted `contacts` pairs of object names. Step zero has an empty list. Native reports contacts encountered within the sampled step, including brief rebounds. Rapier checks current shape proximity within 0.02 mm and positive contact impulses, which also capture brief impacts. Use stride one to capture successive steps. A larger stride omits contacts in skipped steps.
 
-Each call creates a fresh world and leaves the input untouched. For deterministic replay with the same engine build and runtime, restore step zero and use the same scene settings. Body creation follows sorted object names. Later samples can restore visual poses only. They omit velocities and solver state.
+Each call creates a fresh world and leaves the input untouched. For deterministic replay with the same engine build and runtime, restore step zero and use the same scene settings. Body creation follows sorted object names. Later samples can restore visual poses only. Even when velocities are requested, samples omit internal solver state.
+
+### Stop at an impact or motion threshold
+
+Use `simulate` through CLI, SDK or MCP on the [marble and tray](../examples/physics.json). Each command starts at the saved pose.
+
+```sh
+npm run -s x simulate '{"backend":"native","steps":120,"stride":120,"observe":["marble"],"stop":{"kind":"contact","pair":["marble","tray"],"phase":"begin"}}'
+npm run -s x simulate '{"backend":"native","steps":120,"stride":120,"observe":["marble"],"stop":{"kind":"contact","pair":["tray","marble"],"phase":"end"}}'
+npm run -s x simulate '{"steps":120,"stride":120,"stop":{"kind":"physics","entity":"marble","metric":"speedMmS","atLeast":500}}'
+```
+
+The contact pair accepts two distinct body names in either order. The first tick with reported contact satisfies `begin`. The first tick without contact after at least one touching tick satisfies `end`. Initial separation never satisfies `end`. These transitions use each solver's contact reporting described above. They resolve whole ticks and can miss shorter transitions within one tick.
+
+In this example both solvers report first contact at tick 12. Native next reports separation at tick 13 and Rapier at tick 14. A stride of 120 returns only the initial and matching frames. With a stop condition, `breakpoint` contains the matching tick and condition or is null if the run finishes without a match. The last frame and any profiling totals include the stopping tick.
+
+Pass `observe` for up to 64 dynamic bodies. The result includes sampled `motion` and the earliest `peaks` over **every** tick including spawn. Metrics are vector magnitudes of linear speed (`speedMmS`), angular speed (`spinRadS`), sustained force (`forceN`) and its torque (`torqueNmm`). See [sustained forces](#sustained-forces) for exclusions. A physical threshold automatically observes its target, checks from tick 1 onward and includes the measured value in the breakpoint. For the native tray impact the highest speed through contact is 936.08 mm/s at tick 11, even when that frame is omitted. Increasing stride reduces the returned data. It still costs one measurement per observed body per tick.
 
 ## Live worlds
 

@@ -1,3 +1,10 @@
+import {
+  monitorMotion,
+  observedNames,
+  simulationStop,
+  monitorContact,
+  type SimulationHit,
+} from '../physics/monitor.js'
 import { id } from '../id.js'
 import { raysSchema } from '../physics/rays.js'
 import { z } from 'zod'
@@ -6,33 +13,6 @@ import { totalTicks } from '../recording.js'
 import type { Frame } from '../types.js'
 import { eventType, ruleDecision, type GameEvent, type RuleDecision } from './rules.js'
 import { createSession, runInputs } from './session.js'
-
-const metric = z.enum(['speedMmS', 'spinRadS', 'forceN', 'torqueNmm'])
-const physicalStop = z.strictObject({
-  kind: z.literal('physics'),
-  entity: id,
-  metric,
-  atLeast: z.number().positive().describe('Stop on the first completed tick at or above this magnitude'),
-})
-type PhysicalHit = z.output<typeof physicalStop> & { tick: number; value: number }
-type Peak = { value: number; tick: number }
-type Peaks = Record<z.output<typeof metric>, Peak>
-type Session = Awaited<ReturnType<typeof createSession>>
-
-function measure(session: Session, name: string) {
-  const motion = session.motion(name)
-  const load = session.appliedLoad(name)
-  return {
-    motion,
-    load,
-    values: {
-      speedMmS: Math.hypot(...motion.velocityMmS),
-      spinRadS: Math.hypot(...motion.spinRadS),
-      forceN: load ? Math.hypot(...load.newtons) : 0,
-      torqueNmm: load ? Math.hypot(...load.torqueNmm) : 0,
-    },
-  }
-}
 
 export const traceShape = {
   inputs: inputSchema,
@@ -49,7 +29,7 @@ export const traceShape = {
   limit: z.int().min(1).max(2048).default(256),
   stop: z
     .discriminatedUnion('kind', [
-      physicalStop,
+      ...simulationStop.options,
       z.strictObject({
         kind: z.literal('rule'),
         index: z.int().nonnegative(),
@@ -71,9 +51,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
   const game = frame.scene.game
   if (!game || !('mode' in game) || game.mode !== 'sandbox') throw Error('Expected sandbox game')
   const { stop, inputs, offset, limit, stride } = options
-  const observe = [
-    ...new Set([...(options.observe ?? []), ...(stop?.kind === 'physics' ? [stop.entity] : [])]),
-  ]
+  const observe = observedNames(options.observe, stop?.kind === 'physics' ? stop : undefined)
   const watch = [...new Set(options.watch ?? [game.player])]
   for (const name of [
     ...watch,
@@ -90,7 +68,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
   const timeline: Entry[] = []
   const rules = game.rules.map((_, index) => ({ index, fired: 0, once: 0, minScore: 0, touching: 0 }))
   let count = 0
-  let breakpoint: Entry | PhysicalHit | null = null
+  let breakpoint: Entry | SimulationHit | null = null
   function record(entry: Entry, match: boolean) {
     if (match && !breakpoint) breakpoint = entry
     if (count++ >= offset && timeline.length < limit) timeline.push(entry)
@@ -113,23 +91,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
     },
   })
   try {
-    const peaks: Record<string, Peaks> = Object.create(null)
-    const latest = new Map<string, ReturnType<typeof measure>>()
-    function inspect(tick: number) {
-      for (const name of observe) {
-        const reading = measure(session, name)
-        latest.set(name, reading)
-        const best = (peaks[name] ??= {} as Peaks)
-        for (const key of metric.options) {
-          const value = reading.values[key]
-          if (!best[key] || value > best[key].value) best[key] = { tick, value }
-        }
-        if (tick && stop?.kind === 'physics' && stop.entity === name) {
-          const value = reading.values[stop.metric]
-          if (value >= stop.atLeast) breakpoint = { ...stop, tick, value }
-        }
-      }
-    }
+    const monitor = monitorMotion(session, observe, stop?.kind === 'physics' ? stop : undefined)
     function sample() {
       const { ticks, status, score, transforms, hidden, camera, collisionOverrides } = session.snapshot()
       const objects = Object.fromEntries(
@@ -149,20 +111,20 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
         objects,
         ...(observe.length
           ? {
-              motion: Object.fromEntries(Array.from(latest, ([name, r]) => [name, r.motion] as const)),
-              appliedLoads: Object.fromEntries(
-                Array.from(latest).flatMap(([name, r]) => (r.load ? [[name, r.load] as const] : [])),
-              ),
+              motion: monitor.motion(),
+              appliedLoads: monitor.loads(),
             }
           : {}),
         ...(options.rays ? { hits: session.castRays(options.rays) } : {}),
         ...(camera ? { camera } : {}),
       }
     }
-    inspect(0)
+    const contact = stop?.kind === 'contact' ? monitorContact(frame, stop) : undefined
+    monitor.inspect(0)
     const samples = [sample()]
     runInputs(session, inputs, (tick) => {
-      if (observe.length) inspect(tick)
+      if (observe.length) breakpoint = monitor.inspect(tick) ?? breakpoint
+      if (contact && stop?.kind === 'contact') breakpoint = contact(tick, session.touching(...stop.pair))
       if (tick % stride === 0 || tick === total || session.finished || breakpoint) samples.push(sample())
       return !!breakpoint
     })
@@ -174,8 +136,8 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
       timeline,
       count,
       nextOffset: offset + limit < count ? offset + limit : null,
-      ...(observe.length ? { peaks } : {}),
-      breakpoint: breakpoint as Entry | PhysicalHit | null,
+      ...(observe.length ? { peaks: monitor.peaks } : {}),
+      breakpoint: breakpoint as Entry | SimulationHit | null,
     }
   } finally {
     session.free()

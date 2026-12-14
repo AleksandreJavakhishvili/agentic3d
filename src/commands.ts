@@ -1,3 +1,4 @@
+import { simulationStop, observedNames } from './physics/monitor.js'
 import { joinSweeps, joinSweepsShape } from './join-sweeps.js'
 import { readFile } from 'node:fs/promises'
 import { schedule, forceSchedule } from './physics/push.js'
@@ -205,11 +206,12 @@ export const commands = {
     },
   ),
   simulate: command(
-    'Run fixed-step rigid bodies and inspect world transforms, contacts, ray hits and signed spring loads.',
+    'Run rigid bodies with contacts, ray hits, spring loads and motion peaks. Stop at contact transitions or physical thresholds.',
     {
       ...read,
       backend: physicsEngineSchema.optional(),
       rays: raysSchema.optional(),
+      stop: simulationStop.optional(),
       forces: forceSchedule.optional().describe('Replace sustained forces for this simulation only'),
       impulses: schedule.optional().describe('Replace the scene impulse schedule for this run only'),
       observe: z
@@ -238,11 +240,16 @@ export const commands = {
         Object.keys(config?.bodies ?? {}).length +
         Object.keys(config?.springs ?? {}).length +
         new Set(config?.forces?.map((f) => f.target)).size +
-        (a.observe?.length ?? 0) +
+        observedNames(a.observe, a.stop).length +
         (a.rays?.length ?? 0)
       if ((Math.ceil(a.steps / a.stride) + 1) * perFrame > 20000)
         throw Error('Too many poses, increase stride')
-      return simulate(frame, a.steps, a.stride, { profile: a.profile, rays: a.rays, observe: a.observe })
+      return simulate(frame, a.steps, a.stride, {
+        profile: a.profile,
+        rays: a.rays,
+        observe: a.observe,
+        stop: a.stop,
+      })
     },
   ),
   audit_game: command(
