@@ -1,3 +1,4 @@
+import { crossingFields, validateCrossing } from '../physics/joint-crossing.js'
 import { impactBounds, validImpactBounds } from '../physics/impact-log.js'
 import { validateMotorTarget } from '../physics/joints.js'
 import { impulseFields, forceDuration } from '../physics/push.js'
@@ -34,6 +35,7 @@ const action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('finish'), status: z.enum(['won', 'lost']) }),
 ])
 const trigger = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('joint'), ...crossingFields }),
   z.strictObject({ type: z.literal('enter'), entity: name, other: name.optional() }),
   z.strictObject({ type: z.literal('exit'), entity: name, other: name.optional() }),
   z.strictObject({ type: z.literal('contact'), entity: name, other: name }),
@@ -118,6 +120,7 @@ export function validateSandbox(frame: Frame) {
     if (c.sensor) mobile(c.sensor.watch ?? game.player)
   }
   for (const { on, actions, touching } of game.rules) {
+    if (on.type === 'joint') validateCrossing(on, physics.joints)
     if (touching) {
       check(touching[0], 'body')
       check(touching[1], 'body')

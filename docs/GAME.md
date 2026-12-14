@@ -68,6 +68,24 @@ Steer the puck with WASD, arrows or the touch stick. Weave between the coral str
 )
 ```
 
+## Return Trip
+
+[Scene](../examples/return-trip.json) · [Winning input](../examples/replays/return-trip.json) · [Joint crossings](SANDBOX.md#joint-crossings)
+
+Tap Space when the black stripe enters mint. The shuttle must return to the ivory line twice before the timer runs out. Red ends the run. A velocity motor reverses on the button press, then drives outward automatically when the carriage crosses 4 mm on the return. The scoring boundaries depend on measured travel. The saved input presses at ticks 231 and 671 and wins at tick 892 on native and 893 on Rapier.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/return-trip.json >/dev/null
+  npm run -s x simulate '{"steps":400,"stride":400,"stop":{"kind":"joint","joint":"shuttle","metric":"travelMm","direction":"rising","at":54}}'
+  node -p "JSON.stringify({...require('./examples/replays/return-trip.json'),stride:500,stop:{kind:'joint',joint:'shuttle',metric:'travelMm',direction:'falling',at:4}})" | npm run -s x trace_game -
+  node -p "JSON.stringify({replay:require('./examples/replays/return-trip.json')})" | npm run -s x package_game -
+)
+```
+
+On native, the first automatic reversal fires at tick 450. Remove the stop and request `"jointCertificate":{"tick":450,"throughTick":451,"check":true}` to [verify the solves](../verification/README.md#replay-joint-controls-from-a-game) on either side of the change from −32 to +32 mm/s.
+
 ## Dial Catch
 
 [Scene](../examples/dial-catch.json) · [Winning input](../examples/replays/dial-catch.json) · [Joint settings](PHYSICS.md#mechanical-joints-and-motors)

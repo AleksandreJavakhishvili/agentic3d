@@ -1,3 +1,4 @@
+import { jointCrossing, type Crossing, type JointReadings } from '../physics/joint-crossing.js'
 import type { JointObserver } from '../physics/joint-audit.js'
 import { matchesImpact, type ImpactSink, type ImpactEvent } from '../physics/impact-log.js'
 import { wheelVisuals } from '../physics/vehicle.js'
@@ -16,10 +17,17 @@ const pairKey = (a: string, b: string) => (a < b ? a + ':' + b : b + ':' + a)
 type Observer = {
   auditImpacts?: boolean
   onJointSolve?: JointObserver
+  onJointMotion?(tick: number, before: JointReadings, after: JointReadings): void
   onImpact?: ImpactSink
   energy?: boolean
   event(event: GameEvent): void
-  rule(tick: number, index: number, decision: RuleDecision, impact?: ImpactEvent): void
+  rule(
+    tick: number,
+    index: number,
+    decision: RuleDecision,
+    impact?: ImpactEvent,
+    crossing?: Crossing,
+  ): void
 }
 export function visibleObjects(
   frame: Frame,
@@ -60,6 +68,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     indices.push(index)
     impactRules.set(key, indices)
   }
+  const watchJoints = !!observer?.onJointMotion || game.rules.some(({ on }) => on.type === 'joint')
   const hits = new Map<number, ImpactEvent>()
   function acceptImpact(event: ImpactEvent) {
     for (const index of impactRules.get(pairKey(...event.pair)) ?? []) {
@@ -154,7 +163,11 @@ export async function createSession(frame: Frame, observer?: Observer) {
     if (walking && !hidden.has(game.player))
       world.moveCharacter(game.player, { x: input.x, y: input.y, jump: action })
     hits.clear()
+    const jointStart = watchJoints ? world.jointState() : undefined
     world.step()
+    // All rules see the same completed motion, even if an earlier action resets a body.
+    const jointEnd = watchJoints ? world.jointState() : undefined
+    if (jointStart && jointEnd) observer?.onJointMotion?.(ticks, jointStart, jointEnd)
     const previous = poses
     poses = transforms()
     for (const [id, v] of velocities)
@@ -207,7 +220,12 @@ export async function createSession(frame: Frame, observer?: Observer) {
     touching = contacts
     if (action) emit('action', game.player)
     for (const [index, { on, actions, once, minScore, touching: required }] of game.rules.entries()) {
+      let crossing: Crossing | undefined
       switch (on.type) {
+        case 'joint':
+          crossing = jointCrossing(on, jointStart!, jointEnd!)
+          if (!crossing) continue
+          break
         case 'timer':
           if (ticks % on.ticks !== 0) continue
           break
@@ -234,7 +252,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
           : required && !contacts.has(pairKey(...required))
             ? 'touching'
             : 'fired'
-      observer?.rule(ticks, index, decision, hits.get(index))
+      observer?.rule(ticks, index, decision, hits.get(index), crossing)
       if (decision !== 'fired') continue
       if (once) spent.add(index)
       const source = 'entity' in on ? on.entity : game.player

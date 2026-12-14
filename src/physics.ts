@@ -1,3 +1,4 @@
+import { validateCrossing, jointCrossing } from './physics/joint-crossing.js'
 import { rotationAxis } from './physics/rotation-axis.js'
 import {
   expandCompounds,
@@ -910,6 +911,7 @@ export async function simulate(
     : undefined
   try {
     const { stop } = options
+    if (stop?.kind === 'joint') validateCrossing(stop, expandedPhysics(frame.scene)?.joints)
     const fiberStop = isStrandStop(stop) ? monitorStrands(frame, world, stop) : undefined
     const verification = stop?.kind === 'violation' ? monitorViolations(world) : undefined
     if (options.impact && !world.supportsImpact)
@@ -944,11 +946,16 @@ export async function simulate(
     })
     const frames = [snapshot(0)]
     for (let step = 1; step <= steps; step++) {
+      const jointStart = stop?.kind === 'joint' ? world.jointState() : undefined
       const before = profile ? performance.now() : 0
       impact = world.step(pair)
       if (profile) profile.stepMs += performance.now() - before
       if (observe.length) breakpoint = monitor.inspect(step) ?? null
       if (stop?.kind === 'energyGain') breakpoint = energyHit(stop, world)
+      if (stop?.kind === 'joint' && jointStart) {
+        const hit = jointCrossing(stop, jointStart, world.jointState())
+        if (hit) breakpoint = { kind: 'joint', tick: step, ...hit }
+      }
       if (fiberStop) breakpoint = fiberStop(step)
       if (sensorStop) breakpoint = sensorStop(step)
       if (verification) breakpoint = verification.inspect()

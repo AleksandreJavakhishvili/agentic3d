@@ -195,6 +195,7 @@ Each fixed tick applies control input, advances the selected solver, collects co
 | enter, exit | entity, optional other | At the boundary of a sensor |
 | contact | entity, other | When two bodies begin touching |
 | impact | entity, other, optional speed and impulse bounds | Once per tick if a rigid contact satisfies every bound |
+| joint | joint, metric, direction, at | When a joint crosses the threshold during the physics step |
 | action | none | On the rising edge of the action button |
 | timer | ticks | At every positive multiple of the interval |
 
@@ -209,6 +210,31 @@ For example, this rule lets the moon jump only from the deck.
   "actions": [{ "type": "impulse", "target": "moon", "vector": [0, 0, 55] }]
 }
 ```
+
+### Joint crossings
+
+React to a physical measurement on either backend. For example, [Return Trip](GAME.md#return-trip) turns the shuttle around as it passes the ivory line on its way home.
+
+```json
+{
+  "on": { "type": "joint", "joint": "shuttle", "metric": "travelMm", "direction": "falling", "at": 4 },
+  "actions": [{ "type": "motor", "joint": "shuttle", "target": 32 }]
+}
+```
+
+Use the same fields with `"kind":"joint"` in a `simulate` or `trace_game` stop. The agent receives the first crossing's tick, `previous` and `value`, even between sampled frames. Each matching rule decision in the game timeline includes a `crossing` with the same measurements, including when a score or contact condition blocks the action.
+
+| Measurement | Applicable joints |
+| --- | --- |
+| `gapMm` | All. For sliders this is lateral error. |
+| `travelMm`, `speedMmS` | Slider, signed along its axis |
+| `angleRad`, `speedRadS` | Hinge, signed around its axis |
+| `axisErrorRad` | Hinge and slider |
+| `rotationErrorRad` | Fixed and slider |
+
+`rising` starts strictly below the threshold and ends on or above it. `falling` reverses the comparison. A joint resting on the mark does not repeat the action. Hinge angles follow the shorter arc through ±π, so passing the seam does not count as crossing zero. Keep rotation below half a turn per tick. Crossings that reverse entirely inside one tick can be missed. Reduce the fixed timestep to resolve them.
+
+Each rule sees the motion between the beginning and end of the physics step, after player controls and before rule actions. Disabled joints are ignored. A reset between steps does not count as motion. Rules run in order, so an earlier rule can still affect a later score condition.
 
 ### Motor actions
 

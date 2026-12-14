@@ -698,6 +698,8 @@ Choose `native` or `rapier` for `physics.backend`. Map a stable joint ID to two 
 
 The axis is normalized. Angles wrap at ±π. A slider reports lateral anchor error in `gapMm` and signed travel separately. The other joint types report full mount separation. Inspect `frames[i].joints`, `samples[i].joints` in game traces or `world.jointState()` in a live world. Readings reflect numerical solver error. A disabled endpoint makes the joint inactive.
 
+Use a [joint crossing](SANDBOX.md#joint-crossings) as a simulation breakpoint or a game rule. For example, `"stop":{"kind":"joint","joint":"sweep","metric":"angleRad","at":0.5,"direction":"rising"}` stops at the first positive crossing of half a radian.
+
 The following two joints come from [Dial Catch](../examples/dial-catch.json).
 
 ```json

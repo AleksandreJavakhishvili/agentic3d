@@ -1,0 +1,478 @@
+{
+  "version": 1,
+  "generator": "assembly",
+  "name": "Return Trip",
+  "parameters": {},
+  "materials": {
+    "night": { "kind": "matte", "roughness": 0.32, "color": "#122336" },
+    "blue": { "kind": "matte", "roughness": 0.32, "color": "#234760" },
+    "mint": { "kind": "matte", "roughness": 0.32, "color": "#44edc1" },
+    "jade": { "kind": "matte", "roughness": 0.32, "color": "#147968" },
+    "gold": { "kind": "metal", "roughness": 0.32, "color": "#ffba4c" },
+    "coral": { "kind": "matte", "roughness": 0.32, "color": "#ff5849" },
+    "ivory": { "kind": "matte", "roughness": 0.32, "color": "#fff2cc" },
+    "steel": { "kind": "metal", "roughness": 0.32, "color": "#7c9db6" }
+  },
+  "parts": {
+    "case": { "shape": "box", "material": "steel", "position": [0, 0, -4], "dimensions": [112, 42, 5] },
+    "face": { "shape": "box", "material": "night", "position": [0, 0, -1], "dimensions": [110, 40, 2] },
+    "track": { "shape": "box", "material": "blue", "position": [0, 0, 0], "dimensions": [92, 25, 0.6] },
+    "bay": {
+      "shape": "box",
+      "material": "jade",
+      "position": [22, 0, 0.35],
+      "dimensions": [16, 25, 0.3]
+    },
+    "end": {
+      "shape": "box",
+      "material": "coral",
+      "position": [38, 0, 0.35],
+      "dimensions": [16, 25, 0.3]
+    },
+    "rail": { "shape": "box", "material": "night", "position": [-40, 0, 0], "dimensions": [2, 2, 1] },
+    "line": { "shape": "box", "material": "night", "position": [0, 0, 0.6], "dimensions": [92, 4, 0.5] },
+    "rod0": {
+      "shape": "box",
+      "material": "steel",
+      "position": [0, -4, 1],
+      "dimensions": [90, 1.2, 1.2]
+    },
+    "bolt00": {
+      "shape": "cylinder",
+      "material": "steel",
+      "position": [-50, -15, 0.4],
+      "dimensions": [3, 3, 1]
+    },
+    "slot00": {
+      "shape": "box",
+      "material": "night",
+      "position": [-50, -15, 1],
+      "dimensions": [2, 0.55, 0.2],
+      "rotation": [0, 0, 40]
+    },
+    "bolt01": {
+      "shape": "cylinder",
+      "material": "steel",
+      "position": [50, -15, 0.4],
+      "dimensions": [3, 3, 1]
+    },
+    "slot01": {
+      "shape": "box",
+      "material": "night",
+      "position": [50, -15, 1],
+      "dimensions": [2, 0.55, 0.2],
+      "rotation": [0, 0, 40]
+    },
+    "mark0_0": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-40, -15, 0.1],
+      "dimensions": [0.65, 4, 0.4]
+    },
+    "mark0_1": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-36, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_2": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-32, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_3": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-28, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_4": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-24, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_5": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-20, -15, 0.1],
+      "dimensions": [0.65, 4, 0.4]
+    },
+    "mark0_6": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-16, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_7": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-12, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_8": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-8, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_9": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-4, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_10": {
+      "shape": "box",
+      "material": "steel",
+      "position": [0, -15, 0.1],
+      "dimensions": [0.65, 4, 0.4]
+    },
+    "mark0_11": {
+      "shape": "box",
+      "material": "steel",
+      "position": [4, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_12": {
+      "shape": "box",
+      "material": "steel",
+      "position": [8, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_13": {
+      "shape": "box",
+      "material": "steel",
+      "position": [12, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_14": {
+      "shape": "box",
+      "material": "mint",
+      "position": [16, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_15": {
+      "shape": "box",
+      "material": "mint",
+      "position": [20, -15, 0.1],
+      "dimensions": [0.65, 4, 0.4]
+    },
+    "mark0_16": {
+      "shape": "box",
+      "material": "mint",
+      "position": [24, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_17": {
+      "shape": "box",
+      "material": "mint",
+      "position": [28, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_18": {
+      "shape": "box",
+      "material": "coral",
+      "position": [32, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_19": {
+      "shape": "box",
+      "material": "coral",
+      "position": [36, -15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark0_20": {
+      "shape": "box",
+      "material": "coral",
+      "position": [40, -15, 0.1],
+      "dimensions": [0.65, 4, 0.4]
+    },
+    "rod1": { "shape": "box", "material": "steel", "position": [0, 4, 1], "dimensions": [90, 1.2, 1.2] },
+    "bolt10": {
+      "shape": "cylinder",
+      "material": "steel",
+      "position": [-50, 15, 0.4],
+      "dimensions": [3, 3, 1]
+    },
+    "slot10": {
+      "shape": "box",
+      "material": "night",
+      "position": [-50, 15, 1],
+      "dimensions": [2, 0.55, 0.2],
+      "rotation": [0, 0, 40]
+    },
+    "bolt11": {
+      "shape": "cylinder",
+      "material": "steel",
+      "position": [50, 15, 0.4],
+      "dimensions": [3, 3, 1]
+    },
+    "slot11": {
+      "shape": "box",
+      "material": "night",
+      "position": [50, 15, 1],
+      "dimensions": [2, 0.55, 0.2],
+      "rotation": [0, 0, 40]
+    },
+    "mark1_0": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-40, 15, 0.1],
+      "dimensions": [0.65, 4, 0.4]
+    },
+    "mark1_1": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-36, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_2": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-32, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_3": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-28, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_4": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-24, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_5": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-20, 15, 0.1],
+      "dimensions": [0.65, 4, 0.4]
+    },
+    "mark1_6": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-16, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_7": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-12, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_8": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-8, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_9": {
+      "shape": "box",
+      "material": "steel",
+      "position": [-4, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_10": {
+      "shape": "box",
+      "material": "steel",
+      "position": [0, 15, 0.1],
+      "dimensions": [0.65, 4, 0.4]
+    },
+    "mark1_11": {
+      "shape": "box",
+      "material": "steel",
+      "position": [4, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_12": {
+      "shape": "box",
+      "material": "steel",
+      "position": [8, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_13": {
+      "shape": "box",
+      "material": "steel",
+      "position": [12, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_14": {
+      "shape": "box",
+      "material": "mint",
+      "position": [16, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_15": {
+      "shape": "box",
+      "material": "mint",
+      "position": [20, 15, 0.1],
+      "dimensions": [0.65, 4, 0.4]
+    },
+    "mark1_16": {
+      "shape": "box",
+      "material": "mint",
+      "position": [24, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_17": {
+      "shape": "box",
+      "material": "mint",
+      "position": [28, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_18": {
+      "shape": "box",
+      "material": "coral",
+      "position": [32, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_19": {
+      "shape": "box",
+      "material": "coral",
+      "position": [36, 15, 0.1],
+      "dimensions": [0.65, 2, 0.4]
+    },
+    "mark1_20": {
+      "shape": "box",
+      "material": "coral",
+      "position": [40, 15, 0.1],
+      "dimensions": [0.65, 4, 0.4]
+    },
+    "gate0": {
+      "shape": "box",
+      "material": "ivory",
+      "position": [-36, 0, 0.9],
+      "dimensions": [0.85, 26, 0.45]
+    },
+    "gate1": {
+      "shape": "box",
+      "material": "mint",
+      "position": [14, 0, 0.9],
+      "dimensions": [0.85, 26, 0.45]
+    },
+    "gate2": {
+      "shape": "box",
+      "material": "coral",
+      "position": [30, 0, 0.9],
+      "dimensions": [0.85, 26, 0.45]
+    },
+    "car": { "shape": "box", "material": "gold", "position": [-40, 0, 3.5], "dimensions": [8, 14, 4] },
+    "stripe": {
+      "shape": "box",
+      "material": "night",
+      "position": [0, 0, 2.1],
+      "dimensions": [1, 14, 0.3],
+      "parent": "car"
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, 0],
+    "dt": 0.008333333333333333,
+    "substeps": 2,
+    "bodies": {
+      "rail": { "type": "fixed", "shape": "box" },
+      "car": { "type": "dynamic", "shape": "box", "mass": 1 }
+    },
+    "joints": {
+      "shuttle": {
+        "type": "slider",
+        "a": "rail",
+        "b": "car",
+        "axis": [1, 0, 0],
+        "anchorA": [0, 0, 3.5],
+        "limits": [0, 80],
+        "motor": { "velocity": 32, "damping": 60, "maxEffort": 8000 }
+      }
+    }
+  },
+  "camera": { "eye": [0, -66, 175], "target": [0, 0, 0], "span": 94 },
+  "lights": {
+    "key": { "position": [-65, -80, 150], "power": 5500, "size": 85, "color": "#fff1dc" },
+    "fill": { "position": [80, 42, 115], "power": 3500, "size": 70, "color": "#e2faff" }
+  },
+  "exposure": 0,
+  "game": {
+    "mode": "sandbox",
+    "player": "car",
+    "instructions": "Tap Space when the black stripe enters mint. Return to ivory twice. Red ends the run.",
+    "goal": 4,
+    "entities": {},
+    "rules": [
+      {
+        "on": {
+          "type": "joint",
+          "joint": "shuttle",
+          "metric": "travelMm",
+          "at": 54,
+          "direction": "rising"
+        },
+        "actions": [{ "type": "score", "amount": 1 }]
+      },
+      {
+        "on": {
+          "type": "joint",
+          "joint": "shuttle",
+          "metric": "travelMm",
+          "at": 70,
+          "direction": "rising"
+        },
+        "actions": [{ "type": "finish", "status": "lost" }]
+      },
+      {
+        "on": { "type": "action" },
+        "actions": [{ "type": "motor", "joint": "shuttle", "target": -32 }],
+        "minScore": 1
+      },
+      {
+        "on": {
+          "type": "joint",
+          "joint": "shuttle",
+          "metric": "travelMm",
+          "at": 4,
+          "direction": "falling"
+        },
+        "actions": [{ "type": "motor", "joint": "shuttle", "target": 32 }]
+      },
+      {
+        "on": {
+          "type": "joint",
+          "joint": "shuttle",
+          "metric": "travelMm",
+          "at": 4,
+          "direction": "falling"
+        },
+        "actions": [{ "type": "score", "amount": 1 }],
+        "minScore": 3,
+        "once": true
+      },
+      {
+        "on": {
+          "type": "joint",
+          "joint": "shuttle",
+          "metric": "travelMm",
+          "at": 4,
+          "direction": "falling"
+        },
+        "actions": [{ "type": "score", "amount": 1 }],
+        "minScore": 1,
+        "once": true
+      },
+      {
+        "on": {
+          "type": "joint",
+          "joint": "shuttle",
+          "metric": "travelMm",
+          "at": 0.05,
+          "direction": "falling"
+        },
+        "actions": [{ "type": "motor", "joint": "shuttle", "target": 32 }]
+      },
+      { "on": { "type": "timer", "ticks": 1500 }, "actions": [{ "type": "finish", "status": "lost" }] }
+    ]
+  }
+}

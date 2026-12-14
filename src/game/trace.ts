@@ -1,3 +1,4 @@
+import { jointCrossing, validateCrossing, type Crossing } from '../physics/joint-crossing.js'
 import type { JointObserver } from '../physics/joint-audit.js'
 import { impactLogSchema, impactLog, type ImpactEvent } from '../physics/impact-log.js'
 import { vehicleBudget } from '../physics/vehicle.js'
@@ -63,7 +64,14 @@ export const traceShape = {
 }
 type Entry =
   | ({ kind: 'event' } & GameEvent)
-  | { kind: 'rule'; tick: number; index: number; decision: RuleDecision; impact?: ImpactEvent }
+  | {
+      kind: 'rule'
+      tick: number
+      index: number
+      decision: RuleDecision
+      impact?: ImpactEvent
+      crossing?: Crossing
+    }
 
 export async function traceGame(
   frame: Frame,
@@ -77,6 +85,7 @@ export async function traceGame(
   const watch = [...new Set(options.watch ?? [game.player])]
   const physics = expandedPhysics(frame.scene)
   const jointMap = physics?.joints ?? {}
+  if (stop?.kind === 'joint') validateCrossing(stop, jointMap)
   if (
     stop?.kind === 'event' &&
     stop.type === 'motor' &&
@@ -123,6 +132,13 @@ export async function traceGame(
   const log = options.impactLog && impactLog(frame.scene, options.impactLog)
   const session = await createSession(frame, {
     onJointSolve,
+    onJointMotion:
+      stop?.kind === 'joint'
+        ? (tick, before, after) => {
+            const hit = jointCrossing(stop, before, after)
+            if (hit) breakpoint = { kind: 'joint', tick, ...hit }
+          }
+        : undefined,
     onImpact: log?.record,
     energy,
     auditImpacts: stop?.kind === 'violation',
@@ -134,10 +150,17 @@ export async function traceGame(
           (stop.entity === undefined || stop.entity === e.entity || stop.entity === e.other),
       )
     },
-    rule(tick, index, decision, impact) {
+    rule(tick, index, decision, impact, crossing) {
       rules[index][decision]++
       record(
-        { kind: 'rule', tick, index, decision, ...(impact && { impact }) },
+        {
+          kind: 'rule',
+          tick,
+          index,
+          decision,
+          ...(impact && { impact }),
+          ...(crossing && { crossing }),
+        },
         stop?.kind === 'rule' && stop.index === index && stop.decision === decision,
       )
     },

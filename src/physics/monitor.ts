@@ -1,3 +1,4 @@
+import { crossingFields, type Crossing } from './joint-crossing.js'
 import { expandedPhysics } from '../game/prefabs.js'
 import type { Frame } from '../types.js'
 import { z } from 'zod'
@@ -45,6 +46,7 @@ export const energyOption = z
   )
 export const simulationStop = z.discriminatedUnion('kind', [
   physicalStop,
+  z.strictObject({ kind: z.literal('joint'), ...crossingFields }),
   z
     .strictObject({
       kind: z.literal('energyGain'),
@@ -97,6 +99,7 @@ export type SimulationStop = z.output<typeof simulationStop>
 type ContactStop = Extract<SimulationStop, { kind: 'contact' | 'selfContact' }>
 export type SimulationHit =
   | PhysicalHit
+  | ({ kind: 'joint'; tick: number } & Crossing)
   | (Extract<SimulationStop, { kind: 'sensor' }> & { tick: number; substep: number })
   | (Extract<SimulationStop, { kind: 'energyGain' }> & { tick: number; substep: number; valueJ: number })
   | (Extract<SimulationStop, { kind: 'strandLoad' }> & {
