@@ -191,6 +191,7 @@ export function skewCylinderEntry(
   v: Vector3,
   curve: Vector3,
   u: Vector3,
+  entry = false,
 ) {
   const a = cylinder(first),
     b = cylinder(second)
@@ -199,8 +200,13 @@ export function skewCylinderEntry(
     return
   const A = prism(a, u),
     B = prism(b, u)
-  return sweptAxes(delta, v, curve, eps, (test) =>
-    testAxes(A, B, u, (axis) => test(axis, A.reach(axis) + B.reach(axis))),
+  return sweptAxes(
+    delta,
+    v,
+    curve,
+    eps,
+    (test) => testAxes(A, B, u, (axis) => test(axis, A.reach(axis) + B.reach(axis))),
+    entry,
   )
 }
 

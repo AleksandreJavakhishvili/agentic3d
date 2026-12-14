@@ -90,6 +90,12 @@ const body = z.discriminatedUnion('type', [
 export const physicsEngineSchema = z.enum(['rapier', 'native'])
 export const physicsSchema = z.strictObject({
   backend: physicsEngineSchema.default('rapier'),
+  contactTiming: z
+    .literal('entry')
+    .optional()
+    .describe(
+      'Native CCD only. Resolve new contacts at first entry even when bodies overlap at the end of a step.',
+    ),
   gravity: vector.default([0, 0, -9810]),
   dt: z
     .number()
@@ -143,6 +149,7 @@ function prepare(frame: Frame) {
   if (!config) return
   const parsed = physicsSchema.parse(config)
   const { gravity, dt, bodies, backend, medium, joints, impulses = [], forces = [] } = parsed
+  if (parsed.contactTiming && backend !== 'native') throw Error('contactTiming requires native physics')
   for (const { target } of impulses) {
     if (bodies[target]?.type !== 'dynamic')
       throw Error('Scheduled impulse requires dynamic body ' + target)
@@ -239,6 +246,7 @@ function prepare(frame: Frame) {
   return {
     gravity,
     dt,
+    ...(parsed.contactTiming && { contactTiming: parsed.contactTiming }),
     instances,
     backend,
     groups,

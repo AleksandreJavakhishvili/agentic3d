@@ -106,6 +106,7 @@ export function sweptAxes(
   curve: Vector3,
   tolerance: number,
   visit: (test: (axis: Vector3, extent: number) => boolean) => boolean,
+  entry = false,
 ) {
   let startInside = true,
     endInside = true
@@ -156,7 +157,7 @@ export function sweptAxes(
     spans = next
     return next.length > 0
   })
-  if (!possible || startInside || endInside) return
+  if (!possible || startInside || (!entry && endInside)) return
   const t = spans ? spans[0][0] : lo
   if (t > 0 && t < 1) return t
 }

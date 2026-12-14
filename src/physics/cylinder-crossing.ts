@@ -16,6 +16,7 @@ export function cylinderEntry(
   rounding = 0,
   xExtent = 0,
   yExtent = 0,
+  entry = false,
 ) {
   const normal = new Vector3()
   function distance(t: number) {
@@ -27,7 +28,7 @@ export function cylinderEntry(
     if (yExtent) normal.y -= Math.max(-yExtent, Math.min(yExtent, normal.y))
     return cylinderDistance(normal, radius, halfHeight) - rounding
   }
-  return advancePlanes(v, a, normal, distance, rounding ? 1e-8 : 2e-8)
+  return advancePlanes(v, a, normal, distance, rounding ? 1e-8 : 2e-8, entry)
 }
 
 // Each query supplies a unit separating direction and the distance
@@ -38,8 +39,9 @@ function advancePlanes(
   normal: Vector3,
   distance: (t: number) => number,
   margin: number,
+  entry: boolean,
 ) {
-  if (distance(1) <= margin) return
+  if (!entry && distance(1) <= margin) return
   let gap = distance(0)
   if (gap <= margin || gap > v.length() + a.length()) return
   let t = 0
@@ -151,7 +153,14 @@ export function changesOrientation(body: Body) {
   return !body.cylinder || axis(body).cross(body.spin).lengthSq() > 1e-26 * body.spin.lengthSq()
 }
 
-export function cylinderCrossing(cylinder: Body, other: Body, p: Vector3, v: Vector3, a: Vector3) {
+export function cylinderCrossing(
+  cylinder: Body,
+  other: Body,
+  p: Vector3,
+  v: Vector3,
+  a: Vector3,
+  entry = false,
+) {
   const half = cylinder.instance.half
   let radius = Math.max(half.x, half.y),
     height = half.z
@@ -159,7 +168,7 @@ export function cylinderCrossing(cylinder: Body, other: Body, p: Vector3, v: Vec
     const h = other.instance.half
     if (other.cylinder) {
       const u = skewDirection(axis(cylinder), axis(other))
-      if (u) return skewCylinderEntry(cylinder, other, p, v, a, u)
+      if (u) return skewCylinderEntry(cylinder, other, p, v, a, u, entry)
       radius += Math.max(h.x, h.y)
       height += h.z
     } else {
@@ -190,6 +199,7 @@ export function cylinderCrossing(cylinder: Body, other: Body, p: Vector3, v: Vec
                 .addScaledVector(a, t * t),
             ),
           1e-8,
+          entry,
         )
       }
       const permute = (q: Vector3) =>
@@ -200,7 +210,17 @@ export function cylinderCrossing(cylinder: Body, other: Body, p: Vector3, v: Vec
         )
       const align = (q: Vector3) => permute(q.applyQuaternion(other.inverse))
       const size = permute(h)
-      return cylinderEntry(align(p), align(v), align(a), radius, height + size.z, 0, size.x, size.y)
+      return cylinderEntry(
+        align(p),
+        align(v),
+        align(a),
+        radius,
+        height + size.z,
+        0,
+        size.x,
+        size.y,
+        entry,
+      )
     }
   }
   return cylinderEntry(
@@ -210,5 +230,8 @@ export function cylinderCrossing(cylinder: Body, other: Body, p: Vector3, v: Vec
     radius,
     height,
     other.radius,
+    0,
+    0,
+    entry,
   )
 }

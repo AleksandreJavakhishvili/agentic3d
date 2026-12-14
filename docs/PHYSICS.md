@@ -403,7 +403,7 @@ With CCD enabled, predicted travel includes box and cylinder rotation and moving
 
 ### Hidden rigid crossings
 
-If a dynamic member of the pair has CCD enabled and both endpoints are separated beyond contact tolerance, the native solver checks motion between samples. It splits at the earliest detected entry, solves contacts and checks the remaining time again. Playback and impact capture share the same splits.
+By default, if a dynamic member of the pair has CCD enabled and both endpoints are separated beyond contact tolerance, the native solver checks motion between samples. It splits at the earliest detected entry, solves contacts and checks the remaining time again. Playback and impact capture share the same splits.
 
 | Pair | Between-sample test |
 | --- | --- |
@@ -419,9 +419,26 @@ Boxes and skew cylinders share an [interval solver](../src/physics/contact.ts). 
 
 For round cylinders paired with spheres, aligned boxes or parallel cylinders, the [cylinder solver](../src/physics/cylinder-crossing.ts) computes a supporting plane from the nearest feature. For a tilted box the solver projects the part of the box between the caps into the radial plane. It checks candidate separating directions against the full box and round cylinder. The solver advances to the earliest point on the quadratic path that can touch the separating plane and recomputes the gap. An unresolved search after 96 iterations raises an error. Reduce the timestep or increase substeps if that happens.
 
-The continuous tests support translation under constant acceleration. A cylinder can spin about its own axis. Straight translation includes driven colliders with an offset from the pivot. The [arc solver](../src/physics/arc-crossing.ts) checks both driven and dynamic rotations for all six primitive pair types. Either or both bodies may rotate, including under torque. Dynamic compound members follow the aggregate pose and use the distance from their own center to the aggregate center in the motion bound. For cylinders with changing axes or orbiting centers, the search follows the same round parallel and faceted skew models as the contact solver. It [bounds rim motion](../verification/README.md#rotation-bounds) and subdivides where the model can switch. The switch can introduce a brief contact near parallel alignment. Endpoints already in contact use the ordinary solver. Floating-point rounding can affect near tangencies.
+The continuous tests support translation under constant acceleration. A cylinder can spin about its own axis. Straight translation includes driven colliders with an offset from the pivot. The [arc solver](../src/physics/arc-crossing.ts) checks both driven and dynamic rotations for all six primitive pair types. Either or both bodies may rotate, including under torque. Dynamic compound members follow the aggregate pose and use the distance from their own center to the aggregate center in the motion bound. For cylinders with changing axes or orbiting centers, the search follows the same round parallel and faceted skew models as the contact solver. It [bounds rim motion](../verification/README.md#rotation-bounds) and subdivides where the model can switch. The switch can introduce a brief contact near parallel alignment. Pairs already touching at the start use the ordinary solver. Floating-point rounding can affect near tangencies.
 
 In `profile.diagnostics`, `sphereSplits` counts extra subdivisions involving a sphere, `boxSplits` counts two boxes and `cylinderSplits` counts cylinder pairs and box–cylinder pairs. The ordinary pair counters cover discrete passes. The Lean sweep certificate currently applies to sphere pairs. The [Z3 checks](../verification/README.md#first-contact-between-samples) exercise all six paths.
+
+#### Resolve at first entry
+
+Set `physics.contactTiming` to `"entry"` with `physics.backend` set to `"native"` when an impact can trigger another impact within one tick. For a separated pair with CCD enabled on at least one dynamic body, the solver also checks for entry when the predicted endpoint overlaps. At the earliest detected entry it advances the whole scene, resolves impulses and searches the remaining interval using the new velocities. Omit the field to preserve existing endpoint behavior. Rapier rejects this option.
+
+Try the [oblique transfer](../examples/oblique-transfer.json) in an isolated workspace.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+npm run -s open -- examples/oblique-transfer.json
+npm run -s x simulate '{"steps":1,"profile":true,"observe":["left","right","target"],"capture":"impact","stop":{"kind":"contact","phase":"begin","pair":["right","target"]}}'
+```
+
+The first sphere strikes the second at 2 ms. The second strikes a tilted box at 5 ms. Expect two sphere splits, `impact.seconds` near 0.005 and a final box velocity of [12.96, 17.28, 0] mm/s. The frame lists unique pairs in sorted order. Use separate impact probes to measure first contacts.
+
+Additional splits cost time and can change the integration of forces and constraints throughout the scene. The native solver limits each configured substep to 512 subdivisions. Reduce dt or increase substeps if the limit is reached. Existing overlaps, simultaneous constraints and contacts introduced by position corrections still use the ordinary solver. See the [independent transfer checks](../verification/README.md#interacting-rigid-bodies) for the scope of the timing measurements.
+
 
 ### Rolling example
 

@@ -1,0 +1,89 @@
+{
+  "name": "Oblique transfer",
+  "version": 1,
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "blue": {
+      "kind": "matte",
+      "roughness": 0.5,
+      "color": "#3271ad"
+    },
+    "amber": {
+      "kind": "matte",
+      "roughness": 0.5,
+      "color": "#ffa730"
+    }
+  },
+  "parts": {
+    "left": {
+      "shape": "sphere",
+      "material": "blue",
+      "dimensions": [2, 2, 2],
+      "position": [-1.272, -1.6, 0]
+    },
+    "right": {
+      "shape": "sphere",
+      "material": "amber",
+      "dimensions": [2, 2, 2],
+      "position": [0, 0, 0]
+    },
+    "target": {
+      "shape": "box",
+      "material": "blue",
+      "dimensions": [2, 2, 2],
+      "position": [1.23888, 1.65184, 0],
+      "rotation": [0, 0, 53.13010235415598]
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.008333333333333333,
+    "gravity": [0, 0, 0],
+    "substeps": 1,
+    "bodies": {
+      "left": {
+        "shape": "sphere",
+        "type": "dynamic",
+        "mass": 1,
+        "friction": 0,
+        "restitution": 1,
+        "velocity": [36, 0, 0],
+        "ccd": true
+      },
+      "right": {
+        "shape": "sphere",
+        "type": "dynamic",
+        "mass": 1,
+        "friction": 0,
+        "restitution": 1,
+        "velocity": [0, 0, 0],
+        "ccd": true
+      },
+      "target": {
+        "shape": "box",
+        "type": "dynamic",
+        "mass": 1,
+        "friction": 0,
+        "restitution": 1,
+        "velocity": [0, 0, 0],
+        "ccd": true
+      }
+    },
+    "contactTiming": "entry"
+  },
+  "camera": {
+    "eye": [0, -3, 16],
+    "target": [0, 0, 0],
+    "span": 7
+  },
+  "lights": {
+    "key": {
+      "position": [-7, -5, 12],
+      "power": 250,
+      "size": 5,
+      "color": "#ffffff"
+    }
+  },
+  "exposure": 0
+}

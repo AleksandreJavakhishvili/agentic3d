@@ -64,7 +64,7 @@ export function sphereEntry(p: Vector3, v: Vector3, a: Vector3, r: number, start
 // Inside each interval, clamping a coordinate either cancels its entire
 // polynomial or subtracts a constant. The residual is another sphere path.
 const axes = ['x', 'y', 'z'] as const
-export function boxEntry(p: Vector3, v: Vector3, a: Vector3, r: number, half: Vector3) {
+export function boxEntry(p: Vector3, v: Vector3, a: Vector3, r: number, half: Vector3, entry = false) {
   let startDist = 0,
     endDist = 0
   for (const k of axes) {
@@ -72,7 +72,7 @@ export function boxEntry(p: Vector3, v: Vector3, a: Vector3, r: number, half: Ve
     endDist += Math.max(0, Math.abs(p[k] + v[k] + a[k]) - half[k]) ** 2
   }
   const tolerance = (r + 1e-8) ** 2
-  if (startDist <= tolerance || endDist <= tolerance) return
+  if (startDist <= tolerance || (!entry && endDist <= tolerance)) return
   if (startDist > (r + v.length() + a.length()) ** 2) return
   const cuts = [0, 1]
   for (const k of axes) {
@@ -133,6 +133,7 @@ export function rigidCrossings(
   moving: Body[],
   carrier: (b: Body) => Body,
   excluded?: (a: Body, b: Body) => boolean | undefined,
+  entry = false,
 ) {
   const movers = moving.map((b) => path(b, carrier(b)))
   const supports = fixed.map((b) => path(b, b))
@@ -190,13 +191,14 @@ export function rigidCrossings(
             poseAt,
             x.axisSpeed + y.axisSpeed,
             x.axisCurvature + y.axisCurvature,
+            entry,
           )
         } else if (cylinder) {
           t = x.body.cylinder
-            ? cylinderCrossing(x.body, y.body, p, v, a)
-            : cylinderCrossing(y.body, x.body, p, v, a)
+            ? cylinderCrossing(x.body, y.body, p, v, a, entry)
+            : cylinderCrossing(y.body, x.body, p, v, a, entry)
         } else if (!radius) {
-          t = boxPairEntry(x.body, y.body, v, a)
+          t = boxPairEntry(x.body, y.body, v, a, entry)
         } else {
           // Reflection through the box center preserves distance in either ordering.
           t = boxEntry(
@@ -205,6 +207,7 @@ export function rigidCrossings(
             a.applyQuaternion(box.inverse),
             radius,
             box.instance.half,
+            entry,
           )
         }
         if (t !== undefined && t < first) {
@@ -218,7 +221,7 @@ export function rigidCrossings(
       const dx = p.x + v.x + a.x,
         dy = p.y + v.y + a.y,
         dz = p.z + v.z + a.z
-      if (dx * dx + dy * dy + dz * dz <= (radius + 1e-8) ** 2) return
+      if (!entry && dx * dx + dy * dy + dz * dz <= (radius + 1e-8) ** 2) return
       const t = sphereEntry(p, v, a, radius)
       if (t !== undefined && t < first) {
         first = t

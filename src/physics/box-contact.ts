@@ -163,12 +163,17 @@ function testAxes(A: Frame, B: Frame, test: (axis: Vector3, i: number, j: number
 
 // With constant orientations the 15 separating axes are fixed. The first
 // overlap must occur on a boundary of at least one projected interval.
-export function boxPairEntry(a: Shape, b: Shape, v: Vector3, curve: Vector3) {
+export function boxPairEntry(a: Shape, b: Shape, v: Vector3, curve: Vector3, entry = false) {
   const delta = a.position.clone().sub(b.position)
   const A = frame(a, delta),
     B = frame(b, new Vector3())
-  return sweptAxes(delta, v, curve, tolerance, (test) =>
-    testAxes(A, B, (axis) => test(axis, radius(A, axis) + radius(B, axis))),
+  return sweptAxes(
+    delta,
+    v,
+    curve,
+    tolerance,
+    (test) => testAxes(A, B, (axis) => test(axis, radius(A, axis) + radius(B, axis))),
+    entry,
   )
 }
 

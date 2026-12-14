@@ -67,6 +67,7 @@ export function arcEntry(
   at: (body: Body, t: number) => Body,
   axisSpeed: number,
   axisCurvature: number,
+  entry = false,
 ) {
   // Put a sphere first, or a cylinder second for a mixed solid pair.
   const pair = firstBody.cylinder && secondBody.cylinder
@@ -90,7 +91,7 @@ export function arcEntry(
     : start.b.cylinder && !pair
       ? 1e-10 * Math.max(...start.a.instance.half.toArray(), ...start.b.instance.half.toArray())
       : 2e-8
-  if (start.gap <= margin || end.gap <= margin) return
+  if (start.gap <= margin || (!entry && end.gap <= margin)) return
   // For any fixed direction the scalar chord error of each material
   // point is bounded by M h²/8. Endpoint supports bound all points,
   // including when the supporting feature changes during the arc.

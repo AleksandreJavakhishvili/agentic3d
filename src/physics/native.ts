@@ -166,7 +166,17 @@ function transform(body: Body) {
 
 export const backend: PhysicsBackend = {
   name: 'agentic3d-rigid-v2',
-  async create({ instances, gravity, dt, cloth, joints, onContact, onJointSolve, auditSubsteps = 0 }) {
+  async create({
+    instances,
+    gravity,
+    dt,
+    contactTiming,
+    cloth,
+    joints,
+    onContact,
+    onJointSolve,
+    auditSubsteps = 0,
+  }) {
     const groups = onContact || onJointSolve ? colliderGroups(instances) : undefined
     const audit = auditSubsteps
       ? impactAudit(onContact, (root) =>
@@ -246,7 +256,7 @@ export const backend: PhysicsBackend = {
             : undefined,
         )
       : undefined
-    const crossings = rigidCrossings(fixed, moving, carrier, mounts?.excluded)
+    const crossings = rigidCrossings(fixed, moving, carrier, mounts?.excluded, contactTiming === 'entry')
     const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)
     // Bound speculative support by free fall from rest over one integration

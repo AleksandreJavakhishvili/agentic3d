@@ -44,6 +44,16 @@ An independent check in [oblique.mjs](oblique.mjs) tilts a cylinder around Y aga
 
 The [sparse scene test](../tests/driven-crossing.test.ts) places 33 independent pairs in permuted lanes. Their spacing excludes cross-lane contacts. The moving cylinders pass through the maximum support angle at three distinct times. The expected set comes from the authored clearances before simulation. Comparing that set against the entire frame checks the broad phase and the solver’s repeated searches after impact. The fixture expects 17 hits and 16 misses.
 
+### Interacting rigid bodies
+
+Run `node --import tsx verification/transfer.mjs` to check the native [entry timing mode](../docs/PHYSICS.md#resolve-at-first-entry). The script creates 128 seeded scenes of six equal-mass, frictionless bodies moving along X with unit restitution and zero gravity. All six sphere, cylinder and box pair types occur. Each body spans 2 mm along the line of travel.
+
+In a centered elastic impact, equal masses exchange velocities. Subtracting 2 mm times the initial rank from each center reduces the problem to point trajectories. Let these lines pass through each other. At each crossing, the number of other lines to its left gives the index of the first body in the colliding pair. Sorting the final positions and restoring the offsets yields predicted centers and velocities without consulting the solver.
+
+The reference predicted 604 distinct crossing times and 441 unique pairs counted across scenes. The test checks the split count in each scene, the complete pair set, each pair’s first impact time and all final centers, velocities and spins. The maximum first-time difference was below 3.1 × 10⁻⁹ s. Repeated encounters contribute to the count. Only the first encounter per pair gets a direct timing check. The fixtures exclude simultaneous impacts and assume straight paths between collisions.
+
+Run `TEST_LEAN=1 node --import tsx --test tests/contact-timing.test.ts` with Lean installed. The [tests](../tests/contact-timing.test.ts) also check a deflection off the original travel line into a rotated box. Lean validates the sphere entry bracket. The second collision and resulting velocities are numerical comparisons against analytic predictions.
+
 ## Attachment loads
 
 In [Strand.lean](lean/Strand.lean), `Attachment.inertia` checks the point mass tensor against the torque of a rotational velocity correction. `Attachment.balance` checks that a centered translation and spin solve gives the requested momentum and angular momentum about the original center, assuming the two centered equations hold. This leaves numerical matrix inversion and construction of the right-hand side to the implementation tests.
