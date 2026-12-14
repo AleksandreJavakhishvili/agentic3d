@@ -34,6 +34,20 @@ The planner shrinks the supporting box by the mover's radius plus margin. It exp
 
 `start-blocked` and `target-blocked` can indicate insufficient clearance from the edge of the floor itself. The returned clearance describes the geometric plan. Inertia and controller response affect the driven trajectory. The planner assumes the player is supported and uses XY positions throughout. It does not check whether the mover is airborne or able to climb a step.
 
+### Forecast a moving body
+
+Give `planPath` a `sweep` to reserve space for future motion. For example, on [Harbor Shift](SANDBOX.md#reroute-around-moving-obstacles) use the following SDK call.
+
+```ts
+const plan = world.planPath({
+  from: 'pearl', floor: 'deck', target: [74, 0], margin: 2,
+  deferKinematic: true,
+  sweep: { bodies: ['gate0', 'gate2'], ticks: 480 },
+})
+```
+
+The forecast uses the same animated transforms as physics from the current world tick through the inclusive horizon. It computes a world-axis bounding box for each specified kinematic collider across the sampled poses and uses those boxes for path planning. The query leaves the simulation clock and bodies unchanged. Current filters and enabled states apply. The returned `swept` bounds use mm before player clearance. Up to 16 bodies and 12,000 future ticks are supported. The forecast samples discrete poses and can miss motion between ticks. Use replay to verify the driven trajectory.
+
 ## Measure surfaces with rays
 
 Use `castRays` on a live physics world or sandbox session. Through CLI, MCP or the SDK, pass the same array as `rays` to `simulate` or `trace_game`. Each sampled frame or trace sample gains a `hits` array in input order. For example, measure the space ahead of the player and the distance from its center to the floor.
@@ -150,7 +164,7 @@ Keep per-tick turns below 180 degrees. Use matching endpoints for loops. Discont
 
 ### Tidal Crossing
 
-To find pauses automatically, see [timed navigation](SANDBOX.md#time-a-route-through-moving-gates). The low-level `planPath` option `deferKinematic: true` removes all kinematic bodies from the visibility graph and returns their names. A caller using this option must check the driven trajectory for contacts. During live play, `session.touching(a, b)` reports whether a pair was in the latest fixed-step contact set before rule actions.
+To find pauses automatically, see [timed navigation](SANDBOX.md#time-a-route-through-moving-gates). The low-level `planPath` option `deferKinematic: true` omits kinematic bodies without a requested [forecast](#forecast-a-moving-body) from the visibility graph and returns their names. A caller using this option must check the driven trajectory for contacts. During live play, `session.touching(a, b)` reports whether a pair was in the latest fixed-step contact set before rule actions.
 
 Steer the pearl past two sliding gates to reach the sun. The [scene](../examples/crossing.json) uses only the sandbox rules and the same motion data as the reviewer. Copy these commands into a POSIX shell to test both routes without modifying the active project.
 

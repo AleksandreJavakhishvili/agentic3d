@@ -186,4 +186,12 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   })
   assert.equal(timed.timing.verified, true)
   assert.equal((await ok('play', { revision: crossing.revision, ...timed.replay })).status, 'won')
+  const detour = await ok('navigate_game', {
+    revision: crossing.revision,
+    floor: 'deck',
+    target: [50, 0],
+    timing: { reroute: true },
+  })
+  assert.equal(detour.timing.verified, true)
+  assert.equal(detour.timing.detours[0].reason, 'disconnected')
 })

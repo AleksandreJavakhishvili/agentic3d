@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { Vector2, Vector3 } from 'three'
+import { Box3, Matrix4, Quaternion, Vector2, Vector3 } from 'three'
 import type { PhysicsInput } from '../physics.js'
 import { collider } from './collider.js'
 import { canCollide } from './layers.js'
@@ -15,13 +15,20 @@ export const pathShape = {
     .default(1)
     .describe('Extra clearance beyond the player radius in mm.'),
 }
+export const maxSweeps = 16
 const query = z.strictObject({
   ...pathShape,
   from: z.string().min(1),
   deferKinematic: z.boolean().optional(),
+  sweep: z
+    .strictObject({
+      bodies: z.array(z.string().min(1)).min(1).max(maxSweeps),
+      ticks: z.int().positive().max(12000),
+    })
+    .optional(),
 })
 export type PathQuery = z.input<typeof query>
-type Shape = ReturnType<typeof collider>
+type Shape = Omit<ReturnType<typeof collider>, 'inverse'>
 type Plane = { normal: Vector2; limit: number }
 type Footprint = { name: string; planes: Plane[]; corners: Vector2[] }
 const epsilon = 1e-8
@@ -122,6 +129,56 @@ function route(start: Vector2, goal: Vector2, floor: Footprint, obstacles: Footp
   }
 }
 
+// Union the fitted collider bounds at each authored physics tick. This box
+// is a planning approximation. The solver still checks the actual trajectory.
+function motionBounds(
+  instance: PhysicsInput['instances'][number],
+  shape: Shape,
+  start: number,
+  ticks: number,
+  dt: number,
+) {
+  const drive = instance.drive!
+  const local = new Box3().setFromCenterAndSize(instance.center, shape.half.clone().multiplyScalar(2))
+  const bounds = new Box3(),
+    pose = new Matrix4(),
+    sample = new Box3()
+  const center = new Vector3(),
+    diameter = new Vector3(),
+    axis = new Vector3()
+  for (let i = 0; i <= ticks; i++) {
+    const { position, rotation } = drive((start + i) * dt)
+    if (shape.box) {
+      pose.makeRotationFromQuaternion(rotation).setPosition(position)
+      bounds.union(sample.copy(local).applyMatrix4(pose))
+      continue
+    }
+    center.copy(instance.center).applyQuaternion(rotation).add(position)
+    if (shape.ball) diameter.setScalar(2 * shape.ball)
+    else {
+      // Project the cylinder's axial segment and circular cap onto each world axis.
+      axis.set(0, 0, 1).applyQuaternion(rotation)
+      for (let j = 0; j < 3; j++) {
+        const cosine = Math.min(1, Math.abs(axis.getComponent(j)))
+        diameter.setComponent(
+          j,
+          2 * (shape.half.z * cosine + shape.radius * Math.sqrt(1 - cosine * cosine)),
+        )
+      }
+    }
+    bounds.union(sample.setFromCenterAndSize(center, diameter))
+  }
+  const size = bounds.getSize(new Vector3()).multiplyScalar(0.5)
+  return {
+    box: bounds,
+    half: size,
+    center: bounds.getCenter(new Vector3()),
+    rotation: new Quaternion(),
+    ball: undefined,
+    radius: Math.max(size.x, size.y),
+  }
+}
+
 export function planPath(
   request: PathQuery,
   instances: PhysicsInput['instances'],
@@ -129,8 +186,10 @@ export function planPath(
   groups: number[],
   disabled: Set<string>,
   index: (name: string) => number,
+  tick: number,
+  dt: number,
 ) {
-  const { from, floor, target, margin, deferKinematic } = query.parse(request)
+  const { from, floor, target, margin, deferKinematic, sweep } = query.parse(request)
   const source = index(from),
     base = index(floor)
   const player = collider(instances[source], poses[from])
@@ -144,6 +203,10 @@ export function planPath(
     !canCollide(groups[source], groups[base])
   )
     throw Error('Expected collidable horizontal fixed box floor')
+  const reserved = new Set(sweep?.bodies)
+  for (const name of reserved)
+    if (!instances[index(name)].drive) throw Error('Expected kinematic body for sweep: ' + name)
+  const swept: { body: string; min: number[]; max: number[] }[] = []
   const padding = player.ball + margin
   const top = deck.center.z + deck.half.z
   const obstacles: Footprint[] = []
@@ -152,11 +215,16 @@ export function planPath(
     const body = instances[i]
     if (deferKinematic && body.config.type === 'kinematic') {
       deferred.push(body.name)
-      continue
+      if (!reserved.has(body.name)) continue
     }
     if (i === base || i === source || disabled.has(body.name) || !canCollide(groups[source], groups[i]))
       continue
-    const s = collider(body, poses[body.name])
+    let s: Shape = collider(body, poses[body.name])
+    if (sweep && reserved.has(body.name)) {
+      const envelope = motionBounds(body, s, tick, sweep.ticks, dt)
+      swept.push({ body: body.name, min: envelope.box.min.toArray(), max: envelope.box.max.toArray() })
+      s = envelope
+    }
     const h =
       s.ball ?? (upright(s) ? s.half.z : s.box ? s.half.length() : Math.hypot(s.radius, s.half.z))
     if (s.center.z + h <= top + epsilon || s.center.z - h >= top + 2 * player.ball - epsilon) continue
@@ -171,6 +239,7 @@ export function planPath(
   return {
     ...result,
     ...(deferKinematic ? { deferred } : {}),
+    ...(sweep ? { swept } : {}),
     clearance: padding,
     distance: points.length
       ? points.reduce((sum, p, i) => (i ? sum + p.distanceTo(points[i - 1]) : 0), 0)

@@ -219,7 +219,7 @@ export async function openPhysics(frame: Frame) {
         : solver.motion(i).position
     },
     planPath(query: PathQuery) {
-      return planPath(query, instances, transforms(), activeGroups, disabled, index)
+      return planPath(query, instances, transforms(), activeGroups, disabled, index, ticks, dt)
     },
     castRays(queries: RayQuery[]) {
       return castRays(queries, instances, transforms(), activeGroups, disabled, index)

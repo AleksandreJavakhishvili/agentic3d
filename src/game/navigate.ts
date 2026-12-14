@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { pathShape, type PathPlan } from '../physics/path.js'
+import { maxSweeps, pathShape, type PathPlan } from '../physics/path.js'
 import { maxTicks, totalTicks } from '../recording.js'
 import { createRecorder, inputTicks, inputSchema } from './inputs.js'
 import { createSession } from './session.js'
@@ -9,6 +9,10 @@ export const navigationShape = {
   ...pathShape,
   timing: z
     .strictObject({
+      reroute: z
+        .boolean()
+        .optional()
+        .describe('Try routing around the sampled motion of a blocking body before waiting.'),
       stride: z.int().min(1).max(600).default(6).describe('Additional wait ticks per retry.'),
       attempts: z.int().min(1).max(128).default(64),
       lead: z
@@ -36,7 +40,13 @@ type Pause = { after: number; ticks: number; body: string }
 type Impact = { body: string; tick: number }
 type Trial = { ticks: number; impact?: Impact }
 
-async function drive(frame: Frame, options: Options, pauses: Pause[], cached?: PathPlan) {
+async function drive(
+  frame: Frame,
+  options: Options,
+  pauses: Pause[],
+  cached?: PathPlan,
+  avoid?: string[],
+) {
   const { game } = frame.scene
   if (!game || !('mode' in game) || game.mode !== 'sandbox') throw Error('Expected sandbox game')
   const { target, floor, inputs, margin, tolerance } = options
@@ -54,7 +64,15 @@ async function drive(frame: Frame, options: Options, pauses: Pause[], cached?: P
     }
     const startTick = recorder.ticks
     const plan =
-      cached ?? session.planPath({ from, target, floor, margin, deferKinematic: !!options.timing })
+      cached ??
+      session.planPath({
+        from,
+        target,
+        floor,
+        margin,
+        deferKinematic: !!options.timing,
+        sweep: avoid ? { bodies: avoid, ticks: options.maxTicks } : undefined,
+      })
     let impact: Impact | undefined
     let pauseIndex = 0
     let next = 1
@@ -138,6 +156,14 @@ export async function navigateGame(frame: Frame, options: Options) {
   const { timing } = options
   const pauses: Pause[] = []
   const trials: Trial[] = []
+  const detours: {
+    body: string
+    afterTrial: number
+    reason: PathPlan['reason']
+    distance: number | null
+    probeTicks: number
+  }[] = []
+  const avoid: string[] = []
   let run = await drive(frame, options, pauses)
   if (!timing) return { ...run.result, timing: undefined }
   let simulated = 0
@@ -151,7 +177,15 @@ export async function navigateGame(frame: Frame, options: Options) {
     function finish(reason: string) {
       return {
         ...result,
-        timing: { verified: reason === 'verified', reason, lead, simulated, pauses, trials },
+        timing: {
+          verified: reason === 'verified',
+          reason,
+          lead,
+          simulated,
+          pauses,
+          trials,
+          ...(timing?.reroute ? { detours } : {}),
+        },
       }
     }
     if (plan.reason !== 'found') return finish('no-path')
@@ -162,6 +196,29 @@ export async function navigateGame(frame: Frame, options: Options) {
     }
     if (trials.length >= timing.attempts) return finish('attempt-limit')
     if (simulated + startTick + options.maxTicks > 240000) return finish('simulation-limit')
+    // A delay cannot solve every encounter. Reserve the whole motion
+    // envelope for this body, retaining the preceding successful detours.
+    if (timing.reroute && detours.length < maxSweeps && !detours.some((d) => d.body === impact.body)) {
+      const alternative = await drive(frame, options, [], undefined, [...avoid, impact.body])
+      const proposed = alternative.result.plan
+      detours.push({
+        body: impact.body,
+        afterTrial: trials.length,
+        reason: proposed.reason,
+        distance: proposed.distance,
+        probeTicks: proposed.reason === 'found' ? 0 : alternative.result.ticks,
+      })
+      if (proposed.reason === 'found') {
+        avoid.push(impact.body)
+        pauses.length = 0
+        run = alternative
+        continue
+      }
+      // A gate may span the entire floor over a cycle. Keep the previous
+      // spatial route and account for the prefix used to check the detour.
+      simulated += alternative.result.ticks
+      if (simulated + startTick + options.maxTicks > 240000) return finish('simulation-limit')
+    }
     if (!adjustPauses(pauses, impact.body, impact.tick - startTick, lead, timing.stride))
       return finish('unsafe-wait')
     run = await drive(frame, options, pauses, plan)

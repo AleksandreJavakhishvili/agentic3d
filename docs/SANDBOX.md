@@ -252,9 +252,31 @@ The timed planner leaves kinematic obstacles out of the planar graph and lists t
 - `timing.attempts` defaults to 64 and accepts 1–128. Each candidate gets the same `maxTicks` movement budget including pauses. The search stops if reserving another full candidate including the prefix would exceed 240,000 simulated ticks.
 - Check `timing.verified` before using the recording. It means the tested continuation won or reached the XY target without losing or registering a player contact with a deferred body. A win may precede arrival at the exact target. The margin applies to the spatial graph. The timing test checks actual solver contacts with the moving bodies. It does not prove extra clearance around them.
 - Each entry in `timing.pauses` names the body and the number of neutral ticks. The `after` offset counts elapsed ticks since the end of the prefix, including previous waits. `timing.trials` lists absolute end ticks and any impact. `timing.simulated` adds all trial lengths including repeated prefixes.
-- On failure `replay` contains the last tested candidate, which may stop at impact. Inspect `timing.reason` for a blocked route, loss, unsafe wait or exhausted budget. A plan-only call reports no timing verification. The search adjusts pauses on one path. A failed search can still have a solution on another path.
+- On failure `replay` contains the last tested candidate, which may stop at impact. Inspect `timing.reason` for a blocked route, loss, unsafe wait or exhausted budget. A plan-only call reports no timing verification. By default the search adjusts pauses on one path. Enable [rerouting](#reroute-around-moving-obstacles) to try detours.
 
 The [saved native recording](../examples/replays/crossing.json) brakes twice. Run `node --import tsx tools/navigation-benchmark.ts --timed` to compare timed and ordinary planning at four speeds and eight starting phases per solver. Each generated recording runs again in a separate session that tracks player contacts.
+
+## Reroute around moving obstacles
+
+[Harbor Shift](../examples/harbor-shift.json) has three moving ferries. The outer two always block the center line. The middle one crosses the entire channel, leaving a temporary opening at either end. The player must steer around the outer ferries and time the middle crossing.
+
+Use `timing.reroute` to let `navigate_game` change its path after a collision. It runs the candidate in the selected physics engine, then tries a route around the area the blocking body occupies over the next `maxTicks` ticks. The planner retains previously accepted detours and recomputes pauses for the new route. If the obstacle's motion covers the whole channel, the planner keeps the previous path and searches for a safe pause.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/harbor-shift.json
+  npm run -s x navigate_game '{"floor":"deck","target":[74,0],"margin":2,"timing":{"reroute":true}}' > "$AGENTIC3D_HOME/route.json"
+  node -e "const r=require(process.env.AGENTIC3D_HOME+'/route.json'); console.log(r.timing.detours,r.timing.pauses); if(!r.timing.verified)process.exit(1)" || exit 1
+  node -p "JSON.stringify({replay:require(process.env.AGENTIC3D_HOME+'/route.json').replay})" | npm run -s x package_game -
+)
+```
+
+- `timing.detours` reports the body, trial that triggered the search, geometric outcome and proposed path length. A rejected detour reports any ticks needed to replay the prefix as `probeTicks`. These count toward the simulation budget along with the trial lengths.
+- `plan.swept` lists the world-space bounds included in the final path. The planner still checks every body in `plan.deferred` for actual contact during simulation, including bodies with accepted detours.
+- Each blocker gets one detour attempt, with up to 16 different blockers. The search uses conservative boxes sampled at fixed ticks. It can overlook a shorter route or a path through the box at a different time. The final recording contains ordinary movement inputs. Run the command again to adapt to a changed scene or input prefix.
+
+The [recorded route](../examples/replays/harbor-shift.json) goes around both outer ferries and brakes for the middle one. Run `node --import tsx tools/navigation-benchmark.ts --reroute` to compare rerouting with pauses alone across four speeds and eight starting phases on each backend.
 
 ## Steer from live measurements
 

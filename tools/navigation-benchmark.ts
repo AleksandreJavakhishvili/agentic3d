@@ -2,25 +2,28 @@
 // while independently playing back its inputs on each edited course.
 import { createSession, evaluate } from '../src/sdk.js'
 import { z } from 'zod'
+import harbor from '../examples/harbor-shift.json' with { type: 'json' }
 import crossing from '../examples/crossing.json' with { type: 'json' }
 import { navigateGame, navigationShape } from '../src/game/navigate.js'
 import { runInputs } from '../src/game/session.js'
 import level from '../examples/tide-gardens.json' with { type: 'json' }
 
-const timed = process.argv.includes('--timed')
+const reroute = process.argv.includes('--reroute')
+const timed = reroute || process.argv.includes('--timed')
 const schema = z.strictObject(navigationShape)
 
 function* courses(backend: string) {
   if (timed) {
-    for (const speed of [18, 25, 38, 50])
+    for (const speed of reroute ? [32, 38, 44, 50] : [18, 25, 38, 50])
       for (const phase of [0, 60, 120, 180, 240, 300, 360, 420]) {
-        const scene = structuredClone(crossing)
+        const scene = structuredClone(reroute ? harbor : crossing)
         scene.physics.backend = backend
         scene.game.entities.pearl.controller.speed = speed
         const options = schema.parse({
           floor: 'deck',
-          target: [50, 0],
-          timing: {},
+          target: [reroute ? 74 : 50, 0],
+          margin: reroute ? 2 : 1,
+          timing: { reroute },
           inputs: phase ? [{ x: 0, y: 0, ticks: phase }] : [],
         })
         yield { scene, options, settings: { speed, phase } }
@@ -45,7 +48,12 @@ for (const backend of ['native', 'rapier']) {
   for (const { scene, options, settings } of courses(backend)) {
     const frame = evaluate(scene)
     const route = await navigateGame(frame, options)
-    const baseline = timed ? await navigateGame(frame, { ...options, timing: undefined }) : undefined
+    const baseline = timed
+      ? await navigateGame(frame, {
+          ...options,
+          timing: reroute ? { ...options.timing!, reroute: false } : undefined,
+        })
+      : undefined
     const obstacles = new Set<string>()
     const session = await createSession(frame, {
       rule() {},

@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "name": "Harbor Shift",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "ocean": { "kind": "matte", "roughness": 0.4, "color": "#112437" },
+    "blue": { "kind": "matte", "roughness": 0.4, "color": "#266479" },
+    "foam": { "kind": "matte", "roughness": 0.4, "color": "#a7f6e4" },
+    "coral": { "kind": "matte", "roughness": 0.4, "color": "#ff6349" },
+    "lemon": { "kind": "matte", "roughness": 0.4, "color": "#ffcc44" },
+    "white": { "kind": "matte", "roughness": 0.4, "color": "#fff6db" },
+    "pine": { "kind": "matte", "roughness": 0.4, "color": "#126456" },
+    "slate": { "kind": "matte", "roughness": 0.42, "color": "#194356" },
+    "amber": { "kind": "matte", "roughness": 0.44, "color": "#ffac4e" }
+  },
+  "parts": {
+    "hull": { "material": "ocean", "position": [0, 0, -4], "dimensions": [184, 102, 5], "shape": "box" },
+    "deck": { "material": "blue", "position": [0, 0, -1], "dimensions": [180, 98, 2], "shape": "box" },
+    "pearl": {
+      "material": "white",
+      "position": [-74, 0, 4],
+      "dimensions": [8, 8, 8],
+      "shape": "sphere"
+    },
+    "dock": {
+      "material": "foam",
+      "position": [74, 0, 0.12],
+      "dimensions": [20, 20, 0.24],
+      "shape": "cylinder"
+    },
+    "pad": {
+      "material": "ocean",
+      "position": [74, 0, 0.3],
+      "dimensions": [17, 17, 0.3],
+      "shape": "cylinder"
+    },
+    "sun": { "material": "lemon", "position": [74, 0, 4], "dimensions": [10, 10, 7], "shape": "sphere" },
+    "rail0": { "material": "ocean", "position": [0, 48, 2], "dimensions": [180, 2, 6], "shape": "box" },
+    "end0": { "material": "ocean", "position": [89, 0, 2], "dimensions": [2, 94, 6], "shape": "box" },
+    "rail1": { "material": "ocean", "position": [0, -48, 2], "dimensions": [180, 2, 6], "shape": "box" },
+    "end1": { "material": "ocean", "position": [-89, 0, 2], "dimensions": [2, 94, 6], "shape": "box" },
+    "gate0": {
+      "material": "coral",
+      "position": [-44, 12, 4],
+      "dimensions": [10, 28, 8],
+      "shape": "box"
+    },
+    "gate0top": {
+      "material": "ocean",
+      "position": [0, 0, 4.1],
+      "dimensions": [8, 25, 0.2],
+      "shape": "box",
+      "parent": "gate0"
+    },
+    "gate0deck": {
+      "material": "amber",
+      "position": [0, 0, 4.35],
+      "dimensions": [6, 9, 0.4],
+      "shape": "box",
+      "parent": "gate0"
+    },
+    "gate0port0": {
+      "material": "white",
+      "position": [0, -8, 4.5],
+      "dimensions": [4, 4, 0.8],
+      "shape": "cylinder",
+      "parent": "gate0"
+    },
+    "gate0port1": {
+      "material": "white",
+      "position": [0, 8, 4.5],
+      "dimensions": [4, 4, 0.8],
+      "shape": "cylinder",
+      "parent": "gate0"
+    },
+    "gate0lane": {
+      "material": "slate",
+      "position": [-44, 6, 0.08],
+      "dimensions": [12, 40, 0.16],
+      "shape": "box"
+    },
+    "gate1": { "material": "coral", "position": [0, -37, 4], "dimensions": [10, 26, 8], "shape": "box" },
+    "gate1top": {
+      "material": "ocean",
+      "position": [0, 0, 4.1],
+      "dimensions": [8, 23, 0.2],
+      "shape": "box",
+      "parent": "gate1"
+    },
+    "gate1deck": {
+      "material": "amber",
+      "position": [0, 0, 4.35],
+      "dimensions": [6, 9, 0.4],
+      "shape": "box",
+      "parent": "gate1"
+    },
+    "gate1port0": {
+      "material": "white",
+      "position": [0, -8, 4.5],
+      "dimensions": [4, 4, 0.8],
+      "shape": "cylinder",
+      "parent": "gate1"
+    },
+    "gate1port1": {
+      "material": "white",
+      "position": [0, 8, 4.5],
+      "dimensions": [4, 4, 0.8],
+      "shape": "cylinder",
+      "parent": "gate1"
+    },
+    "gate1lane": {
+      "material": "slate",
+      "position": [0, 0, 0.08],
+      "dimensions": [12, 100, 0.16],
+      "shape": "box"
+    },
+    "gate2": {
+      "material": "coral",
+      "position": [44, -12, 4],
+      "dimensions": [10, 28, 8],
+      "shape": "box"
+    },
+    "gate2top": {
+      "material": "ocean",
+      "position": [0, 0, 4.1],
+      "dimensions": [8, 25, 0.2],
+      "shape": "box",
+      "parent": "gate2"
+    },
+    "gate2deck": {
+      "material": "amber",
+      "position": [0, 0, 4.35],
+      "dimensions": [6, 9, 0.4],
+      "shape": "box",
+      "parent": "gate2"
+    },
+    "gate2port0": {
+      "material": "white",
+      "position": [0, -8, 4.5],
+      "dimensions": [4, 4, 0.8],
+      "shape": "cylinder",
+      "parent": "gate2"
+    },
+    "gate2port1": {
+      "material": "white",
+      "position": [0, 8, 4.5],
+      "dimensions": [4, 4, 0.8],
+      "shape": "cylinder",
+      "parent": "gate2"
+    },
+    "gate2lane": {
+      "material": "slate",
+      "position": [44, -6, 0.08],
+      "dimensions": [12, 40, 0.16],
+      "shape": "box"
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, -600],
+    "bodies": {
+      "deck": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "rail0": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "end0": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "gate0": { "type": "kinematic", "shape": "box", "friction": 0.2 },
+      "rail1": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "end1": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "gate1": { "type": "kinematic", "shape": "box", "friction": 0.2 },
+      "pearl": { "type": "dynamic", "shape": "sphere", "friction": 0.2 },
+      "gate2": { "type": "kinematic", "shape": "box", "friction": 0.2 }
+    }
+  },
+  "animation": {
+    "duration": 4,
+    "loop": true,
+    "tracks": [
+      {
+        "target": "parts.gate0.position",
+        "interpolation": "smoothstep",
+        "keys": [
+          { "time": 0, "value": [-44, 12, 4] },
+          { "time": 2, "value": [-44, 0, 4] },
+          { "time": 4, "value": [-44, 12, 4] }
+        ]
+      },
+      {
+        "target": "parts.gate1.position",
+        "interpolation": "smoothstep",
+        "keys": [
+          { "time": 0, "value": [0, -37, 4] },
+          { "time": 2, "value": [0, 37, 4] },
+          { "time": 4, "value": [0, -37, 4] }
+        ]
+      },
+      {
+        "target": "parts.gate2.position",
+        "interpolation": "smoothstep",
+        "keys": [
+          { "time": 0, "value": [44, -12, 4] },
+          { "time": 2, "value": [44, 0, 4] },
+          { "time": 4, "value": [44, -12, 4] }
+        ]
+      }
+    ]
+  },
+  "camera": { "eye": [0, -74, 195], "target": [0, 0, 0], "span": 142 },
+  "exposure": 1.2,
+  "lights": {
+    "key": { "position": [-55, -40, 130], "size": 105, "power": 44000, "color": "#fff5de" },
+    "fill": { "position": [62, 30, 100], "size": 80, "power": 28000, "color": "#cce9ff" }
+  },
+  "game": {
+    "mode": "sandbox",
+    "player": "pearl",
+    "instructions": "Reach the gold buoy. Circle the two outer ferries and wait for a gap in the middle lane.",
+    "goal": 1,
+    "entities": {
+      "pearl": { "controller": { "speed": 44, "response": 22 } },
+      "sun": { "sensor": { "radius": 8 } }
+    },
+    "rules": [
+      {
+        "on": { "type": "contact", "entity": "pearl", "other": "gate2" },
+        "actions": [{ "type": "finish", "status": "lost" }]
+      },
+      {
+        "on": { "type": "contact", "entity": "pearl", "other": "gate1" },
+        "actions": [{ "type": "finish", "status": "lost" }]
+      },
+      {
+        "on": { "type": "contact", "entity": "pearl", "other": "gate0" },
+        "actions": [{ "type": "finish", "status": "lost" }]
+      },
+      { "on": { "type": "enter", "entity": "sun" }, "actions": [{ "type": "score", "amount": 1 }] }
+    ]
+  },
+  "prefabs": {
+    "marker": {
+      "parts": {
+        "edge": {
+          "material": "foam",
+          "position": [0, 0, 0.13],
+          "dimensions": [5, 1, 0.25],
+          "shape": "box"
+        },
+        "ring": {
+          "material": "slate",
+          "position": [0, 0, 0.04],
+          "dimensions": [9, 9, 0.08],
+          "shape": "cylinder"
+        }
+      }
+    }
+  },
+  "instances": {
+    "p0_0": { "prefab": "marker", "position": [-72, -36, 0] },
+    "p0_1": { "prefab": "marker", "position": [-72, -18, 0] },
+    "p0_2": { "prefab": "marker", "position": [-72, 0, 0] },
+    "p0_3": { "prefab": "marker", "position": [-72, 18, 0] },
+    "p0_4": { "prefab": "marker", "position": [-72, 36, 0] },
+    "p1_0": { "prefab": "marker", "position": [-43.2, -36, 0] },
+    "p1_1": { "prefab": "marker", "position": [-43.2, -18, 0] },
+    "p1_2": { "prefab": "marker", "position": [-43.2, 0, 0] },
+    "p1_3": { "prefab": "marker", "position": [-43.2, 18, 0] },
+    "p1_4": { "prefab": "marker", "position": [-43.2, 36, 0] },
+    "p2_0": { "prefab": "marker", "position": [-14.399999999999999, -36, 0] },
+    "p2_1": { "prefab": "marker", "position": [-14.399999999999999, -18, 0] },
+    "p2_2": { "prefab": "marker", "position": [-14.399999999999999, 0, 0] },
+    "p2_3": { "prefab": "marker", "position": [-14.399999999999999, 18, 0] },
+    "p2_4": { "prefab": "marker", "position": [-14.399999999999999, 36, 0] },
+    "p3_0": { "prefab": "marker", "position": [14.400000000000006, -36, 0] },
+    "p3_1": { "prefab": "marker", "position": [14.400000000000006, -18, 0] },
+    "p3_2": { "prefab": "marker", "position": [14.400000000000006, 0, 0] },
+    "p3_3": { "prefab": "marker", "position": [14.400000000000006, 18, 0] },
+    "p3_4": { "prefab": "marker", "position": [14.400000000000006, 36, 0] },
+    "p4_0": { "prefab": "marker", "position": [43.2, -36, 0] },
+    "p4_1": { "prefab": "marker", "position": [43.2, -18, 0] },
+    "p4_2": { "prefab": "marker", "position": [43.2, 0, 0] },
+    "p4_3": { "prefab": "marker", "position": [43.2, 18, 0] },
+    "p4_4": { "prefab": "marker", "position": [43.2, 36, 0] },
+    "p5_0": { "prefab": "marker", "position": [72, -36, 0] },
+    "p5_1": { "prefab": "marker", "position": [72, -18, 0] },
+    "p5_2": { "prefab": "marker", "position": [72, 0, 0] },
+    "p5_3": { "prefab": "marker", "position": [72, 18, 0] },
+    "p5_4": { "prefab": "marker", "position": [72, 36, 0] }
+  }
+}

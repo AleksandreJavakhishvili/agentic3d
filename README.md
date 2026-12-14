@@ -26,6 +26,8 @@ Play [Lantern Run](docs/SANDBOX.md#follow-a-moving-object) to follow a rolling p
 
 Try [Orbit Arcade](docs/SANDBOX.md#animated-gameplay-and-lighting) for moving sensors, animated lighting and a winning replay you can take over.
 
+Try [Harbor Shift](docs/SANDBOX.md#reroute-around-moving-obstacles) to combine detours around moving bodies with pauses for a clear crossing.
+
 Use [timed navigation](docs/SANDBOX.md#time-a-route-through-moving-gates) to find pauses before moving gates and replay the tested route.
 
 Play [Tidal Crossing](docs/PHYSICS.md#moving-platforms) to test moving colliders. Build the [Moon Orchard physics game](examples/orchard.json) using the packaging steps in the guide. [Authoring and SDK guide](docs/SANDBOX.md) · [Reusable assemblies](docs/PREFABS.md)

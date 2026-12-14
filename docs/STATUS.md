@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 293 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 297 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | Lighting | Temporary scored candidates, per-rig radiance reuse, preserved snapshots and visible clipping diagnostics. See [render timings](BENCHMARK.md#frame-preparation-and-repeated-rendering). |
@@ -16,6 +16,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Motion | Chrome verified [timeline playback](SHOT.md#reviewing-motion), seeking, animated downloads and revision switches. Static pose round trips cover both solvers. MP4 exports for a keyframed vane, rolling brass sphere and twin marble course. Validated with ffprobe. Animated GLBs passed Khronos validation and third-party readback for simulated attachments, loop rotations, cameras and lights. |
 
 ## Sandbox camera inspection
+
+[Harbor Shift](SANDBOX.md#reroute-around-moving-obstacles) reached the buoy at tick 570 on both solvers. The native replay won in offline Chrome and passed all 571 player visibility samples at 480 × 320. Across 32 speed and phase combinations per backend, the pause-only search won none and the rerouting search won all 32 without obstacle contacts in independent replays. This course requires a spatial detour even with unlimited waiting.
 
 [Timed navigation](SANDBOX.md#time-a-route-through-moving-gates) won Tidal Crossing at tick 542 on native and Rapier. The native run paused for 60 and 30 ticks and won offline in Chrome. For each solver, ordinary planning won 2 of 32 speed and phase combinations. Timed navigation won all 32 without obstacle contacts on independent replay. These measurements cover two sliding gates and a flat track.
 
