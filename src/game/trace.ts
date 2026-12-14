@@ -1,4 +1,4 @@
-import { jointCrossing, validateCrossing, type Crossing } from '../physics/joint-crossing.js'
+import type { Crossing } from '../physics/joint-crossing.js'
 import type { JointObserver } from '../physics/joint-audit.js'
 import { impactLogSchema, impactLog, type ImpactEvent } from '../physics/impact-log.js'
 import { vehicleBudget } from '../physics/vehicle.js'
@@ -85,7 +85,6 @@ export async function traceGame(
   const watch = [...new Set(options.watch ?? [game.player])]
   const physics = expandedPhysics(frame.scene)
   const jointMap = physics?.joints ?? {}
-  if (stop?.kind === 'joint') validateCrossing(stop, jointMap)
   if (
     stop?.kind === 'event' &&
     stop.type === 'motor' &&
@@ -132,13 +131,7 @@ export async function traceGame(
   const log = options.impactLog && impactLog(frame.scene, options.impactLog)
   const session = await createSession(frame, {
     onJointSolve,
-    onJointMotion:
-      stop?.kind === 'joint'
-        ? (tick, before, after) => {
-            const hit = jointCrossing(stop, before, after)
-            if (hit) breakpoint = { kind: 'joint', tick, ...hit }
-          }
-        : undefined,
+    jointStop: stop?.kind === 'joint' ? stop : undefined,
     onImpact: log?.record,
     energy,
     auditImpacts: stop?.kind === 'violation',
@@ -227,6 +220,10 @@ export async function traceGame(
       if (observe.length) breakpoint = monitor.inspect(tick) ?? breakpoint
       if (stop?.kind === 'energyGain') breakpoint = energyHit(stop, session)
       if (fiberStop) breakpoint = fiberStop(tick)
+      if (stop?.kind === 'joint') {
+        const hit = session.jointStop()
+        if (hit) breakpoint = { kind: 'joint', tick, ...hit }
+      }
       if (sensorStop) breakpoint = sensorStop(tick)
       if (verification) breakpoint = verification.inspect()
       if (contact && stop?.kind === 'selfContact')

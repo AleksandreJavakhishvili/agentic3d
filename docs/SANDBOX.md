@@ -232,7 +232,28 @@ Use the same fields with `"kind":"joint"` in a `simulate` or `trace_game` stop. 
 | `axisErrorRad` | Hinge and slider |
 | `rotationErrorRad` | Fixed and slider |
 
-`rising` starts strictly below the threshold and ends on or above it. `falling` reverses the comparison. A joint resting on the mark does not repeat the action. Hinge angles follow the shorter arc through ±π, so passing the seam does not count as crossing zero. Keep rotation below half a turn per tick. Crossings that reverse entirely inside one tick can be missed. Reduce the fixed timestep to resolve them.
+`rising` starts strictly below the threshold and ends on or above it. `falling` reverses the comparison. A joint resting on the mark does not repeat the action. Hinge angles follow the shorter arc through ±π, so passing the seam does not count as crossing zero. The default `sampling` is `"tick"`. For quick reversals add `"sampling":"substep"` to the trigger or stop. This checks each configured physics substep and reports the first match per watch per tick with a one-based `substep`. Internal collision subdivisions are outside this sampling clock.
+
+A single tick can satisfy separate rising and falling rules. The `previous` and `value` fields bracket the matching interval. The frame and game actions still use the completed tick. Rules run in declaration order even if their substeps differ. Keep rotation below half a turn per sampled interval. A reversal entirely within one interval can still be missed. Compare resolutions with [refine_physics](PHYSICS.md#check-timestep-sensitivity).
+
+For a live SDK world, pass `jointWatches` to `openPhysics`. Read by zero-based watch index after each step. Each call gives a snapshot or `undefined` if the watch did not trigger in the latest tick.
+
+```ts
+const world = await openPhysics(frame, {
+  jointWatches: [
+    { joint: 'shuttle', metric: 'travelMm', direction: 'rising', at: 54, sampling: 'substep' },
+  ],
+})
+try {
+  for (let tick = 1; tick <= 260; tick++) {
+    world.step()
+    const crossing = world.jointCrossing(0)
+    if (crossing) console.log(tick, crossing)
+  }
+} finally {
+  world.free()
+}
+```
 
 Each rule sees the motion between the beginning and end of the physics step, after player controls and before rule actions. Disabled joints are ignored. A reset between steps does not count as motion. Rules run in order, so an earlier rule can still affect a later score condition.
 

@@ -1,4 +1,4 @@
-import { jointCrossing, type Crossing, type JointReadings } from '../physics/joint-crossing.js'
+import type { Crossing, JointThreshold, JointReadings } from '../physics/joint-crossing.js'
 import type { JointObserver } from '../physics/joint-audit.js'
 import { matchesImpact, type ImpactSink, type ImpactEvent } from '../physics/impact-log.js'
 import { wheelVisuals } from '../physics/vehicle.js'
@@ -17,6 +17,7 @@ const pairKey = (a: string, b: string) => (a < b ? a + ':' + b : b + ':' + a)
 type Observer = {
   auditImpacts?: boolean
   onJointSolve?: JointObserver
+  jointStop?: JointThreshold
   onJointMotion?(tick: number, before: JointReadings, after: JointReadings): void
   onImpact?: ImpactSink
   energy?: boolean
@@ -61,14 +62,20 @@ export async function createSession(frame: Frame, observer?: Observer) {
   // Match each manifold as it arrives. Keep only the first match per
   // rule, even when a collider rebounds several times within a tick.
   const impactRules = new Map<string, number[]>()
+  // Reserve slot zero for the debugger when it requests a joint stop.
+  const jointWatches: JointThreshold[] = observer?.jointStop ? [observer.jointStop] : []
+  const watchIndex: number[] = []
   for (const [index, { on }] of game.rules.entries()) {
+    if (on.type === 'joint') {
+      watchIndex[index] = jointWatches.length
+      jointWatches.push(on)
+    }
     if (on.type !== 'impact') continue
     const key = pairKey(on.entity, on.other)
     const indices = impactRules.get(key) ?? []
     indices.push(index)
     impactRules.set(key, indices)
   }
-  const watchJoints = !!observer?.onJointMotion || game.rules.some(({ on }) => on.type === 'joint')
   const hits = new Map<number, ImpactEvent>()
   function acceptImpact(event: ImpactEvent) {
     for (const index of impactRules.get(pairKey(...event.pair)) ?? []) {
@@ -80,6 +87,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
   const world = await openPhysics(frame, {
     auditImpacts: observer?.auditImpacts,
     onJointSolve: observer?.onJointSolve,
+    jointWatches,
     onImpact: impactRules.size ? acceptImpact : observer?.onImpact,
     energy: observer?.energy,
   })
@@ -163,11 +171,9 @@ export async function createSession(frame: Frame, observer?: Observer) {
     if (walking && !hidden.has(game.player))
       world.moveCharacter(game.player, { x: input.x, y: input.y, jump: action })
     hits.clear()
-    const jointStart = watchJoints ? world.jointState() : undefined
+    const start = observer?.onJointMotion ? world.jointState() : undefined
     world.step()
-    // All rules see the same completed motion, even if an earlier action resets a body.
-    const jointEnd = watchJoints ? world.jointState() : undefined
-    if (jointStart && jointEnd) observer?.onJointMotion?.(ticks, jointStart, jointEnd)
+    if (start) observer?.onJointMotion?.(ticks, start, world.jointState())
     const previous = poses
     poses = transforms()
     for (const [id, v] of velocities)
@@ -223,7 +229,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       let crossing: Crossing | undefined
       switch (on.type) {
         case 'joint':
-          crossing = jointCrossing(on, jointStart!, jointEnd!)
+          crossing = world.jointCrossing(watchIndex[index])
           if (!crossing) continue
           break
         case 'timer':
@@ -358,6 +364,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     diagnostics: world.diagnostics,
     firstViolation: world.firstViolation,
     sensorState: world.sensorState,
+    jointStop: () => (observer?.jointStop ? world.jointCrossing(0) : undefined),
     selfContact: world.selfContact,
     strandState: world.strandState,
     strandLoad: world.strandLoad,

@@ -955,6 +955,18 @@ Each comparison reports the largest absolute difference per metric, earliest tic
 
 `contactMismatchTicks` counts ticks whose reported contact pair sets differ. `firstContactMismatch` identifies a differing pair, tick and which substep count reported it. Cloth self-contact uses the cloth name twice. Fiber positions are compared separately from contact pairs. Differences can include changed contact timing or changed driving forces. A small difference cannot rule out a shared modeling error or an event missed by every resolution.
 
+Pass one to 16 [joint watches](SANDBOX.md#joint-crossings) in `jointWatches`, or as the third argument of `refinePhysics` in the SDK. For example, load Return Trip and compare the first scoring mark.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/return-trip.json >/dev/null
+  npm run -s x refine_physics '{"steps":260,"jointWatches":[{"joint":"shuttle","metric":"travelMm","at":54,"direction":"rising","sampling":"substep"}]}'
+)
+```
+
+Each entry in `jointResults` contains the watch, first match and count of matching ticks per resolution. `mismatchTicks` counts ticks when only some resolutions report the crossing. `firstMismatch.presentAt` lists the resolutions that detected it on the first such tick. A one-tick shift contributes two mismatches if all levels eventually detect the same single crossing. In the native example, four and eight substeps detect the mark on tick 205. One and two detect it on tick 206. The sweep applies physics inputs only. Use `trace_game` for rule actions and recorded controls.
+
 ## Wheeled vehicles
 
 Add `vehicle` to a solid dynamic body. [Canal Sprint](../examples/canal-sprint.json) has four driven wheels with front steering. Local +Y points forward, +X right and +Z up. Each of 1–16 wheels has a `mount` in mm relative to the chassis center of mass. Mark steering wheels with `steer` and powered wheels with `driven`. An optional `visual` names a unique child at the unloaded axle, one `restLength` below the mount. The engine drives that child's suspension, yaw and roll. Keep it free of animation tracks and independent bodies.

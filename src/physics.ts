@@ -1,4 +1,4 @@
-import { validateCrossing, jointCrossing } from './physics/joint-crossing.js'
+import { jointMonitor, type JointThreshold } from './physics/joint-crossing.js'
 import { rotationAxis } from './physics/rotation-axis.js'
 import {
   expandCompounds,
@@ -365,6 +365,7 @@ export async function openPhysics(
     onEnergy?: (reading: EnergyReading) => void
     onMotor?: MotorSink
     onJointSolve?: JointObserver
+    jointWatches?: readonly JointThreshold[]
     auditSprings?: boolean
     auditImpacts?: boolean
     onImpact?: ImpactSink
@@ -414,6 +415,9 @@ export async function openPhysics(
   const contacts = new Map<string, [string, string]>()
   let loads: Record<string, number> = {}
   const backend = await loadBackend(input.backend)
+  const crossings = options.jointWatches?.length
+    ? jointMonitor(options.jointWatches, input.joints ?? [])
+    : undefined
   const solver = await backend.create(integration)
   const disabled = new Set<string>()
   const strands = strandSystem(frame, integration, solver, disabled)
@@ -608,6 +612,11 @@ export async function openPhysics(
       if (!solver.setMotorTarget) throw Error('Backend does not support joint motors')
       solver.setMotorTarget(name, target)
     },
+    jointCrossing(index: number) {
+      check()
+      const hit = crossings?.hit(index)
+      return hit ? { ...hit } : undefined
+    },
     jointState() {
       check()
       return jointReadings(input.joints ?? [], solver, disabled)
@@ -649,6 +658,7 @@ export async function openPhysics(
             .flatMap((i) => members.get(right.name)!.map((j): [number, number] => [i, j])),
         }
       }
+      crossings?.start(solver, disabled)
       while (input.impulses[nextImpulse]?.step === ticks + 1) {
         const { target, vector, at } = input.impulses[nextImpulse++]
         apply(indices.get(target)!, vector, at)
@@ -705,6 +715,7 @@ export async function openPhysics(
             ? options.fiberProbe
             : undefined,
         )
+        crossings?.sample(solver, disabled, i + 1, i + 1 === count)
         sensors?.sample(solver.transforms(), i + 1)
         energy?.sample(ticks + 1, i + 1, external)
         if (options.onEnergy) options.onEnergy(energy!.read())
@@ -887,6 +898,7 @@ export async function simulate(
   const world: PhysicsWorld = await openPhysics(frame, {
     onImpact: log?.record,
     onJointSolve: options.onJointSolve,
+    jointWatches: options.stop?.kind === 'joint' ? [options.stop] : undefined,
     onEnergy: probe
       ? (r) => {
           if (r.samples === (probe.tick - 1) * count + (probe.substep ?? count))
@@ -911,7 +923,6 @@ export async function simulate(
     : undefined
   try {
     const { stop } = options
-    if (stop?.kind === 'joint') validateCrossing(stop, expandedPhysics(frame.scene)?.joints)
     const fiberStop = isStrandStop(stop) ? monitorStrands(frame, world, stop) : undefined
     const verification = stop?.kind === 'violation' ? monitorViolations(world) : undefined
     if (options.impact && !world.supportsImpact)
@@ -946,14 +957,13 @@ export async function simulate(
     })
     const frames = [snapshot(0)]
     for (let step = 1; step <= steps; step++) {
-      const jointStart = stop?.kind === 'joint' ? world.jointState() : undefined
       const before = profile ? performance.now() : 0
       impact = world.step(pair)
       if (profile) profile.stepMs += performance.now() - before
       if (observe.length) breakpoint = monitor.inspect(step) ?? null
       if (stop?.kind === 'energyGain') breakpoint = energyHit(stop, world)
-      if (stop?.kind === 'joint' && jointStart) {
-        const hit = jointCrossing(stop, jointStart, world.jointState())
+      if (stop?.kind === 'joint') {
+        const hit = world.jointCrossing(0)
         if (hit) breakpoint = { kind: 'joint', tick: step, ...hit }
       }
       if (fiberStop) breakpoint = fiberStop(step)

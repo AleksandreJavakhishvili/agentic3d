@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { crossingFields, type JointThreshold, type Crossing } from './joint-crossing.js'
 import { Quaternion } from 'three'
 import { expandedPhysics } from '../game/prefabs.js'
 import { openPhysics, type PhysicsWorld } from '../physics.js'
@@ -20,8 +22,16 @@ function distance(a: ArrayLike<number>, b: ArrayLike<number>, i = 0) {
   return Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2])
 }
 
+export const refinementWatches = z
+  .array(z.strictObject(crossingFields))
+  .min(1)
+  .max(16)
+  .describe(
+    'Compare first crossings and matching tick counts at each resolution. Use sampling substep for brief motion.',
+  )
+
 // Keep event timing fixed. Only the integration interval within a tick changes.
-export async function refinePhysics(frame: Frame, steps: number) {
+export async function refinePhysics(frame: Frame, steps: number, watches?: readonly JointThreshold[]) {
   if (!Number.isSafeInteger(steps) || steps < 1) throw Error('Expected positive integer steps')
   const config = expandedPhysics(frame.scene)
   if (!config || !frame.scene.physics) throw Error('Scene has no physics')
@@ -33,17 +43,43 @@ export async function refinePhysics(frame: Frame, steps: number) {
   if (!dynamic.length && !cloth.length && !fibers.length) throw Error('No dynamic motion to compare')
   const levels = [1, 2, 4, 8]
   const comparisons = levels.slice(1).map((fine, i) => comparison(levels[i], fine))
+  const jointWatches = watches && refinementWatches.parse(watches)
+  const jointResults = jointWatches?.map((watch) => ({
+    watch,
+    levels: levels.map((substeps) => ({
+      substeps,
+      matchedTicks: 0,
+      first: null as null | (Crossing & { tick: number }),
+    })),
+    mismatchTicks: 0,
+    firstMismatch: null as null | { tick: number; presentAt: number[] },
+  }))
   const worlds: PhysicsWorld[] = []
   const relative = new Quaternion(),
     other = new Quaternion()
   try {
     for (const substeps of levels) {
       const scene = { ...frame.scene, physics: { ...frame.scene.physics, substeps } }
-      worlds.push(await openPhysics({ ...frame, scene }))
+      worlds.push(await openPhysics({ ...frame, scene }, { jointWatches }))
     }
     const buffers = new Map(fibers.map((name) => [name, worlds.map((w) => w.strandPositions(name))]))
     for (let tick = 1; tick <= steps; tick++) {
       for (const world of worlds) world.step()
+      jointResults?.forEach((result, index) => {
+        const presentAt: number[] = []
+        worlds.forEach((world, i) => {
+          const hit = world.jointCrossing(index)
+          if (!hit) return
+          const level = result.levels[i]
+          level.matchedTicks++
+          level.first ??= { tick, ...hit }
+          presentAt.push(level.substeps)
+        })
+        if (presentAt.length && presentAt.length !== worlds.length) {
+          result.mismatchTicks++
+          result.firstMismatch ??= { tick, presentAt }
+        }
+      })
       for (const [name, positions] of buffers)
         worlds.forEach((w, i) => w.strandPositions(name, positions[i]))
       const contacts = worlds.map(
@@ -121,6 +157,7 @@ export async function refinePhysics(frame: Frame, steps: number) {
       steps,
       configuredSubsteps: config.substeps ?? 1,
       comparisons,
+      ...(jointResults ? { jointResults } : {}),
     }
   } finally {
     for (const world of worlds) world.free()
