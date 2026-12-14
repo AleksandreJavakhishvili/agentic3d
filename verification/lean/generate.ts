@@ -1,3 +1,4 @@
+import { movingFiberChecks } from '../moving-fibers.js'
 import { single } from '../strand-fixture.js'
 import { openPhysics } from '../../src/sdk.js'
 import { energyChecks } from '../energy.js'
@@ -101,6 +102,7 @@ for (const source of [
   'Sweep',
   'Strand',
   'Contact',
+  'Fiber',
   'Balance',
   'Carrier',
   'Mechanical',
@@ -174,6 +176,8 @@ for (const backend of ['native', 'rapier'] as const) {
   }
 }
 assert.deepEqual([crossings, misses], [566, 160])
+for await (const statement of movingFiberChecks()) console.log(statement)
+console.log('#print axioms MovingFiber0.fiber0')
 for await (const statement of carrierChecks()) console.log(statement)
 console.log('#print axioms upper40')
 for await (const statement of energyChecks()) console.log(statement)
@@ -217,6 +221,8 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms Sweep.solidPlane
 #print axioms Sweep.solidCover
 #print axioms Sweep.solidBlend
+#print axioms Sweep.fiberPolarization
+#print axioms Sweep.fiberQuadratic
 #print axioms bracket_native_sphere_2
 #print axioms bracket_rapier_box_1
 #print axioms miss_rapier_sphere_7

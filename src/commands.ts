@@ -323,9 +323,12 @@ export const commands = {
       const certificate = a.certificate && contactCertificate(a.certificate, a.steps)
       const result = await simulate(frame, a.steps, a.stride, {
         onContact:
-          certificate?.carrierProbe || certificate?.mechanicalProbe ? undefined : certificate?.record,
+          certificate?.fiberProbe || certificate?.carrierProbe || certificate?.mechanicalProbe
+            ? undefined
+            : certificate?.record,
         mechanicalProbe: certificate?.mechanicalProbe,
         carrierProbe: certificate?.carrierProbe,
+        fiberProbe: certificate?.fiberProbe,
         energy: a.energy,
         profile: a.profile,
         rays: a.rays,

@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict'
+import { movingCrossing } from '../examples/fiber-crossing.js'
+import { evaluate, openPhysics } from '../src/sdk.js'
+import { fiberStatement, type FiberData } from '../src/physics/fiber-certificate.js'
+
+export async function* movingFiberChecks() {
+  let count = 0,
+    hits = 0
+  for (const backend of ['native', 'rapier'] as const)
+    for (const link of [0, 1])
+      for (const y of [3.3, 4.2, 5, 5.8, 6.5])
+        for (const spin of [-4, 2]) {
+          const scene = movingCrossing(backend)
+          scene.parts!.shoe.position = [-14, y, link ? 9 : 4.7]
+          const pad = scene.physics!.bodies.pad
+          assert.ok(pad.type === 'dynamic')
+          pad.angularVelocity = [0, 0, spin]
+          let sample: FiberData | undefined
+          const world = await openPhysics(evaluate(scene), {
+            fiberProbe: {
+              entity: 'brush',
+              body: 'shoe',
+              link,
+              tick: 1,
+              substep: 1,
+              record(packet) {
+                sample = packet
+              },
+            },
+          })
+          try {
+            world.step()
+          } finally {
+            world.free()
+          }
+          assert.ok(sample)
+          if (sample.entry) hits++
+          yield `namespace MovingFiber${count}\n${fiberStatement(sample)}\nend MovingFiber${count}`
+          count++
+        }
+  assert.deepEqual([count, hits], [40, 22])
+}

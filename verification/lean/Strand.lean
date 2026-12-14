@@ -50,6 +50,47 @@ theorem solidBlend (f g a b va vb arc t : Rat)
   have := strandClear f g a b (vb-va+2*arc) t left right loss start finish
   grind
 
+-- The same bilinear form describes the squared clearance at equal
+-- arguments and the mixed coefficient between different poses.
+def combination (x y : Rat) (a b : Vec) : Vec :=
+  ⟨x*a.x+y*b.x, x*a.y+y*b.y, x*a.z+y*b.z⟩
+
+theorem fiberPolarization (a b c d : Vec) (r s p q x y : Rat) :
+    dot (combination x y a b) (combination x y c d) - (x*r+y*s)*(x*p+y*q) =
+      (dot a c-r*p)*x*x + (dot a d-r*q + (dot b c-s*p))*x*y + (dot b d-s*q)*y*y := by
+  dsimp [combination, dot]
+  grind
+
+-- The polarized gap along a tapered link has the form
+-- f*x^2 + g*x*y + h*y^2 with x=1-u, y=u. The same rule
+-- applies to the time interpolation on a certified span.
+theorem fiberQuadratic (f g h x y : Rat)
+    (left : 0 ≤ f) (right : 0 ≤ h) (a : 0 ≤ x) (b : 0 ≤ y)
+    (mixed : 0 ≤ g ∨ g*g ≤ 4*f*h) : 0 ≤ f*x*x+g*x*y+h*y*y := by
+  by_cases positive : 0 ≤ g
+  · have l := Rat.mul_nonneg left (square x)
+    have r := Rat.mul_nonneg right (square y)
+    have m := Rat.mul_nonneg positive (Rat.mul_nonneg a b)
+    grind
+  have discr := mixed.resolve_left positive
+  have nonzero : f ≠ 0 := by
+    intro zero
+    subst f
+    simp at discr
+    have := square g
+    have eq : g*g = 0 := by grind
+    have := Rat.mul_eq_zero.mp eq
+    grind
+  have rem := Rat.mul_nonneg (show 0 ≤ 4*f*h-g*g by grind) (square y)
+  have sq := square (2*f*x+g*y)
+  have prod : 0 ≤ f*(f*x*x+g*x*y+h*y*y) := by grind
+  by_cases ok : 0 ≤ f*x*x+g*x*y+h*y*y
+  · exact ok
+  have := Rat.mul_nonneg left (show 0 ≤ -(f*x*x+g*x*y+h*y*y) by grind)
+  have eq : f*(f*x*x+g*x*y+h*y*y) = 0 := by grind
+  have := (Rat.mul_eq_zero.mp eq).resolve_left nonzero
+  grind
+
 -- Straight-link fixture. Check the squared distance on either side
 -- of the observed time with a 1/5000000 tick tolerance. The taper
 -- is 87/2500. Require both samples on the approaching branch.

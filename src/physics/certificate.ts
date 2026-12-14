@@ -1,4 +1,11 @@
 import {
+  fiberData,
+  fiberSelection,
+  fiberStatement,
+  type FiberProbe,
+  type FiberData,
+} from './fiber-certificate.js'
+import {
   mechanicalData,
   mechanicalStatements,
   observeMechanical,
@@ -32,6 +39,11 @@ import { contactPair } from './monitor.js'
 
 const selection = z.strictObject({
   tick: simulationTick.min(1),
+  fiber: fiberSelection
+    .optional()
+    .describe(
+      'Check a CCD link against one listed sphere on either backend. Use a zero-based link and one-based substep (default 1).',
+    ),
   mechanical: z
     .literal(true)
     .optional()
@@ -61,7 +73,7 @@ const selection = z.strictObject({
 export const certificateSchema = selection
   .extend({ check: z.boolean().optional() })
   .describe(
-    'Export a mechanical energy check, carrier check or up to 256 native contact points as JSON and Lean assertions. Set check to true to run local Lean.',
+    'Export a swept fiber check, mechanical energy check, carrier check or up to 256 native contact points as JSON and Lean assertions. Set check to true to run local Lean.',
   )
 
 function statement(sample: ContactSample, index: number) {
@@ -110,12 +122,14 @@ const packet = z.strictObject({
     z.literal(8),
     z.literal(9),
     z.literal(10),
+    z.literal(11),
   ]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
   filter: selection,
   samples: z.array(sampleSchema).max(limit),
   carrier: carrierData.optional(),
+  fiber: fiberData.optional(),
   mechanical: mechanicalData.optional(),
 })
 
@@ -131,7 +145,7 @@ function matches(sample: ContactSample, { pair, tick, substep, subdivision, poin
 
 // Keep regenerated certificate hashes stable across checkout line endings.
 async function specification(
-  name: 'Contact' | 'Sweep' | 'Balance' | 'Carrier' | 'Mechanical' | 'Transfer',
+  name: 'Contact' | 'Sweep' | 'Balance' | 'Carrier' | 'Mechanical' | 'Transfer' | 'Fiber',
 ) {
   const text = await readFile(join(root, 'verification/lean', name + '.lean'), 'utf8')
   return text.replaceAll('\r\n', '\n')
@@ -140,10 +154,21 @@ async function specification(
 // Only numeric literals and a locally computed digest enter the Lean file.
 // Always use the local specification when checking an outside observation.
 export async function contactSource(data: string) {
-  const { version, filter, samples, revision, sceneSha256, carrier, mechanical } = packet.parse(
+  const { version, filter, samples, revision, sceneSha256, carrier, mechanical, fiber } = packet.parse(
     JSON.parse(data),
   )
   validateSelection(filter)
+  if (
+    !!filter.fiber !== !!fiber ||
+    (fiber &&
+      (filter.fiber?.entity !== fiber.entity ||
+        filter.fiber.body !== fiber.body ||
+        filter.fiber.link !== fiber.link ||
+        filter.tick !== fiber.tick ||
+        (filter.substep ?? 1) !== fiber.substep ||
+        fiber.substep > fiber.substeps))
+  )
+    throw Error('Observation outside requested fiber filter')
   if (
     !!filter.mechanical !== !!mechanical ||
     (mechanical &&
@@ -153,7 +178,7 @@ export async function contactSource(data: string) {
     throw Error('Observation outside requested mechanical filter')
   if (
     !!filter.carrier !== !!carrier ||
-    (carrier || mechanical ? samples.length !== 0 : samples.length === 0)
+    (fiber || carrier || mechanical ? samples.length !== 0 : samples.length === 0)
   )
     throw Error('Expected a carrier observation or at least one contact point')
   if (carrier && (carrier.body !== filter.carrier || carrier.tick !== filter.tick))
@@ -185,6 +210,7 @@ export async function contactSource(data: string) {
     spec,
     `-- Observations SHA-256 ${digest}`,
     ...samples.map(statement),
+    ...(fiber ? [await specification('Fiber'), fiberStatement(fiber)] : []),
     ...(raw
       ? [
           await specification('Balance'),
@@ -224,6 +250,7 @@ export async function contactSource(data: string) {
     revision,
     sceneSha256,
     points: samples.length,
+    ...(fiber ? { fiberChecks: 1, substep: fiber.substep, entry: fiber.entry ?? null } : {}),
     ...(mechanical
       ? {
           mechanicalChecks: 1,
@@ -275,9 +302,16 @@ export async function checkContactSource(source: string) {
       )
     const index =
       hit &&
-      /^theorem (contact|relative|body|energy|sweep|carrier|mechanical|spring|transfer|closing)(\d+)(?:_(\d+))? :/.exec(
+      /^theorem (contact|relative|body|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage)(\d+)(?:_(\d+))? :/.exec(
         source.split('\n')[Number(hit[1]) - 1] ?? '',
       )
+    if (index?.[1] === 'coverage')
+      return {
+        status: 'inconclusive' as const,
+        checker,
+        message:
+          'Fiber clearance remains unresolved after eight bisections. Reduce the substep duration.',
+      }
     if (index)
       return {
         status: 'rejected' as const,
@@ -294,6 +328,7 @@ export async function checkContactSource(source: string) {
 }
 
 function packetVersion(filter: Filter, mechanical?: MechanicalData) {
+  if (filter.fiber) return 11
   if (mechanical?.layers.some((l) => l.bending)) return 10
   if (mechanical?.suspension?.transfers)
     return mechanical.suspension.links.some((l) => l.integrator) ? 9 : 8
@@ -302,6 +337,8 @@ function packetVersion(filter: Filter, mechanical?: MechanicalData) {
 }
 
 function validateSelection(filter: Filter) {
+  if (filter.fiber && Object.keys(filter).some((key) => !['tick', 'substep', 'fiber'].includes(key)))
+    throw Error('Fiber certificates allow only tick, substep and fiber filters')
   if (
     filter.mechanical &&
     (filter.carrier ||
@@ -333,6 +370,17 @@ function requireComplete(filter: Filter) {
 export function contactCertificate({ check, ...filter }: Filter, steps: number) {
   if (filter.tick > steps) throw Error('Certificate tick exceeds simulation steps')
   validateSelection(filter)
+  let fiber: FiberData | undefined
+  const fiberProbe: FiberProbe | undefined = filter.fiber
+    ? {
+        ...filter.fiber,
+        tick: filter.tick,
+        substep: filter.substep ?? 1,
+        record(sample) {
+          fiber = sample
+        },
+      }
+    : undefined
   let mechanical: MechanicalData | undefined
   const mechanicalProbe: MechanicalProbe | undefined = filter.mechanical
     ? {
@@ -358,6 +406,7 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
   return {
     carrierProbe,
     mechanicalProbe,
+    fiberProbe,
     record(sample: ContactSample, details?: ContactDetails, sweep?: SweepSample) {
       if (!matches(sample, filter)) return
       if (samples.length === limit)
@@ -376,7 +425,8 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
       if (carrierProbe && !carrier) throw Error('No carrier observations before simulation ended')
       if (mechanicalProbe && !mechanical)
         throw Error('No mechanical observation before simulation ended')
-      if (!carrier && !mechanical && !samples.length)
+      if (fiberProbe && !fiber) throw Error('No fiber observation before simulation ended')
+      if (!fiber && !carrier && !mechanical && !samples.length)
         throw Error('No contact points matched the certificate request before simulation ended')
       const data =
         JSON.stringify(
@@ -388,6 +438,7 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
             samples,
             carrier,
             mechanical,
+            fiber,
           },
           null,
           filter.balances || carrier || mechanical ? undefined : 2,

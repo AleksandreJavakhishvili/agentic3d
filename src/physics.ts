@@ -1,3 +1,4 @@
+import type { FiberProbe } from './physics/fiber-certificate.js'
 import { carrierMotion } from './physics/impulse.js'
 import type { MechanicalProbe } from './physics/mechanical-certificate.js'
 import { energyAudit, type EnergyReading } from './physics/energy.js'
@@ -277,6 +278,7 @@ export async function openPhysics(
     auditSprings?: boolean
     auditImpacts?: boolean
     onContact?: ContactSink
+    fiberProbe?: FiberProbe
     carrierProbe?: CarrierProbe
   } = {},
 ) {
@@ -295,6 +297,15 @@ export async function openPhysics(
   }
   const { instances, dt } = input
   const count = frame.scene.physics?.substeps ?? 1
+  if (options.fiberProbe) {
+    const { entity, body, link, substep } = options.fiberProbe
+    const layer = frame.scene.fibers?.[entity]
+    if (!layer?.dynamics?.ccd || !layer.dynamics.solidContacts?.includes(body))
+      throw Error('Fiber certificate requires ccd and a listed solidContacts target')
+    if (!instances.some((i) => i.name === body && i.config.shape === 'sphere'))
+      throw Error('Fiber certificate requires a sphere target')
+    if (link >= layer.count * 2 || substep > count) throw Error('Fiber link or substep outside scene')
+  }
   const integration = {
     ...input,
     dt: dt / count,
@@ -508,6 +519,9 @@ export async function openPhysics(
           count,
           options.carrierProbe?.tick === ticks + 1 ? options.carrierProbe : undefined,
           energy?.afterAttachment,
+          options.fiberProbe?.tick === ticks + 1 && options.fiberProbe.substep === i + 1
+            ? options.fiberProbe
+            : undefined,
         )
         energy?.sample(ticks + 1, i + 1, external)
         if (options.onEnergy) options.onEnergy(energy!.read())
@@ -647,6 +661,7 @@ export async function simulate(
     stop?: SimulationStop
     impact?: boolean
     onContact?: ContactSink
+    fiberProbe?: FiberProbe
     carrierProbe?: CarrierProbe
     mechanicalProbe?: MechanicalProbe
   } = {},
@@ -667,6 +682,7 @@ export async function simulate(
     energy: options.energy || options.stop?.kind === 'energyGain',
     onContact: options.onContact,
     carrierProbe: options.carrierProbe,
+    fiberProbe: options.fiberProbe,
     auditSprings: options.profile,
     auditImpacts: options.profile || options.stop?.kind === 'violation',
   })

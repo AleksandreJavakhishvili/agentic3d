@@ -1,3 +1,4 @@
+import type { FiberProbe, FiberData } from './fiber-certificate.js'
 import { Vector3, type Matrix4 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
 import { firstEntry, planeSpanClear } from './strand-sweep.js'
@@ -215,7 +216,7 @@ export function strandSolids(
   // Interpolate each link linearly in world space. In the translating
   // center frame the maximum endpoint speed bounds every link point.
   // Rotation adds at most the solid's bounding radius times the arc.
-  function sweep(index: number, count: number) {
+  function sweep(index: number, count: number, probe?: FiberProbe) {
     if (layer.body !== undefined && disabled.has(input.instances[layer.body].name)) return
     const fromJoint = new Vector3(),
       fromEnd = new Vector3(),
@@ -228,6 +229,8 @@ export function strandSolids(
     for (const obstacle of obstacles) {
       const { before, instance, bound, radius } = obstacle
       if (!before || disabled.has(instance.name)) continue
+      let observation: FiberData | undefined
+      const watched = probe?.entity === layer.name && probe.body === instance.name ? probe : undefined
       const motion = solver.motion(obstacle.index)
       const target = { ...obstacle, ...motion }
       const solid: Solid = {
@@ -241,6 +244,31 @@ export function strandSolids(
       for (let j = 0, i = 0; j < data.length; j += stride, i++) {
         mid.fromArray(data, j + joint)
         fromJoint.fromArray(previous, oldJoints + 3 * i)
+        // Record before culling so even a broad-phase miss can be checked.
+        if (watched && Math.floor(watched.link / 2) === i) {
+          const upper = watched.link % 2
+          observation = {
+            entity: layer.name,
+            body: instance.name,
+            link: watched.link,
+            tick: watched.tick,
+            substep: index + 1,
+            substeps: count,
+            radius,
+            jointRadius: layer.radius,
+            endRadius: upper ? 0 : layer.rootRadius,
+            before: {
+              joint: fromJoint.toArray(),
+              end: fromEnd.fromArray(previous, (upper ? oldTips : 0) + 3 * i).toArray(),
+              center: before.position.toArray(),
+            },
+            after: {
+              joint: mid.toArray(),
+              end: end.fromArray(data, j + (upper ? tip : baseIndex)).toArray(),
+              center: motion.position.toArray(),
+            },
+          }
+        }
         const translation = jointTravel.subVectors(mid, fromJoint).sub(drift).length()
         const reach = Math.max(data[j], data[j + 1]) + layer.rootRadius
         if (mid.distanceToSquared(motion.position) > (bound + reach + translation) ** 2) continue
@@ -267,7 +295,8 @@ export function strandSolids(
           end.fromArray(data, j + (side ? tip : baseIndex))
           const travel =
             Math.max(translation, relative.subVectors(end, fromEnd).sub(drift).length()) + arc
-          if (!travel) continue
+          const selected = observation?.link === 2 * i + side ? observation : undefined
+          if (!travel && !selected) continue
           const endRadius = side ? 0 : layer.rootRadius
           const sample = (time: number) => {
             a.lerpVectors(fromJoint, mid, time)
@@ -302,6 +331,7 @@ export function strandSolids(
           }
           const start = measure(0)
           // The endpoint pass handles a link already embedded at spawn.
+          if (start.gap < 0 && selected) throw Error('Fiber certificate requires a separated start')
           if (start.gap < 0 || start.forward >= 1) continue
           const result = firstEntry(
             measure,
@@ -315,11 +345,16 @@ export function strandSolids(
                 planeSpanClear(l.right, r.right, width * (r.vb - l.vb + 2 * arc))),
             42,
           )
-          if (result?.limited) sweepLimitHits++
+          if (result?.limited) {
+            sweepLimitHits++
+            if (selected) throw Error('Fiber search unresolved. Reduce the substep duration.')
+          }
           if (result?.fraction === undefined) continue
           const { fraction: time, lower } = result
-          if (earliest && earliest.time <= time) continue
+          if (!selected && earliest && earliest.time <= time) continue
           const { n, t } = sample(time)
+          if (selected) selected.entry = { lower, upper: time, t }
+          if (earliest && earliest.time <= time) continue
           const arm = a
             .clone()
             .lerp(b, t)
@@ -351,6 +386,7 @@ export function strandSolids(
         project(j, finalNormal, plane)
         changed = true
       }
+      if (observation) watched?.record(observation)
     }
     if (changed) layer.system.correct()
   }
@@ -416,10 +452,10 @@ export function strandSolids(
         }
       }
     },
-    solve(index: number, count: number) {
+    solve(index: number, count: number, probe?: FiberProbe) {
       if (index === 0) reset()
       last = index + 1
-      if (continuous) sweep(index, count)
+      if (continuous) sweep(index, count, probe)
       for (let pass = 0; pass < (layer.settings.collisionIterations ?? 4); pass++) {
         if (!scan(last, false, pass)) break
         layer.system.correct()

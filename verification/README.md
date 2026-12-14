@@ -374,3 +374,31 @@ The [generator](lean/generate.ts) runs [one upright fiber](strand-fixture.ts) ag
 `straightBracket` checks both ends of the reported interval using the actual start and end x coordinates. This matters because the backends can produce slightly different travel distances. The generator checks 726 paths across both backends. Alongside the original six, the grid covers five heights from 7 to 9 mm, four speeds from 960 to 2,400 mm/s and starts at −3 and −5 mm. Spheres have seven lateral offsets from 0 to 1.25 mm. The generator checks the initial coordinates including Rapier's single-precision rounding, then requires unchanged lateral and vertical coordinates. Every interval must be on the approaching branch, no wider than 2⁻²⁴ tick, and straddle the 10⁻⁸ mm penetration threshold. Shifting any of the 566 hit intervals forward by approximately 0.001 tick must fail. For the 160 reported misses, the lateral separation must be sufficient even at x = 0, and a fabricated hit must fail.
 
 For a sphere with center (x, y, z), the boundary equation is √(x² + y²) √(1 − k²) = 1 + k(10 − z) − 10⁻⁸. For the two centered extrusions replace the radial distance with −x − 1 and use k(11 − z) − 10⁻⁸ on the right. Lean evaluates the squared inequalities with integers. These one-substep tests assume linear translation, an upright upper link, and the known fixture dimensions.
+
+### Verify a moving fiber against a sphere
+
+Version 11 records one link of one dynamic fiber layer and one listed sphere. Both native and Rapier support this check. Set `dynamics.ccd` and `dynamics.solidContacts` on the layer. Use a one-based tick and substep (default substep 1), with zero-based links 2i for joint to root and 2i+1 for joint to tip. Select only `fiber`, `tick`, optional `substep` and optional `check`. The selection works between saved frames.
+
+Run this example from studio with Lean available. The subshell keeps its revision store separate from the active project.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  node --import tsx --input-type=module -e "
+    import { movingCrossing } from './examples/fiber-crossing.ts'
+    console.log(JSON.stringify({base:1,label:'Fiber crossing',scene:movingCrossing()}))
+  " | npm run -s x replace -
+  npm run -s x simulate '{"steps":1,"certificate":{"tick":1,"fiber":{"entity":"brush","body":"shoe","link":0},"check":true}}'
+)
+```
+
+The example moves and rotates the pad while a sphere travels obliquely through the bristle. On native, the reported interval was [0.4354241490, 0.4354242087] of substep 1, rounded outward. `entry.lower` and `entry.upper` use fractions of the **selected substep**. The link coordinate `entry.t` runs from the joint to the selected end. A null entry reports a miss. Recheck the exported JSON with `npm run -s physics:check observations.json EXPECTED_SHA256` using the path and digest from the response.
+
+The [checker](lean/Fiber.lean) reconstructs motion from the two recorded poses. It linearly interpolates the sphere center, joint and end in world space. The link radius varies linearly from joint to end. Define clearance as the squared relative distance minus the square of the combined radius reduced by 10⁻⁸ mm. For a hit, the checker requires nonnegative clearance everywhere through the lower time and a strictly negative value at the upper time and recorded link coordinate. The interval can span at most 2⁻²⁴ of a substep. For a miss it checks the entire interval, including pairs skipped by the solver's distance tests.
+
+At fixed time this expression is quadratic along the link. At fixed link coordinate it is quadratic in time. The checker evaluates endpoint and mixed coefficients over exact integers and bisects a time interval if the mixed term alone cannot establish clearance. [Separate rational lemmas](lean/Strand.lean) prove the expansion and a sufficient nonnegativity test. The checker returns `inconclusive` after eight levels without a proof. Reduce the substep duration and rerun. A detected contradiction returns `rejected`. An unresolved solver search stops export for the selected link.
+
+These checks cover the recorded prediction when that target is processed. Other targets can already have moved the link. A second link may take precedence in the response. The result does not certify the impulse, post-contact trajectory, exact rotational arc, scene provenance or all links in the brush. The position capture, interpolation model and translation to the predicate remain trusted.
+
+The [moving-fiber grid](moving-fibers.ts) feeds the same runtime predicate into the Lean generator for both backends. It varies the sphere's lateral position, the selected half of the bristle and the pad's spin. The 40 cases include 22 entries and 18 misses. The end-to-end tests also delete a recorded entry, change the witness coordinate and force an inconclusive near-tangent interval.

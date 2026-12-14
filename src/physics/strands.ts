@@ -1,3 +1,4 @@
+import type { FiberProbe } from './fiber-certificate.js'
 import { strandSolids, minimumRise } from './strand-solid.js'
 import type { CarrierProbe } from './carrier-certificate.js'
 import { carrierMotion } from './impulse.js'
@@ -495,6 +496,7 @@ export function strandSystem(
       count: number,
       probe?: CarrierProbe,
       afterAttachment?: () => void,
+      fiberProbe?: FiberProbe,
     ) {
       const body = probe ? ids.get(probe.name) : undefined
       const before = body === undefined ? undefined : carrierMotion(solver.motion(body))
@@ -504,7 +506,7 @@ export function strandSystem(
       loads?.solve(count)
       if (solvers.length || activeSolids.length) afterAttachment?.()
       for (const group of solvers) group.solve(index, count)
-      for (const solid of activeSolids) solid.solve(index, count)
+      for (const solid of activeSolids) solid.solve(index, count, fiberProbe)
       if (probe && body !== undefined && before && loads) {
         const { config, half } = input.instances[body]
         const observed = layers.filter((l) => l.body === body).map((l) => loads.substep(l.name))
