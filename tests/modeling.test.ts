@@ -316,3 +316,83 @@ test('the 32-stroke coral compiles to a closed shaded surface in the agent SDK a
     .find((n) => n.getName() === 'coral')
   assert.equal(node?.getMesh()?.listPrimitives()[0].getIndices()?.getCount(), mesh.indices.length)
 })
+
+test('sweep supports independent width and thickness through bends and tapered tips', () => {
+  const shape = {
+    kind: 'sweep',
+    path: [
+      [0, 0, 0],
+      [3, 0, 0],
+      [6, 0, 0],
+    ],
+    radius: [
+      [2, 1],
+      [1, 0.25],
+      [0.1, 0.1],
+    ],
+    segments: 16,
+  }
+  solid(shape)
+  const mesh = shapeGeometry(shapeSchema.parse(shape))
+  // For a +X tangent the transported axes start at +Y and +Z.
+  const middle = mesh.positions.slice(17 * 3, 33 * 3)
+  const max = (k: number) => Math.max(...middle.filter((_, i) => i % 3 === k))
+  assert.equal(max(1), 0.25)
+  assert.equal(max(2), 0.125)
+  solid({
+    ...shape,
+    path: [
+      [0, 0, 0],
+      [4, 0, 0],
+      [5, 1, 4],
+    ],
+  })
+  const round = (radius: unknown) => shapeGeometry(shapeSchema.parse({ ...shape, radius }))
+  assert.deepEqual(
+    round(1),
+    round([
+      [1, 1],
+      [1, 1],
+      [1, 1],
+    ]),
+  )
+})
+
+test('sweep rejects incomplete profiles, collapsed axes and flares through miter planes', () => {
+  const shape = {
+    kind: 'sweep',
+    path: [
+      [0, 0, 0],
+      [2, 0, 0],
+      [2, 2, 0],
+    ],
+  }
+  const valid = (radius: unknown) => shapeSchema.safeParse({ ...shape, radius }).success
+  assert.ok(
+    valid([
+      [1, 1],
+      [1, 1],
+      [1, 1],
+    ]),
+  )
+  assert.ok(
+    !valid([
+      [1, 1],
+      [1, 1],
+    ]),
+  )
+  assert.ok(
+    !valid([
+      [1, 1],
+      [0, 1],
+      [1, 1],
+    ]),
+  )
+  assert.ok(
+    !valid([
+      [3, 1],
+      [0.5, 1],
+      [1, 1],
+    ]),
+  )
+})

@@ -65,7 +65,28 @@ The [openwork pendant](../examples/openwork.json) uses 21 openings in one bevele
 
 For either outline, use either winding, omit repeated closing points and remove redundant collinear vertices. Outlines must have positive area in magnitude and cannot cross or touch themselves.
 
-**Sweep** builds a solid circular tube with flat end caps. The path is an open polyline. Each bend joins the neighboring spans on a miter plane. Add points to follow a curve. Tight reversals, repeated points and overlapping joints fail validation. Clearance checks conservatively reject nonadjacent spans when a separating plane cannot be established. Reduce the radius or separate the spans.
+**Sweep** builds a solid tube with flat end caps. Use a single numeric `radius` for a constant circular section. To vary the width and thickness independently, supply one pair of positive ellipse radii per path point. The path is an open polyline. Each bend joins the neighboring spans on a miter plane. Add points to follow a curve. Tight reversals, repeated points and overlapping joints fail validation. Clearance checks conservatively reject nonadjacent spans when a separating plane cannot be established. Reduce the radius or separate the spans.
+
+For a flattened tip bending down from a horizontal shaft, start with this shape.
+
+```json
+{
+  "kind": "sweep",
+  "path": [[0,0,0],[6,0,0],[12,0,-1],[16,0,-3]],
+  "radius": [[2,2],[2,1.8],[2.5,1],[1,0.4]]
+}
+```
+
+Here the first radius controls Y and the second controls Z at the start. In general the first axis is the normalized cross product of Z and the starting direction. Use X in place of Z when the absolute Z component of the unit direction exceeds 0.9. The second axis is the starting direction crossed with the first axis. Both axes follow the path by the shortest rotation at each bend. Each pair scales the transported axes before the miter cut. A flare crossing the next joint plane fails validation. The final part dimensions scale the whole shape, including its radii.
+
+The [Gesture study](../examples/gesture.json) uses one tapering shape for five curved digits. Each has its own dimensions, placement and rotation. The palm is a second sweep. The joins are overlapping shells and can show seams. For a continuous skin around branches with circular sections, see [smooth unions](#smooth-unions).
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+npm run -s open -- examples/gesture.json >/dev/null
+npm run -s x render '{"width":1024,"height":1024,"samples":256,"denoise":true}'
+npm run -s x render '{"width":1024,"height":1024,"samples":256,"denoise":true,"changes":{"camera":{"eye":[195,-98,92]}}}'
+```
 
 **Rounded box** uses the three source side lengths and a common fillet radius strictly below half the shortest side. For a 2 mm fillet on a 90 × 55 × 8 mm part, set both `size` and `dimensions` to [90, 55, 8] and set `radius` to 2.
 

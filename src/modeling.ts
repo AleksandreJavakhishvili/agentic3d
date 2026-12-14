@@ -52,7 +52,15 @@ const extrude = z.strictObject({
 const sweep = z.strictObject({
   kind: z.literal('sweep'),
   path: z.array(xyz).min(2).max(128),
-  radius: size,
+  radius: z
+    .union([
+      size,
+      z
+        .array(z.tuple([size, size]))
+        .min(2)
+        .max(128),
+    ])
+    .describe('Constant circular radius or one pair of ellipse radii per path point'),
   segments: z.int().min(6).max(96).default(32),
 })
 const roundedBox = z.strictObject({
@@ -239,6 +247,10 @@ export function extrusionTopology(shape: z.output<typeof extrude>) {
 type Section = { center: Vector3; u: Vector3; v: Vector3 }
 function sections({ path, radius }: z.output<typeof sweep>) {
   requireShape(path.length >= 2 && path.length <= 128, 'Expected 2–128 path points')
+  requireShape(
+    typeof radius === 'number' || radius.length === path.length,
+    'Expected one radius pair per path point',
+  )
   const p = path.map((v) => new Vector3(...v))
   const directions = p.slice(1).map((b, i) => {
     const delta = b.clone().sub(p[i])
@@ -248,7 +260,8 @@ function sections({ path, radius }: z.output<typeof sweep>) {
   let tangent = directions[0]
   let u = new Vector3(0, 0, 1)
   if (Math.abs(tangent.z) > 0.9) u.set(1, 0, 0)
-  u.cross(tangent).normalize().multiplyScalar(radius)
+  u.cross(tangent).normalize()
+  if (typeof radius === 'number') u.multiplyScalar(radius)
   let v = tangent.clone().cross(u)
   const rings = p.map((center, i) => {
     const next = directions[i] ?? tangent
@@ -259,6 +272,10 @@ function sections({ path, radius }: z.output<typeof sweep>) {
     // transport puts the same ellipse on the outgoing cylinder.
     const project = (a: Vector3) => a.clone().addScaledVector(tangent, -a.dot(plane) / cosine)
     const ring = { center, u: project(u), v: project(v) }
+    if (typeof radius !== 'number') {
+      ring.u.multiplyScalar(radius[i][0])
+      ring.v.multiplyScalar(radius[i][1])
+    }
     const rotation = new Quaternion().setFromUnitVectors(tangent, next)
     u = u.applyQuaternion(rotation)
     v = v.applyQuaternion(rotation)
@@ -272,6 +289,21 @@ function sections({ path, radius }: z.output<typeof sweep>) {
     const a = rings[i],
       b = rings[i + 1]
     requireShape(a.center.distanceTo(b.center) > extent(a, d) + extent(b, d), 'Tube too wide for bend')
+    // A flared section can reach back through the neighboring miter even
+    // when the centers and axial extents of this span appear separated.
+    if (typeof radius !== 'number') {
+      for (const [joint, other] of [
+        [a, b],
+        [b, a],
+      ]) {
+        const normal = joint.u.clone().cross(joint.v).normalize()
+        const offset = other.center.clone().sub(joint.center)
+        requireShape(
+          Math.abs(offset.dot(normal)) > extent(other, normal),
+          'Section crosses neighboring joint plane',
+        )
+      }
+    }
     // Require a separating plane between nonadjacent spans. An ellipse
     // projects to center +/- extent, so this also bounds the faceted mesh.
     for (let j = 0; j < i - 1; j++) {
