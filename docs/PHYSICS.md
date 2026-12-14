@@ -243,7 +243,7 @@ export AGENTIC3D_HOME=$(mktemp -d)
 npm run -s open examples/tile-relay.json
 npm run -s x simulate '{"steps":120,"stride":24,"observe":["tile0"]}'
 npm run -s x simulate '{"steps":120,"stride":24,"observe":["tile0"],"impulses":[]}'
-npm run -s x package_game - < examples/replays/tile-relay.json
+node -e 'console.log(JSON.stringify({replay:require("./examples/replays/tile-relay.json")}))' | npm run -s x package_game -
 ```
 
 The simulation override replaces the schedule for one call. Sampling stride affects reporting only. In the game, wait for the center indicator to turn green and press Space or Action once. The second row has to reach its final tile before tick 600.
