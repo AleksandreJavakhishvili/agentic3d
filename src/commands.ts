@@ -27,6 +27,7 @@ import { inputSchema, playGame, packageGame } from './game.js'
 import { movieShape, makeMovie } from './movie.js'
 import { join } from 'node:path'
 import { shots, folder, snapshot } from './gallery.js'
+import { prepareNormals } from './mesh.js'
 import { inventory, auditMesh } from './inspect.js'
 import { compileGlb, exportProject } from './export.js'
 import { patchSchema, sceneSchema } from './schema.js'
@@ -253,21 +254,29 @@ export const commands = {
     {
       ...read,
       asset: id.optional(),
+      planRepairs: z
+        .boolean()
+        .optional()
+        .describe(
+          'Return verified recomputeNormals changes for this page, leaving ambiguous topology for review.',
+        ),
       changes: patchSchema.pick({ assets: true, recomputeNormals: true }).optional(),
       offset: z.int().nonnegative().default(0),
       limit: z.int().min(1).max(64).default(16),
     },
-    (store, { revision, asset, offset, limit, changes }) => {
+    (store, { revision, asset, offset, limit, changes, planRepairs }) => {
       const record = store.get(revision)
       const assets = (changes ? patch(record.scene, changes) : record.scene).assets ?? {}
       if (asset && !Object.hasOwn(assets, asset)) throw Error('Unknown mesh asset ' + asset)
       const names = asset ? [asset] : Object.keys(assets).sort()
+      const meshes = names
+        .slice(offset, offset + limit)
+        .map((name) => ({ name, ...auditMesh(assets[name]) }))
       return {
         revision: record.revision,
         total: names.length,
-        meshes: names
-          .slice(offset, offset + limit)
-          .map((name) => ({ name, ...auditMesh(assets[name]) })),
+        ...(planRepairs ? { normalPlan: prepareNormals(assets, meshes).normalPlan } : {}),
+        meshes,
       }
     },
   ),
@@ -380,6 +389,12 @@ export const commands = {
     'Render native PNG and report whole-image exposure metrics. Optional changes are temporary.',
     {
       ...qualityShape,
+      normalPolicy: z
+        .enum(['preserve', 'check', 'repair'])
+        .default('preserve')
+        .describe(
+          'Check supplied asset normals and return a verified patch. Repair also applies it to the temporary render only.',
+        ),
       label: z.string().trim().min(1).max(64).default('Studio render'),
       revision: revision.optional(),
       changes: patchSchema.optional(),
@@ -391,7 +406,14 @@ export const commands = {
     async (store, a) => {
       const record = store.get(a.revision)
       const scene = a.changes ? patch(record.scene, a.changes) : record.scene
-      return render(evaluate(await still(scene, a, 0)), record.revision, a)
+      const snapshot = await still(scene, a, 0)
+      const prepared = a.normalPolicy === 'preserve' ? undefined : prepareNormals(snapshot.assets ?? {})
+      const preview =
+        a.normalPolicy === 'repair' && prepared && snapshot.assets
+          ? { ...snapshot, assets: prepared.repaired }
+          : snapshot
+      const result = await render(evaluate(preview), record.revision, a)
+      return { ...result, ...(prepared ? { normalPlan: prepared.normalPlan } : {}) }
     },
   ),
 }

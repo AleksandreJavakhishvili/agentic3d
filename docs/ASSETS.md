@@ -67,3 +67,21 @@ const saved = await studio.call('edit', { base: revision, changes, label: 'Rebui
 The operation runs after asset replacements, so import and repair can share one atomic edit. At zero degrees each triangle gets independent vertices. At positive angles adjacent faces with consistent winding join across shared manifold edges at or below the threshold. Normals are area weighted in source coordinates. Existing index seams remain split even at 180 degrees. To soften an edge after splitting it, start from the original revision. Position bounds, surface shape and triangle order are preserved. A split exceeding 100,000 vertices fails before commit.
 
 Review the result when winding conflicts or non-manifold edges are present. A shading repair cannot determine the intended outside of a surface or close gaps. New index seams count as boundary edges in subsequent audits. Canceling face normals require a smaller angle or corrected winding.
+
+## Automatic shading checks
+
+For a new import, ask the render tool to check supplied normals before spending time on a high-sample image. The CLI, SDK and MCP share these options.
+
+```sh
+npm run -s x audit_meshes '{"planRepairs":true}'
+npm run -s x render '{"normalPolicy":"check","width":320,"height":320,"samples":4}'
+npm run -s x render '{"normalPolicy":"repair","width":1024,"height":1024,"samples":64}'
+```
+
+- The default `preserve` uses the authored shading and skips the extra checks.
+- `check` renders the authored shading and returns a `normalPlan`. The plan covers every indexed asset in the sampled scene, including unused assets. The audit command limits its plan to the requested page.
+- `repair` uses the verified replacements for that render and its gallery snapshot. The saved revision stays unchanged. Both modes consider temporary edits before inspection.
+
+The planner skips absent normals and leaves matching assets alone. For assets with opposing normals, it flags degenerate faces, inconsistent winding or non-manifold edges for manual review. Open edges alone are allowed. It tries 120°, 90°, 60° and 30° in order, accepting the first rebuild with zero opposing corners. Each issue reports the original affected triangle count. Verified candidates report the number of extra vertices from split seams.
+
+Inspect the image before saving. Rebuilding changes shading across the whole asset and can override intentional custom normals. Consistent winding can still point inward. For a preview based directly on a saved revision, pass `normalPlan.changes` to `edit` with that revision as `base`. If the preview included temporary asset imports, include those same assets in the edit. The returned patch contains only the verified crease angles. Review any remaining issues separately.

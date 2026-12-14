@@ -95,3 +95,88 @@ test('flat shading and non-manifold fans never accidentally weld disconnected su
   assert.equal(auditMesh(split).edges.nonManifold, 0)
   assert.throws(() => recomputeNormals({ ...quad, indices: [0, 1, 2, 2, 1, 0] }, 180), /cancel/)
 })
+
+const panel = {
+  positions: [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0],
+  indices: [0, 1, 2, 0, 2, 3],
+  normals: Array(4).fill([0, 0, -1]).flat(),
+}
+
+test('normal planning respects pages and excludes missing normals, correct shading and winding conflicts', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const assets = {
+    a: panel,
+    b: { ...panel, indices: [0, 1, 2, 0, 3, 2] },
+    c: { ...panel, normals: panel.normals.map((v) => -v) },
+    d: { positions: panel.positions, indices: panel.indices },
+  }
+  await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Audit fixture',
+    scene: JSON.parse(JSON.stringify(example)),
+  })
+  const page = await studio.call('audit_meshes', { changes: { assets }, planRepairs: true, limit: 1 })
+  assert.deepEqual(page.normalPlan?.changes, { recomputeNormals: { a: 120 } })
+  const all = await studio.call('audit_meshes', { changes: { assets }, planRepairs: true })
+  assert.deepEqual(
+    all.normalPlan?.issues.map((i) => i.name),
+    ['a', 'b'],
+  )
+  assert.match(all.normalPlan!.issues[1].reason, /winding/)
+  assert.deepEqual(all.normalPlan?.changes, page.normalPlan?.changes)
+  const verified = await studio.call('audit_meshes', {
+    changes: { assets, ...page.normalPlan!.changes },
+    asset: 'a',
+    planRepairs: true,
+  })
+  assert.deepEqual(verified.normalPlan?.issues, [])
+  assert.equal(verified.meshes[0].normals?.opposingCorners, 0)
+})
+
+test('normal planner retries at a harder crease when area weighting flips a small face', async () => {
+  const { prepareNormals } = await import('../src/mesh.js')
+  const wedge = {
+    ...panel,
+    positions: [0, 0, 0, 1, 0, 0, 0, 10, 0, 0, 0.4, 0.9],
+    indices: [0, 1, 2, 1, 0, 3],
+  }
+  const { repaired, normalPlan } = prepareNormals({ wedge })
+  assert.equal(normalPlan.changes.recomputeNormals.wedge, 90)
+  assert.equal(normalPlan.issues[0].addedVertices, 2)
+  assert.equal(auditMesh(repaired.wedge).normals?.opposingCorners, 0)
+  assert.equal(wedge.positions.length, 12)
+})
+
+test(
+  'render normal policies preserve the revision and record only verified temporary repairs',
+  { skip: !process.env.TEST_RENDER },
+  async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      label: 'Panel',
+      scene: JSON.parse(JSON.stringify({ ...example, assets: { wedge: panel } })),
+    })
+    for (const normalPolicy of ['preserve', 'check', 'repair'] as const) {
+      const result = await studio.call('render', {
+        normalPolicy,
+        width: 64,
+        height: 64,
+        samples: 1,
+        revision,
+      })
+      if (normalPolicy === 'preserve') assert.equal(result.normalPlan, undefined)
+      else assert.deepEqual(result.normalPlan?.changes, { recomputeNormals: { wedge: 120 } })
+      const shots = await studio.call('renders', { revision, includeScene: true })
+      const asset = shots.find((s) => s.png === result.png)!.scene!.assets!.wedge
+      assert.equal(auditMesh(asset).normals?.opposingTriangles, normalPolicy === 'repair' ? 0 : 2)
+    }
+    assert.equal((await studio.call('inspect', {})).revision, revision)
+    assert.equal(
+      (await studio.call('audit_meshes', { asset: 'wedge' })).meshes[0].normals?.opposingTriangles,
+      2,
+    )
+  },
+)

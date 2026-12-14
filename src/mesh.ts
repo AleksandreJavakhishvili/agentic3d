@@ -135,3 +135,48 @@ export function recomputeNormals(mesh: Geometry, angle: number): Geometry {
   }
   return assetSchema.parse({ positions, indices, normals })
 }
+
+// Search from smooth to sharp, keeping the first candidate that passes a
+// second audit. Open boundaries are common on imported sheets and UV seams.
+export function prepareNormals(
+  assets: Record<string, Geometry>,
+  reports = Object.keys(assets)
+    .sort()
+    .filter((name) => assets[name].normals)
+    .map((name) => ({ name, ...auditMesh(assets[name]) })),
+) {
+  const repaired = { ...assets }
+  const angles: [string, number][] = []
+  const issues: { name: string; opposingTriangles: number; reason: string; addedVertices?: number }[] =
+    []
+  for (const before of reports) {
+    const { name } = before
+    const mesh = assets[name]
+    const opposingTriangles = before.normals?.opposingTriangles
+    if (!opposingTriangles) continue
+    const issue = { name, opposingTriangles }
+    if (before.degenerate || before.edges.nonManifold || before.edges.windingConflicts) {
+      issues.push({ ...issue, reason: 'Review degeneracy, non-manifold edges or inconsistent winding' })
+      continue
+    }
+    let reason = 'Opposing normals remain after recomputation'
+    for (const angle of [120, 90, 60, 30]) {
+      let candidate: Geometry
+      try {
+        candidate = recomputeNormals(mesh, angle)
+      } catch {
+        reason = 'Could not rebuild normals within mesh limits'
+        continue
+      }
+      const after = auditMesh(candidate)
+      if (after.normals!.opposingTriangles) continue
+      repaired[name] = candidate
+      angles.push([name, angle])
+      issues.push({ ...issue, reason: 'Verified', addedVertices: after.vertices - before.vertices })
+      reason = ''
+      break
+    }
+    if (reason) issues.push({ ...issue, reason })
+  }
+  return { repaired, normalPlan: { issues, changes: { recomputeNormals: Object.fromEntries(angles) } } }
+}

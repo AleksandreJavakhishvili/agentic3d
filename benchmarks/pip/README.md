@@ -90,3 +90,21 @@ out=$(mktemp -d)
 blender -b --factory-startup --disable-autoexec benchmarks/pip/round2/blender/pip.blend -o "$out/blender" -F PNG -f 1
 magick compare -metric RMSE "$out/blender0001.png" benchmarks/pip/round2/blender/result.png null:
 ```
+
+### Automatic shading check on the saved submission
+
+The generic planner reproduced the manual repair starting from the checked-in scene JSON. It selected 120° for the three affected surfaces without receiving their IDs. It added zero vertices. On Metal with M5 Max, the check image matched the submitted image and the temporary repair matched the manual follow-up, each with zero pixel RMSE. History contained only initialization and opening the scene. This uses the same authored scene and does not change the one-shot score.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+base=benchmarks/pip/round2/agentic3d
+npm run -s open -- "$base/scene.json" >/dev/null
+for policy in check repair; do
+  npm run -s x render "{\"normalPolicy\":\"$policy\",\"width\":1024,\"height\":1024,\"samples\":64,\"toneMapping\":\"filmic\",\"denoise\":true}" > "$AGENTIC3D_HOME/$policy.json"
+  png=$(node -p "require(process.env.AGENTIC3D_HOME+'/$policy.json').png")
+  name=result
+  if [ "$policy" = repair ]; then name=repaired; fi
+  magick compare -metric RMSE "$base/$name.png" "$png" null:
+done
+npm run -s x history
+```
