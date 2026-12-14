@@ -4,7 +4,7 @@ import { sha256 } from '../src/digest.js'
 import { evaluate, openPhysics, jointSource, type JointSolve } from '../src/sdk.js'
 import { checkContactSource, readObservationFile } from '../src/physics/certificate.js'
 
-async function capture(path: string, tick: number, version: 1 | 2 = 2) {
+async function capture(path: string, tick: number, version: 1 | 2 | 3 = 3) {
   const scene = JSON.parse(await readFile(path, 'utf8'))
   const frame = evaluate({ ...scene, physics: { ...scene.physics, backend: 'native' } })
   const samples: JointSolve[] = []
@@ -12,6 +12,7 @@ async function capture(path: string, tick: number, version: 1 | 2 = 2) {
   const w = await openPhysics(frame, {
     onJointSolve: (sample) => {
       if (current !== tick) return
+      if (version < 3) for (const r of sample.joints) delete r.mounts
       if (version === 1) for (const r of sample.joints) delete r.control
       samples.push(sample)
     },
@@ -46,7 +47,7 @@ async function check() {
   }
   const packet = JSON.parse(data)
   if (
-    (packet.version !== 1 && packet.version !== 2) ||
+    (packet.version !== 1 && packet.version !== 2 && packet.version !== 3) ||
     packet.backend !== 'native' ||
     !Number.isSafeInteger(packet.tick) ||
     packet.tick > 10000 ||
@@ -74,6 +75,9 @@ async function check() {
       version: packet.version,
       solves: packet.samples.length,
       controlChecks,
+      ...(packet.version === 3
+        ? { geometryChecks: packet.samples.reduce((n: number, s: JointSolve) => n + s.joints.length, 0) }
+        : {}),
       inertiaChecks: controlChecks,
       sceneReplayed,
       sha256: sha256(data),

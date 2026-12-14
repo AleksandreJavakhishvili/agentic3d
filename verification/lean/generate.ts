@@ -116,6 +116,7 @@ for (const source of [
   'Joint',
   'Control',
   'JointInertia',
+  'JointGeometry',
   'InertiaSymmetry',
   'CompoundImpact',
   'ContactGeometry',

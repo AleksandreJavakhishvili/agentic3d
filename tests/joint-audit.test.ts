@@ -340,3 +340,60 @@ test('inactive axial drives still require the correct two-body inertia', enabled
     if (rejected.status === 'rejected') assert.equal(rejected.failedCheck, 'jointInertia')
   }
 })
+
+test('mount evidence binds shared poses and cannot silently downgrade', async () => {
+  const { samples } = await observe(game)
+  const row = samples[0].joints[0]
+  const mounts = row.mounts!
+  mounts[row.dynamicA ? 0 : 1].orientation[0] += 0.01
+  await assert.rejects(jointSource(samples), /Inconsistent joint pose/)
+  delete row.mounts
+  await assert.rejects(jointSource(samples), /joint mounts/)
+  for (const sample of samples) for (const joint of sample.joints) delete joint.mounts
+  assert.doesNotMatch(await jointSource(samples, 2), /Joint.mounted/)
+})
+
+test('Lean rejects substituted travel, twist and mount offsets at rest', enabled, async () => {
+  for (const type of ['hinge', 'slider']) {
+    const frame = evaluate({
+      ...scene,
+      physics: {
+        backend: 'native',
+        gravity: [0, 0, 0],
+        bodies: {
+          left: { type: 'fixed', shape: 'sphere' },
+          right: { type: 'dynamic', shape: 'sphere', mass: 1 },
+        },
+        joints: { bearing: { type, a: 'left', b: 'right', axis: [1, 0, 0] } },
+      },
+    })
+    const { samples } = await observe(frame)
+    const row = samples[0].joints[0]
+    assert.equal(row.drive, 0)
+    assert.equal((await verifyJointSolves(samples)).status, 'verified')
+    if (type === 'hinge') {
+      const cases = [-Math.PI, -2.4, 1.3, Math.PI].map((angle) => {
+        const sample = structuredClone(samples[0])
+        const joint = sample.joints[0]
+        joint.control!.coordinate = angle
+        joint.mounts![1].frame = [-Math.sin(angle / 2), 0, 0, -Math.cos(angle / 2)]
+        return sample
+      })
+      const wrapped = await verifyJointSolves(cases)
+      assert.equal(wrapped.status, 'verified', JSON.stringify(wrapped))
+      cases[0].joints[0].mounts![1].frame = [0, 1, 0, 0]
+      const singular = await verifyJointSolves([cases[0]])
+      assert.equal(singular.status, 'rejected')
+      if (singular.status === 'rejected') assert.equal(singular.failedCheck, 'jointGeometry')
+    }
+    for (const change of ['coordinate', 'offset']) {
+      const copy = structuredClone(samples)
+      const joint = copy[0].joints[0]
+      if (change === 'coordinate') joint.control!.coordinate += 0.01
+      else joint.mounts![1].offset[0] += 0.01
+      const result = await verifyJointSolves(copy)
+      assert.equal(result.status, 'rejected', JSON.stringify(result))
+      if (result.status === 'rejected') assert.equal(result.failedCheck, 'jointGeometry')
+    }
+  }
+})

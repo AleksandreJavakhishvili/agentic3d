@@ -3,6 +3,12 @@ import type { Body } from './native.js'
 import type { constraint } from './impulse.js'
 import type { Assembly } from './assembly-certificate.js'
 
+type MountSample = {
+  center: number[]
+  orientation: number[]
+  offset: number[]
+  frame: number[]
+}
 export type Reaction = {
   name: string
   type: 'ball' | 'fixed' | 'slider' | 'hinge'
@@ -10,6 +16,7 @@ export type Reaction = {
   b: string
   dynamicA: boolean
   dynamicB: boolean
+  mounts?: [MountSample, MountSample]
   armA: number[]
   armB: number[]
   axis: number[]

@@ -7,6 +7,12 @@ import type { JointSolve } from './joint-audit.js'
 
 const kinds = ['fixed', 'ball', 'hinge', 'slider'] as const
 const motion = z.strictObject({ velocity: vec, spin: vec })
+const mount = z.strictObject({
+  center: vec,
+  orientation: orientationSchema,
+  offset: vec,
+  frame: orientationSchema,
+})
 const reaction = z.strictObject({
   name: id,
   type: z.enum(kinds),
@@ -14,6 +20,7 @@ const reaction = z.strictObject({
   b: id,
   dynamicA: z.boolean(),
   dynamicB: z.boolean(),
+  mounts: z.tuple([mount, mount]).optional(),
   armA: vec,
   armB: vec,
   axis: vec,
@@ -54,11 +61,14 @@ const sample = z.strictObject({
   bodies: z.array(body).min(1).max(1024),
 })
 
-export function jointStatements(observation: JointSolve, index: number, legacy = false) {
+export function jointStatements(observation: JointSolve, index: number, version: 1 | 2 | 3 = 3) {
+  const legacy = version === 1
   const { seconds, joints, bodies } = sample.parse(observation)
   const names = new Map(bodies.map((b) => [b.name, b.after]))
   if (names.size !== bodies.length || new Set(joints.map((j) => j.name)).size !== joints.length)
     throw Error('Duplicate joint or body')
+  const poses = new Map<string, number[]>()
+  const orientations = new Map(bodies.map((b) => [b.name, b.orientation]))
   const values = [seconds]
   const controls = joints.map((r) => {
     if (
@@ -69,6 +79,15 @@ export function jointStatements(observation: JointSolve, index: number, legacy =
     )
       throw Error('Missing dynamic endpoint')
     values.push(...r.armA, ...r.armB, ...r.axis, ...r.linear, ...r.couple, r.drive, r.limit, r.maxEffort)
+    if (!!r.mounts !== (version === 3)) throw Error('Missing or unexpected joint mounts')
+    r.mounts?.forEach((m, i) => {
+      const name = i === 0 ? r.a : r.b
+      const pose = [...m.orientation, ...m.center]
+      const expected = poses.get(name) ?? orientations.get(name)
+      if (expected?.some((x, k) => x !== pose[k])) throw Error('Inconsistent joint pose')
+      poses.set(name, pose)
+      values.push(...pose, ...m.offset, ...m.frame)
+    })
     const c = r.control
     const axial = r.type === 'slider' || r.type === 'hinge'
     if (!!c !== (axial && !legacy)) throw Error('Missing or unexpected joint control')
@@ -188,6 +207,29 @@ export function jointStatements(observation: JointSolve, index: number, legacy =
         '] = true := by decide +kernel',
     )
   }
+  const rotation = (q: number[]) => '⟨' + v(q.slice(0, 3)) + ',' + n(q[3]) + '⟩'
+  joints.forEach((r, i) => {
+    if (!r.mounts) return
+    const mounts = r.mounts.map(
+      (m) =>
+        '⟨' + [v(m.center), rotation(m.orientation), v(m.offset), rotation(m.frame)].join(',') + '⟩',
+    )
+    lines.push(
+      'theorem jointGeometry' +
+        index +
+        '_' +
+        i +
+        ' : Joint.mounted ' +
+        s +
+        ' ' +
+        (r.control ? n(r.control.coordinate) : '0') +
+        ' ' +
+        rows[i] +
+        ' ' +
+        mounts.join(' ') +
+        ' = true := by decide +kernel',
+    )
+  })
   controls.forEach((control, i) => {
     if (!control) return
     const data = [...control.scalars.map(n), ...control.vectors.map(v)]
@@ -231,18 +273,17 @@ export function jointStatements(observation: JointSolve, index: number, legacy =
 }
 
 // Generate Lean only from validated numeric values, fixed tags and indices.
-export async function jointSource(samples: JointSolve[], version: 1 | 2 = 2) {
+export async function jointSource(samples: JointSolve[], version: 1 | 2 | 3 = 3) {
   if (!Array.isArray(samples) || !samples.length || samples.length > 512)
     throw Error('Expected 1 to 512 joint solves')
-  const lines = Array.from(samples, (sample, index) =>
-    jointStatements(sample, index, version === 1),
-  ).flat()
+  const lines = Array.from(samples, (sample, index) => jointStatements(sample, index, version)).flat()
   const specs = await Promise.all(
     (['Contact', 'Balance', 'Carrier', 'Inertia', 'Mechanical', 'Motor', 'Joint'] as const).map(
       specification,
     ),
   )
   if (version !== 1) specs.push(await specification('Control'), await specification('JointInertia'))
+  if (version === 3) specs.push(await specification('JointGeometry'))
   return [...specs.map((spec, i) => (i ? spec.replace(/^import Std\n/, '') : spec)), ...lines].join('\n')
 }
 

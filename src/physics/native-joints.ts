@@ -118,6 +118,20 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         b: config.b,
         dynamicA: !!a.invMass,
         dynamicB: !!b.invMass,
+        mounts: [
+          {
+            center: a.position.toArray(),
+            orientation: a.orientation.toArray(),
+            offset: offsetA.toArray(),
+            frame: frameA.toArray(),
+          },
+          {
+            center: b.position.toArray(),
+            orientation: b.orientation.toArray(),
+            offset: offsetB.toArray(),
+            frame: frameB.toArray(),
+          },
+        ],
         armA: (config.type === 'slider' ? ra.clone().add(delta) : ra).toArray(),
         armB: rb.toArray(),
         axis: axes[0].toArray(),
