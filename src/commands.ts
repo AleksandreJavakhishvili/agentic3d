@@ -363,7 +363,6 @@ export const commands = {
       width: z.number().int().min(64).max(4096).default(800),
       height: z.number().int().min(64).max(4096).default(600),
       samples: z.number().int().min(1).max(512).default(16),
-      backend: z.enum(['auto', 'metal', 'cpu']).default('auto'),
       ...playback,
     },
     async (store, a) => {

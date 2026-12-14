@@ -16,11 +16,15 @@ To accept a recommendation, pass `{ base: result.revision, label: 'Lighting stud
 to `edit`. Skip the edit when `changes` is empty. If the revision has advanced, review
 the new scene before applying a patch.
 
+## Reusing exposure trials
+
+Set `backend` to `auto` (default), `cpu` or `metal`. Each candidate reports the backend used. A search retains the linear image for each distinct set of lights until that search finishes. Exposure changes repeat display mapping, scoring and gallery output. Changed light geometry, color or power requires a new trace. The result reports `nativeTraces` and each candidate has a `reusedRadiance` flag. For a reused shot, native diagnostics refer to the original trace and elapsed time covers the new display conversion and PNG encoding. See [measurements](BENCHMARK.md#frame-preparation-and-repeated-rendering).
+
 ## Render budget and goals
 
 | Option      | Default |   Range | Meaning                                            |
 | ----------- | ------: | ------: | -------------------------------------------------- |
-| budget      |       5 |     1–8 | Maximum sequential renders, including the baseline |
+| budget      |       5 |     1–8 | Maximum gallery candidates, including the baseline |
 | width       |     320 |  64–640 | PNG width in pixels                                |
 | height      |     240 |  64–640 | PNG height in pixels                               |
 | samples     |       4 |    1–32 | native samples per pixel                           |

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { PNG } from 'pngjs'
-import { traceImage } from '../src/tracer.js'
+import { traceImage, encodeFrame, traceRadiance } from '../src/tracer.js'
 import { evaluate } from '../src/scene.js'
 import ring from '../examples/allegra.json' with { type: 'json' }
 import wedges from '../examples/mesh.json' with { type: 'json' }
@@ -46,6 +46,12 @@ for (const backend of ['cpu', 'metal'] as const) {
         toneMapping: 'filmic' as const,
       }
       const fixed = await traceImage(frame, options)
+      const linear = await traceRadiance(frame, options)
+      const original = linear.develop(frame.scene.exposure)
+      assert.deepEqual(original.data, PNG.sync.read(fixed.png).data)
+      const dim = linear.develop(frame.scene.exposure - 2)
+      assert.notDeepEqual(dim.data, original.data)
+      assert.deepEqual(linear.develop(frame.scene.exposure).data, original.data)
       const reduced = await traceImage(frame, { ...options, adaptive: true })
       const { minimum, maximum, total } = reduced.sampling
       assert.equal(fixed.sampling.total, 72 * 66 * 73)
@@ -70,3 +76,20 @@ for (const backend of ['cpu', 'metal'] as const) {
     },
   )
 }
+
+test('indexed geometry packs exactly like independent corners across transformed instances', () => {
+  const frame = evaluate(wedges)
+  const mesh = frame.model.meshes[frame.model.objects.front.mesh]
+  mesh.normals = mesh.positions.map((_, i) => i + 1)
+  // An unreferenced low vertex must not move the ground plane.
+  mesh.positions.push(0, 0, -100)
+  mesh.normals.push(0, 0, 1)
+  const options = { width: 72, height: 82, samples: 2 }
+  const packet = encodeFrame(frame, options)
+  const expand = (source: number[]) => mesh.indices.flatMap((i) => source.slice(i * 3, i * 3 + 3))
+  mesh.positions = expand(mesh.positions)
+  mesh.normals = expand(mesh.normals)
+  mesh.indices = mesh.indices.map((_, i) => i)
+  assert.deepEqual(encodeFrame(frame, options), packet)
+  assert.equal(packet.readFloatLE(24 + 12), 0)
+})

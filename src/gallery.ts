@@ -13,6 +13,7 @@ export type Shot = {
   height: number
   backend: string
   elapsedMs: number
+  reusedRadiance?: boolean
   metrics: ReturnType<typeof measure>
   samples: number
   time: number

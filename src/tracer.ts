@@ -14,6 +14,7 @@ import type { Frame } from './types.js'
 
 const run = promisify(execFile)
 export const qualityShape = {
+  backend: z.enum(['auto', 'metal', 'cpu']).default('auto'),
   toneMapping: z
     .enum(['standard', 'filmic'])
     .optional()
@@ -28,11 +29,10 @@ export const qualityShape = {
     .describe('Let converged pixels stop early. Samples becomes a per-pixel maximum.'),
 }
 const qualitySchema = z.object(qualityShape)
-export type TraceOptions = z.infer<typeof qualitySchema> & {
+export type TraceOptions = z.input<typeof qualitySchema> & {
   width: number
   height: number
   samples: number
-  backend?: 'auto' | 'metal' | 'cpu'
 }
 const native = join(root, 'native')
 const builds = new Map<string, Promise<string>>()
@@ -114,6 +114,10 @@ export function encodeFrame(
     matrix = new Matrix4(),
     normals = new Matrix3()
   const generatedNormals = new Map<string, number[]>()
+  // Each instance has its own transform. Remember the first output offset for
+  // each referenced vertex, using the output buffer itself as the cache.
+  let offsets = new Uint32Array(0)
+  const normalBase = n * 4
   for (const o of instances) {
     matrix.fromArray(o.matrix)
     normals.getNormalMatrix(matrix)
@@ -128,15 +132,32 @@ export function encodeFrame(
       sourceNormals = Array.from(g.attributes.normal.array)
       generatedNormals.set(o.mesh, sourceNormals)
     }
+    const count = mesh.positions.length / 3
+    if (offsets.length < count) offsets = new Uint32Array(count)
+    const start = cursor
     for (const i of mesh.indices) {
-      v.fromArray(mesh.positions, i * 3).applyMatrix4(matrix)
-      bottom = Math.min(bottom, v.z)
-      v.toArray(data, cursor)
+      const first = offsets[i]
+      const dst = cursor + normalBase
+      if (first >= start) {
+        data[cursor] = data[first]
+        data[cursor + 1] = data[first + 1]
+        data[cursor + 2] = data[first + 2]
+        data[dst] = data[first + normalBase]
+        data[dst + 1] = data[first + normalBase + 1]
+        data[dst + 2] = data[first + normalBase + 2]
+      } else {
+        offsets[i] = cursor
+        v.fromArray(mesh.positions, i * 3).applyMatrix4(matrix)
+        bottom = Math.min(bottom, v.z)
+        data[cursor] = v.x
+        data[cursor + 1] = v.y
+        data[cursor + 2] = v.z
+        normal.fromArray(sourceNormals, i * 3).applyNormalMatrix(normals)
+        data[dst] = normal.x
+        data[dst + 1] = normal.y
+        data[dst + 2] = normal.z
+      }
       data[cursor + 3] = m
-      normal
-        .fromArray(sourceNormals, i * 3)
-        .applyNormalMatrix(normals)
-        .toArray(data, cursor + n * 4)
       cursor += 4
     }
   }
@@ -193,7 +214,7 @@ function srgb(x: number) {
   if (!Number.isFinite(x)) throw Error('Nonfinite display value')
   return Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055))
 }
-function encodePNG(bytes: Buffer, options: TraceOptions, exposure: number) {
+function prepareDisplay(bytes: Buffer, options: TraceOptions) {
   const {
     width,
     height,
@@ -222,33 +243,35 @@ function encodePNG(bytes: Buffer, options: TraceOptions, exposure: number) {
     }
   }
   const floats = filter ? denoise(raw, width, height) : raw
-  const factor = (0.73 * 2 ** exposure) / (filter ? 1 : samples)
-  const image = new PNG({ width, height })
-  for (let i = 0; i < floats.length; i += 4) {
-    let r = Math.max(0, floats[i] * factor),
-      g = Math.max(0, floats[i + 1] * factor),
-      b = Math.max(0, floats[i + 2] * factor)
-    if (toneMapping === 'filmic') [r, g, b] = filmic(r, g, b)
-    else {
-      r = standard(r)
-      g = standard(g)
-      b = standard(b)
+  function develop(exposure: number) {
+    const factor = (0.73 * 2 ** exposure) / (filter ? 1 : samples)
+    const image = new PNG({ width, height })
+    for (let i = 0; i < floats.length; i += 4) {
+      let r = Math.max(0, floats[i] * factor),
+        g = Math.max(0, floats[i + 1] * factor),
+        b = Math.max(0, floats[i + 2] * factor)
+      if (toneMapping === 'filmic') [r, g, b] = filmic(r, g, b)
+      else {
+        r = standard(r)
+        g = standard(g)
+        b = standard(b)
+      }
+      image.data[i] = srgb(r)
+      image.data[i + 1] = srgb(g)
+      image.data[i + 2] = srgb(b)
+      image.data[i + 3] = 255
     }
-    image.data[i] = srgb(r)
-    image.data[i + 1] = srgb(g)
-    image.data[i + 2] = srgb(b)
-    image.data[i + 3] = 255
+    return image
   }
   return {
-    png: PNG.sync.write(image, { deflateLevel: 3 }),
+    develop,
     toneMapping,
     adaptive,
     denoise: filter,
     sampling: { minimum, maximum, mean: total / (width * height), total },
   }
 }
-export async function traceImage(frame: Frame, options: TraceOptions) {
-  const start = performance.now()
+export async function traceRadiance(frame: Frame, options: TraceOptions) {
   const dir = await mkdtemp(join(tmpdir(), 'agentic3d-'))
   const input = join(dir, 'in.bin'),
     output = join(dir, 'out.bin')
@@ -268,12 +291,11 @@ export async function traceImage(frame: Frame, options: TraceOptions) {
       const exe = await builds.get(backend)!
       const args = backend === 'metal' ? [join(native, 'trace.metal'), input, output] : [input, output]
       const { stdout } = await run(exe, args, { timeout: 600000 })
-      const display = encodePNG(await readFile(output), options, frame.scene.exposure)
+      const display = prepareDisplay(await readFile(output), options)
       return {
         backend,
         ...display,
         diagnostics: stdout.trim(),
-        elapsedMs: Math.round(performance.now() - start),
       }
     }
     if (options.backend && options.backend !== 'auto') return await trace(options.backend)
@@ -287,4 +309,17 @@ export async function traceImage(frame: Frame, options: TraceOptions) {
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+}
+
+export type Radiance = Awaited<ReturnType<typeof traceRadiance>>
+
+export function encodeImage({ develop, ...info }: Radiance, exposure: number, start: number) {
+  const image = develop(exposure)
+  const png = PNG.sync.write(image, { deflateLevel: 3 })
+  return { rgba: image.data, result: { ...info, png, elapsedMs: Math.round(performance.now() - start) } }
+}
+
+export async function traceImage(frame: Frame, options: TraceOptions) {
+  const start = performance.now()
+  return encodeImage(await traceRadiance(frame, options), frame.scene.exposure, start).result
 }

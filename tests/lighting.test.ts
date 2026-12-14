@@ -1,4 +1,6 @@
 import { home } from './isolated.js'
+import { traceImage } from '../src/tracer.js'
+import { measure } from '../src/render.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -63,6 +65,11 @@ test(
     const gallery = await shots(revision)
     assert.equal(gallery.length, 3)
     assert.equal(result.candidates.length, 3)
+    assert.equal(result.nativeTraces, 2)
+    assert.deepEqual(
+      result.candidates.map((c) => c.reusedRadiance),
+      [false, true, false],
+    )
     assert.deepEqual(result.candidates[0].changes, {})
     assert.ok(result.candidates[2].changes.lights)
     assert.ok(!('shadowDeficit' in result.metrics))
@@ -73,6 +80,8 @@ test(
     assert.deepEqual(winner.changes, result.changes)
     for (const c of result.candidates) {
       const shot = gallery.find((s) => c.png === join(home, 'renders', s.id, 'render.png'))!
+      assert.equal(!!shot.reusedRadiance, c.reusedRadiance)
+      assert.deepEqual(shot.metrics, measure(readFileSync(c.png)))
       assert.deepEqual(shot.scene, evaluate(patch(scene, patchSchema.parse(c.changes))).scene)
       const { width, height } = PNG.sync.read(readFileSync(c.png))
       assert.ok(c.metrics.pixels > 0 && c.metrics.pixels < width * height)
@@ -154,6 +163,7 @@ test(
       height: 64,
       samples: 4,
       budget: 5,
+      backend: 'cpu',
       toneMapping: 'filmic',
       denoise: true,
       adaptive: true,
@@ -162,6 +172,16 @@ test(
     assert.deepEqual(scene, original)
     assert.equal(result.candidates.length, 5)
     const [baseline, filled, corrected, exposureOnly, balanced] = result.candidates
+    assert.equal(result.nativeTraces, 3)
+    assert.ok(result.candidates.every((c) => c.backend === 'cpu'))
+    assert.deepEqual(
+      result.candidates.map((c) => c.reusedRadiance),
+      [false, false, true, true, false],
+    )
+    for (const c of [corrected, exposureOnly]) {
+      const fresh = await traceImage(evaluate(patch(scene, c.changes)), result.settings)
+      assert.deepEqual(readFileSync(c.png), fresh.png)
+    }
     assert.equal(baseline.metrics.shadowDeficit, 1)
     assert.ok(result.score > baseline.score)
     assert.ok(result.metrics.shadowDeficit! < 1)

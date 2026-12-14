@@ -14,7 +14,7 @@ const { path, fps, frames } = await makeMovie(scene, revision, {
 })
 ```
 
-This produces 24 frames of silent H.264 video in an MP4 container with 4:2:0 chroma. Each call creates a unique `exports/r<revision>-<uuid>.mp4` under `AGENTIC3D_HOME` (default `studio/.local`). PNGs stream directly to ffmpeg. No frames enter the render gallery, and failed exports remove their partial file.
+This produces 24 frames of silent H.264 video in an MP4 container with 4:2:0 chroma. Each call creates a unique `exports/r<revision>-<uuid>.mp4` under `AGENTIC3D_HOME` (default `studio/.local`). Display-mapped RGBA pixels stream directly to ffmpeg. No frames enter the render gallery, and failed exports remove their partial file.
 
 ## Options
 

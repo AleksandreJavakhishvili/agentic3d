@@ -44,3 +44,20 @@ Apple M5 Max, Darwin 25.5.0 arm64, Node v24.22.1, 18 CPU threads reported. Defau
 | Lamp    | CPU     |     0.56 |  0.49 |  1.31 |       7.51 |       8.07 | 23.49 |
 
 These thumbnails emphasize fixed costs. Use larger images and more repetitions before drawing conclusions about throughput. The local figures are observations from a shared worktree, unsuitable as pass/fail thresholds.
+
+## Frame preparation and repeated rendering
+
+Run `npm run -s bench:pipeline -- metal` or `npm run -s bench:pipeline -- cpu` with ffmpeg available. The harness creates a temporary workspace. For a baseline, run the same tool from a checkout of `84c7a72` with the tool copied into `tools/`. Recorded medians in milliseconds on Apple M5 Max, Node 24.22.1 follow. Each timing excludes one warmup.
+
+| Workload | Metal before | Metal after | CPU before | CPU after |
+| --- | ---: | ---: | ---: | ---: |
+| Lamp still | 82.8 | 76.7 | 75.9 | 61.1 |
+| Allegra still | 177.9 | 97.6 | 272.5 | 192.7 |
+| Moon Orchard still | 219.5 | 100.6 | 270.6 | 161.5 |
+| Moon Orchard six-frame movie | 1336.1 | 513.9 | 1649.2 | 885.4 |
+
+Stills use five timed runs on an evaluated scene, 640 × 400 at two samples per pixel with filmic mapping. Each includes scene packing, native rendering, display processing, metrics and gallery writes. Separately timed packing measured 75.8 → 7.7 ms on Allegra and 113.5 → 7.7 ms on Moon Orchard during the Metal run. Each referenced vertex now transforms once per instance. The packet format and sizes remain unchanged. The movie uses three timed runs of the first 1.5 seconds of the winning recording at 4 fps including simulation and H.264 encoding. Raw RGBA frames stream to ffmpeg.
+
+The **lighting trial uses automatic backend selection in both runs**. Eight 320 × 240 denoised Allegra candidates at four samples per pixel took 1372.9 → 315.8 ms in the first comparison and 1390.1 → 326.5 ms in the second. Each median covers three searches including evaluation, metering and gallery writes. Reusing linear radiance avoids retracing exposure edits. The CPU column above applies only to stills and movies.
+
+All scene packet hashes, still RGBA hashes, decoded movie RGBA hashes and eight lighting PNG hashes matched their respective baselines. Hashing and decoding run outside the timers. These are local low-sample measurements. Higher path counts, other machines and software versions can change the results. See [Metal baseline](results/pipeline-metal-before.json), [Metal updated](results/pipeline-metal-after.json), [CPU baseline](results/pipeline-cpu-before.json) and [CPU updated](results/pipeline-cpu-after.json).

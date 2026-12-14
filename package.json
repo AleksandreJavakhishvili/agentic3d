@@ -15,6 +15,7 @@
     "desktop": "npm run build && node tools/desktop.mjs",
     "desktop:test": "node tools/desktop-test.mjs",
     "verify": "node tools/test.mjs verify",
+    "bench:pipeline": "tsx tools/render-pipeline.ts",
     "bench": "tsx tools/benchmark.ts",
     "showcase": "tsx tools/showcase.ts",
     "physics:scale": "tsx tools/physics-scale.ts",

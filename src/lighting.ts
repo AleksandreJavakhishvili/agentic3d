@@ -1,10 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
-import { readFile } from 'node:fs/promises'
-import { PNG } from 'pngjs'
 import { Matrix4, Vector3 } from 'three'
 import { z } from 'zod'
-import { qualityShape } from './tracer.js'
-import { render } from './render.js'
+import { qualityShape, type Radiance } from './tracer.js'
+import { renderTrial } from './render.js'
 import { evaluate, patch } from './scene.js'
 import type { patchSchema } from './schema.js'
 import type { Frame, Scene } from './types.js'
@@ -21,7 +19,7 @@ export const lightingShape = {
     .optional()
     .describe('Try soft camera fill and favor readable shadows'),
   region: regionSchema.optional().describe('Meter normalized image coordinates from the top left'),
-  budget: z.int().min(1).max(8).default(5).describe('Maximum native renders including the baseline'),
+  budget: z.int().min(1).max(8).default(5).describe('Maximum gallery candidates including the baseline'),
   width: z.int().min(64).max(640).default(320),
   height: z.int().min(64).max(640).default(240),
   samples: z.int().min(1).max(32).default(4),
@@ -160,28 +158,47 @@ export async function optimizeLighting(
   const frame = evaluate(scene)
   const mask = silhouette(frame, width, height, settings.region)
   const useFill = settings.strategy === 'camera-fill'
-  async function trial(changes: Changes, label: string) {
+  // The search only varies lights and exposure. All other scene fields and
+  // sampling settings are fixed for this call. Exposure is applied after tracing.
+  const rigs = new Map<string, Radiance>()
+  async function trial(changes: Pick<Changes, 'lights' | 'exposure'>, label: string) {
     const candidate = Object.keys(changes).length ? evaluate(patch(scene, changes)) : frame
-    const { png } = await render(candidate, revision, {
-      width,
-      height,
-      samples,
-      toneMapping: settings.toneMapping,
-      denoise: settings.denoise,
-      adaptive: settings.adaptive,
-      label: 'Lighting · ' + label,
-    })
-    const metrics = measureForeground(
-      mask,
-      PNG.sync.read(await readFile(png)).data,
-      useFill ? targetLuma * 0.4 : undefined,
+    const key = JSON.stringify(candidate.scene.lights)
+    const cached = rigs.get(key)
+    const {
+      rgba,
+      radiance,
+      result: { png },
+    } = await renderTrial(
+      candidate,
+      revision,
+      {
+        width,
+        height,
+        samples,
+        backend: settings.backend,
+        toneMapping: settings.toneMapping,
+        denoise: settings.denoise,
+        adaptive: settings.adaptive,
+        label: 'Lighting · ' + label,
+      },
+      cached,
     )
+    rigs.set(key, radiance)
+    const metrics = measureForeground(mask, rgba, useFill ? targetLuma * 0.4 : undefined)
     const loss =
       Math.abs(metrics.meanLuma - targetLuma) / 255 +
       Math.max(0, minContrast - metrics.contrast) / 127.5 +
       2 * Math.max(0, metrics.clipping - maxClipping) +
       (metrics.shadowDeficit ?? 0)
-    return { changes, png, metrics, score: 100 / (1 + loss) }
+    return {
+      changes,
+      png,
+      metrics,
+      backend: radiance.backend,
+      reusedRadiance: !!cached,
+      score: 100 / (1 + loss),
+    }
   }
   const baseline = await trial({}, 'baseline')
   let best = baseline
@@ -241,5 +258,5 @@ export async function optimizeLighting(
     if (candidates.length >= budget) break
     await exposureStep(step)
   }
-  return { revision, settings, ...best, candidates }
+  return { revision, settings, ...best, candidates, nativeTraces: rigs.size }
 }

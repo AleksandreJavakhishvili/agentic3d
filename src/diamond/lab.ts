@@ -29,7 +29,6 @@ export const diamondShape = {
     .regex(/^#[a-fA-F0-9]{6}$/)
     .optional(),
   optics: opticsSchema,
-  backend: z.enum(['auto', 'metal', 'cpu']).default('auto'),
 }
 type Options = z.output<z.ZodObject<typeof diamondShape>>
 type Cut = z.output<typeof cutSchema>

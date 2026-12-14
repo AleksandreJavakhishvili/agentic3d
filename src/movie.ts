@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
 import { local } from './workspace.js'
-import { traceImage, qualityShape } from './tracer.js'
+import { traceRadiance, qualityShape } from './tracer.js'
 import type { Scene } from './types.js'
 
 const dimension = z.int().min(64).max(4096).multipleOf(2)
@@ -19,13 +19,18 @@ export const movieShape = {
   width: dimension.default(640),
   height: dimension.default(360),
   samples: z.int().min(1).max(512).default(4),
-  backend: z.enum(['auto', 'cpu', 'metal']).default('auto'),
   fps: z.int().min(1).max(60).default(24),
   duration: z.number().positive().max(60).optional().describe('Seconds of playback'),
 }
 const movieOptions = z.strictObject(movieShape)
 
-async function encode(path: string, fps: number, images: AsyncIterable<Buffer>) {
+async function encode(
+  path: string,
+  fps: number,
+  width: number,
+  height: number,
+  images: AsyncIterable<Buffer>,
+) {
   const child = spawn(
     'ffmpeg',
     [
@@ -35,11 +40,13 @@ async function encode(path: string, fps: number, images: AsyncIterable<Buffer>) 
       '-xerror',
       '-n',
       '-f',
-      'image2pipe',
+      'rawvideo',
+      '-pixel_format',
+      'rgba',
+      '-video_size',
+      width + 'x' + height,
       '-framerate',
       String(fps),
-      '-c:v',
-      'png',
       '-i',
       'pipe:0',
       '-c:v',
@@ -102,14 +109,15 @@ export async function makeMovie(
       )
     : motionFrames(scene, times)
   async function* images() {
-    for await (const frame of timeline) yield (await traceImage(frame, render)).png
+    for await (const frame of timeline)
+      yield (await traceRadiance(frame, render)).develop(frame.scene.exposure).data
   }
 
   const folder = join(local, 'exports')
   await mkdir(folder, { recursive: true })
   const path = join(folder, 'r' + revision + '-' + randomUUID() + '.mp4')
   try {
-    await encode(path, fps, images())
+    await encode(path, fps, render.width, render.height, images())
     return { path, fps, frames }
   } catch (error) {
     await rm(path, { force: true })
