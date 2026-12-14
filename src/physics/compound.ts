@@ -98,7 +98,8 @@ export function prepareAssemblies(instances: Instances): void {
     const center = new Vector3()
     const parts = indices.map((i) => {
       const instance = instances[i]
-      const rotation = inverse.clone().multiply(instance.rotation).normalize()
+      const rotation =
+        i === root ? inverse.clone().identity() : inverse.clone().multiply(instance.rotation).normalize()
       const origin = instance.position.clone().sub(base.position).applyQuaternion(inverse)
       const localCenter = instance.center.clone().applyQuaternion(rotation).add(origin)
       const mass = (config.mass * volume(instance)) / total

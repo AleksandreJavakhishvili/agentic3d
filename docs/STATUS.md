@@ -4,7 +4,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
-[Dynamic compounds](PHYSICS.md#dynamic-compound-mass) share one inertial state on both physics backends. [Checks](../tests/compound.test.ts) compare angular response to closed-form values, track momentum after a child collision and query the rotated assembly before and after reset. Formal certification of compound inertia remains open.
+[Dynamic compounds](PHYSICS.md#dynamic-compound-mass) share one inertial state on both physics backends. [Checks](../tests/compound.test.ts) compare angular response to closed-form values, track momentum after a child collision and query the rotated assembly before and after reset. Lean checks [compound inertia and spring transfer](../verification/README.md#compound-mass-and-spring-transfer) on both backends. Rigid contact certificates for dynamic compounds remain open.
 
 [Sun Arcade](GAME.md#sun-arcade) uses two animated compound obstacles with open passages. Native and Rapier both win at tick 560 using the same planned inputs. The native replay wins in offline Chrome. [Integration tests](../tests/compound.test.ts) cover body filters, part-level queries, trigger coalescing, contact capture and validation of a selected fiber contact with Lean.
 

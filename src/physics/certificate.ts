@@ -195,6 +195,7 @@ const packet = z.strictObject({
     z.literal(15),
     z.literal(16),
     z.literal(17),
+    z.literal(18),
   ]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -519,6 +520,7 @@ export async function checkContactSource(source: string, formulas?: { name: stri
 }
 
 function packetVersion(filter: Filter, mechanical?: MechanicalData, fiber?: FiberData) {
+  if (mechanical?.solids.some((b) => b.assembly)) return 18
   if (filter.materials) return 17
   if (filter.balances === 'inertia') return 16
   if (filter.formulas) return filter.fiber ? 14 : 15

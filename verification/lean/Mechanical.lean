@@ -9,12 +9,102 @@ structure Reading where
   restoring : Int
   gravity : Int
 
+def sq (v : Vec) := dot v v
+
+structure Part where
+  shape : Nat
+  dims : Vec
+  center : Vec
+  xyz : Vec
+  w : Int
+  mass : Int
+
+structure Assembly where
+  center : Vec
+  x : Vec
+  y : Vec
+  z : Vec
+  parts : List Part
+
+-- Twelve times volume, denominator s^4. Dimensions are full lengths.
+def volume (s pi : Int) (p : Part) :=
+  let d := max p.dims.x p.dims.y
+  if p.shape = 0 then 12*s*p.dims.x*p.dims.y*p.dims.z
+  else if p.shape = 1 then 2*pi*(max d p.dims.z)^3
+  else 3*pi*d*d*p.dims.z
+
+-- Integer comparison with absolute and relative allowances of 10^-12.
+def within (unit : Int) (a b : Vec) : Bool :=
+  decide (sq (sub a b) * 10^24 ≤ unit^2 + sq b)
+
+-- In a common exact coordinate system, splitting each part's velocity
+-- into translation and rotation introduces one mixed term. Its sum is
+-- zero when offsets are measured from the center of mass.
+def firstMoment (parts : List (Int × Vec)) : Vec :=
+  parts.foldr (fun p r => add (mul p.1 p.2) r) ⟨0,0,0⟩
+
+theorem parallelAxis (v w : Vec) (parts : List (Int × Vec))
+    (centered : firstMoment parts = ⟨0,0,0⟩) :
+    (parts.map (fun p => p.1 * sq (add v (cross w p.2)))).sum =
+    (parts.map Prod.fst).sum * sq v +
+    (parts.map (fun p => p.1 * dot w (cross p.2 (cross w p.2)))).sum := by
+  have expand (ps : List (Int × Vec)) :
+      (ps.map (fun p => p.1 * sq (add v (cross w p.2)))).sum =
+      (ps.map Prod.fst).sum * sq v +
+      (ps.map (fun p => p.1 * dot w (cross p.2 (cross w p.2)))).sum +
+      2 * dot v (cross w (firstMoment ps)) := by
+    induction ps with
+    | nil => simp [firstMoment, dot, cross]
+    | cons p tail ih =>
+      have step : firstMoment (p :: tail) = add (mul p.1 p.2) (firstMoment tail) := rfl
+      simp only [List.map_cons, List.sum_cons, step, ih]
+      unfold sq add mul cross dot
+      simp only
+      grind
+  rw [expand, centered]
+  simp [dot, cross]
+
+-- Apply the parallel-axis theorem to a basis vector. The result is
+-- 240*s^6 times one inertia column per unit mass in root axes.
+def column (s : Int) (center e : Vec) (p : Part) : Vec :=
+  let r := sub p.center center
+  let arm := cross r (cross e r)
+  let intrinsic := Carrier.angular p.shape p.dims 1 ⟨⟨0,0,0⟩,e,p.xyz,p.w⟩
+  add intrinsic (mul (240*s^4) arm)
+
+def validAssembly (s pi mass : Int) (a : Assembly) : Bool :=
+  let total := a.parts.foldl (fun t p => t + volume s pi p) 0
+  let weighted := fun f : Part → Vec =>
+    a.parts.foldl (fun v p => add v (mul (volume s pi p) (f p))) (⟨0,0,0⟩ : Vec)
+  let check := fun (e c : Vec) =>
+    let k := 240*s^6*total
+    within (s*k) (mul k c) (mul mass (weighted (column s a.center e)))
+  decide (total > 0) &&
+    a.parts.all (fun p =>
+      decide (p.shape ≤ 2 ∧ p.dims.x > 0 ∧ p.dims.y > 0 ∧ p.dims.z > 0 ∧ p.mass > 0 ∧
+        (p.mass*total - mass*volume s pi p).natAbs * 10^12 ≤ (mass*volume s pi p).natAbs) &&
+      Carrier.unitRotation s p.xyz p.w) &&
+    within (s*total) (mul total a.center) (weighted Part.center) &&
+    check ⟨1,0,0⟩ a.x && check ⟨0,1,0⟩ a.y && check ⟨0,0,1⟩ a.z
+
+-- Same denominator as Carrier.angular. Use the validated columns for
+-- both the kinetic energy and each spring momentum observation.
+def angular (s : Int) (shape : Nat) (dims : Vec) (mass : Int)
+    (assembly : Option Assembly) (m : Carrier.Motion) : Vec :=
+  match assembly with
+  | none => Carrier.angular shape dims mass m
+  | some a =>
+    let w := Carrier.rotate (mul (-1) m.xyz) m.w m.spin
+    let l := add (mul w.x a.x) (add (mul w.y a.y) (mul w.z a.z))
+    mul (240*s*s) (Carrier.rotate m.xyz m.w l)
+
 structure Solid where
   mass : Int
   shape : Nat
   dims : Vec
   center : Vec
   motion : Carrier.Motion
+  assembly : Option Assembly
 
 structure Node where
   pos : Vec
@@ -28,12 +118,10 @@ structure Layer where
   bendFrequency : Int
   fractions : List Int
 
-def sq (v : Vec) := dot v v
-
 -- Numerator over 480*s^9. Carrier.angular has denominator 240*s^8.
 def kinetic (s : Int) (b : Solid) :=
   240*s^6*b.mass*sq b.motion.velocity +
-    dot b.motion.spin (Carrier.angular b.shape b.dims b.mass b.motion)
+    dot b.motion.spin (angular s b.shape b.dims b.mass b.assembly b.motion)
 
 -- Compare reported joules against num/den in kg mm²/s² within 1 fJ.
 def agrees (s reported num den : Int) : Bool :=
@@ -153,7 +241,8 @@ def accepts (s dt pi : Int) (g : Vec) (bodies : List Solid) (layers : List Layer
   decide (s > 0 ∧ dt > 0 ∧ pi*281474976710656 = 884279719003555*s) &&
   (if links.isEmpty then decide (r.spring = 0) else springCheck s r.spring links) &&
   bodies.all (fun b => decide (b.mass > 0 ∧ b.shape ≤ 2 ∧ b.dims.x > 0 ∧
-    b.dims.y > 0 ∧ b.dims.z > 0) && Carrier.unit s b.motion) &&
+    b.dims.y > 0 ∧ b.dims.z > 0) && Carrier.unit s b.motion &&
+    (match b.assembly with | none => true | some a => validAssembly s pi b.mass a)) &&
   layers.all (fun l => decide (l.mass > 0 ∧ l.frequency ≥ 0) && validBend s l) &&
   agrees s r.rigid rigid (480*s^9) &&
   agrees s r.fiber travel (2*s*dt^2) &&

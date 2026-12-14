@@ -347,6 +347,25 @@ The checker regenerates Lean statements using local definitions. A verified resu
 
 Limits are 64 dynamic solids, 32 dynamic layers and 512 mobile nodes total, with at least one dynamic solid or layer. Cloth, driven supports and animated roots are unsupported. Dynamic layers require physical node mass. Contact and carrier filters use separate requests.
 
+### Compound mass and spring transfer
+
+The [counterweight](../examples/counterweight.json) hangs a beam, a wheel and a ball from an off-center spring. Run this from the studio directory to verify a snapshot between output frames.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/counterweight.json > /dev/null
+  npm run -s x simulate '{"steps":120,"stride":120,"energy":true,"certificate":{"tick":60,"mechanical":true,"check":true}}'
+)
+```
+
+Version 18 records 2–64 fitted primitives per moving compound, including the root. Dimensions and centers use scaled millimeters in each primitive's axes and the root frame respectively. Orientations are relative to the root. The inertia array holds three consecutive columns in kg mm².
+
+[Mechanical.lean](lean/Mechanical.lean) independently computes each volume using the recorded binary64 value of π. Uniform density assigns each part its fraction of total mass. Overlaps count once for each contributing part. Lean checks each mass to relative tolerance 10⁻¹². For the center and each inertia column, the allowed Euclidean error is 10⁻¹² × √(1 + ‖expected‖²) in the reported units. All three columns are checked even when spin is zero. The kernel computes each rotated principal contribution and the parallel-axis term m r × (e × r) for each basis vector e. The separate theorem `Mechanical.parallelAxis` proves the kinetic energy decomposition for any finite list of integer masses and offsets with zero mass-weighted first moment. This algebraic result holds in common exact units. Recorded floating-point observations use the bounds above.
+
+The validated tensor supplies angular momentum for the energy reading and [spring transfer checks](lean/Transfer.lean). A successful check covers that snapshot and the recorded spring impulses. It cannot validate the fit of a collider to the original mesh, the intervening trajectory or a collision response. [Regression tests](../tests/compound.test.ts) change one observation at a time and require rejection for altered dimensions, rotation, mass allocation, center, inertia and spin after the impulse.
+
 ## Verify spring energy
 
 From the studio directory, run the pendulum scene in a temporary workspace.

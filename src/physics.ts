@@ -356,9 +356,9 @@ export async function openPhysics(
   const { instances, dt } = input
   if (
     instances.some((i) => i.assembly) &&
-    (options.auditImpacts || options.auditSprings || options.onContact || options.carrierProbe)
+    (options.auditImpacts || options.onContact || options.carrierProbe)
   )
-    throw Error('Physics certificates and impulse audits require single dynamic colliders')
+    throw Error('Rigid impact certificates and impact audits require single dynamic colliders')
   const count = frame.scene.physics?.substeps ?? 1
   if (options.fiberProbe) {
     const { entity, body, link, substep } = options.fiberProbe
@@ -742,9 +742,17 @@ export async function openPhysics(
       return {
         centerLocalMm: assembly.center.toArray(),
         inertiaKgMm2: assembly.tensor.toArray(),
-        parts: members
-          .get(name)!
-          .map((j) => ({ name: instances[j].name, massKg: instances[j].assembly!.mass })),
+        parts: members.get(name)!.map((j) => {
+          const { name, half, config, assembly: piece } = instances[j]
+          return {
+            name,
+            massKg: piece!.mass,
+            shape: config.shape,
+            dimensionsMm: half.clone().multiplyScalar(2).toArray(),
+            centerLocalMm: piece!.localCenter.toArray(),
+            orientation: piece!.rotation.toArray(),
+          }
+        }),
       }
     },
     dynamicCenter(name: string) {
@@ -853,11 +861,6 @@ export async function simulate(
   const start = options.profile ? performance.now() : 0
   const probe = options.mechanicalProbe
   const count = frame.scene.physics?.substeps ?? 1
-  if (
-    probe &&
-    Object.values(frame.scene.physics?.bodies ?? {}).some((b) => b.type === 'dynamic' && b.compound)
-  )
-    throw Error('Mechanical certificates require single dynamic colliders')
   if (probe?.substep && probe.substep > count) throw Error('Mechanical substep exceeds scene substeps')
   const world: PhysicsWorld = await openPhysics(frame, {
     onEnergy: probe

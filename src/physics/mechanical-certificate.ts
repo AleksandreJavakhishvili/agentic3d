@@ -9,7 +9,25 @@ import { motionLiteral, carrierMotionSchema } from './carrier-certificate.js'
 import { literals, vectorSchema as vec, solidShapes } from './lean-values.js'
 
 const nodeLimit = 512
+const assembly = z.strictObject({
+  centerLocalMm: vec,
+  inertiaKgMm2: z.array(z.number()).length(9),
+  parts: z
+    .array(
+      z.strictObject({
+        name: id,
+        shape: z.enum(solidShapes),
+        dimensionsMm: vec,
+        orientation: carrierMotionSchema.shape.orientation,
+        centerLocalMm: vec,
+        massKg: z.number().positive(),
+      }),
+    )
+    .min(2)
+    .max(64),
+})
 const solid = carrierMotionSchema.extend({
+  assembly: assembly.optional(),
   name: id,
   centerMm: vec,
   dimensionsMm: vec,
@@ -92,6 +110,8 @@ export const mechanicalData = z
     reading,
   })
   .superRefine(({ solids, layers, substep, substeps, suspension }, ctx) => {
+    if (solids.some((b) => b.assembly) && suspension && !suspension.transfers)
+      ctx.addIssue({ code: 'custom', message: 'Compound spring observations require transfers' })
     if (layers.some((l) => l.bending) && suspension && !suspension.transfers)
       ctx.addIssue({ code: 'custom', message: 'Bending observations with springs require transfers' })
     if (suspension) {
@@ -140,10 +160,24 @@ export const mechanicalData = z
           message: 'Expected distinct spring names and two known endpoints including a dynamic body',
         })
     }
+    const children: string[] = []
+    for (const b of solids) {
+      if (!b.assembly) continue
+      const root = b.assembly.parts.find((p) => p.name === b.name)
+      if (
+        !root ||
+        root.shape !== b.shape ||
+        root.dimensionsMm.some((d, i) => d !== b.dimensionsMm[i]) ||
+        root.orientation.some((n, i) => n !== (i === 3 ? 1 : 0)) ||
+        b.assembly.parts.filter((p) => p.name === b.name).length !== 1
+      )
+        ctx.addIssue({ code: 'custom', message: 'Expected a matching assembly root in its own frame' })
+      children.push(...b.assembly.parts.filter((p) => p.name !== b.name).map((p) => p.name))
+    }
     const names = [...solids, ...layers].map((x) => x.name)
     if (
       !names.length ||
-      new Set(names).size !== names.length ||
+      new Set([...names, ...children]).size !== names.length + children.length ||
       substep > substeps ||
       layers.some(
         (l) => l.nodes.length !== 2 * l.count || (l.bending && l.bending.fractions.length !== l.count),
@@ -197,8 +231,16 @@ export function observeMechanical(scene: Scene, world: PhysicsWorld, r: EnergyRe
     if (b.type !== 'dynamic') return []
     const { enabled, ...motion } = world.motion(name)
     if (!enabled) throw Error('Mechanical certificates require enabled bodies')
+    const assembly = world.compoundMass(name)
     return [
-      { ...motion, name, dimensionsMm: world.colliderDimensions(name), mass: b.mass, shape: b.shape },
+      {
+        ...motion,
+        ...(assembly ? { assembly } : {}),
+        name,
+        dimensionsMm: world.colliderDimensions(name),
+        mass: b.mass,
+        shape: b.shape,
+      },
     ]
   })
   let total = 0
@@ -250,6 +292,12 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
       ...m.orientation,
       ...m.centerMm,
     )
+  for (const { assembly } of solids) {
+    if (!assembly) continue
+    values.push(...assembly.centerLocalMm, ...assembly.inertiaKgMm2)
+    for (const part of assembly.parts)
+      values.push(part.massKg, ...part.dimensionsMm, ...part.centerLocalMm, ...part.orientation)
+  }
   for (const { mass, hz, nodes, bending } of layers) {
     values.push(mass, hz)
     if (bending) values.push(bending.hz, ...bending.fractions)
@@ -279,6 +327,35 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
   }
   const enc = literals(values)
   const { literal, vector, scale } = enc
+  const assemblies = new Map<string, string>()
+  const assemblyDefs: string[] = []
+  for (const [i, b] of solids.entries()) {
+    if (!b.assembly) continue
+    const ref = name + 'Assembly' + i
+    assemblies.set(b.name, '(some ' + ref + ')')
+    const { centerLocalMm, inertiaKgMm2, parts } = b.assembly
+    const columns = [0, 3, 6].map((start) => vector(inertiaKgMm2.slice(start, start + 3)))
+    const pieces = parts.map(
+      (p) =>
+        '⟨' +
+        [
+          solidShapes.indexOf(p.shape),
+          vector(p.dimensionsMm),
+          vector(p.centerLocalMm),
+          vector(p.orientation.slice(0, 3)),
+          literal(p.orientation[3]),
+          literal(p.massKg),
+        ].join(',') +
+        '⟩',
+    )
+    assemblyDefs.push(
+      'def ' +
+        ref +
+        ' : Mechanical.Assembly := ⟨' +
+        [vector(centerLocalMm), ...columns, '[' + pieces.join(',') + ']'].join(',') +
+        '⟩',
+    )
+  }
   const anchor = (body: string, offset: number[], source = poses) => {
     const { centerMm, orientation } = source.get(body)!
     return (
@@ -356,6 +433,7 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
         data.backend === 'rapier',
         solidShapes.indexOf(solid.shape),
         vector(solid.dimensionsMm),
+        assemblies.get(solid.name) ?? 'none',
         motionLiteral(t.before, enc),
         motionLiteral(t.after, enc),
         predictions.get(t.name),
@@ -398,6 +476,7 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
         vector(m.dimensionsMm),
         vector(m.centerMm),
         motionLiteral(m, enc),
+        assemblies.get(m.name) ?? 'none',
       ].join(',') +
       '⟩',
   )
@@ -431,6 +510,7 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
       '[' + springs.map((_, i) => name + 'Link' + i).join(',') + ']',
     ].join(' ')
   const definitions = [
+    ...assemblyDefs,
     ...springs.map((l, i) => 'def ' + name + 'Link' + i + ' : Mechanical.Spring := ' + l),
     ...groups.map((g, i) => 'def ' + name + 'Group' + i + ' : Mechanical.Layer := ' + g),
     'def ' +

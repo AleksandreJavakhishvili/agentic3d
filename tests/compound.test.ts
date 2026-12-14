@@ -10,6 +10,9 @@ import arcade from '../examples/sun-arcade.json' with { type: 'json' }
 import recording from '../examples/replays/sun-arcade.json' with { type: 'json' }
 import source from '../examples/glancing.json' with { type: 'json' }
 
+import counterweight from '../examples/counterweight.json' with { type: 'json' }
+import { checkContactSource, contactSource } from '../src/physics/certificate.js'
+
 function gate(backend = 'native', x = 0) {
   const part = (shape: string, position: number[], dimensions: number[]) => ({
     shape,
@@ -359,3 +362,56 @@ test('dynamic compound refuses a primitive-only proof request', async () => {
     /single dynamic colliders/,
   )
 })
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' checks compound inertia, energy and off-center spring transfer', async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const frame = evaluate({ ...counterweight, physics: { ...counterweight.physics, backend } })
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      scene: frame.scene,
+      label: 'Counterweight',
+    })
+    const { certificate: cert } = await studio.call('simulate', {
+      revision,
+      steps: 4,
+      stride: 4,
+      certificate: { tick: 3, mechanical: true, check: !!process.env.TEST_LEAN },
+    })
+    assert.equal(cert!.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(cert))
+    const data = await readFile(cert!.observations, 'utf8')
+    const packet = JSON.parse(data)
+    assert.equal(packet.version, 18)
+    const b = packet.mechanical.solids[0]
+    assert.equal(b.assembly.parts.length, 3)
+    assert.ok(Math.abs(b.spinRadS[1]) > 0)
+    assert.equal(packet.mechanical.suspension.transfers.length, 1)
+    packet.version = 9
+    await assert.rejects(contactSource(JSON.stringify(packet)))
+    packet.version = 18
+    const incomplete = structuredClone(packet)
+    delete incomplete.mechanical.suspension.transfers
+    await assert.rejects(contactSource(JSON.stringify(incomplete)))
+    if (process.env.TEST_LEAN && backend === 'native') {
+      for (const change of [
+        () => (b.assembly.inertiaKgMm2[0] += 1),
+        () =>
+          (b.assembly.parts.find((p: { name: string }) => p.name === 'wheel').orientation = [
+            0, 0, 0, 1,
+          ]),
+        () => (b.assembly.centerLocalMm[0] += 0.1),
+        () => (b.assembly.parts[0].massKg *= 1.01),
+        () => (b.assembly.parts[0].dimensionsMm[0] += 1),
+        () => (packet.mechanical.suspension.transfers[0].after.spinRadS[1] += 0.1),
+      ]) {
+        const saved = structuredClone(packet.mechanical)
+        change()
+        const result = await checkContactSource((await contactSource(JSON.stringify(packet))).source)
+        assert.equal(result.status, 'rejected', JSON.stringify(result))
+        Object.assign(b, saved.solids[0])
+        packet.mechanical.suspension = saved.suspension
+      }
+    }
+  })
+}

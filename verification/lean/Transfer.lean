@@ -73,13 +73,13 @@ structure Sum where
   linear : Nat
   angular : Nat
 
-def accepts (s mass : Int) (single : Bool) (shape : Nat) (dims : Vec)
+def accepts (s mass : Int) (single : Bool) (shape : Nat) (dims : Vec) (assembly : Option Assembly)
     (a b predicted : Carrier.Motion) (dt : Int) (gravity force torque : Vec) (links : List Result) : Bool :=
   let zero : Vec := ⟨0,0,0⟩
   let total := links.foldl (fun (t : Sum) j =>
     ⟨t.ok && j.valid, add t.p j.push, add t.l j.moment,
       t.linear + size j.push, t.angular + size j.moment⟩) ⟨true, zero, zero, 0, 0⟩
-  let rot := Carrier.angular shape dims mass
+  let rot := Mechanical.angular s shape dims mass assembly
   let k := 240*s*s
   -- The spring solve predicts half a step of the external velocity
   -- increment. The actual backend receives those loads later.

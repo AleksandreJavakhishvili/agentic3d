@@ -1,0 +1,70 @@
+{
+  "name": "Counterweight",
+  "version": 1,
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "blue": { "kind": "matte", "color": "#246899", "roughness": 0.35 },
+    "amber": { "kind": "matte", "color": "#e99534", "roughness": 0.24 },
+    "slate": { "kind": "matte", "color": "#415769", "roughness": 0.54 }
+  },
+  "parts": {
+    "beam": {
+      "shape": "box",
+      "material": "blue",
+      "dimensions": [12, 1, 1],
+      "position": [0, 0, 0],
+      "rotation": [0, 15, 0]
+    },
+    "wheel": {
+      "shape": "cylinder",
+      "parent": "beam",
+      "material": "amber",
+      "dimensions": [4, 4, 1.4],
+      "position": [-5, 0, 0],
+      "rotation": [90, 0, 0]
+    },
+    "ball": {
+      "shape": "sphere",
+      "parent": "beam",
+      "material": "amber",
+      "dimensions": [3, 3, 3],
+      "position": [5, 0, 0.8]
+    },
+    "hook": { "shape": "sphere", "material": "slate", "dimensions": [1, 1, 1], "position": [0, 0, 8] },
+    "line": {
+      "shape": "cylinder",
+      "material": "slate",
+      "dimensions": [0.12, 0.12, 1],
+      "position": [0, 0, 4]
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.008333333333333333,
+    "gravity": [0, 0, -100],
+    "bodies": {
+      "beam": {
+        "type": "dynamic",
+        "shape": "box",
+        "mass": 2,
+        "compound": { "ball": "sphere", "wheel": "cylinder" }
+      },
+      "hook": { "type": "fixed", "shape": "sphere" }
+    },
+    "springs": {
+      "cord": {
+        "a": "beam",
+        "b": "hook",
+        "anchorA": [1, 0, 0.12],
+        "stiffness": 100,
+        "damping": 3,
+        "restLength": 5,
+        "visual": "line"
+      }
+    }
+  },
+  "camera": { "eye": [10, -40, 13], "target": [0, 0, 2], "span": 21 },
+  "lights": { "key": { "position": [-14, -15, 20], "power": 600, "size": 10, "color": "#ffffff" } },
+  "exposure": 0
+}

@@ -257,6 +257,7 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms Material.pairBounded
 #print axioms Material.pairSymmetric
 #print axioms Material.reboundBounded
+#print axioms Mechanical.parallelAxis
 #print axioms Mechanical.springEnvelope
 #print axioms Mechanical.springLoss
 #print axioms observed871
