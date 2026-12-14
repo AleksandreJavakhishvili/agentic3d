@@ -227,3 +227,18 @@ Adaptive prediction had smaller peak errors than Rapier here. The timing lead va
 The refined mode's low speed error coexists with considerable travel drift. The native baseline and refined modes retain the old preparation and drift rules. Inspect both errors when comparing methods.
 
 The [separate reversal tests](../tests/motor-resolution.test.ts) move the stops clear of the starting pose, reverse the command after one second and release the external force after two seconds. The [balanced hold](../verification/README.md#motor-work) checks a stationary drive with a different opposing load.
+
+### Exponential drive
+
+Compare `exponential` under `results.native.motorResponse` and `results.native.loadedMotorResponse` with the adaptive `predicted` and Rapier `baseline` rows. The [exponential drive](PHYSICS.md#integrate-velocity-drives-under-constant-load) runs without motor refinement. CCD still subdivides motion. The same three-process procedure yielded these pooled medians over 93 runs per row on an Apple M5 Max with Node 24.22.1. Every replay matched.
+
+| Load | Mode | Native intervals | Peak travel error (mm) | Peak speed error (mm/s) | Median for 60 ticks (ms) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 0 N | Native predicted | 210 | 0.007098 | 0.42587 | 0.446 |
+| 0 N | Native exponential | 119 | 2.14e-14 | 0 | 0.358 |
+| 0 N | Rapier | — | 0.017298 | 1.03798 | 0.536 |
+| −1.2 N | Native predicted | 304 | 0.002662 | 0.15970 | 0.567 |
+| −1.2 N | Native exponential | 240 | 2.39e-13 | 3.56e-15 | 0.472 |
+| −1.2 N | Rapier | — | 0.006480 | 0.38924 | 0.589 |
+
+The exponential drive had the lowest median in all three processes for each load. This fixture has constant axial acceleration from the load, fixed effective mass, no impacts and no active travel stop after startup. The reference uses the same differential equation. Near-roundoff error measures agreement with that model at tick boundaries. Complex contact scenes require separate accuracy and timing checks.

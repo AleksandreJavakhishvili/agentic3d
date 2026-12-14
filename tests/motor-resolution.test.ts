@@ -275,76 +275,80 @@ test('predicted drift reduces travel lag without changing the motor impulse or w
   assert.equal(predicted.diagnostics()!.substeps, ordinary.diagnostics()!.substeps)
 })
 
-test('predicted hinge motion respects a capped constant torque from rest', async (t) => {
-  const { hub, hand } = dial.physics.bodies
-  const [width, height] = dial.parts.hand.dimensions
-  const inertia = (hand.mass * (width ** 2 + height ** 2)) / 12
-  const frame = evaluate({
-    ...dial,
-    game: undefined,
-    parts: { ...dial.parts, hand: { ...dial.parts.hand, position: dial.parts.hub.position } },
-    physics: {
-      backend: 'native',
-      dt: 1 / 30,
-      gravity: [0, 0, 0],
-      bodies: { hub, hand: { ...hand, ccd: false } },
-      joints: {
-        shaft: {
-          type: 'hinge',
-          axis: [0, 0, 1],
-          a: 'hub',
-          b: 'hand',
-          motor: { velocity: 20, damping: 60, predictTravel: true, maxEffort: inertia * 6 },
+for (const predictTravel of [true, 'exponential'] as const)
+  test(`predicted hinge motion respects a capped constant torque from rest (${predictTravel})`, async (t) => {
+    const { hub, hand } = dial.physics.bodies
+    const [width, height] = dial.parts.hand.dimensions
+    const inertia = (hand.mass * (width ** 2 + height ** 2)) / 12
+    const frame = evaluate({
+      ...dial,
+      game: undefined,
+      parts: { ...dial.parts, hand: { ...dial.parts.hand, position: dial.parts.hub.position } },
+      physics: {
+        backend: 'native',
+        dt: 1 / 30,
+        gravity: [0, 0, 0],
+        bodies: { hub, hand: { ...hand, ccd: false } },
+        joints: {
+          shaft: {
+            type: 'hinge',
+            axis: [0, 0, 1],
+            a: 'hub',
+            b: 'hand',
+            motor: { velocity: 20, damping: 60, predictTravel, maxEffort: inertia * 6 },
+          },
         },
       },
-    },
+    })
+    const w = await openPhysics(frame, { energy: true })
+    t.after(() => w.free())
+    for (let i = 1; i <= 10; i++) {
+      w.step()
+      const { angleRad, speedRadS } = w.jointState().shaft
+      assert.ok(Math.abs(angleRad! - 3 * (i / 30) ** 2) < 1e-10)
+      assert.ok(Math.abs(speedRadS! - (6 * i) / 30) < 1e-10)
+      assert.ok(Math.abs(w.energy()!.motorWorkJ - (inertia * speedRadS! ** 2) / 2e6) < 1e-12)
+    }
   })
-  const w = await openPhysics(frame, { energy: true })
-  t.after(() => w.free())
-  for (let i = 1; i <= 10; i++) {
-    w.step()
-    const { angleRad, speedRadS } = w.jointState().shaft
-    assert.ok(Math.abs(angleRad! - 3 * (i / 30) ** 2) < 1e-10)
-    assert.ok(Math.abs(speedRadS! - (6 * i) / 30) < 1e-10)
-    assert.ok(Math.abs(w.energy()!.motorWorkJ - (inertia * speedRadS! ** 2) / 2e6) < 1e-12)
-  }
-})
 
-for (const contactTiming of [undefined, 'entry'])
-  test(
-    'motor prediction from rest holds against a thin obstacle with ' +
-      (contactTiming ?? 'default') +
-      ' CCD',
-    async (t) => {
-      const { car } = trip.parts
-      const { shuttle } = trip.physics.joints
-      const frame = evaluate({
-        ...trip,
-        game: undefined,
-        parts: {
-          ...trip.parts,
-          car: { ...car, dimensions: [0.2, 2, 2] },
-          wall: { ...car, position: [-39.45, 0, 3.5], dimensions: [0.1, 4, 4] },
-        },
-        physics: {
-          ...trip.physics,
-          dt: 1 / 30,
-          substeps: 1,
-          contactTiming,
-          bodies: { ...trip.physics.bodies, wall: { type: 'fixed', shape: 'box' } },
-          joints: { shuttle: { ...shuttle, motor: { ...shuttle.motor, predictTravel: true } } },
-        },
-      })
-      const w = await openPhysics(frame)
-      t.after(() => w.free())
-      for (let i = 0; i < 4; i++) {
-        w.step()
-        assert.deepEqual(w.contacts(), [['car', 'wall']])
-        assert.ok(Math.abs(w.jointState().shuttle.travelMm! - 0.4) < 1e-9)
-        assert.ok(Math.abs(w.jointState().shuttle.speedMmS!) < 1e-9)
-      }
-    },
-  )
+for (const predictTravel of [true, 'exponential'] as const)
+  for (const contactTiming of [undefined, 'entry'])
+    test(
+      'motor prediction from rest holds against a thin obstacle with ' +
+        (contactTiming ?? 'default') +
+        ' CCD (' +
+        predictTravel +
+        ')',
+      async (t) => {
+        const { car } = trip.parts
+        const { shuttle } = trip.physics.joints
+        const frame = evaluate({
+          ...trip,
+          game: undefined,
+          parts: {
+            ...trip.parts,
+            car: { ...car, dimensions: [0.2, 2, 2] },
+            wall: { ...car, position: [-39.45, 0, 3.5], dimensions: [0.1, 4, 4] },
+          },
+          physics: {
+            ...trip.physics,
+            dt: 1 / 30,
+            substeps: 1,
+            contactTiming,
+            bodies: { ...trip.physics.bodies, wall: { type: 'fixed', shape: 'box' } },
+            joints: { shuttle: { ...shuttle, motor: { ...shuttle.motor, predictTravel } } },
+          },
+        })
+        const w = await openPhysics(frame)
+        t.after(() => w.free())
+        for (let i = 0; i < 4; i++) {
+          w.step()
+          assert.deepEqual(w.contacts(), [['car', 'wall']])
+          assert.ok(Math.abs(w.jointState().shuttle.travelMm! - 0.4) < 1e-9)
+          assert.ok(Math.abs(w.jointState().shuttle.speedMmS!) < 1e-9)
+        }
+      },
+    )
 
 test('oblique predicted travel shares the drive across unequal dynamic masses', async (t) => {
   const frame = evaluate({
@@ -550,3 +554,71 @@ test('loaded settling reserves effort for the entire tolerance band', async (t) 
     assert.ok(Math.abs(world.jointState().shuttle.travelMm!) < 1e-10)
   }
 })
+
+function exponentialSlider(overrides: object = {}) {
+  const { shuttle } = trip.physics.joints
+  return slider(undefined, {
+    joints: {
+      shuttle: {
+        ...shuttle,
+        limits: [-100, 100],
+        motor: { ...shuttle.motor, predictTravel: 'exponential' },
+      },
+    },
+    ...overrides,
+  })
+}
+
+test('exponential drive integrates reversals and load changes without motor refinement', async (t) => {
+  for (const substeps of [1, 4]) {
+    const w = await openPhysics(
+      exponentialSlider({
+        substeps,
+        forces: [{ target: 'car', start: 1, end: 30, newtons: [-1.2, 0, 0] }],
+      }),
+    )
+    t.after(() => w.free())
+    let x = 0,
+      v = 0
+    for (let i = 1; i <= 60; i++) {
+      if (i === 16) w.setMotorTarget('shuttle', -32)
+      const terminal = (i < 16 ? 32 : -32) - (i <= 30 ? 20 : 0)
+      const change = (terminal - v) * (1 - Math.exp(-2))
+      x += terminal / 30 - change / 60
+      v += change
+      w.step()
+      const { travelMm, speedMmS } = w.jointState().shuttle
+      assert.ok(Math.abs(travelMm! - x) < 1e-10)
+      assert.ok(Math.abs(speedMmS! - v) < 1e-10)
+    }
+  }
+  assert.throws(() => exponentialSlider({ backend: 'rapier' }), /requires native/)
+})
+
+test('implicit motor certificates cannot be issued for exponential drives', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    scene: exponentialSlider().scene,
+    label: 'Integrated drive',
+  })
+  await assert.rejects(
+    studio.call('simulate', { revision, steps: 1, jointCertificate: { tick: 1 } }),
+    /require implicit motor integration/,
+  )
+})
+
+test(
+  'offline game completes Return Trip with exponential velocity drives',
+  { skip: !process.env.TEST_CHROME },
+  async (t) => {
+    const { shuttle } = trip.physics.joints
+    const frame = slider(undefined, {
+      dt: 1 / 120,
+      substeps: 2,
+      joints: { shuttle: { ...shuttle, motor: { ...shuttle.motor, predictTravel: 'exponential' } } },
+    })
+    await verifyOfflineWin(t, frame, recording)
+  },
+)

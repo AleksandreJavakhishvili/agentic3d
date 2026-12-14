@@ -1,3 +1,4 @@
+import { velocityDrive } from './velocity-drive.js'
 import { Quaternion, Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
 import type { Body } from './native.js'
@@ -129,6 +130,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
   const axial = 'axis' in config ? row(axes[0], config.type === 'hinge', 0) : undefined
   const limits = 'axis' in config ? config.limits : undefined
   const motor = 'axis' in config ? config.motor : undefined
+  const integrated = motor && 'velocity' in motor && motor.predictTravel === 'exponential'
   // Project applied forces and moments through the locked rows. The
   // angular responses already include world inverse inertia. Loads are
   // live even when a cached joint block still matches the current pose.
@@ -152,13 +154,16 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       if (!axial || !motor || !('velocity' in motor)) return
       const speed = axial.speed()
       const gain = h * motor.damping
-      const load = h * axialAcceleration(axial.response)
+      const acceleration = axialAcceleration(axial.response)
+      const load = h * acceleration
       const cap = motor.maxEffort * h * axial.diagonal
       const drive = (gain * (target - speed - load)) / (1 + gain)
       // advance() already drifts with half the load kick. Complete the
       // implicit endpoint estimate, or use the mean kick at saturation.
-      let change =
-        Math.abs(drive) >= cap
+      let change = integrated
+        ? velocityDrive(h, target - speed, motor.damping, acceleration, motor.maxEffort * axial.diagonal)
+            .drift
+        : Math.abs(drive) >= cap
           ? (Math.sign(drive) * cap) / 2
           : clamp(drive + load / 2, -cap / 2, cap / 2)
       if (limits) {
@@ -303,7 +308,20 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
             : k * (target - value)
           : 0
       const cap = motor && target !== undefined ? motor.maxEffort * h * axial.diagonal : 0
-      applied = clamp((previous * (h * gain) + h * (drive - gain * speed)) / (1 + h * gain), -cap, cap)
+      if (integrated && target !== undefined) {
+        const load = axialAcceleration(axial.response)
+        // Undo this row's previous impulse and the external kick. Keep
+        // impulses from contacts and other rows in the starting speed.
+        const initial = speed - previous - h * load
+        applied = velocityDrive(
+          h,
+          target - initial,
+          motor.damping,
+          load,
+          motor.maxEffort * axial.diagonal,
+        ).impulse
+      } else
+        applied = clamp((previous * (h * gain) + h * (drive - gain * speed)) / (1 + h * gain), -cap, cap)
       stopped = 0
       let change = applied - previous
       if (limits) {
@@ -391,6 +409,8 @@ export function nativeJoints(
       }
     }
     const motor = 'motor' in c ? c.motor : undefined
+    if (observations && motor && 'velocity' in motor && motor.predictTravel === 'exponential')
+      throw Error('Joint control certificates require implicit motor integration')
     if (motor) targets.set(j.name, 'velocity' in motor ? motor.velocity : motor.position)
     const rate = motor
       ? Math.max(motor.damping, 'stiffness' in motor ? Math.sqrt(motor.stiffness) : 0)

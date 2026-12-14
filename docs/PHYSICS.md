@@ -803,6 +803,20 @@ The solver distributes the estimate across both endpoints through the joint's pr
 
 Each predictor uses the current state in joint order. Contact reactions, load changes, rotating supports and other joint constraints may change the velocity achieved. A collision split shortens the interval and the solver recalculates the estimate. This method is approximate, and it can change contact and game timing. Check timestep sensitivity on the actual scene. Lean checks the recorded final velocity solves. It does not prove the continuous trajectory or the predictor's accuracy.
 
+### Integrate velocity drives under constant load
+
+Set `predictTravel` to `"exponential"` on a native slider or hinge velocity motor to integrate both speed and travel. This changes the impulse law as well as the predicted pose. For example, use this motor in Return Trip without setting a motor step limit.
+
+```json
+{ "velocity": 32, "damping": 60, "maxEffort": 8000, "predictTravel": "exponential" }
+```
+
+Over each solver interval the [integrator](../src/physics/velocity-drive.ts) holds the projected external acceleration a and inverse effective mass fixed. It solves `v′ = a + clamp(d × (u − v), −C, C)`, where C is maximum effort times inverse effective mass. On a free segment of duration h with starting acceleration A, speed changes by `A × (1 − exp(−dh)) / d`. Integrating this speed gives displacement. At an effort cap the acceleration is constant. The solver splits the calculation at transitions between these regimes, including braking under an overpowering load.
+
+The closed form applies to this scalar equation. Changing joint geometry, simultaneous contacts and other motors can change the projected acceleration within an interval. Collision previews use the interval's mean drift. Travel stops retain the coupled limit solve, and motor work uses the existing midpoint estimate. Check convergence with smaller steps for these cases. The Lean joint control certificate assumes implicit damping and rejects scenes using exponential drives. Use `predictTravel: true` when that certificate is required.
+
+See the [reference trajectories](PHYSICS-BENCHMARK.md#exponential-drive) and [independent integration tests](../tests/velocity-drive.test.ts).
+
 ## Springs and elastic cables
 
 The [pendulum wave](../examples/pendulum-wave.json) hangs seven colored spheres from a rotated rail. Each sphere has two elastic cables. Reduced gravity slows the swing for review. Try the [movie](../../Pendulum%20wave.mp4) or [animated GLB](../../Pendulum%20wave.glb). Reproduce from the studio directory in a fresh workspace.

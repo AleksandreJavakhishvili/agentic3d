@@ -171,7 +171,11 @@ async function motorResponse(backend: Backend, repeats: number, forceN = 0) {
   const terminal = velocity + (forceN * 1000) / (trip.physics.bodies.car.mass * damping)
   const dt = 1 / 30,
     ticks = 60
-  async function run(motorStepLimit?: number, settleSpeed?: number, predictTravel?: boolean) {
+  async function run(
+    motorStepLimit?: number,
+    settleSpeed?: number,
+    predictTravel?: boolean | 'exponential',
+  ) {
     const frame = evaluate({
       ...trip,
       physics: {
@@ -228,6 +232,7 @@ async function motorResponse(backend: Backend, repeats: number, forceN = 0) {
       ...(!forceN && { adaptive: await run(0.1, 0.01), precise: await run(0.025, 0.01) }),
       ...(forceN && { predictedFixed: await run(0.1, undefined, true) }),
       predicted: await run(0.1, 0.01, true),
+      exponential: await run(undefined, undefined, 'exponential'),
     }),
   }
 }
