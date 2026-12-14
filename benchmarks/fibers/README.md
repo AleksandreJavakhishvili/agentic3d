@@ -167,3 +167,35 @@ For Pip, `--group` enables both kinds of contact on all nine dynamic layers in m
 | 1 | 12 | 1,060 | 4,296 | 5,356 |
 
 For groups of at least 2,048 links, the sweep groups 32 consecutive candidates into a bit mask. Quantized bounds on the other two axes discard blocks or individual links that cannot overlap. Surviving links keep their original order and still undergo the exact same floating-point bounds and tapered contact tests. The [regression test](../../tests/strands.test.ts) compares reports and geometry against a direct sweep over 32 moving ticks, including a partially filled final block. The 48,400-strand Pip first tick at four passes produced matching geometry and summary hashes with and without masks. One local comparison including inspection and hashing took 6.54 s without masks and 1.32 s with them. CPU load and layout affect timing.
+
+## Continuous strand contact
+
+The [two-strand regression](../../tests/strands.test.ts) moves the middles from −0.5 and +0.5 mm to the opposite sides during one tick. With radii of 0.15 mm at each middle, first contact occurs at (1−0.3)/2 = 0.35 of the tick. Endpoint testing reported no contact. Both native and Rapier carriers with strand CCD retained center ordering and reported fraction 0.35000002.
+
+Reproduce the budget comparison, render a separate 12-pass example and stop at its first sweep from studio.
+
+```sh
+node --import tsx benchmarks/fibers/sweep.ts
+node --import tsx benchmarks/fibers/brush.ts --paired --ccd --movie
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- "../Opposing brushes CCD.json" > /dev/null
+  npm run -s x simulate '{"steps":60,"stride":60,"stop":{"kind":"strandSweep","entity":"fine"},"capture":true}'
+)
+```
+
+The native run stopped at tick 8, fraction 0.597699. Five swept corrections occurred and no endpoint overlaps remained on that tick. The simulation and replay tests use the same stop even when the watched layer relies on the other layer to enable CCD.
+
+| Mode | Pass cap | Swept corrections | Search limits | Peak endpoint squared deficit (mm²) | Local time (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Discrete | 4 | 0 | 0 | 0.004705 | 62 |
+| Swept | 4 | 4,918 | 0 | 0.022652 | 96 |
+| Swept | 8 | 6,388 | 2 | 0.004988 | 140 |
+| Swept | 12 | 7,172 | 0 | 0.000799 | 166 |
+| Swept | 16 | 7,929 | 0 | 0.000000365 | 208 |
+| Swept | 32 | 7,885 | 0 | 0 | 238 |
+
+These are 120 ticks of the paired brushes, with one side counted to avoid duplicates. Timing includes inspections and varies with CPU load. One physical impact can produce multiple sweep corrections. Measuring only endpoint overlap can reward missed crossings. At four passes, swept motion produced more endpoint overlap than discrete motion. The example uses twelve passes as a compromise. A zero endpoint deficit does not establish continuous separation of rendered geometry.
+
+The search bisects uncertain intervals up to depth 24 and 256 midpoint evaluations per candidate link pair. It uses the earliest sampled overlap found when limited and reports the incomplete search. An unresolved interval without a sampled hit can miss contact. The [verification notes](../../verification/README.md#moving-strand-checks) describe the mathematical scope.

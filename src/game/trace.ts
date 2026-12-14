@@ -94,7 +94,10 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
     },
   })
   try {
-    const overlap = stop?.kind === 'strandOverlap' ? monitorStrands(frame, session, stop) : undefined
+    const fiberStop =
+      stop?.kind === 'strandOverlap' || stop?.kind === 'strandSweep'
+        ? monitorStrands(frame, session, stop)
+        : undefined
     const verification = stop?.kind === 'violation' ? monitorViolations(session) : undefined
     const monitor = monitorMotion(session, observe, stop?.kind === 'physics' ? stop : undefined)
     function sample() {
@@ -133,7 +136,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
     const samples = [sample()]
     runInputs(session, inputs, (tick) => {
       if (observe.length) breakpoint = monitor.inspect(tick) ?? breakpoint
-      if (overlap) breakpoint = overlap(tick)
+      if (fiberStop) breakpoint = fiberStop(tick)
       if (verification) breakpoint = verification.inspect()
       if (contact && stop?.kind === 'selfContact')
         breakpoint = contact(tick, session.selfContact(stop.entity))

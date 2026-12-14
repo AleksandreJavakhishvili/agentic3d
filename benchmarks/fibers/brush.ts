@@ -9,7 +9,11 @@ const paired = process.argv.includes('--paired')
 const scene = (paired ? pairedBrush : brushScene)(
   process.argv.includes('--rapier') ? 'rapier' : 'native',
 )
-const contact = process.argv.includes('--contact')
+const ccd = process.argv.includes('--ccd')
+const contact = process.argv.includes('--contact') || (!paired && ccd)
+if (ccd)
+  for (const layer of Object.values(scene.fibers!))
+    Object.assign(layer.dynamics!, { ccd: true, collisionIterations: 12 })
 if (contact) for (const layer of Object.values(scene.fibers!)) layer.dynamics!.selfCollision = true
 const name = paired ? 'coarse' : 'pile'
 const frame = evaluate(scene)
@@ -27,7 +31,8 @@ try {
 } finally {
   world.free()
 }
-const stem = paired ? '../Opposing brushes' : contact ? '../Brush Contact' : '../Brush'
+const stem =
+  (paired ? '../Opposing brushes' : contact ? '../Brush Contact' : '../Brush') + (ccd ? ' CCD' : '')
 await writeFile(stem + '.json', JSON.stringify(scene, null, 2) + '\n')
 const quality = { toneMapping: 'filmic', sampler: 'progressive', denoise: true } as const
 for await (const f of motionFrames(

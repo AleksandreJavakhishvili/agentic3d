@@ -39,6 +39,9 @@ export const contactPair = z
 const phase = z.enum(['begin', 'end']).describe('First touching tick or first subsequent separated tick')
 export const simulationStop = z.discriminatedUnion('kind', [
   physicalStop,
+  z
+    .strictObject({ kind: z.literal('strandSweep'), entity: id })
+    .describe('Stop on the first tick with a swept strand correction in this layer'),
   z.strictObject({
     kind: z.literal('strandOverlap'),
     entity: id,
@@ -64,6 +67,7 @@ export type SimulationStop = z.output<typeof simulationStop>
 type ContactStop = Extract<SimulationStop, { kind: 'contact' | 'selfContact' }>
 export type SimulationHit =
   | PhysicalHit
+  | (Extract<SimulationStop, { kind: 'strandSweep' }> & { tick: number; fraction: number })
   | (Extract<SimulationStop, { kind: 'strandOverlap' }> & { tick: number; value: number })
   | (ContactStop & { tick: number })
   | ({ kind: 'violation' } & NonNullable<ImpactReport['firstViolation']>)
@@ -71,13 +75,27 @@ export type SimulationHit =
 export function monitorStrands(
   frame: Frame,
   session: Pick<PhysicsWorld, 'strandState'>,
-  stop: Extract<SimulationStop, { kind: 'strandOverlap' }>,
+  stop: Extract<SimulationStop, { kind: 'strandOverlap' | 'strandSweep' }>,
 ) {
   const dynamics = frame.scene.fibers?.[stop.entity]?.dynamics
   if (!dynamics?.selfCollision && !dynamics?.collisionGroup)
     throw Error('Expected dynamic fibers with selfCollision or collisionGroup enabled: ' + stop.entity)
+  if (
+    stop.kind === 'strandSweep' &&
+    !dynamics.ccd &&
+    !Object.values(frame.scene.fibers ?? {}).some(
+      ({ dynamics: other }) =>
+        dynamics.collisionGroup && other?.collisionGroup === dynamics.collisionGroup && other.ccd,
+    )
+  )
+    throw Error('Expected strand CCD in the collision group: ' + stop.entity)
   return (tick: number) => {
-    const value = session.strandState(stop.entity)[stop.entity].maxSquaredDeficitMm2!
+    const state = session.strandState(stop.entity)[stop.entity]
+    if (stop.kind === 'strandSweep') {
+      const fraction = state.firstSweepFraction
+      return fraction == null ? null : { ...stop, tick, fraction }
+    }
+    const value = state.maxSquaredDeficitMm2!
     return value >= stop.atLeastMm2 ? { ...stop, tick, value } : null
   }
 }

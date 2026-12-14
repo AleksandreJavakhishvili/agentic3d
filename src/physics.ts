@@ -425,7 +425,7 @@ export async function openPhysics(
         }
         const capture = probe?.hit ? undefined : probe
         solver.step(seconds, external, capture)
-        strands?.step(seconds)
+        strands?.step(seconds, i, count)
         if (solver.selfContacts) for (const name of solver.selfContacts) selfContacts.add(name)
         if (count > 1) {
           if (capture?.hit) capture.hit.fraction = (i + capture.hit.fraction) / count
@@ -569,7 +569,10 @@ export async function simulate(
     : undefined
   try {
     const { stop } = options
-    const overlap = stop?.kind === 'strandOverlap' ? monitorStrands(frame, world, stop) : undefined
+    const fiberStop =
+      stop?.kind === 'strandOverlap' || stop?.kind === 'strandSweep'
+        ? monitorStrands(frame, world, stop)
+        : undefined
     const verification = stop?.kind === 'violation' ? monitorViolations(world) : undefined
     if (options.impact && !world.supportsImpact)
       throw Error('Impact capture requires native physics without cloth')
@@ -600,7 +603,7 @@ export async function simulate(
       impact = world.step(pair)
       if (profile) profile.stepMs += performance.now() - before
       if (observe.length) breakpoint = monitor.inspect(step) ?? null
-      if (overlap) breakpoint = overlap(step)
+      if (fiberStop) breakpoint = fiberStop(step)
       if (verification) breakpoint = verification.inspect()
       if (contact && stop?.kind === 'selfContact')
         breakpoint = contact(step, world.selfContact(stop.entity))

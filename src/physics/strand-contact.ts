@@ -1,3 +1,4 @@
+import { strandEntry } from './strand-sweep.js'
 import { linkMasks } from './link-masks.js'
 import { Vector3 } from 'three'
 
@@ -20,14 +21,27 @@ type ContactLayer = {
   radius: number
   selfCollision: boolean
   iterations: number
+  ccd?: boolean
+  velocity?: Float64Array
 }
 
 export function strandContacts(inputs: ContactLayer[]) {
+  const continuous = inputs.some((layer) => layer.ccd)
   let count = 0
   const layers = inputs.map((input) => {
     const start = count
     count += input.data.length / stride
-    return { ...input, start, contactingStrands: 0, collisionPasses: 0, changed: false }
+    return {
+      ...input,
+      start,
+      previous: continuous ? new Float64Array(input.data.length) : undefined,
+      sweptCorrections: 0,
+      sweepLimitHits: 0,
+      firstSweepFraction: 1,
+      contactingStrands: 0,
+      collisionPasses: 0,
+      changed: false,
+    }
   })
   type Layer = (typeof layers)[number]
   const owners = new Array<Layer>(count)
@@ -44,9 +58,16 @@ export function strandContacts(inputs: ContactLayer[]) {
     w = new Vector3(),
     n = new Vector3()
   let reports: Map<Layer, Residual> | undefined
-  function reset() {
+  let substep = 0,
+    substeps = 1
+  function reset(clearSweeps = true) {
     reports = undefined
     for (const layer of layers) {
+      if (clearSweeps) {
+        layer.sweptCorrections = 0
+        layer.sweepLimitHits = 0
+        layer.firstSweepFraction = 1
+      }
       layer.contactingStrands = 0
       layer.collisionPasses = 0
     }
@@ -125,16 +146,21 @@ export function strandContacts(inputs: ContactLayer[]) {
       depthMm: width(s, t) - n.copy(w).addScaledVector(u, s).addScaledVector(v, -t).length(),
     }
   }
-  function project(i: number, j: number, left: Layer, right: Layer, inspect: boolean) {
-    const ai = (i >> 1) * stride,
-      bi = (j >> 1) * stride
-    ra = left.radius
-    rb = right.radius
-    a.fromArray(left.data, ai + joint)
-    b.fromArray(right.data, bi + joint)
-    u.fromArray(left.data, ai + (i & 1 ? tip : baseIndex)).sub(a)
-    v.fromArray(right.data, bi + (j & 1 ? tip : baseIndex)).sub(b)
-    w.subVectors(a, b)
+  const startA = new Vector3(),
+    startB = new Vector3(),
+    startU = new Vector3(),
+    startV = new Vector3(),
+    startW = new Vector3(),
+    deltaU = new Vector3(),
+    deltaV = new Vector3(),
+    deltaW = new Vector3()
+  function atTime(fraction: number) {
+    u.copy(startU).addScaledVector(deltaU, fraction)
+    v.copy(startV).addScaledVector(deltaV, fraction)
+    w.copy(startW).addScaledVector(deltaW, fraction)
+    return minimum()
+  }
+  function minimum() {
     const A = u.lengthSq() - ra * ra,
       B = -u.dot(v) - ra * rb,
       C = v.lengthSq() - rb * rb,
@@ -142,7 +168,7 @@ export function strandContacts(inputs: ContactLayer[]) {
       E = -w.dot(v) + rb * (ra + rb)
     const tolerance = -(Math.min(ra, rb) ** 2) * 1e-10
     const det = A * C - B * B
-    best = tolerance
+    best = Infinity
     if (det > 0 && A > 0) {
       const x = (B * E - C * D) / det,
         y = (B * D - A * E) / det
@@ -152,7 +178,74 @@ export function strandContacts(inputs: ContactLayer[]) {
     candidate(1, boundary(C, E + B))
     candidate(boundary(A, D), 0)
     candidate(boundary(A, D + B), 1)
-    if (best === tolerance) return false
+    return best - tolerance
+  }
+  function speed(layer: Layer, i: number, weight: number) {
+    const k = (i >> 1) * 6
+    const middle = a.fromArray(layer.velocity!, k).dot(n)
+    const end =
+      i & 1
+        ? a.fromArray(layer.velocity!, k + 3).dot(n)
+        : a
+            .fromArray(layer.data, (i >> 1) * stride + baseIndex)
+            .sub(b.fromArray(layer.previous!, (i >> 1) * stride + baseIndex))
+            .dot(n)
+    return middle * (1 - weight) + end * weight
+  }
+  function project(
+    i: number,
+    j: number,
+    left: Layer,
+    right: Layer,
+    inspect: boolean,
+    continuousPass: boolean,
+  ) {
+    const ai = (i >> 1) * stride,
+      bi = (j >> 1) * stride
+    ra = left.radius
+    rb = right.radius
+    a.fromArray(left.data, ai + joint)
+    b.fromArray(right.data, bi + joint)
+    u.fromArray(left.data, ai + (i & 1 ? tip : baseIndex)).sub(a)
+    v.fromArray(right.data, bi + (j & 1 ? tip : baseIndex)).sub(b)
+    w.subVectors(a, b)
+    const sweep = continuousPass && (left.ccd || right.ccd)
+    let fraction: number | undefined
+    if (sweep) {
+      const initialA = left.previous!,
+        initialB = right.previous!
+      startA.fromArray(initialA, ai + joint)
+      startB.fromArray(initialB, bi + joint)
+      startU.fromArray(initialA, ai + (i & 1 ? tip : baseIndex)).sub(startA)
+      startV.fromArray(initialB, bi + (j & 1 ? tip : baseIndex)).sub(startB)
+      startW.subVectors(startA, startB)
+      deltaW.subVectors(w, startW)
+      deltaU.subVectors(u, startU)
+      deltaV.subVectors(v, startV)
+      // Squared relative travel is convex in both link coordinates.
+      // Its maximum over the unit square occurs at a corner.
+      const travel = Math.sqrt(
+        Math.max(
+          deltaW.lengthSq(),
+          n.copy(deltaW).add(deltaU).lengthSq(),
+          n.copy(deltaW).sub(deltaV).lengthSq(),
+          n.copy(deltaW).add(deltaU).sub(deltaV).lengthSq(),
+        ),
+      )
+      const end = minimum()
+      const start = atTime(0)
+      const hit = strandEntry(atTime, travel, start, end)
+      fraction = hit?.fraction
+      if (hit?.limited) {
+        left.sweepLimitHits++
+        if (left !== right) right.sweepLimitHits++
+      }
+      if (fraction !== undefined) atTime(fraction)
+      else {
+        if (end >= 0) return false
+        atTime(1)
+      }
+    } else if (minimum() >= 0) return false
     if (inspect) {
       record(reports!.get(left)!, i, j, s, t, left === right ? undefined : right.name)
       if (left !== right) record(reports!.get(right)!, j, i, t, s, left.name)
@@ -172,7 +265,32 @@ export function strandContacts(inputs: ContactLayer[]) {
       q = 1 - t,
       r = i & 1 ? s : 0,
       h = j & 1 ? t : 0
-    n.setLength(((ra === rb ? ra * (p + q) : ra * p + rb * q) - d) / (p * p + q * q + r * r + h * h))
+    const mass = p * p + q * q + r * r + h * h
+    let distance = d
+    if (fraction !== undefined) {
+      // Preserve tangential displacement. Constrain only the remaining
+      // approach along the incoming normal at the swept witness.
+      n.normalize()
+      distance += (1 - fraction) * (n.dot(deltaW) + s * n.dot(deltaU) - t * n.dot(deltaV))
+      if (distance >= width(s, t)) return false
+      if (left.velocity && right.velocity) {
+        const approach = speed(left, i, s) - speed(right, j, t)
+        if (approach < 0) {
+          const impulse = -approach / mass
+          const x = (i >> 1) * 6,
+            y = (j >> 1) * 6
+          move(left.velocity, x, p * impulse)
+          move(right.velocity, y, -q * impulse)
+          if (r) move(left.velocity, x + 3, r * impulse)
+          if (h) move(right.velocity, y + 3, -h * impulse)
+        }
+      }
+      for (const layer of left === right ? [left] : [left, right]) {
+        layer.sweptCorrections++
+        layer.firstSweepFraction = Math.min(layer.firstSweepFraction, (substep + fraction) / substeps)
+      }
+    }
+    n.setLength(((ra === rb ? ra * (p + q) : ra * p + rb * q) - distance) / mass)
     move(left.data, ai + joint, p)
     move(right.data, bi + joint, -q)
     if (r) move(left.data, ai + tip, r)
@@ -182,17 +300,24 @@ export function strandContacts(inputs: ContactLayer[]) {
     return true
   }
   function scan(iteration: number, inspect = false) {
+    const continuousPass = continuous && !inspect && iteration === 0
     let dx = 0,
       dy = 0,
       dz = 0
     for (let i = 0; i < order.length; i++) {
-      const { data, radius, start } = owners[i >> 1]
+      const { data, radius, start, previous } = owners[i >> 1]
       const offset = ((i >> 1) - start) * stride
       for (let k = 0; k < 3; k++) {
         const mid = data[offset + joint + k],
           end = data[offset + (i & 1 ? tip : baseIndex) + k]
         bounds[i * 6 + k] = Math.min(mid - radius, end)
         bounds[i * 6 + k + 3] = Math.max(mid + radius, end)
+        if (previous && continuousPass) {
+          const oldMid = previous[offset + joint + k],
+            oldEnd = previous[offset + (i & 1 ? tip : baseIndex) + k]
+          bounds[i * 6 + k] = Math.min(bounds[i * 6 + k], oldMid - radius, oldEnd)
+          bounds[i * 6 + k + 3] = Math.max(bounds[i * 6 + k + 3], oldMid + radius, oldEnd)
+        }
       }
       if (i % 2 === 0) {
         dx += Math.abs(data[offset + joint] - origin[joint])
@@ -242,15 +367,23 @@ export function strandContacts(inputs: ContactLayer[]) {
           right = owners[j >> 1]
         if (left === right && !left.selfCollision) continue
         if (!inspect && (iteration >= left.iterations || iteration >= right.iterations)) continue
-        if (project(i - 2 * left.start, j - 2 * right.start, left, right, inspect)) changed = true
+        if (project(i - 2 * left.start, j - 2 * right.start, left, right, inspect, continuousPass))
+          changed = true
       }
     }
     return changed
   }
   return {
     reset,
-    solve(correct: (index: number) => void) {
-      reset()
+    captureStart: continuous
+      ? () => {
+          for (const layer of layers) layer.previous!.set(layer.data)
+        }
+      : undefined,
+    solve(correct: (index: number) => void, index = 0, count = 1) {
+      substep = index
+      substeps = count
+      reset(index === 0)
       const cap = layers.reduce((n, l) => Math.max(n, l.iterations), 0)
       for (let pass = 0; pass < cap && scan(pass); pass++) {
         layers.forEach((layer, i) => {
@@ -273,6 +406,11 @@ export function strandContacts(inputs: ContactLayer[]) {
       }
       const layer = layers[index]
       return {
+        ...(continuous && {
+          sweptCorrections: layer.sweptCorrections,
+          sweepLimitHits: layer.sweepLimitHits,
+          firstSweepFraction: layer.sweptCorrections ? layer.firstSweepFraction : null,
+        }),
         collisionPasses: layer.collisionPasses,
         contactingStrands: layer.contactingStrands,
         ...structuredClone(reports.get(layer)!),

@@ -237,6 +237,70 @@ def compare_pairs():
 
 compare_pairs()
 
+def compare_strand_sweeps():
+    """Cross perpendicular links between clear endpoints, or pass beside the tip."""
+    rng = Random(218)
+    cases = []
+    for i in range(48):
+        # For negative link coordinates the other half tapers toward its
+        # pinned root. Only the positive halves can touch in these fixtures.
+        x = (rng.randrange(6, 13) if i % 3 else 21) / 16
+        y = rng.randrange(6, 13) / 16
+        start = rng.randrange(4, 25) / 8
+        end = -rng.randrange(4, 25) / 8
+        cases.append(dict(
+            strands=[
+                [[k-x, 0, start] for k in (-1, 0, 1)],
+                [[0, k-y, 0] for k in (-1, 0, 1)],
+            ],
+            radii=[0.125, 0.0625 if i % 2 else 0.125],
+            end=end,
+        ))
+    reports = production("pairs", cases)
+    s, t, u = Reals("strandS strandT strandTime")
+    hits = 0
+    for case, report in zip(cases, reports, strict=True):
+        first, second = case["strands"]
+        ra, rb = case["radii"]
+        z = (1-u)*first[1][2] + u*case["end"]
+        d2 = (s+first[1][0])**2 + (t+second[1][1])**2 + z*z
+        deficit = (ra*(1-s)+rb*(1-t))**2 - d2
+
+        def possible(limit):
+            solver = SolverFor("QF_NRA")
+            solver.set(timeout=3000)
+            solver.add(0 <= s, s <= 1, 0 <= t, t <= 1, 0 <= u, u <= limit)
+            solver.add(deficit > min(ra, rb)**2 * 1e-10)
+            result = solver.check()
+            if result not in (sat, unsat):
+                raise RuntimeError(solver.reason_unknown())
+            return result == sat
+
+        time = report["firstSweepFraction"]
+        if report["sweepLimitHits"] or possible(1) != (time is not None):
+            raise AssertionError((case, report))
+        # Only the two mobile halves can meet here. No pinned endpoint
+        # can supply work or momentum during the contact projection.
+        speed = Fraction(case["end"]) - Fraction(first[1][2])
+        outgoing = list(map(Fraction, report["velocity"]))
+        for axis in range(3):
+            expected = 2 * speed if axis == 2 else 0
+            if abs(sum(outgoing[axis::3]) - expected) > Fraction(1, 10**12):
+                raise AssertionError(("strand momentum", case, report))
+        loss = 2 * speed**2 - sum(v*v for v in outgoing)
+        if (time is None and loss != 0) or (time is not None and loss <= 0):
+            raise AssertionError(("strand kinetic energy", case, report))
+        if time is not None:
+            hits += 1
+            upper = RealVal(str(Fraction(time)))
+            if possible(upper - RealVal("1e-7")) or not possible(upper):
+                raise AssertionError((case, report))
+    print(f"TypeScript matched {len(cases)} exact moving strand decisions ({hits} entries within 1e-7)")
+
+
+compare_strand_sweeps()
+
+
 # Isolated, frictionless central impacts between finite positive masses.
 # Multiplying through by masses avoids division at the SMT boundary.
 ma, mb, va, vb, e, impulse, da, db = Reals("ma mb va vb e impulse da db")

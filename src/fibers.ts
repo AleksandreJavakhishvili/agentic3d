@@ -56,6 +56,10 @@ export const fiberRecipe = settings.omit({ name: true }).extend({
     .strictObject({
       frequencyHz: z.number().positive().max(1000).describe('Restoring spring frequency in Hz'),
       damping: z.number().nonnegative().max(1000).describe('Relative velocity decay per second'),
+      ccd: z
+        .boolean()
+        .optional()
+        .describe('Sweep tapered links between strand substeps for enabled self or group contacts.'),
       collisionGroup: id
         .optional()
         .describe(

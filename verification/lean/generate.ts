@@ -88,7 +88,7 @@ for (const [p, v, r, a = new Vector3()] of [
 }
 assert.equal(statements.size, 872)
 console.log('import Std')
-for (const source of ['Impact', 'Friction', 'Chain', 'Bent', 'Band', 'Sweep']) {
+for (const source of ['Impact', 'Friction', 'Chain', 'Bent', 'Band', 'Sweep', 'Strand']) {
   console.log(
     readFileSync(new URL(`./${source}.lean`, import.meta.url), 'utf8').replace(/^import Std\r?\n/, ''),
   )
@@ -130,5 +130,7 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms Band.offset
 #print axioms Sweep.certified
 #print axioms Sweep.separation
+#print axioms Sweep.strandChord
+#print axioms Sweep.strandClear
 #print axioms observed871
 `)

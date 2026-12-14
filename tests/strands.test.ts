@@ -523,3 +523,104 @@ test('large strand groups retain direct sweep order across full and partial mask
   for (const name of ['fine', 'coarse'])
     assert.deepEqual(padded.strandGeometry(name), direct.strandGeometry(name))
 })
+
+function crossing(backend: 'native' | 'rapier', ccd: boolean, offset = 0, substeps = 1) {
+  const scene = pairedBrush(backend)
+  delete scene.animation
+  const parts = {
+    ...scene.parts,
+    lower: { ...scene.parts!.lower, position: [-0.5, 0, 0] },
+    upper: { ...scene.parts!.upper, position: [0.5, offset, 10] },
+  }
+  const body = (v: number) => ({ type: 'dynamic', shape: 'box', velocity: [v, 0, 0], collidesWith: [] })
+  for (const layer of Object.values(scene.fibers!)) {
+    layer.count = 1
+    layer.radius = 0.25
+  }
+  scene.fibers!.coarse.dynamics!.ccd = ccd
+  const frame = evaluate({
+    ...scene,
+    parts,
+    physics: { ...scene.physics, substeps, bodies: { lower: body(120), upper: body(-120) } },
+  })
+  function ring(z: number, r: number) {
+    return [r, 0, z, -r / 2, r, z, -r / 2, -r, z]
+  }
+  for (const name of ['coarse', 'fine'])
+    frame.model.meshes[frame.model.objects[name].mesh].positions = [
+      ...ring(0, 0.25),
+      ...ring(5, 0.15),
+      0,
+      0,
+      9,
+    ]
+  return frame
+}
+
+for (const backend of ['native', 'rapier'] as const)
+  test(backend + ' swept strands catch an exchange of sides with clear endpoints', async (t) => {
+    for (const ccd of [false, true]) {
+      const w = await openPhysics(crossing(backend, ccd))
+      t.after(() => w.free())
+      const before = w.strandGeometry('coarse').positions
+      assert.equal(w.strandState().fine.overlappingLinks, 0)
+      w.step()
+      const { coarse, fine } = w.strandState()
+      const after = w.strandGeometry('coarse').positions
+      const x = after[9] - 0.15 + w.motion('lower').centerMm[0]
+      const y = w.strandGeometry('fine').positions[9] - 0.15 + w.motion('upper').centerMm[0]
+      assert.deepEqual(before.slice(0, 9), after.slice(0, 9))
+      lengths(after, 0).forEach((d, i) => assert.ok(Math.abs(d - lengths(before, 0)[i]) < 1e-9))
+      if (ccd) {
+        assert.ok(y - x >= 0.3 - 1e-8)
+        assert.ok(Math.abs(coarse.firstSweepFraction! - 0.35) < 1e-7)
+        assert.equal(coarse.firstSweepFraction, fine.firstSweepFraction)
+        assert.equal(coarse.sweepLimitHits, 0)
+        assert.ok(fine.sweptCorrections! > 0)
+        w.reset('lower')
+        assert.equal(w.strandState().fine.firstSweepFraction, null)
+      } else {
+        assert.ok(x - y > 0.99)
+        assert.equal(coarse.contactingStrands, 0)
+      }
+    }
+  })
+
+test('sweep timing spans substeps and ignores a near miss', async () => {
+  const stop = { kind: 'strandSweep' as const, entity: 'fine' }
+  const hit = await simulate(crossing('native', true, 0, 4), 10, 10, { stop })
+  assert.equal(hit.breakpoint?.kind, 'strandSweep')
+  if (hit.breakpoint?.kind === 'strandSweep') {
+    assert.equal(hit.breakpoint.tick, 1)
+    assert.ok(Math.abs(hit.breakpoint.fraction - 0.35) < 1e-7)
+  }
+  const miss = await simulate(crossing('native', true, 0.301), 1, 1, { stop })
+  assert.equal(miss.breakpoint, null)
+  assert.equal(miss.frames[1].strands!.fine.sweptCorrections, 0)
+  await assert.rejects(simulate(crossing('native', false), 1, 1, { stop }), /strand CCD/)
+})
+
+test('swept strand stops agree in sparse agent replay and simulation', async (t) => {
+  const scene = pairedBrush()
+  scene.fibers!.coarse.dynamics!.ccd = true
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    scene: brushGame(scene).scene,
+    label: 'Bristle sweep',
+  })
+  const stop = { kind: 'strandSweep' as const, entity: 'fine' }
+  const sim = await studio.call('simulate', { revision, steps: 60, stride: 60, stop, capture: true })
+  const trace = await studio.call('trace_game', {
+    revision,
+    stride: 60,
+    stop,
+    watch: ['fine'],
+    inputs: [{ x: 0, y: 0, ticks: 60 }],
+  })
+  assert.ok(sim.breakpoint && sim.breakpoint.tick < 60)
+  assert.equal(sim.capture!.simulation.tick, sim.breakpoint.tick)
+  assert.deepEqual(trace.breakpoint, sim.breakpoint)
+  assert.deepEqual(trace.samples.at(-1)!.objects.fine.strands, sim.frames.at(-1)!.strands!.fine)
+})

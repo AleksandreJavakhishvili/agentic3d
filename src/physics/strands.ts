@@ -114,7 +114,8 @@ function strands(
     if (edge.lengthSq() < 1e-20) edge.copy(normal).multiplyScalar(length)
     else edge.setLength(Math.sqrt(length * length - min * min)).addScaledVector(normal, min)
   }
-  const velocity = (settings.selfCollision || settings.collisionGroup) && new Float64Array(count * 6)
+  const velocity =
+    settings.selfCollision || settings.collisionGroup ? new Float64Array(count * 6) : undefined
   let corrected = false
   let maxTipDisplacementMm = 0
   function reset(pose: Matrix4, motion?: ReturnType<Solver['motion']>) {
@@ -260,6 +261,7 @@ function strands(
     geometry,
     reset,
     data,
+    velocity,
     correct,
     restoreVelocity,
     summary: () => ({ count, maxTipDisplacementMm }),
@@ -317,15 +319,18 @@ export function strandSystem(frame: Frame, input: PhysicsInput, solver: Solver) 
       members.map(({ name, system, radius, settings }) => ({
         name,
         data: system.data,
+        velocity: system.velocity,
         radius,
         selfCollision: !!settings.selfCollision,
+        ccd: settings.ccd,
         iterations: settings.collisionIterations ?? 4,
       })),
     )
     members.forEach((layer, i) => summaries.set(layer, () => contacts.summary(i)))
     return {
-      solve() {
-        contacts.solve((i) => members[i].system.correct())
+      captureStart: contacts.captureStart,
+      solve(index: number, count: number) {
+        contacts.solve((i) => members[i].system.correct(), index, count)
         for (const layer of members) layer.system.restoreVelocity()
       },
       reset(index: number) {
@@ -346,9 +351,10 @@ export function strandSystem(frame: Frame, input: PhysicsInput, solver: Solver) 
       for (const layer of layers) if (layer.body === index) layer.reset(seconds)
       for (const group of solvers) group.reset(index)
     },
-    step(seconds: number) {
+    step(seconds: number, index: number, count: number) {
+      for (const group of solvers) group.captureStart?.()
       for (const { pose, system } of layers) system.step(pose(seconds))
-      for (const group of solvers) group.solve()
+      for (const group of solvers) group.solve(index, count)
     },
     geometry(name: string) {
       return findLayer(name).system.geometry()
