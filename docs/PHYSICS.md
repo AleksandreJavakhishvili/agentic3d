@@ -26,6 +26,26 @@ Each body requires `type` (`fixed`, `kinematic` or `dynamic`) and `shape` (`box`
 
 Colliders use the center and scaled dimensions of the mesh's local bounding box. Boxes follow object rotation. Spheres use half the largest dimension as radius. Cylinders use half the larger XY dimension as radius and extend along local Z. These are solid approximations. A torus represented by a box will have no collision hole.
 
+## Collision layers
+
+Assign a `layer` and an optional `collidesWith` list to any fixed, dynamic or kinematic body. The same fields work inside prefabs. For example, two runners can share a platform and pass through one another.
+
+```json
+{
+  "floor": { "type": "fixed", "shape": "box", "layer": "terrain" },
+  "red": { "type": "dynamic", "shape": "sphere", "layer": "runner", "collidesWith": ["terrain"] },
+  "blue": { "type": "dynamic", "shape": "sphere", "layer": "runner", "collidesWith": ["terrain"] }
+}
+```
+
+- The layer defaults to `default`. Omitting the list accepts every layer. An empty array rejects every layer. Both bodies must accept the other's layer for a collision to produce an impulse or a contact.
+- Up to 16 distinct layers can occur in the expanded world. Names follow object identifier rules. Every name in an allow list must appear as a body layer. Duplicates and misspellings fail validation. Layer names stay global across prefab instances.
+- Filters affect rigid contacts. Gravity, springs, controller inputs, scripted impulses, proximity sensors and visibility operate independently. Keep the floor in the allow list to prevent an object from falling through it.
+- In a live SDK world, call `world.setCollisions('red', [])` to pass through every body, or `world.setCollisions('red')` to restore the authored list. A change immediately drops rejected contacts from `contacts()`. The next integration step resolves newly allowed contacts. Resetting a pose or toggling a body preserves the override. Reopening the world restores the scene configuration.
+- A custom backend receives an unsigned 32-bit `groups` value on each instance. Membership occupies the high 16 bits and the filter occupies the low 16. Use `canCollide(a.groups, b.groups)` before solving and implement `setGroups(index, groups)` for updates. The Rapier adapter wakes sleeping dynamic bodies on changes so a removed support can release a resting body. Frequent changes in large sleeping worlds can increase simulation work.
+
+See [Prism Lock](SANDBOX.md#change-collisions-during-play) for live switches, a winning recording and agent debugging.
+
 ## Compare solvers
 
 The [Switchback scene](../examples/marble-run.json) uses the native solver. Run these commands in a temporary project from the studio directory.

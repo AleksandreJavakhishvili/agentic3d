@@ -1,3 +1,4 @@
+import { canCollide } from './layers.js'
 import { makeSweep } from './broadphase.js'
 import { cylinderPair } from './cylinder-pair.js'
 import { boxContact } from './box-contact.js'
@@ -14,6 +15,7 @@ function makeBody(instance: Instance) {
   return {
     instance,
     enabled: true,
+    groups: instance.groups,
     ...massProperties(config, half),
     travel: new Vector3(),
     position: center.clone().applyQuaternion(rotation).add(position),
@@ -173,7 +175,7 @@ export const backend: PhysicsBackend = {
           const a = moving[i]
           if (!a.enabled) continue
           const pair = (b: Body, index: number) => {
-            if (!b.enabled) return
+            if (!b.enabled || !canCollide(a.groups, b.groups)) return
             stats.pairChecks++
             if (a.position.distanceToSquared(b.position) > (a.bound + b.bound + 2e-8) ** 2) return
             stats.narrowPhaseTests++
@@ -281,7 +283,10 @@ export const backend: PhysicsBackend = {
       },
       reset(i) {
         const b = bodies[i]
-        Object.assign(b, makeBody(b.instance), { enabled: b.enabled })
+        Object.assign(b, makeBody(b.instance), { enabled: b.enabled, groups: b.groups })
+      },
+      setGroups(i, groups) {
+        bodies[i].groups = groups
       },
       enable(i, enabled) {
         bodies[i].enabled = enabled

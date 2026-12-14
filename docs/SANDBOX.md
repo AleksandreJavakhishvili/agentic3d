@@ -171,7 +171,7 @@ Each fixed tick applies control input, advances the selected solver, collects co
 | action | none | On the rising edge of the action button |
 | timer | ticks | At every positive multiple of the interval |
 
-A rule can require `minScore`, a current `touching` pair, or `once` per session. Available actions add score, enable or disable an object, reset a dynamic body, apply a 3D impulse in kg mm/s, or finish with won or lost status. An explicit finish stops subsequent actions. Otherwise reaching the score goal at the end of the step wins. A reset restores the body's authored pose and velocities while retaining score and trigger history.
+A rule can require `minScore`, a current `touching` pair, or `once` per session. Available actions add score, change collision filters, enable or disable an object, reset a dynamic body, apply a 3D impulse in kg mm/s, or finish with won or lost status. An explicit finish stops subsequent actions. Otherwise reaching the score goal at the end of the step wins. A reset restores the body's authored pose and velocities while retaining score and trigger history.
 
 For example, this rule lets the moon jump only from the deck.
 
@@ -181,6 +181,33 @@ For example, this rule lets the moon jump only from the deck.
   "touching": ["moon", "deck"],
   "actions": [{ "type": "impulse", "target": "moon", "vector": [0, 0, 55] }]
 }
+```
+
+## Change collisions during play
+
+[Prism Lock](../examples/prism-lock.json) uses [collision layers](PHYSICS.md#collision-layers) to let a player pass through one color at a time. Roll right until the pearl touches the coral field. Keep pushing right and tap Space or Action. Release and tap again at the mint field. Both barriers remain visible. Each pair of lamps turns off after its switch fires. Reach the gold star to win.
+
+```json
+{
+  "on": { "type": "action" },
+  "touching": ["pearl", "coral_field"],
+  "actions": [
+    { "type": "collisions", "target": "pearl", "collidesWith": ["default", "foam"] }
+  ]
+}
+```
+
+The target must have a body. Omit `collidesWith` to restore its original filter. Contact triggers and touching guards use the contacts gathered before actions on this tick. Changes apply to physical movement on the next tick. For example, the first switch keeps the floor and mint field solid. The second switch makes coral solid again. Re-enabling collisions while overlapping can push the body out of the surface.
+
+Each such action emits a `collisions` event. Session and play results include active lists by name in `collisionOverrides` when present. Trace samples include `collidesWith` on watched objects with overrides. This example stops after the first switch at tick 121, then packages the full [recording](../examples/replays/prism-lock.json).
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/prism-lock.json
+  node -p "JSON.stringify({...require('./examples/replays/prism-lock.json'),stop:{kind:'event',type:'collisions',entity:'pearl'}})" | npm run -s x trace_game -
+  node -p "JSON.stringify({replay:require('./examples/replays/prism-lock.json')})" | npm run -s x package_game -
+)
 ```
 
 ## Live SDK control

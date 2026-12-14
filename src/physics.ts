@@ -1,3 +1,4 @@
+import { collisionLayers, layerFields, layerList, canCollide } from './physics/layers.js'
 import { springSystem, springSchema } from './physics/springs.js'
 import { id } from './id.js'
 import { driver } from './physics/kinematic.js'
@@ -9,6 +10,7 @@ import type { Frame } from './types.js'
 
 const vector = z.tuple([z.number(), z.number(), z.number()])
 const contact = {
+  ...layerFields,
   shape: z.enum(['box', 'sphere', 'cylinder']),
   friction: z.number().nonnegative().default(0.5),
   restitution: z.number().min(0).max(1).default(0),
@@ -43,6 +45,7 @@ function prepare(frame: Frame) {
   const config = expandedPhysics(frame.scene)
   if (!config) return
   const { gravity, dt, bodies, backend } = physicsSchema.parse(config)
+  const groups = collisionLayers(bodies)
   const names = Object.keys(bodies).sort()
   if (!names.length) throw Error('Physics needs at least one body')
   const bounds = new Map<string, Box3>()
@@ -79,6 +82,7 @@ function prepare(frame: Frame) {
     return {
       name,
       config: bodies[name],
+      groups: groups(bodies[name], bodies[name].collidesWith),
       drive,
       matrix: drive ? new Matrix4().compose(position, rotation, scale).toArray() : matrix.slice(),
       position,
@@ -88,7 +92,7 @@ function prepare(frame: Frame) {
       half,
     }
   })
-  return { gravity, dt, instances, backend, springs: config.springs }
+  return { gravity, dt, instances, backend, groups, springs: config.springs }
 }
 
 export function validatePhysics(frame: Frame): void {
@@ -102,7 +106,7 @@ export function validatePhysics(frame: Frame): void {
     )
 }
 
-export type PhysicsInput = Omit<NonNullable<ReturnType<typeof prepare>>, 'backend'>
+export type PhysicsInput = Omit<NonNullable<ReturnType<typeof prepare>>, 'backend' | 'groups'>
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
 export type Solver = {
@@ -120,6 +124,7 @@ export type Solver = {
   free(): void
   impulse(index: number, delta: Impulse, point?: Vector3): void
   reset(index: number): void
+  setGroups(index: number, groups: number): void
   enable(index: number, enabled: boolean): void
 }
 export type PhysicsBackend = {
@@ -147,6 +152,7 @@ export async function openPhysics(frame: Frame) {
   const backend = await loadBackend(input.backend)
   const solver = await backend.create(input)
   const indices = new Map(instances.map(({ name }, i) => [name, i]))
+  const activeGroups = instances.map((body) => body.groups)
   const disabled = new Set<string>()
   const invalidated = new Set<string>()
   // Keep authored matrices exact until integration, even for f32 backends.
@@ -188,7 +194,14 @@ export async function openPhysics(frame: Frame) {
       check()
       return solver
         .contacts()
-        .filter((pair) => !pair.some((name) => disabled.has(name) || invalidated.has(name)))
+        .filter(
+          ([a, b]) =>
+            !disabled.has(a) &&
+            !disabled.has(b) &&
+            !invalidated.has(a) &&
+            !invalidated.has(b) &&
+            canCollide(activeGroups[indices.get(a)!], activeGroups[indices.get(b)!]),
+        )
     },
     transforms() {
       check()
@@ -219,6 +232,17 @@ export async function openPhysics(frame: Frame) {
       solver.reset(index(name, true))
       authored.add(name)
       invalidated.add(name)
+    },
+    /** Change physical interactions without disabling the body. Omit layers to restore the scene filter. */
+    setCollisions(name: string, layers?: string[]) {
+      const i = index(name)
+      const groups =
+        layers === undefined
+          ? instances[i].groups
+          : input.groups(instances[i].config, layerList.parse(layers))
+      if (groups === activeGroups[i]) return
+      solver.setGroups(i, groups)
+      activeGroups[i] = groups
     },
     enable(name: string, enabled: boolean) {
       const i = index(name)

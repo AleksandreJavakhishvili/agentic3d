@@ -51,14 +51,16 @@ export const backend: PhysicsBackend = {
           desc.setTranslation(position.x, position.y, position.z).setRotation(rotation),
         )
         const shape = collider(instance)
+          .setCollisionGroups(instance.groups)
           .setTranslation(center.x, center.y, center.z)
           .setFriction(config.friction)
           .setRestitution(config.restitution)
         if (config.type === 'dynamic') shape.setMass(config.mass)
-        names.set(world.createCollider(shape, body).handle, instance.name)
+        const physical = world.createCollider(shape, body)
+        names.set(physical.handle, instance.name)
         // Make impulses valid before the very first integration step.
         if (config.type === 'dynamic') body.recomputeMassPropertiesFromColliders()
-        return { body, instance }
+        return { body, instance, physical }
       })
       const driven = bodies.filter((b) => b.instance.drive)
       return {
@@ -86,6 +88,11 @@ export const backend: PhysicsBackend = {
           body.setRotation(rotation, true)
           body.setLinvel(new Vector3(...config.velocity), true)
           body.setAngvel(new Vector3(...config.angularVelocity), true)
+        },
+        setGroups(i, groups) {
+          bodies[i].physical.setCollisionGroups(groups)
+          // Removing a supporting surface must also wake sleepers resting on it.
+          for (const { body } of bodies) if (body.isDynamic() && body.isSleeping()) body.wakeUp()
         },
         enable(i, enabled) {
           const { body } = bodies[i]

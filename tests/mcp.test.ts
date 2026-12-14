@@ -145,4 +145,16 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     assert.deepEqual(Buffer.from(image.data, 'base64'), readFileSync(report.png))
   }
   assert.equal((await ok('inspect')).revision, orchard.revision)
+  const prism = await ok('replace', {
+    base: orchard.revision,
+    label: 'collision layers',
+    scene: JSON.parse(readFileSync('examples/prism-lock.json', 'utf8')),
+  })
+  const layerChange = await ok('trace_game', {
+    revision: prism.revision,
+    ...JSON.parse(readFileSync('examples/replays/prism-lock.json', 'utf8')),
+    stop: { kind: 'event', type: 'collisions', entity: 'pearl' },
+  })
+  assert.equal(layerChange.breakpoint.tick, 121)
+  assert.deepEqual(layerChange.samples.at(-1).objects.pearl.collidesWith, ['default', 'foam'])
 })

@@ -1,0 +1,270 @@
+{
+  "version": 1,
+  "name": "Prism Lock",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "ocean": { "kind": "matte", "roughness": 0.4, "color": "#112437" },
+    "blue": { "kind": "matte", "roughness": 0.4, "color": "#266479" },
+    "foam": { "kind": "matte", "roughness": 0.4, "color": "#a7f6e4" },
+    "coral": { "kind": "matte", "roughness": 0.4, "color": "#ff6349" },
+    "lemon": { "kind": "matte", "roughness": 0.4, "color": "#ffcc44" },
+    "white": { "kind": "matte", "roughness": 0.4, "color": "#fff6db" },
+    "pine": { "kind": "matte", "roughness": 0.4, "color": "#126456" }
+  },
+  "parts": {
+    "hull": { "material": "ocean", "position": [0, 0, -4], "dimensions": [168, 72, 5], "shape": "box" },
+    "deck": { "material": "blue", "position": [0, 0, -1], "dimensions": [164, 68, 2], "shape": "box" },
+    "pearl": {
+      "material": "white",
+      "position": [-68, 0, 4],
+      "dimensions": [8, 8, 8],
+      "shape": "sphere"
+    },
+    "finish": {
+      "material": "lemon",
+      "position": [68, 0, 0.2],
+      "dimensions": [19, 19, 0.4],
+      "shape": "cylinder"
+    },
+    "pad": {
+      "material": "ocean",
+      "position": [68, 0, 0.45],
+      "dimensions": [15, 15, 0.3],
+      "shape": "cylinder"
+    },
+    "star": { "material": "lemon", "position": [68, 0, 3], "dimensions": [7, 7, 5], "shape": "sphere" },
+    "rail0": { "material": "ocean", "position": [0, 33, 2], "dimensions": [164, 2, 6], "shape": "box" },
+    "end0": { "material": "ocean", "position": [81, 0, 2], "dimensions": [2, 64, 6], "shape": "box" },
+    "rail1": { "material": "ocean", "position": [0, -33, 2], "dimensions": [164, 2, 6], "shape": "box" },
+    "end1": { "material": "ocean", "position": [-81, 0, 2], "dimensions": [2, 64, 6], "shape": "box" }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, -600],
+    "bodies": {
+      "deck": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "pearl": { "type": "dynamic", "shape": "sphere", "layer": "runner", "friction": 0.15 },
+      "end0": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "rail0": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "end1": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "rail1": { "type": "fixed", "shape": "box", "friction": 0.2 }
+    }
+  },
+  "camera": { "eye": [0, -95, 147], "target": [0, 0, 0], "span": 130 },
+  "exposure": 1.25,
+  "lights": {
+    "key": { "position": [-55, -40, 130], "size": 105, "power": 44000, "color": "#fff5de" },
+    "fill": { "position": [62, 30, 100], "size": 80, "power": 28000, "color": "#cce9ff" }
+  },
+  "game": {
+    "mode": "sandbox",
+    "player": "pearl",
+    "instructions": "Roll right to the gold star. While pushing against each barrier, tap Space or Action to pass through its color. Release before the next lock.",
+    "goal": 3,
+    "entities": {
+      "pearl": { "controller": { "speed": 48, "response": 22 } },
+      "finish": { "sensor": { "radius": 9 } }
+    },
+    "rules": [
+      {
+        "on": { "type": "action" },
+        "touching": ["pearl", "coral_field"],
+        "actions": [
+          { "type": "collisions", "target": "pearl", "collidesWith": ["default", "foam"] },
+          { "type": "enable", "target": "coral_lamp", "value": false },
+          { "type": "enable", "target": "coral_beacon", "value": false }
+        ]
+      },
+      {
+        "on": { "type": "contact", "entity": "pearl", "other": "coral_field" },
+        "once": true,
+        "actions": [{ "type": "score", "amount": 1 }]
+      },
+      {
+        "on": { "type": "action" },
+        "touching": ["pearl", "foam_field"],
+        "actions": [
+          { "type": "collisions", "target": "pearl", "collidesWith": ["default", "coral"] },
+          { "type": "enable", "target": "foam_lamp", "value": false },
+          { "type": "enable", "target": "foam_beacon", "value": false }
+        ]
+      },
+      {
+        "on": { "type": "contact", "entity": "pearl", "other": "foam_field" },
+        "once": true,
+        "actions": [{ "type": "score", "amount": 1 }]
+      },
+      {
+        "on": { "type": "enter", "entity": "finish" },
+        "actions": [
+          { "type": "collisions", "target": "pearl" },
+          { "type": "score", "amount": 1 }
+        ]
+      }
+    ]
+  },
+  "prefabs": {
+    "lane": {
+      "parts": {
+        "dash": {
+          "material": "foam",
+          "position": [0, 0, 0.08],
+          "dimensions": [4, 1, 0.16],
+          "shape": "box"
+        },
+        "upper": {
+          "material": "ocean",
+          "position": [0, 23, 0.08],
+          "dimensions": [5, 5, 0.16],
+          "shape": "cylinder"
+        },
+        "lower": {
+          "material": "ocean",
+          "position": [0, -23, 0.08],
+          "dimensions": [5, 5, 0.16],
+          "shape": "cylinder"
+        }
+      }
+    },
+    "coral": {
+      "parts": {
+        "field": {
+          "material": "coral",
+          "position": [0, 0, 3],
+          "dimensions": [2, 64, 6],
+          "shape": "box"
+        },
+        "north": {
+          "material": "ocean",
+          "position": [0, 29, 5],
+          "dimensions": [10, 7, 10],
+          "shape": "box"
+        },
+        "south": {
+          "material": "ocean",
+          "position": [0, -29, 5],
+          "dimensions": [10, 7, 10],
+          "shape": "box"
+        },
+        "lamp": {
+          "material": "coral",
+          "position": [0, -29, 11],
+          "dimensions": [6, 6, 2],
+          "shape": "cylinder"
+        },
+        "beacon": {
+          "material": "coral",
+          "position": [0, 29, 11],
+          "dimensions": [6, 6, 2],
+          "shape": "cylinder"
+        },
+        "pin0": {
+          "material": "white",
+          "position": [0, -20, 6.1],
+          "dimensions": [1.5, 4, 0.2],
+          "shape": "box"
+        },
+        "pin1": {
+          "material": "white",
+          "position": [0, -10, 6.1],
+          "dimensions": [1.5, 4, 0.2],
+          "shape": "box"
+        },
+        "pin2": {
+          "material": "white",
+          "position": [0, 0, 6.1],
+          "dimensions": [1.5, 4, 0.2],
+          "shape": "box"
+        },
+        "pin3": {
+          "material": "white",
+          "position": [0, 10, 6.1],
+          "dimensions": [1.5, 4, 0.2],
+          "shape": "box"
+        },
+        "pin4": {
+          "material": "white",
+          "position": [0, 20, 6.1],
+          "dimensions": [1.5, 4, 0.2],
+          "shape": "box"
+        }
+      },
+      "bodies": { "field": { "type": "fixed", "shape": "box", "friction": 0.2, "layer": "coral" } }
+    },
+    "foam": {
+      "parts": {
+        "field": { "material": "foam", "position": [0, 0, 3], "dimensions": [2, 64, 6], "shape": "box" },
+        "north": {
+          "material": "ocean",
+          "position": [0, 29, 5],
+          "dimensions": [10, 7, 10],
+          "shape": "box"
+        },
+        "south": {
+          "material": "ocean",
+          "position": [0, -29, 5],
+          "dimensions": [10, 7, 10],
+          "shape": "box"
+        },
+        "lamp": {
+          "material": "foam",
+          "position": [0, -29, 11],
+          "dimensions": [6, 6, 2],
+          "shape": "cylinder"
+        },
+        "beacon": {
+          "material": "foam",
+          "position": [0, 29, 11],
+          "dimensions": [6, 6, 2],
+          "shape": "cylinder"
+        },
+        "pin0": {
+          "material": "white",
+          "position": [0, -20, 6.1],
+          "dimensions": [1.5, 4, 0.2],
+          "shape": "box"
+        },
+        "pin1": {
+          "material": "white",
+          "position": [0, -10, 6.1],
+          "dimensions": [1.5, 4, 0.2],
+          "shape": "box"
+        },
+        "pin2": {
+          "material": "white",
+          "position": [0, 0, 6.1],
+          "dimensions": [1.5, 4, 0.2],
+          "shape": "box"
+        },
+        "pin3": {
+          "material": "white",
+          "position": [0, 10, 6.1],
+          "dimensions": [1.5, 4, 0.2],
+          "shape": "box"
+        },
+        "pin4": {
+          "material": "white",
+          "position": [0, 20, 6.1],
+          "dimensions": [1.5, 4, 0.2],
+          "shape": "box"
+        }
+      },
+      "bodies": { "field": { "type": "fixed", "shape": "box", "friction": 0.2, "layer": "foam" } }
+    }
+  },
+  "instances": {
+    "lane0": { "prefab": "lane", "position": [-70, 0, 0] },
+    "lane1": { "prefab": "lane", "position": [-58, 0, 0] },
+    "lane2": { "prefab": "lane", "position": [-46, 0, 0] },
+    "lane3": { "prefab": "lane", "position": [-22, 0, 0] },
+    "lane4": { "prefab": "lane", "position": [-10, 0, 0] },
+    "lane5": { "prefab": "lane", "position": [2, 0, 0] },
+    "lane6": { "prefab": "lane", "position": [14, 0, 0] },
+    "lane7": { "prefab": "lane", "position": [26, 0, 0] },
+    "lane8": { "prefab": "lane", "position": [50, 0, 0] },
+    "lane9": { "prefab": "lane", "position": [62, 0, 0] },
+    "coral": { "prefab": "coral", "position": [-34, 0, 0] },
+    "foam": { "prefab": "foam", "position": [38, 0, 0] }
+  }
+}

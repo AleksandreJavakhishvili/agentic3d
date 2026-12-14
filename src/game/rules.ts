@@ -1,3 +1,4 @@
+import { collisionLayers, layerList } from '../physics/layers.js'
 import { followSchema } from './follow.js'
 import { validateBodyTracks } from '../animated-pose.js'
 import { expandedParts, expandedPhysics } from './prefabs.js'
@@ -19,6 +20,7 @@ const component = z.strictObject({
 const scalar = z.number().min(-1e6).max(1e6)
 const action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('score'), amount: z.int().min(-10000).max(10000) }),
+  z.strictObject({ type: z.literal('collisions'), target: name, collidesWith: layerList.optional() }),
   z.strictObject({ type: z.literal('enable'), target: name, value: z.boolean() }),
   z.strictObject({ type: z.literal('reset'), target: name }),
   z.strictObject({
@@ -65,6 +67,7 @@ export const eventType = z.enum([
   'score',
   'reset',
   'impulse',
+  'collisions',
   'enabled',
   'disabled',
   'won',
@@ -80,6 +83,7 @@ export function validateSandbox(frame: Frame) {
   const layout = expandedParts(frame.scene)
   validateBodyTracks(frame.scene, physics, layout)
   const bodies = physics.bodies
+  const groups = collisionLayers(bodies)
   function check(id: string, role: 'object' | 'body' | 'dynamic' = 'object') {
     if (!Object.hasOwn(frame.model.objects, id)) throw Error('Unknown entity ' + id)
     if (role !== 'object' && !Object.hasOwn(bodies, id)) throw Error('Missing body ' + id)
@@ -106,6 +110,10 @@ export function validateSandbox(frame: Frame) {
       throw Error('Missing sensor ' + on.entity)
     for (const a of actions) {
       if (a.type === 'impulse' || a.type === 'reset') check(a.target, 'dynamic')
+      if (a.type === 'collisions') {
+        check(a.target, 'body')
+        groups(bodies[a.target], a.collidesWith)
+      }
       if (a.type === 'enable') check(a.target)
     }
   }

@@ -71,13 +71,14 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
   })
   try {
     function sample() {
-      const { ticks, status, score, transforms, hidden, camera } = session.snapshot()
+      const { ticks, status, score, transforms, hidden, camera, collisionOverrides } = session.snapshot()
       const objects = Object.fromEntries(
         watch.map((name) => [
           name,
           {
             matrix: transforms[name] ?? frame.model.objects[name].matrix.slice(),
             visible: !hidden.includes(name),
+            ...(collisionOverrides?.[name] ? { collidesWith: collisionOverrides[name] } : {}),
           },
         ]),
       )

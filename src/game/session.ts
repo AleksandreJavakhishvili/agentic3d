@@ -62,6 +62,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     if (body.type === 'dynamic') velocities.set(id, new Vector3(...body.velocity))
   }
   for (const [id, c] of components) if (c.controller) clearVelocity(id)
+  const overrides = new Map<string, string[]>()
   const events: GameEvent[] = []
   let touching = new Set<string>()
   const point = (id: string, matrices = poses) =>
@@ -190,6 +191,12 @@ export async function createSession(frame: Frame, observer?: Observer) {
               emit('impulse', a.target)
             }
             break
+          case 'collisions':
+            world.setCollisions(a.target, a.collidesWith)
+            if (a.collidesWith) overrides.set(a.target, a.collidesWith)
+            else overrides.delete(a.target)
+            emit('collisions', a.target)
+            break
           case 'enable':
             if (a.value) hidden.delete(a.target)
             else hidden.add(a.target)
@@ -215,6 +222,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       status,
       score,
       ...(follow ? { camera: follow.camera(ticks * dt) } : {}),
+      ...(overrides.size ? { collisionOverrides: structuredClone(Object.fromEntries(overrides)) } : {}),
       transforms: structuredClone(poses),
       hidden: [...invisible],
       events: events.map((e) => ({ ...e })),

@@ -16,6 +16,8 @@ Run `npm run diamond` to compare loose cuts and mounted stones under rotating li
 
 ## Play a physics game
 
+Try [Prism Lock](docs/SANDBOX.md#change-collisions-during-play) to switch collision layers at runtime and inspect the exact tick when a barrier becomes passable.
+
 Play [Lantern Run](docs/SANDBOX.md#follow-a-moving-object) to follow a rolling pearl across a long course and verify the framing at every tick.
 
 Try [Orbit Arcade](docs/SANDBOX.md#animated-gameplay-and-lighting) for moving sensors, animated lighting and a winning replay you can take over.
