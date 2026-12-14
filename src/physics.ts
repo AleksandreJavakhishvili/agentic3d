@@ -1,3 +1,5 @@
+import { springSystem, springSchema } from './physics/springs.js'
+import { id } from './id.js'
 import { driver } from './physics/kinematic.js'
 import { expandedPhysics } from './game/prefabs.js'
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three'
@@ -33,6 +35,7 @@ export const physicsSchema = z.strictObject({
     .max(1 / 30)
     .default(1 / 120),
   bodies: z.record(z.string(), body),
+  springs: z.record(id, springSchema).optional(),
 })
 
 function prepare(frame: Frame) {
@@ -80,17 +83,25 @@ function prepare(frame: Frame) {
       half,
     }
   })
-  return { gravity, dt, instances, backend }
+  return { gravity, dt, instances, backend, springs: config.springs }
 }
 
 export function validatePhysics(frame: Frame): void {
-  prepare(frame)
+  const input = prepare(frame)
+  if (input)
+    springSystem(frame, input)?.place(
+      (name) => frame.model.objects[name].matrix,
+      (name, matrix) => {
+        frame.model.objects[name].matrix = matrix
+      },
+    )
 }
 
 export type PhysicsInput = Omit<NonNullable<ReturnType<typeof prepare>>, 'backend'>
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
-type Solver = {
+export type Solver = {
+  motion(index: number): { position: Vector3; orientation: Quaternion; velocity: Vector3; spin: Vector3 }
   diagnostics?(): {
     substeps: number
     directPasses: number
@@ -102,7 +113,7 @@ type Solver = {
   contacts(): [string, string][]
   transforms(): Transforms
   free(): void
-  impulse(index: number, delta: Impulse): void
+  impulse(index: number, delta: Impulse, point?: Vector3): void
   reset(index: number): void
   enable(index: number, enabled: boolean): void
 }
@@ -126,6 +137,8 @@ export async function openPhysics(frame: Frame) {
   const input = prepare(frame)
   if (!input) throw Error('Scene has no physics')
   const { instances, dt } = input
+  const springs = springSystem(frame, input)
+  let loads: Record<string, number> = {}
   const backend = await loadBackend(input.backend)
   const solver = await backend.create(input)
   const indices = new Map(instances.map(({ name }, i) => [name, i]))
@@ -150,11 +163,16 @@ export async function openPhysics(frame: Frame) {
     dt,
     step() {
       check()
+      if (springs) loads = springs.step(solver, disabled, (ticks + 1) * dt)
       solver.step((ticks + 1) * dt)
       ticks++
       invalidated.clear()
       for (const name of authored)
         if (!disabled.has(name) || instances[indices.get(name)!].drive) authored.delete(name)
+    },
+    springLoads() {
+      check()
+      return { ...loads }
     },
     diagnostics() {
       check()
@@ -170,6 +188,12 @@ export async function openPhysics(frame: Frame) {
       check()
       const matrices = solver.transforms()
       for (const name of authored) matrices[name] = instances[indices.get(name)!].matrix.slice()
+      springs?.place(
+        (name) => matrices[name],
+        (name, matrix) => {
+          matrices[name] = matrix
+        },
+      )
       return matrices
     },
     /** Linear impulse at the center of mass, in kg mm/s. Disabled bodies ignore inputs. */
@@ -228,7 +252,13 @@ export async function simulate(
       }
     : undefined
   try {
-    const frames = [{ step: 0, contacts: world.contacts(), transforms: world.transforms() }]
+    const snapshot = (step: number, contacts = world.contacts()) => ({
+      step,
+      contacts,
+      transforms: world.transforms(),
+      ...(frame.scene.physics?.springs ? { springLoads: world.springLoads() } : {}),
+    })
+    const frames = [snapshot(0)]
     for (let step = 1; step <= steps; step++) {
       const before = profile ? performance.now() : 0
       world.step()
@@ -241,7 +271,7 @@ export async function simulate(
         profile.contactPairTicks += contacts.length
         profile.peakPairs = Math.max(profile.peakPairs, contacts.length)
       }
-      if (sample) frames.push({ step, contacts, transforms: world.transforms() })
+      if (sample) frames.push(snapshot(step, contacts))
     }
     return {
       backend: world.backend,

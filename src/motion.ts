@@ -149,6 +149,7 @@ export function freezeFrame(frame: Frame): Scene {
   delete frozen.physics
   if (frame.scene.physics) {
     const { parts } = expandedParts(frozen)
+    const links = new Set(Object.values(frame.scene.physics.springs ?? {}).map((s) => s.visual))
     for (const [name, part] of Object.entries(parts)) {
       if (!Object.hasOwn(frame.model.objects, name)) {
         delete parts[name]
@@ -157,6 +158,14 @@ export function freezeFrame(frame: Frame): Scene {
       const matrix = new Matrix4().fromArray(frame.model.objects[name].matrix)
       parts[name] = {
         ...part,
+        ...(links.has(name)
+          ? {
+              dimensions: new Vector3()
+                .setFromMatrixScale(matrix)
+                .clampScalar(0.001, Infinity)
+                .toArray(),
+            }
+          : {}),
         parent: null,
         position: new Vector3().setFromMatrixPosition(matrix).toArray(),
         rotation: worldAngles(matrix),

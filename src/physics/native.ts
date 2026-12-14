@@ -2,7 +2,7 @@ import { makeSweep } from './broadphase.js'
 import { cylinderPair } from './cylinder-pair.js'
 import { boxContact } from './box-contact.js'
 import { boxCylinder } from './box-cylinder.js'
-import { constraint } from './impulse.js'
+import { constraint, massProperties, torque } from './impulse.js'
 import type { Manifold } from './contact.js'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import type { PhysicsBackend, PhysicsInput } from '../physics.js'
@@ -10,35 +10,12 @@ import type { PhysicsBackend, PhysicsInput } from '../physics.js'
 type Instance = PhysicsInput['instances'][number]
 function makeBody(instance: Instance) {
   const { center, position, rotation, half, config } = instance
-  const radius = config.shape === 'sphere' ? Math.max(half.x, half.y, half.z) : 0
   const dynamic = config.type === 'dynamic'
-  const invMass = dynamic ? 1 / config.mass : 0
-  const { x, y, z } = half
-  const cylinder = config.shape === 'cylinder'
-  const r = Math.max(x, y)
-  // Principal inverse moments of a uniform solid cylinder about local Z.
-  const transverse = (12 * invMass) / (3 * r * r + 4 * z * z)
-  const invInertia = !dynamic
-    ? new Vector3()
-    : radius
-      ? new Vector3().setScalar((2.5 * invMass) / (radius * radius))
-      : cylinder
-        ? new Vector3(transverse, transverse, (2 * invMass) / (r * r))
-        : new Vector3(
-            (3 * invMass) / (y * y + z * z),
-            (3 * invMass) / (x * x + z * z),
-            (3 * invMass) / (x * x + y * y),
-          )
   return {
     instance,
     enabled: true,
-    bound: radius || (cylinder ? Math.hypot(r, z) : half.length()),
-    size: radius || (cylinder ? Math.min(r, z) : Math.min(x, y, z)),
-    cylinder,
-    radius,
-    invMass,
+    ...massProperties(config, half),
     travel: new Vector3(),
-    invInertia,
     position: center.clone().applyQuaternion(rotation).add(position),
     orientation: rotation.clone(),
     inverse: rotation.clone().invert(),
@@ -287,9 +264,20 @@ export const backend: PhysicsBackend = {
       }
     }
     return {
-      impulse(i, delta) {
+      motion(i) {
         const b = bodies[i]
-        b.velocity.addScaledVector(new Vector3(...delta), b.invMass)
+        return {
+          position: b.position.clone(),
+          orientation: b.orientation.clone(),
+          velocity: b.velocity.clone(),
+          spin: b.spin.clone(),
+        }
+      },
+      impulse(i, delta, point) {
+        const b = bodies[i]
+        const push = new Vector3(...delta)
+        b.velocity.addScaledVector(push, b.invMass)
+        if (point) b.spin.add(torque(b, point.clone().sub(b.position).cross(push)))
       },
       reset(i) {
         const b = bodies[i]

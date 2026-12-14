@@ -1,0 +1,609 @@
+{
+  "version": 1,
+  "name": "Pendulum wave",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "coral": {
+      "color": "#ed4d32",
+      "kind": "matte",
+      "roughness": 0.18
+    },
+    "flame": {
+      "color": "#fe852f",
+      "kind": "matte",
+      "roughness": 0.18
+    },
+    "honey": {
+      "color": "#f7be37",
+      "kind": "matte",
+      "roughness": 0.18
+    },
+    "lime": {
+      "color": "#9cc857",
+      "kind": "matte",
+      "roughness": 0.18
+    },
+    "lagoon": {
+      "color": "#09aea0",
+      "kind": "matte",
+      "roughness": 0.18
+    },
+    "blue": {
+      "color": "#217dcc",
+      "kind": "matte",
+      "roughness": 0.18
+    },
+    "iris": {
+      "color": "#8856dd",
+      "kind": "matte",
+      "roughness": 0.18
+    },
+    "navy": {
+      "color": "#132537",
+      "kind": "metal",
+      "roughness": 0.28
+    },
+    "enamel": {
+      "color": "#1d364d",
+      "kind": "matte",
+      "roughness": 0.36
+    },
+    "brass": {
+      "color": "#fcd280",
+      "kind": "metal",
+      "roughness": 0.2
+    },
+    "cord": {
+      "color": "#354d5d",
+      "kind": "metal",
+      "roughness": 0.38
+    }
+  },
+  "parts": {
+    "base": {
+      "shape": "box",
+      "material": "navy",
+      "position": [0, 0, 3],
+      "dimensions": [158, 70, 6]
+    },
+    "trim": {
+      "shape": "box",
+      "material": "brass",
+      "position": [0, 0, 6.5],
+      "dimensions": [157, 69, 1]
+    },
+    "top": {
+      "shape": "box",
+      "material": "enamel",
+      "position": [0, 0, 8],
+      "dimensions": [156, 68, 2]
+    },
+    "post0": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [-72, 0, 49],
+      "dimensions": [5, 5, 80]
+    },
+    "socket0": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [-72, 0, 12],
+      "dimensions": [10, 10, 6]
+    },
+    "cap0": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [-72, 0, 89],
+      "dimensions": [7, 7, 7]
+    },
+    "post1": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [72, 0, 49],
+      "dimensions": [5, 5, 80]
+    },
+    "socket1": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [72, 0, 12],
+      "dimensions": [10, 10, 6]
+    },
+    "cap1": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [72, 0, 89],
+      "dimensions": [7, 7, 7]
+    },
+    "rail": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [0, 0, 89],
+      "dimensions": [4, 4, 146],
+      "rotation": [0, 90, 0]
+    },
+    "coral": {
+      "shape": "sphere",
+      "material": "coral",
+      "position": [-54, 28.16, 31.528143],
+      "dimensions": [14, 14, 14]
+    },
+    "button0": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [0, 0, 6.8],
+      "dimensions": [4, 4, 1.6],
+      "parent": "coral"
+    },
+    "thread0_0": {
+      "shape": "cylinder",
+      "material": "cord",
+      "position": [0, 0, 0],
+      "dimensions": [0.52, 0.52, 1]
+    },
+    "pin0_0": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [-60, 0, 89],
+      "dimensions": [5, 5, 2.1],
+      "rotation": [0, 90, 0]
+    },
+    "thread0_1": {
+      "shape": "cylinder",
+      "material": "cord",
+      "position": [0, 0, 0],
+      "dimensions": [0.52, 0.52, 1]
+    },
+    "pin0_1": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [-48, 0, 89],
+      "dimensions": [5, 5, 2.1],
+      "rotation": [0, 90, 0]
+    },
+    "flame": {
+      "shape": "sphere",
+      "material": "flame",
+      "position": [-36, 23.99432, 40.029897],
+      "dimensions": [14, 14, 14]
+    },
+    "button1": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [0, 0, 6.8],
+      "dimensions": [4, 4, 1.6],
+      "parent": "flame"
+    },
+    "thread1_0": {
+      "shape": "cylinder",
+      "material": "cord",
+      "position": [0, 0, 0],
+      "dimensions": [0.52, 0.52, 1]
+    },
+    "pin1_0": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [-42, 0, 89],
+      "dimensions": [5, 5, 2.1],
+      "rotation": [0, 90, 0]
+    },
+    "thread1_1": {
+      "shape": "cylinder",
+      "material": "cord",
+      "position": [0, 0, 0],
+      "dimensions": [0.52, 0.52, 1]
+    },
+    "pin1_1": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [-30, 0, 89],
+      "dimensions": [5, 5, 2.1],
+      "rotation": [0, 90, 0]
+    },
+    "honey": {
+      "shape": "sphere",
+      "material": "honey",
+      "position": [-18, 20.68898, 46.775778],
+      "dimensions": [14, 14, 14]
+    },
+    "button2": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [0, 0, 6.8],
+      "dimensions": [4, 4, 1.6],
+      "parent": "honey"
+    },
+    "thread2_0": {
+      "shape": "cylinder",
+      "material": "cord",
+      "position": [0, 0, 0],
+      "dimensions": [0.52, 0.52, 1]
+    },
+    "pin2_0": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [-24, 0, 89],
+      "dimensions": [5, 5, 2.1],
+      "rotation": [0, 90, 0]
+    },
+    "thread2_1": {
+      "shape": "cylinder",
+      "material": "cord",
+      "position": [0, 0, 0],
+      "dimensions": [0.52, 0.52, 1]
+    },
+    "pin2_1": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [-12, 0, 89],
+      "dimensions": [5, 5, 2.1],
+      "rotation": [0, 90, 0]
+    },
+    "lime": {
+      "shape": "sphere",
+      "material": "lime",
+      "position": [0, 18.0224, 52.218011],
+      "dimensions": [14, 14, 14]
+    },
+    "button3": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [0, 0, 6.8],
+      "dimensions": [4, 4, 1.6],
+      "parent": "lime"
+    },
+    "thread3_0": {
+      "shape": "cylinder",
+      "material": "cord",
+      "position": [0, 0, 0],
+      "dimensions": [0.52, 0.52, 1]
+    },
+    "pin3_0": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [-6, 0, 89],
+      "dimensions": [5, 5, 2.1],
+      "rotation": [0, 90, 0]
+    },
+    "thread3_1": {
+      "shape": "cylinder",
+      "material": "cord",
+      "position": [0, 0, 0],
+      "dimensions": [0.52, 0.52, 1]
+    },
+    "pin3_1": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [6, 0, 89],
+      "dimensions": [5, 5, 2.1],
+      "rotation": [0, 90, 0]
+    },
+    "lagoon": {
+      "shape": "sphere",
+      "material": "lagoon",
+      "position": [18, 15.84, 56.67208],
+      "dimensions": [14, 14, 14]
+    },
+    "button4": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [0, 0, 6.8],
+      "dimensions": [4, 4, 1.6],
+      "parent": "lagoon"
+    },
+    "thread4_0": {
+      "shape": "cylinder",
+      "material": "cord",
+      "position": [0, 0, 0],
+      "dimensions": [0.52, 0.52, 1]
+    },
+    "pin4_0": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [12, 0, 89],
+      "dimensions": [5, 5, 2.1],
+      "rotation": [0, 90, 0]
+    },
+    "thread4_1": {
+      "shape": "cylinder",
+      "material": "cord",
+      "position": [0, 0, 0],
+      "dimensions": [0.52, 0.52, 1]
+    },
+    "pin4_1": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [24, 0, 89],
+      "dimensions": [5, 5, 2.1],
+      "rotation": [0, 90, 0]
+    },
+    "blue": {
+      "shape": "sphere",
+      "material": "blue",
+      "position": [36, 14.03128, 60.363504],
+      "dimensions": [14, 14, 14]
+    },
+    "button5": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [0, 0, 6.8],
+      "dimensions": [4, 4, 1.6],
+      "parent": "blue"
+    },
+    "thread5_0": {
+      "shape": "cylinder",
+      "material": "cord",
+      "position": [0, 0, 0],
+      "dimensions": [0.52, 0.52, 1]
+    },
+    "pin5_0": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [30, 0, 89],
+      "dimensions": [5, 5, 2.1],
+      "rotation": [0, 90, 0]
+    },
+    "thread5_1": {
+      "shape": "cylinder",
+      "material": "cord",
+      "position": [0, 0, 0],
+      "dimensions": [0.52, 0.52, 1]
+    },
+    "pin5_1": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [42, 0, 89],
+      "dimensions": [5, 5, 2.1],
+      "rotation": [0, 90, 0]
+    },
+    "iris": {
+      "shape": "sphere",
+      "material": "iris",
+      "position": [54, 12.515556, 63.456952],
+      "dimensions": [14, 14, 14]
+    },
+    "button6": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [0, 0, 6.8],
+      "dimensions": [4, 4, 1.6],
+      "parent": "iris"
+    },
+    "thread6_0": {
+      "shape": "cylinder",
+      "material": "cord",
+      "position": [0, 0, 0],
+      "dimensions": [0.52, 0.52, 1]
+    },
+    "pin6_0": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [48, 0, 89],
+      "dimensions": [5, 5, 2.1],
+      "rotation": [0, 90, 0]
+    },
+    "thread6_1": {
+      "shape": "cylinder",
+      "material": "cord",
+      "position": [0, 0, 0],
+      "dimensions": [0.52, 0.52, 1]
+    },
+    "pin6_1": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [60, 0, 89],
+      "dimensions": [5, 5, 2.1],
+      "rotation": [0, 90, 0]
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.004166666666666667,
+    "gravity": [0, 0, -800],
+    "bodies": {
+      "rail": {
+        "type": "fixed",
+        "shape": "cylinder"
+      },
+      "coral": {
+        "type": "dynamic",
+        "shape": "sphere",
+        "mass": 1
+      },
+      "flame": {
+        "type": "dynamic",
+        "shape": "sphere",
+        "mass": 1
+      },
+      "honey": {
+        "type": "dynamic",
+        "shape": "sphere",
+        "mass": 1
+      },
+      "lime": {
+        "type": "dynamic",
+        "shape": "sphere",
+        "mass": 1
+      },
+      "lagoon": {
+        "type": "dynamic",
+        "shape": "sphere",
+        "mass": 1
+      },
+      "blue": {
+        "type": "dynamic",
+        "shape": "sphere",
+        "mass": 1
+      },
+      "iris": {
+        "type": "dynamic",
+        "shape": "sphere",
+        "mass": 1
+      }
+    },
+    "springs": {
+      "line0_0": {
+        "a": "rail",
+        "anchorA": [0, 0, -60],
+        "b": "coral",
+        "restLength": 64.200635,
+        "stiffness": 5000,
+        "damping": 80,
+        "tensionOnly": true,
+        "visual": "thread0_0"
+      },
+      "line0_1": {
+        "a": "rail",
+        "anchorA": [0, 0, -48],
+        "b": "coral",
+        "restLength": 64.200635,
+        "stiffness": 5000,
+        "damping": 80,
+        "tensionOnly": true,
+        "visual": "thread0_1"
+      },
+      "line1_0": {
+        "a": "rail",
+        "anchorA": [0, 0, -42],
+        "b": "flame",
+        "restLength": 54.78163,
+        "stiffness": 5000,
+        "damping": 80,
+        "tensionOnly": true,
+        "visual": "thread1_0"
+      },
+      "line1_1": {
+        "a": "rail",
+        "anchorA": [0, 0, -30],
+        "b": "flame",
+        "restLength": 54.78163,
+        "stiffness": 5000,
+        "damping": 80,
+        "tensionOnly": true,
+        "visual": "thread1_1"
+      },
+      "line2_0": {
+        "a": "rail",
+        "anchorA": [0, 0, -24],
+        "b": "honey",
+        "restLength": 47.321675,
+        "stiffness": 5000,
+        "damping": 80,
+        "tensionOnly": true,
+        "visual": "thread2_0"
+      },
+      "line2_1": {
+        "a": "rail",
+        "anchorA": [0, 0, -12],
+        "b": "honey",
+        "restLength": 47.321675,
+        "stiffness": 5000,
+        "damping": 80,
+        "tensionOnly": true,
+        "visual": "thread2_1"
+      },
+      "line3_0": {
+        "a": "rail",
+        "anchorA": [0, 0, -6],
+        "b": "lime",
+        "restLength": 41.317121,
+        "stiffness": 5000,
+        "damping": 80,
+        "tensionOnly": true,
+        "visual": "thread3_0"
+      },
+      "line3_1": {
+        "a": "rail",
+        "anchorA": [0, 0, 6],
+        "b": "lime",
+        "restLength": 41.317121,
+        "stiffness": 5000,
+        "damping": 80,
+        "tensionOnly": true,
+        "visual": "thread3_1"
+      },
+      "line4_0": {
+        "a": "rail",
+        "anchorA": [0, 0, 12],
+        "b": "lagoon",
+        "restLength": 36.416575,
+        "stiffness": 5000,
+        "damping": 80,
+        "tensionOnly": true,
+        "visual": "thread4_0"
+      },
+      "line4_1": {
+        "a": "rail",
+        "anchorA": [0, 0, 24],
+        "b": "lagoon",
+        "restLength": 36.416575,
+        "stiffness": 5000,
+        "damping": 80,
+        "tensionOnly": true,
+        "visual": "thread4_1"
+      },
+      "line5_0": {
+        "a": "rail",
+        "anchorA": [0, 0, 30],
+        "b": "blue",
+        "restLength": 32.368817,
+        "stiffness": 5000,
+        "damping": 80,
+        "tensionOnly": true,
+        "visual": "thread5_0"
+      },
+      "line5_1": {
+        "a": "rail",
+        "anchorA": [0, 0, 42],
+        "b": "blue",
+        "restLength": 32.368817,
+        "stiffness": 5000,
+        "damping": 80,
+        "tensionOnly": true,
+        "visual": "thread5_1"
+      },
+      "line6_0": {
+        "a": "rail",
+        "anchorA": [0, 0, 48],
+        "b": "iris",
+        "restLength": 28.99037,
+        "stiffness": 5000,
+        "damping": 80,
+        "tensionOnly": true,
+        "visual": "thread6_0"
+      },
+      "line6_1": {
+        "a": "rail",
+        "anchorA": [0, 0, 60],
+        "b": "iris",
+        "restLength": 28.99037,
+        "stiffness": 5000,
+        "damping": 80,
+        "tensionOnly": true,
+        "visual": "thread6_1"
+      }
+    }
+  },
+  "camera": {
+    "eye": [79, -260, 149],
+    "target": [0, 0, 47],
+    "span": 135
+  },
+  "exposure": 0.45,
+  "lights": {
+    "key": {
+      "position": [-78, -88, 190],
+      "target": [0, 0, 42],
+      "size": 95,
+      "power": 59000,
+      "color": "#fff1de"
+    },
+    "rim": {
+      "position": [100, 80, 130],
+      "target": [0, 0, 50],
+      "size": 55,
+      "power": 38000,
+      "color": "#ddedff"
+    }
+  }
+}

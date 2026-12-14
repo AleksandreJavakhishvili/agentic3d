@@ -1,0 +1,157 @@
+import { Matrix4, Quaternion, Vector3 } from 'three'
+import { z } from 'zod'
+import { id } from '../id.js'
+import type { PhysicsInput, Solver } from '../physics.js'
+import type { Frame } from '../types.js'
+import { impulseRow, massProperties } from './impulse.js'
+
+const mm = z.number().min(-10000).max(10000)
+const offset = z.tuple([mm, mm, mm]).default([0, 0, 0])
+export const springSchema = z.strictObject({
+  a: id,
+  b: id,
+  anchorA: offset,
+  anchorB: offset,
+  restLength: mm.nonnegative(),
+  stiffness: z.number().positive().max(1e9),
+  damping: z.number().min(0).max(1e6).default(0),
+  tensionOnly: z.boolean().default(false),
+  visual: id.optional(),
+})
+
+export function springSystem(frame: Frame, { springs, instances, dt, gravity }: PhysicsInput) {
+  if (!springs || !Object.keys(springs).length) return
+  const names = new Map(instances.map(({ name }, i) => [name, i]))
+  const visuals = new Set<string>()
+  const involved = new Set<number>()
+  const links = Object.keys(springs)
+    .sort()
+    .map((name) => {
+      const s = springs[name]
+      const a = names.get(s.a),
+        b = names.get(s.b)
+      if (a === undefined || b === undefined) throw Error('Unknown spring body in ' + name)
+      if (a === b) throw Error('Spring requires distinct bodies: ' + name)
+      if ([a, b].every((i) => instances[i].config.type !== 'dynamic'))
+        throw Error('Spring requires a dynamic body: ' + name)
+      involved.add(a)
+      involved.add(b)
+      let width = 0
+      if (s.visual) {
+        const part = frame.scene.parts?.[s.visual]
+        if (
+          !part ||
+          part.shape !== 'cylinder' ||
+          part.parent ||
+          part.dimensions[0] !== part.dimensions[1] ||
+          names.has(s.visual) ||
+          visuals.has(s.visual) ||
+          Object.values(frame.scene.parts!).some((p) => p.parent === s.visual) ||
+          frame.scene.animation?.tracks.some((t) => t.target.startsWith('parts.' + s.visual + '.'))
+        )
+          throw Error(
+            'Spring visual needs its own unparented circular cylinder without children, body or tracks: ' +
+              s.visual,
+          )
+        visuals.add(s.visual)
+        width = part.dimensions[0]
+      }
+      return { name, s, a, b, width, ra: new Vector3(...s.anchorA), rb: new Vector3(...s.anchorB) }
+    })
+  const properties = instances.map(({ config, half }) => massProperties(config, half))
+  const g = new Vector3(...gravity)
+  function step(solver: Solver, disabled: Set<string>, seconds: number) {
+    // Work on snapshots so coupled springs see one another's predicted
+    // velocities without applying intermediate impulses to either backend.
+    const bodies = new Map(
+      [...involved].map((i) => {
+        const state = solver.motion(i)
+        const prop = properties[i]
+        // Gravity acts throughout the tick. Predict the mean drift used by the integrator.
+        if (prop.invMass) state.velocity.addScaledVector(g, dt * 0.5)
+        else {
+          state.velocity.setScalar(0)
+          state.spin.setScalar(0)
+        }
+        return [i, { ...state, ...prop, inverse: state.orientation.clone().invert() }]
+      }),
+    )
+    const loads: Record<string, number> = {}
+    const rows = []
+    for (const { name, s, a, b, ra, rb } of links) {
+      if (disabled.has(s.a) || disabled.has(s.b)) continue
+      loads[name] = 0
+      const A = bodies.get(a)!,
+        B = bodies.get(b)!
+      const u = ra.clone().applyQuaternion(A.orientation),
+        v = rb.clone().applyQuaternion(B.orientation)
+      const p = A.position.clone().add(u),
+        q = B.position.clone().add(v)
+      const axis = q.clone().sub(p)
+      const length = axis.length(),
+        stretch = length - s.restLength
+      if (length < 1e-10 || (s.tensionOnly && stretch < 0)) continue
+      axis.divideScalar(length)
+      function drivenSpeed(i: number, r: Vector3, point: Vector3) {
+        const target = instances[i].drive?.(seconds)
+        if (!target) return 0
+        return (
+          r
+            .clone()
+            .add(instances[i].center)
+            .applyQuaternion(target.rotation)
+            .add(target.position)
+            .sub(point)
+            .dot(axis) / dt
+        )
+      }
+      const driver = drivenSpeed(a, ra, p) - drivenSpeed(b, rb, q)
+      const row = impulseRow(A, B, u, v, axis)
+      // Implicit Hooke force plus axial damping, positive in tension.
+      const bias = dt * s.stiffness * stretch
+      const gain = dt * (s.damping + dt * s.stiffness)
+      rows.push({
+        solve() {
+          const residual = bias - gain * (row.speed() + driver) - row.total()
+          const next = row.total() + residual / (1 + gain / row.mass)
+          return row.apply(s.tensionOnly ? Math.max(0, next) : next)
+        },
+        commit() {
+          const impulse = row.total()
+          if (!impulse) return
+          loads[name] = impulse / dt
+          const delta = axis.multiplyScalar(impulse)
+          if (A.invMass) solver.impulse(a, delta.toArray(), p)
+          if (B.invMass) solver.impulse(b, delta.negate().toArray(), q)
+        },
+      })
+    }
+    for (let pass = 0; pass < 12; pass++) {
+      let change = 0
+      for (const row of rows) change = Math.max(change, row.solve())
+      if (change < 1e-10) break
+    }
+    for (const row of rows) row.commit()
+    return loads
+  }
+  function place(get: (name: string) => number[], set: (name: string, matrix: number[]) => void) {
+    const anchor = (i: number, r: Vector3) => {
+      const { name, center, scale } = instances[i]
+      return r
+        .clone()
+        .add(center)
+        .divide(scale)
+        .applyMatrix4(new Matrix4().fromArray(get(name)))
+    }
+    for (const { s, a, b, width, ra, rb } of links) {
+      if (!s.visual) continue
+      const p = anchor(a, ra),
+        q = anchor(b, rb)
+      const axis = q.clone().sub(p)
+      const scale = new Vector3(width, width, Math.max(0.001, axis.length()))
+      const rotation = new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), axis.normalize())
+      set(s.visual, new Matrix4().compose(p.lerp(q, 0.5), rotation, scale).toArray())
+    }
+  }
+  return { step, place }
+}

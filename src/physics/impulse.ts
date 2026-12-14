@@ -1,3 +1,4 @@
+import type { PhysicsInput } from '../physics.js'
 import { Quaternion, Vector3 } from 'three'
 
 type Body = {
@@ -12,7 +13,7 @@ type Body = {
 }
 
 // Apply the diagonal inverse inertia tensor in the body's principal frame.
-function torque(body: Body, moment: Vector3) {
+export function torque(body: Body, moment: Vector3) {
   return moment
     .clone()
     .applyQuaternion(body.inverse)
@@ -20,6 +21,61 @@ function torque(body: Body, moment: Vector3) {
     .applyQuaternion(body.orientation)
 }
 
+export function massProperties(config: PhysicsInput['instances'][number]['config'], half: Vector3) {
+  const radius = config.shape === 'sphere' ? Math.max(half.x, half.y, half.z) : 0
+  const dynamic = config.type === 'dynamic'
+  const invMass = dynamic ? 1 / config.mass : 0
+  const { x, y, z } = half
+  const cylinder = config.shape === 'cylinder'
+  const r = Math.max(x, y)
+  // Principal inverse moments of a uniform solid cylinder about local Z.
+  const transverse = (12 * invMass) / (3 * r * r + 4 * z * z)
+  const invInertia = !dynamic
+    ? new Vector3()
+    : radius
+      ? new Vector3().setScalar((2.5 * invMass) / (radius * radius))
+      : cylinder
+        ? new Vector3(transverse, transverse, (2 * invMass) / (r * r))
+        : new Vector3(
+            (3 * invMass) / (y * y + z * z),
+            (3 * invMass) / (x * x + z * z),
+            (3 * invMass) / (x * x + y * y),
+          )
+
+  return {
+    radius,
+    cylinder,
+    invMass,
+    invInertia,
+    bound: radius || (cylinder ? Math.hypot(r, z) : half.length()),
+    size: radius || (cylinder ? Math.min(r, z) : Math.min(x, y, z)),
+  }
+}
+export function impulseRow(a: Body, b: Body, ra: Vector3, rb: Vector3, axis: Vector3) {
+  const crossA = new Vector3().crossVectors(ra, axis),
+    crossB = new Vector3().crossVectors(rb, axis)
+  const spinA = torque(a, crossA),
+    spinB = torque(b, crossB)
+  const mass = 1 / (a.invMass + b.invMass + crossA.dot(spinA) + crossB.dot(spinB))
+  const speed = () =>
+    a.velocity.dot(axis) - b.velocity.dot(axis) + a.spin.dot(crossA) - b.spin.dot(crossB)
+  let total = 0
+  return {
+    speed,
+    mass,
+    total: () => total,
+    predict: (target = 0) => total + (target - speed()) * mass,
+    apply(next: number) {
+      const change = next - total
+      total = next
+      a.velocity.addScaledVector(axis, change * a.invMass)
+      b.velocity.addScaledVector(axis, -change * b.invMass)
+      a.spin.addScaledVector(spinA, change)
+      b.spin.addScaledVector(spinB, -change)
+      return Math.abs(change)
+    },
+  }
+}
 export function constraint(
   a: Body,
   b: Body,
@@ -31,29 +87,7 @@ export function constraint(
 ) {
   const ra = a.radius ? n.clone().multiplyScalar(-a.radius) : point.clone().sub(a.position)
   const rb = b.radius ? n.clone().multiplyScalar(b.radius) : point.clone().sub(b.position)
-  function row(axis: Vector3) {
-    const crossA = new Vector3().crossVectors(ra, axis),
-      crossB = new Vector3().crossVectors(rb, axis)
-    const spinA = torque(a, crossA),
-      spinB = torque(b, crossB)
-    const mass = 1 / (a.invMass + b.invMass + crossA.dot(spinA) + crossB.dot(spinB))
-    const speed = () =>
-      a.velocity.dot(axis) - b.velocity.dot(axis) + a.spin.dot(crossA) - b.spin.dot(crossB)
-    let total = 0
-    return {
-      speed,
-      predict: (target = 0) => total + (target - speed()) * mass,
-      apply(next: number) {
-        const change = next - total
-        total = next
-        a.velocity.addScaledVector(axis, change * a.invMass)
-        b.velocity.addScaledVector(axis, -change * b.invMass)
-        a.spin.addScaledVector(spinA, change)
-        b.spin.addScaledVector(spinB, -change)
-        return Math.abs(change)
-      },
-    }
-  }
+  const row = (axis: Vector3) => impulseRow(a, b, ra, rb, axis)
   const normal = row(n)
   const approach = normal.speed()
   const target = approach < -threshold ? -restitution * approach : 0

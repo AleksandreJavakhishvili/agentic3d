@@ -14,12 +14,13 @@ for (const [name, matrix] of Object.entries(result.frames.at(-1)!.transforms)) {
 
 ## Scene fields
 
-`physics` accepts four keys. All objects use strict schemas.
+`physics` accepts five keys. All objects use strict schemas.
 
 - `backend` defaults to `rapier`. Choose `native` for the Agentic3D rigid body solver.
 - `gravity` defaults to `[0, 0, -9810]` in mm/s². Studio uses world Z up.
 - `dt` is the fixed timestep in seconds, from 1/1000 through 1/30. The default is 1/120.
-- `bodies` maps exact model object names to body descriptions. Only listed objects participate in collisions and appear in samples.
+- `bodies` maps exact model object names to body descriptions. Only listed objects participate in collisions.
+- `springs` optionally maps stable names to [elastic connections](#springs-and-elastic-cables). Connector poses also appear in samples.
 
 Each body requires `type` (`fixed`, `kinematic` or `dynamic`) and `shape` (`box`, `sphere` or `cylinder`). Optional contact properties are nonnegative `friction` (default 0.5) and `restitution` from 0 to 1 (default 0). Dynamic bodies also accept positive `mass` in kg (default 1), world XYZ `velocity` in mm/s and `angularVelocity` in radians/s (both default to zero), and `ccd` for continuous collision detection (default true).
 
@@ -118,3 +119,45 @@ The first route runs into a gate. The second waits one second before moving righ
 On a revision with physics, run `npm run -s x simulate '{"steps":120,"stride":30,"profile":true}'`. The same option works through MCP and the SDK. Default output excludes timing. Setup includes world creation and any backend loading. Step time sums world.step calls and excludes snapshot collection. The profile reads contacts every tick, even between frames. It reports ticks with contacts, the sum of pair counts across ticks and the highest pair count on a tick. Repeated contact over ten ticks contributes ten pair-ticks.
 
 Native world.diagnostics() snapshots cumulative substeps, direct and sweep passes, pairs reaching the distance check and pairs reaching shape tests. Rapier profiles return null for internal diagnostics. At 64 or more bodies with at least 16 dynamic bodies the native solver sweeps bounding intervals along the widest center span. Dense candidate lists fall back to direct iteration. Each correction pass rebuilds candidates in fixed-first order. A correction that creates a new nearby pair can defer it until the next pass, so dense stacks may differ from earlier versions. See [scale measurements](PHYSICS-BENCHMARK.md).
+
+## Springs and elastic cables
+
+The [pendulum wave](../examples/pendulum-wave.json) hangs seven colored spheres from a rotated rail. Each sphere has two elastic cables. Reduced gravity slows the swing for review. Try the [movie](../../Pendulum%20wave.mp4) or [animated GLB](../../Pendulum%20wave.glb). Reproduce from the studio directory in a fresh workspace.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/pendulum-wave.json
+  npm run -s x simulate '{"steps":240,"stride":60}'
+  npm run -s x simulate '{"backend":"rapier","steps":240,"stride":60}'
+  npm run -s x export '{"motion":{"fps":48,"duration":5},"aspect":1.5}'
+  npm run -s x render '{"time":1.35,"freeze":true,"width":1440,"height":960,"samples":64,"toneMapping":"filmic","denoise":true}'
+  npm run -s x movie '{"width":864,"height":576,"fps":30,"duration":5,"samples":12,"toneMapping":"filmic","denoise":true}'
+)
+```
+
+A single entry in `physics.springs` can look like this.
+
+```json
+{
+  "suspension": {
+    "a": "rail",
+    "b": "coral",
+    "anchorA": [0, 0, -60],
+    "restLength": 64.2,
+    "stiffness": 5000,
+    "damping": 80,
+    "tensionOnly": true,
+    "visual": "thread0_0"
+  }
+}
+```
+
+- A and B must be distinct physics bodies. At least one must be dynamic. Expanded prefab names work. Each optional anchor is a local XYZ offset in millimetres from the collider center, rotated with the body. Off-center loads apply torque. Omitted anchors use the center.
+- Rest length is in mm, stiffness in N/m and axial damping in kg/s. Damping defaults to zero. A spring pushes and pulls by default. A tension-only cable goes slack below rest length and never pushes. Coincident endpoints have no force direction and carry zero load.
+- The optional visual names a direct circular cylinder part without a body, parent, children or tracks. Its XY diameter is preserved. Its matrix spans the two anchors with a minimum displayed length of 0.001 mm. This connector has no collision geometry. Disabling an endpoint suspends the constraint and hides the visual in sandbox play.
+- Read `springLoads` on a simulation sample or call `world.springLoads()` in the SDK. Values are signed impulses divided by the last fixed timestep in millinewtons. Positive means tension. Disabled connections are absent. Tick zero has no loads.
+
+Both adapters use the same implicit spring and damper calculation before collision resolution. Each tick solves up to twelve passes in name order and applies equal and opposite impulses to dynamic endpoints. Kinematic speed comes from the next anchor position. Contact resolution and spring loads interact on subsequent ticks. Large timesteps can damp fast motion. Choose a smaller timestep for stiff networks. Cables model elastic extension along a straight segment, without sag, wrapping or bending.
+
+In the one-kilogram static check at 1 ms per tick, a 100 N/m spring supports 300 mN. The predicted height is 7 mm. After two seconds native measured 7.0000 mm and Rapier 6.9962 mm. Run `node --import tsx --test tests/springs.test.ts` for this check and the free oscillator, mass center, offset, moving support and visibility tests.

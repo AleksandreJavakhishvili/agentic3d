@@ -1,0 +1,157 @@
+import { createSession } from '../src/game/session.js'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { Matrix4, Vector3 } from 'three'
+import { openPhysics, simulate } from '../src/physics.js'
+import { evaluate } from '../src/scene.js'
+import { freezeMotion } from '../src/motion.js'
+import example from '../examples/physics.json' with { type: 'json' }
+import wave from '../examples/pendulum-wave.json' with { type: 'json' }
+
+function fixture(backend: string, link = {}, physics = {}) {
+  const ball = { ...example.parts.marble, dimensions: [2, 2, 2] }
+  return evaluate({
+    ...example,
+    parts: {
+      top: { ...ball, position: [0, 0, 30] },
+      bob: { ...ball, position: [0, 0, 8] },
+      wire: { ...ball, shape: 'cylinder', dimensions: [0.2, 0.2, 1], position: [0, 0, 0] },
+    },
+    physics: {
+      backend,
+      dt: 0.001,
+      gravity: [0, 0, 0],
+      bodies: { top: { type: 'fixed', shape: 'sphere' }, bob: { type: 'dynamic', shape: 'sphere' } },
+      springs: { s: { a: 'top', b: 'bob', stiffness: 100, restLength: 20, visual: 'wire', ...link } },
+      ...physics,
+    },
+  })
+}
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' matches a harmonic oscillator and settles under load', async () => {
+    const f = fixture(backend)
+    const result = await simulate(f, 628, 157)
+    for (const { step, transforms } of result.frames) {
+      const actual = transforms.bob[14]
+      assert.ok(Math.abs(actual - (10 - 2 * Math.cos(0.01 * step))) < 0.08, String(actual))
+      assert.ok(Math.abs(transforms.wire[10] - (actual - 30)) < 1e-5)
+    }
+    const hanging = fixture(backend, { damping: 20 }, { gravity: [0, 0, -300] })
+    const settled = (await simulate(hanging, 2000, 2000)).frames[1]
+    assert.ok(Math.abs(settled.transforms.bob[14] - 7) < 0.01)
+    assert.ok(Math.abs(settled.springLoads!.s - 300) < 0.5)
+  })
+  test(backend + ' obeys slack, compression, disabled bodies and reset', async (t) => {
+    const slack = fixture(backend, { restLength: 25, tensionOnly: true })
+    const { frames } = await simulate(slack, 5, 5)
+    assert.equal(frames[1].transforms.bob[14], 8)
+    assert.equal(frames[1].springLoads!.s, 0)
+    const world = await openPhysics(fixture(backend, { restLength: 25 }))
+    t.after(() => world.free())
+    world.enable('top', false)
+    world.step()
+    assert.deepEqual(world.springLoads(), {})
+    assert.equal(world.transforms().bob[14], 8)
+    world.enable('top', true)
+    world.step()
+    assert.ok(world.springLoads().s < 0)
+    const after = world.transforms()
+    assert.ok(after.bob[14] < 8)
+    world.reset('bob')
+    world.step()
+    assert.deepEqual(world.transforms(), after)
+  })
+  test(backend + ' keeps the mass center fixed and applies torque at offset anchors', async () => {
+    const f = fixture(
+      backend,
+      { anchorB: [0.8, 0, 0] },
+      {
+        bodies: {
+          top: { type: 'dynamic', shape: 'sphere', mass: 2 },
+          bob: { type: 'dynamic', shape: 'sphere' },
+        },
+      },
+    )
+    const { frames } = await simulate(f, 100, 10)
+    for (const { transforms: t } of frames) assert.ok(Math.abs(2 * t.top[14] + t.bob[14] - 68) < 0.003)
+    assert.ok(Math.abs(frames.at(-1)!.transforms.bob[2]) > 0.1)
+  })
+  test(backend + ' driver speed contributes to damping on the first tick', async () => {
+    const { scene } = fixture(backend, { restLength: 22, damping: 5 })
+    const f = evaluate({
+      ...scene,
+      animation: {
+        duration: 1,
+        tracks: [
+          {
+            target: 'parts.top.position',
+            keys: [
+              { time: 0, value: [0, 0, 30] },
+              { time: 1, value: [0, 0, 40] },
+            ],
+          },
+        ],
+      },
+      physics: {
+        ...scene.physics,
+        bodies: { ...scene.physics!.bodies, top: { type: 'kinematic', shape: 'sphere' } },
+      },
+    })
+    const { frames } = await simulate(f, 1, 1)
+    assert.ok(Math.abs(frames[1].springLoads!.s - 51 / 1.0051) < 0.001)
+    assert.ok(frames[1].transforms.bob[14] > 8)
+  })
+  test(backend + ' disabling an endpoint hides its connector in a game', async (t) => {
+    const { scene } = fixture(backend)
+    const f = evaluate({
+      ...scene,
+      game: {
+        mode: 'sandbox',
+        player: 'bob',
+        goal: 2,
+        instructions: 'Release',
+        entities: {},
+        rules: [{ on: { type: 'action' }, actions: [{ type: 'enable', target: 'top', value: false }] }],
+      },
+    })
+    const session = await createSession(f)
+    t.after(() => session.free())
+    session.step({ x: 0, y: 0, action: true })
+    assert.deepEqual(session.snapshot().hidden, ['top', 'wire'])
+  })
+  test(backend + ' wave connectors meet both anchors after freezing a pose', async () => {
+    const f = evaluate({ ...wave, physics: { ...wave.physics, backend } })
+    const frozen = evaluate(await freezeMotion(f.scene, 0.5))
+    for (const s of Object.values(wave.physics.springs)) {
+      const m = new Matrix4().fromArray(frozen.model.objects[s.visual].matrix)
+      const top = new Vector3(0, 0, -0.5).applyMatrix4(m)
+      const end = new Vector3(0, 0, 0.5).applyMatrix4(m)
+      const ball = new Vector3().fromArray(frozen.model.objects[s.b].matrix, 12)
+      assert.ok(top.distanceTo(new Vector3(s.anchorA[2], 0, 89)) < 1e-6)
+      assert.ok(end.distanceTo(ball) < 1e-6)
+    }
+  })
+}
+test('springs reject invalid names, conflicting visuals and nonphysical values', () => {
+  for (const bad of [
+    { a: 'ghost' },
+    { a: 'bob' },
+    { stiffness: 0 },
+    { damping: -1 },
+    { anchorB: [0, 0] },
+    { visual: 'bob' },
+    { restLength: -2 },
+  ]) {
+    assert.throws(() => fixture('native', bad))
+  }
+  assert.throws(
+    () =>
+      fixture(
+        'native',
+        {},
+        { bodies: { top: { type: 'fixed', shape: 'sphere' }, bob: { type: 'fixed', shape: 'sphere' } } },
+      ),
+    /dynamic/,
+  )
+})

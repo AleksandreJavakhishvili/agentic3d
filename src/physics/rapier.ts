@@ -62,8 +62,19 @@ export const backend: PhysicsBackend = {
       })
       const driven = bodies.filter((b) => b.instance.drive)
       return {
-        impulse(i, delta) {
-          bodies[i].body.applyImpulse(new Vector3(...delta), true)
+        motion(i) {
+          const { body } = bodies[i]
+          return {
+            position: new Vector3().copy(body.worldCom()),
+            orientation: new Quaternion().copy(body.rotation()).normalize(),
+            velocity: new Vector3().copy(body.linvel()),
+            spin: new Vector3().copy(body.angvel()),
+          }
+        },
+        impulse(i, delta, point) {
+          const push = new Vector3(...delta)
+          if (point) bodies[i].body.applyImpulseAtPoint(push, point, true)
+          else bodies[i].body.applyImpulse(push, true)
         },
         reset(i) {
           const {

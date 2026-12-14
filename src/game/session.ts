@@ -44,6 +44,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
   const hidden = new Set<string>(),
     inside = new Set<string>(),
     spent = new Set<number>()
+  const connectors = Object.values(frame.scene.physics?.springs ?? {}).filter((s) => s.visual)
   const components = Object.entries(game.entities)
   const velocities = new Map<string, Vector3>()
   function clearVelocity(id: string) {
@@ -192,6 +193,8 @@ export async function createSession(frame: Frame, observer?: Observer) {
   function snapshot() {
     const invisible = new Set(hidden)
     for (const [id, { root }] of children) if (hidden.has(root)) invisible.add(id)
+    for (const { a, b, visual } of connectors)
+      if (visual && (hidden.has(a) || hidden.has(b))) invisible.add(visual)
     return {
       ticks,
       status,

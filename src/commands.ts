@@ -166,7 +166,7 @@ export const commands = {
     },
   ),
   simulate: command(
-    'Run fixed-step rigid bodies and inspect world transforms.',
+    'Run fixed-step rigid bodies and inspect world transforms, contacts and signed spring loads.',
     {
       ...read,
       backend: physicsEngineSchema.optional(),
@@ -183,11 +183,10 @@ export const commands = {
       const { scene } = store.get(a.revision)
       if (a.backend && scene.physics) scene.physics.backend = a.backend
       const frame = evaluate(scene)
-      if (
-        (Math.ceil(a.steps / a.stride) + 1) *
-          Object.keys(expandedPhysics(frame.scene)?.bodies ?? {}).length >
-        20000
-      )
+      const config = expandedPhysics(frame.scene)
+      const perFrame =
+        Object.keys(config?.bodies ?? {}).length + Object.keys(config?.springs ?? {}).length
+      if ((Math.ceil(a.steps / a.stride) + 1) * perFrame > 20000)
         throw Error('Too many poses, increase stride')
       return simulate(frame, a.steps, a.stride, { profile: a.profile })
     },
