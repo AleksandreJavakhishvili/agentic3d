@@ -60,6 +60,12 @@ export const fiberRecipe = settings.omit({ name: true }).extend({
         .boolean()
         .optional()
         .describe('Sweep tapered links between strand substeps for enabled self or group contacts.'),
+      relativeMass: z
+        .number()
+        .min(0.0001)
+        .max(10000)
+        .optional()
+        .describe('Relative mass per mobile node for inter-layer contact. Defaults to 1.'),
       collisionGroup: id
         .optional()
         .describe(

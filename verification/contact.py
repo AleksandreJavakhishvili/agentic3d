@@ -5,6 +5,7 @@
 
 import json
 from fractions import Fraction
+from math import sqrt
 from pathlib import Path
 from random import Random
 import subprocess
@@ -28,22 +29,30 @@ def check(name, hypotheses, claim, expected=unsat):
 
 
 p, q, r, h, gap, scale = Reals("p q r h gap scale")
-mass = p * p + q * q + r * r + h * h
-check("positive effective inverse mass", [p >= 0, q >= 0, p + q > 0], mass > 0)
+inv_a, inv_b = Reals("strandInvA strandInvB")
+mass = inv_a*(p*p+r*r) + inv_b*(q*q+h*h)
+valid = [inv_a > 0, inv_b > 0, p >= 0, q >= 0, p + q > 0]
+check("positive effective inverse mass", valid, mass > 0)
 
 
 # Components along the unit contact normal. A pinned endpoint has weight zero.
 def gain(k):
-    return (p * (p * k) + r * (r * k)) - (q * (-q * k) + h * (-h * k))
+    return p*(inv_a*p*k) + r*(inv_a*r*k) - q*(-inv_b*q*k) - h*(-inv_b*h*k)
 
 
 check(
-    "frozen contact closes exactly", [gap > 0, mass * scale == gap], gain(scale) == gap
+    "frozen contact closes exactly", valid + [gap > 0, mass * scale == gap], gain(scale) == gap
 )
 check(
     "negative control, half correction",
-    [gap > 0, mass * scale == gap],
+    valid + [gap > 0, mass * scale == gap],
     gain(scale / 2) == gap,
+    sat,
+)
+check(
+    "negative control, ignoring layer mass",
+    valid + [gap > 0, (p*p+q*q+r*r+h*h)*scale == gap],
+    gain(scale) == gap,
     sat,
 )
 old, predicted, corrected = Reals("old predicted corrected")
@@ -254,8 +263,13 @@ def compare_strand_sweeps():
                 [[0, k-y, 0] for k in (-1, 0, 1)],
             ],
             radii=[0.125, 0.0625 if i % 2 else 0.125],
+            masses=[2**((i % 5)-2), 2**(2-(i % 5))],
             end=end,
         ))
+    # Reverse the first strand to put its moving root at the crossing.
+    # Link geometry stays identical, but the root cannot take an impulse.
+    cases += [dict(case, pinned=True, strands=[case["strands"][0][::-1], case["strands"][1]])
+              for case in cases]
     reports = production("pairs", cases)
     s, t, u = Reals("strandS strandT strandTime")
     hits = 0
@@ -279,15 +293,41 @@ def compare_strand_sweeps():
         time = report["firstSweepFraction"]
         if report["sweepLimitHits"] or possible(1) != (time is not None):
             raise AssertionError((case, report))
-        # Only the two mobile halves can meet here. No pinned endpoint
-        # can supply work or momentum during the contact projection.
+        pinned = case.get("pinned", False)
         speed = Fraction(case["end"]) - Fraction(first[1][2])
         outgoing = list(map(Fraction, report["velocity"]))
+        ma, mb = map(Fraction, case["masses"])
+        weights = [ma]*6 + [mb]*6
+        momentum = [m*v for m,v in zip(weights, outgoing, strict=True)]
+        if time is not None:
+            # The time bracket is checked separately. Evaluate the unit
+            # normal at the returned sample, which can lie just inside.
+            # Interior stationary point of the squared gap at first touch.
+            # Recover the witness without using the production search.
+            nz2 = 1 - ra**2 - rb**2
+            width = (ra*(1+first[1][0])+rb*(1+second[1][1]))/nz2
+            x = -first[1][0] - ra*width
+            y = -second[1][1] - rb*width
+            z_hit = first[1][2] + time * speed
+            length = sqrt((ra*width)**2 + (rb*width)**2 + z_hit**2)
+            normal = (-ra*width/length, rb*width/length, z_hit/length)
+            factors = (1-x, 0 if pinned else x, y-1, -y)
+            effective = sum(f*f/m for f,m in zip(factors, weights[::3], strict=True))
+            impulse = -speed * normal[2] / effective
+            for index, value in enumerate(outgoing):
+                initial = speed if index in (2, 5) else 0
+                change = factors[index//3]*impulse*normal[index%3]/weights[index]
+                if abs(value-initial-change) > 1e-10:
+                    raise AssertionError(("strand velocity", index, case, report))
         for axis in range(3):
-            expected = 2 * speed if axis == 2 else 0
-            if abs(sum(outgoing[axis::3]) - expected) > Fraction(1, 10**12):
+            expected = 2 * ma * speed if axis == 2 else 0
+            if pinned and time is not None:
+                expected -= x*impulse*normal[axis]
+            if abs(sum(momentum[axis::3]) - expected) > (1e-10 if pinned else 1e-12):
                 raise AssertionError(("strand momentum", case, report))
-        loss = 2 * speed**2 - sum(v*v for v in outgoing)
+        loss = 2 * ma * speed**2 - sum(p*v for p,v in zip(momentum, outgoing, strict=True))
+        if time is not None and pinned:
+            loss += -2*impulse*x*speed*normal[2]
         if (time is None and loss != 0) or (time is not None and loss <= 0):
             raise AssertionError(("strand kinetic energy", case, report))
         if time is not None:

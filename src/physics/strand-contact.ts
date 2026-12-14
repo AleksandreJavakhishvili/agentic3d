@@ -20,6 +20,7 @@ type ContactLayer = {
   data: Float64Array
   radius: number
   selfCollision: boolean
+  relativeMass?: number
   iterations: number
   ccd?: boolean
   velocity?: Float64Array
@@ -33,6 +34,7 @@ export function strandContacts(inputs: ContactLayer[]) {
     count += input.data.length / stride
     return {
       ...input,
+      inverseMass: 1 / (input.relativeMass ?? 1),
       start,
       previous: continuous ? new Float64Array(input.data.length) : undefined,
       sweptCorrections: 0,
@@ -265,7 +267,12 @@ export function strandContacts(inputs: ContactLayer[]) {
       q = 1 - t,
       r = i & 1 ? s : 0,
       h = j & 1 ? t : 0
-    const mass = p * p + q * q + r * r + h * h
+    // A common mass scale cancels. Keep equal-mass arithmetic identical
+    // even for non-unit weights, including all self contacts.
+    const equal = left.inverseMass === right.inverseMass
+    const invLeft = equal ? 1 : left.inverseMass
+    const invRight = equal ? 1 : right.inverseMass
+    const inverseEffectiveMass = invLeft * p * p + invRight * q * q + invLeft * r * r + invRight * h * h
     let distance = d
     if (fraction !== undefined) {
       // Preserve tangential displacement. Constrain only the remaining
@@ -276,13 +283,13 @@ export function strandContacts(inputs: ContactLayer[]) {
       if (left.velocity && right.velocity) {
         const approach = speed(left, i, s) - speed(right, j, t)
         if (approach < 0) {
-          const impulse = -approach / mass
+          const impulse = -approach / inverseEffectiveMass
           const x = (i >> 1) * 6,
             y = (j >> 1) * 6
-          move(left.velocity, x, p * impulse)
-          move(right.velocity, y, -q * impulse)
-          if (r) move(left.velocity, x + 3, r * impulse)
-          if (h) move(right.velocity, y + 3, -h * impulse)
+          move(left.velocity, x, invLeft * p * impulse)
+          move(right.velocity, y, -invRight * q * impulse)
+          if (r) move(left.velocity, x + 3, invLeft * r * impulse)
+          if (h) move(right.velocity, y + 3, -invRight * h * impulse)
         }
       }
       for (const layer of left === right ? [left] : [left, right]) {
@@ -290,11 +297,11 @@ export function strandContacts(inputs: ContactLayer[]) {
         layer.firstSweepFraction = Math.min(layer.firstSweepFraction, (substep + fraction) / substeps)
       }
     }
-    n.setLength(((ra === rb ? ra * (p + q) : ra * p + rb * q) - distance) / mass)
-    move(left.data, ai + joint, p)
-    move(right.data, bi + joint, -q)
-    if (r) move(left.data, ai + tip, r)
-    if (h) move(right.data, bi + tip, -h)
+    n.setLength(((ra === rb ? ra * (p + q) : ra * p + rb * q) - distance) / inverseEffectiveMass)
+    move(left.data, ai + joint, invLeft * p)
+    move(right.data, bi + joint, -invRight * q)
+    if (r) move(left.data, ai + tip, invLeft * r)
+    if (h) move(right.data, bi + tip, -invRight * h)
     mark(left.start + (i >> 1))
     mark(right.start + (j >> 1))
     return true

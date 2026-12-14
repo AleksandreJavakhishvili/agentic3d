@@ -524,7 +524,13 @@ test('large strand groups retain direct sweep order across full and partial mask
     assert.deepEqual(padded.strandGeometry(name), direct.strandGeometry(name))
 })
 
-function crossing(backend: 'native' | 'rapier', ccd: boolean, offset = 0, substeps = 1) {
+function crossing(
+  backend: 'native' | 'rapier',
+  ccd: boolean,
+  offset = 0,
+  substeps = 1,
+  masses = [1, 1],
+) {
   const scene = pairedBrush(backend)
   delete scene.animation
   const parts = {
@@ -537,6 +543,8 @@ function crossing(backend: 'native' | 'rapier', ccd: boolean, offset = 0, subste
     layer.count = 1
     layer.radius = 0.25
   }
+  scene.fibers!.coarse.dynamics!.relativeMass = masses[0]
+  scene.fibers!.fine.dynamics!.relativeMass = masses[1]
   scene.fibers!.coarse.dynamics!.ccd = ccd
   const frame = evaluate({
     ...scene,
@@ -624,3 +632,19 @@ test('swept strand stops agree in sparse agent replay and simulation', async (t)
   assert.deepEqual(trace.breakpoint, sim.breakpoint)
   assert.deepEqual(trace.samples.at(-1)!.objects.fine.strands, sim.frames.at(-1)!.strands!.fine)
 })
+
+for (const backend of ['native', 'rapier'] as const)
+  test(backend + ' heavier fibers yield less at the same swept contact', async (t) => {
+    async function joint(masses: number[]) {
+      const w = await openPhysics(crossing(backend, true, 0, 1, masses))
+      t.after(() => w.free())
+      w.step()
+      assert.ok(Math.abs(w.strandState().coarse.firstSweepFraction! - 0.35) < 1e-7)
+      return w.strandGeometry('coarse').positions[9] - 0.15 + w.motion('lower').centerMm[0]
+    }
+    const equal = await joint([1, 1])
+    const heavy = await joint([4, 1])
+    assert.ok(heavy > equal + 0.1)
+    assert.ok((await joint([1, 4])) < equal - 0.1)
+    assert.equal(heavy, await joint([16, 4]))
+  })

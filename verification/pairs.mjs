@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 const { stride, baseIndex, joint, tip } = layout
 const fixtures = JSON.parse(readFileSync(0, 'utf8'))
-const results = fixtures.map(({ strands, radii, end }) => {
+const results = fixtures.map(({ strands, radii, end, masses }) => {
   const data = new Float64Array(2 * stride)
   strands.forEach(([root, middle, end], i) => {
     data.set(root, i * stride + baseIndex)
@@ -12,13 +12,14 @@ const results = fixtures.map(({ strands, radii, end }) => {
     data.set(end, i * stride + tip)
   })
   const velocity = new Float64Array(12)
-  const grouped = radii[0] !== radii[1]
+  const grouped = !!masses || radii[0] !== radii[1]
   const contacts = strandContacts(
     (grouped ? radii : [radii[0]]).map((radius, i) => ({
       name: String(i),
       data: grouped ? data.subarray(i * stride, (i + 1) * stride) : data,
       velocity: grouped ? velocity.subarray(6 * i, 6 * i + 6) : velocity,
       radius,
+      relativeMass: masses?.[i],
       selfCollision: !grouped,
       iterations: 1,
       ccd: end !== undefined,

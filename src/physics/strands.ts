@@ -323,6 +323,7 @@ export function strandSystem(frame: Frame, input: PhysicsInput, solver: Solver) 
         radius,
         selfCollision: !!settings.selfCollision,
         ccd: settings.ccd,
+        relativeMass: settings.relativeMass,
         iterations: settings.collisionIterations ?? 4,
       })),
     )
