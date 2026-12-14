@@ -1,3 +1,6 @@
+import { fiberMotion } from '../fibers.js'
+import { applyCloth } from '../physics/cloth.js'
+import { deforms } from '../clip.js'
 import { createFollower } from './follow.js'
 import { inputTicks, type Input } from './inputs.js'
 import { openPhysics } from '../physics.js'
@@ -11,6 +14,18 @@ type Observer = {
   event(event: GameEvent): void
   rule(tick: number, index: number, decision: RuleDecision): void
 }
+export function visibleObjects(
+  frame: Frame,
+  state: { hidden: string[]; transforms: Record<string, number[]> },
+) {
+  const objects: Frame['model']['objects'] = {}
+  const hidden = new Set(state.hidden)
+  for (const [id, obj] of Object.entries(frame.model.objects)) {
+    if (!hidden.has(id)) objects[id] = { ...obj, matrix: state.transforms[id] ?? obj.matrix.slice() }
+  }
+  return objects
+}
+
 export async function createSession(frame: Frame, observer?: Observer) {
   const { game, bodies, springs, layout } = validateSandbox(frame)
   const ids = new Set(Object.keys(bodies))
@@ -25,6 +40,8 @@ export async function createSession(frame: Frame, observer?: Observer) {
     if (pose.root) children.set(id, pose.root)
     if (pose.root || pose.driven) animated.push({ id, pose, size: new Vector3(...part.dimensions) })
   }
+  const deform = fiberMotion(frame)
+  const movingSurfaces = Object.keys(frame.model.objects).filter((name) => deforms(frame.scene, name))
   const world = await openPhysics(frame)
   function transforms() {
     const matrices = world.transforms()
@@ -230,6 +247,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       ticks,
       status,
       score,
+      ...(world.hasCloth ? { cloth: world.clothState() } : {}),
       ...(world.hasForces ? { appliedLoads: world.appliedLoads() } : {}),
       ...(follow ? { camera: follow.camera(ticks * dt) } : {}),
       ...(overrides.size ? { collisionOverrides: structuredClone(Object.fromEntries(overrides)) } : {}),
@@ -237,6 +255,20 @@ export async function createSession(frame: Frame, observer?: Observer) {
       hidden: [...invisible],
       events: events.map((e) => ({ ...e })),
     }
+  }
+  // Keep vertex buffers out of ordinary replay and agent responses.
+  function visualSnapshot() {
+    const state = snapshot()
+    if (!movingSurfaces.length) return { ...state, positions: undefined }
+    const objects = visibleObjects(frame, state)
+    const posed = { scene: frame.scene, model: { objects, meshes: frame.model.meshes } }
+    if (world.hasCloth) applyCloth(posed, world.clothPositions)
+    deform(posed)
+    const positions: Record<string, number[]> = {}
+    for (const id of movingSurfaces) {
+      if (objects[id]) positions[id] = posed.model.meshes[objects[id].mesh].positions
+    }
+    return { ...state, positions }
   }
   return {
     dt,
@@ -252,6 +284,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       return status !== 'playing'
     },
     snapshot,
+    visualSnapshot,
     free() {
       if (!closed) {
         closed = true

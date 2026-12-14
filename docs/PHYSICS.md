@@ -60,7 +60,7 @@ For a scene with a mesh part named `net` and a sphere part named `marble`, a two
 - `pins` fixes zero-based evaluated vertex indices in world space. For moving supports, `attachments: { rail: [0, 1, 2] }` binds vertices to their initial offsets from a rigid body named `rail`. Each vertex may have only one binding. Check indices again after topology changes.
 - Each `simulate` sample includes `cloth.net.minMm`, `maxMm` and `maxDisplacementMm` measured in world space from the initial layout. Use a contact stop with pair `["net", "marble"]` to pause on first touch. For all vertices call `world.clothPositions("net")` on an open SDK world. It returns a fresh array of XYZ triples in mm.
 - Use `motionFrames` for deformed geometry. Rigid transform matrices alone cannot reproduce the sheet. Preview, movies and GLB morphs follow the [deformation sample limits](MODELING.md#compressing-fibers-against-a-moving-box). Freezing stores a new mesh and preserves other instances of the original asset.
-- The current adapter supports Rapier studio scenes. Native physics and game scenes reject cloth. Ray queries, direct impulses and motion thresholds apply to rigid bodies. A sheet cannot carry child objects or fiber layers.
+- The adapter supports Rapier studio scenes and [sandbox games](SANDBOX.md#jump-from-a-cloth-surface). Native physics, collection and flight games reject cloth. Ray queries, direct impulses and motion thresholds apply to rigid bodies. A sheet cannot carry child objects or fiber layers.
 
 ## Coupled substeps
 

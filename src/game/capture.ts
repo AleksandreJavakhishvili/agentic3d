@@ -1,4 +1,3 @@
-import { fiberMotion } from '../fibers.js'
 import { stageSampler } from '../animation.js'
 import { z } from 'zod'
 import { inputTicks, recording, type Recording } from './inputs.js'
@@ -6,7 +5,7 @@ import { totalTicks } from '../recording.js'
 import { freezeFrame } from '../motion.js'
 import { evaluate } from '../scene.js'
 import type { Scene, Frame } from '../types.js'
-import { createSession } from './session.js'
+import { createSession, visibleObjects } from './session.js'
 
 export const stillReplay = recording.extend({
   tick: z
@@ -32,7 +31,12 @@ export async function* replaySnapshots(rest: Frame, recorded: Recording, ticks: 
         previous++
       }
       previous = tick
-      yield { requestedTick: tick, backend: session.backend, dt: session.dt, state: session.snapshot() }
+      yield {
+        requestedTick: tick,
+        backend: session.backend,
+        dt: session.dt,
+        state: session.visualSnapshot(),
+      }
     }
   } finally {
     session.free()
@@ -46,22 +50,21 @@ export async function* gameFrames(
   ticks: Iterable<number>,
 ): AsyncGenerator<Frame> {
   const rest = evaluate(scene)
-  const deform = fiberMotion(rest)
   const stage = stageSampler(rest.scene)
   for await (const { state, dt } of replaySnapshots(rest, recorded, ticks)) {
-    const { transforms, hidden, ticks: elapsed } = state
-    const invisible = new Set(hidden)
-    const objects: Frame['model']['objects'] = {}
-    for (const [name, object] of Object.entries(rest.model.objects)) {
-      if (!invisible.has(name))
-        objects[name] = { ...object, matrix: transforms[name] ?? object.matrix.slice() }
-    }
+    const elapsed = state.ticks
+    const objects = visibleObjects(rest, state)
     const shot = stage(elapsed * dt)
     if (state.camera) shot.camera = state.camera
-    yield deform({
+    const meshes = state.positions ? { ...rest.model.meshes } : rest.model.meshes
+    for (const [id, positions] of Object.entries(state.positions ?? {})) {
+      const key = objects[id].mesh
+      meshes[key] = { ...meshes[key], positions }
+    }
+    yield {
       scene: { ...rest.scene, ...shot },
-      model: { meshes: rest.model.meshes, objects },
-    })
+      model: { meshes, objects },
+    }
   }
 }
 

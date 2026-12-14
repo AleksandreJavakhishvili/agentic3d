@@ -19,6 +19,26 @@ Use this isolated project to test the route and build a fresh copy from `studio/
 
 The same arguments work through MCP and the TypeScript SDK. Each play call starts from the chosen revision. The packaged game uses the physics backend saved in that revision. To switch engines, replace the physics field with its full configuration and a different backend. Package again. Native-only builds exclude Rapier.
 
+## Jump from a cloth surface
+
+[Sky Chimes](../examples/sky-chimes.ts) uses a [pinned sheet](PHYSICS.md#cloth-and-rigid-contact) as a trampoline. Collect three crystals in 20 seconds. The sphere needs to be touching the sheet for Space or Action to launch it. Steer left and right between jumps. Falling to the floor ends the round.
+
+Run `node --import tsx benchmarks/cloth/game.ts --movie` in the studio directory. The script checks the winning inputs, writes the scene to `../Sky Chimes.json`, packages an offline game in `../Sky Chimes.html` and renders a replay in `../Sky Chimes.mp4`. Omit the flag to skip ffmpeg. Open the HTML and choose Take control or press R to control the marble. Watch replay plays the [recorded route](../examples/replays/sky-chimes.json).
+
+Use this sequence to locate the first contact and its displacement in a fresh workspace.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- "../Sky Chimes.json"
+  node -p "JSON.stringify({...require('./examples/replays/sky-chimes.json'), watch:['net'], stop:{kind:'contact',phase:'begin',pair:['marble','net']}})" | npm run -s x trace_game -
+)
+```
+
+The last trace sample has `objects.net.cloth` with world bounds and maximum displacement in millimetres. The net's object matrix stays fixed while the vertices move. Use `observe_game` to inspect the deformed silhouette at a replay tick. `play` and SDK session snapshots report a compact `cloth` map. For rendering, `session.visualSnapshot()` also returns local XYZ arrays under `positions` for visible deforming meshes. Standalone WebGL, replay observation and movie capture use the same sampled geometry.
+
+Rapier sheets participate in `contact` triggers, `touching` guards and `collisions` actions. Set `collidesWith` to `[]` to let objects pass through a sheet and omit it to restore the initial filter. The sheet continues to deform. The player, controller, force, impulse and reset targets must be dynamic rigid bodies. Sheets reject `enable` actions. Ray and path queries still use rigid geometry only.
+
 ## Animated gameplay and lighting
 
 [Orbit Arcade](../examples/orbit-arcade.json) uses a shared rotating prefab to move three pairs of pickups and hazards. Steer the white ball with the arrow keys or WASD. Collect gold coins and avoid the red discs. A red hit returns the ball to spawn without clearing the score. The [recording](../examples/replays/orbit-arcade.json) wins on native at tick 418 and Rapier at tick 420 in the tested build. The solvers can differ by a few ticks, so route checks should use events and final state.
@@ -197,7 +217,7 @@ For example, this rule lets the moon jump only from the deck.
 }
 ```
 
-The target must have a body. Omit `collidesWith` to restore its original filter. Contact triggers and touching guards use the contacts gathered before actions on this tick. Changes apply to physical movement on the next tick. For example, the first switch keeps the floor and mint field solid. The second switch makes coral solid again. Re-enabling collisions while overlapping can push the body out of the surface.
+The target must have a rigid body or cloth simulation. Omit `collidesWith` to restore its original filter. Contact triggers and touching guards use the contacts gathered before actions on this tick. Changes apply to physical movement on the next tick. For example, the first switch keeps the floor and mint field solid. The second switch makes coral solid again. Re-enabling collisions while overlapping can push the body out of the surface.
 
 Each such action emits a `collisions` event. Session and play results include active lists by name in `collisionOverrides` when present. Trace samples include `collidesWith` on watched objects with overrides. This example stops after the first switch at tick 121, then packages the full [recording](../examples/replays/prism-lock.json).
 

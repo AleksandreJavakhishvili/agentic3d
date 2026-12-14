@@ -1,3 +1,4 @@
+import { updatePositions } from './geometry-update.js'
 import { panelShadows } from './panel-shadows.js'
 import { deforms, type Pose } from './clip.js'
 import * as THREE from 'three'
@@ -385,14 +386,10 @@ export function viewport(host: HTMLElement, frame: Frame) {
       names.forEach((name, i) => {
         const mesh = meshes.get(name)!
         if (deforms(frame.scene, name)) {
-          const geometry = mesh.geometry
-          const position = geometry.getAttribute('position') as THREE.BufferAttribute
-          position.set(
+          updatePositions(
+            mesh.geometry,
             sample?.positions?.[name] ?? frame.model.meshes[frame.model.objects[name].mesh].positions,
           )
-          position.needsUpdate = true
-          geometry.computeVertexNormals()
-          geometry.computeBoundingSphere()
         }
         mesh.matrix.fromArray(sample ? sample.matrices[i] : frame.model.objects[name].matrix)
         mesh.matrixWorldNeedsUpdate = true

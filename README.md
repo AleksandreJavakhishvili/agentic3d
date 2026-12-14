@@ -18,6 +18,8 @@ Run `npm run diamond` to compare loose cuts and mounted stones under rotating li
 
 ## Play a physics game
 
+Build [Sky Chimes](docs/SANDBOX.md#jump-from-a-cloth-surface) with `node --import tsx benchmarks/cloth/game.ts`. Open `../Sky Chimes.html` to jump off a simulated sheet, collect crystals and watch the winning replay.
+
 Run `node --import tsx examples/package-updraft.ts` from the studio directory. Open `../Updraft.html` offline and tap Space at each green beacon to steer the balloon vertically. The [scene and replay](examples/updraft.ts) combine [sustained forces](docs/PHYSICS.md#sustained-forces) with game rules.
 
 Plan and drive a route through [Tide Gardens](docs/SANDBOX.md#plan-and-drive-a-route) with `navigate_game`, then package the returned inputs for offline play.

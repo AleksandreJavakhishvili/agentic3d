@@ -207,7 +207,7 @@ async function main() {
   }
 
   function refresh(initial = false) {
-    const state = run.snapshot()
+    const state = run.visualSnapshot()
     draw(state)
     const delta = state.score - score
     const reset = state.events.some(

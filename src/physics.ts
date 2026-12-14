@@ -95,8 +95,12 @@ function prepare(frame: Frame) {
   const names = Object.keys(bodies).sort()
   const ids = new Set(names)
   const clothNames = Object.keys(config.cloth ?? {}).sort()
-  if (clothNames.length && (backend !== 'rapier' || frame.scene.game))
-    throw Error('Cloth requires Rapier and a non-game scene')
+  const game = frame.scene.game
+  if (
+    clothNames.length &&
+    (backend !== 'rapier' || (game && (!('mode' in game) || game.mode !== 'sandbox')))
+  )
+    throw Error('Cloth requires Rapier in a studio or sandbox scene')
   if (clothNames.length > 8) throw Error('Limit of eight cloth parts')
   const groups = collisionLayers({ ...bodies, ...config.cloth })
   const cloth = clothNames.map((name) => {
@@ -203,6 +207,7 @@ export type Solver = {
   impulse(index: number, delta: Impulse, point?: Vector3): void
   reset(index: number): void
   setGroups(index: number, groups: number): void
+  setClothGroups?(name: string, groups: number): void
   enable(index: number, enabled: boolean): void
 }
 export type PhysicsBackend = {
@@ -236,9 +241,11 @@ export async function openPhysics(frame: Frame) {
   const forces = forceSystem(input.forces, indices, input)
   let hasForces = input.forces.length > 0 || forces.hasDrag
   let external: Loads | undefined
-  const activeGroups = instances.map((body) => body.groups)
-  const clothByName = new Map(input.cloth.map((c) => [c.name, c]))
-  const groupOf = (name: string) => clothByName.get(name)?.groups ?? activeGroups[indices.get(name)!]
+  // Rigid indices stay stable for ray and path queries. Sheets have
+  // their own handles but share the same collision-layer table.
+  const activeGroups = [...instances, ...input.cloth].map((body) => body.groups)
+  const clothByName = new Map(input.cloth.map((c, i) => [c.name, { ...c, index: i + instances.length }]))
+  const groupOf = (name: string) => activeGroups[indices.get(name) ?? clothByName.get(name)!.index]
   function clothPositions(name: string) {
     check()
     const layer = clothByName.get(name)
@@ -433,13 +440,17 @@ export async function openPhysics(frame: Frame) {
     },
     /** Change physical interactions without disabling the body. Omit layers to restore the scene filter. */
     setCollisions(name: string, layers?: string[]) {
-      const i = index(name)
+      check()
+      const sheet = clothByName.get(name)
+      const i = sheet?.index ?? index(name)
+      const collider = sheet ?? instances[i]
       const groups =
-        layers === undefined
-          ? instances[i].groups
-          : input.groups(instances[i].config, layerList.parse(layers))
+        layers === undefined ? collider.groups : input.groups(collider.config, layerList.parse(layers))
       if (groups === activeGroups[i]) return
-      solver.setGroups(i, groups)
+      if (sheet) {
+        if (!solver.setClothGroups) throw Error('Backend cannot change cloth collision layers')
+        solver.setClothGroups(name, groups)
+      } else solver.setGroups(i, groups)
       activeGroups[i] = groups
     },
     enable(name: string, enabled: boolean) {

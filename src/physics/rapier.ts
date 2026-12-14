@@ -88,6 +88,10 @@ export const backend: PhysicsBackend = {
         sheets.set(name, body)
         names.set(surface.handle, name)
       }
+      function wakeContacts() {
+        for (const { body } of bodies) if (body.isDynamic() && body.isSleeping()) body.wakeUp()
+        for (const sheet of sheets.values()) if (sheet.isSleeping()) world.wakeUpSoftBody(sheet, true)
+      }
       const driven = bodies.filter((b) => b.instance.drive)
       return {
         clothPositions: (name) => sheets.get(name)!.particlePositions(),
@@ -119,7 +123,11 @@ export const backend: PhysicsBackend = {
         setGroups(i, groups) {
           bodies[i].physical.setCollisionGroups(groups)
           // Removing a supporting surface must also wake sleepers resting on it.
-          for (const { body } of bodies) if (body.isDynamic() && body.isSleeping()) body.wakeUp()
+          wakeContacts()
+        },
+        setClothGroups(name, groups) {
+          sheets.get(name)!.meshCollider(0)!.setCollisionGroups(groups)
+          wakeContacts()
         },
         enable(i, enabled) {
           const { body } = bodies[i]

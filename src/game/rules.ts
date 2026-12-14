@@ -84,10 +84,12 @@ export function validateSandbox(frame: Frame) {
   const layout = expandedParts(frame.scene)
   validateBodyTracks(frame.scene, physics, layout)
   const bodies = physics.bodies
-  const groups = collisionLayers(bodies)
+  const colliders = { ...bodies, ...physics.cloth }
+  const groups = collisionLayers(colliders)
   function check(id: string, role: 'object' | 'body' | 'dynamic' = 'object') {
     if (!Object.hasOwn(frame.model.objects, id)) throw Error('Unknown entity ' + id)
-    if (role !== 'object' && !Object.hasOwn(bodies, id)) throw Error('Missing body ' + id)
+    if (role !== 'object' && !Object.hasOwn(role === 'dynamic' ? bodies : colliders, id))
+      throw Error('Missing body ' + id)
     if (role === 'dynamic' && bodies[id].type !== 'dynamic') throw Error('Expected dynamic body ' + id)
   }
   check(game.player, 'dynamic')
@@ -113,9 +115,13 @@ export function validateSandbox(frame: Frame) {
       if (a.type === 'impulse' || a.type === 'force' || a.type === 'reset') check(a.target, 'dynamic')
       if (a.type === 'collisions') {
         check(a.target, 'body')
-        groups(bodies[a.target], a.collidesWith)
+        groups(colliders[a.target], a.collidesWith)
       }
-      if (a.type === 'enable') check(a.target)
+      if (a.type === 'enable') {
+        check(a.target)
+        if (physics.cloth?.[a.target])
+          throw Error('Use collisions to change cloth contact participation')
+      }
     }
   }
   return { game, bodies, springs: physics.springs, layout }

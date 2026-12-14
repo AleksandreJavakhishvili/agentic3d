@@ -1,3 +1,4 @@
+import { updatePositions } from '../geometry-update.js'
 import { panelShadows } from '../panel-shadows.js'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
 import { stageSampler, stageTrack } from '../animation.js'
@@ -84,12 +85,14 @@ export function sandboxViewport(frame: Frame) {
   new ResizeObserver(resize).observe(stage)
 
   const pose = ({
+    positions,
     transforms,
     hidden,
     ticks,
     camera: followCamera,
   }: {
     camera?: Frame['scene']['camera']
+    positions?: Record<string, number[]>
     transforms: Record<string, number[]>
     hidden: string[]
     ticks: number
@@ -120,6 +123,7 @@ export function sandboxViewport(frame: Frame) {
     const invisible = new Set(hidden)
     for (const [id, mesh] of meshes) {
       mesh.visible = !invisible.has(id)
+      if (positions?.[id]) updatePositions(mesh.geometry, positions[id])
       mesh.matrix.fromArray(transforms[id] ?? frame.model.objects[id].matrix)
       mesh.matrixWorldNeedsUpdate = true
     }

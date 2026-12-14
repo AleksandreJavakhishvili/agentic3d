@@ -90,6 +90,7 @@ export async function observeGame(
           ticks,
           camera: state.camera,
           transforms,
+          positions: state.positions,
           hidden,
         })
         const failures = checkVisibility(objects, criteria)
@@ -150,6 +151,7 @@ export async function observeGame(
         tick: state.ticks,
         status: state.status,
         score: state.score,
+        ...(state.cloth ? { cloth: state.cloth } : {}),
         backend,
         ...(state.camera ? { camera: state.camera } : {}),
         audit,
