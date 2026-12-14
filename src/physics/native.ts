@@ -128,17 +128,25 @@ function drive(
   origin: Vector3,
   target: { rotation: Quaternion; position: Vector3 },
   u: number,
-  h: number,
+  dt: number,
 ) {
-  b.orientation.slerpQuaternions(start, target.rotation, u)
+  // Evaluate the same constant angular speed used by the contact
+  // velocity and arc bound, including rotations below the nlerp cutoff.
+  if (u === 1) b.orientation.copy(target.rotation)
+  else if (b.spin.lengthSq())
+    b.orientation
+      .setFromAxisAngle(b.spin.clone().normalize(), b.spin.length() * dt * u)
+      .multiply(start)
+      .normalize()
+  else b.orientation.copy(start)
   b.inverse.copy(b.orientation).invert()
   b.travel.copy(b.position).negate()
-  b.position
-    .copy(b.instance.center)
-    .applyQuaternion(b.orientation)
-    .add(origin.clone().lerp(target.position, u))
+  const offset = b.instance.center.clone().applyQuaternion(b.orientation)
+  b.position.copy(origin).lerp(target.position, u).add(offset)
   b.travel.add(b.position)
-  b.velocity.copy(b.travel).divideScalar(h)
+  // Instantaneous velocity at the collider center is v + ω × r.
+  b.velocity.subVectors(target.position, origin).divideScalar(dt)
+  if (offset.lengthSq()) b.velocity.add(offset.crossVectors(b.spin, offset))
 }
 
 function transform(body: Body) {
@@ -577,7 +585,7 @@ export const backend: PhysicsBackend = {
           else if (copy.invMass) advance(copy, base * fraction)
           else {
             const path = paths.find((p) => p.b === body)!
-            drive(copy, path.start, path.origin, path.target, (substep + fraction) / count, base)
+            drive(copy, path.start, path.origin, path.target, (substep + fraction) / count, dt)
           }
           return copy
         }
@@ -588,13 +596,7 @@ export const backend: PhysicsBackend = {
             sync()
             const split = crossings?.(
               base * (i - elapsed),
-              (b, out) => {
-                const path = paths.find((p) => p.b === b)!
-                out
-                  .copy(path.origin)
-                  .lerp(path.target.position, i / count)
-                  .sub(b.position)
-              },
+              (b, u) => predict(b, elapsed, u * (i - elapsed)),
               !!onContact,
             )
             const fraction = split?.fraction ?? 1
@@ -634,7 +636,7 @@ export const backend: PhysicsBackend = {
               }
             mounts?.prepare(h)
             for (const { b, target, start, origin } of paths)
-              drive(b, start, origin, target, end / count, h)
+              drive(b, start, origin, target, end / count, dt)
             audit?.begin(
               Math.ceil(integrationStep / auditSubsteps),
               1 + ((integrationStep - 1) % auditSubsteps),

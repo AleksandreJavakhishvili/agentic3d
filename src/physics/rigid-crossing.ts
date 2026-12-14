@@ -1,3 +1,4 @@
+import { drivenSphereEntry } from './driven-crossing.js'
 import { cylinderCrossing, changesOrientation } from './cylinder-crossing.js'
 import { boxPairEntry } from './box-contact.js'
 import { planeCuts } from './contact.js'
@@ -108,6 +109,7 @@ function path(body: Body) {
     position: body.position,
     enabled: body.enabled,
     bound: body.bound,
+    arc: 0,
     v: new Vector3(),
     a: new Vector3(),
     ccd: body.instance.config.type === 'dynamic' && body.instance.config.ccd,
@@ -125,23 +127,26 @@ export function rigidCrossings(
   excluded?: (a: Body, b: Body) => boolean | undefined,
 ) {
   const movers = moving.map(path)
-  const supports = fixed.filter((b) => !b.instance.drive || !b.instance.center.lengthSq()).map(path)
+  const supports = fixed.map(path)
   if (!movers.some((p) => p.ccd) || movers.length + supports.length < 2) return
   const sweep = makeSweep(supports, movers)
   const paths = [...supports, ...movers]
   const p = new Vector3(),
     v = new Vector3(),
     a = new Vector3()
-  return (h: number, driveDelta: (body: Body, out: Vector3) => void, observe: boolean) => {
+  return (h: number, drivenAt: (body: Body, u: number) => Body, observe: boolean) => {
     for (const row of paths) {
       const b = row.body
-      row.enabled = b.enabled && !changesOrientation(b)
+      row.enabled = b.enabled && (!!b.instance.drive || !changesOrientation(b))
       if (!row.enabled) continue
       if (b.invMass) {
         row.v.copy(b.velocity).multiplyScalar(h)
         row.a.copy(b.acceleration).multiplyScalar(0.5 * h * h)
-      } else if (b.instance.drive) driveDelta(b, row.v)
-      row.bound = b.bound + row.v.length() + row.a.length()
+      } else if (b.instance.drive) {
+        row.v.subVectors(drivenAt(b, 1).position, b.position)
+        row.arc = changesOrientation(b) || b.instance.center.lengthSq() ? b.spin.length() * h : 0
+      }
+      row.bound = b.bound + row.v.length() + row.a.length() + row.arc * b.instance.center.length()
     }
     let first = 1,
       counter: 'sphereSplits' | 'boxSplits' | 'cylinderSplits' = 'sphereSplits'
@@ -152,6 +157,16 @@ export function rigidCrossings(
       const radius = x.body.radius + y.body.radius
       if (distance <= (radius + 1e-8) ** 2 || distance > (x.bound + y.bound + 1e-8) ** 2) return
       if (excluded?.(x.body, y.body) || !canCollide(x.body.groups, y.body.groups)) return
+      if (y.arc) {
+        if (!radius) return
+        const t = drivenSphereEntry(x.body, y.body, x.v, x.a, y.arc, (u) => drivenAt(y.body, u))
+        if (t !== undefined && t < first) {
+          first = t
+          counter = 'sphereSplits'
+          witness = undefined
+        }
+        return
+      }
       p.subVectors(x.position, y.position)
       v.subVectors(x.v, y.v)
       a.subVectors(x.a, y.a)
