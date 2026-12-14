@@ -269,6 +269,7 @@ export type Solver = {
     substeps: number
     sphereSplits: number
     boxSplits: number
+    cylinderSplits: number
     directPasses: number
     sweepPasses: number
     pairChecks: number

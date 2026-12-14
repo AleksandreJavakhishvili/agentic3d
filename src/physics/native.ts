@@ -166,6 +166,7 @@ export const backend: PhysicsBackend = {
       substeps: 0,
       sphereSplits: 0,
       boxSplits: 0,
+      cylinderSplits: 0,
       directPasses: 0,
       sweepPasses: 0,
       pairChecks: 0,
@@ -496,10 +497,7 @@ export const backend: PhysicsBackend = {
             const end = fraction === 1 ? i : elapsed + (i - elapsed) * fraction
             if (end <= elapsed || ++subdivision > 512)
               throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
-            if (end < i) {
-              if (split?.boxPair) stats.boxSplits++
-              else stats.sphereSplits++
-            }
+            if (end < i && split) stats[split.counter]++
             const h = base * (end - elapsed)
             if (probe && !probe.hit && pair) {
               const [a, b] = pair

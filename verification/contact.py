@@ -109,6 +109,29 @@ check(
 )
 
 
+def verify_plane_step():
+    """A valid separating plane excludes collision while its gap is positive."""
+    d, c, k, speed, step, t = Reals("distance closing curvature speed step t")
+    gap_at_t = d - c*t + k*t*t
+    start = [d > 0, 0 <= t]
+    check("receding plane", start + [c <= 0, k >= 0], gap_at_t > 0)
+    check("unreachable plane", start + [c*c < 4*k*d], gap_at_t > 0)
+    root = [speed >= 0, speed*speed == c*c - 4*k*d]
+    # The two expressions avoid cancellation on opposite signs of c.
+    for label, branch in [
+        ("closing", [c >= 0, c+speed > 0, step*(c+speed) == 2*d]),
+        ("turnaround", [c < 0, k < 0, 2*k*step == c-speed]),
+    ]:
+        check("plane step " + label, start + root + branch,
+              And(step > 0, d - c*step + k*step*step == 0, 2*k*step <= c))
+    check("no earlier plane entry", start + [
+        step > t, d - c*step + k*step*step == 0, 2*k*step <= c
+    ], gap_at_t > 0)
+
+
+verify_plane_step()
+
+
 def compare_crossings():
     """Decide the swept inequality directly, without computing stationary points."""
     zero = [0, 0, 0]
@@ -159,6 +182,45 @@ def compare_crossings():
         cases.append((p, v, a, box(), box()))
     check_entries("box-box", cases)
 
+    for pair in ["sphere-cylinder", "box-cylinder", "cylinder-cylinder"]:
+        cases = []
+        if pair == "sphere-cylinder":
+            cases.extend([
+                ([-1, 2, 0], [2, 0, 0], zero, [1, 1], 1),
+                ([2, 0, 0], [2, 0, 0], [-8, 0, 0], [1, 1], 0.5),
+                ([0, 0, 2.25], [0, 0, -1], [0, 0, 1], [1, 1], 1),
+                ([-1, 1.75, 1.5], [2, 0, 0], zero, [1, 1], 1),
+            ])
+        while len(cases) < 96:
+            # X starts and ends beyond the largest combined extent.
+            p = [-3, rng.randrange(-16, 17)/8, rng.randrange(-16, 17)/8]
+            a = [rng.randrange(-32, 33)/8 for _ in range(3)] if len(cases) % 2 else zero
+            v = [6-a[0], rng.randrange(-8,9)/8-a[1], rng.randrange(-8,9)/8-a[2]]
+            r, h, x, y, z = [rng.randrange(2, 10)/8 for _ in range(5)]
+            other = {"sphere-cylinder": x, "box-cylinder": [x,y,z], "cylinder-cylinder": [x,z]}[pair]
+            cases.append((p, v, a, [r,h], other))
+        check_entries(pair, cases)
+
+
+def cylinder_contact(shape, coords, cylinder, other):
+    x, y, z = coords
+    r, h = map(RealVal, cylinder)
+
+    def excess(q, extent):
+        return If(q > extent, q-extent, If(q < -extent, -q-extent, 0))
+
+    if shape == "sphere-cylinder":
+        # With axial excess d, the available squared horizontal reach is
+        # s = R² - d². Eliminate sqrt(s) only when both sides are positive.
+        s = RealVal(other)**2 - excess(z,h)**2
+        diff = x*x + y*y - r*r - s
+        return And(s >= 0, Or(diff <= 0, diff*diff <= 4*r*r*s))
+    if shape == "box-cylinder":
+        w, d, height = map(RealVal, other)
+        return And(excess(z,h) <= height, excess(x,w)**2 + excess(y,d)**2 <= r*r)
+    radius, height = map(RealVal, other)
+    return And(excess(z,h) <= height, x*x+y*y <= (r+radius)**2)
+
 
 def inside_box(point, box):
     # Apply the inverse rotation with integer quaternion coefficients. Keep
@@ -179,7 +241,9 @@ def check_entries(shape, cases):
     for case, time in zip(cases, results, strict=True):
         p, v, a, *geometry = case
         coords = [RealVal(x) + u*RealVal(y) + u*u*RealVal(z) for x, y, z in zip(p, v, a)]
-        if shape == "box-box":
+        if shape.endswith("-cylinder"):
+            contact = cylinder_contact(shape, coords, *geometry)
+        elif shape == "box-box":
             # Ask for a common point in both solids, independent of the
             # production separating-axis projections and candidate times.
             point = Reals("px py pz")

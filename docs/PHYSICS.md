@@ -401,7 +401,7 @@ Box pairs use 15 separating axes followed by face clipping or closest edge point
 
 With CCD enabled, predicted travel includes box and cylinder rotation and moving obstacles. Subdivision targets 35% of the sphere radius, the smallest box half-extent or the smaller of cylinder radius and half-height. Above 512 subdivisions, including extra splits, a step fails explicitly.
 
-### Hidden sphere and box crossings
+### Hidden rigid crossings
 
 If a dynamic member of the pair has CCD enabled and both endpoints are separated beyond contact tolerance, the native solver checks motion between samples. It splits at the earliest detected entry, solves contacts and checks the remaining time again. Playback and impact capture share the same splits.
 
@@ -410,10 +410,15 @@ If a dynamic member of the pair has CCD enabled and both endpoints are separated
 | Sphere and sphere | Closest approach for linear paths and stationary points of squared distance for constant acceleration |
 | Sphere and box | Split the relative center path at face planes in box space. Test distance to the nearest face, edge or corner on each interval |
 | Box and box | Find times when projected extents meet on each separating axis. Accept the earliest candidate with overlap on every axis |
+| Sphere and cylinder | Follow the center relative to a cylinder expanded by the sphere radius, including the rounded rim |
+| Parallel cylinders | Add their radii and half-heights, then test the relative center against the resulting cylinder |
+| Box and cylinder | For a cylinder axis parallel to any box axis, expand the circular base by the box cross section and add the axial half-extents |
 
-Boxes may have arbitrary initial orientations and translate during the interval. Rotation or applied torque on a box, offset driven centers and cylinders still rely on bounded subdivisions. Endpoints already in contact use the ordinary solver. Floating-point rounding can affect near tangencies.
+The [cylinder solver](../src/physics/cylinder-crossing.ts) computes a supporting plane from the nearest feature. It advances to the earliest point on the quadratic path that can touch that plane, then recomputes the nearest feature. An unresolved search after 96 iterations raises an error. Reduce the timestep or increase substeps if that happens.
 
-Read `profile.diagnostics.sphereSplits` for extra subdivisions involving a sphere and `boxSplits` for two boxes. The ordinary pair counters cover discrete passes. The Lean sweep certificate currently applies to sphere pairs. The [Z3 checks](../verification/README.md#first-contact-between-samples) exercise all three paths.
+The continuous tests support translation under constant acceleration. A cylinder can spin about its own axis. Tumbling, torque on a box or cylinder, skew cylinder pairs, oblique box–cylinder pairs and offset driven centers still rely on bounded subdivisions. Endpoints already in contact use the ordinary solver. Floating-point rounding can affect near tangencies.
+
+In `profile.diagnostics`, `sphereSplits` counts extra subdivisions involving a sphere, `boxSplits` counts two boxes and `cylinderSplits` counts cylinder pairs and box–cylinder pairs. The ordinary pair counters cover discrete passes. The Lean sweep certificate currently applies to sphere pairs. The [Z3 checks](../verification/README.md#first-contact-between-samples) exercise all six paths.
 
 ### Rolling example
 

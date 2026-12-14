@@ -1,3 +1,4 @@
+import { cylinderCrossing, changesOrientation } from './cylinder-crossing.js'
 import { boxPairEntry } from './box-contact.js'
 import { planeCuts } from './contact.js'
 import { Vector3 } from 'three'
@@ -101,10 +102,6 @@ export function boxEntry(p: Vector3, v: Vector3, a: Vector3, r: number, half: Ve
   }
 }
 
-function rotating(body: Body) {
-  return body.spin.lengthSq() !== 0 || !!body.moment?.lengthSq()
-}
-
 function path(body: Body) {
   return {
     body,
@@ -123,10 +120,8 @@ export type SweepHit = { first: Body; second: Body; sample: SweepSample }
 
 // Reuse the rigid broad phase with bounds expanded by maximum travel.
 export function rigidCrossings(fixed: Body[], moving: Body[]) {
-  const movers = moving.filter((b) => !b.cylinder).map(path)
-  const supports = fixed
-    .filter((b) => !b.cylinder && (!b.instance.drive || !b.instance.center.lengthSq()))
-    .map(path)
+  const movers = moving.map(path)
+  const supports = fixed.filter((b) => !b.instance.drive || !b.instance.center.lengthSq()).map(path)
   if (!movers.some((p) => p.ccd) || movers.length + supports.length < 2) return
   const sweep = makeSweep(supports, movers)
   const paths = [...supports, ...movers]
@@ -136,8 +131,8 @@ export function rigidCrossings(fixed: Body[], moving: Body[]) {
   return (h: number, driveDelta: (body: Body, out: Vector3) => void, observe: boolean) => {
     for (const row of paths) {
       const b = row.body
-      row.enabled = b.enabled
-      if (!b.enabled) continue
+      row.enabled = b.enabled && !changesOrientation(b)
+      if (!row.enabled) continue
       if (b.invMass) {
         row.v.copy(b.velocity).multiplyScalar(h)
         row.a.copy(b.acceleration).multiplyScalar(0.5 * h * h)
@@ -145,7 +140,7 @@ export function rigidCrossings(fixed: Body[], moving: Body[]) {
       row.bound = b.bound + row.v.length() + row.a.length()
     }
     let first = 1,
-      boxPair = false
+      counter: 'sphereSplits' | 'boxSplits' | 'cylinderSplits' = 'sphereSplits'
     let witness: SweepHit | undefined
     function check(x: Path, y: Path) {
       if (!y.enabled || (!x.ccd && !y.ccd)) return
@@ -159,11 +154,14 @@ export function rigidCrossings(fixed: Body[], moving: Body[]) {
       if (!x.body.radius || !y.body.radius) {
         const box = x.body.radius ? y.body : x.body
         let t: number | undefined
-        if (!radius) {
-          if (rotating(x.body) || rotating(y.body)) return
+        const cylinder = x.body.cylinder || y.body.cylinder
+        if (cylinder) {
+          t = x.body.cylinder
+            ? cylinderCrossing(x.body, y.body, p, v, a)
+            : cylinderCrossing(y.body, x.body, p, v, a)
+        } else if (!radius) {
           t = boxPairEntry(x.body, y.body, v, a)
         } else {
-          if (rotating(box)) return
           // Reflection through the box center preserves distance in either ordering.
           t = boxEntry(
             p.applyQuaternion(box.inverse),
@@ -175,7 +173,7 @@ export function rigidCrossings(fixed: Body[], moving: Body[]) {
         }
         if (t !== undefined && t < first) {
           first = t
-          boxPair = !radius
+          counter = radius ? 'sphereSplits' : cylinder ? 'cylinderSplits' : 'boxSplits'
           witness = undefined
         }
         return
@@ -188,7 +186,7 @@ export function rigidCrossings(fixed: Body[], moving: Body[]) {
       const t = sphereEntry(p, v, a, radius)
       if (t !== undefined && t < first) {
         first = t
-        boxPair = false
+        counter = 'sphereSplits'
         if (observe)
           witness = {
             first: x.body,
@@ -208,6 +206,6 @@ export function rigidCrossings(fixed: Body[], moving: Body[]) {
         for (let j = i + 1; j < movers.length; j++) check(x, movers[j])
       }
     }
-    if (first < 1) return { fraction: first, boxPair, witness }
+    if (first < 1) return { fraction: first, counter, witness }
   }
 }
