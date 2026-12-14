@@ -114,6 +114,8 @@ function path(body: Body, root: Body) {
     enabled: body.enabled,
     bound: body.bound,
     arc: 0,
+    axisSpeed: 0,
+    axisCurvature: 0,
     curvature: 0,
     v: new Vector3(),
     a: new Vector3(),
@@ -148,9 +150,12 @@ export function rigidCrossings(
       // A world reset replaces the body's position vector. Refresh the
       // broad-phase row before projecting the next segment.
       row.position = b.position
-      const rotating = changesOrientation(b) || !!(b.instance.drive && row.pivot && b.spin.lengthSq())
+      const tilting = changesOrientation(b)
+      const rotating = tilting || !!(b.instance.drive && row.pivot && b.spin.lengthSq())
       const bounds = rotating ? rotationBounds(row.root, h) : undefined
       row.arc = bounds?.speed ?? 0
+      row.axisSpeed = tilting ? row.arc : 0
+      row.axisCurvature = tilting ? bounds!.curvature : 0
       if (b.invMass) {
         row.v.copy(row.root.velocity).multiplyScalar(h)
         row.a.copy(row.root.acceleration).multiplyScalar(0.5 * h * h)
@@ -178,8 +183,14 @@ export function rigidCrossings(
         let t: number | undefined
         const cylinder = x.body.cylinder || y.body.cylinder
         if (x.arc || y.arc) {
-          if (x.body.cylinder && y.body.cylinder) return
-          t = arcEntry(x.body, y.body, x.curvature + y.curvature, poseAt)
+          t = arcEntry(
+            x.body,
+            y.body,
+            x.curvature + y.curvature,
+            poseAt,
+            x.axisSpeed + y.axisSpeed,
+            x.axisCurvature + y.axisCurvature,
+          )
         } else if (cylinder) {
           t = x.body.cylinder
             ? cylinderCrossing(x.body, y.body, p, v, a)

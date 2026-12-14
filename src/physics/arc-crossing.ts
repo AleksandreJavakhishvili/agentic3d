@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import type { Body } from './native.js'
+import { cylinderGap, parallelLimit, rimError } from './cylinder-pair.js'
 import { sphereContact } from './sphere-contact.js'
 import { boxPairGap } from './box-contact.js'
 import { boxCylinderGap } from './cylinder-crossing.js'
@@ -64,23 +65,29 @@ export function arcEntry(
   secondBody: Body,
   curvature: number,
   at: (body: Body, t: number) => Body,
+  axisSpeed: number,
+  axisCurvature: number,
 ) {
   // Put a sphere first, or a cylinder second for a mixed solid pair.
-  const swap = !!secondBody.radius || (!firstBody.radius && firstBody.cylinder)
+  const pair = firstBody.cylinder && secondBody.cylinder
+  const swap = !!secondBody.radius || (!firstBody.radius && firstBody.cylinder && !pair)
   const sample = (t: number) => {
     const a = at(swap ? secondBody : firstBody, t)
     const b = at(swap ? firstBody : secondBody, t)
-    return { t, a, b, ...gapAt(a, b) }
+    const rims = pair ? cylinderGap(a, b) : undefined
+    const { n, gap } = rims ?? gapAt(a, b)
+    return { t, a, b, n, gap, rims }
   }
   type Sample = ReturnType<typeof sample>
-  function separation({ a, b }: Sample, n: Vector3) {
+  function separation({ a, b, rims }: Sample, n: Vector3, round = false) {
+    if (rims && !round) return a.position.clone().sub(b.position).dot(n) - rims.support(n)
     return a.position.clone().sub(b.position).dot(n) - reach(a, n) - reach(b, n)
   }
   const start = sample(0),
     end = sample(1)
   const margin = start.a.radius
     ? 1e-8
-    : start.b.cylinder
+    : start.b.cylinder && !pair
       ? 1e-10 * Math.max(...start.a.instance.half.toArray(), ...start.b.instance.half.toArray())
       : 2e-8
   if (start.gap <= margin || end.gap <= margin) return
@@ -90,14 +97,30 @@ export function arcEntry(
   let remaining = 4096
   function first(left: Sample, right: Sample, depth: number): number | undefined {
     const width = right.t - left.t
-    const error = (curvature * width * width) / 8 + 1e-13
+    let error = (curvature * width * width) / 8 + 1e-13
+    if (left.rims && right.rims) {
+      // The round cylinders enclose both prisms even when the common
+      // perpendicular flips. Allow for snapping the first axis onto
+      // the second in the nearly parallel manifold.
+      const outer = error + 2 * parallelLimit * left.a.bound
+      for (const n of [left.n, right.n])
+        if (separation(left, n, true) > outer && separation(right, n, true) > outer) return
+      error += rimError(
+        left.rims.cross,
+        right.rims.cross,
+        width,
+        axisSpeed,
+        axisCurvature,
+        left.a.bound + left.b.bound,
+      )
+    }
     if (left.gap > error && separation(right, left.n) > error) return
     if (right.gap > error && separation(left, right.n) > error) return
     // For co-rotating faces interpolate the separating direction too.
     // The dot product of two chords differs from its linear interpolant
     // by -u(1-u) Δn·Δp. Bound Δp for every pair of material points.
     const gap = Math.min(left.gap, right.gap)
-    if (gap > error) {
+    if (!pair && gap > error) {
       const travel =
         left.a.position
           .clone()

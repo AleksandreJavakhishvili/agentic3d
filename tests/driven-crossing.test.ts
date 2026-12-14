@@ -278,3 +278,112 @@ test('co-rotating faces distinguish a narrow clearance from a shallow collision'
     if (hit.impact) assert.ok(hit.impact.fraction > 0.48 && hit.impact.fraction < 0.5)
   }
 })
+
+test('parallel cylinder on a driven orbit clips another cylinder between poses', async () => {
+  const gap = 1.9997
+  const frame = fixture(true, 'cylinder', gap, 'cylinder')
+  const hit = await run(frame)
+  assert.equal(hit.profile!.diagnostics!.cylinderSplits, 1)
+  const angle = Math.acos((16 + (4 + gap) ** 2 - (2 + 2e-8) ** 2) / (8 * (4 + gap)))
+  assert.ok(Math.abs(hit.impact!.fraction - (1 - (angle * 180) / Math.PI) / 2) < 1e-7)
+  assert.deepEqual(hit.frames, (await run(frame, false)).frames)
+  assert.ok(!(await run(fixture(true, 'cylinder', 2.0001, 'cylinder'))).impact)
+})
+
+test('a tilted cylinder sweeps its cap rim across another cylinder side', async () => {
+  for (const gap of [-0.0001, 0.0001]) {
+    const scene = evaluate({
+      ...source,
+      parts: {
+        left: { ...source.parts.left, shape: 'cylinder', position: [0, 0, 0], rotation: [0, 44, 0] },
+        right: { ...source.parts.right, shape: 'cylinder', position: [1 + Math.SQRT2 + gap, 0, 0] },
+      },
+      physics: {
+        ...source.physics,
+        bodies: {
+          left: {
+            ...source.physics.bodies.left,
+            shape: 'cylinder',
+            velocity: [0, 0, 0],
+            angularVelocity: [0, Math.PI / 90 / dt, 0],
+          },
+          right: { ...source.physics.bodies.right, shape: 'cylinder' },
+        },
+      },
+    })
+    const hit = await run(scene)
+    assert.equal(hit.profile!.diagnostics!.cylinderSplits, gap < 0 ? 1 : 0)
+    if (gap < 0) {
+      const angle = Math.acos(1 + gap / Math.SQRT2)
+      assert.ok(Math.abs(hit.impact!.fraction - (1 - (angle * 180) / Math.PI) / 2) < 0.0001)
+      assert.deepEqual(hit.frames, (await run(scene, false)).frames)
+    } else assert.ok(!hit.impact)
+  }
+})
+
+test('crossing parallel axes checks the round contact inside a skew interval', async () => {
+  // Halfway between prism vertices. Only the round model at parallel
+  // alignment reaches the other cylinder during this small tilt.
+  const phase = Math.PI / 64
+  const scene = evaluate({
+    ...source,
+    parts: {
+      left: { ...source.parts.left, shape: 'cylinder', position: [0, 0, 0], rotation: [-0.8, 0, 0] },
+      right: {
+        ...source.parts.right,
+        shape: 'cylinder',
+        position: [1.999 * Math.cos(phase), 1.999 * Math.sin(phase), 0],
+      },
+    },
+    physics: {
+      ...source.physics,
+      bodies: {
+        left: {
+          ...source.physics.bodies.left,
+          shape: 'cylinder',
+          velocity: [0, 0, 0],
+          angularVelocity: [Math.PI / 90 / dt, 0, 0],
+        },
+        right: { ...source.physics.bodies.right, shape: 'cylinder' },
+      },
+    },
+  })
+  const hit = await run(scene)
+  assert.equal(hit.profile!.diagnostics!.cylinderSplits, 1)
+  assert.ok(Math.abs(hit.impact!.fraction - (0.4 - (1e-8 * 90) / Math.PI)) < 1e-8)
+})
+
+test('a sparse cylinder scene reports every analytic rim hit and no near misses', async () => {
+  const parts: Record<string, unknown> = {}
+  const bodies: Record<string, unknown> = {}
+  const expected: string[][] = []
+  for (let i = 0; i < 33; i++) {
+    const tilt = 'arm' + i,
+      post = 'post' + i
+    // Independent lanes are farther apart than the sum of bounding
+    // radii. Only the X support at 45 degrees determines each hit.
+    const y = ((i * 13) % 33) * 6
+    const gap = i % 2 ? 0.00005 : -0.00005
+    parts[tilt] = {
+      ...source.parts.left,
+      shape: 'cylinder',
+      position: [0, y, 0],
+      rotation: [0, 44 + 0.2 * ((i % 3) - 1), 0],
+    }
+    parts[post] = { ...source.parts.right, shape: 'cylinder', position: [1 + Math.SQRT2 + gap, y, 0] }
+    bodies[tilt] = {
+      ...source.physics.bodies.left,
+      shape: 'cylinder',
+      velocity: [0, 0, 0],
+      angularVelocity: [0, Math.PI / 90 / dt, 0],
+    }
+    bodies[post] = { ...source.physics.bodies.right, shape: 'cylinder' }
+    if (gap < 0) expected.push([tilt, post])
+  }
+  const result = await simulate(
+    evaluate({ ...source, parts, physics: { ...source.physics, bodies } }),
+    1,
+    1,
+  )
+  assert.deepEqual(result.frames[1].contacts, expected.sort())
+})

@@ -13,9 +13,10 @@ type Cylinder = ReturnType<typeof cylinder>
 const eps = 2e-8
 
 // Both the sweep and the discrete manifold must choose the same model.
+export const parallelLimit = 1e-8
 export function skewDirection(first: Vector3, second: Vector3) {
   const cross = first.clone().cross(second)
-  return cross.lengthSq() < 1e-16 ? undefined : cross.normalize()
+  return cross.lengthSq() < parallelLimit ** 2 ? undefined : cross.normalize()
 }
 
 // Parallel axes reduce the collision to a pair of discs and two axial intervals.
@@ -109,6 +110,77 @@ function testAxes(A: Prism, B: Prism, u: Vector3, test: (dir: Vector3) => boolea
       if (cross.lengthSq() > 1e-22 && !test(cross.normalize())) return false
     }
   return true
+}
+
+// Use the same separating axes and rim phase as the impulse manifold.
+// Keep the raw cross product to bound how fast that phase can change.
+export function cylinderGap(first: Shape, second: Shape) {
+  const a = cylinder(first),
+    b = cylinder(second)
+  const delta = first.position.clone().sub(second.position)
+  const cross = a.axis.clone().cross(b.axis)
+  const u = skewDirection(a.axis, b.axis)
+  if (!u) {
+    const z = delta.dot(b.axis)
+    const radial = delta.addScaledVector(b.axis, -z)
+    const cap = Math.abs(z) - a.height - b.height
+    const side = radial.length() - a.radius - b.radius
+    const n = side > cap ? radial.normalize() : b.axis.clone().multiplyScalar(z < 0 ? -1 : 1)
+    return {
+      n,
+      gap: Math.max(side, cap),
+      cross,
+      support: (dir: Vector3) =>
+        (a.height + b.height) * Math.abs(dir.dot(b.axis)) +
+        (a.radius + b.radius) * dir.clone().cross(b.axis).length(),
+    }
+  }
+  const A = prism(a, u),
+    B = prism(b, u)
+  const support = (dir: Vector3) => A.reach(dir) + B.reach(dir)
+  let gap = -Infinity
+  const n = new Vector3()
+  testAxes(A, B, u, (dir) => {
+    const projection = delta.dot(dir)
+    const distance = Math.abs(projection) - support(dir)
+    if (distance > gap) {
+      gap = distance
+      n.copy(dir).multiplyScalar(projection < 0 ? -1 : 1)
+    }
+    return true
+  })
+  return { n, gap, cross, support }
+}
+
+// Bounds on a pair's changing prism basis. Work in interval-local time,
+// so each derivative already contains a factor of the interval width.
+export function rimError(
+  left: Vector3,
+  right: Vector3,
+  width: number,
+  speed: number,
+  curvature: number,
+  radius: number,
+) {
+  const s = width * speed
+  const k = width * width * curvature
+  // c = axisA × axisB. Distances to its chord are at most M/8.
+  const M = k + s * s
+  const chord = right.clone().sub(left)
+  const length = chord.length()
+  if (Math.max(left.length(), right.length()) + M / 8 < parallelLimit) return (radius * k) / 8
+  const closest = length ? Math.max(0, Math.min(1, -left.dot(chord) / length ** 2)) : 0
+  const lower = left.clone().addScaledVector(chord, closest).length() - M / 8
+  if (lower < parallelLimit) return Infinity
+  // u = c/|c|, v = axis × u. Bound c' by its average plus M/2.
+  const relative = (length + M / 2) / lower
+  // Only the component perpendicular to c turns u. For a chord
+  // heading straight toward zero this can be much smaller than |c'|.
+  const transverse = left.clone().cross(right).length() + (M * length) / 8
+  const u1 = Math.min(relative, (transverse / lower + M / 2) / lower)
+  const u2 = M / lower + 2 * relative * u1 + u1 * u1
+  const v2 = k + 2 * s * u1 + u2
+  return (radius * (u2 + v2)) / 8
 }
 
 // Use the same spin-independent rim phase and axes as the contact solver.
