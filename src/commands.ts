@@ -1,3 +1,4 @@
+import { subdivide } from './subdivision.js'
 import { compareRenders } from './render-review.js'
 import { navigationShape, navigateGame } from './game/navigate.js'
 import { raysSchema } from './physics/rays.js'
@@ -271,18 +272,27 @@ export const commands = {
         .describe(
           'Return verified recomputeNormals changes for this page, leaving ambiguous topology for review.',
         ),
-      changes: patchSchema.pick({ assets: true, recomputeNormals: true }).optional(),
+      evaluated: z
+        .boolean()
+        .optional()
+        .describe(
+          'Inspect the subdivided surface instead of the source asset. Omit planRepairs in this mode.',
+        ),
+      changes: patchSchema.pick({ assets: true, subdivision: true, recomputeNormals: true }).optional(),
       offset: z.int().nonnegative().default(0),
       limit: z.int().min(1).max(64).default(16),
     },
-    (store, { revision, asset, offset, limit, changes, planRepairs }) => {
+    (store, { revision, asset, offset, limit, changes, planRepairs, evaluated }) => {
       const record = store.get(revision)
-      const assets = (changes ? patch(record.scene, changes) : record.scene).assets ?? {}
+      if (evaluated && planRepairs) throw Error('Normal repair plans require source assets')
+      const scene = changes ? patch(record.scene, changes) : record.scene
+      const assets = scene.assets ?? {}
       if (asset && !Object.hasOwn(assets, asset)) throw Error('Unknown mesh asset ' + asset)
       const names = asset ? [asset] : Object.keys(assets).sort()
-      const meshes = names
-        .slice(offset, offset + limit)
-        .map((name) => ({ name, ...auditMesh(assets[name]) }))
+      const meshes = names.slice(offset, offset + limit).map((name) => {
+        const settings = evaluated && scene.subdivision?.[name]
+        return { name, ...auditMesh(settings ? subdivide(assets[name], settings) : assets[name]) }
+      })
       return {
         revision: record.revision,
         total: names.length,
@@ -418,10 +428,19 @@ export const commands = {
       const record = store.get(a.revision)
       const scene = a.changes ? patch(record.scene, a.changes) : record.scene
       const snapshot = await still(scene, a, 0)
-      const prepared = a.normalPolicy === 'preserve' ? undefined : prepareNormals(snapshot.assets ?? {})
+      // Subdivision generates normals from the refined surface. Splitting the
+      // control cage for shading would change its connectivity.
+      const prepared =
+        a.normalPolicy === 'preserve'
+          ? undefined
+          : prepareNormals(
+              Object.fromEntries(
+                Object.entries(snapshot.assets ?? {}).filter(([id]) => !snapshot.subdivision?.[id]),
+              ),
+            )
       const preview =
         a.normalPolicy === 'repair' && prepared && snapshot.assets
-          ? { ...snapshot, assets: prepared.repaired }
+          ? { ...snapshot, assets: { ...snapshot.assets, ...prepared.repaired } }
           : snapshot
       const result = await render(evaluate(preview), record.revision, a)
       return { ...result, ...(prepared ? { normalPlan: prepared.normalPlan } : {}) }

@@ -2,8 +2,8 @@ import { Vector3 } from 'three'
 import { z } from 'zod'
 import type { Geometry } from './types.js'
 
-const maxVertices = 100_000
-const maxTriangles = 200_000
+export const maxVertices = 100_000
+export const maxTriangles = 200_000
 const maxCoordinate = 1e12
 const components = z
   .array(z.number().min(-maxCoordinate).max(maxCoordinate))

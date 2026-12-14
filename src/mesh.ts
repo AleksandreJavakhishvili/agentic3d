@@ -1,13 +1,15 @@
 import { Vector3 } from 'three'
-import { assetSchema } from './assets.js'
+import { assetSchema, maxVertices } from './assets.js'
 import type { Geometry } from './types.js'
 
-const next = (corner: number) => (corner % 3 === 2 ? corner - 2 : corner + 1)
+export const nextCorner = (corner: number) => (corner % 3 === 2 ? corner - 2 : corner + 1)
 
 // Use source-space edges. A split index is a deliberate seam even if
 // the positions coincide. Each corner owns the edge to its successor.
-function topology({ positions, indices }: Geometry) {
-  const count = positions.length / 3
+export function edgeKey(a: number, b: number) {
+  return Math.min(a, b) * maxVertices + Math.max(a, b)
+}
+export function topology({ positions, indices }: Geometry) {
   const faces = new Float64Array(indices.length)
   const edges = new Map<number, { first: number; second: number; uses: number }>()
   let degenerate = 0
@@ -22,8 +24,8 @@ function topology({ positions, indices }: Geometry) {
     if (!b.lengthSq()) degenerate++
     for (let j = i; j < i + 3; j++) {
       const u = indices[j],
-        v = indices[next(j)]
-      const key = Math.min(u, v) * count + Math.max(u, v)
+        v = indices[nextCorner(j)]
+      const key = edgeKey(u, v)
       const edge = edges.get(key)
       if (edge) {
         edge.second = j
@@ -76,10 +78,12 @@ export function auditMesh(mesh: Geometry) {
   }
 }
 
-export function recomputeNormals(mesh: Geometry, angle: number): Geometry {
-  const { faces, edges, degenerate } = topology(mesh)
-  if (degenerate) throw Error('Cannot shade a zero-area triangle')
-  const corners = mesh.indices
+export function cornerFans(
+  corners: number[],
+  { faces, edges }: ReturnType<typeof topology>,
+  angle: number,
+  sharp?: ReadonlySet<number>,
+) {
   // Join the two corners at each end of a smooth manifold edge.
   const parent = Int32Array.from(corners, (_, i) => i)
   function root(i: number) {
@@ -93,14 +97,23 @@ export function recomputeNormals(mesh: Geometry, angle: number): Geometry {
     b = new Vector3()
   const threshold = Math.cos((angle * Math.PI) / 180)
   if (angle > 0)
-    for (const { first, second, uses } of edges.values()) {
-      if (uses !== 2 || corners[first] === corners[second]) continue
+    for (const [key, { first, second, uses }] of edges) {
+      if (sharp?.has(key) || uses !== 2 || corners[first] === corners[second]) continue
       a.fromArray(faces, first - (first % 3)).normalize()
       b.fromArray(faces, second - (second % 3)).normalize()
       if (a.dot(b) + 1e-12 < threshold) continue
-      parent[root(first)] = root(next(second))
-      parent[root(next(first))] = root(second)
+      parent[root(first)] = root(nextCorner(second))
+      parent[root(nextCorner(first))] = root(second)
     }
+  return root
+}
+export function recomputeNormals(mesh: Geometry, angle: number, sharp?: ReadonlySet<number>): Geometry {
+  const data = topology(mesh)
+  const { faces, degenerate } = data
+  if (degenerate) throw Error('Cannot shade a zero-area triangle')
+  const corners = mesh.indices
+  const root = cornerFans(corners, data, angle, sharp)
+  const a = new Vector3()
   // Keep every original position (including unused bounds). Duplicate
   // a vertex only when an additional smoothing group needs its own normal.
   const positions = mesh.positions.slice()

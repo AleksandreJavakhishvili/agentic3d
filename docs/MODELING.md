@@ -106,3 +106,41 @@ Surface nets extract an indexed mesh with normals from the distance gradient. Am
 ## Verification
 
 Run `node_modules/.bin/tsx --test tests/modeling.test.ts`. Tests check indexed edge pairing, winding, volume, normalized bounds, normals, validation and mesh reuse in the example.
+
+## Loop subdivision
+
+Use subdivision to round an indexed triangle mesh while retaining its coarse control vertices for subsequent edits. The [jade tea service](../examples/subdivision.json) uses six control meshes. The handle, cup, spout and other parts stay independently editable.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+npm run -s open -- examples/subdivision.json >/dev/null
+npm run -s x audit_meshes '{"asset":"bow"}'
+npm run -s x audit_meshes '{"asset":"bow","evaluated":true}'
+npm run -s x render '{"width":1152,"height":864,"samples":64,"toneMapping":"filmic","denoise":true}'
+```
+
+The optional scene field `subdivision` maps mesh asset IDs to settings. All parts referencing an asset share the resulting mesh. Start at one level to inspect the form, then increase detail for close-ups. This patch applies two levels to the [twin wedge](../examples/mesh.json) and preserves a triangular ridge around one end.
+
+```json
+{
+  "subdivision": {
+    "wedge": {
+      "levels": 2,
+      "creases": [[0, 3], [3, 5], [5, 0]]
+    }
+  }
+}
+```
+
+Pass the patch as `changes` to `render` for a temporary image or to `edit` with the current base revision and a label. A settings patch replaces the entire entry for that asset. Remove it with `{"subdivision":{"wedge":null}}`. Changing the level always starts from the saved control vertices. When reviewing stale edits, the engine checks both the source asset and its settings because crease indices depend on the mesh.
+
+- `levels` ranges from 1 to 5. Each pass replaces every triangle with four. Each output asset must fit within 100,000 vertices and 200,000 triangles, including any shading splits.
+- `creases` takes up to 4,096 pairs of zero-based source vertex indices. Each pair must be an edge. The order of its endpoints is immaterial. The two child edges stay sharp at each level. Two incident sharp edges form a crease curve. Three or more hold a corner in place.
+- Open boundaries use the crease curve rule by default. Set `pinBoundary` to true to keep boundary vertices fixed and insert midpoints. Independent index seams stay separate. Join coincident vertices before subdivision if they should share a surface.
+- Provide consistently wound triangles with at most two faces per edge and a single connected fan around each vertex. A disconnected fan can occur when two shells touch only at a vertex. Split that vertex into separate indices to preserve the shells.
+
+Smoothing occurs in source coordinates. The engine then fits the refined bounding box to the part dimensions. Subdivision can change clearances and silhouette even at constant overall dimensions. Use explicit creases around mating surfaces. The renderer computes fresh normals for the refined surface, so automatic normal repair skips subdivided inputs. Explicitly recomputing normals on the control mesh can split edges and change the resulting geometry.
+
+`audit_meshes` defaults to the original cage. With `evaluated:true`, the tool reports geometry after subdivision, including shading splits at creases. It accepts temporary settings in `changes`. Normal repair plans apply to the source only.
+
+JSON preserves the control mesh and settings. GLB, STL, faceted STEP and the viewer use the evaluated triangles. This operation does not change the physics collider definition.

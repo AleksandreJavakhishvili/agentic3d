@@ -79,7 +79,7 @@ npm run -s x render '{"normalPolicy":"repair","width":1024,"height":1024,"sample
 ```
 
 - The default `preserve` uses the authored shading and skips the extra checks.
-- `check` renders the authored shading and returns a `normalPlan`. The plan covers every indexed asset in the sampled scene, including unused assets. The audit command limits its plan to the requested page.
+- `check` renders the authored shading and returns a `normalPlan`. The plan covers indexed assets in the sampled scene, including unused assets. It skips [subdivided meshes](MODELING.md#loop-subdivision), which regenerate normals on the refined geometry. The audit command limits its plan to the requested page.
 - `repair` uses the verified replacements for that render and its gallery snapshot. The saved revision stays unchanged. Both modes consider temporary edits before inspection.
 
 The planner skips absent normals and leaves matching assets alone. For assets with opposing normals, it flags degenerate faces, inconsistent winding or non-manifold edges for manual review. Open edges alone are allowed. It tries 120°, 90°, 60° and 30° in order, accepting the first rebuild with zero opposing corners. Each issue reports the original affected triangle count. Verified candidates report the number of extra vertices from split seams.

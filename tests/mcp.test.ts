@@ -91,6 +91,12 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   const changes = { ...plan.normalPlan.changes, assets: panelAssets }
   const check = await ok('audit_meshes', { changes, asset: 'panel' })
   assert.equal(check.meshes[0].normals.opposingCorners, 0)
+  const smooth = await ok('audit_meshes', {
+    changes: { assets: panelAssets, subdivision: { panel: { levels: 2 } } },
+    asset: 'panel',
+    evaluated: true,
+  })
+  assert.equal(smooth.meshes[0].triangles, 16)
   const saved = await ok('edit', { base: check.revision, changes, label: 'Import corrected panel' })
   assert.deepEqual(saved.scene.assets.panel.normals, [0, 0, 1, 0, 0, 1, 0, 0, 1])
   assert.equal((await ok('history')).length, 4)

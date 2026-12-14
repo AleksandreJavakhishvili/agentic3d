@@ -1,3 +1,4 @@
+import { subdivide } from './subdivision.js'
 import { localPose } from './pose.js'
 import { recomputeNormals } from './mesh.js'
 import { expandedParts } from './game/prefabs.js'
@@ -19,7 +20,7 @@ import {
   TorusGeometry,
 } from 'three'
 import { ring, ringParameters } from './ring.js'
-import type { Model, Scene } from './types.js'
+import type { Geometry, Model, Scene } from './types.js'
 
 function torus(params: Record<string, number>): Model {
   const { radius, tube } = torusParameters.parse(params)
@@ -39,7 +40,10 @@ const generators = {
 // editable unit. Arrays and whole simulation configurations are atomic.
 export function patchDepth(key: string) {
   if (['parts', 'instances', 'lights', 'materials'].includes(key)) return 2
-  if (['assets', 'shapes', 'prefabs', 'environment', 'camera', 'parameters'].includes(key)) return 1
+  if (
+    ['assets', 'subdivision', 'shapes', 'prefabs', 'environment', 'camera', 'parameters'].includes(key)
+  )
+    return 1
   return 0
 }
 export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
@@ -81,6 +85,12 @@ export function evaluate(input: unknown) {
   const generator = generators[scene.generator]
   scene.parameters = generator.schema.parse(scene.parameters)
   const model = generator.generate(scene.parameters)
+  const refined = new Map<string, Geometry>()
+  for (const [name, settings] of Object.entries(scene.subdivision ?? {})) {
+    const asset = scene.assets?.[name]
+    if (!asset) throw Error('Unknown subdivision asset ' + name)
+    refined.set(name, assetGeometry(subdivide(asset, settings)))
+  }
   const { parts, roots } = expandedParts(scene)
   // Child positions are local millimetres. Parent dimensions resize its geometry only.
   const poses = new Map<string, Matrix4>(),
@@ -112,7 +122,7 @@ export function evaluate(input: unknown) {
       const asset = part.asset && scene.assets?.[part.asset]
       if (!asset) throw Error('Missing mesh asset for ' + name)
       mesh = 'asset-' + part.asset
-      model.meshes[mesh] ??= assetGeometry(asset)
+      model.meshes[mesh] ??= refined.get(part.asset!) ?? assetGeometry(asset)
     } else {
       mesh = 'primitive-' + part.shape
       model.meshes[mesh] ??= serialize(primitives[part.shape]())

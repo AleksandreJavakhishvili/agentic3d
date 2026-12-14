@@ -1,3 +1,4 @@
+import { subdivisionSchema } from './subdivision.js'
 import { droneSchema } from './drone/scenario.js'
 import { shapeSchema } from './modeling.js'
 import { gameSchema } from './game.js'
@@ -68,6 +69,10 @@ export const sceneSchema = z.strictObject({
     .strictObject({ strength: z.number().min(0).max(20).optional(), yaw: coordinate.optional() })
     .optional(),
   assets: z.record(id, assetSchema).optional(),
+  subdivision: z
+    .record(id, subdivisionSchema)
+    .optional()
+    .describe('Non-destructive Loop subdivision by indexed asset ID'),
   shapes: z.record(id, shapeSchema).optional(),
   drone: droneSchema.optional(),
   physics: physicsSchema.optional(),
@@ -92,6 +97,7 @@ export const sceneSchema = z.strictObject({
 export const patchSchema = sceneSchema
   .omit({ version: true, generator: true })
   .extend({
+    subdivision: z.record(id, subdivisionSchema.nullable()),
     recomputeNormals: z
       .record(id, z.number().min(0).max(180))
       .describe(

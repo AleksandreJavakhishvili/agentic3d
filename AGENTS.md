@@ -31,6 +31,8 @@ Create a scene with generator assembly, empty parameters and at least one named 
 
 For continuous rounded or branching geometry, use the [blend shape](docs/MODELING.md#smooth-unions) with overlapping tapered strokes. The [sea fan](examples/coral.json) demonstrates one connected mesh. Keep parts separate when they move independently.
 
+For indexed meshes, use [Loop subdivision](docs/MODELING.md#loop-subdivision) to smooth the silhouette while keeping the control mesh editable. Inspect final geometry with `audit_meshes` and `evaluated:true`.
+
 ### Code changes
 
 Keep business logic in the shared command layer. Declare schemas once and derive TypeScript types. Keep generator logic out of the renderer and viewer. Keep agent decisions outside the engine. Never hand-edit the SQLite store. Update docs/STATUS.md and relevant decisions when behavior changes.

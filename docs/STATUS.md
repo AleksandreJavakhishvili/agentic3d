@@ -7,9 +7,10 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 310 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 315 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
+| [Loop subdivision](MODELING.md#loop-subdivision) | Six jade tea service assets expanded from 2,132 to 136,448 triangles. Reopened the GLB and verified the triangle count on each part. JSON keeps the original meshes. |
 | [Smooth unions](MODELING.md#smooth-unions) | The 32-stroke sea fan produced 30,212 triangles with no boundary, non-manifold or winding errors and no opposing normals. GLB preserved the triangle count. |
 | [Image review](REVISIONS.md#compare-saved-images) | Offline Chrome exercised concealed labels, reveal, wipe, difference and paired images from distinct saved revisions. |
 | [Shading checks](ASSETS.md#automatic-shading-checks) | Automatic normal repair reproduced the [Pip follow-up](../benchmarks/pip/README.md#automatic-shading-check-on-the-saved-submission) with zero pixel RMSE on M5 Max. The saved revision stayed unchanged. |
