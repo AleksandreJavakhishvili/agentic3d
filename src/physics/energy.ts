@@ -16,6 +16,8 @@ export function energyAudit(
   springs: ReturnType<typeof springSystem>,
   strands: ReturnType<typeof strandSystem>,
 ) {
+  if (input.joints?.some(({ config }) => 'motor' in config && config.motor))
+    throw Error('Energy accounting does not cover joint motors')
   if (input.cloth.length) throw Error('Energy accounting does not cover cloth')
   if (input.instances.some((b) => b.drive) || strands?.driven)
     throw Error('Energy accounting requires undriven supports and fiber roots')

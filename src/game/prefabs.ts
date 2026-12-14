@@ -29,11 +29,20 @@ export function expandedParts(scene: Scene) {
     if (!names.length || names.length > 512) throw Error('Expected 1–512 parts in prefab ' + name)
     for (const local of Object.keys(prefab.bodies ?? {}))
       if (!Object.hasOwn(prefab.parts, local)) throw Error('Unknown prefab body ' + name + '.' + local)
-    for (const [local, s] of Object.entries(prefab.springs ?? {})) {
-      for (const endpoint of [s.a, s.b]) {
-        if (!Object.hasOwn(prefab.bodies ?? {}, endpoint))
-          throw Error('Unknown local body ' + endpoint + ' in prefab spring ' + name + '.' + local)
+    for (const [kind, links] of [
+      ['joint', prefab.joints],
+      ['spring', prefab.springs],
+    ] as const) {
+      for (const [local, link] of Object.entries(links ?? {})) {
+        for (const endpoint of [link.a, link.b]) {
+          if (!Object.hasOwn(prefab.bodies ?? {}, endpoint))
+            throw Error(
+              'Unknown local body ' + endpoint + ' in prefab ' + kind + ' ' + name + '.' + local,
+            )
+        }
       }
+    }
+    for (const [local, s] of Object.entries(prefab.springs ?? {})) {
       if (s.visual && !Object.hasOwn(prefab.parts, s.visual))
         throw Error('Unknown local visual ' + s.visual + ' in prefab spring ' + name + '.' + local)
     }
@@ -90,6 +99,7 @@ export function expandedParts(scene: Scene) {
 export function expandedPhysics(scene: Scene): Scene['physics'] {
   if (!scene.instances) return scene.physics
   const springs = { ...scene.physics?.springs }
+  const joints = { ...scene.physics?.joints }
   const bodies: Record<string, Body> = { ...scene.physics?.bodies }
   for (const { prefix, prefab } of placements(scene)) {
     for (const [local, body] of Object.entries(prefab.bodies ?? {})) {
@@ -97,6 +107,11 @@ export function expandedPhysics(scene: Scene): Scene['physics'] {
       const name = objectId(prefix, local)
       if (Object.hasOwn(bodies, name)) throw Error('Duplicate physics body ' + name)
       bodies[name] = body
+    }
+    for (const [local, joint] of Object.entries(prefab.joints ?? {})) {
+      const name = objectId(prefix, local)
+      if (Object.hasOwn(joints, name)) throw Error('Duplicate physics joint ' + name)
+      joints[name] = { ...joint, a: objectId(prefix, joint.a), b: objectId(prefix, joint.b) }
     }
     for (const [local, spring] of Object.entries(prefab.springs ?? {})) {
       const name = objectId(prefix, local)
@@ -110,6 +125,11 @@ export function expandedPhysics(scene: Scene): Scene['physics'] {
     }
   }
   return (
-    scene.physics && { ...scene.physics, bodies, ...(Object.keys(springs).length ? { springs } : {}) }
+    scene.physics && {
+      ...scene.physics,
+      bodies,
+      ...(Object.keys(joints).length ? { joints } : {}),
+      ...(Object.keys(springs).length ? { springs } : {}),
+    }
   )
 }

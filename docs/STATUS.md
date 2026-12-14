@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Dial Catch](GAME.md#dial-catch) runs a Rapier hinge and slider in a packaged game. The offline Chrome replay wins at tick 172. Fixed mounts and ball joints also have simulation tests. Native joint solving and motor work accounting remain open.
+
 The [physics coverage checklist](PHYSICS-COVERAGE.md) separates supported workflows from partial features and gaps. Agents can [review a saved impact](../verification/README.md#review-saved-impact-evidence) with additional formulas through CLI, SDK or MCP.
 
 Rigid and fiber formulas provide [exact local diagnostics](../verification/README.md#diagnose-a-failed-formula). Live capture and offline scene replay both identified the same 0.05997 kg·mm/s excess at sample 3 of the contact stress example.

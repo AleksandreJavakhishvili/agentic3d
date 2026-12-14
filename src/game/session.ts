@@ -207,6 +207,10 @@ export async function createSession(frame: Frame, observer?: Observer) {
             poses = transforms()
             emit('reset', a.target)
             break
+          case 'motor':
+            world.setMotorTarget(a.joint, a.target)
+            emit('motor', a.joint)
+            break
           case 'force':
             if (!hidden.has(a.target)) {
               const { type, ...request } = a
@@ -252,6 +256,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       ticks,
       status,
       score,
+      ...(world.hasJoints ? { joints: world.jointState() } : {}),
       ...(world.hasStrands ? { strands: world.strandState() } : {}),
       ...(world.hasCloth ? { cloth: world.clothState() } : {}),
       ...(world.hasForces ? { appliedLoads: world.appliedLoads() } : {}),

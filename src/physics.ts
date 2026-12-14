@@ -31,6 +31,7 @@ import { boundsReader } from './world-geometry.js'
 import { planPath, type PathQuery } from './physics/path.js'
 import { castRays, type RayQuery } from './physics/rays.js'
 import { collisionLayers, layerFields, layerList, canCollide } from './physics/layers.js'
+import { jointSchema, prepareJoints, jointReadings, validateMotorTarget } from './physics/joints.js'
 import { springSystem, springSchema } from './physics/springs.js'
 import { id } from './id.js'
 import { driver } from './physics/kinematic.js'
@@ -86,6 +87,7 @@ export const physicsSchema = z.strictObject({
     .describe('Coupled spring and collision solves per fixed tick, default 1'),
   bodies: z.record(z.string(), body),
   cloth: z.record(id, clothSchema).optional(),
+  joints: z.record(id, jointSchema).optional(),
   springs: z.record(id, springSchema).optional(),
   impulses: schedule.optional(),
   forces: forceSchedule.optional(),
@@ -119,6 +121,7 @@ function prepare(frame: Frame) {
     bodies,
     backend,
     medium,
+    joints,
     impulses = [],
     forces = [],
   } = physicsSchema.parse(config)
@@ -195,6 +198,7 @@ function prepare(frame: Frame) {
     backend,
     groups,
     cloth,
+    ...(joints ? { joints: prepareJoints(joints, instances, backend) } : {}),
     springs: config.springs,
     forces,
     medium,
@@ -256,6 +260,7 @@ export type Solver = {
   transforms(): Transforms
   free(): void
   impulse(index: number, delta: Impulse, point?: Vector3, moment?: Vector3): void
+  setMotorTarget?(name: string, target: number): void
   reset(index: number): void
   setGroups(index: number, groups: number): void
   setClothGroups?(name: string, groups: number): void
@@ -457,6 +462,17 @@ export async function openPhysics(
           },
         ]),
       ),
+    hasJoints: !!input.joints?.length,
+    setMotorTarget(name: string, target: number) {
+      check()
+      validateMotorTarget(input.joints?.find((j) => j.name === name)?.config, target)
+      if (!solver.setMotorTarget) throw Error('Backend does not support joint motors')
+      solver.setMotorTarget(name, target)
+    },
+    jointState() {
+      check()
+      return jointReadings(input.joints ?? [], solver, disabled)
+    },
     hasSprings: !!springs,
     get hasForces() {
       return hasForces
@@ -726,6 +742,7 @@ export async function simulate(
       ...(world.hasForces ? { appliedLoads: world.appliedLoads() } : {}),
       ...(world.hasStrands ? { strands: world.strandState() } : {}),
       ...(world.hasCloth ? { cloth: world.clothState() } : {}),
+      ...(world.hasJoints ? { joints: world.jointState() } : {}),
       ...(world.hasSprings ? { springLoads: world.springLoads() } : {}),
     })
     const frames = [snapshot(0)]

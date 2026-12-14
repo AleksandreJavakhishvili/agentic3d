@@ -52,7 +52,7 @@ The [carrier certificate](../verification/README.md#verify-fiber-reactions-in-yo
 
 ## Scene fields
 
-`physics` accepts ten keys. All objects use strict schemas.
+`physics` uses a strict schema.
 
 - `backend` defaults to `rapier`. Choose `native` for the Agentic3D rigid body solver.
 - `gravity` defaults to `[0, 0, -9810]` in mm/s². Studio uses world Z up.
@@ -63,6 +63,7 @@ The [carrier certificate](../verification/README.md#verify-fiber-reactions-in-yo
 - `impulses` schedules [instantaneous changes in momentum](#timed-and-off-center-impulses).
 - `forces` schedules [sustained forces](#sustained-forces).
 - `medium` optionally applies [quadratic drag](#quadratic-drag) in a uniform flow.
+- `joints` connects pairs of Rapier bodies with [mechanical joints](#mechanical-joints-and-motors).
 - `springs` optionally maps stable names to [elastic connections](#springs-and-elastic-cables). Connector poses also appear in samples.
 
 Each body requires `type` (`fixed`, `kinematic` or `dynamic`) and `shape` (`box`, `sphere` or `cylinder`). Optional contact properties are nonnegative `friction` (default 0.5) and `restitution` from 0 to 1 (default 0). Dynamic bodies also accept positive `mass` in kg (default 1), world XYZ `velocity` in mm/s and `angularVelocity` in radians/s (both default to zero), and `ccd` for continuous collision detection (default true).
@@ -488,6 +489,41 @@ The solver uses the breadth-first contact order. If the largest separation of tw
 A rejected candidate leaves the original scalar result intact. An accepted candidate can receive two further corrections from measured body velocities. These apply small increments directly so nearly cancelling impulses on light bodies can still change the speed. Up to four scalar passes check the result. Large groups, singular matrices, poor conditioning and changes of contact state can still prevent convergence. The runtime audit remains independent of this solver and keeps its existing tolerances.
 
 Native `profile.diagnostics` exposes seven solver counters. `frictionBudgetHits` counts groups declined for excessive banded work. `peakFrictionEntries` counts the largest combined number of allocated scalar slots for the response matrix and Jacobian in one friction solve, including pivot fill storage. It excludes vectors and object overhead. `frictionBlocks` counts accepted coupled friction solves before the final scalar passes. `peakFactorEntries` is the largest completed active factor by scalar entry count, including its diagonal. It excludes failed attempts, the response matrix and storage overhead. `normalBlocks` counts accepted group solves. `velocityPasses` counts iterative velocity passes including per-group fallback and pre-drift push solves but excludes preparatory normal-only passes and direct factorization. `velocityLimitHits` counts solves that exhausted their budget before meeting the impulse-change threshold. A limit hit alone does not trigger the violation breakpoint. The audit measures the resulting physical quantities.
+
+## Mechanical joints and motors
+
+Choose `physics.backend: "rapier"`. Map a stable joint ID to two distinct body names in `physics.joints`. At least one endpoint must be dynamic. Place both parts in their assembled pose. The solver derives the second mount from that pose, including initial rotations and collider offsets. The optional `anchorA` is measured in physical mm along the first body's local axes from its collider centre. It defaults to the centre itself. Mesh scale is already applied when fitting the collider. Set `contacts:true` to allow the two linked bodies to collide. The default suppresses their mutual contact while leaving other contacts alone.
+
+| Type | Motion relative to the starting pose | Sample fields in addition to `active` and `gapMm` |
+| --- | --- | --- |
+| `fixed` | Maintains relative position and orientation | `rotationErrorRad` |
+| `ball` | Free rotation about the common mount | None |
+| `hinge` | Rotation about `axis` in A-local space | `axisErrorRad`, `angleRad`, `speedRadS` |
+| `slider` | Translation along `axis` in A-local space | `rotationErrorRad`, `travelMm`, `speedMmS` |
+
+The axis is normalized. Angles wrap at ±π. A slider reports lateral anchor error in `gapMm` and signed travel separately. The other joint types report full mount separation. Inspect `frames[i].joints`, `samples[i].joints` in game traces or `world.jointState()` in a live world. Readings reflect numerical solver error. A disabled endpoint makes the joint inactive.
+
+The following two joints come from [Dial Catch](../examples/dial-catch.json).
+
+```json
+{
+  "sweep": {
+    "type": "hinge", "a": "hub", "b": "hand", "axis": [0, 0, 1],
+    "motor": { "velocity": 1.1, "damping": 120, "maxEffort": 500000 }
+  },
+  "slide": {
+    "type": "slider", "a": "hand", "b": "rider", "axis": [1, 0, 0],
+    "limits": [0, 20],
+    "motor": { "position": 0, "stiffness": 225, "damping": 30, "maxEffort": 5000 }
+  }
+}
+```
+
+Hinges and sliders accept optional ascending limits containing zero. Hinge limits and position targets stay within ±π radians. Slider limits and positions use mm. Supply either a velocity target in rad/s or mm/s, or a position target with stiffness. Both modes require positive damping and a positive effort cap. Torque uses kg·mm²/s² and force uses kg·mm/s². Motor-driven bodies stay awake for slow moves. The controller can overshoot a position during settling and carry an offset under load.
+
+Change a running target with `world.setMotorTarget('slide', 20)` or a [sandbox motor action](SANDBOX.md#motor-actions). The original motor mode, gains and effort cap remain fixed. Prefabs accept local joint IDs, with both endpoints referring to bodies inside the prefab. An instance named `east` exposes `slide` as `east_slide`. The expanded world accepts up to 512 joints.
+
+Native simulation rejects joint scenes. Energy accounting rejects motorized scenes because it cannot yet distinguish actuator work from drift. Current Lean contact certificates do not cover joint constraint impulses. The [tests](../tests/joints.test.ts) check motion, momentum transfer, limits, effort caps, rotated prefab placement, replay and offline input.
 
 ## Springs and elastic cables
 

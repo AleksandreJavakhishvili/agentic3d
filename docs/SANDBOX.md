@@ -193,7 +193,7 @@ Each fixed tick applies control input, advances the selected solver, collects co
 | action | none | On the rising edge of the action button |
 | timer | ticks | At every positive multiple of the interval |
 
-A rule can require `minScore`, a current `touching` pair, or `once` per session. Available actions add score, change collision filters, enable or disable an object, reset a dynamic body, apply a 3D impulse in kg mm/s, or finish with won or lost status. An explicit finish stops subsequent actions. Otherwise reaching the score goal at the end of the step wins. A reset restores the body's authored pose and velocities while retaining score and trigger history.
+A rule can require `minScore`, a current `touching` pair, or `once` per session. Available actions add score, change collision filters, enable or disable an object, reset a dynamic body, retarget a motor, apply a 3D impulse in kg mm/s, or finish with won or lost status. An explicit finish stops subsequent actions. Otherwise reaching the score goal at the end of the step wins. A reset restores the body's authored pose and velocities while retaining score and trigger history.
 
 For example, this rule lets the moon jump only from the deck.
 
@@ -204,6 +204,10 @@ For example, this rule lets the moon jump only from the deck.
   "actions": [{ "type": "impulse", "target": "moon", "vector": [0, 0, 55] }]
 }
 ```
+
+### Motor actions
+
+Use `{"type":"motor","joint":"slide","target":20}` to retarget an existing [motor](PHYSICS.md#mechanical-joints-and-motors). A rule changes the target after the current physics step. The next step uses the new value. This emits a `motor` event with the joint ID in `entity`. To inspect the action tick use `"stop":{"kind":"event","type":"motor","entity":"slide"}` in `trace_game`. In a prefab, use the expanded joint name. The [Dial Catch replay](GAME.md#dial-catch) illustrates a position command on a rotating slider.
 
 ## Change collisions during play
 

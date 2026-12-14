@@ -2,6 +2,24 @@
 
 Open the exported `index.html` in a WebGL 2 browser. The file contains the evaluated scene, Three.js and the game. It works offline and can be moved by itself.
 
+## Dial Catch
+
+[Scene](../examples/dial-catch.json) · [Winning input](../examples/replays/dial-catch.json) · [Joint settings](PHYSICS.md#mechanical-joints-and-motors)
+
+Press Space once as the gold hand approaches the mint ring. The command moves the red pin outward. It must pass through the ring before the timer expires. A hinge drives the hand and a slider carries the pin. Pressing too early leaves the pin beyond the ring.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/dial-catch.json >/dev/null
+  npm run -s x play - < examples/replays/dial-catch.json
+  node -e 'console.log(JSON.stringify({replay:require("./examples/replays/dial-catch.json")}))' | npm run -s x package_game -
+)
+```
+
+The saved input triggers `slide` at tick 162 and wins at tick 172. Open the returned HTML locally and select **Watch replay** to reproduce it.
+
 ## [Moon Orchard](SANDBOX.md)
 
 A physics game built with reusable assemblies, sensors, contacts and actions. The [authoring guide](SANDBOX.md) includes the winning replay and session API.

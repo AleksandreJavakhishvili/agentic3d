@@ -74,6 +74,7 @@ const fusionPatch = fusionRecipe
 const prefab = z.strictObject({
   parts: z.record(id, part),
   bodies: physicsSchema.shape.bodies.optional(),
+  joints: physicsSchema.shape.joints,
   springs: physicsSchema.shape.springs,
 })
 const instance = z.strictObject({

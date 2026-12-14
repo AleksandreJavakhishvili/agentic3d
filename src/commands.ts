@@ -353,6 +353,7 @@ export const commands = {
       const perFrame =
         Object.keys(config?.bodies ?? {}).length +
         Object.keys(config?.springs ?? {}).length +
+        Object.keys(config?.joints ?? {}).length +
         Object.keys(config?.cloth ?? {}).length +
         new Set([
           ...(config?.forces?.map((f) => f.target) ?? []),

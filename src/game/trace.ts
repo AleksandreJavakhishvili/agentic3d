@@ -17,6 +17,7 @@ import { inputSchema } from './inputs.js'
 import { totalTicks } from '../recording.js'
 import type { Frame } from '../types.js'
 import { eventType, ruleDecision, type GameEvent, type RuleDecision } from './rules.js'
+import { expandedPhysics } from './prefabs.js'
 import { createSession, runInputs } from './session.js'
 
 export const traceShape = {
@@ -59,15 +60,26 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
   const { stop, inputs, offset, limit, stride } = options
   const observe = observedNames(options.observe, stop?.kind === 'physics' ? stop : undefined)
   const watch = [...new Set(options.watch ?? [game.player])]
+  const jointMap = expandedPhysics(frame.scene)?.joints ?? {}
+  if (
+    stop?.kind === 'event' &&
+    stop.type === 'motor' &&
+    stop.entity !== undefined &&
+    !Object.hasOwn(jointMap, stop.entity)
+  )
+    throw Error('Unknown joint ' + stop.entity)
   for (const name of [
     ...watch,
-    ...(stop?.kind === 'event' && stop.entity !== undefined ? [stop.entity] : []),
+    ...(stop?.kind === 'event' && stop.type !== 'motor' && stop.entity !== undefined
+      ? [stop.entity]
+      : []),
   ])
     if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown entity ' + name)
   if (stop?.kind === 'rule' && stop.index >= game.rules.length) throw Error('Unknown rule ' + stop.index)
   const total = totalTicks(inputs)
   if (
-    (Math.ceil(total / stride) + 1) * (watch.length + observe.length + (options.rays?.length ?? 0)) >
+    (Math.ceil(total / stride) + 1) *
+      (watch.length + observe.length + Object.keys(jointMap).length + (options.rays?.length ?? 0)) >
     4096
   )
     throw Error('Too many watched poses, increase stride')
@@ -104,8 +116,18 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
     const verification = stop?.kind === 'violation' ? monitorViolations(session) : undefined
     const monitor = monitorMotion(session, observe, stop?.kind === 'physics' ? stop : undefined)
     function sample() {
-      const { ticks, status, score, transforms, hidden, camera, collisionOverrides, cloth, strands } =
-        session.snapshot()
+      const {
+        ticks,
+        status,
+        score,
+        transforms,
+        hidden,
+        camera,
+        collisionOverrides,
+        cloth,
+        strands,
+        joints,
+      } = session.snapshot()
       const objects = Object.fromEntries(
         watch.map((name) => [
           name,
@@ -120,6 +142,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
       )
       return {
         tick: ticks,
+        ...(joints ? { joints } : {}),
         ...(energy ? { energy: session.energy() } : {}),
         status,
         score,

@@ -24,7 +24,7 @@ function collider({ config, half: { x, y, z } }: PhysicsInput['instances'][numbe
 
 export const backend: PhysicsBackend = {
   name: 'rapier3d-compat',
-  async create({ gravity, dt, instances, cloth }) {
+  async create({ gravity, dt, instances, cloth, joints }) {
     await ready
     const world = new RAPIER.World(new Vector3(...gravity))
     try {
@@ -35,8 +35,12 @@ export const backend: PhysicsBackend = {
       world.integrationParameters.normalizedAllowedLinearError = 0.0001
       world.integrationParameters.normalizedPredictionDistance = 0.0002
       world.numSolverIterations = 8
+      // Slow motors can run below the sleep threshold indefinitely.
+      const drivenByMotor = new Set(
+        joints?.flatMap(({ a, b, config }) => ('motor' in config && config.motor ? [a, b] : [])),
+      )
       const names = new Map<number, string>()
-      const bodies = instances.map((instance) => {
+      const bodies = instances.map((instance, index) => {
         const { config, position, rotation, center } = instance
         const desc =
           config.type === 'fixed'
@@ -44,6 +48,7 @@ export const backend: PhysicsBackend = {
             : config.type === 'kinematic'
               ? RAPIER.RigidBodyDesc.kinematicPositionBased()
               : RAPIER.RigidBodyDesc.dynamic()
+                  .setCanSleep(!drivenByMotor.has(index))
                   .setLinvel(...config.velocity)
                   .setAngvel(new Vector3(...config.angularVelocity))
                   .setCcdEnabled(config.ccd)
@@ -62,6 +67,41 @@ export const backend: PhysicsBackend = {
         if (config.type === 'dynamic') body.recomputeMassPropertiesFromColliders()
         return { body, instance, physical }
       })
+      const motors = new Map<string, (value: number) => void>()
+      const silent = new Set<string>()
+      for (const { name, a, b, config, anchorA, anchorB, frameA, frameB } of joints ?? []) {
+        const first = bodies[a],
+          second = bodies[b]
+        const axis = new Vector3(1, 0, 0)
+        const data =
+          config.type === 'fixed'
+            ? RAPIER.JointData.fixed(anchorA, frameA, anchorB, frameB)
+            : config.type === 'ball'
+              ? RAPIER.JointData.spherical(anchorA, anchorB)
+              : config.type === 'hinge'
+                ? RAPIER.JointData.revolute(anchorA, anchorB, axis)
+                : RAPIER.JointData.prismatic(anchorA, anchorB, axis)
+        const joint = world.createImpulseJoint(data, first.body, second.body, true)
+        joint.setContactsEnabled(config.contacts)
+        if (!config.contacts) silent.add([config.a, config.b].sort().join(':'))
+        if ('axis' in config) {
+          joint.setLocalFrame1(anchorA, frameA)
+          joint.setLocalFrame2(anchorB, frameB)
+          const unit = joint as RAPIER.UnitImpulseJoint
+          if (config.limits) unit.setLimits(...config.limits)
+          const m = config.motor
+          if (m) {
+            const set = (value: number) => {
+              if ('velocity' in m) unit.configureMotorVelocity(value, m.damping)
+              else unit.configureMotorPosition(value, m.stiffness, m.damping)
+              unit.setMotorMaxForce(m.maxEffort)
+              for (const { body } of [first, second]) if (body.isDynamic()) body.wakeUp()
+            }
+            set('velocity' in m ? m.velocity : m.position)
+            motors.set(name, set)
+          }
+        }
+      }
       const sheets = new Map<string, RAPIER.SoftBody>()
       for (const { name, config, positions, indices, groups } of cloth) {
         const desc = RAPIER.SoftBodyDesc.trimesh(positions, indices)
@@ -109,6 +149,9 @@ export const backend: PhysicsBackend = {
           if (moment) bodies[i].body.applyTorqueImpulse(moment, true)
           if (point) bodies[i].body.applyImpulseAtPoint(push, point, true)
           else bodies[i].body.applyImpulse(push, true)
+        },
+        setMotorTarget(name, target) {
+          motors.get(name)!(target)
         },
         reset(i) {
           const {
@@ -167,7 +210,7 @@ export const backend: PhysicsBackend = {
           for (const [handle, name] of names) {
             world.narrowPhase.contactPairsWith(handle, (other) => {
               const peer = names.get(other)!
-              if (!peer || name >= peer) return
+              if (!peer || name >= peer || (silent.size && silent.has(name + ':' + peer))) return
               // The narrow phase can retain stale solver contacts after separation.
               // Query the current shapes, also keeping short impacts within this tick.
               let touching = !!world.getCollider(handle).contactCollider(world.getCollider(other), 0.02)

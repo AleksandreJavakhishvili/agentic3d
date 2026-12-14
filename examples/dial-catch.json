@@ -1,0 +1,302 @@
+{
+  "version": 1,
+  "generator": "assembly",
+  "name": "Dial Catch",
+  "parameters": {},
+  "materials": {
+    "ink": { "kind": "matte", "roughness": 0.4, "color": "#122137" },
+    "sea": { "kind": "matte", "roughness": 0.4, "color": "#25506a" },
+    "brass": { "kind": "metal", "roughness": 0.28, "color": "#f6bb58" },
+    "gold": { "kind": "matte", "roughness": 0.35, "color": "#ffbe44" },
+    "coral": { "kind": "matte", "roughness": 0.32, "color": "#ff6547" },
+    "mint": { "kind": "matte", "roughness": 0.31, "color": "#51f5c1" },
+    "ivory": { "kind": "matte", "roughness": 0.3, "color": "#fff7e2" }
+  },
+  "parts": {
+    "case": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [0, 0, -3],
+      "dimensions": [106, 106, 5]
+    },
+    "dial": {
+      "shape": "cylinder",
+      "material": "ink",
+      "position": [0, 0, 0],
+      "dimensions": [104, 104, 2]
+    },
+    "orbit": {
+      "shape": "cylinder",
+      "material": "sea",
+      "position": [0, 0, 1],
+      "dimensions": [78, 78, 0.6]
+    },
+    "inset": {
+      "shape": "cylinder",
+      "material": "ink",
+      "position": [0, 0, 1.3],
+      "dimensions": [62, 62, 0.6]
+    },
+    "target": {
+      "shape": "cylinder",
+      "material": "mint",
+      "position": [0, 35, 1.7],
+      "dimensions": [11, 11, 0.8]
+    },
+    "pip": {
+      "shape": "cylinder",
+      "material": "ink",
+      "position": [0, 35, 2.2],
+      "dimensions": [5, 5, 0.4]
+    },
+    "hub": { "shape": "cylinder", "material": "sea", "position": [0, 0, 4], "dimensions": [14, 14, 5] },
+    "hand": { "shape": "box", "material": "gold", "position": [18, 0, 7], "dimensions": [58, 4, 2] },
+    "pivot": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [0, 0, 9],
+      "dimensions": [11, 11, 3]
+    },
+    "cap": {
+      "shape": "cylinder",
+      "material": "ivory",
+      "position": [0, 0, 11],
+      "dimensions": [5, 5, 1.2]
+    },
+    "rider": {
+      "shape": "cylinder",
+      "material": "coral",
+      "position": [25, 0, 10],
+      "dimensions": [9, 9, 4]
+    },
+    "pin": {
+      "shape": "cylinder",
+      "material": "ivory",
+      "position": [0, 0, 2.4],
+      "dimensions": [3, 3, 1],
+      "parent": "rider"
+    },
+    "tick0": {
+      "shape": "box",
+      "material": "ivory",
+      "position": [47, 0, 1.3],
+      "dimensions": [6, 1.6, 0.6],
+      "rotation": [0, 0, 0]
+    },
+    "tick1": {
+      "shape": "box",
+      "material": "sea",
+      "position": [45.3985, 12.1645, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 15]
+    },
+    "tick2": {
+      "shape": "box",
+      "material": "sea",
+      "position": [40.7032, 23.5, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 30]
+    },
+    "tick3": {
+      "shape": "box",
+      "material": "sea",
+      "position": [33.234, 33.234, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 45]
+    },
+    "tick4": {
+      "shape": "box",
+      "material": "sea",
+      "position": [23.5, 40.7032, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 60]
+    },
+    "tick5": {
+      "shape": "box",
+      "material": "sea",
+      "position": [12.1645, 45.3985, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 75]
+    },
+    "tick6": {
+      "shape": "box",
+      "material": "ivory",
+      "position": [0, 47, 1.3],
+      "dimensions": [6, 1.6, 0.6],
+      "rotation": [0, 0, 90]
+    },
+    "tick7": {
+      "shape": "box",
+      "material": "sea",
+      "position": [-12.1645, 45.3985, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 105]
+    },
+    "tick8": {
+      "shape": "box",
+      "material": "sea",
+      "position": [-23.5, 40.7032, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 120]
+    },
+    "tick9": {
+      "shape": "box",
+      "material": "sea",
+      "position": [-33.234, 33.234, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 135]
+    },
+    "tick10": {
+      "shape": "box",
+      "material": "sea",
+      "position": [-40.7032, 23.5, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 150]
+    },
+    "tick11": {
+      "shape": "box",
+      "material": "sea",
+      "position": [-45.3985, 12.1645, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 165]
+    },
+    "tick12": {
+      "shape": "box",
+      "material": "ivory",
+      "position": [-47, 0, 1.3],
+      "dimensions": [6, 1.6, 0.6],
+      "rotation": [0, 0, 180]
+    },
+    "tick13": {
+      "shape": "box",
+      "material": "sea",
+      "position": [-45.3985, -12.1645, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 195]
+    },
+    "tick14": {
+      "shape": "box",
+      "material": "sea",
+      "position": [-40.7032, -23.5, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 210]
+    },
+    "tick15": {
+      "shape": "box",
+      "material": "sea",
+      "position": [-33.234, -33.234, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 225]
+    },
+    "tick16": {
+      "shape": "box",
+      "material": "sea",
+      "position": [-23.5, -40.7032, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 240]
+    },
+    "tick17": {
+      "shape": "box",
+      "material": "sea",
+      "position": [-12.1645, -45.3985, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 255]
+    },
+    "tick18": {
+      "shape": "box",
+      "material": "ivory",
+      "position": [0, -47, 1.3],
+      "dimensions": [6, 1.6, 0.6],
+      "rotation": [0, 0, 270]
+    },
+    "tick19": {
+      "shape": "box",
+      "material": "sea",
+      "position": [12.1645, -45.3985, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 285]
+    },
+    "tick20": {
+      "shape": "box",
+      "material": "sea",
+      "position": [23.5, -40.7032, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 300]
+    },
+    "tick21": {
+      "shape": "box",
+      "material": "sea",
+      "position": [33.234, -33.234, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 315]
+    },
+    "tick22": {
+      "shape": "box",
+      "material": "sea",
+      "position": [40.7032, -23.5, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 330]
+    },
+    "tick23": {
+      "shape": "box",
+      "material": "sea",
+      "position": [45.3985, -12.1645, 1.3],
+      "dimensions": [3, 1, 0.6],
+      "rotation": [0, 0, 345]
+    }
+  },
+  "physics": {
+    "backend": "rapier",
+    "gravity": [0, 0, -9810],
+    "dt": 0.008333333333333333,
+    "substeps": 2,
+    "bodies": {
+      "hub": { "type": "fixed", "shape": "cylinder" },
+      "hand": { "type": "dynamic", "shape": "box", "mass": 1 },
+      "rider": { "type": "dynamic", "shape": "cylinder", "mass": 0.1 }
+    },
+    "joints": {
+      "sweep": {
+        "type": "hinge",
+        "a": "hub",
+        "b": "hand",
+        "axis": [0, 0, 1],
+        "motor": { "velocity": 1.1, "damping": 120, "maxEffort": 500000 }
+      },
+      "slide": {
+        "type": "slider",
+        "a": "hand",
+        "b": "rider",
+        "axis": [1, 0, 0],
+        "limits": [0, 20],
+        "motor": { "position": 0, "stiffness": 225, "damping": 30, "maxEffort": 5000 }
+      }
+    }
+  },
+  "camera": { "eye": [0, -68, 240], "target": [0, 0, 0], "span": 126 },
+  "lights": {
+    "key": { "position": [-65, -80, 150], "power": 5500, "size": 85, "color": "#fff1dc" },
+    "fill": { "position": [80, 42, 115], "power": 3500, "size": 70, "color": "#e2faff" }
+  },
+  "exposure": 0,
+  "game": {
+    "mode": "sandbox",
+    "player": "rider",
+    "instructions": "Press Space just before the gold hand reaches the mint mark. Slide the red pin through the mark in one sweep.",
+    "goal": 1,
+    "entities": { "target": { "sensor": { "radius": 10 } } },
+    "rules": [
+      {
+        "on": { "type": "action" },
+        "once": true,
+        "actions": [{ "type": "motor", "joint": "slide", "target": 20 }]
+      },
+      {
+        "on": { "type": "enter", "entity": "target" },
+        "once": true,
+        "actions": [{ "type": "score", "amount": 1 }]
+      },
+      { "on": { "type": "timer", "ticks": 280 }, "actions": [{ "type": "finish", "status": "lost" }] }
+    ]
+  }
+}

@@ -1,3 +1,4 @@
+import { validateMotorTarget } from '../physics/joints.js'
 import { impulseFields, forceDuration } from '../physics/push.js'
 import { collisionLayers, layerList } from '../physics/layers.js'
 import { followSchema } from './follow.js'
@@ -19,6 +20,7 @@ const component = z.strictObject({
     .optional(),
 })
 const action = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('motor'), joint: name, target: z.number() }),
   z.strictObject({ type: z.literal('score'), amount: z.int().min(-10000).max(10000) }),
   z.strictObject({ type: z.literal('collisions'), target: name, collidesWith: layerList.optional() }),
   z.strictObject({ type: z.literal('enable'), target: name, value: z.boolean() }),
@@ -68,6 +70,7 @@ export const eventType = z.enum([
   'reset',
   'impulse',
   'force',
+  'motor',
   'collisions',
   'enabled',
   'disabled',
@@ -112,6 +115,7 @@ export function validateSandbox(frame: Frame) {
     if ((on.type === 'enter' || on.type === 'exit') && !game.entities[on.entity]?.sensor)
       throw Error('Missing sensor ' + on.entity)
     for (const a of actions) {
+      if (a.type === 'motor') validateMotorTarget(physics.joints?.[a.joint], a.target)
       if (a.type === 'impulse' || a.type === 'force' || a.type === 'reset') check(a.target, 'dynamic')
       if (a.type === 'collisions') {
         check(a.target, 'body')
