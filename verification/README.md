@@ -354,11 +354,27 @@ npm run -s physics:joints -- --replay "$out/observations.json" "$digest" example
 
 The first run writes `observations.json` and `Observed.lean`. Replay checks the supplied digest and generates fresh Lean from the local specification. Supplying the scene also requires a byte-identical rerun. Omit the scene to check a previously pinned packet offline. A digest taken from the same untrusted packet cannot establish provenance. The CLI accepts ticks 1 through 10000 and up to 1 MiB of observations.
 
-For live control use `openPhysics(frame, {onJointSolve: sample => samples.push(sample)})` with a native joint scene. Each callback holds the active mounts and their dynamic endpoints around one coupled velocity solve. Keep the desired samples and call `await verifyJointSolves(samples)` to run Lean or `await jointSource(samples)` to generate the file. The SDK accepts 1 through 512 solves per call. The checker reports zero-based `failedSample` and `failedEndpoint`. The latter indexes the joints for a `joint` or `jointControl` failure or the dynamic bodies for a `jointBody` failure.
+For live control use `openPhysics(frame, {onJointSolve: sample => samples.push(sample)})` with a native joint scene. Each callback holds the active mounts and their dynamic endpoints around one coupled velocity solve. Keep the desired samples and call `await verifyJointSolves(samples)` to run Lean or `await jointSource(samples)` to generate the file. The SDK accepts 1 through 512 solves per call. The checker reports zero-based `failedSample` and `failedEndpoint`. The latter indexes the joints for a `joint`, `jointInertia` or `jointControl` failure or the dynamic bodies for a `jointBody` failure.
 
 [Joint.lean](lean/Joint.lean) reconstructs the linear momentum change from mass and velocity change. It reconstructs the angular change from orientation, inertia and spin change. For compound bodies the supplied inertia tensor must agree with the volume-weighted parts. For each dynamic body the checker sums every incident joint's linear impulse, its moment about the center and its pure angular impulse, plus the reported contact loads. The same reaction appears with opposite signs on the two ends. A sliding mount uses the second mount's world point for both arms because the free axis rotates with the first body. Momentum checks use the [inertia tolerance](lean/Inertia.lean).
 
 A ball joint must transmit zero pure angular impulse within 10⁻⁸ kg mm²/s. A hinge's axial angular impulse or a slider's axial linear impulse must equal motor plus stop impulse within 10⁻⁸ in the corresponding units. The drive also obeys the [motor effort bound](#motor-work). [Regression tests](../tests/joint-audit.test.ts) corrupt spin, drive, lever arms, contact loads and stop impulses.
+
+### Effective joint inertia
+
+For each active hinge and slider in a version 2 packet, [JointInertia.lean](lean/JointInertia.lean) checks the solver’s effective inverse mass against an independent calculation. It uses the same body samples as the momentum checks. The CLI reports `inertiaChecks`. Existing version 2 observations contain all required inputs, so they can be checked offline. The proof source digest changes with the added checks. Version 1 has no inverse mass data and retains its original proof format.
+
+The check asks how much kinetic energy the two bodies need to move along the permitted axis at unit speed. Twice the minimum is the slider’s effective mass in kg or the hinge’s effective moment of inertia in kg mm². A fixed or prescribed endpoint contributes no velocity change. For one dynamic endpoint, the hinge calculation includes the parallel-axis term and the slider calculation gives the moving mass.
+
+For two dynamic endpoints, write v for the relative mount velocity and u for the relative angular velocity. The slider sets v to the unit axis and u to zero. The hinge interchanges these. Let rA and rB be the world lever arms from the two centers of mass, w the angular velocity of A, and μ the reduced mass. Eliminating common translation leaves the following expression for twice the energy.
+
+```text
+w·IA w + (w + u)·IB (w + u) + μ |v − u × rB + w × (rA − rB)|²
+```
+
+The checker minimizes this quadratic over the three components of w. It checks matrix symmetry and the three leading principal minors before comparing the reciprocal with a relative tolerance of 10⁻⁹. It uses integer products throughout. The kernel theorems `Joint.eliminate`, `Joint.completeSquare` and `Joint.nonnegative` establish the adjugate identity, the stationary cost difference and the sign of the remaining quadratic. This is a local response for one joint with the other impulses held fixed. It does not give the effective mass of a whole mechanism after all joints and contacts react.
+
+The [regressions](../tests/joint-audit.test.ts) cover both endpoint orders, a rotated asymmetric compound, two free bodies and a long arm. Changing the reported inverse mass by 0.1% fails even when the motor, limit and momentum changes are all zero.
 
 ### Motor commands and travel stops
 
@@ -373,7 +389,7 @@ Lean clamps the request to ±h times maximum effort times effective inverse mass
 
 `Joint.unique` proves uniqueness of the final speed and stop response for a single ideal rational coordinate given a fixed free speed, gain, bias, cap and permitted speed interval, with nonnegative gain and cap. It does not establish existence, convergence of a coupled system or exact equality for floating-point observations.
 
-The checks cover the final velocity solve. They assume the supplied bodies, geometry, lever arms, axes, coordinate, support motion, effective inverse mass, controller settings, contact totals and active connections. They cannot establish uniqueness of individual reactions in a closed loop, completeness of contacts or integration and position projection outside that solve. A coupled solve with insufficient iterations may fail the final-speed test.
+The checks cover the final velocity solve. They assume the supplied bodies, geometry, lever arms, axes, coordinate, support motion, controller settings, contact totals and active connections. They cannot establish uniqueness of individual reactions in a closed loop, completeness of contacts or integration and position projection outside that solve. A coupled solve with insufficient iterations may fail the final-speed test.
 
 ## Motor work
 

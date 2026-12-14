@@ -259,3 +259,84 @@ test(
     if (rejected.status === 'rejected') assert.equal(rejected.failedCheck, 'jointControl')
   },
 )
+
+test('long hinge arms retain the parallel axis response when translation cancels spin', async () => {
+  for (const length of [10, 1000, 10000]) {
+    const frame = evaluate({
+      ...scene,
+      parts: {
+        left: { ...scene.parts.left, position: [0, 0, 0] },
+        right: { ...scene.parts.right, shape: 'box', dimensions: [1, 2, 3], position: [length, 0, 0] },
+      },
+      physics: {
+        backend: 'native',
+        dt: 1 / 120,
+        gravity: [0, 0, 0],
+        bodies: {
+          left: { type: 'fixed', shape: 'sphere' },
+          right: { type: 'dynamic', shape: 'box', mass: 1 },
+        },
+        joints: {
+          pivot: {
+            type: 'hinge',
+            axis: [0, 0, 1],
+            a: 'left',
+            b: 'right',
+            motor: { velocity: 1, damping: 120, maxEffort: 120 },
+          },
+        },
+      },
+    })
+    const { samples, state } = await observe(frame)
+    const response = samples[0].joints[0].control!.inverseMass
+    assert.ok(Math.abs(response * (length ** 2 + 5 / 12) - 1) < 1e-12, String(response))
+    assert.equal(samples[0].joints[0].drive, 1)
+    assert.ok(Math.abs(state.pivot.speedRadS! * (length ** 2 + 5 / 12) - 1) < 1e-12)
+  }
+})
+
+test('inactive axial drives still require the correct two-body inertia', enabled, async () => {
+  const samples: JointSolve[] = []
+  for (const type of ['hinge', 'slider']) {
+    for (const dynamic of [false, true]) {
+      for (const reverse of [false, true]) {
+        const frame = evaluate({
+          ...weight,
+          physics: {
+            backend: 'native',
+            gravity: [0, 0, 0],
+            bodies: {
+              beam: weight.physics.bodies.beam,
+              hook: dynamic
+                ? { shape: 'sphere', type: 'dynamic', mass: 0.3 }
+                : weight.physics.bodies.hook,
+            },
+            joints: {
+              mount: {
+                type,
+                axis: [1, 2, 3],
+                anchorA: [2, -0.4, 1],
+                a: reverse ? 'hook' : 'beam',
+                b: reverse ? 'beam' : 'hook',
+              },
+            },
+          },
+        })
+        const observation = (await observe(frame)).samples[0]
+        assert.equal(observation.joints[0].drive, 0)
+        assert.equal(observation.joints[0].limit, 0)
+        samples.push(observation)
+      }
+    }
+  }
+  const result = await verifyJointSolves(samples)
+  assert.equal(result.status, 'verified', JSON.stringify(result))
+  // Neither the motor law nor actual body momentum constrains the response at rest.
+  for (const i of [2, 7]) {
+    const changed = structuredClone(samples[i])
+    changed.joints[0].control!.inverseMass *= 1.001
+    const rejected = await verifyJointSolves([changed])
+    assert.equal(rejected.status, 'rejected', JSON.stringify(rejected))
+    if (rejected.status === 'rejected') assert.equal(rejected.failedCheck, 'jointInertia')
+  }
+})

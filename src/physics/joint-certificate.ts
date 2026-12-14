@@ -145,6 +145,7 @@ export function jointStatements(observation: JointSolve, index: number, legacy =
     )
     return ref
   })
+  const bodyRefs = new Map<string, string>()
   for (const [i, b] of bodies.entries()) {
     const loads = joints.flatMap((r, k) =>
       r.a === b.name || r.b === b.name ? ['(' + rows[k] + ',' + (r.a === b.name) + ')'] : [],
@@ -166,6 +167,13 @@ export function jointStatements(observation: JointSolve, index: number, legacy =
       v(b.contactLinear),
       v(b.contactAngular),
     ]
+    const literal = '⟨' + data.join(',') + '⟩'
+    // Keep the original source digest for version 1, which has no axial checks.
+    const bodyRef = legacy ? literal : 'endpoint' + index + '_' + i
+    if (!legacy) {
+      bodyRefs.set(b.name, bodyRef)
+      lines.push('def ' + bodyRef + ' : Joint.BodySample := ' + literal)
+    }
     lines.push(
       'theorem jointBody' +
         index +
@@ -173,9 +181,9 @@ export function jointStatements(observation: JointSolve, index: number, legacy =
         i +
         ' : Joint.balanced ' +
         s +
-        ' ⟨' +
-        data.join(',') +
-        '⟩ [' +
+        ' ' +
+        bodyRef +
+        ' [' +
         loads.join(',') +
         '] = true := by decide +kernel',
     )
@@ -183,6 +191,26 @@ export function jointStatements(observation: JointSolve, index: number, legacy =
   controls.forEach((control, i) => {
     if (!control) return
     const data = [...control.scalars.map(n), ...control.vectors.map(v)]
+    const endpoint = (name: string) =>
+      bodyRefs.has(name) ? '(some ' + bodyRefs.get(name) + ')' : 'none'
+    const r = joints[i]
+    lines.push(
+      'theorem jointInertia' +
+        index +
+        '_' +
+        i +
+        ' : Joint.effective ' +
+        s +
+        ' ' +
+        n(r.control!.inverseMass) +
+        ' ' +
+        rows[i] +
+        ' ' +
+        endpoint(r.a) +
+        ' ' +
+        endpoint(r.b) +
+        ' = true := by decide +kernel',
+    )
     lines.push(
       'theorem jointControl' +
         index +
@@ -214,7 +242,7 @@ export async function jointSource(samples: JointSolve[], version: 1 | 2 = 2) {
       specification,
     ),
   )
-  if (version !== 1) specs.push(await specification('Control'))
+  if (version !== 1) specs.push(await specification('Control'), await specification('JointInertia'))
   return [...specs.map((spec, i) => (i ? spec.replace(/^import Std\n/, '') : spec)), ...lines].join('\n')
 }
 

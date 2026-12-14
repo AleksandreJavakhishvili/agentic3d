@@ -63,16 +63,18 @@ async function check() {
     await writeFile(join(folder, 'Observed.lean'), source, { flag: 'wx' })
   }
   const result = await checkContactSource(source)
+  const controlChecks = packet.samples.reduce(
+    (n: number, s: JointSolve) => n + s.joints.filter((j) => j.control).length,
+    0,
+  )
   console.log(
     JSON.stringify({
       tick: packet.tick,
       backend: 'native',
       version: packet.version,
       solves: packet.samples.length,
-      controlChecks: packet.samples.reduce(
-        (n: number, s: JointSolve) => n + s.joints.filter((j) => j.control).length,
-        0,
-      ),
+      controlChecks,
+      inertiaChecks: controlChecks,
       sceneReplayed,
       sha256: sha256(data),
       leanSha256: sha256(source),

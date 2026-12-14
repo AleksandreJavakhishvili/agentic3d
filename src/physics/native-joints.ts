@@ -57,12 +57,20 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     // Keep unscaled angular impulses separate from the inverse-inertia
     // response so the verifier can reconstruct the latter independently.
     const couple = audited ? (angular ? axis.clone() : new Vector3()) : undefined
-    for (const prior of locked) {
-      const scale = -prior.dot(response) / prior.diagonal
-      add(response, prior.response, scale)
-      if (couple) couple.addScaledVector(prior.couple!, scale)
+    // A long arm can cancel nearly the entire free response. Project
+    // again after a tenfold loss in mass-weighted norm to recover the
+    // small residual without relaxing the constraint or its audit.
+    const free = dot(response)
+    let diagonal = free
+    for (let pass = 0; pass < 2; pass++) {
+      for (const prior of locked) {
+        const scale = -prior.dot(response) / prior.diagonal
+        add(response, prior.response, scale)
+        if (couple) couple.addScaledVector(prior.couple!, scale)
+      }
+      diagonal = dot(response)
+      if (diagonal >= free * 0.01) break
     }
-    const diagonal = dot(response)
     if (!(diagonal > 0)) throw Error('Singular joint ' + j.name)
     function speed() {
       return linear.dot(b.velocity) - linear.dot(a.velocity) + first.dot(a.spin) + second.dot(b.spin)

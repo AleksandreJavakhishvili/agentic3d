@@ -115,6 +115,7 @@ for (const source of [
   'Mechanical',
   'Joint',
   'Control',
+  'JointInertia',
   'InertiaSymmetry',
   'CompoundImpact',
   'ContactGeometry',
@@ -252,6 +253,8 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms miss_rapier_sphere_7
 #print axioms Motor.midpoint
 #print axioms Joint.unique
+#print axioms Joint.completeSquare
+#print axioms Joint.nonnegative
 #print axioms Strand.nodeWork
 #print axioms Strand.projection
 #print axioms Strand.freeMomentum
