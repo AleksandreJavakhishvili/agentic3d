@@ -5,7 +5,7 @@
 
 import json
 from fractions import Fraction
-from math import sqrt
+from math import sqrt, cos, sin, pi
 from pathlib import Path
 from random import Random
 import subprocess
@@ -182,7 +182,7 @@ def compare_crossings():
         cases.append((p, v, a, box(), box()))
     check_entries("box-box", cases)
 
-    for pair in ["sphere-cylinder", "box-cylinder", "cylinder-cylinder"]:
+    for pair in ["sphere-cylinder", "box-cylinder", "cylinder-cylinder", "skew-prisms"]:
         cases = []
         if pair == "sphere-cylinder":
             cases.extend([
@@ -197,9 +197,27 @@ def compare_crossings():
             a = [rng.randrange(-32, 33)/8 for _ in range(3)] if len(cases) % 2 else zero
             v = [6-a[0], rng.randrange(-8,9)/8-a[1], rng.randrange(-8,9)/8-a[2]]
             r, h, x, y, z = [rng.randrange(2, 10)/8 for _ in range(5)]
-            other = {"sphere-cylinder": x, "box-cylinder": [x,y,z], "cylinder-cylinder": [x,z]}[pair]
+            other = {"sphere-cylinder": x, "box-cylinder": [x,y,z], "cylinder-cylinder": [x,z], "skew-prisms": [x,z]}[pair]
             cases.append((p, v, a, [r,h], other))
         check_entries(pair, cases)
+
+
+def perpendicular_prisms(coords, first, second):
+    # The first axis is Y and the second is Z. Choose a common X.
+    # At that X the closest permitted Y and Z to each prism axis are
+    # independent, so clamp them against the other cylinder's caps.
+    x, y, z = coords
+    r, h = map(RealVal, first)
+    s, k = map(RealVal, second)
+    common = Real("common_x")
+    def section(dx, distance, cap, radius):
+        offset = If(distance > cap, distance-cap, If(distance < -cap, -distance-cap, 0))
+        # Reflect about X=0 and Y=0. Use rationalized edge normals for
+        # the 16 first-quadrant edges of the inscribed 64-gon.
+        extent = radius * RealVal(cos(pi/64))
+        return And(*[sign*dx*RealVal(cos(angle)) + offset*RealVal(sin(angle)) <= extent
+                     for i in range(16) for angle in [(2*i+1)*pi/64] for sign in [-1, 1]])
+    return And(section(common-x, z, k, r), section(common, y, h, s))
 
 
 def cylinder_contact(shape, coords, cylinder, other):
@@ -241,7 +259,9 @@ def check_entries(shape, cases):
     for case, time in zip(cases, results, strict=True):
         p, v, a, *geometry = case
         coords = [RealVal(x) + u*RealVal(y) + u*u*RealVal(z) for x, y, z in zip(p, v, a)]
-        if shape.endswith("-cylinder"):
+        if shape == "skew-prisms":
+            contact = perpendicular_prisms(coords, *geometry)
+        elif shape.endswith("-cylinder"):
             contact = cylinder_contact(shape, coords, *geometry)
         elif shape == "box-box":
             # Ask for a common point in both solids, independent of the

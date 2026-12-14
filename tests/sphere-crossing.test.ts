@@ -1,9 +1,10 @@
 import './isolated.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { evaluate } from '../src/scene.js'
 import { simulate } from '../src/physics.js'
+import { boxPairEntry } from '../src/physics/box-contact.js'
 import { boxEntry, sphereEntry } from '../src/physics/rigid-crossing.js'
 import graze from '../examples/glancing.json' with { type: 'json' }
 
@@ -229,4 +230,26 @@ test('a translating kinematic box can graze a stationary ball', async () => {
   close(result.impact!.seconds, (0.15 - Math.sqrt(1 - 0.999 ** 2)) / 36, 1e-8)
   assert.ok(new Vector3(...result.frames[1].motion!.left.velocityMmS).length() > 1)
   for (const [i, x] of end.entries()) close(result.frames[1].transforms.right[12 + i], x)
+})
+
+test('swept boxes retain isolated tangencies and the second overlap interval', () => {
+  const cube = (x: number, y: number) => ({
+    position: new Vector3(x, y, 0),
+    orientation: new Quaternion(),
+    instance: { half: new Vector3(1, 1, 1) },
+  })
+  const target = cube(0, 0)
+  close(boxPairEntry(cube(3, 0), target, new Vector3(-4, 0, 0), new Vector3(4, 0, 0))!, 0.5)
+  const gap = 2 ** -25
+  close(
+    boxPairEntry(cube(2 + gap, 0), target, new Vector3(-4 * gap, 0, 0), new Vector3(4 * gap, 0, 0))!,
+    0.5,
+  )
+  // X crosses the target twice. Y only reaches it after the turnaround.
+  for (const swap of [false, true]) {
+    const start = swap ? cube(-4, 3) : cube(3, -4)
+    const v = swap ? new Vector3(4, -24, 0) : new Vector3(-24, 4, 0)
+    const a = swap ? new Vector3(0, 24, 0) : new Vector3(24, 0, 0)
+    close(boxPairEntry(start, target, v, a)!, 0.5 + Math.sqrt(1 / 24))
+  }
 })

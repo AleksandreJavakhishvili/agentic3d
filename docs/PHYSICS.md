@@ -412,11 +412,14 @@ If a dynamic member of the pair has CCD enabled and both endpoints are separated
 | Box and box | Find times when projected extents meet on each separating axis. Accept the earliest candidate with overlap on every axis |
 | Sphere and cylinder | Follow the center relative to a cylinder expanded by the sphere radius, including the rounded rim |
 | Parallel cylinders | Add their radii and half-heights, then test the relative center against the resulting cylinder |
+| Skew cylinders | Intersect overlap intervals on the separating axes of the same two 64-sided prisms used for discrete contacts |
 | Box and cylinder | For a cylinder axis parallel to any box axis, expand the circular base by the box cross section and add the axial half-extents |
 
-The [cylinder solver](../src/physics/cylinder-crossing.ts) computes a supporting plane from the nearest feature. It advances to the earliest point on the quadratic path that can touch that plane, then recomputes the nearest feature. An unresolved search after 96 iterations raises an error. Reduce the timestep or increase substeps if that happens.
+Boxes and skew cylinders share an [interval solver](../src/physics/contact.ts). Linear motion clips a single time interval. A curved path can enter a projected slab twice, so the solver keeps both spans and isolated tangencies. Skew cylinders keep their rim phase aligned with the common perpendicular. A grazing contact on an ideal circular surface can fall outside the inscribed prisms.
 
-The continuous tests support translation under constant acceleration. A cylinder can spin about its own axis. Tumbling, torque on a box or cylinder, skew cylinder pairs, oblique box–cylinder pairs and offset driven centers still rely on bounded subdivisions. Endpoints already in contact use the ordinary solver. Floating-point rounding can affect near tangencies.
+For round cylinders paired with spheres, aligned boxes or parallel cylinders, the [cylinder solver](../src/physics/cylinder-crossing.ts) computes a supporting plane from the nearest feature. It advances to the earliest point on the quadratic path that can touch that plane, then recomputes the nearest feature. An unresolved search after 96 iterations raises an error. Reduce the timestep or increase substeps if that happens.
+
+The continuous tests support translation under constant acceleration. A cylinder can spin about its own axis. Tumbling, torque on a box or cylinder, oblique box–cylinder pairs and offset driven centers still rely on bounded subdivisions. Endpoints already in contact use the ordinary solver. Floating-point rounding can affect near tangencies.
 
 In `profile.diagnostics`, `sphereSplits` counts extra subdivisions involving a sphere, `boxSplits` counts two boxes and `cylinderSplits` counts cylinder pairs and box–cylinder pairs. The ordinary pair counters cover discrete passes. The Lean sweep certificate currently applies to sphere pairs. The [Z3 checks](../verification/README.md#first-contact-between-samples) exercise all six paths.
 

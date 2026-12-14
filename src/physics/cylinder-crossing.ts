@@ -1,5 +1,6 @@
 import { Vector3 } from 'three'
 import type { Body } from './native.js'
+import { skewCylinderEntry, skewDirection } from './cylinder-pair.js'
 import { cylinderDistance } from './sphere-contact.js'
 
 // The cylinder is centered on the local Z axis. A ball rounds the rim,
@@ -69,13 +70,14 @@ export function cylinderCrossing(cylinder: Body, other: Body, p: Vector3, v: Vec
   let radius = Math.max(half.x, half.y),
     height = half.z
   if (!other.radius) {
-    const localAxis = axis(cylinder).applyQuaternion(other.inverse)
     const h = other.instance.half
     if (other.cylinder) {
-      if (Math.hypot(localAxis.x, localAxis.y) > 1e-13) return
+      const u = skewDirection(axis(cylinder), axis(other))
+      if (u) return skewCylinderEntry(cylinder, other, p, v, a, u)
       radius += Math.max(h.x, h.y)
       height += h.z
     } else {
+      const localAxis = axis(cylinder).applyQuaternion(other.inverse)
       // Express the path in box coordinates, putting the axial component last.
       const index = [0, 1, 2].find(
         (i) =>

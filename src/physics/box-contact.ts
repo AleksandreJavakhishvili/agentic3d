@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { axesOf, planeCuts, clip, corners, type Shape, type Manifold } from './contact.js'
+import { axesOf, sweptAxes, clip, corners, type Shape, type Manifold } from './contact.js'
 
 type Frame = { center: Vector3; axes: Vector3[]; half: Vector3 }
 
@@ -167,28 +167,7 @@ export function boxPairEntry(a: Shape, b: Shape, v: Vector3, curve: Vector3) {
   const delta = a.position.clone().sub(b.position)
   const A = frame(a, delta),
     B = frame(b, new Vector3())
-  const cuts: number[] = []
-  const constraints: { p: number; speed: number; accel: number; extent: number }[] = []
-  let startInside = true,
-    endInside = true
-  const possible = testAxes(A, B, (axis) => {
-    const p = delta.dot(axis),
-      speed = v.dot(axis),
-      accel = curve.dot(axis)
-    const extent = radius(A, axis) + radius(B, axis)
-    if (Math.abs(p) > extent + Math.abs(speed) + Math.abs(accel) + tolerance) return false
-    if (Math.abs(p) > extent + tolerance) startInside = false
-    if (Math.abs(p + speed + accel) > extent + tolerance) endInside = false
-    planeCuts(cuts, p - extent, speed, accel)
-    planeCuts(cuts, p + extent, speed, accel)
-    constraints.push({ p, speed, accel, extent })
-    return true
-  })
-  if (!possible || startInside || endInside) return
-  cuts.sort((x, y) => x - y)
-  return cuts.find((t) =>
-    constraints.every(
-      ({ p, speed, accel, extent }) => Math.abs(p + t * (speed + t * accel)) <= extent + tolerance / 2,
-    ),
+  return sweptAxes(delta, v, curve, tolerance, (test) =>
+    testAxes(A, B, (axis) => test(axis, radius(A, axis) + radius(B, axis))),
   )
 }

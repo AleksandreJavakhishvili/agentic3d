@@ -95,3 +95,68 @@ export function planeCuts(cuts: number[], p: number, v: number, a: number) {
   add(q / a)
   add(p / q)
 }
+
+// Fixed orientations keep every separating axis constant. Intersect
+// projected overlap times as axes arrive, bailing out on an empty set.
+// Most paths are linear and need only one pair of bounds. A parabolic
+// path may leave and re-enter the same slab, or just touch its boundary.
+export function sweptAxes(
+  delta: Vector3,
+  velocity: Vector3,
+  curve: Vector3,
+  tolerance: number,
+  visit: (test: (axis: Vector3, extent: number) => boolean) => boolean,
+) {
+  let startInside = true,
+    endInside = true
+  let lo = 0,
+    hi = 1
+  let spans: [number, number][] | undefined
+  const cuts: number[] = []
+  const possible = visit((axis, extent) => {
+    const p = delta.dot(axis),
+      v = velocity.dot(axis),
+      a = curve.dot(axis)
+    if (Math.abs(p) > extent + tolerance) startInside = false
+    if (Math.abs(p + v + a) > extent + tolerance) endInside = false
+    if (Math.abs(p) + Math.abs(v) + Math.abs(a) <= extent) return true
+    if (Math.abs(p) > extent + Math.abs(v) + Math.abs(a) + tolerance) return false
+    if (!a && !spans) {
+      if (!v) return Math.abs(p) <= extent + tolerance / 2
+      const edge = v > 0 ? extent : -extent
+      lo = Math.max(lo, (-edge - p) / v)
+      hi = Math.min(hi, (edge - p) / v)
+      return lo <= hi
+    }
+    cuts.length = 0
+    planeCuts(cuts, p - extent, v, a)
+    planeCuts(cuts, p + extent, v, a)
+    cuts.sort((x, y) => x - y)
+    const next: [number, number][] = []
+    // Classify open intervals against the true extent. Applying contact
+    // slop at a midpoint can swallow a shallow tangent's outside span.
+    const inside = (t: number, slack = 0) => Math.abs(p + t * (v + t * a)) <= extent + slack
+    function include(left: number, right: number) {
+      const last = next[next.length - 1]
+      if (last && last[1] === left) last[1] = right
+      else next.push([left, right])
+    }
+    for (const [left, right] of spans ?? [[lo, hi]]) {
+      let begin = left
+      if (inside(begin, tolerance / 2)) include(begin, begin)
+      for (const t of cuts) {
+        if (t <= begin || t >= right) continue
+        if (inside((begin + t) / 2)) include(begin, t)
+        else include(t, t)
+        begin = t
+      }
+      if (inside((begin + right) / 2)) include(begin, right)
+      else if (inside(right, tolerance / 2)) include(right, right)
+    }
+    spans = next
+    return next.length > 0
+  })
+  if (!possible || startInside || endInside) return
+  const t = spans ? spans[0][0] : lo
+  if (t > 0 && t < 1) return t
+}

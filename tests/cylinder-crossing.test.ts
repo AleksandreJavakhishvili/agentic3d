@@ -121,3 +121,32 @@ test('opposing sphere and cylinder movers preserve momentum in either pair order
       close(value + motion.right.velocityMmS[i], 0, 1e-10)
   }
 })
+
+test('skew cylinder rims cross between separated endpoints in either ordering', async () => {
+  for (const reverse of [false, true]) {
+    const scene = fixture('cylinder', [1.999, 0.9, 1.1], [0, 24, -24])
+    scene.parts[reverse ? 'right' : 'left'].rotation = [90, 0, 0]
+    if (reverse) {
+      scene.parts.left.position = [-1.999, -0.9, -1.1]
+      scene.physics.bodies.left.velocity = [0, -24, 24]
+    }
+    const hit = await run(scene)
+    assert.equal(hit.profile!.diagnostics!.cylinderSplits, 1)
+    // Each excess past a cap costs tan(pi/64) in common-normal reach.
+    const expected = (0.1 - 0.001 / Math.tan(Math.PI / 64)) / 0.2
+    close(hit.impact!.fraction, expected, 3e-6)
+    assert.deepEqual(hit.frames, (await run(scene, false)).frames)
+    scene.parts.left.position[0] = reverse ? -2.001 : 2.001
+    assert.ok(!(await run(scene)).impact)
+  }
+})
+test('skew cylinder sides catch accelerated turnarounds and ignore axial spin', async () => {
+  const scene = fixture('cylinder', [2.005, 0, 0], [-4.8, 0, 0])
+  scene.parts.left.rotation = [38, 0, 0]
+  const angle = (38 * Math.PI) / 180
+  scene.physics.bodies.left.angularVelocity = [0, -Math.sin(angle), Math.cos(angle)]
+  scene.physics.gravity = [1152, 0, 0]
+  const hit = await run(scene)
+  assert.equal(hit.profile!.diagnostics!.cylinderSplits, 1)
+  close(hit.impact!.fraction, (1 - Math.sqrt(0.5)) / 2, 2e-6)
+})

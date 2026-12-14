@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { clip, spread, prismSupport, type Manifold, type Shape } from './contact.js'
+import { sweptAxes, clip, spread, prismSupport, type Manifold, type Shape } from './contact.js'
 
 function cylinder(body: Shape) {
   const { x, y, z } = body.instance.half
@@ -11,6 +11,12 @@ function cylinder(body: Shape) {
 }
 type Cylinder = ReturnType<typeof cylinder>
 const eps = 2e-8
+
+// Both the sweep and the discrete manifold must choose the same model.
+export function skewDirection(first: Vector3, second: Vector3) {
+  const cross = first.clone().cross(second)
+  return cross.lengthSq() < 1e-16 ? undefined : cross.normalize()
+}
 
 // Parallel axes reduce the collision to a pair of discs and two axial intervals.
 // Keep the actual overlap footprint, including the lens between offset caps.
@@ -92,6 +98,40 @@ function prism({ axis, radius, height }: Cylinder, u: Vector3) {
   return { faces, edges, reach, axis, height, rim, radius, limit }
 }
 
+type Prism = ReturnType<typeof prism>
+function testAxes(A: Prism, B: Prism, u: Vector3, test: (dir: Vector3) => boolean) {
+  if (!test(A.axis) || !test(B.axis) || !test(u)) return false
+  for (const body of [A, B]) for (const face of body.faces) if (!test(face)) return false
+  const cross = new Vector3()
+  for (const x of A.edges)
+    for (const y of B.edges) {
+      cross.crossVectors(x, y)
+      if (cross.lengthSq() > 1e-22 && !test(cross.normalize())) return false
+    }
+  return true
+}
+
+// Use the same spin-independent rim phase and axes as the contact solver.
+export function skewCylinderEntry(
+  first: Shape,
+  second: Shape,
+  delta: Vector3,
+  v: Vector3,
+  curve: Vector3,
+  u: Vector3,
+) {
+  const a = cylinder(first),
+    b = cylinder(second)
+  if (!v.lengthSq() && !curve.lengthSq()) return
+  if (Math.abs(delta.dot(u)) > a.radius + b.radius + Math.abs(v.dot(u)) + Math.abs(curve.dot(u)) + eps)
+    return
+  const A = prism(a, u),
+    B = prism(b, u)
+  return sweptAxes(delta, v, curve, eps, (test) =>
+    testAxes(A, B, u, (axis) => test(axis, A.reach(axis) + B.reach(axis))),
+  )
+}
+
 function skew(a: Cylinder, b: Cylinder, d: Vector3, u: Vector3): Manifold | undefined {
   if (Math.abs(d.dot(u)) > a.radius + b.radius + eps) return
   const A = prism(a, u),
@@ -108,14 +148,7 @@ function skew(a: Cylinder, b: Cylinder, d: Vector3, u: Vector3): Manifold | unde
     }
     return true
   }
-  if (!test(A.axis) || !test(B.axis) || !test(u)) return
-  for (const body of [A, B]) for (const face of body.faces) if (!test(face)) return
-  const cross = new Vector3()
-  for (const x of A.edges)
-    for (const y of B.edges) {
-      cross.crossVectors(x, y)
-      if (cross.lengthSq() > 1e-22 && !test(cross.normalize())) return
-    }
+  if (!testAxes(A, B, u, test)) return
   // Clip B's supporting feature to A after the separating translation.
   const moved = d.clone().addScaledVector(n, depth)
   let poly = prismSupport(B.rim, B.axis, B.radius, B.height, n, eps)
@@ -137,8 +170,8 @@ export function cylinderPair(first: Shape, second: Shape) {
   const a = cylinder(first),
     b = cylinder(second)
   const delta = first.position.clone().sub(second.position)
-  const cross = a.axis.clone().cross(b.axis)
-  const hit = cross.lengthSq() < 1e-16 ? parallel(a, b, delta) : skew(a, b, delta, cross.normalize())
+  const u = skewDirection(a.axis, b.axis)
+  const hit = u ? skew(a, b, delta, u) : parallel(a, b, delta)
   if (hit) for (const p of hit.points) p.add(second.position)
   return hit
 }
