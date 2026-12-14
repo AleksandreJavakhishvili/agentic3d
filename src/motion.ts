@@ -1,3 +1,4 @@
+import { contactPair } from './physics/monitor.js'
 import { validateBodyTracks } from './animated-pose.js'
 import { assetBounds } from './assets.js'
 import { sampleTimes, previewDuration, previewFps, type Clip } from './clip.js'
@@ -38,6 +39,7 @@ function streamMotion(
   scene: Scene,
   times: Iterable<number>,
   unit: 'seconds' | 'ticks',
+  impactPair?: [string, string],
 ): AsyncGenerator<Frame> {
   const rest = evaluate(scene)
   const sample = frameSampler(rest)
@@ -55,14 +57,17 @@ function streamMotion(
         if (!Number.isFinite(time) || time < previous || (!exact && time > 60))
           throw Error('Expected increasing motion times from 0 to 60 seconds')
         previous = time
-        const frame = sample(time)
+        let frame: Frame
         if (world && (exact || time > 0)) {
           const end = exact ? target : Math.round(time / world.dt)
+          let impact: ReturnType<typeof world.step>
           while (tick < end) {
-            world.step()
+            impact = world.step(tick + 1 === end ? impactPair : undefined)
             tick++
           }
-          const transforms = world.transforms()
+          if (impactPair && !impact) throw Error('No native impact found at the requested tick')
+          frame = sample(impact?.seconds ?? time)
+          const transforms = impact?.transforms ?? world.transforms()
           const deltas = new Map<string, Matrix4>()
           for (const [child, parent] of attachments) {
             const objects = frame.model.objects
@@ -80,7 +85,7 @@ function streamMotion(
           }
           for (const [name, matrix] of Object.entries(transforms))
             frame.model.objects[name].matrix = matrix.slice()
-        }
+        } else frame = sample(time)
         yield frame
       }
     } finally {
@@ -131,7 +136,11 @@ export const simulationOverrides = {
   impulses: schedule.optional().describe('Replace the scene impulse schedule for this run only'),
 }
 export const simulationTick = z.int().min(0).max(12000)
-export const stillSimulation = z.strictObject({ tick: simulationTick, ...simulationOverrides })
+export const stillSimulation = z.strictObject({
+  tick: simulationTick,
+  impactPair: contactPair.optional(),
+  ...simulationOverrides,
+})
 
 export function simulationScene(
   scene: Scene,
@@ -154,8 +163,8 @@ export async function freezeSimulation(
   scene: Scene,
   request: z.input<typeof stillSimulation>,
 ): Promise<Scene> {
-  const { tick, ...overrides } = stillSimulation.parse(request)
-  for await (const frame of streamMotion(simulationScene(scene, overrides), [tick], 'ticks'))
+  const { tick, impactPair, ...overrides } = stillSimulation.parse(request)
+  for await (const frame of streamMotion(simulationScene(scene, overrides), [tick], 'ticks', impactPair))
     return freezeFrame(frame)
   throw Error('Missing simulation frame')
 }

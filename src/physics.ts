@@ -144,7 +144,18 @@ export type PhysicsInput = Omit<
 >
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
+type ImpactProbe = {
+  indices: [number, number]
+  hit?: {
+    fraction: number
+    normal: number[]
+    points: number[][]
+    overlapMm: number
+    transforms: Transforms
+  }
+}
 export type Solver = {
+  supportsImpact?: boolean
   motion(index: number): { position: Vector3; orientation: Quaternion; velocity: Vector3; spin: Vector3 }
   diagnostics?(): {
     substeps: number
@@ -153,7 +164,7 @@ export type Solver = {
     pairChecks: number
     narrowPhaseTests: number
   }
-  step(seconds: number, external?: Loads): void
+  step(seconds: number, external?: Loads, probe?: ImpactProbe): void
   contacts(): [string, string][]
   transforms(): Transforms
   free(): void
@@ -235,6 +246,15 @@ export async function openPhysics(frame: Frame) {
     for (const name of authored) matrices[name] = instances[indices.get(name)!].matrix.slice()
     return matrices
   }
+  function withSprings(matrices: Transforms) {
+    springs?.place(
+      (name) => matrices[name],
+      (name, matrix) => {
+        matrices[name] = matrix
+      },
+    )
+    return matrices
+  }
   return {
     backend: backend.name,
     hasSprings: !!springs,
@@ -258,19 +278,33 @@ export async function openPhysics(frame: Frame) {
       )
     },
     dt,
-    step() {
+    supportsImpact: !!solver.supportsImpact,
+    step(pair?: [string, string]) {
       check()
+      if (pair && pair[0] === pair[1]) throw Error('Contact requires distinct bodies')
+      if (pair && !solver.supportsImpact) throw Error('Impact capture requires native physics')
+      const probe: ImpactProbe | undefined = pair
+        ? { indices: [index(pair[0]), index(pair[1])] }
+        : undefined
       while (input.impulses[nextImpulse]?.step === ticks + 1) {
         const { target, vector, at } = input.impulses[nextImpulse++]
         apply(indices.get(target)!, vector, at)
       }
       external = forces.step(ticks + 1, solver, disabled)
       if (springs) loads = springs.step(solver, disabled, (ticks + 1) * dt, external)
-      solver.step((ticks + 1) * dt, external)
+      solver.step((ticks + 1) * dt, external, probe)
       ticks++
       invalidated.clear()
       for (const name of authored)
         if (!disabled.has(name) || instances[indices.get(name)!].drive) authored.delete(name)
+      if (probe?.hit) {
+        const hit = probe.hit
+        return {
+          ...hit,
+          seconds: (ticks - 1 + hit.fraction) * dt,
+          transforms: withSprings(hit.transforms),
+        }
+      }
     },
     springLoads() {
       check()
@@ -307,14 +341,7 @@ export async function openPhysics(frame: Frame) {
       return castRays(queries, instances, transforms(), activeGroups, disabled, index)
     },
     transforms() {
-      const matrices = transforms()
-      springs?.place(
-        (name) => matrices[name],
-        (name, matrix) => {
-          matrices[name] = matrix
-        },
-      )
-      return matrices
+      return withSprings(transforms())
     },
     /** Apply a world impulse in kg mm/s, optionally away from the center of mass. */
     impulse,
@@ -367,7 +394,13 @@ export async function simulate(
   frame: Frame,
   steps: number,
   stride: number,
-  options: { profile?: boolean; rays?: RayQuery[]; observe?: string[]; stop?: SimulationStop } = {},
+  options: {
+    profile?: boolean
+    rays?: RayQuery[]
+    observe?: string[]
+    stop?: SimulationStop
+    impact?: boolean
+  } = {},
 ) {
   if (!Number.isSafeInteger(steps) || steps < 0) throw Error('Expected nonnegative integer steps')
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
@@ -384,6 +417,11 @@ export async function simulate(
     : undefined
   try {
     const { stop } = options
+    if (options.impact && !world.supportsImpact) throw Error('Impact capture requires native physics')
+    const pair =
+      options.impact && stop?.kind === 'contact' && stop.phase === 'begin' ? stop.pair : undefined
+    if (options.impact && !pair) throw Error('Impact capture requires a contact begin breakpoint')
+    let impact: ReturnType<typeof world.step>
     const observe = observedNames(options.observe, stop)
     const monitor = monitorMotion(world, observe, stop?.kind === 'physics' ? stop : undefined)
     let breakpoint: SimulationHit | null = null
@@ -401,7 +439,7 @@ export async function simulate(
     const frames = [snapshot(0)]
     for (let step = 1; step <= steps; step++) {
       const before = profile ? performance.now() : 0
-      world.step()
+      impact = world.step(pair)
       if (profile) profile.stepMs += performance.now() - before
       if (observe.length) breakpoint = monitor.inspect(step) ?? null
       const sample = step % stride === 0 || step === steps
@@ -426,6 +464,20 @@ export async function simulate(
       frames,
       ...(observe.length ? { peaks: monitor.peaks } : {}),
       ...(stop ? { breakpoint } : {}),
+      ...(pair
+        ? {
+            impact:
+              breakpoint && impact
+                ? {
+                    seconds: impact.seconds,
+                    fraction: impact.fraction,
+                    normal: impact.normal,
+                    points: impact.points,
+                    overlapMm: impact.overlapMm,
+                  }
+                : null,
+          }
+        : {}),
       ...(profile ? { profile: { ...profile, diagnostics: world.diagnostics() ?? null } } : {}),
     }
   } finally {

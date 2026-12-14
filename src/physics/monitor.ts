@@ -32,11 +32,14 @@ function measure(session: Session, name: string) {
   }
 }
 
+export const contactPair = z
+  .tuple([id, id])
+  .refine(([a, b]) => a !== b, 'Contact requires distinct bodies')
 export const simulationStop = z.discriminatedUnion('kind', [
   physicalStop,
   z.strictObject({
     kind: z.literal('contact'),
-    pair: z.tuple([id, id]).refine(([a, b]) => a !== b, 'Contact requires distinct bodies'),
+    pair: contactPair,
     phase: z.enum(['begin', 'end']).describe('First touching tick or first subsequent separated tick'),
   }),
 ])

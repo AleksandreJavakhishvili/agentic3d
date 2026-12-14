@@ -232,7 +232,12 @@ export const commands = {
     {
       ...read,
       ...simulationOverrides,
-      capture,
+      capture: z
+        .union([z.boolean(), z.literal('impact')])
+        .optional()
+        .describe(
+          'Return a pinned request at tick end (true) or the native substep contact estimate (impact with contact begin stop).',
+        ),
       rays: raysSchema.optional(),
       stop: simulationStop.optional(),
       observe: z
@@ -268,15 +273,18 @@ export const commands = {
         rays: a.rays,
         observe: a.observe,
         stop: a.stop,
+        impact: a.capture === 'impact',
       })
-      const simulation = a.capture
-        ? stillSimulation.parse({
-            tick: result.frames.at(-1)!.step,
-            backend: scene.physics!.backend,
-            ...(a.forces ? { forces: a.forces } : {}),
-            ...(a.impulses ? { impulses: a.impulses } : {}),
-          })
-        : undefined
+      const simulation =
+        a.capture && (a.capture === true || result.impact)
+          ? stillSimulation.parse({
+              tick: result.frames.at(-1)!.step,
+              ...(result.impact && a.stop?.kind === 'contact' ? { impactPair: a.stop.pair } : {}),
+              backend: scene.physics!.backend,
+              ...(a.forces ? { forces: a.forces } : {}),
+              ...(a.impulses ? { impulses: a.impulses } : {}),
+            })
+          : undefined
       return { ...result, ...(simulation ? { capture: { revision: record.revision, simulation } } : {}) }
     },
   ),

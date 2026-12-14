@@ -101,6 +101,26 @@ function contact(a: Body, b: Body): Manifold | undefined {
   return hit
 }
 
+// Refine a bracketed crossing on the same manifold tolerance as the solver.
+// A substep with separated endpoints does not provide a contact bracket.
+function locateContact(at: (fraction: number) => Manifold | undefined) {
+  let manifold = at(1)
+  if (!manifold) return
+  const initial = at(0)
+  if (initial) return { u: 0, manifold: initial }
+  let low = 0,
+    high = 1
+  for (let j = 0; j < 32; j++) {
+    const mid = (low + high) / 2
+    const candidate = at(mid)
+    if (candidate) {
+      high = mid
+      manifold = candidate
+    } else low = mid
+  }
+  return { u: high, manifold }
+}
+
 // Free rotation preserves angular momentum in world space. A midpoint
 // estimate lets a nonuniform body tumble about a changing angular velocity.
 function rotate(b: Body, h: number) {
@@ -132,6 +152,38 @@ function rotate(b: Body, h: number) {
   b.inverse.copy(b.orientation).invert()
 }
 
+function advance(b: Body, h: number) {
+  b.travel
+    .copy(b.velocity)
+    .multiplyScalar(h)
+    .addScaledVector(b.acceleration, h * h * 0.5)
+  b.position.add(b.travel)
+  b.velocity.addScaledVector(b.acceleration, h)
+  // Split the torque kick around the momentum-preserving rotation.
+  if (b.moment) b.spin.addScaledVector(torque(b, b.moment), h / 2)
+  rotate(b, h)
+  if (b.moment) b.spin.addScaledVector(torque(b, b.moment), h / 2)
+}
+
+function drive(
+  b: Body,
+  start: Quaternion,
+  origin: Vector3,
+  target: { rotation: Quaternion; position: Vector3 },
+  u: number,
+  h: number,
+) {
+  b.orientation.slerpQuaternions(start, target.rotation, u)
+  b.inverse.copy(b.orientation).invert()
+  b.travel.copy(b.position).negate()
+  b.position
+    .copy(b.instance.center)
+    .applyQuaternion(b.orientation)
+    .add(origin.clone().lerp(target.position, u))
+  b.travel.add(b.position)
+  b.velocity.copy(b.travel).divideScalar(h)
+}
+
 function transform(body: Body) {
   if (!body.invMass && !body.instance.drive) return body.instance.matrix.slice()
   const { center, scale } = body.instance
@@ -155,16 +207,7 @@ export const backend: PhysicsBackend = {
       stats.substeps++
       for (const b of moving) {
         if (!b.enabled) continue
-        b.travel
-          .copy(b.velocity)
-          .multiplyScalar(h)
-          .addScaledVector(b.acceleration, h * h * 0.5)
-        b.position.add(b.travel)
-        b.velocity.addScaledVector(b.acceleration, h)
-        // Split the torque kick around the momentum-preserving rotation.
-        if (b.moment) b.spin.addScaledVector(torque(b, b.moment), h / 2)
-        rotate(b, h)
-        if (b.moment) b.spin.addScaledVector(torque(b, b.moment), h / 2)
+        advance(b, h)
       }
       const constraints: ReturnType<typeof constraint>[] = []
       const supported = new Set<Body>()
@@ -274,6 +317,7 @@ export const backend: PhysicsBackend = {
       }
     }
     return {
+      supportsImpact: true,
       motion(i) {
         const b = bodies[i]
         return {
@@ -299,7 +343,7 @@ export const backend: PhysicsBackend = {
       enable(i, enabled) {
         bodies[i].enabled = enabled
       },
-      step(seconds, external) {
+      step(seconds, external, probe) {
         contacts.clear()
         for (const b of moving) {
           b.acceleration.copy(g)
@@ -347,19 +391,48 @@ export const backend: PhysicsBackend = {
         if (count > 512)
           throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
         const h = dt / count
-        for (let i = 1; i <= count; i++) {
-          for (const { b, target, start, origin } of paths) {
-            const u = i / count
-            b.orientation.slerpQuaternions(start, target.rotation, u)
-            b.inverse.copy(b.orientation).invert()
-            b.travel.copy(b.position).negate()
-            b.position
-              .copy(b.instance.center)
-              .applyQuaternion(b.orientation)
-              .add(origin.clone().lerp(target.position, u))
-            b.travel.add(b.position)
-            b.velocity.copy(b.travel).divideScalar(h)
+        // Probe copies of the free trajectories before the contact solver applies
+        // its impulses and position corrections. Never rewind the live bodies.
+        const pair = probe?.indices.map((i) => bodies[i])
+        function predict(body: Body, substep: number, fraction: number) {
+          if (!fraction || !body.enabled || (!body.invMass && !body.instance.drive)) return body
+          const copy = {
+            ...body,
+            position: body.position.clone(),
+            orientation: body.orientation.clone(),
+            inverse: body.inverse.clone(),
+            velocity: body.velocity.clone(),
+            spin: body.spin.clone(),
+            travel: new Vector3(),
           }
+          if (copy.invMass) advance(copy, h * fraction)
+          else {
+            const path = paths.find((p) => p.b === body)!
+            drive(copy, path.start, path.origin, path.target, (substep + fraction) / count, h)
+          }
+          return copy
+        }
+        for (let i = 1; i <= count; i++) {
+          if (probe && !probe.hit && pair) {
+            const [a, b] = pair
+            if (a.enabled && b.enabled && (a.invMass || b.invMass) && canCollide(a.groups, b.groups)) {
+              const pose = (body: Body, u: number) => predict(body, i - 1, u)
+              const hit = locateContact((u) => contact(pose(a, u), pose(b, u)))
+              if (hit) {
+                const { u, manifold } = hit
+                probe.hit = {
+                  fraction: (i - 1 + u) / count,
+                  normal: manifold.n.toArray(),
+                  points: manifold.points.map((p) => p.toArray()),
+                  overlapMm: Math.max(0, manifold.overlap),
+                  transforms: Object.fromEntries(
+                    bodies.map((body) => [body.instance.name, transform(pose(body, u))]),
+                  ),
+                }
+              }
+            }
+          }
+          for (const { b, target, start, origin } of paths) drive(b, start, origin, target, i / count, h)
           integrate(h, !!external?.size)
         }
       },

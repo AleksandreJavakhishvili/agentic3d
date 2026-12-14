@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 400 passed with two test workers and no skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 404 passed with two test workers and no skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | [Support placement](MODELING.md#check-and-seat-supports) | Verified signed clearances, clipped contact hulls, parent-relative edits and load margins with boxes, a cone and the [stance study](../benchmarks/pip/README.md#stance-study). |
@@ -88,7 +88,7 @@ The demo project at revision 3 restores the original scene after a lighting test
 
 ## Physics diagnostics
 
-[Contact and motion breakpoints](PHYSICS.md#stop-at-an-impact-or-motion-threshold) share a monitor across standalone simulation and game replay. On the marble fixture, sparse reports matched every-tick reference runs for each backend. Native reported separation one tick before Rapier. These are solver observations at tick resolution.
+[Contact and motion breakpoints](PHYSICS.md#stop-at-an-impact-or-motion-threshold) share a monitor across standalone simulation and game replay. On the marble fixture, sparse reports matched every-tick reference runs for each backend. Native reported separation one tick before Rapier. These are solver observations at tick resolution. An optional [native impact estimate](PHYSICS.md#native-impact-estimate) located the first marble contact at 0.094712398 seconds and preserved the original tick-end trajectory.
 
 ## Sustained forces
 

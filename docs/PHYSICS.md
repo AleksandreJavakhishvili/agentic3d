@@ -303,6 +303,27 @@ const gap = await studio.call('surface_gap', { ...request, first: 'marble', seco
 
 The request contains `revision` and `simulation`. Inside `simulation`, `tick` is the final completed step, including an early breakpoint or the requested end on a miss. The simulation backend and any temporary force and impulse arrays travel with the request. Empty arrays clear the corresponding saved schedules. The top-level render backend selects the image renderer independently. `support` also accepts the request with its normal plane and object arguments.
 
-The native marble example reports contact during tick 12. By its end the marble has rebounded, leaving a measured mesh gap of about 2.10 mm. This captures the solver's end-of-tick pose. Resolving the exact instant of impact would require substep data.
+The native marble example reports contact during tick 12. By its end the marble has rebounded, leaving a measured mesh gap of about 2.10 mm. This captures the solver's end-of-tick pose. Use the [native impact estimate](#native-impact-estimate) below to capture the approach before rebound.
 
 For a known tick call `sample` with `{"simulation":{"tick":12,"backend":"native"}}` or use `freezeSimulation(scene, {tick:12, backend:'native'})` from the SDK. Ticks range from 0 through 12000. The engine replays from spawn, samples animation at tick times dt and bakes an editable scene without simulation state. Keep the originating workspace and revision available until you save the returned scene. Omit `time`, `freeze` and `replay` when passing `simulation`. Standalone simulation does not run game rules. Use [sandbox replay capture](SANDBOX.md#debug-a-replay) for games.
+
+### Native impact estimate
+
+Run [the comparison](../examples/impact.ts) to see a marble touch a tray and rebound within a single tick. Use an isolated project directory to leave your current history untouched.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+npm run -s open -- examples/physics.json
+node --import tsx examples/impact.ts
+npm run -s x simulate '{"backend":"native","steps":120,"stride":120,"capture":"impact","stop":{"kind":"contact","phase":"begin","pair":["marble","tray"]}}'
+```
+
+Use `capture: "impact"` with native standalone simulation and a contact begin breakpoint. Send the resulting `capture` directly to `render`, `sample`, `surface_gap` or `support`. The pinned request includes `simulation.impactPair`. The frame list, motion peaks, contact list and breakpoint still describe completed ticks. A miss or a contact without a bracketed free trajectory returns `impact: null` and omits the capture. Rapier and game replays support end-of-tick captures.
+
+- `impact.seconds` measures time since spawn. `fraction` runs from zero to one within the reported tick.
+- `normal` points from the second body toward the first. `points` are world-space collider contact points in mm. An existing penetration at substep start can give a positive `overlapMm`.
+- `world.step([first, second])` in the SDK advances a full tick and returns the estimate with world transforms when available. The live world continues from the ordinary tick end.
+
+The native solver tests the pair at each free substep endpoint, then bisects a detected crossing up to 32 times using copies of the bodies. Dynamic motion uses the same acceleration and rotation integration as the normal step. Driven bodies follow their interpolated paths. The frozen scene samples attached objects, animation and lighting at the estimated time.
+
+For this isolated example, the first contact estimate is 0.094712398 s. Free fall through 44 mm under 9810 mm/s² predicts the same value to nine decimal places. The measured mesh clearance is below 0.000001 mm. At tick end (0.1 s) the gap is 2.0964 mm. These figures describe one fixture. Collision shapes can differ from visual meshes. Secondary contacts created by constraint corrections, crossings between separated endpoints and multiple crossings within one substep can be missed or misordered. The estimate uses the solver's contact tolerance.
