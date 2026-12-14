@@ -1,3 +1,4 @@
+import { velocityDriveChecks } from '../velocity-drive.js'
 import { movingFiberChecks } from '../moving-fibers.js'
 import { single } from '../strand-fixture.js'
 import { openPhysics } from '../../src/sdk.js'
@@ -101,6 +102,7 @@ for (const source of [
   'Band',
   'Sweep',
   'Motor',
+  'VelocityDrive',
   'Strand',
   'Contact',
   'RigidReading',
@@ -199,6 +201,7 @@ for (const i of [0, 40, 80]) console.log(`#print axioms MovingFiber${i}.fiber0`)
 for await (const statement of carrierChecks()) console.log(statement)
 console.log('#print axioms upper40')
 for await (const statement of energyChecks()) console.log(statement)
+for await (const statement of velocityDriveChecks()) console.log(statement)
 // Separating at the right speed while drifting together violates momentum.
 // Stopping an elastic pair preserves momentum but violates restitution.
 console.log(`

@@ -4,7 +4,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
-[Exponential velocity drives](PHYSICS.md#integrate-velocity-drives-under-constant-load) integrate slider and hinge motion with force or torque limits. Both [slider benchmarks](PHYSICS-BENCHMARK.md#exponential-drive) agree with the reference to within 1e-12 mm. Offline Return Trip completes with this mode. Lean joint control certificates currently require implicit drives.
+[Exponential velocity drives](PHYSICS.md#integrate-velocity-drives-under-constant-load) integrate slider and hinge motion with force or torque limits. Both [slider benchmarks](PHYSICS-BENCHMARK.md#exponential-drive) agree with the reference to within 1e-12 mm. Offline Return Trip completes with this mode. Lean checks [eight isolated drive observations](../verification/README.md#exponential-motor-observations) against a series calculation and rejects twelve altered observations. General joint control certificates currently require implicit drives.
 
 [Loaded motor prediction](PHYSICS.md#predict-velocity-motor-travel) accounts for applied force and torque. The [balanced slider check](../verification/README.md#motor-work) verifies observed impulse balance, motion and work in Lean. With both prediction and a speed tolerance enabled, native motors can reduce subdivisions near the [loaded equilibrium](PHYSICS-BENCHMARK.md#opposing-load). Tests exercise reversals, effort limits, load cutoff and release from the travel stop.
 

@@ -559,6 +559,22 @@ Lean clamps the request to ±h times maximum effort times effective inverse mass
 
 The checks cover the final velocity solve. They assume the supplied bodies, poses, local mount definitions, support motion, controller settings, contact totals and active connections. They cannot establish uniqueness of individual reactions in a closed loop, completeness of contacts or integration and position projection outside that solve. A coupled solve with insufficient iterations may fail the final-speed test.
 
+## Exponential motor observations
+
+Run the focused check from the studio directory with Lean 4.24.0 installed.
+
+```sh
+TEST_LEAN=1 node --import tsx --test tests/velocity-drive-proof.test.ts
+```
+
+The [generator](velocity-drive.ts) runs one native interval at 30 Hz for each of seven isolated sliders and one hinge. It reads the joint coordinate and speed before and after the interval and the reported motor impulse. The sliders cover free acceleration, opposing load, stationary balance, sustained effort, release from the cap and both directions of a transition through two caps. The hinge starts at −2 rad/s and reverses. Its effective mass is the box's axial moment of inertia.
+
+[VelocityDrive.lean](lean/VelocityDrive.lean) receives the binary64 observations as integers with a common denominator of at least 2⁶⁴. It checks impulse balance including the applied load and bounds impulse by maximum effort times duration. For a capped segment, it reconstructs the speed at the switch from the constant acceleration and checks the signed demand there. For a fully capped interval it checks both endpoints against the same cap.
+
+For the remaining duration h with damping d, the checker requires 0 ≤ z = dh ≤ 1. It independently computes speed change and displacement using the first 19 terms of the series Σ (−z)ᵏ/(k+1)! and Σ (−z)ᵏ/(k+2)!. For starting speed u and acceleration A, the predictions are A h times the first sum and u h + A h² times the second sum. The checker uses fixed-point integer divisions and an absolute tolerance of 10⁻¹⁰ in the corresponding units. The production integrator uses exponential and logarithmic functions. Lean checks the supplied switch durations against the dynamics.
+
+The kernel checks eight observed cases and twelve rejections. Changes include travel, impulse, a speed and impulse changed together to preserve momentum, the two switch durations and damping. These are finite checks against an independent approximation. They assume the supplied mass, load and drive parameters. They do not prove a universal series error bound, contacts, coupled joint reactions or complete game replays. The general joint control certificate still requires implicit integration.
+
 ## Motor work
 
 [Motor.lean](lean/Motor.lean) proves the midpoint work identity for a single constant-inertia coordinate given its impulse balance. The [generator](energy.ts) sets the native Dial Catch slider target to 20 mm before the first tick and records four motor observations over two substeps. Lean checks each signed work value to 10⁻¹⁵ J and bounds the absolute impulse by effort times duration with 10⁻¹² relative slack. Each observation has two negative controls. One alters only the work. The other doubles the permitted impulse and recomputes consistent work so the effort check must catch the change.

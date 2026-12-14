@@ -815,7 +815,7 @@ Over each solver interval the [integrator](../src/physics/velocity-drive.ts) hol
 
 The closed form applies to this scalar equation. Changing joint geometry, simultaneous contacts and other motors can change the projected acceleration within an interval. Collision previews use the interval's mean drift. Travel stops retain the coupled limit solve, and motor work uses the existing midpoint estimate. Check convergence with smaller steps for these cases. The Lean joint control certificate assumes implicit damping and rejects scenes using exponential drives. Use `predictTravel: true` when that certificate is required.
 
-See the [reference trajectories](PHYSICS-BENCHMARK.md#exponential-drive) and [independent integration tests](../tests/velocity-drive.test.ts).
+See the [reference trajectories](PHYSICS-BENCHMARK.md#exponential-drive), [independent integration tests](../tests/velocity-drive.test.ts) and [Lean checks for isolated drives](../verification/README.md#exponential-motor-observations).
 
 ## Springs and elastic cables
 
