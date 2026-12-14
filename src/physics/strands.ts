@@ -17,6 +17,12 @@ const center = (xyz: number[], i: number) =>
     (xyz[i + 2] + xyz[i + 5] + xyz[i + 8]) / 3,
   )
 
+// Location of the joint along the rest arc, independent of the tessellation.
+function jointFraction(data: Float64Array, j: number) {
+  const length = data[j] + data[j + 1]
+  return length ? data[j] / length : 0.5
+}
+
 // Follow the generated rest geometry, including the accepted samples after
 // avoidance. The two moving nodes are ring center and tip, in world mm.
 function strands(
@@ -34,6 +40,7 @@ function strands(
   const xyz = asset.positions
   const drag = Math.exp(-settings.damping * dt)
   const spring = (2 * Math.PI * settings.frequencyHz * dt) ** 2
+  const bend = (2 * Math.PI * (settings.bendHz ?? 0) * dt) ** 2
   const gravityStep = gravity.clone().multiplyScalar(dt * dt)
   const acceleration = gravityStep.clone()
   const edge = new Vector3(),
@@ -119,6 +126,24 @@ function strands(
     if (edge.lengthSq() < 1e-20) edge.copy(normal).multiplyScalar(length)
     else edge.setLength(Math.sqrt(length * length - min * min)).addScaledVector(normal, min)
   }
+  // Equal mobile masses. Solve J Jᵀ λ = length error on both links
+  // together. The shared joint contributes -cos(angle) off diagonal.
+  function projectLengths(j: number) {
+    base.fromArray(data, j + baseIndex)
+    edge.subVectors(mid, base)
+    other.subVectors(end, mid)
+    const u = edge.length(),
+      v = other.length()
+    if (!u || !v) return
+    edge.multiplyScalar(1 / u)
+    other.multiplyScalar(1 / v)
+    const c = edge.dot(other)
+    const first = u - data[j],
+      second = v - data[j + 1]
+    const tipCorrection = (second + c * first) / (2 - c * c)
+    mid.addScaledVector(edge, -first - c * tipCorrection).addScaledVector(other, tipCorrection)
+    end.addScaledVector(other, -tipCorrection)
+  }
   const velocity =
     settings.selfCollision || settings.collisionGroup ? new Float64Array(count * 6) : undefined
   let corrected = false
@@ -168,11 +193,26 @@ function strands(
         }
         predict(j + joint, j + jointTarget, moved ? oldMid : undefined, mid)
         predict(j + tip, j + tipTarget, moved ? oldTip : undefined, end)
+        if (bend) {
+          // Rank-one implicit solve for the extra potential proportional to
+          // |joint displacement - r * tip displacement|². Apply both
+          // increments before link projection, using the same residual.
+          const r = jointFraction(data, j)
+          const gain = bend / (1 + spring + bend * (1 + r * r))
+          edge.fromArray(data, j + jointTarget).sub(mid)
+          other.fromArray(data, j + tipTarget).sub(end)
+          edge.addScaledVector(other, -r)
+          mid.addScaledVector(edge, gain)
+          end.addScaledVector(edge, -r * gain)
+          // Two Newton updates replace the four sequential projections.
+          for (let iteration = 0; iteration < 2; iteration++) projectLengths(j)
+        }
         store(data, j + joint, mid)
         store(data, j + tip, end)
       }
       collapsed.fill(0)
-      for (let pass = 0; pass <= 4; pass++) {
+      // Both paths finish with the same exact length and tilt limits.
+      for (let pass = bend ? 4 : 0; pass <= 4; pass++) {
         for (let i = first; i < stop; i++) {
           if (pass !== 4 && collapsed[i - first]) continue
           const offset = i * stride
@@ -403,7 +443,18 @@ export function strandSystem(
         if (body !== undefined && disabled.has(input.instances[body].name)) continue
         const m = kg! * (settings.relativeMass ?? 1)
         const k = m * (2 * Math.PI * settings.frequencyHz) ** 2
+        const kb = m * (2 * Math.PI * (settings.bendHz ?? 0)) ** 2
         for (let j = 0; j < data.length; j += stride) {
+          if (kb) {
+            let squared = 0
+            const r = jointFraction(data, j)
+            for (let ax = j; ax < j + 3; ax++) {
+              const d =
+                data[ax + joint] - data[ax + jointTarget] - r * (data[ax + tip] - data[ax + tipTarget])
+              squared += d * d
+            }
+            elastic += 0.5 * kb * squared
+          }
           for (let i = joint; i <= tip; i += 6) {
             pos.fromArray(data, j + i)
             potential -= m * pos.dot(gravity)
@@ -487,7 +538,11 @@ export function strandSystem(
       })
       return Array.from({ length: data.length / stride }, (_, i) => {
         const base = i * stride
-        return { joint: node(base + joint, base + jointTarget), tip: node(base + tip, base + tipTarget) }
+        return {
+          jointFraction: jointFraction(data, base),
+          joint: node(base + joint, base + jointTarget),
+          tip: node(base + tip, base + tipTarget),
+        }
       })
     },
     geometry(name: string) {

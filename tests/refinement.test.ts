@@ -8,6 +8,7 @@ import marble from '../examples/physics.json' with { type: 'json' }
 
 test('fiber refinement reports the worst moving node and preserves authored settings', async (t) => {
   const scene = brushScene()
+  delete scene.fibers!.pile.dynamics!.bendHz
   scene.fibers!.pile.count = 16
   const frame = evaluate(scene)
   const world = await openPhysics(frame)
@@ -45,3 +46,14 @@ test('cloth refinement reports per vertex and contact differences are attributed
     JSON.stringify(result),
   )
 })
+
+for (const backend of ['native', 'rapier'] as const)
+  test(backend + ' bending reduces brush sensitivity across both reversals', async () => {
+    const scene = brushScene(backend)
+    const result = await refinePhysics(evaluate(scene), 144)
+    const [a, b, c] = result.comparisons.map((row) => row.peaks.fiberMm!.delta)
+    assert.ok(a > b && b > c && c < 0.35, JSON.stringify(result))
+    delete scene.fibers!.pile.dynamics!.bendHz
+    const flexible = await refinePhysics(evaluate(scene), 144)
+    assert.ok(flexible.comparisons[2].peaks.fiberMm!.delta > 10 * c)
+  })

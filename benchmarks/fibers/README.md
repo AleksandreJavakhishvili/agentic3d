@@ -227,3 +227,27 @@ Run `node --import tsx benchmarks/fibers/energy.ts`. This advances the 1 mg coas
 | 8 | 40.6166 | 40.8243 |
 
 Before resolving closing velocity for persistent contacts, the eight-substep runs gained about 53 nJ at tick 12, substep 2. Native contact cleanup added 92.94 nJ of potential energy while contact motion lost 20.30 nJ and attachment lost 19.39 nJ. After the change the largest positive rise across all runs was 2.72 × 10⁻²⁰ J or less. Damping and inelastic impacts dissipate energy. Step size still affects the result, and these runs establish neither convergence nor physical calibration.
+
+### Bending and timestep sensitivity
+
+After generating `../Pip fibers.json`, run these from studio.
+
+```sh
+node --import tsx benchmarks/fibers/dynamics.ts --verify
+node --import tsx benchmarks/fibers/dynamics.ts --refine --render
+```
+
+The hash check preserves the original independent springs in all three fixtures. The second command prints one JSON line per scene and material. Omit `--render` for measurements alone. Rendering writes scene JSON and PNG pairs named `Brush bend 0Hz`, `Brush bend 12Hz`, `Pip bend 0Hz` and `Pip bend 12Hz` in the parent folder. The 0Hz label means the optional bending term is omitted. Both materials render with four substeps at tick 81 for Brush and tick 120 for Pip. Use `--cpu` for CPU rendering.
+
+The table shows the largest difference in joint or tip position in mm between adjacent substep counts over every tick, at 120 Hz on the native backend. Brush has 1,152 strands and runs for 144 ticks. Pip has 48,400 strands in nine tail layers and runs for 120 ticks. Both scenes have self-contact disabled.
+
+| Scene and bending | 1 vs 2 | 2 vs 4 | 4 vs 8 |
+| --- | ---: | ---: | ---: |
+| Brush, omitted | 5.43391 | 5.54207 | 5.57588 |
+| Brush, 12 Hz | 0.57849 | 0.45741 | 0.29161 |
+| Pip, omitted | 0.50039 | 0.32659 | 0.17456 |
+| Pip, 12 Hz | 0.23709 | 0.15725 | 0.12470 |
+
+Bending changes the material and the length solver. Brush shows a visible change in buckling during the reversal. The difference in the settled Pip render is subtle. These measurements quantify sensitivity to timestep. They provide no collision guarantee or physical calibration. Earlier Brush contact counts in this document used the independent springs.
+
+The upright regression in [strands.test.ts](../../tests/strands.test.ts) checks a different question. For rest lengths a and b, lateral joint and tip displacements x and y, and gravitational acceleration g, the quadratic gravitational potential per unit node mass is −g (2x²/a + (y−x)²/b) / 2. Combining it with both restoring springs and the [bending term](../../verification/README.md#fiber-bending) gives a two-variable static equilibrium. With a 0.1 mm/s² sideways acceleration, the predicted displacements were 0.000045665 mm and 0.000051881 mm. The four-substep solution after two seconds was within 0.5% for both signs of the load.

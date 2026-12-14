@@ -1,4 +1,5 @@
 import './isolated.js'
+import { brushScene } from '../examples/brush.js'
 import { coastingBrush } from '../examples/paired-brush.js'
 import { strict as assert } from 'node:assert'
 import { spawnSync } from 'node:child_process'
@@ -640,3 +641,58 @@ test('mixed spring laws verify on both backends and reject a substituted integra
     }
   }
 })
+
+for (const backend of ['native', 'rapier'] as const)
+  test(backend + ' bend energy is reconstructed from pairs across certificate groups', async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const scene = brushScene(backend)
+    delete scene.animation
+    scene.physics!.bodies = {}
+    scene.physics!.strandNodeMassKg = 0.001
+    scene.parts!.carriage.rotation = [0, 90, 0]
+    scene.fibers!.pile.count = 17
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      scene,
+      label: 'Horizontal bristles',
+    })
+    const result = await studio.call('simulate', {
+      revision,
+      steps: 12,
+      stride: 12,
+      certificate: { tick: 11, mechanical: true, check: !!process.env.TEST_LEAN },
+    })
+    const cert = result.certificate!
+    assert.equal(cert.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(cert))
+    const data = await readFile(cert.observations, 'utf8')
+    const packet = JSON.parse(data)
+    assert.equal(packet.version, 10)
+    const layer = packet.mechanical.layers[0]
+    assert.equal(layer.bending.fractions.length, 17)
+    assert.ok(layer.bending.fractions.every((f: number) => f > 0.5 && f < 0.6))
+    const hz = layer.bending.hz
+    for (const alter of [
+      (p: typeof packet) => (p.version = 5),
+      (p: typeof packet) => p.mechanical.layers[0].bending.fractions.pop(),
+      (p: typeof packet) => (p.mechanical.layers[0].bending.fractions[0] = 2),
+    ]) {
+      const bad = JSON.parse(data)
+      alter(bad)
+      await assert.rejects(contactSource(JSON.stringify(bad)))
+    }
+    if (process.env.TEST_LEAN) {
+      for (const update of [
+        () => (layer.bending.hz = hz * 2),
+        () => {
+          layer.bending.hz = hz
+          layer.bending.fractions[16] = 0
+        },
+      ]) {
+        update()
+        const check = await checkContactSource((await contactSource(JSON.stringify(packet))).source)
+        assert.equal(check.status, 'rejected', JSON.stringify(check))
+        if (check.status === 'rejected') assert.equal(check.failedCheck, 'mechanical')
+      }
+    }
+  })

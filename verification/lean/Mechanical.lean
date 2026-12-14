@@ -25,6 +25,8 @@ structure Layer where
   mass : Int
   frequency : Int
   nodes : List Node
+  bendFrequency : Int
+  fractions : List Int
 
 def sq (v : Vec) := dot v v
 
@@ -123,6 +125,18 @@ def springCheck (s reported : Int) (links : List Spring) : Bool :=
   bounds.valid && agrees s reported bounds.lower (2*s^7) &&
     agrees s reported bounds.upper (2*s^7)
 
+-- Joint and tip displacements have scale s. Each fraction is the
+-- reported lower link length divided by total rest length, also scaled.
+def bendSum (s : Int) : List Node → List Int → Int
+  | j :: t :: ns, f :: fs =>
+    sq (sub (mul s (sub j.pos j.target)) (mul f (sub t.pos t.target))) + bendSum s ns fs
+  | _, _ => 0
+
+def validBend (s : Int) (l : Layer) : Bool :=
+  if l.bendFrequency = 0 then l.fractions.isEmpty
+  else decide (0 < l.bendFrequency ∧ 2*l.fractions.length = l.nodes.length) &&
+    l.fractions.all (fun f => decide (0 ≤ f ∧ f ≤ s))
+
 -- Require the exact binary64 representation of π used by the integrator.
 def accepts (s dt pi : Int) (g : Vec) (bodies : List Solid) (layers : List Layer)
     (links : List Spring) (r : Reading) : Bool :=
@@ -131,6 +145,8 @@ def accepts (s dt pi : Int) (g : Vec) (bodies : List Solid) (layers : List Layer
     l.nodes.foldl (fun a n => a + sq (sub n.pos n.prev)) 0) 0
   let stretch := layers.foldl (fun k l => k + l.mass*l.frequency^2 *
     l.nodes.foldl (fun a n => a + sq (sub n.pos n.target)) 0) 0
+  let bending := layers.foldl (fun k l => k + l.mass*l.bendFrequency^2 *
+    bendSum s l.nodes l.fractions) 0
   let potential := bodies.foldl (fun u b => u - b.mass * dot g b.center) 0
   let gravity := layers.foldl (fun u l => u - l.mass *
     l.nodes.foldl (fun a n => a + dot g n.pos) 0) potential
@@ -138,10 +154,10 @@ def accepts (s dt pi : Int) (g : Vec) (bodies : List Solid) (layers : List Layer
   (if links.isEmpty then decide (r.spring = 0) else springCheck s r.spring links) &&
   bodies.all (fun b => decide (b.mass > 0 ∧ b.shape ≤ 2 ∧ b.dims.x > 0 ∧
     b.dims.y > 0 ∧ b.dims.z > 0) && Carrier.unit s b.motion) &&
-  layers.all (fun l => decide (l.mass > 0 ∧ l.frequency ≥ 0)) &&
+  layers.all (fun l => decide (l.mass > 0 ∧ l.frequency ≥ 0) && validBend s l) &&
   agrees s r.rigid rigid (480*s^9) &&
   agrees s r.fiber travel (2*s*dt^2) &&
-  agrees s r.restoring (2*pi^2*stretch) (s^7) &&
+  agrees s r.restoring (2*pi^2*(s^2*stretch+bending)) (s^9) &&
   agrees s r.gravity gravity (s^3)
 
 -- Spring step on one axis, with closing velocity positive.
@@ -178,6 +194,24 @@ theorem symplecticInvariant (m k dt x v u : Rat)
     m*u*u + k*(x-dt*u)*(x-dt*u) + dt*k*(x-dt*u)*u =
       m*v*v + k*x*x + dt*k*x*v := by
   have work : m*(u-v)*(u+v) = dt*k*x*(u+v) := by rw [kick]
+  grind
+
+-- The rank-one correction solves the coupled implicit equations on
+-- each axis before length projection. a = 1 + h²ω², b = h²ω_b².
+theorem bendSolve (a b r j t d : Rat)
+    (correction : (a + b*(1+r*r))*d = b*(j-r*t)) :
+    a*(j-d) + b*((j-d)-r*(t+r*d)) = a*j ∧
+    a*(t+r*d) - r*b*((j-d)-r*(t+r*d)) = a*t := by
+  have scaled : r*((a + b*(1+r*r))*d) = r*(b*(j-r*t)) := by rw [correction]
+  grind
+
+-- The joint and tip length corrections cancel both first-order
+-- residuals. c is the dot product of the link directions.
+theorem linkProjection (c first second u v : Rat)
+    (tip : (2-c*c)*v = second+c*first)
+    (joint : u = first+c*v) :
+    first-u+c*v = 0 ∧ second+c*u-2*v = 0 := by
+  rw [joint]
   grind
 
 end Mechanical

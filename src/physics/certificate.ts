@@ -109,6 +109,7 @@ const packet = z.strictObject({
     z.literal(7),
     z.literal(8),
     z.literal(9),
+    z.literal(10),
   ]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -293,6 +294,7 @@ export async function checkContactSource(source: string) {
 }
 
 function packetVersion(filter: Filter, mechanical?: MechanicalData) {
+  if (mechanical?.layers.some((l) => l.bending)) return 10
   if (mechanical?.suspension?.transfers)
     return mechanical.suspension.links.some((l) => l.integrator) ? 9 : 8
   if (mechanical?.suspension) return mechanical.suspension.links[0].solve ? 7 : 6

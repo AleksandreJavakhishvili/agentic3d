@@ -28,7 +28,7 @@ export function brushScene(backend: 'native' | 'rapier' = 'native') {
         variation: 0.08,
         spread: 0.09,
         mask: { axis: [0, 0, 1], minDot: 0.99 },
-        dynamics: { frequencyHz: 9, damping: 12 },
+        dynamics: { frequencyHz: 9, bendHz: 12, damping: 12 },
       },
     },
     physics: {

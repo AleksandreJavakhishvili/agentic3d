@@ -63,6 +63,12 @@ const layer = z.strictObject({
   name: id,
   mass: z.number().positive(),
   hz: z.number().nonnegative(),
+  bending: z
+    .strictObject({
+      hz: z.number().positive().max(1000),
+      fractions: z.array(z.number().min(0).max(1)).max(nodeLimit / 2),
+    })
+    .optional(),
   count: z.int().positive(),
   nodes: z.array(node).min(2).max(nodeLimit),
 })
@@ -87,6 +93,8 @@ export const mechanicalData = z
     reading,
   })
   .superRefine(({ solids, layers, substep, substeps, suspension }, ctx) => {
+    if (layers.some((l) => l.bending) && suspension && !suspension.transfers)
+      ctx.addIssue({ code: 'custom', message: 'Bending observations with springs require transfers' })
     if (suspension) {
       const { links, supports } = suspension
       for (const l of links) {
@@ -138,7 +146,9 @@ export const mechanicalData = z
       !names.length ||
       new Set(names).size !== names.length ||
       substep > substeps ||
-      layers.some((l) => l.nodes.length !== 2 * l.count) ||
+      layers.some(
+        (l) => l.nodes.length !== 2 * l.count || (l.bending && l.bending.fractions.length !== l.count),
+      ) ||
       layers.reduce((n, l) => n + l.nodes.length, 0) > nodeLimit
     )
       ctx.addIssue({
@@ -197,7 +207,8 @@ export function observeMechanical(scene: Scene, world: PhysicsWorld, r: EnergyRe
     if (!f.dynamics) return []
     total += 2 * f.count
     if (total > nodeLimit) throw Error('Mechanical certificates support up to 512 mobile nodes')
-    const nodes = world.strandNodes(name).flatMap(({ joint, tip }) => [joint, tip])
+    const strands = world.strandNodes(name)
+    const nodes = strands.flatMap(({ joint, tip }) => [joint, tip])
     return [
       {
         nodes,
@@ -205,6 +216,9 @@ export function observeMechanical(scene: Scene, world: PhysicsWorld, r: EnergyRe
         count: f.count,
         mass: p.strandNodeMassKg! * (f.dynamics.relativeMass ?? 1),
         hz: f.dynamics.frequencyHz,
+        ...(f.dynamics.bendHz
+          ? { bending: { hz: f.dynamics.bendHz, fractions: strands.map((n) => n.jointFraction) } }
+          : {}),
       },
     ]
   })
@@ -237,8 +251,9 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
       ...m.orientation,
       ...m.centerMm,
     )
-  for (const { mass, hz, nodes } of layers) {
+  for (const { mass, hz, nodes, bending } of layers) {
     values.push(mass, hz)
+    if (bending) values.push(bending.hz, ...bending.fractions)
     for (const n of nodes) values.push(...n.positionMm, ...n.previousMm, ...n.targetMm)
   }
   const { links, supports } = data.suspension ?? { links: [], supports: [] }
@@ -387,16 +402,22 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
       ].join(',') +
       '⟩',
   )
-  const groups = layers.flatMap(({ nodes, mass, hz }) => {
+  const groups = layers.flatMap(({ nodes, mass, hz, bending }) => {
     const list = nodes.map(
       (n) => '⟨' + [vector(n.positionMm), vector(n.previousMm), vector(n.targetMm)].join(',') + '⟩',
     )
     // Bound expression depth without pre-summing any numerical terms.
     const groups: string[] = []
-    for (let i = 0; i < list.length; i += 16)
-      groups.push(
-        '⟨' + literal(mass) + ',' + literal(hz) + ',[' + list.slice(i, i + 16).join(',') + ']⟩',
-      )
+    const bendHz = bending ? literal(bending.hz) : '0'
+    for (let i = 0; i < list.length; i += 16) {
+      const pairs = list.slice(i, i + 16).join(',')
+      const ratios =
+        bending?.fractions
+          .slice(i / 2, i / 2 + 8)
+          .map(literal)
+          .join(',') ?? ''
+      groups.push(`⟨${literal(mass)},${literal(hz)},[${pairs}],${bendHz},[${ratios}]⟩`)
+    }
     return groups
   })
   const check =

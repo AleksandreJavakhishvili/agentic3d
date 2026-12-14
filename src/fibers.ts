@@ -54,6 +54,14 @@ const settings = z.strictObject(fiberShape)
 export const fiberRecipe = settings.omit({ name: true }).extend({
   dynamics: z
     .strictObject({
+      bendHz: z
+        .number()
+        .positive()
+        .max(1000)
+        .optional()
+        .describe(
+          'Elastic resistance to changes in strand curvature, in Hz. Omit for independent node springs.',
+        ),
       frequencyHz: z.number().positive().max(1000).describe('Restoring spring frequency in Hz'),
       damping: z.number().nonnegative().max(1000).describe('Relative velocity decay per second'),
       ccd: z

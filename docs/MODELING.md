@@ -361,14 +361,15 @@ Add `dynamics` to a live fiber layer and provide a physics clock. Both native an
     "pile": {
       "source":"pad","length":10,"radius":0.21,"count":1152,
       "mask":{"axis":[0,0,1],"minDot":0.99},
-      "dynamics":{"frequencyHz":9,"damping":12}
+      "dynamics":{"frequencyHz":9,"bendHz":12,"damping":12}
     }
   }
 }
 ```
 
 - Increase `frequencyHz` for a stronger return to the authored shape. `damping` controls decay of relative velocity per second. Set `dynamics` to null to remove the simulation. The baked `grow_fibers` operation stores a static mesh.
-- Each strand has a fixed base ring and two moving points, the middle ring center and the tip. They inherit rigid motion and respond to gravity and acceleration at each physics substep. Four correction passes and a final length projection preserve the two segment lengths. Both segments keep at least 12% of their length along the outward normal to prevent inversion.
+- Optional `bendHz` (positive, up to 1000 Hz) couples the joint and tip to resist changes in the strand's rest curve. Use it for upright bristles that would otherwise buckle under their own weight. It changes the material response. Omit it for the original independent restoring springs. The top-level `bend` still shapes the rest geometry. Check [timestep sensitivity](PHYSICS.md#check-timestep-sensitivity) before choosing settings.
+- Each strand has a fixed base ring and two moving points, the middle ring center and the tip. They inherit rigid motion and respond to gravity and acceleration at each physics substep. The solver uses two coupled length corrections with bending enabled or four sequential passes otherwise. A final projection preserves both segment lengths. Both segments keep at least 12% of their length along the outward normal to prevent inversion.
 - Inspect `strands.pile.count` and `strands.pile.maxTipDisplacementMm` in a simulation sample or `world.strandState()`. The displacement is the largest current tip offset from the moving rest shape. In a sandbox, add the layer to `trace_game.watch` and read `objects.pile.strands`. The SDK's `world.strandGeometry("pile")` returns local geometry before visual compression.
 - `motionFrames`, previews, frozen scenes, videos, GLB animation and offline sandbox games consume the same evolving geometry. Fixed-step integration runs even between sparse samples. Fractional rigid impact captures use the completed tick's strand shape. Sampling limits for [deforming layers](#compressing-fibers-against-a-moving-box) still apply.
 - Set `dynamics.selfCollision` to true for contact within a layer. The collision radius grows from zero at the pinned root to 60% of the authored radius at the middle ring, then tapers to zero at the tip. This allows crowded anchors. The rendered base stays full width. Each pass alternates separation and length correction. Set `dynamics.collisionIterations` from 1 to 32 to cap passes per substep. The default is four. `contactingStrands` counts distinct strands corrected in the most recent substep. Dense layers can be expensive, so this defaults off.
@@ -383,7 +384,7 @@ Add `dynamics` to a live fiber layer and provide a physics clock. Both native an
 - Use `"stop":{"kind":"strandSweep","entity":"fine"}` in `simulate` or `trace_game` to stop on the first completed tick where the named layer received a swept correction. `firstSweepFraction` is the earliest corrected fraction within the tick, or null. `sweptCorrections` counts link corrections across all substeps. The capture stores the completed tick. A resolved crossing can trigger this stop with zero remaining overlap. Inspect `sweepLimitHits` for searches that reached the subdivision or work limit. Reduce the timestep or increase physics substeps for unresolved searches. See [the moving brush benchmark](../benchmarks/fibers/README.md#continuous-strand-contact).
 - Sweeps use straight paths between sampled nodes. Carrier rotation between samples, earlier pair corrections, finite precision and the search budget can affect the result. Fast crossings and residual overlap in dense bundles remain possible. Layers in separate groups ignore one another. `avoid` selects roots at rest. Optional `compressAgainst` fits the moving geometry to one box at sample time without changing the simulated velocities. Static `supportPlane` cannot be combined with dynamics.
 
-Run `node --import tsx benchmarks/fibers/brush.ts --movie` to generate [Brush](../examples/brush.ts) as JSON, a still, an animated GLB and MP4. Omit `--movie` to skip video or add `--rapier` to switch the carrier backend. The local 1,152-strand run measured mean tip X offsets of −1.79 mm during acceleration at tick 20 and +2.26 mm after stopping at tick 37.
+Run `node --import tsx benchmarks/fibers/brush.ts --movie` to generate [Brush](../examples/brush.ts) as JSON, a still, an animated GLB and MP4. Omit `--movie` to skip video or add `--rapier` to switch the carrier backend. The local 1,152-strand run measured mean tip X offsets of −1.90 mm during acceleration at tick 20 and +1.98 mm after stopping at tick 37.
 
 ### Resting fibers on a plane
 

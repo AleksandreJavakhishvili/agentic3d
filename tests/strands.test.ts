@@ -303,6 +303,8 @@ test('strand overlap stops simulation and game replay between sparse samples', a
   const studio = openStudio()
   t.after(() => studio.close())
   const base = brush()
+  // Reproduce the original flexible pile that overlaps on tick seven.
+  delete base.fibers!.pile.dynamics!.bendHz
   base.fibers!.pile.count = 128
   base.fibers!.pile.dynamics!.selfCollision = true
   const frame = brushGame(base)
@@ -824,4 +826,36 @@ test('strand load stops require mass and a carrier but no collisions', async () 
   )
   const miss = await simulate(evaluate(scene), 4, 4, { stop: { ...stop, atLeast: 1e6 } })
   assert.equal(miss.breakpoint, null)
+})
+
+test('upright fiber deflection follows the small-displacement stiffness matrix under compression', async (t) => {
+  const scene = brush()
+  delete scene.animation
+  const layer = scene.fibers!.pile
+  Object.assign(layer, { count: 1, spread: 0, variation: 0, bend: 0, length: 10 })
+  const a = 5.9,
+    b = 4.5,
+    r = a / (a + b),
+    g = 9810
+  const k = (2 * Math.PI * layer.dynamics!.frequencyHz) ** 2
+  const bend = (2 * Math.PI * layer.dynamics!.bendHz!) ** 2
+  // A unit node mass moves sideways at each of the two links. Gravity
+  // contributes -g*(2*x²/a + (y-x)²/b)/2 to quadratic potential energy.
+  const A = k + bend - (2 * g) / a - g / b,
+    B = g / b - r * bend,
+    D = k + r * r * bend - g / b
+  const determinant = A * D - B * B
+  assert.ok(A > 0 && determinant > 0)
+  for (const side of [-0.1, 0.1]) {
+    Object.assign(scene.physics!, { bodies: {}, gravity: [side, 0, -g], substeps: 4 })
+    const world = await openPhysics(evaluate(scene))
+    t.after(() => world.free())
+    const start = world.strandPositions('pile')
+    for (let i = 0; i < 240; i++) world.step()
+    const finish = world.strandPositions('pile')
+    const x = (side * (D - B)) / determinant,
+      y = (side * (A - B)) / determinant
+    assert.ok(Math.abs((finish[0] - start[0]) / x - 1) < 0.005)
+    assert.ok(Math.abs((finish[3] - start[3]) / y - 1) < 0.005)
+  }
 })

@@ -344,3 +344,13 @@ These bounds check the net spring update on the supplied bodies. Contributions t
 Version 9 requires the same transfer records as version 8. It marks each symplectic link with `integrator` set to `symplectic`. Unmarked links retain the implicit law. Changing the integrator can change the required impulse even with identical stiffness, damping and closing speed. A stationary link can satisfy both laws.
 
 [Mechanical.symplecticInvariant](lean/Mechanical.lean) proves that m v² + k x² + h k x v stays constant for an isolated undamped oscillator in exact rational arithmetic, given the kick m(u − v) = h k x and drift to x − h u. This modified energy includes a cross term. The theorem assumes the ideal update. The observation checker separately checks the supplied impulses and momentum transfers within tolerance. Neither proves long-run accuracy for floating-point trajectories. See the [ten-cycle benchmark](../docs/PHYSICS-BENCHMARK.md#spring-refinement).
+
+## Fiber bending
+
+Mechanical observations with any `bendHz` layer use version 10, including all transfer data when rigid springs are present. For each enabled layer the packet records its bending frequency and one rest fraction r per joint and tip pair. The SDK exposes r through `world.strandNodes(name)[i].jointFraction`. It is the lower rest link length divided by the sum of both rest lengths.
+
+Let j and t be the joint and tip displacements from the moving rest shape. The layer adds ½ m (2π bendHz)² ‖j − r t‖² per strand to `fiberSpringJ`, converted from kg mm²/s² to joules. [Mechanical.lean](lean/Mechanical.lean) rebuilds that term from the raw positions and targets using scaled integers. The checker trusts the reported material parameters and rest fractions. It checks packet structure, ranges and the combined restoring energy within the mechanical tolerance.
+
+For the implicit prediction let a = 1 + (2π frequencyHz h)² and b = (2π bendHz h)² with substep duration h. The uncoupled prediction changes by −d at the joint and +r d at the tip, where d = b (j − r t) / (a + b (1 + r²)). The rational identity `bendSolve` proves the two resulting equations under this correction. `linkProjection` proves cancellation of the two linearized length errors for an equal-mass update. The solver repeats that update twice and enforces the existing tilt and length limits. These conditional identities cover local algebra. They do not establish exact nonlinear convergence, floating-point correctness or collision-free motion.
+
+Run `TEST_LEAN=1 node --import tsx --test --test-name-pattern='bend energy' tests/contact-certificate.test.ts` to verify both backends and reject changes to the frequency and a fraction in the final group.
