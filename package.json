@@ -17,6 +17,7 @@
     "verify": "node tools/test.mjs verify",
     "bench": "tsx tools/benchmark.ts",
     "showcase": "tsx tools/showcase.ts",
+    "physics:scale": "tsx tools/physics-scale.ts",
     "physics:bench": "tsx tools/physics-benchmark.ts",
     "sunskip": "tsx examples/sunskip.ts",
     "diamond": "tsx examples/diamond.ts",

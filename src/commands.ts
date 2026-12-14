@@ -158,6 +158,12 @@ export const commands = {
     {
       ...read,
       backend: physicsEngineSchema.optional(),
+      profile: z
+        .boolean()
+        .optional()
+        .describe(
+          'Measure setup, stepping and contact totals over every tick, including unsampled ticks.',
+        ),
       steps: z.int().min(0).max(12000),
       stride: z.int().positive().default(10),
     },
@@ -171,7 +177,7 @@ export const commands = {
         20000
       )
         throw Error('Too many poses, increase stride')
-      return simulate(frame, a.steps, a.stride)
+      return simulate(frame, a.steps, a.stride, { profile: a.profile })
     },
   ),
   play: command(

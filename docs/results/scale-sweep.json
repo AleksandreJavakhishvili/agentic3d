@@ -1,0 +1,176 @@
+{
+  "node": "v24.22.1",
+  "cpu": "Apple M5 Max",
+  "steps": 120,
+  "repeats": 7,
+  "results": [
+    {
+      "backend": "native",
+      "kind": "sparse",
+      "count": 16,
+      "medianUsPerStep": 3.918399999999996,
+      "hash": "0584f164260dd5deb046cd50f7ddb6c8bcc7aa899fe5c8196d74dfb9fca181db"
+    },
+    {
+      "backend": "native",
+      "kind": "sparse",
+      "count": 64,
+      "medianUsPerStep": 14.39062499999982,
+      "hash": "0ca914572cab99ea41d9c79e5e5044fd753b048ff41a67e197e74e89b3329611"
+    },
+    {
+      "backend": "native",
+      "kind": "sparse",
+      "count": 256,
+      "medianUsPerStep": 47.328124999999936,
+      "hash": "5d944c7285245b99de586bcb3473ecd4904c6c098c065a5c70eea34b25d1d04a"
+    },
+    {
+      "backend": "native",
+      "kind": "sparse",
+      "count": 512,
+      "medianUsPerStep": 99.9322916666666,
+      "hash": "9d4df25c2caef2a26ee87f34e448edeba30a4323b9e12cba3773eb9531191705"
+    },
+    {
+      "backend": "native",
+      "kind": "lanes",
+      "count": 16,
+      "medianUsPerStep": 3.859716666666676,
+      "hash": "d204a91cb6807ba8d53bed67367d7f40bef9aa0f7e3545a832a3686f1ffc5c74"
+    },
+    {
+      "backend": "native",
+      "kind": "lanes",
+      "count": 64,
+      "medianUsPerStep": 13.494441666666527,
+      "hash": "76436c95253417625733a3d8cdacaaf04a8e69c277653cd7b38f54c49be20fb8"
+    },
+    {
+      "backend": "native",
+      "kind": "lanes",
+      "count": 256,
+      "medianUsPerStep": 48.10972500000001,
+      "hash": "573d0d09ddc442c85b1baf1946f6992a6faa6e0a6599a4020d1d45b8282d1acb"
+    },
+    {
+      "backend": "native",
+      "kind": "lanes",
+      "count": 512,
+      "medianUsPerStep": 100.55312499999994,
+      "hash": "ae7cdece099c98d89b5ca2119c8a5f695865df4b6fa0c6f99103ab63d34fa6ad"
+    },
+    {
+      "backend": "native",
+      "kind": "resting",
+      "count": 16,
+      "medianUsPerStep": 31.07812500000004,
+      "hash": "9828c0e7a4be27d8131ca0ec13a836614598d72343d6014f9796cf3d539d5a48"
+    },
+    {
+      "backend": "native",
+      "kind": "resting",
+      "count": 64,
+      "medianUsPerStep": 129.11597500000008,
+      "hash": "6d75e2e906bb93c3781243bb400fa1d8a868eb7691633a18effe296de631a476"
+    },
+    {
+      "backend": "native",
+      "kind": "resting",
+      "count": 256,
+      "medianUsPerStep": 524.9204833333332,
+      "hash": "47d4f1e31504059579b130ae3a6f831b012b6c88d58a1677c588261dc6fd8895"
+    },
+    {
+      "backend": "native",
+      "kind": "resting",
+      "count": 512,
+      "medianUsPerStep": 1078.4246583333338,
+      "hash": "e71bc9f3dfe6a257ef1e97d27de84a03dfcb6defea4b8ef2a3c9594a781c4a45"
+    },
+    {
+      "backend": "rapier",
+      "kind": "sparse",
+      "count": 16,
+      "medianUsPerStep": 11.171183333332616,
+      "hash": "1fc0a7f98df0ba8fd633913311b2138f52c470ba8fd8718137d613b2bbfa60f3"
+    },
+    {
+      "backend": "rapier",
+      "kind": "sparse",
+      "count": 64,
+      "medianUsPerStep": 18.17951666666886,
+      "hash": "0b4c896140ac656e62c67bdadbcc7edb1a3e2e5f13386934aec9b1e64f8e38c8"
+    },
+    {
+      "backend": "rapier",
+      "kind": "sparse",
+      "count": 256,
+      "medianUsPerStep": 62.11945000000014,
+      "hash": "b88f90b58ad80468fb4eff1097f43f30495379bcc6de03d5ae1e4a2143c5fcfe"
+    },
+    {
+      "backend": "rapier",
+      "kind": "sparse",
+      "count": 512,
+      "medianUsPerStep": 118.94930833333319,
+      "hash": "ad7584171a18effdf63eb2fe8004d8de6c850c0b4d4f638670cdb49cc63c771a"
+    },
+    {
+      "backend": "rapier",
+      "kind": "lanes",
+      "count": 16,
+      "medianUsPerStep": 7.602774999998019,
+      "hash": "7eb8c4129d59586a753ee840aa6418baf473731822129d48d0045eb0eb9e1210"
+    },
+    {
+      "backend": "rapier",
+      "kind": "lanes",
+      "count": 64,
+      "medianUsPerStep": 19.14514166666474,
+      "hash": "bdcd970562a55597e295c4744c5402aab2c273fe7ec1b028db2a19455bcff930"
+    },
+    {
+      "backend": "rapier",
+      "kind": "lanes",
+      "count": 256,
+      "medianUsPerStep": 66.1465249999992,
+      "hash": "e2a13c40caeb88c51ec95acc0f3be12c792cced4ac9ab1dc2f9373a7eabf64a2"
+    },
+    {
+      "backend": "rapier",
+      "kind": "lanes",
+      "count": 512,
+      "medianUsPerStep": 102.67361666666754,
+      "hash": "3e2a4e1dbf80e20b75daacf729ccec58836a099273f4b5ddf35ab2f17cd66c66"
+    },
+    {
+      "backend": "rapier",
+      "kind": "resting",
+      "count": 16,
+      "medianUsPerStep": 11.90035000000004,
+      "hash": "2053c6903ea798deebb0bb391c8ef64a7a4e640c91059a360848b9c9b2aeaf6f"
+    },
+    {
+      "backend": "rapier",
+      "kind": "resting",
+      "count": 64,
+      "medianUsPerStep": 40.21735833333272,
+      "hash": "701b6a1fac6f0851d399c96593ea97f45869ffb7ebe8d85ab757e5a099c06703"
+    },
+    {
+      "backend": "rapier",
+      "kind": "resting",
+      "count": 256,
+      "medianUsPerStep": 154.11041666666657,
+      "hash": "bd24e09bcc456259638710dbe426bbe83d26a72de03ae2cf84e8ed3f5d0cfc11"
+    },
+    {
+      "backend": "rapier",
+      "kind": "resting",
+      "count": 512,
+      "medianUsPerStep": 314.92569999999967,
+      "hash": "2aeb2f31cd39b153ea8f481a0d210c4c0a2d992c8371c382a4e7a652733d1079"
+    }
+  ]
+}

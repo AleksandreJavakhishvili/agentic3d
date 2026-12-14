@@ -1,3 +1,4 @@
+import { makeSweep } from './broadphase.js'
 import { cylinderPair } from './cylinder-pair.js'
 import { boxContact } from './box-contact.js'
 import { boxCylinder } from './box-cylinder.js'
@@ -164,10 +165,13 @@ export const backend: PhysicsBackend = {
       moving = bodies.filter((b) => b.invMass)
     const hasAngularContacts = moving.some((b) => !b.radius)
     const fixed = bodies.filter((b) => !b.invMass)
+    const stats = { substeps: 0, directPasses: 0, sweepPasses: 0, pairChecks: 0, narrowPhaseTests: 0 }
+    const sweep = makeSweep(fixed, moving)
     const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)
     const contacts = new Map<number, [string, string]>()
     function integrate(h: number) {
+      stats.substeps++
       for (const b of moving) {
         if (!b.enabled) continue
         b.travel
@@ -184,13 +188,18 @@ export const backend: PhysicsBackend = {
       const rolling = new Map<Body, { normal: Vector3; velocity: Vector3; spin: Vector3 } | null>()
       const threshold = 2 * g.length() * h
       for (let pass = 0; pass < (hasAngularContacts ? 24 : 6); pass++) {
+        const rows = sweep?.()
+        if (rows) stats.sweepPasses++
+        else stats.directPasses++
         let penetrations = false
         for (let i = 0; i < moving.length; i++) {
           const a = moving[i]
           if (!a.enabled) continue
           const pair = (b: Body, index: number) => {
             if (!b.enabled) return
+            stats.pairChecks++
             if (a.position.distanceToSquared(b.position) > (a.bound + b.bound + 2e-8) ** 2) return
+            stats.narrowPhaseTests++
             const c = contact(a, b)
             if (!c) return
             const key = i * bodies.length + index
@@ -235,8 +244,15 @@ export const backend: PhysicsBackend = {
             a.position.addScaledVector(n, correction * a.invMass)
             b.position.addScaledVector(n, -correction * b.invMass)
           }
-          for (let j = 0; j < fixed.length; j++) pair(fixed[j], moving.length + j)
-          for (let j = i + 1; j < moving.length; j++) pair(moving[j], j)
+          if (rows) {
+            for (const j of rows[i]) {
+              if (j < fixed.length) pair(fixed[j], moving.length + j)
+              else pair(moving[j - fixed.length], j - fixed.length)
+            }
+          } else {
+            for (let j = 0; j < fixed.length; j++) pair(fixed[j], moving.length + j)
+            for (let j = i + 1; j < moving.length; j++) pair(moving[j], j)
+          }
         }
         if (!penetrations) break
       }
@@ -332,6 +348,7 @@ export const backend: PhysicsBackend = {
           integrate(h)
         }
       },
+      diagnostics: () => ({ ...stats }),
       contacts: () => [...contacts.values()].sort().map(([a, b]): [string, string] => [a, b]),
       transforms: () => Object.fromEntries(bodies.map((b) => [b.instance.name, transform(b)])),
       free() {

@@ -91,6 +91,13 @@ export type PhysicsInput = Omit<NonNullable<ReturnType<typeof prepare>>, 'backen
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
 type Solver = {
+  diagnostics?(): {
+    substeps: number
+    directPasses: number
+    sweepPasses: number
+    pairChecks: number
+    narrowPhaseTests: number
+  }
   step(seconds: number): void
   contacts(): [string, string][]
   transforms(): Transforms
@@ -149,6 +156,10 @@ export async function openPhysics(frame: Frame) {
       for (const name of authored)
         if (!disabled.has(name) || instances[indices.get(name)!].drive) authored.delete(name)
     },
+    diagnostics() {
+      check()
+      return solver.diagnostics?.()
+    },
     contacts() {
       check()
       return solver
@@ -197,18 +208,47 @@ export async function openPhysics(frame: Frame) {
 }
 export type PhysicsWorld = Awaited<ReturnType<typeof openPhysics>>
 
-export async function simulate(frame: Frame, steps: number, stride: number) {
+export async function simulate(
+  frame: Frame,
+  steps: number,
+  stride: number,
+  options: { profile?: boolean } = {},
+) {
   if (!Number.isSafeInteger(steps) || steps < 0) throw Error('Expected nonnegative integer steps')
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
+  const start = options.profile ? performance.now() : 0
   const world = await openPhysics(frame)
+  const profile = options.profile
+    ? {
+        setupMs: performance.now() - start,
+        stepMs: 0,
+        ticksWithContacts: 0,
+        contactPairTicks: 0,
+        peakPairs: 0,
+      }
+    : undefined
   try {
     const frames = [{ step: 0, contacts: world.contacts(), transforms: world.transforms() }]
     for (let step = 1; step <= steps; step++) {
+      const before = profile ? performance.now() : 0
       world.step()
-      if (step % stride === 0 || step === steps)
-        frames.push({ step, contacts: world.contacts(), transforms: world.transforms() })
+      if (profile) profile.stepMs += performance.now() - before
+      const sample = step % stride === 0 || step === steps
+      if (!profile && !sample) continue
+      const contacts = world.contacts()
+      if (profile) {
+        if (contacts.length) profile.ticksWithContacts++
+        profile.contactPairTicks += contacts.length
+        profile.peakPairs = Math.max(profile.peakPairs, contacts.length)
+      }
+      if (sample) frames.push({ step, contacts, transforms: world.transforms() })
     }
-    return { backend: world.backend, dt: world.dt, frames }
+    return {
+      backend: world.backend,
+      dt: world.dt,
+      frames,
+      ...(profile ? { profile: { ...profile, diagnostics: world.diagnostics() ?? null } } : {}),
+    }
   } finally {
     world.free()
   }

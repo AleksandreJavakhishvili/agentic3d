@@ -56,3 +56,15 @@ Native uses a midpoint correction for friction on an isolated cylinder already i
 Timing uses three warmups followed by 11 timed calls by default. Each call samples only the initial and final transforms. The reported cost divides median wall time by 240 and includes preparation, world creation, sampling and cleanup. Scene evaluation and initial module loading occur outside the timer. Inspect `samplesMs` for runtime variation.
 
 These small scenes exercise a single moving object at a time. They establish neither general solver equivalence nor performance on stacks, many-body collisions, joints or other collider shapes.
+
+## Scaling to 512 bodies
+
+Run `npm run -s physics:scale`. The harness times 120 world steps per trial, skips two warmups and reports the median of seven runs in microseconds per step. It checks the final transform hash across repeats outside the timer. All 24 hashes matched between the [baseline at b2edc31](results/scale-direct.json) and [updated run](results/scale-sweep.json) within each backend on Apple M5 Max, Node 24.22.1.
+
+| 512 total bodies | Native before | Native after | Rapier after |
+|---|---:|---:|---:|
+| Separated spheres | 656.7 | 99.9 | 118.9 |
+| Opposing pairs | 755.3 | 100.6 | 102.7 |
+| 511 spheres on a deck | 2437.8 | 1078.4 | 314.9 |
+
+Small scenes still use direct iteration. At 16 bodies native timings rose by 0.2–0.4 µs in these runs. Rapier remains substantially faster on resting contacts. Small differences may reflect run variation. These fixtures exercise spheres, with one fixed box in the resting case. They do not predict general game performance or measure simulation accuracy.

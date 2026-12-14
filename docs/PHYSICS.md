@@ -112,3 +112,9 @@ npm run -s x package_game
 ```
 
 The first route runs into a gate. The second waits one second before moving right and wins. Open the returned HTML locally to play with arrow keys, WASD or the touch stick.
+
+## Agent profiling
+
+On a revision with physics, run `npm run -s x simulate '{"steps":120,"stride":30,"profile":true}'`. The same option works through MCP and the SDK. Default output excludes timing. Setup includes world creation and any backend loading. Step time sums world.step calls and excludes snapshot collection. The profile reads contacts every tick, even between frames. It reports ticks with contacts, the sum of pair counts across ticks and the highest pair count on a tick. Repeated contact over ten ticks contributes ten pair-ticks.
+
+Native world.diagnostics() snapshots cumulative substeps, direct and sweep passes, pairs reaching the distance check and pairs reaching shape tests. Rapier profiles return null for internal diagnostics. At 64 or more bodies with at least 16 dynamic bodies the native solver sweeps bounding intervals along the widest center span. Dense candidate lists fall back to direct iteration. Each correction pass rebuilds candidates in fixed-first order. A correction that creates a new nearby pair can defer it until the next pass, so dense stacks may differ from earlier versions. See [scale measurements](PHYSICS-BENCHMARK.md).
