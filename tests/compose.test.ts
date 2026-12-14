@@ -44,3 +44,35 @@ test(
     assert.equal(evaluate(JSON.parse(readFileSync(join(home, 'scene.json'), 'utf8'))).scene.name, 'Ball')
   },
 )
+
+test('skin preserves world placement and compact branches as editable strokes', () => {
+  const { mat, skin, scene } = compose('Branch')
+  mat('clay', '#cc8866')
+  assert.throws(() => skin('clay', [[]]), /Empty skin path/)
+  const key = skin(
+    'clay',
+    [
+      [
+        [5, 6, 8, 0.5],
+        [5, 6, 9, 0.4],
+        [5, 6, 10, 0.3],
+      ],
+      [
+        [5, 6, 9, 0.4],
+        [6, 6, 10, 0.3],
+      ],
+      [[6, 6, 10, 0.35]],
+    ],
+    0.1,
+    32,
+  )
+  const snapshot = scene([0, -12, 4], [5, 6, 9], 6)
+  const shape = snapshot.shapes![key]
+  assert.ok(shape.kind === 'blend')
+  assert.equal(shape.strokes.length, 4)
+  assert.equal(shape.strokes[1].radius, 0.4)
+  assert.deepEqual(shape.strokes[3].start, shape.strokes[3].end)
+  const { points } = worldMesh(evaluate(JSON.parse(JSON.stringify(snapshot))).model, key)
+  assert.ok(Math.abs(Math.min(...points.map((p) => p.z)) - 7.5) < 0.03)
+  assert.ok(Math.abs(Math.max(...points.map((p) => p.x)) - 6.35) < 0.03)
+})

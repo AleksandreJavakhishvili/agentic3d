@@ -21,3 +21,17 @@ await save([3, -15, 6], [0, 0, 1.5], 5)
 Z up, front −Y, mm. `add(shape, material, center, fullDimensions, rotationXYZDegrees?)` returns a part ID. Use box, sphere, cylinder, cone or a [shape object](MODELING.md). Cylinder and cone axes run along Z. The rounded `box` helper caps its radius at 49.9% of the shortest side. `tube` takes 2–128 world points and a radius or one radius per point. Repeat the first point and radius to close a loop. Avoid tight bends and crossing spans.
 
 `light(position, size, power, hex?, target?)` defaults to white aimed at the camera target. `save(eye, target, span, options?, dir?)` writes scene.json and result.png, replacing existing files. Defaults are 1024 square, 64 samples, progressive, filmic and denoised. Set `{backend:'metal'}` or `{backend:'cpu'}` for explicit hardware. Use `scene(eye,target,span)` for a portable project without rendering. No history entry is created.
+
+## Joined paths
+
+Use `skin(material, paths, smooth = 0, resolution = 48)` to make an editable [blend](MODELING.md) in world coordinates. Each point gives X, Y, Z and radius. A single point makes a sphere. Add overlapping paths for branches. The returned part keeps the original strokes and one shared material. The helper measures the generated mesh to set its placement, so it incurs an extra tessellation during authoring.
+
+```ts
+const { mat, skin } = compose('Twig')
+skin(mat('bark', '#764329'), [
+  [[0, 0, 0, .35], [0, 0, 2, .28], [.3, 0, 4, .2]],
+  [[0, 0, 2, .24], [-1, 0, 3, .17]]
+], .15)
+```
+
+Use at most 32 segments total. Each radius must cover at least 1.5 grid cells. Increase resolution up to 96 for thin details. Smoothing can bridge narrow gaps. Disjoint paths can leave separate shells.

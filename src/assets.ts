@@ -26,6 +26,14 @@ export function assetBounds(positions: number[]) {
   return { min, extent: max.map((v, i) => v - min[i]) }
 }
 
+export function assetPlacement(positions: number[]) {
+  const { min, extent } = assetBounds(positions)
+  return {
+    position: min.map((x, i) => x + extent[i] / 2) as [number, number, number],
+    dimensions: extent as [number, number, number],
+  }
+}
+
 function centered(positions: number[], { min, extent }: ReturnType<typeof assetBounds>) {
   return positions.map((v, i) => {
     const axis = i % 3

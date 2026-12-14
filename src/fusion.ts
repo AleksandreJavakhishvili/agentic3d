@@ -1,6 +1,6 @@
 import { Box3, Matrix4, Triangle, Vector3 } from 'three'
 import { z } from 'zod'
-import { assetBounds, maxTriangles, maxVertices } from './assets.js'
+import { assetPlacement, maxTriangles, maxVertices } from './assets.js'
 import { fieldGrid, smoothUnion, surfaceNets } from './blend.js'
 import { id } from './id.js'
 import { auditMesh, nextCorner } from './mesh.js'
@@ -238,13 +238,11 @@ export function fuseParts(
     throw Error('Cannot orient fused surface normals. Change resolution or smoothing')
   if (Object.values(audit.edges).some(Boolean))
     throw Error('Invalid fused topology. Change resolution or smoothing')
-  const { min, extent } = assetBounds(asset.positions)
   const part = {
     shape: 'mesh' as const,
     asset: name,
     material: material ?? model.objects[parts[0]].material,
-    dimensions: new Vector3(...extent).toArray(),
-    position: new Vector3(...min.map((v, i) => v + extent[i] / 2)).toArray(),
+    ...assetPlacement(asset.positions),
   }
   const changes = {
     assets: { [name]: asset },

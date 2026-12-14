@@ -3,7 +3,7 @@ import { cutGeometry, cutSchema } from './diamond/cuts.js'
 import { BufferGeometry, Float32BufferAttribute, Quaternion, ShapeUtils, Vector2, Vector3 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { z } from 'zod'
-import { assetBounds, assetGeometry } from './assets.js'
+import { assetPlacement, assetGeometry } from './assets.js'
 import { recomputeNormals } from './mesh.js'
 import { serialize } from './geometry.js'
 import type { Geometry } from './types.js'
@@ -516,9 +516,5 @@ export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
 // Preserve the authored world path when the scene normalizes a sweep.
 export function sweepPlacement(shape: z.output<typeof sweep>) {
   const points = sweepRings(shape).points.flatMap((ring) => ring.flatMap((p) => p.toArray()))
-  const { min, extent } = assetBounds(points)
-  return {
-    position: min.map((x, i) => x + extent[i] / 2) as [number, number, number],
-    dimensions: extent as [number, number, number],
-  }
+  return assetPlacement(points)
 }

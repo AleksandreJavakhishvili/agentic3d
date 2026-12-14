@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import type { z } from 'zod'
 import { id, sceneSchema } from './schema.js'
 import { shapeSchema, sweepPlacement } from './modeling.js'
+import { assetPlacement } from './assets.js'
+import { blendGeometry } from './blend.js'
 import { evaluate } from './scene.js'
 import { traceImage, type TraceOptions } from './tracer.js'
 import type { Scene, Material } from './types.js'
@@ -44,6 +46,24 @@ export function compose(name: string) {
     })
     if (shape.kind !== 'sweep') throw Error('Expected sweep')
     const { position, dimensions } = sweepPlacement(shape)
+    return add(shape, material, position, dimensions)
+  }
+  function skin(
+    material: string,
+    paths: [number, number, number, number][][],
+    smooth = 0,
+    resolution = 48,
+  ) {
+    const strokes = paths.flatMap((path) => {
+      if (!path.length) throw Error('Empty skin path')
+      return path.slice(path.length === 1 ? 0 : 1).map(([x, y, z, endRadius], i) => {
+        const [a, b, c, radius] = path[i]
+        return { start: [a, b, c], end: [x, y, z], radius, endRadius }
+      })
+    })
+    const shape = shapeSchema.parse({ kind: 'blend', strokes, smooth, resolution })
+    if (shape.kind !== 'blend') throw Error('Expected blend')
+    const { position, dimensions } = assetPlacement(blendGeometry(shape).positions)
     return add(shape, material, position, dimensions)
   }
   function light(position: XYZ, size: number, power: number, color = '#ffffff', target?: XYZ) {
@@ -88,5 +108,5 @@ export function compose(name: string) {
     await writeFile(join(dir, 'result.png'), shot.png)
     return { backend: shot.backend, elapsedMs: shot.elapsedMs }
   }
-  return { mat, add, box, tube, light, scene, save }
+  return { mat, add, box, tube, skin, light, scene, save }
 }
