@@ -32,6 +32,11 @@ export const fiberShape = {
     .strictObject({ axis: direction, minDot: component.default(0) })
     .optional()
     .describe('Filter source triangles by local facing'),
+  supportPlane: z
+    .strictObject({ normal: direction, offsetMm: z.number() })
+    .nullable()
+    .optional()
+    .describe('Compress strands above a plane in source-local mm. Roots must be on the positive side.'),
   seed: z.int().min(0).max(0xffffffff).default(1),
 }
 const settings = z.strictObject(fiberShape)
@@ -145,6 +150,9 @@ export function fiberGeometry(mesh: Geometry, dimensions: [number, number, numbe
   const random = seededRandom(seed)
   const comb = options.comb ? new Vector3(...options.comb).normalize() : new Vector3()
   const asset: Geometry = { positions: [], indices: [] }
+  const plane = options.supportPlane
+  const normal = plane && new Vector3(...plane.normal).normalize()
+  const point = new Vector3()
   let face = 0
   for (let i = 0; i < count; i++) {
     const distance = area * ((i + random()) / count)
@@ -156,7 +164,26 @@ export function fiberGeometry(mesh: Geometry, dimensions: [number, number, numbe
     const r = Math.sqrt(random()),
       s = random()
     const root = a.addScaledVector(ab, r * (1 - s)).addScaledVector(ac, r * s)
+    const start = asset.positions.length
     strand(asset, root, n, comb, options, random)
+    if (normal && plane) {
+      // Compress only the normal component around the attachment. One
+      // positive affine scale per strand keeps triangle winding and taper.
+      const clearance = normal.dot(root) - plane.offsetMm
+      if (clearance <= 0) throw Error('Fiber root on or behind support plane')
+      let reach = 0
+      for (let j = start; j < asset.positions.length; j += 3)
+        reach = Math.max(reach, point.fromArray(asset.positions, j).sub(root).dot(normal) * -1)
+      if (reach > clearance) {
+        const scale = clearance / reach
+        if (scale < 1e-5) throw Error('Fiber support would collapse a strand')
+        for (let j = start; j < asset.positions.length; j += 3) {
+          point.fromArray(asset.positions, j)
+          const h = normal.dot(point) - normal.dot(root)
+          point.addScaledVector(normal, h * (scale - 1)).toArray(asset.positions, j)
+        }
+      }
+    }
   }
   return { asset, areaMm2: area }
 }

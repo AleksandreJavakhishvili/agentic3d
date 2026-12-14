@@ -304,6 +304,12 @@ await studio.call('edit', {
 
 Use `{ fibers: { grass: null } }` to delete a layer. Each layer counts toward the 512 part limit and the project allows up to 100,000 live strands. A layer inherits motion and visibility from its source. A frozen simulation keeps visible recipes editable. GLB export includes the generated triangles.
 
+### Resting fibers on a plane
+
+Use `supportPlane: { normal: [0, 0, 1], offsetMm: -3 }` to keep all strand vertices above local Z = −3 mm. The normal is normalized. The offset is signed distance along it from the source origin, in local millimetres after scaling. Set the field to null to clear it. For a world plane, transform it by the inverse source pose as in the [contact example](../benchmarks/fibers/contact.ts).
+
+A strand that crosses the plane compresses along the normal around its root. Tangential coordinates are unchanged. Roots on or below the plane and nearly collapsed strands fail validation. This static groom moves with the source. It cannot follow an independent moving collider or detect arbitrary surrounding solids.
+
 ### Baking for vertex editing
 
 Use `grow_fibers` to add tapered geometry to a named authored part. The command stores a mesh asset and a child part with the same new ID in one revision. It returns the revision, name, strand count, eligible area in square millimetres and triangle count. The SDK also exports `growFibers(frame, options)` for generating a patch without writing.

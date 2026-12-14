@@ -19,3 +19,13 @@ The script evaluates both representations, checks every triangle index and rejec
 The live project adds 1,722 bytes. Both representations still render 484,000 additional triangles. In a comparison with the previous baked PNG, 41,409 channel values differed by up to 7 levels out of 255. The geometry check does not imply pixel equality or faster rendering.
 
 Run `uv run benchmarks/cost/discovery.py fibers` to reproduce the [serialized token counts](../cost/fibers.json) without rendering. Using o200k_base, the entire scene takes 20,394 tokens before adding fibers, 21,084 with the live layers and 12,609,210 with baked assets. The nine recipes alone take 687 tokens. These are payload sizes if an agent reads that JSON in full. An agent using selected fields can avoid reading full meshes in either workflow. No model ran during this measurement.
+
+## Contact and appearance review
+
+After generating the original, run `node --import tsx benchmarks/fibers/contact.ts` with the same backend flag. It writes Pip contact PNG, GLB, scene JSON and an offline comparison beside the studio folder. The original remains available.
+
+The pedestal top lies at Z 7.125 mm. Both soles extended 0.725 mm below it. 78 tail tips crossed the plane by up to 0.7514 mm. The support tool seats both soles and a local plane compresses intersecting strands. The script checks all sole and tail vertices. Both soles and two coat layers now touch the plane with zero vertices below tolerance.
+
+The image also moves the cap trim, adds short facial fibers and raises sampling to 192. This comparison combines art and engineering changes. The original grip still intersects the envelope. Hair can grow inside the torso and adjacent tail solids. Toes remain above the pedestal and the rounded soles have limited contact area. No static placement check establishes dynamic balance.
+
+The visual reviewer preferred the more coherent face and tail texture and continuous badge wings. The chin and temples picked up a ragged fringe. Ear borders and cheek transitions remain abrupt. This was a labeled comparison by one reviewer.

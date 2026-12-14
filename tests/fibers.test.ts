@@ -180,3 +180,23 @@ test('freezing simulation keeps the layer attached and editable', async () => {
     assert.ok(before.points.every((p, i) => p.distanceTo(after.points[i]) < 1e-5))
   }
 })
+
+test('a local support plane compresses bristles without folding or detaching them', () => {
+  const { name, ...recipe } = top
+  const supportPlane = { normal: [0, 0, -1], offsetMm: -2 }
+  const frame = evaluate({ ...scene, fibers: { pile: { ...recipe, supportPlane } } })
+  const mesh = frame.model.meshes[frame.model.objects.pile.mesh]
+  const stats = auditMesh(mesh)
+  assert.equal(stats.degenerate, 0)
+  assert.equal(stats.edges.windingConflicts, 0)
+  const points = worldMesh(frame.model, name).points
+  assert.ok(points.every((p, i) => (i % 7 === 6 ? Math.abs(p.x - 12) < 1e-9 : p.x < 12)))
+  assert.throws(
+    () =>
+      evaluate({
+        ...scene,
+        fibers: { pile: { ...recipe, supportPlane: { ...supportPlane, offsetMm: 0 } } },
+      }),
+    /root/,
+  )
+})
