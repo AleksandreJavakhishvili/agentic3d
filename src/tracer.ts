@@ -48,7 +48,7 @@ const native = join(root, 'native')
 const builds = new Map<string, Promise<string>>()
 const windows = process.platform === 'win32'
 
-async function compileCpu(source: string, out: string) {
+export async function compileCpu(source: string, out: string) {
   const compilers = process.env.CXX
     ? [process.env.CXX]
     : windows

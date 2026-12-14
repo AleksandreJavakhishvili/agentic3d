@@ -60,6 +60,9 @@ struct Box {
         lo = {std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
         hi = {std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
     }
+    void add(const Triangle& t) { add(t.a); add(t.a+t.e); add(t.a+t.f); }
+    void add(const Box& b) { add(b.lo); add(b.hi); }
+    float halfArea() const { V s=hi-lo; return s.x*s.y+s.y*s.z+s.z*s.x; }
     bool intersects(Ray r, V inv, float end) const {
         float start = 0;
         for (int i=0;i<3;++i) {
@@ -71,42 +74,88 @@ struct Box {
             start = std::max(start,std::min(a,b));
             end = std::min(end,std::max(a,b));
         }
-        return start<=end;
+        // A rounded slab entry can lie just beyond a coplanar hit computed
+        // with triangle arithmetic. Only relax culling, never the hit limit.
+        return start<=end*(1.f+4*std::numeric_limits<float>::epsilon());
     }
 };
 struct BVH {
-    struct Node { Box box; size_t first, count; int axis; };
+    // Split by estimated traversal cost. Large surfaces such as a backdrop
+    // should not inflate the bounds of a subtree full of tiny details.
+    static constexpr unsigned costDepth=32;
+    struct Node { Box box; U first; U count:30, axis:2; };
     std::vector<Triangle> tris;
     std::vector<Node> nodes;
-    void build(size_t index, size_t first, size_t count) {
+    static V center(const Triangle& t) { return t.a+(t.e+t.f)*(1.f/3); }
+    void build(U index,U first,U count,unsigned depth=0) {
         Box box, centers;
-        auto center = [](const Triangle& t){ return t.a+(t.e+t.f)*(1.f/3); };
-        for (size_t i=first;i<first+count;++i) {
-            const auto& t = tris[i];
-            box.add(t.a); box.add(t.a+t.e); box.add(t.a+t.f);
-            centers.add(center(t));
+        const auto begin=tris.begin()+first, end=begin+count;
+        for (auto it=begin;it!=end;++it) {
+            box.add(*it);
+            centers.add(center(*it));
         }
         if (count<=4) {
-            nodes[index] = {box,first,count,0};
+            nodes[index]={box,first,count,0};
             return;
         }
-        V span = centers.hi-centers.lo;
-        int axis = span.x>span.y ? 0 : 1;
+        V span=centers.hi-centers.lo;
+        U axis=span.x>span.y ? 0 : 1;
         if (span.z>span[axis]) axis=2;
-        auto begin = tris.begin()+first;
-        std::nth_element(begin,begin+count/2,begin+count,[&](const Triangle& a,const Triangle& b){
-            return center(a)[axis]<center(b)[axis];
-        });
-        size_t child = nodes.size();
-        nodes[index] = {box,child,0,axis};
+        U left=0;
+        // Evaluate all bucket boundaries on the longest centroid axis in
+        // two passes. The constant parent area cancels from the comparison.
+        if (depth<costDepth && count>=8 && span[axis]>0) {
+            constexpr int bins=12;
+            struct Bucket { Box bounds; U size=0; } buckets[bins];
+            const float scale=bins/span[axis];
+            auto bin=[&](const Triangle& t){
+                float x=(center(t)[axis]-centers.lo[axis])*scale;
+                return int(std::min(float(bins-1),std::max(0.f,x)));
+            };
+            for(auto it=begin;it!=end;++it) {
+                auto& bucket=buckets[bin(*it)];
+                bucket.bounds.add(*it);
+                ++bucket.size;
+            }
+            Box prefix, suffix;
+            U size=0;
+            float cost[bins-1];
+            for(int i=0;i<bins-1;++i) {
+                if(buckets[i].size) prefix.add(buckets[i].bounds);
+                size+=buckets[i].size;
+                cost[i]=prefix.halfArea()*size;
+            }
+            float best=inf;
+            int split=0;
+            size=0;
+            for(int i=bins-1;i>0;--i) {
+                if(buckets[i].size) suffix.add(buckets[i].bounds);
+                size+=buckets[i].size;
+                float score=cost[i-1]+suffix.halfArea()*size;
+                if(score<best) { best=score; split=i; }
+            }
+            left=U(std::partition(begin,end,[&](const Triangle& t){return bin(t)<split;})-begin);
+        }
+        // Tiny nodes, coincident centroids and deep branches use a median
+        // split to guarantee progress and bound the traversal stack.
+        if (!left || left==count) {
+            left=count/2;
+            std::nth_element(begin,begin+left,end,[&](const Triangle& a,const Triangle& b){
+                return center(a)[axis]<center(b)[axis];
+            });
+        }
+        U child=U(nodes.size());
+        nodes[index]={box,child,0,axis};
         nodes.resize(child+2);
-        build(child,first,count/2);
-        build(child+1,first+count/2,count-count/2);
+        build(child,first,left,depth+1);
+        build(child+1,first+left,count-left,depth+1);
     }
     bool intersect(Ray r, Hit& h, bool shadow=false) const {
         if (nodes.empty()) return false;
         V inv{1/r.d.x,1/r.d.y,1/r.d.z};
-        size_t stack[40]{}, top=1; // Median splits, at most 32 levels for uint32 counts.
+        // Beyond costDepth only median splits remain, at most 32 more levels.
+        U stack[costDepth+33], top=1;
+        stack[0]=0;
         while (top) {
             const Node& node=nodes[stack[--top]];
             if (!node.box.intersects(r,inv,h.t)) continue;
@@ -325,7 +374,9 @@ Frame load(Input& in,Scene& scene) {
         throw std::runtime_error("invalid frame dimensions or sample count");
     scene.eye=in.vec(); scene.right=in.vec(); scene.up=in.vec(); scene.forward=in.vec();
     scene.forward.v=unit(scene.forward.v);
+    if (nt>4000000) throw std::runtime_error("too many triangles");
     auto& b=scene.bvh;
+    b.tris.reserve(nt);
     for (U i=0;i<nt;++i) {
         F4 a=in.vec(), v=in.vec(), c=in.vec();
         if (!(a.w>=0 && a.w<nm && a.w==std::floor(a.w)))
@@ -404,6 +455,7 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels) {
 }
 } // namespace
 
+#ifndef AGENTIC3D_NO_MAIN
 #ifdef _WIN32
 // Keep Unicode paths intact when the Windows temp directory contains non-ASCII names.
 int wmain(int argc,wchar_t** argv)
@@ -420,7 +472,7 @@ try {
     auto buildStart=Clock::now();
     if (!scene.bvh.tris.empty()) {
         scene.bvh.nodes.resize(1);
-        scene.bvh.build(0,0,scene.bvh.tris.size());
+        scene.bvh.build(0,0,U(scene.bvh.tris.size()));
     }
     auto built=Clock::now();
     std::vector<F4> pixels(size_t(frame.width)*frame.height);
@@ -438,6 +490,7 @@ try {
     if (!out) throw std::runtime_error("cannot write output");
     using Millis=std::chrono::duration<double,std::milli>;
     std::cout << "{\"device\":\"CPU\",\"threads\":" << threads
+              << ",\"bvhNodes\":" << scene.bvh.nodes.size()
               << ",\"compileMs\":0,\"buildMs\":" << Millis(built-buildStart).count()
               << ",\"renderMs\":" << Millis(done-ready).count()
               << ",\"totalMs\":" << Millis(Clock::now()-start).count() << "}\n";
@@ -446,3 +499,4 @@ try {
     std::cerr << "cpu: " << e.what() << '\n';
     return 1;
 }
+#endif

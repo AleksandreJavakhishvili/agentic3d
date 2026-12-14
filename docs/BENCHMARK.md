@@ -1,5 +1,7 @@
 # Native renderer benchmark
 
+See the [shared-mesh comparison](../benchmarks/cost/README.md#render-throughput) for CPU acceleration checks and Cycles measurements.
+
 Run from `studio/` with the project's Node environment and native toolchains. The CPU host needs a C++20 compiler. Metal needs a compatible Mac, Swift compiler and ray tracing support. The tracer reuses its normal `.local/bin` build cache. The benchmark reads no project database and saves no gallery shots.
 
 ```sh
