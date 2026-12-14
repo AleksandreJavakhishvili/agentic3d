@@ -593,3 +593,15 @@ Cloth, driven supports, animated roots and dynamic fibers without a physical mas
 For a substep stream, pass `onEnergy(reading) { ... }` to `openPhysics`. This enables accounting and delivers a fresh `EnergyReading` after each substep. Use `world.energy()` for the initial reading and `reading.samples` for the running substep count. The [Lean replay](../verification/energy.ts) uses this interface.
 
 Use `world.strandNodes(layer)` to inspect a detached array in strand order. Each entry contains a joint and tip with world-space `positionMm`, `previousMm` and `targetMm` triples. Previous positions encode the solver velocity after contact correction. Divide displacement by the substep duration to recover velocity. The [mechanical checks](../verification/README.md#energy-bounds) use these values directly.
+
+### Verify a mechanical snapshot
+
+In a supported scene, add a mechanical certificate to `simulate`. For example, to inspect the second substep of tick 12 in the eight-substep brush experiment, run
+
+```sh
+npm run -s x simulate '{"steps":15,"stride":15,"certificate":{"tick":12,"substep":2,"mechanical":true,"check":true}}'
+```
+
+The CLI, MCP and SDK command share this request. Omit `substep` to use the last substep of the selected tick. The certificate is independent of frame stride. It reconstructs stored and kinetic energies at one instant. To locate a gain over time first use the [runtime monitor](#mechanical-energy), then request a certificate for the reported tick and substep on the same inputs.
+
+See [version 5 observations](../verification/README.md#verify-a-mechanical-snapshot) for the assumptions, limits and offline checker.

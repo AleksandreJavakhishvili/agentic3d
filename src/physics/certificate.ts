@@ -1,4 +1,11 @@
 import {
+  mechanicalData,
+  mechanicalStatements,
+  observeMechanical,
+  type MechanicalData,
+  type MechanicalProbe,
+} from './mechanical-certificate.js'
+import {
   carrierData,
   carrierPredicate,
   type CarrierData,
@@ -25,6 +32,12 @@ import { contactPair } from './monitor.js'
 
 const selection = z.strictObject({
   tick: simulationTick.min(1),
+  mechanical: z
+    .literal(true)
+    .optional()
+    .describe(
+      'Recompute energies from rigid and strand state on either backend. Defaults to the last substep. Exclusive of carrier and contact filters.',
+    ),
   carrier: id
     .optional()
     .describe(
@@ -48,7 +61,7 @@ const selection = z.strictObject({
 export const certificateSchema = selection
   .extend({ check: z.boolean().optional() })
   .describe(
-    'Export a carrier check or up to 256 native contact points as JSON and Lean assertions. Set check to true to run local Lean.',
+    'Export a mechanical energy check, carrier check or up to 256 native contact points as JSON and Lean assertions. Set check to true to run local Lean.',
   )
 
 function statement(sample: ContactSample, index: number) {
@@ -86,12 +99,13 @@ const sampleSchema = z.strictObject({
 })
 const limit = 256
 const packet = z.strictObject({
-  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
   filter: selection,
   samples: z.array(sampleSchema).max(limit),
   carrier: carrierData.optional(),
+  mechanical: mechanicalData.optional(),
 })
 
 function matches(sample: ContactSample, { pair, tick, substep, subdivision, point }: Filter) {
@@ -105,7 +119,7 @@ function matches(sample: ContactSample, { pair, tick, substep, subdivision, poin
 }
 
 // Keep regenerated certificate hashes stable across checkout line endings.
-async function specification(name: 'Contact' | 'Sweep' | 'Balance' | 'Carrier') {
+async function specification(name: 'Contact' | 'Sweep' | 'Balance' | 'Carrier' | 'Mechanical') {
   const text = await readFile(join(root, 'verification/lean', name + '.lean'), 'utf8')
   return text.replaceAll('\r\n', '\n')
 }
@@ -113,9 +127,21 @@ async function specification(name: 'Contact' | 'Sweep' | 'Balance' | 'Carrier') 
 // Only numeric literals and a locally computed digest enter the Lean file.
 // Always use the local specification when checking an outside observation.
 export async function contactSource(data: string) {
-  const { version, filter, samples, revision, sceneSha256, carrier } = packet.parse(JSON.parse(data))
+  const { version, filter, samples, revision, sceneSha256, carrier, mechanical } = packet.parse(
+    JSON.parse(data),
+  )
   validateSelection(filter)
-  if (!!filter.carrier !== !!carrier || (carrier ? samples.length !== 0 : samples.length === 0))
+  if (
+    !!filter.mechanical !== !!mechanical ||
+    (mechanical &&
+      (mechanical.tick !== filter.tick ||
+        mechanical.substep !== (filter.substep ?? mechanical.substeps)))
+  )
+    throw Error('Observation outside requested mechanical filter')
+  if (
+    !!filter.carrier !== !!carrier ||
+    (carrier || mechanical ? samples.length !== 0 : samples.length === 0)
+  )
     throw Error('Expected a carrier observation or at least one contact point')
   if (carrier && (carrier.body !== filter.carrier || carrier.tick !== filter.tick))
     throw Error('Observation outside requested carrier filter')
@@ -139,12 +165,22 @@ export async function contactSource(data: string) {
   )
   if (filter.sweeps && !sweeps.length)
     throw Error('No sphere CCD splits matched the certificate request')
+  const raw = mechanical && mechanicalStatements('mechanical0', mechanical)
   const spec = await specification('Contact')
   const digest = sha256(data)
   const source = [
     spec,
     `-- Observations SHA-256 ${digest}`,
     ...samples.map(statement),
+    ...(raw
+      ? [
+          await specification('Balance'),
+          await specification('Carrier'),
+          await specification('Mechanical'),
+          ...raw.definitions,
+          raw.theorem,
+        ]
+      : []),
     ...(sweeps.length ? [(await specification('Sweep')).replace(/^import Std\n/, ''), ...sweeps] : []),
     ...(balance ? [await specification('Balance'), ...balance.lines] : []),
     ...(carrier
@@ -166,6 +202,15 @@ export async function contactSource(data: string) {
     revision,
     sceneSha256,
     points: samples.length,
+    ...(mechanical
+      ? {
+          mechanicalChecks: 1,
+          substep: mechanical.substep,
+          backend: mechanical.backend,
+          solids: mechanical.solids.length,
+          nodes: mechanical.layers.reduce((n, l) => n + l.nodes.length, 0),
+        }
+      : {}),
     ...(carrier
       ? { carrierChecks: carrier.samples.length, layers: carrier.samples[0].loads.map((l) => l.name) }
       : {}),
@@ -203,7 +248,7 @@ export async function checkContactSource(source: string) {
       )
     const index =
       hit &&
-      /^theorem (contact|relative|body|energy|sweep|carrier)(\d+)(?:_(\d+))? :/.exec(
+      /^theorem (contact|relative|body|energy|sweep|carrier|mechanical)(\d+)(?:_(\d+))? :/.exec(
         source.split('\n')[Number(hit[1]) - 1] ?? '',
       )
     if (index)
@@ -222,10 +267,20 @@ export async function checkContactSource(source: string) {
 }
 
 function packetVersion(filter: Filter) {
-  return filter.carrier ? 4 : filter.sweeps ? 3 : filter.balances ? 2 : 1
+  return filter.mechanical ? 5 : filter.carrier ? 4 : filter.sweeps ? 3 : filter.balances ? 2 : 1
 }
 
 function validateSelection(filter: Filter) {
+  if (
+    filter.mechanical &&
+    (filter.carrier ||
+      filter.pair ||
+      filter.balances ||
+      filter.sweeps ||
+      filter.subdivision ||
+      filter.point !== undefined)
+  )
+    throw Error('Mechanical certificates allow only tick and substep filters')
   if (
     filter.carrier &&
     (filter.pair ||
@@ -247,6 +302,16 @@ function requireComplete(filter: Filter) {
 export function contactCertificate({ check, ...filter }: Filter, steps: number) {
   if (filter.tick > steps) throw Error('Certificate tick exceeds simulation steps')
   validateSelection(filter)
+  let mechanical: MechanicalData | undefined
+  const mechanicalProbe: MechanicalProbe | undefined = filter.mechanical
+    ? {
+        tick: filter.tick,
+        substep: filter.substep,
+        record(scene, world, r) {
+          mechanical = observeMechanical(scene, world, r)
+        },
+      }
+    : undefined
   let carrier: CarrierData | undefined
   const carrierProbe: CarrierProbe | undefined = filter.carrier
     ? {
@@ -261,6 +326,7 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
   const samples: (ContactSample & { ends?: ReturnType<ContactDetails>; sweep?: SweepSample })[] = []
   return {
     carrierProbe,
+    mechanicalProbe,
     record(sample: ContactSample, details?: ContactDetails, sweep?: SweepSample) {
       if (!matches(sample, filter)) return
       if (samples.length === limit)
@@ -277,7 +343,9 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
     },
     async write(revision: number, scene: Scene) {
       if (carrierProbe && !carrier) throw Error('No carrier observations before simulation ended')
-      if (!carrier && !samples.length)
+      if (mechanicalProbe && !mechanical)
+        throw Error('No mechanical observation before simulation ended')
+      if (!carrier && !mechanical && !samples.length)
         throw Error('No contact points matched the certificate request before simulation ended')
       const data =
         JSON.stringify(
@@ -288,9 +356,10 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
             filter,
             samples,
             carrier,
+            mechanical,
           },
           null,
-          filter.balances || carrier ? undefined : 2,
+          filter.balances || carrier || mechanical ? undefined : 2,
         ) + '\n'
       const { source, ...info } = await contactSource(data)
       const dir = await exportDirectory(revision)

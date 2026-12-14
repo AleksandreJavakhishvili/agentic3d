@@ -1,3 +1,4 @@
+import type { MechanicalProbe } from './physics/mechanical-certificate.js'
 import { energyAudit, type EnergyReading } from './physics/energy.js'
 import type { CarrierProbe } from './physics/carrier-certificate.js'
 import type { ContactSink, ImpactReport } from './physics/impact-audit.js'
@@ -394,6 +395,10 @@ export async function openPhysics(
       check()
       return strands?.state(name) ?? {}
     },
+    colliderDimensions(name: string) {
+      check()
+      return instances[index(name)].half.clone().multiplyScalar(2).toArray()
+    },
     strandNodes(name: string) {
       check()
       if (!strands) throw Error('No dynamic fibers')
@@ -610,12 +615,22 @@ export async function simulate(
     impact?: boolean
     onContact?: ContactSink
     carrierProbe?: CarrierProbe
+    mechanicalProbe?: MechanicalProbe
   } = {},
 ) {
   if (!Number.isSafeInteger(steps) || steps < 0) throw Error('Expected nonnegative integer steps')
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
   const start = options.profile ? performance.now() : 0
-  const world = await openPhysics(frame, {
+  const probe = options.mechanicalProbe
+  const count = frame.scene.physics?.substeps ?? 1
+  if (probe?.substep && probe.substep > count) throw Error('Mechanical substep exceeds scene substeps')
+  const world: PhysicsWorld = await openPhysics(frame, {
+    onEnergy: probe
+      ? (r) => {
+          if (r.samples === (probe.tick - 1) * count + (probe.substep ?? count))
+            probe.record(frame.scene, world, r)
+        }
+      : undefined,
     energy: options.energy || options.stop?.kind === 'energyGain',
     onContact: options.onContact,
     carrierProbe: options.carrierProbe,

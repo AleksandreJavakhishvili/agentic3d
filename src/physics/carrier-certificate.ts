@@ -3,20 +3,24 @@ import { id } from '../id.js'
 import { vectorSchema as vec } from './balance-certificate.js'
 import { literals } from './lean-values.js'
 
-const motion = z.strictObject({
+export const carrierMotionSchema = z.strictObject({
   velocityMmS: vec,
   spinRadS: vec,
   orientation: z.tuple([z.number(), z.number(), z.number(), z.number()]),
 })
-const shapes = ['box', 'sphere', 'cylinder'] as const
+export const solidShapes = ['box', 'sphere', 'cylinder'] as const
 const spec = z.strictObject({
   mass: z.number().positive(),
-  shape: z.enum(shapes),
+  shape: z.enum(solidShapes),
   dimensions: vec,
   dt: z.number().positive(),
 })
 const layer = z.strictObject({ name: id, newtons: vec, torqueNmm: vec })
-const reading = z.strictObject({ before: motion, after: motion, loads: z.array(layer).min(1).max(256) })
+const reading = z.strictObject({
+  before: carrierMotionSchema,
+  after: carrierMotionSchema,
+  loads: z.array(layer).min(1).max(256),
+})
 export const carrierData = spec
   .extend({
     tick: z.int().positive(),
@@ -56,7 +60,7 @@ export type CarrierProbe = {
 }
 
 export function motionLiteral(
-  m: z.output<typeof motion>,
+  m: z.output<typeof carrierMotionSchema>,
   { literal, vector }: ReturnType<typeof literals>,
 ): string {
   return (
@@ -90,7 +94,7 @@ export function carrierPredicate(
       scale,
       literal(mass),
       literal(dt),
-      shapes.indexOf(shape),
+      solidShapes.indexOf(shape),
       vector(dimensions),
       motionLiteral(before, encoding),
       motionLiteral(after, encoding),

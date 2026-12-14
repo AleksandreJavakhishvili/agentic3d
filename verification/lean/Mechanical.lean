@@ -2,6 +2,13 @@
 namespace Mechanical
 open Contact Balance
 
+structure Reading where
+  rigid : Int
+  fiber : Int
+  spring : Int
+  restoring : Int
+  gravity : Int
+
 structure Solid where
   mass : Int
   shape : Nat
@@ -32,7 +39,7 @@ def agrees (s reported num den : Int) : Bool :=
 
 -- Require the exact binary64 representation of π used by the integrator.
 def accepts (s dt pi : Int) (g : Vec) (bodies : List Solid) (layers : List Layer)
-    (r : Energy.Reading) : Bool :=
+    (r : Reading) : Bool :=
   let rigid := bodies.foldl (fun k b => k + kinetic s b) 0
   let travel := layers.foldl (fun k l => k + l.mass *
     l.nodes.foldl (fun a n => a + sq (sub n.pos n.prev)) 0) 0

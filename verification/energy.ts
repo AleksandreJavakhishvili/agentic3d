@@ -4,7 +4,7 @@ import { evaluate } from '../src/scene.js'
 import { openPhysics, type EnergyReading as Reading } from '../src/sdk.js'
 import { literals } from '../src/physics/lean-values.js'
 import type { PhysicsWorld } from '../src/physics.js'
-import { motionLiteral } from '../src/physics/carrier-certificate.js'
+import { mechanicalStatements, observeMechanical } from '../src/physics/mechanical-certificate.js'
 
 const terms = (r: Reading) => [
   r.rigidKineticJ,
@@ -81,17 +81,17 @@ export async function* energyChecks() {
   }
 }
 
-// Input dimensions are the unscaled, unparented parts of these fixtures.
 function reconstruct(
   name: string,
   scene: ReturnType<typeof coastingBrush>,
   world: PhysicsWorld,
   r: Reading,
 ) {
-  const p = scene.physics!
-  const dt = p.dt / (p.substeps ?? 1)
+  const { definitions, check, actual, vector, theorem } = mechanicalStatements(
+    name,
+    observeMechanical(scene, world, r),
+  )
   // Swapping any two unequal components preserves their exact sum.
-  const actual = terms(r)
   const controls = [
     [0, 1],
     [1, 3],
@@ -103,61 +103,9 @@ function reconstruct(
     bad[j] = actual[i]
     return bad
   })
-  const values = [dt, Math.PI, ...p.gravity, ...actual]
-  const solids = Object.entries(p.bodies).map(([key, b]) => {
-    assert.equal(b.type, 'dynamic')
-    const m = world.motion(key)
-    const dims = scene.parts![key].dimensions
-    values.push(b.mass, ...dims, ...m.velocityMmS, ...m.spinRadS, ...m.orientation, ...m.centerMm)
-    return { m, dims, mass: b.mass, shape: ['box', 'sphere', 'cylinder'].indexOf(b.shape) }
-  })
-  const layers = Object.entries(scene.fibers!).map(([key, f]) => {
-    const nodes = world.strandNodes(key).flatMap(({ joint, tip }) => [joint, tip])
-    assert.equal(nodes.length, f.count * 2)
-    const mass = p.strandNodeMassKg! * (f.dynamics!.relativeMass ?? 1)
-    const hz = f.dynamics!.frequencyHz
-    values.push(mass, hz)
-    for (const n of nodes) values.push(...n.positionMm, ...n.previousMm, ...n.targetMm)
-    return { nodes, mass, hz }
-  })
-  const enc = literals(values)
-  const { literal, vector, scale } = enc
-  const bodies = solids.map(
-    ({ m, dims, mass, shape }) =>
-      '⟨' +
-      [literal(mass), shape, vector(dims), vector(m.centerMm), motionLiteral(m, enc)].join(',') +
-      '⟩',
-  )
-  const groups = layers.flatMap(({ nodes, mass, hz }) => {
-    const list = nodes.map(
-      (n) => '⟨' + [vector(n.positionMm), vector(n.previousMm), vector(n.targetMm)].join(',') + '⟩',
-    )
-    // Bound expression depth without pre-summing any numerical terms.
-    const groups: string[] = []
-    for (let i = 0; i < list.length; i += 16)
-      groups.push(
-        '⟨' + literal(mass) + ',' + literal(hz) + ',[' + list.slice(i, i + 16).join(',') + ']⟩',
-      )
-    return groups
-  })
-  const check =
-    'Mechanical.accepts ' +
-    [
-      scale,
-      literal(dt),
-      literal(Math.PI),
-      vector(p.gravity),
-      '[' + bodies.join(',') + ']',
-      name + 'Layers',
-    ].join(' ')
   return [
-    ...groups.map((g, i) => 'def ' + name + 'Group' + i + ' : Mechanical.Layer := ' + g),
-    'def ' +
-      name +
-      'Layers : List Mechanical.Layer := [' +
-      groups.map((_, i) => name + 'Group' + i).join(',') +
-      ']',
-    'theorem ' + name + ' : ' + check + ' ' + vector(actual) + ' = true := by decide +kernel',
+    ...definitions,
+    theorem,
     ...controls.map((bad) => 'example : ' + check + ' ' + vector(bad) + ' = false := by decide +kernel'),
     '#print axioms ' + name,
   ]

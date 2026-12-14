@@ -7,6 +7,8 @@ import test from 'node:test'
 import { openStudio, sceneSchema } from '../src/sdk.js'
 import { sha256 } from '../src/digest.js'
 import { contactSource, contactCertificate, checkContactSource } from '../src/physics/certificate.js'
+import marble from '../examples/physics.json' with { type: 'json' }
+import wave from '../examples/pendulum-wave.json' with { type: 'json' }
 import graze from '../examples/glancing.json' with { type: 'json' }
 import stress from '../examples/contact-stress.json' with { type: 'json' }
 import rolling from '../examples/rolling.json' with { type: 'json' }
@@ -327,4 +329,110 @@ test('carrier certificates isolate all fiber layers on each dynamic shape betwee
       /before simulation ended/,
     )
   }
+})
+
+for (const backend of ['native', 'rapier'] as const)
+  test(backend + ' mechanical certificate replays raw nodes between saved frames', async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const scene = coastingBrush(backend, 1e-6)
+    scene.physics!.substeps = 4
+    scene.fibers!.coarse.count = 7
+    scene.fibers!.fine.count = 5
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      scene,
+      label: 'Mechanical',
+    })
+    const args = { revision, steps: 15, stride: 15 }
+    const filter = {
+      tick: 12,
+      mechanical: true as const,
+      ...(backend === 'native' ? { substep: 2 } : {}),
+    }
+    const out = await studio.call('simulate', {
+      ...args,
+      certificate: { ...filter, check: !!process.env.TEST_LEAN },
+    })
+    assert.deepEqual(out.frames, (await studio.call('simulate', args)).frames)
+    const cert = out.certificate!
+    assert.equal(cert.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(cert))
+    assert.equal(cert.mechanicalChecks, 1)
+    assert.equal(cert.nodes, 24)
+    assert.equal(cert.solids, 2)
+    assert.equal(cert.backend, backend)
+    assert.equal(cert.substep, filter.substep ?? 4)
+    const data = await readFile(cert.observations, 'utf8')
+    assert.equal(sha256(data), cert.sha256)
+    assert.equal((await contactSource(data)).source, await readFile(cert.lean, 'utf8'))
+    const packet = JSON.parse(data)
+    assert.equal(packet.version, 5)
+    assert.equal(packet.mechanical.tick, 12)
+    for (const change of [
+      () => packet.mechanical.layers[0].nodes.pop(),
+      () => packet.mechanical.tick++,
+      () => packet.mechanical.substep--,
+      () => (packet.mechanical.solids[0].velocityMmS[0] = '0; sorry'),
+      () => (packet.version = 4),
+      () => (packet.mechanical.solids[1].name = packet.mechanical.solids[0].name),
+    ]) {
+      change()
+      await assert.rejects(contactSource(JSON.stringify(packet)))
+      Object.assign(packet, JSON.parse(data))
+    }
+    if (process.env.TEST_LEAN) {
+      packet.mechanical.layers[0].nodes[0].previousMm[0] += 0.01
+      const result = await checkContactSource((await contactSource(JSON.stringify(packet))).source)
+      assert.equal(result.status, 'rejected', JSON.stringify(result))
+      if (result.status === 'rejected') assert.equal(result.failedCheck, 'mechanical')
+    }
+    await assert.rejects(
+      studio.call('simulate', { ...args, certificate: { ...filter, substep: 5 } }),
+      /substep exceeds/,
+    )
+    await assert.rejects(
+      studio.call('simulate', { ...args, certificate: { ...filter, carrier: 'lower' } }),
+      /only tick/,
+    )
+  })
+
+test('mechanical snapshots account for instantiated bodies and reject rigid springs', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { parts, physics, ...base } = marble
+  const scene = sceneSchema.parse({
+    ...base,
+    parts: { tray: parts.tray },
+    prefabs: { piece: { parts: { ball: parts.marble }, bodies: { ball: physics.bodies.marble } } },
+    instances: {
+      left: { prefab: 'piece', position: [-14, 0, 0] },
+      right: { prefab: 'piece', position: [14, 0, 0] },
+    },
+    physics: { backend: 'native', bodies: { tray: physics.bodies.tray } },
+  })
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    scene,
+    label: 'Prefab energy',
+  })
+  const args = {
+    steps: 2,
+    stride: 2,
+    certificate: { tick: 1, mechanical: true as const, check: !!process.env.TEST_LEAN },
+  }
+  const cert = (await studio.call('simulate', { revision, ...args })).certificate!
+  assert.equal(cert.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(cert))
+  assert.equal(cert.solids, 2)
+  assert.equal(cert.nodes, 0)
+  const { mechanical } = JSON.parse(await readFile(cert.observations, 'utf8'))
+  assert.deepEqual(mechanical.solids.map((s: { name: string }) => s.name).sort(), [
+    'left_ball',
+    'right_ball',
+  ])
+  const springs = await studio.call('replace', {
+    base: revision,
+    scene: sceneSchema.parse(wave),
+    label: 'Spring energy',
+  })
+  await assert.rejects(studio.call('simulate', { revision: springs.revision, ...args }), /rigid springs/)
 })
