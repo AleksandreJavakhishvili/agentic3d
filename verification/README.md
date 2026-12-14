@@ -297,7 +297,7 @@ Set `certificate.balances` to true for a version 2 packet. For example, after op
 npm run -s x simulate '{"steps":6,"stride":6,"certificate":{"tick":3,"balances":true,"check":true}}'
 ```
 
-At tick 3 this example produced five contact points, nine dynamic body checks and four connected group energy checks. The response reports these counts as `points`, `bodyChecks` and `energyChecks`. Repeated appearances of one body in different solver subdivisions count separately. The same `physics:check` command checks all three packet versions. Existing point-only packets remain version 1.
+At tick 3 this example produced five contact points, nine dynamic body checks and four connected group energy checks. The response reports these counts as `points`, `bodyChecks` and `energyChecks`. Repeated appearances of one body in different solver subdivisions count separately. The same `physics:check` command checks older and newer packet versions. Existing point-only packets remain version 1.
 
 Balance capture requires every pair and manifold point in a selected subdivision. Use `substep` and `subdivision` to narrow a busy tick. Pair and point filters would omit impulses needed for the sums, so they are rejected in this mode. The checker validates repeated endpoint states and rejects duplicate points. It rebuilds groups from the recorded pairs within each subdivision. Two bodies resting on the same fixed floor remain independent unless another dynamic body connects them.
 
@@ -351,6 +351,31 @@ Version 19 keeps the physical part IDs in `pair`. Each dynamic compound endpoint
 [CompoundImpact.lean](lean/CompoundImpact.lean) checks the root-relative lever arm by rotating the offset from the mass center to the part center and adding the part-relative `memberArm`. Both observed arms are world vectors in millimeters, captured before positional correction. The residual bound is 10⁻⁸ mm plus 10⁻¹² times the sum of absolute expected components. The checker also reconstructs absolute momentum at both ends of the solve using the assembly tensor. `Inertia.compoundWork` proves the corresponding rotational work identity for any symmetric tensor at a fixed orientation.
 
 Without geometry evidence these checks assume that the recorded point is a real contact and that the observation includes all relevant impulses. They cannot independently establish surface intersection or rule out a skipped collision. See the [tests](../tests/compound.test.ts) for rotated arms, deterministic replay and deliberately altered evidence.
+
+### Verify rotation reactions
+
+Use `balances: "inertia"` for a native contact involving a body with `rotationAxis`. The following example uses [Twin impact](../examples/twin-impact.json) with the beam free to spin only around world X. It creates a temporary project, checks the first impact and replays the recorded scene against the packet digest.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  scene="$AGENTIC3D_HOME/beam.json"
+  result="$AGENTIC3D_HOME/result.json"
+  node -e "const s=require('./examples/twin-impact.json');s.physics.bodies.bridge.rotationAxis='x';console.log(JSON.stringify(s))" > "$scene"
+  npm run -s open -- "$scene" > /dev/null
+  npm run -s x simulate '{"steps":12,"stride":12,"certificate":{"tick":12,"balances":"inertia","geometry":true,"check":true}}' > "$result"
+  npm run -s physics:check -- "$(node -p "require('$result').certificate.observations")" "$(node -p "require('$result').certificate.sha256")" "$scene"
+)
+```
+
+Expect two contact points, three inertia checks and one reaction check. The two Y impulses on the beam are 27 and 5.4 kg·mm/s at X offsets +3 and −3 mm. Their combined angular impulse is +64.8 kg·mm²/s about Z. The world constraint absorbs it, so the recorded reaction is approximately `[0,0,-64.8]`.
+
+Version 21 balance packets include `rotationAxis` and `reactionKgMm2S` on constrained endpoints. The vector is the net world angular impulse per body and solver subdivision, repeated at every participating point. Count it once per root, including for a compound. The recorder infers it from the angular momentum change minus all signed contact moments on locked axes. It is an impulse over the solve, so it carries no duration or peak force measurement.
+
+[RotationReaction.lean](lean/RotationReaction.lean) independently sums the recorded loads through [Balance.lean](lean/Balance.lean). It requires zero spin on forbidden axes before and after contact and exactly zero reaction on any free axis. The `noWork` theorem proves orthogonality for every allowed spin and supported reaction. The balance check subtracts the reaction from the angular momentum change and keeps the original energy check. Residual tolerances are the same as for [unconstrained balances](#body-and-group-balances).
+
+With `balances: true` the checker trusts recorded momenta. With `"inertia"` it also reconstructs momentum from collider data. In both modes the reaction is inferred. A verified packet establishes consistency with the recorded constraint and loads. Supply the original scene and digest for replay to check that the authored axis and measurements match. Joint and carrier certificates still exclude world rotation constraints.
 
 ### Verify contact geometry
 

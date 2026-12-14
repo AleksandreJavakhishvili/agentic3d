@@ -1,3 +1,4 @@
+import type { RotationAxis } from './rotation-axis.js'
 import type { ImpactSink } from './impact-log.js'
 import { freezeGeometry, type ContactGeometry } from './geometry-certificate.js'
 import type { Assembly } from './assembly-certificate.js'
@@ -52,6 +53,8 @@ export type BodyReading = {
   angular: number[]
 }
 export type ContactEnd = {
+  rotationAxis?: RotationAxis
+  reactionKgMm2S?: number[]
   owner?: string
   memberArm?: number[]
   inertia?: {
@@ -146,6 +149,9 @@ function endpoint(
         ...(body.instance.assembly ? { owner: body.instance.name } : {}),
         arm: arm.toArray(),
         dynamic: !!account,
+        ...(body.instance.config?.type === 'dynamic' && body.instance.config.rotationAxis
+          ? { rotationAxis: body.instance.config.rotationAxis }
+          : {}),
         before: account?.initial ?? after,
         after,
       }

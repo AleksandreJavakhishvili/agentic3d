@@ -2,7 +2,9 @@ import './isolated.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { evaluate, openPhysics } from '../src/sdk.js'
+import { contactCertificate, contactSource, checkContactPacket } from '../src/physics/certificate.js'
 import { simulate } from '../src/physics.js'
+import twin from '../examples/twin-impact.json' with { type: 'json' }
 import source from '../examples/glancing.json' with { type: 'json' }
 
 function rotor(backend: string, rotationAxis: string, angularVelocity = [0, 0, 0], compound = false) {
@@ -95,19 +97,7 @@ for (const backend of ['native', 'rapier']) {
     near(w.motion('a').spinRadS, [0, 2 / 120, 0])
   })
   test(backend + ' off-center impact changes spin only about the free axis', async () => {
-    const { left, right } = source.physics.bodies
-    const frame = evaluate({
-      ...source,
-      parts: {
-        left: { ...source.parts.left, shape: 'box', dimensions: [2, 4, 4], position: [-2.1, 0, 0] },
-        right: { ...source.parts.right, position: [0, 0.5, 0.8] },
-      },
-      physics: {
-        ...source.physics,
-        backend,
-        bodies: { left: { ...left, shape: 'box', rotationAxis: 'z' }, right },
-      },
-    })
+    const frame = strike(backend, 'z')
     const result = await simulate(frame, 3, 1, { profile: true, observe: ['left'] })
     const logged = await simulate(frame, 3, 1, { impactLog: {}, observe: ['left'] })
     assert.deepEqual(logged.frames, result.frames)
@@ -123,9 +113,105 @@ for (const backend of ['native', 'rapier']) {
   })
 }
 
-test('formal contact receipts reject unmodeled world constraint reactions', async () => {
-  await assert.rejects(
-    openPhysics(rotor('native', 'x'), { onContact: () => {} }),
-    /exclude rotationAxis reactions/,
-  )
+function strike(backend: string, rotationAxis: string) {
+  const { left, right } = source.physics.bodies
+  return evaluate({
+    ...source,
+    parts: {
+      left: { ...source.parts.left, shape: 'box', dimensions: [2, 4, 4], position: [-2.1, 0, 0] },
+      right: { ...source.parts.right, position: [0, 0.5, 0.8] },
+    },
+    physics: {
+      ...source.physics,
+      backend,
+      bodies: { left: { ...left, shape: 'box', rotationAxis }, right },
+    },
+  })
+}
+
+async function capture(frame: ReturnType<typeof evaluate>, balances: true | 'inertia', tick = 1) {
+  const packet = contactCertificate({ tick, balances, geometry: true }, tick)
+  const world = await openPhysics(frame, packet.probes)
+  try {
+    for (let i = 0; i < tick; i++) world.step()
+    return packet.serialize(1, frame.scene)
+  } finally {
+    world.free()
+  }
+}
+
+for (const axis of ['x', 'y', 'z', 'locked']) {
+  test('contact balance reconstructs the ' + axis + ' reaction and checks its work', async () => {
+    const data = await capture(strike('native', axis), 'inertia')
+    const packet = JSON.parse(data)
+    assert.equal(packet.version, 21)
+    const end = packet.samples[0].ends[0]
+    assert.equal(end.rotationAxis, axis)
+    if (axis === 'locked') near(end.reactionKgMm2S, [0, 57.6, -36])
+    else assert.equal(end.reactionKgMm2S['xyz'.indexOf(axis)], 0)
+    const proof = await contactSource(data)
+    assert.equal(proof.reactionChecks, 1)
+    assert.equal(proof.inertiaChecks, 1)
+    if (process.env.TEST_LEAN) assert.equal((await checkContactPacket(proof)).status, 'verified')
+    delete end.reactionKgMm2S
+    await assert.rejects(contactSource(JSON.stringify(packet)), /rotation reaction/)
+  })
+}
+
+test(
+  'Lean rejects a missing support moment and a balanced forgery on a free axis',
+  { skip: !process.env.TEST_LEAN },
+  async () => {
+    const data = await capture(strike('native', 'x'), true)
+    for (const forged of [false, true]) {
+      const packet = JSON.parse(data)
+      const end = packet.samples[0].ends[0]
+      if (forged) {
+        // Spin stays zero and linear and angular balances still close.
+        end.after.angular[0] += 1
+        end.reactionKgMm2S[0] += 1
+      } else end.reactionKgMm2S[1] = 0
+      const result = await checkContactPacket(await contactSource(JSON.stringify(packet)))
+      assert.ok(result.status === 'rejected', JSON.stringify(result))
+      assert.equal(result.failedCheck, 'reaction')
+      assert.equal(result.failedEndpoint, 0)
+    }
+  },
+)
+
+test('one consistent reaction covers all manifold points', async () => {
+  const frame = strike('native', 'locked')
+  const scene = structuredClone(frame.scene)
+  const wall = scene.physics!.bodies.right
+  wall.shape = 'box'
+  const data = await capture(evaluate(scene), 'inertia')
+  const packet = JSON.parse(data)
+  assert.ok(packet.samples.length > 1)
+  const proof = await contactSource(data)
+  assert.equal(proof.reactionChecks, 1)
+  if (process.env.TEST_LEAN) assert.equal((await checkContactPacket(proof)).status, 'verified')
+  packet.samples[1].ends[0].reactionKgMm2S[0] += 1
+  await assert.rejects(contactSource(JSON.stringify(packet)), /Inconsistent contact body state/)
+})
+
+test('compound reaction combines opposite signed impulses at different children', async () => {
+  const scene = structuredClone(twin)
+  Object.assign(scene.physics.bodies.bridge, { rotationAxis: 'x' })
+  const frame = evaluate(scene)
+  const data = await capture(frame, 'inertia', 12)
+  assert.equal(data, await capture(frame, 'inertia', 12))
+  const packet = JSON.parse(data)
+  const proof = await contactSource(data)
+  assert.equal(proof.reactionChecks, 1)
+  assert.equal(proof.bodyChecks, 3)
+  assert.equal(proof.armChecks, 2)
+  // Offsets ±3 times impulses 27 and 5.4 give a net 64.8 about Z.
+  for (const [i, side] of [1, 0].entries()) {
+    const end = packet.samples[i].ends[side]
+    assert.equal(end.owner, 'bridge')
+    near(end.reactionKgMm2S, [0, 0, -64.8])
+  }
+  if (process.env.TEST_LEAN) assert.equal((await checkContactPacket(proof)).status, 'verified')
+  packet.samples[1].ends[0].rotationAxis = 'locked'
+  await assert.rejects(contactSource(JSON.stringify(packet)), /Inconsistent rotation axis/)
 })

@@ -1,3 +1,5 @@
+import { Vector3 } from 'three'
+import { rotationAxis } from './rotation-axis.js'
 import { id } from '../id.js'
 import {
   assemblyValues,
@@ -17,6 +19,8 @@ const reading = z.strictObject({
   angular: vectorSchema,
 })
 export const endpointSchema = z.strictObject({
+  rotationAxis: rotationAxis.optional(),
+  reactionKgMm2S: vectorSchema.optional(),
   owner: id.optional(),
   memberArm: vectorSchema.optional(),
   inertia: z
@@ -33,6 +37,36 @@ export const endpointSchema = z.strictObject({
   after: reading,
 })
 type Sample = ContactSample & { ends?: [ContactEnd, ContactEnd] }
+function accountKey(sample: ContactSample, side: number, end: ContactEnd) {
+  return [sample.substep, sample.subdivision, end.owner ?? sample.pair[side]].join('/')
+}
+
+// Infer one world reaction from the complete subdivision. Lean independently
+// reconstructs every signed moment from the packet using exact integers.
+export function captureReactions(samples: Sample[]) {
+  const accounts = new Map<string, { reaction: Vector3; ends: ContactEnd[] }>()
+  for (const sample of samples)
+    sample.ends?.forEach((end, side) => {
+      if (!end.rotationAxis) return
+      const key = accountKey(sample, side, end)
+      let account = accounts.get(key)
+      if (!account) {
+        account = {
+          reaction: new Vector3(...end.after.angular).sub(new Vector3(...end.before.angular)),
+          ends: [],
+        }
+        accounts.set(key, account)
+      }
+      account.ends.push(end)
+      const torque = new Vector3(...end.arm).cross(new Vector3(...sample.impulse))
+      account.reaction.addScaledVector(torque, side ? 1 : -1)
+    })
+  for (const { reaction, ends } of accounts.values()) {
+    const axis = ends[0].rotationAxis!
+    if (axis !== 'locked') reaction[axis] = 0
+    for (const end of ends) end.reactionKgMm2S = reaction.toArray()
+  }
+}
 function vectors(r: BodyReading) {
   return [r.velocity, r.spin, r.momentum, r.angular]
 }
@@ -52,11 +86,11 @@ export function balanceStatements(
       owners.set(p.name, owner)
     }
   }
+  const axes = new Map<string, ContactEnd['rotationAxis']>()
   const observed = new Map<string, string>()
   const properties = new Map<string, string>()
   const seen = new Map<string, string>()
   const rows = samples.map((sample, index) => {
-    const clock = [sample.substep, sample.subdivision].join('/')
     if (!sample.ends) throw Error('Missing balance endpoints')
     const ends = sample.ends.map((end, i) => {
       const part = sample.pair[i]
@@ -87,8 +121,19 @@ export function balanceStatements(
           throw Error('Inconsistent collider properties')
         properties.set(body, spec)
       }
-      const key = clock + '/' + body
-      const signature = JSON.stringify([end.dynamic, end.before, end.after, end.inertia])
+      if (!!end.rotationAxis !== !!end.reactionKgMm2S || (end.rotationAxis && !end.dynamic))
+        throw Error('Missing or unexpected rotation reaction')
+      if (axes.has(body) && axes.get(body) !== end.rotationAxis)
+        throw Error('Inconsistent rotation axis')
+      axes.set(body, end.rotationAxis)
+      const key = accountKey(sample, i, end)
+      const signature = JSON.stringify([
+        end.dynamic,
+        end.before,
+        end.after,
+        end.inertia,
+        end.reactionKgMm2S,
+      ])
       if (seen.has(key) && seen.get(key) !== signature) throw Error('Inconsistent contact body state')
       seen.set(key, signature)
       if (!end.dynamic && JSON.stringify(end.before) !== JSON.stringify(end.after))
@@ -105,7 +150,8 @@ export function balanceStatements(
       throw Error('Invalid nested compound owner')
   const groups = contactGroups(rows, (row) => row.ends.filter((e) => e.end.dynamic).map((e) => e.key))
   const lines: string[] = []
-  let bodies = 0,
+  let reactions = 0,
+    bodies = 0,
     arms = 0
   for (const group of groups) {
     const values = group.flatMap(({ sample, ends }) => [
@@ -114,6 +160,7 @@ export function balanceStatements(
       ...sample.after,
       ...ends.flatMap(({ end }) => [
         ...end.arm,
+        ...(end.reactionKgMm2S ?? []),
         ...(end.memberArm ?? []),
         ...(end.inertia
           ? [end.inertia.mass, ...end.inertia.dimensions, ...end.inertia.orientation]
@@ -131,7 +178,7 @@ export function balanceStatements(
     const enc = literals(values)
     const { scale, vector, literal } = enc
     const state = (r: BodyReading) => '⟨' + vectors(r).map(vector).join(', ') + '⟩'
-    const accounts = new Map<string, { name: string; loads: string[] }>()
+    const accounts = new Map<string, { name: string; loads: string[]; end: ContactEnd }>()
     const work: string[] = []
     for (const { ends, sample, index } of group) {
       const impulse = vector(sample.impulse)
@@ -161,7 +208,7 @@ export function balanceStatements(
               `theorem inertia${index}_${side} : ${assembly ? 'CompoundImpact' : 'Inertia'}.accepts ${args.join(' ')} = true := by decide +kernel`,
             )
           }
-          account = { name, loads: [] }
+          account = { name, loads: [], end }
           accounts.set(key, account)
         }
         const arm = vector(end.arm)
@@ -196,17 +243,22 @@ export function balanceStatements(
       )
     }
     const moving = []
-    for (const { name, loads } of accounts.values()) {
+    for (const { name, loads, end } of accounts.values()) {
       if (!loads.length) continue
       bodies++
       moving.push(name)
+      const constrained = end.rotationAxis && end.reactionKgMm2S
+      const predicate = constrained
+        ? `RotationReaction.accepts ${scale} .${end.rotationAxis} ${vector(constrained)}`
+        : `Balance.balanced ${scale}`
+      if (constrained) reactions++
       lines.push(
-        `theorem body${name.slice(5)} : Balance.balanced ${scale} ${name} [${loads.join(', ')}] = true := by decide +kernel`,
+        `theorem ${constrained ? 'reaction' : 'body'}${name.slice(5)} : ${predicate} ${name} [${loads.join(', ')}] = true := by decide +kernel`,
       )
     }
     lines.push(
       `theorem energy${group[0].index} : Balance.passive ${scale} [${moving.join(', ')}] [${work.join(', ')}] = true := by decide +kernel`,
     )
   }
-  return { lines, bodies, arms, groups: groups.length }
+  return { lines, bodies, arms, reactions, groups: groups.length }
 }

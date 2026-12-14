@@ -40,7 +40,7 @@ import { id } from '../id.js'
 import type { SweepSample } from './rigid-crossing.js'
 import { sweepPredicate } from './sweep-certificate.js'
 import { literals, vectorSchema as vec } from './lean-values.js'
-import { balanceStatements, endpointSchema } from './balance-certificate.js'
+import { balanceStatements, captureReactions, endpointSchema } from './balance-certificate.js'
 import { existsSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -207,6 +207,7 @@ const packet = z.strictObject({
     z.literal(18),
     z.literal(19),
     z.literal(20),
+    z.literal(21),
   ]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -245,6 +246,7 @@ export async function specification(
     | 'CompoundImpact'
     | 'ContactGeometry'
     | 'Balance'
+    | 'RotationReaction'
     | 'Carrier'
     | 'Mechanical'
     | 'Transfer'
@@ -409,6 +411,7 @@ export async function contactSource(data: string) {
           ...(parsed.assemblies
             ? [await specification('Mechanical'), await specification('CompoundImpact')]
             : []),
+          ...(balance.reactions ? [await specification('RotationReaction')] : []),
           ...balance.lines,
         ]
       : []),
@@ -461,6 +464,7 @@ export async function contactSource(data: string) {
       : {}),
     ...(sweeps.length ? { sweepChecks: sweeps.length } : {}),
     ...(geometry.length ? { geometryChecks: geometry.length } : {}),
+    ...(balance?.reactions ? { reactionChecks: balance.reactions } : {}),
     ...(balance?.arms ? { armChecks: balance.arms } : {}),
     ...(balance && inertia ? { inertiaChecks: balance.bodies } : {}),
     ...(balance ? { bodyChecks: balance.bodies, energyChecks: balance.groups } : {}),
@@ -517,7 +521,7 @@ export async function checkContactSource(source: string, formulas?: { name: stri
       )
     const index =
       hit &&
-      /^theorem (jointSetup|jointGeometry|jointInertia|jointControl|jointBody|joint|contact|geometry|material|relative|body|inertia|arm|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage|normalClosure|coulomb|passivity|formula|rigidFormula)(\d+)(?:_(\d+))? :/.exec(
+      /^theorem (jointSetup|jointGeometry|jointInertia|jointControl|jointBody|joint|contact|geometry|material|relative|body|reaction|inertia|arm|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage|normalClosure|coulomb|passivity|formula|rigidFormula)(\d+)(?:_(\d+))? :/.exec(
         source.split('\n')[Number(hit[1]) - 1] ?? '',
       )
     if (index?.[1] === 'coverage')
@@ -556,6 +560,7 @@ function packetVersion(
   fiber?: FiberData,
   samples: { ends?: ContactEnd[] }[] = [],
 ) {
+  if (samples.some((s) => s.ends?.some((e) => e.rotationAxis))) return 21
   if (filter.geometry) return 20
   if (samples.some((s) => s.ends?.some((e) => e.owner))) return 19
   if (mechanical?.solids.some((b) => b.assembly)) return 18
@@ -698,6 +703,7 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
     if (fiberProbe && !fiber) throw Error('No fiber observation before simulation ended')
     if (!fiber && !carrier && !mechanical && !samples.length)
       throw Error('No contact points matched the certificate request before simulation ended')
+    if (filter.balances) captureReactions(samples)
     const materials = captureMaterials(scene, samples, filter.materials)
     const selection = materials ? { ...filter, materials: true as const } : filter
     return (

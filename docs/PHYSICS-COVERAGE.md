@@ -10,7 +10,7 @@ This checklist counts workflows an agent can request through Agentic3D's scene f
 | Native required for the full workflow | 1 | Recorded rigid impact verification, including selected Lean checks |
 | Partial across the platform | 2 | Continuous collision detection and complex collider geometry |
 
-Native plus the shared engine layers covers 18 of the 20 rows at the scopes below. Rapier plus the shared layers covers 17. The two partial rows count toward neither total. An individual scene uses one backend. The impact verifier excludes scenes with joints or rotation constraints on either backend.
+Native plus the shared engine layers covers 18 of the 20 rows at the scopes below. Rapier plus the shared layers covers 17. The two partial rows count toward neither total. An individual scene uses one backend. The native contact verifier covers [rotation reactions](../verification/README.md#verify-rotation-reactions) and excludes scenes with joints.
 
 ## Supported workflows (18)
 

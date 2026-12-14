@@ -1,3 +1,4 @@
+import { rotationAxis } from './physics/rotation-axis.js'
 import {
   expandCompounds,
   colliderGroups,
@@ -83,8 +84,7 @@ const body = z.discriminatedUnion('type', [
     ...contact,
     mass: z.number().positive().default(1),
     velocity: vector.default([0, 0, 0]),
-    rotationAxis: z
-      .enum(['x', 'y', 'z', 'locked'])
+    rotationAxis: rotationAxis
       .optional()
       .describe(
         'Allow spin around one world axis or lock orientation. Translation stays free. Omit for unrestricted rotation.',
@@ -370,10 +370,10 @@ export async function openPhysics(
   const input = prepare(frame)
   if (!input) throw Error('Scene has no physics')
   if (
-    (options.onContact || options.onJointSolve || options.carrierProbe) &&
+    (options.onJointSolve || options.carrierProbe) &&
     input.instances.some(({ config }) => config.type === 'dynamic' && config.rotationAxis)
   )
-    throw Error('Contact, joint and carrier certificates exclude rotationAxis reactions')
+    throw Error('Joint and carrier certificates exclude rotationAxis reactions')
   if (options.onJointSolve && (input.backend !== 'native' || !input.joints?.length))
     throw Error('Joint observations require native joints')
   if ((options.onContact || options.carrierProbe) && input.backend !== 'native')
