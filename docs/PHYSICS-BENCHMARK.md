@@ -158,7 +158,7 @@ The [refinement command](PHYSICS.md#check-timestep-sensitivity) measures differe
 
 Run `npm run -s physics:bench -- --repeats 21` and read `results.native.motorResponse` and `results.rapier.motorResponse`. This additional fixture uses [Return Trip](../examples/return-trip.json) at 30 Hz with one configured substep, no game actions and 60 ticks. The slider stays inside its travel limits. The reference is [unloaded exponential velocity response](PHYSICS.md#resolve-fast-native-motors). Peak error covers the travel at every tick endpoint. Replay compares two complete runs. Timings use only the start and end frames, include world construction and exclude the separate profiling run.
 
-One run on Apple M5 Max, macOS arm64, Node v24.22.1 used three warmups and 21 timed repeats per row. Every row replayed identically on this machine.
+The original run at commit `336a7f5` on Apple M5 Max, macOS arm64, Node v24.22.1 used three warmups and 21 timed repeats per row. Every row replayed identically on this machine.
 
 | Mode | Motor step limit | Settle speed (mm/s) | Native intervals | Peak error (mm) | Median for 60 ticks (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -169,3 +169,26 @@ One run on Apple M5 Max, macOS arm64, Node v24.22.1 used three warmups and 21 ti
 | Rapier baseline | — | — | — | 0.017298 | 0.533 |
 
 At a fixed 0.1 step limit, settling cut median runtime by about 81% with a 0.000035 mm increase in peak error. The tighter native setting reduced peak error below Rapier's for this fixture. Rapier remained about 12 times faster than that setting. This comparison covers a single unloaded slider. Timing and accuracy can change with external forces, contacts, or multiple coupled motors.
+
+### Joint equation reuse
+
+The [native solver](../src/physics/native-joints.ts) now retains one ordinary constraint block per joint while both poses match. To measure bundled JavaScript separately from TypeScript execution, run this in each checkout with its dependencies installed.
+
+```sh
+(
+  out=$(mktemp -d "$PWD/.local/motor.XXXXXXXX")
+  node_modules/.bin/esbuild tools/physics-benchmark.ts --bundle --platform=node --format=esm --packages=external --outfile="$out/bench.mjs"
+  node "$out/bench.mjs" --repeats 31
+)
+```
+
+Paired measurements on the same Apple M5 Max with Node v24.22.1. Each entry is the median in milliseconds for 60 ticks across 31 runs. Both versions used the same dependencies. The before column uses commit `336a7f5`.
+
+| Mode | TypeScript before | TypeScript after | Bundled before | Bundled after |
+| --- | ---: | ---: | ---: | ---: |
+| Native baseline | 1.783 | 0.822 | 0.538 | 0.349 |
+| Native refined | 15.112 | 6.479 | 3.599 | 1.953 |
+| Native adaptive | 2.881 | 1.162 | 0.716 | 0.363 |
+| Native precise | 6.603 | 2.832 | 1.662 | 0.808 |
+
+Peak travel errors stayed identical to the original measurements. Bundled Rapier took 0.496 and 0.503 ms respectively. Native adaptive ran faster on this slider with higher error. Native precise retained lower error at higher cost. The benchmark does not time certificate generation or desktop rendering. [Slider](../tests/motor-resolution.test.ts) and [rotating mount](../tests/joint-audit.test.ts) tests compare audited and ordinary motion through target changes.

@@ -608,3 +608,24 @@ test('joint certificates bind constrained inertia and world reaction separately'
     assert.equal(verdict.failedCheck, field === 'inertia' ? 'jointInertia' : 'jointBody')
   }
 })
+
+test('rotating mounts refresh joint geometry when a sliding motor changes direction', async (t) => {
+  const plain = await openPhysics(game)
+  const evidence = await openPhysics(game, { onJointSolve: () => {} })
+  t.after(() => {
+    plain.free()
+    evidence.free()
+  })
+  for (let tick = 1; tick <= 120; tick++) {
+    for (const w of [plain, evidence]) {
+      if (tick === 25) w.setMotorTarget('slide', 17)
+      if (tick === 75) w.setMotorTarget('slide', 0)
+      w.step()
+    }
+    assert.deepEqual(plain.jointState(), evidence.jointState())
+    assert.deepEqual(plain.transforms(), evidence.transforms())
+    if (tick === 74) assert.ok(plain.jointState().slide.travelMm! > 14)
+  }
+  assert.ok(plain.jointState().sweep.angleRad! > 0.5)
+  assert.ok(plain.jointState().slide.travelMm! < 3)
+})

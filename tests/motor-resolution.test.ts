@@ -231,3 +231,26 @@ test('relaxed and full intervals reproduce across joint certificate replay', asy
   assert.equal(verified.solves, 8)
   assert.equal(verified.status, process.env.TEST_LEAN ? 'verified' : 'unchecked')
 })
+
+test('reusing a joint pose preserves fresh motor and stop impulses after holds, reversals and resets', async (t) => {
+  const frame = adaptiveSlider()
+  const plain = await openPhysics(frame)
+  const observed = await openPhysics(frame, { onJointSolve: () => {}, energy: true })
+  const worlds = [plain, observed]
+  t.after(() => worlds.forEach((w) => w.free()))
+  for (let tick = 1; tick <= 108; tick++) {
+    for (const w of worlds) {
+      if (tick === 84) w.setMotorTarget('shuttle', -32)
+      if (tick === 91) w.reset('car')
+      if (tick === 98) w.setMotorTarget('shuttle', 32)
+      if (tick === 104) w.impulse('car', [-6, 0, 0])
+      w.step()
+    }
+    assert.deepEqual(plain.jointState(), observed.jointState())
+    assert.deepEqual(plain.transforms(), observed.transforms())
+    if (tick === 83) assert.ok(plain.jointState().shuttle.travelMm! > 79.99)
+    if (tick === 90) assert.ok(plain.jointState().shuttle.travelMm! < 76)
+    if (tick === 97) assert.equal(plain.jointState().shuttle.travelMm, 0)
+  }
+  assert.ok(plain.jointState().shuttle.travelMm! > 8)
+})

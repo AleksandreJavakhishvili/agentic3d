@@ -134,6 +134,9 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     stopped = 0
   return {
     locked,
+    resetImpulses() {
+      applied = stopped = 0
+    },
     settled(target: number, dt: number, tolerance: number) {
       if (!axial || !motor) return false
       const speed = axial.speed()
@@ -276,6 +279,46 @@ function add(change: Change, response: Change, scale: number) {
   change.second.addScaledVector(response.second, scale)
 }
 
+// A projection, final velocity solve and the next preparation can share
+// a pose. Rows read live velocities, but their axes, errors and inertia
+// depend on both world poses. Keep at most one ordinary block per mount.
+function reusableBlock(j: Mount, a: Body, b: Body) {
+  const first = snapshot(a),
+    second = snapshot(b)
+  let cached: ReturnType<typeof block> | undefined
+
+  function snapshot(body: Body) {
+    const position = new Vector3(),
+      orientation = new Quaternion(),
+      inverse = new Quaternion()
+    return {
+      matches: () =>
+        position.equals(body.position) &&
+        orientation.equals(body.orientation) &&
+        inverse.equals(body.inverse),
+      save() {
+        position.copy(body.position)
+        orientation.copy(body.orientation)
+        inverse.copy(body.inverse)
+      },
+    }
+  }
+
+  return (observe?: Observer, audited = false) => {
+    // Observation blocks own their initial speed and reaction sums.
+    // With locked rotations, construction also checks live spin compatibility.
+    if (observe || audited || a.spinAxis || b.spinAxis) return block(j, a, b, observe, audited)
+    if (cached && first.matches() && second.matches()) {
+      cached.resetImpulses()
+      return cached
+    }
+    cached = block(j, a, b)
+    first.save()
+    second.save()
+    return cached
+  }
+}
+
 export function nativeJoints(
   joints: Mount[],
   roots: Body[],
@@ -302,7 +345,9 @@ export function nativeJoints(
     const rate = motor
       ? Math.max(motor.damping, 'stiffness' in motor ? Math.sqrt(motor.stiffness) : 0)
       : 0
-    return { j, a: roots[j.a], b: roots[j.b], rate, tolerance: motor?.settleSpeed }
+    const a = roots[j.a],
+      b = roots[j.b]
+    return { j, a, b, rate, tolerance: motor?.settleSpeed, acquire: reusableBlock(j, a, b) }
   })
   const start = new Map<Mount, ReturnType<typeof block>['locked']>()
   const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
@@ -310,7 +355,7 @@ export function nativeJoints(
     motorDivisions(dt: number, limit: number, minimum: number) {
       let requested = minimum,
         divisions = minimum
-      for (const { a, b, j, rate, tolerance } of pairs) {
+      for (const { a, b, j, rate, tolerance, acquire } of pairs) {
         if (!rate || !a.enabled || !b.enabled) continue
         const count = Math.ceil((dt * rate) / limit)
         requested = Math.max(requested, count)
@@ -322,7 +367,7 @@ export function nativeJoints(
           !b.instance.drive &&
           !(a.invMass && (a.moment || a.acceleration.lengthSq())) &&
           !(b.invMass && (b.moment || b.acceleration.lengthSq())) &&
-          block(j, a, b).settled(targets.get(j.name)!, dt, tolerance)
+          acquire().settled(targets.get(j.name)!, dt, tolerance)
         )
           continue
         divisions = count
@@ -351,8 +396,8 @@ export function nativeJoints(
       start.clear()
       const constraints = pairs
         .filter(({ a, b }) => a.enabled && b.enabled)
-        .map(({ j, a, b }) => {
-          const c = block(j, a, b)
+        .map(({ j, acquire }) => {
+          const c = acquire()
           // Re-enabling a separated mount can leave a large inherited gap.
           // Repair that gap without converting it into kinetic energy.
           if (c.locked.every((r) => Math.abs(r.error) < 1e-6)) start.set(j, c.locked)
@@ -370,12 +415,9 @@ export function nativeJoints(
     project(h = 0) {
       for (let pass = 0; pass < 24; pass++) {
         let error = 0
-        for (const { j, a, b } of pairs)
+        for (const { j, a, b, acquire } of pairs)
           if (a.enabled && b.enabled)
-            error = Math.max(
-              error,
-              block(j, a, b).project(pass === 0 && h ? start.get(j) : undefined, h),
-            )
+            error = Math.max(error, acquire().project(pass === 0 && h ? start.get(j) : undefined, h))
         if (error < 1e-10) break
       }
     },
@@ -394,8 +436,8 @@ export function nativeJoints(
             assembly,
           )
         : undefined
-      const blocks = active.map(({ j, a, b }) => ({
-        constraint: block(j, a, b, observer, !!sink),
+      const blocks = active.map(({ j, acquire }) => ({
+        constraint: acquire(observer, !!sink),
         target: targets.get(j.name),
       }))
       // Reuse the same rows for every pass, including accumulated friction
