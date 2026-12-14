@@ -1,0 +1,85 @@
+import { Vector3 } from 'three'
+import type { Body } from './native.js'
+import type { constraint } from './impulse.js'
+import type { Assembly } from './assembly-certificate.js'
+
+export type Reaction = {
+  name: string
+  type: 'ball' | 'fixed' | 'slider' | 'hinge'
+  a: string
+  b: string
+  dynamicA: boolean
+  dynamicB: boolean
+  armA: number[]
+  armB: number[]
+  axis: number[]
+  linear: number[]
+  couple: number[]
+  drive: number
+  limit: number
+  maxEffort: number
+  limited: boolean
+}
+function motion(body: Body) {
+  return { velocity: body.velocity.toArray(), spin: body.spin.toArray() }
+}
+export type JointSolve = {
+  seconds: number
+  joints: Reaction[]
+  bodies: {
+    name: string
+    mass: number
+    shape: Body['instance']['config']['shape']
+    dimensions: number[]
+    orientation: number[]
+    assembly?: Assembly
+    before: ReturnType<typeof motion>
+    after: ReturnType<typeof motion>
+    contactLinear: number[]
+    contactAngular: number[]
+  }[]
+}
+export type JointSink = (solve: JointSolve) => void
+
+export function jointAudit(
+  bodies: Set<Body>,
+  contacts: ReturnType<typeof constraint>[],
+  assembly: (body: Body) => Assembly | undefined,
+) {
+  const states = Array.from(bodies)
+    .filter((b) => b.enabled)
+    .map((b) => {
+      const { name, config, half } = b.instance
+      if (config.type !== 'dynamic') throw Error('Expected a dynamic joint endpoint')
+      return {
+        b,
+        name,
+        mass: config.mass,
+        shape: config.shape,
+        dimensions: half.clone().multiplyScalar(2).toArray(),
+        orientation: b.orientation.toArray(),
+        assembly: assembly(b),
+        before: motion(b),
+      }
+    })
+  const loads = new Map<object, { linear: Vector3; angular: Vector3 }>()
+  for (const { b } of states) loads.set(b, { linear: new Vector3(), angular: new Vector3() })
+  return () => {
+    for (const contact of contacts)
+      for (const row of [contact.normal, contact.u, contact.v]) {
+        const first = loads.get(row.a),
+          second = loads.get(row.b)
+        if (first) row.record(first, true)
+        if (second) row.record(second, false)
+      }
+    return states.map(({ b, ...state }) => {
+      const { linear, angular } = loads.get(b)!
+      return {
+        ...state,
+        after: motion(b),
+        contactLinear: linear.toArray(),
+        contactAngular: angular.toArray(),
+      }
+    })
+  }
+}

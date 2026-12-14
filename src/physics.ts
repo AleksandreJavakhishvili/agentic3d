@@ -43,6 +43,7 @@ import { planPath, type PathQuery } from './physics/path.js'
 import { castShapes, type ShapeCast } from './physics/shape-casts.js'
 import { castRays, type RayQuery } from './physics/rays.js'
 import { collisionLayers, layerFields, layerList, canCollide } from './physics/layers.js'
+import type { JointSink } from './physics/joint-audit.js'
 import { jointSchema, prepareJoints, jointReadings, validateMotorTarget } from './physics/joints.js'
 import { springSystem, springSchema } from './physics/springs.js'
 import { id } from './id.js'
@@ -265,7 +266,7 @@ export function validatePhysics(frame: Frame): void {
 export type PhysicsInput = Omit<
   NonNullable<ReturnType<typeof prepare>>,
   'backend' | 'groups' | 'impulses' | 'forces' | 'medium'
-> & { auditSubsteps?: number; onContact?: ContactSink }
+> & { auditSubsteps?: number; onContact?: ContactSink; onJointSolve?: JointSink }
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
 type ImpactProbe = {
@@ -336,6 +337,7 @@ export async function openPhysics(
     energy?: boolean
     onEnergy?: (reading: EnergyReading) => void
     onMotor?: MotorSink
+    onJointSolve?: JointSink
     auditSprings?: boolean
     auditImpacts?: boolean
     onContact?: ContactSink
@@ -345,6 +347,8 @@ export async function openPhysics(
 ) {
   const input = prepare(frame)
   if (!input) throw Error('Scene has no physics')
+  if (options.onJointSolve && (input.backend !== 'native' || !input.joints?.length))
+    throw Error('Joint observations require native joints')
   if ((options.onContact || options.carrierProbe) && input.backend !== 'native')
     throw Error('Contact certificates require native physics')
   if ((options.onContact || options.carrierProbe) && input.joints?.length)
@@ -374,6 +378,7 @@ export async function openPhysics(
     dt: dt / count,
     auditSubsteps: options.auditImpacts || options.onContact ? count : undefined,
     onContact: options.onContact,
+    onJointSolve: options.onJointSolve,
   }
   const fleet = vehicles(frame, integration)
   const springs = springSystem(frame, integration)

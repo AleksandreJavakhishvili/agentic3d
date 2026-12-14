@@ -341,6 +341,27 @@ The recorder saves each part's pose and dimensions before position correction. A
 
 The directional separation theorem is conditional on the support bounds. The check cannot establish minimum penetration, trajectory correctness or the absence of omitted contacts. Approximate cylinder surfaces, speculative support across a small gap or an unsuccessful witness search may prevent certification. See [valid and altered examples](../tests/contact-geometry.test.ts).
 
+## Joint impulse balances
+
+Run the following from the studio with Lean available. The command selects the native backend in memory. It advances the physics world without game inputs and captures the requested tick, including internal subdivisions. Use a new output directory. The source scene stays unchanged.
+
+```sh
+out="$(mktemp -d)/dial"
+npm run -s physics:joints -- examples/dial-catch.json 60 "$out" > "$out.json"
+digest=$(node -p "require(process.argv[1]).sha256" "$out.json")
+npm run -s physics:joints -- --replay "$out/observations.json" "$digest" examples/dial-catch.json
+```
+
+The first run writes `observations.json` and `Observed.lean`. Replay checks the supplied digest and generates fresh Lean from the local specification. Supplying the scene also requires a byte-identical rerun. Omit the scene to check a previously pinned packet offline. A digest taken from the same untrusted packet cannot establish provenance. The CLI accepts ticks 1 through 10000 and up to 1 MiB of observations.
+
+For live control use `openPhysics(frame, {onJointSolve: sample => samples.push(sample)})` with a native joint scene. Each callback holds the active mounts and their dynamic endpoints around one coupled velocity solve. Keep the desired samples and call `await verifyJointSolves(samples)` to run Lean or `await jointSource(samples)` to generate the file. The SDK accepts 1 through 512 solves per call. The checker reports zero-based `failedSample` and `failedEndpoint`. The latter indexes the joints for a `joint` failure or the dynamic bodies for a `jointBody` failure.
+
+[Joint.lean](lean/Joint.lean) reconstructs the linear momentum change from mass and velocity change. It reconstructs the angular change from orientation, inertia and spin change. For compound bodies the supplied inertia tensor must agree with the volume-weighted parts. For each dynamic body the checker sums every incident joint's linear impulse, its moment about the center and its pure angular impulse, plus the reported contact loads. The same reaction appears with opposite signs on the two ends. A sliding mount uses the second mount's world point for both arms because the free axis rotates with the first body. Momentum checks use the [inertia tolerance](lean/Inertia.lean).
+
+A ball joint must transmit zero pure angular impulse within 10⁻⁸ kg mm²/s. A hinge's axial angular impulse or a slider's axial linear impulse must equal motor plus stop impulse within 10⁻⁸ in the corresponding units. The drive also obeys the [motor effort bound](#motor-work). [Regression tests](../tests/joint-audit.test.ts) corrupt spin, drive, lever arms, contact loads and stop impulses.
+
+The proof covers the final velocity solve. It assumes the supplied bodies, geometry, lever arms, axes, contact totals and active connections. It cannot establish uniqueness of individual reactions in a closed loop, correct activation of a stop, completeness of contacts, motor control law accuracy or integration and position projection outside that solve.
+
 ## Motor work
 
 [Motor.lean](lean/Motor.lean) proves the midpoint work identity for a single constant-inertia coordinate given its impulse balance. The [generator](energy.ts) sets the native Dial Catch slider target to 20 mm before the first tick and records four motor observations over two substeps. Lean checks each signed work value to 10⁻¹⁵ J and bounds the absolute impulse by effort times duration with 10⁻¹² relative slack. Each observation has two negative controls. One alters only the work. The other doubles the permitted impulse and recomputes consistent work so the effort check must catch the change.

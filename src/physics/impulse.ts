@@ -114,6 +114,11 @@ class ImpulseRow {
     const { axis, crossA, crossB } = this
     return a.velocity.dot(axis) - b.velocity.dot(axis) + a.spin.dot(crossA) - b.spin.dot(crossB)
   }
+  record(load: { linear: Vector3; angular: Vector3 }, first: boolean) {
+    const impulse = first ? this.accumulated : -this.accumulated
+    load.linear.addScaledVector(this.axis, impulse)
+    load.angular.addScaledVector(first ? this.crossA : this.crossB, impulse)
+  }
   total() {
     return this.accumulated
   }

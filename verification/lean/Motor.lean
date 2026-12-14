@@ -19,11 +19,13 @@ structure Sample where
 
 -- Exact integer tests on common-denominator observations. Allow one
 -- trillionth relative slack in the effort limit and 1e-15 J in the work.
+def bounded (scale seconds effort impulse : Int) : Bool :=
+  decide (impulse.natAbs * scale * 1000000000000 ≤ effort * seconds * 1000000000001)
+
 def accepts (scale : Int) (s : Sample) : Bool :=
-  let cap := s.maxEffort * s.seconds
   let diff := 2000000 * scale * s.workJ - s.impulse * (s.initialSpeed + s.finalSpeed)
+  bounded scale s.seconds s.maxEffort s.impulse &&
   decide (0 < scale ∧ 0 < s.seconds ∧ 0 < s.maxEffort ∧
-    s.impulse.natAbs * scale * 1000000000000 ≤ cap * 1000000000001 ∧
     diff.natAbs * 1000000000 ≤ 2 * scale * scale)
 
 end Motor

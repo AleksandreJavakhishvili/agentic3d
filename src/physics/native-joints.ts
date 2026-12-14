@@ -1,7 +1,9 @@
 import { Quaternion, Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
 import type { Body } from './native.js'
-import { torque } from './impulse.js'
+import { jointAudit, type JointSink, type Reaction } from './joint-audit.js'
+import type { Assembly } from './assembly-certificate.js'
+import { torque, type constraint } from './impulse.js'
 import { hingeAngle } from './joints.js'
 
 type Observer = Parameters<NonNullable<Solver['observeMotors']>>[0]
@@ -23,7 +25,7 @@ function correct(body: Body, linear: Vector3, angular: Vector3, sign: number) {
 // Build the inverse-mass response of each constraint, projecting out all
 // preceding rows. The free axis comes last so its motor cannot move a locked
 // axis. The last diagonal includes the inertia of the entire offset mount.
-function block(j: Mount, a: Body, b: Body, observe?: Observer) {
+function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) {
   const { config, frameA, frameB, offsetA, offsetB } = j
   const qa = a.orientation.clone().multiply(frameA)
   const qb = b.orientation.clone().multiply(frameB)
@@ -34,6 +36,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer) {
   const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)].map((v) =>
     v.applyQuaternion(qa),
   )
+  const reaction = audited ? { linear: new Vector3(), couple: new Vector3(), limit: 0 } : undefined
   const locked: ReturnType<typeof row>[] = []
   function row(i: number, angular: boolean, error: number) {
     const axis = axes[i]
@@ -51,9 +54,13 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer) {
       first: torque(a, first),
       second: torque(b, second),
     }
+    // Keep unscaled angular impulses separate from the inverse-inertia
+    // response so the verifier can reconstruct the latter independently.
+    const couple = audited ? (angular ? axis.clone() : new Vector3()) : undefined
     for (const prior of locked) {
       const scale = -prior.dot(response) / prior.diagonal
       add(response, prior.response, scale)
+      if (couple) couple.addScaledVector(prior.couple!, scale)
     }
     const diagonal = dot(response)
     if (!(diagonal > 0)) throw Error('Singular joint ' + j.name)
@@ -61,12 +68,16 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer) {
       return linear.dot(b.velocity) - linear.dot(a.velocity) + first.dot(a.spin) + second.dot(b.spin)
     }
     function push(impulse: number) {
+      if (reaction) {
+        reaction.linear.addScaledVector(response.linear, impulse)
+        reaction.couple.addScaledVector(couple!, impulse)
+      }
       a.velocity.addScaledVector(response.linear, -impulse * a.invMass)
       b.velocity.addScaledVector(response.linear, impulse * b.invMass)
       a.spin.addScaledVector(response.first, impulse)
       b.spin.addScaledVector(response.second, impulse)
     }
-    return { response, diagonal, dot, speed, push, error }
+    return { response, diagonal, dot, speed, push, error, couple }
   }
   for (let i = config.type === 'slider' ? 1 : 0; i < 3; i++)
     locked.push(row(i, false, delta.dot(axes[i])))
@@ -90,6 +101,25 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer) {
   let applied = 0
   return {
     locked,
+    reaction(): Reaction {
+      return {
+        name: j.name,
+        type: config.type,
+        a: config.a,
+        b: config.b,
+        dynamicA: !!a.invMass,
+        dynamicB: !!b.invMass,
+        armA: (config.type === 'slider' ? ra.clone().add(delta) : ra).toArray(),
+        armB: rb.toArray(),
+        axis: axes[0].toArray(),
+        linear: reaction!.linear.toArray(),
+        couple: reaction!.couple.toArray(),
+        drive: axial ? applied / axial.diagonal : 0,
+        limit: reaction!.limit,
+        maxEffort: motor?.maxEffort ?? 0,
+        limited: !!limits,
+      }
+    },
     report(seconds: number) {
       if (observe && motor && axial && 'axis' in config)
         observe({
@@ -147,7 +177,9 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer) {
       if (limits) {
         const v = axial.speed()
         const safe = clamp(v, Math.min(0, (limits[0] - value) / h), Math.max(0, (limits[1] - value) / h))
-        axial.push((safe - v) / axial.diagonal)
+        const stop = (safe - v) / axial.diagonal
+        if (reaction) reaction.limit += stop
+        axial.push(stop)
       }
     },
   }
@@ -158,7 +190,12 @@ function add(change: Change, response: Change, scale: number) {
   change.second.addScaledVector(response.second, scale)
 }
 
-export function nativeJoints(joints: Mount[], roots: Body[]) {
+export function nativeJoints(
+  joints: Mount[],
+  roots: Body[],
+  sink: JointSink | undefined,
+  assembly: (b: Body) => Assembly | undefined,
+) {
   let observer: Observer | undefined
   const attached = new Set(joints.flatMap(({ config }) => [config.a, config.b]))
   const excluded = new Map<string, Set<string>>()
@@ -229,12 +266,21 @@ export function nativeJoints(joints: Mount[], roots: Body[]) {
     },
     velocity(
       h: number,
-      contacts: ((friction: boolean, omega: number) => number)[],
+      contacts: ReturnType<typeof constraint>[],
       stats: { velocityPasses: number; velocityLimitHits: number },
     ) {
-      const blocks = pairs
-        .filter(({ a, b }) => a.enabled && b.enabled)
-        .map(({ j, a, b }) => ({ constraint: block(j, a, b, observer), target: targets.get(j.name) }))
+      const active = pairs.filter(({ a, b }) => a.enabled && b.enabled)
+      const capture = sink
+        ? jointAudit(
+            new Set(active.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass)),
+            contacts,
+            assembly,
+          )
+        : undefined
+      const blocks = active.map(({ j, a, b }) => ({
+        constraint: block(j, a, b, observer, !!sink),
+        target: targets.get(j.name),
+      }))
       // Reuse the same rows for every pass, including accumulated friction
       // and motor effort. A blocked motor must not drive through a stop.
       const passes = contacts.length ? 128 : blocks.length > 1 ? 16 : 1
@@ -248,6 +294,8 @@ export function nativeJoints(joints: Mount[], roots: Body[]) {
           if (i + 1 === passes) stats.velocityLimitHits++
         }
       }
+      if (sink && capture && blocks.length)
+        sink({ seconds: h, bodies: capture(), joints: blocks.map((b) => b.constraint.reaction()) })
       if (observer) for (const { constraint } of blocks) constraint.report(h)
     },
   }

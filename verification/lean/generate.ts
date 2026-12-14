@@ -113,6 +113,7 @@ for (const source of [
   'Carrier',
   'Inertia',
   'Mechanical',
+  'Joint',
   'InertiaSymmetry',
   'CompoundImpact',
   'ContactGeometry',

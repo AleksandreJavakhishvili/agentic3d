@@ -150,8 +150,8 @@ function transform(body: Body) {
 
 export const backend: PhysicsBackend = {
   name: 'agentic3d-rigid-v2',
-  async create({ instances, gravity, dt, cloth, joints, onContact, auditSubsteps = 0 }) {
-    const groups = onContact ? colliderGroups(instances) : undefined
+  async create({ instances, gravity, dt, cloth, joints, onContact, onJointSolve, auditSubsteps = 0 }) {
+    const groups = onContact || onJointSolve ? colliderGroups(instances) : undefined
     const audit = auditSubsteps
       ? impactAudit(onContact, (root) =>
           compoundMass(instances, root, groups!.get(instances[root].name)!)!,
@@ -222,7 +222,14 @@ export const backend: PhysicsBackend = {
       narrowPhaseTests: 0,
     }
     const sweep = makeSweep(fixed, moving)
-    const mounts = joints?.length ? nativeJoints(joints, roots) : undefined
+    const mounts = joints?.length
+      ? nativeJoints(joints, roots, onJointSolve, (b) =>
+          b.instance.assembly
+            ? (compoundMass(instances, b.instance.assembly.root, groups!.get(b.instance.name)!) ??
+              undefined)
+            : undefined,
+        )
+      : undefined
     const crossings = rigidCrossings(fixed, moving, mounts?.excluded)
     const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)

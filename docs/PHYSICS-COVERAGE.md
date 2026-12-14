@@ -33,7 +33,7 @@ Native plus the shared engine layers covers 18 of the 20 rows at the scopes belo
 | Replay from initial conditions | Same build, settings and inputs. [Replay tests](../tests/physics.test.ts) |
 | Simulate cloth | Pinned sheets with rigid contact. [Cloth tests](../tests/cloth.test.ts) |
 | Simulate flexible fibers | Strand motion, friction and reaction. [Impulse tests](../tests/strand-friction.test.ts) |
-| Verify recorded impacts | Exact comparisons, diagnostics and Lean checks for native rigid contacts and selected fiber impacts. [Certificate tests](../tests/contact-certificate.test.ts) and [primitive geometry tests](../tests/contact-geometry.test.ts) |
+| Verify recorded impacts | Exact comparisons, diagnostics and Lean checks for native rigid contacts and selected fiber impacts. [Certificate tests](../tests/contact-certificate.test.ts), [primitive geometry tests](../tests/contact-geometry.test.ts) and [joint balances](../tests/joint-audit.test.ts) |
 
 ## Partial workflows (2)
 

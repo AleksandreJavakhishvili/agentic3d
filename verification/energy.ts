@@ -3,6 +3,8 @@ import { coastingBrush } from '../examples/paired-brush.js'
 import { evaluate } from '../src/scene.js'
 import dial from '../examples/dial-catch.json' with { type: 'json' }
 import { type MotorImpulse, openPhysics, type EnergyReading as Reading } from '../src/sdk.js'
+import { jointStatements } from '../src/physics/joint-certificate.js'
+import type { JointSolve } from '../src/sdk.js'
 import { literals } from '../src/physics/lean-values.js'
 import type { PhysicsWorld } from '../src/physics.js'
 import { mechanicalStatements, observeMechanical } from '../src/physics/mechanical-certificate.js'
@@ -117,11 +119,21 @@ function reconstruct(
 async function* motorChecks() {
   const frame = evaluate({ ...dial, physics: { ...dial.physics, backend: 'native' } })
   const samples: MotorImpulse[] = []
-  const world = await openPhysics(frame, { onMotor: (s) => samples.push(s) })
+  const solves: JointSolve[] = []
+  const world = await openPhysics(frame, {
+    onMotor: (s) => samples.push(s),
+    onJointSolve: (s) => solves.push(s),
+  })
   try {
     world.setMotorTarget('slide', 20)
     world.step()
     assert.equal(samples.length, 4)
+    assert.equal(solves.length, 2)
+    yield* solves.flatMap(jointStatements)
+    for (const [i, s] of solves.flatMap((r) => r.joints).entries()) {
+      assert.equal(s.drive, samples[i].impulse)
+      assert.equal(s.name, samples[i].name)
+    }
     assert.ok(samples.some((s) => s.type === 'slider' && s.workJ > 0))
     assert.ok(samples.some((s) => s.type === 'hinge' && s.workJ > 0))
     assert.equal(

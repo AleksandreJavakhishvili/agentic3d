@@ -661,7 +661,7 @@ Change a running target with `world.setMotorTarget('slide', 20)` or a [sandbox m
 
 The [native solver](../src/physics/native-joints.ts) projects the locked directions using inverse mass and world inertia. It splits the external load around motion, corrects curved motion using the starting constraint directions and solves motor and contact impulses together. Iterations share one effort cap per integration step. Watch the reported gaps and axis errors on closed loops, conflicting stops and large mass ratios. Smaller steps can improve convergence. Continuous collision prediction uses free trajectories and can miss a curved path. See the [pendulum comparison](PHYSICS-COVERAGE.md#reproduce-the-hinge-check).
 
-The [energy monitor](#mechanical-energy) tracks native motor work. Rapier motor work is unavailable through the adapter. Current Lean contact certificates do not cover joint constraint impulses. The [tests](../tests/joints.test.ts) check motion, momentum transfer, limits, effort caps, rotated prefab placement, replay and offline input.
+The [energy monitor](#mechanical-energy) tracks native motor work. Rapier motor work is unavailable through the adapter. Use [joint impulse balances](../verification/README.md#joint-impulse-balances) to check the final native velocity solve against observed body motion. The separate contact certificates still exclude joints. The [tests](../tests/joints.test.ts) check motion, momentum transfer, limits, effort caps, rotated prefab placement, replay and offline input.
 
 ## Springs and elastic cables
 

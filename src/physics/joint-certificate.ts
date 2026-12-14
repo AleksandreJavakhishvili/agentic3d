@@ -1,0 +1,170 @@
+import { z } from 'zod'
+import { id } from '../id.js'
+import { assembly, assemblyDefinition, assemblyValues, matchingRoot } from './assembly-certificate.js'
+import { literals, solidShapes, orientationSchema, vectorSchema as vec } from './lean-values.js'
+import { checkContactSource, specification } from './certificate.js'
+import type { JointSolve } from './joint-audit.js'
+
+const kinds = ['fixed', 'ball', 'hinge', 'slider'] as const
+const motion = z.strictObject({ velocity: vec, spin: vec })
+const reaction = z.strictObject({
+  name: id,
+  type: z.enum(kinds),
+  a: id,
+  b: id,
+  dynamicA: z.boolean(),
+  dynamicB: z.boolean(),
+  armA: vec,
+  armB: vec,
+  axis: vec,
+  linear: vec,
+  couple: vec,
+  drive: z.number(),
+  limit: z.number(),
+  maxEffort: z.number().nonnegative(),
+  limited: z.boolean(),
+})
+const body = z.strictObject({
+  name: id,
+  mass: z.number().positive(),
+  shape: z.enum(solidShapes),
+  dimensions: vec,
+  orientation: orientationSchema,
+  assembly: assembly.optional(),
+  before: motion,
+  after: motion,
+  contactLinear: vec,
+  contactAngular: vec,
+})
+const sample = z.strictObject({
+  seconds: z.number().positive(),
+  joints: z.array(reaction).min(1).max(512),
+  bodies: z.array(body).min(1).max(1024),
+})
+
+export function jointStatements(observation: JointSolve, index: number) {
+  const { seconds, joints, bodies } = sample.parse(observation)
+  const names = new Set(bodies.map((b) => b.name))
+  if (names.size !== bodies.length || new Set(joints.map((j) => j.name)).size !== joints.length)
+    throw Error('Duplicate joint or body')
+  const values = [seconds]
+  for (const r of joints) {
+    if (
+      r.a === r.b ||
+      (!r.dynamicA && !r.dynamicB) ||
+      r.dynamicA !== names.has(r.a) ||
+      r.dynamicB !== names.has(r.b)
+    )
+      throw Error('Missing dynamic endpoint')
+    values.push(...r.armA, ...r.armB, ...r.axis, ...r.linear, ...r.couple, r.drive, r.limit, r.maxEffort)
+  }
+  for (const b of bodies) {
+    values.push(
+      b.mass,
+      ...b.dimensions,
+      ...b.orientation,
+      ...b.before.velocity,
+      ...b.after.velocity,
+      ...b.before.spin,
+      ...b.after.spin,
+      ...b.contactLinear,
+      ...b.contactAngular,
+    )
+    if (b.assembly) {
+      if (!matchingRoot(b.assembly, b.name, b.shape, b.dimensions))
+        throw Error('Inconsistent joint assembly')
+      values.push(...assemblyValues(b.assembly))
+    }
+  }
+  const enc = literals(values)
+  const { literal: n, vector: v, scale: s } = enc
+  const lines: string[] = []
+  const rows = joints.map((r, i) => {
+    const ref = 'reaction' + index + '_' + i
+    lines.push(
+      'def ' +
+        ref +
+        ' : Joint.Reaction := ⟨' +
+        [
+          kinds.indexOf(r.type),
+          v(r.armA),
+          v(r.armB),
+          v(r.axis),
+          v(r.linear),
+          v(r.couple),
+          n(r.drive),
+          n(r.limit),
+          n(r.maxEffort),
+          r.limited,
+        ].join(',') +
+        '⟩',
+    )
+    lines.push(
+      'theorem joint' +
+        index +
+        '_' +
+        i +
+        ' : Joint.accepts ' +
+        s +
+        ' ' +
+        n(seconds) +
+        ' ' +
+        ref +
+        ' = true := by decide +kernel',
+    )
+    return ref
+  })
+  for (const [i, b] of bodies.entries()) {
+    const loads = joints.flatMap((r, k) =>
+      r.a === b.name || r.b === b.name ? ['(' + rows[k] + ',' + (r.a === b.name) + ')'] : [],
+    )
+    if (!loads.length) throw Error('Unconnected joint endpoint')
+    const ref = 'jointAssembly' + index + '_' + i
+    if (b.assembly) lines.push(assemblyDefinition(ref, b.assembly, enc))
+    const data = [
+      n(b.mass),
+      solidShapes.indexOf(b.shape),
+      v(b.dimensions),
+      v(b.orientation.slice(0, 3)),
+      n(b.orientation[3]),
+      b.assembly ? 'some ' + ref : 'none',
+      v(b.before.velocity),
+      v(b.after.velocity),
+      v(b.before.spin),
+      v(b.after.spin),
+      v(b.contactLinear),
+      v(b.contactAngular),
+    ]
+    lines.push(
+      'theorem jointBody' +
+        index +
+        '_' +
+        i +
+        ' : Joint.balanced ' +
+        s +
+        ' ⟨' +
+        data.join(',') +
+        '⟩ [' +
+        loads.join(',') +
+        '] = true := by decide +kernel',
+    )
+  }
+  return lines
+}
+
+// Generate Lean only from validated numeric values, fixed tags and indices.
+export async function jointSource(samples: JointSolve[]) {
+  if (!Array.isArray(samples) || !samples.length || samples.length > 512)
+    throw Error('Expected 1 to 512 joint solves')
+  const lines = Array.from(samples, jointStatements).flat()
+  const specs = await Promise.all(
+    (['Contact', 'Balance', 'Carrier', 'Inertia', 'Mechanical', 'Motor', 'Joint'] as const).map(
+      specification,
+    ),
+  )
+  return [...specs.map((spec, i) => (i ? spec.replace(/^import Std\n/, '') : spec)), ...lines].join('\n')
+}
+
+export async function verifyJointSolves(samples: JointSolve[]) {
+  return checkContactSource(await jointSource(samples))
+}
