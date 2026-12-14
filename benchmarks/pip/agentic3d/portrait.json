@@ -1,0 +1,234 @@
+{
+  "options": {
+    "revision": 2,
+    "width": 1024,
+    "height": 1024,
+    "samples": 64
+  },
+  "quality": {
+    "toneMapping": "filmic",
+    "denoise": true
+  },
+  "original": {
+    "width": 1024,
+    "height": 1024,
+    "meanLuma": 128.12448324811427,
+    "highlightFraction": 0.00004482269287109375,
+    "shadowFraction": 0.00620269775390625
+  },
+  "fixed": {
+    "backend": "metal",
+    "sampling": {
+      "minimum": 64,
+      "maximum": 64,
+      "mean": 64,
+      "total": 67108864
+    },
+    "metrics": {
+      "width": 1024,
+      "height": 1024,
+      "meanLuma": 129.27642152699732,
+      "highlightFraction": 0,
+      "shadowFraction": 0.00045490264892578125
+    }
+  },
+  "portrait": {
+    "backend": "metal",
+    "sampling": {
+      "minimum": 48,
+      "maximum": 64,
+      "mean": 63.9246826171875,
+      "total": 67029888
+    },
+    "metrics": {
+      "width": 1024,
+      "height": 1024,
+      "meanLuma": 160.58716977637818,
+      "highlightFraction": 0.00000476837158203125,
+      "shadowFraction": 0.000179290771484375
+    }
+  },
+  "lighting": {
+    "toneMapping": "filmic",
+    "denoise": true,
+    "strategy": "camera-fill",
+    "region": {
+      "x": 0.18,
+      "y": 0.24,
+      "width": 0.45,
+      "height": 0.31
+    },
+    "budget": 6,
+    "width": 256,
+    "height": 256,
+    "samples": 12,
+    "targetLuma": 146,
+    "minContrast": 45,
+    "maxClipping": 0.02
+  },
+  "changes": {
+    "lights": {
+      "cameraFill1": {
+        "position": [
+          24.52296393786403,
+          -107.61481968932014,
+          37.42335175922326
+        ],
+        "target": [
+          3,
+          0,
+          20
+        ],
+        "size": 88.89638221646094,
+        "power": 49391.04231984444,
+        "color": "#ffffff"
+      }
+    },
+    "exposure": 0.9061605753623067
+  },
+  "trials": [
+    {
+      "score": 81.46103786737808,
+      "metrics": {
+        "pixels": 9200,
+        "meanLuma": 107.52616743478231,
+        "contrast": 51.11807614054961,
+        "clipping": 0,
+        "shadowDeficit": 0.07670295116140576
+      },
+      "changes": {}
+    },
+    {
+      "score": 83.64039991059828,
+      "metrics": {
+        "pixels": 9200,
+        "meanLuma": 113.33789395652164,
+        "contrast": 51.75092816146531,
+        "clipping": 0,
+        "shadowDeficit": 0.06750778439547347
+      },
+      "changes": {
+        "lights": {
+          "cameraFill1": {
+            "position": [
+              24.52296393786403,
+              -107.61481968932014,
+              37.42335175922326
+            ],
+            "target": [
+              3,
+              0,
+              20
+            ],
+            "size": 88.89638221646094,
+            "power": 24695.52115992222,
+            "color": "#ffffff"
+          }
+        }
+      }
+    },
+    {
+      "score": 90.53171528863854,
+      "metrics": {
+        "pixels": 9200,
+        "meanLuma": 132.31953602174084,
+        "contrast": 53.994157594449675,
+        "clipping": 0,
+        "shadowDeficit": 0.05093640075938054
+      },
+      "changes": {
+        "lights": {
+          "cameraFill1": {
+            "position": [
+              24.52296393786403,
+              -107.61481968932014,
+              37.42335175922326
+            ],
+            "target": [
+              3,
+              0,
+              20
+            ],
+            "size": 88.89638221646094,
+            "power": 24695.52115992222,
+            "color": "#ffffff"
+          }
+        },
+        "exposure": 0.7258245787439636
+      }
+    },
+    {
+      "score": 89.58818894850857,
+      "metrics": {
+        "pixels": 9200,
+        "meanLuma": 130.055252021742,
+        "contrast": 54.30747778983963,
+        "clipping": 0,
+        "shadowDeficit": 0.053690144803454444
+      },
+      "changes": {
+        "exposure": 0.8549740570048375
+      }
+    },
+    {
+      "score": 92.77663428598375,
+      "metrics": {
+        "pixels": 9200,
+        "meanLuma": 137.88488015217456,
+        "contrast": 54.08733533882568,
+        "clipping": 0,
+        "shadowDeficit": 0.04603359663490171
+      },
+      "changes": {
+        "lights": {
+          "cameraFill1": {
+            "position": [
+              24.52296393786403,
+              -107.61481968932014,
+              37.42335175922326
+            ],
+            "target": [
+              3,
+              0,
+              20
+            ],
+            "size": 88.89638221646094,
+            "power": 49391.04231984444,
+            "color": "#ffffff"
+          }
+        },
+        "exposure": 0.7258245787439636
+      }
+    },
+    {
+      "score": 94.61866734571566,
+      "metrics": {
+        "pixels": 9200,
+        "meanLuma": 142.37652491304314,
+        "contrast": 54.24162018376239,
+        "clipping": 0,
+        "shadowDeficit": 0.04266419408874338
+      },
+      "changes": {
+        "lights": {
+          "cameraFill1": {
+            "position": [
+              24.52296393786403,
+              -107.61481968932014,
+              37.42335175922326
+            ],
+            "target": [
+              3,
+              0,
+              20
+            ],
+            "size": 88.89638221646094,
+            "power": 49391.04231984444,
+            "color": "#ffffff"
+          }
+        },
+        "exposure": 0.9061605753623067
+      }
+    }
+  ]
+}

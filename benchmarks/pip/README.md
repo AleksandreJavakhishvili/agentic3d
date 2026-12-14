@@ -23,3 +23,14 @@ The scripts write editable scene.json and source.blend beside their respective P
 ## Review after reveal
 
 My preference was Blender in this pair. Its key and fill keep the eyes and paws legible, with soft highlights on the hat, bag and arms. Agentic3D has distinctive cheek tufts, a clear strap and a strong striped tail silhouette. The cap obscures the eyebrows in shadow, dark areas lose detail, small gold fragments interrupt the cap and the backdrop shows a floor seam. Both poses are fairly static. These observations suggest a follow-up with neutral exposure checks, softer fill, improved surface highlights and a continuous studio sweep. Keep that experiment separate from these originals.
+
+## Rendering follow-up
+
+The [original](agentic3d/result.png), [same lights](agentic3d/fixed.png) and [camera fill](agentic3d/portrait.png) use the same geometry and camera. The follow-up is separate from the one-shot comparison. Run from the repository root to rebuild only the follow-up.
+
+```sh
+node --import tsx benchmarks/pip/agentic3d/make.ts --scene-only
+node --import tsx benchmarks/pip/quality.ts
+```
+
+The first follow-up uses the updated native renderer with filmic mapping and denoising at 64 samples. The second also uses adaptive sampling and the highest-scoring patch from six trials. The benchmark supplies a normalized face region. The [report](agentic3d/portrait.json) preserves the settings, patch, scores and sample counts. These scores measure a lighting target within that region. They do not estimate aesthetic preference.

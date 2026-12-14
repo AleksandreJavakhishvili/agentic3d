@@ -142,5 +142,7 @@ const frame=evaluate({version:1,name:'Pip • Special Delivery',generator:'assem
  rim:panel([20,19,61],23,29000,'#ffcf92')
  }})
 writeFileSync(join(dir,'scene.json'),JSON.stringify(frame.scene))
+if (!process.argv.includes("--scene-only")) {
 const {png}=await traceImage(frame,{width:1024,height:1024,samples:64})
 writeFileSync(join(dir,'result.png'),png)
+}
