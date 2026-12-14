@@ -1,7 +1,7 @@
 import './isolated.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { evaluate, openStudio, openPhysics } from '../src/sdk.js'
+import { evaluate, openStudio, openPhysics, refinePhysics } from '../src/sdk.js'
 import { verifyOfflineWin } from './offline-win.js'
 import dial from '../examples/dial-catch.json' with { type: 'json' }
 import game from '../examples/return-trip.json' with { type: 'json' }
@@ -87,7 +87,15 @@ for (const backend of ['native', 'rapier']) {
     assert.equal(trace.samples.at(-1)!.status, 'won')
     assert.deepEqual(trace.breakpoint, sim.breakpoint)
     const sweep = await studio.call('refine_physics', { revision, steps: 1, jointWatches: [watch] })
-    const levels = sweep.jointResults![0].levels
+    const { levels, firstTiming, comparedTicks, disjointTicks, peakSeparation } = sweep.jointResults![0]
+    assert.equal(comparedTicks, 1)
+    assert.equal(disjointTicks, 0)
+    assert.equal(peakSeparation, null)
+    assert.equal(firstTiming!.minSpreadSeconds, 0)
+    const idealSeconds = (2 * Math.PI - 3) / 150
+    assert.ok(
+      firstTiming!.windows.every((w) => w.fromSeconds < idealSeconds && idealSeconds <= w.toSeconds),
+    )
     assert.deepEqual(trace.breakpoint, { kind: 'joint', ...levels[0].first })
     const expected = (2 * Math.PI - 3) / 5
     for (const { first, substeps } of levels) {
@@ -239,3 +247,34 @@ for (const backend of ['native', 'rapier']) {
     async (t) => verifyOfflineWin(t, excursion(backend), recording),
   )
 }
+
+test('motor timing drift is visible even when every resolution agrees on the tick', async () => {
+  const frame = evaluate({ ...game, physics: { ...game.physics, backend: 'native', dt: 1 / 30 } })
+  const watch = { ...mark, at: 6, sampling: 'solver' } as const
+  const result = await refinePhysics(frame, 10, [
+    watch,
+    { ...watch, sampling: 'substep' },
+    { ...watch, sampling: 'tick' },
+    { ...watch, at: 1 },
+    { ...watch, at: 1, sampling: 'tick' },
+    { ...watch, at: 75 },
+  ])
+  const [solver, authored, coarse, shifted, touching, absent] = result.jointResults!
+  assert.equal(solver.mismatchTicks, 0)
+  assert.equal(solver.comparedTicks, 1)
+  assert.equal(solver.disjointTicks, 1)
+  assert.deepEqual(solver.peakSeparation, { tick: 7, ...solver.firstTiming })
+  assert.equal(solver.firstTiming!.minSpreadSeconds, 1 / 120)
+  assert.equal(solver.firstTiming!.maxSpreadSeconds, 7 / 240)
+  assert.deepEqual(solver.firstTiming!.separated, { earlierSubsteps: 8, laterSubsteps: 1 })
+  assert.deepEqual(authored.firstTiming!.separated, { earlierSubsteps: 8, laterSubsteps: 2 })
+  assert.equal(coarse.disjointTicks, 0)
+  assert.equal(coarse.firstTiming!.maxSpreadSeconds, 1 / 30)
+  assert.equal(shifted.mismatchTicks, 2)
+  assert.equal(shifted.firstTiming!.minSpreadSeconds, 0.0125)
+  assert.equal(shifted.disjointTicks, 0)
+  assert.equal(touching.firstTiming!.minSpreadSeconds, 0)
+  assert.equal(touching.firstTiming!.separated, undefined)
+  assert.equal(absent.firstTiming, null)
+  assert.equal(absent.comparedTicks, 0)
+})

@@ -22,12 +22,49 @@ function distance(a: ArrayLike<number>, b: ArrayLike<number>, i = 0) {
   return Math.hypot(a[i] - b[i], a[i + 1] - b[i + 1], a[i + 2] - b[i + 2])
 }
 
+type Window = { substeps: number; start: number; end: number }
+
+// Work in tick units until the final conversion so adjacent sample windows
+// keep a shared boundary. The first tick starts at time zero.
+function crossingWindow(hit: Crossing, tick: number, substeps: number): Window {
+  const offset = tick - 1
+  return {
+    substeps,
+    start: offset + (hit.fromFraction ?? (hit.substep ? (hit.substep - 1) / substeps : 0)),
+    end: offset + (hit.fraction ?? (hit.substep ? hit.substep / substeps : 1)),
+  }
+}
+
+function timing(windows: Window[], dt: number) {
+  if (windows.length < 2) return null
+  const earliestEnd = windows.reduce((a, b) => (a.end <= b.end ? a : b))
+  const latestStart = windows.reduce((a, b) => (a.start >= b.start ? a : b))
+  // A broad interval can contain all the others. Its two endpoints
+  // cannot both be the first crossing for the same resolution.
+  let maxSpread = 0
+  for (const a of windows)
+    for (const b of windows) if (a !== b) maxSpread = Math.max(maxSpread, a.end - b.start)
+  const seconds = ({ substeps, start, end }: Window) => ({
+    substeps,
+    fromSeconds: start * dt,
+    toSeconds: end * dt,
+  })
+  return {
+    windows: windows.map(seconds),
+    minSpreadSeconds: Math.max(0, latestStart.start - earliestEnd.end) * dt,
+    maxSpreadSeconds: maxSpread * dt,
+    ...(latestStart.start > earliestEnd.end && {
+      separated: { earlierSubsteps: earliestEnd.substeps, laterSubsteps: latestStart.substeps },
+    }),
+  }
+}
+
 export const refinementWatches = z
   .array(z.strictObject(crossingFields))
   .min(1)
   .max(16)
   .describe(
-    'Compare first crossings and matching tick counts at each resolution. Use substep or solver sampling for brief motion.',
+    'Bound first crossing time differences and flag disjoint windows even on matching ticks. Use substep or solver sampling for brief motion.',
   )
 
 // Keep event timing fixed. Only the integration interval within a tick changes.
@@ -52,6 +89,9 @@ export async function refinePhysics(frame: Frame, steps: number, watches?: reado
       first: null as null | (Crossing & { tick: number }),
     })),
     mismatchTicks: 0,
+    comparedTicks: 0,
+    disjointTicks: 0,
+    peakSeparation: null as null | (NonNullable<ReturnType<typeof timing>> & { tick: number }),
     firstMismatch: null as null | { tick: number; presentAt: number[] },
   }))
   const worlds: PhysicsWorld[] = []
@@ -66,18 +106,27 @@ export async function refinePhysics(frame: Frame, steps: number, watches?: reado
     for (let tick = 1; tick <= steps; tick++) {
       for (const world of worlds) world.step()
       jointResults?.forEach((result, index) => {
-        const presentAt: number[] = []
+        const windows: Window[] = []
         worlds.forEach((world, i) => {
           const hit = world.jointCrossing(index)
           if (!hit) return
           const level = result.levels[i]
           level.matchedTicks++
           level.first ??= { tick, ...hit }
-          presentAt.push(level.substeps)
+          windows.push(crossingWindow(hit, tick, level.substeps))
         })
-        if (presentAt.length && presentAt.length !== worlds.length) {
+        if (windows.length && windows.length !== worlds.length) {
+          const presentAt = windows.map((w) => w.substeps)
           result.mismatchTicks++
           result.firstMismatch ??= { tick, presentAt }
+        }
+        const bounds = timing(windows, worlds[0].dt)
+        if (!bounds) return
+        result.comparedTicks++
+        if (bounds.minSpreadSeconds > 0) {
+          result.disjointTicks++
+          if (!result.peakSeparation || bounds.minSpreadSeconds > result.peakSeparation.minSpreadSeconds)
+            result.peakSeparation = { tick, ...bounds }
         }
       })
       for (const [name, positions] of buffers)
@@ -157,7 +206,17 @@ export async function refinePhysics(frame: Frame, steps: number, watches?: reado
       steps,
       configuredSubsteps: config.substeps ?? 1,
       comparisons,
-      ...(jointResults ? { jointResults } : {}),
+      ...(jointResults && {
+        jointResults: jointResults.map((result) => ({
+          ...result,
+          firstTiming: timing(
+            result.levels.flatMap(({ first, substeps }) =>
+              first ? [crossingWindow(first, first.tick, substeps)] : [],
+            ),
+            worlds[0].dt,
+          ),
+        })),
+      }),
     }
   } finally {
     for (const world of worlds) world.free()

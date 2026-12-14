@@ -979,6 +979,29 @@ Set `"sampling":"solver"` to include internal subdivisions. Compare `first.fromF
 
 Each entry in `jointResults` contains the watch, first match and count of matching ticks per resolution. `mismatchTicks` counts ticks when only some resolutions report the crossing. `firstMismatch.presentAt` lists the resolutions that detected it on the first such tick. A one-tick shift contributes two mismatches if all levels eventually detect the same single crossing. In the native example, four and eight substeps detect the mark on tick 205. One and two detect it on tick 206. The sweep applies physics inputs only. Use `trace_game` for rule actions and recorded controls.
 
+### Compare crossing times
+
+`firstTiming.windows` gives the absolute time range in seconds for the first observed crossing at each resolution, even when the ticks differ. Resolutions without a hit are omitted. With fewer than two hits across resolutions, `firstTiming` is null. Each bracket covers the sampled tick, substep or solver subdivision.
+
+- `minSpreadSeconds` measures the gap between the latest start and earliest end, floored at zero. A positive gap identifies two separated windows in `separated`. Touching windows give zero.
+- `maxSpreadSeconds` uses the furthest endpoints from two different resolutions. Together the bounds describe the range of possible timing differences among observed hits.
+- `comparedTicks` counts ticks where at least two resolutions report a hit. `disjointTicks` counts those with positive separation. `peakSeparation` gives the earliest tick with the largest positive gap and its windows, or null when none separate.
+
+For example, run the native Return Trip scene at 30 Hz in a temporary workspace.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  node -e 'const scene = require("./examples/return-trip.json"); scene.physics.dt=1/30; console.log(JSON.stringify(scene))' > "$AGENTIC3D_HOME/trip.json"
+  npm run -s open -- "$AGENTIC3D_HOME/trip.json" >/dev/null
+  npm run -s x refine_physics '{"steps":10,"jointWatches":[{"joint":"shuttle","metric":"travelMm","at":6,"direction":"rising","sampling":"solver"}]}'
+)
+```
+
+All four runs reach 6 mm on tick 7. Eight substeps bracket the mark at 204.17–208.33 ms, while one substep brackets it at 216.67–233.33 ms. The minimum spread is 8.33 ms despite zero tick mismatches.
+
+Check missing hits separately. A zero gap allows a common time within the sampled windows. It cannot establish accuracy. For repeated events, the first detected hit can correspond to different cycles if a crossing was missed. Compare against a known trajectory or measurement before choosing a timestep.
+
 ## Wheeled vehicles
 
 Add `vehicle` to a solid dynamic body. [Canal Sprint](../examples/canal-sprint.json) has four driven wheels with front steering. Local +Y points forward, +X right and +Z up. Each of 1–16 wheels has a `mount` in mm relative to the chassis center of mass. Mark steering wheels with `steer` and powered wheels with `driven`. An optional `visual` names a unique child at the unloaded axle, one `restLength` below the mount. The engine drives that child's suspension, yaw and roll. Keep it free of animation tracks and independent bodies.

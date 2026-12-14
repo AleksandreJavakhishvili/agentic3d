@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Physics refinement](PHYSICS.md#compare-crossing-times) now reports crossing time ranges, including disagreements within a single tick. A native Return Trip replay at 30 Hz exposes at least 8.33 ms of variation at the 6 mm mark across four resolutions.
+
 [Joint watches](SANDBOX.md#joint-crossings) can now sample internal solver subdivisions. [Regression tests](../tests/joint-substeps.test.ts) compare a fast hinge against its predicted crossing time and exercise the same trigger in simulation, game replay and timestep refinement on both backends.
 
 [Return Trip](GAME.md#return-trip) uses measured slider crossings to reverse a motor and score two round trips. Both native and Rapier complete the same replay in offline Chrome. Native joint evidence spans the automatic reversal at ticks 450–451.
