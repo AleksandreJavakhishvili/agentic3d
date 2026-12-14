@@ -1,3 +1,4 @@
+import { energyAudit } from './physics/energy.js'
 import type { CarrierProbe } from './physics/carrier-certificate.js'
 import type { ContactSink, ImpactReport } from './physics/impact-audit.js'
 import { strandSystem } from './physics/strands.js'
@@ -10,6 +11,7 @@ import {
   monitorContact,
   monitorViolations,
   monitorStrands,
+  energyHit,
   isStrandStop,
 } from './physics/monitor.js'
 import { forceSystem, readLoad, type Loads } from './physics/forces.js'
@@ -69,7 +71,7 @@ export const physicsSchema = z.strictObject({
     .max(1000)
     .optional()
     .describe(
-      'Enable attachment loads and swept root impulses. Mass in kg per mobile node at relativeMass 1.',
+      'Enable attachment loads and root contact impulses. Mass in kg per mobile node at relativeMass 1.',
     ),
   substeps: z
     .int()
@@ -261,7 +263,12 @@ type PhysicsInputName = z.infer<typeof physicsEngineSchema>
 /** One fixed-step world. Snapshots belong to the caller. Dispose with free(). */
 export async function openPhysics(
   frame: Frame,
-  options: { auditImpacts?: boolean; onContact?: ContactSink; carrierProbe?: CarrierProbe } = {},
+  options: {
+    energy?: boolean
+    auditImpacts?: boolean
+    onContact?: ContactSink
+    carrierProbe?: CarrierProbe
+  } = {},
 ) {
   const input = prepare(frame)
   if (!input) throw Error('Scene has no physics')
@@ -289,6 +296,15 @@ export async function openPhysics(
   const solver = await backend.create(integration)
   const disabled = new Set<string>()
   const strands = strandSystem(frame, integration, solver, disabled)
+  let energy: ReturnType<typeof energyAudit> | undefined
+  if (options.energy) {
+    try {
+      energy = energyAudit(integration, solver, disabled, springs, strands)
+    } catch (error) {
+      solver.free()
+      throw error
+    }
+  }
   const indices = new Map(instances.map(({ name }, i) => [name, i]))
   const forces = forceSystem(input.forces, indices, input)
   let hasForces = input.forces.length > 0 || forces.hasDrag
@@ -331,6 +347,7 @@ export async function openPhysics(
       point = new Vector3(...at.local).applyQuaternion(orientation).add(position)
     } else if (at) point = new Vector3(...at.world)
     solver.impulse(i, delta, point)
+    energy?.boundary()
   }
   function impulse(name: string, delta: Impulse, at?: ApplicationPoint) {
     const i = index(name, true)
@@ -361,6 +378,10 @@ export async function openPhysics(
   }
   return {
     backend: backend.name,
+    energy() {
+      check()
+      return energy?.read()
+    },
     clothPositions,
     hasCloth: input.cloth.length > 0,
     hasStrands: !!strands,
@@ -446,12 +467,15 @@ export async function openPhysics(
         }
         const capture = probe?.hit ? undefined : probe
         solver.step(seconds, external, capture)
+        energy?.afterRigid()
         strands?.step(
           seconds,
           i,
           count,
           options.carrierProbe?.tick === ticks + 1 ? options.carrierProbe : undefined,
+          energy?.afterAttachment,
         )
+        energy?.sample(ticks + 1, i + 1, external)
         if (solver.selfContacts) for (const name of solver.selfContacts) selfContacts.add(name)
         if (count > 1) {
           if (capture?.hit) capture.hit.fraction = (i + capture.hit.fraction) / count
@@ -528,6 +552,7 @@ export async function openPhysics(
       const i = index(name, true)
       solver.reset(i)
       strands?.reset(i, ticks * dt)
+      energy?.boundary()
       authored.add(name)
       invalidated.add(name)
     },
@@ -553,6 +578,7 @@ export async function openPhysics(
       solver.enable(i, enabled)
       if (enabled) disabled.delete(name)
       else disabled.add(name)
+      energy?.boundary()
       invalidated.add(name)
     },
     free() {
@@ -569,6 +595,7 @@ export async function simulate(
   steps: number,
   stride: number,
   options: {
+    energy?: boolean
     profile?: boolean
     rays?: RayQuery[]
     observe?: string[]
@@ -582,6 +609,7 @@ export async function simulate(
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
   const start = options.profile ? performance.now() : 0
   const world = await openPhysics(frame, {
+    energy: options.energy || options.stop?.kind === 'energyGain',
     onContact: options.onContact,
     carrierProbe: options.carrierProbe,
     auditImpacts: options.profile || options.stop?.kind === 'violation',
@@ -613,6 +641,7 @@ export async function simulate(
     monitor.inspect(0)
     const snapshot = (step: number, contacts = world.contacts()) => ({
       step,
+      ...(options.energy || stop?.kind === 'energyGain' ? { energy: world.energy() } : {}),
       contacts,
       transforms: world.transforms(),
       ...(observe.length ? { motion: monitor.motion() } : {}),
@@ -628,6 +657,7 @@ export async function simulate(
       impact = world.step(pair)
       if (profile) profile.stepMs += performance.now() - before
       if (observe.length) breakpoint = monitor.inspect(step) ?? null
+      if (stop?.kind === 'energyGain') breakpoint = energyHit(stop, world)
       if (fiberStop) breakpoint = fiberStop(step)
       if (verification) breakpoint = verification.inspect()
       if (contact && stop?.kind === 'selfContact')

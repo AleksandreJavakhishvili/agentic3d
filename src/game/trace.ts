@@ -1,5 +1,7 @@
 import {
   monitorMotion,
+  energyHit,
+  energyOption,
   monitorViolations,
   monitorStrands,
   isStrandStop,
@@ -19,6 +21,7 @@ import { createSession, runInputs } from './session.js'
 
 export const traceShape = {
   inputs: inputSchema,
+  energy: energyOption,
   observe: z
     .array(id)
     .min(1)
@@ -76,7 +79,9 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
     if (match && !breakpoint) breakpoint = entry
     if (count++ >= offset && timeline.length < limit) timeline.push(entry)
   }
+  const energy = options.energy || stop?.kind === 'energyGain'
   const session = await createSession(frame, {
+    energy,
     auditImpacts: stop?.kind === 'violation',
     event(e) {
       record(
@@ -115,6 +120,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
       )
       return {
         tick: ticks,
+        ...(energy ? { energy: session.energy() } : {}),
         status,
         score,
         objects,
@@ -134,6 +140,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
     const samples = [sample()]
     runInputs(session, inputs, (tick) => {
       if (observe.length) breakpoint = monitor.inspect(tick) ?? breakpoint
+      if (stop?.kind === 'energyGain') breakpoint = energyHit(stop, session)
       if (fiberStop) breakpoint = fiberStop(tick)
       if (verification) breakpoint = verification.inspect()
       if (contact && stop?.kind === 'selfContact')

@@ -12,6 +12,7 @@ import { Vector3, Matrix4 } from 'three'
 const pairKey = (a: string, b: string) => (a < b ? a + ':' + b : b + ':' + a)
 type Observer = {
   auditImpacts?: boolean
+  energy?: boolean
   event(event: GameEvent): void
   rule(tick: number, index: number, decision: RuleDecision): void
 }
@@ -43,7 +44,10 @@ export async function createSession(frame: Frame, observer?: Observer) {
   }
   const deform = fiberMotion(frame)
   const movingSurfaces = Object.keys(frame.model.objects).filter((name) => deforms(frame.scene, name))
-  const world = await openPhysics(frame, { auditImpacts: observer?.auditImpacts })
+  const world = await openPhysics(frame, {
+    auditImpacts: observer?.auditImpacts,
+    energy: observer?.energy,
+  })
   function transforms() {
     const matrices = world.transforms()
     const roots = new Map<string, Matrix4>()
@@ -276,6 +280,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     dt,
     backend: world.backend,
     motion: world.motion,
+    energy: world.energy,
     diagnostics: world.diagnostics,
     firstViolation: world.firstViolation,
     selfContact: world.selfContact,

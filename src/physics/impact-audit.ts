@@ -61,7 +61,9 @@ export type ImpactReport = {
   firstViolation?: Failure
 }
 
-function state(body: State) {
+export function rigidState(
+  body: Pick<State, 'invMass' | 'velocity' | 'spin' | 'inverse' | 'invInertia'>,
+) {
   const momentum = body.invMass ? body.velocity.clone().divideScalar(body.invMass) : new Vector3()
   const angular = body.invMass
     ? body.spin
@@ -73,7 +75,7 @@ function state(body: State) {
   return { momentum, angular, energy: (body.velocity.dot(momentum) + body.spin.dot(angular)) / 2 }
 }
 
-function reading(body: State, measured = state(body)): BodyReading {
+function reading(body: State, measured = rigidState(body)): BodyReading {
   return {
     velocity: body.velocity.toArray(),
     spin: body.spin.toArray(),
@@ -86,7 +88,7 @@ type Account = {
   initial?: BodyReading
   body: State
   event: Event
-  before: ReturnType<typeof state>
+  before: ReturnType<typeof rigidState>
   net: Vector3
   torque: Vector3
   impulseScale: number
@@ -157,7 +159,7 @@ export function impactAudit(onContact?: ContactSink) {
     if (!body.invMass) return
     let account = accounts.get(body)
     if (!account) {
-      const before = state(body)
+      const before = rigidState(body)
       account = {
         initial: onContact ? reading(body, before) : undefined,
         body,
@@ -277,7 +279,7 @@ export function impactAudit(onContact?: ContactSink) {
     while (stack.length) {
       const entry = stack.pop()!
       const { body, before, net, torque } = entry
-      const after = state(body)
+      const after = rigidState(body)
       const delta = after.momentum.clone().sub(before.momentum)
       const event = { ...entry.event, body: body.instance.name }
       report.bodyChecks++

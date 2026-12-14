@@ -1,6 +1,6 @@
 import { certificateSchema, contactCertificate } from './physics/certificate.js'
 import { growFibers, fiberShape } from './fibers.js'
-import { simulationStop, observedNames } from './physics/monitor.js'
+import { simulationStop, observedNames, energyOption } from './physics/monitor.js'
 import { joinSweeps, joinSweepsShape } from './join-sweeps.js'
 import { readFile } from 'node:fs/promises'
 import { auditSupport, supportAuditShape } from './support-audit.js'
@@ -275,6 +275,7 @@ export const commands = {
         ),
       rays: raysSchema.optional(),
       stop: simulationStop.optional(),
+      energy: energyOption,
       observe: z
         .array(id)
         .min(1)
@@ -311,6 +312,7 @@ export const commands = {
       const result = await simulate(frame, a.steps, a.stride, {
         onContact: certificate?.carrierProbe ? undefined : certificate?.record,
         carrierProbe: certificate?.carrierProbe,
+        energy: a.energy,
         profile: a.profile,
         rays: a.rays,
         observe: a.observe,

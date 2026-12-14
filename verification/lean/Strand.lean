@@ -147,3 +147,27 @@ theorem freeFall (x v g travel drag spring out : Rat)
   grind
 
 end Attachment
+
+namespace Energy
+
+-- One coordinate. x is displacement from rest, d the correction,
+-- k spring stiffness and f the signed gravitational force.
+theorem projection (x d k f : Rat) :
+    (k*(x+d)*(x+d)/2 - f*(x+d)) - (k*x*x/2 - f*x) =
+      (k*x-f)*d + k*d*d/2 := by
+  grind
+
+-- Local passivity requires the kinetic loss to cover any increase
+-- in stored energy. The terms here are summed over all affected bodies.
+theorem passive (beforeK afterK beforeU afterU : Rat)
+    (covered : afterU-beforeU ≤ beforeK-afterK) :
+    afterK+afterU ≤ beforeK+beforeU := by
+  grind
+
+-- Compose adjacent verified intervals including signed external work.
+theorem compose (start mid finish workA workB boundA boundB : Rat)
+    (a : mid-start-workA ≤ boundA) (b : finish-mid-workB ≤ boundB) :
+    finish-start-(workA+workB) ≤ boundA+boundB := by
+  grind
+
+end Energy

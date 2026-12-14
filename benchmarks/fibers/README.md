@@ -207,10 +207,23 @@ Run `node --import tsx benchmarks/fibers/reaction.ts` from the studio directory.
 | Backend | Fine node mass | Lower final vx (mm/s) | Upper final vx (mm/s) | Swept corrections |
 | --- | --- | ---: | ---: | ---: |
 | Native | Feedback off | 80 | −80 | 3140 |
-| Native | 1 mg | 66.442 | −65.178 | 2686 |
+| Native | 1 mg | 65.914 | −64.605 | 2715 |
 | Rapier | Feedback off | 80 | −80 | 3155 |
-| Rapier | 1 mg | 66.704 | −65.464 | 2593 |
+| Rapier | 1 mg | 65.170 | −63.814 | 2810 |
 
-With feedback enabled, these results include both attachment loads and swept impacts. Earlier runs at commit `900b2a9` included only the latter and finished near 78 mm/s. Neither backend hit the search limit in this run. The correction counts include repeated interactions. Small trajectory differences change later contacts. The carriers alone form an open system because mobile strand nodes also carry momentum. These numbers exercise [swept root reactions](../../docs/PHYSICS.md#swept-fiber-reactions) and do not establish material accuracy for a real brush.
+With feedback enabled, these results include both attachment loads and first-pass impacts. Earlier runs at commit `900b2a9` included only the latter and finished near 78 mm/s. Neither backend hit the search limit in this run. The correction counts include repeated interactions. Small trajectory differences change later contacts. The carriers alone form an open system because mobile strand nodes also carry momentum. These numbers exercise [swept root reactions](../../docs/PHYSICS.md#swept-fiber-reactions) and do not establish material accuracy for a real brush.
 
-The [Lean carrier check](../../verification/README.md#attachment-loads) uses the same coasting fixture. For a separate controlled reversal, use `pairedBrush()` with its animation intact, set `physics.strandNodeMassKg` to 0.000001 and enable CCD on the coarse layer. The fine layer reached 0.978 mN at tick 61, substep 2, while its tick average was 0.844 mN. The [load breakpoint](../../docs/PHYSICS.md#carrier-load-peaks) at 0.9 mN caught this reversal with a sampling stride of 100 ticks.
+The [Lean carrier check](../../verification/README.md#attachment-loads) uses the same coasting fixture. For a separate controlled reversal, use `pairedBrush()` with its animation intact, set `physics.strandNodeMassKg` to 0.000001 and enable CCD on the coarse layer. The fine layer reached 0.981 mN at tick 61, substep 2, while its tick average was 0.851 mN. The [load breakpoint](../../docs/PHYSICS.md#carrier-load-peaks) at 0.9 mN caught this reversal with a sampling stride of 100 ticks.
+
+## Energy balance
+
+Run `node --import tsx benchmarks/fibers/energy.ts`. This advances the 1 mg coasting fixture for 120 ticks and fails at a positive substep residual change of 1 nJ or greater. Each run starts at approximately 66.4576 µJ. The table shows final mechanical energy in µJ.
+
+| Substeps | Native | Rapier |
+| ---: | ---: | ---: |
+| 1 | 47.1891 | 46.6438 |
+| 2 | 46.1326 | 45.4193 |
+| 4 | 41.6387 | 41.8269 |
+| 8 | 40.6166 | 40.8243 |
+
+Before resolving closing velocity for persistent contacts, the eight-substep runs gained about 53 nJ at tick 12, substep 2. Native contact cleanup added 92.94 nJ of potential energy while contact motion lost 20.30 nJ and attachment lost 19.39 nJ. After the change the largest positive rise across all runs was 2.72 × 10⁻²⁰ J or less. Damping and inelastic impacts dissipate energy. Step size still affects the result, and these runs establish neither convergence nor physical calibration.

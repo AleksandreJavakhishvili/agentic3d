@@ -245,3 +245,13 @@ Balance capture requires every pair and manifold point in a selected subdivision
 Vector residuals use a Euclidean tolerance of 10⁻⁸ in mm/s, kg·mm/s or kg·mm²/s as appropriate. The energy allowance is 10⁻⁸ kg·mm²/s². The file also proves the point-work identity and a kinetic energy identity assuming a symmetric mass or inertia map. On rejection, `failedCheck` names the assertion, `failedSample` locates the point or the first sample of the body or group, and `failedEndpoint` selects the zero-based pair member for a body failure.
 
 These checks use recorded momentum and motion. They do not independently derive the inertia tensor from geometry, authenticate the inputs, prove collision detection complete, or cover integration between subdivisions. A verified result applies only to the main rigid velocity solves represented in the packet.
+
+## Energy bounds
+
+The generated Lean file includes three rational identities and implications from [Strand.lean](lean/Strand.lean).
+
+- `Energy.projection` gives the change in potential along one coordinate as (kx − f)d + kd²/2 for displacement x relative to rest, correction d, stiffness k and constant force f. Sum over coordinates for isotropic springs with stationary targets during correction.
+- `Energy.passive` bounds total mechanical energy when the kinetic loss covers the potential increase.
+- `Energy.compose` adds two consecutive residual bounds with signed external work and a shared intermediate energy.
+
+These are conditional statements. An impulse can remove kinetic energy while a position correction adds more spring energy than was removed. The [runtime monitor](../docs/PHYSICS.md#mechanical-energy) measures that failure mode with floating-point arithmetic. The proofs do not establish that every solver step satisfies the premises, bound numerical roundoff or validate the material model. The stationary overlap regression deliberately violates the budget to check detection.

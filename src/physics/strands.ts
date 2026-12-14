@@ -324,6 +324,7 @@ export function strandSystem(
       name,
       pose,
       system,
+      animated: local?.driven,
       reset,
       body,
       driven,
@@ -384,18 +385,57 @@ export function strandSystem(
     return layer
   }
   return {
+    driven: layers.some((l) => l.animated),
+    massKg: kg,
+    energy() {
+      let kinetic = 0,
+        elastic = 0,
+        potential = 0
+      const { stride, joint, tip, jointTarget, tipTarget } = layout
+      const pos = new Vector3(),
+        other = new Vector3()
+      for (const {
+        body,
+        settings,
+        system: { data },
+      } of layers) {
+        if (body !== undefined && disabled.has(input.instances[body].name)) continue
+        const m = kg! * (settings.relativeMass ?? 1)
+        const k = m * (2 * Math.PI * settings.frequencyHz) ** 2
+        for (let j = 0; j < data.length; j += stride) {
+          for (let i = joint; i <= tip; i += 6) {
+            pos.fromArray(data, j + i)
+            potential -= m * pos.dot(gravity)
+            kinetic +=
+              (0.5 * m * pos.distanceToSquared(other.fromArray(data, j + i + 3))) / input.dt ** 2
+            elastic +=
+              0.5 *
+              k *
+              pos.distanceToSquared(other.fromArray(data, j + (i === joint ? jointTarget : tipTarget)))
+          }
+        }
+      }
+      return { kinetic, elastic, potential }
+    },
     reset(index: number, seconds: number) {
       loads?.reset(index)
       for (const layer of layers) if (layer.body === index) layer.reset(seconds)
       for (const group of solvers) group.reset(index)
     },
-    step(seconds: number, index: number, count: number, probe?: CarrierProbe) {
+    step(
+      seconds: number,
+      index: number,
+      count: number,
+      probe?: CarrierProbe,
+      afterAttachment?: () => void,
+    ) {
       const body = probe ? ids.get(probe.name) : undefined
       const before = body === undefined ? undefined : carrierMotion(solver.motion(body))
       for (const group of solvers) group.captureStart?.()
       loads?.capture(index)
       for (const { pose, system, body } of layers) system.step(pose(seconds), loads?.drift(body))
       loads?.solve(count)
+      if (solvers.length) afterAttachment?.()
       for (const group of solvers) group.solve(index, count)
       if (probe && body !== undefined && before && loads) {
         const { config, half } = input.instances[body]

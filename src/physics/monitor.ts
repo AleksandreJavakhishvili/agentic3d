@@ -37,8 +37,23 @@ export const contactPair = z
   .tuple([id, id])
   .refine(([a, b]) => a !== b, 'Contact requires distinct bodies')
 const phase = z.enum(['begin', 'end']).describe('First touching tick or first subsequent separated tick')
+export const energyOption = z
+  .boolean()
+  .optional()
+  .describe(
+    'Track mechanical energy and work in joules at every substep. Requires undriven supports and explicit fiber mass. Excludes cloth.',
+  )
 export const simulationStop = z.discriminatedUnion('kind', [
   physicalStop,
+  z
+    .strictObject({
+      kind: z.literal('energyGain'),
+      metric: z.enum(['cumulative', 'substep']),
+      atLeastJ: z.number().positive(),
+    })
+    .describe(
+      'Stop after the first tick reaching an energy gain threshold after subtracting external work',
+    ),
   z.strictObject({
     kind: z.literal('strandLoad'),
     entity: id,
@@ -47,7 +62,7 @@ export const simulationStop = z.discriminatedUnion('kind', [
       .number()
       .positive()
       .describe(
-        'Stop on the first tick whose peak substep load reaches this magnitude, including swept root impulses',
+        'Stop on the first tick whose peak substep load reaches this magnitude, including root contact impulses',
       ),
   }),
   z
@@ -78,6 +93,7 @@ export type SimulationStop = z.output<typeof simulationStop>
 type ContactStop = Extract<SimulationStop, { kind: 'contact' | 'selfContact' }>
 export type SimulationHit =
   | PhysicalHit
+  | (Extract<SimulationStop, { kind: 'energyGain' }> & { tick: number; substep: number; valueJ: number })
   | (Extract<SimulationStop, { kind: 'strandLoad' }> & {
       tick: number
       body: string
@@ -132,6 +148,15 @@ export function monitorStrands(
     const value = state.maxSquaredDeficitMm2!
     return value >= stop.atLeastMm2 ? { ...stop, tick, value } : null
   }
+}
+
+export function energyHit(
+  stop: Extract<SimulationStop, { kind: 'energyGain' }>,
+  session: Pick<PhysicsWorld, 'energy'>,
+) {
+  const report = session.energy()!
+  const peak = stop.metric === 'substep' ? report.peakRise : report.peakGain
+  return peak.valueJ >= stop.atLeastJ ? { ...stop, ...peak } : null
 }
 
 export function monitorViolations(session: Pick<PhysicsWorld, 'diagnostics' | 'firstViolation'>) {

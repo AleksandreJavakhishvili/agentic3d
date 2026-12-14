@@ -39,7 +39,7 @@ export function strandContacts(inputs: ContactLayer[], reaction?: ReturnType<typ
       ...input,
       inverseMass: 1 / (input.relativeMass ?? 1),
       start,
-      previous: continuous ? new Float64Array(input.data.length) : undefined,
+      previous: continuous || reaction ? new Float64Array(input.data.length) : undefined,
       sweptCorrections: 0,
       sweepLimitHits: 0,
       firstSweepFraction: 1,
@@ -209,7 +209,7 @@ export function strandContacts(inputs: ContactLayer[], reaction?: ReturnType<typ
     left: Layer,
     right: Layer,
     inspect: boolean,
-    continuousPass: boolean,
+    velocityPass: boolean,
   ) {
     const ai = (i >> 1) * stride,
       bi = (j >> 1) * stride
@@ -220,7 +220,7 @@ export function strandContacts(inputs: ContactLayer[], reaction?: ReturnType<typ
     u.fromArray(left.data, ai + (i & 1 ? tip : baseIndex)).sub(a)
     v.fromArray(right.data, bi + (j & 1 ? tip : baseIndex)).sub(b)
     w.subVectors(a, b)
-    const sweep = continuousPass && (left.ccd || right.ccd)
+    const sweep = velocityPass && (left.ccd || right.ccd)
     let fraction: number | undefined
     if (sweep) {
       const initialA = left.previous!,
@@ -289,37 +289,40 @@ export function strandContacts(inputs: ContactLayer[], reaction?: ReturnType<typ
       n.normalize()
       distance += (1 - fraction) * (n.dot(deltaW) + s * n.dot(deltaU) - t * n.dot(deltaV))
       if (distance >= width(s, t)) return false
-      if (left.velocity && right.velocity) {
-        const first =
-          !(i & 1) && reaction
-            ? reaction.root(left.body, left.data, ai + baseIndex, s, left.name)
-            : undefined
-        const second =
-          !(j & 1) && reaction
-            ? reaction.root(right.body, right.data, bi + baseIndex, -t, right.name)
-            : undefined
-        const response =
-          first || second
-            ? reaction!.response(n, first, second, equal ? (left.relativeMass ?? 1) : 1)
-            : undefined
-        const approach =
-          speed(left, i, s, !!first?.dynamic) -
-          speed(right, j, t, !!second?.dynamic) +
-          (response?.speed ?? 0)
-        if (approach < 0) {
-          const impulse = -approach / (inverseEffectiveMass + (response?.inverseMass ?? 0))
-          response?.apply(impulse)
-          const x = (i >> 1) * 6,
-            y = (j >> 1) * 6
-          move(left.velocity, x, invLeft * p * impulse)
-          move(right.velocity, y, -invRight * q * impulse)
-          if (r) move(left.velocity, x + 3, invLeft * r * impulse)
-          if (h) move(right.velocity, y + 3, -invRight * h * impulse)
-        }
-      }
       for (const layer of left === right ? [left] : [left, right]) {
         layer.sweptCorrections++
         layer.firstSweepFraction = Math.min(layer.firstSweepFraction, (substep + fraction) / substeps)
+      }
+    }
+    // Persistent overlaps can continue to close even without a new
+    // swept entry. Resolve their approach at the current witness too.
+    if ((fraction !== undefined || (velocityPass && reaction)) && left.velocity && right.velocity) {
+      if (fraction === undefined) n.normalize()
+      const first =
+        !(i & 1) && reaction
+          ? reaction.root(left.body, left.data, ai + baseIndex, s, left.name)
+          : undefined
+      const second =
+        !(j & 1) && reaction
+          ? reaction.root(right.body, right.data, bi + baseIndex, -t, right.name)
+          : undefined
+      const response =
+        first || second
+          ? reaction!.response(n, first, second, equal ? (left.relativeMass ?? 1) : 1)
+          : undefined
+      const approach =
+        speed(left, i, s, !!first?.dynamic) -
+        speed(right, j, t, !!second?.dynamic) +
+        (response?.speed ?? 0)
+      if (approach < 0) {
+        const impulse = -approach / (inverseEffectiveMass + (response?.inverseMass ?? 0))
+        response?.apply(impulse)
+        const x = (i >> 1) * 6,
+          y = (j >> 1) * 6
+        move(left.velocity, x, invLeft * p * impulse)
+        move(right.velocity, y, -invRight * q * impulse)
+        if (r) move(left.velocity, x + 3, invLeft * r * impulse)
+        if (h) move(right.velocity, y + 3, -invRight * h * impulse)
       }
     }
     n.setLength(((ra === rb ? ra * (p + q) : ra * p + rb * q) - distance) / inverseEffectiveMass)
@@ -332,7 +335,8 @@ export function strandContacts(inputs: ContactLayer[], reaction?: ReturnType<typ
     return true
   }
   function scan(iteration: number, inspect = false) {
-    const continuousPass = continuous && !inspect && iteration === 0
+    const velocityPass = !inspect && iteration === 0
+    const continuousPass = continuous && velocityPass
     let dx = 0,
       dy = 0,
       dz = 0
@@ -399,7 +403,7 @@ export function strandContacts(inputs: ContactLayer[], reaction?: ReturnType<typ
           right = owners[j >> 1]
         if (left === right && !left.selfCollision) continue
         if (!inspect && (iteration >= left.iterations || iteration >= right.iterations)) continue
-        if (project(i - 2 * left.start, j - 2 * right.start, left, right, inspect, continuousPass))
+        if (project(i - 2 * left.start, j - 2 * right.start, left, right, inspect, velocityPass))
           changed = true
       }
     }
@@ -407,11 +411,12 @@ export function strandContacts(inputs: ContactLayer[], reaction?: ReturnType<typ
   }
   return {
     reset,
-    captureStart: continuous
-      ? () => {
-          for (const layer of layers) layer.previous!.set(layer.data)
-        }
-      : undefined,
+    captureStart:
+      continuous || reaction
+        ? () => {
+            for (const layer of layers) layer.previous!.set(layer.data)
+          }
+        : undefined,
     solve(correct: (index: number) => void, index = 0, count = 1) {
       substep = index
       substeps = count

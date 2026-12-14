@@ -182,5 +182,16 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
       set(s.visual, new Matrix4().compose(p.lerp(q, 0.5), rotation, scale).toArray())
     }
   }
-  return { step, place }
+  function potential(motions: ReturnType<Solver['motion']>[], disabled: ReadonlySet<string>) {
+    let energy = 0
+    for (const { s, a, b, ra, rb } of links) {
+      if (disabled.has(s.a) || disabled.has(s.b)) continue
+      const p = ra.clone().applyQuaternion(motions[a].orientation).add(motions[a].position)
+      const q = rb.clone().applyQuaternion(motions[b].orientation).add(motions[b].position)
+      const stretch = p.distanceTo(q) - s.restLength
+      if (!s.tensionOnly || stretch > 0) energy += 0.5 * s.stiffness * stretch * stretch
+    }
+    return energy
+  }
+  return { step, place, potential }
 }

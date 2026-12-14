@@ -14,11 +14,11 @@ for (const [name, matrix] of Object.entries(result.frames.at(-1)!.transforms)) {
 
 ## Swept fiber reactions
 
-Set `physics.strandNodeMassKg` between 10⁻¹² and 1000 kg to enable feedback. For additional impact feedback, enable [strand CCD and contact](MODELING.md#strand-dynamics) for the relevant layers. The effective mass of each mobile node is this value times its layer's `relativeMass`. Rigid body masses stay as authored.
+Set `physics.strandNodeMassKg` between 10⁻¹² and 1000 kg to enable feedback. Enable [strand contact](MODELING.md#strand-dynamics) for impact feedback. The first pass resolves closing velocity for persistent overlaps and discrete contacts. CCD also detects swept entries. The effective mass of each mobile node is this value times its layer's `relativeMass`. Rigid body masses stay as authored.
 
 After each rigid substep the [attachment solve](../src/physics/strand-load.ts) measures how far strand velocities depart from free flight under gravity. It includes restoring springs, relative drag and the initial length projection. Layers on one carrier share a single recoil solve about their combined center of mass. The solver changes velocities only. Position changes from recoil appear on the next substep.
 
-Read `strands.<layer>.attachmentLoad` from a simulation sample or `world.strandState()` in the SDK. The world vectors `newtons` and `torqueNmm` are tick averages for that layer, with torque about the carrier center. Fixed and kinematic supports report the load they would receive. No field is emitted without a carrier or when the mass option is absent. This measurement excludes subsequent swept contact impulses.
+Read `strands.<layer>.attachmentLoad` from a simulation sample or `world.strandState()` in the SDK. The world vectors `newtons` and `torqueNmm` are tick averages for that layer, with torque about the carrier center. Fixed and kinematic supports report the load they would receive. No field is emitted without a carrier or when the mass option is absent. This measurement excludes subsequent contact impulses.
 
 The strand contact solver then applies the signed pin share of a closing impact at the current world root. This changes linear and angular velocities immediately. The next substep integrates the changed pose. Repeated contacts read the updated velocities. For two roots on the same body the solver combines their signed contributions before computing translational and rotational inverse mass. A child animated relative to a dynamic parent contributes prescribed motion in the current parent frame. Fixed and kinematic bodies receive no impulse.
 
@@ -26,7 +26,7 @@ Static overlap cleanup after the velocity solve does not add an impulse. Large r
 
 ### Carrier load peaks
 
-For the full reaction on the carrier from one layer, read `strands.<layer>.carrierLoad` or `world.strandLoad(layer)`. This includes the attachment load and swept pin impulses. The SDK accessor skips the overlap scan. It returns `undefined` without a measured layer. The field `body` names the nearest physics carrier. Fixed and kinematic bodies report the reaction a support absorbs while maintaining the prescribed pose.
+For the full reaction on the carrier from one layer, read `strands.<layer>.carrierLoad` or `world.strandLoad(layer)`. This includes the attachment load and pin contact impulses. The SDK accessor skips the overlap scan. It returns `undefined` without a measured layer. The field `body` names the nearest physics carrier. Fixed and kinematic bodies report the reaction a support absorbs while maintaining the prescribed pose.
 
 Use this stop in `simulate` or `trace_game` to catch a short load between saved frames.
 
@@ -569,3 +569,23 @@ A simulation override replaces the entire medium. Pass `null` to disable it. Cap
 The solver samples relative velocity after scheduled impulses at tick start. In SI units, force is half the density times effective area times the magnitude of relative velocity times the vector (flow minus body velocity). The load acts through the center of mass. Inspect `appliedLoads` for the combined drag and commanded forces. Each fixed tick caps drag impulse at the relative momentum to prevent drag alone reversing the relative velocity. Reduce the timestep for accuracy in dense media.
 
 The [analytic fixtures](../tests/drag.test.ts) check convergence toward 5 m/s after one second coasting from 10 m/s, terminal descent at 10 m/s, stiff flow and capture replay. This model omits lift, buoyancy, wakes, angular drag and orientation-dependent area. Drone Park retains its own flight dynamics.
+
+## Mechanical energy
+
+Use `openPhysics(frame, {energy:true})` and read `world.energy()`, or pass `energy:true` to `simulate` or `trace_game`. Every saved frame or game sample includes a snapshot. To pause on an unexplained gain of at least one nanojoule in a single substep, supply
+
+```json
+{"stop":{"kind":"energyGain","metric":"substep","atLeastJ":1e-9}}
+```
+
+This automatically enables accounting. Use `cumulative` for net gain since the initial state. Both modes finish the first triggering tick and identify the largest gain encountered for the selected metric, even between saved frames. Tick and substep indices start at one. A zero peak with index zero means no positive gain occurred.
+
+All energies are in joules. `totalJ` sums rigid and fiber kinetic energy, gravity relative to the origin, rigid spring energy and fiber restoring energy. Each mobile node uses stiffness m(2πf)² and velocity from its stored displacement over the substep. Slack tension springs store zero. The monitor measures jumps at impulse, reset and enable boundaries as `inputJ`. Held forces use force dotted with center displacement, and torque work uses the mean of the endpoint angular velocities.
+
+```text
+residualJ = totalJ − initialJ − inputJ − forceWorkJ − torqueWorkJ
+```
+
+`peakGain` tracks the largest positive residual. `peakRise` tracks the largest positive change in residual, broken down into rigid integration after work, attachment, contact kinetic and contact potential terms. The contact stage includes position and length cleanup. Losses from damping and friction remain in the residual and can hide gains elsewhere. Work estimates, finite precision, initial penetration and discrete integration affect these values. Compare multiple step sizes and set a tolerance appropriate to the scene.
+
+Cloth, driven supports, animated roots and dynamic fibers without a physical mass are rejected. The monitor observes solver state and shares engine mass properties. See the [proof boundaries](../verification/README.md#energy-bounds) and [brush experiment](../benchmarks/fibers/README.md#energy-balance).
