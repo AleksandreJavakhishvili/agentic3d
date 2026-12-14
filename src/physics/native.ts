@@ -1,3 +1,7 @@
+import { boxContact } from './box-contact.js'
+import { boxCylinder } from './box-cylinder.js'
+import { constraint } from './impulse.js'
+import type { Manifold } from './contact.js'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import type { PhysicsBackend, PhysicsInput } from '../physics.js'
 
@@ -7,13 +11,24 @@ function makeBody(instance: Instance) {
   const radius = config.shape === 'sphere' ? Math.max(half.x, half.y, half.z) : 0
   const dynamic = config.type === 'dynamic'
   const invMass = dynamic ? 1 / config.mass : 0
+  const { x, y, z } = half
+  const invInertia = !dynamic
+    ? new Vector3()
+    : radius
+      ? new Vector3().setScalar((2.5 * invMass) / (radius * radius))
+      : new Vector3(
+          (3 * invMass) / (y * y + z * z),
+          (3 * invMass) / (x * x + z * z),
+          (3 * invMass) / (x * x + y * y),
+        )
   return {
     instance,
     enabled: true,
+    bound: radius || (config.shape === 'cylinder' ? Math.hypot(Math.max(x, y), z) : half.length()),
     radius,
     invMass,
     travel: new Vector3(),
-    invInertia: dynamic ? (2.5 * invMass) / (radius * radius) : 0,
+    invInertia,
     position: center.clone().applyQuaternion(rotation).add(position),
     orientation: rotation.clone(),
     inverse: rotation.clone().invert(),
@@ -51,7 +66,7 @@ function cylinderContact(n: Vector3, radius: number, cylinder: Body): Contact | 
 }
 
 // Always orient the normal from B toward the dynamic sphere A.
-function contact(a: Body, b: Body): Contact | undefined {
+function sphereContact(a: Body, b: Body): Contact | undefined {
   const n = a.position.clone().sub(b.position)
   if (b.radius) {
     const r = a.radius + b.radius
@@ -80,43 +95,46 @@ function contact(a: Body, b: Body): Contact | undefined {
   n.set(0, 0, 0).setComponent(axis, nearest.getComponent(axis) < 0 ? -1 : 1)
   return { n: n.applyQuaternion(b.orientation), overlap: a.radius + gap }
 }
-function resolve(a: Body, b: Body, { n, overlap }: Contact, bounceThreshold: number) {
-  const inv = a.invMass + b.invMass
-  const relative = a.velocity.clone().sub(b.velocity)
-  // A rotating obstacle moves at the contact point even if its origin is fixed.
-  if (b.instance.drive) {
-    const arm = a.position.clone().sub(b.position).addScaledVector(n, -a.radius)
-    relative.sub(b.spin.clone().cross(arm))
+function contact(a: Body, b: Body): Manifold | undefined {
+  if (a.radius || b.radius) {
+    const [sphere, other] = a.radius ? [a, b] : [b, a]
+    const c = sphereContact(sphere, other)
+    if (!c) return
+    const point = sphere.position.clone().addScaledVector(c.n, -sphere.radius)
+    return { n: a.radius ? c.n : c.n.negate(), overlap: c.overlap, points: [point] }
   }
-  const vn = relative.dot(n)
-  const elasticity =
-    -vn > bounceThreshold ? (a.instance.config.restitution + b.instance.config.restitution) / 2 : 0
-  // Return the normal travel after impact. Exact for constant-speed planar
-  // hits, approximate for glancing hits. Never reflect initial penetration.
-  const approach = b.travel.dot(n) - a.travel.dot(n)
-  const depth = Math.max(0, overlap)
-  const rebound = approach >= depth - 1e-9 ? depth * elasticity : 0
-  const correction = (depth + rebound) / inv
-  a.position.addScaledVector(n, correction * a.invMass)
-  b.position.addScaledVector(n, -correction * b.invMass)
-  if (vn >= 0) return
-  const impulse = (-(1 + elasticity) * vn) / inv
-  a.velocity.addScaledVector(n, impulse * a.invMass)
-  b.velocity.addScaledVector(n, -impulse * b.invMass)
-  // Tangential contact velocity includes angular motion at the surface.
-  const armA = n.clone().multiplyScalar(-a.radius),
-    armB = n.clone().multiplyScalar(b.radius)
-  const tangent = relative.addScaledVector(n, -vn).add(a.spin.clone().cross(armA))
-  if (!b.instance.drive) tangent.sub(b.spin.clone().cross(armB))
-  const speed = tangent.length()
-  if (speed < 1e-10) return
-  const mu = (a.instance.config.friction + b.instance.config.friction) / 2
-  const effective = inv + a.radius * a.radius * a.invInertia + b.radius * b.radius * b.invInertia
-  tangent.multiplyScalar(-Math.min(speed / effective, mu * impulse) / speed)
-  a.velocity.addScaledVector(tangent, a.invMass)
-  b.velocity.addScaledVector(tangent, -b.invMass)
-  a.spin.addScaledVector(armA.cross(tangent), a.invInertia)
-  b.spin.addScaledVector(armB.cross(tangent), -b.invInertia)
+  return b.instance.config.shape === 'cylinder' ? boxCylinder(a, b) : boxContact(a, b)
+}
+
+// Free rotation preserves angular momentum in world space. A midpoint
+// estimate lets a nonuniform box tumble about a changing angular velocity.
+function rotate(b: Body, h: number) {
+  const speed = b.spin.length()
+  if (!speed) return
+  const delta = new Quaternion().setFromAxisAngle(b.spin.clone().divideScalar(speed), speed * h)
+  if (b.radius) {
+    b.orientation.premultiply(delta).normalize()
+  } else {
+    const momentum = b.spin
+      .clone()
+      .applyQuaternion(b.inverse)
+      .divide(b.invInertia)
+      .applyQuaternion(b.orientation)
+    const mid = b.orientation.clone().slerp(delta.multiply(b.orientation), 0.5)
+    const spin = momentum
+      .clone()
+      .applyQuaternion(mid.clone().invert())
+      .multiply(b.invInertia)
+      .applyQuaternion(mid)
+    const angle = spin.length() * h
+    b.orientation.premultiply(delta.setFromAxisAngle(spin.normalize(), angle)).normalize()
+    b.spin
+      .copy(momentum)
+      .applyQuaternion(b.orientation.clone().invert())
+      .multiply(b.invInertia)
+      .applyQuaternion(b.orientation)
+  }
+  b.inverse.copy(b.orientation).invert()
 }
 
 function transform(body: Body) {
@@ -127,10 +145,11 @@ function transform(body: Body) {
 }
 
 export const backend: PhysicsBackend = {
-  name: 'agentic3d-spheres-v1',
+  name: 'agentic3d-rigid-v2',
   async create({ instances, gravity, dt }) {
     const bodies = instances.map(makeBody),
       moving = bodies.filter((b) => b.invMass)
+    const boxes = moving.some((b) => !b.radius)
     const fixed = bodies.filter((b) => !b.invMass)
     const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)
@@ -144,32 +163,69 @@ export const backend: PhysicsBackend = {
           .addScaledVector(g, h * h * 0.5)
         b.position.add(b.travel)
         b.velocity.addScaledVector(g, h)
-        const speed = b.spin.length()
-        if (speed > 0) {
-          const delta = new Quaternion().setFromAxisAngle(b.spin.clone().divideScalar(speed), speed * h)
-          b.orientation.premultiply(delta).normalize()
-        }
+        rotate(b, h)
       }
+      const constraints: ReturnType<typeof constraint>[] = []
+      const supported = new Set<Body>()
+      const resolved = new Set<number>()
       const threshold = 2 * g.length() * h
-      for (let pass = 0; pass < 6; pass++) {
+      for (let pass = 0; pass < (boxes ? 24 : 6); pass++) {
         let penetrations = false
         for (let i = 0; i < moving.length; i++) {
           const a = moving[i]
           if (!a.enabled) continue
           const pair = (b: Body, index: number) => {
             if (!b.enabled) return
+            if (a.position.distanceToSquared(b.position) > (a.bound + b.bound + 2e-8) ** 2) return
             const c = contact(a, b)
             if (!c) return
             const key = i * bodies.length + index
             if (!contacts.has(key))
               contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
             if (c.overlap > 1e-7) penetrations = true
-            resolve(a, b, c, threshold)
+            const { n, overlap } = c
+            const elasticity = (a.instance.config.restitution + b.instance.config.restitution) / 2
+            const mu = (a.instance.config.friction + b.instance.config.friction) / 2
+            // Keep one constraint per manifold point through all solver iterations.
+            const first = !resolved.has(key)
+            if (first) {
+              if (c.points.length >= 3) {
+                if (a.invMass && !a.radius) supported.add(a)
+                if (b.invMass && !b.radius) supported.add(b)
+              }
+              for (const point of c.points)
+                constraints.push(constraint(a, b, point, n, mu, elasticity, threshold))
+              resolved.add(key)
+            }
+            const depth = Math.max(0, overlap)
+            const approach = b.travel.dot(n) - a.travel.dot(n)
+            const bounce = first && approach >= depth - 1e-9 && approach > threshold * h ? elasticity : 0
+            const correction = (depth * (1 + bounce)) / (a.invMass + b.invMass)
+            a.position.addScaledVector(n, correction * a.invMass)
+            b.position.addScaledVector(n, -correction * b.invMass)
           }
           for (let j = 0; j < fixed.length; j++) pair(fixed[j], moving.length + j)
           for (let j = i + 1; j < moving.length; j++) pair(moving[j], j)
         }
         if (!penetrations) break
+      }
+      function relax(limit: number, friction: boolean) {
+        for (let i = 0; i < limit; i++) {
+          let change = 0
+          for (const solve of constraints) change = Math.max(change, solve(friction))
+          if (change < 1e-11) break
+        }
+      }
+      // Distribute the normal load before friction. Otherwise transient
+      // slip at the first corner can torque an entire resting stack.
+      if (supported.size) relax(Math.min(480, 18 * supported.size ** 2), false)
+      relax(boxes ? 64 : 6, true)
+      for (const b of supported) {
+        // Remove roundoff at rest, measured as maximum surface speed in mm/s.
+        if (b.velocity.length() + b.spin.length() * b.instance.half.length() < 1e-8) {
+          b.velocity.setScalar(0)
+          b.spin.setScalar(0)
+        }
       }
     }
     return {
@@ -210,8 +266,11 @@ export const backend: PhysicsBackend = {
           if (!b.enabled) continue
           const config = b.instance.config
           if (config.type === 'dynamic' && config.ccd) {
-            const travel = (b.velocity.length() + g.length() * dt) * dt + obstacleTravel
-            count = Math.max(count, Math.ceil(travel / (0.35 * b.radius)))
+            const half = b.instance.half
+            const size = b.radius || Math.min(half.x, half.y, half.z)
+            const sweep = b.radius ? 0 : b.spin.length() * half.length()
+            const travel = (b.velocity.length() + sweep + g.length() * dt) * dt + obstacleTravel
+            count = Math.max(count, Math.ceil(travel / (0.35 * size)))
           }
         }
         if (count > 512)

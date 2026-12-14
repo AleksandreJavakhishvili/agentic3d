@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 196 passed without skips including physics gameplay. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 208 passed without skips including physics gameplay. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | Lighting | Temporary scored candidates, preserved snapshots and visible clipping diagnostics. |
@@ -25,7 +25,7 @@ The [GLB workflow](SHOT.md) carries a standard camera, spotlight proxies and exa
 
 ## Physics follow-up
 
-Both backends passed the Switchback course and replay tests. Agent calls can inspect contacts and switch the solver without changing the project. On the 120 Hz free-fall fixture, Rapier peak error fell from 1716.34 mm to 5.11 mm after scale and solver adjustments. The [comparison](PHYSICS-BENCHMARK.md) records accuracy and timing for both. Kinematic boxes and cylinders push dynamic spheres in both solvers. The Tidal Crossing replays verify gate contacts and a timed winning route. Native dynamic bodies remain limited to spheres.
+Both backends passed the Switchback course and replay tests. Agent calls can inspect contacts and switch the solver without changing the project. On the 120 Hz free-fall fixture, Rapier peak error fell from 1716.34 mm to 5.11 mm after scale and solver adjustments. The [comparison](PHYSICS-BENCHMARK.md) records accuracy and timing for both. Kinematic boxes and cylinders push dynamic spheres in both solvers. The Tidal Crossing replays verify gate contacts and a timed winning route. Native dynamic spheres and boxes pass the [domino test](PHYSICS.md#domino-example). Five offset boxes remained stacked for five seconds at standard gravity. Dynamic cylinders require Rapier.
 
 ## Jewelry study
 

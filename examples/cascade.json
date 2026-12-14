@@ -1,0 +1,84 @@
+{
+  "name": "Chromatic cascade",
+  "version": 1,
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "deck": { "kind": "matte", "color": "#22354d", "roughness": 0.35 },
+    "paper": { "kind": "matte", "color": "#edebde", "roughness": 0.35 },
+    "red": { "kind": "matte", "color": "#e64436", "roughness": 0.35 },
+    "mango": { "kind": "matte", "color": "#ff9433", "roughness": 0.35 },
+    "yellow": { "kind": "matte", "color": "#ffce5c", "roughness": 0.35 },
+    "teal": { "kind": "matte", "color": "#20ae9a", "roughness": 0.35 },
+    "blue": { "kind": "matte", "color": "#3571aa", "roughness": 0.35 }
+  },
+  "parts": {
+    "base": { "shape": "box", "dimensions": [112, 35, 5], "material": "deck", "position": [0, 0, -2.5] },
+    "studio": {
+      "shape": "box",
+      "dimensions": [400, 400, 1],
+      "material": "paper",
+      "position": [0, 0, -5.5]
+    },
+    "tile0": { "shape": "box", "dimensions": [3, 12, 19], "material": "red", "position": [-42, 0, 9.5] },
+    "tile1": { "shape": "box", "dimensions": [3, 12, 19], "material": "red", "position": [-34, 0, 9.5] },
+    "tile2": {
+      "shape": "box",
+      "dimensions": [3, 12, 19],
+      "material": "mango",
+      "position": [-26, 0, 9.5]
+    },
+    "tile3": {
+      "shape": "box",
+      "dimensions": [3, 12, 19],
+      "material": "mango",
+      "position": [-18, 0, 9.5]
+    },
+    "tile4": {
+      "shape": "box",
+      "dimensions": [3, 12, 19],
+      "material": "yellow",
+      "position": [-10, 0, 9.5]
+    },
+    "tile5": {
+      "shape": "box",
+      "dimensions": [3, 12, 19],
+      "material": "yellow",
+      "position": [-2, 0, 9.5]
+    },
+    "tile6": { "shape": "box", "dimensions": [3, 12, 19], "material": "teal", "position": [6, 0, 9.5] },
+    "tile7": { "shape": "box", "dimensions": [3, 12, 19], "material": "teal", "position": [14, 0, 9.5] },
+    "tile8": { "shape": "box", "dimensions": [3, 12, 19], "material": "blue", "position": [22, 0, 9.5] },
+    "tile9": { "shape": "box", "dimensions": [3, 12, 19], "material": "blue", "position": [30, 0, 9.5] }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.004166666666666667,
+    "gravity": [0, 0, -1900],
+    "bodies": {
+      "base": { "type": "fixed", "shape": "box", "friction": 0.8 },
+      "tile0": {
+        "type": "dynamic",
+        "shape": "box",
+        "friction": 0.72,
+        "angularVelocity": [0, 9, 0],
+        "velocity": [85, 0, 10]
+      },
+      "tile1": { "type": "dynamic", "shape": "box", "friction": 0.72 },
+      "tile2": { "type": "dynamic", "shape": "box", "friction": 0.72 },
+      "tile3": { "type": "dynamic", "shape": "box", "friction": 0.72 },
+      "tile4": { "type": "dynamic", "shape": "box", "friction": 0.72 },
+      "tile5": { "type": "dynamic", "shape": "box", "friction": 0.72 },
+      "tile6": { "type": "dynamic", "shape": "box", "friction": 0.72 },
+      "tile7": { "type": "dynamic", "shape": "box", "friction": 0.72 },
+      "tile8": { "type": "dynamic", "shape": "box", "friction": 0.72 },
+      "tile9": { "type": "dynamic", "shape": "box", "friction": 0.72 }
+    }
+  },
+  "camera": { "eye": [74, -156, 89], "target": [0, 0, 8], "span": 80 },
+  "lights": {
+    "key": { "position": [-30, -42, 80], "size": 48, "power": 19000, "color": "#fff2dc" },
+    "rim": { "position": [10, 38, 55], "size": 34, "power": 23000, "color": "#dfedff" }
+  },
+  "exposure": 0.3
+}

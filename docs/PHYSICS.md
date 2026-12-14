@@ -16,7 +16,7 @@ for (const [name, matrix] of Object.entries(result.frames.at(-1)!.transforms)) {
 
 `physics` accepts four keys. All objects use strict schemas.
 
-- `backend` defaults to `rapier`. Choose `native` for the Agentic3D sphere solver.
+- `backend` defaults to `rapier`. Choose `native` for the Agentic3D rigid body solver.
 - `gravity` defaults to `[0, 0, -9810]` in mm/s². Studio uses world Z up.
 - `dt` is the fixed timestep in seconds, from 1/1000 through 1/30. The default is 1/120.
 - `bodies` maps exact model object names to body descriptions. Only listed objects participate in collisions and appear in samples.
@@ -41,9 +41,24 @@ npm run -s physics:bench
 
 The override applies to one call. Movies use the scene's physics setting. The movie backend option selects the renderer. See [measurements](PHYSICS-BENCHMARK.md).
 
-Native supports dynamic spheres against each other and fixed or kinematic spheres, oriented boxes and oriented cylinders. A cylinder has a curved side and two flat caps. At the rim, the contact normal points from the nearest point on the circular edge toward the sphere center. If the center starts inside, the solver pushes the sphere out through the closest side or cap.
+Native (`agentic3d-rigid-v2`) supports dynamic spheres and oriented boxes. Fixed or kinematic bodies can also use cylinders. Use Rapier for dynamic cylinders. A sphere touches the curved cylinder side, flat caps or circular rim analytically. Box contacts use an adaptive 128-sided inscribed prism with exact cap planes. Its radial shortfall is at most 0.0302% of the radius. Contact normals can change abruptly near facet boundaries.
 
-The native solver integrates uniform gravity, resolves contacts with normal and friction impulses including spin, and makes up to six passes per subdivision. With CCD enabled, predicted travel controls subdivision at 35% of radius. Above 512 subdivisions the step fails explicitly. This discrete approximation can miss grazing impacts. The solver scans body pairs directly and targets small scenes. Native rejects dynamic boxes and dynamic cylinders. Use Rapier for those shapes or for larger worlds.
+Box pairs use 15 separating axes followed by face clipping or closest edge points. Nearly coplanar faces take priority over isolated edge contacts within 0.6% of the smallest half-extent. Each contact transfers linear and angular momentum. The solver distributes load across resting faces before friction. It checks body pairs directly and targets small scenes. Tall stacks, large mass ratios and prolonged sliding can accumulate drift.
+
+With CCD enabled, predicted travel includes box rotation and moving obstacles. Subdivision targets 35% of the sphere radius or the smallest box half-extent. Above 512 subdivisions a step fails explicitly. The discrete approximation can miss grazing impacts.
+
+### Domino example
+
+[Chromatic cascade](../examples/cascade.json) starts only the first of ten tiles moving. The others fall through contact. The fixture uses 240 Hz and reduced gravity of 1,900 mm/s². To compare both solvers, render the chain reaction and export playback, run the following in a POSIX shell.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+npm run -s open -- examples/cascade.json
+npm run -s x simulate '{"steps":480,"stride":60}'
+npm run -s x simulate '{"backend":"rapier","steps":480,"stride":60}'
+npm run -s x movie '{"width":800,"height":500,"fps":30,"duration":2,"samples":40,"toneMapping":"filmic","denoise":true}'
+npm run -s x export '{"motion":{"fps":30,"duration":2}}'
+```
 
 ## Sampling and replay
 

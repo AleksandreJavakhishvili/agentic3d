@@ -63,14 +63,16 @@ for (const [surface, start, expected] of [
 }
 
 test('native cylinder misses spheres outside the circular side and beyond the rim', async () => {
-  for (const start of [[10, 24.5, 34.5], [18.8, 25.8, 30]]) {
+  for (const start of [
+    [10, 24.5, 34.5],
+    [18.8, 25.8, 30],
+  ]) {
     const { frames } = await simulate(fixture(start), 1, 1)
     assert.deepEqual(frames[1].contacts, [])
     checkPosition(frames[1].transforms.ball, start)
   }
 })
 
-test('native rejects dynamic cylinders and boxes', () => {
-  for (const shape of ['cylinder', 'box'])
-    assert.throws(() => fixture([0, 0, 0], [0, 0, 0], shape), /rapier for ball/)
+test('native rejects dynamic cylinders', () => {
+  assert.throws(() => fixture([0, 0, 0], [0, 0, 0], 'cylinder'), /rapier for ball/)
 })

@@ -46,9 +46,9 @@ function prepare(frame: Frame) {
   const instances = names.map((name) => {
     if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown physics object ' + name)
     const config = bodies[name]
-    if (backend === 'native' && config.type === 'dynamic' && config.shape !== 'sphere')
+    if (backend === 'native' && config.type === 'dynamic' && config.shape === 'cylinder')
       throw Error(
-        'Native physics supports dynamic spheres and fixed or kinematic spheres, boxes or cylinders. Select rapier for ' +
+        'Native physics supports dynamic spheres and boxes and fixed or kinematic spheres, boxes or cylinders. Select rapier for ' +
           name,
       )
     const { mesh, matrix } = frame.model.objects[name]
