@@ -1,0 +1,143 @@
+import { Vector3 } from 'three'
+import { z } from 'zod'
+import { assetPlacement, maxVertices } from './assets.js'
+import { id } from './id.js'
+import { seededRandom } from './random.js'
+import type { Frame, Geometry } from './types.js'
+
+const component = z.number().min(-1).max(1)
+const direction = z
+  .tuple([component, component, component])
+  .refine((v) => Math.hypot(...v) > 1e-9, 'Expected nonzero direction')
+export const fiberShape = {
+  source: id.describe('Authored mesh or primitive part'),
+  name: id.describe('New child part and mesh asset ID'),
+  material: id.optional(),
+  count: z
+    .int()
+    .min(1)
+    .max(Math.floor(maxVertices / 7)),
+  length: z.number().min(0.001).max(1000).describe('Nominal height in mm'),
+  radius: z.number().min(0.0001).max(100).describe('Base radius in mm'),
+  variation: z.number().min(0).max(0.8).default(0.25),
+  spread: z
+    .number()
+    .min(0)
+    .max(1)
+    .default(0.2)
+    .describe('Random lateral displacement as a fraction of height'),
+  comb: direction.optional().describe('Local direction projected onto the surface'),
+  bend: z.number().min(0).max(2).default(0.6),
+  mask: z
+    .strictObject({ axis: direction, minDot: component.default(0) })
+    .optional()
+    .describe('Filter source triangles by local facing'),
+  seed: z.int().min(0).max(0xffffffff).default(1),
+}
+const settings = z.strictObject(fiberShape)
+type Options = z.output<typeof settings>
+
+// Each hair is a closed triangular tube with two rings and a tapered tip.
+// Rings stay parallel so lateral bending never folds a ring onto its neighbour.
+function strand(
+  mesh: Geometry,
+  root: Vector3,
+  n: Vector3,
+  comb: Vector3,
+  options: Options,
+  random: () => number,
+) {
+  const start = mesh.positions.length / 3
+  const h = options.length * (1 + options.variation * (2 * random() - 1))
+  const u = new Vector3()
+    .crossVectors(n, Math.abs(n.z) < 0.9 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0))
+    .normalize()
+  const v = new Vector3().crossVectors(n, u)
+  const theta = random() * 2 * Math.PI
+  const scatter = options.spread * Math.sqrt(random())
+  const lean = comb
+    .clone()
+    .addScaledVector(n, -comb.dot(n))
+    .multiplyScalar(options.bend)
+    .addScaledVector(u, Math.cos(theta) * scatter)
+    .addScaledVector(v, Math.sin(theta) * scatter)
+  const angle = random() * 2 * Math.PI
+  function point(t: number, r: number, a: number) {
+    const p = root
+      .clone()
+      .addScaledVector(n, t * h)
+      .addScaledVector(lean, t * t * h)
+      .addScaledVector(u, r * Math.cos(a))
+      .addScaledVector(v, r * Math.sin(a))
+    mesh.positions.push(p.x, p.y, p.z)
+  }
+  for (let ring = 0; ring < 2; ring++) {
+    for (let j = 0; j < 3; j++)
+      point(ring ? 0.55 : -0.04, options.radius * (ring ? 0.6 : 1), angle + (j * 2 * Math.PI) / 3)
+  }
+  point(1, 0, 0)
+  mesh.indices.push(start, start + 2, start + 1)
+  for (let j = 0; j < 3; j++) {
+    const a = start + j,
+      b = start + ((j + 1) % 3)
+    mesh.indices.push(a, b, b + 3, a, b + 3, a + 3, a + 3, b + 3, start + 6)
+  }
+}
+
+export function growFibers({ scene, model }: Frame, request: z.input<typeof settings>) {
+  const options = settings.parse(request)
+  const { source, name, material, count, mask, seed } = options
+  const part = scene.parts?.[source]
+  if (!part) throw Error('Expected an authored source part ' + source)
+  if (scene.assets?.[name] || scene.shapes?.[name] || model.objects[name])
+    throw Error('Name already in use ' + name)
+  const selected = material ?? part.material
+  if (!scene.materials[selected]) throw Error('Missing material ' + selected)
+  const mesh = model.meshes[model.objects[source].mesh]
+  const scale = new Vector3(...part.dimensions)
+  const vertex = (i: number) =>
+    new Vector3().fromArray(mesh.positions, 3 * mesh.indices[i]).multiply(scale)
+  const axis = mask && new Vector3(...mask.axis).normalize()
+  // Stratify by actual area after nonuniform part scaling. Rotations and
+  // translations are inherited by the resulting child in the scene graph.
+  const cumulative = new Float64Array(mesh.indices.length / 3)
+  let area = 0
+  for (let i = 0; i < mesh.indices.length; i += 3) {
+    const a = vertex(i)
+    const cross = vertex(i + 1)
+      .sub(a)
+      .cross(vertex(i + 2).sub(a))
+    const size = cross.length()
+    if (!axis || cross.dot(axis) >= mask!.minDot * size) area += size / 2
+    cumulative[i / 3] = area
+  }
+  if (!area) throw Error('No surface matches the fiber mask')
+  const random = seededRandom(seed)
+  const comb = options.comb ? new Vector3(...options.comb).normalize() : new Vector3()
+  const asset: Geometry = { positions: [], indices: [] }
+  let face = 0
+  for (let i = 0; i < count; i++) {
+    const distance = area * ((i + random()) / count)
+    while (face < cumulative.length - 1 && cumulative[face] <= distance) face++
+    const a = vertex(face * 3),
+      ab = vertex(face * 3 + 1).sub(a),
+      ac = vertex(face * 3 + 2).sub(a)
+    const n = ab.clone().cross(ac).normalize()
+    const r = Math.sqrt(random()),
+      s = random()
+    const root = a.addScaledVector(ab, r * (1 - s)).addScaledVector(ac, r * s)
+    strand(asset, root, n, comb, options, random)
+  }
+  const child = {
+    shape: 'mesh' as const,
+    parent: source,
+    asset: name,
+    material: selected,
+    ...assetPlacement(asset.positions),
+  }
+  return {
+    changes: { assets: { [name]: asset }, parts: { [name]: child } },
+    areaMm2: area,
+    triangles: asset.indices.length / 3,
+  }
+}

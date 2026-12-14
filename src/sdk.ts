@@ -56,3 +56,4 @@ export { compose } from './compose.js'
 export { traceMetered } from './metering.js'
 
 export { describeInput } from './discovery.js'
+export { growFibers } from './fibers.js'

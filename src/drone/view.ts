@@ -1,3 +1,4 @@
+import { seededRandom } from '../random.js'
 import { hz } from './session.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -432,8 +433,7 @@ export function createView(canvas: HTMLCanvasElement, boxes: number[][]) {
   sun.shadow.bias = -0.00015
   sun.shadow.radius = 2
   scene.add(hemi, sun)
-  let seed = 423
-  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  const random = seededRandom(423)
   const sky = landscape(scene, radius, random)
   sky.scale.setScalar(far * 0.92)
   const grass = turf(random)

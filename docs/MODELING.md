@@ -283,3 +283,25 @@ npm run -s x join_sweeps '{"base":2,"label":"Join cable","asset":"cable","parts"
 ```
 
 List two or more complete circular sweeps in path order. Each end must coincide with the next start, including radius, within 0.0000001 mm. The operation uses world coordinates, supports rotations and uniform scaling, and bakes parent transforms into the new definition. It preserves part IDs and materials and leaves original shape definitions available. It rejects parents with attached children, already sliced parts, animation, games and physics. The combined path must pass ordinary sweep clearance checks and fit within 128 points. Joins replace flat ends with shared miter sections. Check clearance against nearby objects afterwards. Invalid or stale edits do not advance history.
+
+## Surface fibers
+
+Use `grow_fibers` to add tapered geometry to a named authored part. The command stores a mesh asset and a child part with the same new ID in one revision. It returns the revision, name, strand count, eligible area in square millimetres and triangle count. The SDK also exports `growFibers(frame, options)` for generating a patch without writing.
+
+```ts
+const {revision:base}=await studio.call('inspect',{select:[]})
+const coat=await studio.call('grow_fibers',{
+  base, label:'Brush the upper face', source:'tile', name:'pile',
+  count:2000, length:2, radius:0.06, seed:7,
+  mask:{axis:[0,0,1],minDot:0.95}, comb:[1,0,0], bend:0.6
+})
+```
+
+- The source must be an explicit scene part. Primitive, imported, subdivided and procedural surfaces use the evaluated triangles. The optional material defaults to the source material.
+- Root sampling is stratified by triangle area after scaling. Local winding defines outward facing. The optional mask keeps triangles whose unit normal has at least the specified dot product with the normalized local axis.
+- Length is nominal height above the surface in mm. Variation defaults to 0.25, giving a uniform ±25% height range. Radius is the base radius in mm. Each root starts 4% of its height inside the surface.
+- The normalized comb direction projects onto each triangle. Bend scales that tangent by strand height. Spread adds random lateral displacement up to the specified fraction of height. Use zero spread and variation for regular bristles.
+- Each closed strand uses seven vertices and ten triangles. A single asset holds up to 14,285 strands. The child inherits parent translation and rotation. Regenerate after changing the source dimensions or geometry. Overlapping surfaces can produce hidden strands. Fibers can intersect each other and have no independent dynamics.
+- These are ordinary mesh surfaces with the assigned material. Dense coverage increases project size and rendering cost. Use selected field reads to avoid transferring the entire asset when checking edits.
+
+Run `node --import tsx examples/meadow.ts` to generate the [miniature meadow](../examples/meadow.ts) with a CPU render and GLB. The [character study](../benchmarks/fibers/README.md) shows the same process on curved geometry.

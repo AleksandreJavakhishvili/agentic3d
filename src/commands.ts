@@ -1,3 +1,4 @@
+import { growFibers, fiberShape } from './fibers.js'
 import { simulationStop, observedNames } from './physics/monitor.js'
 import { joinSweeps, joinSweepsShape } from './join-sweeps.js'
 import { readFile } from 'node:fs/promises'
@@ -158,6 +159,16 @@ export const commands = {
     'Evaluate inline scene JSON and write a single GLB without modifying the project or history.',
     { source: z.string().max(32000000).describe('Agentic3D scene JSON'), ...output },
     (_, { source, ...options }) => compileGlb(evaluate(JSON.parse(source)), options),
+  ),
+  grow_fibers: command(
+    'Grow seeded tapered strands over a part in local mm. Bake an attached mesh for fur, grass or bristles.',
+    { ...write, ...fiberShape },
+    (store, a) => {
+      const { base, label, ...request } = a
+      const { changes, ...report } = growFibers(evaluate(store.get(base).scene), request)
+      const { revision } = store.edit(base, label, changes)
+      return { revision, name: a.name, count: a.count, ...report }
+    },
   ),
   join_sweeps: command(
     'Join matching static circular tubes in path order into one continuous sweep, retaining material bands and object IDs.',

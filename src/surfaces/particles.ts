@@ -1,3 +1,4 @@
+import { seededRandom } from '../random.js'
 const parkWidth = 64
 const parkHeight = 40
 
@@ -83,10 +84,10 @@ export function createParticles(canvas: HTMLCanvasElement, count: number, seed: 
     gl.linkProgram(program)
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program)!)
 
+    const random = seededRandom(seed)
     const positions = new Float32Array(2 * count)
     for (let i = 0; i < positions.length; i++) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-      positions[i] = ((seed >>> 8) / 2 ** 24) * (i % 2 ? parkHeight : parkWidth)
+      positions[i] = (Math.floor(random() * 2 ** 24) / 2 ** 24) * (i % 2 ? parkHeight : parkWidth)
     }
     for (const [i, buffer] of buffers.entries()) {
       gl.bindVertexArray(arrays[i])
