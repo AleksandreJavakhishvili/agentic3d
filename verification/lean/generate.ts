@@ -1,3 +1,4 @@
+import { bentImpacts } from '../bent.js'
 import { chainImpacts } from '../chains.js'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -57,8 +58,20 @@ for await (const { spin, keys, run, end } of chainImpacts()) {
   statements.add(`Chain.accepts ${args.join(' ')} [${followers.join(',')}]`)
 }
 assert.equal(statements.size, 852)
+for await (const { p, q, m, run, end } of bentImpacts()) {
+  assert.equal(run.breakpoint, null)
+  const motion = [end.left, end.middle, end.right].flatMap((body) => {
+    assert.deepEqual(
+      [body.velocityMmS[2], ...body.spinRadS.slice(0, 2)].map((value) => Math.abs(value)),
+      [0, 0, 0],
+    )
+    return [body.velocityMmS[0], body.velocityMmS[1], body.spinRadS[2]].map((x) => literal(x, S))
+  })
+  statements.add(`Bent.accepts ${[literal(1, S), p, q, m, ...motion].join(' ')}`)
+}
+assert.equal(statements.size, 867)
 console.log('import Std')
-for (const source of ['Impact', 'Friction', 'Chain']) {
+for (const source of ['Impact', 'Friction', 'Chain', 'Bent']) {
   console.log(
     readFileSync(new URL(`./${source}.lean`, import.meta.url), 'utf8').replace(/^import Std\n/, ''),
   )
@@ -91,4 +104,8 @@ example : Chain.accepts Impact.scale 0 (-40*Impact.scale) 0 0 0 0
 #print axioms Chain.independent
 #print axioms Chain.elastic
 #print axioms observed851
+-- Full friction in the same direction as slip violates the work law.
+example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scale = false := by decide +kernel
+#print axioms Bent.slidingWork
+#print axioms observed866
 `)

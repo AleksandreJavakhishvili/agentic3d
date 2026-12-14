@@ -214,6 +214,7 @@ export type Solver = {
     narrowPhaseTests: number
     peakFactorEntries: number
     normalBlocks: number
+    frictionBlocks: number
     velocityPasses: number
     velocityLimitHits: number
     impacts?: ImpactReport

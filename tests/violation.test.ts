@@ -1,4 +1,5 @@
 import './isolated.js'
+import { bentImpacts } from '../verification/bent.js'
 import { chainImpacts } from '../verification/chains.js'
 import { impactChain } from '../examples/impact-chain.js'
 import test from 'node:test'
@@ -190,4 +191,36 @@ test('chains with friction retain elastic axial speed while sticking or sliding'
       assert.ok(Math.abs(a.spinRadS[2] - (spin - 2.5 * cap)) < 1e-9)
     } else assert.ok(Math.abs(slip) < 1e-9)
   }
+})
+
+test('bent chains solve coupled rebound, slip and rotation through a 1000:1 mass ratio', async () => {
+  for (const spin of [0, 100])
+    for await (const { p, q, m, run, end } of bentImpacts(spin)) {
+      const label = JSON.stringify({ p, q, m, spin })
+      assert.equal(run.breakpoint, null, label)
+      assert.equal(run.profile!.diagnostics!.frictionBlocks, 1, label)
+      assert.equal(run.profile!.diagnostics!.velocityLimitHits, 0, label)
+      assert.equal(run.impactAudit!.violations, 0, label)
+      const { left, middle, right } = end
+      assert.ok(Math.abs(middle.velocityMmS[0] - left.velocityMmS[0] - 120) < 1e-8, label)
+      const closing =
+        p * (right.velocityMmS[0] - middle.velocityMmS[0]) +
+        q * (right.velocityMmS[1] - middle.velocityMmS[1])
+      assert.ok(Math.abs(closing) < 1e-7, label)
+      assert.ok(Math.abs(middle.spinRadS[2]) > 1, label)
+      if (spin) assert.ok(Math.abs(middle.velocityMmS[2]) > 1e-4, label)
+    }
+})
+
+test('bent impact sweep preserves contact balances through four mass ratios', async () => {
+  const coefficients = [0.2, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 40]
+  for (const mass of [0.1, 0.01, 0.001, 0.0001])
+    for (const spin of [0, 100, -500])
+      for await (const { run, p, q, m } of bentImpacts(spin, mass, coefficients)) {
+        const label = JSON.stringify({ mass, spin, p, q, m })
+        assert.equal(run.breakpoint, null, label)
+        assert.equal(run.profile!.diagnostics!.velocityLimitHits, 0, label)
+        assert.equal(run.impactAudit!.violations, 0, label)
+        assert.ok(run.impactAudit!.coupled >= 2, label)
+      }
 })

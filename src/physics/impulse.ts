@@ -193,6 +193,7 @@ export function constraint(
     const scale = length > 0 ? Math.min(1, budget / length) : 0
     return Math.max(delta, u.applyPair(x * scale, v, y * scale))
   }
+  solve.step = step
   solve.u = u
   solve.v = v
   solve.normal = normal

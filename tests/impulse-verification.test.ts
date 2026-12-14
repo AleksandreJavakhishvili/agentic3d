@@ -1,3 +1,4 @@
+import { refineFriction } from '../src/physics/friction-block.js'
 import { frictionImpacts, oblique } from '../verification/friction.js'
 import { normalGroups, refineNormals } from '../src/physics/normal-block.js'
 import { impactAudit } from '../src/physics/impact-audit.js'
@@ -244,4 +245,22 @@ test('normal refinement rejects cross-contact and angular friction coupling befo
     assert.equal(first.normal.total(), 0)
     assert.equal(second.normal.total(), 0)
   }
+})
+
+test('singular and over-budget friction solves leave all accumulated impulses and motion intact', () => {
+  const a = sphere(1, -1),
+    b = sphere(1, 0)
+  a.velocity.y = 2
+  const row = () => constraint(a, b, new Vector3(), new Vector3(1, 0, 0), 0.5, 0, 0)
+  const first = row()
+  first.normal.apply(0.1)
+  const second = row()
+  assert.equal(refineFriction([first, second]), false)
+  assert.equal(refineFriction([first, ...Array.from({ length: 24 }, row)]), false)
+  assert.equal(first.normal.total(), 0.1)
+  assert.equal(second.normal.total(), 0)
+  assert.equal(a.velocity.x, -0.9)
+  assert.equal(a.velocity.y, 2)
+  assert.equal(b.velocity.x, -0.1)
+  assert.equal(a.spin.length(), 0)
 })

@@ -1,3 +1,4 @@
+import { refineFriction } from './friction-block.js'
 import { normalGroups, refineNormals } from './normal-block.js'
 import { impactAudit } from './impact-audit.js'
 import { clothSystem } from './native-cloth.js'
@@ -211,6 +212,7 @@ export const backend: PhysicsBackend = {
     const fixed = bodies.filter((b) => !b.invMass)
     const stats = {
       normalBlocks: 0,
+      frictionBlocks: 0,
       peakFactorEntries: 0,
       velocityPasses: 0,
       velocityLimitHits: 0,
@@ -272,6 +274,11 @@ export const backend: PhysicsBackend = {
             )
           )
             continue
+        }
+        if (friction && refineFriction(group)) {
+          stats.frictionBlocks++
+          if (!relax(group, 4, true)) exhausted = true
+          continue
         }
         // Over-relaxation is only valid here for frictionless groups.
         if (friction || !relax(group, extra, true, 1.7)) exhausted = true
