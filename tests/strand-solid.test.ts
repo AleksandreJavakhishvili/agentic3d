@@ -177,6 +177,8 @@ for (const backend of ['native', 'rapier'] as const)
           const clearance = shape === 'sphere' ? (1 + r / 2) * factor : 1 + 0.7 * r * factor
           const hit = report.firstSweep!
           assert.equal(hit.link, 1)
+          assert.ok(hit.lowerFraction < hit.fraction)
+          assert.ok(hit.fraction - hit.lowerFraction <= 2 ** -24)
           assert.ok(Math.abs(hit.fraction - (4 - clearance) / 6) < 2e-7, JSON.stringify(report))
           assert.equal(report.sweepLimitHits, 0)
           assert.equal(report.sweptCorrections, 1)
@@ -233,6 +235,8 @@ for (const backend of ['native', 'rapier'] as const) {
       const s = w.strandState().brush.solidContact!
       const r = 0.29 * 0.6
       assert.equal(s.firstSweep?.substep, 2)
+      assert.ok(s.firstSweep.lowerFraction >= 0.5)
+      assert.ok(s.firstSweep.fraction - s.firstSweep.lowerFraction <= 2 ** -25)
       assert.ok(
         Math.abs(s.firstSweep!.fraction - (5 - (1 + r / 2) / Math.sqrt(1 - (r / 5) ** 2)) / 7) < 3e-7,
       )

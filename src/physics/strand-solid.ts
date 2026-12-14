@@ -1,6 +1,6 @@
 import { Vector3, type Matrix4 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
-import { firstEntry } from './strand-sweep.js'
+import { firstEntry, planeSpanClear } from './strand-sweep.js'
 import { massProperties } from './impulse.js'
 import { sphereContact, type Solid } from './sphere-contact.js'
 import { layout } from './strand-contact.js'
@@ -129,7 +129,8 @@ export function strandSolids(
   })
   let peak: Witness | undefined
   let firstSweep:
-    { fraction: number; link: number; t: number; body: string; substep: number } | undefined
+    | { lowerFraction: number; fraction: number; link: number; t: number; body: string; substep: number }
+    | undefined
   let sweepLimitHits = 0,
     sweptCorrections = 0
   let corrections = 0
@@ -251,6 +252,7 @@ export function strandSolids(
         base.fromArray(data, j + baseIndex)
         let earliest:
           | {
+              lower: number
               time: number
               side: number
               t: number
@@ -290,6 +292,10 @@ export function strandSolids(
               d <= 0 ? 0 : speed <= 0 ? Infinity : d / speed
             return {
               gap,
+              left,
+              right,
+              va,
+              vb,
               forward: Math.min(duration(left, arc - va), duration(right, arc - vb)),
               backward: Math.min(duration(left, arc + va), duration(right, arc + vb)),
             }
@@ -302,12 +308,17 @@ export function strandSolids(
             travel,
             start,
             measure(1),
-            (l, r, width) => l.gap + r.gap >= width * travel || l.forward + r.backward >= width,
+            (l, r, width) =>
+              l.gap + r.gap >= width * travel ||
+              l.forward + r.backward >= width ||
+              (planeSpanClear(l.left, r.left, width * (r.va - l.va + 2 * arc)) &&
+                planeSpanClear(l.right, r.right, width * (r.vb - l.vb + 2 * arc))),
             42,
           )
           if (result?.limited) sweepLimitHits++
-          const time = result?.fraction
-          if (time === undefined || (earliest && earliest.time <= time)) continue
+          if (result?.fraction === undefined) continue
+          const { fraction: time, lower } = result
+          if (earliest && earliest.time <= time) continue
           const { n, t } = sample(time)
           const arm = a
             .clone()
@@ -319,13 +330,20 @@ export function strandSolids(
           const turn = motion.orientation.clone().multiply(solid.inverse)
           const finalNormal = radius ? n : n.clone().applyQuaternion(turn)
           const plane = finalNormal.dot(motion.position) + n.dot(arm)
-          earliest = { time, side, n, t, arm, finalNormal, plane }
+          earliest = { lower, time, side, n, t, arm, finalNormal, plane }
         }
         if (!earliest) continue
         const { time, side, n, t, arm, finalNormal, plane } = earliest
         const fraction = (index + time) / count
         if (!firstSweep || fraction < firstSweep.fraction)
-          firstSweep = { body: instance.name, link: 2 * i + side, t, fraction, substep: index + 1 }
+          firstSweep = {
+            lowerFraction: (index + earliest.lower) / count,
+            body: instance.name,
+            link: 2 * i + side,
+            t,
+            fraction,
+            substep: index + 1,
+          }
         targets.add(instance.name)
         corrections++
         sweptCorrections++

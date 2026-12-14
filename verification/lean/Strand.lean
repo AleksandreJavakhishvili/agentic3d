@@ -40,6 +40,16 @@ theorem solidPlane (gap speed t duration : Rat) (rate : 0 ≤ speed)
 theorem solidCover (t width f b : Rat) (cover : width ≤ f+b) :
     t ≤ f ∨ width-t ≤ b := by grind
 
+-- For either link endpoint, blend the two support bounds. The
+-- projected displacements va and vb already include interval width.
+theorem solidBlend (f g a b va vb arc t : Rat)
+    (left : a*a ≤ f) (right : b*b ≤ g)
+    (loss : vb-va+2*arc ≤ (a+b)*(a+b))
+    (start : 0 ≤ t) (finish : t ≤ 1) :
+    0 ≤ (1-t)*(f+t*(va-arc)) + t*(g-(1-t)*(vb+arc)) := by
+  have := strandClear f g a b (vb-va+2*arc) t left right loss start finish
+  grind
+
 -- Straight-link fixture. Check the squared distance on either side
 -- of the observed time with a 1/5000000 tick tolerance. The taper
 -- is 87/2500. Require both samples on the approaching branch.
@@ -52,6 +62,26 @@ def straightEntry (sphere : Bool) (time scale : Int) : Bool :=
   let factor : Int := 2500*2500 - 87*87
   decide (0 < scale ∧ 0 ≤ time ∧ time ≤ scale ∧ 0 ≤ late ∧
     radius*radius ≤ early*early*factor ∧ late*late*factor ≤ radius*radius)
+
+-- Horizontal transit across the upper link. All lengths and times
+-- use the same denominator. Include the 10^-8 mm penetration threshold.
+-- A centered extruded shape touches with the lower rim one mm closer
+-- on both x and z. A sphere can approach off axis.
+-- For a reported miss the closest possible transverse distance is
+-- |y|, attained when the sphere crosses x = 0.
+def straightBracket (sphere miss : Bool) (s x₀ x₁ y z lo hi : Int) : Bool :=
+  let rim := if sphere then 0 else s
+  let x := fun t => (-x₀-rim)*s - (x₁-x₀)*t
+  let dSquared := fun t => x t * x t + y*y*s*s
+  let scale : Int := 100000000
+  let factor := (2500*2500 - 87*87)*scale*scale
+  let radius := ((2500*(s-rim) + 87*(10*s-z+rim))*scale - 2500*s)*s
+  decide (0 < s ∧ x₀ < 0 ∧ 0 < x₁ ∧ (sphere = true ∨ y = 0) ∧ 7*s ≤ z ∧ z ≤ 9*s) &&
+    if miss then
+      decide (sphere = true ∧ radius*radius ≤ y*y*s*s*factor)
+    else
+      decide (0 ≤ lo ∧ lo < hi ∧ hi ≤ s ∧ (hi-lo)*16777216 ≤ s ∧ 0 ≤ x hi ∧
+        radius*radius ≤ dSquared lo * factor ∧ dSquared hi * factor < radius*radius)
 
 end Sweep
 

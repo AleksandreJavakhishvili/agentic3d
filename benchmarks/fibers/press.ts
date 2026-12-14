@@ -5,10 +5,10 @@ import { evaluate, openPhysics } from '../../src/sdk.js'
 // Check the rendered triangles with an independent separating axis test.
 // All strands in this fixture attach to the stationary pad. Transform the
 // moving box into fiber coordinates instead of transforming every vertex.
+const ccd = process.argv.includes('--ccd')
 for (const backend of ['native', 'rapier'] as const) {
   const scene = pressScene(true, backend)
-  if (process.argv.includes('--ccd') && 'dynamics' in scene.fibers.brush)
-    Object.assign(scene.fibers.brush.dynamics!, { ccd: true })
+  if (ccd && 'dynamics' in scene.fibers.brush) Object.assign(scene.fibers.brush.dynamics!, { ccd: true })
   const frame = evaluate(scene)
   const w = await openPhysics(frame)
   try {
@@ -17,7 +17,8 @@ for (const backend of ['native', 'rapier'] as const) {
     const dimensions = new Vector3().fromArray(w.colliderDimensions('shoe')).addScalar(-2e-6)
     const box = new Box3(),
       triangle = new Triangle()
-    let swept = 0,
+    let maxBracket = 0,
+      swept = 0,
       unresolved = 0,
       first = 0,
       maxDepth = 0,
@@ -31,6 +32,8 @@ for (const backend of ['native', 'rapier'] as const) {
     for (let tick = 1; tick <= 240; tick++) {
       w.step()
       const s = w.strandState('brush').brush.solidContact!
+      if (s.firstSweep)
+        maxBracket = Math.max(maxBracket, s.firstSweep.fraction - s.firstSweep.lowerFraction)
       swept += s.sweptCorrections ?? 0
       unresolved += s.sweepLimitHits ?? 0
       if (s.corrections && !first) first = tick
@@ -58,12 +61,20 @@ for (const backend of ['native', 'rapier'] as const) {
       }
       return count
     }
-    if (!first || !control || intersections || maxDepth > 1e-6) process.exitCode = 1
+    if (
+      !first ||
+      !control ||
+      intersections ||
+      maxDepth > 1e-6 ||
+      (ccd && (!swept || unresolved || maxBracket > 2 ** -25))
+    )
+      process.exitCode = 1
     console.log({
       backend,
       first,
       swept,
       unresolved,
+      maxBracket,
       maxDepth,
       tests,
       control,

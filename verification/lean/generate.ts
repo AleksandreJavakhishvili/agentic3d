@@ -112,41 +112,68 @@ for (const source of [
 for (const [i, statement] of [...statements].entries()) {
   console.log(`theorem observed${i} : ${statement} = true := by decide +kernel`)
 }
+function checkObservation(name: string, actual: string, altered: string) {
+  console.log(`theorem ${name} : ${actual} = true := by decide +kernel`)
+  console.log(`example : ${altered} = false := by decide +kernel`)
+}
+
+let crossings = 0,
+  misses = 0
 for (const backend of ['native', 'rapier'] as const) {
   for (const shape of ['sphere', 'box', 'cylinder']) {
-    const world = await openPhysics(single(backend, shape, [-4, 0, 7.5], true, [720, 0, 0], true))
-    try {
-      world.step()
-      const contact = world.strandState().brush.solidContact!
-      assert.equal(contact.sweepLimitHits, 0)
-      assert.equal(contact.firstSweep?.link, 1)
-      const time = literal(contact.firstSweep!.fraction, S)
-      const predicate = 'Sweep.straightEntry ' + (shape === 'sphere') + ' '
-      console.log(
-        'theorem entry_' +
-          backend +
-          '_' +
-          shape +
-          ' : ' +
-          predicate +
-          time +
-          ' ' +
-          BigInt(S) +
-          ' = true := by decide +kernel',
-      )
-      console.log(
-        'example : ' +
-          predicate +
-          (BigInt(time) + BigInt(S) / 1000n) +
-          ' ' +
-          BigInt(S) +
-          ' = false := by decide +kernel',
-      )
-    } finally {
-      world.free()
+    const sphere = shape === 'sphere'
+    const paths = [[-4, 0, 7.5, 720]]
+    for (const height of [7, 7.5, 8, 8.5, 9])
+      for (const speed of [960, 1200, 1680, 2400])
+        for (const origin of [-3, -5])
+          for (const offset of sphere ? [0, 0.25, 0.75, 1, 1.01, 1.125, 1.25] : [0])
+            paths.push([origin, offset, height, speed])
+    for (const [i, [x, y, z, v]] of paths.entries()) {
+      const world = await openPhysics(single(backend, shape, [x, y, z], true, [v, 0, 0], true))
+      try {
+        const start = world.motion('shoe').centerMm
+        world.step()
+        const finish = world.motion('shoe').centerMm
+        assert.deepEqual(start, [x, backend === 'rapier' ? Math.fround(y) : y, z])
+        assert.deepEqual(finish.slice(1), start.slice(1))
+        const contact = world.strandState().brush.solidContact!
+        assert.equal(contact.sweepLimitHits, 0)
+        const id = backend + '_' + shape
+        const scale = BigInt(S)
+        const delta = scale / 1000n
+        const args = [start[0], finish[0], start[1], start[2]].map((n) => literal(n, S)).join(' ')
+        const statement = (miss: boolean, lo: bigint, hi: bigint) =>
+          `Sweep.straightBracket ${sphere} ${miss} ${scale} ${args} ${lo} ${hi}`
+        if (!contact.firstSweep) {
+          assert.equal(contact.corrections, 0)
+          misses++
+          checkObservation(
+            'miss_' + id + '_' + i,
+            statement(true, 0n, 0n),
+            statement(false, 0n, scale / 16777216n),
+          )
+          continue
+        }
+        crossings++
+        assert.equal(contact.firstSweep.link, 1)
+        const time = BigInt(literal(contact.firstSweep.fraction, S))
+        const lower = BigInt(literal(contact.firstSweep.lowerFraction, S))
+        checkObservation(
+          'bracket_' + id + '_' + i,
+          statement(false, lower, time),
+          statement(false, lower + delta, time + delta),
+        )
+        if (i === 0) {
+          const entry = (t: bigint) => `Sweep.straightEntry ${sphere} ${t} ${scale}`
+          checkObservation('entry_' + id, entry(time), entry(time + delta))
+        }
+      } finally {
+        world.free()
+      }
     }
   }
 }
+assert.deepEqual([crossings, misses], [566, 160])
 for await (const statement of carrierChecks()) console.log(statement)
 console.log('#print axioms upper40')
 for await (const statement of energyChecks()) console.log(statement)
@@ -189,6 +216,10 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms Sweep.solidClear
 #print axioms Sweep.solidPlane
 #print axioms Sweep.solidCover
+#print axioms Sweep.solidBlend
+#print axioms bracket_native_sphere_2
+#print axioms bracket_rapier_box_1
+#print axioms miss_rapier_sphere_7
 #print axioms Strand.nodeWork
 #print axioms Strand.projection
 #print axioms Strand.freeMomentum
