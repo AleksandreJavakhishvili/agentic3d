@@ -150,6 +150,8 @@ Keep per-tick turns below 180 degrees. Use matching endpoints for loops. Discont
 
 ### Tidal Crossing
 
+To find pauses automatically, see [timed navigation](SANDBOX.md#time-a-route-through-moving-gates). The low-level `planPath` option `deferKinematic: true` removes all kinematic bodies from the visibility graph and returns their names. A caller using this option must check the driven trajectory for contacts. During live play, `session.touching(a, b)` reports whether a pair was in the latest fixed-step contact set before rule actions.
+
 Steer the pearl past two sliding gates to reach the sun. The [scene](../examples/crossing.json) uses only the sandbox rules and the same motion data as the reviewer. Copy these commands into a POSIX shell to test both routes without modifying the active project.
 
 ```sh

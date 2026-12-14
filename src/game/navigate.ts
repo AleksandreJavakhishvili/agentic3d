@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { pathShape } from '../physics/path.js'
+import { pathShape, type PathPlan } from '../physics/path.js'
 import { maxTicks, totalTicks } from '../recording.js'
 import { createRecorder, inputTicks, inputSchema } from './inputs.js'
 import { createSession } from './session.js'
@@ -7,6 +7,20 @@ import type { Frame } from '../types.js'
 
 export const navigationShape = {
   ...pathShape,
+  timing: z
+    .strictObject({
+      stride: z.int().min(1).max(600).default(6).describe('Additional wait ticks per retry.'),
+      attempts: z.int().min(1).max(128).default(64),
+      lead: z
+        .int()
+        .min(1)
+        .max(12000)
+        .optional()
+        .describe('Ticks before a predicted impact to start braking.'),
+    })
+    .optional()
+    .describe('Search for collision-free pauses around moving kinematic bodies.'),
+
   inputs: inputSchema.default([]).describe('Optional controls to replay before planning.'),
   maxTicks: z
     .int()
@@ -17,10 +31,12 @@ export const navigationShape = {
   tolerance: z.number().positive().max(10000).default(0.5).describe('Arrival radius in mm on XY.'),
 }
 
-export async function navigateGame(
-  frame: Frame,
-  options: z.output<z.ZodObject<typeof navigationShape>>,
-) {
+type Options = z.output<z.ZodObject<typeof navigationShape>>
+type Pause = { after: number; ticks: number; body: string }
+type Impact = { body: string; tick: number }
+type Trial = { ticks: number; impact?: Impact }
+
+async function drive(frame: Frame, options: Options, pauses: Pause[], cached?: PathPlan) {
   const { game } = frame.scene
   if (!game || !('mode' in game) || game.mode !== 'sandbox') throw Error('Expected sandbox game')
   const { target, floor, inputs, margin, tolerance } = options
@@ -37,7 +53,10 @@ export async function navigateGame(
       recorder.append(input)
     }
     const startTick = recorder.ticks
-    const plan = session.planPath({ from, target, floor, margin })
+    const plan =
+      cached ?? session.planPath({ from, target, floor, margin, deferKinematic: !!options.timing })
+    let impact: Impact | undefined
+    let pauseIndex = 0
     let next = 1
     const points = plan.waypoints
     let center = session.playerCenter()
@@ -57,27 +76,94 @@ export async function navigateGame(
         }
         if (remaining() <= tolerance) break
         const divisor = Math.max(braking, Math.hypot(dx, dy))
-        const input = { x: quantize(dx / divisor), y: quantize(dy / divisor) }
+        const pause = pauses[pauseIndex]
+        const waiting = pause && tick >= pause.after
+        if (waiting && tick + 1 >= pause.after + pause.ticks) pauseIndex++
+        const input = waiting ? { x: 0, y: 0 } : { x: quantize(dx / divisor), y: quantize(dy / divisor) }
         session.step(input)
         recorder.append(input)
         center = session.playerCenter()
+        const blocker = plan.deferred?.find((body) => session.touching(from, body))
+        if (blocker) {
+          impact = { body: blocker, tick: recorder.ticks }
+          break
+        }
       }
     }
     const { status, ticks, score } = session.snapshot()
     return {
-      backend: session.backend,
-      dt: session.dt,
-      startTick,
-      ticks,
-      status,
-      score,
-      plan,
-      position: center.toArray(),
-      remaining: remaining(),
-      reached: remaining() <= tolerance,
-      replay: recorder.snapshot(),
+      impact,
+      lead: options.timing?.lead ?? Math.ceil(4 / ((control?.response ?? 10) * session.dt)),
+      result: {
+        backend: session.backend,
+        dt: session.dt,
+        startTick,
+        ticks,
+        status,
+        score,
+        plan,
+        position: center.toArray(),
+        remaining: remaining(),
+        reached: remaining() <= tolerance,
+        replay: recorder.snapshot(),
+      },
     }
   } finally {
     session.free()
+  }
+}
+
+// Pauses start at a tick relative to the end of the recorded prefix. If the
+// obstacle reaches a stationary player, extending that pause cannot help.
+// Move the braking point upstream without disturbing earlier crossings.
+function adjustPauses(pauses: Pause[], body: string, hit: number, lead: number, stride: number) {
+  const last = pauses.at(-1)
+  const after = Math.max(0, hit - lead)
+  if (!last || (last.body !== body && after > last.after + last.ticks)) {
+    pauses.push({ body, after, ticks: stride })
+    return true
+  }
+  if (hit <= last.after + last.ticks) {
+    const previous = pauses.at(-2)
+    const earliest = previous ? previous.after + previous.ticks : 0
+    const earlier = Math.max(earliest, last.after - lead)
+    if (earlier >= last.after) return false
+    last.after = earlier
+  }
+  last.ticks += stride
+  return true
+}
+
+export async function navigateGame(frame: Frame, options: Options) {
+  const { timing } = options
+  const pauses: Pause[] = []
+  const trials: Trial[] = []
+  let run = await drive(frame, options, pauses)
+  if (!timing) return { ...run.result, timing: undefined }
+  let simulated = 0
+  // Every candidate starts from an independent world and the same prefix.
+  // Only the geometric plan can be reused between trials.
+  while (true) {
+    const { impact, result, lead } = run
+    const { ticks, startTick, plan, status, reached } = result
+    trials.push({ ticks, ...(impact ? { impact } : {}) })
+    simulated += ticks
+    function finish(reason: string) {
+      return {
+        ...result,
+        timing: { verified: reason === 'verified', reason, lead, simulated, pauses, trials },
+      }
+    }
+    if (plan.reason !== 'found') return finish('no-path')
+    if (!options.maxTicks) return finish('plan-only')
+    if (!impact) {
+      if (status === 'lost') return finish('lost')
+      return finish(status === 'won' || reached ? 'verified' : 'tick-limit')
+    }
+    if (trials.length >= timing.attempts) return finish('attempt-limit')
+    if (simulated + startTick + options.maxTicks > 240000) return finish('simulation-limit')
+    if (!adjustPauses(pauses, impact.body, impact.tick - startTick, lead, timing.stride))
+      return finish('unsafe-wait')
+    run = await drive(frame, options, pauses, plan)
   }
 }

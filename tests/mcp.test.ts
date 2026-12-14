@@ -173,4 +173,17 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   })
   assert.equal(route.status, 'won')
   assert.equal((await ok('play', { revision: garden.revision, ...route.replay })).ticks, route.ticks)
+  const crossing = await ok('replace', {
+    base: garden.revision,
+    label: 'moving gates',
+    scene: JSON.parse(readFileSync('examples/crossing.json', 'utf8')),
+  })
+  const timed = await ok('navigate_game', {
+    revision: crossing.revision,
+    floor: 'deck',
+    target: [50, 0],
+    timing: {},
+  })
+  assert.equal(timed.timing.verified, true)
+  assert.equal((await ok('play', { revision: crossing.revision, ...timed.replay })).status, 'won')
 })

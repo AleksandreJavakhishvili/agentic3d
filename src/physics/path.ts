@@ -15,7 +15,11 @@ export const pathShape = {
     .default(1)
     .describe('Extra clearance beyond the player radius in mm.'),
 }
-const query = z.strictObject({ ...pathShape, from: z.string().min(1) })
+const query = z.strictObject({
+  ...pathShape,
+  from: z.string().min(1),
+  deferKinematic: z.boolean().optional(),
+})
 export type PathQuery = z.input<typeof query>
 type Shape = ReturnType<typeof collider>
 type Plane = { normal: Vector2; limit: number }
@@ -126,7 +130,7 @@ export function planPath(
   disabled: Set<string>,
   index: (name: string) => number,
 ) {
-  const { from, floor, target, margin } = query.parse(request)
+  const { from, floor, target, margin, deferKinematic } = query.parse(request)
   const source = index(from),
     base = index(floor)
   const player = collider(instances[source], poses[from])
@@ -143,8 +147,13 @@ export function planPath(
   const padding = player.ball + margin
   const top = deck.center.z + deck.half.z
   const obstacles: Footprint[] = []
+  const deferred: string[] = []
   for (let i = 0; i < instances.length; i++) {
     const body = instances[i]
+    if (deferKinematic && body.config.type === 'kinematic') {
+      deferred.push(body.name)
+      continue
+    }
     if (i === base || i === source || disabled.has(body.name) || !canCollide(groups[source], groups[i]))
       continue
     const s = collider(body, poses[body.name])
@@ -161,6 +170,7 @@ export function planPath(
   )
   return {
     ...result,
+    ...(deferKinematic ? { deferred } : {}),
     clearance: padding,
     distance: points.length
       ? points.reduce((sum, p, i) => (i ? sum + p.distanceTo(points[i - 1]) : 0), 0)
@@ -168,3 +178,5 @@ export function planPath(
     waypoints: points.map((p) => p.toArray()),
   }
 }
+
+export type PathPlan = ReturnType<typeof planPath>

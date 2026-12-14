@@ -208,7 +208,7 @@ export const commands = {
     (store, { revision, ...options }) => observeGame(store.get(revision), options),
   ),
   navigate_game: command(
-    'Plan a path on a horizontal floor for a spherical sandbox player, drive the route and return replayable inputs with observed status.',
+    'Plan and drive a spherical sandbox player across a flat floor. Set timing to {} to search for safe pauses at moving gates. Returns measured status and replayable inputs.',
     { ...read, ...navigationShape },
     async (store, a) => {
       const r = store.get(a.revision)

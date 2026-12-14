@@ -233,6 +233,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     backend: world.backend,
     castRays: world.castRays,
     planPath: world.planPath,
+    touching: (a: string, b: string) => touching.has(pairKey(a, b)),
     playerCenter: () => world.dynamicCenter(game.player),
     step,
     get finished() {

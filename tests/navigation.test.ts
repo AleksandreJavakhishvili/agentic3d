@@ -1,4 +1,6 @@
 import './isolated.js'
+import crossing from '../examples/crossing.json' with { type: 'json' }
+import timedRoute from '../examples/replays/crossing.json' with { type: 'json' }
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { evaluate, openStudio, openPhysics, type PathQuery } from '../src/sdk.js'
@@ -111,4 +113,81 @@ for (const backend of ['native', 'rapier']) {
     assert.equal(nearby.reached, true)
     assert.equal(nearby.status, 'playing')
   })
+}
+for (const backend of ['native', 'rapier']) {
+  test(
+    backend + ' searches pauses before separate impacts and replays fresh from the original world',
+    async (t) => {
+      const studio = openStudio()
+      t.after(() => studio.close())
+      const frame = evaluate({ ...crossing, physics: { ...crossing.physics, backend } })
+      const { revision } = await studio.call('replace', {
+        scene: frame.scene,
+        base: (await studio.call('inspect', {})).revision,
+        label: 'timing',
+      })
+      const options = { revision, floor: 'deck', target: [50, 0] as [number, number] }
+      const baseline = await studio.call('navigate_game', options)
+      assert.equal(baseline.status, 'lost')
+      const limit = await studio.call('navigate_game', { ...options, timing: { attempts: 1 } })
+      assert.equal(limit.timing?.reason, 'attempt-limit')
+      assert.equal(limit.timing?.verified, false)
+      assert.deepEqual(limit.replay, baseline.replay)
+      const route = await studio.call('navigate_game', { ...options, timing: {} })
+      assert.equal(route.timing?.verified, true)
+      assert.equal(route.timing?.trials[0].impact?.tick, baseline.ticks)
+      assert.equal(
+        route.timing?.simulated,
+        route.timing!.trials.reduce((sum, r) => sum + r.ticks, 0),
+      )
+      assert.deepEqual(
+        route.timing?.pauses.map((p) => p.body),
+        ['gate0', 'gate1'],
+      )
+      assert.equal(route.status, 'won')
+      if (backend === 'native') assert.deepEqual(route.replay, timedRoute)
+      const repeat = await replay(frame, route.replay.inputs)
+      assert.equal(repeat.ticks, route.ticks)
+      assert.ok(repeat.won)
+      assert.ok(
+        !repeat.events.some((e) => e.type === 'contact' && ![e.entity, e.other].includes('deck')),
+      )
+      const blocked = await studio.call('navigate_game', { ...options, target: [66, 0], timing: {} })
+      assert.equal(blocked.timing?.reason, 'no-path')
+      const short = await studio.call('navigate_game', { ...options, maxTicks: 10, timing: {} })
+      assert.equal(short.timing?.reason, 'tick-limit')
+      const only = await studio.call('navigate_game', { ...options, maxTicks: 0, timing: {} })
+      assert.equal(only.timing?.reason, 'plan-only')
+      assert.equal(only.timing?.verified, false)
+      assert.equal((await studio.call('inspect', {})).revision, revision)
+    },
+  )
+  test(
+    backend + ' moves the braking point back if a gate sweeps through a scheduled pause',
+    async (t) => {
+      const studio = openStudio()
+      t.after(() => studio.close())
+      const scene = structuredClone(crossing)
+      scene.physics.backend = backend
+      scene.game.entities.pearl.controller.speed = 18
+      const frame = evaluate(scene)
+      const { revision } = await studio.call('replace', {
+        scene: frame.scene,
+        base: (await studio.call('inspect', {})).revision,
+        label: 'slow',
+      })
+      const inputs = [{ x: 0, y: 0, ticks: 120 }]
+      const route = await studio.call('navigate_game', {
+        revision,
+        floor: 'deck',
+        target: [50, 0],
+        inputs,
+        timing: {},
+      })
+      assert.equal(route.startTick, 120)
+      assert.deepEqual(route.replay.inputs[0], inputs[0])
+      assert.equal(route.timing?.verified, true)
+      assert.equal((await replay(frame, route.replay.inputs)).status, 'won')
+    },
+  )
 }

@@ -26,6 +26,8 @@ Play [Lantern Run](docs/SANDBOX.md#follow-a-moving-object) to follow a rolling p
 
 Try [Orbit Arcade](docs/SANDBOX.md#animated-gameplay-and-lighting) for moving sensors, animated lighting and a winning replay you can take over.
 
+Use [timed navigation](docs/SANDBOX.md#time-a-route-through-moving-gates) to find pauses before moving gates and replay the tested route.
+
 Play [Tidal Crossing](docs/PHYSICS.md#moving-platforms) to test moving colliders. Build the [Moon Orchard physics game](examples/orchard.json) using the packaging steps in the guide. [Authoring and SDK guide](docs/SANDBOX.md) · [Reusable assemblies](docs/PREFABS.md)
 
 Check for occlusion and framing problems across a recording with [audit_game](docs/SANDBOX.md#check-visibility-across-a-replay). Inspect a replay tick with [observe_game](docs/SANDBOX.md#inspect-the-game-camera). It returns the game camera image, object mask, visibility metrics and an offline click-to-inspect page.

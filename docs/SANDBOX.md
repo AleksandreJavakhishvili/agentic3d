@@ -228,9 +228,33 @@ Each such action emits a `collisions` event. Session and play results include ac
 - Optional `inputs` run before planning. The measured start tick appears as `startTick`. The returned `replay.inputs` include this prefix. Pass them to another call for a second destination. Allow up to 12,000 additional ticks per call, default 2,400. The whole recording must fit 72,000 ticks.
 - Check `plan.reason` first. A route with `found` has XY waypoints, total planned distance and clearance. A blocked start or target identifies the blocking body. A disconnected route has no waypoints and null distance. The command leaves the project unchanged.
 - Check the observed `status`, `reached`, final XYZ `position` and remaining XY distance separately. A game can end before reaching the target center. In Tide Gardens the pickup triggers about 8 mm from the star. A valid plan can also time out if the controller cannot follow a turn. The steering logic slows near corners and does not press Action.
-- The planner assumes a continuous flat deck. It accounts for enabled bodies and current collision filters at the moment of planning. Moving obstacles can invalidate the route. Replan from a recorded prefix when needed. For jumps, switches or timing puzzles, supply those inputs separately.
+- The planner assumes a continuous flat deck. It accounts for enabled bodies and current collision filters at the moment of planning. Moving obstacles can invalidate the route. Replan from a recorded prefix when needed. Use the timing option below for moving gates. Supply jumps and switch inputs separately.
 
 Use the [saved recording](../examples/replays/tide-gardens.json) to reproduce the example. Run `node --import tsx tools/navigation-benchmark.ts` to change wall rotation, wall position and player speed across 27 courses per backend. The script replays every generated route and records contacts with obstacles.
+
+## Time a route through moving gates
+
+In [Tidal Crossing](../examples/crossing.json) the direct path is clear at spawn. One gate slides across it before the pearl arrives. Use `navigate_game` with `timing: {}` to test the route in the chosen physics engine and search for pauses before moving obstacles. Omit `timing` for a single attempt based on the starting geometry.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/crossing.json
+  npm run -s x navigate_game '{"floor":"deck","target":[50,0],"timing":{}}' > "$AGENTIC3D_HOME/plan.json"
+  node -e "const r=require(process.env.AGENTIC3D_HOME+'/plan.json'); console.log(r.status, r.timing.reason, r.timing.pauses); if(!r.timing.verified)process.exit(1)" || exit 1
+  node -p "JSON.stringify({replay:require(process.env.AGENTIC3D_HOME+'/plan.json').replay})" | npm run -s x package_game -
+)
+```
+
+The timed planner leaves kinematic obstacles out of the planar graph and lists them in `plan.deferred`. It replays the same input prefix in a fresh session for each candidate. A player contact with a deferred body ends the candidate. The next attempt brakes before that contact and holds neutral controls. If a gate reaches the player during a pause, the search moves the braking point earlier. It keeps previous successful pauses while testing later crossings.
+
+- `timing.stride` sets the retry increment in simulation ticks, default 6. Smaller increments can find narrower gaps at the cost of more attempts. `timing.lead` sets how early to brake in ticks. The default covers four controller response time constants.
+- `timing.attempts` defaults to 64 and accepts 1–128. Each candidate gets the same `maxTicks` movement budget including pauses. The search stops if reserving another full candidate including the prefix would exceed 240,000 simulated ticks.
+- Check `timing.verified` before using the recording. It means the tested continuation won or reached the XY target without losing or registering a player contact with a deferred body. A win may precede arrival at the exact target. The margin applies to the spatial graph. The timing test checks actual solver contacts with the moving bodies. It does not prove extra clearance around them.
+- Each entry in `timing.pauses` names the body and the number of neutral ticks. The `after` offset counts elapsed ticks since the end of the prefix, including previous waits. `timing.trials` lists absolute end ticks and any impact. `timing.simulated` adds all trial lengths including repeated prefixes.
+- On failure `replay` contains the last tested candidate, which may stop at impact. Inspect `timing.reason` for a blocked route, loss, unsafe wait or exhausted budget. A plan-only call reports no timing verification. The search adjusts pauses on one path. A failed search can still have a solution on another path.
+
+The [saved native recording](../examples/replays/crossing.json) brakes twice. Run `node --import tsx tools/navigation-benchmark.ts --timed` to compare timed and ordinary planning at four speeds and eight starting phases per solver. Each generated recording runs again in a separate session that tracks player contacts.
 
 ## Steer from live measurements
 
