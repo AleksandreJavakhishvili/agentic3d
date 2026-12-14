@@ -174,3 +174,88 @@ test(
     assert.equal((await verifyJointSolves(samples)).status, 'rejected')
   },
 )
+
+function rail(upper: number, velocity: number, maxEffort = 10000) {
+  return evaluate({
+    ...scene,
+    physics: {
+      backend: 'native',
+      dt: 1 / 120,
+      gravity: [0, 0, 0],
+      bodies: {
+        left: { type: 'fixed', shape: 'sphere' },
+        right: { type: 'dynamic', shape: 'sphere', mass: 2 },
+      },
+      joints: {
+        rail: {
+          type: 'slider',
+          a: 'left',
+          b: 'right',
+          axis: [1, 0, 0],
+          limits: [-1, upper],
+          motor: { velocity, damping: 50, maxEffort },
+        },
+      },
+    },
+  })
+}
+
+test('native drive and stop use the same constrained speed including predictive braking', async () => {
+  for (const [upper, speed] of [
+    [0, 0],
+    [0.001, 0.12],
+  ]) {
+    const result = await observe(rail(upper, 10))
+    const row = result.samples[0].joints[0]
+    assert.ok(Math.abs(result.state.rail.speedMmS! - speed) < 1e-12)
+    // 2 kg constrained to pure translation. The stop leaves exactly enough
+    // speed to reach the boundary during the next interval.
+    assert.ok(Math.abs(row.drive - (2 * 50 * (10 - speed)) / 120) < 1e-11)
+    assert.ok(Math.abs(row.limit - (2 * speed - row.drive)) < 1e-11)
+  }
+  const reverse = await observe(rail(0, -10))
+  assert.ok(reverse.state.rail.speedMmS! < 0)
+  assert.equal(reverse.samples[0].joints[0].limit, 0)
+})
+
+test(
+  'control checks catch balanced substitutions, wrong boundaries and stale commands',
+  enabled,
+  async () => {
+    const { samples } = await observe(rail(0, 10))
+    const row = samples[0].joints[0]
+    const predictive = await observe(rail(0.001, 10))
+    const limited = await observe(rail(0, 10, 1))
+    const result = await verifyJointSolves([...samples, ...predictive.samples, ...limited.samples])
+    assert.equal(result.status, 'verified', JSON.stringify(result))
+    for (const corruption of ['cancel', 'boundary', 'target']) {
+      const changed = structuredClone(samples)
+      const r = changed[0].joints[0]
+      if (corruption === 'cancel') {
+        r.drive /= 2
+        r.limit /= 2
+        assert.equal(r.drive + r.limit, row.drive + row.limit)
+      } else if (corruption === 'boundary') r.control!.limits![1] = 0.1
+      else r.control!.target = -10
+      const rejected = await verifyJointSolves(changed)
+      assert.equal(rejected.status, 'rejected', JSON.stringify(rejected))
+      if (rejected.status === 'rejected') assert.equal(rejected.failedCheck, 'jointControl')
+    }
+    delete row.control
+    await assert.rejects(jointSource(samples), /joint control/)
+  },
+)
+
+test(
+  'live position targets are captured and verified against the actual coupled motion',
+  enabled,
+  async () => {
+    const { samples } = await observe(game)
+    const slide = samples[0].joints.find((j) => j.name === 'slide')!
+    assert.equal(slide.control!.target, 20)
+    slide.control!.target = 0
+    const rejected = await verifyJointSolves(samples)
+    assert.equal(rejected.status, 'rejected', JSON.stringify(rejected))
+    if (rejected.status === 'rejected') assert.equal(rejected.failedCheck, 'jointControl')
+  },
+)

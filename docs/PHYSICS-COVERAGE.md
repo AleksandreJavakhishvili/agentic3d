@@ -85,9 +85,9 @@ Run `node --import tsx benchmarks/physics/motors.mjs`. The [benchmark](../benchm
 
 | Substeps per tick | Net motor work (mJ) | Final residual (nJ) | Largest single increase (nJ) |
 | ---: | ---: | ---: | ---: |
-| 1 | 0.983362 | 11.56 | 32.97 |
-| 2 | 0.983363 | 11.46 | 17.56 |
-| 4 | 0.983363 | 11.20 | 9.04 |
-| 8 | 0.992859 | 5.08 | 2.33 |
+| 1 | 0.983363 | 11.08 | 32.97 |
+| 2 | 0.983363 | 11.03 | 17.56 |
+| 4 | 0.983363 | 11.13 | 9.04 |
+| 8 | 0.992859 | 5.06 | 2.33 |
 
 The largest single increase shrank at each refinement. The eight-substep run also changed net work by about 1% relative to the two-substep run. A small residual alone cannot establish trajectory convergence. CI checks the win, sample counts, positive work from both motors, a peak cumulative gain below 50 nJ and an absolute final residual below 20 nJ for this fixture.

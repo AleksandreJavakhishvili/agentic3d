@@ -4,14 +4,16 @@ import { sha256 } from '../src/digest.js'
 import { evaluate, openPhysics, jointSource, type JointSolve } from '../src/sdk.js'
 import { checkContactSource, readObservationFile } from '../src/physics/certificate.js'
 
-async function capture(path: string, tick: number) {
+async function capture(path: string, tick: number, version: 1 | 2 = 2) {
   const scene = JSON.parse(await readFile(path, 'utf8'))
   const frame = evaluate({ ...scene, physics: { ...scene.physics, backend: 'native' } })
   const samples: JointSolve[] = []
   let current = 0
   const w = await openPhysics(frame, {
     onJointSolve: (sample) => {
-      if (current === tick) samples.push(sample)
+      if (current !== tick) return
+      if (version === 1) for (const r of sample.joints) delete r.control
+      samples.push(sample)
     },
   })
   try {
@@ -20,7 +22,7 @@ async function capture(path: string, tick: number) {
     w.free()
   }
   return JSON.stringify({
-    version: 1,
+    version,
     tick,
     backend: 'native',
     sceneSha256: sha256(JSON.stringify(frame.scene)),
@@ -44,7 +46,7 @@ async function check() {
   }
   const packet = JSON.parse(data)
   if (
-    packet.version !== 1 ||
+    (packet.version !== 1 && packet.version !== 2) ||
     packet.backend !== 'native' ||
     !Number.isSafeInteger(packet.tick) ||
     packet.tick > 10000 ||
@@ -52,9 +54,9 @@ async function check() {
   )
     throw Error('Invalid joint packet')
   const sceneReplayed = path === '--replay' && !!extra[0]
-  if (sceneReplayed && (await capture(extra[0], packet.tick)) !== data)
+  if (sceneReplayed && (await capture(extra[0], packet.tick, packet.version)) !== data)
     throw Error('Scene replay did not reproduce observations')
-  const source = await jointSource(packet.samples)
+  const source = await jointSource(packet.samples, packet.version)
   if (path !== '--replay') {
     await mkdir(folder)
     await writeFile(join(folder, 'observations.json'), data, { flag: 'wx' })
@@ -65,7 +67,12 @@ async function check() {
     JSON.stringify({
       tick: packet.tick,
       backend: 'native',
+      version: packet.version,
       solves: packet.samples.length,
+      controlChecks: packet.samples.reduce(
+        (n: number, s: JointSolve) => n + s.joints.filter((j) => j.control).length,
+        0,
+      ),
       sceneReplayed,
       sha256: sha256(data),
       leanSha256: sha256(source),

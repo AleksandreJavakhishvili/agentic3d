@@ -23,6 +23,18 @@ const reaction = z.strictObject({
   limit: z.number(),
   maxEffort: z.number().nonnegative(),
   limited: z.boolean(),
+  control: z
+    .strictObject({
+      coordinate: z.number(),
+      inverseMass: z.number().positive(),
+      target: z.number(),
+      damping: z.number().nonnegative(),
+      stiffness: z.number().nonnegative(),
+      limits: z.tuple([z.number(), z.number()]).optional(),
+      supportA: motion.optional(),
+      supportB: motion.optional(),
+    })
+    .optional(),
 })
 const body = z.strictObject({
   name: id,
@@ -42,13 +54,13 @@ const sample = z.strictObject({
   bodies: z.array(body).min(1).max(1024),
 })
 
-export function jointStatements(observation: JointSolve, index: number) {
+export function jointStatements(observation: JointSolve, index: number, legacy = false) {
   const { seconds, joints, bodies } = sample.parse(observation)
-  const names = new Set(bodies.map((b) => b.name))
+  const names = new Map(bodies.map((b) => [b.name, b.after]))
   if (names.size !== bodies.length || new Set(joints.map((j) => j.name)).size !== joints.length)
     throw Error('Duplicate joint or body')
   const values = [seconds]
-  for (const r of joints) {
+  const controls = joints.map((r) => {
     if (
       r.a === r.b ||
       (!r.dynamicA && !r.dynamicB) ||
@@ -57,7 +69,26 @@ export function jointStatements(observation: JointSolve, index: number) {
     )
       throw Error('Missing dynamic endpoint')
     values.push(...r.armA, ...r.armB, ...r.axis, ...r.linear, ...r.couple, r.drive, r.limit, r.maxEffort)
-  }
+    const c = r.control
+    const axial = r.type === 'slider' || r.type === 'hinge'
+    if (!!c !== (axial && !legacy)) throw Error('Missing or unexpected joint control')
+    if (!c) return
+    if (r.limited !== !!c.limits || r.dynamicA === !!c.supportA || r.dynamicB === !!c.supportB)
+      throw Error('Inconsistent joint control')
+    const a = names.get(r.a) ?? c.supportA!,
+      b = names.get(r.b) ?? c.supportB!
+    const scalars = [
+      c.coordinate,
+      c.inverseMass,
+      c.target,
+      c.damping,
+      c.stiffness,
+      ...(c.limits ?? [0, 0]),
+    ]
+    const vectors = [a.velocity, a.spin, b.velocity, b.spin]
+    values.push(...scalars, ...vectors.flat())
+    return { scalars, vectors }
+  })
   for (const b of bodies) {
     values.push(
       b.mass,
@@ -149,19 +180,41 @@ export function jointStatements(observation: JointSolve, index: number) {
         '] = true := by decide +kernel',
     )
   }
+  controls.forEach((control, i) => {
+    if (!control) return
+    const data = [...control.scalars.map(n), ...control.vectors.map(v)]
+    lines.push(
+      'theorem jointControl' +
+        index +
+        '_' +
+        i +
+        ' : Joint.controlled ' +
+        s +
+        ' ' +
+        n(seconds) +
+        ' ' +
+        rows[i] +
+        ' ⟨' +
+        data.join(',') +
+        '⟩ = true := by decide +kernel',
+    )
+  })
   return lines
 }
 
 // Generate Lean only from validated numeric values, fixed tags and indices.
-export async function jointSource(samples: JointSolve[]) {
+export async function jointSource(samples: JointSolve[], version: 1 | 2 = 2) {
   if (!Array.isArray(samples) || !samples.length || samples.length > 512)
     throw Error('Expected 1 to 512 joint solves')
-  const lines = Array.from(samples, jointStatements).flat()
+  const lines = Array.from(samples, (sample, index) =>
+    jointStatements(sample, index, version === 1),
+  ).flat()
   const specs = await Promise.all(
     (['Contact', 'Balance', 'Carrier', 'Inertia', 'Mechanical', 'Motor', 'Joint'] as const).map(
       specification,
     ),
   )
+  if (version !== 1) specs.push(await specification('Control'))
   return [...specs.map((spec, i) => (i ? spec.replace(/^import Std\n/, '') : spec)), ...lines].join('\n')
 }
 

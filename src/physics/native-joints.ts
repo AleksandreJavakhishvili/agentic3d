@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
 import type { Body } from './native.js'
-import { jointAudit, type JointSink, type Reaction } from './joint-audit.js'
+import { motion, jointAudit, type JointSink, type Reaction } from './joint-audit.js'
 import type { Assembly } from './assembly-certificate.js'
 import { torque, type constraint } from './impulse.js'
 import { hingeAngle } from './joints.js'
@@ -36,7 +36,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
   const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)].map((v) =>
     v.applyQuaternion(qa),
   )
-  const reaction = audited ? { linear: new Vector3(), couple: new Vector3(), limit: 0 } : undefined
+  const reaction = audited ? { linear: new Vector3(), couple: new Vector3() } : undefined
   const locked: ReturnType<typeof row>[] = []
   function row(i: number, angular: boolean, error: number) {
     const axis = axes[i]
@@ -98,10 +98,11 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
   const limits = 'axis' in config ? config.limits : undefined
   const motor = 'axis' in config ? config.motor : undefined
   const speedBefore = observe && motor && axial ? axial.speed() : 0
-  let applied = 0
+  let applied = 0,
+    stopped = 0
   return {
     locked,
-    reaction(): Reaction {
+    reaction(target?: number): Reaction {
       return {
         name: j.name,
         type: config.type,
@@ -115,9 +116,23 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         linear: reaction!.linear.toArray(),
         couple: reaction!.couple.toArray(),
         drive: axial ? applied / axial.diagonal : 0,
-        limit: reaction!.limit,
+        limit: axial ? stopped / axial.diagonal : 0,
         maxEffort: motor?.maxEffort ?? 0,
         limited: !!limits,
+        ...(axial
+          ? {
+              control: {
+                coordinate: value,
+                inverseMass: axial.diagonal,
+                target: target ?? 0,
+                damping: motor?.damping ?? 0,
+                stiffness: motor && 'stiffness' in motor ? motor.stiffness : 0,
+                ...(limits ? { limits: [...limits] as [number, number] } : {}),
+                ...(!a.invMass ? { supportA: motion(a) } : {}),
+                ...(!b.invMass ? { supportB: motion(b) } : {}),
+              },
+            }
+          : {}),
       }
     },
     report(seconds: number) {
@@ -158,29 +173,37 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     },
     velocity(h: number, target?: number) {
       for (const r of locked) r.push(-r.speed() / r.diagonal)
-      if (!axial) return
-      if (motor && target !== undefined) {
-        // Backward Euler on the free coordinate. Accumulate the impulse
-        // across iterations so the effort budget is spent once per step.
-        const k = 'position' in motor ? motor.stiffness : 0
-        const gain = motor.damping + h * k
-        const drive = 'velocity' in motor ? motor.damping * target : k * (target - value)
-        const cap = motor.maxEffort * h
-        const next = clamp(
-          (applied * (h * gain) + h * (drive - gain * axial.speed())) / (1 + h * gain),
-          -cap * axial.diagonal,
-          cap * axial.diagonal,
-        )
-        axial.push((next - applied) / axial.diagonal)
-        applied = next
-      }
+      if (!axial || (!limits && target === undefined)) return
+      // Remove the previous axial response before solving the implicit
+      // drive and unilateral stop together. Both use the same speed.
+      const previous = applied + stopped
+      const speed = axial.speed()
+      const k = motor && 'position' in motor ? motor.stiffness : 0
+      const gain = motor ? motor.damping + h * k : 0
+      const drive =
+        motor && target !== undefined
+          ? 'velocity' in motor
+            ? motor.damping * target
+            : k * (target - value)
+          : 0
+      const cap = motor && target !== undefined ? motor.maxEffort * h * axial.diagonal : 0
+      applied = clamp((previous * (h * gain) + h * (drive - gain * speed)) / (1 + h * gain), -cap, cap)
+      stopped = 0
+      let change = applied - previous
       if (limits) {
-        const v = axial.speed()
-        const safe = clamp(v, Math.min(0, (limits[0] - value) / h), Math.max(0, (limits[1] - value) / h))
-        const stop = (safe - v) / axial.diagonal
-        if (reaction) reaction.limit += stop
-        axial.push(stop)
+        const trial = speed + change
+        const safe = clamp(
+          trial,
+          Math.min(0, (limits[0] - value) / h),
+          Math.max(0, (limits[1] - value) / h),
+        )
+        if (safe !== trial) {
+          change = safe - speed
+          applied = clamp(h * (drive - gain * safe), -cap, cap)
+          stopped = previous + change - applied
+        }
       }
+      axial.push(change / axial.diagonal)
     },
   }
 }
@@ -295,7 +318,11 @@ export function nativeJoints(
         }
       }
       if (sink && capture && blocks.length)
-        sink({ seconds: h, bodies: capture(), joints: blocks.map((b) => b.constraint.reaction()) })
+        sink({
+          seconds: h,
+          bodies: capture(),
+          joints: blocks.map((b) => b.constraint.reaction(b.target)),
+        })
       if (observer) for (const { constraint } of blocks) constraint.report(h)
     },
   }

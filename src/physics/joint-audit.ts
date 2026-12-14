@@ -19,8 +19,18 @@ export type Reaction = {
   limit: number
   maxEffort: number
   limited: boolean
+  control?: {
+    coordinate: number
+    inverseMass: number
+    target: number
+    damping: number
+    stiffness: number
+    limits?: [number, number]
+    supportA?: ReturnType<typeof motion>
+    supportB?: ReturnType<typeof motion>
+  }
 }
-function motion(body: Body) {
+export function motion(body: Body) {
   return { velocity: body.velocity.toArray(), spin: body.spin.toArray() }
 }
 export type JointSolve = {

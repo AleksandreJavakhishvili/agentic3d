@@ -354,13 +354,26 @@ npm run -s physics:joints -- --replay "$out/observations.json" "$digest" example
 
 The first run writes `observations.json` and `Observed.lean`. Replay checks the supplied digest and generates fresh Lean from the local specification. Supplying the scene also requires a byte-identical rerun. Omit the scene to check a previously pinned packet offline. A digest taken from the same untrusted packet cannot establish provenance. The CLI accepts ticks 1 through 10000 and up to 1 MiB of observations.
 
-For live control use `openPhysics(frame, {onJointSolve: sample => samples.push(sample)})` with a native joint scene. Each callback holds the active mounts and their dynamic endpoints around one coupled velocity solve. Keep the desired samples and call `await verifyJointSolves(samples)` to run Lean or `await jointSource(samples)` to generate the file. The SDK accepts 1 through 512 solves per call. The checker reports zero-based `failedSample` and `failedEndpoint`. The latter indexes the joints for a `joint` failure or the dynamic bodies for a `jointBody` failure.
+For live control use `openPhysics(frame, {onJointSolve: sample => samples.push(sample)})` with a native joint scene. Each callback holds the active mounts and their dynamic endpoints around one coupled velocity solve. Keep the desired samples and call `await verifyJointSolves(samples)` to run Lean or `await jointSource(samples)` to generate the file. The SDK accepts 1 through 512 solves per call. The checker reports zero-based `failedSample` and `failedEndpoint`. The latter indexes the joints for a `joint` or `jointControl` failure or the dynamic bodies for a `jointBody` failure.
 
 [Joint.lean](lean/Joint.lean) reconstructs the linear momentum change from mass and velocity change. It reconstructs the angular change from orientation, inertia and spin change. For compound bodies the supplied inertia tensor must agree with the volume-weighted parts. For each dynamic body the checker sums every incident joint's linear impulse, its moment about the center and its pure angular impulse, plus the reported contact loads. The same reaction appears with opposite signs on the two ends. A sliding mount uses the second mount's world point for both arms because the free axis rotates with the first body. Momentum checks use the [inertia tolerance](lean/Inertia.lean).
 
 A ball joint must transmit zero pure angular impulse within 10⁻⁸ kg mm²/s. A hinge's axial angular impulse or a slider's axial linear impulse must equal motor plus stop impulse within 10⁻⁸ in the corresponding units. The drive also obeys the [motor effort bound](#motor-work). [Regression tests](../tests/joint-audit.test.ts) corrupt spin, drive, lever arms, contact loads and stop impulses.
 
-The proof covers the final velocity solve. It assumes the supplied bodies, geometry, lever arms, axes, contact totals and active connections. It cannot establish uniqueness of individual reactions in a closed loop, correct activation of a stop, completeness of contacts, motor control law accuracy or integration and position projection outside that solve.
+### Motor commands and travel stops
+
+Version 2 adds one `jointControl` check per active hinge or slider. The CLI reports the number as `controlChecks`. Version 1 packets retain their momentum checks with zero control checks. Replaying an old packet against a scene can fail if the solver update changed its motion. Use the digest alone to check the original observations offline.
+
+[Control.lean](lean/Control.lean) reconstructs the relative axial speed v from final body velocities and spins, including the velocity of an offset slider mount. In speed units, a motor requests the following change over an interval h.
+
+- A velocity command requests h d (target − v) with damping d.
+- A position command requests h [k (target − coordinate − h v) − d v] with stiffness k.
+
+Lean clamps the request to ±h times maximum effort times effective inverse mass. The observed motor impulse times inverse mass must agree within 10⁻⁸ plus 10⁻¹² times its magnitude. For a hinge, inverse mass here means the effective inverse moment of inertia. The stop check bounds h v by the remaining travel with a tolerance of 10⁻⁸ mm or radians. A positive stop impulse requires the lower boundary and a negative one requires the upper boundary. If a coordinate already exceeds its limit the permitted outward displacement is zero. Tests include a false motor and stop pair that preserves the net impulse.
+
+`Joint.unique` proves uniqueness of the final speed and stop response for a single ideal rational coordinate given a fixed free speed, gain, bias, cap and permitted speed interval, with nonnegative gain and cap. It does not establish existence, convergence of a coupled system or exact equality for floating-point observations.
+
+The checks cover the final velocity solve. They assume the supplied bodies, geometry, lever arms, axes, coordinate, support motion, effective inverse mass, controller settings, contact totals and active connections. They cannot establish uniqueness of individual reactions in a closed loop, completeness of contacts or integration and position projection outside that solve. A coupled solve with insufficient iterations may fail the final-speed test.
 
 ## Motor work
 

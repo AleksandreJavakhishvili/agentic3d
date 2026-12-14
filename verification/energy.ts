@@ -129,7 +129,7 @@ async function* motorChecks() {
     world.step()
     assert.equal(samples.length, 4)
     assert.equal(solves.length, 2)
-    yield* solves.flatMap(jointStatements)
+    yield* solves.flatMap((sample, i) => jointStatements(sample, i))
     for (const [i, s] of solves.flatMap((r) => r.joints).entries()) {
       assert.equal(s.drive, samples[i].impulse)
       assert.equal(s.name, samples[i].name)
