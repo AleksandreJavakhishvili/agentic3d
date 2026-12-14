@@ -1,7 +1,6 @@
 import { simulationStop, observedNames } from './physics/monitor.js'
 import { joinSweeps, joinSweepsShape } from './join-sweeps.js'
 import { readFile } from 'node:fs/promises'
-import { schedule, forceSchedule } from './physics/push.js'
 import { auditSupport, supportAuditShape } from './support-audit.js'
 import { support, supportShape } from './support.js'
 import { describeBoundaries } from './boundaries.js'
@@ -17,7 +16,14 @@ import { recording } from './game/inputs.js'
 import { stillReplay, freezeGame } from './game/capture.js'
 import type { Scene } from './types.js'
 import { traceShape, traceGame } from './game/trace.js'
-import { freezeMotion } from './motion.js'
+import {
+  freezeMotion,
+  freezeSimulation,
+  simulationScene,
+  simulationTick,
+  stillSimulation,
+  simulationOverrides,
+} from './motion.js'
 import { bakeSchema } from './glb-motion.js'
 import { compareRevisions, reviewEdit } from './revisions.js'
 import { qualityShape } from './tracer.js'
@@ -34,7 +40,7 @@ import { importOBJ } from './assets.js'
 import { id } from './schema.js'
 import { exportCad } from './cad.js'
 import { sampleScene } from './animation.js'
-import { simulate, physicsEngineSchema } from './physics.js'
+import { simulate } from './physics.js'
 import { inputSchema, playGame, packageGame } from './game.js'
 import { movieShape, makeMovie } from './movie.js'
 import { join } from 'node:path'
@@ -52,8 +58,24 @@ const freeze = z
   .boolean()
   .optional()
   .describe('Bake both rigid bodies and keyframes into an editable still at time 0–60 seconds.')
-const playback = { time: z.number().min(0).optional(), freeze, replay: stillReplay.optional() }
+const capture = z
+  .boolean()
+  .optional()
+  .describe(
+    'Return a revision-pinned request for sample, render, support or surface_gap at the final tick.',
+  )
+const playback = {
+  simulation: stillSimulation.optional(),
+  time: z.number().min(0).optional(),
+  freeze,
+  replay: stillReplay.optional(),
+}
 async function still(scene: Scene, a: z.output<z.ZodObject<typeof playback>>, defaultTime?: number) {
+  if (a.simulation) {
+    if (a.time !== undefined || a.freeze !== undefined || a.replay)
+      throw Error('Simulation uses tick. Omit time, freeze and replay.')
+    return freezeSimulation(scene, a.simulation)
+  }
   if (a.replay) {
     if (a.time !== undefined || a.freeze !== undefined)
       throw Error('Replay uses tick. Omit time and freeze.')
@@ -193,7 +215,7 @@ export const commands = {
     },
   ),
   sample: command(
-    'Sample animation at time in seconds or freeze an editable sandbox replay at a tick.',
+    'Sample animation in seconds or freeze an editable simulation or sandbox replay at an exact tick.',
     { ...read, ...playback },
     (store, a) => still(store.get(a.revision).scene, a),
   ),
@@ -209,11 +231,10 @@ export const commands = {
     'Run rigid bodies with contacts, ray hits, spring loads and motion peaks. Stop at contact transitions or physical thresholds.',
     {
       ...read,
-      backend: physicsEngineSchema.optional(),
+      ...simulationOverrides,
+      capture,
       rays: raysSchema.optional(),
       stop: simulationStop.optional(),
-      forces: forceSchedule.optional().describe('Replace sustained forces for this simulation only'),
-      impulses: schedule.optional().describe('Replace the scene impulse schedule for this run only'),
       observe: z
         .array(id)
         .min(1)
@@ -226,14 +247,12 @@ export const commands = {
         .describe(
           'Measure setup, stepping and contact totals over every tick, including unsampled ticks.',
         ),
-      steps: z.int().min(0).max(12000),
+      steps: simulationTick,
       stride: z.int().positive().default(10),
     },
-    (store, a) => {
-      const { scene } = store.get(a.revision)
-      if (a.backend && scene.physics) scene.physics.backend = a.backend
-      if (a.forces && scene.physics) scene.physics.forces = a.forces
-      if (a.impulses && scene.physics) scene.physics.impulses = a.impulses
+    async (store, a) => {
+      const record = store.get(a.revision)
+      const scene = simulationScene(record.scene, a)
       const frame = evaluate(scene)
       const config = expandedPhysics(frame.scene)
       const perFrame =
@@ -244,12 +263,21 @@ export const commands = {
         (a.rays?.length ?? 0)
       if ((Math.ceil(a.steps / a.stride) + 1) * perFrame > 20000)
         throw Error('Too many poses, increase stride')
-      return simulate(frame, a.steps, a.stride, {
+      const result = await simulate(frame, a.steps, a.stride, {
         profile: a.profile,
         rays: a.rays,
         observe: a.observe,
         stop: a.stop,
       })
+      const simulation = a.capture
+        ? stillSimulation.parse({
+            tick: result.frames.at(-1)!.step,
+            backend: scene.physics!.backend,
+            ...(a.forces ? { forces: a.forces } : {}),
+            ...(a.impulses ? { impulses: a.impulses } : {}),
+          })
+        : undefined
+      return { ...result, ...(simulation ? { capture: { revision: record.revision, simulation } } : {}) }
     },
   ),
   audit_game: command(
@@ -272,10 +300,22 @@ export const commands = {
   ),
   trace_game: command(
     'Debug a sandbox replay with rules, ray hits, poses, peak speeds and loads. Stop at events or physical thresholds.',
-    { ...read, ...traceShape },
+    { ...read, ...traceShape, capture },
     async (store, a) => {
       const r = store.get(a.revision)
-      return { revision: r.revision, ...(await traceGame(evaluate(r.scene), a)) }
+      const trace = await traceGame(evaluate(r.scene), a)
+      return {
+        revision: r.revision,
+        ...trace,
+        ...(a.capture
+          ? {
+              capture: {
+                revision: r.revision,
+                replay: { inputs: a.inputs, tick: trace.samples.at(-1)!.tick },
+              },
+            }
+          : {}),
+      }
     },
   ),
   play: command(
@@ -389,7 +429,7 @@ export const commands = {
     async (store, a) => {
       const record = store.get(a.revision)
       const scene = a.changes ? patch(record.scene, a.changes) : record.scene
-      if (a.seat && (a.freeze || a.replay || scene.animation || scene.physics))
+      if (a.seat && (a.freeze || a.replay || a.simulation || scene.animation || scene.physics))
         throw Error('Seating requires a static scene')
       const frame = evaluate(await still(scene, a, 0))
       return {
@@ -414,7 +454,10 @@ export const commands = {
     async (store, a) => {
       const record = store.get(a.revision)
       const scene = a.changes ? patch(record.scene, a.changes) : record.scene
-      if (a.targetGap !== undefined && (a.freeze || a.replay || scene.animation || scene.physics))
+      if (
+        a.targetGap !== undefined &&
+        (a.freeze || a.replay || a.simulation || scene.animation || scene.physics)
+      )
         throw Error('Fit requires a static scene')
       const frame = evaluate(await still(scene, a, 0))
       const gap = surfaceGap(frame.model, a.first, a.second)

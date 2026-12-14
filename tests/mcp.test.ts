@@ -132,17 +132,21 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   const spin = await ok('simulate', {
     revision: orchard.revision,
     steps: 20,
+    capture: true,
     stride: 20,
     stop: { kind: 'physics', entity: 'moon', metric: 'spinRadS', atLeast: 0.001 },
     impulses: [{ step: 1, target: 'moon', vector: [0, 0, 100], at: { local: [1, 0, 0] } }],
   })
   assert.equal(spin.breakpoint.tick, 1)
+  const spinning = await ok('sample', spin.capture)
+  assert.deepEqual(spinning.parts.moon.position, spin.frames[1].transforms.moon.slice(12, 15))
   assert.equal(spin.peaks.moon.spinRadS.tick, 1)
   assert.ok(spin.frames[1].motion.moon.spinRadS[1] < 0)
   const trace = await ok('trace_game', {
     revision: orchard.revision,
     inputs: [{ x: 0, y: 1, ticks: 190 }],
     watch: ['door'],
+    capture: true,
     observe: ['moon'],
     stop: { kind: 'rule', index: 2 },
   })
@@ -150,10 +154,8 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   assert.ok(trace.samples.at(-1).motion.moon.enabled)
   assert.equal(trace.breakpoint.decision, 'fired')
   assert.equal(trace.samples.at(-1).objects.door.visible, false)
-  const still = await ok('sample', {
-    revision: trace.revision,
-    replay: { inputs: [{ x: 0, y: 1, ticks: 190 }], tick: trace.breakpoint.tick },
-  })
+  assert.equal(trace.capture.replay.tick, trace.breakpoint.tick)
+  const still = await ok('sample', trace.capture)
   assert.equal(still.parts.door, undefined)
   assert.ok(still.parts.moon)
   assert.equal(still.game, undefined)

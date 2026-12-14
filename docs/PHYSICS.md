@@ -285,3 +285,24 @@ console.log(world.appliedLoads())
 ```
 
 Live requests start at the next step and last 1 to 12000 ticks. Disabled bodies skip ticks while the schedule advances. Resetting a pose leaves the clock unchanged. Native and Rapier share timing and units. Small differences in integrated poses are expected.
+
+## Capture a simulation tick
+
+With the [marble scene](../examples/physics.json) loaded, pass `capture: true` to `simulate`. The returned `capture` is a request for an editable still pinned to the source revision, even if another agent edits the project before the next call.
+
+```ts
+const run = await studio.call('simulate', {
+  backend: 'native', steps: 120, stride: 120, capture: true,
+  stop: { kind: 'contact', pair: ['tray', 'marble'], phase: 'begin' },
+})
+const request = run.capture!
+const still = await studio.call('sample', request)
+const shot = await studio.call('render', { ...request, backend: 'cpu', denoise: true })
+const gap = await studio.call('surface_gap', { ...request, first: 'marble', second: 'tray' })
+```
+
+The request contains `revision` and `simulation`. Inside `simulation`, `tick` is the final completed step, including an early breakpoint or the requested end on a miss. The simulation backend and any temporary force and impulse arrays travel with the request. Empty arrays clear the corresponding saved schedules. The top-level render backend selects the image renderer independently. `support` also accepts the request with its normal plane and object arguments.
+
+The native marble example reports contact during tick 12. By its end the marble has rebounded, leaving a measured mesh gap of about 2.10 mm. This captures the solver's end-of-tick pose. Resolving the exact instant of impact would require substep data.
+
+For a known tick call `sample` with `{"simulation":{"tick":12,"backend":"native"}}` or use `freezeSimulation(scene, {tick:12, backend:'native'})` from the SDK. Ticks range from 0 through 12000. The engine replays from spawn, samples animation at tick times dt and bakes an editable scene without simulation state. Keep the originating workspace and revision available until you save the returned scene. Omit `time`, `freeze` and `replay` when passing `simulation`. Standalone simulation does not run game rules. Use [sandbox replay capture](SANDBOX.md#debug-a-replay) for games.

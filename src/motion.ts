@@ -3,7 +3,9 @@ import { assetBounds } from './assets.js'
 import { sampleTimes, previewDuration, previewFps, type Clip } from './clip.js'
 import { Euler, Vector3, Matrix4 } from 'three'
 import { expandedParts, expandedPhysics } from './game/prefabs.js'
-import { openPhysics } from './physics.js'
+import { openPhysics, physicsEngineSchema } from './physics.js'
+import { forceSchedule, schedule } from './physics/push.js'
+import { z } from 'zod'
 import { evaluate, frameSampler } from './scene.js'
 import type { Scene, Frame } from './types.js'
 
@@ -29,6 +31,14 @@ function bindings(scene: Scene, config: NonNullable<Scene['physics']>) {
 
 /** Stream absolute times in seconds. Each yielded model has independent world transforms. */
 export function motionFrames(scene: Scene, times: Iterable<number>): AsyncGenerator<Frame> {
+  return streamMotion(scene, times, 'seconds')
+}
+
+function streamMotion(
+  scene: Scene,
+  times: Iterable<number>,
+  unit: 'seconds' | 'ticks',
+): AsyncGenerator<Frame> {
   const rest = evaluate(scene)
   const sample = frameSampler(rest)
   const config = expandedPhysics(rest.scene)
@@ -39,13 +49,15 @@ export function motionFrames(scene: Scene, times: Iterable<number>): AsyncGenera
     let tick = 0,
       previous = 0
     try {
-      for (const time of times) {
-        if (!Number.isFinite(time) || time < previous || time > 60)
+      for (const target of times) {
+        const exact = unit === 'ticks'
+        const time = exact && world ? target * world.dt : target
+        if (!Number.isFinite(time) || time < previous || (!exact && time > 60))
           throw Error('Expected increasing motion times from 0 to 60 seconds')
         previous = time
         const frame = sample(time)
-        if (world && time > 0) {
-          const end = Math.round(time / world.dt)
+        if (world && (exact || time > 0)) {
+          const end = exact ? target : Math.round(time / world.dt)
           while (tick < end) {
             world.step()
             tick++
@@ -111,6 +123,41 @@ function worldAngles(matrix: Matrix4): [number, number, number] {
     degrees(Math.atan2(m[8], horizontal)),
     horizontal > 1e-12 ? degrees(Math.atan2(-m[4], m[0])) : 0,
   ]
+}
+
+export const simulationOverrides = {
+  backend: physicsEngineSchema.optional(),
+  forces: forceSchedule.optional().describe('Replace sustained forces for this simulation only'),
+  impulses: schedule.optional().describe('Replace the scene impulse schedule for this run only'),
+}
+export const simulationTick = z.int().min(0).max(12000)
+export const stillSimulation = z.strictObject({ tick: simulationTick, ...simulationOverrides })
+
+export function simulationScene(
+  scene: Scene,
+  { backend, forces, impulses }: Omit<z.input<typeof stillSimulation>, 'tick'>,
+): Scene {
+  if (!scene.physics) throw Error('Scene has no physics')
+  return {
+    ...scene,
+    physics: {
+      ...scene.physics,
+      ...(backend !== undefined ? { backend } : {}),
+      ...(forces !== undefined ? { forces } : {}),
+      ...(impulses !== undefined ? { impulses } : {}),
+    },
+  }
+}
+
+/** Replay from spawn with the original fixed timestep and optional run-only inputs. */
+export async function freezeSimulation(
+  scene: Scene,
+  request: z.input<typeof stillSimulation>,
+): Promise<Scene> {
+  const { tick, ...overrides } = stillSimulation.parse(request)
+  for await (const frame of streamMotion(simulationScene(scene, overrides), [tick], 'ticks'))
+    return freezeFrame(frame)
+  throw Error('Missing simulation frame')
 }
 
 /** Make a static, independently editable scene that reproduces the sampled pose. */
