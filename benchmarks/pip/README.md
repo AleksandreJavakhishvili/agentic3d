@@ -67,3 +67,14 @@ The three flagged assets had 625, 48 and 941 triangles with opposing normals res
 Run `node benchmarks/pip/compare.mjs repair` to view the normal repair beside the unchanged second Blender image. This comparison uses saved pixels and does not rerun either renderer. Use `fresh` for the unedited second trial.
 
 Run `node benchmarks/pip/compare.mjs review` to build `../Pip review.html` with both second-round originals and the repaired follow-up in a labeled row. All three PNGs are embedded at full resolution.
+
+### Renderer regression check
+
+After the frame preparation changes in `280c168`, I rerendered the saved round 2 scene at revision 3 with and without the three normal repairs, using Metal on M5 Max at 1024 × 1024, 64 samples, filmic tone mapping and denoising. ImageMagick reported zero RMSE for each image against its corresponding saved PNG. The Blender reference remained the submitted render. This checks pixel stability on this machine. It gives no new evidence about authoring success rates or relative speed.
+
+To repeat, copy the closed round 2 workspace into a temporary directory, point `AGENTIC3D_HOME` there and run the render above twice, omitting `changes` for the original. Compare the two returned PNG paths to the corresponding saved images.
+
+```sh
+magick compare -metric RMSE benchmarks/pip/round2/agentic3d/result.png "$original" null:
+magick compare -metric RMSE benchmarks/pip/round2/agentic3d/repaired.png "$repaired" null:
+```
