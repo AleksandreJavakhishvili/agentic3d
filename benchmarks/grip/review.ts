@@ -37,3 +37,26 @@ if (process.argv.includes('--movie')) {
     await copyFile(path, stem + '.mp4')
   }
 }
+
+if (process.argv.includes('--timings')) {
+  for (const backend of ['native', 'rapier'] as const) {
+    const variants = [1, 2, 4].map((substeps) => {
+      const scene = pickPlace(backend, 0.8, 120)
+      scene.physics!.substeps = substeps
+      return { frame: evaluate(scene), substeps, times: [] as number[], height: 0 }
+    })
+    // Rotate the first case and discard warmups for all variants.
+    for (let pass = 0; pass < 18; pass++)
+      for (let offset = 0; offset < variants.length; offset++) {
+        const variant = variants[(pass + offset) % variants.length]
+        const start = performance.now()
+        const result = await simulate(variant.frame, 168, 12, { observe: ['block'] })
+        if (pass >= 3) variant.times.push(performance.now() - start)
+        variant.height = result.frames[10].motion!.block.centerMm[2]
+      }
+    for (const { times, substeps, height } of variants)
+      console.log(
+        JSON.stringify({ backend, hz: 120, substeps, height, medianMs: times.sort((a, b) => a - b)[7] }),
+      )
+  }
+}

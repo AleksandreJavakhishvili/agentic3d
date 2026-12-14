@@ -14,11 +14,12 @@ for (const [name, matrix] of Object.entries(result.frames.at(-1)!.transforms)) {
 
 ## Scene fields
 
-`physics` accepts eight keys. All objects use strict schemas.
+`physics` accepts nine keys. All objects use strict schemas.
 
 - `backend` defaults to `rapier`. Choose `native` for the Agentic3D rigid body solver.
 - `gravity` defaults to `[0, 0, -9810]` in mm/s². Studio uses world Z up.
 - `dt` is the fixed timestep in seconds, from 1/1000 through 1/30. The default is 1/120.
+- `substeps` optionally divides each tick into 1–8 equal intervals on either backend. The default is 1. See [coupled substeps](#coupled-substeps).
 - `bodies` maps exact model object names to body descriptions. Only listed objects participate in collisions.
 - `impulses` schedules [instantaneous changes in momentum](#timed-and-off-center-impulses).
 - `forces` schedules [sustained forces](#sustained-forces).
@@ -28,6 +29,27 @@ for (const [name, matrix] of Object.entries(result.frames.at(-1)!.transforms)) {
 Each body requires `type` (`fixed`, `kinematic` or `dynamic`) and `shape` (`box`, `sphere` or `cylinder`). Optional contact properties are nonnegative `friction` (default 0.5) and `restitution` from 0 to 1 (default 0). Dynamic bodies also accept positive `mass` in kg (default 1), world XYZ `velocity` in mm/s and `angularVelocity` in radians/s (both default to zero), and `ccd` for continuous collision detection (default true).
 
 Colliders use the center and scaled dimensions of the mesh's local bounding box. Boxes follow object rotation. Spheres use half the largest dimension as radius. Cylinders use half the larger XY dimension as radius and extend along local Z. These are solid approximations. A torus represented by a box will have no collision hole.
+
+## Coupled substeps
+
+For a 120 Hz game with springs and moving contacts, try `physics.substeps = 2`. The game and its recordings keep the same tick numbers. Each tick advances two intervals at 240 Hz. Springs and driven poses update for each interval. The solver may also subdivide internally for collision detection.
+
+- Impulses fire once at the start of the outer tick. Scheduled forces, drag and torque use the initial state and stay constant for the full tick.
+- Contact samples include any pair detected during the tick. A brief collision may have ended by the sampled pose. Native impact capture reports the first hit as a fraction of the outer tick.
+- Spring loads average the interval readings, including magnitudes for point mounts. Samples report final transforms and velocities.
+
+Run `node --import tsx benchmarks/grip/review.ts --timings` to compare one, two and four substeps on the [friction grip](#testing-a-friction-grip). These local median wall times include simulation setup and sample collection over 1.4 simulated seconds. The benchmark rotates run order, discards three warmups per variant and measures fifteen runs each.
+
+| Backend at 120 Hz | Substeps | Height at 1 s (mm) | Median run (ms) |
+| --- | ---: | ---: | ---: |
+| Native | 1 | 53.49 | 15.65 |
+| Native | 2 | 53.84 | 34.52 |
+| Native | 4 | 53.89 | 49.99 |
+| Rapier | 1 | 46.97 | 8.20 |
+| Rapier | 2 | 54.02 | 17.22 |
+| Rapier | 4 | 53.91 | 34.41 |
+
+The guide target is 54 mm. The mount can deflect under load, so closeness to the guide alone cannot establish physical accuracy. Compare convergence and cost on your own scene. Existing projects stay at one substep unless edited.
 
 ## Plan a planar path
 

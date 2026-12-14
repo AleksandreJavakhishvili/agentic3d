@@ -56,6 +56,12 @@ export const physicsSchema = z.strictObject({
     .min(1 / 1000)
     .max(1 / 30)
     .default(1 / 120),
+  substeps: z
+    .int()
+    .min(1)
+    .max(8)
+    .optional()
+    .describe('Coupled spring and collision solves per fixed tick, default 1'),
   bodies: z.record(z.string(), body),
   springs: z.record(id, springSchema).optional(),
   impulses: schedule.optional(),
@@ -206,10 +212,13 @@ export async function openPhysics(frame: Frame) {
   const input = prepare(frame)
   if (!input) throw Error('Scene has no physics')
   const { instances, dt } = input
-  const springs = springSystem(frame, input)
+  const count = frame.scene.physics?.substeps ?? 1
+  const integration = { ...input, dt: dt / count }
+  const springs = springSystem(frame, integration)
+  const contacts = new Map<string, [string, string]>()
   let loads: Record<string, number> = {}
   const backend = await loadBackend(input.backend)
-  const solver = await backend.create(input)
+  const solver = await backend.create(integration)
   const indices = new Map(instances.map(({ name }, i) => [name, i]))
   const forces = forceSystem(input.forces, indices, input)
   let hasForces = input.forces.length > 0 || forces.hasDrag
@@ -304,8 +313,28 @@ export async function openPhysics(frame: Frame) {
         apply(indices.get(target)!, vector, at)
       }
       external = forces.step(ticks + 1, solver, disabled)
-      if (springs) loads = springs.step(solver, disabled, (ticks + 1) * dt, external)
-      solver.step((ticks + 1) * dt, external, probe)
+      // Inputs and world-space loads belong to the authored tick. Advance
+      // the coupled spring/contact system on a finer clock within it.
+      if (count > 1) {
+        contacts.clear()
+        loads = {}
+      }
+      for (let i = 0; i < count; i++) {
+        const seconds = (ticks * count + i + 1) * integration.dt
+        if (springs) {
+          const sample = springs.step(solver, disabled, seconds, external)
+          if (count === 1) loads = sample
+          else
+            for (const [name, value] of Object.entries(sample))
+              loads[name] = (loads[name] ?? 0) + value / count
+        }
+        const capture = probe?.hit ? undefined : probe
+        solver.step(seconds, external, capture)
+        if (count > 1) {
+          if (capture?.hit) capture.hit.fraction = (i + capture.hit.fraction) / count
+          for (const pair of solver.contacts()) contacts.set(pair.join('\0'), pair)
+        }
+      }
       ticks++
       invalidated.clear()
       for (const name of authored)
@@ -329,16 +358,15 @@ export async function openPhysics(frame: Frame) {
     },
     contacts() {
       check()
-      return solver
-        .contacts()
-        .filter(
-          ([a, b]) =>
-            !disabled.has(a) &&
-            !disabled.has(b) &&
-            !invalidated.has(a) &&
-            !invalidated.has(b) &&
-            canCollide(activeGroups[indices.get(a)!], activeGroups[indices.get(b)!]),
-        )
+      const pairs = count === 1 ? solver.contacts() : [...contacts.values()].sort()
+      return pairs.filter(
+        ([a, b]) =>
+          !disabled.has(a) &&
+          !disabled.has(b) &&
+          !invalidated.has(a) &&
+          !invalidated.has(b) &&
+          canCollide(activeGroups[indices.get(a)!], activeGroups[indices.get(b)!]),
+      )
     },
     dynamicCenter(name: string) {
       const i = index(name, true)

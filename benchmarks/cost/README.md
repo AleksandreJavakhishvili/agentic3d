@@ -10,9 +10,9 @@ Run `uv run benchmarks/cost/discovery.py` from the studio directory after instal
 
 | Interface | Listing | Follow-up responses | Total tokens | Reduction within interface |
 | --- | ---: | ---: | ---: | ---: |
-| CLI full help | 275,815 | 0 | 275,815 | baseline |
+| CLI full help | 276,295 | 0 | 276,295 | baseline |
 | CLI compact index, render help, material fields | 1,032 | 578 + 127 | 1,737 | 99.4% |
-| MCP full tool schemas | 159,093 | 0 | 159,093 | baseline |
+| MCP full tool schemas | 159,403 | 0 | 159,403 | baseline |
 | MCP compact, all commands | 14,865 | 147 | 15,012 | 90.6% |
 | MCP compact, inspect + edit + render only | 1,096 | 147 | 1,243 | 99.2% |
 
