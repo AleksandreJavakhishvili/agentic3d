@@ -96,11 +96,8 @@ function prepare(frame: Frame) {
   const ids = new Set(names)
   const clothNames = Object.keys(config.cloth ?? {}).sort()
   const game = frame.scene.game
-  if (
-    clothNames.length &&
-    (backend !== 'rapier' || (game && (!('mode' in game) || game.mode !== 'sandbox')))
-  )
-    throw Error('Cloth requires Rapier in a studio or sandbox scene')
+  if (clothNames.length && game && (!('mode' in game) || game.mode !== 'sandbox'))
+    throw Error('Cloth requires a studio or sandbox scene')
   if (clothNames.length > 8) throw Error('Limit of eight cloth parts')
   const groups = collisionLayers({ ...bodies, ...config.cloth })
   const cloth = clothNames.map((name) => {
@@ -340,7 +337,8 @@ export async function openPhysics(frame: Frame) {
     step(pair?: [string, string]) {
       check()
       if (pair && pair[0] === pair[1]) throw Error('Contact requires distinct bodies')
-      if (pair && !solver.supportsImpact) throw Error('Impact capture requires native physics')
+      if (pair && !solver.supportsImpact)
+        throw Error('Impact capture requires native physics without cloth')
       const probe: ImpactProbe | undefined = pair
         ? { indices: [index(pair[0]), index(pair[1])] }
         : undefined
@@ -498,7 +496,8 @@ export async function simulate(
     : undefined
   try {
     const { stop } = options
-    if (options.impact && !world.supportsImpact) throw Error('Impact capture requires native physics')
+    if (options.impact && !world.supportsImpact)
+      throw Error('Impact capture requires native physics without cloth')
     const pair =
       options.impact && stop?.kind === 'contact' && stop.phase === 'begin' ? stop.pair : undefined
     if (options.impact && !pair) throw Error('Impact capture requires a contact begin breakpoint')

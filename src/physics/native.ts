@@ -1,3 +1,4 @@
+import { nativeCloth } from './native-cloth.js'
 import { canCollide } from './layers.js'
 import { makeSweep } from './broadphase.js'
 import { cylinderPair } from './cylinder-pair.js'
@@ -27,7 +28,7 @@ function makeBody(instance: Instance) {
     spin: dynamic ? new Vector3(...config.angularVelocity) : new Vector3(),
   }
 }
-type Body = ReturnType<typeof makeBody>
+export type Body = ReturnType<typeof makeBody>
 type Contact = { n: Vector3; overlap: number }
 
 // In cylinder space, the side and cap distances are negative inside the solid.
@@ -57,22 +58,22 @@ function cylinderContact(n: Vector3, radius: number, cylinder: Body): Contact | 
 }
 
 // Always orient the normal from B toward the dynamic sphere A.
-function sphereContact(a: Body, b: Body): Contact | undefined {
-  const n = a.position.clone().sub(b.position)
+function sphereContact(position: Vector3, radius: number, b: Body): Contact | undefined {
+  const n = position.clone().sub(b.position)
   if (b.radius) {
-    const r = a.radius + b.radius
+    const r = radius + b.radius
     if (n.lengthSq() > (r + 1e-8) ** 2) return
     const d = n.length()
     return { n: d > 1e-12 ? n.divideScalar(d) : n.set(1, 0, 0), overlap: r - d }
   }
   const h = b.instance.half
   n.applyQuaternion(b.inverse)
-  if (b.instance.config.shape === 'cylinder') return cylinderContact(n, a.radius, b)
+  if (b.instance.config.shape === 'cylinder') return cylinderContact(n, radius, b)
   const nearest = n.clone().clamp(h.clone().negate(), h)
   n.sub(nearest)
-  if (n.lengthSq() > (a.radius + 1e-8) ** 2) return
+  if (n.lengthSq() > (radius + 1e-8) ** 2) return
   const d = n.length()
-  if (d > 1e-12) return { n: n.divideScalar(d).applyQuaternion(b.orientation), overlap: a.radius - d }
+  if (d > 1e-12) return { n: n.divideScalar(d).applyQuaternion(b.orientation), overlap: radius - d }
   // A center inside a box must leave through its closest face.
   let axis = 0,
     gap = Infinity
@@ -84,12 +85,12 @@ function sphereContact(a: Body, b: Body): Contact | undefined {
     }
   }
   n.set(0, 0, 0).setComponent(axis, nearest.getComponent(axis) < 0 ? -1 : 1)
-  return { n: n.applyQuaternion(b.orientation), overlap: a.radius + gap }
+  return { n: n.applyQuaternion(b.orientation), overlap: radius + gap }
 }
 function contact(a: Body, b: Body): Manifold | undefined {
   if (a.radius || b.radius) {
     const [sphere, other] = a.radius ? [a, b] : [b, a]
-    const c = sphereContact(sphere, other)
+    const c = sphereContact(sphere.position, sphere.radius, other)
     if (!c) return
     const point = sphere.position.clone().addScaledVector(c.n, -sphere.radius)
     return { n: a.radius ? c.n : c.n.negate(), overlap: c.overlap, points: [point] }
@@ -193,9 +194,11 @@ function transform(body: Body) {
 
 export const backend: PhysicsBackend = {
   name: 'agentic3d-rigid-v2',
-  async create({ instances, gravity, dt }) {
+  async create({ instances, gravity, dt, cloth }) {
     const bodies = instances.map(makeBody),
       moving = bodies.filter((b) => b.invMass)
+    const sheets = new Map(cloth.map((c) => [c.name, nativeCloth(c, bodies, sphereContact)]))
+    const clothContacts = new Map<string, [string, string]>()
     const hasAngularContacts = moving.some((b) => !b.radius)
     const fixed = bodies.filter((b) => !b.invMass)
     const stats = { substeps: 0, directPasses: 0, sweepPasses: 0, pairChecks: 0, narrowPhaseTests: 0 }
@@ -345,7 +348,11 @@ export const backend: PhysicsBackend = {
       }
     }
     return {
-      supportsImpact: true,
+      supportsImpact: !sheets.size,
+      clothPositions: (name) => sheets.get(name)!.positions(),
+      setClothGroups(name, groups) {
+        sheets.get(name)!.setGroups(groups)
+      },
       motion(i) {
         const b = bodies[i]
         return {
@@ -376,6 +383,7 @@ export const backend: PhysicsBackend = {
       },
       step(seconds, external, probe) {
         contacts.clear()
+        clothContacts.clear()
         if (pushed.size) resolvePush()
         pushed.clear()
         for (const b of moving) {
@@ -467,10 +475,20 @@ export const backend: PhysicsBackend = {
           }
           for (const { b, target, start, origin } of paths) drive(b, start, origin, target, i / count, h)
           integrate(h, !!external?.size)
+          for (const [a, sheet] of sheets) {
+            const follow = count === 1 || sheet.coupled()
+            if (!follow && i < count) continue
+            for (const name of sheet.step(follow ? h : dt, g)) {
+              clothContacts.set(a + ':' + name, a < name ? [a, name] : [name, a])
+            }
+          }
         }
       },
       diagnostics: () => ({ ...stats }),
-      contacts: () => [...contacts.values()].sort().map(([a, b]): [string, string] => [a, b]),
+      contacts: () =>
+        [...contacts.values(), ...clothContacts.values()]
+          .sort()
+          .map(([a, b]): [string, string] => [a, b]),
       transforms: () => Object.fromEntries(bodies.map((b) => [b.instance.name, transform(b)])),
       free() {
         contacts.clear()

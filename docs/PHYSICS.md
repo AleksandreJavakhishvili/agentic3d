@@ -21,7 +21,7 @@ for (const [name, matrix] of Object.entries(result.frames.at(-1)!.transforms)) {
 - `dt` is the fixed timestep in seconds, from 1/1000 through 1/30. The default is 1/120.
 - `substeps` optionally divides each tick into 1–8 equal intervals on either backend. The default is 1. See [coupled substeps](#coupled-substeps).
 - `bodies` maps exact model object names to body descriptions. Use an empty object for a cloth-only simulation.
-- `cloth` maps authored mesh part IDs to [deformable sheets](#cloth-and-rigid-contact) on Rapier.
+- `cloth` maps authored mesh part IDs to [deformable sheets](#cloth-and-rigid-contact) on either backend.
 - `impulses` schedules [instantaneous changes in momentum](#timed-and-off-center-impulses).
 - `forces` schedules [sustained forces](#sustained-forces).
 - `medium` optionally applies [quadratic drag](#quadratic-drag) in a uniform flow.
@@ -33,16 +33,24 @@ Colliders use the center and scaled dimensions of the mesh's local bounding box.
 
 ## Cloth and rigid contact
 
-Run `node --import tsx benchmarks/cloth/review.ts --movie` from the studio directory to reproduce [Catch](../examples/catch.ts). The script writes the editable JSON, a still and an animated GLB in the parent directory. The optional movie flag uses ffmpeg to encode a one-second MP4.
+Run `node --import tsx benchmarks/cloth/review.ts --movie` from the studio directory to reproduce [Catch](../examples/catch.ts). The script writes the editable JSON, a still and an animated GLB in the parent directory. Add `--native` to select the in-house solver and write separate `Native Catch` files. The optional movie flag uses ffmpeg to encode a one-second MP4.
 
-A 10 g sphere drops onto a 40 g sheet spanning 60 mm. The sheet uses a 13 by 13 grid pinned around its perimeter. Only the sphere and sheet collide. The brass frame and backdrop are visual parts. In the local 240 Hz run with six substeps the lowest point after one second was 13.68 mm with the load and 24.10 mm without it. Filtering the contact left the sheet at 24.10 mm and allowed the sphere to fall through. These are numerical regression measurements. The sheet material has no calibration to a particular fabric.
+A 10 g sphere drops onto a 40 g sheet spanning 60 mm. The sheet uses a 13 by 13 grid pinned around its perimeter. Only the sphere and sheet collide. The brass frame and backdrop are visual parts. In the local Rapier 240 Hz run with six substeps the lowest point after one second was 13.68 mm with the load and 24.10 mm without it. Filtering the contact left the sheet at 24.10 mm and allowed the sphere to fall through. These are numerical regression measurements. The sheet material has no calibration to a particular fabric.
 
 The [clearance check](../benchmarks/cloth/clearance.ts) computes the distance from the sphere center to the closest triangle and subtracts its radius at each of 241 poses. A negative gap indicates penetration. The six-substep setting costs additional solver work and applies only to this example. This test covers the sampled poses. It cannot guarantee clearance between frames.
 
-| Substeps per tick | Minimum gap (mm) | Tick of closest approach | Final gap (mm) |
-| ---: | ---: | ---: | ---: |
-| 1 | −1.338 | 20 | −0.057 |
-| 6 | 0.020 | 21 | 0.331 |
+Run `node --import tsx benchmarks/cloth/compare.ts` to repeat both checks and timings. The last column measures 240 calls to the SDK's world step on one development Mac. It excludes initialization, rendering and distance queries. Each configuration gets a warmup and seven timed runs in alternating backend order.
+
+| Backend | Substeps | Minimum gap (mm) | Closest tick | Final gap (mm) | Median ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| native | 1 | 0.49964 | 22 | 0.50000 | 28.99 |
+| rapier | 1 | -1.33770 | 20 | -0.05741 | 150.70 |
+| native | 6 | 0.50000 | 188 | 0.50000 | 158.64 |
+| rapier | 6 | 0.02026 | 21 | 0.33098 | 898.08 |
+
+Native uses extended position-based dynamics with eight alternating constraint passes, equal vertex masses, 180 N/m edge springs and 12 N/m springs between opposite vertices across a shared edge. The latter approximate bending. The native sheet reached 22.74 mm under load and 25.35 mm both empty and filtered at one second with six substeps. Material response differs between solvers, so the clearance and timing results alone cannot establish which predicts a real fabric better.
+
+Native tests the whole triangle against spheres and distributes reaction by barycentric weights. Boxes and cylinders test individual vertices, so small features can pass between samples. Refine the mesh near those contacts. Rigid contacts solve before cloth each substep. Multiple sheets can act on a common rigid body but do not collide directly with each other or themselves. Fast relative motion can tunnel. Increase substeps and measure the gap at the required speed. Fractional impact capture requires a rigid-only native scene.
 
 For a scene with a mesh part named `net` and a sphere part named `marble`, a two-pin setup looks like this.
 
@@ -60,7 +68,7 @@ For a scene with a mesh part named `net` and a sphere part named `marble`, a two
 - `pins` fixes zero-based evaluated vertex indices in world space. For moving supports, `attachments: { rail: [0, 1, 2] }` binds vertices to their initial offsets from a rigid body named `rail`. Each vertex may have only one binding. Check indices again after topology changes.
 - Each `simulate` sample includes `cloth.net.minMm`, `maxMm` and `maxDisplacementMm` measured in world space from the initial layout. Use a contact stop with pair `["net", "marble"]` to pause on first touch. For all vertices call `world.clothPositions("net")` on an open SDK world. It returns a fresh array of XYZ triples in mm.
 - Use `motionFrames` for deformed geometry. Rigid transform matrices alone cannot reproduce the sheet. Preview, movies and GLB morphs follow the [deformation sample limits](MODELING.md#compressing-fibers-against-a-moving-box). Freezing stores a new mesh and preserves other instances of the original asset.
-- The adapter supports Rapier studio scenes and [sandbox games](SANDBOX.md#jump-from-a-cloth-surface). Native physics, collection and flight games reject cloth. Ray queries, direct impulses and motion thresholds apply to rigid bodies. A sheet cannot carry child objects or fiber layers.
+- Both backends support cloth in studio scenes and [sandbox games](SANDBOX.md#jump-from-a-cloth-surface). Collection and flight games reject cloth. Ray queries, direct impulses and motion thresholds apply to rigid bodies. A sheet cannot carry child objects or fiber layers.
 
 ## Coupled substeps
 

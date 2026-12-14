@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 463 passed with two test workers and no skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 475 passed with two test workers and no skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | [Editable fusion assets](MODELING.md#editable-fusion-assets) | The [compact grip](../benchmarks/fibers/README.md#editable-grip) opened through the CLI with 197 objects and 1,436,320 triangles. The GLB matched the baked scene byte for byte. Verified world-space clearance edits, baking and revision restore. |
@@ -61,9 +61,9 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Deformable sheets
 
-[Catch](PHYSICS.md#cloth-and-rigid-contact) exercises two-way contact on the Rapier adapter. Tests compare loaded, unloaded and filtered cases, moving supports, world pins, contact stops, independent mesh instances, frozen geometry and animated GLB. The native solver still lacks cloth support.
+[Catch](PHYSICS.md#cloth-and-rigid-contact) exercises two-way contact on both physics backends. Tests compare loaded, unloaded and filtered cases, moving supports, world pins, contact stops, independent mesh instances, frozen geometry and animated GLB. Native sphere tests include momentum transfer through the interior of a triangle.
 
-[Sky Chimes](SANDBOX.md#jump-from-a-cloth-surface) runs on Rapier in packaged offline WebGL. The GPU position buffer at tick 24 matches the captured replay within 0.00001 local units per component. Chrome and headless replay won on tick 281. Tests cover a missed landing, a midair jump attempt and releasing the sheet through collision filters.
+[Sky Chimes](SANDBOX.md#jump-from-a-cloth-surface) runs on both backends in packaged offline WebGL. The GPU position buffer at tick 24 matches the captured replay within 0.00001 local units per component. Chrome and headless replay won on tick 281 for Rapier and 286 for native using their respective recordings. Tests cover a missed landing, a midair jump attempt and releasing the sheet through collision filters.
 
 ## Connected rigid bodies
 

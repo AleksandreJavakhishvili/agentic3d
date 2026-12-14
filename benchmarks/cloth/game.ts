@@ -1,16 +1,21 @@
 import { copyFile, writeFile } from 'node:fs/promises'
 import { skyChimes } from '../../examples/sky-chimes.js'
-import demo from '../../examples/replays/sky-chimes.json' with { type: 'json' }
+import nativeDemo from '../../examples/replays/sky-chimes-native.json' with { type: 'json' }
+import rapierDemo from '../../examples/replays/sky-chimes.json' with { type: 'json' }
 import { evaluate } from '../../src/scene.js'
 import { packageGame } from '../../src/game.js'
 import { replay } from '../../src/game/session.js'
 import { makeMovie } from '../../src/movie.js'
 
-const frame = evaluate(skyChimes())
+const native = process.argv.includes('--native')
+const scene = skyChimes()
+if (native) scene.physics!.backend = 'native'
+const demo = native ? nativeDemo : rapierDemo
+const frame = evaluate(scene)
 const result = await replay(frame, demo.inputs)
 console.log(result.status, result.ticks, result.score)
 if (!result.won) throw Error('Replay did not win')
-const stem = '../Sky Chimes'
+const stem = native ? '../Native Sky Chimes' : '../Sky Chimes'
 await writeFile(stem + '.json', JSON.stringify(frame.scene, null, 2) + '\n')
 const { html } = await packageGame(frame, 1, demo)
 await copyFile(html, stem + '.html')

@@ -25,6 +25,8 @@ The same arguments work through MCP and the TypeScript SDK. Each play call start
 
 Run `node --import tsx benchmarks/cloth/game.ts --movie` in the studio directory. The script checks the winning inputs, writes the scene to `../Sky Chimes.json`, packages an offline game in `../Sky Chimes.html` and renders a replay in `../Sky Chimes.mp4`. Omit the flag to skip ffmpeg. Open the HTML and choose Take control or press R to control the marble. Watch replay plays the [recorded route](../examples/replays/sky-chimes.json).
 
+Add `--native` to package `../Native Sky Chimes.html` without Rapier. The [native route](../examples/replays/sky-chimes-native.json) waits ten ticks longer before the third jump because the marble is still airborne at tick 260. Use recordings with the backend they were captured on.
+
 Use this sequence to locate the first contact and its displacement in a fresh workspace.
 
 ```sh
@@ -37,7 +39,7 @@ Use this sequence to locate the first contact and its displacement in a fresh wo
 
 The last trace sample has `objects.net.cloth` with world bounds and maximum displacement in millimetres. The net's object matrix stays fixed while the vertices move. Use `observe_game` to inspect the deformed silhouette at a replay tick. `play` and SDK session snapshots report a compact `cloth` map. For rendering, `session.visualSnapshot()` also returns local XYZ arrays under `positions` for visible deforming meshes. Standalone WebGL, replay observation and movie capture use the same sampled geometry.
 
-Rapier sheets participate in `contact` triggers, `touching` guards and `collisions` actions. Set `collidesWith` to `[]` to let objects pass through a sheet and omit it to restore the initial filter. The sheet continues to deform. The player, controller, force, impulse and reset targets must be dynamic rigid bodies. Sheets reject `enable` actions. Ray and path queries still use rigid geometry only.
+Native and Rapier sheets participate in `contact` triggers, `touching` guards and `collisions` actions. Set `collidesWith` to `[]` to let objects pass through a sheet and omit it to restore the initial filter. The sheet continues to deform. The player, controller, force, impulse and reset targets must be dynamic rigid bodies. Sheets reject `enable` actions. Ray and path queries still use rigid geometry only.
 
 ## Animated gameplay and lighting
 

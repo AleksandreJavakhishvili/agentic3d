@@ -1,0 +1,14 @@
+{
+  "inputs": [
+    { "x": 0, "y": 0, "ticks": 29 },
+    { "x": 0, "y": 0, "ticks": 1, "action": true },
+    { "x": 0, "y": 0, "ticks": 90 },
+    { "x": -1, "y": 0, "ticks": 29 },
+    { "x": -1, "y": 0, "ticks": 1, "action": true },
+    { "x": 0, "y": 0, "ticks": 44 },
+    { "x": 1, "y": 0, "ticks": 64 },
+    { "x": 0, "y": 0, "ticks": 11 },
+    { "x": 0, "y": 0, "ticks": 1, "action": true },
+    { "x": 0, "y": 0, "ticks": 30 }
+  ]
+}
