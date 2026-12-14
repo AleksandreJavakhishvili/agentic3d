@@ -20,6 +20,7 @@
     "showcase": "tsx tools/showcase.ts",
     "physics:scale": "tsx tools/physics-scale.ts",
     "physics:bench": "tsx tools/physics-benchmark.ts",
+    "physics:diagnose": "tsx tools/check-contacts.ts --diagnose",
     "physics:check": "tsx tools/check-contacts.ts",
     "sunskip": "tsx examples/sunskip.ts",
     "diamond": "tsx examples/diamond.ts",

@@ -1,4 +1,7 @@
 import { z } from 'zod'
+import type { ContactSample } from './impact-audit.js'
+import type { ImpactReading } from './impact-laws.js'
+import { literals } from './lean-values.js'
 
 export const impactFormulas = z
   .array(
@@ -18,7 +21,19 @@ export const impactFormulas = z
   .refine((xs) => new Set(xs.map((x) => x.name)).size === xs.length, 'Expected distinct formula names')
 
 type Unit = { velocity: number; mass: number }
-type Term = { code: string; degree: number; places: number; unit: Unit | null }
+type Reading = {
+  scale: bigint
+  integer: (x: number) => bigint
+  mu: bigint
+  before: bigint[]
+  after: bigint[]
+  impulse: bigint[]
+  normal: bigint[]
+  threshold: bigint
+  restitution: bigint
+}
+type Value = (r: Reading) => bigint
+type Term = { value: Value; code: string; degree: number; places: number; unit: Unit | null }
 const scalar = { velocity: 0, mass: 0 }
 const speed = { velocity: 1, mass: 0 }
 const mass = { velocity: 0, mass: 1 }
@@ -26,33 +41,46 @@ const momentum = { velocity: 1, mass: 1 }
 
 function impactFields(rigid: boolean) {
   const fields = new Map<string, Term>()
-  function add(name: string, code: string, unit: Unit, degree = 1) {
-    fields.set(name, { code, unit, degree, places: 0 })
+  function add(name: string, code: string, unit: Unit, value: Value, degree = 1) {
+    fields.set(name, { code, value, unit, degree, places: 0 })
   }
-  add('mu', 'measured.mu', scalar)
-  add('mm_s', 'measured.s', speed)
+  add('mu', 'measured.mu', scalar, (r) => r.mu)
+  add('mm_s', 'measured.s', speed, (r) => r.scale)
   const axes = ['x', 'y', 'z']
   if (rigid) {
-    add('kg', 'measured.s', mass)
-    add('restitution', 'measured.restitution', scalar)
-    add('threshold', 'measured.threshold', speed)
-    for (const axis of axes) add('normal.' + axis, 'measured.normal.' + axis, scalar)
+    add('kg', 'measured.s', mass, (r) => r.scale)
+    add('restitution', 'measured.restitution', scalar, (r) => r.restitution)
+    add('threshold', 'measured.threshold', speed, (r) => r.threshold)
+    axes.forEach((axis, i) =>
+      add('normal.' + axis, 'measured.normal.' + axis, scalar, (r) => r.normal[i]),
+    )
   }
-  for (const [label, field] of Object.entries({ before: 'initial', after: 'final', impulse: 'push' })) {
+  for (const [label, field] of [
+    ['before', 'initial'],
+    ['after', 'final'],
+    ['impulse', 'push'],
+  ] as const) {
     const unit = rigid && label === 'impulse' ? momentum : speed
     const vector = 'measured.' + field
     const names = rigid ? axes : ['n', 'u', 'v']
-    names.forEach((name, i) => add(label + '.' + name, vector + '.' + axes[i], unit))
-    if (rigid) add(label + '.n', '(Contact.dot ' + vector + ' measured.normal)', unit, 2)
+    names.forEach((name, i) => add(label + '.' + name, vector + '.' + axes[i], unit, (r) => r[label][i]))
+    if (rigid)
+      add(
+        label + '.n',
+        '(Contact.dot ' + vector + ' measured.normal)',
+        unit,
+        (r) => r[label].reduce((sum, x, i) => sum + x * r.normal[i], 0n),
+        2,
+      )
   }
   return fields
 }
-const relations = new Map([
-  ['==', '='],
-  ['<=', '≤'],
-  ['>=', '≥'],
-  ['<', '<'],
-  ['>', '>'],
+const relations = new Map<string, [string, (a: bigint, b: bigint) => boolean]>([
+  ['==', ['=', (a, b) => a === b]],
+  ['<=', ['≤', (a, b) => a <= b]],
+  ['>=', ['≥', (a, b) => a >= b]],
+  ['<', ['<', (a, b) => a < b]],
+  ['>', ['>', (a, b) => a > b]],
 ])
 
 // Each numerator has denominator measured.s ^ degree times 10 ^ places. Track physical
@@ -67,7 +95,11 @@ function align(a: Term, b: Term) {
   function scaled(x: Term) {
     const binary =
       x.degree === degree ? x.code : '(' + x.code + ' * measured.s ^ ' + (degree - x.degree) + ')'
-    return x.places === places ? binary : '(' + binary + ' * (10 : Int) ^ ' + (places - x.places) + ')'
+    const code =
+      x.places === places ? binary : '(' + binary + ' * (10 : Int) ^ ' + (places - x.places) + ')'
+    const value = (r: Reading) =>
+      x.value(r) * r.scale ** BigInt(degree - x.degree) * 10n ** BigInt(places - x.places)
+    return { code, value }
   }
   return { left: scaled(a), right: scaled(b), degree, places, unit: a.unit ?? b.unit }
 }
@@ -78,7 +110,7 @@ function product(a: Term, b: Term, code: string): Term {
     a.unit && b.unit
       ? { mass: a.unit.mass + b.unit.mass, velocity: a.unit.velocity + b.unit.velocity }
       : null
-  return { degree, unit, code, places: a.places + b.places }
+  return { degree, unit, code, value: (r) => a.value(r) * b.value(r), places: a.places + b.places }
 }
 
 function compile(fields: Map<string, Term>, expression: string, literal: (x: number) => string) {
@@ -90,14 +122,15 @@ function compile(fields: Map<string, Term>, expression: string, literal: (x: num
     const token = tokens[i++]
     if (token === '-') {
       const x = atom()
-      return { ...x, code: '(-' + x.code + ')' }
+      return { ...x, value: (r) => -x.value(r), code: '(-' + x.code + ')' }
     }
     if (token === '(' || token === 'sq' || token === 'abs') {
       if (token !== '(' && tokens[i++] !== '(') throw Error('Expected (')
       const x = sum()
       if (tokens[i++] !== ')') throw Error('Expected )')
       if (token === 'sq') return product(x, x, '(' + x.code + ' ^ 2)')
-      if (token === 'abs') return { ...x, code: '(Int.ofNat (Int.natAbs ' + x.code + '))' }
+      if (token === 'abs')
+        return { ...x, value: (r) => abs(x.value(r)), code: '(Int.ofNat (Int.natAbs ' + x.code + '))' }
       return x
     }
     if (token === 'exact' || (token && /^\d/.test(token))) {
@@ -113,12 +146,19 @@ function compile(fields: Map<string, Term>, expression: string, literal: (x: num
         return {
           degree: 1,
           places,
+          value: (r) => numerator * r.scale,
           unit: numerator === 0n ? null : scalar,
           code: '(' + numerator + ' * measured.s)',
         }
       }
       const n = Number(digits)
-      return { degree: 1, places: 0, unit: n === 0 ? null : scalar, code: '(' + literal(n) + ' : Int)' }
+      return {
+        degree: 1,
+        places: 0,
+        value: (r) => r.integer(n),
+        unit: n === 0 ? null : scalar,
+        code: '(' + literal(n) + ' : Int)',
+      }
     }
     const term = fields.get(token)
     if (!term) throw Error('Expected a number or impact field, got ' + (token ?? 'end'))
@@ -139,18 +179,31 @@ function compile(fields: Map<string, Term>, expression: string, literal: (x: num
     while (tokens[i] === '+' || tokens[i] === '-') {
       const op = tokens[i++]
       const { left, right, degree, places, unit } = align(a, multiply())
-      a = { degree, places, unit, code: '(' + left + ' ' + op + ' ' + right + ')' }
+      a = {
+        degree,
+        places,
+        unit,
+        code: '(' + left.code + ' ' + op + ' ' + right.code + ')',
+        value: (r) => (op === '+' ? left.value(r) + right.value(r) : left.value(r) - right.value(r)),
+      }
     }
     return a
   }
   const a = sum()
-  const op = relations.get(tokens[i++])
-  if (!op) throw Error('Expected a comparison')
-  const { left, right, unit } = align(a, sum())
+  const operator = tokens[i++]
+  const relation = relations.get(operator)
+  if (!relation) throw Error('Expected a comparison')
+  const [op, pass] = relation
+  const { left, right, unit, degree, places } = align(a, sum())
   if (i !== tokens.length) throw Error('Unexpected token ' + tokens[i])
   if (!observed) throw Error('Expected an observed impact field')
   return {
-    predicate: left + ' ' + op + ' ' + right,
+    predicate: left.code + ' ' + op + ' ' + right.code,
+    compare(r: Reading) {
+      const a = left.value(r),
+        b = right.value(r)
+      return pass(a, b) ? undefined : { a, b, operator, degree, places }
+    },
     velocityPower: unit?.velocity ?? null,
     massPower: unit?.mass ?? null,
   }
@@ -163,13 +216,14 @@ export function compileFormulas(formulas: z.output<typeof impactFormulas> = [], 
   const constants: number[] = []
   const checks = formulas.map(({ name, expression }, index) => {
     try {
-      const { predicate, velocityPower, massPower } = compile(
+      const { predicate, velocityPower, massPower, compare } = compile(
         fields,
         expression,
         (x) => '@' + (constants.push(x) - 1) + '@',
       )
       return {
         name,
+        compare,
         velocityPower,
         ...(rigid ? { massPower } : {}),
         statement: (literal: (x: number) => string, sample?: number) => {
@@ -182,5 +236,86 @@ export function compileFormulas(formulas: z.output<typeof impactFormulas> = [], 
       throw Error('Formula ' + name + ': ' + (error as Error).message)
     }
   })
-  return { checks, constants, formulaChecks: checks.map(({ statement, ...metadata }) => metadata) }
+  function diagnose(samples: ContactSample[], impact?: ImpactReading) {
+    if (!checks.length) return []
+    const points = impact
+      ? [
+          {
+            before: impact.beforeMmS,
+            after: impact.afterMmS,
+            impulse: impact.impulsePerMassMmS,
+            mu: impact.coefficient,
+            normal: [],
+            restitution: 0,
+            threshold: 0,
+          },
+        ]
+      : samples
+    // All points share one denominator so ranking residuals is exact.
+    const { shift, integer } = literals([
+      ...constants,
+      ...points.flatMap((p) => [
+        p.mu,
+        p.restitution,
+        p.threshold,
+        ...p.before,
+        ...p.after,
+        ...p.impulse,
+        ...p.normal,
+      ]),
+    ])
+    const readings = points.map((p) => ({
+      scale: 1n << BigInt(shift),
+      integer,
+      mu: integer(p.mu),
+      threshold: integer(p.threshold),
+      restitution: integer(p.restitution),
+      normal: p.normal.map(integer),
+      before: p.before.map(integer),
+      after: p.after.map(integer),
+      impulse: p.impulse.map(integer),
+    }))
+    return checks.flatMap(({ name, compare }) => {
+      let count = 0,
+        sample = 0,
+        worst: ReturnType<typeof compare>
+      for (const [i, r] of readings.entries()) {
+        const miss = compare(r)
+        if (!miss) continue
+        count++
+        if (!worst || abs(miss.a - miss.b) > abs(worst.a - worst.b)) {
+          worst = miss
+          sample = i
+        }
+      }
+      if (!worst) return []
+      const { a, b, operator, degree, places } = worst
+      const format = decimal(shift * degree, places)
+      return [
+        { name, count, sample, operator, left: format(a), right: format(b), difference: format(a - b) },
+      ]
+    })
+  }
+  return {
+    checks,
+    constants,
+    diagnose,
+    formulaChecks: checks.map(({ statement, compare, ...metadata }) => metadata),
+  }
+}
+
+function abs(n: bigint) {
+  return n < 0n ? -n : n
+}
+
+// n / (2^bits * 10^places) has a terminating decimal expansion.
+function decimal(bits: number, places: number) {
+  const factor = 5n ** BigInt(bits)
+  const digits = bits + places
+  return (n: bigint) => {
+    if (!n) return '0'
+    const raw = String(abs(n) * factor).padStart(digits + 1, '0')
+    const fraction = raw.slice(-digits).replace(/0+$/, '')
+    return (n < 0n ? '-' : '') + raw.slice(0, -digits) + (fraction ? '.' + fraction : '')
+  }
 }

@@ -555,6 +555,29 @@ Use up to eight distinct names (letter first, then letters, digits or underscore
 
 The local compiler accepts a fixed grammar and generates numbered Lean statements. Replay rebuilds the statements from JSON and the local specifications. The compiler, unit checker and recording process remain trusted. A proof applies to the chosen comparison on this one observation. It cannot establish the accuracy of the input data or the solver across all scenes.
 
+### Diagnose a failed formula
+
+When a request contains `formulas`, inspect `certificate.formulaViolations` after simulation or `formulaViolations` from the offline checker. An empty list means the local evaluator found no failed comparisons. With `check:false` the status remains `unchecked`. Run Lean for independent verification of the generated statements. If Lean accepts a packet that has local violations, or rejects a formula the evaluator found clean, the checker returns `error`.
+
+Each failing formula contributes one entry in declaration order. The evaluator counts every failed comparison and selects the sample with the largest absolute difference among failures. Ties go to the earliest sample. This sample may differ from Lean's first rejection. A fiber impact has sample index zero regardless of the formula index.
+
+| Field | Meaning |
+| --- | --- |
+| `name`, `operator` | Declared formula and comparison symbol |
+| `count`, `sample` | Number of failures and zero-based index of the worst one |
+| `left`, `right` | Exact decimal strings for both sides, in the units from `formulaChecks` |
+| `difference` | Left minus right as a signed decimal string. Zero still fails a strict inequality. |
+
+The evaluator uses integers and a common scale to compare all readings without floating-point cancellation. The parsing and measurement inputs are shared with the Lean generator. The diagnostic strings preserve the exact values of those inputs, including any binary rounding that already occurred in the simulation. Round only for display.
+
+To test candidate limits on a saved packet, pass a JSON array of comparisons to the CLI or call `diagnoseImpact(observationsText, formulas)` from the SDK. Omit the array to reuse the saved comparisons.
+
+```sh
+npm run -s physics:diagnose -- /path/to/observations.json '[{"name":"load","expression":"impulse.n < 121 * kg * mm_s"}]'
+```
+
+This reads the packet without writing a revision, generating proof files or rerunning physics. The response includes the original `observationsSha256`, candidate `formulas`, unit metadata, point count and violations. It always returns `status: "unchecked"`. A successful command means evaluation finished. Inspect the violations array to decide whether the comparisons held. Use a rigid packet or a fiber packet containing an impact reading. Geometry alone cannot supply impulse data. Keep independent evaluation cases separate from the packets used to tune limits.
+
 ### Check rigid impacts with formulas
 
 Omit `fiber` to apply each comparison to every matching native rigid contact point. The version 15 packet retains the point samples and filter. Lean evaluates the built-in contact checks and the custom comparisons on the same reading. Pair, point, substep and subdivision filters work as for ordinary contact certificates. The product of the number of formulas and selected points may be at most 256. An empty selection fails.
@@ -579,7 +602,7 @@ JSON
 )
 ```
 
-This example intentionally rejects `load` at sample index 3. That contact between left and middle carries about 120.06 kg·mm/s along the normal. Raise the limit to 121 to pass all five samples. Alternatively, filter to `"pair":["middle","right"]` to test only that pair. For a failed rigid formula, `failedSample` indexes the packet's samples, `failedFormulaIndex` indexes the requested formulas and `failedFormula` gives the name. All indices start at zero.
+This example intentionally rejects `load` at sample index 3. That contact between left and middle carries about 120.06 kg·mm/s along the normal. The local report gives `count: 1` and a positive difference of approximately 0.05997 kg·mm/s. Raise the limit to 121 to pass all five samples. Alternatively, filter to `"pair":["middle","right"]` to test only that pair. For a failed rigid formula, `failedSample` indexes the packet's samples, `failedFormulaIndex` indexes the requested formulas and `failedFormula` gives the name. All indices start at zero.
 
 | Rigid field | Meaning |
 | --- | --- |

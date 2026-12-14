@@ -239,19 +239,9 @@ async function specification(
 
 // Only numeric literals and a locally computed digest enter the Lean file.
 // Always use the local specification when checking an outside observation.
-export async function contactSource(data: string) {
-  const {
-    version,
-    filter,
-    samples,
-    revision,
-    sceneSha256,
-    carrier,
-    mechanical,
-    fiber,
-    impact,
-    materials,
-  } = packet.parse(JSON.parse(data))
+function readObservations(data: string) {
+  const parsed = packet.parse(JSON.parse(data))
+  const { version, filter, samples, carrier, mechanical, fiber, impact, materials } = parsed
   const formulas = validateSelection(filter)
   if (!!(filter.fiber && (filter.laws || filter.formulas)) !== !!impact || (impact && !fiber?.entry))
     throw Error('Impact laws require an observed fiber entry and impulse')
@@ -288,10 +278,7 @@ export async function contactSource(data: string) {
     samples.some((sample) => !!sample.ends !== !!filter.balances)
   )
     throw Error('Invalid packet version, balance endpoints or sweep data')
-  if (samples.length * formulas.checks.length > limit)
-    throw Error(
-      'More than 256 formula evaluations. Narrow the contact selection or request fewer formulas.',
-    )
+  requireFormulaBudget(samples.length, formulas.checks.length)
   if (!!materials !== !!filter.materials) throw Error('Missing or unexpected contact materials')
   if (materials) validateMaterials(samples, materials)
   const points = new Set<string>()
@@ -300,6 +287,42 @@ export async function contactSource(data: string) {
     if (points.has(key)) throw Error('Duplicate contact observation')
     points.add(key)
   }
+  if (filter.sweeps && !samples.some((s) => s.sweep))
+    throw Error('No sphere CCD splits matched the certificate request')
+  return { parsed, formulas }
+}
+
+function requireFormulaBudget(sampleCount: number, formulaCount: number) {
+  if (sampleCount * formulaCount > limit)
+    throw Error(
+      'More than 256 formula evaluations. Narrow the contact selection or request fewer formulas.',
+    )
+}
+
+/** Evaluate comparisons on saved readings. This does not certify their origin or run Lean. */
+export function diagnoseImpact(data: string, comparisons?: z.input<typeof impactFormulas>) {
+  const { parsed, formulas } = readObservations(data)
+  const { samples, impact, filter } = parsed
+  if (!samples.length && !impact) throw Error('Expected rigid contacts or a recorded fiber impulse')
+  const expressions = comparisons === undefined ? filter.formulas : impactFormulas.parse(comparisons)
+  if (!expressions) throw Error('Supply formulas for this observation packet')
+  const selected = comparisons === undefined ? formulas : compileFormulas(expressions, !impact)
+  const points = impact ? 1 : samples.length
+  requireFormulaBudget(points, selected.checks.length)
+  return {
+    status: 'unchecked' as const,
+    observationsSha256: sha256(data),
+    points,
+    formulas: expressions,
+    formulaChecks: selected.formulaChecks,
+    formulaViolations: selected.diagnose(samples, impact),
+  }
+}
+
+export async function contactSource(data: string) {
+  const { parsed, formulas } = readObservations(data)
+  const { filter, samples, revision, sceneSha256, carrier, mechanical, fiber, impact, materials } =
+    parsed
   const inertia = filter.balances === 'inertia'
   const balance = filter.balances ? balanceStatements(samples, inertia) : undefined
   const sweeps = samples.flatMap(({ sweep, normal }, i) =>
@@ -311,8 +334,6 @@ export async function contactSource(data: string) {
         ]
       : [],
   )
-  if (filter.sweeps && !sweeps.length)
-    throw Error('No sphere CCD splits matched the certificate request')
   const raw = mechanical && mechanicalStatements('mechanical0', mechanical)
   const spec = await specification('Contact')
   const digest = sha256(data)
@@ -381,7 +402,9 @@ export async function contactSource(data: string) {
     sceneSha256,
     points: samples.length,
     ...(materials ? { materialChecks: samples.length } : {}),
-    ...(formulas.checks.length ? { formulaChecks: formulas.formulaChecks } : {}),
+    ...(formulas.checks.length
+      ? { formulaChecks: formulas.formulaChecks, formulaViolations: formulas.diagnose(samples, impact) }
+      : {}),
     ...(filter.laws
       ? {
           laws: filter.laws,
@@ -411,6 +434,27 @@ export async function contactSource(data: string) {
     ...(balance ? { bodyChecks: balance.bodies, energyChecks: balance.groups } : {}),
     filter,
   }
+}
+
+// Production checks always compare the local diagnostics with Lean's verdict.
+// A failed built-in law can precede formula checks, so only compare a
+// rejection when Lean identifies a specific custom formula.
+export async function checkContactPacket(packet: Awaited<ReturnType<typeof contactSource>>) {
+  const result = await checkContactSource(packet.source, packet.formulaChecks)
+  const violations = packet.formulaViolations ?? []
+  if (
+    (result.status === 'verified' && violations.length) ||
+    (result.status === 'rejected' &&
+      result.failedCheck === 'formula' &&
+      !violations.some((v) => v.name === result.failedFormula))
+  ) {
+    return {
+      status: 'error' as const,
+      checker: result.checker,
+      message: 'Formula evaluation disagrees with Lean. Inspect the observations and generated proof.',
+    }
+  }
+  return result
 }
 
 export async function checkContactSource(source: string, formulas?: { name: string }[]) {
@@ -455,7 +499,7 @@ export async function checkContactSource(source: string, formulas?: { name: stri
       return {
         status: 'rejected' as const,
         checker,
-        failedSample: Number(index[2]),
+        failedSample: index[1] === 'formula' ? 0 : Number(index[2]),
         failedCheck: index[1] === 'rigidFormula' ? 'formula' : index[1],
         ...(index[1] === 'formula' || index[1] === 'rigidFormula'
           ? {
@@ -628,14 +672,13 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
     serialize,
     async write(revision: number, scene: Scene) {
       const data = serialize(revision, scene)
-      const { source, ...info } = await contactSource(data)
+      const packet = await contactSource(data)
+      const { source, ...info } = packet
       const dir = await exportDirectory(revision)
       const lean = join(dir, 'Observed.lean'),
         observations = join(dir, 'observations.json')
       await Promise.all([writeFile(lean, source), writeFile(observations, data)])
-      const result = check
-        ? await checkContactSource(source, info.formulaChecks)
-        : { status: 'unchecked' as const }
+      const result = check ? await checkContactPacket(packet) : { status: 'unchecked' as const }
       return { ...info, observations, lean, ...result }
     },
   }

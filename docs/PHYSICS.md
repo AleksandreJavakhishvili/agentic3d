@@ -459,7 +459,7 @@ For a selected approaching fiber impact, add `"laws":["normalClosure","coulomb",
 
 Use [custom impact formulas](../verification/README.md#write-an-impact-formula) on either backend to set your own acceptance criteria. For example, `"formulas":[{"name":"closure","expression":"abs(after.n) <= 0.01 * mm_s"}]` bounds residual normal speed. Supply the same fiber selection and set `check` to true to verify immediately.
 
-Omit `fiber` to [check every selected native rigid point](../verification/README.md#check-rigid-impacts-with-formulas). For example, `"formulas":[{"name":"load","expression":"impulse.n < 121 * kg * mm_s"}]` limits normal impulse per contact. The report identifies the sample and formula on failure.
+Omit `fiber` to [check every selected native rigid point](../verification/README.md#check-rigid-impacts-with-formulas). For example, `"formulas":[{"name":"load","expression":"impulse.n < 121 * kg * mm_s"}]` limits normal impulse per contact. For both rigid and fiber formulas, [formulaViolations](../verification/README.md#diagnose-a-failed-formula) reports failure counts, worst samples and exact signed differences even when Lean is disabled.
 
 For [first entry between samples](../verification/README.md#first-entry-for-a-scene-collision), open [Glancing impact](../examples/glancing.json) and run `simulate` with `{"steps":1,"certificate":{"tick":1,"sweeps":true,"check":true}}`. The certificate checks a narrow time bracket and the contact normal for each selected sphere pair that triggered a split. Inspect `sweepChecks` and `status`. A request with no matching split fails. This option also works with balances.
 

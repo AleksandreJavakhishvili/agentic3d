@@ -5,9 +5,14 @@ import { strict as assert } from 'node:assert'
 import { spawnSync } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
 import test from 'node:test'
-import { openStudio, sceneSchema } from '../src/sdk.js'
+import { diagnoseImpact, openStudio, sceneSchema } from '../src/sdk.js'
 import { sha256 } from '../src/digest.js'
-import { contactSource, contactCertificate, checkContactSource } from '../src/physics/certificate.js'
+import {
+  contactSource,
+  contactCertificate,
+  checkContactPacket,
+  checkContactSource,
+} from '../src/physics/certificate.js'
 import marble from '../examples/physics.json' with { type: 'json' }
 import wave from '../examples/pendulum-wave.json' with { type: 'json' }
 import graze from '../examples/glancing.json' with { type: 'json' }
@@ -776,9 +781,91 @@ test('rigid formulas check every selected point with independent mass and veloci
     contactSource(JSON.stringify({ ...packet, samples: [...packet.samples, other] })),
     /Duplicate contact observation/,
   )
-  if (!check) return
+  assert.deepEqual(cert.formulaViolations, [])
   const failed = (await run('impulse.n < 120 * kg * mm_s')).certificate!
-  assert.equal(failed.status, 'rejected', JSON.stringify(failed))
+  assert.equal(failed.status, check ? 'rejected' : 'unchecked', JSON.stringify(failed))
+  const miss = failed.formulaViolations?.[0]
+  assert.ok(miss)
+  assert.equal(miss.name, 'load')
+  assert.equal(miss.sample, 3)
+  assert.equal(miss.right, '120')
+  assert.equal(miss.operator, '<')
+  assert.ok(Number(miss.difference) > 0.05 && Number(miss.difference) < 0.07)
+  assert.equal(miss.count, 1)
+  const replay = await contactSource(await readFile(failed.observations, 'utf8'))
+  assert.deepEqual(replay.formulaViolations, failed.formulaViolations)
+  const multi = structuredClone(packet)
+  multi.filter.formulas = [
+    { name: 'strict', expression: 'before.x < before.x' },
+    { name: 'negative', expression: '-abs(impulse.n) >= 0' },
+    { name: 'small', expression: 'after.x - after.x > exact(0.0000001) * mm_s' },
+  ]
+  const { formulaViolations } = await contactSource(JSON.stringify(multi))
+  assert.ok(formulaViolations)
+  assert.deepEqual(formulaViolations[0], {
+    name: 'strict',
+    operator: '<',
+    sample: 0,
+    count: 5,
+    left: String(packet.samples[0].before[0]),
+    right: String(packet.samples[0].before[0]),
+    difference: '0',
+  })
+  assert.equal(formulaViolations[1].sample, 3)
+  assert.ok(formulaViolations[1].count > 1)
+  assert.equal(formulaViolations[1].difference, '-' + miss.left)
+  assert.equal(formulaViolations[2].difference, '-0.0000001')
+  const saved = diagnoseImpact(text)
+  assert.equal(saved.observationsSha256, cert.sha256)
+  assert.deepEqual(saved.formulaViolations, [])
+  const revised = diagnoseImpact(text, multi.filter.formulas)
+  assert.equal(revised.status, 'unchecked')
+  assert.equal(revised.points, 5)
+  assert.deepEqual(revised.formulaViolations, formulaViolations)
+  const cli = spawnSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      'tools/check-contacts.ts',
+      '--diagnose',
+      cert.observations,
+      JSON.stringify(multi.filter.formulas),
+    ],
+    { encoding: 'utf8' },
+  )
+  assert.equal(cli.status, 0, cli.stderr)
+  assert.deepEqual(JSON.parse(cli.stdout), revised)
+  assert.equal(await readFile(cert.observations, 'utf8'), text)
+  assert.throws(
+    () => diagnoseImpact(text, [{ name: 'bad', expression: 'kg == after.n' }]),
+    /Incompatible units/,
+  )
+  assert.throws(() => diagnoseImpact(text, []))
+  assert.throws(
+    () => diagnoseImpact(JSON.stringify({ ...packet, version: 14 }), multi.filter.formulas),
+    /version/,
+  )
+  const many = {
+    ...packet,
+    samples: Array.from({ length: 86 }, (_, point) => ({ ...packet.samples[0], point })),
+    filter: { tick: 3 },
+    version: 1,
+  }
+  assert.throws(() => diagnoseImpact(JSON.stringify(many)), /Supply formulas/)
+  assert.throws(() => diagnoseImpact(JSON.stringify(many), multi.filter.formulas), /256 formula/)
+  const above = diagnoseImpact(JSON.stringify(many), [{ name: 'zero', expression: 'mu - mu > 0' }])
+  assert.equal(above.formulaViolations[0].count, 86)
+  if (!check) return
+  // Deliberately contradict both possible Lean verdicts.
+  for (const inconsistent of [
+    { ...replay, formulaViolations: [] },
+    { ...(await contactSource(text)), formulaViolations: [miss] },
+  ]) {
+    const result = await checkContactPacket(inconsistent)
+    assert.equal(result.status, 'error')
+    if (result.status === 'error') assert.match(result.message, /disagrees with Lean/)
+  }
   if (failed.status === 'rejected') {
     assert.equal(failed.failedCheck, 'formula')
     assert.equal(failed.failedSample, 3)

@@ -2,7 +2,7 @@ import './isolated.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { openStudio, openPhysics } from '../src/sdk.js'
+import { diagnoseImpact, openStudio, openPhysics } from '../src/sdk.js'
 import { single } from '../verification/strand-fixture.js'
 import { frictionCrossing } from '../examples/fiber-crossing.js'
 import { checkContactSource, contactSource, certificateSchema } from '../src/physics/certificate.js'
@@ -183,7 +183,25 @@ test('custom impact equations carry units and replay from the recorded impulse',
   await assert.rejects(contactSource(JSON.stringify(downgraded)))
   packet.filter.formulas[0].expression = 'mu + after.n == 0'
   await assert.rejects(contactSource(JSON.stringify(packet)), /closure.*units/)
-  if (!check) return
+  assert.deepEqual(cert.formulaViolations, [])
+  const changed = diagnoseImpact(data, [
+    { name: 'fiber', expression: 'sq(after.u) + sq(after.v) <= sq(1 * mm_s)' },
+  ])
+  assert.equal(changed.points, 1)
+  assert.equal(changed.formulaViolations[0].sample, 0)
+  assert.equal(changed.formulaViolations[0].right, '1')
+  assert.equal(changed.formulaChecks[0].velocityPower, 2)
+  const rounded = (await simulate('mu + exact(0.1) == mu + 0.1')).certificate!
+  assert.equal(rounded.status, check ? 'rejected' : 'unchecked')
+  assert.equal(rounded.formulaViolations?.length, 1)
+  assert.equal(
+    rounded.formulaViolations?.[0].difference,
+    '-0.0000000000000000055511151231257827021181583404541015625',
+  )
+  if (rounded.status === 'rejected') {
+    assert.equal(rounded.failedFormulaIndex, 1)
+    assert.equal(rounded.failedSample, 0)
+  }
   for (const expression of [
     'mu + exact(0.1) + exact(0.20) == mu + exact(0.3)',
     'sq(exact(0.1) * after.u) == exact(0.01) * sq(after.u)',
@@ -191,9 +209,10 @@ test('custom impact equations carry units and replay from the recorded impulse',
     'mu + exact(0.1) < mu + 0.1',
   ]) {
     const result = (await simulate(expression)).certificate!
-    assert.equal(result.status, 'verified', expression + JSON.stringify(result))
+    assert.equal(result.status, check ? 'verified' : 'unchecked', expression + JSON.stringify(result))
+    assert.deepEqual(result.formulaViolations, [])
   }
-  assert.equal((await simulate('mu + exact(0.1) == mu + 0.1')).certificate!.status, 'rejected')
+  if (!check) return
   const failed = (await simulate(slip + ' <= sq(1 * mm_s)')).certificate!
   assert.equal(failed.status, 'rejected', JSON.stringify(failed))
   if (failed.status === 'rejected') assert.equal(failed.failedFormula, 'slip')

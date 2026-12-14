@@ -20,16 +20,17 @@ export function literals(values: number[]) {
     }
   })
   const shift = Math.max(64, ...terms.map((t) => -t.power))
-  const ints = terms.map((t) => {
-    const value = t.integer << BigInt(shift + t.power)
-    return value < 0n ? `(${value})` : String(value)
-  })
+  const ints = terms.map((t) => t.integer << BigInt(shift + t.power))
   const lookup = new Map(values.map((value, i) => [value, ints[i]]))
-  function literal(value: number) {
+  function integer(value: number) {
     const encoded = lookup.get(value)
     if (encoded === undefined) throw Error('Missing scaled observation')
     return encoded
   }
+  function literal(value: number) {
+    const n = integer(value)
+    return n < 0n ? `(${n})` : String(n)
+  }
   const vector = (v: number[]) => '⟨' + v.map(literal).join(', ') + '⟩'
-  return { scale: String(1n << BigInt(shift)), literal, vector }
+  return { scale: String(1n << BigInt(shift)), literal, vector, integer, shift }
 }
