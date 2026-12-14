@@ -1,9 +1,10 @@
 import { Quaternion, Vector3 } from 'three'
-import type { PhysicsInput } from '../physics.js'
+import type { PhysicsInput, Solver } from '../physics.js'
 import type { Body } from './native.js'
 import { torque } from './impulse.js'
 import { hingeAngle } from './joints.js'
 
+type Observer = Parameters<NonNullable<Solver['observeMotors']>>[0]
 type Mount = NonNullable<PhysicsInput['joints']>[number]
 type Change = { linear: Vector3; first: Vector3; second: Vector3 }
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
@@ -22,7 +23,7 @@ function correct(body: Body, linear: Vector3, angular: Vector3, sign: number) {
 // Build the inverse-mass response of each constraint, projecting out all
 // preceding rows. The free axis comes last so its motor cannot move a locked
 // axis. The last diagonal includes the inertia of the entire offset mount.
-function block(j: Mount, a: Body, b: Body) {
+function block(j: Mount, a: Body, b: Body, observe?: Observer) {
   const { config, frameA, frameB, offsetA, offsetB } = j
   const qa = a.orientation.clone().multiply(frameA)
   const qb = b.orientation.clone().multiply(frameB)
@@ -85,9 +86,21 @@ function block(j: Mount, a: Body, b: Body) {
   const axial = 'axis' in config ? row(0, config.type === 'hinge', 0) : undefined
   const limits = 'axis' in config ? config.limits : undefined
   const motor = 'axis' in config ? config.motor : undefined
+  const speedBefore = observe && motor && axial ? axial.speed() : 0
   let applied = 0
   return {
     locked,
+    report(seconds: number) {
+      if (observe && motor && axial && 'axis' in config)
+        observe({
+          name: j.name,
+          type: config.type,
+          seconds,
+          impulse: applied / axial.diagonal,
+          speedBefore,
+          speedAfter: axial.speed(),
+        })
+    },
     project(start?: typeof locked, h = 0) {
       const change = { linear: new Vector3(), first: new Vector3(), second: new Vector3() }
       let error = 0
@@ -146,6 +159,7 @@ function add(change: Change, response: Change, scale: number) {
 }
 
 export function nativeJoints(joints: Mount[], roots: Body[]) {
+  let observer: Observer | undefined
   const attached = new Set(joints.flatMap(({ config }) => [config.a, config.b]))
   const excluded = new Map<string, Set<string>>()
   const targets = new Map<string, number>()
@@ -167,6 +181,9 @@ export function nativeJoints(joints: Mount[], roots: Body[]) {
   const start = new Map<Mount, ReturnType<typeof block>['locked']>()
   const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
   return {
+    observe: (sink: Observer) => {
+      observer = sink
+    },
     isLinked: (b: object) => linked.has(b as Body),
     prepare(h: number) {
       // Apply half the external kick in the initial tangent space. Undo
@@ -217,7 +234,7 @@ export function nativeJoints(joints: Mount[], roots: Body[]) {
     ) {
       const blocks = pairs
         .filter(({ a, b }) => a.enabled && b.enabled)
-        .map(({ j, a, b }) => ({ constraint: block(j, a, b), target: targets.get(j.name) }))
+        .map(({ j, a, b }) => ({ constraint: block(j, a, b, observer), target: targets.get(j.name) }))
       // Reuse the same rows for every pass, including accumulated friction
       // and motor effort. A blocked motor must not drive through a stop.
       const passes = contacts.length ? 128 : blocks.length > 1 ? 16 : 1
@@ -231,6 +248,7 @@ export function nativeJoints(joints: Mount[], roots: Body[]) {
           if (i + 1 === passes) stats.velocityLimitHits++
         }
       }
+      if (observer) for (const { constraint } of blocks) constraint.report(h)
     },
   }
 }

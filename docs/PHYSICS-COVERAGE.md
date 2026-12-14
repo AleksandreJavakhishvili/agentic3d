@@ -78,3 +78,16 @@ Run `node --import tsx benchmarks/physics/hinge.mjs`. The [pendulum benchmark](.
 | 0.5 | Rapier | 0.01368 | 99.1301 |
 
 These local results use one substep at 120 Hz. CI also checks four substeps. This comparison covers a single passive hinge without collisions. It cannot establish the accuracy of a driven mechanism or a chain.
+
+## Reproduce motor work
+
+Run `node --import tsx benchmarks/physics/motors.mjs`. The [benchmark](../benchmarks/physics/motors.mjs) replays the saved Dial Catch input through the studio in a temporary workspace. All four native runs won at tick 170. The energy residual is the mechanical change left after subtracting measured inputs and work.
+
+| Substeps per tick | Net motor work (mJ) | Final residual (nJ) | Largest single increase (nJ) |
+| ---: | ---: | ---: | ---: |
+| 1 | 0.983362 | 11.56 | 32.97 |
+| 2 | 0.983363 | 11.46 | 17.56 |
+| 4 | 0.983363 | 11.20 | 9.04 |
+| 8 | 0.992859 | 5.08 | 2.33 |
+
+The largest single increase shrank at each refinement. The eight-substep run also changed net work by about 1% relative to the two-substep run. A small residual alone cannot establish trajectory convergence. CI checks the win, sample counts, positive work from both motors, a peak cumulative gain below 50 nJ and an absolute final residual below 20 nJ for this fixture.

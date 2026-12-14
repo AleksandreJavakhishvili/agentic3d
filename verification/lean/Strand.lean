@@ -320,10 +320,11 @@ structure Reading where
   input : Int
   forceWork : Int
   torqueWork : Int
+  motorWork : Int
 
 def net (r : Reading) : Int :=
   r.rigid + r.fiber + r.spring + r.restoring + r.gravity -
-    r.input - r.forceWork - r.torqueWork
+    r.input - r.forceWork - r.torqueWork - r.motorWork
 
 def withinNanojoule (scale : Int) (a b : Reading) : Bool :=
   decide (0 < scale ∧ (net b - net a) * 1000000000 < scale)

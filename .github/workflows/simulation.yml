@@ -25,6 +25,8 @@ jobs:
         run: node --import tsx benchmarks/physics/jumps.mjs
       - name: Check pendulum period and amplitude
         run: node --import tsx benchmarks/physics/hinge.mjs
+      - name: Check native motor work across replay step sizes
+        run: node --import tsx benchmarks/physics/motors.mjs
       - name: Check suspension equilibrium and drive forces
         run: node --import tsx benchmarks/physics/vehicle.mjs
       - name: Verify swept bristle press

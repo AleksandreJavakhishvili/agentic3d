@@ -341,6 +341,12 @@ The recorder saves each part's pose and dimensions before position correction. A
 
 The directional separation theorem is conditional on the support bounds. The check cannot establish minimum penetration, trajectory correctness or the absence of omitted contacts. Approximate cylinder surfaces, speculative support across a small gap or an unsuccessful witness search may prevent certification. See [valid and altered examples](../tests/contact-geometry.test.ts).
 
+## Motor work
+
+[Motor.lean](lean/Motor.lean) proves the midpoint work identity for a single constant-inertia coordinate given its impulse balance. The [generator](energy.ts) sets the native Dial Catch slider target to 20 mm before the first tick and records four motor observations over two substeps. Lean checks each signed work value to 10⁻¹⁵ J and bounds the absolute impulse by effort times duration with 10⁻¹² relative slack. Each observation has two negative controls. One alters only the work. The other doubles the permitted impulse and recomputes consistent work so the effort check must catch the change.
+
+This checks reported observations. It assumes the supplied speeds, effort cap, time and impulse. It does not derive the joint constraint forces from body states, prove the controller selected the correct impulse or certify a complete replay. The [replay experiment](../docs/PHYSICS-COVERAGE.md#reproduce-motor-work) measures coupled behavior separately.
+
 ## Energy bounds
 
 The generated Lean file includes three rational identities and implications from [Strand.lean](lean/Strand.lean).

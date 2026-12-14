@@ -2,7 +2,7 @@ import './isolated.js'
 import { verifyOfflineWin } from './offline-win.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { evaluate, openPhysics, openStudio } from '../src/sdk.js'
+import { type MotorImpulse, evaluate, openPhysics, openStudio } from '../src/sdk.js'
 import { simulate } from '../src/physics.js'
 import { replay } from '../src/game/session.js'
 import sample from '../examples/glancing.json' with { type: 'json' }
@@ -66,7 +66,8 @@ for (const backend of ['native', 'rapier'] as const) {
       assert.ok(Math.abs(world.jointState().pivot.angleRad! + 1) < 0.001)
       assert.throws(() => world.setMotorTarget('missing', 0), /motorized/)
       assert.throws(() => world.setMotorTarget('pivot', NaN))
-      await assert.rejects(openPhysics(frame, { energy: true }), /joint motors/)
+      if (backend === 'rapier')
+        await assert.rejects(openPhysics(frame, { energy: true }), /joint motors/)
     },
   )
   test(backend + ' motor effort bounds travel and slider rejects invalid targets', async (t) => {
@@ -181,6 +182,23 @@ for (const backend of ['native', 'rapier'] as const) {
         ((await studio.call('play', { revision, ...demo })) as { ticks: number }).ticks,
         win.ticks,
       )
+      if (backend === 'native') {
+        const replayEnergy = await studio.call('trace_game', {
+          revision,
+          ...demo,
+          energy: true,
+          stride: 170,
+        })
+        const last = replayEnergy.samples.at(-1)!
+        assert.equal(last.tick, win.ticks)
+        const { motors, motorWorkJ } = last.energy!
+        assert.ok(motors!.slide.deliveredJ > 0 && motors!.sweep.deliveredJ > 0)
+        assert.ok(
+          Math.abs(
+            motorWorkJ - Object.values(motors!).reduce((sum, m) => sum + m.deliveredJ - m.absorbedJ, 0),
+          ) < 1e-14,
+        )
+      }
       const trace = await studio.call('trace_game', {
         revision,
         ...demo,
@@ -247,13 +265,16 @@ for (const backend of ['native', 'rapier'] as const) {
       ...input,
       parts: { ...parts, stop: { ...parts.base, position: [12, 0, 0] } },
     })
-    const world = await openPhysics(frame)
+    const world = await openPhysics(frame, { energy: true })
     t.after(() => world.free())
     for (let i = 0; i < 180; i++) world.step()
     const state = world.jointState().pivot
     assert.ok(Math.abs(state.travelMm! - 1) < 1e-5, JSON.stringify(state))
     assert.ok(Math.abs(state.speedMmS!) < 1e-5, JSON.stringify(state))
     assert.ok(state.gapMm < 1e-6)
+    const work = world.energy()!.motorWorkJ
+    for (let i = 0; i < 30; i++) world.step()
+    assert.ok(Math.abs(world.energy()!.motorWorkJ - work) < 1e-14)
     world.enable('stop', false)
     for (let i = 0; i < 120; i++) world.step()
     assert.ok(world.jointState().pivot.travelMm! > 2.9)
@@ -262,10 +283,52 @@ for (const backend of ['native', 'rapier'] as const) {
     const frame = evaluate(
       scene({ ...hinge, motor: { ...drive, maxEffort: 10 } }, { backend: 'native', gravity: [0, 0, 0] }),
     )
-    const world = await openPhysics(frame)
+    const world = await openPhysics(frame, { energy: true })
     t.after(() => world.free())
     world.step()
     const inertia = (10 ** 2 + 2 ** 2) / 12 + 5 ** 2
+    assert.ok(Math.abs(world.energy()!.motorWorkJ - ((10 / 120) ** 2 / (2 * inertia)) * 1e-6) < 1e-20)
     assert.ok(Math.abs(world.jointState().pivot.speedRadS! - 10 / 120 / inertia) < 1e-10)
+  })
+  test('native motor work tracks acceleration, braking and inactive substeps without changing playback', async (t) => {
+    for (const substeps of [1, 4]) {
+      const frame = evaluate(
+        scene(
+          { type: 'slider', axis: [1, 0, 0], motor: { ...drive, velocity: 100, maxEffort: 12 } },
+          { gravity: [0, 0, 0], substeps },
+        ),
+      )
+      const samples: MotorImpulse[] = []
+      const w = await openPhysics(frame, { onMotor: (r) => samples.push(r) })
+      t.after(() => w.free())
+      const before = w.energy()!
+      for (let i = 0; i < 30; i++) w.step()
+      const powered = w.energy()!
+      // One kg accelerates for a quarter second to 3 mm/s.
+      assert.ok(Math.abs(powered.motorWorkJ - 4.5e-6) < 1e-16)
+      assert.equal(powered.motors!.pivot.absorbedJ, 0)
+      assert.equal(before.motors!.pivot.deliveredJ, 0)
+      assert.equal(samples.length, 30 * substeps)
+      assert.ok(
+        samples.every((s) => s.type === 'slider' && Math.abs(s.impulse - 12 * s.seconds) < 1e-12),
+      )
+      w.setMotorTarget('pivot', -100)
+      for (let i = 0; i < 30; i++) w.step()
+      const stopped = w.energy()!
+      assert.ok(Math.abs(stopped.motors!.pivot.absorbedJ - 4.5e-6) < 1e-16)
+      assert.ok(Math.abs(stopped.motorWorkJ) < 1e-16)
+      assert.ok(Math.abs(stopped.residualJ) < 1e-16)
+      assert.ok(stopped.peakRise.valueJ < 1e-16)
+      w.enable('link', false)
+      w.step()
+      assert.equal(samples.length, 60 * substeps)
+      assert.equal(w.energy()!.motorWorkJ, stopped.motorWorkJ)
+      const sim = await simulate(frame, 30, 15, { energy: true })
+      assert.deepEqual(
+        sim.frames.map(({ energy, ...other }) => other),
+        (await simulate(frame, 30, 15)).frames,
+      )
+      assert.deepEqual(sim.frames.at(-1)!.energy, powered)
+    }
   })
 }

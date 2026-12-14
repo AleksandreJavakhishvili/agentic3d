@@ -100,6 +100,7 @@ for (const source of [
   'Bent',
   'Band',
   'Sweep',
+  'Motor',
   'Strand',
   'Contact',
   'RigidReading',
@@ -247,6 +248,7 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms bracket_native_sphere_2
 #print axioms bracket_rapier_box_1
 #print axioms miss_rapier_sphere_7
+#print axioms Motor.midpoint
 #print axioms Strand.nodeWork
 #print axioms Strand.projection
 #print axioms Strand.freeMomentum

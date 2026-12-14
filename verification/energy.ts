@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { coastingBrush } from '../examples/paired-brush.js'
 import { evaluate } from '../src/scene.js'
-import { openPhysics, type EnergyReading as Reading } from '../src/sdk.js'
+import dial from '../examples/dial-catch.json' with { type: 'json' }
+import { type MotorImpulse, openPhysics, type EnergyReading as Reading } from '../src/sdk.js'
 import { literals } from '../src/physics/lean-values.js'
 import type { PhysicsWorld } from '../src/physics.js'
 import { mechanicalStatements, observeMechanical } from '../src/physics/mechanical-certificate.js'
@@ -15,6 +16,7 @@ const terms = (r: Reading) => [
   r.inputJ,
   r.forceWorkJ,
   r.torqueWorkJ,
+  r.motorWorkJ,
 ]
 function budget(a: Reading, b: Reading) {
   const left = terms(a),
@@ -24,6 +26,7 @@ function budget(a: Reading, b: Reading) {
 }
 
 export async function* energyChecks() {
+  yield* motorChecks()
   for (const backend of ['native', 'rapier'] as const) {
     const scene = coastingBrush(backend, 1e-6)
     scene.physics!.substeps = 8
@@ -109,4 +112,44 @@ function reconstruct(
     ...controls.map((bad) => 'example : ' + check + ' ' + vector(bad) + ' = false := by decide +kernel'),
     '#print axioms ' + name,
   ]
+}
+
+async function* motorChecks() {
+  const frame = evaluate({ ...dial, physics: { ...dial.physics, backend: 'native' } })
+  const samples: MotorImpulse[] = []
+  const world = await openPhysics(frame, { onMotor: (s) => samples.push(s) })
+  try {
+    world.setMotorTarget('slide', 20)
+    world.step()
+    assert.equal(samples.length, 4)
+    assert.ok(samples.some((s) => s.type === 'slider' && s.workJ > 0))
+    assert.ok(samples.some((s) => s.type === 'hinge' && s.workJ > 0))
+    assert.equal(
+      samples.reduce((sum, s) => sum + s.workJ, 0),
+      world.energy()!.motorWorkJ,
+    )
+    for (const [i, s] of samples.entries()) {
+      const j = frame.scene.physics!.joints![s.name]
+      assert.ok('axis' in j && j.motor)
+      const max = j.motor.maxEffort
+      function predicate(impulse: number, work: number) {
+        const terms = [s.seconds, max, impulse, s.speedBefore, s.speedAfter, work]
+        const { scale, vector } = literals(terms)
+        return 'Motor.accepts ' + scale + ' ' + vector(terms)
+      }
+      const name = 'dialMotor' + i
+      yield 'theorem ' + name + ' : ' + predicate(s.impulse, s.workJ) + ' = true := by decide +kernel'
+      yield 'example : ' + predicate(s.impulse, s.workJ + 1e-6) + ' = false := by decide +kernel'
+      // Recompute the work too, so only the effort check can reject this change.
+      const excessive = 2 * max * s.seconds
+      yield (
+        'example : ' +
+        predicate(excessive, excessive * (s.speedBefore + s.speedAfter) * 0.5e-6) +
+        ' = false := by decide +kernel'
+      )
+      if (i === 0) yield '#print axioms ' + name
+    }
+  } finally {
+    world.free()
+  }
 }

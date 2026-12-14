@@ -41,7 +41,7 @@ export const energyOption = z
   .boolean()
   .optional()
   .describe(
-    'Track mechanical energy and work in joules at every substep. Requires undriven supports and explicit fiber mass. Excludes cloth.',
+    'Track mechanical energy and work in joules at every substep. Native includes per-motor work. Requires undriven supports and explicit fiber mass. Excludes cloth, wheel drives and Rapier motors.',
   )
 export const simulationStop = z.discriminatedUnion('kind', [
   physicalStop,

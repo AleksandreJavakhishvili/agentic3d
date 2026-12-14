@@ -12,7 +12,7 @@ import { restitutionValue, restitutionCurve } from './physics/restitution.js'
 import type { FiberProbe } from './physics/fiber-certificate.js'
 import { carrierMotion } from './physics/impulse.js'
 import type { MechanicalProbe } from './physics/mechanical-certificate.js'
-import { energyAudit, type EnergyReading } from './physics/energy.js'
+import { energyAudit, type EnergyReading, type MotorImpulse, type MotorSink } from './physics/energy.js'
 import type { CarrierProbe } from './physics/carrier-certificate.js'
 import type { ContactSink, ImpactReport } from './physics/impact-audit.js'
 import { strandSystem } from './physics/strands.js'
@@ -307,6 +307,7 @@ export type Solver = {
   transforms(): Transforms
   free(): void
   impulse(index: number, delta: Impulse, point?: Vector3, moment?: Vector3): void
+  observeMotors?(sink: (sample: Omit<MotorImpulse, 'workJ'>) => void): void
   setMotorTarget?(name: string, target: number): void
   reset(index: number): void
   setGroups(index: number, groups: number): void
@@ -334,6 +335,7 @@ export async function openPhysics(
   options: {
     energy?: boolean
     onEnergy?: (reading: EnergyReading) => void
+    onMotor?: MotorSink
     auditSprings?: boolean
     auditImpacts?: boolean
     onContact?: ContactSink
@@ -382,9 +384,9 @@ export async function openPhysics(
   const disabled = new Set<string>()
   const strands = strandSystem(frame, integration, solver, disabled)
   let energy: ReturnType<typeof energyAudit> | undefined
-  if (options.energy || options.onEnergy) {
+  if (options.energy || options.onEnergy || options.onMotor) {
     try {
-      energy = energyAudit(integration, solver, disabled, springs, strands)
+      energy = energyAudit(integration, solver, disabled, springs, strands, options.onMotor)
     } catch (error) {
       solver.free()
       throw error

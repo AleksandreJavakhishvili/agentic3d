@@ -452,6 +452,7 @@ export const backend: PhysicsBackend = {
     return {
       supportsImpact: !sheets.size && !mounts,
       setMotorTarget: mounts?.setTarget,
+      observeMotors: mounts?.observe,
       selfContacts,
       clothPositions: (name) => sheets.get(name)!.positions(),
       setClothGroups(name, groups) {

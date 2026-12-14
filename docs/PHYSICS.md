@@ -661,7 +661,7 @@ Change a running target with `world.setMotorTarget('slide', 20)` or a [sandbox m
 
 The [native solver](../src/physics/native-joints.ts) projects the locked directions using inverse mass and world inertia. It splits the external load around motion, corrects curved motion using the starting constraint directions and solves motor and contact impulses together. Iterations share one effort cap per integration step. Watch the reported gaps and axis errors on closed loops, conflicting stops and large mass ratios. Smaller steps can improve convergence. Continuous collision prediction uses free trajectories and can miss a curved path. See the [pendulum comparison](PHYSICS-COVERAGE.md#reproduce-the-hinge-check).
 
-Energy accounting rejects motorized scenes because it cannot yet distinguish actuator work from drift. Current Lean contact certificates do not cover joint constraint impulses. The [tests](../tests/joints.test.ts) check motion, momentum transfer, limits, effort caps, rotated prefab placement, replay and offline input.
+The [energy monitor](#mechanical-energy) tracks native motor work. Rapier motor work is unavailable through the adapter. Current Lean contact certificates do not cover joint constraint impulses. The [tests](../tests/joints.test.ts) check motion, momentum transfer, limits, effort caps, rotated prefab placement, replay and offline input.
 
 ## Springs and elastic cables
 
@@ -835,8 +835,14 @@ This automatically enables accounting. Use `cumulative` for net gain since the i
 All energies are in joules. `totalJ` sums rigid and fiber kinetic energy, gravity relative to the origin, rigid spring energy and fiber restoring energy. Each mobile node uses stiffness m(2πf)² and velocity from its stored displacement over the substep. Slack tension springs store zero. The monitor measures jumps at impulse, reset and enable boundaries as `inputJ`. Held forces use force dotted with center displacement, and torque work uses the mean of the endpoint angular velocities.
 
 ```text
-residualJ = totalJ − initialJ − inputJ − forceWorkJ − torqueWorkJ
+residualJ = totalJ − initialJ − inputJ − forceWorkJ − torqueWorkJ − motorWorkJ
 ```
+
+With native motors, `energy:true` on `simulate` or `trace_game` reports cumulative `motors[id].deliveredJ` and `motors[id].absorbedJ` as nonnegative magnitudes. Net work `motorWorkJ` sums delivered minus absorbed over all motors. Braking counts as absorbed mechanical energy. Electrical consumption and regeneration are outside this model. Energy monitoring rejects motorized Rapier scenes.
+
+Use `openPhysics(frame, {onMotor(sample) { ... }})` for the underlying observations. This enables energy monitoring. Each active motor emits one record per integration interval, including internal collision subdivisions. The record contains `name`, `type`, `seconds`, `impulse`, `speedBefore`, `speedAfter` and `workJ`. Sliders use kg mm/s and mm/s. Hinges use kg mm²/s and rad/s. Work equals the final accumulated motor impulse times the mean of the relative axial speeds immediately before and after the coupled velocity solve, multiplied by 10⁻⁶. The impulse excludes passive joint limits and contacts. Their effects can change the speeds. Motor solver iterations share the same impulse budget.
+
+See the [replay benchmark](PHYSICS-COVERAGE.md#reproduce-motor-work) and [Lean checks](../verification/README.md#motor-work) for scope and assumptions.
 
 `peakGain` tracks the largest positive residual. `peakRise` tracks the largest positive change in residual, broken down into rigid integration after work, attachment, contact kinetic and contact potential terms. The contact stage includes position and length cleanup. Losses from damping and friction remain in the residual and can hide gains elsewhere. Work estimates, finite precision, initial penetration and discrete integration affect these values. Compare multiple step sizes and set a tolerance appropriate to the scene.
 

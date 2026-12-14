@@ -12,7 +12,7 @@
 
 ## Physics follow-up
 
-Use simple fixtures with known answers to compare a custom solver and the existing adapter. Measure free fall, supported contacts, rebound and deterministic replay. Explicitly report unsupported shapes. Keep Rapier available. Compare [passive hinge motion](PHYSICS-COVERAGE.md#reproduce-the-hinge-check) on both backends and exercise motors through offline replay. Extend verification to joint impulses and actuator work. Add agent-readable contact and performance diagnostics. Preserve reproducibility of the existing games and studio.
+Use simple fixtures with known answers to compare a custom solver and the existing adapter. Measure free fall, supported contacts, rebound and deterministic replay. Explicitly report unsupported shapes. Keep Rapier available. Compare [passive hinge motion](PHYSICS-COVERAGE.md#reproduce-the-hinge-check) on both backends and exercise motors through offline replay. Check [reported motor work and effort limits](../verification/README.md#motor-work). Next, reconstruct joint impulses independently from body states. Add agent-readable contact and performance diagnostics. Preserve reproducibility of the existing games and studio.
 
 ## Longer-term engineering
 
