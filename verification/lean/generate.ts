@@ -1,3 +1,5 @@
+import { single } from '../strand-fixture.js'
+import { openPhysics } from '../../src/sdk.js'
 import { energyChecks } from '../energy.js'
 import { carrierChecks } from '../carriers.js'
 import { sweepPredicate } from '../../src/physics/sweep-certificate.js'
@@ -110,6 +112,41 @@ for (const source of [
 for (const [i, statement] of [...statements].entries()) {
   console.log(`theorem observed${i} : ${statement} = true := by decide +kernel`)
 }
+for (const backend of ['native', 'rapier'] as const) {
+  for (const shape of ['sphere', 'box', 'cylinder']) {
+    const world = await openPhysics(single(backend, shape, [-4, 0, 7.5], true, [720, 0, 0], true))
+    try {
+      world.step()
+      const contact = world.strandState().brush.solidContact!
+      assert.equal(contact.sweepLimitHits, 0)
+      assert.equal(contact.firstSweep?.link, 1)
+      const time = literal(contact.firstSweep!.fraction, S)
+      const predicate = 'Sweep.straightEntry ' + (shape === 'sphere') + ' '
+      console.log(
+        'theorem entry_' +
+          backend +
+          '_' +
+          shape +
+          ' : ' +
+          predicate +
+          time +
+          ' ' +
+          BigInt(S) +
+          ' = true := by decide +kernel',
+      )
+      console.log(
+        'example : ' +
+          predicate +
+          (BigInt(time) + BigInt(S) / 1000n) +
+          ' ' +
+          BigInt(S) +
+          ' = false := by decide +kernel',
+      )
+    } finally {
+      world.free()
+    }
+  }
+}
 for await (const statement of carrierChecks()) console.log(statement)
 console.log('#print axioms upper40')
 for await (const statement of energyChecks()) console.log(statement)
@@ -149,6 +186,9 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms Sweep.separation
 #print axioms Sweep.strandChord
 #print axioms Sweep.strandClear
+#print axioms Sweep.solidClear
+#print axioms Sweep.solidPlane
+#print axioms Sweep.solidCover
 #print axioms Strand.nodeWork
 #print axioms Strand.projection
 #print axioms Strand.freeMomentum

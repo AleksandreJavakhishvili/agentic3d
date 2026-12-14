@@ -1,4 +1,5 @@
 import './isolated.js'
+import { single, straight } from '../verification/strand-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { evaluate, openPhysics, openStudio } from '../src/sdk.js'
@@ -59,29 +60,6 @@ for (const backend of ['native', 'rapier'] as const) {
       }
     },
   )
-}
-
-function single(backend: 'native' | 'rapier', shape: string, position: number[], mass = false) {
-  const scene = pressScene(true, backend)
-  const frame = evaluate({
-    ...scene,
-    animation: undefined,
-    parts: {
-      pad: { ...scene.parts.pad, position: [0, 0, 0] },
-      shoe: { ...scene.parts.shoe, shape, dimensions: [2, 2, 2], position },
-    },
-    fibers: { brush: { ...scene.fibers.brush, count: 1 } },
-    physics: {
-      backend,
-      dt: 1 / 120,
-      gravity: [0, 0, 0],
-      ...(mass ? { strandNodeMassKg: 1 } : {}),
-      bodies: { shoe: { type: 'dynamic', shape, mass: 1, velocity: [0, 0, -60] } },
-    },
-  })
-  const ring = (z: number) => [1, 0, z, -0.5, 1, z, -0.5, -1, z]
-  frame.model.meshes[frame.model.objects.brush.mesh].positions = [...ring(0), ...ring(5), 0, 0, 10]
-  return frame
 }
 
 for (const shape of ['sphere', 'box', 'cylinder'])
@@ -174,3 +152,133 @@ test('solid contact covers the wide lower ring and reports a trapped pin', async
   assert.ok(replay.peak!.depthMm > 1)
   assert.deepEqual(replay.bodies, ['shoe'])
 })
+
+for (const backend of ['native', 'rapier'] as const)
+  for (const shape of ['box', 'sphere', 'cylinder'])
+    test(
+      backend + ' swept ' + shape + ' crossing leaves both endpoints clear but moves the strand',
+      async (t) => {
+        for (const ccd of [false, true]) {
+          const world = await openPhysics(single(backend, shape, [-4, 0, 7.5], true, [720, 0, 0], ccd))
+          t.after(() => world.free())
+          assert.equal(world.strandState().brush.solidContact!.residual, undefined)
+          world.step()
+          const report = world.strandState().brush.solidContact!
+          assert.equal(report.residual, undefined, JSON.stringify(report))
+          if (!ccd) {
+            assert.equal(report.corrections, 0)
+            assert.equal(world.strandPositions('brush')[0], 0)
+            continue
+          }
+          // At first touch, the sphere center is one radius from the
+          // tapered side. For an extruded shape its bottom rim touches.
+          const r = 0.29 * 0.6
+          const factor = 1 / Math.sqrt(1 - (r / 5) ** 2)
+          const clearance = shape === 'sphere' ? (1 + r / 2) * factor : 1 + 0.7 * r * factor
+          const hit = report.firstSweep!
+          assert.equal(hit.link, 1)
+          assert.ok(Math.abs(hit.fraction - (4 - clearance) / 6) < 2e-7, JSON.stringify(report))
+          assert.equal(report.sweepLimitHits, 0)
+          assert.equal(report.sweptCorrections, 1)
+          assert.ok(report.corrections > 0, JSON.stringify(report))
+          assert.ok(world.strandPositions('brush')[0] > 1)
+          assert.ok(world.motion('shoe').velocityMmS[0] < 720)
+        }
+      },
+    )
+
+for (const backend of ['native', 'rapier'] as const) {
+  test(backend + ' rotating blade contacts the link only inside the tick', async (t) => {
+    const scene = single(backend, 'box', [-3, 0, 7.5], false, [0, 0, 0], true).scene
+    scene.parts!.shoe.dimensions = [8, 0.4, 2]
+    const w = await openPhysics(
+      straight(
+        evaluate({
+          ...scene,
+          physics: { ...scene.physics, bodies: { shoe: { type: 'kinematic', shape: 'box' } } },
+          animation: {
+            duration: 1,
+            tracks: [
+              {
+                target: 'parts.shoe.rotation',
+                keys: [
+                  { time: 0, value: [0, 0, -60] },
+                  { time: 1 / 120, value: [0, 0, 60] },
+                ],
+              },
+            ],
+          },
+        }),
+      ),
+    )
+    t.after(() => w.free())
+    assert.equal(w.strandState().brush.solidContact!.residual, undefined)
+    w.step()
+    const report = w.strandState().brush.solidContact!
+    const r = 0.29 * 0.6
+    const expected =
+      0.5 - Math.asin((0.2 + (0.7 * r) / Math.sqrt(1 - (r / 5) ** 2)) / 3) / ((2 * Math.PI) / 3)
+    assert.ok(Math.abs(report.firstSweep!.fraction - expected) < 3e-7, JSON.stringify(report))
+    assert.ok(w.strandPositions('brush')[1] > 0)
+  })
+  test(
+    backend +
+      ' substeps preserve first entry time, reset and disabled motion do not leave phantom contacts',
+    async (t) => {
+      const f = single(backend, 'sphere', [-5, 0, 7.5], false, [840, 0, 0], true)
+      f.scene.physics!.substeps = 2
+      const w = await openPhysics(f)
+      t.after(() => w.free())
+      w.step()
+      const s = w.strandState().brush.solidContact!
+      const r = 0.29 * 0.6
+      assert.equal(s.firstSweep?.substep, 2)
+      assert.ok(
+        Math.abs(s.firstSweep!.fraction - (5 - (1 + r / 2) / Math.sqrt(1 - (r / 5) ** 2)) / 7) < 3e-7,
+      )
+      s.firstSweep!.fraction = 0
+      assert.ok(w.strandState().brush.solidContact!.firstSweep!.fraction > 0.5)
+      w.reset('shoe')
+      assert.equal(w.strandState().brush.solidContact!.firstSweep, undefined)
+      w.enable('shoe', false)
+      w.step()
+      assert.equal(w.strandState().brush.solidContact!.corrections, 0)
+    },
+  )
+}
+
+for (const backend of ['native', 'rapier'] as const) {
+  test(backend + ' high speed near miss leaves the strand untouched', async (t) => {
+    const w = await openPhysics(single(backend, 'sphere', [-4, 1.2, 7.5], false, [1680, 0, 0], true))
+    t.after(() => w.free())
+    w.step()
+    const contact = w.strandState().brush.solidContact!
+    assert.equal(contact.sweepLimitHits, 0)
+    assert.equal(contact.corrections, 0)
+    assert.equal(contact.firstSweep, undefined)
+  })
+  test(backend + ' a moving carrier sweeps its fiber through a stationary sphere', async (t) => {
+    const scene = single(backend, 'sphere', [0, 0, 7.5], false, [0, 0, 0], true).scene
+    scene.parts!.pad.position = [-4, 0, 0]
+    const w = await openPhysics(
+      straight(
+        evaluate({
+          ...scene,
+          physics: {
+            ...scene.physics,
+            bodies: {
+              shoe: { type: 'fixed', shape: 'sphere' },
+              pad: { type: 'dynamic', shape: 'box', mass: 1, velocity: [720, 0, 0] },
+            },
+          },
+        }),
+      ),
+    )
+    t.after(() => w.free())
+    w.step()
+    const contact = w.strandState().brush.solidContact!
+    assert.ok(contact.firstSweep, JSON.stringify(contact))
+    assert.equal(contact.sweepLimitHits, 0)
+    assert.equal(contact.residual, undefined)
+  })
+}

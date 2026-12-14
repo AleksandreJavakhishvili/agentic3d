@@ -486,6 +486,9 @@ export function strandSystem(
       for (const layer of layers) if (layer.body === index) layer.reset(seconds)
       for (const group of solvers) group.reset(index)
     },
+    captureSolids() {
+      for (const solid of activeSolids) solid.capture()
+    },
     step(
       seconds: number,
       index: number,
@@ -496,13 +499,12 @@ export function strandSystem(
       const body = probe ? ids.get(probe.name) : undefined
       const before = body === undefined ? undefined : carrierMotion(solver.motion(body))
       for (const group of solvers) group.captureStart?.()
-      for (const solid of activeSolids) solid.capture()
       loads?.capture(index)
       for (const { pose, system, body } of layers) system.step(pose(seconds), loads?.drift(body))
       loads?.solve(count)
       if (solvers.length || activeSolids.length) afterAttachment?.()
       for (const group of solvers) group.solve(index, count)
-      for (const solid of activeSolids) solid.solve(index)
+      for (const solid of activeSolids) solid.solve(index, count)
       if (probe && body !== undefined && before && loads) {
         const { config, half } = input.instances[body]
         const observed = layers.filter((l) => l.body === body).map((l) => loads.substep(l.name))

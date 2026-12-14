@@ -499,6 +499,7 @@ export async function openPhysics(
               loads[name] = (loads[name] ?? 0) + value / count
         }
         const capture = probe?.hit ? undefined : probe
+        strands?.captureSolids()
         solver.step(seconds, external, capture)
         energy?.afterRigid()
         strands?.step(

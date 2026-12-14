@@ -6,7 +6,10 @@ import { evaluate, openPhysics } from '../../src/sdk.js'
 // All strands in this fixture attach to the stationary pad. Transform the
 // moving box into fiber coordinates instead of transforming every vertex.
 for (const backend of ['native', 'rapier'] as const) {
-  const frame = evaluate(pressScene(true, backend))
+  const scene = pressScene(true, backend)
+  if (process.argv.includes('--ccd') && 'dynamics' in scene.fibers.brush)
+    Object.assign(scene.fibers.brush.dynamics!, { ccd: true })
+  const frame = evaluate(scene)
   const w = await openPhysics(frame)
   try {
     const inverse = new Matrix4().fromArray(frame.model.objects.brush.matrix).invert()
@@ -14,7 +17,9 @@ for (const backend of ['native', 'rapier'] as const) {
     const dimensions = new Vector3().fromArray(w.colliderDimensions('shoe')).addScalar(-2e-6)
     const box = new Box3(),
       triangle = new Triangle()
-    let first = 0,
+    let swept = 0,
+      unresolved = 0,
+      first = 0,
       maxDepth = 0,
       intersections = 0,
       tests = 0,
@@ -26,7 +31,9 @@ for (const backend of ['native', 'rapier'] as const) {
     for (let tick = 1; tick <= 240; tick++) {
       w.step()
       const s = w.strandState('brush').brush.solidContact!
-      if (s.peak && !first) first = tick
+      swept += s.sweptCorrections ?? 0
+      unresolved += s.sweepLimitHits ?? 0
+      if (s.corrections && !first) first = tick
       maxDepth = Math.max(maxDepth, s.residual?.depthMm ?? 0)
       center.fromArray(w.motion('shoe').centerMm).applyMatrix4(inverse)
       box.setFromCenterAndSize(center, dimensions)
@@ -55,6 +62,8 @@ for (const backend of ['native', 'rapier'] as const) {
     console.log({
       backend,
       first,
+      swept,
+      unresolved,
       maxDepth,
       tests,
       control,

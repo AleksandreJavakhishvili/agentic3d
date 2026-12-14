@@ -276,3 +276,14 @@ The first command writes the editable JSON, PNG at one second, animated GLB and 
 | Rapier | 39 | 4,320,000 | 0 | 0.0000000652 |
 
 These measurements cover this fixture for 240 tick ends. They exclude intermediate motion, contact between bristles and interpolation by external GLB players. The [solver guide](../../docs/MODELING.md#simulating-contact-with-solid-bodies) describes the physical assumptions and [Lean notes](../../verification/README.md#fiber-contact-with-a-solid) describe the algebra checked separately.
+
+### Continuous solid contact
+
+Run `node --import tsx benchmarks/fibers/press.ts --ccd` to enable the intermediate search on the same scene. Both runs first responded at tick 39. Each had 6,486 control intersections, zero intersections in 4,320,000 tick-end triangle tests and a maximum residual below 0.000000065 mm.
+
+| Backend | Swept corrections | Searches reaching a limit |
+| --- | ---: | ---: |
+| Native | 210,801 | 3 |
+| Rapier | 210,736 | 5 |
+
+A correction can recur as the plate keeps pressing. The bounded searches leave some intervals unresolved. The triangle checks cannot rule out penetration between frames. For isolated crossings run `node --import tsx --test tests/strand-solid.test.ts`. These tests also exercise a rotating box, a moving brush, reset, near misses and the discrete control.

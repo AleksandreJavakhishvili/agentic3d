@@ -24,6 +24,35 @@ theorem strandClear (f g a b d t : Rat)
   have remainder := square ((1-t)*a-t*b)
   grind
 
+-- For any time x in a normalized interval, each endpoint supplies
+-- a lower bound on signed clearance through the travel bound.
+theorem solidClear (left right travel x gap : Rat)
+    (a : left-travel*x ≤ gap) (b : right-travel*(1-x) ≤ gap)
+    (bound : travel ≤ left+right) : 0 ≤ gap := by grind
+
+-- A separating plane remains valid until the gap can close.
+theorem solidPlane (gap speed t duration : Rat) (rate : 0 ≤ speed)
+    (bound : speed*duration ≤ gap) (time : t ≤ duration) :
+    0 ≤ gap-speed*t := by
+  have := Rat.mul_nonneg rate (show 0 ≤ duration-t by grind)
+  grind
+
+theorem solidCover (t width f b : Rat) (cover : width ≤ f+b) :
+    t ≤ f ∨ width-t ≤ b := by grind
+
+-- Straight-link fixture. Check the squared distance on either side
+-- of the observed time with a 1/5000000 tick tolerance. The taper
+-- is 87/2500. Require both samples on the approaching branch.
+def straightEntry (sphere : Bool) (time scale : Int) : Bool :=
+  let den := scale * 5000000
+  let x := (4 - (if sphere then 0 else 1)) * den - 6*time*5000000
+  let early := (x + 6*scale)*10000
+  let late := (x - 6*scale)*10000
+  let radius := (if sphere then 10870 else 1218) * 2500 * den
+  let factor : Int := 2500*2500 - 87*87
+  decide (0 < scale ∧ 0 ≤ time ∧ time ≤ scale ∧ 0 ≤ late ∧
+    radius*radius ≤ early*early*factor ∧ late*late*factor ≤ radius*radius)
+
 end Sweep
 
 namespace Strand

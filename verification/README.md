@@ -362,3 +362,11 @@ Run `TEST_LEAN=1 node --import tsx --test --test-name-pattern='bend energy' test
 `strandImpact` assumes a frictionless impulse j satisfying (p² + q² + w) j = −v. The mobile weights are p and q, w includes the rigid response in units of node mass and v is the signed initial normal speed. The theorem proves zero final relative normal speed and the work identity 2 v j + (p² + q² + w) j² = v j. For an approaching pair with nonnegative j the right side is nonpositive. This identity concerns the velocity solve. Projection can change elastic and gravitational energy.
 
 These statements are conditional on the geometry or impulse hypotheses. They do not certify a recorded collision, establish that the floating-point implementation met the hypotheses or cover motion between samples. The [independent press test](../benchmarks/fibers/README.md#physical-bristle-press) checks rendered geometry against a moving box at tick ends.
+
+### Swept solid timing
+
+[Strand.lean](lean/Strand.lean) checks three interval rules over rationals. Given a valid bound on travel, `solidClear` combines the two endpoint lower bounds. Given a bound on closing speed, `solidPlane` checks the lifetime of one separating plane. `solidCover` joins forward and backward coverage. The engine still has to supply valid geometric bounds in floating point.
+
+The [generator](lean/generate.ts) runs [one upright fiber](strand-fixture.ts) against three shapes on each backend. The upper link tapers from 0.174 mm to zero over 5 mm. A solid travels 6 mm from x = −4 mm. Write d = 4 − 6t and k = 0.174/5. At sphere contact, d √(1 − k²) = 1.087. For a box or upright cylinder, the lower rim meets the taper when (d − 1) √(1 − k²) = 0.1218. These equations assume a centered horizontal transit at z = 7.5 mm.
+
+`straightEntry` checks that the squared equation changes sign on the approaching branch within 0.0000002 tick of the recorded time. Lean evaluates integer inequalities using the exact binary fraction. It also checks that adding roughly 0.001 tick fails each case. This validates these six reported times against an independent formula. The fixture geometry, timing model and extraction of observations remain trusted. Rotation, response impulses and general trajectories are outside this check.

@@ -1,5 +1,6 @@
 import { Vector3, type Matrix4 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
+import { firstEntry } from './strand-sweep.js'
 import { massProperties } from './impulse.js'
 import { sphereContact, type Solid } from './sphere-contact.js'
 import { layout } from './strand-contact.js'
@@ -12,7 +13,14 @@ const tolerance = 1e-8
 // Signed distance to a convex solid minus the linearly varying radius
 // is convex along the link. Its derivative brackets the deepest point,
 // including interior hits where both endpoint spheres miss.
-function taperedContact(start: Vector3, end: Vector3, radius: number, endRadius: number, solid: Solid) {
+function taperedContact(
+  start: Vector3,
+  end: Vector3,
+  radius: number,
+  endRadius: number,
+  solid: Solid,
+  iterations = 36,
+) {
   const delta = end.clone().sub(start)
   const point = new Vector3()
   function sample(t: number) {
@@ -26,7 +34,7 @@ function taperedContact(start: Vector3, end: Vector3, radius: number, endRadius:
   if (right.slope <= 0) return right
   let lo = 0,
     hi = 1
-  for (let i = 0; i < 36; i++) {
+  for (let i = 0; i < iterations; i++) {
     const mid = (lo + hi) / 2
     const hit = sample(mid)
     if (hit.slope === 0) return hit
@@ -84,7 +92,12 @@ type Layer = {
   driven?: Matrix4
   radius: number
   rootRadius: number
-  settings: { solidContacts?: string[]; relativeMass?: number; collisionIterations?: number }
+  settings: {
+    ccd?: boolean
+    solidContacts?: string[]
+    relativeMass?: number
+    collisionIterations?: number
+  }
   system: { data: Float64Array; velocity?: Float64Array; correct(): void; restoreVelocity(): void }
 }
 type Witness = { body: string; link: number; t: number; depthMm: number; substep: number }
@@ -98,14 +111,27 @@ export function strandSolids(
   const names = layer.settings.solidContacts
   if (!names) return
   const { data, velocity } = layer.system
-  const previous = new Float64Array((data.length / stride) * 3)
+  const continuous = !!layer.settings.ccd
+  const previous = new Float64Array((data.length / stride) * (continuous ? 9 : 3))
+  const oldJoints = previous.length / 3,
+    oldTips = oldJoints * 2
   const obstacles = names.map((name) => {
     const index = input.instances.findIndex((v) => v.name === name)
     const instance = input.instances[index]
     const { radius, bound } = massProperties(instance.config, instance.half)
-    return { index, instance, radius, bound }
+    return {
+      index,
+      instance,
+      radius,
+      bound,
+      before: undefined as ReturnType<Solver['motion']> | undefined,
+    }
   })
   let peak: Witness | undefined
+  let firstSweep:
+    { fraction: number; link: number; t: number; body: string; substep: number } | undefined
+  let sweepLimitHits = 0,
+    sweptCorrections = 0
   let corrections = 0
   const targets = new Set<string>()
   const impulses = new Map<string, Vector3>()
@@ -114,6 +140,8 @@ export function strandSolids(
     base = new Vector3()
   function reset() {
     corrections = 0
+    firstSweep = undefined
+    sweepLimitHits = sweptCorrections = 0
     peak = undefined
     targets.clear()
     impulses.clear()
@@ -165,6 +193,149 @@ export function strandSolids(
       }
     }
   }
+  function project(j: number, n: Vector3, plane: number) {
+    const axis = new Vector3().fromArray(data, j + normalIndex)
+    const c = n.dot(axis)
+    const reach =
+      c >= minimumRise
+        ? 1
+        : c * minimumRise + Math.sqrt(Math.max(0, (1 - c * c) * (1 - minimumRise ** 2)))
+    const jointHeight = plane + Math.max(layer.radius, -reach * data[j + 1]) - n.dot(base)
+    lift(base, mid, n, axis, jointHeight, data[j])
+    end
+      .fromArray(data, j + tip)
+      .sub(mid)
+      .setLength(data[j + 1])
+      .add(mid)
+    lift(mid, end, n, axis, plane - n.dot(mid), data[j + 1])
+    end.toArray(data, j + tip)
+    mid.toArray(data, j + joint)
+  }
+  // Interpolate each link linearly in world space. In the translating
+  // center frame the maximum endpoint speed bounds every link point.
+  // Rotation adds at most the solid's bounding radius times the arc.
+  function sweep(index: number, count: number) {
+    if (layer.body !== undefined && disabled.has(input.instances[layer.body].name)) return
+    const fromJoint = new Vector3(),
+      fromEnd = new Vector3(),
+      a = new Vector3(),
+      b = new Vector3()
+    const drift = new Vector3(),
+      jointTravel = new Vector3(),
+      relative = new Vector3()
+    let changed = false
+    for (const obstacle of obstacles) {
+      const { before, instance, bound, radius } = obstacle
+      if (!before || disabled.has(instance.name)) continue
+      const motion = solver.motion(obstacle.index)
+      const target = { ...obstacle, ...motion }
+      const solid: Solid = {
+        ...target,
+        position: motion.position.clone(),
+        orientation: motion.orientation.clone(),
+        inverse: motion.orientation.clone().invert(),
+      }
+      drift.subVectors(motion.position, before.position)
+      const arc = radius ? 0 : before.orientation.angleTo(motion.orientation) * bound
+      for (let j = 0, i = 0; j < data.length; j += stride, i++) {
+        mid.fromArray(data, j + joint)
+        fromJoint.fromArray(previous, oldJoints + 3 * i)
+        const translation = jointTravel.subVectors(mid, fromJoint).sub(drift).length()
+        const reach = Math.max(data[j], data[j + 1]) + layer.rootRadius
+        if (mid.distanceToSquared(motion.position) > (bound + reach + translation) ** 2) continue
+        // The joint encloses both links throughout the interpolated path.
+        solid.position.copy(motion.position)
+        solid.orientation.copy(motion.orientation)
+        solid.inverse.copy(motion.orientation).invert()
+        if (!sphereContact(mid, reach + translation + arc, solid)) continue
+        base.fromArray(data, j + baseIndex)
+        let earliest:
+          | {
+              time: number
+              side: number
+              t: number
+              n: Vector3
+              arm: Vector3
+              finalNormal: Vector3
+              plane: number
+            }
+          | undefined
+        for (let side = 0; side < 2; side++) {
+          fromEnd.fromArray(previous, (side ? oldTips : 0) + 3 * i)
+          end.fromArray(data, j + (side ? tip : baseIndex))
+          const travel =
+            Math.max(translation, relative.subVectors(end, fromEnd).sub(drift).length()) + arc
+          if (!travel) continue
+          const endRadius = side ? 0 : layer.rootRadius
+          const sample = (time: number) => {
+            a.lerpVectors(fromJoint, mid, time)
+            b.lerpVectors(fromEnd, end, time)
+            solid.position.lerpVectors(before.position, motion.position, time)
+            solid.orientation.slerpQuaternions(before.orientation, motion.orientation, time)
+            solid.inverse.copy(solid.orientation).invert()
+            return taperedContact(a, b, layer.radius, endRadius, solid, 48)
+          }
+          function measure(time: number) {
+            const { n, t, overlap } = sample(time)
+            const gap = tolerance - overlap
+            // A supporting plane also bounds grazing motion. Distances
+            // from the two link ends to this plane vary linearly under
+            // translation. Allow the full angular travel in either direction.
+            const slope = n.dot(b) - n.dot(a) + layer.radius - endRadius
+            const left = gap - t * slope,
+              right = gap + (1 - t) * slope
+            const va = n.dot(jointTravel),
+              vb = n.dot(relative)
+            const duration = (d: number, speed: number) =>
+              d <= 0 ? 0 : speed <= 0 ? Infinity : d / speed
+            return {
+              gap,
+              forward: Math.min(duration(left, arc - va), duration(right, arc - vb)),
+              backward: Math.min(duration(left, arc + va), duration(right, arc + vb)),
+            }
+          }
+          const start = measure(0)
+          // The endpoint pass handles a link already embedded at spawn.
+          if (start.gap < 0 || start.forward >= 1) continue
+          const result = firstEntry(
+            measure,
+            travel,
+            start,
+            measure(1),
+            (l, r, width) => l.gap + r.gap >= width * travel || l.forward + r.backward >= width,
+            42,
+          )
+          if (result?.limited) sweepLimitHits++
+          const time = result?.fraction
+          if (time === undefined || (earliest && earliest.time <= time)) continue
+          const { n, t } = sample(time)
+          const arm = a
+            .clone()
+            .lerp(b, t)
+            .sub(solid.position)
+            .addScaledVector(n, -(layer.radius * (1 - t) + endRadius * t))
+          // Carry the incoming support plane with the rigid pose for
+          // the remaining motion. A sphere's rotation has no effect.
+          const turn = motion.orientation.clone().multiply(solid.inverse)
+          const finalNormal = radius ? n : n.clone().applyQuaternion(turn)
+          const plane = finalNormal.dot(motion.position) + n.dot(arm)
+          earliest = { time, side, n, t, arm, finalNormal, plane }
+        }
+        if (!earliest) continue
+        const { time, side, n, t, arm, finalNormal, plane } = earliest
+        const fraction = (index + time) / count
+        if (!firstSweep || fraction < firstSweep.fraction)
+          firstSweep = { body: instance.name, link: 2 * i + side, t, fraction, substep: index + 1 }
+        targets.add(instance.name)
+        corrections++
+        sweptCorrections++
+        impact(target, j, i, side, t, n, arm.add(motion.position))
+        project(j, finalNormal, plane)
+        changed = true
+      }
+    }
+    if (changed) layer.system.correct()
+  }
   function scan(substep: number, inspect: boolean, pass = 0) {
     let worst: Witness | undefined
     if (layer.body !== undefined && disabled.has(input.instances[layer.body].name)) return
@@ -209,22 +380,7 @@ export function strandSolids(
               plane = n.dot(base) + pin.overlap
             }
           }
-          const axis = new Vector3().fromArray(data, j + normalIndex)
-          const c = n.dot(axis)
-          const reach =
-            c >= minimumRise
-              ? 1
-              : c * minimumRise + Math.sqrt(Math.max(0, (1 - c * c) * (1 - minimumRise ** 2)))
-          const jointHeight = plane + Math.max(layer.radius, -reach * data[j + 1]) - n.dot(base)
-          lift(base, mid, n, axis, jointHeight, data[j])
-          end
-            .fromArray(data, j + tip)
-            .sub(mid)
-            .setLength(data[j + 1])
-            .add(mid)
-          lift(mid, end, n, axis, plane - n.dot(mid), data[j + 1])
-          end.toArray(data, j + tip)
-          mid.toArray(data, j + joint)
+          project(j, n, plane)
         }
       }
     }
@@ -233,12 +389,19 @@ export function strandSolids(
   let last = 0
   return {
     capture() {
-      for (let j = 0, k = 0; j < data.length; j += stride, k += 3)
+      if (continuous) for (const obstacle of obstacles) obstacle.before = solver.motion(obstacle.index)
+      for (let j = 0, k = 0; j < data.length; j += stride, k += 3) {
         base.fromArray(data, j + baseIndex).toArray(previous, k)
+        if (continuous) {
+          mid.fromArray(data, j + joint).toArray(previous, oldJoints + k)
+          end.fromArray(data, j + tip).toArray(previous, oldTips + k)
+        }
+      }
     },
-    solve(index: number) {
+    solve(index: number, count: number) {
       if (index === 0) reset()
       last = index + 1
+      if (continuous) sweep(index, count)
       for (let pass = 0; pass < (layer.settings.collisionIterations ?? 4); pass++) {
         if (!scan(last, false, pass)) break
         layer.system.correct()
@@ -257,6 +420,13 @@ export function strandSolids(
         solidContact: {
           corrections,
           bodies: [...targets],
+          ...(continuous
+            ? {
+                sweepLimitHits,
+                sweptCorrections,
+                ...(firstSweep ? { firstSweep: { ...firstSweep } } : {}),
+              }
+            : {}),
           ...(peak ? { peak: { ...peak } } : {}),
           ...(residual ? { residual } : {}),
           ...(impulses.size
