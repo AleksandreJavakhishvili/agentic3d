@@ -81,7 +81,7 @@ export function sandboxViewport(frame: Frame) {
   resize()
   new ResizeObserver(resize).observe(stage)
 
-  const draw = ({
+  const pose = ({
     transforms,
     hidden,
     ticks,
@@ -113,7 +113,10 @@ export function sandboxViewport(frame: Frame) {
       mesh.matrix.fromArray(transforms[id] ?? frame.model.objects[id].matrix)
       mesh.matrixWorldNeedsUpdate = true
     }
+  }
+  function draw(state: Parameters<typeof pose>[0]) {
+    pose(state)
     render()
   }
-  return { draw, camera, renderer, meshes }
+  return { pose, draw, camera, renderer, meshes }
 }

@@ -1,4 +1,4 @@
-import { observeGame, observationShape } from './game/observe.js'
+import { observeGame, observationShape, auditShape } from './game/observe.js'
 import { recording } from './game/inputs.js'
 import { stillReplay, freezeGame } from './game/capture.js'
 import type { Scene } from './types.js'
@@ -191,6 +191,11 @@ export const commands = {
         throw Error('Too many poses, increase stride')
       return simulate(frame, a.steps, a.stride, { profile: a.profile })
     },
+  ),
+  audit_game: command(
+    'Scan a sandbox replay for blocked, clipped, hidden or small objects in local Chrome. Return visibility summaries, a timeline, and a screenshot at the first failure or last sample.',
+    { ...read, ...auditShape },
+    (store, { revision, ...options }) => observeGame(store.get(revision), options),
   ),
   observe_game: command(
     'Capture the sandbox WebGL camera at an exact replay tick in local Chrome. Return a PNG, object mask, pixel bounds, visibility fractions and blockers. Changes are temporary.',

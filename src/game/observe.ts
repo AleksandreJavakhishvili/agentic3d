@@ -10,8 +10,8 @@ import { sha256 } from '../digest.js'
 import { exportDirectory } from '../workspace.js'
 import { evaluate, patch } from '../scene.js'
 import type { Scene } from '../types.js'
-import { stillReplay } from './capture.js'
-import { createSession, runInputs } from './session.js'
+import { stillReplay, replaySnapshots } from './capture.js'
+import { auditTicks, visibilityShape, summarize, checkVisibility, type Sample } from './visibility.js'
 
 export const observationShape = {
   changes: patchSchema.optional(),
@@ -28,9 +28,17 @@ export const observationShape = {
   height: z.int().min(128).max(1920).default(640),
 }
 
+export const auditShape = {
+  ...observationShape,
+  ...visibilityShape,
+  width: observationShape.width.default(480),
+  height: observationShape.height.default(320),
+}
+type ObserverOptions =
+  z.output<z.ZodObject<typeof observationShape>> | z.output<z.ZodObject<typeof auditShape>>
 export async function observeGame(
   { scene, revision }: { scene: Scene; revision: number },
-  options: z.output<z.ZodObject<typeof observationShape>>,
+  options: ObserverOptions,
 ) {
   const frame = evaluate(options.changes ? patch(scene, options.changes) : scene)
   const { game } = frame.scene
@@ -41,16 +49,10 @@ export async function observeGame(
   const { width, height, replay } = options
   const inputs = replay?.inputs ?? []
   const end = totalTicks(inputs)
-  const requestedTick = replay?.tick ?? end
-  if (requestedTick > end) throw Error('Expected replay tick from 0 to ' + end)
-  const session = await createSession(frame)
-  let state
-  try {
-    if (requestedTick) runInputs(session, inputs, (tick) => tick === requestedTick)
-    state = session.snapshot()
-  } finally {
-    session.free()
-  }
+  const criteria = 'stride' in options ? options : undefined
+  const requested = replay && 'tick' in replay ? (replay.tick ?? end) : end
+  if (requested > end) throw Error('Expected replay tick from 0 to ' + end)
+  const ticks = criteria ? auditTicks(criteria, width, height, watch.length) : [requested]
   const [{ chromium }, script, template] = await Promise.all([
     import('playwright-core'),
     gameScript(frame, 'observe-browser'),
@@ -72,11 +74,40 @@ export async function observeGame(
           `<style>body{display:block}body>:not(main),#notice{display:none}body main{width:100%;height:100%;margin:0}</style><script>${script}</script>`,
       ),
     )
+    await page.evaluate(
+      ({ frame, watch }) => {
+        window.inspectSandbox = window.openInspector(frame, watch)
+      },
+      { frame, watch },
+    )
+    const timeline: Sample[] = []
+    let selected
+    for await (const sample of replaySnapshots(frame, { inputs }, ticks)) {
+      const { state } = sample
+      if (criteria) {
+        const { ticks, transforms, hidden } = state
+        const objects = await page.evaluate((pose) => window.inspectSandbox(pose, false).observations, {
+          ticks,
+          transforms,
+          hidden,
+        })
+        const failures = checkVisibility(objects, criteria)
+        timeline.push({ tick: state.ticks, status: state.status, score: state.score, objects, failures })
+        if (Object.keys(failures).length && !selected) selected = sample
+      }
+      if (state.status !== 'playing' || sample.requestedTick === ticks.at(-1)) {
+        selected ??= sample
+        break
+      }
+    }
+    if (!selected) throw Error('Missing observation tick')
+    const { state, requestedTick, backend } = selected
+    const audit = criteria ? summarize(timeline, criteria) : undefined
     const {
       mask,
       palette,
       observations: visibility,
-    } = await page.evaluate((request) => window.inspectSandbox(request), { frame, state, watch })
+    } = await page.evaluate((state) => window.inspectSandbox(state, true), state)
     const pixels = await page.screenshot()
     if (errors.length) throw Error('Game preview failed: ' + errors[0])
     const folder = await exportDirectory(revision)
@@ -111,7 +142,8 @@ export async function observeGame(
         tick: state.ticks,
         status: state.status,
         score: state.score,
-        backend: session.backend,
+        backend,
+        audit,
         observations,
         metrics: measurePixels(image),
         review: join(folder, 'review.html'),
@@ -132,6 +164,8 @@ export async function observeGame(
         status: state.status,
         palette,
         observations,
+        audit,
+        timeline,
         camera: pixels.toString('base64'),
         mask,
       }).replaceAll('<', '\\u003c')
@@ -146,6 +180,7 @@ export async function observeGame(
         JSON.stringify(
           {
             ...result,
+            timeline,
             palette,
             inputs,
             changes: options.changes,

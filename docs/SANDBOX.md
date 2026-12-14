@@ -73,6 +73,50 @@ The ID pass uses opaque, single-sample depth testing. It measures each watched m
 
 Visible pixels also get mean luma and luma standard deviation on a 0–255 scale. The clipping fraction counts pixels whose largest channel is at most 2 or at least 254. Antialiased edges in the color image can include both foreground and background. These metrics describe the WebGL preview. Use `render` with the same replay for a studio-quality still.
 
+## Check visibility across a replay
+
+Use `audit_game` to find camera problems between screenshots. It advances one sandbox session, reuses the WebGL camera and depth buffers, and draws a color image at the first failed sample. When all checks pass, it captures the last sample instead. A failed check returns a successful tool response with `audit.passed` set to false. MCP includes the representative PNG under the same size limit as `observe_game`.
+
+The example below checks every tick of Orbit Arcade including spawn. Setting `minFraction` to 1 flags even a one-pixel obstruction.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/orbit-arcade.json
+  node -p "JSON.stringify({replay:require('./examples/replays/orbit-arcade.json'),stride:1,minFraction:1})" | npm run -s x audit_game -
+)
+```
+
+| Input | Behavior |
+| --- | --- |
+| `replay` | Required recording with `inputs`. Use top-level `start` and `end` for the inclusive tick range. Defaults to the whole recording. |
+| `stride` | Sample every 12 ticks by default. Both endpoints are included even if the interval is shorter than a stride. The simulation always processes intermediate inputs. A terminal game contributes its final pose once. |
+| `minFraction` | Minimum unobstructed share of on-screen samples. Defaults to 0.75. An entirely blocked object always fails. |
+| `minPixels` | Minimum visible pixels at the chosen resolution. Defaults to 1. |
+| `allowHidden` | Defaults to false. Enable to exempt objects disabled by rules, such as collected pickups. |
+| `allowClipped` | Defaults to false. Enable to permit partial clipping. Objects entirely outside the view or without raster samples still fail. |
+| `width`, `height` | Default 480 × 320. For longer recordings, split the range or lower the resolution. Limit each call to 3,600 samples and 500 million pixel tests, estimated as samples × width × height × (1 + number of watched objects). |
+
+Use `watch`, `changes` and `revision` as in `observe_game`. The returned `tick`, `score`, `status` and `observations` describe the screenshot. Read `audit.finalTick`, `audit.finalScore` and `audit.finalStatus` for the end of the scan. Each object's summary includes state counts, the lowest measured visible fraction, first and longest consecutive failure runs, and the biggest blockers by summed pixel count across failed samples. The lowest fraction excludes ticks with no projected pixels. Check state counts for hidden or off-screen intervals.
+
+Open `review` offline and select a watched part. The slider inspects individual measurements while the screenshot remains fixed. The JSON `manifest` contains the full timeline. Run `observe_game` with a timeline tick in `replay.tick` and matching dimensions to see another image. A stride greater than one can miss a short obstruction. Failure runs describe consecutive **samples** and do not assert anything about unsampled ticks.
+
+### Reproduce the Orbit Arcade adjustment
+
+The original red hazard covered a small portion of the ball just before a reset. To compare a smaller disc without changing its trigger, repeat the scan with a temporary prefab replacement. The following snippet runs in the same temporary project after opening the example.
+
+```sh
+node -e '
+const {dial}=require("./examples/orbit-arcade.json").prefabs
+dial.parts.danger.dimensions=[6,6,1]
+console.log(JSON.stringify({
+  replay:require("./examples/replays/orbit-arcade.json"),
+  changes:{prefabs:{dial}},stride:1,minFraction:1
+}))' | npm run -s x audit_game -
+```
+
+The trigger uses the center and sensor radius. This adjustment changes only the displayed cylinder dimensions. Always check the resulting playthrough for readability as well as visibility.
+
 ## Entities and components
 
 Set `game.mode` to `sandbox`. Each evaluated object is addressable by name. A [prefab instance](PREFABS.md) named `east` with a part named `core` exposes `east_core`. Put collision bodies in physics and components in `game.entities`. The player must be a dynamic body. A controller is optional.

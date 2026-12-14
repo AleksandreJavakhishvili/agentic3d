@@ -125,6 +125,20 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     assert.ok(!observed.isError, JSON.stringify(observed.content))
     const [info, image] = observed.content as { type: string; text: string; data: string }[]
     const report = JSON.parse(info.text)
+    const scan = await ok('audit_game', {
+      revision: orchard.revision,
+      width: 320,
+      height: 240,
+      watch: ['door'],
+      replay: { inputs: [{ x: 0, y: 1, ticks: 190 }] },
+      start: trace.breakpoint.tick - 1,
+      end: trace.breakpoint.tick + 1,
+      stride: 1,
+      minFraction: 0,
+    })
+    assert.equal(scan.audit.samples, 3)
+    assert.equal(scan.audit.objects.door.states.hidden, 2)
+    assert.equal(scan.audit.firstFailure.tick, trace.breakpoint.tick)
     assert.equal(report.observations.door.state, 'hidden')
     assert.ok(report.observations.moon.visiblePixels > 0)
     assert.equal(image.type, 'image')

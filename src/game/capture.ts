@@ -14,14 +14,7 @@ export const stillReplay = recording.extend({
     .optional()
     .describe('Absolute sandbox tick, defaults to the end of the recording'),
 })
-/** Advance a single session. A terminal game holds its last displayed pose. */
-export async function* gameFrames(
-  scene: Scene,
-  recorded: Recording,
-  ticks: Iterable<number>,
-): AsyncGenerator<Frame> {
-  const rest = evaluate(scene)
-  const stage = stageSampler(rest.scene)
+export async function* replaySnapshots(rest: Frame, recorded: Recording, ticks: Iterable<number>) {
   const data = recording.parse(recorded)
   const end = totalTicks(data.inputs)
   const controls = inputTicks(data.inputs)
@@ -38,20 +31,33 @@ export async function* gameFrames(
         previous++
       }
       previous = tick
-      const { transforms, hidden, ticks: elapsed } = session.snapshot()
-      const invisible = new Set(hidden)
-      const objects: Frame['model']['objects'] = {}
-      for (const [name, object] of Object.entries(rest.model.objects)) {
-        if (!invisible.has(name))
-          objects[name] = { ...object, matrix: transforms[name] ?? object.matrix.slice() }
-      }
-      yield {
-        scene: { ...rest.scene, ...stage(elapsed * session.dt) },
-        model: { meshes: rest.model.meshes, objects },
-      }
+      yield { requestedTick: tick, backend: session.backend, dt: session.dt, state: session.snapshot() }
     }
   } finally {
     session.free()
+  }
+}
+
+/** Advance a single session. A terminal game holds its last displayed pose. */
+export async function* gameFrames(
+  scene: Scene,
+  recorded: Recording,
+  ticks: Iterable<number>,
+): AsyncGenerator<Frame> {
+  const rest = evaluate(scene)
+  const stage = stageSampler(rest.scene)
+  for await (const { state, dt } of replaySnapshots(rest, recorded, ticks)) {
+    const { transforms, hidden, ticks: elapsed } = state
+    const invisible = new Set(hidden)
+    const objects: Frame['model']['objects'] = {}
+    for (const [name, object] of Object.entries(rest.model.objects)) {
+      if (!invisible.has(name))
+        objects[name] = { ...object, matrix: transforms[name] ?? object.matrix.slice() }
+    }
+    yield {
+      scene: { ...rest.scene, ...stage(elapsed * dt) },
+      model: { meshes: rest.model.meshes, objects },
+    }
   }
 }
 

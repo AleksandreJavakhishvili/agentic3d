@@ -15,7 +15,7 @@ for (const [name, command] of Object.entries(commands)) {
         const result = await command.run(store, args)
         const text = { type: 'text' as const, text: JSON.stringify(result) }
         if (
-          (name === 'render' || name === 'observe_game') &&
+          (name === 'render' || name === 'observe_game' || name === 'audit_game') &&
           result &&
           typeof result === 'object' &&
           'png' in result &&

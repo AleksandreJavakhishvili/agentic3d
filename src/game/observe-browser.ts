@@ -3,13 +3,11 @@ import type { Frame } from '../types.js'
 import { sandboxViewport } from './sandbox-viewport.js'
 
 type Snapshot = Parameters<ReturnType<typeof sandboxViewport>['draw']>[0]
-type Request = { frame: Frame; state: Snapshot; watch: string[] }
 
 // A separate, unlit depth pass encodes one object per pixel. The packed
 // RGB codes are deliberately spaced apart for a human-readable ID image.
-function inspectSandbox({ frame, state, watch }: Request) {
-  const { draw, camera, renderer, meshes } = sandboxViewport(frame)
-  draw(state)
+function openInspector(frame: Frame, watch: string[]) {
+  const { pose, draw, camera, renderer, meshes } = sandboxViewport(frame)
   const { width, height } = renderer.domElement
   const target = new T.WebGLRenderTarget(width, height)
   const ids = new T.Scene()
@@ -20,40 +18,37 @@ function inspectSandbox({ frame, state, watch }: Request) {
     const code = ((names.size + 1) * 0x9e3779) & 0xffffff
     names.set(code, name)
     palette[name] = '#' + code.toString(16).padStart(6, '0')
-    if (!source.visible) continue
     const color = new T.Color().setHex(code, T.LinearSRGBColorSpace)
     const mesh = new T.Mesh(source.geometry, new T.MeshBasicMaterial({ color, toneMapped: false }))
     mesh.matrixAutoUpdate = false
-    mesh.matrix.copy(source.matrixWorld)
     objects.set(name, mesh)
     ids.add(mesh)
   }
-  renderer.setRenderTarget(target)
   ids.background = new T.Color(0)
   function read(out: Uint8Array) {
     renderer.render(ids, camera)
     renderer.readRenderTargetPixels(target, 0, 0, width, height, out)
   }
   const all = new Uint8Array(width * height * 4)
-  read(all)
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   const context = canvas.getContext('2d')!
   const image = context.createImageData(width, height)
-  for (let y = 0; y < height; y++) {
-    const start = (height - 1 - y) * width * 4
-    image.data.set(all.subarray(start, start + width * 4), y * width * 4)
+  function encode() {
+    for (let y = 0; y < height; y++) {
+      const start = (height - 1 - y) * width * 4
+      image.data.set(all.subarray(start, start + width * 4), y * width * 4)
+    }
+    context.putImageData(image, 0, 0)
+    return canvas.toDataURL('image/png').split(',')[1]
   }
-  context.putImageData(image, 0, 0)
-  const mask = canvas.toDataURL('image/png').split(',')[1]
   const one = new Uint8Array(all.length)
-  for (const obj of objects.values()) obj.visible = false
-  const view = new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+  const view = new T.Matrix4()
   const frustum = new T.Box3(new T.Vector3(-1, -1, -1), new T.Vector3(1, 1, 1))
   function inspect(name: string) {
     const mesh = objects.get(name)
-    if (!mesh) return { state: 'hidden' as const, visiblePixels: 0 }
+    if (!mesh || !meshes.get(name)!.visible) return { state: 'hidden' as const, visiblePixels: 0 }
     const modelViewProjection = new T.Matrix4().multiplyMatrices(view, mesh.matrix)
     const positions = mesh.geometry.getAttribute('position')
     const index = mesh.geometry.index
@@ -119,14 +114,35 @@ function inspectSandbox({ frame, state, watch }: Request) {
         .map(([object, pixels]) => ({ object, pixels })),
     }
   }
-  const observations = Object.fromEntries(watch.map((name) => [name, inspect(name)]))
-  renderer.setRenderTarget(null)
-  target.dispose()
-  return { mask, palette, observations }
+  return (state: Snapshot, photo: boolean) => {
+    if (photo) draw(state)
+    else {
+      pose(state)
+      camera.updateMatrixWorld()
+    }
+    view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    for (const [name, mesh] of objects) {
+      const source = meshes.get(name)!
+      mesh.visible = source.visible
+      // Game meshes are direct scene children with world-space transforms.
+      mesh.matrix.copy(source.matrix)
+      mesh.matrixWorldNeedsUpdate = true
+    }
+    renderer.setRenderTarget(target)
+    try {
+      read(all)
+      for (const obj of objects.values()) obj.visible = false
+      const observations = Object.fromEntries(watch.map((name) => [name, inspect(name)]))
+      return { mask: photo ? encode() : '', palette: photo ? palette : {}, observations }
+    } finally {
+      renderer.setRenderTarget(null)
+    }
+  }
 }
 declare global {
   interface Window {
-    inspectSandbox: typeof inspectSandbox
+    openInspector: typeof openInspector
+    inspectSandbox: ReturnType<typeof openInspector>
   }
 }
-window.inspectSandbox = inspectSandbox
+window.openInspector = openInspector

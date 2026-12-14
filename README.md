@@ -20,7 +20,7 @@ Try [Orbit Arcade](docs/SANDBOX.md#animated-gameplay-and-lighting) for moving se
 
 Play [Tidal Crossing](docs/PHYSICS.md#moving-platforms) to test moving colliders. Build the [Moon Orchard physics game](examples/orchard.json) using the packaging steps in the guide. [Authoring and SDK guide](docs/SANDBOX.md) · [Reusable assemblies](docs/PREFABS.md)
 
-Inspect a replay tick with [observe_game](docs/SANDBOX.md#inspect-the-game-camera). It returns the game camera image, object mask, visibility metrics and an offline click-to-inspect page.
+Check for occlusion and framing problems across a recording with [audit_game](docs/SANDBOX.md#check-visibility-across-a-replay). Inspect a replay tick with [observe_game](docs/SANDBOX.md#inspect-the-game-camera). It returns the game camera image, object mask, visibility metrics and an offline click-to-inspect page.
 
 ## Play Sunskip
 

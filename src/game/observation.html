@@ -111,6 +111,35 @@
           padding: 15px;
         }
       }
+      #scan {
+        margin: 24px 0;
+        background: #121d2c;
+        border: 1px solid #29384b;
+        border-radius: 12px;
+        padding: 18px;
+      }
+      #scan h2 {
+        font-size: 18px;
+        margin: 6px 0;
+      }
+      #scan svg {
+        background: #0b111b;
+        width: 100%;
+        height: 95px;
+        display: block;
+        border-radius: 6px;
+        cursor: crosshair;
+      }
+      #scan input {
+        width: 100%;
+        margin: 10px 0;
+      }
+      #scan p {
+        margin-bottom: 10px;
+      }
+      #reading {
+        font-variant-numeric: tabular-nums;
+      }
     </style>
   </head>
   <body>
@@ -138,6 +167,31 @@
           <dl id="details"></dl>
         </aside>
       </section>
+      <div id="scan" hidden>
+        <small id="verdict"></small>
+        <h2 id="coverage"></h2>
+        <p id="range"></p>
+        <svg
+          viewBox="0 0 1000 100"
+          preserveAspectRatio="none"
+          role="img"
+          aria-label="Visible share by sample, failed checks marked in red"
+        >
+          <path id="failures" fill="#fa776d" opacity=".45"></path>
+          <path id="threshold" stroke="#acbcd1" stroke-dasharray="4 4"></path>
+          <polyline
+            id="curve"
+            stroke="#81eac9"
+            stroke-width="2"
+            vector-effect="non-scaling-stroke"
+            fill="none"
+          ></polyline>
+          <path id="marker" stroke="white" stroke-width="2"></path>
+        </svg>
+        <input type="range" id="sample" min="0" step="1" aria-label="Inspect measurement" />
+        <output id="reading"></output>
+        <p id="explanation"></p>
+      </div>
     </main>
     <script id="report" type="application/json">
       <!-- data -->
@@ -165,6 +219,7 @@
         select.add(new Option(id + (Object.hasOwn(observations, id) ? '  · watched' : ''), id))
         names.set(parseInt(palette[id].slice(1), 16), id)
       }
+      if (data.audit?.firstFailure) select.value = Object.keys(data.audit.firstFailure.objects)[0]
       let showMask = false
       function detail(label, value) {
         const key = document.createElement('dt'),
@@ -173,9 +228,84 @@
         content.textContent = value
         byId('details').append(key, content)
       }
+      const { audit, timeline } = data
+      const slider = byId('sample')
+      function updateReading() {
+        const i = Number(slider.value),
+          point = timeline[i],
+          name = select.value
+        const item = point.objects[name]
+        const x = (1000 * (i + 0.5)) / timeline.length
+        byId('marker').setAttribute('d', 'M' + x + ' 0v100')
+        const details = ['Tick ' + point.tick, item.state, item.visiblePixels + ' visible pixels']
+        if (item.visibleFraction != null)
+          details.push((100 * item.visibleFraction).toFixed(2) + '% visible')
+        if (item.clippedBy?.length) details.push('Beyond ' + item.clippedBy.join(', '))
+        if (item.blockers?.length)
+          details.push(
+            'Blocked by ' + item.blockers.map((b) => b.object + ' (' + b.pixels + ' px)').join(', '),
+          )
+        details.push(point.failures[name]?.join(', ') ?? 'passed')
+        byId('reading').textContent = details.join('  ·  ')
+      }
+      function plot(name) {
+        const summary = audit?.objects[name]
+        byId('scan').hidden = !summary
+        if (!summary) return
+        const settings = audit.settings
+        byId('verdict').textContent = summary.failedSamples
+          ? 'Visibility check failed'
+          : 'Visibility check passed'
+        byId('coverage').textContent =
+          name + '  /  ' + summary.failedSamples + ' of ' + timeline.length + ' samples failed'
+        byId('range').textContent =
+          'Ticks ' +
+          timeline[0].tick +
+          '–' +
+          audit.finalTick +
+          '  ·  Stride ' +
+          settings.stride +
+          '  ·  Minimum ' +
+          (settings.minFraction * 100).toFixed(1) +
+          '% and ' +
+          settings.minPixels +
+          ' px'
+        const y = (f) => 97 - 94 * (f ?? 0)
+        const w = 1000 / timeline.length
+        byId('curve').setAttribute(
+          'points',
+          timeline.map((p, i) => (i + 0.5) * w + ',' + y(p.objects[name].visibleFraction)).join(' '),
+        )
+        byId('failures').setAttribute(
+          'd',
+          timeline
+            .map((p, i) =>
+              p.failures[name] ? 'M' + i * w + ' 0h' + Math.max(w, 1) + 'v100H' + i * w + 'Z' : '',
+            )
+            .join(' '),
+        )
+        byId('threshold').setAttribute('d', 'M0 ' + y(settings.minFraction) + 'H1000')
+        slider.max = timeline.length - 1
+        slider.value = Math.max(
+          0,
+          timeline.findIndex((s) => s.tick === (summary.first?.first ?? data.tick)),
+        )
+        slider.oninput = updateReading
+        byId('scan').querySelector('svg').onclick = (e) => {
+          const box = e.currentTarget.getBoundingClientRect()
+          slider.value = Math.floor(((e.clientX - box.left) / box.width) * timeline.length)
+          updateReading()
+        }
+        byId('explanation').textContent =
+          'Green shows the visible share inside the frame. Red marks failed checks. The slider inspects measurements. The camera image stays at tick ' +
+          data.tick +
+          '.'
+        updateReading()
+      }
       function draw() {
         const name = select.value,
           info = observations[name]
+        plot(name)
         context.drawImage(showMask ? mask : camera, 0, 0)
         byId('photo').setAttribute('aria-pressed', String(!showMask))
         byId('ids').setAttribute('aria-pressed', String(showMask))
