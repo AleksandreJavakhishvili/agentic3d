@@ -458,7 +458,7 @@ Expect two events in one response. Both have a normal impulse of 21.6 kg·mm/s, 
 | `pointMm`, `points` | World center of pressure weighted by normal impulse and number of manifold points. |
 | `normalImpulseKgMmS`, `closingMmS` | Sum of compressive impulses and fastest pre-solve approach among loaded points. |
 
-Filter with `pair` in either order, `minClosingMmS` and `minNormalImpulseKgMmS`. The log includes support reactions. Use a speed threshold above the velocity gained from gravity in a substep to suppress many of them. Sensor crossings, cloth, strand and joint reactions have separate diagnostics.
+Filter with `pair` in either order. The inclusive speed range uses `minClosingMmS` and `maxClosingMmS`. The impulse range uses `minNormalImpulseKgMmS` and `maxNormalImpulseKgMmS`. [Sandbox impact rules](SANDBOX.md#impact-rules) use the same bounds. The log includes support reactions. Use a speed threshold above the velocity gained from gravity in a substep to suppress many of them. Sensor crossings, cloth, strand and joint reactions have separate diagnostics.
 
 The response contains `events`, filtered `total` and `nextOffset`. The default limit is 100 events and the maximum is 1,000. To page, repeat the same request at the same revision with `impactLog.offset` set to the previous `nextOffset`. A null offset means the page is final. Replay runs again for each page. For a live SDK world use `openPhysics(frame, {onImpact(event) { ... }})` to stream each response synchronously. The callback receives its own arrays.
 

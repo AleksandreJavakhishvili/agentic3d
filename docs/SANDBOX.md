@@ -194,6 +194,7 @@ Each fixed tick applies control input, advances the selected solver, collects co
 | --- | --- | --- |
 | enter, exit | entity, optional other | At the boundary of a sensor |
 | contact | entity, other | When two bodies begin touching |
+| impact | entity, other, optional speed and impulse bounds | Once per tick if a native rigid contact satisfies every bound |
 | action | none | On the rising edge of the action button |
 | timer | ticks | At every positive multiple of the interval |
 
@@ -239,6 +240,47 @@ Each such action emits a `collisions` event. Session and play results include ac
   node -p "JSON.stringify({replay:require('./examples/replays/prism-lock.json')})" | npm run -s x package_game -
 )
 ```
+
+## Impact rules
+
+Use `contact` to respond to the start of touching. Use `impact` to respond to a measured impulse. For example, the middle pad in [Tempo](../examples/tempo.json) accepts a controlled return.
+
+```json
+{
+  "on": {
+    "type": "impact",
+    "entity": "pulse",
+    "other": "echo",
+    "minClosingMmS": 12,
+    "maxClosingMmS": 40
+  },
+  "once": true,
+  "minScore": 1,
+  "actions": [
+    { "type": "enable", "target": "echoCap", "value": false },
+    { "type": "score", "amount": 1 }
+  ]
+}
+```
+
+Supply distinct native rigid body names in either order. At least one must be dynamic. Name a compound by its root. A response with positive normal impulse qualifies when its fastest loaded point approaches within the specified speed range and its total normal impulse falls within `minNormalImpulseKgMmS` and `maxNormalImpulseKgMmS`. Bounds include both endpoints. Omitted minima default to zero and omitted maxima are unbounded. A resting support can transfer momentum on successive ticks. Set a minimum speed to ignore slow contacts.
+
+Each rule retains its first qualifying response per tick. The solver checks the bounds together on each response, so separate bounces cannot add up to pass a threshold. After physics, normal rule order and guards apply. The `once` guard restricts the rule to one successful activation per session. A rule entry in `trace_game` includes the matching [impact](PHYSICS.md#ordered-impulse-log), even when a guard prevents the action. Use a rule breakpoint to inspect it. The optional impulse log has independent filters and pagination.
+
+### Play Tempo
+
+Build the standalone game with the commands below. Drive the white puck with the arrow keys or WASD. Hit the single-dot mint pad on the right at speed. Reverse toward the two-dot amber pad and release Left at the gold line to coast. When the pad turns white, steer up to the three-dot pad. Holding Left through the amber strike sends the puck in too fast.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/tempo.json
+  node -p "JSON.stringify({...require('./examples/replays/tempo.json'),stop:{kind:'rule',index:1}})" | npm run -s x trace_game -
+  node -p "JSON.stringify({replay:require('./examples/replays/tempo.json')})" | npm run -s x package_game -
+)
+```
+
+The [recording](../examples/replays/tempo.json) scores at ticks 136, 391 and 543. The breakpoint at the second pad reports about 23.58 mm/s closing speed and 27.24 kg·mm/s normal impulse. Open the packaged HTML offline to watch the replay or take control.
 
 ## Plan and drive a route
 

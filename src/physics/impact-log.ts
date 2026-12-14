@@ -3,14 +3,37 @@ import { expandedPhysics } from '../game/prefabs.js'
 import { z } from 'zod'
 import { contactPair } from './monitor.js'
 
+export const impactBounds = {
+  minClosingMmS: z.number().nonnegative().default(0),
+  maxClosingMmS: z.number().nonnegative().optional(),
+  minNormalImpulseKgMmS: z.number().nonnegative().default(0),
+  maxNormalImpulseKgMmS: z.number().nonnegative().optional(),
+}
+type Bounds = z.output<z.ZodObject<typeof impactBounds>>
+export function validImpactBounds(b: Bounds) {
+  return (
+    b.minClosingMmS <= (b.maxClosingMmS ?? Infinity) &&
+    b.minNormalImpulseKgMmS <= (b.maxNormalImpulseKgMmS ?? Infinity)
+  )
+}
+
+export function matchesImpact(event: ImpactEvent, b: Bounds) {
+  return (
+    event.closingMmS >= b.minClosingMmS &&
+    event.closingMmS <= (b.maxClosingMmS ?? Infinity) &&
+    event.normalImpulseKgMmS >= b.minNormalImpulseKgMmS &&
+    event.normalImpulseKgMmS <= (b.maxNormalImpulseKgMmS ?? Infinity)
+  )
+}
+
 export const impactLogSchema = z
   .strictObject({
     pair: contactPair.optional().describe('Either order, using body names, including compound roots.'),
-    minClosingMmS: z.number().nonnegative().default(0),
-    minNormalImpulseKgMmS: z.number().nonnegative().default(0),
+    ...impactBounds,
     offset: z.int().nonnegative().default(0),
     limit: z.int().min(1).max(1000).default(100),
   })
+  .refine(validImpactBounds, 'Impact minimum exceeds maximum')
   .describe(
     'Native rigid contact impulses in solver order, including repeated contacts and unsampled ticks. Times are solver times.',
   )
@@ -35,7 +58,8 @@ export type ImpactSink = (event: ImpactEvent) => void
 
 export type ImpactLogOptions = z.input<typeof impactLogSchema>
 export function impactLog(scene: Scene, options: ImpactLogOptions) {
-  const { pair, minClosingMmS, minNormalImpulseKgMmS, offset, limit } = impactLogSchema.parse(options)
+  const bounds = impactLogSchema.parse(options)
+  const { pair, offset, limit } = bounds
   if (pair) {
     const bodies = expandedPhysics(scene)?.bodies
     for (const name of pair)
@@ -45,7 +69,7 @@ export function impactLog(scene: Scene, options: ImpactLogOptions) {
   let total = 0
   function record(event: ImpactEvent) {
     if (pair && !(event.pair.includes(pair[0]) && event.pair.includes(pair[1]))) return
-    if (event.closingMmS < minClosingMmS || event.normalImpulseKgMmS < minNormalImpulseKgMmS) return
+    if (!matchesImpact(event, bounds)) return
     if (total++ >= offset && events.length < limit) events.push(event)
   }
   return {

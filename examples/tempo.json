@@ -1,0 +1,469 @@
+{
+  "version": 1,
+  "name": "Tempo",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "ink": {
+      "kind": "matte",
+      "roughness": 0.5,
+      "color": "#0b1528"
+    },
+    "felt": {
+      "kind": "matte",
+      "roughness": 0.5,
+      "color": "#19334b"
+    },
+    "stripe": {
+      "kind": "matte",
+      "roughness": 0.5,
+      "color": "#426481"
+    },
+    "slate": {
+      "kind": "matte",
+      "roughness": 0.5,
+      "color": "#2c4b6a"
+    },
+    "white": {
+      "kind": "matte",
+      "roughness": 0.5,
+      "color": "#fff8e9"
+    },
+    "ice": {
+      "kind": "matte",
+      "roughness": 0.5,
+      "color": "#d3eafe"
+    },
+    "mint": {
+      "kind": "matte",
+      "roughness": 0.5,
+      "color": "#2af6b2"
+    },
+    "gold": {
+      "kind": "matte",
+      "roughness": 0.5,
+      "color": "#ffb32c"
+    },
+    "silver": {
+      "kind": "matte",
+      "roughness": 0.5,
+      "color": "#99bed0"
+    }
+  },
+  "parts": {
+    "base": {
+      "shape": "box",
+      "position": [0, 0, -3],
+      "dimensions": [142, 98, 5],
+      "material": "ink"
+    },
+    "felt": {
+      "shape": "box",
+      "position": [0, 0, -0.6],
+      "dimensions": [138, 94, 1.2],
+      "material": "felt"
+    },
+    "end0": {
+      "shape": "box",
+      "position": [-68, 0, 2],
+      "dimensions": [2, 94, 5],
+      "material": "slate"
+    },
+    "rail0": {
+      "shape": "box",
+      "position": [0, -46, 2],
+      "dimensions": [134, 2, 5],
+      "material": "slate"
+    },
+    "stud00": {
+      "shape": "cylinder",
+      "position": [-67, -45, 4.6],
+      "dimensions": [3.2, 3.2, 0.6],
+      "material": "silver"
+    },
+    "stud02": {
+      "shape": "cylinder",
+      "position": [-67, 45, 4.6],
+      "dimensions": [3.2, 3.2, 0.6],
+      "material": "silver"
+    },
+    "end1": {
+      "shape": "box",
+      "position": [68, 0, 2],
+      "dimensions": [2, 94, 5],
+      "material": "slate"
+    },
+    "rail1": {
+      "shape": "box",
+      "position": [0, 46, 2],
+      "dimensions": [134, 2, 5],
+      "material": "slate"
+    },
+    "stud10": {
+      "shape": "cylinder",
+      "position": [67, -45, 4.6],
+      "dimensions": [3.2, 3.2, 0.6],
+      "material": "silver"
+    },
+    "stud12": {
+      "shape": "cylinder",
+      "position": [67, 45, 4.6],
+      "dimensions": [3.2, 3.2, 0.6],
+      "material": "silver"
+    },
+    "outer": {
+      "shape": "cylinder",
+      "position": [0, 0, 0.05],
+      "dimensions": [36, 36, 0.1],
+      "material": "stripe"
+    },
+    "inner": {
+      "shape": "cylinder",
+      "position": [0, 0, 0.15],
+      "dimensions": [34.6, 34.6, 0.1],
+      "material": "felt"
+    },
+    "spot": {
+      "shape": "cylinder",
+      "position": [0, 0, 0.24],
+      "dimensions": [10, 10, 0.1],
+      "material": "stripe"
+    },
+    "tick0": {
+      "shape": "box",
+      "position": [-40, 0, 0.1],
+      "dimensions": [2, 0.6, 0.15],
+      "material": "stripe"
+    },
+    "tick1": {
+      "shape": "box",
+      "position": [-35, 0, 0.1],
+      "dimensions": [2, 0.6, 0.15],
+      "material": "stripe"
+    },
+    "tick2": {
+      "shape": "box",
+      "position": [-30, 0, 0.1],
+      "dimensions": [2, 0.6, 0.15],
+      "material": "stripe"
+    },
+    "tick3": {
+      "shape": "box",
+      "position": [-25, 0, 0.1],
+      "dimensions": [2, 0.6, 0.15],
+      "material": "stripe"
+    },
+    "tick4": {
+      "shape": "box",
+      "position": [-20, 0, 0.1],
+      "dimensions": [2, 0.6, 0.15],
+      "material": "stripe"
+    },
+    "tick12": {
+      "shape": "box",
+      "position": [20, 0, 0.1],
+      "dimensions": [2, 0.6, 0.15],
+      "material": "stripe"
+    },
+    "tick13": {
+      "shape": "box",
+      "position": [25, 0, 0.1],
+      "dimensions": [2, 0.6, 0.15],
+      "material": "stripe"
+    },
+    "tick14": {
+      "shape": "box",
+      "position": [30, 0, 0.1],
+      "dimensions": [2, 0.6, 0.15],
+      "material": "stripe"
+    },
+    "tick15": {
+      "shape": "box",
+      "position": [35, 0, 0.1],
+      "dimensions": [2, 0.6, 0.15],
+      "material": "stripe"
+    },
+    "tick16": {
+      "shape": "box",
+      "position": [40, 0, 0.1],
+      "dimensions": [2, 0.6, 0.15],
+      "material": "stripe"
+    },
+    "guide": {
+      "shape": "box",
+      "position": [-44, 0, 0.15],
+      "dimensions": [0.65, 32, 0.25],
+      "material": "gold"
+    },
+    "mark00": {
+      "shape": "box",
+      "position": [-42, -36, 0.15],
+      "dimensions": [2, 5, 0.3],
+      "material": "stripe"
+    },
+    "mark10": {
+      "shape": "box",
+      "position": [-47, -36, 0.15],
+      "dimensions": [2, 5, 0.3],
+      "material": "stripe"
+    },
+    "mark20": {
+      "shape": "box",
+      "position": [-52, -36, 0.15],
+      "dimensions": [2, 5, 0.3],
+      "material": "stripe"
+    },
+    "mark02": {
+      "shape": "box",
+      "position": [42, -36, 0.15],
+      "dimensions": [2, 5, 0.3],
+      "material": "stripe"
+    },
+    "mark12": {
+      "shape": "box",
+      "position": [47, -36, 0.15],
+      "dimensions": [2, 5, 0.3],
+      "material": "stripe"
+    },
+    "mark22": {
+      "shape": "box",
+      "position": [52, -36, 0.15],
+      "dimensions": [2, 5, 0.3],
+      "material": "stripe"
+    },
+    "beat": {
+      "shape": "box",
+      "position": [60, 0, 2.5],
+      "dimensions": [6, 30, 5],
+      "material": "ice"
+    },
+    "beatCap": {
+      "shape": "box",
+      "position": [60, 0, 5.25],
+      "dimensions": [6.05, 30.05, 0.6],
+      "material": "mint"
+    },
+    "beatPip0": {
+      "shape": "cylinder",
+      "position": [60, 0.0, 5.65],
+      "dimensions": [2.5, 2.5, 0.24],
+      "material": "ink"
+    },
+    "echo": {
+      "shape": "box",
+      "position": [-60, 0, 2.5],
+      "dimensions": [6, 30, 5],
+      "material": "ice"
+    },
+    "echoCap": {
+      "shape": "box",
+      "position": [-60, 0, 5.25],
+      "dimensions": [6.05, 30.05, 0.6],
+      "material": "gold"
+    },
+    "echoPip0": {
+      "shape": "cylinder",
+      "position": [-60, -2.5, 5.65],
+      "dimensions": [2.5, 2.5, 0.24],
+      "material": "ink"
+    },
+    "echoPip1": {
+      "shape": "cylinder",
+      "position": [-60, 2.5, 5.65],
+      "dimensions": [2.5, 2.5, 0.24],
+      "material": "ink"
+    },
+    "coda": {
+      "shape": "box",
+      "position": [-54, 39, 2.5],
+      "dimensions": [25, 6, 5],
+      "material": "ice"
+    },
+    "codaCap": {
+      "shape": "box",
+      "position": [-54, 39, 5.25],
+      "dimensions": [25.05, 6.05, 0.6],
+      "material": "mint"
+    },
+    "codaPip0": {
+      "shape": "cylinder",
+      "position": [-59.0, 39, 5.65],
+      "dimensions": [2.5, 2.5, 0.24],
+      "material": "ink"
+    },
+    "codaPip1": {
+      "shape": "cylinder",
+      "position": [-54.0, 39, 5.65],
+      "dimensions": [2.5, 2.5, 0.24],
+      "material": "ink"
+    },
+    "codaPip2": {
+      "shape": "cylinder",
+      "position": [-49.0, 39, 5.65],
+      "dimensions": [2.5, 2.5, 0.24],
+      "material": "ink"
+    },
+    "pulse": {
+      "shape": "cylinder",
+      "position": [0, 0, 4],
+      "dimensions": [8, 8, 5],
+      "material": "white"
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "contactTiming": "entry",
+    "gravity": [0, 0, 0],
+    "dt": 0.008333333333333333,
+    "bodies": {
+      "end0": {
+        "type": "fixed",
+        "shape": "box",
+        "friction": 0,
+        "restitution": 0.25
+      },
+      "rail0": {
+        "type": "fixed",
+        "shape": "box",
+        "friction": 0,
+        "restitution": 0.25
+      },
+      "end1": {
+        "type": "fixed",
+        "shape": "box",
+        "friction": 0,
+        "restitution": 0.25
+      },
+      "rail1": {
+        "type": "fixed",
+        "shape": "box",
+        "friction": 0,
+        "restitution": 0.25
+      },
+      "beat": {
+        "type": "fixed",
+        "shape": "box",
+        "friction": 0,
+        "restitution": 0.25
+      },
+      "echo": {
+        "type": "fixed",
+        "shape": "box",
+        "friction": 0,
+        "restitution": 0.25
+      },
+      "coda": {
+        "type": "fixed",
+        "shape": "box",
+        "friction": 0,
+        "restitution": 0.25
+      },
+      "pulse": {
+        "type": "dynamic",
+        "shape": "cylinder",
+        "friction": 0,
+        "restitution": 0.06
+      }
+    }
+  },
+  "camera": {
+    "eye": [0, -60, 188],
+    "target": [0, 0, 0],
+    "span": 118
+  },
+  "exposure": 1.1,
+  "lights": {
+    "key": {
+      "position": [-50, -45, 130],
+      "size": 80,
+      "power": 41000,
+      "color": "#fff1dc"
+    },
+    "fill": {
+      "position": [65, 30, 90],
+      "size": 50,
+      "power": 17000,
+      "color": "#cfddff"
+    }
+  },
+  "game": {
+    "mode": "sandbox",
+    "player": "pulse",
+    "instructions": "Strike pads in dot order. Hit mint fast. For amber, release Left at the gold line and coast. Then steer up. Scored pads turn white.",
+    "goal": 3,
+    "entities": {
+      "pulse": {
+        "controller": {
+          "speed": 60,
+          "response": 4
+        }
+      }
+    },
+    "rules": [
+      {
+        "on": {
+          "type": "impact",
+          "entity": "pulse",
+          "other": "beat",
+          "minClosingMmS": 45
+        },
+        "minScore": 0,
+        "once": true,
+        "actions": [
+          {
+            "type": "enable",
+            "target": "beatCap",
+            "value": false
+          },
+          {
+            "type": "score",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "impact",
+          "entity": "pulse",
+          "other": "echo",
+          "minClosingMmS": 12,
+          "maxClosingMmS": 40
+        },
+        "minScore": 1,
+        "once": true,
+        "actions": [
+          {
+            "type": "enable",
+            "target": "echoCap",
+            "value": false
+          },
+          {
+            "type": "score",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "impact",
+          "entity": "pulse",
+          "other": "coda",
+          "minClosingMmS": 45
+        },
+        "minScore": 2,
+        "once": true,
+        "actions": [
+          {
+            "type": "enable",
+            "target": "codaCap",
+            "value": false
+          },
+          {
+            "type": "score",
+            "amount": 1
+          }
+        ]
+      }
+    ]
+  }
+}

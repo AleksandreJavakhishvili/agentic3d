@@ -1,4 +1,4 @@
-import type { ImpactSink } from '../physics/impact-log.js'
+import { matchesImpact, type ImpactSink, type ImpactEvent } from '../physics/impact-log.js'
 import { wheelVisuals } from '../physics/vehicle.js'
 import { fiberMotion } from '../fibers.js'
 import { applyCloth } from '../physics/cloth.js'
@@ -17,7 +17,7 @@ type Observer = {
   onImpact?: ImpactSink
   energy?: boolean
   event(event: GameEvent): void
-  rule(tick: number, index: number, decision: RuleDecision): void
+  rule(tick: number, index: number, decision: RuleDecision, impact?: ImpactEvent): void
 }
 export function visibleObjects(
   frame: Frame,
@@ -48,9 +48,27 @@ export async function createSession(frame: Frame, observer?: Observer) {
   }
   const deform = fiberMotion(frame)
   const movingSurfaces = Object.keys(frame.model.objects).filter((name) => deforms(frame.scene, name))
+  // Match each manifold as it arrives. Keep only the first match per
+  // rule, even when a collider rebounds several times within a tick.
+  const impactRules = new Map<string, number[]>()
+  for (const [index, { on }] of game.rules.entries()) {
+    if (on.type !== 'impact') continue
+    const key = pairKey(on.entity, on.other)
+    const indices = impactRules.get(key) ?? []
+    indices.push(index)
+    impactRules.set(key, indices)
+  }
+  const hits = new Map<number, ImpactEvent>()
+  function acceptImpact(event: ImpactEvent) {
+    for (const index of impactRules.get(pairKey(...event.pair)) ?? []) {
+      const { on } = game.rules[index]
+      if (!hits.has(index) && on.type === 'impact' && matchesImpact(event, on)) hits.set(index, event)
+    }
+    observer?.onImpact?.(event)
+  }
   const world = await openPhysics(frame, {
     auditImpacts: observer?.auditImpacts,
-    onImpact: observer?.onImpact,
+    onImpact: impactRules.size ? acceptImpact : observer?.onImpact,
     energy: observer?.energy,
   })
   function transforms() {
@@ -132,6 +150,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       world.driveVehicle(game.player, { throttle: input.y, steer: input.x, brake: input.action ? 1 : 0 })
     if (walking && !hidden.has(game.player))
       world.moveCharacter(game.player, { x: input.x, y: input.y, jump: action })
+    hits.clear()
     world.step()
     const previous = poses
     poses = transforms()
@@ -185,17 +204,26 @@ export async function createSession(frame: Frame, observer?: Observer) {
     touching = contacts
     if (action) emit('action', game.player)
     for (const [index, { on, actions, once, minScore, touching: required }] of game.rules.entries()) {
-      const active =
-        on.type === 'timer'
-          ? ticks % on.ticks === 0
-          : on.type === 'action'
-            ? action
-            : on.type === 'contact'
-              ? began.has(pairKey(on.entity, on.other))
-              : (on.type === 'enter' ? entered : exited).has(
-                  on.other ? pairKey(on.entity, on.other) : on.entity,
-                )
-      if (!active) continue
+      switch (on.type) {
+        case 'timer':
+          if (ticks % on.ticks !== 0) continue
+          break
+        case 'action':
+          if (!action) continue
+          break
+        case 'impact':
+          if (!hits.has(index)) continue
+          break
+        case 'contact':
+          if (!began.has(pairKey(on.entity, on.other))) continue
+          break
+        case 'enter':
+        case 'exit': {
+          const boundaries = on.type === 'enter' ? entered : exited
+          if (!boundaries.has(on.other ? pairKey(on.entity, on.other) : on.entity)) continue
+          break
+        }
+      }
       const decision = spent.has(index)
         ? 'once'
         : minScore !== undefined && score < minScore
@@ -203,7 +231,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
           : required && !contacts.has(pairKey(...required))
             ? 'touching'
             : 'fired'
-      observer?.rule(ticks, index, decision)
+      observer?.rule(ticks, index, decision, hits.get(index))
       if (decision !== 'fired') continue
       if (once) spent.add(index)
       const source = 'entity' in on ? on.entity : game.player

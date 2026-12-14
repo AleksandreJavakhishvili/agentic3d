@@ -1,4 +1,4 @@
-import { impactLogSchema, impactLog } from '../physics/impact-log.js'
+import { impactLogSchema, impactLog, type ImpactEvent } from '../physics/impact-log.js'
 import { vehicleBudget } from '../physics/vehicle.js'
 import { sensorBudget } from '../physics/sensors.js'
 import {
@@ -61,7 +61,8 @@ export const traceShape = {
     .describe('Stop after the first matching tick. Rule indices start at zero.'),
 }
 type Entry =
-  ({ kind: 'event' } & GameEvent) | { kind: 'rule'; tick: number; index: number; decision: RuleDecision }
+  | ({ kind: 'event' } & GameEvent)
+  | { kind: 'rule'; tick: number; index: number; decision: RuleDecision; impact?: ImpactEvent }
 
 export async function traceGame(frame: Frame, options: z.output<z.ZodObject<typeof traceShape>>) {
   const game = frame.scene.game
@@ -127,10 +128,10 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
           (stop.entity === undefined || stop.entity === e.entity || stop.entity === e.other),
       )
     },
-    rule(tick, index, decision) {
+    rule(tick, index, decision, impact) {
       rules[index][decision]++
       record(
-        { kind: 'rule', tick, index, decision },
+        { kind: 'rule', tick, index, decision, ...(impact && { impact }) },
         stop?.kind === 'rule' && stop.index === index && stop.decision === decision,
       )
     },
