@@ -17,7 +17,7 @@ import { inputSchema, playGame, packageGame } from './game.js'
 import { movieShape, makeMovie } from './movie.js'
 import { join } from 'node:path'
 import { shots, folder, snapshot } from './gallery.js'
-import { inventory } from './inspect.js'
+import { inventory, auditMesh } from './inspect.js'
 import { compileGlb, exportProject } from './export.js'
 import { patchSchema, sceneSchema } from './schema.js'
 import { z } from 'zod'
@@ -125,7 +125,7 @@ export const commands = {
     (store, a) => sampleScene(store.get(a.revision).scene, a.time),
   ),
   movie: command(
-    'Render an animation or rigid body simulation to MP4.',
+    'Render keyframes, rigid body motion or both together to MP4.',
     { ...read, ...movieShape },
     (store, { revision, ...options }) => {
       const r = store.get(revision)
@@ -172,6 +172,28 @@ export const commands = {
         scene: args.includeScene ? scene : undefined,
         png: join(folder, s.id, 'render.png'),
       }))
+    },
+  ),
+  audit_meshes: command(
+    'Check indexed asset edges and supplied normals against face winding without editing. Triangle indices are zero based.',
+    {
+      ...read,
+      asset: id.optional(),
+      offset: z.int().nonnegative().default(0),
+      limit: z.int().min(1).max(64).default(16),
+    },
+    (store, { revision, asset, offset, limit }) => {
+      const record = store.get(revision)
+      const assets = record.scene.assets ?? {}
+      if (asset && !Object.hasOwn(assets, asset)) throw Error('Unknown mesh asset ' + asset)
+      const names = asset ? [asset] : Object.keys(assets).sort()
+      return {
+        revision: record.revision,
+        total: names.length,
+        meshes: names
+          .slice(offset, offset + limit)
+          .map((name) => ({ name, ...auditMesh(assets[name]) })),
+      }
     },
   ),
   objects: command(

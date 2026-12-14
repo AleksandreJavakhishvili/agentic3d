@@ -41,7 +41,9 @@ npm run -s physics:bench
 
 The override applies to one call. Movies use the scene's physics setting. The movie backend option selects the renderer. See [measurements](PHYSICS-BENCHMARK.md).
 
-Native supports dynamic spheres against each other and fixed spheres or oriented boxes. It integrates uniform gravity, resolves contacts with normal and friction impulses including spin, and makes up to six passes per subdivision. With CCD enabled, predicted travel controls subdivision at 35% of radius. Above 512 subdivisions the step fails explicitly. This discrete approximation can miss grazing impacts. The solver scans body pairs directly and targets small scenes. Use Rapier for dynamic boxes, cylinders and larger worlds.
+Native supports dynamic spheres against each other and fixed spheres, oriented boxes and oriented cylinders. A cylinder has a curved side and two flat caps. At the rim, the contact normal points from the nearest point on the circular edge toward the sphere center. If the center starts inside, the solver pushes the sphere out through the closest side or cap.
+
+The native solver integrates uniform gravity, resolves contacts with normal and friction impulses including spin, and makes up to six passes per subdivision. With CCD enabled, predicted travel controls subdivision at 35% of radius. Above 512 subdivisions the step fails explicitly. This discrete approximation can miss grazing impacts. The solver scans body pairs directly and targets small scenes. Native rejects dynamic boxes and dynamic cylinders. Use Rapier for those shapes or for larger worlds.
 
 ## Sampling and replay
 

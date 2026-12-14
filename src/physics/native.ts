@@ -24,6 +24,29 @@ function makeBody(instance: Instance) {
 type Body = ReturnType<typeof makeBody>
 type Contact = { n: Vector3; overlap: number }
 
+// In cylinder space, the side and cap distances are negative inside the solid.
+function cylinderContact(n: Vector3, radius: number, cylinder: Body): Contact | undefined {
+  const h = cylinder.instance.half
+  const radial = Math.hypot(n.x, n.y)
+  const side = radial - Math.max(h.x, h.y)
+  const cap = Math.abs(n.z) - h.z
+  const rim = side > 0 && cap > 0
+  const distance = rim ? Math.hypot(side, cap) : Math.max(side, cap)
+  if (distance > radius + 1e-8) return
+
+  // Outside both limits the closest point is on the rim. Otherwise use
+  // the nearest surface, including for a center embedded in the solid.
+  const sign = n.z < 0 ? -1 : 1
+  if (!rim && cap >= side) {
+    n.set(0, 0, sign)
+  } else {
+    if (radial > 1e-12) n.set(n.x / radial, n.y / radial, 0)
+    else n.set(1, 0, 0)
+    if (rim) n.multiplyScalar(side).setZ(sign * cap).divideScalar(distance)
+  }
+  return { n: n.applyQuaternion(cylinder.orientation), overlap: radius - distance }
+}
+
 // Always orient the normal from B toward the dynamic sphere A.
 function contact(a: Body, b: Body): Contact | undefined {
   const n = a.position.clone().sub(b.position)
@@ -35,6 +58,7 @@ function contact(a: Body, b: Body): Contact | undefined {
   }
   const h = b.instance.half
   n.applyQuaternion(b.inverse)
+  if (b.instance.config.shape === 'cylinder') return cylinderContact(n, a.radius, b)
   const nearest = n.clone().clamp(h.clone().negate(), h)
   n.sub(nearest)
   if (n.lengthSq() > (a.radius + 1e-8) ** 2) return

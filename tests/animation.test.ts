@@ -50,6 +50,63 @@ test('clamps, holds endpoints and interpolates all camera and lighting channels'
   assert.equal(sampleScene(animated(), 5).parts!.vane.rotation![2], 360)
 })
 
+test('each track chooses its own interpolation and defaults to linear', () => {
+  const input = animated([
+    track('exposure', 0, 8),
+    { ...track('camera.span', 1, 9), interpolation: 'linear' },
+    { ...track('lights.key.power', 0, 64), interpolation: 'smoothstep' },
+    { ...track('camera.target', [0, 8, 2], [8, 0, 2]), interpolation: 'linear' },
+    { ...track('parts.vane.rotation', [350, 10, 0], [10, 350, 360]), interpolation: 'smoothstep' },
+    { ...track('lights.fill.position', [1, 2, 3], [4, 5, 6]), interpolation: 'step' },
+  ])
+  const frame = sampleScene(input, 1.25)
+  assert.equal(frame.exposure, 2)
+  assert.equal(frame.camera.span, 3)
+  assert.equal(frame.lights.key.power, 10)
+  assert.deepEqual(frame.camera.target, [2, 6, 2])
+  assert.deepEqual(frame.parts!.vane.rotation, [353.125, 6.875, 56.25])
+  assert.deepEqual(frame.lights.fill.position, [1, 2, 3])
+})
+
+for (const [interpolation, quarter] of [
+  ['step', 0],
+  ['linear', 2],
+  ['smoothstep', 1.25],
+] as const) {
+  test(interpolation + ' holds endpoints, hits exact keys and wraps in both directions', () => {
+    const keys = [
+      { time: 1, value: 0 },
+      { time: 2, value: 8 },
+      { time: 4, value: 4 },
+    ]
+    const tracks = [
+      { target: 'exposure', interpolation, keys },
+      {
+        target: 'parts.vane.position',
+        interpolation,
+        keys: keys.map(({ time, value }) => ({ time, value: [value, 8 - value, 1] })),
+      },
+    ]
+    const input = animated(tracks)
+    const loop = animated(tracks, true)
+    for (const [time, expected] of [
+      [-1, 0],
+      [1, 0],
+      [1.25, quarter],
+      [2, 8],
+      [2.5, 8 - quarter / 2],
+      [4, 4],
+      [5, 4],
+    ]) {
+      const frame = sampleScene(input, time)
+      assert.equal(frame.exposure, expected)
+      assert.deepEqual(frame.parts!.vane.position, [expected, 8 - expected, 1])
+    }
+    for (const time of [-1.5, 6.5]) assert.deepEqual(sampleScene(loop, time), sampleScene(loop, 2.5))
+    assert.deepEqual(sampleScene(loop, 4), sampleScene(loop, 0))
+  })
+}
+
 test('Euler interpolation wraps in either direction and preserves half turns', () => {
   const input = animated([track('parts.vane.rotation', [350, 10, 90], [10, 350, -90])])
   assert.deepEqual(sampleScene(input, 1.5).parts!.vane.rotation, [360, 0, 0])
@@ -77,11 +134,15 @@ test('strict schema rejects malformed, conflicting and out-of-bounds data', () =
   for (const change of [
     { extra: true },
     { loop: 1 },
+    { interpolation: 'step' },
     ...[0, -1, Infinity, NaN, 3601].map((duration) => ({ duration })),
     { tracks: [] },
     { tracks: [exposure, exposure] },
     ...[
       { ...exposure, extra: true },
+      { ...exposure, interpolation: 'cubic' },
+      { ...track('camera.eye', [1, 2, 3]), interpolation: null },
+      { ...exposure, keys: [{ time: 1, value: 1, interpolation: 'step' }] },
       track('exposure'),
       track('camera.span', 0),
       track('exposure', 9),

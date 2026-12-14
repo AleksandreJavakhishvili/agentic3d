@@ -12,6 +12,7 @@ function keys<T extends z.ZodType>(value: T) {
     .max(1024)
 }
 
+const interpolation = z.enum(['step', 'linear', 'smoothstep']).optional()
 const track = z.union([
   z.strictObject({
     target: z.union([
@@ -19,14 +20,24 @@ const track = z.union([
       z.string().regex(/^parts\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.(position|rotation)$/),
       z.string().regex(/^lights\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.position$/),
     ]),
+    interpolation,
     keys: keys(vector),
   }),
   z.strictObject({
     target: z.string().regex(/^lights\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.power$/),
+    interpolation,
     keys: keys(z.number().min(0).max(1e6)),
   }),
-  z.strictObject({ target: z.literal('camera.span'), keys: keys(z.number().min(0.01).max(10000)) }),
-  z.strictObject({ target: z.literal('exposure'), keys: keys(z.number().min(-8).max(8)) }),
+  z.strictObject({
+    target: z.literal('camera.span'),
+    interpolation,
+    keys: keys(z.number().min(0.01).max(10000)),
+  }),
+  z.strictObject({
+    target: z.literal('exposure'),
+    interpolation,
+    keys: keys(z.number().min(-8).max(8)),
+  }),
 ])
 
 export const animationSchema = z
@@ -93,13 +104,15 @@ function linear(a: number, b: number, t: number) {
   return a + (b - a) * t
 }
 
-function sample({ target, keys }: Animation['tracks'][number], time: number) {
+function sample({ target, keys, interpolation = 'linear' }: Animation['tracks'][number], time: number) {
   const i = keys.findIndex((key) => key.time >= time)
   if (i < 0) return keys[keys.length - 1].value
   const right = keys[i]
   if (!i || time === right.time) return right.value
   const left = keys[i - 1]
-  const t = (time - left.time) / (right.time - left.time)
+  if (interpolation === 'step') return left.value
+  const u = (time - left.time) / (right.time - left.time)
+  const t = interpolation === 'smoothstep' ? u * u * (3 - 2 * u) : u
   const a = left.value,
     b = right.value
   if (typeof a === 'number' && typeof b === 'number') return linear(a, b, t)

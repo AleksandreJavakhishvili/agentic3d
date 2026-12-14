@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 106 passed without skips including physics gameplay. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 165 passed without skips including physics gameplay. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | Lighting | Temporary scored candidates, preserved snapshots and visible clipping diagnostics. |
@@ -36,7 +36,7 @@ The demo project at revision 3 restores the original scene after a lighting test
 - The macOS app reviews the shared workspace. CLI, MCP and SDK provide authoring. The app is ad hoc signed for local use.
 - The renderer supports dielectric and metal ray paths, area lights, a studio environment, and approximate three-band dispersion. The preview and final render differ. No measured spectral grading or unqualified speed advantage over other applications is claimed.
 - The ring is estimated from the reference photograph. CAD surfaces may intersect and have not been fused into a single fabrication-ready solid.
-- Animation and physics are separate movie modes. Game scripts use declarative triggers, checkpoints, pickups and doors. Networking, multiplayer, unrestricted scripting and cross-platform desktop installers have not been verified.
+- Movies can combine keyframes and simulated bodies with independent transform ownership. Game scripts use declarative triggers, checkpoints, pickups and doors. Networking, multiplayer, unrestricted scripting and cross-platform desktop installers have not been verified.
 - Native build tools are required for a new machine. Tests exercised macOS on Apple silicon. Required dependencies are listed in [setup](../README.md).
 
 ## Drone Park

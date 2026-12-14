@@ -22,8 +22,17 @@ test('reject invalid options, ambiguous motion and excessive work before encodin
   await assert.rejects(makeMovie(scene, 1, { width: 4096, height: 4096 }), /budget/)
   await assert.rejects(makeMovie({ ...scene, animation: undefined }, 1), /requires/)
   await assert.rejects(
-    makeMovie({ ...scene, physics: sceneSchema.parse(physics).physics }, 1),
-    /separately/,
+    makeMovie(
+      sceneSchema.parse({
+        ...physics,
+        animation: {
+          duration: 1,
+          tracks: [{ target: 'parts.marble.position', keys: [{ time: 0, value: [0, 0, 0] }] }],
+        },
+      }),
+      1,
+    ),
+    /conflicts with physics/,
   )
   assert.deepEqual(await readdir(home), [])
 })
@@ -99,4 +108,59 @@ test('a bad camera sample after frame zero leaves no partial movie', async () =>
   ]
   await assert.rejects(makeMovie(scene, 9, { ...tiny, fps: 1 }), /coincide/)
   assert.deepEqual(await readdir(folder), before)
+})
+
+test('combined tracks and rigid bodies stream poses with attached geometry', async () => {
+  const { motionFrames } = await import('../src/motion.js')
+  const scene = sceneSchema.parse({
+    ...physics,
+    parts: {
+      ...physics.parts,
+      marker: {
+        parent: 'marble',
+        shape: 'box',
+        dimensions: [1, 1, 1],
+        material: 'rim',
+        position: [0, 0, 6],
+      },
+    },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'camera.span',
+          keys: [
+            { time: 0, value: 145 },
+            { time: 1, value: 95 },
+          ],
+        },
+        {
+          target: 'parts.marker.position',
+          keys: [
+            { time: 0, value: [0, 0, 6] },
+            { time: 1, value: [0, 0, 8] },
+          ],
+        },
+      ],
+    },
+  })
+  const initial = structuredClone(scene)
+  for (const backend of ['native', 'rapier'] as const) {
+    scene.physics!.backend = backend
+    const frames = []
+    for await (const frame of motionFrames(scene, [0, 0.05, 0.1])) frames.push(frame)
+    const [start, mid, last] = frames
+    assert.equal(start.model.objects.marker.matrix[14], 56)
+    assert.equal(mid.scene.camera.span, 142.5)
+    assert.ok(last.model.objects.marble.matrix[14] < 50)
+    // After the bounce the marker rotates with the ball. Its radius stays keyed.
+    const offset = [12, 13, 14].map(
+      (i) => last.model.objects.marker.matrix[i] - last.model.objects.marble.matrix[i],
+    )
+    assert.ok(Math.abs(Math.hypot(...offset) - 6.2) < 1e-4)
+    assert.equal(start.model.objects.marble.matrix[14], 50)
+  }
+  assert.deepEqual(scene, initial)
+  const movie = await makeMovie(scene, 1, { ...tiny, duration: 0.25, fps: 12 })
+  assert.equal(movie.frames, 3)
 })

@@ -10,6 +10,7 @@ Add an optional `animation` object to a scene. This track raises the vane over t
   "tracks": [
     {
       "target": "parts.vane.position",
+      "interpolation": "smoothstep",
       "keys": [
         { "time": 0, "value": [0, 0, 4] },
         { "time": 2, "value": [0, 0, 7] }
@@ -40,7 +41,18 @@ All numbers must be finite. XYZ values have exactly three components, each betwe
 - Use 1–256 tracks with 1–1,024 keys each and at most 16,384 keys overall.
 - By default, sample times clamp to the clip. Set `"loop": true` to wrap in both directions. The exact end wraps to zero. Match the final pose to the first for a seamless loop.
 - Each track holds its first and last values outside its keyed interval. A single key holds a constant value. Untracked properties retain their authored values.
-- Scalars and vector components interpolate linearly. Rotation uses the shorter arc on each axis for differences under 360°. From 350° to 10° the midpoint is 360°. Exactly 180° follows the signed difference. Differences of 360° or more preserve authored turns. To turn +270°, insert a 135° midpoint.
+
+## Interpolation
+
+Set `interpolation` on each track to control how scalar values and XYZ components change between consecutive keys. Each key takes its exact authored value at its timestamp.
+
+- `linear` (default) changes at a constant rate within each interval.
+- `step` holds the current value until the next key, then switches immediately.
+- `smoothstep` eases in and out at every key. For a fraction `u` of the interval elapsed, the fraction of the change is `u²(3 − 2u)`.
+
+The sampler rejects other modes and rejects `interpolation` on individual keys or the animation object.
+
+For linear and smoothstep tracks, rotation uses the shorter arc on each axis for differences under 360°. From 350° to 10° the midpoint is 360°. Exactly 180° follows the signed difference. Differences of 360° or more preserve authored turns. To turn +270°, insert a 135° midpoint.
 
 ## TypeScript
 

@@ -1,13 +1,10 @@
-import { expandedPhysics } from './game/prefabs.js'
+import { motionFrames } from './motion.js'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
-import { sampleScene } from './animation.js'
-import { simulate } from './physics.js'
-import { evaluate } from './scene.js'
 import { local } from './workspace.js'
 import { traceImage, qualityShape } from './tracer.js'
 import type { Scene } from './types.js'
@@ -23,27 +20,6 @@ export const movieShape = {
   duration: z.number().positive().max(60).optional().describe('Seconds of playback'),
 }
 const movieOptions = z.strictObject(movieShape)
-
-async function prepare(scene: Scene, frames: number, fps: number) {
-  if (!scene.physics) return (i: number) => evaluate(sampleScene(scene, i / fps))
-
-  const frame = evaluate(scene)
-  const config = expandedPhysics(frame.scene)!
-  // Keep only output poses for integral ratios. Otherwise round absolute times
-  // to solver steps, so fractional steps never accumulate timing drift.
-  const ratio = 1 / (fps * config.dt)
-  const stride = Number.isInteger(ratio) ? ratio : 1
-  const steps = Math.round((frames - 1) * ratio)
-  if ((steps / stride + 1) * Object.keys(config.bodies).length > 500_000)
-    throw Error('Physics bake exceeds 500,000 body poses')
-  const bake = await simulate(frame, steps, stride)
-  return (i: number) => {
-    const pose = bake.frames[Math.round(i * ratio) / stride]
-    for (const [name, matrix] of Object.entries(pose.transforms))
-      frame.model.objects[name].matrix = matrix
-    return frame
-  }
-}
 
 async function encode(path: string, fps: number, images: AsyncIterable<Buffer>) {
   const child = spawn(
@@ -98,7 +74,6 @@ export async function makeMovie(
   z.int().positive().parse(revision)
   const { fps, duration, ...render } = movieOptions.parse(options)
   const { animation, physics } = scene
-  if (animation && physics) throw Error('Export animation and physics separately')
   if (!animation && !physics) throw Error('Movie requires animation or physics')
   const seconds = duration ?? animation?.duration ?? 1
   // Decimal durations such as 0.14 * 50 can land just above an integer.
@@ -108,9 +83,10 @@ export async function makeMovie(
   if (frames * render.width * render.height * render.samples > 1_000_000_000)
     throw Error('Movie exceeds the budget of 1 billion pixel samples')
 
-  const frameAt = await prepare(scene, frames, fps)
+  const times = Array.from({ length: frames }, (_, i) => i / fps)
+  const timeline = motionFrames(scene, times)
   async function* images() {
-    for (let i = 0; i < frames; i++) yield (await traceImage(frameAt(i), render)).png
+    for await (const frame of timeline) yield (await traceImage(frame, render)).png
   }
 
   const folder = join(local, 'exports')
