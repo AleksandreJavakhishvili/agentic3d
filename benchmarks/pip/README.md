@@ -158,3 +158,38 @@ npm run -s x audit_gaps - < benchmarks/pip/round3/gaps.json
 Zero means the triangle surfaces touch or cross. These measurements leave the submitted scene and its one-shot judgment unchanged.
 
 The [batch check](round3/gaps.json) uses a 0.1 mm maximum as an illustrative contact tolerance. Three of eight pairs exceed it. Both wrists and one finger need review. Passing the boot checks establishes proximity to the base only. It says nothing about toe definition or the silhouette.
+
+## Round four
+
+Two independent artists used the [same prompt](prompt.txt) and [review protocol](round4/protocol.md). Each reported one successful execution and no previews. Both used 1024 × 1024, 64 samples and denoising. Agentic3D used Metal with filmic mapping. Blender 4.5.3 used Cycles CPU with AgX. The artists chose their own geometry and lights. This comparison tests what the agents produced with each tool. It cannot isolate rendering quality, prove a speed advantage, or measure a specific feature's contribution.
+
+Run `node --import tsx benchmarks/pip/round4/review.ts --reverse` to generate the offline HTML and two anonymous PNG sheets from the committed submissions. Choose before revealing the identities. The second PNG swaps the images without modifying either one.
+
+<details>
+<summary>Reveal results and geometry follow-up</summary>
+
+Two fresh reviewers judged the PNGs in opposite orders. Both made the same choices after accounting for the swap.
+
+| Criterion | Both preferred | Visible reason |
+| --- | --- | --- |
+| Face and appeal | Agentic3D | Confident crooked smile, facial markings and blush |
+| Hands and grip | Agentic3D | Distinct fingers held at different heights across the envelope |
+| Feet and grounding | Blender | Leg separation and contact shadows, despite simpler feet |
+| Composition | Blender | Curling tail and less crowding near the bag |
+| Lighting and finish | Blender | Smoother gradients and cleaner highlights |
+| Overall | Blender | More cohesive presentation |
+
+A is Agentic3D on the primary sheet. B is Blender. The Agentic3D artist authored separate finger and toe forms and custom indexed assets. The script did not call mesh fusion or use the variable sweep. Visual grip and physical contact also differ. The [gap checks](round4/gaps.json) show both mittens touching or crossing the envelope but several finger surfaces are separated. The distance from mitten44 to sleeve34 is 0.225 mm.
+
+The black patch between the feet prompted a separate test. The shared coin asset had two open 56-edge rims. Closing both with the [generic boundary patch](../../docs/ASSETS.md#closing-open-mesh-boundaries) left zero boundary edges or winding conflicts. With identical render settings the number of pixels with all RGB channels below 20 in the manually selected rectangle x 450–491, y 834–849 fell from 662 of 672 to zero. This fixes the visible opening. It leaves the scored images and original judgment unchanged.
+
+</details>
+
+To regenerate just the diagnostic scene and follow-up, run the following in a disposable checkout. The first script also rerenders the Agentic3D submission. To reproduce the Blender submission separately, run `blender -b --factory-startup --python-exit-code 1 --python make.py` inside `benchmarks/pip/round4/blender`.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+node --import tsx benchmarks/pip/round4/agentic3d/make.ts
+npm run -s x audit_gaps - < benchmarks/pip/round4/gaps.json
+node --import tsx benchmarks/pip/round4/check-cap.ts
+```

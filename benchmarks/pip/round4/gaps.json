@@ -1,0 +1,64 @@
+{
+  "pairs": [
+    {
+      "first": "boot16",
+      "second": "pedestal9",
+      "max": 0.01
+    },
+    {
+      "first": "boot21",
+      "second": "pedestal9",
+      "max": 0.01
+    },
+    {
+      "first": "mitten44",
+      "second": "sleeve34",
+      "max": 0.01
+    },
+    {
+      "first": "mitten48",
+      "second": "arm36",
+      "max": 0.01
+    },
+    {
+      "first": "mitten44",
+      "second": "envelope37",
+      "max": 0.01
+    },
+    {
+      "first": "mitten48",
+      "second": "envelope37",
+      "max": 0.01
+    },
+    {
+      "first": "finger45",
+      "second": "envelope37",
+      "max": 0.01
+    },
+    {
+      "first": "finger46",
+      "second": "envelope37",
+      "max": 0.01
+    },
+    {
+      "first": "finger47",
+      "second": "envelope37",
+      "max": 0.01
+    },
+    {
+      "first": "finger49",
+      "second": "envelope37",
+      "max": 0.01
+    },
+    {
+      "first": "finger50",
+      "second": "envelope37",
+      "max": 0.01
+    },
+    {
+      "first": "finger51",
+      "second": "envelope37",
+      "max": 0.01
+    }
+  ]
+}

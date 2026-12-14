@@ -1,3 +1,4 @@
+import { describeBoundaries } from './boundaries.js'
 import { fuseParts, fusionShape } from './fusion.js'
 import { auditGaps, gapAuditShape } from './gap-audit.js'
 import { surfaceGap, fitGap } from './surface-gap.js'
@@ -290,11 +291,19 @@ export const commands = {
         .describe(
           'Inspect the subdivided surface instead of the source asset. Omit planRepairs in this mode.',
         ),
-      changes: patchSchema.pick({ assets: true, subdivision: true, recomputeNormals: true }).optional(),
+      boundaries: z
+        .boolean()
+        .optional()
+        .describe(
+          'Trace open loops and report a vertex ID for each of the first 64. Use source mesh IDs for capBoundaries.',
+        ),
+      changes: patchSchema
+        .pick({ assets: true, capBoundaries: true, subdivision: true, recomputeNormals: true })
+        .optional(),
       offset: z.int().nonnegative().default(0),
       limit: z.int().min(1).max(64).default(16),
     },
-    (store, { revision, asset, offset, limit, changes, planRepairs, evaluated }) => {
+    (store, { revision, asset, offset, limit, changes, planRepairs, evaluated, boundaries }) => {
       const record = store.get(revision)
       if (evaluated && planRepairs) throw Error('Normal repair plans require source assets')
       const scene = changes ? patch(record.scene, changes) : record.scene
@@ -303,7 +312,12 @@ export const commands = {
       const names = asset ? [asset] : Object.keys(assets).sort()
       const meshes = names.slice(offset, offset + limit).map((name) => {
         const settings = evaluated && scene.subdivision?.[name]
-        return { name, ...auditMesh(settings ? subdivide(assets[name], settings) : assets[name]) }
+        const mesh = settings ? subdivide(assets[name], settings) : assets[name]
+        return {
+          name,
+          ...auditMesh(mesh),
+          ...(boundaries ? { boundaries: describeBoundaries(mesh) } : {}),
+        }
       })
       return {
         revision: record.revision,

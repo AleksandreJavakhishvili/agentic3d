@@ -1,3 +1,4 @@
+import { capBoundaries } from './boundaries.js'
 import { subdivide } from './subdivision.js'
 import { localPose } from './pose.js'
 import { recomputeNormals } from './mesh.js'
@@ -48,7 +49,7 @@ export function patchDepth(key: string) {
 }
 export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
   const next = structuredClone(scene)
-  const { recomputeNormals: angles, ...fields } = changes
+  const { capBoundaries: caps, recomputeNormals: angles, ...fields } = changes
   for (const [key, value] of Object.entries(fields)) {
     const depth = patchDepth(key)
     if (depth === 0) {
@@ -64,6 +65,10 @@ export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
       else entries[name] = { ...(entries[name] as object), ...item }
     }
     Object.assign(next, { [key]: entries })
+  }
+  for (const [name, vertices] of Object.entries(caps ?? {})) {
+    if (!next.assets || !Object.hasOwn(next.assets, name)) throw Error('Unknown mesh asset ' + name)
+    next.assets[name] = capBoundaries(next.assets[name], vertices)
   }
   for (const [name, angle] of Object.entries(angles ?? {})) {
     if (!next.assets || !Object.hasOwn(next.assets, name)) throw Error('Unknown mesh asset ' + name)

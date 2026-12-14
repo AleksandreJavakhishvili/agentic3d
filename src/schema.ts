@@ -98,6 +98,11 @@ export const patchSchema = sceneSchema
   .omit({ version: true, generator: true })
   .extend({
     subdivision: z.record(id, subdivisionSchema.nullable()),
+    capBoundaries: z
+      .record(id, z.array(z.int().nonnegative()).min(1).max(64))
+      .describe(
+        'Close selected convex planar mesh boundaries by one vertex ID per loop. Recompute normals afterwards if desired.',
+      ),
     recomputeNormals: z
       .record(id, z.number().min(0).max(180))
       .describe(

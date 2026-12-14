@@ -7,3 +7,6 @@ round2/blender/*.blend*
 round3/agentic3d/scene.json
 round3/blender/*.blend*
 round3/blender/execution.log
+round4/agentic3d/scene.json
+round4/blender/*.blend*
+round4/blender/execution.log

@@ -93,7 +93,7 @@ export function assetGeometry(asset: Asset): Geometry {
 
 // All other corners must lie strictly inside every directed edge. Checking
 // only consecutive turns would also accept some self-intersecting polygons.
-function convex(points: Vector3[]) {
+export function convex(points: Vector3[]) {
   const [a, b, c] = points
   const normal = b.clone().sub(a).cross(c.clone().sub(a)).normalize()
   const radius = Math.max(...points.map((p) => p.distanceTo(a)))

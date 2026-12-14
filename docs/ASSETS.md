@@ -85,3 +85,19 @@ npm run -s x render '{"normalPolicy":"repair","width":1024,"height":1024,"sample
 The planner skips absent normals and leaves matching assets alone. For assets with opposing normals, it flags degenerate faces, inconsistent winding or non-manifold edges for manual review. Open edges alone are allowed. It tries 120°, 90°, 60° and 30° in order, accepting the first rebuild with zero opposing corners. Each issue reports the original affected triangle count. Verified candidates report the number of extra vertices from split seams.
 
 Inspect the image before saving. Rebuilding changes shading across the whole asset and can override intentional custom normals. Consistent winding can still point inward. For a preview based directly on a saved revision, pass `normalPlan.changes` to `edit` with that revision as `base`. If the preview included temporary asset imports, include those same assets in the edit. The returned patch contains only the verified crease angles. Review any remaining issues separately.
+
+## Closing open mesh boundaries
+
+Request `audit_meshes` with `boundaries:true` to trace loops. Each mesh reports a count and the first 64 loops, with edge counts and a representative zero-based vertex ID. Inspect source geometry before editing. An open boundary can be an intentional rim or a split shading seam. Leave those open.
+
+For a missing face, set `changes.capBoundaries` to a map of asset IDs to arrays of vertex IDs, one vertex on each loop you intend to close. For example, the [fourth Pip study](../benchmarks/pip/README.md#round-four) uses the following calls in an isolated workspace with its original scene loaded.
+
+```sh
+npm run -s x audit_meshes '{"asset":"coin","boundaries":true}'
+npm run -s x audit_meshes '{"asset":"coin","boundaries":true,"changes":{"capBoundaries":{"coin":[0,2016]}}}'
+npm run -s x render '{"changes":{"capBoundaries":{"coin":[0,2016]}}}'
+```
+
+These are read-only previews. To save, pass the same changes to `edit` with the inspected base revision and a label. The patch affects every instance of the asset. Pin the revision if indices may change. After replacing any supplied assets, the engine adds one center vertex per selected loop and fills it with a reverse-wound fan. Existing vertex IDs remain stable. The patch drops supplied normals on the repaired mesh. Optionally include `recomputeNormals` in the same patch to regenerate them with a specified crease angle. Subdivision then uses the updated source.
+
+Choose up to 64 simple, planar, strictly convex loops per mesh, each with at most 512 edges. The command refuses branching rims, inconsistent winding, non-manifold edges, duplicate selections, and caps that fold back onto adjacent flat faces. It does not check all possible intersections or recognize nested holes. Always inspect the result.

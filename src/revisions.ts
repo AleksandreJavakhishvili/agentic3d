@@ -75,7 +75,12 @@ function conflicts(original: Scene, current: Scene, desired: Scene, changes: Pat
   }
   if (original.generator !== current.generator) paths.add('/generator')
   for (const [group, value] of Object.entries(changes)) {
-    if (group === 'subdivision' || group === 'assets' || group === 'recomputeNormals') {
+    if (
+      group === 'subdivision' ||
+      group === 'assets' ||
+      group === 'recomputeNormals' ||
+      group === 'capBoundaries'
+    ) {
       for (const id of Object.keys(value ?? {})) {
         check(['assets', id])
         check(['subdivision', id])
