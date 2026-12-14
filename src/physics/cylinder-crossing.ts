@@ -1,6 +1,7 @@
 import { Vector3 } from 'three'
 import type { Body } from './native.js'
 import { skewCylinderEntry, skewDirection } from './cylinder-pair.js'
+import { axesOf, corners } from './contact.js'
 import { cylinderDistance } from './sphere-contact.js'
 
 // The cylinder is centered on the local Z axis. A ball rounds the rim,
@@ -26,12 +27,22 @@ export function cylinderEntry(
     if (yExtent) normal.y -= Math.max(-yExtent, Math.min(yExtent, normal.y))
     return cylinderDistance(normal, radius, halfHeight) - rounding
   }
-  const margin = rounding ? 1e-8 : 2e-8
+  return advancePlanes(v, a, normal, distance, rounding ? 1e-8 : 2e-8)
+}
+
+// Each query supplies a unit separating direction and the distance
+// between support planes. A positive gap bounds the next advance.
+function advancePlanes(
+  v: Vector3,
+  a: Vector3,
+  normal: Vector3,
+  distance: (t: number) => number,
+  margin: number,
+) {
   if (distance(1) <= margin) return
   let gap = distance(0)
   if (gap <= margin || gap > v.length() + a.length()) return
   let t = 0
-  // The tangent plane at the nearest surface separates the entire solid.
   // Solve for the first time the path can reach that plane. Refresh it at
   // each new point, including when the nearest feature changes.
   for (let i = 0; i < 96; i++) {
@@ -50,6 +61,73 @@ export function cylinderEntry(
   }
   if (t > 0 && gap < margin / 2) return t
   throw Error('Cylinder crossing did not converge. Reduce dt or increase substeps.')
+}
+
+// Clip the box to the cylinder cap slab and consider its XY projection.
+// A separating radial line can touch a projected edge or a vertex.
+// Interior edges come from box edges or face/cap intersections. Vertices
+// come from box corners or edge/cap intersections. Lift each candidate
+// back to a 3D support plane and check both full shapes before advancing.
+function obliqueEntry(p: Vector3, v: Vector3, a: Vector3, r: number, h: number, edges: Vector3[]) {
+  const center = new Vector3(),
+    normal = new Vector3(),
+    candidate = new Vector3()
+  const fixed = [new Vector3(0, 0, 1)]
+  const zero = new Vector3()
+  const caps = [-h, h]
+  const groups = edges.map((e, i) => {
+    fixed.push(e, new Vector3(-e.y, e.x, 0))
+    return { e, midpoints: corners(zero, edges[(i + 1) % 3], edges[(i + 2) % 3]) }
+  })
+  let gap: number
+  function test(n: Vector3) {
+    const length = n.length()
+    if (!length) return
+    const d = center.dot(n)
+    const reach =
+      r * Math.hypot(n.x, n.y) +
+      h * Math.abs(n.z) +
+      Math.abs(edges[0].dot(n)) +
+      Math.abs(edges[1].dot(n)) +
+      Math.abs(edges[2].dot(n))
+    const separation = (Math.abs(d) - reach) / length
+    if (separation > gap) {
+      gap = separation
+      normal.copy(n).multiplyScalar((d < 0 ? -1 : 1) / length)
+    }
+  }
+  function distance(t: number) {
+    center
+      .copy(p)
+      .addScaledVector(v, t)
+      .addScaledVector(a, t * t)
+    gap = -Infinity
+    for (const n of fixed) test(n)
+    for (const { e, midpoints } of groups) {
+      for (const m of midpoints) {
+        const x = center.x + m.x,
+          y = center.y + m.y,
+          z = center.z + m.z
+        if (e === edges[0]) {
+          // One group of four parallel edges supplies all eight corners.
+          test(candidate.set(x + e.x, y + e.y, 0))
+          test(candidate.set(x - e.x, y - e.y, 0))
+        }
+        if (!e.z) continue
+        for (const cap of caps) {
+          // Keep the whole edge line. At a cap transition rounding can
+          // put the intersection just outside the segment. Each candidate
+          // still has to separate both complete solids. Scale the radial
+          // vector by e.z to avoid division near a horizontal edge.
+          const u = x * e.z + (cap - z) * e.x,
+            w = y * e.z + (cap - z) * e.y
+          test(candidate.set(u * e.z, w * e.z, -u * e.x - w * e.y))
+        }
+      }
+    }
+    return gap
+  }
+  return advancePlanes(v, a, normal, distance, 1e-8)
 }
 
 function axis(body: Body) {
@@ -83,7 +161,21 @@ export function cylinderCrossing(cylinder: Body, other: Body, p: Vector3, v: Vec
         (i) =>
           Math.hypot(localAxis.getComponent((i + 1) % 3), localAxis.getComponent((i + 2) % 3)) <= 1e-13,
       )
-      if (index === undefined) return
+      if (index === undefined) {
+        if (!v.lengthSq() && !a.lengthSq()) return
+        const inv = cylinder.inverse
+        const edges = axesOf(inv.clone().multiply(other.orientation)).map((e, i) =>
+          e.multiplyScalar(h.getComponent(i)),
+        )
+        return obliqueEntry(
+          p.applyQuaternion(inv),
+          v.applyQuaternion(inv),
+          a.applyQuaternion(inv),
+          radius,
+          height,
+          edges,
+        )
+      }
       const permute = (q: Vector3) =>
         new Vector3(
           q.getComponent((index + 1) % 3),

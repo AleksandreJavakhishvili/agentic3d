@@ -150,3 +150,41 @@ test('skew cylinder sides catch accelerated turnarounds and ignore axial spin', 
   assert.equal(hit.profile!.diagnostics!.cylinderSplits, 1)
   close(hit.impact!.fraction, (1 - Math.sqrt(0.5)) / 2, 2e-6)
 })
+
+test('oblique box grazes a cylinder at a vertex or clipped edge in either ordering', async () => {
+  const y = Math.SQRT2 + 0.999 / Math.sqrt(2),
+    x = 1 + 0.999 / Math.sqrt(2),
+    d = 0.15 / Math.sqrt(2)
+  // Above the cap the 45-degree edge shifts the projected corner
+  // inwards by the excess height. Compensate to keep the same path.
+  for (const z of [0, 1.4, -1.4])
+    for (const reverse of [false, true]) {
+      const scene = fixture(
+        'box',
+        [x - d, y + d - Math.max(0, Math.abs(z) - 1), z],
+        [36 / Math.sqrt(2), -36 / Math.sqrt(2), 0],
+      )
+      scene.parts.left.rotation = [45, 0, 0]
+      if (reverse) {
+        scene.parts.left.shape = scene.physics.bodies.left.shape = 'cylinder'
+        scene.parts.right.shape = scene.physics.bodies.right.shape = 'box'
+        scene.parts.right.rotation = [45, 0, 0]
+        scene.parts.left.rotation = [0, 0, 0]
+      }
+      const hit = await run(scene)
+      assert.equal(hit.profile!.diagnostics!.cylinderSplits, 1)
+      close(hit.impact!.fraction, (0.15 - Math.sqrt(1 - 0.999 ** 2)) / 0.3, 1e-6)
+      assert.deepEqual(hit.frames, (await run(scene, false)).frames)
+      scene.parts.left.position[1] += 0.002
+      assert.ok(!(await run(scene)).impact)
+    }
+})
+
+test('a tilted box reaches a flat cap on a parabolic turnaround', async () => {
+  const scene = fixture('box', [0, 0, 1 + Math.SQRT2 + 0.005], [0, 0, -4.8])
+  scene.parts.left.rotation = [45, 0, 0]
+  scene.physics.gravity = [0, 0, 1152]
+  const hit = await run(scene)
+  assert.equal(hit.profile!.diagnostics!.cylinderSplits, 1)
+  close(hit.impact!.fraction, (1 - Math.sqrt(0.5)) / 2, 2e-6)
+})

@@ -39,7 +39,7 @@ Native plus the shared engine layers covers 18 of the 20 rows at the scopes belo
 
 | Workflow | Boundary |
 | --- | --- |
-| Detect collisions between timesteps | Native checks [all six primitive pair types](PHYSICS.md#hidden-rigid-crossings) under specific orientation and motion conditions. Skew cylinder sweeps use the discrete solver’s inscribed prisms. Tumbling shapes, oblique box–cylinder pairs and offset driven centers rely on bounded subdivisions. |
+| Detect collisions between timesteps | Native checks [all six primitive pair types](PHYSICS.md#hidden-rigid-crossings) under specific orientation and motion conditions. Skew cylinder sweeps use the discrete solver’s inscribed prisms. Tumbling shapes and offset driven centers rely on bounded subdivisions. |
 | Attach complex colliders | [Compound colliders](PHYSICS.md#compound-colliders) support fixed, animated and freely moving assemblies on both backends. Rigid capsules, convex hulls, triangle meshes and terrain remain open. [Tests](../tests/compound.test.ts) |
 
 ## How to interpret the result

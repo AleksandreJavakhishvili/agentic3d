@@ -5,9 +5,11 @@ import { Quaternion, Vector3 } from 'three'
 import { boxEntry, sphereEntry } from '../src/physics/rigid-crossing.ts'
 
 function box(position, [half, rotation]) {
+  const orientation = new Quaternion(...rotation).normalize()
   return {
     position,
-    orientation: new Quaternion(...rotation).normalize(),
+    orientation,
+    inverse: orientation.clone().invert(),
     instance: { half: new Vector3(...half) },
   }
 }
@@ -19,6 +21,14 @@ function entry([p, v, a, ...geometry]) {
   if (shape === 'box-box') {
     const [first, second] = geometry
     return boxPairEntry(box(start, first), box(new Vector3(), second), velocity, curve)
+  }
+  if (shape === 'oblique') {
+    const [[r, h], other] = geometry
+    const cylinder = box(new Vector3(), [
+      [r, r, h],
+      [0, 0, 0, 1],
+    ])
+    return cylinderCrossing(cylinder, box(start, other), start, velocity, curve)
   }
   if (shape === 'skew-prisms') {
     const [[r, h], [s, k]] = geometry

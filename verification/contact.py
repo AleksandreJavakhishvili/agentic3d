@@ -5,6 +5,7 @@
 
 import json
 from fractions import Fraction
+from itertools import combinations
 from math import sqrt, cos, sin, pi
 from pathlib import Path
 from random import Random
@@ -201,6 +202,18 @@ def compare_crossings():
             cases.append((p, v, a, [r,h], other))
         check_entries(pair, cases)
 
+    cases = []
+    for i in range(64):
+        p = [-4, rng.randrange(-20, 21)/8, rng.randrange(-20, 21)/8]
+        a = [rng.randrange(-32, 33)/8 for _ in range(3)] if i % 2 else zero
+        v = [8-a[0], rng.randrange(-8, 9)/8-a[1], rng.randrange(-8, 9)/8-a[2]]
+        cylinder = [rng.randrange(2, 10)/8 for _ in range(2)]
+        tilted = box()
+        while any(abs(row[2]) == sum(k*k for k in tilted[1]) for row, _ in box_planes(tilted)):
+            tilted = box()
+        cases.append((p, v, a, cylinder, tilted))
+    check_entries("oblique", cases)
+
 
 def perpendicular_prisms(coords, first, second):
     # The first axis is Y and the second is Z. Choose a common X.
@@ -240,7 +253,7 @@ def cylinder_contact(shape, coords, cylinder, other):
     return And(excess(z,h) <= height, x*x+y*y <= (r+radius)**2)
 
 
-def inside_box(point, box):
+def box_planes(box):
     # Apply the inverse rotation with integer quaternion coefficients. Keep
     # the norm squared on the right to avoid any square root or rounding.
     half, (x, y, z, w) = box
@@ -250,8 +263,48 @@ def inside_box(point, box):
         [2*(x*y-w*z), scale-2*(x*x+z*z), 2*(y*z+w*x)],
         [2*(x*z+w*y), 2*(y*z-w*x), scale-2*(x*x+y*y)],
     ]
-    local = [sum(k*q for k, q in zip(row, point)) for row in rows]
-    return And(*[And(-h*scale <= q, q <= h*scale) for q, h in zip(local, half)])
+    return [(row, scale*h) for row, h in zip(rows, half)]
+
+
+def inside_box(point, box):
+    return And(*[sum(k*q for k, q in zip(row, point))*sign <= h
+                 for row, h in box_planes(box) for sign in [-1, 1]])
+
+
+def oblique_contact(coords, cylinder, box):
+    # Eliminate Z from the six box planes and the two cap planes.
+    # Each pair of lower and upper bounds gives one XY half-plane.
+    radius, height = map(RealVal, cylinder)
+    planes = box_planes(box)
+    above, below, flat = [], [], []
+    above.append((0, 0, 1, height))
+    below.append((0, 0, -1, height))
+    for row, limit in planes:
+        for sign in [-1, 1]:
+            x, y, z = [k*sign for k in row]
+            bound = RealVal(limit) + sum(sign*k*q for k, q in zip(row, coords))
+            (above if z > 0 else below if z < 0 else flat).append((x, y, z, bound))
+    for x, y, z, b in above:
+        for i, j, k, c in below:
+            flat.append((z*i-k*x, z*j-k*y, 0, z*c-k*b))
+
+    # The projected polygon exists iff the Z intervals overlap.
+    # Its closest point to the origin is either the origin, a projection
+    # onto one bounding line or a vertex supported by two normals.
+    reach = height + sum(RealVal(h)*abs(row[2]) for (row, _), h in zip(planes, box[0])) / sum(k*k for k in box[1])
+    tests = [coords[2] <= reach, -coords[2] <= reach]
+    for x, y, _, b in flat:
+        tests.append(Or(b >= 0, b*b <= radius*radius*(x*x+y*y)))
+    for (x, y, _, b), (i, j, _, c) in combinations(flat, 2):
+        det = x*j-y*i
+        if not det:
+            continue
+        # Cramer's rule. Test the corner only if its negative belongs
+        # to the positive cone of both outward normals.
+        px, py = b*j-c*y, c*x-b*i
+        tests.append(Or(px*j-py*i > 0, x*py-y*px > 0,
+                        px*px+py*py <= radius*radius*det*det))
+    return And(*tests)
 
 
 def check_entries(shape, cases):
@@ -259,7 +312,9 @@ def check_entries(shape, cases):
     for case, time in zip(cases, results, strict=True):
         p, v, a, *geometry = case
         coords = [RealVal(x) + u*RealVal(y) + u*u*RealVal(z) for x, y, z in zip(p, v, a)]
-        if shape == "skew-prisms":
+        if shape == "oblique":
+            contact = oblique_contact(coords, *geometry)
+        elif shape == "skew-prisms":
             contact = perpendicular_prisms(coords, *geometry)
         elif shape.endswith("-cylinder"):
             contact = cylinder_contact(shape, coords, *geometry)
