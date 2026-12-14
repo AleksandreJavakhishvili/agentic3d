@@ -4,7 +4,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
-[Physics refinement](PHYSICS.md#compare-crossing-times) now reports crossing time ranges, including disagreements within a single tick. A native Return Trip replay at 30 Hz exposes at least 8.33 ms of variation at the 6 mm mark across four resolutions.
+[Physics refinement](PHYSICS.md#compare-crossing-times) now reports crossing time ranges, including disagreements within a single tick. A native Return Trip replay at 30 Hz exposes at least 8.33 ms of variation at the 6 mm mark across four resolutions. Opting into [native motor refinement](PHYSICS.md#resolve-fast-native-motors) at 0.1 reduces peak travel error over seven ticks from 0.889 to 0.053 mm with one configured substep. The solver uses 140 integration intervals instead of 13.
 
 [Joint watches](SANDBOX.md#joint-crossings) can now sample internal solver subdivisions. [Regression tests](../tests/joint-substeps.test.ts) compare a fast hinge against its predicted crossing time and exercise the same trigger in simulation, game replay and timestep refinement on both backends.
 

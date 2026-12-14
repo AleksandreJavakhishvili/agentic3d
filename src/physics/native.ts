@@ -172,6 +172,7 @@ export const backend: PhysicsBackend = {
     gravity,
     dt,
     contactTiming,
+    motorStepLimit,
     cloth,
     joints,
     onContact,
@@ -260,6 +261,7 @@ export const backend: PhysicsBackend = {
       velocityPasses: 0,
       velocityLimitHits: 0,
       substeps: 0,
+      ...(motorStepLimit !== undefined && { motorExtraSteps: 0 }),
       sphereSplits: 0,
       boxSplits: 0,
       cylinderSplits: 0,
@@ -601,6 +603,13 @@ export const backend: PhysicsBackend = {
         }
         if (count > 512)
           throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
+        // CCD and motors share the same interval. Integrate the coupled world
+        // together so contacts, travel stops and effort caps see the same h.
+        if (motorStepLimit !== undefined && mounts) {
+          const divisions = Math.max(count, mounts.motorDivisions(dt, motorStepLimit))
+          stats.motorExtraSteps! += divisions - count
+          count = divisions
+        }
         const base = dt / count
         // Probe copies of the free trajectories before the contact solver applies
         // its impulses and position corrections. Never rewind the live bodies.

@@ -287,11 +287,25 @@ export function nativeJoints(
     }
     if ('motor' in c && c.motor)
       targets.set(j.name, 'velocity' in c.motor ? c.motor.velocity : c.motor.position)
-    return { j, a: roots[j.a], b: roots[j.b] }
+    const motor = 'motor' in c ? c.motor : undefined
+    const rate = motor
+      ? Math.max(motor.damping, 'stiffness' in motor ? Math.sqrt(motor.stiffness) : 0)
+      : 0
+    return { j, a: roots[j.a], b: roots[j.b], rate }
   })
   const start = new Map<Mount, ReturnType<typeof block>['locked']>()
   const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
   return {
+    motorDivisions(dt: number, limit: number) {
+      let rate = 0
+      for (const pair of pairs) if (pair.a.enabled && pair.b.enabled) rate = Math.max(rate, pair.rate)
+      const divisions = Math.ceil((dt * rate) / limit)
+      if (divisions > 512)
+        throw Error(
+          'Native motor requires more than 512 subdivisions. Increase motorStepLimit or substeps, or reduce dt.',
+        )
+      return Math.max(1, divisions)
+    },
     observe: (sink: Observer) => {
       observer = sink
     },

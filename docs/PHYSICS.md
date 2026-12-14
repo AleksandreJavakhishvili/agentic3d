@@ -738,6 +738,37 @@ For a [replayable joint certificate](../verification/README.md#replay-joint-cont
 
 The [energy monitor](#mechanical-energy) tracks native motor work. Rapier motor work is unavailable through the adapter. Use [joint impulse balances](../verification/README.md#joint-impulse-balances) to check the final native velocity solve against observed body motion. The separate contact certificates still exclude joints. The [tests](../tests/joints.test.ts) check motion, momentum transfer, limits, effort caps, rotated prefab placement, replay and offline input.
 
+### Resolve fast native motors
+
+Set `physics.motorStepLimit` on a native scene with a motorized hinge or slider. Omit it to preserve the existing integration schedule. Try 0.1, then halve it and compare position, speed, [crossing windows](#compare-crossing-times) and cost. The allowed range is greater than zero through one. This dimensionless setting limits the step relative to motor response time. It gives no absolute guarantee on position error.
+
+For each configured substep the solver finds the highest rate among motors with both endpoints enabled. A velocity motor uses damping. A position motor uses the larger of damping and the square root of stiffness. For substep duration H the solver uses at least `ceil(H × rate / motorStepLimit)` subdivisions. CCD can require more. All bodies advance together so contact and stop constraints share the motor's effort budget. Motors at rest still incur the cost. The native cap remains 512 subdivisions per configured substep. If exceeded, increase the limit or configured substeps, or reduce dt.
+
+The extra solves leave game inputs, scheduled forces and configured spring and strand sampling on their original clocks. They can change trajectories throughout the world. Solver-sampled watches see the added intervals. Joint certificates include all solves, so shorten the capture range if needed. In `simulate` with `profile:true`, `profile.diagnostics.substeps` counts all native integration intervals. `motorExtraSteps` counts intervals added above the initial CCD subdivision count at each step. It excludes later contact splits. This counter cannot predict the cost of a separate run with different motion.
+
+Run a 30 Hz velocity motor check in a private workspace.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  node -e 'const s=require("./examples/return-trip.json"); Object.assign(s.physics,{dt:1/30,substeps:1,motorStepLimit:0.1});console.log(JSON.stringify(s))' > "$AGENTIC3D_HOME/motor.json"
+  npm run -s open -- "$AGENTIC3D_HOME/motor.json" >/dev/null
+  npm run -s x simulate '{"steps":7,"profile":true}'
+  npm run -s x refine_physics '{"steps":10,"jointWatches":[{"joint":"shuttle","metric":"travelMm","at":6,"direction":"rising","sampling":"solver"}]}'
+)
+```
+
+The unloaded slider starts from rest and follows the reference equation dv/dt = 60(32 − v). Its reference travel in mm is 32(t − (1 − exp(−60t))/60) with t in seconds. The [regression test](../tests/motor-resolution.test.ts) compares all seven tick endpoints. The motor impulse changes speed at the end of each integration interval, so longer intervals delay travel.
+
+| Motor step limit | Peak travel error (mm) | Integration intervals |
+| --- | ---: | ---: |
+| Omitted | 0.88880 | 13 |
+| 0.2 | 0.10667 | 70 |
+| 0.1 | 0.05333 | 140 |
+| 0.05 | 0.02667 | 280 |
+
+At 0.1 the four resolutions have overlapping 6 mm crossing windows, with a maximum possible spread of 2.5 ms. The analytical crossing is about 204.17 ms. The one-substep run brackets it late, at 205.00–206.67 ms. Shared internal subdivisions can make coarse and fine runs agree while both retain integration error.
+
 ## Springs and elastic cables
 
 The [pendulum wave](../examples/pendulum-wave.json) hangs seven colored spheres from a rotated rail. Each sphere has two elastic cables. Reduced gravity slows the swing for review. Try the [movie](../../Pendulum%20wave.mp4) or [animated GLB](../../Pendulum%20wave.glb). Reproduce from the studio directory in a fresh workspace.

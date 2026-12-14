@@ -98,6 +98,14 @@ const body = z.discriminatedUnion('type', [
 export const physicsEngineSchema = z.enum(['rapier', 'native'])
 export const physicsSchema = z.strictObject({
   backend: physicsEngineSchema.default('rapier'),
+  motorStepLimit: z
+    .number()
+    .positive()
+    .max(1)
+    .optional()
+    .describe(
+      'Native motors only. Limit solver interval times max(damping, sqrt(stiffness)). Smaller values increase accuracy and cost. Try 0.1.',
+    ),
   contactTiming: z
     .literal('entry')
     .optional()
@@ -157,6 +165,11 @@ function prepare(frame: Frame) {
   if (!config) return
   const parsed = physicsSchema.parse(config)
   const { gravity, dt, bodies, backend, medium, joints, impulses = [], forces = [] } = parsed
+  if (parsed.motorStepLimit !== undefined) {
+    if (backend !== 'native') throw Error('motorStepLimit requires native physics')
+    if (!Object.values(joints ?? {}).some((j) => 'motor' in j && j.motor))
+      throw Error('motorStepLimit requires a motorized joint')
+  }
   if (parsed.contactTiming && backend !== 'native') throw Error('contactTiming requires native physics')
   for (const { target } of impulses) {
     if (bodies[target]?.type !== 'dynamic')
@@ -260,6 +273,7 @@ function prepare(frame: Frame) {
   return {
     gravity,
     dt,
+    ...(parsed.motorStepLimit && { motorStepLimit: parsed.motorStepLimit }),
     ...(parsed.contactTiming && { contactTiming: parsed.contactTiming }),
     instances,
     backend,
@@ -315,6 +329,7 @@ export type Solver = {
   angularProfile?(): { extraSteps: number; splitIntervals: number; maxDivisions: number }
   diagnostics?(): {
     substeps: number
+    motorExtraSteps?: number
     sphereSplits: number
     boxSplits: number
     cylinderSplits: number
