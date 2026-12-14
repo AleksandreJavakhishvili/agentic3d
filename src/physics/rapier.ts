@@ -1,3 +1,5 @@
+import type { Loads } from './forces.js'
+import { axialInertia, bodyProperties } from './impulse.js'
 import { rapierImpacts } from './rapier-impact.js'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Matrix4, Quaternion, Vector3 } from 'three'
@@ -52,10 +54,26 @@ export const backend: PhysicsBackend = {
               ? RAPIER.RigidBodyDesc.kinematicPositionBased()
               : RAPIER.RigidBodyDesc.dynamic()
                   // Slow assemblies can still have considerable tip speed.
-                  .setCanSleep(!instance.assembly && !drivenByMotor.has(index))
+                  .setCanSleep(!config.rotationAxis && !instance.assembly && !drivenByMotor.has(index))
                   .setLinvel(...config.velocity)
                   .setAngvel(new Vector3(...config.angularVelocity))
                   .setCcdEnabled(config.ccd)
+        if (config.type === 'dynamic' && config.rotationAxis) {
+          const axis = config.rotationAxis
+          desc.enabledRotations(axis === 'x', axis === 'y', axis === 'z')
+          if (axis !== 'locked') {
+            // Only one degree of freedom remains. Isotropic principal moments
+            // avoid off-axis gyroscopic drift on tilted and compound rotors.
+            const props = bodyProperties(instance)
+            const inertia = axialInertia(props, props.spinAxis!, rotation.clone().invert())
+            desc.setAdditionalMassProperties(
+              config.mass,
+              instance.assembly?.center ?? instance.center,
+              new Vector3().setScalar(inertia),
+              rotation.clone().invert(),
+            )
+          }
+        }
         return world.createRigidBody(
           desc.setTranslation(position.x, position.y, position.z).setRotation(rotation),
         )
@@ -69,8 +87,17 @@ export const backend: PhysicsBackend = {
           .setTranslation(center.x, center.y, center.z)
           .setFriction(config.friction)
           .setRestitution(config.restitution)
-        if (config.type === 'dynamic') shape.setMass(assembly?.mass ?? config.mass)
-        if (onImpact) shape.setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
+        if (config.type === 'dynamic')
+          shape.setMass(
+            config.rotationAxis && config.rotationAxis !== 'locked'
+              ? 0
+              : (assembly?.mass ?? config.mass),
+          )
+        if (
+          onImpact ||
+          (config.type === 'dynamic' && config.rotationAxis && config.rotationAxis !== 'locked')
+        )
+          shape.setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
         const physical = world.createCollider(shape, body)
         names.set(physical.handle, instance.assembly ? instance.owner : instance.name)
         return { body, instance, physical }
@@ -142,8 +169,41 @@ export const backend: PhysicsBackend = {
         for (const sheet of sheets.values()) if (sheet.isSleeping()) world.wakeUpSoftBody(sheet, true)
       }
       const driven = bodies.filter((b) => b.instance.drive)
-      const impacts = onImpact ? rapierImpacts(world, bodies, dt, auditSubsteps, onImpact) : undefined
-      const advance = impacts?.run ?? (() => world.step())
+      // A free one-axis rotor has constant scalar angular momentum. Rapier
+      // accumulates roundoff when rotating its inertia tensor each step.
+      // Preserve free spin only when no solver or external load could change it.
+      const rotors = rigid.flatMap((body, i) => {
+        const { config } = instances[i]
+        if (
+          !body ||
+          config.type !== 'dynamic' ||
+          !config.rotationAxis ||
+          config.rotationAxis === 'locked' ||
+          sheets.size ||
+          joints?.some(({ a, b }) => a === i || b === i)
+        )
+          return []
+        return [{ body, axis: config.rotationAxis, spin: new Vector3() }]
+      })
+      const loaded = rotors.length ? new Set<RAPIER.RigidBody>() : undefined
+      const impacts =
+        onImpact || loaded
+          ? rapierImpacts(world, bodies, dt, auditSubsteps, onImpact, loaded)
+          : undefined
+      function advance(external?: Loads) {
+        if (!impacts) return world.step()
+        if (loaded) {
+          loaded.clear()
+          if (external) for (const i of external.keys()) loaded.add(bodies[i].body)
+          for (const { body, axis, spin } of rotors) spin.setScalar(0)[axis] = body.angvel()[axis]
+        }
+        impacts.run()
+        if (loaded)
+          for (const { body, spin, axis } of rotors) {
+            if (loaded.has(body)) spin[axis] = body.angvel()[axis]
+            body.setAngvel(spin, false)
+          }
+      }
       return {
         clothPositions: (name) => sheets.get(name)!.particlePositions(),
         motion(i) {
@@ -212,7 +272,7 @@ export const backend: PhysicsBackend = {
               body.addForce(force, true)
               body.addTorque(moment, true)
             }
-            advance()
+            advance(external)
           } finally {
             // Rapier user forces persist until explicitly cleared.
             for (const index of external.keys()) {

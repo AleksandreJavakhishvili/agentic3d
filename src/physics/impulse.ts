@@ -11,6 +11,7 @@ export function carrierMotion({ velocity, spin, orientation }: ReturnType<Solver
 }
 
 type Body = {
+  spinAxis?: Vector3
   invMass: number
   inverseTensor?: Matrix3
   tensor?: Matrix3
@@ -38,7 +39,24 @@ export function spinMomentum(b: Pick<Body, 'tensor' | 'invInertia'>, local: Vect
 export function angularVelocity(b: Pick<Body, 'inverseTensor' | 'invInertia'>, local: Vector3) {
   return b.inverseTensor ? local.applyMatrix3(b.inverseTensor) : local.multiply(b.invInertia)
 }
+// For a world-axis constraint, the local direction of the axis stays constant.
+export function axialInertia(
+  body: Pick<Body, 'tensor' | 'invInertia'>,
+  axis: Vector3,
+  inverse: Quaternion,
+) {
+  const local = axis.clone().applyQuaternion(inverse)
+  return local.dot(spinMomentum(body, local.clone()))
+}
 export function torque(body: Body, moment: Vector3) {
+  // A constrained rotor has scalar inertia uᵀ I u about its world axis.
+  // Projecting the unconstrained acceleration gives the wrong result for tilted bodies.
+  if (body.spinAxis) {
+    const axis = body.spinAxis
+    const load = axis.dot(moment)
+    if (!load) return new Vector3()
+    return axis.clone().multiplyScalar(load / axialInertia(body, axis, body.inverse))
+  }
   return angularVelocity(body, moment.clone().applyQuaternion(body.inverse)).applyQuaternion(
     body.orientation,
   )
@@ -71,7 +89,10 @@ export function massProperties(config: PhysicsInput['instances'][number]['config
             (3 * invMass) / (x * x + y * y),
           )
 
+  const axis = dynamic && config.rotationAxis
+  const spinAxis = axis ? new Vector3(+(axis === 'x'), +(axis === 'y'), +(axis === 'z')) : undefined
   return {
+    spinAxis,
     radius,
     cylinder,
     invMass,

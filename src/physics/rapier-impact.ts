@@ -51,10 +51,11 @@ export function rapierImpacts(
   parts: Part[],
   dt: number,
   substeps: number,
-  emit: ImpactSink,
+  emit?: ImpactSink,
+  loaded?: Set<RAPIER.RigidBody>,
 ) {
-  const tracks = parts.map(track)
-  const index = new Map(tracks.map((p, i) => [p.physical.handle, i]))
+  const tracks = emit ? parts.map(track) : []
+  const index = new Map(parts.map((p, i) => [p.physical.handle, i]))
   const queue = new RAPIER.EventQueue(true)
   let step = 0
   return {
@@ -68,12 +69,17 @@ export function rapierImpacts(
       queue.drainContactForceEvents((event) => {
         const i = index.get(event.collider1()),
           j = index.get(event.collider2())
-        if (i === undefined || j === undefined) return
+        if (loaded) {
+          if (i !== undefined) loaded.add(parts[i].body)
+          if (j !== undefined) loaded.add(parts[j].body)
+        }
+        if (!emit || i === undefined || j === undefined) return
         const a = tracks[i].body.isDynamic(),
           b = tracks[j].body.isDynamic()
         if (!a && !b) return
         pairs.push((a && !b) || (a === b && i < j) ? [i, j] : [j, i])
       })
+      if (!emit) return
       const clock = impactTime(step++, substeps, dt, 1)
       const events: ImpactEvent[] = []
       for (const [i, j] of pairs.sort(([a, b], [c, d]) => a - c || b - d)) {

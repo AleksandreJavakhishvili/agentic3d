@@ -83,6 +83,12 @@ const body = z.discriminatedUnion('type', [
     ...contact,
     mass: z.number().positive().default(1),
     velocity: vector.default([0, 0, 0]),
+    rotationAxis: z
+      .enum(['x', 'y', 'z', 'locked'])
+      .optional()
+      .describe(
+        'Allow spin around one world axis or lock orientation. Translation stays free. Omit for unrestricted rotation.',
+      ),
     angularVelocity: vector.default([0, 0, 0]),
     ccd: z.boolean().default(true),
   }),
@@ -191,6 +197,12 @@ function prepare(frame: Frame) {
     new Matrix4().fromArray(matrix).decompose(position, rotation, scale)
 
     const config = bodies[name]
+    if (
+      config.type === 'dynamic' &&
+      config.rotationAxis &&
+      config.angularVelocity.some((v, i) => v !== 0 && config.rotationAxis !== 'xyz'[i])
+    )
+      throw Error(name + ' angularVelocity violates rotationAxis')
     const walkTarget =
       config.type === 'kinematic' && config.walk
         ? { position: position.clone(), rotation: rotation.clone() }
@@ -357,6 +369,11 @@ export async function openPhysics(
 ) {
   const input = prepare(frame)
   if (!input) throw Error('Scene has no physics')
+  if (
+    (options.onContact || options.onJointSolve || options.carrierProbe) &&
+    input.instances.some(({ config }) => config.type === 'dynamic' && config.rotationAxis)
+  )
+    throw Error('Contact, joint and carrier certificates exclude rotationAxis reactions')
   if (options.onJointSolve && (input.backend !== 'native' || !input.joints?.length))
     throw Error('Joint observations require native joints')
   if ((options.onContact || options.carrierProbe) && input.backend !== 'native')

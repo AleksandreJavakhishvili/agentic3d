@@ -12,6 +12,7 @@ type State = Pick<
   Body,
   'velocity' | 'spin' | 'orientation' | 'position' | 'inverse' | 'invInertia' | 'invMass' | 'radius'
 > & {
+  spinAxis?: Vector3
   instance: { name: string; drive?: unknown } & Partial<
     Pick<Body['instance'], 'config' | 'half' | 'assembly'>
   >
@@ -383,10 +384,12 @@ export function impactAudit(
       const event = { ...entry.event, body: body.instance.name }
       report.bodyChecks++
       test(event, 'linearImpulse', delta.distanceTo(net), before.momentum.length() + entry.impulseScale)
+      // The world constraint supplies reaction torque on the locked axes.
+      const residual = after.angular.sub(before.angular).sub(torque)
       test(
         event,
         'angularImpulse',
-        after.angular.sub(before.angular).distanceTo(torque),
+        body.spinAxis ? Math.abs(residual.dot(body.spinAxis)) : residual.length(),
         before.angular.length() + entry.angularScale,
       )
       change.add(delta)

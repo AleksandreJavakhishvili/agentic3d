@@ -68,6 +68,16 @@ The [carrier certificate](../verification/README.md#verify-fiber-reactions-in-yo
 
 Each body requires `type` (`fixed`, `kinematic` or `dynamic`) and `shape` (`box`, `sphere` or `cylinder`). Optional contact properties are nonnegative `friction` (default 0.5) and `restitution` from 0 to 1 (default 0). Dynamic bodies also accept positive `mass` in kg (default 1), world XYZ `velocity` in mm/s and `angularVelocity` in radians/s (both default to zero), and `ccd` for continuous collision detection (default true).
 
+Dynamic bodies can set `rotationAxis` to `x`, `y` or `z` for spin about one world axis through the center of mass. Set it to `locked` to hold the initial orientation, or omit it for free rotation. Translation stays free in all three directions. Initial `angularVelocity` must respect the constraint. For example, a puck can keep its cylindrical collider and stay upright during off-center strikes.
+
+```json
+{ "type": "dynamic", "shape": "cylinder", "rotationAxis": "z", "angularVelocity": [0, 0, 2] }
+```
+
+Both backends use the scalar moment of inertia about the permitted axis, including the parallel-axis contribution of compound children. The [rotor tests](../tests/rotation-axis.test.ts) exercise tilted boxes, compounds, reset, loads and impacts. Rapier preserves the free spin rate across unloaded substeps for single-axis bodies without joints in scenes without cloth. It keeps the solver’s axial response on substeps with applied loads or contact forces. Floating-point pose integration can still drift.
+
+The native contact audit checks angular impulse balance along the free axis. The constraint absorbs the other torque components. A fully locked body has no free angular component. Contact, carrier and joint certificates currently exclude scenes with these constraints because the certificate equations omit the constraint reaction.
+
 Colliders use the center and scaled dimensions of the mesh's local bounding box. Boxes follow object rotation. Spheres use half the largest dimension as radius. Cylinders use half the larger XY dimension as radius and extend along local Z. These are solid approximations. A torus represented by a box will have no collision hole.
 
 ## Speed-dependent rebound

@@ -90,7 +90,7 @@ function rotate(b: Body, h: number) {
   const speed = b.spin.length()
   if (!speed) return
   const delta = new Quaternion().setFromAxisAngle(b.spin.clone().divideScalar(speed), speed * h)
-  if (b.radius) {
+  if (b.radius || b.spinAxis) {
     b.orientation.premultiply(delta).normalize()
   } else {
     const momentum = spinMomentum(b, b.spin.clone().applyQuaternion(b.inverse)).applyQuaternion(
@@ -424,6 +424,7 @@ export const backend: PhysicsBackend = {
               if (b.cylinder && b.invMass) rolling.set(b, null)
               if (a.cylinder && !a.instance.assembly) {
                 const steady =
+                  !a.spinAxis &&
                   !mounts?.attached(a) &&
                   !rolling.has(a) &&
                   b.instance.config.shape === 'box' &&
