@@ -1,3 +1,5 @@
+import rolling from '../examples/rolling.json' with { type: 'json' }
+import marbles from '../examples/marble-run.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import base from '../examples/physics.json' with { type: 'json' }
@@ -78,7 +80,7 @@ test('native profile audits unsampled collisions without changing motion', async
   assert.equal(report.violations, 0)
   assert.deepEqual(result.frames, (await simulate(frame, 12, 12)).frames)
 })
-test('simultaneous dynamic contacts are excluded from isolated impact checks', async () => {
+test('simultaneous dynamic contacts share a closed momentum balance', async () => {
   const frame = setup(
     { left: sphere(-3), center: sphere(0), right: sphere(3) },
     {
@@ -89,8 +91,10 @@ test('simultaneous dynamic contacts are excluded from isolated impact checks', a
   )
   const result = await simulate(frame, 1, 1, { profile: true })
   const report = result.profile!.diagnostics!.impacts!
-  assert.equal(report.skipped.coupled, 2)
-  assert.equal(report.checked, 0)
+  assert.equal(report.coupled, 2)
+  assert.equal(report.checked, 2)
+  assert.equal(report.momentumChecks, 1)
+  assert.equal(report.violations, 0)
 })
 test('runtime audit includes stationary targets and off-center rotation', async () => {
   const frame = setup(
@@ -150,5 +154,21 @@ test('rotating anisotropic bodies pass the audit across 96 off-center approaches
     const report = (await simulate(frame, 12, 12, { profile: true })).profile!.diagnostics!.impacts!
     assert.ok(report.momentumChecks > 0, 'missing collision at case ' + i)
     assert.equal(report.violations, 0, JSON.stringify({ i, report }))
+  }
+})
+
+test('rolling and marble examples satisfy coupled contact balances without changing replay', async () => {
+  for (const scene of [rolling, marbles]) {
+    const frame = evaluate({ ...scene, physics: { ...scene.physics, backend: 'native' } })
+    const result = await simulate(frame, 120, 30, { profile: true })
+    const report = result.profile!.diagnostics!.impacts!
+    assert.ok(report.coupled > 0)
+    if (scene === rolling) {
+      assert.ok(report.multiPoint > 0)
+      assert.ok(report.points >= report.multiPoint * 2)
+    }
+    assert.ok(report.bodyChecks > 0 && report.energyChecks > 0)
+    assert.equal(report.violations, 0, JSON.stringify(report))
+    assert.deepEqual(result.frames, (await simulate(frame, 120, 30)).frames)
   }
 })

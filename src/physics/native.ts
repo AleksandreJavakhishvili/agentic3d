@@ -226,7 +226,7 @@ export const backend: PhysicsBackend = {
       // Distribute the normal load before friction. Otherwise transient
       // slip at the first corner can torque an entire resting stack.
       if (supported.size) relax(Math.min(480, 18 * supported.size ** 2), false)
-      relax(hasAngularContacts ? 64 : 6, true)
+      relax(hasAngularContacts ? 256 : 32, true)
     }
     function resolvePush() {
       const constraints: ReturnType<typeof constraint>[] = []
@@ -289,7 +289,7 @@ export const backend: PhysicsBackend = {
             // Keep one constraint per manifold point through all solver iterations.
             const first = !resolved.has(key)
             if (first) {
-              audit?.record(a, b, c, mu, elasticity, threshold)
+              const receipts = audit?.record(a, b, c, mu, elasticity, threshold)
               // A line contact with a stationary plane can roll continuously.
               // Exclude impacts, rim contacts and bodies in another collision.
               if (b.cylinder && b.invMass) rolling.set(b, null)
@@ -313,7 +313,7 @@ export const backend: PhysicsBackend = {
                 if (b.invMass && !b.radius) supported.add(b)
               }
               for (const point of c.points)
-                constraints.push(constraint(a, b, point, n, mu, elasticity, threshold))
+                constraints.push(constraint(a, b, point, n, mu, elasticity, threshold, receipts))
               resolved.add(key)
             }
             const depth = Math.max(0, overlap)

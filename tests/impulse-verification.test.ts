@@ -51,13 +51,13 @@ test('runtime audit catches silent momentum, energy and normal speed faults', ()
     const a = { ...sphere(1, -1), instance: { name: 'a' } },
       b = { ...sphere(1, 1), instance: { name: 'b' } }
     audit.begin(7, 2, 5)
-    audit.record(a, b, contact, 0, 1, 0)
+    audit.record(a, b, contact, 0, 1, 0).push(() => new Vector3(left + 1, 0, 0))
     a.velocity.x = left
     b.velocity.x = right
     audit.finish()
     const report = audit.snapshot()
     assert.ok(report.violations > 0)
-    assert.equal(report.firstViolation!.metric, metric)
+    assert.ok(report.failures[metric])
     assert.deepEqual(report.firstViolation!.pair, ['a', 'b'])
     assert.deepEqual(
       [report.firstViolation!.tick, report.firstViolation!.substep, report.firstViolation!.subdivision],
@@ -73,10 +73,43 @@ test('audit catches spurious spin even with correct separation and no energy gai
   const a = { ...sphere(1, -1), instance: { name: 'a' } },
     b = { ...sphere(1, 1), instance: { name: 'b' } }
   audit.begin(1, 1, 1)
-  audit.record(a, b, { n: new Vector3(1, 0, 0), overlap: 0, points: [new Vector3()] }, 0, 0, 0)
+  audit
+    .record(a, b, { n: new Vector3(1, 0, 0), overlap: 0, points: [new Vector3()] }, 0, 0, 0)
+    .push(() => new Vector3(1, 0, 0))
   a.velocity.x = b.velocity.x = 0
   a.spin.z = 0.4
   audit.finish()
   assert.equal(audit.snapshot().firstViolation?.metric, 'angularImpulse')
   assert.equal(audit.snapshot().violations, 1)
+})
+
+test('point impulse checks detect invalid friction and torque even when total impulse is correct', () => {
+  const contact = {
+    n: new Vector3(1, 0, 0),
+    overlap: 0,
+    points: [new Vector3(0, 1, 0), new Vector3(0, -1, 0)],
+  }
+  for (const [load, tangent, metric] of [
+    [0.5, 0, null],
+    [0.6, 0, 'angularImpulse'],
+    [0.5, 0.4, 'frictionCone'],
+    [1.1, 0, 'normalImpulse'],
+  ] as const) {
+    const audit = impactAudit()
+    const a = { ...sphere(1, -1), radius: 0, instance: { name: 'a' } },
+      b = { ...sphere(1, 1), radius: 0, instance: { name: 'b' } }
+    audit.begin(1, 1, 1)
+    audit.record(a, b, contact, 0.5, 0, 0).push(
+      () => new Vector3(load, tangent, 0),
+      () => new Vector3(1 - load, -tangent, 0),
+    )
+    a.velocity.x = b.velocity.x = 0
+    audit.finish()
+    const report = audit.snapshot()
+    assert.equal(report.points, 2)
+    assert.equal(report.multiPoint, 1)
+    assert.equal(report.failures.linearImpulse, undefined)
+    if (metric) assert.ok(report.failures[metric])
+    else assert.equal(report.violations, 0)
+  }
 })

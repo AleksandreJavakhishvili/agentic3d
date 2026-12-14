@@ -84,6 +84,7 @@ export function constraint(
   mu: number,
   restitution: number,
   threshold: number,
+  receipts?: Array<() => Vector3>,
 ) {
   const ra = a.radius ? n.clone().multiplyScalar(-a.radius) : point.clone().sub(a.position)
   const rb = b.radius ? n.clone().multiplyScalar(b.radius) : point.clone().sub(b.position)
@@ -94,8 +95,17 @@ export function constraint(
   const tangent = new Vector3()
     .crossVectors(Math.abs(n.x) < 0.8 ? new Vector3(1, 0, 0) : new Vector3(0, 1, 0), n)
     .normalize()
+  const bitangent = new Vector3().crossVectors(n, tangent)
   const u = row(tangent),
-    v = row(new Vector3().crossVectors(n, tangent))
+    v = row(bitangent)
+  // Read the accumulated rows only after the final relaxation pass.
+  receipts?.push(() =>
+    n
+      .clone()
+      .multiplyScalar(normal.total())
+      .addScaledVector(tangent, u.total())
+      .addScaledVector(bitangent, v.total()),
+  )
   // Accumulated impulses can decrease when another contact takes the load.
   return (friction = true) => {
     const load = Math.max(0, normal.predict(target))

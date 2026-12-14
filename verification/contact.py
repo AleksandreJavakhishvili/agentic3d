@@ -197,3 +197,66 @@ normal = [
 ]
 check("off-center normal restitution", normal, outgoing == -e * incoming)
 check("passive normal impulse work", normal, impulse * (incoming + outgoing) <= 0)
+
+# A pair of contact rows on one principal axis. Each contributes angular
+# impulse arm_i * load_i. The same reduction applies to additional rows.
+arm1, arm2, load1, load2, dw1, dw2 = Reals("arm1 arm2 load1 load2 dw1 dw2")
+rows = [inertia > 0, inertia * dw1 == arm1 * load1, inertia * dw2 == arm2 * load2]
+net = arm1 * load1 + arm2 * load2
+check(
+    "two-point angular impulse",
+    rows,
+    inertia * (omega + dw1 + dw2) - inertia * omega == net,
+)
+# Use the proved total angular impulse as a lemma, independent of row count.
+total = Real("total")
+check(
+    "combined angular work",
+    [inertia > 0, inertia * change == total],
+    inertia * ((omega + change) ** 2 - omega**2) == total * (2 * omega + change),
+)
+# Combining two admissible tangent impulses in a common orthonormal
+# tangent plane preserves the Coulomb bound. l1 and l2 are friction budgets.
+tx, ty, ux, uy, l1, l2 = Reals("tx ty ux uy l1 l2")
+length1 = tx**2 + ty**2
+length2 = ux**2 + uy**2
+dot = tx * ux + ty * uy
+check(
+    "tangent plane identity", [], dot**2 + (tx * uy - ty * ux) ** 2 == length1 * length2
+)
+check(
+    "sum of tangent impulses",
+    [],
+    (tx + ux) ** 2 + (ty + uy) ** 2 == length1 + length2 + 2 * dot,
+)
+sq1, sq2, dot12 = Reals("sq1 sq2 dot12")
+check(
+    "combined friction bound",
+    [
+        l1 >= 0,
+        l2 >= 0,
+        sq1 >= 0,
+        sq2 >= 0,
+        sq1 <= l1 * l1,
+        sq2 <= l2 * l2,
+        dot12**2 <= sq1 * sq2,
+    ],
+    sq1 + sq2 + 2 * dot12 <= (l1 + l2) ** 2,
+)
+# At a complementarity solution, loaded points reach their target.
+# Unloaded points can exceed it without doing impulse work.
+target = If(incoming < 0, -e * incoming, 0)
+unilateral = [
+    impulse >= 0,
+    e >= 0,
+    e <= 1,
+    outgoing >= target,
+    impulse * (outgoing - target) == 0,
+]
+passive = impulse * (incoming + outgoing) <= 0
+check("passive incoming normal work", unilateral + [incoming <= 0], passive)
+# Other rows may arrest an initially separating contact. Its own
+# impulse can do positive work, even if the complete group loses energy.
+check(
+    "negative control, pointwise passivity without approach", unilateral, passive, sat
+)

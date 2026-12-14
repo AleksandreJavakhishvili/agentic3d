@@ -8,56 +8,138 @@ type State = Pick<
 > & {
   instance: { name: string; drive?: unknown }
 }
-type Metric = 'momentum' | 'energyGain' | 'normalSpeed' | 'angularImpulse'
-type Event = { pair: [string, string]; tick: number; substep: number; subdivision: number }
+type Metric =
+  | 'momentum'
+  | 'linearImpulse'
+  | 'energyGain'
+  | 'normalSpeed'
+  | 'angularImpulse'
+  | 'normalImpulse'
+  | 'frictionCone'
+  | 'missingImpulse'
+type Event = {
+  pair: [string, string]
+  tick: number
+  substep: number
+  subdivision: number
+  point?: number
+  body?: string
+}
 type Failure = Event & { metric: Metric; error: number | null; tolerance: number | null }
-type Report = {
+export type ImpactReport = {
   checked: number
-  skipped: { coupled: number; manifold: number; driven: number; friction: number }
+  points: number
+  multiPoint: number
+  coupled: number
+  bodyChecks: number
   momentumChecks: number
+  energyChecks: number
+  drivenGroups: number
+  failures: Partial<Record<Metric, number>>
   violations: number
   firstViolation?: Failure
 }
 
-// Read physical quantities independently from the impulse rows. The moment
-// arm stays fixed throughout the velocity solve even if penetration
-// correction has already translated the centers.
-function observe(body: State, point: Vector3, normal: Vector3, sign: number) {
+function state(body: State) {
+  const momentum = body.invMass ? body.velocity.clone().divideScalar(body.invMass) : new Vector3()
+  const angular = body.invMass
+    ? body.spin
+        .clone()
+        .applyQuaternion(body.inverse)
+        .divide(body.invInertia)
+        .applyQuaternion(body.inverse.clone().invert())
+    : new Vector3()
+  return { momentum, angular, energy: (body.velocity.dot(momentum) + body.spin.dot(angular)) / 2 }
+}
+
+type Account = {
+  body: State
+  event: Event
+  before: ReturnType<typeof state>
+  net: Vector3
+  torque: Vector3
+  impulseScale: number
+  angularScale: number
+  neighbors: Account[]
+  driven: boolean
+  supported: boolean
+  contacts: number
+}
+
+// Freeze the arm before penetration correction changes the centers.
+function endpoint(
+  body: State,
+  account: Account | undefined,
+  point: Vector3,
+  normal: Vector3,
+  sign: number,
+) {
   const arm = body.radius
-    ? normal.clone().multiplyScalar(sign * body.radius)
+    ? normal.clone().multiplyScalar(-sign * body.radius)
     : point.clone().sub(body.position)
-  return () => {
-    const velocity = new Vector3().crossVectors(body.spin, arm).add(body.velocity)
-    const momentum = body.invMass ? body.velocity.clone().divideScalar(body.invMass) : new Vector3()
-    const spin = body.spin.clone().applyQuaternion(body.inverse)
-    const angular = body.invMass
-      ? spin.divide(body.invInertia).applyQuaternion(body.inverse.clone().invert())
-      : new Vector3()
-    return {
-      velocity,
-      momentum,
-      angular,
-      arm,
-      energy: (body.velocity.dot(momentum) + body.spin.dot(angular)) / 2,
-    }
+  return {
+    velocity: () => new Vector3().crossVectors(body.spin, arm).add(body.velocity),
+    apply(impulse: Vector3) {
+      if (!account) return
+      account.net.addScaledVector(impulse, sign)
+      account.torque.addScaledVector(arm.clone().cross(impulse), sign)
+      account.impulseScale += impulse.length()
+      account.angularScale += arm.length() * impulse.length()
+    },
   }
 }
 
 export function impactAudit() {
-  const report: Report = {
+  const report: ImpactReport = {
     checked: 0,
-    skipped: { coupled: 0, manifold: 0, driven: 0, friction: 0 },
+    points: 0,
+    multiPoint: 0,
+    coupled: 0,
+    bodyChecks: 0,
     momentumChecks: 0,
+    energyChecks: 0,
+    drivenGroups: 0,
+    failures: {},
     violations: 0,
   }
-  const participants = new Set<State>()
-  const coupled = new Set<State>()
-  const pending: { a: State; b: State; check: () => void }[] = []
-  let clock: Omit<Event, 'pair'>
-  function register(body: State) {
+  const accounts = new Map<State, Account>()
+  const pending: Array<() => void> = []
+  let clock: Pick<Event, 'tick' | 'substep' | 'subdivision'>
+  function test(event: Event, metric: Metric, error: number, scale: number) {
+    const tolerance = 1e-9 * Math.max(1, scale)
+    if (Number.isFinite(error) && Number.isFinite(tolerance) && error <= tolerance) return
+    report.violations++
+    report.failures[metric] = (report.failures[metric] ?? 0) + 1
+    report.firstViolation ??= {
+      ...event,
+      metric,
+      error: Number.isFinite(error) ? error : null,
+      tolerance: Number.isFinite(tolerance) ? tolerance : null,
+    }
+  }
+  function register(body: State, other: State, event: Event) {
     if (!body.invMass) return
-    if (participants.has(body)) coupled.add(body)
-    participants.add(body)
+    let account = accounts.get(body)
+    if (!account) {
+      account = {
+        body,
+        event,
+        before: state(body),
+        net: new Vector3(),
+        torque: new Vector3(),
+        impulseScale: 0,
+        angularScale: 0,
+        neighbors: [],
+        driven: false,
+        supported: false,
+        contacts: 0,
+      }
+      accounts.set(body, account)
+    }
+    account.driven ||= !!other.instance.drive
+    account.supported ||= !other.invMass
+    account.contacts++
+    return account
   }
   function record(
     a: State,
@@ -67,94 +149,107 @@ export function impactAudit() {
     restitution: number,
     threshold: number,
   ) {
-    register(a)
-    register(b)
-    if (contact.points.length !== 1) {
-      report.skipped.manifold++
-      return
+    const event: Event = { ...clock, pair: [a.instance.name, b.instance.name] }
+    const left = register(a, b, event),
+      right = register(b, a, event)
+    if (left && right) {
+      left.neighbors.push(right)
+      right.neighbors.push(left)
     }
-    if (a.instance.drive || b.instance.drive) {
-      report.skipped.driven++
-      return
-    }
-    // A sphere's normal goes through its center. Tangential impulse
-    // cannot change normal speed when every moving body is spherical.
-    if (mu && ((a.invMass && !a.radius) || (b.invMass && !b.radius))) {
-      report.skipped.friction++
-      return
-    }
-    const readA = observe(a, contact.points[0], contact.n, -1),
-      readB = observe(b, contact.points[0], contact.n, 1)
-    const beforeA = readA(),
-      beforeB = readB()
+    const receipts: Array<() => Vector3> = []
     const n = contact.n.clone()
-    const approach = beforeA.velocity.clone().sub(beforeB.velocity).dot(n)
-    const expected = approach >= 0 ? approach : approach < -threshold ? -approach * restitution : 0
-    function test(metric: Metric, error: number, scale: number) {
-      const tolerance = 1e-9 * Math.max(1, scale)
-      if (Number.isFinite(error) && Number.isFinite(tolerance) && error <= tolerance) return
-      report.violations++
-      report.firstViolation ??= {
-        ...clock,
-        pair: [a.instance.name, b.instance.name],
-        metric,
-        error: Number.isFinite(error) ? error : null,
-        tolerance: Number.isFinite(tolerance) ? tolerance : null,
-      }
-    }
-    function angular(before: ReturnType<typeof readA>, after: ReturnType<typeof readA>) {
-      const delta = after.angular.clone().sub(before.angular)
-      const torque = before.arm.clone().cross(after.momentum.clone().sub(before.momentum))
-      const scale =
-        before.angular.length() +
-        after.angular.length() +
-        before.arm.length() * (before.momentum.length() + after.momentum.length())
-      test('angularImpulse', delta.distanceTo(torque), scale)
-    }
-    pending.push({
-      a,
-      b,
-      check() {
-        report.checked++
-        const afterA = readA(),
-          afterB = readB()
-        if (a.invMass && b.invMass) {
-          report.momentumChecks++
-          const initial = beforeA.momentum.clone().add(beforeB.momentum)
-          test(
-            'momentum',
-            initial.distanceTo(afterA.momentum.clone().add(afterB.momentum)),
-            beforeA.momentum.length() + beforeB.momentum.length(),
-          )
+    const points = contact.points.map((point, index) => {
+      const x = endpoint(a, left, point, n, 1),
+        y = endpoint(b, right, point, n, -1)
+      const va = x.velocity(),
+        vb = y.velocity()
+      const scale = va.length() + vb.length()
+      const approach = va.sub(vb).dot(n)
+      const target = approach < -threshold ? -approach * restitution : 0
+      return () => {
+        const at = { ...event, point: index }
+        const impulse = receipts[index]?.()
+        if (!impulse) {
+          test(at, 'missingImpulse', 1, 1)
+          return
         }
-        if (a.invMass) angular(beforeA, afterA)
-        if (b.invMass) angular(beforeB, afterB)
-        const energy = beforeA.energy + beforeB.energy
-        test('energyGain', afterA.energy + afterB.energy - energy, energy)
-        const actual = afterA.velocity.sub(afterB.velocity).dot(n)
-        test(
-          'normalSpeed',
-          Math.abs(actual - expected),
-          beforeA.velocity.length() + beforeB.velocity.length(),
-        )
-      },
+        x.apply(impulse)
+        y.apply(impulse)
+        const load = impulse.dot(n)
+        const friction = impulse.clone().addScaledVector(n, -load).length()
+        test(at, 'normalImpulse', -load, impulse.length())
+        test(at, 'frictionCone', friction - mu * Math.max(0, load), impulse.length())
+        // A point with no load may separate faster than its target because
+        // another point on the same body carries the reaction.
+        const speed = x.velocity().sub(y.velocity()).dot(n)
+        const error = load > 1e-11 ? Math.abs(speed - target) : Math.max(0, target - speed)
+        test(at, 'normalSpeed', error, scale)
+      }
     })
+    pending.push(() => {
+      report.checked++
+      report.points += points.length
+      if (points.length > 1) report.multiPoint++
+      if ((left?.contacts ?? 0) > 1 || (right?.contacts ?? 0) > 1) report.coupled++
+      for (const check of points) check()
+    })
+    return receipts
+  }
+  // A fixed plane does not couple otherwise independent bodies. Only
+  // dynamic neighbors can exchange momentum through the same solve.
+  function checkGroup(start: Account) {
+    const stack = [start]
+    accounts.delete(start.body)
+    let supported = false,
+      driven = false,
+      initial = 0,
+      final = 0,
+      scale = 0
+    const change = new Vector3()
+    while (stack.length) {
+      const entry = stack.pop()!
+      const { body, before, net, torque } = entry
+      const after = state(body)
+      const delta = after.momentum.clone().sub(before.momentum)
+      const event = { ...entry.event, body: body.instance.name }
+      report.bodyChecks++
+      test(event, 'linearImpulse', delta.distanceTo(net), before.momentum.length() + entry.impulseScale)
+      test(
+        event,
+        'angularImpulse',
+        after.angular.sub(before.angular).distanceTo(torque),
+        before.angular.length() + entry.angularScale,
+      )
+      change.add(delta)
+      scale += before.momentum.length()
+      initial += before.energy
+      final += after.energy
+      supported ||= entry.supported
+      driven ||= entry.driven
+      for (const next of entry.neighbors) if (accounts.delete(next.body)) stack.push(next)
+    }
+    if (!supported) {
+      report.momentumChecks++
+      test(start.event, 'momentum', change.length(), scale)
+    }
+    if (driven) report.drivenGroups++
+    else {
+      report.energyChecks++
+      test(start.event, 'energyGain', final - initial, initial)
+    }
   }
   return {
     begin(tick: number, substep: number, subdivision: number) {
       clock = { tick, substep, subdivision }
-      participants.clear()
-      coupled.clear()
+      accounts.clear()
       pending.length = 0
     },
     record,
     finish() {
-      for (const { a, b, check } of pending) {
-        if (coupled.has(a) || coupled.has(b)) report.skipped.coupled++
-        else check()
-      }
+      for (const check of pending) check()
+      for (const account of accounts.values()) checkGroup(account)
+      pending.length = 0
     },
     snapshot: () => structuredClone(report),
   }
 }
-export type ImpactReport = Report
