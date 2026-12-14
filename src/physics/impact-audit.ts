@@ -1,3 +1,4 @@
+import { freezeGeometry, type ContactGeometry } from './geometry-certificate.js'
 import type { Assembly } from './assembly-certificate.js'
 import { spinMomentum } from './impulse.js'
 import { atSpeed, type Restitution } from './restitution.js'
@@ -66,7 +67,12 @@ export type ContactDetails = (
   inertia?: boolean,
   assemblies?: Record<string, Assembly>,
 ) => [ContactEnd, ContactEnd]
-export type ContactSink = (sample: ContactSample, details: ContactDetails, sweep?: SweepSample) => void
+export type ContactSink = ((
+  sample: ContactSample,
+  details: ContactDetails,
+  sweep?: SweepSample,
+  geometry?: () => ContactGeometry,
+) => void) & { geometryTick?: number }
 type Failure = Event & { metric: Metric; error: number | null; tolerance: number | null }
 export type ImpactReport = {
   checked: number
@@ -228,9 +234,15 @@ export function impactAudit(onContact?: ContactSink, lookup?: (root: number) => 
     mu: number,
     law: Restitution,
     threshold: number,
-    partA: State = a,
-    partB: State = b,
+    colliderA?: Body,
+    colliderB?: Body,
   ) {
+    const partA = colliderA ?? a,
+      partB = colliderB ?? b
+    const geometry =
+      onContact?.geometryTick === clock.tick && colliderA && colliderB
+        ? freezeGeometry(colliderA, colliderB, contact.overlap)
+        : undefined
     const event: Event = { ...clock, pair: [partA.instance.name, partB.instance.name] }
     const left = register(a, b, event),
       right = register(b, a, event)
@@ -286,6 +298,7 @@ export function impactAudit(onContact?: ContactSink, lookup?: (root: number) => 
             return [x.details(inertia), y.details(inertia)]
           },
           split?.first === partA && split.second === partB ? split.sample : undefined,
+          geometry ? () => geometry(point) : undefined,
         )
         const speed = relative.dot(n)
         if (budget > 0) {

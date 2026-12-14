@@ -114,6 +114,7 @@ for (const source of [
   'Mechanical',
   'InertiaSymmetry',
   'CompoundImpact',
+  'ContactGeometry',
 ]) {
   console.log(
     readFileSync(new URL(`./${source}.lean`, import.meta.url), 'utf8').replace(/^import Std\r?\n/, ''),
@@ -208,6 +209,7 @@ example : Friction.accepts Impact.scale 8 (4*Impact.scale) (3*Impact.scale) 4 2
 #print axioms Inertia.symmetry
 #print axioms Inertia.angularWork
 #print axioms Inertia.compoundWork
+#print axioms ContactGeometry.directionalSeparation
 -- Symmetry and positive diagonals alone would accept this indefinite tensor.
 example : Mechanical.validTensor ⟨⟨0,0,0⟩,⟨1,0,2⟩,⟨0,1,0⟩,⟨2,0,1⟩,[]⟩ = false := by decide +kernel
 #print axioms Friction.minimumWork

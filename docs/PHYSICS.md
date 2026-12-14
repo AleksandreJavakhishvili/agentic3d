@@ -397,7 +397,7 @@ Both native (`agentic3d-rigid-v2`) and Rapier support dynamic, fixed and kinemat
 
 Native sphere-to-cylinder contacts use the circular side, cap or rim directly. Parallel cylinders use overlapping discs and axial intervals. Contacts with a single box face use the exact supporting feature when the cylinder projects inside the face. More complex cases use inscribed prisms with exact cap planes. Box edges use 128 sides and skew cylinder pairs use 64 sides per cylinder. Maximum radial shortfalls are 0.0302% and 0.121% respectively. Grazing contacts can be missed and normals can change abruptly near facet boundaries.
 
-Box pairs use 15 separating axes followed by face clipping or closest edge points. Nearly coplanar faces take priority over isolated edge contacts within 0.6% of the smallest half-extent. Each contact transfers linear and angular momentum. The solver distributes load across resting faces before friction. It checks body pairs directly and targets small scenes. Tall stacks, large mass ratios and prolonged sliding can accumulate drift.
+Box pairs use 15 separating axes followed by face clipping or closest edge points. Nearly coplanar faces take priority over isolated edge contacts within 0.6% of the smallest half-extent. For speculative corner support the solver also caps this gap at the distance fallen from rest under gravity in one integration substep, with a numerical floor of 2e-8 mm. Each contact transfers linear and angular momentum. The solver distributes load across resting faces before friction. It checks body pairs directly and targets small scenes. Tall stacks, large mass ratios and prolonged sliding can accumulate drift.
 
 With CCD enabled, predicted travel includes box and cylinder rotation and moving obstacles. Subdivision targets 35% of the sphere radius, the smallest box half-extent or the smaller of cylinder radius and half-height. Above 512 subdivisions, including extra splits, a step fails explicitly.
 
@@ -601,6 +601,8 @@ Omit `fiber` to [check every selected native rigid point](../verification/README
 Use [review_impact](../verification/README.md#review-saved-impact-evidence) with a saved certificate’s `packetId` and `sha256` to verify additional comparisons without simulating again.
 
 For [first entry between samples](../verification/README.md#first-entry-for-a-scene-collision), open [Glancing impact](../examples/glancing.json) and run `simulate` with `{"steps":1,"certificate":{"tick":1,"sweeps":true,"check":true}}`. The certificate checks a narrow time bracket and the contact normal for each selected sphere pair that triggered a split. Inspect `sweepChecks` and `status`. A request with no matching split fails. This option also works with balances.
+
+Add `"geometry":true` to a native rigid contact certificate to [verify the recorded geometry](../verification/README.md#verify-contact-geometry) before position correction. A successful check covers the selected contacts only.
 
 For [momentum reconstruction](../verification/README.md#reconstruct-contact-momentum), use `"certificate":{"tick":3,"balances":"inertia","check":true}` on native rigid contacts. This checks mass, dimensions, orientation and motion against the recorded linear and angular momentum on both sides of the impulse. It includes the body and group checks below.
 

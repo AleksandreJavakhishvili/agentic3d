@@ -1,3 +1,4 @@
+import { geometrySchema, geometryStatements, type ContactGeometry } from './geometry-certificate.js'
 import { assembly, type Assembly } from './assembly-certificate.js'
 import {
   captureMaterials,
@@ -63,6 +64,12 @@ const selection = z.strictObject({
     .optional()
     .describe(
       'Normal closure and sticking tolerance in mm/s for impact laws. Defaults to 0.0001. Zero requires exact closure.',
+    ),
+  geometry: z
+    .literal(true)
+    .optional()
+    .describe(
+      'Check contact points, overlap, support planes and a shared point against native primitive poses with Lean.',
     ),
   materials: z
     .literal(true)
@@ -158,6 +165,7 @@ const sampleSchema = z.strictObject({
   subdivision: z.int().positive(),
   point: z.int().nonnegative(),
   pair: contactPair,
+  geometry: geometrySchema.optional(),
   ends: z.tuple([endpointSchema, endpointSchema]).optional(),
   sweep: z
     .strictObject({
@@ -198,6 +206,7 @@ const packet = z.strictObject({
     z.literal(17),
     z.literal(18),
     z.literal(19),
+    z.literal(20),
   ]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -228,6 +237,7 @@ async function specification(
     | 'Sweep'
     | 'Inertia'
     | 'CompoundImpact'
+    | 'ContactGeometry'
     | 'Balance'
     | 'Carrier'
     | 'Mechanical'
@@ -279,11 +289,13 @@ function readObservations(data: string) {
     throw Error('Observation outside requested contact filter')
   if (
     version !== packetVersion(filter, mechanical, fiber, samples) ||
-    !!parsed.assemblies !== (version === 19 && filter.balances === 'inertia') ||
+    !!parsed.assemblies !==
+      (samples.some((s) => s.ends?.some((e) => e.owner)) && filter.balances === 'inertia') ||
+    samples.some((s) => !!s.geometry !== !!filter.geometry) ||
     samples.some((sample) => sample.sweep && !filter.sweeps) ||
     samples.some((sample) => !!sample.ends !== !!filter.balances)
   )
-    throw Error('Invalid packet version, balance endpoints or sweep data')
+    throw Error('Invalid packet version, geometry, balance endpoints or sweep data')
   requireFormulaBudget(samples.length, formulas.checks.length)
   if (!!materials !== !!filter.materials) throw Error('Missing or unexpected contact materials')
   if (materials) validateMaterials(samples, materials)
@@ -331,6 +343,7 @@ export async function contactSource(data: string) {
     parsed
   const inertia = filter.balances === 'inertia'
   const balance = filter.balances ? balanceStatements(samples, inertia, parsed.assemblies) : undefined
+  const geometry = filter.geometry ? geometryStatements(samples, parsed.assemblies) : []
   const sweeps = samples.flatMap(({ sweep, normal }, i) =>
     // Rat reduction failures can look like an inconclusive decision. Only
     // report a rejection after the kernel has proved the opposite value.
@@ -349,6 +362,9 @@ export async function contactSource(data: string) {
   const source = [
     spec,
     `-- Observations SHA-256 ${digest}`,
+    ...(balance || geometry.length ? [await specification('Balance')] : []),
+    ...(inertia || geometry.length ? [await specification('Carrier')] : []),
+    ...(geometry.length ? [await specification('ContactGeometry'), ...geometry] : []),
     ...(samples.length && (formulas.checks.length || materials)
       ? [await specification('RigidReading')]
       : []),
@@ -383,8 +399,7 @@ export async function contactSource(data: string) {
     ...(sweeps.length ? [(await specification('Sweep')).replace(/^import Std\n/, ''), ...sweeps] : []),
     ...(balance
       ? [
-          await specification('Balance'),
-          ...(inertia ? [await specification('Carrier'), await specification('Inertia')] : []),
+          ...(inertia ? [await specification('Inertia')] : []),
           ...(parsed.assemblies
             ? [await specification('Mechanical'), await specification('CompoundImpact')]
             : []),
@@ -439,6 +454,7 @@ export async function contactSource(data: string) {
       ? { carrierChecks: carrier.samples.length, layers: carrier.samples[0].loads.map((l) => l.name) }
       : {}),
     ...(sweeps.length ? { sweepChecks: sweeps.length } : {}),
+    ...(geometry.length ? { geometryChecks: geometry.length } : {}),
     ...(balance?.arms ? { armChecks: balance.arms } : {}),
     ...(balance && inertia ? { inertiaChecks: balance.bodies } : {}),
     ...(balance ? { bodyChecks: balance.bodies, energyChecks: balance.groups } : {}),
@@ -495,7 +511,7 @@ export async function checkContactSource(source: string, formulas?: { name: stri
       )
     const index =
       hit &&
-      /^theorem (contact|material|relative|body|inertia|arm|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage|normalClosure|coulomb|passivity|formula|rigidFormula)(\d+)(?:_(\d+))? :/.exec(
+      /^theorem (contact|geometry|material|relative|body|inertia|arm|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage|normalClosure|coulomb|passivity|formula|rigidFormula)(\d+)(?:_(\d+))? :/.exec(
         source.split('\n')[Number(hit[1]) - 1] ?? '',
       )
     if (index?.[1] === 'coverage')
@@ -534,6 +550,7 @@ function packetVersion(
   fiber?: FiberData,
   samples: { ends?: ContactEnd[] }[] = [],
 ) {
+  if (filter.geometry) return 20
   if (samples.some((s) => s.ends?.some((e) => e.owner))) return 19
   if (mechanical?.solids.some((b) => b.assembly)) return 18
   if (filter.materials) return 17
@@ -549,6 +566,8 @@ function packetVersion(
 }
 
 function validateSelection(filter: Filter) {
+  if (filter.geometry && (filter.mechanical || filter.fiber || filter.carrier))
+    throw Error('Geometry requires native rigid contact points')
   if (filter.materials && (filter.mechanical || filter.carrier || filter.fiber))
     throw Error('Materials require native rigid contact points')
   if (filter.velocityToleranceMmS !== undefined && !filter.laws?.some((name) => name !== 'passivity'))
@@ -635,8 +654,17 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
       }
     : undefined
   const assemblies: Record<string, Assembly> = {}
-  const samples: (ContactSample & { ends?: ReturnType<ContactDetails>; sweep?: SweepSample })[] = []
-  function record(sample: ContactSample, details?: ContactDetails, sweep?: SweepSample) {
+  const samples: (ContactSample & {
+    ends?: ReturnType<ContactDetails>
+    sweep?: SweepSample
+    geometry?: ContactGeometry
+  })[] = []
+  function record(
+    sample: ContactSample,
+    details?: ContactDetails,
+    sweep?: SweepSample,
+    geometry?: () => ContactGeometry,
+  ) {
     if (!matches(sample, filter)) return
     if (samples.length === limit)
       throw Error(
@@ -646,6 +674,7 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
       )
     samples.push({
       ...sample,
+      ...(geometry ? { geometry: geometry() } : {}),
       ...(filter.balances
         ? {
             ends: details?.(filter.balances === 'inertia', assemblies),
@@ -654,6 +683,7 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
       ...(filter.sweeps && sweep ? { sweep } : {}),
     })
   }
+  if (filter.geometry) record.geometryTick = filter.tick
   function serialize(revision: number, scene: Scene) {
     if (carrierProbe && !carrier) throw Error('No carrier observations before simulation ended')
     if (mechanicalProbe && !mechanical) throw Error('No mechanical observation before simulation ended')

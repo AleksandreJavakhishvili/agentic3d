@@ -321,7 +321,25 @@ Version 19 keeps the physical part IDs in `pair`. Each dynamic compound endpoint
 
 [CompoundImpact.lean](lean/CompoundImpact.lean) checks the root-relative lever arm by rotating the offset from the mass center to the part center and adding the part-relative `memberArm`. Both observed arms are world vectors in millimeters, captured before positional correction. The residual bound is 10⁻⁸ mm plus 10⁻¹² times the sum of absolute expected components. The checker also reconstructs absolute momentum at both ends of the solve using the assembly tensor. `Inertia.compoundWork` proves the corresponding rotational work identity for any symmetric tensor at a fixed orientation.
 
-These checks assume that the recorded point is a real contact and that the observation includes all relevant impulses. They cannot independently establish surface intersection or rule out a skipped collision. See the [tests](../tests/compound.test.ts) for rotated arms, deterministic replay and deliberately altered evidence.
+Without geometry evidence these checks assume that the recorded point is a real contact and that the observation includes all relevant impulses. They cannot independently establish surface intersection or rule out a skipped collision. See the [tests](../tests/compound.test.ts) for rotated arms, deterministic replay and deliberately altered evidence.
+
+### Verify contact geometry
+
+Request version 20 for selected native rigid impacts. Run from the studio directory with Lean installed.
+
+```sh
+(
+  export AGENTIC3D_HOME=$(mktemp -d)
+  npm run -s open -- examples/twin-impact.json
+  npm run -s x simulate '{"steps":14,"stride":14,"profile":true,"certificate":{"tick":12,"geometry":true,"balances":"inertia","materials":true,"check":true}}'
+)
+```
+
+Expect two `geometryChecks`. Replay offline with `npm run -s physics:check -- <observations> <sha256>` using the paths and digest from the certificate. A geometry failure reports `failedCheck` as `geometry` and a zero-based `failedSample`.
+
+The recorder saves each part's pose and dimensions before position correction. Alternating projections propose a common point. [Lean](lean/ContactGeometry.lean) checks membership in both primitives within 2e-8 mm per extent or radius, the normal, the opposing surface projections against the reported depth within 1e-7 mm and the contact lever arms. With `"balances":"inertia"` the dynamic parts also tie back to the mass model. With `"sweeps":true` the sphere sweep must agree with the contact geometry.
+
+The directional separation theorem is conditional on the support bounds. The check cannot establish minimum penetration, trajectory correctness or the absence of omitted contacts. Approximate cylinder surfaces, speculative support across a small gap or an unsuccessful witness search may prevent certification. See [valid and altered examples](../tests/contact-geometry.test.ts).
 
 ## Energy bounds
 

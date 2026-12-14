@@ -48,7 +48,7 @@ function edgeContact(a: Frame, b: Frame, i: number, j: number, n: Vector3) {
   return p.addScaledVector(u, closest).lerp(q.addScaledVector(v, t), 0.5)
 }
 
-function faceContacts(ref: Frame, inc: Frame, index: number, outward: Vector3, margin: number) {
+function faceContacts(ref: Frame, inc: Frame, index: number, outward: Vector3, gap: number) {
   let face = 0
   for (let i = 1; i < 3; i++) {
     if (Math.abs(inc.axes[i].dot(outward)) > Math.abs(inc.axes[face].dot(outward))) face = i
@@ -72,7 +72,7 @@ function faceContacts(ref: Frame, inc: Frame, index: number, outward: Vector3, m
     polygon = clip(polygon, ref.axes[k].clone().negate(), half - offset, tolerance)
   }
   const depth = (p: Vector3) => ref.half.getComponent(index) - p.clone().sub(ref.center).dot(outward)
-  const contacts = polygon.filter((p) => depth(p) >= -margin)
+  const contacts = polygon.filter((p) => depth(p) >= -gap)
   if (contacts.length) return contacts
 
   // A tolerance-only corner contact can miss a clipping plane by roundoff.
@@ -92,7 +92,12 @@ function faceContacts(ref: Frame, inc: Frame, index: number, outward: Vector3, m
   return [p]
 }
 
-export function boxContact(a: Shape, b: Shape, includePoints = true): Manifold | undefined {
+export function boxContact(
+  a: Shape,
+  b: Shape,
+  includePoints = true,
+  supportGap = 0,
+): Manifold | undefined {
   // Keep all projections relative to B until the final world-space conversion.
   const delta = a.position.clone().sub(b.position)
   const A = frame(a, delta),
@@ -123,11 +128,14 @@ export function boxContact(a: Shape, b: Shape, includePoints = true): Manifold |
   if (!testAxes(A, B, test)) return
 
   if (!includePoints) return { n, overlap, points: [] }
+  // Face preference alone must not load a separated corner. Under
+  // gravity a stack may need predictive support across a small gap.
+  const gap = Math.max(tolerance, Math.min(margin, supportGap))
   const candidates =
     ai < 0
-      ? faceContacts(B, A, bi, n, margin)
+      ? faceContacts(B, A, bi, n, gap)
       : bi < 0
-        ? faceContacts(A, B, ai, n.clone().negate(), margin)
+        ? faceContacts(A, B, ai, n.clone().negate(), gap)
         : [edgeContact(A, B, ai, bi, n)]
   const mid = radius(B, n) - overlap * 0.5
   const points: Vector3[] = []

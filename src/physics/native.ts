@@ -46,7 +46,7 @@ function makeBody(instance: Instance, aggregate = false) {
   }
 }
 export type Body = ReturnType<typeof makeBody>
-function contact(a: Body, b: Body, includePoints = true): Manifold | undefined {
+function contact(a: Body, b: Body, includePoints = true, supportGap = 0): Manifold | undefined {
   if (a.radius || b.radius) {
     const [sphere, other] = a.radius ? [a, b] : [b, a]
     const c = sphereContact(sphere.position, sphere.radius, other)
@@ -54,7 +54,7 @@ function contact(a: Body, b: Body, includePoints = true): Manifold | undefined {
     const point = sphere.position.clone().addScaledVector(c.n, -sphere.radius)
     return { n: a.radius ? c.n : c.n.negate(), overlap: c.overlap, points: [point] }
   }
-  if (!a.cylinder) return b.cylinder ? boxCylinder(a, b) : boxContact(a, b, includePoints)
+  if (!a.cylinder) return b.cylinder ? boxCylinder(a, b) : boxContact(a, b, includePoints, supportGap)
   if (b.cylinder) return cylinderPair(a, b)
   const hit = boxCylinder(b, a)
   if (hit) hit.n.negate()
@@ -224,6 +224,9 @@ export const backend: PhysicsBackend = {
     const crossings = rigidCrossings(fixed, moving)
     const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)
+    // Bound speculative support by free fall from rest over one integration
+    // step. A CCD split on an unrelated body must not change this bound.
+    const supportGap = 0.5 * g.length() * dt * dt
     const contacts = new Map<number, [string, string]>()
     const resting = new Map<number, [Body, Body]>()
     const pushed = new Set<Body>()
@@ -295,7 +298,7 @@ export const backend: PhysicsBackend = {
         if (!a.enabled || !b.enabled || !canCollide(a.groups, b.groups)) continue
         stats.pairChecks++
         stats.narrowPhaseTests++
-        const c = contact(a, b)
+        const c = contact(a, b, true, supportGap)
         if (!c || c.points.length < 3) continue
         contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
         const mu = (a.instance.config.friction + b.instance.config.friction) / 2
@@ -337,7 +340,7 @@ export const backend: PhysicsBackend = {
             // Later position passes need updated separation, but the solver
             // has already captured this pair's contact points.
             const first = !resolved.has(key)
-            const c = contact(a, b, first)
+            const c = contact(a, b, first, supportGap)
             if (!c) return
             if (!contacts.has(key))
               contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
