@@ -78,7 +78,28 @@ The solver refits triangle bounds each pass and checks vertex-to-face and interi
 
 Run `node --import tsx benchmarks/cloth/review.ts --layers --movie` to generate the [Layers example](../examples/layers.ts), a still, animated GLB and MP4 in the parent folder. Omit `--movie` to skip video encoding. An 8 g loose square drops onto a 40 g net. Both meshes deform. The [surface check](../benchmarks/cloth/layers.ts) measures the closest distance over all triangles in each of the first 241 poses, including the initial pose. At 240 Hz with three substeps the 1 mm target yielded a minimum of 0.987 mm on tick 16 and 0.999 mm on tick 240. The contact has a small numerical compression at impact.
 
-This is discrete contact between distinct sheets. Folds within one mesh can still intersect. Start with separated surfaces and make relative travel per substep small compared with the combined radii. The solver cannot reliably untangle intersecting meshes or detect a sheet passing completely through another between samples.
+Sheet contacts use discrete sampling. Start with separated surfaces and make relative travel per substep small compared with the combined radii. The solver cannot reliably untangle intersecting meshes or detect a sheet passing completely through another between samples.
+
+### Cloth self-collision
+
+Set `physics.backend` to `native` and enable `selfCollision: true` on each sheet that needs it. Omission leaves self-collision off. Rapier scenes reject this option when enabled. It acts independently of filters for interactions with other parts. The target separation is twice the particle radius. Use shared indices and several edges across any intended fold. The solver ignores a vertex against its own faces and their immediate neighbors, and ignores edges sharing or directly connected by a mesh edge. This allows local bending. Coarse folds, initial intersections and fast motion can still penetrate.
+
+Self-contact uses the same vertex-to-triangle and edge-to-edge constraints as contact between sheets. The solver traverses unique pairs of branches in a triangle tree and caches nearby features. It rebuilds candidates when any vertex travels more than half the search padding. Dense regions exceeding the cache budget continue testing contacts without reusing the list.
+
+[Fold](../examples/fold.ts) uses one continuous sheet with its base pinned on the Z=0 plane. Generate a still, editable scene and animated GLB, then stop at the first self-contact in an isolated workspace.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  node --import tsx benchmarks/cloth/review.ts --fold
+  npm run -s open -- ../Fold.json
+  npm run -s x simulate '{"steps":240,"stride":240,"stop":{"kind":"selfContact","entity":"ribbon","phase":"begin"}}'
+)
+```
+
+Add `--movie` to the review command to export MP4. The [measurement](../benchmarks/cloth/fold.ts) samples 241 poses at 240 Hz with four solver substeps. With self-collision off, the flap passed through the base and reached Z = −38.575 mm. With it on, first contact occurred at tick 10. The flap reached its minimum height of 0.989 mm at tick 13 and ended at 0.995 mm for a 1 mm target. Heights measure the free flap against the base plane and exclude the connecting bend.
+
+For enabled sheets, `world.selfContact(name)` and `cloth[name].selfContact` report whether any substep touched in the last completed tick. The normal pair list continues to contain distinct objects only. Both `simulate` and `trace_game` accept the breakpoint above. Use `phase: "end"` for the first separated tick after contact.
 
 ## Coupled substeps
 

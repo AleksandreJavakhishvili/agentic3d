@@ -1,3 +1,5 @@
+import { foldScene } from '../../examples/fold.js'
+import { measureFold } from './fold.js'
 import { layersScene } from '../../examples/layers.js'
 import { measureLayers } from './layers.js'
 import { clearance } from './clearance.js'
@@ -10,13 +12,15 @@ import { makeMovie } from '../../src/movie.js'
 
 const native = process.argv.includes('--native')
 const layers = process.argv.includes('--layers')
-const stem = layers ? '../Layers' : native ? '../Native Catch' : '../Catch'
+const fold = process.argv.includes('--fold')
+const stem = fold ? '../Fold' : layers ? '../Layers' : native ? '../Native Catch' : '../Catch'
 function makeScene() {
   const scene = catchScene()
   if (native) scene.physics!.backend = 'native'
   return scene
 }
-if (layers) console.log(await measureLayers())
+if (fold) for (const enabled of [false, true]) console.log({ enabled, ...(await measureFold(enabled)) })
+else if (layers) console.log(await measureLayers())
 else {
   for (const substeps of [1, 6]) {
     const scene = makeScene()
@@ -32,7 +36,7 @@ else {
     console.log(mode, last.cloth!.net, last.transforms.marble?.[14], last.contacts)
   }
 }
-const scene = layers ? layersScene() : makeScene()
+const scene = fold ? foldScene() : layers ? layersScene() : makeScene()
 await writeFile(stem + '.json', JSON.stringify(scene, null, 2) + '\n')
 const quality = { toneMapping: 'filmic', sampler: 'progressive', denoise: true } as const
 for await (const frame of motionFrames(scene, [0.1])) {

@@ -219,7 +219,7 @@ function nativeCloth(sheet: Sheet, bodies: Body[], probe: Probe) {
       return groups
     },
     get mesh() {
-      return (mesh ??= collisionMesh(points, sheet.indices, sheet.name))
+      return (mesh ??= collisionMesh(points, sheet.indices, sheet.name, config.selfCollision))
     },
     setGroups(value: number) {
       groups = value
@@ -243,7 +243,8 @@ export function clothSystem(input: Sheet[], bodies: Body[], probe: Probe) {
   const layers = input.map((c) => nativeCloth(c, bodies, probe))
   const sheets = new Map(layers.map((s) => [s.name, s]))
   // Build ownership against the rest mesh, before any triangle can collapse.
-  if (layers.length > 1) for (const layer of layers) void layer.mesh
+  for (const layer of layers) if (layers.length > 1 || layer.config.selfCollision) void layer.mesh
+  const selfContacts = new Set<string>()
   const collide = sheetContacts()
   const contacts = new Map<string, [string, string]>()
   function record(a: string, b: string) {
@@ -273,8 +274,13 @@ export function clothSystem(input: Sheet[], bodies: Body[], probe: Probe) {
     for (const s of layers) s.begin(h, g)
     for (let pass = 0; pass < 8; pass++) {
       for (const s of layers) s.solve(pass, h)
-      if (layers.length < 2) continue
-      for (const s of layers) s.mesh.update()
+      for (const s of layers) {
+        if (layers.length < 2 && !s.config.selfCollision) continue
+        if (layers.length > 1) s.mesh.update()
+        if (s.config.selfCollision && collide(s.mesh, s.mesh, 2 * s.config.radius, s.config.friction)) {
+          selfContacts.add(s.name)
+        }
+      }
       for (let i = 0; i < layers.length; i++)
         for (let j = i + 1; j < layers.length; j++) {
           const a = layers[i],
@@ -293,5 +299,5 @@ export function clothSystem(input: Sheet[], bodies: Body[], probe: Probe) {
     }
     for (const s of layers) for (const name of s.finish(h, g)) record(s.name, name)
   }
-  return { sheets, contacts, step }
+  return { sheets, contacts, selfContacts, step }
 }

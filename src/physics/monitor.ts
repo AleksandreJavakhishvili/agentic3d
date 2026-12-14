@@ -35,24 +35,30 @@ function measure(session: Session, name: string) {
 export const contactPair = z
   .tuple([id, id])
   .refine(([a, b]) => a !== b, 'Contact requires distinct bodies')
+const phase = z.enum(['begin', 'end']).describe('First touching tick or first subsequent separated tick')
 export const simulationStop = z.discriminatedUnion('kind', [
   physicalStop,
+  z.strictObject({ kind: z.literal('selfContact'), entity: id, phase }),
   z.strictObject({
     kind: z.literal('contact'),
     pair: contactPair,
-    phase: z.enum(['begin', 'end']).describe('First touching tick or first subsequent separated tick'),
+    phase,
   }),
 ])
 export type SimulationStop = z.output<typeof simulationStop>
 
-type ContactStop = Extract<SimulationStop, { kind: 'contact' }>
+type ContactStop = Extract<SimulationStop, { kind: 'contact' | 'selfContact' }>
 export type SimulationHit = PhysicalHit | (ContactStop & { tick: number })
 
 export function monitorContact(frame: Frame, stop: ContactStop) {
   const bodies = expandedPhysics(frame.scene)?.bodies
-  for (const name of stop.pair)
-    if (!bodies || (!Object.hasOwn(bodies, name) && !frame.scene.physics?.cloth?.[name]))
-      throw Error('Unknown physics body ' + name)
+  if (stop.kind === 'selfContact') {
+    if (!frame.scene.physics?.cloth?.[stop.entity]?.selfCollision)
+      throw Error('Expected cloth with selfCollision enabled: ' + stop.entity)
+  } else
+    for (const name of stop.pair)
+      if (!bodies || (!Object.hasOwn(bodies, name) && !frame.scene.physics?.cloth?.[name]))
+        throw Error('Unknown physics body ' + name)
   let touching = false
   return (tick: number, now: boolean) => {
     const match = now !== touching && now === (stop.phase === 'begin')

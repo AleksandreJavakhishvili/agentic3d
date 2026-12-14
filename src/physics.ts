@@ -103,6 +103,8 @@ function prepare(frame: Frame) {
   const cloth = clothNames.map((name) => {
     if (Object.hasOwn(bodies, name)) throw Error('Cloth cannot also be a rigid body: ' + name)
     const layer = config.cloth![name]
+    if (layer.selfCollision && backend !== 'native')
+      throw Error('Cloth selfCollision requires native physics: ' + name)
     return clothInput(frame, name, layer, groups(layer, layer.collidesWith), ids)
   })
   if (!names.length && !cloth.length) throw Error('Physics needs at least one body')
@@ -187,6 +189,7 @@ type ImpactProbe = {
   }
 }
 export type Solver = {
+  selfContacts?: ReadonlySet<string>
   clothPositions?(name: string): Float32Array
   supportsImpact?: boolean
   motion(index: number): { position: Vector3; orientation: Quaternion; velocity: Vector3; spin: Vector3 }
@@ -241,6 +244,7 @@ export async function openPhysics(frame: Frame) {
   // Rigid indices stay stable for ray and path queries. Sheets have
   // their own handles but share the same collision-layer table.
   const activeGroups = [...instances, ...input.cloth].map((body) => body.groups)
+  const selfContacts = new Set<string>()
   const clothByName = new Map(input.cloth.map((c, i) => [c.name, { ...c, index: i + instances.length }]))
   const groupOf = (name: string) => activeGroups[indices.get(name) ?? clothByName.get(name)!.index]
   function clothPositions(name: string) {
@@ -308,9 +312,21 @@ export async function openPhysics(frame: Frame) {
     backend: backend.name,
     clothPositions,
     hasCloth: input.cloth.length > 0,
+    selfContact(name: string) {
+      check()
+      if (!clothByName.get(name)?.config.selfCollision)
+        throw Error('Expected cloth with selfCollision enabled: ' + name)
+      return selfContacts.has(name)
+    },
     clothState: () =>
       Object.fromEntries(
-        input.cloth.map((c) => [c.name, clothSummary(c.positions, clothPositions(c.name))]),
+        input.cloth.map((c) => [
+          c.name,
+          {
+            ...clothSummary(c.positions, clothPositions(c.name)),
+            ...(c.config.selfCollision ? { selfContact: selfContacts.has(c.name) } : {}),
+          },
+        ]),
       ),
     hasSprings: !!springs,
     get hasForces() {
@@ -346,6 +362,7 @@ export async function openPhysics(frame: Frame) {
         const { target, vector, at } = input.impulses[nextImpulse++]
         apply(indices.get(target)!, vector, at)
       }
+      selfContacts.clear()
       external = forces.step(ticks + 1, solver, disabled)
       // Inputs and world-space loads belong to the authored tick. Advance
       // the coupled spring/contact system on a finer clock within it.
@@ -364,6 +381,7 @@ export async function openPhysics(frame: Frame) {
         }
         const capture = probe?.hit ? undefined : probe
         solver.step(seconds, external, capture)
+        if (solver.selfContacts) for (const name of solver.selfContacts) selfContacts.add(name)
         if (count > 1) {
           if (capture?.hit) capture.hit.fraction = (i + capture.hit.fraction) / count
           for (const pair of solver.contacts()) contacts.set(pair.join('\0'), pair)
@@ -505,7 +523,8 @@ export async function simulate(
     const observe = observedNames(options.observe, stop)
     const monitor = monitorMotion(world, observe, stop?.kind === 'physics' ? stop : undefined)
     let breakpoint: SimulationHit | null = null
-    const contact = stop?.kind === 'contact' ? monitorContact(frame, stop) : undefined
+    const contact =
+      stop?.kind === 'contact' || stop?.kind === 'selfContact' ? monitorContact(frame, stop) : undefined
     monitor.inspect(0)
     const snapshot = (step: number, contacts = world.contacts()) => ({
       step,
@@ -523,6 +542,8 @@ export async function simulate(
       impact = world.step(pair)
       if (profile) profile.stepMs += performance.now() - before
       if (observe.length) breakpoint = monitor.inspect(step) ?? null
+      if (contact && stop?.kind === 'selfContact')
+        breakpoint = contact(step, world.selfContact(stop.entity))
       const sample = step % stride === 0 || step === steps
       if (!profile && !sample && !breakpoint && stop?.kind !== 'contact') continue
       const contacts = world.contacts()

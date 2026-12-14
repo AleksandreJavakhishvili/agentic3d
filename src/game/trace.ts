@@ -121,11 +121,14 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
         ...(camera ? { camera } : {}),
       }
     }
-    const contact = stop?.kind === 'contact' ? monitorContact(frame, stop) : undefined
+    const contact =
+      stop?.kind === 'contact' || stop?.kind === 'selfContact' ? monitorContact(frame, stop) : undefined
     monitor.inspect(0)
     const samples = [sample()]
     runInputs(session, inputs, (tick) => {
       if (observe.length) breakpoint = monitor.inspect(tick) ?? breakpoint
+      if (contact && stop?.kind === 'selfContact')
+        breakpoint = contact(tick, session.selfContact(stop.entity))
       if (contact && stop?.kind === 'contact') breakpoint = contact(tick, session.touching(...stop.pair))
       if (tick % stride === 0 || tick === total || session.finished || breakpoint) samples.push(sample())
       return !!breakpoint

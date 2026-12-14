@@ -9,6 +9,10 @@ const particles = z.array(z.int().nonnegative()).max(4096)
 export const clothSchema = z.strictObject({
   mass: z.number().positive().max(10000).describe('Total mass in kg'),
   radius: z.number().positive().max(100).describe('Particle collision radius in mm'),
+  selfCollision: z
+    .boolean()
+    .optional()
+    .describe('Native only. Keep nonadjacent regions of this sheet apart.'),
   attachments: z
     .record(id, particles.nonempty())
     .optional()

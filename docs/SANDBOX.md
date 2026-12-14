@@ -361,6 +361,8 @@ The native example reaches the unlock on tick 143. The last sample shows score 1
 
 Pass `observe` with up to 16 dynamic body names. Each returned sample includes `motion` and `appliedLoads` for those bodies. The top-level `peaks` records the first maximum magnitude and its tick for linear speed, angular speed, external force and external torque. Peak collection includes spawn and every completed tick, even with a large stride. Force and torque cover only [sustained loads](PHYSICS.md#sustained-forces) during the last integration. Motion reflects the state after game rules, including impulses and resets.
 
+For [native self-collision](PHYSICS.md#cloth-self-collision), use `stop: {kind:"selfContact",entity:"ribbon",phase:"begin"}` and include the sheet in `watch` to sample its deformation.
+
 To stop on either edge of a specific contact, pass `stop: {kind:'contact',pair:['moon','deck'],phase:'begin'}` or use `phase:'end'` for the first separation after contact. Pair order does not matter. The [same transition checks](PHYSICS.md#stop-at-an-impact-or-motion-threshold) run in standalone simulation. Game contact checks use the pair state that triggers the rules. Samples show the outcome after all actions on the tick, which can include a reset or change in collision filters.
 
 A physics breakpoint adds its target to observation automatically and tests after every completed tick starting at tick 1. Choose `speedMmS`, `spinRadS`, `forceN` or `torqueNmm` with a positive inclusive threshold. The first match ends the replay and returns its magnitude and tick in `breakpoint`. This leaves the rule and event timeline unchanged through that tick.

@@ -274,6 +274,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     dt,
     backend: world.backend,
     motion: world.motion,
+    selfContact: world.selfContact,
     appliedLoad: world.appliedLoad,
     castRays: world.castRays,
     planPath: world.planPath,

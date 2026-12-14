@@ -200,6 +200,7 @@ export const backend: PhysicsBackend = {
     const {
       sheets,
       contacts: clothContacts,
+      selfContacts,
       step: stepCloth,
     } = clothSystem(cloth, bodies, sphereContact)
     const hasAngularContacts = moving.some((b) => !b.radius)
@@ -352,6 +353,7 @@ export const backend: PhysicsBackend = {
     }
     return {
       supportsImpact: !sheets.size,
+      selfContacts,
       clothPositions: (name) => sheets.get(name)!.positions(),
       setClothGroups(name, groups) {
         sheets.get(name)!.setGroups(groups)
@@ -387,6 +389,7 @@ export const backend: PhysicsBackend = {
       step(seconds, external, probe) {
         contacts.clear()
         clothContacts.clear()
+        selfContacts.clear()
         if (pushed.size) resolvePush()
         pushed.clear()
         for (const b of moving) {
