@@ -92,13 +92,15 @@ The same motion object works with MCP export, compile_glb and the SDK function `
 
 Each bake includes time zero and the exact end time, rounded to float32 for GLB. Simulated bodies and their attached parts use the movie sampler. A looping track wraps at its endpoint. Players choose whether to repeat the clip. LINEAR interpolation approximates movement between samples. Set `"interpolation":"STEP"` for held poses across the entire clip. Use enough samples to capture fast rotations and short events.
 
+[Cloth](PHYSICS.md#cloth-and-rigid-contact) and [contact fibers](MODELING.md#compressing-fibers-against-a-moving-box) export position deltas as GLB morph targets. Identical shapes share a target. The encoder accepts up to 128 distinct non-base targets per mesh and two million morph vertices in total. Reduce the duration, vertex count or sample rate for large meshes.
+
 With shot enabled, the camera and spotlight proxies can move. Zoom, exposure and light power stay at their initial values. The export manifest, compile_glb result and animation extras list these source tracks under `staticTracks`. The editable scene.json retains all original curves and simulation parameters.
 
 ## Reviewing motion
 
 Open **Live 3D** on a revision with animation or physics. Play or drag the slider to request sampled poses once. Pause holds the current frame. Orbit or Fit all takes manual control of the camera. Reset view resumes camera tracking. Stop returns to the authored pose. The Lighting panel follows the sampled light positions, power and exposure. Its command uses the sampled time and authored camera, even after manual orbit. A saved PNG or revision change ends playback.
 
-The timeline previews up to 60 seconds at 30 samples per second, or three seconds for physics alone. It caps preview data at 100,000 node samples. The static contact shadow is hidden during motion. The timeline GLB button exports transforms over this interval with the GLB limitations above. The Scene drawer still exports the source project and static GLB.
+The timeline previews up to 60 seconds at 30 samples per second, or three seconds for physics alone. It caps preview data at 100,000 node samples and one million deforming vertex samples. The static contact shadow is hidden during motion. The timeline GLB button exports transforms and morphs over this interval with the GLB limitations above. The Scene drawer still exports the source project and static GLB.
 
 For an editable still at a given time, run these commands on a motion revision.
 

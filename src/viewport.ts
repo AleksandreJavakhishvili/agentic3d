@@ -1,5 +1,5 @@
 import { panelShadows } from './panel-shadows.js'
-import type { Pose } from './clip.js'
+import { deforms, type Pose } from './clip.js'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
@@ -384,7 +384,7 @@ export function viewport(host: HTMLElement, frame: Frame) {
       if (contact) contact.shadow.visible = !sample
       names.forEach((name, i) => {
         const mesh = meshes.get(name)!
-        if (frame.scene.fibers?.[name]?.compressAgainst) {
+        if (deforms(frame.scene, name)) {
           const geometry = mesh.geometry
           const position = geometry.getAttribute('position') as THREE.BufferAttribute
           position.set(

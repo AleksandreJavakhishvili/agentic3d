@@ -1,8 +1,9 @@
+import { applyCloth } from './physics/cloth.js'
 import { bakeLayer, fiberMotion } from './fibers.js'
 import { contactPair } from './physics/monitor.js'
 import { validateBodyTracks } from './animated-pose.js'
 import { assetBounds } from './assets.js'
-import { sampleTimes, previewDuration, previewFps, type Clip } from './clip.js'
+import { deforms, sampleTimes, previewDuration, previewFps, type Clip } from './clip.js'
 import { Euler, Vector3, Matrix4 } from 'three'
 import { expandedParts, expandedPhysics } from './game/prefabs.js'
 import { openPhysics, physicsEngineSchema } from './physics.js'
@@ -87,6 +88,7 @@ function streamMotion(
           }
           for (const [name, matrix] of Object.entries(transforms))
             frame.model.objects[name].matrix = matrix.slice()
+          if (world.hasCloth) applyCloth(frame, world.clothPositions)
         } else frame = sample(time)
         yield deform(frame)
       }
@@ -99,13 +101,18 @@ function streamMotion(
 /** Share geometry with the viewport. Only transfer sampled poses on demand. */
 export async function previewClip(scene: Scene, cancelled: () => boolean) {
   const times = sampleTimes(previewDuration(scene), previewFps)
-  const contacts = Object.entries(scene.fibers ?? {}).filter(([, layer]) => layer.compressAgainst)
-  if (contacts.reduce((sum, [, layer]) => sum + layer.count * 7, 0) * times.length > 1_000_000)
-    throw Error('Preview exceeds one million deforming vertices. Reduce fiber count or duration.')
+  let contacts: string[] = []
   const clip: Clip = { times, names: [], poses: [] }
   for await (const frame of motionFrames(scene, times)) {
     if (!clip.poses.length) {
       clip.names = Object.keys(frame.model.objects)
+      contacts = clip.names.filter((name) => deforms(scene, name))
+      const count = contacts.reduce(
+        (sum, name) => sum + frame.model.meshes[frame.model.objects[name].mesh].positions.length / 3,
+        0,
+      )
+      if (count * times.length > 1_000_000)
+        throw Error('Preview exceeds one million deforming vertices. Reduce vertex count or duration.')
       if ((clip.names.length + Object.keys(scene.lights).length + 1) * times.length > 100000)
         throw Error('Preview exceeds 100,000 node samples. Use a shorter clip.')
     }
@@ -117,7 +124,7 @@ export async function previewClip(scene: Scene, cancelled: () => boolean) {
       ...(contacts.length
         ? {
             positions: Object.fromEntries(
-              contacts.map(([name]) => [
+              contacts.map((name) => [
                 name,
                 frame.model.meshes[frame.model.objects[name].mesh].positions,
               ]),
@@ -214,9 +221,21 @@ export function freezeFrame(frame: Frame): Scene {
         delete parts[name]
         continue
       }
+      if (frame.scene.physics.cloth?.[name]) {
+        const assets = (frozen.assets ??= {})
+        let asset = 'clothPose'
+        for (let i = 1; assets[asset] || frozen.fusions?.[asset] || frozen.fibers?.[asset]; i++)
+          asset = 'clothPose' + i
+        const geometry = frame.model.meshes[frame.model.objects[name].mesh]
+        assets[asset] = {
+          ...structuredClone(geometry),
+          reference: { min: [-0.5, -0.5, -0.5], extent: [1, 1, 1] },
+        }
+        parts[name] = { ...part, asset }
+      }
       const matrix = new Matrix4().fromArray(frame.model.objects[name].matrix)
       parts[name] = {
-        ...part,
+        ...parts[name],
         ...(links.has(name)
           ? {
               dimensions: new Vector3()

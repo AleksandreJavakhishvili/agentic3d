@@ -168,8 +168,12 @@ function addParts(
     } else if (part.shape === 'mesh') {
       const asset = part.asset && (scene.assets?.[part.asset] ?? generated?.get(part.asset))
       if (!asset) throw Error('Missing mesh asset for ' + name)
-      mesh = 'asset-' + part.asset
+      mesh = scene.physics?.cloth?.[name] ? 'cloth-' + name : 'asset-' + part.asset
       model.meshes[mesh] ??= refined.get(part.asset!) ?? assetGeometry(asset)
+      if (scene.physics?.cloth?.[name]) {
+        const { positions, indices } = model.meshes[mesh]
+        model.meshes[mesh] = { positions, indices }
+      }
     } else {
       mesh = 'primitive-' + part.shape
       model.meshes[mesh] ??= serialize(primitives[part.shape]())

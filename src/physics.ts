@@ -1,3 +1,4 @@
+import { clothSchema, clothInput, clothSummary } from './physics/cloth.js'
 import {
   monitorMotion,
   observedNames,
@@ -63,6 +64,7 @@ export const physicsSchema = z.strictObject({
     .optional()
     .describe('Coupled spring and collision solves per fixed tick, default 1'),
   bodies: z.record(z.string(), body),
+  cloth: z.record(id, clothSchema).optional(),
   springs: z.record(id, springSchema).optional(),
   impulses: schedule.optional(),
   forces: forceSchedule.optional(),
@@ -90,11 +92,20 @@ function prepare(frame: Frame) {
       throw Error('Scheduled force requires dynamic body ' + target)
   for (const target of Object.keys(medium?.dragAreaMm2 ?? {}))
     if (bodies[target]?.type !== 'dynamic') throw Error('Drag requires dynamic body ' + target)
-  const groups = collisionLayers(bodies)
   const names = Object.keys(bodies).sort()
-  if (!names.length) throw Error('Physics needs at least one body')
-  const bounds = boundsReader()
   const ids = new Set(names)
+  const clothNames = Object.keys(config.cloth ?? {}).sort()
+  if (clothNames.length && (backend !== 'rapier' || frame.scene.game))
+    throw Error('Cloth requires Rapier and a non-game scene')
+  if (clothNames.length > 8) throw Error('Limit of eight cloth parts')
+  const groups = collisionLayers({ ...bodies, ...config.cloth })
+  const cloth = clothNames.map((name) => {
+    if (Object.hasOwn(bodies, name)) throw Error('Cloth cannot also be a rigid body: ' + name)
+    const layer = config.cloth![name]
+    return clothInput(frame, name, layer, groups(layer, layer.collidesWith), ids)
+  })
+  if (!names.length && !cloth.length) throw Error('Physics needs at least one body')
+  const bounds = boundsReader()
   let compile: ReturnType<typeof poseSampler> | undefined
   const instances = names.map((name) => {
     if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown physics object ' + name)
@@ -139,6 +150,7 @@ function prepare(frame: Frame) {
     instances,
     backend,
     groups,
+    cloth,
     springs: config.springs,
     forces,
     medium,
@@ -174,6 +186,7 @@ type ImpactProbe = {
   }
 }
 export type Solver = {
+  clothPositions?(name: string): Float32Array
   supportsImpact?: boolean
   motion(index: number): { position: Vector3; orientation: Quaternion; velocity: Vector3; spin: Vector3 }
   diagnostics?(): {
@@ -224,6 +237,16 @@ export async function openPhysics(frame: Frame) {
   let hasForces = input.forces.length > 0 || forces.hasDrag
   let external: Loads | undefined
   const activeGroups = instances.map((body) => body.groups)
+  const clothByName = new Map(input.cloth.map((c) => [c.name, c]))
+  const groupOf = (name: string) => clothByName.get(name)?.groups ?? activeGroups[indices.get(name)!]
+  function clothPositions(name: string) {
+    check()
+    const layer = clothByName.get(name)
+    if (!layer || !solver.clothPositions) throw Error('Unknown cloth part ' + name)
+    const positions = ticks ? solver.clothPositions(name) : layer.positions.slice()
+    if (!positions.every(Number.isFinite)) throw Error('Nonfinite cloth positions: ' + name)
+    return positions
+  }
   const disabled = new Set<string>()
   const invalidated = new Set<string>()
   // Keep authored matrices exact until integration, even for f32 backends.
@@ -279,6 +302,12 @@ export async function openPhysics(frame: Frame) {
   }
   return {
     backend: backend.name,
+    clothPositions,
+    hasCloth: input.cloth.length > 0,
+    clothState: () =>
+      Object.fromEntries(
+        input.cloth.map((c) => [c.name, clothSummary(c.positions, clothPositions(c.name))]),
+      ),
     hasSprings: !!springs,
     get hasForces() {
       return hasForces
@@ -365,7 +394,7 @@ export async function openPhysics(frame: Frame) {
           !disabled.has(b) &&
           !invalidated.has(a) &&
           !invalidated.has(b) &&
-          canCollide(activeGroups[indices.get(a)!], activeGroups[indices.get(b)!]),
+          canCollide(groupOf(a), groupOf(b)),
       )
     },
     dynamicCenter(name: string) {
@@ -475,6 +504,7 @@ export async function simulate(
       ...(observe.length ? { motion: monitor.motion() } : {}),
       ...(options.rays ? { hits: world.castRays(options.rays) } : {}),
       ...(world.hasForces ? { appliedLoads: world.appliedLoads() } : {}),
+      ...(world.hasCloth ? { cloth: world.clothState() } : {}),
       ...(world.hasSprings ? { springLoads: world.springLoads() } : {}),
     })
     const frames = [snapshot(0)]

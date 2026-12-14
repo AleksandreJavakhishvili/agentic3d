@@ -1,4 +1,4 @@
-import { sampleTimes } from './clip.js'
+import { deforms, sampleTimes } from './clip.js'
 import type { GLTF } from '@gltf-transform/core'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
@@ -78,7 +78,7 @@ export async function bakeMotion(
   for await (const { model, scene } of motionFrames(frame.scene, times)) {
     for (const child of nodes[0].children!) {
       const name = nodes[child].name!
-      if (scene.fibers?.[name]?.compressAgainst) {
+      if (deforms(scene, name)) {
         const key = model.objects[name].mesh
         const rest = frame.model.meshes[key].positions
         const delta = Float32Array.from(model.meshes[key].positions, (v, i) => v - rest[i])

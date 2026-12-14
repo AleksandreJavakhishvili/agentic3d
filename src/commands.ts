@@ -261,7 +261,7 @@ export const commands = {
     },
   ),
   simulate: command(
-    'Run rigid bodies with contacts, ray hits, spring loads and motion peaks. Stop at contact transitions or physical thresholds.',
+    'Simulate rigid bodies and Rapier cloth. Report contacts, cloth displacement, rigid ray hits, spring loads and motion peaks. Stop at contacts or thresholds.',
     {
       ...read,
       ...simulationOverrides,
@@ -296,6 +296,7 @@ export const commands = {
       const perFrame =
         Object.keys(config?.bodies ?? {}).length +
         Object.keys(config?.springs ?? {}).length +
+        Object.keys(config?.cloth ?? {}).length +
         new Set([
           ...(config?.forces?.map((f) => f.target) ?? []),
           ...Object.keys(config?.medium?.dragAreaMm2 ?? {}),

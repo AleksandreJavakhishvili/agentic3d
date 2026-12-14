@@ -51,7 +51,8 @@ export type SimulationHit = PhysicalHit | (ContactStop & { tick: number })
 export function monitorContact(frame: Frame, stop: ContactStop) {
   const bodies = expandedPhysics(frame.scene)?.bodies
   for (const name of stop.pair)
-    if (!bodies || !Object.hasOwn(bodies, name)) throw Error('Unknown physics body ' + name)
+    if (!bodies || (!Object.hasOwn(bodies, name) && !frame.scene.physics?.cloth?.[name]))
+      throw Error('Unknown physics body ' + name)
   let touching = false
   return (tick: number, now: boolean) => {
     const match = now !== touching && now === (stop.phase === 'begin')

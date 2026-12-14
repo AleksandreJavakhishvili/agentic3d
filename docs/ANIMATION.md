@@ -64,7 +64,7 @@ Parse the animation with `animationSchema`. Call `validateAnimation(scene)` afte
 
 ## Reuse geometry across frames
 
-`motionFrames(scene, times)` builds geometry once for the stream. Treat mesh buffers, source assets, definitions and keyframes as read-only. Each frame has its own world matrices, camera and lights. For independent editable snapshots use `sampleScene` or freeze a pose. Starting another stream evaluates its own input, so editing a project cannot invalidate another stream's prepared geometry.
+`motionFrames(scene, times)` builds rest geometry once for the stream. [Cloth](PHYSICS.md#cloth-and-rigid-contact) and [contact fibers](MODELING.md#compressing-fibers-against-a-moving-box) produce updated vertex positions at each sampled pose. Treat mesh buffers, source assets, definitions and keyframes as read-only. Each frame has its own world matrices, camera and lights. For independent editable snapshots use `sampleScene` or freeze a pose. Starting another stream evaluates its own input, so editing a project cannot invalidate another stream's prepared geometry.
 
 Try this four-second studio shot with a moving camera and key panel. The patch references the existing jade tea service and leaves the control meshes unchanged.
 

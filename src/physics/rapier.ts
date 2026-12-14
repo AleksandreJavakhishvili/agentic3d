@@ -24,7 +24,7 @@ function collider({ config, half: { x, y, z } }: PhysicsInput['instances'][numbe
 
 export const backend: PhysicsBackend = {
   name: 'rapier3d-compat',
-  async create({ gravity, dt, instances }) {
+  async create({ gravity, dt, instances, cloth }) {
     await ready
     const world = new RAPIER.World(new Vector3(...gravity))
     try {
@@ -62,8 +62,35 @@ export const backend: PhysicsBackend = {
         if (config.type === 'dynamic') body.recomputeMassPropertiesFromColliders()
         return { body, instance, physical }
       })
+      const sheets = new Map<string, RAPIER.SoftBody>()
+      for (const { name, config, positions, indices, groups } of cloth) {
+        const desc = RAPIER.SoftBodyDesc.trimesh(positions, indices)
+        if (!desc) throw Error('Cannot build cloth ' + name)
+        const body = world.createSoftBody(
+          desc
+            .setPinnedParticles(config.pins)
+            .setParticleRadius(config.radius)
+            .setMass(config.mass)
+            .setLinearDamping(config.damping)
+            .setSurfaceCollider(
+              RAPIER.ColliderDesc.ball(config.radius)
+                .setFriction(config.friction)
+                .setCollisionGroups(groups),
+            ),
+        )
+        const surface = body.meshCollider(0)
+        if (!surface || body.numParticles() * 3 !== positions.length)
+          throw Error('Invalid cloth topology ' + name)
+        for (const [target, vertices] of Object.entries(config.attachments ?? {})) {
+          const anchor = bodies.find((b) => b.instance.name === target)!.body
+          for (const vertex of vertices) body.attachParticle(vertex, anchor)
+        }
+        sheets.set(name, body)
+        names.set(surface.handle, name)
+      }
       const driven = bodies.filter((b) => b.instance.drive)
       return {
+        clothPositions: (name) => sheets.get(name)!.particlePositions(),
         motion(i) {
           const { body } = bodies[i]
           return {
@@ -131,7 +158,7 @@ export const backend: PhysicsBackend = {
           for (const [handle, name] of names) {
             world.narrowPhase.contactPairsWith(handle, (other) => {
               const peer = names.get(other)!
-              if (name >= peer) return
+              if (!peer || name >= peer) return
               // The narrow phase can retain stale solver contacts after separation.
               // Query the current shapes, also keeping short impacts within this tick.
               let touching = !!world.getCollider(handle).contactCollider(world.getCollider(other), 0.02)
