@@ -41,7 +41,7 @@ const trigger = z.discriminatedUnion('type', [
     .strictObject({ type: z.literal('impact'), entity: name, other: name, ...impactBounds })
     .refine(validImpactBounds, 'Impact minimum exceeds maximum')
     .describe(
-      'Native rigid contact response within inclusive speed and impulse bounds. Checks each response and triggers at most once per tick.',
+      'Rigid contact response within inclusive speed and impulse bounds. Checks each response and triggers at most once per tick.',
     ),
   z.strictObject({ type: z.literal('action') }),
   z.strictObject({ type: z.literal('timer'), ticks: z.int().min(1).max(1e7) }),
@@ -128,7 +128,6 @@ export function validateSandbox(frame: Frame) {
       check(on.other, 'body')
       if (on.entity === on.other) throw Error('Contact needs distinct bodies')
       if (on.type === 'impact') {
-        if (physics.backend !== 'native') throw Error('Impact rules require native physics')
         if (!Object.hasOwn(bodies, on.entity) || !Object.hasOwn(bodies, on.other))
           throw Error('Impact rules require rigid bodies')
         if (bodies[on.entity].type !== 'dynamic' && bodies[on.other].type !== 'dynamic')

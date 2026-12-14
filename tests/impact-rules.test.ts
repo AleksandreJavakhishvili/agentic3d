@@ -68,10 +68,9 @@ test('impact rules reject reversed bounds, incompatible solvers and immovable pa
   assert.throws(() => invalid({ minClosingMmS: 30, maxClosingMmS: 20 }), /minimum exceeds maximum/)
   assert.throws(() => invalid({ entity: 'echo' }), /dynamic body/)
   assert.throws(() => invalid({ other: 'pulse' }), /distinct bodies/)
-  const { contactTiming, ...physics } = level.physics
   assert.throws(
-    () => evaluate({ ...level, physics: { ...physics, backend: 'rapier' } }),
-    /require native/,
+    () => evaluate({ ...level, physics: { ...level.physics, backend: 'rapier' } }),
+    /contactTiming requires native/,
   )
 })
 
@@ -121,3 +120,37 @@ test('multiple rebounds activate a rule once per tick and keep the first qualify
   assert.ok(first?.kind === 'rule')
   assert.deepEqual(first.impact, trace.impactLog!.events[0])
 })
+
+function portableTempo(backend: string) {
+  const { contactTiming, ...physics } = level.physics
+  const { bodies } = physics
+  return evaluate({
+    ...level,
+    physics: { ...physics, backend, bodies: { ...bodies, pulse: { ...bodies.pulse, shape: 'sphere' } } },
+  })
+}
+
+test('the same planar proxy, replay and strike thresholds win on both backends', async () => {
+  for (const backend of ['native', 'rapier']) {
+    const result = await traceGame(portableTempo(backend), {
+      ...demo,
+      stride: 50,
+      offset: 0,
+      limit: 100,
+      impactLog: impactLogSchema.parse({ minClosingMmS: 1 }),
+    })
+    assert.equal(result.samples.at(-1)!.status, 'won')
+    assert.deepEqual(
+      result.impactLog!.events.map((e) => e.pair[1]),
+      ['beat', 'echo', 'coda'],
+    )
+  }
+})
+
+test(
+  'Rapier impact rules run in a disconnected browser',
+  { skip: !process.env.TEST_CHROME },
+  async (t) => {
+    await verifyOfflineWin(t, portableTempo('rapier'), demo)
+  },
+)

@@ -194,7 +194,7 @@ Each fixed tick applies control input, advances the selected solver, collects co
 | --- | --- | --- |
 | enter, exit | entity, optional other | At the boundary of a sensor |
 | contact | entity, other | When two bodies begin touching |
-| impact | entity, other, optional speed and impulse bounds | Once per tick if a native rigid contact satisfies every bound |
+| impact | entity, other, optional speed and impulse bounds | Once per tick if a rigid contact satisfies every bound |
 | action | none | On the rising edge of the action button |
 | timer | ticks | At every positive multiple of the interval |
 
@@ -263,7 +263,9 @@ Use `contact` to respond to the start of touching. Use `impact` to respond to a 
 }
 ```
 
-Supply distinct native rigid body names in either order. At least one must be dynamic. Name a compound by its root. A response with positive normal impulse qualifies when its fastest loaded point approaches within the specified speed range and its total normal impulse falls within `minNormalImpulseKgMmS` and `maxNormalImpulseKgMmS`. Bounds include both endpoints. Omitted minima default to zero and omitted maxima are unbounded. A resting support can transfer momentum on successive ticks. Set a minimum speed to ignore slow contacts.
+Supply distinct rigid body names in either order. At least one must be dynamic. Name a compound by its root. A response with positive normal impulse qualifies when its fastest loaded point approaches within the specified speed range and its total normal impulse falls within `minNormalImpulseKgMmS` and `maxNormalImpulseKgMmS`. Bounds include both endpoints. Omitted minima default to zero and omitted maxima are unbounded. A resting support can transfer momentum on successive ticks. Set a minimum speed to ignore slow contacts.
+
+[Tempo](../examples/tempo.json) uses native entry timing. To replay the [same inputs](../examples/replays/tempo.json) on both backends, remove `physics.contactTiming`, set `physics.bodies.pulse.shape` to `sphere` and choose `physics.backend`. This proxy preserves the puck’s horizontal radius and changes how it responds to tilt. The original cylinder missed the final speed threshold on Rapier. The [replay test](../tests/impact-rules.test.ts) checks both engines with the spherical proxy and unchanged rules.
 
 Each rule retains its first qualifying response per tick. The solver checks the bounds together on each response, so separate bounces cannot add up to pass a threshold. After physics, normal rule order and guards apply. The `once` guard restricts the rule to one successful activation per session. A rule entry in `trace_game` includes the matching [impact](PHYSICS.md#ordered-impulse-log), even when a guard prevents the action. Use a rule breakpoint to inspect it. The optional impulse log has independent filters and pagination.
 
@@ -394,7 +396,7 @@ The bundled player supports fixed, animated and following orthographic cameras, 
 
 ## Debug a replay
 
-Native replays can include an [ordered impulse log](PHYSICS.md#ordered-impulse-log). Its pagination and speed filters are independent of the rule timeline. This example isolates two fast impacts in Prism Lock, at ticks 80 and 309, while filtering out reactions against the deck.
+Both backends can include an [ordered impulse log](PHYSICS.md#ordered-impulse-log). Its pagination and speed filters are independent of the rule timeline. This example isolates two fast impacts in Prism Lock, at ticks 80 and 309, while filtering out reactions against the deck.
 
 ```sh
 export AGENTIC3D_HOME=$(mktemp -d)
