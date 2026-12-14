@@ -2,10 +2,9 @@ import { validateBodyTracks } from './animated-pose.js'
 import { assetBounds } from './assets.js'
 import { sampleTimes, previewDuration, previewFps, type Clip } from './clip.js'
 import { Euler, Vector3, Matrix4 } from 'three'
-import { sampleScene } from './animation.js'
 import { expandedParts, expandedPhysics } from './game/prefabs.js'
 import { openPhysics } from './physics.js'
-import { evaluate } from './scene.js'
+import { evaluate, frameSampler } from './scene.js'
 import type { Scene, Frame } from './types.js'
 
 // An independent collider owns its world pose. A decorative child inherits
@@ -31,6 +30,7 @@ function bindings(scene: Scene, config: NonNullable<Scene['physics']>) {
 /** Stream absolute times in seconds. Each yielded model has independent world transforms. */
 export function motionFrames(scene: Scene, times: Iterable<number>): AsyncGenerator<Frame> {
   const rest = evaluate(scene)
+  const sample = frameSampler(rest)
   const config = expandedPhysics(rest.scene)
   const attachments = config ? bindings(rest.scene, config) : new Map<string, string>()
   return stream()
@@ -43,20 +43,7 @@ export function motionFrames(scene: Scene, times: Iterable<number>): AsyncGenera
         if (!Number.isFinite(time) || time < previous || time > 60)
           throw Error('Expected increasing motion times from 0 to 60 seconds')
         previous = time
-        const frame = rest.scene.animation
-          ? evaluate(sampleScene(rest.scene, time))
-          : {
-              scene: rest.scene,
-              model: {
-                meshes: rest.model.meshes,
-                objects: Object.fromEntries(
-                  Object.entries(rest.model.objects).map(([name, obj]) => [
-                    name,
-                    { ...obj, matrix: obj.matrix.slice() },
-                  ]),
-                ),
-              },
-            }
+        const frame = sample(time)
         if (world && time > 0) {
           const end = Math.round(time / world.dt)
           while (tick < end) {

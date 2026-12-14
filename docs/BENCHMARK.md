@@ -61,3 +61,16 @@ Stills use five timed runs on an evaluated scene, 640 × 400 at two samples per 
 The **lighting trial uses automatic backend selection in both runs**. Eight 320 × 240 denoised Allegra candidates at four samples per pixel took 1372.9 → 315.8 ms in the first comparison and 1390.1 → 326.5 ms in the second. Each median covers three searches including evaluation, metering and gallery writes. Reusing linear radiance avoids retracing exposure edits. The CPU column above applies only to stills and movies.
 
 All scene packet hashes, still RGBA hashes, decoded movie RGBA hashes and eight lighting PNG hashes matched their respective baselines. Hashing and decoding run outside the timers. These are local low-sample measurements. Higher path counts, other machines and software versions can change the results. See [Metal baseline](results/pipeline-metal-before.json), [Metal updated](results/pipeline-metal-after.json), [CPU baseline](results/pipeline-cpu-before.json) and [CPU updated](results/pipeline-cpu-after.json).
+
+## Frame preparation and lighting search
+
+Run `node --import tsx tools/frame-benchmark.ts` in the studio directory. It creates and removes an isolated workspace and reports three trials of each workload. For a comparison with older code, copy the same tool into a checkout of `a728deb`. Use the same Node environment, fixture and prebuilt native renderer in both checkouts.
+
+The [jade tea set](../examples/subdivision.json) has six subdivision surfaces with 136,448 triangles. The motion workload samples 12 lid rotations and exposures over one second, including the initial scene evaluation. It measures preparing frames in memory and excludes pixel tracing and encoding. The other workload is a complete SDK lighting search with six candidates at 96 × 96, two samples per pixel, and three distinct native traces. The search includes workspace reads, geometry, light selection, rendering and gallery writes.
+
+| Workload | Previous ms | Prepared geometry ms | Median ratio |
+|---|---|---|---|
+| 12 frame samples | 2148, 2150, 2157 | 183, 192, 178 | 11.7× |
+| Lighting search | 1571, 1248, 1237 | 389, 377, 364 | 3.3× |
+
+Measured on Apple M5 Max, Metal, Node 24.22.1. The old checkout ran first. System load, caches and other test processes can affect these timings. Each trial returned the same sampled matrix and exposure sum (66.51497721079309) and lighting score (99.96943554297388). Separate tests compare sampled poses with full evaluation and verify byte-identical CPU PNGs for independently evaluated candidate scenes. These timings apply to this geometry-heavy workload. At larger image sizes tracing can dominate.

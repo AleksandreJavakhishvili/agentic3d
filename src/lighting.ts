@@ -4,8 +4,8 @@ import { Matrix4, Vector3 } from 'three'
 import { z } from 'zod'
 import { qualityShape, type Radiance } from './tracer.js'
 import { renderTrial } from './render.js'
-import { evaluate, patch } from './scene.js'
-import type { patchSchema } from './schema.js'
+import { evaluate, validateLights } from './scene.js'
+import { sceneSchema, type patchSchema } from './schema.js'
 import type { Frame, Scene } from './types.js'
 
 const fraction = z.number().min(0).max(1)
@@ -39,7 +39,17 @@ export const lightingShape = {
     .describe('Allowed fraction of clipped foreground pixels'),
 }
 const optionsSchema = z.object(lightingShape)
-type Changes = z.infer<typeof patchSchema>
+type Changes = Pick<z.infer<typeof patchSchema>, 'lights' | 'exposure'>
+const rigSchema = sceneSchema.pick({ lights: true, exposure: true })
+
+function relight(frame: Frame, changes: Changes): Frame {
+  const lights = { ...frame.scene.lights }
+  for (const [id, fields] of Object.entries(changes.lights ?? {}))
+    lights[id] = { ...lights[id], ...fields }
+  const rig = rigSchema.parse({ lights, exposure: changes.exposure ?? frame.scene.exposure })
+  validateLights(rig.lights)
+  return { scene: { ...frame.scene, ...rig }, model: frame.model }
+}
 
 // Match the tracer's vertical orthographic span and Z-up camera. A union of
 // projected triangles needs no depth buffer because every model surface counts.
@@ -121,20 +131,21 @@ function cameraFill({ camera, lights, exposure }: Scene) {
 }
 
 export async function optimizeLighting(
-  scene: Scene,
+  input: Scene,
   revision: number,
   options: z.input<typeof optionsSchema> = {},
 ) {
   const settings = optionsSchema.parse(options)
   const { budget, width, height, samples, targetLuma, minContrast, maxClipping } = settings
-  const frame = evaluate(scene)
+  const frame = evaluate(input)
+  const { scene } = frame
   const mask = silhouette(frame, width, height, settings.region)
   const useFill = settings.strategy === 'camera-fill'
   // The search only varies lights and exposure. All other scene fields and
   // sampling settings are fixed for this call. Exposure is applied after tracing.
   const rigs = new Map<string, Radiance>()
-  async function trial(changes: Pick<Changes, 'lights' | 'exposure'>, label: string) {
-    const candidate = Object.keys(changes).length ? evaluate(patch(scene, changes)) : frame
+  async function trial(changes: Changes, label: string) {
+    const candidate = Object.keys(changes).length ? relight(frame, changes) : frame
     const key = JSON.stringify(candidate.scene.lights)
     const cached = rigs.get(key)
     const {

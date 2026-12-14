@@ -172,25 +172,41 @@ export function stageSampler(scene: Scene) {
     return result
   }
 }
-export function sampleScene(scene: Scene, seconds: number): Scene {
-  if (!Number.isFinite(seconds)) throw Error('Sample time must be finite')
-  const animation = checkedAnimation(scene)
-  const result = structuredClone(scene)
-  if (!animation) return result
-  const time = animationTime(animation, seconds)
-  Object.assign(result, stageSampler(scene)(seconds))
-  for (const track of animation.tracks) {
-    if (stageTrack(track.target)) continue
-    const [group, id, , local] = track.target.split('.')
-    const value = sampleTrack(track, time)
-    if (typeof value === 'number') throw Error('Expected a transform track')
-    const owner =
-      group === 'instances'
-        ? result.instances![id]
-        : group === 'prefabs'
-          ? result.prefabs![id].parts[local]
-          : result.parts![id]
-    owner[track.target.endsWith('.rotation') ? 'rotation' : 'position'] = value
+// Input has already passed scene validation. Geometry, definitions and key
+// buffers are read-only for the lifetime of one playback stream.
+export function sceneSampler(scene: Scene) {
+  const stage = stageSampler(scene)
+  const animation = scene.animation
+  const tracks = (animation?.tracks ?? [])
+    .filter((t) => !stageTrack(t.target))
+    .map((track) => {
+      const [group, id, , local] = track.target.split('.')
+      return { track, group, id, local }
+    })
+  return (seconds: number): Scene => {
+    if (!Number.isFinite(seconds)) throw Error('Sample time must be finite')
+    const result = { ...scene, ...stage(seconds) }
+    if (!animation || !tracks.length) return result
+    if (scene.parts) result.parts = structuredClone(scene.parts)
+    if (scene.prefabs) result.prefabs = structuredClone(scene.prefabs)
+    if (scene.instances) result.instances = structuredClone(scene.instances)
+    const time = animationTime(animation, seconds)
+    for (const { track, group, id, local } of tracks) {
+      const value = sampleTrack(track, time)
+      if (typeof value === 'number') throw Error('Expected a transform track')
+      const owner =
+        group === 'instances'
+          ? result.instances![id]
+          : group === 'prefabs'
+            ? result.prefabs![id].parts[local]
+            : result.parts![id]
+      owner[track.target.endsWith('.rotation') ? 'rotation' : 'position'] = [...value]
+    }
+    return result
   }
-  return result
+}
+
+export function sampleScene(scene: Scene, seconds: number): Scene {
+  validateAnimation(scene)
+  return structuredClone(sceneSampler(scene)(seconds))
 }

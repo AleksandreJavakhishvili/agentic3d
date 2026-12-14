@@ -61,3 +61,19 @@ For linear and smoothstep tracks, rotation uses the shorter arc on each axis for
 Parse the animation with `animationSchema`. Call `validateAnimation(scene)` after loading or editing the scene to catch missing targets, including parts removed by an edit.
 
 `sampleScene(scene, seconds)` returns an independent scene with the tracks preserved. It checks the animation and rejects nonfinite times and animated camera samples where the eye and target are less than 0.001 mm apart. A scene without animation returns an unchanged copy. Sampling requires no frame rate or previous frame.
+
+## Reuse geometry across frames
+
+`motionFrames(scene, times)` builds geometry once for the stream. Treat mesh buffers, source assets, definitions and keyframes as read-only. Each frame has its own world matrices, camera and lights. For independent editable snapshots use `sampleScene` or freeze a pose. Starting another stream evaluates its own input, so editing a project cannot invalidate another stream's prepared geometry.
+
+Try this four-second studio shot with a moving camera and key panel. The patch references the existing jade tea service and leaves the control meshes unchanged.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+npm run -s open -- examples/subdivision.json >/dev/null
+node -e 'console.log(JSON.stringify({base:2,label:"Studio arc",changes:require("./examples/jade-motion.json")}))' | npm run -s x edit - >/dev/null
+npm run -s x movie '{"width":768,"height":576,"fps":24,"samples":16,"denoise":true,"toneMapping":"filmic"}'
+npm run -s x export '{"motion":{"fps":24}}'
+```
+
+Revision 2 assumes a fresh isolated workspace. In an existing project use the revision returned by opening the scene. See the [frame benchmark](BENCHMARK.md#frame-preparation-and-lighting-search) for the measured workloads.

@@ -115,3 +115,7 @@ npm run -s x render '{"samples":96,"width":1024,"height":1024,"toneMapping":"fil
 - `adaptive` defaults to false. The CPU and Metal backends check RGB variance every 24 samples and require two consecutive successful checks. Below 49 samples this cannot save work. Uneven dispersion sequences run to the cap once detected. The `render` response and saved metadata include `sampling.minimum`, `maximum`, `mean` and `total`. Early stopping is an estimate and can miss rare bright paths. Benchmark actual elapsed time before selecting it for a workload.
 
 Both renderers now use a rough dielectric reflection lobe over diffuse color for matte surfaces. The roughness floor is 0.04 and default IOR is 1.5. The path tracer samples the diffuse and GGX lobes as a mixture and balances direct panel samples with indirect paths. Existing matte materials therefore render differently even with default display options. The interactive preview uses a separate rendering path.
+
+## Geometry reuse
+
+The search evaluates the input model once. Each candidate validates its lights and exposure, and shares the model for the duration of the search. Camera changes and geometry edits require a new search. This is independent of radiance reuse, which additionally saves tracing when only exposure changes. See [timings and workload](BENCHMARK.md#frame-preparation-and-lighting-search).

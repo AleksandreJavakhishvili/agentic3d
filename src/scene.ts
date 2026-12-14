@@ -3,7 +3,7 @@ import { localPose } from './pose.js'
 import { recomputeNormals } from './mesh.js'
 import { expandedParts } from './game/prefabs.js'
 import { shapeGeometry } from './modeling.js'
-import { validateAnimation } from './animation.js'
+import { sceneSampler, stageTrack, validateAnimation } from './animation.js'
 import { validateGame } from './game.js'
 import { validatePhysics } from './physics.js'
 import { assetGeometry } from './assets.js'
@@ -20,7 +20,7 @@ import {
   TorusGeometry,
 } from 'three'
 import { ring, ringParameters } from './ring.js'
-import type { Geometry, Model, Scene } from './types.js'
+import type { Frame, Geometry, Model, Scene } from './types.js'
 
 function torus(params: Record<string, number>): Model {
   const { radius, tube } = torusParameters.parse(params)
@@ -91,6 +91,41 @@ export function evaluate(input: unknown) {
     if (!asset) throw Error('Unknown subdivision asset ' + name)
     refined.set(name, assetGeometry(subdivide(asset, settings)))
   }
+  placeParts(scene, (name, part, matrix) => {
+    if (Object.hasOwn(model.objects, name)) throw Error('Duplicate object ' + name)
+    let mesh: string
+    if (part.shape === 'procedural') {
+      const profile = part.asset && scene.shapes?.[part.asset]
+      if (!profile) throw Error('Missing procedural definition for ' + name)
+      mesh = 'procedural-' + part.asset
+      model.meshes[mesh] ??= shapeGeometry(profile)
+    } else if (part.shape === 'mesh') {
+      const asset = part.asset && scene.assets?.[part.asset]
+      if (!asset) throw Error('Missing mesh asset for ' + name)
+      mesh = 'asset-' + part.asset
+      model.meshes[mesh] ??= refined.get(part.asset!) ?? assetGeometry(asset)
+    } else {
+      mesh = 'primitive-' + part.shape
+      model.meshes[mesh] ??= serialize(primitives[part.shape]())
+    }
+    model.objects[name] = { mesh, material: part.material, matrix }
+  })
+  if (!Object.keys(model.objects).length) throw Error('Add at least one part to the assembly')
+  for (const o of Object.values(model.objects)) {
+    if (!Object.hasOwn(scene.materials, o.material)) throw Error('Missing material ' + o.material)
+  }
+  validateLights(scene.lights)
+  const frame = { scene, model }
+  validatePhysics(frame)
+  validateGame(frame)
+  validateAnimation(scene)
+  return frame
+}
+
+function placeParts(
+  scene: Scene,
+  put: (name: string, part: NonNullable<Scene['parts']>[string], matrix: number[]) => void,
+) {
   const { parts, roots } = expandedParts(scene)
   // Child positions are local millimetres. Parent dimensions resize its geometry only.
   const poses = new Map<string, Matrix4>(),
@@ -111,22 +146,6 @@ export function evaluate(input: unknown) {
     return transform
   }
   for (const [name, part] of Object.entries(parts)) {
-    if (Object.hasOwn(model.objects, name)) throw Error('Duplicate object ' + name)
-    let mesh: string
-    if (part.shape === 'procedural') {
-      const profile = part.asset && scene.shapes?.[part.asset]
-      if (!profile) throw Error('Missing procedural definition for ' + name)
-      mesh = 'procedural-' + part.asset
-      model.meshes[mesh] ??= shapeGeometry(profile)
-    } else if (part.shape === 'mesh') {
-      const asset = part.asset && scene.assets?.[part.asset]
-      if (!asset) throw Error('Missing mesh asset for ' + name)
-      mesh = 'asset-' + part.asset
-      model.meshes[mesh] ??= refined.get(part.asset!) ?? assetGeometry(asset)
-    } else {
-      mesh = 'primitive-' + part.shape
-      model.meshes[mesh] ??= serialize(primitives[part.shape]())
-    }
     // Independent parts need no parent traversal or temporary rotation.
     const matrix =
       !part.parent && !part.rotation && !roots.has(name)
@@ -134,22 +153,39 @@ export function evaluate(input: unknown) {
         : pose(name)
             .clone()
             .scale(new Vector3(...part.dimensions))
-    model.objects[name] = { mesh, material: part.material, matrix: matrix.elements }
+    put(name, part, matrix.elements)
   }
-  if (!Object.keys(model.objects).length) throw Error('Add at least one part to the assembly')
-  for (const o of Object.values(model.objects)) {
-    if (!Object.hasOwn(scene.materials, o.material)) throw Error('Missing material ' + o.material)
-  }
-  for (const [name, light] of Object.entries(scene.lights)) {
+}
+export function validateLights(lights: Scene['lights']) {
+  for (const [name, light] of Object.entries(lights)) {
     const target = light.target ?? [0, 0, 0]
     if (light.position.every((v, i) => v === target[i]))
       throw Error('Light and target coincide: ' + name)
   }
-  const frame = { scene, model }
-  validatePhysics(frame)
-  validateGame(frame)
-  validateAnimation(scene)
-  return frame
+}
+
+// Animation targets are restricted to transforms, camera, lights and exposure.
+// Rebuild placements with the same parent rules as initial evaluation. Keep
+// generated objects that do not have an authored part, including ring stones.
+export function frameSampler(rest: Frame) {
+  const sample = sceneSampler(rest.scene)
+  const moving = rest.scene.animation?.tracks.some((t) => !stageTrack(t.target))
+  return (time: number): Frame => {
+    const scene = sample(time)
+    const objects: Model['objects'] = {}
+    for (const [name, obj] of Object.entries(rest.model.objects))
+      objects[name] = { ...obj, matrix: obj.matrix.slice() }
+    const frame = { scene, model: { meshes: rest.model.meshes, objects } }
+    if (scene.animation) validateLights(scene.lights)
+    if (moving) {
+      placeParts(scene, (name, _part, matrix) => {
+        objects[name].matrix = matrix
+      })
+      validatePhysics(frame)
+      validateGame(frame)
+    }
+    return frame
+  }
 }
 export function describeGenerators() {
   return Object.fromEntries(

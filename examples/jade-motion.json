@@ -1,0 +1,26 @@
+{
+  "animation": {
+    "duration": 4,
+    "loop": true,
+    "tracks": [
+      {
+        "target": "camera.eye",
+        "interpolation": "smoothstep",
+        "keys": [
+          { "time": 0, "value": [-23, -59, 31] },
+          { "time": 2, "value": [10, -61, 40] },
+          { "time": 4, "value": [-23, -59, 31] }
+        ]
+      },
+      {
+        "target": "lights.key.position",
+        "interpolation": "smoothstep",
+        "keys": [
+          { "time": 0, "value": [-18, -17, 26] },
+          { "time": 2.3, "value": [-4, -24, 28] },
+          { "time": 4, "value": [-18, -17, 26] }
+        ]
+      }
+    ]
+  }
+}
