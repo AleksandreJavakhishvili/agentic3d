@@ -83,7 +83,7 @@ These local results use one substep at 120 Hz. CI also checks four substeps. Thi
 
 [Substep tests](../tests/joint-substeps.test.ts) launch a slider at 600 mm/s under −36000 mm/s². Its ideal position is 600t − 18000t² mm. It crosses 4 mm twice within 1/30 s. Endpoint-only observation misses both crossings. With eight substeps, native and Rapier detect them at intervals 3 and 6. Each reading matches the same backend advanced in separate 1/240 s ticks. These measurements bracket events and do not locate their exact times.
 
-The centered hinge test advances 5 radians per tick at 150 rad/s. Both backends preserve the forward crossing through ±π with eight substeps. At 440 rad/s in the same fixture, the native solver retained 440 rad/s while Rapier reported about 188.5 rad/s after a single tick. Over the same duration, three 1/90 s ticks with eight substeps each brought Rapier within 0.001 rad/s of 440. This is a measurement for this rotor. Check angular speed and orientation as well as crossings when choosing a timestep.
+The centered hinge test advances 5 radians per tick at 150 rad/s. Both backends preserve the forward crossing through ±π with eight substeps. At 440 rad/s in the same fixture, the original Rapier adapter reported about 188.5 rad/s after one tick. With [angular subdivision](PHYSICS.md#fast-rotation-in-rapier), eight configured substeps now run 24 solver intervals. We measured 439.9997 rad/s and a wrapped angle of 2.09317 rad, compared with 440 rad/s and 2.10030 rad analytically. Native retained 440 rad/s and matched the wrapped angle to five decimals. These are results for one centered rotor. [Regression tests](../tests/rapier-angular.test.ts) also check a spherical rotor and startup from rest.
 
 ## Reproduce motor work
 

@@ -60,7 +60,7 @@ export function rapierImpacts(
   let step = 0
   return {
     free: () => queue.free(),
-    run() {
+    run(subdivision: number, count: number) {
       for (const part of tracks) part.before()
       world.step(queue)
       // Position-driven velocities are computed by Rapier during the step.
@@ -80,14 +80,15 @@ export function rapierImpacts(
         pairs.push((a && !b) || (a === b && i < j) ? [i, j] : [j, i])
       })
       if (!emit) return
-      const clock = impactTime(step++, substeps, dt, 1)
+      const clock = impactTime(step, substeps, dt, subdivision / count)
+      if (subdivision === count) step++
       const events: ImpactEvent[] = []
       for (const [i, j] of pairs.sort(([a, b], [c, d]) => a - c || b - d)) {
         const a = tracks[i],
           b = tracks[j]
         world.contactPair(a.physical, b.physical, (m, flipped) => {
           const hit = manifold(a, b, m, flipped)
-          if (hit) events.push({ ...clock, subdivision: 1, ...hit })
+          if (hit) events.push({ ...clock, subdivision, ...hit })
         })
       }
       for (const event of events) emit(event)

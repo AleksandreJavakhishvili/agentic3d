@@ -459,7 +459,7 @@ npm run -s x simulate '{"steps":1,"impactLog":{}}'
 
 Expect two events in one response. Both have a normal impulse of 21.6 kg·mm/s, first between `left` and `right`, then between `right` and `target`. Each event groups the points of one rigid contact manifold with positive compressive impulse. A body can appear multiple times in a tick. Native responses at the same time follow solver traversal order. Rapier orders pairs by collider index, placing a dynamic body first.
 
-Rapier reports fresh force events at the end of each public substep with `subdivision: 1`. The log uses the available manifold after stepping. Internal CCD solves can be missing or combined. Contact positions use the pre-step pose and local contact points. Approach speeds include angular motion and the platform velocity calculated during that step. Acceleration and earlier impacts inside that substep can change the actual approach speed. Use native entry timing for precise crossing times and native contact audits for verification.
+Rapier reports fresh force events at the end of each solver interval. The one-based `subdivision` is 1 for an unsplit public substep and increases within a substep during [fast rotation](#fast-rotation-in-rapier). The log uses the available manifold after stepping. Internal CCD solves can be missing or combined. Contact positions use the pre-step pose and local contact points. Approach speeds include angular motion and the platform velocity calculated during that step. Acceleration and earlier impacts inside that substep can change the actual approach speed. Use native entry timing for precise crossing times and native contact audits for verification.
 
 | Field | Meaning |
 | --- | --- |
@@ -595,6 +595,16 @@ The first route runs into a gate. The second waits one second before moving righ
 On a revision with physics, run `npm run -s x simulate '{"steps":120,"stride":30,"profile":true}'`. The same option works through MCP and the SDK. Default output excludes timing. Setup includes world creation and any backend loading. Step time sums world.step calls and excludes snapshot collection. The profile reads contacts every tick, even between frames. It reports ticks with contacts, the sum of pair counts across ticks and the highest pair count on a tick. Repeated contact over ten ticks contributes ten pair-ticks.
 
 Native world.diagnostics() snapshots cumulative substeps, direct and sweep passes, pairs reaching the distance check and pairs reaching shape tests. Rapier profiles return null for internal diagnostics. At 64 or more bodies with at least 16 dynamic bodies the native solver sweeps bounding intervals along the widest center span. Dense candidate lists fall back to direct iteration. Each correction pass rebuilds candidates in fixed-first order. A correction that creates a new nearby pair can defer it until the next pass, so dense stacks may differ from earlier versions. See [scale measurements](PHYSICS-BENCHMARK.md).
+
+### Fast rotation in Rapier
+
+In an unloaded sphere test, Rapier reduced a 440 rad/s spin to approximately 188.5 rad/s over a 1/240 s interval. Increasing solver iterations left the speed loss in place. The adapter now divides each configured substep into equal solver intervals when the estimated turn exceeds 0.75 radians. For the sphere this produces three intervals. The estimate uses the fastest enabled dynamic body's initial spin plus its predicted speed change from applied torque. It also considers the magnitude of active hinge velocity targets, including game commands. A weak motor with a high target can cause extra work even at low speed. Requests requiring more than 512 divisions in one substep fail with a timestep error.
+
+One fast body affects the entire Rapier world. This preserves coupled motion and can change integration and contact timing elsewhere in the scene. Forces remain active for the original duration. Animated supports sample intermediate times, walkers cover the remaining distance proportionally, and contacts from intermediate steps remain visible. Game logic, sensors, joint watches, springs and strand coupling keep their original sampling schedules. A new collision or position motor can generate an unforeseen speed within a solver interval. Use smaller configured timesteps to resolve such motion.
+
+Inspect `simulate` with `profile:true` or call `world.angularProfile?.()` on a live world. Rapier reports cumulative `extraSteps`, the number of configured intervals divided in `splitIntervals` and the largest number of solver calls per interval in `maxDivisions`. The simulation result exposes these under `profile.angular`. These counters exclude Rapier’s internal CCD work.
+
+Run `TEST_CHROME=1 node --import tsx --test tests/rapier-angular.test.ts` to check a free hinge, motor startup, a torque couple, transient contacts, moving supports and the packaged game runtime.
 
 ### Native impact checks
 

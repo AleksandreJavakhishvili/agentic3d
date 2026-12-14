@@ -312,6 +312,7 @@ export type Solver = {
   supportsImpact?: boolean
   motion(index: number): { position: Vector3; orientation: Quaternion; velocity: Vector3; spin: Vector3 }
   firstViolation?(): ImpactReport['firstViolation']
+  angularProfile?(): { extraSteps: number; splitIntervals: number; maxDivisions: number }
   diagnostics?(): {
     substeps: number
     sphereSplits: number
@@ -758,6 +759,7 @@ export async function openPhysics(
       check()
       return solver.firstViolation?.()
     },
+    angularProfile: solver.angularProfile,
     diagnostics() {
       check()
       return solver.diagnostics?.()
@@ -1014,6 +1016,7 @@ export async function simulate(
             profile: {
               ...profile,
               ...(world.hasSprings ? { springs: world.springProfile() } : {}),
+              ...(world.angularProfile ? { angular: world.angularProfile() } : {}),
               diagnostics: world.diagnostics() ?? null,
             },
           }

@@ -11,6 +11,10 @@ function compareNames(a: string, b: string) {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
+function comparePairs([a, b]: [string, string], [c, d]: [string, string]) {
+  return compareNames(a, c) || compareNames(b, d)
+}
+
 function collider({ config, assembly, half: { x, y, z } }: PhysicsInput['instances'][number]) {
   const rotation = assembly?.rotation.clone() ?? new Quaternion()
   switch (config.shape) {
@@ -103,6 +107,7 @@ export const backend: PhysicsBackend = {
         return { body, instance, physical }
       })
       for (const body of rigid) if (body?.isDynamic()) body.recomputeMassPropertiesFromColliders()
+      const hingeRates: { a: number; b: number; speed: number }[] = []
       const motors = new Map<string, (value: number) => void>()
       const silent = new Set<string>()
       for (const { name, a, b, config, anchorA, anchorB, frameA, frameB } of joints ?? []) {
@@ -127,7 +132,10 @@ export const backend: PhysicsBackend = {
           if (config.limits) unit.setLimits(...config.limits)
           const m = config.motor
           if (m) {
+            const rate = config.type === 'hinge' && 'velocity' in m ? { a, b, speed: 0 } : undefined
+            if (rate) hingeRates.push(rate)
             const set = (value: number) => {
+              if (rate) rate.speed = Math.abs(value)
               if ('velocity' in m) unit.configureMotorVelocity(value, m.damping)
               else unit.configureMotorPosition(value, m.stiffness, m.damping)
               unit.setMotorMaxForce(m.maxEffort)
@@ -190,14 +198,70 @@ export const backend: PhysicsBackend = {
         onImpact || loaded
           ? rapierImpacts(world, bodies, dt, auditSubsteps, onImpact, loaded)
           : undefined
-      function advance(external?: Loads) {
+      function collectContacts() {
+        const pairs: [string, string][] = []
+        for (const [handle, name] of names) {
+          world.narrowPhase.contactPairsWith(handle, (other) => {
+            const peer = names.get(other)!
+            if (!peer || name >= peer || (silent.size && silent.has(name + ':' + peer))) return
+            // The narrow phase can retain stale solver contacts after separation.
+            // Query the current shapes, also keeping short impacts within this tick.
+            let touching = !!world.getCollider(handle).contactCollider(world.getCollider(other), 0.02)
+            if (!touching)
+              world.narrowPhase.contactPair(handle, other, world.bodies, (manifold) => {
+                for (let i = 0; i < manifold.numContacts(); i++) {
+                  if (manifold.contactImpulse(i) > 0) touching = true
+                }
+              })
+            if (touching) pairs.push([name, peer])
+          })
+        }
+        return pairs
+      }
+
+      const earlier = new Map<string, [string, string]>()
+      const mobile = rigid.flatMap((body, i) => (body?.isDynamic() ? [{ body, i }] : []))
+      const velocity = new Vector3()
+      const angular = { extraSteps: 0, splitIntervals: 0, maxDivisions: 1 }
+      // At roughly π/4 radians per interval Rapier starts discarding angular
+      // speed even on an unloaded sphere. Bound the input turn before stepping.
+      function subdivisions(external?: Loads) {
+        let peak = 0
+        // Include the first interval of a command from rest. A speed target
+        // is a conservative estimate for a motor with limited torque.
+        for (const { a, b, speed } of hingeRates)
+          if (bodies[a].body.isEnabled() && bodies[b].body.isEnabled()) peak = Math.max(peak, speed)
+        for (const { body, i } of mobile) {
+          if (!body.isEnabled()) continue
+          body.angvel(velocity)
+          let speed = velocity.length()
+          const torque = external?.get(i)?.moment
+          if (torque?.lengthSq()) {
+            const { x, y, z } = torque
+            const m = body.effectiveWorldInvInertia()
+            speed +=
+              dt *
+              Math.hypot(
+                m.m11 * x + m.m12 * y + m.m13 * z,
+                m.m21 * x + m.m22 * y + m.m23 * z,
+                m.m31 * x + m.m32 * y + m.m33 * z,
+              )
+          }
+          peak = Math.max(peak, speed)
+        }
+        const count = Math.max(1, Math.ceil((peak * dt) / 0.75))
+        if (!Number.isFinite(count) || count > 512)
+          throw Error('Rapier angular motion exceeds 512 subdivisions. Reduce dt or speed.')
+        return count
+      }
+      function advance(subdivision: number, count: number, external?: Loads) {
         if (!impacts) return world.step()
         if (loaded) {
           loaded.clear()
           if (external) for (const i of external.keys()) loaded.add(bodies[i].body)
           for (const { body, axis, spin } of rotors) spin.setScalar(0)[axis] = body.angvel()[axis]
         }
-        impacts.run()
+        impacts.run(subdivision, count)
         if (loaded)
           for (const { body, spin, axis } of rotors) {
             if (loaded.has(body)) spin[axis] = body.angvel()[axis]
@@ -205,6 +269,7 @@ export const backend: PhysicsBackend = {
           }
       }
       return {
+        angularProfile: () => ({ ...angular }),
         clothPositions: (name) => sheets.get(name)!.particlePositions(),
         motion(i) {
           const { body } = bodies[i]
@@ -256,51 +321,63 @@ export const backend: PhysicsBackend = {
           if (enabled && body.isDynamic()) body.wakeUp()
         },
         step(seconds, external) {
-          for (const { body, instance } of driven) {
-            const target = instance.drive!(seconds)
-            if (!body.isEnabled()) {
-              body.setTranslation(target.position, false)
-              body.setRotation(target.rotation, false)
-            }
-            body.setNextKinematicTranslation(target.position)
-            body.setNextKinematicRotation(target.rotation)
+          earlier.clear()
+          const count = subdivisions(external)
+          if (count > 1) {
+            angular.extraSteps += count - 1
+            angular.splitIntervals++
+            angular.maxDivisions = Math.max(count, angular.maxDivisions)
+            world.timestep = dt / count
           }
-          if (!external?.size) return advance()
           try {
-            for (const [index, { force, moment }] of external) {
-              const { body } = bodies[index]
-              body.addForce(force, true)
-              body.addTorque(moment, true)
+            // Rapier retains applied forces until reset. Apply them once for
+            // the whole public interval, including every internal subdivision.
+            if (external)
+              for (const [index, { force, moment }] of external) {
+                const { body } = bodies[index]
+                body.addForce(force, true)
+                body.addTorque(moment, true)
+              }
+            for (let part = 1; part <= count; part++) {
+              const time = seconds - dt * ((count - part) / count)
+              for (const { body, instance } of driven) {
+                const target = instance.drive!(time)
+                // Walking supplies only the end pose. Move an equal share
+                // of the remaining distance in each internal interval.
+                const position =
+                  instance.walkTarget && part < count
+                    ? new Vector3()
+                        .copy(body.translation())
+                        .lerp(target.position, 1 / (count - part + 1))
+                    : target.position
+                if (!body.isEnabled()) {
+                  body.setTranslation(position, false)
+                  body.setRotation(target.rotation, false)
+                }
+                body.setNextKinematicTranslation(position)
+                body.setNextKinematicRotation(target.rotation)
+              }
+              advance(part, count, external)
+              if (part < count) for (const pair of collectContacts()) earlier.set(pair.join(':'), pair)
             }
-            advance(external)
           } finally {
-            // Rapier user forces persist until explicitly cleared.
-            for (const index of external.keys()) {
-              const { body } = bodies[index]
-              body.resetForces(false)
-              body.resetTorques(false)
-            }
+            if (count > 1) world.timestep = dt
+            if (external)
+              for (const index of external.keys()) {
+                const { body } = bodies[index]
+                body.resetForces(false)
+                body.resetTorques(false)
+              }
           }
         },
-        contacts(): [string, string][] {
-          const pairs: [string, string][] = []
-          for (const [handle, name] of names) {
-            world.narrowPhase.contactPairsWith(handle, (other) => {
-              const peer = names.get(other)!
-              if (!peer || name >= peer || (silent.size && silent.has(name + ':' + peer))) return
-              // The narrow phase can retain stale solver contacts after separation.
-              // Query the current shapes, also keeping short impacts within this tick.
-              let touching = !!world.getCollider(handle).contactCollider(world.getCollider(other), 0.02)
-              if (!touching)
-                world.narrowPhase.contactPair(handle, other, world.bodies, (manifold) => {
-                  for (let i = 0; i < manifold.numContacts(); i++) {
-                    if (manifold.contactImpulse(i) > 0) touching = true
-                  }
-                })
-              if (touching) pairs.push([name, peer])
-            })
+        contacts() {
+          const pairs = collectContacts()
+          if (earlier.size) {
+            const all = new Map(earlier)
+            for (const pair of pairs) all.set(pair.join(':'), pair)
+            return [...all.values()].sort(comparePairs)
           }
-          return pairs.sort(([a, b], [c, d]) => compareNames(a, c) || compareNames(b, d))
+          return pairs.sort(comparePairs)
         },
         transforms: () =>
           Object.fromEntries(
