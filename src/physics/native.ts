@@ -1,3 +1,4 @@
+import { normalGroups, refineNormals } from './normal-block.js'
 import { impactAudit } from './impact-audit.js'
 import { clothSystem } from './native-cloth.js'
 import { canCollide } from './layers.js'
@@ -209,6 +210,7 @@ export const backend: PhysicsBackend = {
     const hasAngularContacts = moving.some((b) => !b.radius)
     const fixed = bodies.filter((b) => !b.invMass)
     const stats = {
+      normalBlocks: 0,
       velocityPasses: 0,
       velocityLimitHits: 0,
       substeps: 0,
@@ -242,6 +244,23 @@ export const backend: PhysicsBackend = {
       // slip at the first corner can torque an entire resting stack.
       if (supported.size) relax(Math.min(480, 18 * supported.size ** 2), false)
       if (relax(hasAngularContacts ? 256 : 32, true)) return
+      let refined = false
+      for (const group of normalGroups(constraints)) {
+        if (refineNormals(group)) {
+          stats.normalBlocks++
+          refined = true
+        }
+      }
+      // Avoid advancing unrelated frictional groups. Check whether a
+      // further scalar projection would still change any normal load.
+      if (
+        refined &&
+        frictionless &&
+        constraints.every(
+          ({ normal, target }) => Math.abs(Math.max(0, normal.predict(target)) - normal.total()) < 1e-11,
+        )
+      )
+        return
       // Projected successive over-relaxation for coupled normal rows.
       // Bound the additional work and leave frictional solves unchanged.
       const extra = Math.min(512, Math.floor(12288 / constraints.length))

@@ -1,3 +1,4 @@
+import { normalGroups, refineNormals } from '../src/physics/normal-block.js'
 import { impactAudit } from '../src/physics/impact-audit.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -152,4 +153,51 @@ test('paired friction updates match scalar rows through loading, sliding and rel
       assert.equal(y.total(), q)
     }
   }
+})
+
+test('normal block releases tensile rows and activates closing contacts', () => {
+  for (const sign of [-1, 1]) {
+    const body = sphere(1, -1),
+      wall = sphere(Infinity, 0)
+    body.velocity.y = sign * 0.25
+    const first = constraint(body, wall, new Vector3(), new Vector3(1, 0, 0), 0, 0, 0)
+    const second = constraint(body, wall, new Vector3(), new Vector3(sign * 0.8, 0.6, 0), 0, 0, 0)
+    if (sign > 0) second.normal.apply(0.1)
+    assert.ok(refineNormals([first, second]))
+    assert.ok(Math.abs(body.velocity.x) < 1e-12)
+    assert.ok(Math.abs(body.velocity.y - Math.max(0, sign * 0.25)) < 1e-12)
+    assert.ok(first.normal.total() > 0)
+    assert.equal(second.normal.total() > 0, sign < 0)
+  }
+})
+
+test('normal blocks account for rotation, endpoint reversal and separate piles on one floor', () => {
+  const moving = { ...sphere(2, 0), radius: 0 },
+    floor = sphere(Infinity, 0)
+  moving.velocity.y = -4
+  moving.spin.z = 1
+  const normal = new Vector3(0, 1, 0)
+  const first = constraint(moving, floor, new Vector3(-1, 0, 0), normal, 0, 0, 0)
+  const second = constraint(floor, moving, new Vector3(1, 0, 0), normal.clone().negate(), 0, 0, 0)
+  const sliding = constraint(sphere(1, 0), floor, new Vector3(), normal, 0.5, 0, 0)
+  const groups = normalGroups([first, sliding, second])
+  assert.equal(groups.length, 1)
+  assert.deepEqual(groups[0], [first, second])
+  assert.ok(refineNormals(groups[0]))
+  assert.ok(moving.velocity.length() < 1e-12)
+  assert.ok(moving.spin.length() < 1e-12)
+  assert.ok(Math.abs(first.normal.total() + second.normal.total() - 8) < 1e-12)
+})
+
+test('singular or frictional normal blocks decline without applying partial corrections', () => {
+  const a = sphere(1, -1),
+    b = sphere(1, 0)
+  const row = (mu: number) => constraint(a, b, new Vector3(), new Vector3(1, 0, 0), mu, 0, 0)
+  const first = row(0)
+  first.normal.apply(0.1)
+  assert.equal(refineNormals([first, row(0)]), false)
+  assert.equal(refineNormals([first, row(1)]), false)
+  assert.equal(first.normal.total(), 0.1)
+  assert.equal(a.velocity.x, -0.9)
+  assert.equal(b.velocity.x, -0.1)
 })

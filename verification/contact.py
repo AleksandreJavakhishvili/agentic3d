@@ -310,3 +310,48 @@ check(
     chain,
     leader**2 + (count - 1) * follower**2 == speed**2,
 )
+
+# Two frictionless rows share a light middle mass. Unit outer masses and
+# inverse center mass k give the effective inverse mass matrix
+# [[1+k,-k],[-k,1+k]]. Its determinant stays positive for all k > 0.
+middle_inv, p_left, p_right = Reals("middle_inv p_left p_right")
+check(
+    "two-row determinant", [middle_inv > 0], (1 + middle_inv) ** 2 - middle_inv**2 > 0
+)
+middle_out = middle_inv * (p_left - p_right)
+left_out = speed - p_left
+right_out = p_right
+block = [
+    speed > 0,
+    middle_inv > 0,
+    middle_out - left_out == speed,
+    right_out == middle_out,
+]
+check(
+    "unequal mass block impulses are compressive", block, And(p_left >= 0, p_right >= 0)
+)
+check(
+    "unequal mass common speed",
+    block,
+    (2 * middle_inv + 1) * right_out == 2 * middle_inv * speed,
+)
+check(
+    "unequal mass elastic kinetic energy",
+    block,
+    middle_inv * (left_out**2 + right_out**2 - speed**2) + middle_out**2 == 0,
+)
+
+# A nonnegative impulse and nonnegative separating slack must be
+# complementary at each point. A zero total work against slack certifies
+# this for both rows. Opposing moving walls can make feasibility impossible.
+s1, s2 = Reals("s1 s2")
+check(
+    "two-row complementary slackness",
+    [p_left >= 0, p_right >= 0, s1 >= 0, s2 >= 0, p_left * s1 + p_right * s2 == 0],
+    And(p_left * s1 == 0, p_right * s2 == 0),
+)
+check(
+    "opposing supports cannot both separate",
+    [speed > 0],
+    ~And(follower >= speed, follower <= -speed),
+)

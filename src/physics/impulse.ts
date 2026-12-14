@@ -67,8 +67,8 @@ class ImpulseRow {
   readonly mass: number
   private accumulated = 0
   constructor(
-    private readonly a: Body,
-    private readonly b: Body,
+    readonly a: Body,
+    readonly b: Body,
     ra: Vector3,
     rb: Vector3,
     private readonly axis: Vector3,
@@ -78,6 +78,17 @@ class ImpulseRow {
     this.spinA = torque(a, this.crossA)
     this.spinB = torque(b, this.crossB)
     this.mass = 1 / (a.invMass + b.invMass + this.crossA.dot(this.spinA) + this.crossB.dot(this.spinB))
+  }
+  // Relative speed induced here by one unit of impulse on another row.
+  // Both linear and angular responses change sign at the second endpoint.
+  response(other: ImpulseRow) {
+    const dot = this.axis.dot(other.axis)
+    let value = 0
+    if (this.a === other.a) value += this.a.invMass * dot + this.crossA.dot(other.spinA)
+    if (this.a === other.b) value -= this.a.invMass * dot + this.crossA.dot(other.spinB)
+    if (this.b === other.a) value -= this.b.invMass * dot + this.crossB.dot(other.spinA)
+    if (this.b === other.b) value += this.b.invMass * dot + this.crossB.dot(other.spinB)
+    return value
   }
   speed() {
     const { a, b, axis, crossA, crossB } = this
@@ -109,6 +120,15 @@ class ImpulseRow {
   apply(next: number) {
     const change = next - this.accumulated
     this.accumulated = next
+    return this.update(change)
+  }
+  // An increment smaller than one ulp of the accumulated impulse can
+  // still give a light body a measurable speed correction.
+  correct(change: number) {
+    this.accumulated += change
+    this.update(change)
+  }
+  private update(change: number) {
     if (change === 0) return 0
     const { a, b, axis, spinA, spinB } = this
     a.velocity.addScaledVector(axis, change * a.invMass)
@@ -152,7 +172,7 @@ export function constraint(
       .addScaledVector(bitangent, v.total()),
   )
   // Accumulated impulses can decrease when another contact takes the load.
-  return (friction = true, omega = 1) => {
+  const solve = (friction = true, omega = 1) => {
     const trial = normal.predict(target)
     const load = Math.max(0, omega === 1 ? trial : normal.total() + omega * (trial - normal.total()))
     const delta = normal.apply(load)
@@ -169,4 +189,8 @@ export function constraint(
     const scale = length > 0 ? Math.min(1, budget / length) : 0
     return Math.max(delta, u.applyPair(x * scale, v, y * scale))
   }
+  solve.normal = normal
+  solve.target = target
+  solve.friction = mu
+  return solve
 }

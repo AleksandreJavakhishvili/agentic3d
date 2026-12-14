@@ -329,9 +329,27 @@ npm run -s x simulate '{"steps":12,"stride":12,"stop":{"kind":"violation"},"prof
 npm run -s x trace_game '{"inputs":[{"x":0,"y":0,"ticks":12}],"stride":12,"stop":{"kind":"violation"},"capture":true}'
 ```
 
-Both commands currently report a normal speed error of about 2.13 mm/s between left and middle at tick 3, substep 2, subdivision 2. The simulation profile reports one velocity iteration limit hit. This example exposes a remaining convergence limit. The [chain regression](../tests/violation.test.ts) separately checks equal masses against an analytic simultaneous impact solution.
+Both commands should finish at tick 12 with a null breakpoint and zero failed checks. The simulation profile reports one accepted contact block and no velocity limit hits. Before the block solve, this example had a normal speed error of about 2.13 mm/s at tick 3.
 
-If the main rigid solve exhausts its initial passes and every active row is frictionless, the solver continues with projected successive over-relaxation at 1.7. The extra phase allows at most 512 passes and 12,288 row updates per solve. A frictional contact anywhere in that solve disables this phase. `profile.diagnostics.velocityPasses` counts velocity passes including pre-drift push solves but excludes preparatory normal-only passes. `velocityLimitHits` counts solves that exhausted their budget before reaching the impulse-change tolerance. Hitting the limit alone does not trigger the breakpoint. The audit evaluates the resulting physical quantities.
+For a failure case use [incompatible supports](../examples/incompatible-supports.ts). The two driven bodies demand opposite separating velocities from one sphere. In a fresh workspace, run
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+node --import tsx --input-type=module -e "import {incompatibleSupports} from './examples/incompatible-supports.ts';console.log(JSON.stringify(incompatibleSupports))" > "$AGENTIC3D_HOME/incompatible.json"
+npm run -s open -- "$AGENTIC3D_HOME/incompatible.json" >/dev/null
+npm run -s x simulate '{"steps":12,"stride":12,"stop":{"kind":"violation"},"profile":true,"capture":true}'
+npm run -s x trace_game '{"inputs":[{"x":0,"y":0,"ticks":12}],"stride":12,"stop":{"kind":"violation"},"capture":true}'
+```
+
+Both commands should flag normal speed at tick 3, substep 2, subdivision 1 and return a capture of tick 3. The error magnitude depends on the solver. No velocity can satisfy both constraints at once.
+
+### Coupled normal impulses
+
+When the initial velocity passes do not converge, the native solver groups contact rows by shared dynamic bodies. A fixed floor connecting separate stacks does not join the groups. The [block solver](../src/physics/normal-block.ts) considers frictionless groups with 2–64 rows. It uses Cholesky factorization to solve for the change in normal impulses. An active row carries a nonnegative load and must reach the target normal speed. An inactive row carries no load and may separate faster. The solver tries up to eight active sets, then makes up to two corrections using measured velocities for an accepted block. It declines singular systems, invalid candidate loads and unconverged active sets. The block solver can operate alongside an unrelated frictional group.
+
+If more work is needed and every contact row in the main solve is frictionless, projected successive over-relaxation at 1.7 allows up to 512 additional passes and 12,288 row updates. This iterative phase also handles large groups outside the direct solver's size bound. The fallback cannot guarantee convergence in every scene.
+
+Native `profile.diagnostics` exposes three counters. `normalBlocks` counts accepted group solves. `velocityPasses` counts iterative velocity passes including pre-drift push solves but excludes preparatory normal-only passes and direct factorization. `velocityLimitHits` counts solves that exhausted their budget before meeting the impulse-change threshold. A limit hit alone does not trigger the violation breakpoint. The audit measures the resulting physical quantities.
 
 ## Springs and elastic cables
 
