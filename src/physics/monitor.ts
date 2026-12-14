@@ -73,8 +73,9 @@ export function monitorStrands(
   session: Pick<PhysicsWorld, 'strandState'>,
   stop: Extract<SimulationStop, { kind: 'strandOverlap' }>,
 ) {
-  if (!frame.scene.fibers?.[stop.entity]?.dynamics?.selfCollision)
-    throw Error('Expected dynamic fibers with selfCollision enabled: ' + stop.entity)
+  const dynamics = frame.scene.fibers?.[stop.entity]?.dynamics
+  if (!dynamics?.selfCollision && !dynamics?.collisionGroup)
+    throw Error('Expected dynamic fibers with selfCollision or collisionGroup enabled: ' + stop.entity)
   return (tick: number) => {
     const value = session.strandState(stop.entity)[stop.entity].maxSquaredDeficitMm2!
     return value >= stop.atLeastMm2 ? { ...stop, tick, value } : null

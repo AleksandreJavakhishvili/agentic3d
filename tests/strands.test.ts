@@ -1,4 +1,6 @@
 import './isolated.js'
+import { pairedBrush } from '../examples/paired-brush.js'
+import { simulate } from '../src/physics.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
@@ -390,4 +392,134 @@ test('a larger iteration budget reduces the first dense brush residual', async (
   assert.ok(refined.overlappingLinks! < standard.overlappingLinks!)
   dynamics.collisionIterations = 33
   assert.throws(() => evaluate(scene))
+})
+
+for (const backend of ['native', 'rapier'] as const)
+  test(backend + ' resolves unequal tapered links across opposite moving brush frames', async (t) => {
+    const scene = pairedBrush(backend)
+    const open = async () => {
+      const w = await openPhysics(evaluate(scene))
+      t.after(() => w.free())
+      return w
+    }
+    const world = await open()
+    const { fine, coarse } = scene.fibers!
+    scene.fibers = { fine, coarse }
+    const reversed = await open()
+    fine.dynamics!.collisionGroup = 'isolated'
+    const isolated = await open()
+    assert.equal(world.strandState().coarse.overlappingLinks, 0)
+    for (let tick = 1; tick <= 60; tick++) {
+      for (const w of [world, reversed, isolated]) w.step()
+      if (tick !== 30 && tick !== 60) continue
+      const state = world.strandState()
+      assert.deepEqual(state, reversed.strandState())
+      assert.equal(state.coarse.overlappingLinks, state.fine.overlappingLinks)
+      assert.equal(state.coarse.overlappingLinks, state.coarse.crossLayerLinks)
+      assert.equal(state.coarse.maxSquaredDeficitMm2, state.fine.maxSquaredDeficitMm2)
+      for (const name of ['fine', 'coarse']) {
+        const xyz = world.strandGeometry(name).positions
+        const control = isolated.strandGeometry(name).positions
+        assert.deepEqual(xyz, reversed.strandGeometry(name).positions)
+        assert.equal(isolated.strandState()[name].contactingStrands, 0)
+        if (tick === 30) {
+          assert.ok(state[name].contactingStrands! > 0)
+          assert.equal(state[name].worstOverlap!.secondLayer, name === 'fine' ? 'coarse' : 'fine')
+          assert.ok(xyz.some((value, i) => Math.abs(value - control[i]) > 1e-4))
+        } else {
+          assert.equal(state[name].contactingStrands, 0)
+          assert.equal(state[name].overlappingLinks, 0)
+        }
+        for (let i = 0; i < xyz.length; i += 21) {
+          assert.deepEqual(xyz.slice(i, i + 9), control.slice(i, i + 9))
+          const expected = lengths(control, i)
+          lengths(xyz, i).forEach((length, j) => assert.ok(Math.abs(length - expected[j]) < 1e-8))
+        }
+      }
+    }
+  })
+
+test('group-only breakpoint samples both witnesses and respects the lower iteration cap', async () => {
+  const scene = pairedBrush()
+  scene.fibers!.coarse.dynamics!.collisionIterations = 1
+  const frame = evaluate(scene)
+  const sim = await simulate(frame, 60, 60, {
+    stop: { kind: 'strandOverlap', entity: 'fine', atLeastMm2: 0.000001 },
+  })
+  assert.equal(sim.breakpoint?.kind, 'strandOverlap')
+  const { coarse, fine } = sim.frames.at(-1)!.strands!
+  assert.equal(coarse.collisionPasses, 1)
+  assert.equal(fine.collisionPasses, 1)
+  const a = coarse.worstOverlap!,
+    b = fine.worstOverlap!
+  assert.equal(a.firstLink, b.secondLink)
+  assert.equal(a.secondLink, b.firstLink)
+  assert.equal(a.s, b.t)
+  assert.equal(a.t, b.s)
+  assert.equal(a.depthMm, b.depthMm)
+  assert.equal(a.secondLayer, 'fine')
+  assert.equal(b.secondLayer, 'coarse')
+})
+
+test('resetting a moving carrier invalidates cached overlap reports for its partners', async (t) => {
+  const scene = brush()
+  delete scene.animation
+  const layer = scene.fibers!.pile
+  layer.count = 1
+  layer.dynamics!.collisionGroup = 'coats'
+  const frame = evaluate({
+    ...scene,
+    parts: { ...scene.parts, peer: { ...scene.parts!.carriage, position: [-9.9, 0, 1.05] } },
+    fibers: { pile: { ...layer, source: 'carriage' }, other: { ...layer, source: 'peer' } },
+    physics: {
+      ...scene.physics,
+      gravity: [0, 0, 0],
+      bodies: {
+        carriage: { type: 'dynamic', shape: 'box', velocity: [-120, 0, 0], collidesWith: [] },
+        peer: { type: 'fixed', shape: 'box' },
+      },
+    },
+  })
+  const w = await openPhysics(frame)
+  t.after(() => w.free())
+  const initial = w.strandState().other
+  assert.ok(initial.overlappingLinks! > 0)
+  w.step()
+  assert.equal(w.strandState().other.overlappingLinks, 0)
+  w.reset('carriage')
+  const after = w.strandState().other
+  assert.equal(after.overlappingLinks, initial.overlappingLinks)
+  assert.deepEqual(after.worstOverlap, initial.worstOverlap)
+})
+
+test('large strand groups retain direct sweep order across full and partial mask blocks', async (t) => {
+  const scene = pairedBrush()
+  scene.fibers!.coarse.count = 513
+  scene.fibers!.fine.count = 510
+  const direct = await openPhysics(evaluate(scene))
+  t.after(() => direct.free())
+  // Two distant strands cross the 2,048-link threshold without changing
+  // the order of the original links or the axis of greatest spread.
+  const padded = await openPhysics(
+    evaluate({
+      ...scene,
+      parts: { ...scene.parts, distant: { ...scene.parts!.lower, position: [500, 0, 0] } },
+      fibers: { ...scene.fibers, unused: { ...scene.fibers!.coarse, count: 2, source: 'distant' } },
+    }),
+  )
+  t.after(() => padded.free())
+  let corrected = 0
+  for (let i = 0; i < 32; i++) {
+    direct.step()
+    padded.step()
+    const state = direct.strandState()
+    for (const name of ['fine', 'coarse']) {
+      const masked = padded.strandState(name)[name]
+      assert.deepEqual(masked, state[name])
+      corrected += masked.contactingStrands!
+    }
+  }
+  assert.ok(corrected > 0)
+  for (const name of ['fine', 'coarse'])
+    assert.deepEqual(padded.strandGeometry(name), direct.strandGeometry(name))
 })

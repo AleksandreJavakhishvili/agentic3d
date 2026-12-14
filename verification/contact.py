@@ -167,7 +167,9 @@ def compare_pairs():
                 [[offset, 0, z] for z in (-2, 0, 2)]
                 for offset in (0, [0, 0.25, 0.5, 0.75][i])
             ]
-        cases.append(dict(strands=strands, radius=0.25))
+        cases.append(dict(strands=strands, radii=[0.25, 0.25]))
+        widths = [0.125, 0.375] if i % 2 else [0.5, 0.0625]
+        cases.append(dict(strands=strands, radii=widths))
     results = production("pairs", cases)
     s, t = Reals("s t")
 
@@ -192,8 +194,9 @@ def compare_pairs():
                 )
                 # Match the production squared-gap tolerance. No sweep, determinant
                 # or minimizer code is shared with TypeScript.
-                deficit = case["radius"] ** 2 * (2 - s - t) ** 2 - distance2
-                solver.add(deficit > case["radius"] ** 2 * 1e-10)
+                ra, rb = case["radii"]
+                deficit = (ra * (1 - s) + rb * (1 - t)) ** 2 - distance2
+                solver.add(deficit > min(ra, rb) ** 2 * 1e-10)
                 verdict = solver.check()
                 if verdict == unsat:
                     continue
@@ -220,7 +223,8 @@ def compare_pairs():
             a = point(case["strands"], first, x)
             b = point(case["strands"], second, y)
             d2 = sum((u - v) ** 2 for u, v in zip(a, b))
-            width = Fraction(case["radius"]) * (2 - x - y)
+            width = Fraction(case["radii"][first // 2]) * (1 - x)
+            width += Fraction(case["radii"][second // 2]) * (1 - y)
             if abs(width**2 - d2 - Fraction(maximum)) > Fraction(1, 10**12):
                 raise AssertionError((case, report))
             if abs(float(width) - float(d2)**0.5 - witness["depthMm"]) > 1e-10:

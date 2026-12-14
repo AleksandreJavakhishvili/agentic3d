@@ -56,13 +56,18 @@ export const fiberRecipe = settings.omit({ name: true }).extend({
     .strictObject({
       frequencyHz: z.number().positive().max(1000).describe('Restoring spring frequency in Hz'),
       damping: z.number().nonnegative().max(1000).describe('Relative velocity decay per second'),
+      collisionGroup: id
+        .optional()
+        .describe(
+          'Separate strands across dynamic layers with the same group ID. Within-layer contact is independent.',
+        ),
       collisionIterations: z
         .int()
         .min(1)
         .max(32)
         .optional()
         .describe(
-          'Maximum strand separation passes per substep when selfCollision is enabled. Defaults to 4.',
+          'Maximum strand separation passes per substep for self or group contact. Defaults to 4.',
         ),
       selfCollision: z.boolean().optional().describe('Separate strands within this layer'),
     })

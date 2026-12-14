@@ -21,7 +21,6 @@ function strands(
   initial: Matrix4,
   dt: number,
   gravity: Vector3,
-  radius: number,
 ) {
   function store(data: Float64Array, i: number, v: Vector3) {
     data[i] = v.x
@@ -115,15 +114,11 @@ function strands(
     if (edge.lengthSq() < 1e-20) edge.copy(normal).multiplyScalar(length)
     else edge.setLength(Math.sqrt(length * length - min * min)).addScaledVector(normal, min)
   }
-  const contacts = settings.selfCollision ? strandContacts(data, radius * 0.6) : undefined
-  const velocity = contacts && new Float64Array(count * 6)
-  let residual: ReturnType<NonNullable<typeof contacts>['inspect']> | undefined
-  let collisionPasses = 0
+  const velocity = (settings.selfCollision || settings.collisionGroup) && new Float64Array(count * 6)
+  let corrected = false
   let maxTipDisplacementMm = 0
   function reset(pose: Matrix4, motion?: ReturnType<Solver['motion']>) {
-    residual = undefined
-    collisionPasses = 0
-    contacts?.reset()
+    corrected = false
     previousPose.copy(pose)
     inverse.copy(pose).invert()
     maxTipDisplacementMm = 0
@@ -202,43 +197,47 @@ function strands(
         }
       }
     }
-    if (contacts && velocity) {
+    corrected = false
+    if (velocity) {
       // Split positional correction from the velocity estimate. Dense
       // overlapping grooms would otherwise launch their neighbors.
       for (let j = 0, k = 0; j < data.length; j += stride) {
         for (let p = j + joint; p <= j + tip; p += 6)
           for (let axis = p; axis < p + 3; axis++) velocity[k++] = data[axis] - data[axis + 3]
       }
-      contacts.reset()
-      residual = undefined
-      collisionPasses = 0
-      while (collisionPasses < (settings.collisionIterations ?? 4) && contacts.pass()) {
-        collisionPasses++
-        peak = 0
-        for (let j = 0; j < data.length; j += stride) {
-          base.fromArray(data, j + baseIndex)
-          normal.fromArray(data, j + normalIndex)
-          mid.fromArray(data, j + joint)
-          end.fromArray(data, j + tip)
-          constrain(base, mid, data[j])
-          constrain(mid, end, data[j + 1])
-          store(data, j + joint, mid)
-          store(data, j + tip, end)
-          peak = Math.max(peak, end.distanceToSquared(target.fromArray(data, j + tipTarget)))
-        }
-      }
-      if (contacts.contactingStrands)
-        for (let j = 0, k = 0; j < data.length; j += stride) {
-          for (let p = j + joint; p <= j + tip; p += 6)
-            for (let axis = p; axis < p + 3; axis++) data[axis + 3] = data[axis] - velocity[k++]
-        }
     }
-    if (!Number.isFinite(peak)) throw Error('Nonfinite strand displacement')
-    maxTipDisplacementMm = Math.sqrt(peak)
+    updatePeak(peak)
     if (moved) {
       previousPose.copy(pose)
       inverse.copy(pose).invert()
     }
+  }
+  function correct() {
+    corrected = true
+    let peak = 0
+    for (let j = 0; j < data.length; j += stride) {
+      base.fromArray(data, j + baseIndex)
+      normal.fromArray(data, j + normalIndex)
+      mid.fromArray(data, j + joint)
+      end.fromArray(data, j + tip)
+      constrain(base, mid, data[j])
+      constrain(mid, end, data[j + 1])
+      store(data, j + joint, mid)
+      store(data, j + tip, end)
+      peak = Math.max(peak, end.distanceToSquared(target.fromArray(data, j + tipTarget)))
+    }
+    updatePeak(peak)
+  }
+  function restoreVelocity() {
+    if (corrected && velocity)
+      for (let j = 0, k = 0; j < data.length; j += stride) {
+        for (let p = j + joint; p <= j + tip; p += 6)
+          for (let axis = p; axis < p + 3; axis++) data[axis + 3] = data[axis] - velocity[k++]
+      }
+  }
+  function updatePeak(peak: number) {
+    if (!Number.isFinite(peak)) throw Error('Nonfinite strand displacement')
+    maxTipDisplacementMm = Math.sqrt(peak)
   }
   function geometry() {
     const positions = xyz.slice()
@@ -260,15 +259,10 @@ function strands(
     step,
     geometry,
     reset,
-    summary: () => ({
-      count,
-      maxTipDisplacementMm,
-      ...(contacts && {
-        contactingStrands: contacts.contactingStrands,
-        collisionPasses,
-        ...structuredClone((residual ??= contacts.inspect())),
-      }),
-    }),
+    data,
+    correct,
+    restoreVelocity,
+    summary: () => ({ count, maxTipDisplacementMm }),
   }
 }
 
@@ -297,31 +291,71 @@ export function strandSystem(frame: Frame, input: PhysicsInput, solver: Solver) 
     const asset = recipe.compressAgainst
       ? fiberGeometry(frame, { ...recipe, compressAgainst: null }).asset
       : frame.model.meshes[frame.model.objects[name].mesh]
-    const system = strands(asset, recipe.dynamics!, pose(0), input.dt, gravity, recipe.radius)
+    const system = strands(asset, recipe.dynamics!, pose(0), input.dt, gravity)
     function reset(seconds: number) {
       system.reset(pose(seconds), body === undefined ? undefined : solver.motion(body))
     }
     if (body !== undefined && input.instances[body].config.type === 'dynamic') reset(0)
-    return { name, pose, system, reset, body }
+    return { name, pose, system, reset, body, settings: recipe.dynamics!, radius: recipe.radius * 0.6 }
   })
+  // Separate named groups share no state. A private group retains the
+  // original self-contact behavior for layers with no group name.
+  type Layer = (typeof layers)[number]
+  const groups = new Map<string, Layer[]>()
+  for (const layer of layers) {
+    const { selfCollision, collisionGroup } = layer.settings
+    if (!selfCollision && !collisionGroup) continue
+    const key = collisionGroup ?? ':' + layer.name
+    const members = groups.get(key) ?? []
+    members.push(layer)
+    groups.set(key, members)
+  }
+  const summaries = new Map<Layer, () => ReturnType<ReturnType<typeof strandContacts>['summary']>>()
+  const solvers = Array.from(groups.values(), (members) => {
+    members.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    const contacts = strandContacts(
+      members.map(({ name, system, radius, settings }) => ({
+        name,
+        data: system.data,
+        radius,
+        selfCollision: !!settings.selfCollision,
+        iterations: settings.collisionIterations ?? 4,
+      })),
+    )
+    members.forEach((layer, i) => summaries.set(layer, () => contacts.summary(i)))
+    return {
+      solve() {
+        contacts.solve((i) => members[i].system.correct())
+        for (const layer of members) layer.system.restoreVelocity()
+      },
+      reset(index: number) {
+        if (members.some((layer) => layer.body === index)) contacts.reset()
+      },
+    }
+  })
+  function summary(layer: Layer) {
+    return { ...layer.system.summary(), ...summaries.get(layer)?.() }
+  }
   function findLayer(name: string) {
     const layer = layers.find((l) => l.name === name)
     if (!layer) throw Error('Unknown dynamic fiber layer ' + name)
-    return layer.system
+    return layer
   }
   return {
     reset(index: number, seconds: number) {
       for (const layer of layers) if (layer.body === index) layer.reset(seconds)
+      for (const group of solvers) group.reset(index)
     },
     step(seconds: number) {
       for (const { pose, system } of layers) system.step(pose(seconds))
+      for (const group of solvers) group.solve()
     },
     geometry(name: string) {
-      return findLayer(name).geometry()
+      return findLayer(name).system.geometry()
     },
     state: (name?: string) =>
       name === undefined
-        ? Object.fromEntries(layers.map((l) => [l.name, l.system.summary()]))
-        : { [name]: findLayer(name).summary() },
+        ? Object.fromEntries(layers.map((l) => [l.name, summary(l)]))
+        : { [name]: summary(findLayer(name)) },
   }
 }

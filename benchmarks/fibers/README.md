@@ -135,3 +135,35 @@ node --import tsx benchmarks/fibers/overlap.ts "../Pip dynamics.json"
 Pip started with 14,923 overlapping link pairs across nine layers. Local elapsed time through the initial and first tick inspections was 1.91 s at four passes and 4.45 s at twelve. Timings include diagnostic scans and vary with machine load. Later ticks can diverge because earlier corrections change the motion. Increasing the budget does not guarantee monotonic improvement.
 
 These counts measure [tapered collision proxies](../../docs/MODELING.md#strand-dynamics) within each layer. Root rings in the visible mesh are wider. The test excludes contacts between layers and visual compression. It cannot certify a clear rendered surface.
+
+## Contact across moving layers
+
+From studio, run the following commands to write an editable scene, close-up still, animated GLB and one-second MP4 beside the studio folder and measure residuals on Pip. The second command requires the scene produced by the dynamics benchmark.
+
+```sh
+node --import tsx benchmarks/fibers/brush.ts --paired --movie
+node --import tsx benchmarks/fibers/overlap.ts "../Pip dynamics.json" --group
+```
+
+[Opposing brushes](../../examples/paired-brush.ts) places 96 coarse and 96 fine strands on two pads sliding in opposite directions. The still shows tick 20. At tick 30, 24 coarse and 22 fine strands received corrections in the last substep. Both layer summaries reported the same 14 remaining link pairs. At tick 60 the pads had passed each other and no pairs remained. Add `--rapier` to the first command to drive the carriers through the other backend. Both use Agentic3D's strand solver.
+
+To stop on the first completed tick with a residual of at least 10⁻⁶ mm², run these commands from studio after producing the example. This stopped at tick 18 in the native run. The worst overlap paired fine link 141 with coarse link 103.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- "../Opposing brushes.json" > /dev/null
+  npm run -s x simulate '{"steps":60,"stride":60,"stop":{"kind":"strandOverlap","entity":"fine","atLeastMm2":0.000001},"capture":true}'
+)
+```
+
+For Pip, `--group` enables both kinds of contact on all nine dynamic layers in memory. Counts include each shared pair once. The within-layer run above had no way to observe the extra 2,960 initial cross-layer overlaps.
+
+| Tick | Pass limit | Across layers | Within layers | Total |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | Either | 2,960 | 14,923 | 17,883 |
+| 1 | 4 | 1,731 | 8,320 | 10,051 |
+| 1 | 12 | 1,060 | 4,296 | 5,356 |
+
+For groups of at least 2,048 links, the sweep groups 32 consecutive candidates into a bit mask. Quantized bounds on the other two axes discard blocks or individual links that cannot overlap. Surviving links keep their original order and still undergo the exact same floating-point bounds and tapered contact tests. The [regression test](../../tests/strands.test.ts) compares reports and geometry against a direct sweep over 32 moving ticks, including a partially filled final block. The 48,400-strand Pip first tick at four passes produced matching geometry and summary hashes with and without masks. One local comparison including inspection and hashing took 6.54 s without masks and 1.32 s with them. CPU load and layout affect timing.
