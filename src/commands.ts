@@ -275,7 +275,10 @@ export const commands = {
       const perFrame =
         Object.keys(config?.bodies ?? {}).length +
         Object.keys(config?.springs ?? {}).length +
-        new Set(config?.forces?.map((f) => f.target)).size +
+        new Set([
+          ...(config?.forces?.map((f) => f.target) ?? []),
+          ...Object.keys(config?.medium?.dragAreaMm2 ?? {}),
+        ]).size +
         observedNames(a.observe, a.stop).length +
         (a.rays?.length ?? 0)
       if ((Math.ceil(a.steps / a.stride) + 1) * perFrame > 20000)
@@ -293,6 +296,7 @@ export const commands = {
               tick: result.frames.at(-1)!.step,
               ...(result.impact && a.stop?.kind === 'contact' ? { impactPair: a.stop.pair } : {}),
               backend: scene.physics!.backend,
+              ...(a.medium !== undefined ? { medium: a.medium } : {}),
               ...(a.forces ? { forces: a.forces } : {}),
               ...(a.impulses ? { impulses: a.impulses } : {}),
             })

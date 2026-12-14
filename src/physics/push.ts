@@ -40,3 +40,11 @@ export const forceSchedule = z
       .refine((f) => f.end >= f.start, 'Force end precedes start'),
   )
   .max(4096)
+
+export const mediumSchema = z.strictObject({
+  densityKgM3: z.number().positive().max(1e5),
+  flowMmS: xyz.describe('Uniform medium velocity in world axes'),
+  dragAreaMm2: z
+    .record(id, z.number().positive().max(1e12))
+    .describe('Effective drag coefficient times frontal area for each dynamic body'),
+})

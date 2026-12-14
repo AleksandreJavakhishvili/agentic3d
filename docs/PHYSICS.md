@@ -14,7 +14,7 @@ for (const [name, matrix] of Object.entries(result.frames.at(-1)!.transforms)) {
 
 ## Scene fields
 
-`physics` accepts seven keys. All objects use strict schemas.
+`physics` accepts eight keys. All objects use strict schemas.
 
 - `backend` defaults to `rapier`. Choose `native` for the Agentic3D rigid body solver.
 - `gravity` defaults to `[0, 0, -9810]` in mm/s². Studio uses world Z up.
@@ -22,6 +22,7 @@ for (const [name, matrix] of Object.entries(result.frames.at(-1)!.transforms)) {
 - `bodies` maps exact model object names to body descriptions. Only listed objects participate in collisions.
 - `impulses` schedules [instantaneous changes in momentum](#timed-and-off-center-impulses).
 - `forces` schedules [sustained forces](#sustained-forces).
+- `medium` optionally applies [quadratic drag](#quadratic-drag) in a uniform flow.
 - `springs` optionally maps stable names to [elastic connections](#springs-and-elastic-cables). Connector poses also appear in samples.
 
 Each body requires `type` (`fixed`, `kinematic` or `dynamic`) and `shape` (`box`, `sphere` or `cylinder`). Optional contact properties are nonnegative `friction` (default 0.5) and `restitution` from 0 to 1 (default 0). Dynamic bodies also accept positive `mass` in kg (default 1), world XYZ `velocity` in mm/s and `angularVelocity` in radians/s (both default to zero), and `ccd` for continuous collision detection (default true).
@@ -327,3 +328,18 @@ Use `capture: "impact"` with native standalone simulation and a contact begin br
 The native solver tests the pair at each free substep endpoint, then bisects a detected crossing up to 32 times using copies of the bodies. Dynamic motion uses the same acceleration and rotation integration as the normal step. Driven bodies follow their interpolated paths. The frozen scene samples attached objects, animation and lighting at the estimated time.
 
 For this isolated example, the first contact estimate is 0.094712398 s. Free fall through 44 mm under 9810 mm/s² predicts the same value to nine decimal places. The measured mesh clearance is below 0.000001 mm. At tick end (0.1 s) the gap is 2.0964 mm. These figures describe one fixture. Collision shapes can differ from visual meshes. Secondary contacts created by constraint corrections, crossings between separated endpoints and multiple crossings within one substep can be missed or misordered. The estimate uses the solver's contact tolerance.
+
+## Quadratic drag
+
+Use the same medium in native and Rapier scenes. Each entry gives a dynamic body's effective drag area (drag coefficient times reference area) in square millimetres. Set flow in world mm/s and density in kg/m³. The following simulation request compares the marble in moving air against the saved project without editing it.
+
+```json
+{"steps":120,"stride":20,"observe":["marble"],"capture":true,
+ "medium":{"densityKgM3":1.225,"flowMmS":[3000,0,0],"dragAreaMm2":{"marble":120}}}
+```
+
+A simulation override replaces the entire medium. Pass `null` to disable it. Capture preserves that choice. Omit the override to use the scene setting. Unlisted bodies experience no drag. The same force system runs in games.
+
+The solver samples relative velocity after scheduled impulses at tick start. In SI units, force is half the density times effective area times the magnitude of relative velocity times the vector (flow minus body velocity). The load acts through the center of mass. Inspect `appliedLoads` for the combined drag and commanded forces. Each fixed tick caps drag impulse at the relative momentum to prevent drag alone reversing the relative velocity. Reduce the timestep for accuracy in dense media.
+
+The [analytic fixtures](../tests/drag.test.ts) check convergence toward 5 m/s after one second coasting from 10 m/s, terminal descent at 10 m/s, stiff flow and capture replay. This model omits lift, buoyancy, wakes, angular drag and orientation-dependent area. Drone Park retains its own flight dynamics.

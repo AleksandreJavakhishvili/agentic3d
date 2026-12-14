@@ -5,7 +5,7 @@ import { sampleTimes, previewDuration, previewFps, type Clip } from './clip.js'
 import { Euler, Vector3, Matrix4 } from 'three'
 import { expandedParts, expandedPhysics } from './game/prefabs.js'
 import { openPhysics, physicsEngineSchema } from './physics.js'
-import { forceSchedule, schedule } from './physics/push.js'
+import { mediumSchema, forceSchedule, schedule } from './physics/push.js'
 import { z } from 'zod'
 import { evaluate, frameSampler } from './scene.js'
 import type { Scene, Frame } from './types.js'
@@ -132,6 +132,7 @@ function worldAngles(matrix: Matrix4): [number, number, number] {
 
 export const simulationOverrides = {
   backend: physicsEngineSchema.optional(),
+  medium: mediumSchema.nullable().optional().describe('Override uniform flow or disable drag with null'),
   forces: forceSchedule.optional().describe('Replace sustained forces for this simulation only'),
   impulses: schedule.optional().describe('Replace the scene impulse schedule for this run only'),
 }
@@ -144,7 +145,7 @@ export const stillSimulation = z.strictObject({
 
 export function simulationScene(
   scene: Scene,
-  { backend, forces, impulses }: Omit<z.input<typeof stillSimulation>, 'tick'>,
+  { backend, forces, impulses, medium }: Omit<z.input<typeof stillSimulation>, 'tick'>,
 ): Scene {
   if (!scene.physics) throw Error('Scene has no physics')
   return {
@@ -152,6 +153,7 @@ export function simulationScene(
     physics: {
       ...scene.physics,
       ...(backend !== undefined ? { backend } : {}),
+      ...(medium !== undefined ? { medium: medium ?? undefined } : {}),
       ...(forces !== undefined ? { forces } : {}),
       ...(impulses !== undefined ? { impulses } : {}),
     },

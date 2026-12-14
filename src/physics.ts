@@ -7,6 +7,7 @@ import {
 } from './physics/monitor.js'
 import { forceSystem, readLoad, type Loads } from './physics/forces.js'
 import {
+  mediumSchema,
   forceDuration,
   applicationPoint,
   schedule,
@@ -59,12 +60,21 @@ export const physicsSchema = z.strictObject({
   springs: z.record(id, springSchema).optional(),
   impulses: schedule.optional(),
   forces: forceSchedule.optional(),
+  medium: mediumSchema.optional(),
 })
 
 function prepare(frame: Frame) {
   const config = expandedPhysics(frame.scene)
   if (!config) return
-  const { gravity, dt, bodies, backend, impulses = [], forces = [] } = physicsSchema.parse(config)
+  const {
+    gravity,
+    dt,
+    bodies,
+    backend,
+    medium,
+    impulses = [],
+    forces = [],
+  } = physicsSchema.parse(config)
   for (const { target } of impulses) {
     if (bodies[target]?.type !== 'dynamic')
       throw Error('Scheduled impulse requires dynamic body ' + target)
@@ -72,6 +82,8 @@ function prepare(frame: Frame) {
   for (const { target } of forces)
     if (bodies[target]?.type !== 'dynamic')
       throw Error('Scheduled force requires dynamic body ' + target)
+  for (const target of Object.keys(medium?.dragAreaMm2 ?? {}))
+    if (bodies[target]?.type !== 'dynamic') throw Error('Drag requires dynamic body ' + target)
   const groups = collisionLayers(bodies)
   const names = Object.keys(bodies).sort()
   if (!names.length) throw Error('Physics needs at least one body')
@@ -123,6 +135,7 @@ function prepare(frame: Frame) {
     groups,
     springs: config.springs,
     forces,
+    medium,
     impulses: impulses.sort((a, b) => a.step - b.step),
   }
 }
@@ -140,7 +153,7 @@ export function validatePhysics(frame: Frame): void {
 
 export type PhysicsInput = Omit<
   NonNullable<ReturnType<typeof prepare>>,
-  'backend' | 'groups' | 'impulses' | 'forces'
+  'backend' | 'groups' | 'impulses' | 'forces' | 'medium'
 >
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
@@ -198,8 +211,8 @@ export async function openPhysics(frame: Frame) {
   const backend = await loadBackend(input.backend)
   const solver = await backend.create(input)
   const indices = new Map(instances.map(({ name }, i) => [name, i]))
-  const forces = forceSystem(input.forces, indices)
-  let hasForces = input.forces.length > 0
+  const forces = forceSystem(input.forces, indices, input)
+  let hasForces = input.forces.length > 0 || forces.hasDrag
   let external: Loads | undefined
   const activeGroups = instances.map((body) => body.groups)
   const disabled = new Set<string>()

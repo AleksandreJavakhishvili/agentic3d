@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import type { z } from 'zod'
-import type { Solver } from '../physics.js'
-import type { forceSchedule, forceDuration } from './push.js'
+import type { PhysicsInput, Solver } from '../physics.js'
+import type { forceSchedule, forceDuration, mediumSchema } from './push.js'
 
 // Both solvers work in kg, mm and seconds. Hold the net world load constant
 // through a fixed tick, independent of solver subdivisions.
@@ -15,7 +15,23 @@ export function readLoad(load: Load) {
   }
 }
 
-export function forceSystem(schedule: z.output<typeof forceSchedule>, indices: Map<string, number>) {
+export function forceSystem(
+  schedule: z.output<typeof forceSchedule>,
+  indices: Map<string, number>,
+  {
+    medium,
+    instances,
+    dt,
+  }: Pick<PhysicsInput, 'instances' | 'dt'> & { medium?: z.output<typeof mediumSchema> },
+) {
+  const flow = new Vector3(...(medium?.flowMmS ?? [0, 0, 0]))
+  const drag = Object.entries(medium?.dragAreaMm2 ?? {}).map(([target, area]) => {
+    const index = indices.get(target)!
+    const config = instances[index].config
+    if (config.type !== 'dynamic') throw Error('Drag requires dynamic body ' + target)
+    // kg/m³ to kg/mm³. Relative speeds stay in mm/s throughout.
+    return { target, index, coefficient: 0.5e-9 * medium!.densityKgM3 * area, limit: config.mass / dt }
+  })
   const pending = schedule
     .map((f) => ({ ...f, index: indices.get(f.target)! }))
     .sort((a, b) => a.start - b.start)
@@ -27,8 +43,16 @@ export function forceSystem(schedule: z.output<typeof forceSchedule>, indices: M
   }
   function step(tick: number, solver: Solver, disabled: Set<string>) {
     while (pending[next]?.start === tick) active.add(pending[next++])
-    if (!active.size) return
+    if (!active.size && !drag.length) return
     const result: Loads = new Map()
+    for (const { target, index, coefficient, limit } of drag) {
+      if (disabled.has(target)) continue
+      const force = flow.clone().sub(solver.motion(index).velocity)
+      // Bound the drag impulse by the relative momentum. A single coarse
+      // step in a dense medium cannot reverse motion through drag alone.
+      force.multiplyScalar(Math.min(limit, coefficient * force.length()))
+      result.set(index, { force, moment: new Vector3() })
+    }
     for (const f of active) {
       if (f.end === tick) active.delete(f)
       if (disabled.has(f.target)) continue
@@ -50,5 +74,5 @@ export function forceSystem(schedule: z.output<typeof forceSchedule>, indices: M
     }
     return result
   }
-  return { add, step }
+  return { add, step, hasDrag: drag.length > 0 }
 }
