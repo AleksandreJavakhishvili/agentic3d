@@ -355,6 +355,7 @@ export function impactAudit(
           colliders: [...event.pair],
           normal: n.toArray(),
           pointMm: resultant.center.divideScalar(resultant.load).toArray(),
+          impulseComponents: 'full',
           impulseKgMmS: resultant.impulse.toArray(),
           normalImpulseKgMmS: resultant.load,
           closingMmS: resultant.closing,

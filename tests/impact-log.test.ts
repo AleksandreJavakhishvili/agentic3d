@@ -40,6 +40,7 @@ test('the impulse log preserves repeated hits, unsampled ticks and the substep c
   assert.deepEqual(result.frames, plain.frames)
   assert.ok(!plain.impactLog)
   const log = result.impactLog!
+  assert.equal(log.events[0].impulseComponents, 'full')
   assert.equal(log.total, 8)
   assert.equal(log.nextOffset, null)
   for (const [i, event] of log.events.entries()) {
@@ -116,9 +117,9 @@ test('agent requests page filtered events in solver order and stop at the comple
   )
   await assert.rejects(
     simulate(evaluate({ ...template, physics: { ...template.physics, backend: 'rapier' } }), 1, 1, {
-      impactLog: {},
+      impactLog: { minClosingMmS: 2, maxClosingMmS: 1 },
     }),
-    /requires native/,
+    /minimum exceeds maximum/,
   )
 })
 
@@ -177,4 +178,89 @@ test('impulses through resting faces are recorded before the next drift', async 
   close(hit.seconds, template.physics.dt)
   close(hit.fraction, 0)
   close(hit.normalImpulseKgMmS, 5)
+})
+
+test('Rapier reports the normal load on the moving body in either order without changing motion', async () => {
+  const { left, right } = template.physics.bodies
+  for (const shape of ['sphere', 'box'])
+    for (const sign of [1, -1]) {
+      const moving = sign === 1 ? 'left' : 'right'
+      const fixed = sign === 1 ? 'right' : 'left'
+      const frame = evaluate({
+        ...template,
+        parts: {
+          left: { ...template.parts.left, shape, position: [-2, 0, 0] },
+          right: { ...template.parts.right, shape },
+        },
+        physics: {
+          ...template.physics,
+          backend: 'rapier',
+          substeps: 2,
+          bodies: {
+            [moving]: { ...left, shape, velocity: [36 * sign, 0, 0] },
+            [fixed]: { ...right, shape },
+          },
+        },
+      })
+      const plain = await simulate(frame, 3, 1, { observe: [moving] })
+      const logged = await simulate(frame, 3, 1, {
+        observe: [moving],
+        impactLog: { pair: [fixed, moving] },
+      })
+      assert.deepEqual(logged.frames, plain.frames)
+      const [event] = logged.impactLog!.events
+      assert.deepEqual(event.pair, [moving, fixed])
+      assert.deepEqual([event.tick, event.substep, event.fraction], [1, 1, 0.5])
+      close(event.seconds, template.physics.dt / 2)
+      close(event.pointMm[0], -1)
+      close(event.closingMmS, 36)
+      assert.equal(event.impulseComponents, 'normal')
+      const vx = plain.frames[1].motion![moving].velocityMmS[0]
+      assert.ok(Math.abs(vx - 36 * sign - event.impulseKgMmS[0]) < 1e-4)
+      if (shape === 'sphere') close(event.normalImpulseKgMmS, 72)
+    }
+})
+
+test('Rapier distinguishes frictional velocity change from reported normal impulse', async () => {
+  const { left, right } = template.physics.bodies
+  const surface = { friction: 0.6, restitution: 0.5 }
+  const frame = evaluate({
+    ...template,
+    parts: { ...template.parts, left: { ...template.parts.left, position: [-2, 0, 0] } },
+    physics: {
+      ...template.physics,
+      backend: 'rapier',
+      bodies: { left: { ...left, ...surface, velocity: [36, 10, 0] }, right: { ...right, ...surface } },
+    },
+  })
+  const result = await simulate(frame, 1, 1, { observe: ['left'], impactLog: {} })
+  const [hit] = result.impactLog!.events
+  close(hit.impulseKgMmS[0], -54)
+  close(hit.impulseKgMmS[1], 0)
+  assert.equal(hit.impulseComponents, 'normal')
+  assert.ok(result.frames[1].motion!.left.velocityMmS[1] < 10)
+})
+
+test('Rapier dynamic pair impulse agrees with momentum change on both bodies', async () => {
+  const moving = template.physics.bodies.left
+  const frame = evaluate({
+    ...template,
+    parts: { ...template.parts, left: { ...template.parts.left, position: [-2, 0, 0] } },
+    physics: {
+      ...template.physics,
+      backend: 'rapier',
+      bodies: { left: moving, right: { ...moving, mass: 3, velocity: [-4, 0, 0] } },
+    },
+  })
+  const options = { observe: ['left', 'right'], impactLog: {} }
+  const result = await simulate(frame, 3, 1, options)
+  assert.deepEqual(result.impactLog, (await simulate(frame, 3, 1, options)).impactLog)
+  assert.equal(result.impactLog!.total, 1)
+  const [hit] = result.impactLog!.events
+  const motion = result.frames[1].motion!
+  // Reduced mass 3/4 kg, relative speed 40 mm/s, restitution 1.
+  close(hit.closingMmS, 40)
+  assert.ok(Math.abs(hit.normalImpulseKgMmS - 60) < 1e-4)
+  assert.ok(Math.abs(motion.left.velocityMmS[0] - 36 + hit.normalImpulseKgMmS) < 1e-4)
+  assert.ok(Math.abs(3 * (motion.right.velocityMmS[0] + 4) - hit.normalImpulseKgMmS) < 1e-4)
 })

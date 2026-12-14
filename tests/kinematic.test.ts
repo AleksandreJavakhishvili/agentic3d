@@ -166,3 +166,11 @@ test('kinematic parts require transform tracks and can inherit an animated paren
   const { frames } = await simulate(evaluate(scene), 80, 80)
   close(frames[1].transforms.platform.slice(12, 15), [10, 5, 0])
 })
+
+test('Rapier measures impact speed relative to an animated platform', async () => {
+  const result = await simulate(fixture('rapier', 'box'), 30, 30, { impactLog: {} })
+  const [hit] = result.impactLog!.events
+  assert.deepEqual(hit.pair, ['ball', 'platform'])
+  assert.ok(Math.abs(hit.closingMmS - 100) < 0.01, JSON.stringify(hit))
+  assert.ok(Math.abs(hit.pointMm[0] + 6) < 0.01)
+})

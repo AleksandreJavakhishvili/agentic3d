@@ -35,8 +35,19 @@ export const impactLogSchema = z
   })
   .refine(validImpactBounds, 'Impact minimum exceeds maximum')
   .describe(
-    'Native rigid contact impulses in solver order, including repeated contacts and unsampled ticks. Times are solver times.',
+    'Rigid contact impulses in time order, including repeated contacts and unsampled ticks. Times are solver times.',
   )
+
+// Zero-based integration index and normalized time in this substep.
+export function impactTime(index: number, substeps: number, dt: number, within: number) {
+  const local = index % substeps
+  return {
+    tick: Math.floor(index / substeps) + 1,
+    substep: local + 1,
+    fraction: (local + within) / substeps,
+    seconds: (index + within) * dt,
+  }
+}
 
 export type ImpactEvent = {
   tick: number
@@ -48,6 +59,7 @@ export type ImpactEvent = {
   colliders: [string, string]
   normal: number[]
   pointMm: number[]
+  impulseComponents: 'full' | 'normal'
   impulseKgMmS: number[]
   normalImpulseKgMmS: number
   closingMmS: number

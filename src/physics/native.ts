@@ -1,3 +1,4 @@
+import { impactTime } from './impact-log.js'
 import { nativeJoints } from './native-joints.js'
 import { colliderGroups, compoundMass } from './compound.js'
 import { pairRestitution, atSpeed } from './restitution.js'
@@ -196,16 +197,13 @@ export const backend: PhysicsBackend = {
       within: number,
       hit?: SweepHit,
     ) {
-      const index = integrationStep - 1
-      const local = index % auditSubsteps
-      target.begin(
-        Math.floor(index / auditSubsteps) + 1,
-        local + 1,
-        subdivision,
-        hit,
-        (local + within) / auditSubsteps,
-        (index + within) * dt,
+      const { tick, substep, fraction, seconds } = impactTime(
+        integrationStep - 1,
+        auditSubsteps,
+        dt,
+        within,
       )
+      target.begin(tick, substep, subdivision, hit, fraction, seconds)
     }
     const bodies = instances.map((i) => makeBody(i)),
       moving = bodies.filter((b) => b.invMass)

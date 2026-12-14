@@ -441,20 +441,23 @@ Additional splits cost time and can change the integration of forces and constra
 
 #### Ordered impulse log
 
-Pass `impactLog: {}` to `simulate` or [`trace_game`](SANDBOX.md#debug-a-replay) with native physics. The log covers every simulated tick through the completed stop tick, independent of sample stride. With the oblique transfer scene loaded, run
+Pass `impactLog: {}` to `simulate` or [`trace_game`](SANDBOX.md#debug-a-replay) with either rigid backend. The log covers every simulated tick through the completed stop tick, independent of sample stride. With the oblique transfer scene loaded, run
 
 ```sh
 npm run -s x simulate '{"steps":1,"impactLog":{}}'
 ```
 
-Expect two events in one response. Both have a normal impulse of 21.6 kg·mm/s, first between `left` and `right`, then between `right` and `target`. Each event groups the points of one rigid contact manifold with positive compressive impulse. A body can appear multiple times in a tick. Simultaneous responses share a timestamp and follow solver traversal order.
+Expect two events in one response. Both have a normal impulse of 21.6 kg·mm/s, first between `left` and `right`, then between `right` and `target`. Each event groups the points of one rigid contact manifold with positive compressive impulse. A body can appear multiple times in a tick. Native responses at the same time follow solver traversal order. Rapier orders pairs by collider index, placing a dynamic body first.
+
+Rapier reports fresh force events at the end of each public substep with `subdivision: 1`. The log uses the available manifold after stepping. Internal CCD solves can be missing or combined. Contact positions use the pre-step pose and local contact points. Approach speeds include angular motion and the platform velocity calculated during that step. Acceleration and earlier impacts inside that substep can change the actual approach speed. Use native entry timing for precise crossing times and native contact audits for verification.
 
 | Field | Meaning |
 | --- | --- |
 | `tick`, `substep`, `subdivision` | One-based solver indices. Subdivision zero is an impulse through resting faces before drift. |
 | `seconds`, `fraction` | Solver time from spawn and fraction of the tick. For endpoint response this can be later than first touch. Use [impact capture](#native-impact-estimate) for a bracketed pose. |
 | `pair`, `colliders` | Ordered body names and actual contacting parts. Compound children retain their names in `colliders`. |
-| `normal`, `impulseKgMmS` | Normal from the second collider toward the first and net impulse on the first, including friction. |
+| `normal`, `impulseKgMmS` | Normal from the second collider toward the first and reported impulse on the first. |
+| `impulseComponents` | Native reports `full` including friction. Rapier reports `normal` only. Tangential velocity can change even when the reported vector has no tangent component. |
 | `pointMm`, `points` | World center of pressure weighted by normal impulse and number of manifold points. |
 | `normalImpulseKgMmS`, `closingMmS` | Sum of compressive impulses and fastest pre-solve approach among loaded points. |
 

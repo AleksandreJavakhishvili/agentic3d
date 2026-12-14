@@ -1,3 +1,4 @@
+import { rapierImpacts } from './rapier-impact.js'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import type { PhysicsBackend, PhysicsInput } from '../physics.js'
@@ -25,7 +26,7 @@ function collider({ config, assembly, half: { x, y, z } }: PhysicsInput['instanc
 
 export const backend: PhysicsBackend = {
   name: 'rapier3d-compat',
-  async create({ gravity, dt, instances, cloth, joints }) {
+  async create({ gravity, dt, instances, cloth, joints, onImpact, auditSubsteps = 1 }) {
     await ready
     const world = new RAPIER.World(new Vector3(...gravity))
     try {
@@ -69,6 +70,7 @@ export const backend: PhysicsBackend = {
           .setFriction(config.friction)
           .setRestitution(config.restitution)
         if (config.type === 'dynamic') shape.setMass(assembly?.mass ?? config.mass)
+        if (onImpact) shape.setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS)
         const physical = world.createCollider(shape, body)
         names.set(physical.handle, instance.assembly ? instance.owner : instance.name)
         return { body, instance, physical }
@@ -140,6 +142,8 @@ export const backend: PhysicsBackend = {
         for (const sheet of sheets.values()) if (sheet.isSleeping()) world.wakeUpSoftBody(sheet, true)
       }
       const driven = bodies.filter((b) => b.instance.drive)
+      const impacts = onImpact ? rapierImpacts(world, bodies, dt, auditSubsteps, onImpact) : undefined
+      const advance = impacts?.run ?? (() => world.step())
       return {
         clothPositions: (name) => sheets.get(name)!.particlePositions(),
         motion(i) {
@@ -201,14 +205,14 @@ export const backend: PhysicsBackend = {
             body.setNextKinematicTranslation(target.position)
             body.setNextKinematicRotation(target.rotation)
           }
-          if (!external?.size) return world.step()
+          if (!external?.size) return advance()
           try {
             for (const [index, { force, moment }] of external) {
               const { body } = bodies[index]
               body.addForce(force, true)
               body.addTorque(moment, true)
             }
-            world.step()
+            advance()
           } finally {
             // Rapier user forces persist until explicitly cleared.
             for (const index of external.keys()) {
@@ -252,7 +256,10 @@ export const backend: PhysicsBackend = {
               return [name, new Matrix4().compose(position, rotation, scale).toArray()]
             }),
           ),
-        free: () => world.free(),
+        free: () => {
+          impacts?.free()
+          world.free()
+        },
       }
     } catch (error) {
       world.free()
