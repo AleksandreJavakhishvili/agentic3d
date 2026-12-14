@@ -13,6 +13,8 @@ The first command builds the browser viewer and packages the desktop app. To reu
 
 The Playwright smoke test launches the packaged executable, checks the project and a saved image when available, opens Live 3D, reports the WebGL renderer, checks isolation and HTTP restrictions, and verifies shutdown. It requires a graphical session and hardware WebGL 2. On Linux, run as a regular user on a desktop that supports Chromium sandboxing.
 
+If the test reports a missing workspace, run `npm run -s x inspect` with the same `AGENTIC3D_HOME` to initialize it. The packaged viewer reads an existing database. If Live 3D reports an HTTP 500 scene request after an engine upgrade, run `npm run desktop` from the checkout that wrote the project and retry. The packaged app includes its own scene reader. Rebuilding the browser assets alone leaves that reader unchanged.
+
 ## Launch
 
 Run the command for your host from `studio/`. The examples use Apple Silicon and x64 PCs. Replace the architecture suffix with the one printed by `node -p process.arch` if different.

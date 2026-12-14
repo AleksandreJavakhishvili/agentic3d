@@ -193,12 +193,18 @@ async function select(shot?: Shot) {
   }
   try {
     const [{ viewport }, response] = await Promise.all([import('./viewport.js'), fetch('/api/frame')])
+    if (key !== token) return
+    if (!response.ok)
+      throw Error(
+        `Scene request failed (HTTP ${response.status}). Check that the viewer supports this project version, then retry Live 3D.`,
+      )
     const frame: Frame & { revision: number } = await response.json()
     if (key !== token || frame.revision !== state.revision) return
     view = viewport(el('canvas'), frame)
     endPlayback = playback(view, state.scene, state.revision, inspectLighting)
   } catch (e) {
-    el('error').textContent = 'Could not load 3D view. Check WebGL 2 support. ' + String(e)
+    if (key === token)
+      el('error').textContent = 'Could not load 3D view. ' + (e instanceof Error ? e.message : String(e))
   }
 }
 let stateTag: string | null = null

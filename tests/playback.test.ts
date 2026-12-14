@@ -103,5 +103,14 @@ test(
     await tab.waitForFunction(() => document.querySelector('#clock')?.textContent?.startsWith('0.50'))
     assert.equal(await seconds(), 0.5)
     assert.deepEqual(errors, [])
+
+    // An incompatible viewer can get a scene summary but fail to evaluate its geometry.
+    await tab.route('**/api/frame', (route) => route.fulfill({ status: 500, body: '' }), { times: 1 })
+    await tab.reload()
+    await tab.waitForFunction(() => document.querySelector('#error')?.textContent?.includes('HTTP 500'))
+    assert.doesNotMatch(await tab.innerText('#error'), /WebGL|JSON/)
+    await tab.click('#orbit')
+    await canvas.waitFor()
+    assert.equal(await tab.innerText('#error'), '')
   },
 )

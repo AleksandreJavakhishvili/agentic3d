@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { _electron } from 'playwright-core'
@@ -15,6 +16,10 @@ const executablePath = resolve(
   `Agentic3D-${platform}-${arch}`,
   binary,
 )
+// A missing database opens a blocking native error dialog before the first window.
+const home = process.env.AGENTIC3D_HOME || process.env.EXPLORATIUM_HOME
+if (home && !existsSync(resolve(home, 'studio.sqlite')))
+  throw Error('Initialize the desktop test workspace with npm run -s x inspect before launching.')
 const app = await _electron.launch({ executablePath, chromiumSandbox: true, timeout: 15000 })
 let origin
 try {
@@ -31,6 +36,10 @@ try {
   if (state.shots.length)
     await page.waitForFunction(() => document.querySelector('#photo').naturalWidth > 0)
   await page.locator('#orbit').click()
+  await page.waitForFunction(
+    () => document.querySelector('#canvas canvas') || document.querySelector('#error')?.textContent,
+  )
+  assert.equal(await page.locator('#error').textContent(), '')
   await page.locator('#canvas canvas').waitFor()
   await page.click('#inspect')
   await page.click('#history summary')
