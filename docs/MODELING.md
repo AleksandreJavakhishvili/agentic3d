@@ -258,6 +258,33 @@ The engine first blends the targets. It then subtracts the union of the cutters,
 
 The requested offset is approximate. Inspect `step`, measured gaps, containment and remaining wall thickness before using the result. The [grip study](../benchmarks/fibers/README.md#fitting-the-envelope) tests separate materials, intersecting details and an unchanged held object. This edit bakes the result and provides no dynamic grip constraint.
 
+### Editable fusion assets
+
+Use `editable: true` on `fuse_parts` or call the SDK helper `editableFusion(frame, request)` to retain a recipe. The default command still bakes an indexed mesh. The two modes use the same sampler and return the same component and grid diagnostics.
+
+```ts
+const fitted = await studio.call('fuse_parts', {
+  base, label: 'Fit pin', parts: ['block'], name: 'socket',
+  subtract: { parts: ['pin'], clearance: 0.1 },
+  resolution: 104, editable: true,
+})
+const wider = await studio.call('edit', {
+  base: fitted.revision, label: 'Increase clearance', select: [],
+  changes: { fusions: { socket: { subtract: { parts: ['pin'], clearance: 0.3 } } } },
+})
+const baked = await studio.call('bake_fusion', {
+  base: wider.revision, label: 'Prepare for vertex editing', name: 'socket',
+})
+```
+
+- The output part references the new mesh by asset ID. Other parts and prefabs can reuse it. An editable project holds up to 16 recipes in `fusions`. A recipe and a baked asset cannot share an ID.
+- Each recipe snapshots the placements of inputs, their parents and cutters in a private `inputs` map. Moving a retained pin later leaves the socket unchanged. Changes to shared procedural definitions, mesh vertices or subdivision still affect the recipe. Bake a generated input before using it in another editable recipe.
+- Patch fields like `smooth` and `resolution` independently. Supply complete `inputs` or `subtract` values when changing those fields. Use `null` for a whole recipe to delete it after removing or replacing its placements.
+- The generated `reference` stores the original mesh bounds. Holding these fixed lets an outside face move when an edit removes material. The part dimensions then describe the original reference box. The current mesh may extend beyond it. Bake preserves this frame and all placements. Check the evaluated geometry for the current dimensions.
+- Create the fusion from static parts, then animate or simulate its placements. Rebuilding recipes adds work on first load. The process caches up to 32 results with a 32 MiB estimated payload budget. Large input meshes bypass caching. The cache is transient and excluded from project history.
+
+See the [editable grip comparison](../benchmarks/fibers/README.md#editable-grip) for measured storage, geometry and timing.
+
 ## Check and seat supports
 
 Use `support` through the CLI, SDK or MCP for feet, stands or mounting pads on an infinite horizontal plane. Pick 1–64 visible object IDs and supply the world height in millimetres. For example, with the round four Pip scene loaded, test a hypothetical vertical load at the world origin.

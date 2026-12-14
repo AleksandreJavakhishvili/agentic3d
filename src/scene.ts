@@ -1,3 +1,4 @@
+import { fusionAsset } from './fusion.js'
 import { solidReader } from './solid.js'
 import { fiberGeometry } from './fibers.js'
 import { capBoundaries } from './boundaries.js'
@@ -42,7 +43,7 @@ const generators = {
 // Keep review and application in agreement about the smallest independently
 // editable unit. Arrays and whole simulation configurations are atomic.
 export function patchDepth(key: string) {
-  if (['parts', 'instances', 'lights', 'materials', 'fibers'].includes(key)) return 2
+  if (['parts', 'instances', 'lights', 'materials', 'fibers', 'fusions'].includes(key)) return 2
   if (
     ['assets', 'subdivision', 'shapes', 'prefabs', 'environment', 'camera', 'parameters'].includes(key)
   )
@@ -92,12 +93,57 @@ export function evaluate(input: unknown) {
   const generator = generators[scene.generator]
   scene.parameters = generator.schema.parse(scene.parameters)
   const model = generator.generate(scene.parameters)
+  const refined = refineAssets(scene)
+  const generated = new Map<string, Geometry>()
+  if (Object.keys(scene.fusions ?? {}).length > 16) throw Error('Limit of 16 fusion assets exceeded')
+  for (const name of Object.keys(scene.fusions ?? {}))
+    generated.set(name, compileFusion(scene, name, refined))
+  addParts(scene, model, refined, generated)
+  if (!Object.keys(model.objects).length) throw Error('Add at least one part to the assembly')
+  for (const o of Object.values(model.objects)) {
+    if (!Object.hasOwn(scene.materials, o.material)) throw Error('Missing material ' + o.material)
+  }
+  validateLights(scene.lights)
+  const frame = { scene, model }
+  validatePhysics(frame)
+  validateGame(frame)
+  validateAnimation(scene)
+  return frame
+}
+
+function refineAssets(scene: Scene) {
   const refined = new Map<string, Geometry>()
   for (const [name, settings] of Object.entries(scene.subdivision ?? {})) {
     const asset = scene.assets?.[name]
     if (!asset) throw Error('Unknown subdivision asset ' + name)
     refined.set(name, assetGeometry(subdivide(asset, settings)))
   }
+  return refined
+}
+
+// Source parts live in an isolated namespace. They resolve ordinary shared
+// assets, never another generated fusion, so evaluation cannot recurse.
+export function compileFusion(scene: Scene, name: string, refined = refineAssets(scene)) {
+  const recipe = scene.fusions?.[name]
+  if (!recipe) throw Error('Unknown fusion asset ' + name)
+  if (scene.assets?.[name]) throw Error('Duplicate mesh asset ' + name)
+  const model: Model = { objects: {}, meshes: {} }
+  addParts(
+    { ...scene, parts: recipe.inputs, prefabs: undefined, instances: undefined, fibers: undefined },
+    model,
+    refined,
+  )
+  const mesh = fusionAsset(model, recipe)
+  if (recipe.reference) mesh.reference = structuredClone(recipe.reference)
+  return mesh
+}
+
+function addParts(
+  scene: Scene,
+  model: Model,
+  refined: Map<string, Geometry>,
+  generated?: Map<string, Geometry>,
+) {
   const readSolid = solidReader(model)
   const procedural = new Map<string, Geometry>()
   placeParts(scene, (name, part, matrix) => {
@@ -120,7 +166,7 @@ export function evaluate(input: unknown) {
         model.meshes[mesh] ??= sweepSlice(profile, source, part.sweepSpans)
       } else model.meshes[mesh] = source
     } else if (part.shape === 'mesh') {
-      const asset = part.asset && scene.assets?.[part.asset]
+      const asset = part.asset && (scene.assets?.[part.asset] ?? generated?.get(part.asset))
       if (!asset) throw Error('Missing mesh asset for ' + name)
       mesh = 'asset-' + part.asset
       model.meshes[mesh] ??= refined.get(part.asset!) ?? assetGeometry(asset)
@@ -130,16 +176,6 @@ export function evaluate(input: unknown) {
     }
     model.objects[name] = { mesh, material: part.material, matrix }
   })
-  if (!Object.keys(model.objects).length) throw Error('Add at least one part to the assembly')
-  for (const o of Object.values(model.objects)) {
-    if (!Object.hasOwn(scene.materials, o.material)) throw Error('Missing material ' + o.material)
-  }
-  validateLights(scene.lights)
-  const frame = { scene, model }
-  validatePhysics(frame)
-  validateGame(frame)
-  validateAnimation(scene)
-  return frame
 }
 
 function placeParts(

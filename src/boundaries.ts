@@ -82,5 +82,9 @@ export function capBoundaries(mesh: Geometry, vertices: number[]) {
   if (pending.size) throw Error('Unknown boundary vertex ' + [...pending].join(','))
   // Original normals do not cover the new fan. Fall back to flat shading
   // unless the caller also requested a crease angle in the same patch.
-  return assetSchema.parse({ positions, indices })
+  return assetSchema.parse({
+    ...(mesh.reference ? { reference: mesh.reference } : {}),
+    positions,
+    indices,
+  })
 }

@@ -1,3 +1,4 @@
+import { fusionSettings, fusionShape } from './fusion.js'
 import { fiberRecipe, fiberPatch } from './fibers.js'
 import { subdivisionSchema } from './subdivision.js'
 import { droneSchema } from './drone/scenario.js'
@@ -5,7 +6,7 @@ import { shapeSchema } from './modeling.js'
 import { gameSchema } from './game.js'
 import { animationSchema } from './animation.js'
 import { physicsSchema } from './physics.js'
-import { assetSchema } from './assets.js'
+import { assetSchema, referenceBounds } from './assets.js'
 import { z } from 'zod'
 import { id } from './id.js'
 export { id }
@@ -60,6 +61,16 @@ const part = z.strictObject({
   dimensions: z.tuple([size, size, size]),
   rotation: vec.optional().describe('XYZ degrees'),
 })
+const fusionRecipe = fusionSettings.extend({
+  inputs: z.record(id, part),
+  reference: referenceBounds.optional(),
+})
+const fusionPatch = fusionRecipe
+  .extend({
+    smooth: fusionShape.smooth.removeDefault(),
+    resolution: fusionShape.resolution.removeDefault(),
+  })
+  .partial()
 const prefab = z.strictObject({
   parts: z.record(id, part),
   bodies: physicsSchema.shape.bodies.optional(),
@@ -77,6 +88,7 @@ export const sceneSchema = z.strictObject({
     .strictObject({ strength: z.number().min(0).max(20).optional(), yaw: coordinate.optional() })
     .optional(),
   assets: z.record(id, assetSchema).optional(),
+  fusions: z.record(id, fusionRecipe).optional(),
   fibers: z.record(id, fiberRecipe).optional(),
   subdivision: z
     .record(id, subdivisionSchema)
@@ -107,6 +119,7 @@ export const patchSchema = sceneSchema
   .omit({ version: true, generator: true })
   .extend({
     fibers: z.record(id, fiberPatch.nullable()),
+    fusions: z.record(id, fusionPatch.nullable()),
     subdivision: z.record(id, subdivisionSchema.nullable()),
     capBoundaries: z
       .record(id, z.array(z.int().nonnegative()).min(1).max(64))

@@ -1,29 +1,29 @@
 {
   "encoding": "o200k_base",
   "cliFull": {
-    "total": 254370,
+    "total": 273893,
     "responses": [
-      254370
+      273893
     ]
   },
   "cliFocused": {
-    "total": 1716,
+    "total": 1737,
     "responses": [
-      1011,
+      1032,
       578,
       127
     ]
   },
   "mcpFull": {
-    "total": 146308,
+    "total": 157848,
     "responses": [
-      146308
+      157848
     ]
   },
   "mcpCompact": {
-    "total": 14790,
+    "total": 14957,
     "responses": [
-      14643,
+      14810,
       147
     ]
   },

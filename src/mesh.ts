@@ -146,7 +146,12 @@ export function recomputeNormals(mesh: Geometry, angle: number, sharp?: Readonly
     if (!a.lengthSq()) throw Error('Face normals cancel. Check winding or use a smaller crease angle.')
     a.normalize().toArray(normals, i)
   }
-  return assetSchema.parse({ positions, indices, normals })
+  return assetSchema.parse({
+    ...(mesh.reference ? { reference: mesh.reference } : {}),
+    positions,
+    indices,
+    normals,
+  })
 }
 
 // Search from smooth to sharp, keeping the first candidate that passes a

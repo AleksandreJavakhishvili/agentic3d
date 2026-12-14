@@ -62,3 +62,18 @@ The original points (−17, −29, 49) and (19, −29, 49) mm were each inside t
 The first run missed the end of a fold (part83) that intersected the right paw. Testing all 25 paper components against all four outputs caught it. The final run passed all 100 gap and containment checks, verified that the arm and paw surfaces meet at both wrists, and produced a GLB with zero validation errors or warnings.
 
 The front view changes little. The static pose leaves a small air gap. It establishes neither pressure nor grip strength. The sampled meshes increase scene JSON from 56,829 to 14,411,622 bytes. Keep the source and script for compact edits. Use selected scene fields when inspecting baked results.
+
+## Editable grip
+
+After the baked grip run, repeat with `node --import tsx benchmarks/fibers/grip.ts --editable`. Use the same backend. The script saves Pip editable JSON, PNG, GLB and the visual comparison against Pip groom. It checks exact equality of all model objects and meshes against the baked file and again after a JSON round trip. It repeats the envelope and wrist checks.
+
+| Compact JSON | Bytes | Serialized tokens |
+| --- | ---: | ---: |
+| Baked grip | 14,411,622 | 6,641,306 |
+| Editable grip | 61,297 | 23,365 |
+
+Run `uv run benchmarks/cost/discovery.py grip` to reproduce the [counts](../cost/grip.json) with o200k_base. The four recipes alone use 1,980 tokens. Full file sizes do not measure billed agent usage. Selected field reads can avoid sending either full project.
+
+On the Apple silicon test host, one run took 1,804 ms to evaluate the editable scene from memory, 252 ms to parse and evaluate it again with cached meshes, and 378 ms to parse and evaluate the baked scene. These single observations exclude recipe creation, rendering and disk reads. A new CLI process pays the initial rebuild cost.
+
+The GLB files were byte-identical and the editable export passed validation with zero errors and warnings. The final Metal image differed from the baked render by one level in 167 channel values. All triangle indices, coordinates, normals, transforms and material assignments were identical. This comparison tests representation and storage, with no claim of improved visual quality.

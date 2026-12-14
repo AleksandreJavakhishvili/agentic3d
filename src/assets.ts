@@ -16,21 +16,21 @@ function unit(v: Vector3) {
 }
 
 export function assetBounds(positions: number[]) {
-  const min = [Infinity, Infinity, Infinity]
+  const min: [number, number, number] = [Infinity, Infinity, Infinity]
   const max = [-Infinity, -Infinity, -Infinity]
   positions.forEach((v, i) => {
     const axis = i % 3
     min[axis] = Math.min(min[axis], v)
     max[axis] = Math.max(max[axis], v)
   })
-  return { min, extent: max.map((v, i) => v - min[i]) }
+  return { min, extent: max.map((v, i) => v - min[i]) as [number, number, number] }
 }
 
 export function assetPlacement(positions: number[]) {
   const { min, extent } = assetBounds(positions)
   return {
     position: min.map((x, i) => x + extent[i] / 2) as [number, number, number],
-    dimensions: extent as [number, number, number],
+    dimensions: extent,
   }
 }
 
@@ -41,8 +41,18 @@ function centered(positions: number[], { min, extent }: ReturnType<typeof assetB
   })
 }
 
+const origin = z.number().min(-maxCoordinate).max(maxCoordinate)
+const span = z.number().min(0.001).max(10000)
+export const referenceBounds = z
+  .strictObject({
+    min: z.tuple([origin, origin, origin]),
+    extent: z.tuple([span, span, span]),
+  })
+  .describe('Fixed normalization bounds for edits that move outer faces')
+
 export const assetSchema = z
   .strictObject({
+    reference: referenceBounds.optional(),
     positions: components,
     indices: z
       .array(z.int().nonnegative().lt(maxVertices))
@@ -50,7 +60,7 @@ export const assetSchema = z
       .max(3 * maxTriangles),
     normals: components.optional(),
   })
-  .superRefine(({ positions, indices, normals }, ctx) => {
+  .superRefine(({ positions, indices, normals, reference }, ctx) => {
     function fail(field: string, message: string) {
       ctx.addIssue({ code: 'custom', path: [field], message })
     }
@@ -66,7 +76,7 @@ export const assetSchema = z
       }
     }
     // Check triangles at the precision used by the viewer and GLB export.
-    const points = new Float32Array(centered(positions, assetBounds(positions)))
+    const points = new Float32Array(centered(positions, reference ?? assetBounds(positions)))
     const a = new Vector3(),
       b = new Vector3(),
       c = new Vector3()
@@ -81,7 +91,7 @@ export const assetSchema = z
 type Asset = z.infer<typeof assetSchema>
 
 export function assetGeometry(asset: Asset): Geometry {
-  const box = assetBounds(asset.positions)
+  const box = asset.reference ?? assetBounds(asset.positions)
   const geometry: Geometry = {
     positions: centered(asset.positions, box),
     indices: asset.indices.slice(),

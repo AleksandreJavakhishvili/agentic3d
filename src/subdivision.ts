@@ -91,7 +91,10 @@ function refine(mesh: Geometry, sharp: Set<number>, pin: boolean, firstLevel: bo
       c = middle[i + 2]
     indices.push(f[i], a, c, f[i + 1], b, a, f[i + 2], c, b, a, b, c)
   }
-  return { mesh: { positions, indices }, sharp: children }
+  return {
+    mesh: { ...(mesh.reference ? { reference: mesh.reference } : {}), positions, indices },
+    sharp: children,
+  }
 }
 
 export function subdivide(mesh: Geometry, settings: Settings): Geometry {

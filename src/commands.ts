@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { auditSupport, supportAuditShape } from './support-audit.js'
 import { support, supportShape } from './support.js'
 import { describeBoundaries } from './boundaries.js'
-import { fuseParts, fusionShape } from './fusion.js'
+import { editableFusion, fuseParts, fusionShape } from './fusion.js'
 import { auditGaps, gapAuditShape } from './gap-audit.js'
 import { surfaceGap, fitGap } from './surface-gap.js'
 import { subdivide } from './subdivision.js'
@@ -51,7 +51,7 @@ import { inventory, auditMesh } from './inspect.js'
 import { compileGlb, exportProject } from './export.js'
 import { patchSchema, sceneSchema } from './schema.js'
 import { z } from 'zod'
-import { evaluate, patch, describeGenerators } from './scene.js'
+import { compileFusion, evaluate, patch, describeGenerators } from './scene.js'
 import { render } from './render.js'
 import type { Store } from './store.js'
 
@@ -181,12 +181,32 @@ export const commands = {
   ),
   fuse_parts: command(
     'Fuse closed static parts and optionally subtract retained solids. Sampling may lose small features.',
-    { ...write, ...fusionShape },
+    {
+      ...write,
+      ...fusionShape,
+      editable: z
+        .boolean()
+        .default(false)
+        .describe('Store source placements and settings as a reusable fusion asset'),
+    },
     (store, a) => {
-      const { base, label, ...request } = a
-      const { changes, ...report } = fuseParts(evaluate(store.get(base).scene), request)
+      const { base, label, editable, ...request } = a
+      const build = editable ? editableFusion : fuseParts
+      const { changes, ...report } = build(evaluate(store.get(base).scene), request)
       const { revision } = store.edit(base, label, changes)
       return { revision, ...report }
+    },
+  ),
+  bake_fusion: command(
+    'Replace a fusion recipe with an indexed mesh for vertex editing. Preserve its placements.',
+    { ...write, name: id },
+    (store, { base, label, name }) => {
+      const mesh = compileFusion(store.get(base).scene, name)
+      const { revision } = store.edit(base, label, {
+        fusions: { [name]: null },
+        assets: { [name]: mesh },
+      })
+      return { revision, name, triangles: mesh.indices.length / 3 }
     },
   ),
   import_obj: command(

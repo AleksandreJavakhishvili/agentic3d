@@ -1,11 +1,11 @@
 import { shell, crossingX, edge } from './solid.js'
 import { Box3, Triangle, Vector3 } from 'three'
 import { z } from 'zod'
-import { assetPlacement, maxTriangles } from './assets.js'
+import { assetPlacement, assetBounds, maxTriangles } from './assets.js'
 import { fieldGrid, smoothUnion, surfaceNets } from './blend.js'
 import { id } from './id.js'
 import { auditMesh, nextCorner } from './mesh.js'
-import type { Frame, Geometry } from './types.js'
+import type { Frame, Geometry, Scene, Model } from './types.js'
 
 export const fusionShape = {
   parts: z.array(id).min(1).max(16).describe('Ordered static parts to replace by a single mesh'),
@@ -25,6 +25,8 @@ export const fusionShape = {
   smooth: z.number().nonnegative().default(0).describe('Union blend distance in mm'),
 }
 const options = z.strictObject(fusionShape)
+export const fusionSettings = options.omit({ name: true, material: true })
+type Settings = z.output<typeof fusionSettings>
 type Grid = ReturnType<typeof fieldGrid>
 
 function crossings(a: Vector3, b: Vector3, c: Vector3, grid: Grid, events: Int32Array) {
@@ -186,24 +188,68 @@ function finishSurface(mesh: Geometry) {
 
 export function fuseParts({ scene, model }: Frame, request: z.input<typeof options>) {
   const { parts, name, material, resolution, smooth, subtract } = options.parse(request)
-  if (parts.length < 2 && !subtract) throw Error('Fusion needs two parts or a subtraction')
   if (scene.physics || scene.game || scene.animation) throw Error('Fusion requires a static scene')
-  if (model.objects[name] || scene.assets?.[name]) throw Error('Choose an unused part and asset name')
+  if (model.objects[name] || scene.assets?.[name] || scene.fusions?.[name])
+    throw Error('Choose an unused part and asset name')
   const selected = new Set(parts)
-  if (selected.size !== parts.length) throw Error('Duplicate fusion part')
   for (const [key, part] of Object.entries(scene.parts ?? {}))
     if (part.parent && selected.has(part.parent) && !selected.has(key))
       throw Error('Include dependent child ' + key)
+  const materials = new Set<string>()
+  for (const key of [...parts, ...(subtract?.parts ?? [])]) {
+    if (!scene.parts?.[key]) throw Error('Expected authored part ' + key)
+    if (selected.has(key)) materials.add(model.objects[key].material)
+  }
+  if (!material && materials.size > 1) throw Error('Choose one material for the fused mesh')
+  const { asset, ...report } = sampleFusion(model, { parts, subtract, smooth, resolution })
+  const part = {
+    shape: 'mesh' as const,
+    asset: name,
+    material: material ?? model.objects[parts[0]].material,
+    ...assetPlacement(asset.positions),
+  }
+  const changes = {
+    assets: { [name]: asset },
+    parts: { ...Object.fromEntries(parts.map((key) => [key, null])), [name]: part },
+  }
+  return { changes, part, ...report }
+}
+
+// Snapshot placements, including any parent transforms. Mesh and procedural
+// definitions remain shared with the rest of the project.
+export function editableFusion(frame: Frame, request: z.input<typeof options>) {
+  const { name, material, ...settings } = options.parse(request)
+  const { changes, ...report } = fuseParts(frame, request)
+  const inputs: NonNullable<Scene['parts']> = {}
+  function include(id: string) {
+    if (inputs[id]) return
+    const part = frame.scene.parts?.[id]
+    if (!part) throw Error('Expected authored fusion input ' + id)
+    if (part.shape === 'mesh' && part.asset && frame.scene.fusions?.[part.asset])
+      throw Error('Bake nested fusion asset ' + part.asset + ' first')
+    inputs[id] = structuredClone(part)
+    if (part.parent) include(part.parent)
+  }
+  for (const key of [...settings.parts, ...(settings.subtract?.parts ?? [])]) include(key)
+  const reference = assetBounds(changes.assets[name].positions)
+  return {
+    ...report,
+    changes: { parts: changes.parts, fusions: { [name]: { ...settings, inputs, reference } } },
+  }
+}
+
+function sampleFusion(model: Model, { parts, subtract, smooth, resolution }: Settings) {
+  if (parts.length < 2 && !subtract) throw Error('Fusion needs two parts or a subtraction')
+  const selected = new Set(parts)
+  if (selected.size !== parts.length) throw Error('Duplicate fusion part')
   const cutters = subtract?.parts ?? []
   if (new Set([...parts, ...cutters]).size !== parts.length + cutters.length)
     throw Error('Duplicate or overlapping cutter IDs')
   const bounds = new Box3()
-  const materials = new Set<string>()
   let triangles = 0
   const shells = [...parts, ...cutters].map((key) => {
-    if (!scene.parts?.[key]) throw Error('Expected authored part ' + key)
+    if (!model.objects[key]) throw Error('Expected authored part ' + key)
     const obj = model.objects[key]
-    if (selected.has(key)) materials.add(obj.material)
     const source = model.meshes[obj.mesh]
     triangles += source.indices.length / 3
     if (triangles > maxTriangles) throw Error('Too many input triangles for fusion')
@@ -211,7 +257,6 @@ export function fuseParts({ scene, model }: Frame, request: z.input<typeof optio
     if (selected.has(key)) for (const p of result.points) bounds.expandByPoint(p)
     return result
   })
-  if (!material && materials.size > 1) throw Error('Choose one material for the fused mesh')
   const grid = fieldGrid(bounds.min.toArray(), bounds.max.toArray(), resolution, smooth)
   // Avoid samples exactly on axis-aligned faces.
   grid.origin = grid.origin.map((x, i) => x - grid.step * [0.031, 0.047, 0.061][i])
@@ -234,15 +279,48 @@ export function fuseParts({ scene, model }: Frame, request: z.input<typeof optio
     throw Error('Cannot orient fused surface normals. Change resolution or smoothing')
   if (Object.values(audit.edges).some(Boolean))
     throw Error('Invalid fused topology. Change resolution or smoothing')
-  const part = {
-    shape: 'mesh' as const,
-    asset: name,
-    material: material ?? model.objects[parts[0]].material,
-    ...assetPlacement(asset.positions),
+  return { asset, components, audit, step: grid.step, ...(subtract ? { removedSamples } : {}) }
+}
+
+// Cache only derived recipe meshes. A revision, name or shape ID alone cannot
+// distinguish an edited input. Include the evaluated transforms and triangles
+// so a shared shape, parent or subdivision edit also invalidates the result.
+const cached = new Map<string, { asset: Geometry; bytes: number }>()
+const capacity = 32 * 1024 * 1024
+let used = 0
+export function fusionAsset(model: Model, recipe: Settings) {
+  const { parts, subtract, resolution, smooth } = recipe
+  const inputs = [...parts, ...(subtract?.parts ?? [])].map((name) => {
+    const obj = model.objects[name]
+    if (!obj) throw Error('Expected authored part ' + name)
+    const { positions, indices } = model.meshes[obj.mesh]
+    return { matrix: obj.matrix, positions, indices }
+  })
+  // Don't serialize large repeated meshes just to look them up.
+  const components = inputs.reduce((total, m) => total + m.positions.length + m.indices.length, 0)
+  if (components > 400000) return sampleFusion(model, recipe).asset
+  const key = JSON.stringify({ parts, subtract, resolution, smooth, inputs })
+  const hit = cached.get(key)
+  if (hit) {
+    cached.delete(key)
+    cached.set(key, hit)
+    return copyMesh(hit.asset)
   }
-  const changes = {
-    assets: { [name]: asset },
-    parts: { ...Object.fromEntries(parts.map((key) => [key, null])), [name]: part },
+  const { asset } = sampleFusion(model, recipe)
+  const bytes =
+    2 * key.length + 8 * (asset.positions.length + asset.indices.length + (asset.normals?.length ?? 0))
+  if (bytes <= capacity) {
+    while (used + bytes > capacity || cached.size >= 32) {
+      const [old, entry] = cached.entries().next().value!
+      cached.delete(old)
+      used -= entry.bytes
+    }
+    cached.set(key, { asset: copyMesh(asset), bytes })
+    used += bytes
   }
-  return { changes, components, audit, step: grid.step, part, ...(subtract ? { removedSamples } : {}) }
+  return asset
+}
+
+function copyMesh({ positions, indices, normals }: Geometry): Geometry {
+  return { positions: positions.slice(), indices: indices.slice(), normals: normals?.slice() }
 }

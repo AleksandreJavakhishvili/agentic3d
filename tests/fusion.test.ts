@@ -2,8 +2,16 @@ import './isolated.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
-import { evaluate, openStudio, type Geometry } from '../src/sdk.js'
-import { fuseParts } from '../src/fusion.js'
+import {
+  editableFusion,
+  fuseParts,
+  motionFrames,
+  evaluate,
+  openStudio,
+  type Geometry,
+} from '../src/sdk.js'
+import { surfaceGap } from '../src/surface-gap.js'
+import { patch, compileFusion } from '../src/scene.js'
 import gesture from '../examples/gesture.json' with { type: 'json' }
 import mesh from '../examples/mesh.json' with { type: 'json' }
 
@@ -172,4 +180,138 @@ test('two overlapping cutters preserve independent placements, failures preserve
   assert.equal(saved.parts?.a, undefined)
   for (const name of ['b', 'c']) assert.deepEqual(saved.parts![name], scene.parts![name])
   assert.ok(Math.abs(volume(saved.assets!.joined) - 52) < 0.5)
+})
+
+test('editable fusion captures parent transforms, shares geometry and survives animation', async () => {
+  const frame = evaluate({
+    ...fixture,
+    parts: {
+      ...fixture.parts,
+      parent: { ...cube, position: [3, 4, 5], rotation: [0, 0, 32] },
+      a: { ...cube, parent: 'parent' },
+      b: { ...fixture.parts.b, parent: 'parent' },
+    },
+  })
+  const recipe = editableFusion(frame, args)
+  const live = evaluate(patch(frame.scene, recipe.changes))
+  const baked = evaluate(patch(frame.scene, fuseParts(frame, args).changes))
+  assert.deepEqual(live.model, baked.model)
+  assert.deepEqual(evaluate(JSON.parse(JSON.stringify(live.scene))).model, baked.model)
+  assert.equal(live.scene.assets?.joined, undefined)
+  const moving = evaluate({
+    ...live.scene,
+    parts: { ...live.scene.parts, second: { ...recipe.part, position: [0, 0, 0] } },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.second.position',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 1, value: [0, 0, 6] },
+          ],
+        },
+      ],
+    },
+  })
+  assert.equal(moving.model.objects.second.mesh, moving.model.objects.joined.mesh)
+  for await (const sample of motionFrames(moving.scene, [0.5])) {
+    assert.equal(sample.model.objects.second.matrix[14], 3)
+    assert.deepEqual(sample.model.objects.joined, live.model.objects.joined)
+  }
+  const changed = structuredClone(live.scene)
+  changed.fusions!.joined.inputs.parent.rotation = [0, 0, 0]
+  assert.notDeepEqual(evaluate(changed).model.meshes, live.model.meshes)
+})
+test('fusion cache isolates mutations and invalidates shared input geometry and settings', () => {
+  const source = evaluate({
+    ...fixture,
+    parts: { a: { ...cube, shape: 'mesh', asset: 'wedge' }, b: fixture.parts.b },
+  })
+  const scene = patch(source.scene, editableFusion(source, { ...args, resolution: 32 }).changes)
+  const baseline = compileFusion(scene, 'joined')
+  const copy = compileFusion(scene, 'joined')
+  copy.positions.fill(0)
+  copy.indices.fill(0)
+  copy.normals?.fill(0)
+  assert.deepEqual(compileFusion(scene, 'joined'), baseline)
+  const edited = structuredClone(scene)
+  edited.assets!.wedge.positions[0] = 0.5
+  assert.notDeepEqual(compileFusion(edited, 'joined').positions, baseline.positions)
+  assert.notEqual(
+    compileFusion(patch(scene, { fusions: { joined: { resolution: 48 } } }), 'joined').positions.length,
+    baseline.positions.length,
+  )
+  const nested = structuredClone(scene)
+  nested.fusions!.joined.inputs.a.asset = 'joined'
+  assert.throws(() => evaluate(nested), /Missing mesh asset/)
+  assert.throws(
+    () => evaluate({ ...scene, assets: { ...scene.assets, joined: baseline } }),
+    /Duplicate mesh asset/,
+  )
+})
+test('agents edit, bake and restore a cutter recipe without changing previous revisions', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision: base } = await studio.call('replace', {
+    base: (await studio.call('inspect', { select: [] })).revision,
+    scene: evaluate(fixture).scene,
+    label: 'Parts',
+    select: [],
+  })
+  const recipe = await studio.call('fuse_parts', {
+    base,
+    label: 'Recess',
+    ...args,
+    parts: ['a'],
+    subtract: { parts: ['b'], clearance: 0.1 },
+    smooth: 0.2,
+    editable: true,
+  })
+  const old = (await studio.call('inspect', { revision: recipe.revision })).scene
+  assert.equal(old.assets?.joined, undefined)
+  assert.ok(old.parts!.b)
+  const edited = await studio.call('edit', {
+    base: recipe.revision,
+    label: 'Clearance',
+    changes: { fusions: { joined: { subtract: { parts: ['b'], clearance: 0.3 } } } },
+  })
+  const gap = (s: typeof old) => surfaceGap(evaluate(s).model, 'joined', 'b').distance
+  assert.ok(Math.abs(gap(old) - 0.1) < 0.001)
+  assert.ok(Math.abs(gap(edited.scene) - 0.3) < 0.001)
+  const settings = edited.scene.fusions!.joined
+  assert.equal(settings.resolution, 48)
+  assert.equal(settings.smooth, 0.2)
+  assert.equal(edited.scene.parts!.joined.dimensions[0], old.parts!.joined.dimensions[0])
+  assert.notDeepEqual(
+    compileFusion(edited.scene, 'joined').positions,
+    compileFusion(old, 'joined').positions,
+  )
+  await assert.rejects(
+    studio.call('bake_fusion', { name: 'joined', base: recipe.revision, label: 'Stale' }),
+    /conflict/,
+  )
+  await assert.rejects(
+    studio.call('edit', {
+      base: edited.revision,
+      label: 'Break',
+      changes: { fusions: { joined: null } },
+    }),
+    /Missing mesh asset/,
+  )
+  const baked = await studio.call('bake_fusion', {
+    base: edited.revision,
+    name: 'joined',
+    label: 'Bake',
+  })
+  const scene = (await studio.call('inspect', {})).scene
+  assert.equal(scene.fusions?.joined, undefined)
+  assert.equal(scene.assets!.joined.indices.length, 3 * baked.triangles)
+  assert.deepEqual(evaluate(scene).model, evaluate(edited.scene).model)
+  const restored = await studio.call('restore', {
+    base: baked.revision,
+    revision: recipe.revision,
+    label: 'Restore',
+  })
+  assert.deepEqual(restored.scene, old)
 })
