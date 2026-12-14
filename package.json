@@ -17,7 +17,8 @@
     "verify": "TEST_RENDER=1 TEST_CHROME=1 TEST_CAD_RING=1 npm test",
     "bench": "tsx tools/benchmark.ts",
     "showcase": "tsx tools/showcase.ts",
-    "physics:bench": "tsx tools/physics-benchmark.ts"
+    "physics:bench": "tsx tools/physics-benchmark.ts",
+    "sunskip": "tsx examples/sunskip.ts"
   },
   "type": "module",
   "dependencies": {

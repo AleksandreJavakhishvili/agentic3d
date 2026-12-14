@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Flight</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background: #18334c;
+      color: #fff6da;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+    }
+    canvas {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+    }
+    button {
+      cursor: pointer;
+      border: none;
+      font: inherit;
+      color: inherit;
+      background: none;
+      touch-action: manipulation;
+    }
+    button:focus-visible {
+      outline: 3px solid white;
+      outline-offset: 4px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    #shade {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: -1;
+      background: linear-gradient(#0c203944, transparent 40%, transparent 65%, #071b37a8);
+    }
+    header,
+    footer {
+      position: fixed;
+      left: 4%;
+      right: 4%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      font-size: 11px;
+    }
+    header {
+      top: 4%;
+      z-index: 2;
+    }
+    footer {
+      bottom: 4%;
+      text-shadow: 0 2px 6px #172549;
+    }
+    #brand {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    svg {
+      width: 34px;
+      fill: currentColor;
+    }
+    nav {
+      display: flex;
+      gap: 8px;
+    }
+    nav button {
+      background: #09223e99;
+      border: 1px solid #ffffff5e;
+      border-radius: 30px;
+      padding: 11px 17px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+    main {
+      text-align: center;
+      position: fixed;
+      top: 13vh;
+      left: 0;
+      right: 0;
+      text-shadow: 0 1px 6px #4e294369;
+    }
+    #kicker {
+      letter-spacing: 5px;
+      text-transform: uppercase;
+      font-size: clamp(10px, 1vw, 15px);
+      font-weight: bold;
+    }
+    h1 {
+      font:
+        italic 1000 min(15vw, 20vh)/0.95 Arial,
+        Helvetica,
+        sans-serif;
+      letter-spacing: -0.078em;
+      margin: 1vh 4vw 1vh 0;
+      text-transform: uppercase;
+      transform: skew(-5deg);
+      color: #fffbdf;
+      text-shadow:
+        0 0.042em #ff7841,
+        0 0.081em #bf3d37,
+        0 0.102em #54294c55;
+    }
+    #launch {
+      position: fixed;
+      bottom: 11%;
+      text-align: center;
+      left: 0;
+      right: 0;
+    }
+    #go {
+      padding: 17px 32px;
+      border-radius: 50px;
+      background: #ffed9b;
+      color: #182441;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      box-shadow:
+        0 4px #ec8257,
+        0 7px 28px #16234555;
+      text-transform: uppercase;
+    }
+    #go:hover {
+      transform: translateY(-2px);
+      background: #fff9d7;
+    }
+    p {
+      margin: 14px auto 19px;
+      font-size: 16px;
+      font-weight: 700;
+      text-shadow:
+        0 1px 4px #102036,
+        0 2px 17px #0b1635;
+      max-width: 92%;
+    }
+    #hud {
+      position: fixed;
+      left: 4%;
+      right: 4%;
+      top: 12%;
+      text-shadow: 0 2px 7px #07193299;
+      pointer-events: none;
+    }
+    #stats {
+      display: flex;
+      justify-content: space-between;
+      font: bold 24px monospace;
+    }
+    #track {
+      height: 4px;
+      background: #ffffff54;
+      margin-top: 10px;
+    }
+    #bar {
+      height: 100%;
+      background: #ffea7c;
+    }
+    #notice {
+      margin-top: 3vh;
+      text-align: center;
+      font: bold italic 23px Arial;
+      color: #fffaac;
+    }
+    #aim {
+      position: fixed;
+      width: 16px;
+      height: 16px;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      box-shadow: 0 0 3px #143148;
+      transform: translate(-50%, -50%);
+    }
+    #target {
+      position: fixed;
+      transform: translate(-50%, -50%);
+      color: #ffed85;
+      font-size: 29px;
+      font-weight: bold;
+      text-shadow: 0 1px 4px #182345;
+    }
+    @media (max-width: 680px) {
+      header,
+      footer {
+        letter-spacing: 1px;
+        font-size: 9px;
+      }
+      nav button {
+        padding: 9px 11px;
+        font-size: 10px;
+      }
+      main {
+        top: 19%;
+      }
+      p {
+        font-size: 14px;
+      }
+      #stats {
+        font-size: 17px;
+      }
+      #launch {
+        bottom: 15%;
+      }
+    }
+    @media (max-height: 500px) {
+      header {
+        top: 3%;
+      }
+      footer {
+        bottom: 2%;
+      }
+      #launch {
+        bottom: 10%;
+      }
+      main {
+        top: 8%;
+      }
+      #go {
+        padding: 10px 19px;
+        font-size: 13px;
+      }
+      p {
+        font-size: 12px;
+        margin: 8px auto;
+      }
+      #hud {
+        top: 16%;
+      }
+    }
+  </style>
+  <div id="shade"></div>
+  <header>
+    <div id="brand">
+      <svg viewBox="0 0 60 34" aria-hidden="true">
+        <path d="M0 0h21l9 13 9-13h21L49 10h-7L30 33 18 10h-7z" /></svg
+      >Exploratium
+    </div>
+    <nav><button id="sound">Sound off</button><button id="pause" hidden>Pause</button></nav>
+  </header>
+  <main>
+    <div id="kicker">Pacific air rally &nbsp; / &nbsp; 01</div>
+    <h1></h1>
+  </main>
+  <div id="launch">
+    <p id="mission"></p>
+    <button id="go">Take off &nbsp; ▶</button>
+  </div>
+  <section id="hud" hidden>
+    <div id="stats"><span id="hits"></span><span id="points"></span></div>
+    <div id="track"><div id="bar"></div></div>
+    <div id="notice"></div>
+    <div id="aim"></div>
+    <div id="target"></div>
+  </section>
+  <footer><span id="keys">WASD / Arrows · Steer</span><span id="best"></span></footer>
+  <!-- game -->
+</html>

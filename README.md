@@ -2,6 +2,10 @@
 
 Exploratium is a local 3D creation environment operated by external agents. The CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or macOS viewer. Two native renderers run independently of third-party 3D applications.
 
+## Play Sunskip
+
+[Open the offline flight game](../Sunskip.html) or rebuild it with `npm run sunskip` from `studio/`. See [game controls and authoring](docs/GAME.md).
+
 ## Start here
 
 In the supplied workspace, open [Exploratium for Apple silicon](release/Exploratium-darwin-arm64/Exploratium.app), or run `npm run dev` from `studio/` and open [the local viewer](http://127.0.0.1:4173). The desktop app reads the project directory configured at build time. **Live 3D** follows saved revisions. **Renders** switches between temporary variants. **Lighting** displays individual panels and the command to reproduce their settings. Use **Compare** and A/B to compare renders. **Scene** exports JSON or a [GLB with the selected camera and lights](docs/SHOT.md). See the [MCP export comparison](docs/COMPARISON.md) for timings.
@@ -61,4 +65,4 @@ The default workspace is `.local`. Set EXPLORATIUM_HOME to the same absolute dir
 - [Lighting optimization](docs/LIGHTING.md), [Metal host](docs/METAL.md), [render benchmarks](docs/BENCHMARK.md)
 - [Keyframes](docs/ANIMATION.md), [rigid bodies](docs/PHYSICS.md), [native and Rapier comparison](docs/PHYSICS-BENCHMARK.md), [video](docs/MOVIE.md), [standalone games](docs/GAME.md)
 
-Run `npm run showcase` to produce two standalone HTML games, a modeled tea set, and three videos in `release/Showcase` using a temporary project. Run `npm run study` against the ring to produce six images. The original [Majestic Allegra listing](https://majestic-ny.com/products/allegra-eternity-band) informed the estimated ring proportions. The example is a visualization with approximate materials and individually modeled pieces. It has no manufacturing tolerance or stone certification.
+Run `npm run showcase` to produce three standalone HTML games, a modeled tea set, and three videos in `release/Showcase` using a temporary project. Run `npm run study` against the ring to produce six images. The original [Majestic Allegra listing](https://majestic-ny.com/products/allegra-eternity-band) informed the estimated ring proportions. The example is a visualization with approximate materials and individually modeled pieces. It has no manufacturing tolerance or stone certification.

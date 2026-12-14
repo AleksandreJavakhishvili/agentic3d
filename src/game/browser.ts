@@ -1,3 +1,4 @@
+import { buildMeshes } from './meshes.js'
 import * as T from 'three'
 import type { Frame } from '../types.js'
 import { hz, start, type Level } from './simulation.js'
@@ -22,34 +23,7 @@ renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFShadowMap
 document.body.append(renderer.domElement)
 const world = new T.Scene()
-const geometry = new Map<string, T.BufferGeometry>()
-for (const [id, g] of Object.entries(model.meshes)) {
-  const buffer = new T.BufferGeometry()
-  buffer.setAttribute('position', new T.Float32BufferAttribute(g.positions, 3))
-  buffer.setIndex(g.indices)
-  if (g.normals) buffer.setAttribute('normal', new T.Float32BufferAttribute(g.normals, 3))
-  else buffer.computeVertexNormals()
-  geometry.set(id, buffer)
-}
-const meshes = new Map<string, T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>>()
-for (const [id, obj] of Object.entries(model.objects)) {
-  const material = scene.materials[obj.material]
-  const mesh = new T.Mesh(
-    geometry.get(obj.mesh),
-    new T.MeshStandardMaterial({
-      color: material.color,
-      roughness: material.roughness,
-      metalness: material.kind === 'metal' ? 0.35 : 0,
-      emissive: pickups.includes(id) ? material.color : 0,
-      emissiveIntensity: 0.45,
-    }),
-  )
-  mesh.applyMatrix4(new T.Matrix4().fromArray(obj.matrix))
-  mesh.castShadow = id !== level.floor
-  mesh.receiveShadow = true
-  meshes.set(id, mesh)
-  world.add(mesh)
-}
+const meshes = buildMeshes(world, frame, level.floor, pickups)
 const player = meshes.get(level.player)!
 const origin = player.position.clone()
 const floor = new T.Box3().setFromObject(meshes.get(level.floor)!)

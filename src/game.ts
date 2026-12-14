@@ -1,3 +1,4 @@
+import { corridor, flight, type Course } from './game/flight.js'
 import { z } from 'zod'
 import { exportDirectory, root } from './workspace.js'
 import { writeFile, readFile } from 'node:fs/promises'
@@ -8,7 +9,7 @@ import type { Frame } from './types.js'
 import { hz, inside, start, type Level } from './game/simulation.js'
 
 const object = z.string().min(1).max(64)
-export const gameSchema = z.strictObject({
+const collectionSchema = z.strictObject({
   floor: object,
   player: object,
   pickups: z.array(object).min(1).max(128),
@@ -26,6 +27,46 @@ export const gameSchema = z.strictObject({
   hazards: z.array(object).max(128).default([]).describe('Return to the latest checkpoint or spawn'),
   speed: z.number().positive().max(10000).describe('Millimetres per second'),
 })
+const flightSchema = z.strictObject({
+  mode: z.literal('flight'),
+  player: object,
+  gates: z.array(object).min(1).max(96),
+  goal: z.int().min(1),
+  speed: z.number().min(1).max(100),
+})
+export const gameSchema = z.union([collectionSchema, flightSchema])
+function course(frame: Frame): Course {
+  const { player, gates, speed, goal } = flightSchema.parse(frame.scene.game)
+  if (goal > gates.length || new Set([player, ...gates]).size !== gates.length + 1)
+    throw Error('Invalid flight goal or duplicate gate')
+  function pose(id: string) {
+    const obj = frame.model.objects[id]
+    if (!Object.hasOwn(frame.model.objects, id)) throw Error('Unknown flight object ' + id)
+    const [x, y, z] = obj.matrix.slice(12, 15)
+    if (Math.abs(x) > corridor.halfWidth || z < corridor.bottom || z > corridor.top)
+      throw Error('Outside flight corridor ' + id)
+    return { x, y, z, obj }
+  }
+  const { x, y, z } = pose(player)
+  let prev = y
+  const rings = gates.map((id) => {
+    const { x, y, z, obj } = pose(id)
+    if (y - prev < (speed * (1 + corridor.acceleration)) / hz)
+      throw Error('Flight gates must be spaced in ascending Y order')
+    prev = y
+    const box = inventory({ meshes: frame.model.meshes, objects: { [id]: obj } }, 0, 1).objects[0].bounds
+    const radius = Math.min(box.max[0] - box.min[0], box.max[2] - box.min[2]) / 2
+    const diameter = Math.max(box.max[0] - box.min[0], box.max[2] - box.min[2])
+    if (radius <= 0 || diameter > radius * 2.02 || box.max[1] - box.min[1] > radius * 0.5)
+      throw Error('Expected circular gate facing along Y: ' + id)
+    return { id, x, y, z, radius }
+  })
+  return { player, spawn: [x, y, z], gates: rings, goal, speed }
+}
+function isFlight(frame: Frame) {
+  const game = frame.scene.game
+  return game && 'mode' in game && game.mode === 'flight'
+}
 const axis = z.number().min(-1).max(1)
 export const inputSchema = z
   .array(
@@ -39,7 +80,7 @@ export const inputSchema = z
 
 function level(frame: Frame): Level {
   if (!frame.scene.game) throw Error('Scene has no game settings')
-  const game = gameSchema.parse(frame.scene.game)
+  const game = collectionSchema.parse(frame.scene.game)
   const objects = new Map(inventory(frame.model, 0, Infinity).objects.map((o) => [o.name, o.bounds]))
   const seen = new Set<string>()
   function bounds(id: string) {
@@ -115,10 +156,24 @@ function level(frame: Frame): Level {
 }
 
 export function validateGame(frame: Frame): void {
-  if (frame.scene.game !== undefined) level(frame)
+  if (isFlight(frame)) course(frame)
+  else if (frame.scene.game !== undefined) level(frame)
 }
 
 export function playGame(frame: Frame, inputs: z.input<typeof inputSchema>): unknown {
+  if (isFlight(frame)) {
+    const config = course(frame)
+    const run = flight(config)
+    for (const { x, y, ticks } of inputSchema.parse(inputs)) {
+      for (let i = 0; i < ticks && !run.state.finished; i++) run.step(x, y)
+    }
+    return {
+      ...run.state,
+      goal: config.goal,
+      total: config.gates.length,
+      next: config.gates[run.state.passed] ?? null,
+    }
+  }
   const config = level(frame)
   const simulation = start(config)
   for (const { x, y, ticks } of inputSchema.parse(inputs)) {
@@ -136,7 +191,12 @@ export function playGame(frame: Frame, inputs: z.input<typeof inputSchema>): unk
 }
 
 export async function packageGame(frame: Frame, revision: number): Promise<{ html: string }> {
-  const data = JSON.stringify({ frame, level: level(frame), revision }).replaceAll('<', '\\u003c')
+  const flying = isFlight(frame)
+  const data = JSON.stringify({
+    frame,
+    level: flying ? course(frame) : level(frame),
+    revision,
+  }).replaceAll('<', '\\u003c')
   const { build } = await import('vite')
   const result = await build({
     root,
@@ -147,7 +207,7 @@ export async function packageGame(frame: Frame, revision: number): Promise<{ htm
     build: {
       write: false,
       lib: {
-        entry: fileURLToPath(new URL('./game/browser.ts', import.meta.url)),
+        entry: fileURLToPath(new URL(flying ? './game/pilot.ts' : './game/browser.ts', import.meta.url)),
         formats: ['iife'],
         name: 'Game',
       },
@@ -158,7 +218,10 @@ export async function packageGame(frame: Frame, revision: number): Promise<{ htm
   if (!('output' in bundle) || bundle.output.length !== 1 || bundle.output[0].type !== 'chunk')
     throw Error('Expected one game bundle')
   const script = bundle.output[0].code.replace(/<\/script/gi, '<\\/script')
-  const page = await readFile(new URL('./game/page.html', import.meta.url), 'utf8')
+  const page = await readFile(
+    new URL(flying ? './game/flight.html' : './game/page.html', import.meta.url),
+    'utf8',
+  )
   const folder = await exportDirectory(revision)
   const html = join(folder, 'index.html')
   const scripts = `<script type="application/json" id="data">${data}</script><script>${script}</script>`

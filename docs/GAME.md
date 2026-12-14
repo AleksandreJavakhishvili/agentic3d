@@ -2,6 +2,25 @@
 
 Open the exported `index.html` in a WebGL 2 browser. The file contains the evaluated scene, Three.js and the game. It works offline and can be moved by itself.
 
+## [Sunskip](../../Sunskip.html)
+
+Fly through at least 12 of 18 rings in a single pass. Move with WASD or the arrow keys. On touchscreens, drag away from the starting point of your touch, then release to level out. Align the white sight with the gold cross. A centered hit earns 150 points, another hit earns 100, and a miss resets the streak multiplier. The multiplier tops out at 5. Press P or Escape to pause and R to retry. Sound is opt-in. Your best score is stored locally when the browser allows it.
+
+Run `npm run sunskip` from `studio/` to generate [the scene](../examples/sunskip.json) and a standalone HTML game in the parent folder. [The generator](../examples/sunskip.ts) opens a temporary project using the SDK. Changes to the generated JSON are overwritten when regenerating. To edit that JSON independently, load a copy and run `package_game` instead.
+
+```sh
+(
+ export EXPLORATIUM_HOME="$(mktemp -d)"
+ npm run -s open -- examples/sunskip.json
+ npm run -s x play '{"inputs":[{"x":0,"y":0,"ticks":156}]}'
+ npm run -s x package_game
+)
+```
+
+The game field uses `mode: "flight"`, a named player, an ordered array of gate names, a target hit count in `goal`, and an initial `speed`. The aircraft assembly follows the player through parent links. Gate meshes should be thin circular hoops in XZ with centers in ascending Y order. The flight corridor spans X from −18 to 18 and Z from 2 to 17. Forward speed increases with gate progress. At 60 Hz the game interpolates the aircraft center at each crossing, scoring against the outer radius. Wings and scenery have no physical collisions. This is arcade flight with a dedicated movement model. Rapier and the native sphere solver remain separate studio simulations.
+
+The same simulation runs in the packaged browser and the agent's `play` command. The latter reports position, velocity, next gate, streak, score and completion. [Flight tests](../tests/flight.test.ts) include a full headless solution and offline browser checks. The sky, water, camera and audio are supplied by the flight runtime. The scene contains the plane, islands and gates.
+
 ## [Pearl Lagoon](../examples/game.json)
 
 Steer the white pearl through the four gold lights with the arrow keys, WASD or the on-screen direction pad. Hold two directions to move diagonally. The coral banks and trees block the pearl. Try the outside loop first, then slip between the upper bank and the left bank for the center light. Press R or use Restart to reset, including after a win.
@@ -19,7 +38,7 @@ npm run -s x play '{"inputs":[{"x":0,"y":1,"ticks":120},{"x":1,"y":0,"ticks":200
 npm run -s x package_game '{}'
 ```
 
-## Configure a level
+## Configure a collection level
 
 [The example](../examples/game.json) uses an assembly. The same settings work with named objects from an evaluated generator. Put the following field on the scene.
 
