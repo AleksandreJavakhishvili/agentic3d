@@ -104,8 +104,9 @@ export const backend: PhysicsBackend = {
             spin: new Vector3().copy(body.angvel()),
           }
         },
-        impulse(i, delta, point) {
+        impulse(i, delta, point, moment) {
           const push = new Vector3(...delta)
+          if (moment) bodies[i].body.applyTorqueImpulse(moment, true)
           if (point) bodies[i].body.applyImpulseAtPoint(push, point, true)
           else bodies[i].body.applyImpulse(push, true)
         },

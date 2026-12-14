@@ -100,3 +100,50 @@ theorem coupled (nodes roots driven dn dr j : Rat)
   exact (show ∀ x y : Rat, 0 ≤ y → x-y ≤ x by grind) _ _ loss
 
 end Strand
+
+namespace Attachment
+open Sweep
+
+def scale (s : Rat) (a : Vec) : Vec := ⟨s*a.x,s*a.y,s*a.z⟩
+def cross (a b : Vec) : Vec :=
+  ⟨a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x⟩
+
+-- The point contribution assembled in the inertia tensor is the torque
+-- of the linear correction m (w × r) about the carrier center.
+theorem inertia (r w : Vec) (m : Rat) :
+    cross r (scale m (cross w r)) =
+      sub (scale (m * dot r r) w) (scale (m * dot r w) r) := by
+  dsimp [dot,sub,cross,scale]
+  congr 1 <;> grind
+
+-- M includes the carrier and every mobile node, c is their weighted
+-- center relative to the carrier. P and L are requested corrections.
+-- Multiplying the solved spin by the inertia about the original center
+-- gives Iw. The centered tensor subtracts M c × (w × c) from Iw.
+theorem balance (M : Rat) (c w P L Iw u : Vec)
+    (translation : scale M u = P)
+    (spin : sub Iw (scale M (cross c (cross w c))) = sub L (cross c P)) :
+    let v := sub u (cross w c)
+    sub (scale M v) (scale (-M) (cross w c)) = P ∧
+    sub Iw (scale (-M) (cross c v)) = L := by
+  subst P
+  cases Iw
+  cases L
+  dsimp [sub,scale,cross] at *
+  simp only [Vec.mk.injEq] at *
+  grind
+
+-- Free fall is insensitive to whether the rigid step used mean or
+-- final velocity to advance its position. All velocities here are
+-- multiplied by dt, and g denotes gravity times dt squared.
+theorem freeFall (x v g travel drag spring out : Rat)
+    (positive : 0 ≤ spring)
+    (predict : (1+spring)*out = (v-travel)*drag + travel+x +
+      drag*(g-(v+g-travel)) + (x+travel)*spring) :
+    out = x+travel := by
+  have same : (1+spring)*(out-(x+travel)) = 0 := by grind
+  have nz : 1+spring ≠ 0 := by grind
+  have diff := (Rat.mul_eq_zero.mp same).resolve_left nz
+  grind
+
+end Attachment

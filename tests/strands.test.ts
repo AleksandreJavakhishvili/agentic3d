@@ -730,12 +730,17 @@ for (const backend of ['native', 'rapier'] as const)
 test('moving child transmits a root impulse to its initially stationary parent', async (t) => {
   const kicks = []
   for (const animated of [false, true]) {
-    const w = await openPhysics(crossing('native', true, 0, 1, [1, 1], { kg: 0.1, animated }))
+    // Small masses isolate the contact from the changed carrier speed.
+    const w = await openPhysics(crossing('native', true, 0, 1, [1, 1], { kg: 0.0001, animated }))
     t.after(() => w.free())
     const before = w.motion('lower').velocityMmS[0]
     w.step()
-    assert.equal(w.strandState().coarse.sweptCorrections, 1)
-    kicks.push(w.motion('lower').velocityMmS[0] - before)
+    const { sweptCorrections, attachmentLoad } = w.strandState().coarse
+    assert.equal(sweptCorrections, 1)
+    const attachmentKick = attachmentLoad!.newtons[0] * 1000 * w.dt
+    if (animated) assert.ok(Math.abs(attachmentKick + 0.024) < 0.0001)
+    else assert.ok(Math.abs(attachmentKick) < 1e-9)
+    kicks.push(w.motion('lower').velocityMmS[0] - before - attachmentKick)
   }
   // The stiff driven layer tracks the freely coasting reference to
   // within one percent despite its mobile nodes starting at rest.

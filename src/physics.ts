@@ -67,7 +67,7 @@ export const physicsSchema = z.strictObject({
     .max(1000)
     .optional()
     .describe(
-      'Enable swept root impulses on dynamic carriers. Mass in kg per mobile node at relativeMass 1.',
+      'Enable attachment loads and swept root impulses. Mass in kg per mobile node at relativeMass 1.',
     ),
   substeps: z
     .int()
@@ -235,7 +235,7 @@ export type Solver = {
   contacts(): [string, string][]
   transforms(): Transforms
   free(): void
-  impulse(index: number, delta: Impulse, point?: Vector3): void
+  impulse(index: number, delta: Impulse, point?: Vector3, moment?: Vector3): void
   reset(index: number): void
   setGroups(index: number, groups: number): void
   setClothGroups?(name: string, groups: number): void

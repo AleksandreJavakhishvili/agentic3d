@@ -207,8 +207,8 @@ Run `node --import tsx benchmarks/fibers/reaction.ts` from the studio directory.
 | Backend | Fine node mass | Lower final vx (mm/s) | Upper final vx (mm/s) | Swept corrections |
 | --- | --- | ---: | ---: | ---: |
 | Native | Feedback off | 80 | −80 | 3140 |
-| Native | 1 mg | 77.865 | −77.507 | 3097 |
+| Native | 1 mg | 66.442 | −65.178 | 2686 |
 | Rapier | Feedback off | 80 | −80 | 3155 |
-| Rapier | 1 mg | 77.907 | −77.488 | 3179 |
+| Rapier | 1 mg | 66.704 | −65.464 | 2593 |
 
-Neither backend hit the search limit in this run. The correction counts include repeated interactions. Small trajectory differences change later contacts. The carriers alone form an open system because mobile strand nodes also carry momentum. These numbers exercise [swept root reactions](../../docs/PHYSICS.md#swept-fiber-reactions) and do not establish material accuracy for a real brush.
+With feedback enabled, these results include both attachment loads and swept impacts. Earlier runs at commit `900b2a9` included only the latter and finished near 78 mm/s. Neither backend hit the search limit in this run. The correction counts include repeated interactions. Small trajectory differences change later contacts. The carriers alone form an open system because mobile strand nodes also carry momentum. These numbers exercise [swept root reactions](../../docs/PHYSICS.md#swept-fiber-reactions) and do not establish material accuracy for a real brush.

@@ -435,11 +435,12 @@ export const backend: PhysicsBackend = {
           spin: b.spin.clone(),
         }
       },
-      impulse(i, delta, point) {
+      impulse(i, delta, point, moment) {
         const b = bodies[i]
         pushed.add(b)
         const push = new Vector3(...delta)
         b.velocity.addScaledVector(push, b.invMass)
+        if (moment) b.spin.add(torque(b, moment))
         if (point) b.spin.add(torque(b, point.clone().sub(b.position).cross(push)))
       },
       reset(i) {

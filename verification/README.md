@@ -4,7 +4,7 @@ Run these from the studio directory after installing Node dependencies. The firs
 
 ```sh
 uv run verification/contact.py
-node --import tsx --test tests/sphere-crossing.test.ts tests/impulse-verification.test.ts tests/native-physics.test.ts tests/violation.test.ts tests/strands.test.ts tests/strand-reaction.test.ts
+node --import tsx --test tests/sphere-crossing.test.ts tests/impulse-verification.test.ts tests/native-physics.test.ts tests/violation.test.ts tests/strands.test.ts tests/strand-reaction.test.ts tests/strand-load.test.ts
 ```
 
 ## What the results mean
@@ -22,6 +22,14 @@ Write relative displacement as p + vu + au² over normalized time 0 ≤ u ≤ 1.
 - [Z3](contact.py) proves the linear closest-approach inequality. It also compares [production entries](crossings.mjs) against 160 exact polynomial feasibility queries with separated endpoints, including turnarounds and tangencies. For a miss, contact must be impossible throughout the interval. For a hit, contact must be impossible through the reported time minus 10⁻⁷ and possible by that time plus 10⁻⁷.
 - [Lean](lean/Sweep.lean) reconstructs the center path from the vectors. For an accepted bracket, every rational time from zero through the lower bound is separated and the upper bound is touching or inside. Width is at most 10⁻⁷ of an interval. The generator checks four linear paths and a ballistic turnaround with dyadic bounds on either side of the computed time. A deliberately incorrect exit bracket must fail.
 - [Integration tests](../tests/sphere-crossing.test.ts) check the split, rebound, elapsed time, filters and repeated impacts in a sparse scene. The formal checks cover the mathematical predicates and specific outputs. Broad-phase enumeration, the full floating-point implementation and the physical validity of a scene remain outside the proof.
+
+## Attachment loads
+
+In [Strand.lean](lean/Strand.lean), `Attachment.inertia` checks the point mass tensor against the torque of a rotational velocity correction. `Attachment.balance` checks that a centered translation and spin solve gives the requested momentum and angular momentum about the original center, assuming the two centered equations hold. This leaves numerical matrix inversion and construction of the right-hand side to the implementation tests.
+
+`Attachment.freeFall` proves that the implicit position predictor follows an initially co-moving target under common uniform gravity for any rigid translation over the interval. The velocity history uses the end velocity times the step duration. The correction for the difference between this value and the actual rigid displacement must enter the same damping term as gravity. Applying damping to just the displacement correction produced a spurious 0.084 mm transverse bend in a one-second test.
+
+[Tests on both backends](../tests/strand-load.test.ts) bound this bend below 0.0001 mm. Two 1 kg nodes 2 mm off center produce 19.62 N and 39.24 N mm on a fixed carrier. A 700 kg mm/s axial impulse on a 1 kg carrier with 6 kg of nodes gives 100 mm/s after coupling. These deliberately heavy fixtures test discrete balances. They do not calibrate the material or certify energy stability over a full simulation.
 
 ## Moving strand checks
 

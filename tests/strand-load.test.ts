@@ -1,0 +1,111 @@
+import './isolated.js'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { brushScene } from '../examples/brush.js'
+import { evaluate, openPhysics } from '../src/sdk.js'
+
+function fixture(
+  backend: 'native' | 'rapier',
+  mode: 'fall' | 'side' | 'fixed' | 'axial',
+  offset = 0,
+  substeps = 1,
+  masses = [1],
+) {
+  const scene = brushScene(backend)
+  delete scene.animation
+  const fibers = Object.fromEntries(
+    masses.map((relativeMass, i) => [
+      'pile' + i,
+      {
+        ...scene.fibers!.pile,
+        source: 'carriage',
+        count: 1,
+        dynamics: { frequencyHz: 12, damping: 12, relativeMass },
+      },
+    ]),
+  )
+  const f = evaluate({
+    ...scene,
+    fibers,
+    physics: {
+      backend,
+      substeps,
+      strandNodeMassKg: 1,
+      gravity: mode === 'side' ? [-9810, 0, 0] : mode === 'axial' ? [0, 0, 0] : [0, 0, -9810],
+      bodies: { carriage: { type: mode === 'fixed' ? 'fixed' : 'dynamic', shape: 'box' } },
+    },
+  })
+  // Straight links make the axial velocity constraint exact. The test
+  // deliberately uses nodes as heavy as the box to expose explicit lag.
+  function ring(z: number) {
+    return [1, offset, z, -0.5, offset + 1, z, -0.5, offset - 1, z]
+  }
+  for (const name of Object.keys(fibers))
+    f.model.meshes[f.model.objects[name].mesh].positions = [...ring(0), ...ring(5), 0, offset, 10]
+  return openPhysics(f)
+}
+
+for (const backend of ['native', 'rapier'] as const) {
+  test(
+    backend + ' a fixed carrier measures weight and moment while free fall is unloaded',
+    async (t) => {
+      const support = await fixture(backend, 'fixed', 2, 4)
+      const fall = await fixture(backend, 'fall', 2, 4)
+      t.after(() => {
+        support.free()
+        fall.free()
+      })
+      for (let i = 1; i <= 120; i++) {
+        support.step()
+        fall.step()
+        const { newtons, torqueNmm } = support.strandState().pile0.attachmentLoad!
+        assert.ok(Math.abs(newtons[2] + 19.62) < 1e-7)
+        assert.ok(Math.abs(torqueNmm[0] + 39.24) < 1e-7)
+        assert.ok(Math.abs(fall.strandState().pile0.attachmentLoad!.newtons[2]) < 1e-5)
+        assert.ok(Math.abs(fall.motion('carriage').velocityMmS[2] + (9810 * i) / 120) < 0.01)
+      }
+    },
+  )
+  test(backend + ' free fall across the strand axis causes no bending or spin', async (t) => {
+    const w = await fixture(backend, 'side', 0, 2)
+    t.after(() => w.free())
+    for (let i = 1; i <= 120; i++) {
+      w.step()
+      const { maxTipDisplacementMm, attachmentLoad } = w.strandState().pile0
+      assert.ok(maxTipDisplacementMm < 0.0001)
+      assert.ok(Math.abs(attachmentLoad!.newtons[0]) < 0.001)
+      assert.ok(Math.abs(w.motion('carriage').spinRadS[1]) < 0.001)
+    }
+  })
+  test(backend + ' simultaneous loads share the impulse across multiple heavy layers', async (t) => {
+    for (const substeps of [1, 4]) {
+      const w = await fixture(backend, 'axial', 0, substeps, [1, 2])
+      t.after(() => w.free())
+      w.impulse('carriage', [0, 0, 700])
+      w.step()
+      assert.ok(Math.abs(w.motion('carriage').velocityMmS[2] - 100) < 0.001)
+      const { pile0, pile1 } = w.strandState()
+      assert.ok(Math.abs(pile0.attachmentLoad!.newtons[2] + 24) < 0.001)
+      assert.ok(Math.abs(pile1.attachmentLoad!.newtons[2] + 48) < 0.001)
+      for (let k = 0; k < 120; k++) w.step()
+      assert.ok(Math.abs(w.motion('carriage').velocityMmS[2] - 100) < 0.001)
+      w.reset('carriage')
+      assert.deepEqual(w.strandState().pile0.attachmentLoad!.newtons, [0, 0, 0])
+      w.step()
+      assert.ok(Math.abs(w.motion('carriage').velocityMmS[2]) < 0.001)
+    }
+  })
+  test(backend + ' an eccentric load rotates about the combined center of mass', async (t) => {
+    const w = await fixture(backend, 'axial', 2)
+    t.after(() => w.free())
+    w.impulse('carriage', [0, 0, 300])
+    w.step()
+    // One kg each at (y,z) = (0,0), (2,5), (2,10).
+    const inertia = (12 ** 2 + 2 ** 2) / 12 + 8 + 125 - 3 * ((4 / 3) ** 2 + 5 ** 2)
+    const spin = -400 / inertia
+    const { velocityMmS, spinRadS } = w.motion('carriage')
+    assert.ok(Math.abs(spinRadS[0] - spin) < 0.0001)
+    assert.ok(Math.abs(velocityMmS[1] - 5 * spin) < 0.0001)
+    assert.ok(Math.abs(velocityMmS[2] - (100 - (4 * spin) / 3)) < 0.0001)
+  })
+}

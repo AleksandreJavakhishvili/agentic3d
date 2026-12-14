@@ -14,11 +14,15 @@ for (const [name, matrix] of Object.entries(result.frames.at(-1)!.transforms)) {
 
 ## Swept fiber reactions
 
-Set `physics.strandNodeMassKg` between 10⁻¹² and 1000 kg to enable feedback. Enable [strand CCD and contact](MODELING.md#strand-dynamics) for the relevant layers. The effective mass of each mobile node is this value times its layer's `relativeMass`. Rigid body masses stay as authored.
+Set `physics.strandNodeMassKg` between 10⁻¹² and 1000 kg to enable feedback. For additional impact feedback, enable [strand CCD and contact](MODELING.md#strand-dynamics) for the relevant layers. The effective mass of each mobile node is this value times its layer's `relativeMass`. Rigid body masses stay as authored.
 
-After each rigid substep the strand solver applies the signed pin share of a closing impact at the current world root. This changes linear and angular velocities immediately. The next substep integrates the changed pose. Repeated contacts read the updated velocities. For two roots on the same body the solver combines their signed contributions before computing translational and rotational inverse mass. A child animated relative to a dynamic parent contributes prescribed motion in the current parent frame. Fixed and kinematic bodies receive no impulse.
+After each rigid substep the [attachment solve](../src/physics/strand-load.ts) measures how far strand velocities depart from free flight under gravity. It includes restoring springs, relative drag and the initial length projection. Layers on one carrier share a single recoil solve about their combined center of mass. The solver changes velocities only. Position changes from recoil appear on the next substep.
 
-This feature covers normal impulses at swept crossings. Static overlap correction, length projection, gravity and restoring springs do not push the carrier. The rigid contact certificate covers the earlier rigid solve only. See the [single contact proof](../verification/README.md#moving-strand-checks) and [measured velocities](../benchmarks/fibers/README.md#carrier-reaction).
+Read `strands.<layer>.attachmentLoad` from a simulation sample or `world.strandState()` in the SDK. The world vectors `newtons` and `torqueNmm` are tick averages for that layer, with torque about the carrier center. Fixed and kinematic supports report the load they would receive. No field is emitted without a carrier or when the mass option is absent. This measurement excludes subsequent swept contact impulses.
+
+The strand contact solver then applies the signed pin share of a closing impact at the current world root. This changes linear and angular velocities immediately. The next substep integrates the changed pose. Repeated contacts read the updated velocities. For two roots on the same body the solver combines their signed contributions before computing translational and rotational inverse mass. A child animated relative to a dynamic parent contributes prescribed motion in the current parent frame. Fixed and kinematic bodies receive no impulse.
+
+Static overlap cleanup after the velocity solve does not add an impulse. Large rotations and impacts within one step are approximated at the sampled pose. Increase substeps and check convergence for sensitive scenes. The rigid contact certificate covers the earlier rigid solve only. See the [single contact proof](../verification/README.md#moving-strand-checks) and [measured velocities](../benchmarks/fibers/README.md#carrier-reaction).
 
 ## Scene fields
 

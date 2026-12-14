@@ -1,3 +1,4 @@
+import { strandLoads } from './strand-load.js'
 import { strandReaction } from './strand-reaction.js'
 import { layout, strandContacts } from './strand-contact.js'
 import { Matrix4, Vector3 } from 'three'
@@ -31,7 +32,8 @@ function strands(
   const xyz = asset.positions
   const drag = Math.exp(-settings.damping * dt)
   const spring = (2 * Math.PI * settings.frequencyHz * dt) ** 2
-  const acceleration = gravity.clone().multiplyScalar(dt * dt)
+  const gravityStep = gravity.clone().multiplyScalar(dt * dt)
+  const acceleration = gravityStep.clone()
   const edge = new Vector3(),
     other = new Vector3(),
     normal = new Vector3()
@@ -143,10 +145,14 @@ function strands(
     oldTip = new Vector3()
   const batchSize = 32
   const collapsed = new Uint8Array(batchSize)
-  function step(pose: Matrix4) {
+  function step(pose: Matrix4, drift?: Vector3) {
     let peak = 0
     const moved = !pose.equals(previousPose)
     if (!moved) travel.set(0, 0, 0)
+    // Relative drag compares end velocities. Remove the difference
+    // between end velocity times dt and the sampled carrier travel.
+    acceleration.copy(gravityStep)
+    if (drift) acceleration.sub(drift).multiplyScalar(drag)
     // Solve one pass across a small block before returning to the
     // same strand. This keeps independent roots and divisions in flight.
     for (let first = 0; first < count; first += batchSize) {
@@ -337,6 +343,7 @@ export function strandSystem(
     groups.set(key, members)
   }
   const summaries = new Map<Layer, () => ReturnType<ReturnType<typeof strandContacts>['summary']>>()
+  const loads = kg ? strandLoads(input, solver, disabled, layers, kg) : undefined
   const reaction = kg ? strandReaction(input, solver, disabled, kg) : undefined
   const solvers = Array.from(groups.values(), (members) => {
     members.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
@@ -368,7 +375,7 @@ export function strandSystem(
     }
   })
   function summary(layer: Layer) {
-    return { ...layer.system.summary(), ...summaries.get(layer)?.() }
+    return { ...layer.system.summary(), ...loads?.summary(layer.name), ...summaries.get(layer)?.() }
   }
   function findLayer(name: string) {
     const layer = layers.find((l) => l.name === name)
@@ -377,12 +384,15 @@ export function strandSystem(
   }
   return {
     reset(index: number, seconds: number) {
+      loads?.reset(index)
       for (const layer of layers) if (layer.body === index) layer.reset(seconds)
       for (const group of solvers) group.reset(index)
     },
     step(seconds: number, index: number, count: number) {
       for (const group of solvers) group.captureStart?.()
-      for (const { pose, system } of layers) system.step(pose(seconds))
+      loads?.capture(index)
+      for (const { pose, system, body } of layers) system.step(pose(seconds), loads?.drift(body))
+      loads?.solve(count)
       for (const group of solvers) group.solve(index, count)
     },
     geometry(name: string) {

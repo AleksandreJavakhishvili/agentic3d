@@ -138,5 +138,8 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms Strand.sharedAxis
 #print axioms Strand.sumWork
 #print axioms Strand.coupled
+#print axioms Attachment.inertia
+#print axioms Attachment.balance
+#print axioms Attachment.freeFall
 #print axioms observed871
 `)
