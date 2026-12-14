@@ -1,3 +1,4 @@
+import { support, supportShape } from './support.js'
 import { describeBoundaries } from './boundaries.js'
 import { fuseParts, fusionShape } from './fusion.js'
 import { auditGaps, gapAuditShape } from './gap-audit.js'
@@ -334,6 +335,24 @@ export const commands = {
       const record = store.get(a.revision)
       const scene = a.changes ? patch(record.scene, a.changes) : record.scene
       return { revision: record.revision, ...(await auditGaps(scene, a)) }
+    },
+  ),
+  support: command(
+    'Measure signed clearance and convex support footprint on a horizontal plane. Positive load margin lies inside. Optionally propose verified seating edits for independent static parts.',
+    { ...read, ...playback, changes: patchSchema.optional(), ...supportShape },
+    async (store, a) => {
+      const record = store.get(a.revision)
+      const scene = a.changes ? patch(record.scene, a.changes) : record.scene
+      if (a.seat && (a.freeze || a.replay || scene.animation || scene.physics))
+        throw Error('Seating requires a static scene')
+      const frame = evaluate(await still(scene, a, 0))
+      return {
+        revision: record.revision,
+        units: 'mm',
+        planeZ: a.planeZ,
+        tolerance: a.tolerance,
+        ...support(frame, a, record.scene, a.changes),
+      }
     },
   ),
   surface_gap: command(

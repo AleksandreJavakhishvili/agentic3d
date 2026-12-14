@@ -35,6 +35,8 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   const gap = await ok('surface_gap', { first: 'face-0', second: 'face-1' })
   assert.ok(gap.distance > 0.06 && gap.distance < 0.07)
   assert.equal(gap.units, 'mm')
+  const support = await ok('support', { objects: ['face-0'], planeZ: -100 })
+  assert.equal(support.parts[0].state, 'floating')
   const audit = await ok('audit_gaps', {
     pairs: [{ first: 'face-0', second: 'face-1', min: 0.06, max: 0.07 }],
   })

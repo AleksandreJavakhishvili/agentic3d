@@ -205,3 +205,9 @@ Mean squared RGB error fell from 2.536 to 1.824 with progressive sampling, a 28%
 Run `node --import tsx benchmarks/pip/round4/sampling.ts --compare` on a Metal ray-tracing Mac. This writes PNG and HTML pairs beside the repository. Each pair puts the current progressive render on the left and the saved Blender submission on the right. The first pair, `Pip renderer follow-up`, keeps the original scene. The second, `Pip closed pedestal`, caps both open coin loops in memory. Neither rewrites the submitted files. These are follow-up views outside the blind review.
 
 With shared GGX shading and the [updated path survival rule](../../docs/BENCHMARK.md#multi-bounce-noise), the unchanged scene measured 1.832 MSE with random sampling and 1.232 with progressive sampling against the new 512-sample reference. Closing the pedestal reduced the dark pixel count in the original test rectangle from 592 to zero. The hands and feet retain the original geometry.
+
+### Stance study
+
+Run `node --import tsx benchmarks/pip/round4/stance.ts` on a Metal ray-tracing Mac to write `../Pip stance.html` and `../Pip stance.png`. The script uses an isolated workspace. Both views close the pedestal rims and attach the six toe spheres to the boots while preserving their initial world poses. It keeps the submission unchanged.
+
+The [support tool](../../docs/MODELING.md#check-and-seat-supports) found both boots 0.025 mm below the 0.29 mm pedestal plane. With a 0.001 mm tolerance and an assumed load at XY (0, 0), vertical seating alone gave a −0.0961 mm edge margin. A common horizontal shift of approximately (−0.02648, 0.11305) mm yielded the requested 0.02 mm margin with zero clearance. All eight boot-to-leg and boot-to-toe surface gaps were within 0.001 mm. The assumed load is illustrative. This test evaluates placement and leaves the sole geometry unchanged.

@@ -1,4 +1,5 @@
-import { Box3, Line3, Matrix4, Plane, Ray, Triangle, Vector3 } from 'three'
+import { worldMesh, shiftedPosition } from './world-geometry.js'
+import { Box3, Line3, Plane, Ray, Triangle, Vector3 } from 'three'
 import { evaluate, patch } from './scene.js'
 import type { Frame, Model, Scene } from './types.js'
 
@@ -14,13 +15,7 @@ function tree(faces: Face[]): Tree {
   return { bounds, faces }
 }
 function surface(model: Model, name: string) {
-  const object = model.objects[name]
-  if (!Object.hasOwn(model.objects, name)) throw Error('Unknown object ' + name)
-  const matrix = new Matrix4().fromArray(object.matrix)
-  const { positions, indices } = model.meshes[object.mesh]
-  const points: Vector3[] = []
-  for (let i = 0; i < positions.length; i += 3)
-    points.push(new Vector3().fromArray(positions, i).applyMatrix4(matrix))
+  const { points, indices } = worldMesh(model, name)
   const faces: Face[] = []
   for (let i = 0; i < indices.length; i += 3) {
     const triangle = new Triangle(points[indices[i]], points[indices[i + 1]], points[indices[i + 2]])
@@ -166,7 +161,7 @@ export function fitGap(
   source: Scene,
   temporary?: Parameters<typeof patch>[1],
 ) {
-  const { scene, model } = frame
+  const { scene } = frame
   const first = gap.first.name,
     second = gap.second.name
   const part = scene.parts?.[first]
@@ -176,14 +171,7 @@ export function fitGap(
     if (id === first) throw Error('The reference object would move with its parent')
   const delta = new Vector3().fromArray(gap.second.point).sub(new Vector3().fromArray(gap.first.point))
   delta.setLength(gap.distance - target)
-  if (part.parent) {
-    // Child placements inherit rotation but never their parent's dimensions.
-    const rotation = new Matrix4().extractRotation(
-      new Matrix4().fromArray(model.objects[part.parent].matrix),
-    )
-    delta.applyMatrix4(rotation.transpose())
-  }
-  const position = delta.add(new Vector3(...part.position)).toArray()
+  const position = shiftedPosition(frame, first, delta)
   const changes = {
     ...temporary,
     parts: { ...temporary?.parts, [first]: { ...temporary?.parts?.[first], position } },

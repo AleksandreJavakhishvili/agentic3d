@@ -238,3 +238,17 @@ npm run -s x fuse_parts '{"base":2,"label":"Join palm and fingers","name":"glove
 - The sampler rejoins coincident source vertices, checks the edge topology, computes interior winding along parallel lines, and measures triangle distances near the surface. It combines the signed distances in input order and extracts an indexed surface using the same surface nets as the blend shape. It orients normals against incident faces without opening index seams.
 - Sampling can round sharp corners, close holes or lose thin features even at zero smoothing. Edge checks do not establish freedom from self-intersections or manufacturing tolerances. Keep independent moving parts separate. The fused mesh has no procedural link to the sources.
 - Bounds include 200,000 total input triangles, five million grid points, 100 million candidate point-to-triangle checks and the usual output asset limits. Reduce resolution, blend distance or input complexity if the operation exceeds these bounds.
+
+## Check and seat supports
+
+Use `support` through the CLI, SDK or MCP for feet, stands or mounting pads on an infinite horizontal plane. Pick 1–64 visible object IDs and supply the world height in millimetres. For example, with the round four Pip scene loaded, test a hypothetical vertical load at the world origin.
+
+```sh
+npm run -s x support '{"objects":["boot16","boot21"],"planeZ":0.29,"loadXY":[0,0],"seat":true,"minMargin":0.02}'
+```
+
+- Each clearance is the lowest referenced mesh vertex Z minus `planeZ`. Negative values indicate penetration. Objects within `tolerance` (default 0.001 mm, plus 1e-9 mm for roundoff) count as contacts. Only contacts contribute to the footprint.
+- The tool clips mesh triangles at the top of the contact band and projects their convex hull onto XY. `areaMm2` includes empty space between contacts. Increasing tolerance can enlarge the apparent support area on curved geometry. `polygonXY` lists counterclockwise vertices for hulls of up to 256 points. The input limit is 500,000 triangles.
+- Optional `loadXY` supplies a fixed world load projection. `marginMm` is the minimum signed distance to an inward-facing edge line. Positive means inside, negative means outside. It is null without a load or a polygon of positive area. Choose the load from the application. A support polygon alone cannot establish mass distribution, friction, joint strength or dynamic balance.
+- Read-only checks accept the same revision, temporary changes, motion time, freeze or replay options as `surface_gap`. Set `seat` for static authored parts to request a verified temporary patch. Each selected part moves vertically until its lowest point touches the plane. Descendants follow. Select independent roots only. Siblings stay in place, so attach dependent pieces before fitting.
+- With `seat` and `loadXY`, optional `minMargin` requests the shortest common XY translation that meets the edge margin after seating. Corrections require a positive-area hull with at most 256 vertices. Impossible margins fail. Check `fit.shiftXY` and `fit.verified`, then preview `fit.changes` before committing. Check other attachments with `audit_gaps` and verify finite platform edges separately.
