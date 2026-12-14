@@ -99,7 +99,15 @@ const sampleSchema = z.strictObject({
 })
 const limit = 256
 const packet = z.strictObject({
-  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
+  version: z.union([
+    z.literal(1),
+    z.literal(2),
+    z.literal(3),
+    z.literal(4),
+    z.literal(5),
+    z.literal(6),
+    z.literal(7),
+  ]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
   filter: selection,
@@ -179,6 +187,7 @@ export async function contactSource(data: string) {
           await specification('Mechanical'),
           ...raw.definitions,
           raw.theorem,
+          ...raw.impulseChecks,
         ]
       : []),
     ...(sweeps.length ? [(await specification('Sweep')).replace(/^import Std\n/, ''), ...sweeps] : []),
@@ -205,6 +214,7 @@ export async function contactSource(data: string) {
     ...(mechanical
       ? {
           mechanicalChecks: 1,
+          ...(raw?.impulseChecks.length ? { springChecks: raw.impulseChecks.length } : {}),
           ...(mechanical.suspension ? { springs: mechanical.suspension.links.length } : {}),
           substep: mechanical.substep,
           backend: mechanical.backend,
@@ -249,7 +259,7 @@ export async function checkContactSource(source: string) {
       )
     const index =
       hit &&
-      /^theorem (contact|relative|body|energy|sweep|carrier|mechanical)(\d+)(?:_(\d+))? :/.exec(
+      /^theorem (contact|relative|body|energy|sweep|carrier|mechanical|spring)(\d+)(?:_(\d+))? :/.exec(
         source.split('\n')[Number(hit[1]) - 1] ?? '',
       )
     if (index)
@@ -268,7 +278,7 @@ export async function checkContactSource(source: string) {
 }
 
 function packetVersion(filter: Filter, mechanical?: MechanicalData) {
-  if (mechanical?.suspension) return 6
+  if (mechanical?.suspension) return mechanical.suspension.links[0].solve ? 7 : 6
   return filter.mechanical ? 5 : filter.carrier ? 4 : filter.sweeps ? 3 : filter.balances ? 2 : 1
 }
 

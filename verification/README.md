@@ -304,8 +304,24 @@ From the studio directory, run the pendulum scene in a temporary workspace.
 )
 ```
 
-The native run recorded 0.0003146000212 J of spring energy across 14 cables and seven pendulums at tick 60. The offline checker also verified the exported JSON. A mechanical certificate with springs uses version 6 and supports up to 64 links and 64 stationary supports. Dynamic endpoints refer to the same poses used for kinetic energy. The checker validates distinct endpoints, requires a dynamic body per link and rejects missing or unused supports.
+The native run recorded 0.0003146000212 J of spring energy across 14 cables and seven pendulums at tick 60. The offline checker also verified the exported JSON. Spring energy checks were introduced in version 6. The format supports up to 64 links and 64 stationary supports. Dynamic endpoints refer to the same poses used for kinetic energy. The checker validates distinct endpoints, requires a dynamic body per link and rejects missing or unused supports.
 
 [Mechanical.lean](lean/Mechanical.lean) rotates each local anchor into world space. With binary scale s the coordinates have denominator s³. Bounded integer Newton iteration proposes a lower distance, and the kernel checks that the squared lower and upper distances enclose the observed squared distance. Their difference is at most 1/s³ mm. A failed bracket cannot pass verification.
 
-The checker evaluates extension and compression separately. Only extension contributes to a tension-only cable. A point spring has zero rest length, so its stored energy uses the squared distance directly through the same formula. `Mechanical.springEnvelope` proves the bound for rational distances in a bracket, including brackets crossing the rest length. Both bounds on the sum must agree with the reported spring energy to within 10⁻¹⁵ J. This checks stored energy at the selected instant. It does not verify damping, the applied spring impulses, work between frames or the physical stiffness of the modeled object.
+The checker evaluates extension and compression separately. Only extension contributes to a tension-only cable. A point spring has zero rest length, so its stored energy uses the squared distance directly through the same formula. `Mechanical.springEnvelope` proves the bound for rational distances in a bracket, including brackets crossing the rest length. Both bounds on the sum must agree with the reported spring energy to within 10⁻¹⁵ J. This checks stored energy at the selected instant. The separate impulse checks below test the discrete damping law. Work between frames and the physical stiffness of the modeled object remain outside these checks.
+
+## Verify the spring solve
+
+When springs are present, new mechanical certificates use version 7. The offline checker continues to accept version 6 for stored energy. Version 7 requires an equation record on every link. Use the pendulum example above with `"profile":true` to find the largest residual. Inspect the returned `springChecks` count for the selected substep. Each axial spring or cable has one signed equation and each point mount has three world-axis equations. A rejected spring check identifies its zero-based equation index in packet order.
+
+For substep duration h in seconds, stiffness k in N/m, damping c in kg/s, initial extension x in mm and predicted closing velocity u in mm/s, Lean checks the scalar impulse J in kg mm/s.
+
+```text
+elastic = h k x
+velocity term = h (c + h k) u
+J = elastic − velocity term
+```
+
+Cables clamp J to a nonnegative value. Axial links shorter than 10⁻¹⁰ mm or slack cables below rest length must report zero impulse and a zero closing-speed placeholder. The checker accepts an absolute error of 10⁻⁸ kg mm/s plus 10⁻¹⁰ times the sum of the magnitudes of both terms. It uses exact integers over a common binary scale. This checks the equation against the reported initial separation and final solver prediction. It trusts those observations, and subsequent collision response can change velocity.
+
+`Mechanical.springLoss` proves a separate identity for an isolated bilateral axis with effective mass m, initial speed v, final speed u, impulse m(u − v) and final extension x − hu. Twice the mechanical energy lost equals m(u − v)² + k(hu)² + 2chu². The last term is viscous dissipation. The other terms are integration losses. This conditional identity does not establish the same balance for a complete coupled scene.

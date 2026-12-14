@@ -267,6 +267,7 @@ export async function openPhysics(
   options: {
     energy?: boolean
     onEnergy?: (reading: EnergyReading) => void
+    auditSprings?: boolean
     auditImpacts?: boolean
     onContact?: ContactSink
     carrierProbe?: CarrierProbe
@@ -470,7 +471,13 @@ export async function openPhysics(
       for (let i = 0; i < count; i++) {
         const seconds = (ticks * count + i + 1) * integration.dt
         if (springs) {
-          const sample = springs.step(solver, disabled, seconds, external)
+          const sample = springs.step(
+            solver,
+            disabled,
+            seconds,
+            external,
+            energy || options.auditSprings ? { tick: ticks + 1, substep: i + 1 } : undefined,
+          )
           if (count === 1) loads = sample
           else
             for (const [name, value] of Object.entries(sample))
@@ -506,6 +513,14 @@ export async function openPhysics(
           transforms: withSprings(hit.transforms),
         }
       }
+    },
+    springProfile() {
+      check()
+      return springs?.profile()
+    },
+    springSolve() {
+      check()
+      return springs?.read()
     },
     springLoads() {
       check()
@@ -634,6 +649,7 @@ export async function simulate(
     energy: options.energy || options.stop?.kind === 'energyGain',
     onContact: options.onContact,
     carrierProbe: options.carrierProbe,
+    auditSprings: options.profile,
     auditImpacts: options.profile || options.stop?.kind === 'violation',
   })
   const profile = options.profile
@@ -721,7 +737,15 @@ export async function simulate(
                 : null,
           }
         : {}),
-      ...(profile ? { profile: { ...profile, diagnostics: world.diagnostics() ?? null } } : {}),
+      ...(profile
+        ? {
+            profile: {
+              ...profile,
+              ...(world.hasSprings ? { springs: world.springProfile() } : {}),
+              diagnostics: world.diagnostics() ?? null,
+            },
+          }
+        : {}),
     }
   } finally {
     world.free()

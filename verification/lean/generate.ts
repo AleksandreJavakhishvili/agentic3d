@@ -162,5 +162,6 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms Energy.passive
 #print axioms Energy.compose
 #print axioms Mechanical.springEnvelope
+#print axioms Mechanical.springLoss
 #print axioms observed871
 `)

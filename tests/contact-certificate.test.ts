@@ -442,7 +442,8 @@ test('mechanical snapshots account for instantiated bodies and pendulum springs'
   )
   assert.equal(pendulum.springs, 14)
   const packet = JSON.parse(await readFile(pendulum.observations, 'utf8'))
-  assert.equal(packet.version, 6)
+  assert.equal(packet.version, 7)
+  assert.equal(pendulum.springChecks, 14)
   assert.equal(packet.mechanical.suspension.supports.length, 1)
 })
 
@@ -496,6 +497,7 @@ for (const backend of ['native', 'rapier'] as const)
       const cert = out.certificate!
       assert.equal(cert.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(cert))
       assert.equal(cert.springs, 4)
+      assert.equal(cert.springChecks, 6)
       assert.equal(cert.nodes, 16)
       const data = await readFile(cert.observations, 'utf8')
       const { mechanical: m } = JSON.parse(data)
@@ -517,7 +519,23 @@ for (const backend of ['native', 'rapier'] as const)
         contactSource(JSON.stringify({ ...JSON.parse(data), version: 5 })),
         /packet version/,
       )
+      const prior = JSON.parse(data)
+      prior.version = 6
+      for (const l of prior.mechanical.suspension.links) delete l.solve
+      assert.equal((await contactSource(JSON.stringify(prior))).springChecks, undefined)
+      const missing = JSON.parse(data)
+      delete missing.mechanical.suspension.links[0].solve
+      await assert.rejects(contactSource(JSON.stringify(missing)), /equations/)
       if (process.env.TEST_LEAN) {
+        for (const field of ['damping', 'impulseKgMmS', 'closingMmS']) {
+          const bad = JSON.parse(data)
+          const solve = bad.mechanical.suspension.links[0].solve
+          if (field === 'damping') solve.damping += 100
+          else solve.axes[0][field] += 0.05
+          const result = await checkContactSource((await contactSource(JSON.stringify(bad))).source)
+          assert.equal(result.status, 'rejected', JSON.stringify(result))
+          if (result.status === 'rejected') assert.equal(result.failedCheck, 'spring')
+        }
         for (const change of [
           (s: typeof m) =>
             (s.suspension.links.find((l: { name: string }) => l.name === 'slack').tensionOnly = false),

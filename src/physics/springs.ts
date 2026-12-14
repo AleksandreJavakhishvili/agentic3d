@@ -1,3 +1,5 @@
+import { refineElastic } from './elastic-block.js'
+import { normalGroups, refineNormals, type ElasticRow } from './normal-block.js'
 import type { Loads } from './forces.js'
 import { expandedParts } from '../game/prefabs.js'
 import { Matrix4, Quaternion, Vector3 } from 'three'
@@ -6,6 +8,13 @@ import { id } from '../id.js'
 import type { PhysicsInput, Solver } from '../physics.js'
 import type { Frame } from '../types.js'
 import { impulseRow, massProperties, torque } from './impulse.js'
+
+export const minimumSpringLength = 1e-10
+type SpringSolve = {
+  mode: 'axial' | 'point'
+  damping: number
+  axes: { separationMm: number; closingMmS: number; impulseKgMmS: number }[]
+}
 
 const mm = z.number().min(-10000).max(10000)
 const offset = z.tuple([mm, mm, mm]).default([0, 0, 0])
@@ -73,7 +82,30 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
     })
   const properties = instances.map(({ config, half }) => massProperties(config, half))
   const g = new Vector3(...gravity)
-  function step(solver: Solver, disabled: Set<string>, seconds: number, external?: Loads) {
+  let observations: Record<string, SpringSolve> | undefined
+  const stats = {
+    sparseGroups: 0,
+    matrixFreeGroups: 0,
+    unresolvedGroups: 0,
+    axes: 0,
+    worst: null as null | {
+      tick: number
+      substep: number
+      name: string
+      axis: number
+      errorKgMmS: number
+    },
+  }
+
+  function step(
+    solver: Solver,
+    disabled: Set<string>,
+    seconds: number,
+    external?: Loads,
+    audit?: { tick: number; substep: number },
+  ) {
+    const samples: Record<string, SpringSolve> | undefined = audit ? {} : undefined
+    observations = samples
     // Work on snapshots so coupled springs see one another's predicted
     // velocities without applying intermediate impulses to either backend.
     const bodies = new Map(
@@ -110,7 +142,15 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
       const separation = q.clone().sub(p)
       const length = separation.length()
       const point = s.mode === 'point'
-      if (!point && (length < 1e-10 || (s.tensionOnly && length < s.restLength))) continue
+      if (!point && (length < minimumSpringLength || (s.tensionOnly && length < s.restLength))) {
+        if (samples)
+          samples[name] = {
+            mode: 'axial',
+            damping: s.damping,
+            axes: [{ separationMm: length, closingMmS: 0, impulseKgMmS: 0 }],
+          }
+        continue
+      }
       function drivenVelocity(i: number, r: Vector3, anchor: Vector3) {
         const target = instances[i].drive?.(seconds)
         if (!target) return new Vector3()
@@ -131,9 +171,10 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
       const gain = dt * (s.damping + dt * s.stiffness)
       const components = axes.map((axis) => {
         const row = impulseRow(A, B, u, v, axis)
-        const bias = dt * s.stiffness * (point ? separation.dot(axis) : length - s.restLength)
+        const separationMm = point ? separation.dot(axis) : length
+        const bias = dt * s.stiffness * (separationMm - s.restLength)
         const speed = driver.dot(axis)
-        return { row, axis, bias, speed }
+        return { row, axis, bias, speed, separationMm }
       })
       rows.push({
         solve() {
@@ -145,7 +186,31 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
           }
           return change
         },
+        append(block: ElasticRow[]) {
+          for (const { row, bias, speed } of components)
+            block.push({
+              normal: row,
+              target: bias / gain - speed,
+              compliance: 1 / gain,
+              bilateral: !s.tensionOnly,
+            })
+        },
         commit() {
+          if (audit && samples)
+            samples[name] = {
+              mode: s.mode ?? 'axial',
+              damping: s.damping,
+              axes: components.map(({ separationMm, row, speed, bias }, axis) => {
+                const closingMmS = row.speed() + speed
+                const trial = bias - gain * closingMmS
+                const impulseKgMmS = row.total()
+                const errorKgMmS = Math.abs(impulseKgMmS - (s.tensionOnly ? Math.max(0, trial) : trial))
+                stats.axes++
+                if (!stats.worst || errorKgMmS > stats.worst.errorKgMmS)
+                  stats.worst = { ...audit, name, axis, errorKgMmS }
+                return { separationMm, closingMmS, impulseKgMmS }
+              }),
+            }
           const delta = new Vector3()
           for (const { axis, row } of components) delta.addScaledVector(axis, row.total())
           if (!delta.lengthSq()) return
@@ -155,10 +220,26 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
         },
       })
     }
+    let converged = false
     for (let pass = 0; pass < 12; pass++) {
       let change = 0
       for (const row of rows) change = Math.max(change, row.solve())
-      if (change < 1e-10) break
+      if (change < 1e-10) {
+        converged = true
+        break
+      }
+    }
+    if (!converged) {
+      // Shared anchors can converge slowly when k*dt² exceeds the
+      // effective mass. Solve only connected rows before committing.
+      const block: ElasticRow[] = []
+      for (const row of rows) row.append(block)
+      for (const group of normalGroups(block)) {
+        if (group.length < 2) continue
+        if (refineNormals(group)) stats.sparseGroups++
+        else if (refineElastic(group)) stats.matrixFreeGroups++
+        else stats.unresolvedGroups++
+      }
     }
     for (const row of rows) row.commit()
     return loads
@@ -193,5 +274,11 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
     }
     return energy
   }
-  return { step, place, potential }
+  return {
+    step,
+    place,
+    potential,
+    profile: () => observations && structuredClone(stats),
+    read: () => observations && structuredClone(observations),
+  }
 }

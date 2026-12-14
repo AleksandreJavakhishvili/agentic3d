@@ -1,17 +1,26 @@
 import { contactGroups } from './contact-groups.js'
 import type { constraint } from './impulse.js'
 
-type Row = ReturnType<typeof constraint>
+type Contact = ReturnType<typeof constraint>
+export type ElasticRow = Pick<Contact, 'normal' | 'target'> & {
+  compliance: number
+  bilateral: boolean
+}
+type Row = (Contact & { compliance?: never; bilateral?: never }) | ElasticRow
 type Body = Row['normal']['a']
 
-export function normalGroups(rows: Row[]) {
+export function normalGroups<T extends Row>(rows: T[]) {
   return contactGroups(rows, ({ normal }) => [normal.a, normal.b].filter((body) => body.invMass))
 }
 
 // A tangential update must leave every normal speed unchanged, including
 // neighbors on either body. Include angular response even for parallel axes.
 function coupled(row: Row, other: Row) {
-  return row.friction > 0 && (other.normal.response(row.u) !== 0 || other.normal.response(row.v) !== 0)
+  return (
+    'friction' in row &&
+    row.friction > 0 &&
+    (other.normal.response(row.u) !== 0 || other.normal.response(row.v) !== 0)
+  )
 }
 
 // Only rows with a shared dynamic endpoint can affect each other.
@@ -24,7 +33,7 @@ function responses(rows: Row[]) {
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i].normal
     if (coupled(rows[i], rows[i])) return
-    matrix[i].set(i, row.response(row))
+    matrix[i].set(i, row.response(row) + (rows[i].compliance ?? 0))
     for (const body of [row.a, row.b]) {
       if (!body.invMass) continue
       const neighbors = links.get(body)
@@ -103,6 +112,12 @@ function factor(matrix: Map<number, number>[], active: boolean[], indices: numbe
   return { solve, entries }
 }
 
+// Compliance adds a diagonal impulse cost to the velocity equation.
+// Contacts and cables cannot push past zero load. Bilateral links can.
+export function impulseResidual(row: Row) {
+  return row.target - row.normal.speed() - (row.compliance ?? 0) * row.normal.total()
+}
+
 // Correct existing impulses so loaded contacts reach the target speed
 // and unloaded ones can separate. Keep the live rows untouched until
 // the entire candidate satisfies unilateral contact.
@@ -112,10 +127,10 @@ export function refineNormals(rows: Row[], stats?: { peakFactorEntries: number }
   const matrix = responses(rows)
   if (!matrix) return false
   const current = Float64Array.from(rows, (r) => r.normal.total())
-  const residual = Float64Array.from(rows, (r) => r.target - r.normal.speed())
+  const residual = Float64Array.from(rows, impulseResidual)
   // Include touching rows even if the first scalar passes have not yet
   // propagated motion to them (for example, a long row of spheres).
-  const active = rows.map((_, i) => current[i] > 0 || residual[i] >= 0)
+  const active = rows.map((row, i) => row.bilateral || current[i] > 0 || residual[i] >= 0)
   for (let pass = 0; pass < 8; pass++) {
     const indices: number[] = []
     const rhs = residual.slice()
@@ -135,7 +150,7 @@ export function refineNormals(rows: Row[], stats?: { peakFactorEntries: number }
     for (const i of indices) {
       delta[i] = correction[i]
       if (!Number.isFinite(delta[i] + current[i])) return false
-      if (delta[i] + current[i] < 0) drop = i
+      if (!rows[i].bilateral && delta[i] + current[i] < 0) drop = i
     }
     if (drop >= 0) {
       active[drop] = false
@@ -166,13 +181,13 @@ export function refineNormals(rows: Row[], stats?: { peakFactorEntries: number }
     // Recompute the residual from the bodies, where opposing impulses
     // can cancel at a different precision than in the matrix product.
     for (let refinement = 0; refinement < 2; refinement++) {
-      const errors = Float64Array.from(rows, (r) => r.target - r.normal.speed())
+      const errors = Float64Array.from(rows, impulseResidual)
       if (indices.every((i) => Math.abs(errors[i]) <= 1e-11)) break
       const update = block.solve(errors)
       if (
         indices.some((i) => {
           const load = rows[i].normal.total() + update[i]
-          return !Number.isFinite(load) || load < 0
+          return !Number.isFinite(load) || (!rows[i].bilateral && load < 0)
         })
       )
         break

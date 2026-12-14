@@ -224,3 +224,91 @@ for (const backend of ['native', 'rapier'] as const) {
     },
   )
 }
+
+for (const backend of ['native', 'rapier'] as const) {
+  test(
+    backend + ' stiff opposing springs preserve equilibrium and equal springs share the load',
+    async (t) => {
+      const dt = 0.01,
+        stiffness = 1e6,
+        damping = 10
+      const link = { a: 'top', b: 'bob', stiffness, damping, restLength: 21 }
+      for (const reverse of [false, true]) {
+        const compressed = { ...link, restLength: 23 }
+        const springs = reverse ? { a: compressed, b: link } : { a: link, b: compressed }
+        const world = await openPhysics(fixture(backend, {}, { dt, springs }), { energy: true })
+        t.after(() => world.free())
+        for (let tick = 1; tick <= 100; tick++) world.step()
+        assert.ok(Math.abs(world.motion('bob').velocityMmS[2]) < 1e-7)
+        assert.ok(Math.abs(world.motion('bob').centerMm[2] - 8) < 1e-9)
+        assert.ok(Math.abs(world.energy()!.residualJ) < 1e-12)
+        assert.ok(Math.abs(world.springLoads().a - (reverse ? -1 : 1) * stiffness) < 1e-5)
+      }
+      const gain = dt * (damping + dt * stiffness)
+      const world = await openPhysics(fixture(backend, {}, { dt, springs: { a: link, b: link } }), {
+        energy: true,
+      })
+      t.after(() => world.free())
+      world.step()
+      const expected = stiffness / (1 + 2 * gain)
+      for (const load of Object.values(world.springLoads())) assert.ok(Math.abs(load - expected) < 1e-7)
+      const observed = world.springSolve()!
+      assert.ok(Math.abs(observed.a.axes[0].closingMmS - 2 * expected * dt) < 1e-9)
+      observed.a.axes[0].impulseKgMmS = 0
+      assert.ok(Math.abs(world.springSolve()!.a.axes[0].impulseKgMmS - expected * dt) < 1e-9)
+    },
+  )
+
+  test(
+    backend + ' a coupled spring solve releases an unloaded cable without compressing it',
+    async (t) => {
+      const link = { a: 'top', b: 'bob', stiffness: 1e6, restLength: 21 }
+      const cable = { ...link, tensionOnly: true, restLength: 21.75 }
+      const w = await openPhysics(
+        fixture(backend, {}, { dt: 0.01, springs: { a: cable, b: link, c: link } }),
+        { energy: true },
+      )
+      t.after(() => w.free())
+      w.step()
+      const { a, b, c } = w.springLoads()
+      assert.equal(a, 0)
+      assert.ok(Math.abs(b - 1e6 / 201) < 1e-7)
+      assert.ok(Math.abs(b - c) < 1e-7)
+    },
+  )
+}
+
+for (const backend of ['native', 'rapier'] as const)
+  test(backend + ' dense parallel springs balance under a bounded matrix-free solve', async () => {
+    for (const cable of [false, true]) {
+      const springs = Object.fromEntries(
+        Array.from({ length: 128 }, (_, i) => [
+          's' + i,
+          {
+            a: 'top',
+            b: 'bob',
+            stiffness: 1e6,
+            damping: 10,
+            restLength: i % 2 ? 21 : cable ? 21.75 : 23,
+            tensionOnly: cable,
+          },
+        ]),
+      )
+      const f = fixture(backend, {}, { dt: 0.01, substeps: 2, springs })
+      const sim = await simulate(f, 1, 1, { profile: true, energy: true })
+      const report = sim.profile!.springs!
+      assert.ok(report.matrixFreeGroups > 0)
+      assert.equal(report.unresolvedGroups, 0)
+      assert.ok(report.worst!.errorKgMmS < 1e-7, JSON.stringify(report))
+      assert.equal(report.worst!.tick, 1)
+      assert.ok([1, 2].includes(report.worst!.substep))
+      const sample = sim.frames[1]
+      if (cable) assert.equal(sample.springLoads!.s0, 0)
+      else {
+        assert.equal(report.axes, 256)
+        assert.ok(Math.abs(sample.transforms.bob[14] - 8) < 1e-9)
+        assert.ok(Math.abs(sample.energy!.residualJ) < 1e-11)
+      }
+      assert.deepEqual(sample.springLoads, (await simulate(f, 1, 1)).frames[1].springLoads)
+    }
+  })

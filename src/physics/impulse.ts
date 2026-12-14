@@ -90,8 +90,8 @@ class ImpulseRow {
     if (this.b === other.b) value += this.b.invMass * dot + this.crossB.dot(other.spinB)
     return value
   }
-  speed() {
-    const { a, b, axis, crossA, crossB } = this
+  speed(a = this.a, b = this.b) {
+    const { axis, crossA, crossB } = this
     return a.velocity.dot(axis) - b.velocity.dot(axis) + a.spin.dot(crossA) - b.spin.dot(crossB)
   }
   total() {
@@ -120,17 +120,17 @@ class ImpulseRow {
   apply(next: number) {
     const change = next - this.accumulated
     this.accumulated = next
-    return this.update(change)
+    return this.accumulate(change)
   }
   // An increment smaller than one ulp of the accumulated impulse can
   // still give a light body a measurable speed correction.
   correct(change: number) {
     this.accumulated += change
-    this.update(change)
+    this.accumulate(change)
   }
-  private update(change: number) {
+  accumulate(change: number, a = this.a, b = this.b) {
     if (change === 0) return 0
-    const { a, b, axis, spinA, spinB } = this
+    const { axis, spinA, spinB } = this
     a.velocity.addScaledVector(axis, change * a.invMass)
     b.velocity.addScaledVector(axis, -change * b.invMass)
     a.spin.addScaledVector(spinA, change)

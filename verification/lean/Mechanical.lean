@@ -144,4 +144,31 @@ def accepts (s dt pi : Int) (g : Vec) (bodies : List Solid) (layers : List Layer
   agrees s r.restoring (2*pi^2*stretch) (s^7) &&
   agrees s r.gravity gravity (s^3)
 
+-- Implicit spring step on one axis, with closing velocity positive.
+-- The velocity is the prediction after all coupled spring impulses,
+-- before collision response. All three terms below have scale s^4.
+def impulse (s dt cutoff k damping rest separation closing j : Int)
+    (cable point : Bool) : Bool :=
+  let elastic := dt*k*(separation-rest)*s
+  let drag := dt*(damping*s+dt*k)*closing
+  let trial := elastic-drag
+  let expected := if cable then max 0 trial else trial
+  let valid := decide (s > 0 ∧ dt > 0 ∧ cutoff > 0 ∧ k > 0 ∧ damping ≥ 0 ∧ rest ≥ 0)
+  let inactive := !point && (decide (separation < cutoff) || (cable && decide (separation < rest)))
+  valid && (if inactive then decide (j = 0 ∧ closing = 0)
+    else (!cable || decide (j ≥ 0)) &&
+      decide ((j*s^3-expected).natAbs * 10000000000 ≤
+        100*(s^4).natAbs + elastic.natAbs + drag.natAbs))
+
+-- One isolated bilateral axis, with backward Euler velocity and drift.
+-- x is the initial extension and u the final closing speed. This
+-- identity separates viscous loss from the two integration losses.
+theorem springLoss (m k c dt x v u j : Rat)
+    (velocity : m*(u-v) = j)
+    (law : j = dt*k*x - dt*(c+dt*k)*u) :
+    m*v*v + k*x*x - (m*u*u + k*(x-dt*u)*(x-dt*u)) =
+      m*(u-v)*(u-v) + k*(dt*u)*(dt*u) + 2*c*dt*u*u := by
+  have link : m*(u-v)*u = (dt*k*x - dt*(c+dt*k)*u)*u := by rw [velocity,law]
+  grind
+
 end Mechanical

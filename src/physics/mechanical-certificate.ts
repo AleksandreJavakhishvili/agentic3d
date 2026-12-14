@@ -1,6 +1,6 @@
 import { expandedPhysics } from '../game/prefabs.js'
 import { z } from 'zod'
-import { springSchema } from './springs.js'
+import { springSchema, minimumSpringLength } from './springs.js'
 import { id } from '../id.js'
 import type { PhysicsWorld } from '../physics.js'
 import type { Scene } from '../types.js'
@@ -22,7 +22,18 @@ const support = z.strictObject({
   centerMm: vec,
   orientation: carrierMotionSchema.shape.orientation,
 })
+const axis = z.strictObject({
+  separationMm: z.number(),
+  closingMmS: z.number(),
+  impulseKgMmS: z.number(),
+})
+const solve = z.strictObject({
+  mode: z.enum(['axial', 'point']),
+  damping: z.number().min(0).max(1e6),
+  axes: z.array(axis).min(1).max(3),
+})
 const spring = z.strictObject({
+  solve: solve.optional(),
   name: id,
   a: id,
   b: id,
@@ -67,6 +78,20 @@ export const mechanicalData = z
   .superRefine(({ solids, layers, substep, substeps, suspension }, ctx) => {
     if (suspension) {
       const { links, supports } = suspension
+      for (const l of links) {
+        const state = l.solve
+        if (
+          !!state !== !!links[0].solve ||
+          (state &&
+            (state.mode === 'point'
+              ? state.axes.length !== 3 || l.restLength !== 0 || l.tensionOnly
+              : state.axes.length !== 1 || state.axes[0].separationMm < 0))
+        )
+          ctx.addIssue({
+            code: 'custom',
+            message: 'Expected one axial or three point equations for every spring',
+          })
+      }
       const moving = new Set(solids.map((b) => b.name))
       const fixed = new Set(supports.map((b) => b.name))
       const used = new Set(links.flatMap((l) => [l.a, l.b]))
@@ -104,9 +129,11 @@ export type MechanicalProbe = {
 
 export function observeMechanical(scene: Scene, world: PhysicsWorld, r: EnergyReading) {
   const p = expandedPhysics(scene)!
+  const observations = world.springSolve()
   const links = Object.entries(p.springs ?? {}).map(
     ([name, { a, b, anchorA, anchorB, restLength, stiffness, tensionOnly }]) => ({
       name,
+      solve: observations?.[name],
       a,
       b,
       anchorA,
@@ -116,6 +143,7 @@ export function observeMechanical(scene: Scene, world: PhysicsWorld, r: EnergyRe
       tensionOnly,
     }),
   )
+  if (links.some((l) => !l.solve)) throw Error('Missing spring solve observation')
   const supports = [...new Set(links.flatMap((l) => [l.a, l.b]))]
     .filter((name) => p.bodies[name].type !== 'dynamic')
     .map((name) => {
@@ -182,6 +210,18 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
     for (const n of nodes) values.push(...n.positionMm, ...n.previousMm, ...n.targetMm)
   }
   const { links, supports } = data.suspension ?? { links: [], supports: [] }
+  const equations = links.flatMap(
+    (l) =>
+      l.solve?.axes.map((a) => ({
+        link: l,
+        axis: a,
+        damping: l.solve!.damping,
+        point: l.solve!.mode === 'point',
+      })) ?? [],
+  )
+  if (equations.length) values.push(minimumSpringLength)
+  for (const { axis, damping } of equations)
+    values.push(axis.separationMm, axis.closingMmS, axis.impulseKgMmS, damping)
   const poses = new Map([...solids, ...supports].map((b) => [b.name, b]))
   for (const b of supports) values.push(...b.centerMm, ...b.orientation)
   for (const l of links) values.push(...l.anchorA, ...l.anchorB, l.stiffness, l.restLength)
@@ -209,6 +249,22 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
       ].join(',') +
       '⟩',
   )
+  const impulseChecks = equations.map(({ axis, damping, link, point }, i) => {
+    const args = [
+      scale,
+      literal(dt),
+      literal(minimumSpringLength),
+      literal(link.stiffness),
+      literal(damping),
+      literal(link.restLength),
+      literal(axis.separationMm),
+      literal(axis.closingMmS),
+      literal(axis.impulseKgMmS),
+      link.tensionOnly,
+      point,
+    ]
+    return `theorem spring${i} : Mechanical.impulse ${args.join(' ')} = true := by decide +kernel`
+  })
   const bodies = solids.map(
     (m) =>
       '⟨' +
@@ -257,6 +313,7 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
   definitions.push('def ' + predicate + ' := ' + check + ' ' + vector(actual))
   return {
     definitions,
+    impulseChecks,
     check,
     actual,
     vector,
