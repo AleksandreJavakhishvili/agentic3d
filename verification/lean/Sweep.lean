@@ -86,4 +86,29 @@ theorem bracket (p v a : Vec) (r lo hi t : Rat) (n : Vec)
 
 example : accepts ⟨-2,0,0⟩ ⟨4,0,0⟩ ⟨0,0,0⟩ 1 (3/4) (3/4+1/100000000) = false := by decide +kernel
 
+def lerpVec (a b : Vec) (t : Rat) : Vec :=
+  ⟨(1-t)*a.x+t*b.x, (1-t)*a.y+t*b.y, (1-t)*a.z+t*b.z⟩
+
+-- p and q are endpoint displacements for any pair of material points.
+-- n and m are endpoint separating normals. The caller bounds the
+-- projection error and the product of the two chord lengths.
+theorem rotatingClear (p q n m : Vec) (t gap err travel actual : Rat)
+    (start : 0 ≤ t) (finish : t ≤ 1)
+    (left : gap ≤ dot n p) (right : gap ≤ dot m q)
+    (cross : dot (sub m n) (sub q p) ≤ travel) (positive : 0 ≤ travel)
+    (deviation : dot (lerpVec n m t) (lerpVec p q t) - err ≤ actual)
+    (clear : 4*err + travel < 4*gap) : 0 < actual := by
+  have chord : dot (lerpVec n m t) (lerpVec p q t) =
+      (1-t)*dot n p + t*dot m q - t*(1-t)*dot (sub m n) (sub q p) := by
+    unfold dot lerpVec sub
+    grind
+  rw [chord] at deviation
+  have rev : 0 ≤ 1-t := by grind
+  have l := Rat.mul_nonneg rev (show 0 ≤ dot n p-gap by grind)
+  have r := Rat.mul_nonneg start (show 0 ≤ dot m q-gap by grind)
+  have bound := Rat.mul_nonneg (Rat.mul_nonneg start rev)
+    (show 0 ≤ travel-dot (sub m n) (sub q p) by grind)
+  have slack := Rat.mul_nonneg (square (1-2*t)) positive
+  grind
+
 end Sweep

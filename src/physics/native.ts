@@ -15,6 +15,7 @@ import { boxCylinder } from './box-cylinder.js'
 import {
   constraint,
   massProperties,
+  inverseInertiaBound,
   torque,
   bodyProperties,
   spinMomentum,
@@ -94,7 +95,14 @@ function rotate(b: Body, h: number) {
     const momentum = spinMomentum(b, b.spin.clone().applyQuaternion(b.inverse)).applyQuaternion(
       b.orientation,
     )
-    const mid = b.orientation.clone().slerp(delta.multiply(b.orientation), 0.5)
+    // Keep the half turn on the integrated arc even when a fast
+    // non-CCD body turns by more than π in one solver interval.
+    const mid =
+      speed * h >= Math.PI
+        ? delta
+            .setFromAxisAngle(b.spin.clone().divideScalar(speed), (speed * h) / 2)
+            .multiply(b.orientation)
+        : b.orientation.clone().slerp(delta.multiply(b.orientation), 0.5)
     const spin = angularVelocity(
       b,
       momentum.clone().applyQuaternion(mid.clone().invert()),
@@ -109,7 +117,7 @@ function rotate(b: Body, h: number) {
   b.inverse.copy(b.orientation).invert()
 }
 
-function advance(b: Body, h: number) {
+export function advance(b: Body, h: number) {
   b.travel
     .copy(b.velocity)
     .multiplyScalar(h)
@@ -238,7 +246,7 @@ export const backend: PhysicsBackend = {
             : undefined,
         )
       : undefined
-    const crossings = rigidCrossings(fixed, moving, mounts?.excluded)
+    const crossings = rigidCrossings(fixed, moving, carrier, mounts?.excluded)
     const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)
     // Bound speculative support by free fall from rest over one integration
@@ -549,14 +557,7 @@ export const backend: PhysicsBackend = {
           const config = b.instance.config
           if (config.type === 'dynamic' && config.ccd) {
             const angular =
-              b.spin.length() +
-              (b.moment
-                ? b.moment.length() *
-                  (b.instance.assembly
-                    ? Math.hypot(...b.instance.assembly.inverseTensor.elements)
-                    : Math.max(...b.invInertia.toArray())) *
-                  dt
-                : 0)
+              b.spin.length() + (b.moment ? b.moment.length() * inverseInertiaBound(b) * dt : 0)
             const sweep = b.radius ? 0 : angular * b.bound
             const travel =
               (b.velocity.length() + sweep + b.acceleration.length() * dt) * dt + obstacleTravel

@@ -14,6 +14,7 @@ const shape = (orientation, half) => ({
   orientation,
   inverse: orientation.clone().invert(),
   instance: { half },
+  bound: half.length(),
   position: new Vector3(),
 })
 const cylinder = shape(new Quaternion(), new Vector3(1, 1, 1))

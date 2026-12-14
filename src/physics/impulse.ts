@@ -23,6 +23,15 @@ type Body = {
   radius: number
 }
 
+// The largest diagonal entry is exact for primitives. For an assembly
+// the Frobenius norm bounds the largest eigenvalue.
+export function inverseInertiaBound(body: Pick<Body, 'inverseTensor' | 'invInertia'>) {
+  const { inverseTensor, invInertia } = body
+  return inverseTensor
+    ? Math.hypot(...inverseTensor.elements)
+    : Math.max(invInertia.x, invInertia.y, invInertia.z)
+}
+
 export function spinMomentum(b: Pick<Body, 'tensor' | 'invInertia'>, local: Vector3) {
   return b.tensor ? local.applyMatrix3(b.tensor) : local.divide(b.invInertia)
 }

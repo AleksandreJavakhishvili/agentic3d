@@ -3,15 +3,33 @@ import type { Body } from './native.js'
 import { sphereContact } from './sphere-contact.js'
 import { boxPairGap } from './box-contact.js'
 import { boxCylinderGap } from './cylinder-crossing.js'
-import { spinMomentum } from './impulse.js'
+import { spinMomentum, torque, inverseInertiaBound } from './impulse.js'
 
-// For torque-free principal rotation the midpoint integrator preserves
-// the world spin. Its orientation path is the same arc as a driven body.
-export function principalSpin(b: Body) {
-  if (b.instance.assembly || b.moment?.lengthSq()) return false
+// Bound derivatives of the native midpoint rotation over normalized
+// time u. For R=exp([q]×), orthogonality in the exponential derivative
+// gives ||R'|| ≤ |q'| and ||R''|| ≤ |q''| + |q'|².
+export function rotationBounds(b: Body, h: number) {
+  const angle = b.spin.length() * h
+  if (!b.invMass) return { speed: angle, curvature: angle ** 2 }
   const spin = b.spin.clone().applyQuaternion(b.inverse)
   const momentum = spinMomentum(b, spin.clone())
-  return spin.clone().cross(momentum).lengthSq() <= 1e-26 * spin.lengthSq() * momentum.lengthSq()
+  if (!b.moment && spin.cross(momentum).lengthSq() === 0) return { speed: angle, curvature: angle ** 2 }
+
+  // Half kick gives w(u)=w0+u d and L(u)=L0+u k. The midpoint
+  // orientation Q has rotation vector h u w(u)/2.
+  const kick = b.moment ? (torque(b, b.moment).length() * h * h) / 2 : 0
+  const k = ((b.moment?.length() ?? 0) * h) / 2
+  const m = momentum.length() + k
+  const q1 = angle / 2 + kick
+  const q2 = kick + q1 * q1
+  const inverse = inverseInertiaBound(b)
+  // W=h Q I⁻¹ Qᵀ L. Differentiate both occurrences of Q.
+  const w1 = h * inverse * (2 * q1 * m + k)
+  const w2 = h * inverse * ((2 * q2 + 2 * q1 * q1) * m + 4 * q1 * k)
+  // Final rotation vector is u W. Bound |W| from both the initial
+  // spin and the momentum, picking the tighter upper bound.
+  const speed = Math.min(angle + w1, h * inverse * m) + w1
+  return { speed, curvature: speed * speed + 2 * w1 + w2 }
 }
 
 function reach(body: Body, n: Vector3) {
@@ -29,6 +47,16 @@ function gapAt(a: Body, b: Body) {
     return { n, gap: -overlap }
   }
   return b.cylinder ? boxCylinderGap(a, b) : boxPairGap(a, b)
+}
+
+// Maximum endpoint displacement relative to the center. The chord
+// between unit quaternions bounds half the motion of a unit vector.
+function turn(a: Body, b: Body) {
+  if (a.radius) return 0
+  const q = a.orientation,
+    r = b.orientation
+  const sign = q.dot(r) < 0 ? -1 : 1
+  return 2 * a.bound * Math.hypot(q.x - sign * r.x, q.y - sign * r.y, q.z - sign * r.z, q.w - sign * r.w)
 }
 
 export function arcEntry(
@@ -65,6 +93,22 @@ export function arcEntry(
     const error = (curvature * width * width) / 8 + 1e-13
     if (left.gap > error && separation(right, left.n) > error) return
     if (right.gap > error && separation(left, right.n) > error) return
+    // For co-rotating faces interpolate the separating direction too.
+    // The dot product of two chords differs from its linear interpolant
+    // by -u(1-u) Δn·Δp. Bound Δp for every pair of material points.
+    const gap = Math.min(left.gap, right.gap)
+    if (gap > error) {
+      const travel =
+        left.a.position
+          .clone()
+          .sub(left.b.position)
+          .sub(right.a.position)
+          .add(right.b.position)
+          .length() +
+        turn(left.a, right.a) +
+        turn(left.b, right.b)
+      if (gap > error + (left.n.distanceTo(right.n) * travel) / 4) return
+    }
     if (depth === 48) return right.gap <= margin / 2 ? right.t : undefined
     if (--remaining < 0)
       throw Error('Rotational crossing did not converge. Reduce dt or increase substeps.')

@@ -1,4 +1,4 @@
-import { arcEntry, principalSpin } from './arc-crossing.js'
+import { arcEntry, rotationBounds } from './arc-crossing.js'
 import { cylinderCrossing, changesOrientation } from './cylinder-crossing.js'
 import { boxPairEntry } from './box-contact.js'
 import { planeCuts } from './contact.js'
@@ -103,13 +103,18 @@ export function boxEntry(p: Vector3, v: Vector3, a: Vector3, r: number, half: Ve
   }
 }
 
-function path(body: Body) {
+function path(body: Body, root: Body) {
   return {
     body,
+    root,
+    pivot:
+      body.instance.assembly?.offset.length() ??
+      (body.instance.drive ? body.instance.center.length() : 0),
     position: body.position,
     enabled: body.enabled,
     bound: body.bound,
     arc: 0,
+    curvature: 0,
     v: new Vector3(),
     a: new Vector3(),
     ccd: body.instance.config.type === 'dynamic' && body.instance.config.ccd,
@@ -124,10 +129,11 @@ export type SweepHit = { first: Body; second: Body; sample: SweepSample }
 export function rigidCrossings(
   fixed: Body[],
   moving: Body[],
+  carrier: (b: Body) => Body,
   excluded?: (a: Body, b: Body) => boolean | undefined,
 ) {
-  const movers = moving.map(path)
-  const supports = fixed.map(path)
+  const movers = moving.map((b) => path(b, carrier(b)))
+  const supports = fixed.map((b) => path(b, b))
   if (!movers.some((p) => p.ccd) || movers.length + supports.length < 2) return
   const sweep = makeSweep(supports, movers)
   const paths = [...supports, ...movers]
@@ -137,26 +143,23 @@ export function rigidCrossings(
   return (h: number, poseAt: (body: Body, u: number) => Body, observe: boolean) => {
     for (const row of paths) {
       const b = row.body
-      const rotating = changesOrientation(b)
-      row.enabled = b.enabled && (!!b.instance.drive || !rotating || principalSpin(b))
-      row.arc = rotating ? b.spin.length() * h : 0
+      row.enabled = b.enabled
       if (!row.enabled) continue
       // A world reset replaces the body's position vector. Refresh the
       // broad-phase row before projecting the next segment.
       row.position = b.position
+      const rotating = changesOrientation(b) || !!(b.instance.drive && row.pivot && b.spin.lengthSq())
+      const bounds = rotating ? rotationBounds(row.root, h) : undefined
+      row.arc = bounds?.speed ?? 0
       if (b.invMass) {
-        row.v.copy(b.velocity).multiplyScalar(h)
-        row.a.copy(b.acceleration).multiplyScalar(0.5 * h * h)
+        row.v.copy(row.root.velocity).multiplyScalar(h)
+        row.a.copy(row.root.acceleration).multiplyScalar(0.5 * h * h)
       } else if (b.instance.drive) {
         row.v.subVectors(poseAt(b, 1).position, b.position)
-        if (b.instance.center.lengthSq()) row.arc = b.spin.length() * h
       }
-      row.bound = b.bound + row.v.length() + row.a.length() + row.arc * b.instance.center.length()
-    }
-    function curvature(row: Path) {
-      const b = row.body
-      const pivot = b.instance.drive ? b.instance.center.length() : 0
-      return 2 * row.a.length() + row.arc ** 2 * (pivot + (b.radius ? 0 : b.bound))
+      row.bound = b.bound + row.v.length() + row.a.length() + Math.min(2, row.arc) * row.pivot
+      row.curvature =
+        2 * row.a.length() + (bounds?.curvature ?? 0) * (row.pivot + (b.radius ? 0 : b.bound))
     }
     let first = 1,
       counter: 'sphereSplits' | 'boxSplits' | 'cylinderSplits' = 'sphereSplits'
@@ -176,7 +179,7 @@ export function rigidCrossings(
         const cylinder = x.body.cylinder || y.body.cylinder
         if (x.arc || y.arc) {
           if (x.body.cylinder && y.body.cylinder) return
-          t = arcEntry(x.body, y.body, curvature(x) + curvature(y), poseAt)
+          t = arcEntry(x.body, y.body, x.curvature + y.curvature, poseAt)
         } else if (cylinder) {
           t = x.body.cylinder
             ? cylinderCrossing(x.body, y.body, p, v, a)

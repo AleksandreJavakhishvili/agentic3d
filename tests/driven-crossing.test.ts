@@ -155,3 +155,126 @@ for (const shape of ['sphere', 'box', 'cylinder'])
     assert.ok(Math.abs(hit.impact.fraction - (1 - (angle * 180) / Math.PI) / 2) < 2e-6)
     assert.deepEqual(hit.frames, (await run(scene, false)).frames)
   })
+
+test('a spinning compound contacts on an orbiting child with stationary center of mass', async () => {
+  const gap = 1.9997
+  const { left, right } = source.parts
+  const scene = evaluate({
+    ...source,
+    parts: {
+      left: { ...left, position: [0, 0, 0], rotation: [0, 0, -1] },
+      plus: { ...left, parent: 'left', position: [4, 0, 0] },
+      minus: { ...left, parent: 'left', position: [-4, 0, 0] },
+      right: { ...right, position: [4 + gap, 0, 0] },
+    },
+    physics: {
+      ...source.physics,
+      bodies: {
+        ...source.physics.bodies,
+        left: {
+          ...source.physics.bodies.left,
+          compound: { plus: 'sphere', minus: 'sphere' },
+          velocity: [0, 0, 0],
+          angularVelocity: [0, 0, Math.PI / 90 / dt],
+        },
+      },
+    },
+  })
+  const hit = await run(scene)
+  assert.equal(hit.profile!.diagnostics!.sphereSplits, 1)
+  const angle = Math.acos((16 + (4 + gap) ** 2 - (2 + 1e-8) ** 2) / (8 * (4 + gap)))
+  assert.ok(Math.abs(hit.impact!.fraction - (1 - (angle * 180) / Math.PI) / 2) < 1e-7)
+  assert.ok(new Vector3(...hit.frames[1].motion!.left.velocityMmS).length() > 0)
+  assert.deepEqual(hit.frames, (await run(scene, false)).frames)
+})
+
+for (const loaded of [false, true])
+  test(
+    loaded
+      ? 'torque from rest sweeps a box corner through a sphere'
+      : 'a tumbling asymmetric box catches a sphere between ticks',
+    async () => {
+      const x = Math.SQRT2 + 1 - 0.0002
+      const turn = Math.PI / 90
+      const force = ((2 / 3) * turn) / (dt * dt * 1000)
+      const scene = evaluate({
+        ...source,
+        parts: {
+          left: {
+            ...source.parts.left,
+            shape: 'box',
+            dimensions: [2, 2, 3],
+            rotation: [0, 0, -46],
+            position: [0, 0, 0],
+          },
+          right: { ...source.parts.right, position: [x, 0, 0] },
+        },
+        physics: {
+          ...source.physics,
+          forces: loaded
+            ? [-1, 1].map((sign) => ({
+                target: 'left',
+                start: 1,
+                end: 1,
+                space: 'local',
+                at: { local: [sign, 0, 0] },
+                newtons: [0, sign * force, 0],
+              }))
+            : [],
+          bodies: {
+            ...source.physics.bodies,
+            left: {
+              ...source.physics.bodies.left,
+              shape: 'box',
+              velocity: [0, 0, 0],
+              angularVelocity: loaded ? [0, 0, 0] : [0.25, 0.4, turn / dt],
+            },
+          },
+        },
+      })
+      const hit = await run(scene)
+      assert.equal(hit.profile!.diagnostics!.sphereSplits, 1)
+      if (loaded) {
+        const angle = Math.acos((2 + x * x - (1 + 1e-8) ** 2) / (2 * Math.SQRT2 * x))
+        const expected = Math.sqrt((1 - (angle * 180) / Math.PI) / 2)
+        assert.ok(Math.abs(hit.impact!.fraction - expected) < 1e-7)
+      }
+      assert.deepEqual(hit.frames, (await run(scene, false)).frames)
+    },
+  )
+
+test('co-rotating faces distinguish a narrow clearance from a shallow collision', async () => {
+  const angle = Math.PI / 180
+  const body = {
+    ...source.physics.bodies.left,
+    shape: 'box',
+    angularVelocity: [0, 0, (2 * angle) / dt],
+  }
+  for (const gap of [1e-7, -1e-7]) {
+    // Along the rotating normal the gap is (2+gap)cos(t) + t sin(t) - 2.
+    // Double the tangential travel for the collision so both ends are clear.
+    const travel = gap > 0 ? angle : 2 * angle
+    const scene = evaluate({
+      ...source,
+      parts: {
+        left: {
+          ...source.parts.left,
+          shape: 'box',
+          rotation: [0, 0, -1],
+          position: [2 + gap, -travel, 0],
+        },
+        right: { ...source.parts.right, shape: 'box', rotation: [0, 0, -1] },
+      },
+      physics: {
+        ...source.physics,
+        bodies: {
+          left: { ...body, velocity: [0, (2 * travel) / dt, 0] },
+          right: { ...body, velocity: [0, 0, 0] },
+        },
+      },
+    })
+    const hit = await run(scene)
+    assert.equal(!!hit.impact, gap < 0)
+    if (hit.impact) assert.ok(hit.impact.fraction > 0.48 && hit.impact.fraction < 0.5)
+  }
+})
