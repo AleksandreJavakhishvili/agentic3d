@@ -118,7 +118,7 @@ export async function diamondLab(
   { scene, revision }: { scene: Scene; revision: number },
   options: Options,
 ) {
-  const { view, steps, size, samples, toneMapping, denoise, adaptive } = options
+  const { view, steps, size, samples, toneMapping, denoise, adaptive, sampler, sampleSeed } = options
   const rigs = [...new Set(options.rigs)]
   const cuts =
     options.cuts ??
@@ -169,6 +169,8 @@ export async function diamondLab(
             toneMapping,
             denoise,
             adaptive,
+            sampler,
+            sampleSeed,
             backend,
           },
         )
@@ -212,6 +214,8 @@ export async function diamondLab(
     toneMapping,
     denoise,
     adaptive,
+    sampler,
+    sampleSeed,
     items: summaries,
   }
   const html = join(directory, 'index.html')

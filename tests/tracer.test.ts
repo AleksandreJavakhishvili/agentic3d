@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { pixelDifference } from '../src/metrics.js'
+import lamp from '../examples/assembly.json' with { type: 'json' }
 import { PNG } from 'pngjs'
 import { traceImage, encodeFrame, traceRadiance } from '../src/tracer.js'
 import { evaluate } from '../src/scene.js'
@@ -93,3 +95,53 @@ test('indexed geometry packs exactly like independent corners across transformed
   assert.deepEqual(encodeFrame(frame, options), packet)
   assert.equal(packet.readFloatLE(24 + 12), 0)
 })
+
+test('native sample header separates sequence, seed, count and adaptive mode', () => {
+  const frame = evaluate(wedges)
+  const fixed = { width: 64, height: 64, samples: 1024 }
+  assert.equal(encodeFrame(frame, fixed).readUInt32LE(20), 1024)
+  assert.equal(
+    encodeFrame(frame, {
+      ...fixed,
+      sampler: 'progressive',
+      sampleSeed: 65535,
+      adaptive: true,
+    }).readUInt32LE(20),
+    0xcffff400,
+  )
+  for (const sampleSeed of [-1, 1.5, 65536])
+    assert.throws(() => encodeFrame(frame, { ...fixed, sampleSeed }), /seed/)
+})
+
+for (const backend of ['cpu', 'metal'] as const) {
+  test(
+    backend + ' progressive samples reproduce across batches and reduce lamp error',
+    { skip: !process.env.TEST_RENDER || (backend === 'metal' && process.platform !== 'darwin') },
+    async () => {
+      const frame = evaluate(lamp)
+      const options = { backend, width: 96, height: 72, samples: 16 }
+      const run = (sampler: 'random' | 'progressive', sampleSeed: number) =>
+        traceImage(frame, { ...options, sampler, sampleSeed })
+      const a = await run('progressive', 0)
+      assert.equal(a.sampler, 'progressive')
+      assert.equal(a.sampleSeed, 0)
+      assert.deepEqual(a.png, (await run('progressive', 0)).png)
+      assert.notDeepEqual(a.png, (await run('progressive', 1)).png)
+      const random = await run('random', 0)
+      assert.deepEqual(random.png, (await traceImage(frame, options)).png)
+      const reference = await traceImage(frame, { ...options, samples: 256, sampleSeed: 65535 })
+      const target = PNG.sync.read(reference.png)
+      const error = (png: Buffer) => pixelDifference(PNG.sync.read(png), target).mse
+      assert.ok(error(a.png) < error(random.png))
+      const adaptive = await traceImage(frame, {
+        ...options,
+        samples: 73,
+        sampler: 'progressive',
+        sampleSeed: 65535,
+        adaptive: true,
+      })
+      assert.equal(adaptive.sampleSeed, 65535)
+      assert.ok(adaptive.sampling.minimum >= 48 && adaptive.sampling.maximum <= 73)
+    },
+  )
+}

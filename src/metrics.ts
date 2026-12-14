@@ -57,6 +57,10 @@ export function measureForeground(
   }
 }
 
+export function psnrDb(mse: number) {
+  return mse === 0 ? 'Infinity' : 10 * Math.log10(255 ** 2 / mse)
+}
+
 type Raster = Pick<PNG, 'data' | 'width' | 'height'>
 export function pixelDifference(a: Raster, b: Raster, tolerance = 0) {
   const { width, height } = a
@@ -93,7 +97,7 @@ export function pixelDifference(a: Raster, b: Raster, tolerance = 0) {
     height,
     mse,
     rmse: Math.sqrt(mse),
-    psnrDb: mse === 0 ? 'Infinity' : 10 * Math.log10(255 ** 2 / mse),
+    psnrDb: psnrDb(mse),
     peak,
     tolerance,
     changed,

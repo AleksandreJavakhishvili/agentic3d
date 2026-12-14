@@ -15,6 +15,16 @@ import type { Frame } from './types.js'
 const run = promisify(execFile)
 export const qualityShape = {
   backend: z.enum(['auto', 'metal', 'cpu']).default('auto'),
+  sampleSeed: z
+    .int()
+    .min(0)
+    .max(65535)
+    .optional()
+    .describe('Repeatable ray sequence, default 0. Use a different seed for a reference.'),
+  sampler: z
+    .enum(['random', 'progressive'])
+    .optional()
+    .describe('Use progressive stratified rays for early path dimensions. Default random.'),
   toneMapping: z
     .enum(['standard', 'filmic'])
     .optional()
@@ -71,7 +81,12 @@ async function build(backend: string) {
   const executable = join(dir, name)
   await mkdir(dir, { recursive: true })
   const cached = await stat(executable).catch(() => null)
-  if (cached && cached.mtimeMs > (await stat(source)).mtimeMs) return executable
+  if (
+    cached &&
+    cached.mtimeMs > (await stat(source)).mtimeMs &&
+    (metal || cached.mtimeMs > (await stat(join(native, 'sampling.h'))).mtimeMs)
+  )
+    return executable
 
   const staging = await mkdtemp(join(dir, backend + '-'))
   try {
@@ -87,10 +102,12 @@ async function build(backend: string) {
 // Compact, aligned world-space buffers shared by accelerated Metal and portable CPU kernels.
 export function encodeFrame(
   { scene, model }: Frame,
-  { width, height, samples, adaptive }: TraceOptions,
+  { width, height, samples, adaptive, sampler, sampleSeed = 0 }: TraceOptions,
 ) {
   if (!Number.isInteger(samples) || samples < 1 || samples > 1024)
     throw RangeError('Expected 1–1024 samples')
+  if (!Number.isInteger(sampleSeed) || sampleSeed < 0 || sampleSeed > 65535)
+    throw RangeError('Expected a 16-bit sample seed')
   const instances = Object.values(model.objects)
   const n = instances.reduce((count, obj) => count + model.meshes[obj.mesh].indices.length, 0)
   if (n > 12_000_000) throw Error('Render exceeds four million triangles')
@@ -104,7 +121,10 @@ export function encodeFrame(
     lights.length,
     width,
     height,
-    adaptive ? samples + 0x80000000 : samples,
+    samples +
+      sampleSeed * 0x1000 +
+      (adaptive ? 0x80000000 : 0) +
+      (sampler === 'progressive' ? 0x40000000 : 0),
   ])
   const data = new Float32Array(raw, 24)
   let cursor = 16,
@@ -265,6 +285,8 @@ function prepareDisplay(bytes: Buffer, options: TraceOptions) {
   }
   return {
     develop,
+    sampler: options.sampler ?? 'random',
+    sampleSeed: options.sampleSeed ?? 0,
     toneMapping,
     adaptive,
     denoise: filter,

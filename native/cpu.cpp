@@ -15,6 +15,7 @@
 
 namespace {
 using U = std::uint32_t;
+#include "sampling.h"
 constexpr float pi = 3.14159265f, inf = std::numeric_limits<float>::infinity();
 struct V {
     float x, y, z;
@@ -36,8 +37,9 @@ V reflect(V d, V n) { return d - n*(2*dot(d,n)); }
 struct F4 { V v; float w; };
 static_assert(sizeof(F4)==16 && std::numeric_limits<float>::is_iec559);
 struct Random {
-    U state;
+    U state, pixel{}, index{}, dimension{16};
     float next() {
+        if (dimension < 16) return progressiveSample(pixel,index,dimension++);
         state = state*747796405u + 2891336453u;
         U x = ((state >> ((state >> 28) + 4)) ^ state)*277803737u;
         return ((x ^ (x >> 22)) >> 8)*0x1p-24f;
@@ -333,14 +335,16 @@ struct Input {
     }
     F4 vec() { F4 a; words(&a,4); return a; }
 };
-struct Frame { U width,height,samples; bool adaptive; };
+struct Frame { U width,height,samples; bool adaptive, progressive; U scramble; };
 
 Frame load(Input& in,Scene& scene) {
     U header[6];
     in.words(header,6);
     auto [nt,nm,nl,w,h,s]=header;
     bool adaptive=s>>31;
-    s &= 0x7fffffffu;
+    bool progressive=(s & 0x40000000u)!=0;
+    U scramble=sampleHash((s>>12)&0xffffu);
+    s &= 0xfffu;
     if (!w || !h || !s || std::uint64_t(w)*h>std::vector<F4>().max_size())
         throw std::runtime_error("invalid frame dimensions or sample count");
     scene.eye=in.vec(); scene.right=in.vec(); scene.up=in.vec(); scene.forward=in.vec();
@@ -367,11 +371,11 @@ Frame load(Input& in,Scene& scene) {
         if (p.w>0 && r.w>0 && dot(n,n)>0)
             scene.lights.push_back({p.v,unit(r.v),unit(u.v),n,color.v,p.w,r.w});
     }
-    return {w,h,s,adaptive};
+    return {w,h,s,adaptive,progressive,scramble};
 }
 
 unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels) {
-    auto [width,height,samples,adaptive]=frame;
+    auto [width,height,samples,adaptive,progressive,scramble]=frame;
     float scale=scene.right.w/height;
     constexpr size_t batch=64;
     std::atomic<size_t> next{};
@@ -382,12 +386,18 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels) {
             size_t start=next.fetch_add(batch,std::memory_order_relaxed);
             if (start>=pixels.size()) return;
             for (size_t i=start;i<std::min(start+batch,pixels.size());++i) {
-                Random rng{U(i)^0x9e3779b9u};
+                U key=U(i)^scramble;
+                Random rng{key^0x9e3779b9u,key};
                 float x=float(i%width)-.5f*width, y=.5f*height-float(i/width);
                 V sum{},m2{};
                 U count=0;
                 bool stable=false, spectral=false;
                 for (U s=0;s<samples;++s) {
+                    if (progressive) {
+                        rng.index=s;
+                        rng.dimension=0;
+                        rng.state=sampleHash(key+s*0x9e3779b9u);
+                    }
                     float dx=x+rng.next(), dy=y-rng.next();
                     V o=scene.eye.v+scene.right.v*(dx*scale)+scene.up.v*(dy*scale);
                     V value=scene.trace({o,scene.forward.v},rng,s,samples,spectral);

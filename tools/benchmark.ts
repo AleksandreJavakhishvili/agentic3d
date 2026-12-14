@@ -1,4 +1,4 @@
-import { pixelDifference } from '../src/metrics.js'
+import { pixelDifference, psnrDb } from '../src/metrics.js'
 import { createHash } from 'node:crypto'
 import { cpus, release } from 'node:os'
 import { parseArgs } from 'node:util'
@@ -23,6 +23,7 @@ function settings() {
   const { values } = parseArgs({
     options: {
       backend: { type: 'string' },
+      sampler: { type: 'string' },
       fixture: { type: 'string' },
       help: { type: 'boolean' },
       width: { type: 'string' },
@@ -35,7 +36,7 @@ function settings() {
   })
   if (values.help) {
     console.log(
-      'npm run -s bench -- [--backend cpu|metal|both] [--fixture allegra|lamp|both] ' +
+      'npm run -s bench -- [--backend cpu|metal|both] [--fixture allegra|lamp|both] [--sampler random|progressive|both] ' +
         Object.entries(defaults)
           .map(([k, v]) => '[--' + k + ' ' + v + ']')
           .join(' '),
@@ -49,8 +50,8 @@ function settings() {
     config[key] = n
   }
   if (config.reference <= config.samples) throw Error('--reference must exceed --samples')
-  if (config.width * config.height > 4096 * 4096 || config.reference > 65536)
-    throw Error('Maximum 16,777,216 pixels and 65,536 reference samples')
+  if (config.width * config.height > 4096 * 4096 || config.reference > 1024)
+    throw Error('Maximum 16,777,216 pixels and 1,024 reference samples')
   const backend =
     values.backend ?? (process.platform === 'darwin' && process.arch === 'arm64' ? 'both' : 'cpu')
   const fixture = values.fixture ?? 'both'
@@ -59,7 +60,13 @@ function settings() {
   if (fixture !== 'both' && fixture !== 'allegra' && fixture !== 'lamp')
     throw Error('Expected --fixture allegra|lamp|both')
   const backends: Backend[] = backend === 'both' ? ['metal', 'cpu'] : [backend]
-  return { ...config, fixture, backends }
+  const sampler = values.sampler ?? 'random'
+  if (sampler !== 'random' && sampler !== 'progressive' && sampler !== 'both')
+    throw Error('Expected random, progressive or both')
+  if (config.repeats > 65535) throw Error('Maximum 65535 distinct seeds')
+  const samplers: ('random' | 'progressive')[] =
+    sampler === 'both' ? ['random', 'progressive'] : [sampler]
+  return { ...config, fixture, backends, samplers, referenceSeed: 65535 }
 }
 
 function median(values: number[]) {
@@ -78,35 +85,66 @@ function compare(image: Buffer, reference: Buffer) {
 async function benchmark(input: unknown, backend: Backend, config: ReturnType<typeof settings>) {
   const { width, height, samples, reference, warmup, repeats } = config
   const options = { width, height, samples, backend }
-  const runs: Record<string, number>[] = []
-  let image: Buffer | undefined
+  const high = await traceImage(evaluate(input), {
+    ...options,
+    samples: reference,
+    sampleSeed: config.referenceSeed,
+    sampler: 'random',
+  })
+  if (high.backend !== backend) throw Error('Unexpected reference backend ' + high.backend)
+  type Run = {
+    sampleSeed: number
+    mse: number
+    psnrDb: ReturnType<typeof compare>['psnrDb']
+    geometryMs: number
+    buildMs: number
+    traceMs: number
+    traceImageMs: number
+    endToEndMs: number
+  }
+  const trials = { random: [] as Run[], progressive: [] as Run[] }
   let device = '',
     threads: number | undefined
   for (let i = -warmup; i < repeats; i++) {
-    const start = performance.now()
-    const frame = evaluate(input)
-    const evaluated = performance.now()
-    const result = await traceImage(frame, options)
-    const end = performance.now()
-    if (result.backend !== backend) throw Error('Unexpected backend ' + result.backend)
-    const info = diagnostics.parse(JSON.parse(result.diagnostics))
-    if (i < 0) continue
-    device = info.device
-    threads = info.threads
-    image = result.png
-    runs.push({
-      geometryMs: evaluated - start,
-      buildMs: info.buildMs,
-      traceMs: info.renderMs,
-      traceImageMs: end - evaluated,
-      endToEndMs: end - start,
-    })
+    for (const sampler of i % 2 ? config.samplers.toReversed() : config.samplers) {
+      const sampleSeed = Math.max(0, i)
+      const start = performance.now()
+      const frame = evaluate(input)
+      const evaluated = performance.now()
+      const result = await traceImage(frame, { ...options, sampler, sampleSeed })
+      const end = performance.now()
+      if (result.backend !== backend) throw Error('Unexpected backend ' + result.backend)
+      const info = diagnostics.parse(JSON.parse(result.diagnostics))
+      if (i < 0) continue
+      device = info.device
+      threads = info.threads
+      trials[sampler].push({
+        sampleSeed,
+        ...compare(result.png, high.png),
+        geometryMs: evaluated - start,
+        buildMs: info.buildMs,
+        traceMs: info.renderMs,
+        traceImageMs: end - evaluated,
+        endToEndMs: end - start,
+      })
+    }
   }
-  const high = await traceImage(evaluate(input), { ...options, samples: reference })
-  if (high.backend !== backend) throw Error('Unexpected reference backend ' + high.backend)
-  const keys = Object.keys(runs[0])
-  const medians = Object.fromEntries(keys.map((key) => [key, median(runs.map((run) => run[key]))]))
-  return { backend, device, threads, medians, ...compare(image!, high.png), runs }
+  return config.samplers.map((sampler) => {
+    const runs = trials[sampler]
+    const keys = ['geometryMs', 'buildMs', 'traceMs', 'traceImageMs', 'endToEndMs'] as const
+    const medians = Object.fromEntries(keys.map((key) => [key, median(runs.map((run) => run[key]))]))
+    const mse = runs.reduce((sum, r) => sum + r.mse, 0) / runs.length
+    return {
+      backend,
+      device,
+      threads,
+      sampler,
+      medians,
+      mse,
+      psnrDb: psnrDb(mse),
+      runs,
+    }
+  })
 }
 
 async function main() {
@@ -117,7 +155,8 @@ async function main() {
     const fixtureSha256 = createHash('sha256').update(JSON.stringify(input)).digest('hex')
     for (const backend of config.backends) {
       console.error('Benchmarking', fixture, backend)
-      results.push({ fixture, fixtureSha256, ...(await benchmark(input, backend, config)) })
+      for (const result of await benchmark(input, backend, config))
+        results.push({ fixture, fixtureSha256, ...result })
     }
   }
   console.log(

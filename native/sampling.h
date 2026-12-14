@@ -1,0 +1,47 @@
+// Shared C++ / Metal. U is an unsigned 32-bit integer.
+inline U sampleHash(U x) {
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    return x ^ (x >> 16);
+}
+
+inline U reverseSampleBits(U x) {
+#ifdef __METAL_VERSION__
+    return reverse_bits(x);
+#else
+    x = ((x & 0x55555555u) << 1) | ((x >> 1) & 0x55555555u);
+    x = ((x & 0x33333333u) << 2) | ((x >> 2) & 0x33333333u);
+    x = ((x & 0x0f0f0f0fu) << 4) | ((x >> 4) & 0x0f0f0f0fu);
+    x = ((x & 0x00ff00ffu) << 8) | ((x >> 8) & 0x00ff00ffu);
+    return (x << 16) | (x >> 16);
+#endif
+}
+
+// A permutation on each low-bit prefix. Odd multiplication, addition
+// and left xor shifts all preserve this property under unsigned wrap.
+inline U scrambleDigits(U x, U seed) {
+    x ^= x << 7;
+    x = (x ^ seed) * 0x9e3779b9u;
+    x ^= x << 3;
+    return x * (seed | 1u) + (seed >> 16);
+}
+
+// Independently shuffle the index of each 2D Sobol net, then scramble
+// its two coordinates. A power-of-two prefix still covers every dyadic
+// rectangle of the corresponding area exactly once.
+inline float progressiveSample(U pixel, U index, U dimension) {
+    U key = pixel * 0x85ebca6bu + (dimension >> 1) * 0xc2b2ae35u;
+    U x = reverseSampleBits(scrambleDigits(reverseSampleBits(index), sampleHash(key)));
+    if (dimension & 1u) {
+        // Pascal matrix modulo two, applied to the binary index.
+        x ^= (x >> 1) & 0x55555555u;
+        x ^= (x >> 2) & 0x33333333u;
+        x ^= (x >> 4) & 0x0f0f0f0fu;
+        x ^= (x >> 8) & 0x00ff00ffu;
+        x ^= x >> 16;
+    }
+    U digits = scrambleDigits(x, sampleHash(key + 1u + (dimension & 1u)));
+    return float(reverseSampleBits(digits) >> 8) * 0x1p-24f;
+}

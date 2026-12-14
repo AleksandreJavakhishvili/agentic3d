@@ -14,7 +14,7 @@ Progress goes to stderr. Stdout contains one JSON report with host, settings, fi
 
 - `--fixture allegra|lamp|both` defaults to both, in order. Allegra uses `examples/allegra.json` and Orbital lamp uses `examples/assembly.json`. Each SHA-256 covers the parsed fixture serialized with `JSON.stringify`. Generator defaults also depend on the checkout.
 - `--backend metal|cpu|both` defaults to both on macOS arm64 and CPU elsewhere. Runs are sequential, Metal first when both are selected. A requested backend failure stops the run. Use `--backend cpu` on machines without usable Metal.
-- Defaults are 96 × 72 pixels, 4 samples per pixel, 64 reference samples, one discarded warmup and three measured repetitions per pair. All numeric flags take positive integers. Reference samples must exceed measured samples. Limits are 16,777,216 pixels and 65,536 reference samples. Larger custom workloads can be slow, especially on CPU.
+- Defaults are 96 × 72 pixels, 4 samples per pixel, 64 reference samples, one discarded warmup and three measured repetitions per pair. All numeric flags take positive integers. Reference samples must exceed measured samples. Limits are 16,777,216 pixels and 1,024 reference samples. Larger custom workloads can be slow, especially on CPU.
 
 ## Reading a result
 
@@ -28,13 +28,36 @@ Each repetition starts with a fresh evaluation. Times are milliseconds. The benc
 | `traceImageMs` | Wall time from calling `traceImage` through frame packing, temporary I/O, process startup, native work, tone mapping, PNG encoding and cleanup |
 | `endToEndMs`   | Wall time from starting evaluation through receiving the PNG in memory                                                                         |
 
-Build and trace are inside `traceImageMs`. End-to-end uses a single elapsed interval per run. Fixture loading, report generation, reference rendering, PNG decoding and comparison are outside the timers. Warmup absorbs any initial executable build. Each call still starts a native process and pays any per-process pipeline setup.
+Build and trace are inside `traceImageMs`. End-to-end uses a single elapsed interval per run. Fixture loading, report generation, reference rendering, PNG decoding and comparison are outside the timers. The reference render absorbs any initial executable build. Each call still starts a native process and pays any per-process pipeline setup.
 
-After timing, the benchmark compares the final measured PNG with a fresh high-sample PNG from the same backend and scene. It averages squared differences over all 8-bit RGB channels, ignoring alpha. PSNR in dB is `10 log10(255² / mse)`, with the string `"Infinity"` for identical RGB. Higher values mean closer agreement. This measures convergence in display space. The finite reference shares deterministic sample sequences with the candidate and can share rendering defects. Scores cannot establish cross-backend accuracy.
+Each timed render is compared with a high-sample PNG from the same backend and scene. It averages squared differences over all 8-bit RGB channels, ignoring alpha. PSNR in dB is `10 log10(255² / mse)`, with the string `"Infinity"` for identical RGB. Higher values mean closer agreement. This measures convergence in display space. The reference uses the random sampler at seed 65535. Timed trials use seeds starting at zero. Aggregate PSNR uses the mean of the per-run RGB errors. The finite reference still contains noise and can share rendering defects. Scores cannot establish cross-backend accuracy.
+
+## Progressive sampling
+
+The optional `--sampler random|progressive|both` defaults to random. With both samplers the harness alternates execution order on successive repetitions and uses the same trial seed for the pair. Run up to 65,535 measured repetitions. The 16-bit seed identifies the sequence within a backend. Results from different backends can differ.
+
+```sh
+npm run -s bench -- --sampler both --backend both --width 192 --height 144 --samples 32 --reference 512 --warmup 1 --repeats 5
+c++ -O3 -std=c++20 tests/sampling.cpp -o /tmp/verify-sampler
+/tmp/verify-sampler
+```
+
+The [paired run](results/sampling.json) on Apple M5 Max used standard tone mapping, no denoising and full sample counts. Each timing is median native tracing time in ms. Each error is mean RGB squared error against the independently seeded reference.
+
+| Scene | Backend | Random error | Progressive error | Reduction | Random ms | Progressive ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Allegra | Metal | 64.80 | 57.70 | 11% | 19.89 | 19.00 |
+| Allegra | CPU | 64.96 | 54.38 | 16% | 202.20 | 198.45 |
+| Lamp | Metal | 95.85 | 69.46 | 28% | 15.09 | 16.22 |
+| Lamp | CPU | 49.48 | 22.76 | 54% | 29.47 | 31.63 |
+
+Progressive sampling had lower error on all 20 measured pairs. The lamp took slightly longer to trace. These are measurements for two specific scenes and devices may behave differently.
+
+The [shared native sampler](../native/sampling.h) produces eight scrambled 2D Sobol pairs per ray path, then uses the existing pseudorandom generator. The first pair jitters the camera. Later dimensions follow path decisions, including light and material samples. At a power-of-two sample count N, each pair covers every cell once in any regular grid with power-of-two sides and N cells. This property holds before path-dependent branching. The standalone test checks 128 pixel keys and every pair and grid shape up to N = 1,024. Adaptive stopping still uses the existing heuristic. Its variance measure cannot be interpreted as an independent-sample confidence interval.
 
 ## Local quick run
 
-Apple M5 Max, Darwin 25.5.0 arm64, Node v24.22.1, 18 CPU threads reported. Default settings, medians in ms and PSNR in dB.
+Historical run before independent reference seeds. Apple M5 Max, Darwin 25.5.0 arm64, Node v24.22.1, 18 CPU threads reported. Default settings, medians in ms and PSNR in dB.
 
 | Scene   | Backend | Geometry | Build | Trace | traceImage | End-to-end |  PSNR |
 | ------- | ------- | -------: | ----: | ----: | ---------: | ---------: | ----: |

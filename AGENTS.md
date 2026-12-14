@@ -56,6 +56,7 @@ The last command launches installed Chrome headlessly against the running local 
 ## Command groups
 
 - Author with inspect, generators, objects, import_obj, edit, replace, history and restore. The SDK in src/sdk.ts exposes the same command names as the CLI and MCP.
+- For a native still or lighting study, try [progressive sampling](docs/LIGHTING.md#ray-sampling) with 32 or 64 samples. Keep `sampleSeed` fixed when comparing materials or lighting.
 - Review with render, optimize_lighting and renders. Temporary shots belong to their original revision. The renderer supports auto, metal and cpu. The default auto setting tries Metal on Apple silicon and reports fallback failures when the CPU takes over.
 - Exchange models with export (GLB and JSON) and cad (STEP or STL). The ring exports as faceted surfaces.
 - Use sample or render with `{"time":0.2,"freeze":true}` to inspect combined animation and rigid bodies. Physics owns the body pose, so keyframe attached decorations, cameras or lights. Review in Live 3D, export with `{"motion":{"fps":30}}` for animated GLB or use movie for MP4. See [motion review](docs/SHOT.md#reviewing-motion).

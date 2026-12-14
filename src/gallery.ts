@@ -15,6 +15,8 @@ export type Shot = {
   elapsedMs: number
   reusedRadiance?: boolean
   metrics: ReturnType<typeof measure>
+  sampler?: 'random' | 'progressive'
+  sampleSeed?: number
   samples: number
   time: number
 }

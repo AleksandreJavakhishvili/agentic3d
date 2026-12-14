@@ -9,6 +9,7 @@ struct HostError: Error, CustomStringConvertible {
 struct Scene {
     let vertices, normals, materials, lights, settings: MTLBuffer
     let adaptive: Bool
+    let sampleFlags: UInt32
     let triangles, width, height, samples, lightCount, imageBytes: Int
 
     init(device: MTLDevice, data: Data) throws {
@@ -23,7 +24,8 @@ struct Scene {
         width = header[3]
         height = header[4]
         adaptive = header[5] & 0x80000000 != 0
-        samples = header[5] & 0x7fffffff
+        sampleFlags = UInt32(header[5])
+        samples = header[5] & 0xfff
         guard triangles > 0, materialCount > 0, width > 0, height > 0, samples > 0 else {
             throw HostError("Triangle count, material count, dimensions and samples must be positive")
         }
@@ -114,7 +116,7 @@ func render(_ scene: Scene, structure: MTLAccelerationStructure, pipeline: MTLCo
     else { throw HostError("Cannot allocate adaptive sampling statistics") }
     memset(stats.contents(), 0, statsLength)
     var dimensions = SIMD4<UInt32>(UInt32(scene.width), UInt32(scene.height),
-                                   UInt32(scene.samples) | (scene.adaptive ? 0x80000000 : 0), UInt32(scene.lightCount))
+                                   scene.sampleFlags, UInt32(scene.lightCount))
     let grid = MTLSize(width: scene.width, height: scene.height, depth: 1)
     let group = MTLSize(width: 8, height: 8, depth: 1)
     for start in stride(from: 0, to: scene.samples, by: 8) {
@@ -148,7 +150,10 @@ func run() throws {
     guard let device = MTLCreateSystemDefaultDevice(), device.supportsRaytracing,
           let queue = device.makeCommandQueue() else { throw HostError("Metal ray tracing unavailable") }
     let scene = try Scene(device: device, data: Data(contentsOf: URL(fileURLWithPath: args[2]), options: .mappedIfSafe))
-    let source = try String(contentsOfFile: args[1], encoding: .utf8)
+    let shader = URL(fileURLWithPath: args[1])
+    let shared = try String(contentsOf: shader.deletingLastPathComponent().appendingPathComponent("sampling.h"), encoding: .utf8)
+    let source = try String(contentsOf: shader, encoding: .utf8)
+        .replacingOccurrences(of: "#include \"sampling.h\"", with: shared)
     let compileStart = ProcessInfo.processInfo.systemUptime
     let library = try device.makeLibrary(source: source, options: nil)
     guard let trace = library.makeFunction(name: "trace") else { throw HostError("Missing kernel 'trace'") }

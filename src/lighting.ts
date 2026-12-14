@@ -162,6 +162,8 @@ export async function optimizeLighting(
         backend: settings.backend,
         toneMapping: settings.toneMapping,
         denoise: settings.denoise,
+        sampler: settings.sampler,
+        sampleSeed: settings.sampleSeed,
         adaptive: settings.adaptive,
         label: 'Lighting · ' + label,
       },

@@ -33,7 +33,7 @@ Set `backend` to `auto` (default), `cpu` or `metal`. Each candidate reports the 
 | maxClipping |    0.02 |     0–1 | Allowed fraction of clipped foreground pixels      |
 
 Every trial accepts the same optional quality settings as `render`. Use
-`toneMapping` (`standard` or `filmic`), `denoise` (boolean) and `adaptive` (boolean).
+`toneMapping` (`standard` or `filmic`), `denoise` (boolean), `adaptive` (boolean), `sampler` and `sampleSeed`.
 With adaptive sampling, `samples` is the per-pixel maximum. The optimizer scores
 the resulting display PNG, so use the quality settings intended for the final image.
 
@@ -119,3 +119,15 @@ Both renderers now use a rough dielectric reflection lobe over diffuse color for
 ## Geometry reuse
 
 The search evaluates the input model once. Each candidate validates its lights and exposure, and shares the model for the duration of the search. Camera changes and geometry edits require a new search. This is independent of radiance reuse, which additionally saves tracing when only exposure changes. See [timings and workload](BENCHMARK.md#frame-preparation-and-lighting-search).
+
+## Ray sampling
+
+For cleaner edges and soft shadows at a fixed sample budget, try the progressive sampler. Use a power of two for the most even coverage. With dispersion also check a multiple of three for balanced wavelength counts. Compare actual images for each scene.
+
+```sh
+npm run -s x render '{"width":1024,"height":1024,"samples":64,"sampler":"progressive","sampleSeed":0,"toneMapping":"filmic","denoise":true}'
+```
+
+The native CPU and Metal renderers accept `sampler` values `random` (default) and `progressive`. `sampleSeed` is an integer from 0 through 65535 and defaults to 0. Both controls apply to stills, lighting search, the diamond lab and movies. Keep the seed fixed across lighting and material candidates. Change it when measuring convergence against a higher-sample reference. The seed applies to tracing only. The real-time viewport uses its own rendering path.
+
+See [paired measurements](BENCHMARK.md#progressive-sampling) for quality and speed on two scenes. Earlier projects use random sampling with seed 0 when the options are absent.

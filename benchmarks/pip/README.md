@@ -193,3 +193,9 @@ node --import tsx benchmarks/pip/round4/agentic3d/make.ts
 npm run -s x audit_gaps - < benchmarks/pip/round4/gaps.json
 node --import tsx benchmarks/pip/round4/check-cap.ts
 ```
+
+### Round four sampling follow-up
+
+With the original Agentic3D scene JSON present, run `node --import tsx benchmarks/pip/round4/sampling.ts`. This creates `../Pip sampling.html` for offline review. It uses the unmodified submission, including the original open pedestal. Both candidates use 1024 × 1024 pixels, Metal, 64 samples, seed 0, filmic mapping and denoising. The reference uses 512 random samples with seed 65535 and the same display settings.
+
+Mean squared RGB error fell from 2.536 to 1.824 with progressive sampling, a 28% decrease. PSNR rose from 44.09 to 45.52 dB. Native tracing took 106 and 112 ms respectively in this single run. The random mode reproduced the original submission's RGB values exactly on the test Mac. This measures convergence within Agentic3D. The blind comparison has not been rescored.

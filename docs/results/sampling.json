@@ -1,0 +1,577 @@
+{
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "os": "25.5.0",
+    "cpu": "Apple M5 Max",
+    "node": "v24.22.1"
+  },
+  "config": {
+    "width": 192,
+    "height": 144,
+    "samples": 32,
+    "reference": 512,
+    "warmup": 1,
+    "repeats": 5,
+    "fixture": "both",
+    "backends": [
+      "metal",
+      "cpu"
+    ],
+    "samplers": [
+      "random",
+      "progressive"
+    ],
+    "referenceSeed": 65535
+  },
+  "results": [
+    {
+      "fixture": "allegra",
+      "fixtureSha256": "ea9e9a309f953eeecd641c108ceaf96c8f0aa8d8c51b2f2fb3834e428531e17e",
+      "backend": "metal",
+      "device": "Apple M5 Max",
+      "sampler": "random",
+      "medians": {
+        "geometryMs": 5.996333999999933,
+        "buildMs": 6.671333336271346,
+        "traceMs": 19.89350002259016,
+        "traceImageMs": 63.31958400000008,
+        "endToEndMs": 69.98958400000004
+      },
+      "mse": 64.79571277006173,
+      "psnrDb": 30.015340892859093,
+      "runs": [
+        {
+          "sampleSeed": 0,
+          "mse": 65.60022424768519,
+          "psnrDb": 29.961750368982592,
+          "geometryMs": 6.669999999999959,
+          "buildMs": 6.482708267867565,
+          "traceMs": 19.161625066772103,
+          "traceImageMs": 63.31958400000008,
+          "endToEndMs": 69.98958400000004
+        },
+        {
+          "sampleSeed": 1,
+          "mse": 64.02525800540124,
+          "psnrDb": 30.06729023628321,
+          "geometryMs": 6.359874999999988,
+          "buildMs": 10.408041649498045,
+          "traceMs": 28.183875023387372,
+          "traceImageMs": 79.74229200000002,
+          "endToEndMs": 86.10216700000001
+        },
+        {
+          "sampleSeed": 2,
+          "mse": 65.78598813657408,
+          "psnrDb": 29.94946958484613,
+          "geometryMs": 5.779333000000065,
+          "buildMs": 10.890249977819622,
+          "traceMs": 34.34587502852082,
+          "traceImageMs": 84.25579199999993,
+          "endToEndMs": 90.035125
+        },
+        {
+          "sampleSeed": 3,
+          "mse": 61.56131847993827,
+          "psnrDb": 30.237724481745225,
+          "geometryMs": 5.996333999999933,
+          "buildMs": 6.671333336271346,
+          "traceMs": 19.228291581384838,
+          "traceImageMs": 61.09462500000018,
+          "endToEndMs": 67.09095900000011
+        },
+        {
+          "sampleSeed": 4,
+          "mse": 67.00577498070987,
+          "psnrDb": 29.869681263137583,
+          "geometryMs": 5.59637500000008,
+          "buildMs": 6.533749983645976,
+          "traceMs": 19.89350002259016,
+          "traceImageMs": 59.61079199999995,
+          "endToEndMs": 65.20716700000003
+        }
+      ]
+    },
+    {
+      "fixture": "allegra",
+      "fixtureSha256": "ea9e9a309f953eeecd641c108ceaf96c8f0aa8d8c51b2f2fb3834e428531e17e",
+      "backend": "metal",
+      "device": "Apple M5 Max",
+      "sampler": "progressive",
+      "medians": {
+        "geometryMs": 5.938458000000082,
+        "buildMs": 6.819125032052398,
+        "traceMs": 19.0031249076128,
+        "traceImageMs": 61.34758399999987,
+        "endToEndMs": 67.20079199999986
+      },
+      "mse": 57.697470582561735,
+      "psnrDb": 30.5192358646633,
+      "runs": [
+        {
+          "sampleSeed": 0,
+          "mse": 55.696976273148145,
+          "psnrDb": 30.672487424182684,
+          "geometryMs": 6.552000000000021,
+          "buildMs": 10.223458404652774,
+          "traceMs": 27.815249981358647,
+          "traceImageMs": 72.16454199999998,
+          "endToEndMs": 78.716542
+        },
+        {
+          "sampleSeed": 1,
+          "mse": 60.02829619984568,
+          "psnrDb": 30.347243440405443,
+          "geometryMs": 5.938458000000082,
+          "buildMs": 6.819125032052398,
+          "traceMs": 18.47508328501135,
+          "traceImageMs": 59.47866699999997,
+          "endToEndMs": 65.41712500000006
+        },
+        {
+          "sampleSeed": 2,
+          "mse": 59.25531684027778,
+          "psnrDb": 30.40353036214515,
+          "geometryMs": 7.804208000000017,
+          "buildMs": 6.953833275474608,
+          "traceMs": 20.518708392046392,
+          "traceImageMs": 63.86220900000012,
+          "endToEndMs": 71.66641700000014
+        },
+        {
+          "sampleSeed": 3,
+          "mse": 56.277596932870374,
+          "psnrDb": 30.627448161897,
+          "geometryMs": 5.853207999999995,
+          "buildMs": 6.533708423376083,
+          "traceMs": 19.0031249076128,
+          "traceImageMs": 61.34758399999987,
+          "endToEndMs": 67.20079199999986
+        },
+        {
+          "sampleSeed": 4,
+          "mse": 57.229166666666664,
+          "psnrDb": 30.55462938822936,
+          "geometryMs": 5.645917000000054,
+          "buildMs": 6.630874937400222,
+          "traceMs": 18.804958439432085,
+          "traceImageMs": 58.641832999999906,
+          "endToEndMs": 64.28774999999996
+        }
+      ]
+    },
+    {
+      "fixture": "allegra",
+      "fixtureSha256": "ea9e9a309f953eeecd641c108ceaf96c8f0aa8d8c51b2f2fb3834e428531e17e",
+      "backend": "cpu",
+      "device": "CPU",
+      "threads": 18,
+      "sampler": "random",
+      "medians": {
+        "geometryMs": 8.031750000000102,
+        "buildMs": 32.4845,
+        "traceMs": 202.202,
+        "traceImageMs": 260.85391700000037,
+        "endToEndMs": 267.42795900000056
+      },
+      "mse": 64.95567370756171,
+      "psnrDb": 30.004632693192445,
+      "runs": [
+        {
+          "sampleSeed": 0,
+          "mse": 66.07845052083333,
+          "psnrDb": 29.930205102441686,
+          "geometryMs": 8.812790999999379,
+          "buildMs": 32.4845,
+          "traceMs": 189.331,
+          "traceImageMs": 256.4722920000004,
+          "endToEndMs": 265.28508299999976
+        },
+        {
+          "sampleSeed": 1,
+          "mse": 61.53194926697531,
+          "psnrDb": 30.239796875727958,
+          "geometryMs": 8.031750000000102,
+          "buildMs": 32.1758,
+          "traceMs": 184.943,
+          "traceImageMs": 250.0625,
+          "endToEndMs": 258.0942500000001
+        },
+        {
+          "sampleSeed": 2,
+          "mse": 66.16153067129629,
+          "psnrDb": 29.924748166449472,
+          "geometryMs": 7.591374999999971,
+          "buildMs": 32.8812,
+          "traceMs": 210.996,
+          "traceImageMs": 273.41975,
+          "endToEndMs": 281.011125
+        },
+        {
+          "sampleSeed": 3,
+          "mse": 66.84607687114197,
+          "psnrDb": 29.880044368272863,
+          "geometryMs": 8.437582999999904,
+          "buildMs": 32.3346,
+          "traceMs": 214.918,
+          "traceImageMs": 273.6032500000001,
+          "endToEndMs": 282.040833
+        },
+        {
+          "sampleSeed": 4,
+          "mse": 64.16036120756173,
+          "psnrDb": 30.058135606103615,
+          "geometryMs": 6.5740420000001905,
+          "buildMs": 33.0427,
+          "traceMs": 202.202,
+          "traceImageMs": 260.85391700000037,
+          "endToEndMs": 267.42795900000056
+        }
+      ]
+    },
+    {
+      "fixture": "allegra",
+      "fixtureSha256": "ea9e9a309f953eeecd641c108ceaf96c8f0aa8d8c51b2f2fb3834e428531e17e",
+      "backend": "cpu",
+      "device": "CPU",
+      "threads": 18,
+      "sampler": "progressive",
+      "medians": {
+        "geometryMs": 7.626833000000261,
+        "buildMs": 32.2844,
+        "traceMs": 198.449,
+        "traceImageMs": 257.5563750000001,
+        "endToEndMs": 265.2392920000002
+      },
+      "mse": 54.3826847029321,
+      "psnrDb": 30.776197173279257,
+      "runs": [
+        {
+          "sampleSeed": 0,
+          "mse": 52.88399402006173,
+          "psnrDb": 30.89756113418875,
+          "geometryMs": 6.285167000000001,
+          "buildMs": 38.798,
+          "traceMs": 203.178,
+          "traceImageMs": 284.57554100000016,
+          "endToEndMs": 290.86070800000016
+        },
+        {
+          "sampleSeed": 1,
+          "mse": 53.54704378858025,
+          "psnrDb": 30.84344861456263,
+          "geometryMs": 8.262166999999863,
+          "buildMs": 32.2701,
+          "traceMs": 198.449,
+          "traceImageMs": 258.7003329999998,
+          "endToEndMs": 266.96249999999964
+        },
+        {
+          "sampleSeed": 2,
+          "mse": 55.77105034722222,
+          "psnrDb": 30.66671537145451,
+          "geometryMs": 6.399083999999675,
+          "buildMs": 32.3009,
+          "traceMs": 195.249,
+          "traceImageMs": 254.4356660000003,
+          "endToEndMs": 260.83475
+        },
+        {
+          "sampleSeed": 3,
+          "mse": 53.36395640432099,
+          "psnrDb": 30.85832340168041,
+          "geometryMs": 7.682917000000089,
+          "buildMs": 32.2844,
+          "traceMs": 194.687,
+          "traceImageMs": 257.5563750000001,
+          "endToEndMs": 265.2392920000002
+        },
+        {
+          "sampleSeed": 4,
+          "mse": 56.34737895447531,
+          "psnrDb": 30.622066415875135,
+          "geometryMs": 7.626833000000261,
+          "buildMs": 32.2402,
+          "traceMs": 199.487,
+          "traceImageMs": 256.882834,
+          "endToEndMs": 264.50966700000026
+        }
+      ]
+    },
+    {
+      "fixture": "lamp",
+      "fixtureSha256": "0475902de050226dc19a652564a4898ea7611b2023aeb435eedef646fd81b7fe",
+      "backend": "metal",
+      "device": "Apple M5 Max",
+      "sampler": "random",
+      "medians": {
+        "geometryMs": 0.6228329999994457,
+        "buildMs": 5.6954583851620555,
+        "traceMs": 15.085666673257947,
+        "traceImageMs": 46.47691700000087,
+        "endToEndMs": 47.09975000000031
+      },
+      "mse": 95.85418113425926,
+      "psnrDb": 28.31469299429176,
+      "runs": [
+        {
+          "sampleSeed": 0,
+          "mse": 95.74175347222223,
+          "psnrDb": 28.319789837180455,
+          "geometryMs": 0.6531249999998181,
+          "buildMs": 4.768625018186867,
+          "traceMs": 15.059916651807725,
+          "traceImageMs": 46.18950000000041,
+          "endToEndMs": 46.842625000000226
+        },
+        {
+          "sampleSeed": 1,
+          "mse": 96.18103780864197,
+          "psnrDb": 28.299909019985474,
+          "geometryMs": 0.6138330000003407,
+          "buildMs": 5.352500011213124,
+          "traceMs": 13.835250050760806,
+          "traceImageMs": 43.70054199999959,
+          "endToEndMs": 44.31437499999993
+        },
+        {
+          "sampleSeed": 2,
+          "mse": 96.7571735146605,
+          "psnrDb": 28.27397187669545,
+          "geometryMs": 1.003167000000758,
+          "buildMs": 5.879916716367006,
+          "traceMs": 17.462874995544553,
+          "traceImageMs": 51.17429099999936,
+          "endToEndMs": 52.177458000000115
+        },
+        {
+          "sampleSeed": 3,
+          "mse": 95.96158854166667,
+          "psnrDb": 28.309829322310396,
+          "geometryMs": 0.6092500000004293,
+          "buildMs": 5.6954583851620555,
+          "traceMs": 15.085666673257947,
+          "traceImageMs": 49.10725000000002,
+          "endToEndMs": 49.71650000000045
+        },
+        {
+          "sampleSeed": 4,
+          "mse": 94.62935233410494,
+          "psnrDb": 28.37054493181803,
+          "geometryMs": 0.6228329999994457,
+          "buildMs": 5.848375032655895,
+          "traceMs": 15.238458290696144,
+          "traceImageMs": 46.47691700000087,
+          "endToEndMs": 47.09975000000031
+        }
+      ]
+    },
+    {
+      "fixture": "lamp",
+      "fixtureSha256": "0475902de050226dc19a652564a4898ea7611b2023aeb435eedef646fd81b7fe",
+      "backend": "metal",
+      "device": "Apple M5 Max",
+      "sampler": "progressive",
+      "medians": {
+        "geometryMs": 0.6262919999999212,
+        "buildMs": 5.974583327770233,
+        "traceMs": 16.222041682340205,
+        "traceImageMs": 46.6415420000003,
+        "endToEndMs": 47.573875000000044
+      },
+      "mse": 69.459854841821,
+      "psnrDb": 29.71346489486919,
+      "runs": [
+        {
+          "sampleSeed": 0,
+          "mse": 69.93910349151234,
+          "psnrDb": 29.683602998261197,
+          "geometryMs": 0.9323329999997441,
+          "buildMs": 5.355749977752566,
+          "traceMs": 12.534125009551644,
+          "traceImageMs": 46.6415420000003,
+          "endToEndMs": 47.573875000000044
+        },
+        {
+          "sampleSeed": 1,
+          "mse": 68.91038532021605,
+          "psnrDb": 29.747956825397004,
+          "geometryMs": 0.6464580000001661,
+          "buildMs": 4.818458342924714,
+          "traceMs": 12.593958294019103,
+          "traceImageMs": 42.3302079999994,
+          "endToEndMs": 42.97666599999957
+        },
+        {
+          "sampleSeed": 2,
+          "mse": 69.60980902777777,
+          "psnrDb": 29.704099185781185,
+          "geometryMs": 0.6262919999999212,
+          "buildMs": 5.974583327770233,
+          "traceMs": 16.222041682340205,
+          "traceImageMs": 46.07999999999993,
+          "endToEndMs": 46.70629199999985
+        },
+        {
+          "sampleSeed": 3,
+          "mse": 69.70355902777777,
+          "psnrDb": 29.698254073514832,
+          "geometryMs": 0.62237499999992,
+          "buildMs": 6.022166693583131,
+          "traceMs": 17.635374912060797,
+          "traceImageMs": 48.740749999999935,
+          "endToEndMs": 49.363124999999854
+        },
+        {
+          "sampleSeed": 4,
+          "mse": 69.13641734182099,
+          "psnrDb": 29.73373490275222,
+          "geometryMs": 0.6067089999996824,
+          "buildMs": 6.489541614428163,
+          "traceMs": 17.328749992884696,
+          "traceImageMs": 90.80149999999958,
+          "endToEndMs": 91.40820899999926
+        }
+      ]
+    },
+    {
+      "fixture": "lamp",
+      "fixtureSha256": "0475902de050226dc19a652564a4898ea7611b2023aeb435eedef646fd81b7fe",
+      "backend": "cpu",
+      "device": "CPU",
+      "threads": 18,
+      "sampler": "random",
+      "medians": {
+        "geometryMs": 0.6690829999988637,
+        "buildMs": 0.493958,
+        "traceMs": 29.4711,
+        "traceImageMs": 37.55137500000092,
+        "endToEndMs": 38.22045799999978
+      },
+      "mse": 49.479108796296295,
+      "psnrDb": 31.186584922296717,
+      "runs": [
+        {
+          "sampleSeed": 0,
+          "mse": 49.05243296682099,
+          "psnrDb": 31.224198079111545,
+          "geometryMs": 0.7112919999999576,
+          "buildMs": 0.493958,
+          "traceMs": 28.375,
+          "traceImageMs": 36.70624999999927,
+          "endToEndMs": 37.41754199999923
+        },
+        {
+          "sampleSeed": 1,
+          "mse": 50.53713348765432,
+          "psnrDb": 31.09469756164893,
+          "geometryMs": 0.6690829999988637,
+          "buildMs": 0.503,
+          "traceMs": 29.4711,
+          "traceImageMs": 37.55137500000092,
+          "endToEndMs": 38.22045799999978
+        },
+        {
+          "sampleSeed": 2,
+          "mse": 50.687355324074076,
+          "psnrDb": 31.08180728909147,
+          "geometryMs": 0.7003339999992022,
+          "buildMs": 0.489875,
+          "traceMs": 29.9836,
+          "traceImageMs": 40.30425000000105,
+          "endToEndMs": 41.00458400000025
+        },
+        {
+          "sampleSeed": 3,
+          "mse": 48.488028067129626,
+          "psnrDb": 31.27445838476005,
+          "geometryMs": 0.6447079999998095,
+          "buildMs": 0.489917,
+          "traceMs": 29.2479,
+          "traceImageMs": 37.04504199999974,
+          "endToEndMs": 37.68974999999955
+        },
+        {
+          "sampleSeed": 4,
+          "mse": 48.63059413580247,
+          "psnrDb": 31.26170785350231,
+          "geometryMs": 0.6480840000003809,
+          "buildMs": 0.508292,
+          "traceMs": 36.5961,
+          "traceImageMs": 46.09562499999993,
+          "endToEndMs": 46.74370900000031
+        }
+      ]
+    },
+    {
+      "fixture": "lamp",
+      "fixtureSha256": "0475902de050226dc19a652564a4898ea7611b2023aeb435eedef646fd81b7fe",
+      "backend": "cpu",
+      "device": "CPU",
+      "threads": 18,
+      "sampler": "progressive",
+      "medians": {
+        "geometryMs": 0.70916699999907,
+        "buildMs": 0.515875,
+        "traceMs": 31.6309,
+        "traceImageMs": 39.929291000000376,
+        "endToEndMs": 40.638457999999446
+      },
+      "mse": 22.759746334876546,
+      "psnrDb": 34.55912943477798,
+      "runs": [
+        {
+          "sampleSeed": 0,
+          "mse": 22.846100983796298,
+          "psnrDb": 34.542682687468876,
+          "geometryMs": 0.70916699999907,
+          "buildMs": 0.503291,
+          "traceMs": 31.6309,
+          "traceImageMs": 39.929291000000376,
+          "endToEndMs": 40.638457999999446
+        },
+        {
+          "sampleSeed": 1,
+          "mse": 22.893229166666668,
+          "psnrDb": 34.53373305181023,
+          "geometryMs": 0.6806670000005397,
+          "buildMs": 0.506791,
+          "traceMs": 33.0551,
+          "traceImageMs": 41.31091599999854,
+          "endToEndMs": 41.99158299999908
+        },
+        {
+          "sampleSeed": 2,
+          "mse": 22.72292148919753,
+          "psnrDb": 34.56616192936768,
+          "geometryMs": 0.7424169999994774,
+          "buildMs": 0.515875,
+          "traceMs": 31.5904,
+          "traceImageMs": 39.71320800000103,
+          "endToEndMs": 40.45562500000051
+        },
+        {
+          "sampleSeed": 3,
+          "mse": 22.83575665509259,
+          "psnrDb": 34.5446495448534,
+          "geometryMs": 0.6486669999994774,
+          "buildMs": 0.517208,
+          "traceMs": 31.1003,
+          "traceImageMs": 38.96725000000151,
+          "endToEndMs": 39.61591700000099
+        },
+        {
+          "sampleSeed": 4,
+          "mse": 22.50072337962963,
+          "psnrDb": 34.608838803240396,
+          "geometryMs": 0.7964589999992313,
+          "buildMs": 0.663709,
+          "traceMs": 35.2393,
+          "traceImageMs": 46.384791000000405,
+          "endToEndMs": 47.181249999999636
+        }
+      ]
+    }
+  ]
+}

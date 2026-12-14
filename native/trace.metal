@@ -3,7 +3,13 @@
 using namespace metal;
 using namespace metal::raytracing;
 
-float random01(thread uint& state) {
+using U = uint;
+#include "sampling.h"
+
+struct Random { uint state, pixel, index, dimension; };
+float random01(thread Random& rng) {
+    if (rng.dimension < 16) return progressiveSample(rng.pixel,rng.index,rng.dimension++);
+    thread uint& state=rng.state;
     state = state * 747796405u + 2891336453u;
     uint w = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
     return float((w >> 22u) ^ w) * 2.32830643654e-10f;
@@ -21,7 +27,7 @@ float3 tent(float3 d, float yaw) {
     return mix(float3(.98f,1.f,1.04f)*wall,float3(.48f),smoothstep(.71f,.88f,d.z));
 }
 
-float3 glossy(float3 d,float3 n,float roughness,thread uint& state) {
+float3 glossy(float3 d,float3 n,float roughness,thread Random& state) {
     if(roughness<.008f) return d;
     float3 tangent=normalize(cross(d,abs(d.z)<.98f?float3(0,0,1):float3(1,0,0)));
     float a=6.2831853f*random01(state);
@@ -54,7 +60,7 @@ float4 matte(float3 color,float3 n,float3 v,float3 l,float a2,float f0,float pro
     return float4(color*diffuse+spec,prob*D*nh/(4*vh)+(1-prob)*nl/M_PI_F);
 }
 
-float3 hemisphere(float3 n,float c,thread uint& seed) {
+float3 hemisphere(float3 n,float c,thread Random& seed) {
     float3 t=normalize(cross(abs(n.z)<.99f?float3(0,0,1):float3(1,0,0),n));
     float a=2*M_PI_F*random01(seed);
     return n*c+(t*cos(a)+cross(n,t)*sin(a))*sqrt(saturate(1-c*c));
@@ -89,7 +95,9 @@ kernel void trace(
     if(gid.x>=config.x || gid.y>=config.y) return;
     uint idx=gid.y*config.x+gid.x;
     bool adaptive=(config.z>>31)!=0;
-    uint samples=config.z&0x7fffffffu;
+    bool progressive=(config.z&0x40000000u)!=0;
+    uint samples=config.z&0xfffu;
+    uint pixelKey=idx^sampleHash((config.z>>12)&0xffffu);
     float4 pixelSum=output[idx];
     float4 stats=0;
     if(adaptive){
@@ -103,7 +111,7 @@ kernel void trace(
     float eps=max(.000003f,camera[1].w*.000005f);
     float floorZ=camera[0].w-eps;
     for(uint s=batch.x;s<min(samples,batch.x+batch.y);s++){
-        uint seed=idx*3458249u+s*1013904223u+127u;
+        Random seed={pixelKey*3458249u+s*1013904223u+127u,pixelKey,s,progressive?0u:16u};
         float2 pixel=float2(gid)+float2(random01(seed),random01(seed))-float2(config.xy)*.5f;
         ray r;
         r.origin=camera[0].xyz+(camera[1].xyz*pixel.x-camera[2].xyz*pixel.y)*camera[1].w/float(config.y);
