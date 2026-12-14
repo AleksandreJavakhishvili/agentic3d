@@ -82,4 +82,26 @@ The GLB files were byte-identical and the editable export passed validation with
 
 Generate `../Pip fibers.json` using the study above, then run `node --import tsx benchmarks/fibers/dynamics.ts --render` to create `../Pip dynamics.json` and a Metal still at one second. Add `--cpu` for CPU rendering. Omit `--render` for timing alone. [Brush](../../docs/MODELING.md#strand-dynamics) separately tests a moving carrier.
 
-The nine existing tail layers keep their seeded geometry. Each uses an 18 Hz restoring spring and damping of 18 per second. On the development Mac, three separate Node runs took 1.480, 1.517 and 1.498 seconds for 120 native world steps at 120 Hz. The median total was 1.498 seconds for one simulated second. This excludes initialization, mesh extraction and rendering. All three runs measured a maximum tip displacement of 0.812 mm after one second. The full 48,400-strand setup missed the real-time budget. This checks gravity response on a stationary character and does not test grooming quality, moving obstacles or individual hair contact.
+The nine existing tail layers keep their seeded geometry. Each uses an 18 Hz restoring spring and damping of 18 per second. Before batching, three separate Node runs on the development Mac took 1.480, 1.517 and 1.498 seconds for 120 native world steps at 120 Hz. The median total was 1.498 seconds for one simulated second. This excludes initialization, mesh extraction and rendering. All three runs measured a maximum tip displacement of 0.812 mm after one second. The full 48,400-strand setup missed the real-time budget. This checks gravity response on a stationary character and does not test grooming quality, moving obstacles or individual hair contact.
+
+### Batched strand integration
+
+The solver stores positions as 64-bit floats and runs each constraint pass on blocks of 32 independent strands. It reuses world-space roots, normals and rest targets while the source transform stays unchanged. It still integrates every strand and performs four correction passes plus a final length projection.
+
+Run the following from the studio directory after generating `../Pip fibers.json`.
+
+```sh
+node --import tsx benchmarks/fibers/dynamics.ts --verify
+node --import tsx benchmarks/fibers/dynamics.ts --sample
+```
+
+The verification hashes every XYZ component of each strand vertex on all 120 ticks in three scenes. Pip uses nine tail layers, Brush translates, and a second Brush adds rotation. The [recorded SHA-256 digests and timings](dynamics.json) use Node 24.22.1 on an Apple silicon Mac. All three hashes matched the original solver from commit `38172e5` on the same machine. The digests use host-order Float64 bytes. A different runtime, input or math library can change low-order bits. Compare the same input and environment across revisions when investigating a mismatch.
+
+The sampling benchmark records wall time in milliseconds. `totalMs` measures 120 calls to `world.step()`. `meshMs` measures geometry extraction for all layers every fourth tick. `combinedMs` adds the two timings within each run. They exclude scene loading, initialization, GPU uploads and rendering. Each comparison uses five fresh Node processes per version, alternates which version runs first and uses the same benchmark script and source file for both versions.
+
+| Median time for one simulated second, concurrent CPU load | Original | Batched |
+| --- | ---: | ---: |
+| Solver | 2,278 ms | 1,507 ms |
+| Solver plus 30 mesh samples | 2,516 ms | 1,711 ms |
+
+The machine ran other CPU-intensive tasks during this series. Combined times varied from 1.29 to 8.08 seconds for the batched solver. In a separate lighter-load run, the batched solver took 797 ms plus 101 ms for mesh extraction. The latter run reached the one-second compute budget. Neither measurement establishes a sustained interactive frame rate. Pip's carrier was stationary. The moving brush comparisons check coordinates only.

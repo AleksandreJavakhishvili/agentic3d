@@ -170,3 +170,50 @@ test('dynamic layers require an explicit clock and reject incompatible plane con
   scene.fibers!.pile.supportPlane = { normal: [0, 0, 1], offsetMm: -2 }
   assert.throws(() => evaluate(scene), /support plane/)
 })
+
+test('rotating strands match a single-strand solve across full and partial batches', async (t) => {
+  const scene = brush()
+  scene.fibers!.pile.count = 65
+  scene.animation!.tracks.push({
+    target: 'parts.carriage.rotation',
+    interpolation: 'linear',
+    keys: [
+      { time: 0, value: [0, 0, 0] },
+      { time: 0.3, value: [55, 23, 110] },
+    ],
+  })
+  const frame = evaluate(scene)
+  const mesh = frame.model.objects.pile.mesh
+  const rest = frame.model.meshes[mesh]
+  const all = await openPhysics(frame)
+  t.after(() => all.free())
+  const controls = await Promise.all(
+    [0, 31, 32, 63, 64].map(async (index) => {
+      // Preserve the exact sampled root, scatter and taper. Changing count
+      // before evaluation would resample the surface distribution.
+      const one = structuredClone(frame)
+      one.scene.fibers!.pile.count = 1
+      one.model.meshes[mesh] = {
+        positions: rest.positions.slice(index * 21, index * 21 + 21),
+        indices: rest.indices.slice(0, 30),
+      }
+      const w = await openPhysics(one)
+      t.after(() => w.free())
+      return { index, w }
+    }),
+  )
+  for (let tick = 1; tick <= 48; tick++) {
+    all.step()
+    const positions = all.strandGeometry('pile').positions
+    for (const { index, w } of controls) {
+      w.step()
+      if (tick % 4 === 0)
+        assert.deepEqual(
+          positions.slice(index * 21, index * 21 + 21),
+          w.strandGeometry('pile').positions,
+        )
+    }
+    // Reading or editing a snapshot must not feed back into integration.
+    positions.fill(NaN)
+  }
+})

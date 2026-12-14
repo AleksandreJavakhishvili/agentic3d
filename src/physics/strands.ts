@@ -21,6 +21,11 @@ function strands(
   dt: number,
   gravity: Vector3,
 ) {
+  function store(data: Float64Array, i: number, v: Vector3) {
+    data[i] = v.x
+    data[i + 1] = v.y
+    data[i + 2] = v.z
+  }
   const xyz = asset.positions
   const drag = Math.exp(-settings.damping * dt)
   const spring = (2 * Math.PI * settings.frequencyHz * dt) ** 2
@@ -28,123 +33,198 @@ function strands(
   const edge = new Vector3(),
     other = new Vector3(),
     normal = new Vector3()
-  const nodes = Array.from({ length: xyz.length / 21 }, (_, i) => {
-    const k = i * 21
+  // Each contiguous record holds two link lengths, four world-space rest
+  // vectors, and current/previous positions for both moving nodes.
+  const stride = 26,
+    baseIndex = 2,
+    normalIndex = 5,
+    jointTarget = 8,
+    tipTarget = 11,
+    joint = 14,
+    tip = 20
+  const count = xyz.length / 21
+  const data = new Float64Array(count * stride)
+  const rest = new Float64Array(count * 12)
+  const base = new Vector3(),
+    mid = new Vector3(),
+    end = new Vector3()
+  const travel = new Vector3(),
+    target = new Vector3()
+  for (let i = 0; i < count; i++) {
+    const k = i * 21,
+      r = i * 12,
+      j = i * stride
     const root = center(xyz, k),
-      joint = center(xyz, k + 9),
-      tip = new Vector3().fromArray(xyz, k + 18)
-    const n = new Vector3()
+      middle = center(xyz, k + 9)
+    normal
       .crossVectors(edge.fromArray(xyz, k).sub(root), other.fromArray(xyz, k + 3).sub(root))
       .normalize()
-    function node(p: Vector3) {
-      const x = p.clone().applyMatrix4(initial)
-      return { rest: p, x, previous: x.clone() }
-    }
-    return {
-      root,
-      n,
-      joint: node(joint),
-      tip: node(tip),
-      a: root.distanceTo(joint),
-      b: joint.distanceTo(tip),
-    }
-  })
+    end.fromArray(xyz, k + 18)
+    store(rest, r, root)
+    store(rest, r + 3, normal)
+    store(rest, r + 6, middle)
+    store(rest, r + 9, end)
+    data[j] = root.distanceTo(middle)
+    data[j + 1] = middle.distanceTo(end)
+  }
   const previousPose = initial.clone(),
     inverse = initial.clone().invert()
-  const base = new Vector3(),
-    travel = new Vector3(),
-    target = new Vector3()
-  const mid = new Vector3(),
-    end = new Vector3(),
-    correction = new Vector3()
-  type Node = (typeof nodes)[number]['joint']
-  function predict(p: Node, pose: Matrix4, out: Vector3) {
-    // Verlet step with drag relative to the moving groom and an implicit
-    // restoring spring. The prior position carries inertia between ticks.
-    target.copy(p.rest).applyMatrix4(pose)
-    travel.copy(p.rest).applyMatrix4(previousPose).sub(target)
-    out.subVectors(p.x, p.previous).add(travel).multiplyScalar(drag)
-    out
-      .sub(travel)
-      .add(p.x)
-      .add(acceleration)
-      .addScaledVector(target, spring)
-      .divideScalar(1 + spring)
+  function transform(i: number, j: number, pose: Matrix4) {
+    const r = 12 * i
+    store(data, j + baseIndex, base.fromArray(rest, r).applyMatrix4(pose))
+    store(data, j + normalIndex, normal.fromArray(rest, r + 3).transformDirection(pose))
+    store(data, j + jointTarget, mid.fromArray(rest, r + 6).applyMatrix4(pose))
+    store(data, j + tipTarget, end.fromArray(rest, r + 9).applyMatrix4(pose))
   }
-  // Keep the two parallel rings ordered along the outward normal, even
-  // during large accelerations. This also prevents inverted tube faces.
+  const inv = 1 / (1 + spring)
+  // Implicit spring and drag relative to the moving groom. Use the two
+  // previous world positions for inertia, even when the carrier is still.
+  function component(i: number, goal: number, shift: number, gravityStep: number) {
+    const x = data[i],
+      previous = data[i + 3]
+    data[i + 3] = x
+    return ((x - previous + shift) * drag - shift + x + gravityStep + goal * spring) * inv
+  }
+  function predict(index: number, restIndex: number, oldTarget: Vector3 | undefined, out: Vector3) {
+    target.fromArray(data, restIndex)
+    if (oldTarget) travel.subVectors(oldTarget, target)
+    out.set(
+      component(index, target.x, travel.x, acceleration.x),
+      component(index + 1, target.y, travel.y, acceleration.y),
+      component(index + 2, target.z, travel.z, acceleration.z),
+    )
+  }
+  // Keep parallel rings ordered along the surface normal. Most links
+  // need only a length projection. Retain normalization then scaling so
+  // rounding agrees with Vector3.setLength.
   function constrain(origin: Vector3, p: Vector3, length: number) {
-    edge.subVectors(p, origin)
-    const height = edge.dot(normal)
-    const min = 0.12 * length
-    if (height < 0.12 * edge.length()) {
-      edge.addScaledVector(normal, -height)
-      if (edge.lengthSq() < 1e-20) edge.copy(normal).multiplyScalar(length)
-      else edge.setLength(Math.sqrt(length * length - min * min)).addScaledVector(normal, min)
-    } else if (!edge.lengthSq()) edge.copy(normal).multiplyScalar(length)
-    else edge.setLength(length)
+    const x = p.x - origin.x,
+      y = p.y - origin.y,
+      z = p.z - origin.z
+    const d = Math.sqrt(x * x + y * y + z * z)
+    const height = x * normal.x + y * normal.y + z * normal.z
+    if (d && height >= 0.12 * d) {
+      const reciprocal = 1 / d
+      p.set(
+        origin.x + x * reciprocal * length,
+        origin.y + y * reciprocal * length,
+        origin.z + z * reciprocal * length,
+      )
+      return
+    }
+    clampDirection(x, y, z, height, length)
     p.copy(origin).add(edge)
+  }
+  function clampDirection(x: number, y: number, z: number, height: number, length: number) {
+    const min = 0.12 * length
+    edge.set(x, y, z).addScaledVector(normal, -height)
+    if (edge.lengthSq() < 1e-20) edge.copy(normal).multiplyScalar(length)
+    else edge.setLength(Math.sqrt(length * length - min * min)).addScaledVector(normal, min)
   }
   let maxTipDisplacementMm = 0
   function reset(pose: Matrix4, motion?: ReturnType<Solver['motion']>) {
     previousPose.copy(pose)
     inverse.copy(pose).invert()
     maxTipDisplacementMm = 0
-    for (const s of nodes)
-      for (const node of [s.joint, s.tip]) {
-        node.x.copy(node.rest).applyMatrix4(pose)
-        node.previous.copy(node.x)
-        // Inherit the velocity at the attachment, including angular motion.
+    for (let i = 0, j = 0; i < count; i++, j += stride) {
+      transform(i, j, pose)
+      for (const index of [j + joint, j + tip]) {
+        const point = index === j + joint ? mid : end
+        store(data, index, point)
         if (motion) {
-          travel.subVectors(node.x, motion.position)
+          travel.subVectors(point, motion.position)
           edge.crossVectors(motion.spin, travel).add(motion.velocity)
-          node.previous.addScaledVector(edge, -dt)
+          point.addScaledVector(edge, -dt)
         }
+        store(data, index + 3, point)
       }
+    }
   }
+  reset(initial)
+  const oldMid = new Vector3(),
+    oldTip = new Vector3()
+  const batchSize = 32
+  const collapsed = new Uint8Array(batchSize)
   function step(pose: Matrix4) {
     let peak = 0
-    for (const s of nodes) {
-      base.copy(s.root).applyMatrix4(pose)
-      normal.copy(s.n).transformDirection(pose)
-      predict(s.joint, pose, mid)
-      predict(s.tip, pose, end)
-      for (let pass = 0; pass < 4; pass++) {
-        constrain(base, mid, s.a)
-        correction.subVectors(end, mid)
-        const distance = correction.length()
-        if (!distance) break
-        correction.multiplyScalar((0.5 * (distance - s.b)) / distance)
-        mid.add(correction)
-        end.sub(correction)
+    const moved = !pose.equals(previousPose)
+    if (!moved) travel.set(0, 0, 0)
+    // Solve one pass across a small block before returning to the
+    // same strand. This keeps independent roots and divisions in flight.
+    for (let first = 0; first < count; first += batchSize) {
+      const stop = Math.min(first + batchSize, count)
+      for (let i = first; i < stop; i++) {
+        const j = i * stride
+        if (moved) {
+          oldMid.fromArray(data, j + jointTarget)
+          oldTip.fromArray(data, j + tipTarget)
+          transform(i, j, pose)
+        }
+        predict(j + joint, j + jointTarget, moved ? oldMid : undefined, mid)
+        predict(j + tip, j + tipTarget, moved ? oldTip : undefined, end)
+        store(data, j + joint, mid)
+        store(data, j + tip, end)
       }
-      constrain(base, mid, s.a)
-      constrain(mid, end, s.b)
-      s.joint.previous.copy(s.joint.x)
-      s.tip.previous.copy(s.tip.x)
-      s.joint.x.copy(mid)
-      s.tip.x.copy(end)
-      peak = Math.max(peak, end.distanceToSquared(target))
+      collapsed.fill(0)
+      for (let pass = 0; pass <= 4; pass++) {
+        for (let i = first; i < stop; i++) {
+          if (pass !== 4 && collapsed[i - first]) continue
+          const offset = i * stride
+          base.fromArray(data, offset + baseIndex)
+          normal.fromArray(data, offset + normalIndex)
+          mid.fromArray(data, offset + joint)
+          end.fromArray(data, offset + tip)
+          const a = data[offset],
+            b = data[offset + 1]
+          constrain(base, mid, a)
+          if (pass === 4) {
+            constrain(mid, end, b)
+            target.fromArray(data, offset + tipTarget)
+            peak = Math.max(peak, end.distanceToSquared(target))
+          } else {
+            const x = end.x - mid.x,
+              y = end.y - mid.y,
+              z = end.z - mid.z
+            const distance = Math.sqrt(x * x + y * y + z * z)
+            if (distance) {
+              const scale = (0.5 * (distance - b)) / distance
+              mid.x += x * scale
+              mid.y += y * scale
+              mid.z += z * scale
+              end.x -= x * scale
+              end.y -= y * scale
+              end.z -= z * scale
+            } else collapsed[i - first] = 1
+          }
+          store(data, offset + joint, mid)
+          store(data, offset + tip, end)
+        }
+      }
     }
     if (!Number.isFinite(peak)) throw Error('Nonfinite strand displacement')
     maxTipDisplacementMm = Math.sqrt(peak)
-    previousPose.copy(pose)
-    inverse.copy(pose).invert()
+    if (moved) {
+      previousPose.copy(pose)
+      inverse.copy(pose).invert()
+    }
   }
   function geometry() {
     const positions = xyz.slice()
-    for (const [i, s] of nodes.entries()) {
+    for (let i = 0, j = 0; i < count; i++, j += stride) {
       const k = i * 21
-      mid.copy(s.joint.x).applyMatrix4(inverse).sub(s.joint.rest)
-      for (let j = k + 9; j < k + 18; j += 3) edge.fromArray(xyz, j).add(mid).toArray(positions, j)
+      mid
+        .fromArray(data, j + joint)
+        .applyMatrix4(inverse)
+        .sub(other.fromArray(rest, i * 12 + 6))
+      for (let v = k + 9; v < k + 18; v += 3) edge.fromArray(xyz, v).add(mid).toArray(positions, v)
       end
-        .copy(s.tip.x)
+        .fromArray(data, j + tip)
         .applyMatrix4(inverse)
         .toArray(positions, k + 18)
     }
     return { positions, indices: asset.indices.slice() }
   }
-  return { step, geometry, reset, summary: () => ({ count: nodes.length, maxTipDisplacementMm }) }
+  return { step, geometry, reset, summary: () => ({ count, maxTipDisplacementMm }) }
 }
 
 export function strandSystem(frame: Frame, input: PhysicsInput, solver: Solver) {
