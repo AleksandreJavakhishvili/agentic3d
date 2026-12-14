@@ -1,3 +1,4 @@
+import { atSpeed, type Restitution } from './restitution.js'
 import type { SweepHit, SweepSample } from './sphere-crossing.js'
 import { Vector3 } from 'three'
 import type { Body } from './native.js'
@@ -214,7 +215,7 @@ export function impactAudit(onContact?: ContactSink) {
     b: State,
     contact: Manifold,
     mu: number,
-    restitution: number,
+    law: Restitution,
     threshold: number,
   ) {
     const event: Event = { ...clock, pair: [a.instance.name, b.instance.name] }
@@ -233,6 +234,7 @@ export function impactAudit(onContact?: ContactSink) {
         vb = y.velocity()
       const scale = va.length() + vb.length()
       const approach = va.sub(vb).dot(n)
+      const restitution = atSpeed(law, -approach)
       const target = approach < -threshold ? -approach * restitution : 0
       return () => {
         const at = { ...event, point: index }

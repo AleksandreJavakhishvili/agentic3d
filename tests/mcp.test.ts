@@ -1,3 +1,4 @@
+import measured from '../benchmarks/restitution/measured.json' with { type: 'json' }
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import test, { type TestContext } from 'node:test'
@@ -74,6 +75,8 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     return JSON.parse((reply.content as { text: string }[])[0].text)
   }
   assert.match((await ok('authoring_guide')).guide, /compose\(/)
+  const rebound = await ok('calibrate_restitution', measured)
+  assert.ok(rebound.linear.holdout.rmsCoefficientError < rebound.constant.holdout.rmsCoefficientError)
   const fitted = await ok('calibrate_impact', calibration)
   assert.equal(fitted.status, 'validated')
   assert.equal(fitted.friction, 0.25)

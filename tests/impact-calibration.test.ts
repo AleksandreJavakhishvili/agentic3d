@@ -117,7 +117,13 @@ test('validated edit is pinned and reproduces the held-out impact in a native sc
     angularVelocity: [0, wy, 0],
     mass: 2.7,
   })
-  Object.assign(scene.physics!.bodies.right, { shape: 'box' })
+  Object.assign(scene.physics!.bodies.right, {
+    shape: 'box',
+    restitutionCurve: [
+      { speedMmS: 0, restitution: 1 },
+      { speedMmS: 500, restitution: 0.9 },
+    ],
+  })
   const { revision } = await studio.call('replace', {
     base: (await studio.call('inspect', {})).revision,
     label: 'Calibration trial',
@@ -146,6 +152,7 @@ test('validated edit is pinned and reproduces the held-out impact in a native sc
   assert.equal(heldStick.holdout.passed, true)
   assert.equal(heldStick.status, 'unconfirmedFriction')
   assert.equal(heldStick.edit, null)
+  assert.equal(edit.changes.physics.bodies.right.restitutionCurve, undefined)
   const applied = await studio.call('edit', edit)
   const old = await studio.call('inspect', { revision })
   assert.deepEqual(old.scene.physics, scene.physics)

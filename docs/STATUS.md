@@ -153,7 +153,9 @@ Earlier result with independent restoring springs. Running `refinePhysics(evalua
 
 The brush example now uses [12 Hz bending](MODELING.md#strand-dynamics). The [refinement sweep](../benchmarks/fibers/README.md#bending-and-timestep-sensitivity) measured 0.292 mm peak disagreement at four versus eight substeps. Existing scenes retain the original material unless they request bending. A horizontal load test on an upright strand checked equilibrium within 0.5% of a small-displacement reference. [Lean](../verification/README.md#fiber-bending) checks the two local solves algebraically and reconstructs stored bending energy from version 10 observations. Calibration against measured materials and trajectory validation through collisions remain open.
 
-[Impact calibration](PHYSICS.md#calibrate-a-sphere-impact) fits two effective pair coefficients from planar uniform-sphere trials, then evaluates separate observations through the native contact solver. The checked example is synthetic. Physical materials remain uncalibrated until measured data is supplied.
+[Speed-dependent rebound](PHYSICS.md#speed-dependent-rebound) is available on native rigid bodies. In the [measured hurling ball comparison](../benchmarks/restitution/SOURCE.md), fitting a line reduced held-out RMS coefficient error from 0.08736 to 0.05235. This comparison tests the normal rebound response only.
+
+[Impact calibration](PHYSICS.md#calibrate-a-sphere-impact) fits two effective pair coefficients from planar uniform-sphere trials, then evaluates separate observations through the native contact solver. The checked example is synthetic. Joint friction and spin calibration still requires measured planar trials.
 
 [Contact inertia checks](../verification/README.md#reconstruct-contact-momentum) reconstruct both momenta of native rigid bodies in version 16 certificates. Lean also proves the fixed-pose rotational work identity for the three collider formulas. The oblique sphere tests include sliding and sticking with initial spin.
 

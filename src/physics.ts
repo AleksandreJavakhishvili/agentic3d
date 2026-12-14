@@ -1,3 +1,4 @@
+import { restitutionValue, restitutionCurve } from './physics/restitution.js'
 import type { FiberProbe } from './physics/fiber-certificate.js'
 import { carrierMotion } from './physics/impulse.js'
 import type { MechanicalProbe } from './physics/mechanical-certificate.js'
@@ -44,7 +45,8 @@ const contact = {
   ...layerFields,
   shape: z.enum(['box', 'sphere', 'cylinder']),
   friction: z.number().nonnegative().default(0.5),
-  restitution: z.number().min(0).max(1).default(0),
+  restitution: restitutionValue.default(0),
+  restitutionCurve: restitutionCurve.optional(),
 }
 const body = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('fixed'), ...contact }),
@@ -148,6 +150,8 @@ function prepare(frame: Frame) {
   const bounds = boundsReader()
   let compile: ReturnType<typeof poseSampler> | undefined
   const instances = names.map((name) => {
+    if (backend !== 'native' && bodies[name].restitutionCurve)
+      throw Error('restitutionCurve requires native physics: ' + name)
     if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown physics object ' + name)
     const { mesh, matrix } = frame.model.objects[name]
     const position = new Vector3()

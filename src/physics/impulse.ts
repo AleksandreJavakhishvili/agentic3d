@@ -1,3 +1,4 @@
+import { atSpeed, type Restitution } from './restitution.js'
 import type { PhysicsInput, Solver } from '../physics.js'
 import { Quaternion, Vector3 } from 'three'
 
@@ -162,7 +163,7 @@ export function constraint(
   point: Vector3,
   n: Vector3,
   mu: number,
-  restitution: number,
+  law: Restitution,
   threshold: number,
   receipts?: Array<() => Vector3>,
 ) {
@@ -171,6 +172,7 @@ export function constraint(
   const row = (axis: Vector3) => impulseRow(a, b, ra, rb, axis)
   const normal = row(n)
   const approach = normal.speed()
+  const restitution = atSpeed(law, -approach)
   const target = approach < -threshold ? -restitution * approach : 0
   const { tangent, bitangent } = contactBasis(n)
   const u = row(tangent),

@@ -1,3 +1,4 @@
+import { pairRestitution, atSpeed } from './restitution.js'
 import { sphereContact } from './sphere-contact.js'
 import { sphereCrossings, type SweepHit } from './sphere-crossing.js'
 import { refineFriction } from './friction-block.js'
@@ -292,7 +293,7 @@ export const backend: PhysicsBackend = {
               ? 2 * h * Math.max(a.acceleration.length(), b.acceleration.length())
               : gravityThreshold
             const { n, overlap } = c
-            const elasticity = (a.instance.config.restitution + b.instance.config.restitution) / 2
+            const elasticity = pairRestitution(a.instance.config, b.instance.config)
             const mu = (a.instance.config.friction + b.instance.config.friction) / 2
             if (first) {
               const receipts = audit?.record(a, b, c, mu, elasticity, threshold)
@@ -324,7 +325,10 @@ export const backend: PhysicsBackend = {
             }
             const depth = Math.max(0, overlap)
             const approach = b.travel.dot(n) - a.travel.dot(n)
-            const bounce = first && approach >= depth - 1e-9 && approach > threshold * h ? elasticity : 0
+            const bounce =
+              first && approach >= depth - 1e-9 && approach > threshold * h
+                ? atSpeed(elasticity, approach / h)
+                : 0
             const correction = (depth * (1 + bounce)) / (a.invMass + b.invMass)
             a.position.addScaledVector(n, correction * a.invMass)
             b.position.addScaledVector(n, -correction * b.invMass)

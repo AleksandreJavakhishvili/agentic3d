@@ -1,0 +1,231 @@
+{
+  "fit": [
+    {
+      "id": "401_1-05mps",
+      "speedMmS": 5384.4,
+      "restitution": 0.5994
+    },
+    {
+      "id": "401_1-10mps",
+      "speedMmS": 10232.2,
+      "restitution": 0.5492
+    },
+    {
+      "id": "401_1-15mps",
+      "speedMmS": 13975.8,
+      "restitution": 0.46
+    },
+    {
+      "id": "401_1-20mps",
+      "speedMmS": 19852.8,
+      "restitution": 0.4286
+    },
+    {
+      "id": "401_1-25mps",
+      "speedMmS": 24338.4,
+      "restitution": 0.418
+    },
+    {
+      "id": "402_1-05mps",
+      "speedMmS": 5696.8,
+      "restitution": 0.5858
+    },
+    {
+      "id": "402_1-10mps",
+      "speedMmS": 9465.4,
+      "restitution": 0.5292
+    },
+    {
+      "id": "402_1-15mps",
+      "speedMmS": 13490.4,
+      "restitution": 0.473
+    },
+    {
+      "id": "402_1-20mps",
+      "speedMmS": 19688.4,
+      "restitution": 0.438
+    },
+    {
+      "id": "402_1-25mps",
+      "speedMmS": 25602.5,
+      "restitution": 0.4135
+    },
+    {
+      "id": "404_1-05mps",
+      "speedMmS": 5293.4,
+      "restitution": 0.6106
+    },
+    {
+      "id": "404_1-10mps",
+      "speedMmS": 10555.4,
+      "restitution": 0.5236
+    },
+    {
+      "id": "404_1-15mps",
+      "speedMmS": 13633.0,
+      "restitution": 0.4774
+    },
+    {
+      "id": "404_1-20mps",
+      "speedMmS": 19561.0,
+      "restitution": 0.4332
+    },
+    {
+      "id": "404_1-25mps",
+      "speedMmS": 25103.2,
+      "restitution": 0.415
+    },
+    {
+      "id": "405_1-05mps",
+      "speedMmS": 5495.0,
+      "restitution": 0.6384
+    },
+    {
+      "id": "405_1-10mps",
+      "speedMmS": 10687.0,
+      "restitution": 0.5902
+    },
+    {
+      "id": "405_1-15mps",
+      "speedMmS": 13946.25,
+      "restitution": 0.57125
+    },
+    {
+      "id": "405_1-20mps",
+      "speedMmS": 19230.0,
+      "restitution": 0.5186
+    },
+    {
+      "id": "405_1-25mps",
+      "speedMmS": 24404.8,
+      "restitution": 0.5064
+    },
+    {
+      "id": "407_1-05mps",
+      "speedMmS": 5335.4,
+      "restitution": 0.5742
+    },
+    {
+      "id": "407_1-10mps",
+      "speedMmS": 10516.2,
+      "restitution": 0.5014
+    },
+    {
+      "id": "407_1-15mps",
+      "speedMmS": 14099.8,
+      "restitution": 0.4352
+    },
+    {
+      "id": "407_1-20mps",
+      "speedMmS": 19580.0,
+      "restitution": 0.4168
+    },
+    {
+      "id": "407_1-25mps",
+      "speedMmS": 24048.4,
+      "restitution": 0.3976
+    },
+    {
+      "id": "408_1-05mps",
+      "speedMmS": 5458.6,
+      "restitution": 0.5726
+    },
+    {
+      "id": "408_1-10mps",
+      "speedMmS": 10384.6,
+      "restitution": 0.5064
+    },
+    {
+      "id": "408_1-15mps",
+      "speedMmS": 13733.25,
+      "restitution": 0.44775
+    },
+    {
+      "id": "408_1-20mps",
+      "speedMmS": 19162.6,
+      "restitution": 0.428
+    },
+    {
+      "id": "408_1-25mps",
+      "speedMmS": 25143.4,
+      "restitution": 0.3932
+    }
+  ],
+  "holdout": [
+    {
+      "id": "403_1-05mps",
+      "speedMmS": 5560.8,
+      "restitution": 0.5958
+    },
+    {
+      "id": "403_1-10mps",
+      "speedMmS": 10428.4,
+      "restitution": 0.523
+    },
+    {
+      "id": "403_1-15mps",
+      "speedMmS": 13664.2,
+      "restitution": 0.4532
+    },
+    {
+      "id": "403_1-20mps",
+      "speedMmS": 19615.6,
+      "restitution": 0.4368
+    },
+    {
+      "id": "403_1-25mps",
+      "speedMmS": 24468.75,
+      "restitution": 0.4165
+    },
+    {
+      "id": "406_1-05mps",
+      "speedMmS": 5523.4,
+      "restitution": 0.6016
+    },
+    {
+      "id": "406_1-10mps",
+      "speedMmS": 10605.4,
+      "restitution": 0.5176
+    },
+    {
+      "id": "406_1-15mps",
+      "speedMmS": 14933.4,
+      "restitution": 0.447
+    },
+    {
+      "id": "406_1-20mps",
+      "speedMmS": 19326.2,
+      "restitution": 0.436
+    },
+    {
+      "id": "406_1-25mps",
+      "speedMmS": 24890.8,
+      "restitution": 0.4092
+    },
+    {
+      "id": "409_1-05mps",
+      "speedMmS": 5702.8,
+      "restitution": 0.683
+    },
+    {
+      "id": "409_1-10mps",
+      "speedMmS": 10375.6,
+      "restitution": 0.6276
+    },
+    {
+      "id": "409_1-15mps",
+      "speedMmS": 14190.8,
+      "restitution": 0.57
+    },
+    {
+      "id": "409_1-20mps",
+      "speedMmS": 19359.8,
+      "restitution": 0.5506
+    },
+    {
+      "id": "409_1-25mps",
+      "speedMmS": 24102.2,
+      "restitution": 0.42
+    }
+  ]
+}

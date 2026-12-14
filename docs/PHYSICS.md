@@ -67,6 +67,29 @@ Each body requires `type` (`fixed`, `kinematic` or `dynamic`) and `shape` (`box`
 
 Colliders use the center and scaled dimensions of the mesh's local bounding box. Boxes follow object rotation. Spheres use half the largest dimension as radius. Cylinders use half the larger XY dimension as radius and extend along local Z. These are solid approximations. A torus represented by a box will have no collision hole.
 
+## Speed-dependent rebound
+
+For native rigid bodies, set `restitutionCurve` on a body to override its scalar restitution. Supply 2–32 strictly increasing speeds in mm/s and coefficients in [0, 1]. For example, a curve with these two knots gives 0.6 at 200 mm/s.
+
+```json
+[
+  {"speedMmS":100,"restitution":0.8},
+  {"speedMmS":300,"restitution":0.4}
+]
+```
+
+At each point the native impulse solver evaluates both materials at the incoming relative normal speed, including angular velocity. It interpolates linearly between knots, holds the nearest endpoint outside the range, and averages the two results. A scalar material contributes the same value at all speeds. The existing low-speed resting cutoff still applies. Penetration correction uses the normal component of relative center travel per second. Rapier rejects curve scenes, including backend overrides. Omit the field to use scalar restitution again.
+
+The contact audit and certificate report the effective pair coefficient at each point. Lean checks contact response for that reported coefficient. Curve selection and measurement provenance remain outside the proof.
+
+### Fit a curve from normal impacts
+
+Run `npm run -s x calibrate_restitution - <benchmarks/restitution/measured.json` or call the same command via MCP or SDK. Each entry in `fit` and `holdout` has a unique `id`, positive `speedMmS` and observed `restitution`. Use at least two distinct fitting speeds. Reserve separate specimens or trials before fitting. Each set allows up to 512 records. The command cannot detect repeated measurements with changed IDs.
+
+The command fits a constant mean and an endpoint-constrained line by minimizing squared coefficient error. It evaluates each model through the native single-contact solver without gravity or a bounce cutoff. Compare the `holdout` errors for both models and inspect `outsideFitSpeeds` for extrapolation. The result includes a scalar `restitution` and a two-knot `restitutionCurve`. Supply the curve on both bodies to reproduce the fitted pair response. This also changes their interaction with other bodies. The fit itself leaves history unchanged.
+
+The [measured benchmark and data attribution](../benchmarks/restitution/SOURCE.md) cover 219 impacts of nine hurling balls. Three balls were reserved for evaluation. For separate measurements of translation and spin, use the planar calibration below. Its optional scalar edit clears any existing curves on the two target bodies.
+
 ## Calibrate a sphere impact
 
 Use `calibrate_impact` from the SDK, CLI or MCP to estimate a pair's effective restitution and friction. Use a uniform solid sphere and a stationary flat support. The motion must lie in the XZ plane with spin about Y. The model assumes a single instantaneous impact, a +Z surface normal and negligible external impulse during contact. It omits rolling resistance, deformation history and speed-dependent coefficients.

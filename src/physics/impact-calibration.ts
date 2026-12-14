@@ -1,3 +1,4 @@
+import { pairRestitution, type Material } from './restitution.js'
 import { Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
 import type { Scene } from '../types.js'
@@ -111,13 +112,11 @@ function fitFriction(rows: Observation[], radius: number, e: number) {
 
 // Score through the production impulse kernel at first touch. This
 // bypasses time integration and collision detection intentionally.
-function predict(
+export function predictImpact(
   [x, z, w]: Observation['before'],
   radius: number,
-  restitution: number,
-  friction: number,
+  material: Material & { friction: number },
 ) {
-  const material = { friction, restitution }
   const half = new Vector3().setScalar(radius)
   const sphere = {
     ...massProperties(
@@ -146,7 +145,15 @@ function predict(
     orientation: new Quaternion(),
     inverse: new Quaternion(),
   }
-  const solve = constraint(sphere, floor, new Vector3(), new Vector3(0, 0, 1), friction, restitution, 0)
+  const solve = constraint(
+    sphere,
+    floor,
+    new Vector3(),
+    new Vector3(0, 0, 1),
+    material.friction,
+    pairRestitution(material, material),
+    0,
+  )
   solve()
   return [sphere.velocity.x, sphere.velocity.z, sphere.spin.y] as const
 }
@@ -181,7 +188,7 @@ export function calibrateImpact(input: Input) {
     let maxErrorMmS = 0,
       squared = 0
     const observations = rows.map(({ id, before, after }) => {
-      const predicted = predict(before, radiusMm, restitution, evaluatedFriction)
+      const predicted = predictImpact(before, radiusMm, { restitution, friction: evaluatedFriction })
       const residualMmS = predicted.map((v, i) => (v - after[i]) * (i === 2 ? radiusMm : 1))
       for (const d of residualMmS) {
         maxErrorMmS = Math.max(maxErrorMmS, Math.abs(d))
@@ -247,6 +254,7 @@ export function calibrationEdit(
   if (report.status !== 'validated' || report.friction === null) return null
   for (const body of [ball, plane]) {
     body.friction = report.friction
+    delete body.restitutionCurve
     body.restitution = report.restitution
   }
   return { base, label: 'Impact calibration ' + report.inputSha256.slice(0, 12), changes: { physics } }

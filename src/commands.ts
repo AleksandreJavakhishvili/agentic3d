@@ -1,3 +1,4 @@
+import { reboundShape, calibrateRestitution } from './physics/restitution-calibration.js'
 import { calibrationShape, calibrateImpact, calibrationEdit } from './physics/impact-calibration.js'
 import { certificateSchema, contactCertificate } from './physics/certificate.js'
 import { growFibers, fiberShape } from './fibers.js'
@@ -262,6 +263,11 @@ export const commands = {
       const r = store.get(revision)
       return makeMovie(r.scene, r.revision, options)
     },
+  ),
+  calibrate_restitution: command(
+    'Compare constant and linear restitution fits on independent normal impacts with the native solver. Returns an optional scene curve without changing history.',
+    reboundShape,
+    (_, input) => calibrateRestitution(input),
   ),
   calibrate_impact: command(
     'Fit pair restitution and friction for a solid sphere hitting a fixed plane. Score held-out velocities and spin with the native impulse solver. Leaves scene history unchanged.',
