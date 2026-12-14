@@ -166,6 +166,8 @@ function prepare(frame: Frame) {
   const parsed = physicsSchema.parse(config)
   const { gravity, dt, bodies, backend, medium, joints, impulses = [], forces = [] } = parsed
   const motors = Object.values(joints ?? {}).flatMap((j) => ('motor' in j && j.motor ? [j.motor] : []))
+  if (backend !== 'native' && motors.some((m) => 'predictTravel' in m && m.predictTravel))
+    throw Error('predictTravel requires native physics')
   if (parsed.motorStepLimit === undefined && motors.some((m) => m.settleSpeed !== undefined))
     throw Error('settleSpeed requires motorStepLimit')
   if (parsed.motorStepLimit !== undefined) {

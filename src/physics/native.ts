@@ -279,6 +279,7 @@ export const backend: PhysicsBackend = {
             : undefined,
         )
       : undefined
+    const travelPredictor = mounts?.travel
     const crossings = rigidCrossings(fixed, moving, carrier, mounts?.excluded, contactTiming === 'entry')
     const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)
@@ -373,11 +374,13 @@ export const backend: PhysicsBackend = {
     }
     function integrate(h: number, externalLoads: boolean) {
       resting.clear()
+      travelPredictor?.predictTravel(h)
       stats.substeps++
       for (const b of mobile) {
         if (!b.enabled) continue
         advance(b, h)
       }
+      travelPredictor?.restoreTravel(h)
       mounts?.project(h)
       sync()
       const constraints: ReturnType<typeof constraint>[] = []
@@ -589,17 +592,27 @@ export const backend: PhysicsBackend = {
         })
         const obstacleTravel = paths.reduce((d, p) => (p.b.enabled ? Math.max(d, p.sweep) : d), 0)
         let count = 1
-        for (const b of mobile) {
-          if (!b.enabled) continue
-          const config = b.instance.config
-          if (config.type === 'dynamic' && config.ccd) {
-            const angular =
-              b.spin.length() + (b.moment ? b.moment.length() * inverseInertiaBound(b) * dt : 0)
-            const sweep = b.radius ? 0 : angular * b.bound
-            const travel =
-              (b.velocity.length() + sweep + b.acceleration.length() * dt) * dt + obstacleTravel
-            count = Math.max(count, Math.ceil(travel / (0.35 * b.size)))
+        function boundMotion() {
+          for (const b of mobile) {
+            if (!b.enabled) continue
+            const config = b.instance.config
+            if (config.type === 'dynamic' && config.ccd) {
+              const angular =
+                b.spin.length() + (b.moment ? b.moment.length() * inverseInertiaBound(b) * dt : 0)
+              const sweep = b.radius ? 0 : angular * b.bound
+              const travel =
+                (b.velocity.length() + sweep + b.acceleration.length() * dt) * dt + obstacleTravel
+              count = Math.max(count, Math.ceil(travel / (0.35 * b.size)))
+            }
           }
+        }
+        boundMotion()
+        if (travelPredictor) {
+          // Include a motor starting from rest and retain the original
+          // bound when a braking motor predicts a smaller velocity.
+          travelPredictor.predictTravel(dt)
+          boundMotion()
+          travelPredictor.restoreTravel(0)
         }
         if (count > 512)
           throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
@@ -639,6 +652,8 @@ export const backend: PhysicsBackend = {
         for (let i = 1; i <= count; i++) {
           let elapsed = i - 1
           while (elapsed < i) {
+            const preview = crossings || probe ? travelPredictor : undefined
+            preview?.predictTravel(base * (i - elapsed))
             sync()
             const split = crossings?.(
               base * (i - elapsed),
@@ -680,6 +695,7 @@ export const backend: PhysicsBackend = {
                   }
                 }
               }
+            preview?.restoreTravel(0)
             mounts?.prepare(h)
             for (const { b, target, start, origin } of paths)
               drive(b, start, origin, target, end / count, dt)

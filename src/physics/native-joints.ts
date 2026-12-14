@@ -3,7 +3,7 @@ import type { PhysicsInput, Solver } from '../physics.js'
 import type { Body } from './native.js'
 import { motion, placement, jointAudit, type JointObserver, type Reaction } from './joint-audit.js'
 import type { Assembly } from './assembly-certificate.js'
-import { torque, type constraint } from './impulse.js'
+import { torque, spinMomentum, type constraint } from './impulse.js'
 import { hingeAngle } from './joints.js'
 
 type Observer = Parameters<NonNullable<Solver['observeMotors']>>[0]
@@ -136,6 +136,22 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     locked,
     resetImpulses() {
       applied = stopped = 0
+    },
+    predictTravel(h: number, target: number) {
+      if (!axial || !motor || !('velocity' in motor)) return
+      const speed = axial.speed()
+      const gain = h * motor.damping
+      // Use the backward Euler endpoint for drift. Under constant maximum
+      // effort, the mean speed can change by at most half the full kick.
+      const cap = (motor.maxEffort * h * axial.diagonal) / 2
+      let change = clamp((gain * (target - speed)) / (1 + gain), -cap, cap)
+      if (limits)
+        change = clamp(
+          change,
+          Math.min(0, (limits[0] - value) / h - speed),
+          Math.max(0, (limits[1] - value) / h - speed),
+        )
+      axial.push(change / axial.diagonal)
     },
     settled(target: number, dt: number, tolerance: number) {
       if (!axial || !motor) return false
@@ -347,11 +363,55 @@ export function nativeJoints(
       : 0
     const a = roots[j.a],
       b = roots[j.b]
-    return { j, a, b, rate, tolerance: motor?.settleSpeed, acquire: reusableBlock(j, a, b) }
+    return {
+      j,
+      a,
+      b,
+      rate,
+      predict: motor && 'velocity' in motor && motor.predictTravel,
+      tolerance: motor?.settleSpeed,
+      acquire: reusableBlock(j, a, b),
+    }
   })
+  const predictors = pairs.filter((p) => p.predict)
+  const predicted = [...new Set(predictors.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))].map(
+    (body) => ({
+      body,
+      velocity: new Vector3(),
+      spin: new Vector3(),
+      momentum: new Vector3(),
+    }),
+  )
+  // Only the pose uses predicted motion. Restore physical momentum before
+  // the actual joint solve, including for bodies whose inertia has rotated.
+  function predictTravel(h: number) {
+    for (const { body, velocity, spin } of predicted) {
+      velocity.copy(body.velocity)
+      spin.copy(body.spin)
+    }
+    for (const { a, b, j, acquire } of predictors)
+      if (a.enabled && b.enabled) acquire().predictTravel(h, targets.get(j.name)!)
+    for (const { body, spin, momentum } of predicted) {
+      momentum.copy(body.spin).sub(spin)
+      if (!body.spinAxis && momentum.lengthSq())
+        spinMomentum(body, momentum.applyQuaternion(body.inverse)).applyQuaternion(body.orientation)
+    }
+  }
+  function restoreTravel(h: number) {
+    for (const { body, velocity, spin, momentum } of predicted) {
+      if (!body.enabled) continue
+      body.velocity.copy(velocity)
+      if (!h) body.spin.copy(spin)
+      else {
+        body.velocity.addScaledVector(body.acceleration, h)
+        if (momentum.lengthSq()) body.spin.sub(body.spinAxis ? momentum : torque(body, momentum))
+      }
+    }
+  }
   const start = new Map<Mount, ReturnType<typeof block>['locked']>()
   const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
   return {
+    travel: predictors.length ? { predictTravel, restoreTravel } : undefined,
     motorDivisions(dt: number, limit: number, minimum: number) {
       let requested = minimum,
         divisions = minimum

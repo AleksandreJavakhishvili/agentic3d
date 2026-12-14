@@ -192,3 +192,18 @@ Paired measurements on the same Apple M5 Max with Node v24.22.1. Each entry is t
 | Native precise | 6.603 | 2.832 | 1.662 | 0.808 |
 
 Peak travel errors stayed identical to the original measurements. Bundled Rapier took 0.496 and 0.503 ms respectively. Native adaptive ran faster on this slider with higher error. Native precise retained lower error at higher cost. The benchmark does not time certificate generation or desktop rendering. [Slider](../tests/motor-resolution.test.ts) and [rotating mount](../tests/joint-audit.test.ts) tests compare audited and ordinary motion through target changes.
+
+### Predicted travel
+
+The `predicted` row enables [velocity motor travel prediction](PHYSICS.md#predict-velocity-motor-travel) with the same 0.1 step limit and 0.01 mm/s settling tolerance as `adaptive`. Run the bundled benchmark above three times. The table reports the median of all 93 timings for each mode on Apple M5 Max, macOS arm64, Node v24.22.1. Each process evaluates the native modes first in the order shown, then Rapier. Every replay matched within its own mode. Travel and speed errors are the largest absolute deviations from the exponential reference at the 60 tick endpoints and the initial state of this 30 Hz test.
+
+| Mode | Peak travel error (mm) | Peak speed error (mm/s) | Median for 60 ticks (ms) |
+| --- | ---: | ---: | ---: |
+| Native baseline | 0.888889 | 6.33594 | 0.393 |
+| Native refined | 0.053333 | 0.42587 | 2.016 |
+| Native adaptive | 0.053368 | 0.42587 | 0.371 |
+| Native precise | 0.013360 | 0.10782 | 0.854 |
+| Native predicted | 0.007098 | 0.42587 | 0.448 |
+| Rapier baseline | 0.017298 | 1.03798 | 0.545 |
+
+Here the predictor reduced travel lag at unchanged axial speed and motor work compared with adaptive integration. The precise setting retained the smallest speed error. All comparisons are specific to the unloaded slider and these adapters. The benchmark excludes rendering, certificate checks and gameplay. Compare on representative workloads before choosing a backend.

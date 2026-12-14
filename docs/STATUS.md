@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Travel prediction](PHYSICS.md#predict-velocity-motor-travel) for native velocity motors reduces peak slider error from 0.05337 to 0.00710 mm over the same 210 solver intervals. The unloaded test preserves motor work and speed at every tick. Collision subdivision now includes predicted startup motion for these motors.
+
 [Joint equation reuse](PHYSICS-BENCHMARK.md#joint-equation-reuse) reduced median bundled runtime for the precise native slider from 1.662 to 0.808 ms over 60 ticks, preserving measured travel error.
 
 [Motor settling](PHYSICS.md#reduce-work-near-the-motor-target) reduces native solver work near a target. Over 60 ticks at 30 Hz the slider uses 210 intervals instead of 1,200 with a 0.01 mm/s tolerance. Peak travel error increases by less than 0.00004 mm. [Tests](../tests/motor-resolution.test.ts) cover target changes, impulses, travel limits and joint replay across a schedule change.

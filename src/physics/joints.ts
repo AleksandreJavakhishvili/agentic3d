@@ -40,7 +40,16 @@ const axial = {
     .describe('Minimum and maximum relative to the starting pose. Radians for hinges, mm for sliders.'),
   motor: z
     .union([
-      z.strictObject({ ...drive, velocity: component }),
+      z.strictObject({
+        ...drive,
+        velocity: component,
+        predictTravel: z
+          .boolean()
+          .optional()
+          .describe(
+            'Native only. Predict travel using the implicit velocity motor response before resolving contacts.',
+          ),
+      }),
       z.strictObject({ ...drive, position: component, stiffness: z.number().positive().max(1e8) }),
     ])
     .optional(),

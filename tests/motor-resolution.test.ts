@@ -134,14 +134,14 @@ test(
   'offline game uses the refined native motor clock',
   { skip: !process.env.TEST_CHROME },
   async (t) => {
-    await verifyOfflineWin(t, adaptiveSlider(0.01, { dt: 1 / 120, substeps: 2 }), recording)
+    await verifyOfflineWin(t, adaptiveSlider(0.01, { dt: 1 / 120, substeps: 2 }, true), recording)
   },
 )
 
-function adaptiveSlider(settleSpeed = 0.01, overrides: object = {}) {
+function adaptiveSlider(settleSpeed = 0.01, overrides: object = {}, predictTravel = false) {
   const joint = trip.physics.joints.shuttle
   return slider(0.1, {
-    joints: { shuttle: { ...joint, motor: { ...joint.motor, settleSpeed } } },
+    joints: { shuttle: { ...joint, motor: { ...joint.motor, settleSpeed, predictTravel } } },
     ...overrides,
   })
 }
@@ -209,7 +209,7 @@ test('settling needs an explicit speed tolerance and the native step limit', () 
 test('relaxed and full intervals reproduce across joint certificate replay', async (t) => {
   const studio = openStudio()
   t.after(() => studio.close())
-  const frame = adaptiveSlider(0.01, { substeps: 2, dt: 1 / 120 })
+  const frame = adaptiveSlider(0.01, { substeps: 2, dt: 1 / 120 }, true)
   const { revision } = await studio.call('replace', {
     base: (await studio.call('inspect', {})).revision,
     scene: frame.scene,
@@ -253,4 +253,133 @@ test('reusing a joint pose preserves fresh motor and stop impulses after holds, 
     if (tick === 97) assert.equal(plain.jointState().shuttle.travelMm, 0)
   }
   assert.ok(plain.jointState().shuttle.travelMm! > 8)
+})
+
+test('predicted drift reduces travel lag without changing the motor impulse or work', async (t) => {
+  const predicted = await openPhysics(adaptiveSlider(0.01, {}, true), { energy: true })
+  const ordinary = await openPhysics(adaptiveSlider(), { energy: true })
+  t.after(() => {
+    predicted.free()
+    ordinary.free()
+  })
+  let peak = 0
+  for (let i = 1; i <= 60; i++) {
+    predicted.step()
+    ordinary.step()
+    const x = 32 * (i / 30 + Math.expm1(-2 * i) / 60)
+    peak = Math.max(peak, Math.abs(predicted.jointState().shuttle.travelMm! - x))
+    assert.equal(predicted.jointState().shuttle.speedMmS, ordinary.jointState().shuttle.speedMmS)
+    assert.equal(predicted.energy()!.motorWorkJ, ordinary.energy()!.motorWorkJ)
+  }
+  assert.ok(peak < 0.0071)
+  assert.equal(predicted.diagnostics()!.substeps, ordinary.diagnostics()!.substeps)
+})
+
+test('predicted hinge motion respects a capped constant torque from rest', async (t) => {
+  const { hub, hand } = dial.physics.bodies
+  const [width, height] = dial.parts.hand.dimensions
+  const inertia = (hand.mass * (width ** 2 + height ** 2)) / 12
+  const frame = evaluate({
+    ...dial,
+    game: undefined,
+    parts: { ...dial.parts, hand: { ...dial.parts.hand, position: dial.parts.hub.position } },
+    physics: {
+      backend: 'native',
+      dt: 1 / 30,
+      gravity: [0, 0, 0],
+      bodies: { hub, hand: { ...hand, ccd: false } },
+      joints: {
+        shaft: {
+          type: 'hinge',
+          axis: [0, 0, 1],
+          a: 'hub',
+          b: 'hand',
+          motor: { velocity: 20, damping: 60, predictTravel: true, maxEffort: inertia * 6 },
+        },
+      },
+    },
+  })
+  const w = await openPhysics(frame, { energy: true })
+  t.after(() => w.free())
+  for (let i = 1; i <= 10; i++) {
+    w.step()
+    const { angleRad, speedRadS } = w.jointState().shaft
+    assert.ok(Math.abs(angleRad! - 3 * (i / 30) ** 2) < 1e-10)
+    assert.ok(Math.abs(speedRadS! - (6 * i) / 30) < 1e-10)
+    assert.ok(Math.abs(w.energy()!.motorWorkJ - (inertia * speedRadS! ** 2) / 2e6) < 1e-12)
+  }
+})
+
+for (const contactTiming of [undefined, 'entry'])
+  test(
+    'motor prediction from rest holds against a thin obstacle with ' +
+      (contactTiming ?? 'default') +
+      ' CCD',
+    async (t) => {
+      const { car } = trip.parts
+      const { shuttle } = trip.physics.joints
+      const frame = evaluate({
+        ...trip,
+        game: undefined,
+        parts: {
+          ...trip.parts,
+          car: { ...car, dimensions: [0.2, 2, 2] },
+          wall: { ...car, position: [-39.45, 0, 3.5], dimensions: [0.1, 4, 4] },
+        },
+        physics: {
+          ...trip.physics,
+          dt: 1 / 30,
+          substeps: 1,
+          contactTiming,
+          bodies: { ...trip.physics.bodies, wall: { type: 'fixed', shape: 'box' } },
+          joints: { shuttle: { ...shuttle, motor: { ...shuttle.motor, predictTravel: true } } },
+        },
+      })
+      const w = await openPhysics(frame)
+      t.after(() => w.free())
+      for (let i = 0; i < 4; i++) {
+        w.step()
+        assert.deepEqual(w.contacts(), [['car', 'wall']])
+        assert.ok(Math.abs(w.jointState().shuttle.travelMm! - 0.4) < 1e-9)
+        assert.ok(Math.abs(w.jointState().shuttle.speedMmS!) < 1e-9)
+      }
+    },
+  )
+
+test('oblique predicted travel shares the drive across unequal dynamic masses', async (t) => {
+  const frame = evaluate({
+    ...trip,
+    game: undefined,
+    parts: { ...trip.parts, rail: { ...trip.parts.rail, position: trip.parts.car.position } },
+    physics: {
+      ...trip.physics,
+      dt: 1 / 60,
+      substeps: 1,
+      motorStepLimit: 0.1,
+      bodies: {
+        rail: { type: 'dynamic', shape: 'box', mass: 3 },
+        car: { type: 'dynamic', shape: 'box', mass: 2 },
+      },
+      joints: {
+        shuttle: {
+          type: 'slider',
+          a: 'rail',
+          b: 'car',
+          axis: [0.6, 0.8, 0],
+          motor: { damping: 50, velocity: 25, maxEffort: 10000, predictTravel: true },
+        },
+      },
+    },
+  })
+  const world = await openPhysics(frame)
+  t.after(() => world.free())
+  for (let tick = 1; tick <= 60; tick++) {
+    world.step()
+    const a = world.motion('rail').velocityMmS,
+      b = world.motion('car').velocityMmS
+    assert.ok(Math.hypot(...a.map((v, k) => 3 * v + 2 * b[k])) < 1e-10)
+    const seconds = tick / 60
+    const reference = 25 * (seconds + Math.expm1(-50 * seconds) / 50)
+    assert.ok(Math.abs(world.jointState().shuttle.travelMm! - reference) < 0.0081)
+  }
 })

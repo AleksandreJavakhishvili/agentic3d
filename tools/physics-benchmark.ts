@@ -170,7 +170,7 @@ async function motorResponse(backend: Backend, repeats: number) {
   const { velocity, damping } = shuttle.motor
   const dt = 1 / 30,
     ticks = 60
-  async function run(motorStepLimit?: number, settleSpeed?: number) {
+  async function run(motorStepLimit?: number, settleSpeed?: number, predictTravel?: boolean) {
     const frame = evaluate({
       ...trip,
       physics: {
@@ -179,22 +179,34 @@ async function motorResponse(backend: Backend, repeats: number) {
         dt,
         substeps: 1,
         motorStepLimit,
-        joints: { shuttle: { ...shuttle, motor: { ...shuttle.motor, settleSpeed } } },
+        joints: { shuttle: { ...shuttle, motor: { ...shuttle.motor, settleSpeed, predictTravel } } },
       },
     })
     const first = await simulate(frame, ticks, 1)
     if (first.frames.length !== ticks + 1 || first.dt !== dt) throw Error('Unexpected motor clock')
+    let peakSpeedErrorMmS = 0
     const errors = first.frames.map(({ step, joints }, i) => {
-      const travel = joints?.shuttle.travelMm
-      if (step !== i || travel === undefined || !Number.isFinite(travel))
+      const travel = joints?.shuttle.travelMm,
+        speed = joints?.shuttle.speedMmS
+      if (
+        step !== i ||
+        travel === undefined ||
+        !Number.isFinite(travel) ||
+        speed === undefined ||
+        !Number.isFinite(speed)
+      )
         throw Error('Invalid motor sample ' + i)
       const t = step * dt
-      return Math.abs(travel - velocity * (t + Math.expm1(-damping * t) / damping))
+      const response = -Math.expm1(-damping * t)
+      peakSpeedErrorMmS = Math.max(peakSpeedErrorMmS, Math.abs(speed - velocity * response))
+      return Math.abs(travel - velocity * (t - response / damping))
     })
     const stats = (await simulate(frame, ticks, ticks, { profile: true })).profile!.diagnostics
     return {
       motorStepLimit,
       settleSpeed,
+      predictTravel,
+      peakSpeedErrorMmS,
       peakErrorMm: Math.max(...errors),
       intervals: stats?.substeps,
       relaxedIntervals: stats?.motorRelaxedIntervals,
@@ -211,6 +223,7 @@ async function motorResponse(backend: Backend, repeats: number) {
       refined: await run(0.1),
       adaptive: await run(0.1, 0.01),
       precise: await run(0.025, 0.01),
+      predicted: await run(0.1, 0.01, true),
     }),
   }
 }

@@ -785,6 +785,20 @@ The solver retains full motor sampling for animated supports, direct acceleratio
 
 `profile.diagnostics.motorRelaxedIntervals` counts configured substeps where settling actually reduced the requested number of intervals. Check it alongside `substeps` and [compare against the fixed schedule](PHYSICS-BENCHMARK.md#motor-response). Contacts or loads transmitted by other joints can arrive during a relaxed interval. Changes to the shared solver clock can affect other bodies and solver-sampled game rules. Leave the tolerance unset when those changes matter.
 
+### Predict velocity motor travel
+
+For native velocity motors, set `predictTravel: true` on a hinge or slider motor to estimate motion during the interval before the final impulse solve. The default remains off for existing projects. Position motors and the Rapier adapter do not support this option. To reproduce the [benchmark](PHYSICS-BENCHMARK.md#predicted-travel), use the 30 Hz slider script above with this additional line before printing the scene.
+
+```js
+Object.assign(s.physics.joints.shuttle.motor, { settleSpeed: 0.01, predictTravel: true })
+```
+
+With starting axial speed v, target u, damping d and duration h, the predictor adds `h d (u − v) / (1 + h d)` to the speed used to advance the pose. This is the implicit endpoint velocity change of an unloaded drive. Over successive steps it reduces the lag from drifting at the previous speed. Under sustained maximum effort, the mean velocity increment is half the full kick. The predictor therefore caps the change at half the effort budget times the inverse effective mass. Travel limits further restrict this estimate.
+
+The solver distributes the estimate across both endpoints through the joint's projected response. It restores the physical linear and angular momentum before position correction and the contact and motor impulse solve. The actual solve still owns the full effort budget. CCD subdivision considers both starting and predicted motion. This also covers a motor starting at zero speed. [Regression tests](../tests/motor-resolution.test.ts) exercise a capped hinge, an unloaded slider, and a slider held against a 0.1 mm obstacle with both CCD modes.
+
+Each predictor uses the current state in joint order. Contact reactions, load changes, rotating supports and other joint constraints may change the velocity achieved. A collision split shortens the interval and the solver recalculates the estimate. This method is approximate, and it can change contact and game timing. Check timestep sensitivity on the actual scene. Lean checks the recorded final velocity solves. It does not prove the continuous trajectory or the predictor's accuracy.
+
 ## Springs and elastic cables
 
 The [pendulum wave](../examples/pendulum-wave.json) hangs seven colored spheres from a rotated rail. Each sphere has two elastic cables. Reduced gravity slows the swing for review. Try the [movie](../../Pendulum%20wave.mp4) or [animated GLB](../../Pendulum%20wave.glb). Reproduce from the studio directory in a fresh workspace.
