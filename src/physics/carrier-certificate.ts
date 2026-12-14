@@ -55,6 +55,22 @@ export type CarrierProbe = {
   ) => void
 }
 
+export function motionLiteral(
+  m: z.output<typeof motion>,
+  { literal, vector }: ReturnType<typeof literals>,
+): string {
+  return (
+    '⟨' +
+    [
+      vector(m.velocityMmS),
+      vector(m.spinRadS),
+      vector(m.orientation.slice(0, 3)),
+      literal(m.orientation[3]),
+    ].join(',') +
+    '⟩'
+  )
+}
+
 // Only validated numbers enter the predicate. Preserve the per-layer
 // values so the Lean kernel performs the sum, including cancellation.
 export function carrierPredicate(
@@ -65,16 +81,8 @@ export function carrierPredicate(
   for (const state of [before, after])
     values.push(...state.velocityMmS, ...state.spinRadS, ...state.orientation)
   for (const load of loads) values.push(...load.newtons, ...load.torqueNmm)
-  const { scale, literal, vector } = literals(values)
-  const encode = (m: z.output<typeof motion>) =>
-    '⟨' +
-    [
-      vector(m.velocityMmS),
-      vector(m.spinRadS),
-      vector(m.orientation.slice(0, 3)),
-      literal(m.orientation[3]),
-    ].join(',') +
-    '⟩'
+  const encoding = literals(values)
+  const { scale, literal, vector } = encoding
   const list = loads.map((l) => '⟨' + vector(l.newtons) + ',' + vector(l.torqueNmm) + '⟩')
   return (
     'Carrier.accepts ' +
@@ -84,8 +92,8 @@ export function carrierPredicate(
       literal(dt),
       shapes.indexOf(shape),
       vector(dimensions),
-      encode(before),
-      encode(after),
+      motionLiteral(before, encoding),
+      motionLiteral(after, encoding),
       '[' + list.join(',') + ']',
     ].join(' ')
   )

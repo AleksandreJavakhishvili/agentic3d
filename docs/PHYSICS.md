@@ -591,3 +591,5 @@ residualJ = totalJ − initialJ − inputJ − forceWorkJ − torqueWorkJ
 Cloth, driven supports, animated roots and dynamic fibers without a physical mass are rejected. The monitor observes solver state and shares engine mass properties. See the [proof boundaries](../verification/README.md#energy-bounds) and [brush experiment](../benchmarks/fibers/README.md#energy-balance).
 
 For a substep stream, pass `onEnergy(reading) { ... }` to `openPhysics`. This enables accounting and delivers a fresh `EnergyReading` after each substep. Use `world.energy()` for the initial reading and `reading.samples` for the running substep count. The [Lean replay](../verification/energy.ts) uses this interface.
+
+Use `world.strandNodes(layer)` to inspect a detached array in strand order. Each entry contains a joint and tip with world-space `positionMm`, `previousMm` and `targetMm` triples. Previous positions encode the solver velocity after contact correction. Divide displacement by the substep duration to recover velocity. The [mechanical checks](../verification/README.md#energy-bounds) use these values directly.

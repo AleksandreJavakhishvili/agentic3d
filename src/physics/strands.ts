@@ -456,6 +456,26 @@ export function strandSystem(
       loads?.finish(index, count)
     },
     load: (name: string) => loads?.read(name),
+    nodes(name: string) {
+      const {
+        system: { data },
+      } = findLayer(name)
+      const { stride, joint, tip, jointTarget, tipTarget } = layout
+      const xyz = (offset: number): [number, number, number] => [
+        data[offset],
+        data[offset + 1],
+        data[offset + 2],
+      ]
+      const node = (current: number, target: number) => ({
+        positionMm: xyz(current),
+        previousMm: xyz(current + 3),
+        targetMm: xyz(target),
+      })
+      return Array.from({ length: data.length / stride }, (_, i) => {
+        const base = i * stride
+        return { joint: node(base + joint, base + jointTarget), tip: node(base + tip, base + tipTarget) }
+      })
+    },
     geometry(name: string) {
       return findLayer(name).system.geometry()
     },

@@ -394,6 +394,11 @@ export async function openPhysics(
       check()
       return strands?.state(name) ?? {}
     },
+    strandNodes(name: string) {
+      check()
+      if (!strands) throw Error('No dynamic fibers')
+      return strands.nodes(name)
+    },
     strandGeometry(name: string) {
       check()
       if (!strands) throw Error('No dynamic fibers')

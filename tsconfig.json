@@ -10,5 +10,5 @@
     "noEmit": true,
     "resolveJsonModule": true
   },
-  "include": ["src", "tests", "examples", "tools"]
+  "include": ["src", "tests", "examples", "tools", "verification/lean/generate.ts"]
 }

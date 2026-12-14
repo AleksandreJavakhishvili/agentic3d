@@ -149,3 +149,26 @@ test('SDK observers get independent snapshots in substep order', async (t) => {
   assert.ok(w.energy()!.totalJ < 1e-4)
   assert.ok(w.energy()!.peakGain.valueJ < 1e-9)
 })
+
+test('strand node history preserves substep velocity and cannot mutate the solver', async (t) => {
+  const scene = coastingBrush('native', 1e-6)
+  scene.physics!.substeps = 8
+  const w = await openPhysics(evaluate(scene))
+  t.after(() => w.free())
+  const nodes = w.strandNodes('coarse')
+  assert.equal(nodes.length, 96)
+  for (const { joint, tip } of nodes)
+    for (const node of [joint, tip]) {
+      assert.deepEqual(node.positionMm, node.targetMm)
+      const vx = ((node.positionMm[0] - node.previousMm[0]) * 8) / w.dt
+      assert.ok(Math.abs(vx - 80) < 1e-9)
+    }
+  const saved = structuredClone(nodes)
+  nodes[0].joint.positionMm[1] = 500
+  nodes[1].tip.previousMm[2] = -9
+  nodes[2].joint.targetMm[0] = 20
+  assert.deepEqual(w.strandNodes('coarse'), saved)
+  assert.throws(() => w.strandNodes('missing'), /Unknown dynamic fiber/)
+  w.step()
+  assert.notDeepEqual(w.strandNodes('coarse'), saved)
+})

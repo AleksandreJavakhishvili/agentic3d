@@ -101,6 +101,7 @@ for (const source of [
   'Contact',
   'Balance',
   'Carrier',
+  'Mechanical',
 ]) {
   console.log(
     readFileSync(new URL(`./${source}.lean`, import.meta.url), 'utf8').replace(/^import Std\r?\n/, ''),
