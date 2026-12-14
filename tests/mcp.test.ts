@@ -35,6 +35,19 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   const asset = await ok('compile_glb', { source: JSON.stringify(initial.scene) })
   const bytes = readFileSync(asset.asset)
   assert.equal(bytes.length, asset.bytes)
+  const source = readFileSync('examples/animation.json', 'utf8')
+  const clip = await ok('compile_glb', {
+    source,
+    motion: { fps: 10, duration: 0.35, interpolation: 'STEP' },
+  })
+  assert.deepEqual(clip.motion.staticTracks, ['camera.span', 'lights.key.power'])
+  const binary = readFileSync(clip.asset)
+  const doc = JSON.parse(binary.toString('utf8', 20, 20 + binary.readUInt32LE(12)))
+  const sampler = doc.animations[0].samplers[0]
+  assert.equal(sampler.interpolation, 'STEP')
+  assert.equal(doc.accessors[sampler.input].count, 5)
+  assert.equal(doc.accessors[sampler.input].max[0], Math.fround(0.35))
+  assert.equal((await call('compile_glb', { source, motion: { fps: 121 } })).isError, true)
   const imported = await ok('import_shot', { glb: bytes.toString('base64') })
   assert.deepEqual(imported.shot.lights, initial.scene.lights)
   assert.equal((await ok('inspect')).revision, 1)

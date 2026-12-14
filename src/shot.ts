@@ -18,7 +18,7 @@ const shotSchema = sceneSchema
 const axis = new Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2)
 export const modelBasis = { scale: [0.001, 0.001, 0.001], rotation: axis.toArray() }
 
-function pose(position: number[], target: number[], roll?: number) {
+export function pose(position: number[], target: number[], roll?: number) {
   const [x, y, z] = position
   return {
     translation: [x / 1000, z / 1000, -y / 1000],
@@ -37,7 +37,9 @@ export function addShot(doc: GLTF.IGLTF, scene: Scene, aspect: number) {
   const { eye, target, span } = camera
   doc.scenes![0].extras = { agentic3dShot: shot }
   function attach(node: GLTF.INode) {
-    doc.scenes![0].nodes!.push(doc.nodes!.push(node) - 1)
+    const index = doc.nodes!.push(node) - 1
+    doc.scenes![0].nodes!.push(index)
+    return index
   }
   // Native span is the full vertical frame in millimetres. Camera nodes
   // live outside the scaled model root because glTF ignores camera scale.
@@ -49,13 +51,17 @@ export function addShot(doc: GLTF.IGLTF, scene: Scene, aspect: number) {
       orthographic: { xmag: ymag * aspect, ymag, znear: 1e-8, zfar: 100 },
     },
   ]
-  attach({ name: 'Studio camera', camera: 0, ...pose(eye, target) })
+  const lightNodes = new Map<string, number>()
+  const cameraNode = attach({ name: 'Studio camera', camera: 0, ...pose(eye, target) })
   const emitters = Object.entries(lights).map(([name, l], light) => {
-    attach({
+    lightNodes.set(
       name,
-      ...pose(l.position, l.target ?? [0, 0, 0], l.roll),
-      extensions: { KHR_lights_punctual: { light } },
-    })
+      attach({
+        name,
+        ...pose(l.position, l.target ?? [0, 0, 0], l.roll),
+        extensions: { KHR_lights_punctual: { light } },
+      }),
+    )
     // A wide spot approximates the panel's forward emission. Convert
     // inverse square attenuation from mm to m. Power is scene-relative.
     return {
@@ -70,6 +76,7 @@ export function addShot(doc: GLTF.IGLTF, scene: Scene, aspect: number) {
     doc.extensions = { ...doc.extensions, KHR_lights_punctual: { lights: emitters } }
     ;(doc.extensionsUsed ??= []).push('KHR_lights_punctual')
   }
+  return { camera: cameraNode, lights: lightNodes }
 }
 
 // Only decode the JSON chunk. Never follow external resources.

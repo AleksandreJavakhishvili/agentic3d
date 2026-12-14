@@ -45,3 +45,21 @@ With `fill`, the engine projects model vertices into camera space and frames the
 The [glTF camera](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html#cameras) is orthographic. Studio coordinates are converted from Z-up millimetres to Y-up metres. Each rectangular emitter gets a wide spotlight proxy through [KHR_lights_punctual](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_lights_punctual). A proxy lacks the panel's shape, reflections and soft shadows. Intensity is an approximation in scene-relative units. Other viewers may apply their own cameras, environments and tone curves.
 
 The default scene stores the exact studio shot as `extras.agentic3dShot` version 1. Reimport reads that snapshot only. Third-party tools can strip metadata or edit the standard nodes independently. The command does not reconstruct arbitrary GLB geometry, animation, or edits to those nodes. Keep scene.json to continue editing the full model.
+
+## Animated GLB
+
+By default GLB contains a still. To export a playable clip in a scratch workspace, run the following in a POSIX shell.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+npm run -s open -- examples/animation.json
+npm run -s x export '{"motion":{"fps":30}}'
+npm run -s open -- examples/physics.json
+npm run -s x export '{"shot":false,"motion":{"fps":60,"duration":1.5}}'
+```
+
+The same motion object works with MCP export, compile_glb and the SDK function `glb(evaluate(scene), { motion: {} })`. An empty object uses 30 fps and the authored clip length or one second for physics alone. Choose 1–120 integer fps and 0.001–60 seconds. Long authored clips require an explicit shorter duration. The encoder limits work to one million node samples and rejects sheared transforms and clips with no sampled changes.
+
+Each bake includes time zero and the exact end time, rounded to float32 for GLB. Simulated bodies and their attached parts use the movie sampler. A looping track wraps at its endpoint. Players choose whether to repeat the clip. LINEAR interpolation approximates movement between samples. Set `"interpolation":"STEP"` for held poses across the entire clip. Use enough samples to capture fast rotations and short events.
+
+With shot enabled, the camera and spotlight proxies can move. Zoom, exposure and light power stay at their initial values. The export manifest, compile_glb result and animation extras list these source tracks under `staticTracks`. The editable scene.json retains all original curves and simulation parameters.

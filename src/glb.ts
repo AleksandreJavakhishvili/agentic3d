@@ -1,9 +1,11 @@
+import { bakeMotion, type BakeOptions } from './glb-motion.js'
+import { sampleScene } from './animation.js'
 import type { GLTF } from '@gltf-transform/core'
 import { Color } from 'three'
 import { addShot, modelBasis } from './shot.js'
 import type { Frame } from './types.js'
 
-export type ExportOptions = { shot?: boolean; aspect?: number }
+export type ExportOptions = { shot?: boolean; aspect?: number; motion?: BakeOptions }
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 const aligned = (n: number) => Math.ceil(n / 4) * 4
 
@@ -29,7 +31,10 @@ function pack(doc: GLTF.IGLTF, arrays: ArrayBufferView[], size: number) {
   return out
 }
 
-export async function glb({ scene, model }: Frame, { shot = true, aspect = 4 / 3 }: ExportOptions = {}) {
+export async function glb(
+  { scene, model }: Frame,
+  { motion, shot = true, aspect = 4 / 3 }: ExportOptions = {},
+) {
   const children: number[] = []
   const nodes: GLTF.INode[] = [{ name: scene.name, ...modelBasis, children }]
   const accessors: GLTF.IAccessor[] = [],
@@ -51,6 +56,7 @@ export async function glb({ scene, model }: Frame, { shot = true, aspect = 4 / 3
   function add(
     data: Float32Array | Uint16Array | Uint32Array,
     bounds?: { min: number[]; max: number[] },
+    kind?: 'SCALAR' | 'VEC3' | 'VEC4',
   ) {
     const vertex = data instanceof Float32Array
     const bufferView = arrays.length
@@ -59,15 +65,15 @@ export async function glb({ scene, model }: Frame, { shot = true, aspect = 4 / 3
       buffer: 0,
       byteOffset: size,
       byteLength: data.byteLength,
-      target: vertex ? 34962 : 34963,
+      target: kind ? undefined : vertex ? 34962 : 34963,
     })
     size += aligned(data.byteLength)
     return (
       accessors.push({
         bufferView,
         componentType: vertex ? 5126 : data instanceof Uint16Array ? 5123 : 5125,
-        count: vertex ? data.length / 3 : data.length,
-        type: vertex ? 'VEC3' : 'SCALAR',
+        count: data.length / (kind === 'VEC4' ? 4 : kind === 'SCALAR' || !vertex ? 1 : 3),
+        type: kind ?? (vertex ? 'VEC3' : 'SCALAR'),
         ...bounds,
       }) - 1
     )
@@ -131,7 +137,8 @@ export async function glb({ scene, model }: Frame, { shot = true, aspect = 4 / 3
       }) - 1,
     )
   }
+  const shotNodes = shot ? addShot(doc, motion ? sampleScene(scene, 0) : scene, aspect) : undefined
+  if (motion) await bakeMotion(doc, { scene, model }, motion, shotNodes, add)
   doc.buffers = [{ byteLength: size }]
-  if (shot) addShot(doc, scene, aspect)
   return pack(doc, arrays, size)
 }

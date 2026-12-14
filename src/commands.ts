@@ -1,3 +1,4 @@
+import { bakeSchema } from './glb-motion.js'
 import { compareRevisions, reviewEdit } from './revisions.js'
 import { qualityShape } from './tracer.js'
 import { labShape, packageLab } from './surfaces/lab.js'
@@ -49,7 +50,13 @@ const revisionPage = {
   limit: z.int().min(1).max(100).default(30),
 }
 const read = { revision: revision.optional() }
-const output = { shot: z.boolean().default(true), aspect: aspectSchema.optional() }
+const output = {
+  motion: bakeSchema
+    .optional()
+    .describe('Bake transform animation and physics. Zoom, exposure and power remain static.'),
+  shot: z.boolean().default(true),
+  aspect: aspectSchema.optional(),
+}
 export const commands = {
   package_motion_lab: command(
     'Build offline cloth, water and wind simulations.',
@@ -255,6 +262,7 @@ export const commands = {
       const saved = await snapshot(record, args.renderId)
       return exportProject(evaluate(saved.scene), record.revision, {
         shot: args.shot,
+        motion: args.motion,
         aspect: args.aspect ?? saved.aspect,
         renderId: args.renderId,
       })
