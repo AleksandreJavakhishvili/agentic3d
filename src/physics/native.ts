@@ -203,7 +203,44 @@ export const backend: PhysicsBackend = {
     const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)
     const contacts = new Map<number, [string, string]>()
+    const resting = new Map<number, [Body, Body]>()
+    const pushed = new Set<Body>()
+    function solveContacts(constraints: ReturnType<typeof constraint>[], supported: Set<Body>) {
+      function relax(limit: number, friction: boolean) {
+        for (let i = 0; i < limit; i++) {
+          let change = 0
+          for (const solve of constraints) change = Math.max(change, solve(friction))
+          if (change < 1e-11) break
+        }
+      }
+      // Distribute the normal load before friction. Otherwise transient
+      // slip at the first corner can torque an entire resting stack.
+      if (supported.size) relax(Math.min(480, 18 * supported.size ** 2), false)
+      relax(hasAngularContacts ? 64 : 6, true)
+    }
+    function resolvePush() {
+      const constraints: ReturnType<typeof constraint>[] = []
+      const supported = new Set<Body>()
+      // Spring and scripted impulses act at the start of the tick. Transfer
+      // them across existing inelastic face contacts before ballistic drift.
+      // A velocity solve after drift alone loses a little distance every tick.
+      for (const [key, [a, b]] of resting) {
+        if (!pushed.has(a) && !pushed.has(b)) continue
+        if (!a.enabled || !b.enabled || !canCollide(a.groups, b.groups)) continue
+        stats.pairChecks++
+        stats.narrowPhaseTests++
+        const c = contact(a, b)
+        if (!c || c.points.length < 3) continue
+        contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
+        const mu = (a.instance.config.friction + b.instance.config.friction) / 2
+        for (const point of c.points) constraints.push(constraint(a, b, point, c.n, mu, 0, Infinity))
+        supported.add(a)
+        supported.add(b)
+      }
+      if (constraints.length) solveContacts(constraints, supported)
+    }
     function integrate(h: number, externalLoads: boolean) {
+      resting.clear()
       stats.substeps++
       for (const b of moving) {
         if (!b.enabled) continue
@@ -260,6 +297,7 @@ export const backend: PhysicsBackend = {
                 )
               }
               if (c.points.length >= 3) {
+                if (b.invMass && !elasticity) resting.set(key, [a, b])
                 if (a.invMass && !a.radius) supported.add(a)
                 if (b.invMass && !b.radius) supported.add(b)
               }
@@ -286,17 +324,7 @@ export const backend: PhysicsBackend = {
         }
         if (!penetrations) break
       }
-      function relax(limit: number, friction: boolean) {
-        for (let i = 0; i < limit; i++) {
-          let change = 0
-          for (const solve of constraints) change = Math.max(change, solve(friction))
-          if (change < 1e-11) break
-        }
-      }
-      // Distribute the normal load before friction. Otherwise transient
-      // slip at the first corner can torque an entire resting stack.
-      if (supported.size) relax(Math.min(480, 18 * supported.size ** 2), false)
-      relax(hasAngularContacts ? 64 : 6, true)
+      solveContacts(constraints, supported)
       // The ballistic prediction includes gravity over h but no friction.
       // Integrate the isolated contact's tangential impulse at mid-step.
       for (const [body, start] of rolling) {
@@ -329,12 +357,15 @@ export const backend: PhysicsBackend = {
       },
       impulse(i, delta, point) {
         const b = bodies[i]
+        pushed.add(b)
         const push = new Vector3(...delta)
         b.velocity.addScaledVector(push, b.invMass)
         if (point) b.spin.add(torque(b, point.clone().sub(b.position).cross(push)))
       },
       reset(i) {
         const b = bodies[i]
+        pushed.delete(b)
+        for (const [key, pair] of resting) if (pair.includes(b)) resting.delete(key)
         Object.assign(b, makeBody(b.instance), { enabled: b.enabled, groups: b.groups })
       },
       setGroups(i, groups) {
@@ -345,6 +376,8 @@ export const backend: PhysicsBackend = {
       },
       step(seconds, external, probe) {
         contacts.clear()
+        if (pushed.size) resolvePush()
+        pushed.clear()
         for (const b of moving) {
           b.acceleration.copy(g)
           b.moment = undefined

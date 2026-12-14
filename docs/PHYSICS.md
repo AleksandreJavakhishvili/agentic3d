@@ -237,13 +237,29 @@ A single entry in `physics.springs` can look like this.
 ```
 
 - A and B must be distinct physics bodies. At least one must be dynamic. Expanded prefab names work. [Prefab springs](PREFABS.md#reusable-mechanisms) use local references within their definition. Each optional anchor is a local XYZ offset in millimetres from the collider center, rotated with the body. Off-center loads apply torque. Omitted anchors use the center.
-- Rest length is in mm, stiffness in N/m and axial damping in kg/s. Damping defaults to zero. A spring pushes and pulls by default. A tension-only cable goes slack below rest length and never pushes. Coincident endpoints have no force direction and carry zero load.
+- Rest length is in mm, stiffness in N/m and damping in kg/s. Damping defaults to zero. A spring pushes and pulls by default. A tension-only cable goes slack below rest length and never pushes. In the default `axial` mode coincident endpoints have no force direction and carry zero load.
+- Set `mode` to `point` for a compliant mount. Use `restLength` zero and leave `tensionOnly` false. The solver applies stiffness and damping along three world axes, including damping transverse motion at zero separation. A single mount permits rotation around the attachment. Spread several mounts across a surface to resist rotation.
 - The optional visual names a circular cylinder part without a body, parent, children or tracks. Its XY diameter is preserved. Its matrix spans the two anchors with a minimum displayed length of 0.001 mm. This connector has no collision geometry. Disabling an endpoint suspends the constraint and hides the visual in sandbox play.
-- Read `springLoads` on a simulation sample or call `world.springLoads()` in the SDK. Values are signed impulses divided by the last fixed timestep in millinewtons. Positive means tension. Disabled connections are absent. Tick zero has no loads.
+- Read `springLoads` on a simulation sample or call `world.springLoads()` in the SDK. Loads are impulses divided by the last fixed timestep in millinewtons. Axial loads are signed with positive tension. Point loads report the vector magnitude. Disabled connections are absent. Tick zero has no loads.
 
 Both adapters use the same implicit spring and damper calculation before collision resolution. Each tick solves up to twelve passes in name order and applies equal and opposite impulses to dynamic endpoints. Kinematic speed comes from the next anchor position. Contact resolution and spring loads interact on subsequent ticks. Large timesteps can damp fast motion. Choose a smaller timestep for stiff networks. Cables model elastic extension along a straight segment, without sag, wrapping or bending.
 
 In the one-kilogram static check at 1 ms per tick, a 100 N/m spring supports 300 mN. The predicted height is 7 mm. After two seconds native measured 7.0000 mm and Rapier 6.9962 mm. Run `node --import tsx --test tests/springs.test.ts` for this check and the free oscillator, mass center, offset, moving support and visibility tests.
+
+### Testing a friction grip
+
+The [pick and place scene](../examples/pick-place.ts) drives two guides. Each guide carries an 80 g dynamic pad on four point mounts. Only friction holds the free 50 g block between the pads. The guides close, lift 40 mm, translate 40 mm and open. With zero friction the same motion leaves the block behind.
+
+Run `node --import tsx benchmarks/grip/review.ts` in the studio directory for center coordinates in mm at 0.6, 1.0 and 1.4 seconds. Add `--movie` with ffmpeg installed for the two native MP4s and scene files in the parent directory. The 240 Hz regression checks both backends within 1 mm.
+
+| Steps per second | Native hold height (mm) | Rapier hold height (mm) |
+| ---: | ---: | ---: |
+| 120 | 53.49 | 46.97 |
+| 240 | 53.84 | 54.02 |
+| 480 | 53.89 | 53.91 |
+
+The commanded center height is 54 mm. The actual height depends on mount compliance, friction and timestep. At 240 Hz the native block previously dropped before release. Its center was around 16 mm at one second. Native now transfers start-of-tick impulses through existing inelastic dynamic face contacts before advancing positions. The solver rechecks contact geometry and filters each tick. This extra pass covers directly pushed pairs with at least three contact points. Impacts, edge contacts and rolling still use their existing integration paths. The test measures a rigid box grip. It does not establish soft tissue or fiber behavior.
+
 
 ## Timed and off-center impulses
 

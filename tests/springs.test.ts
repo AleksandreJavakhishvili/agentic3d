@@ -1,3 +1,4 @@
+import { pickPlace } from '../examples/pick-place.js'
 import { createSession } from '../src/game/session.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -174,4 +175,52 @@ for (const backend of ['native', 'rapier']) {
     world.step()
     assert.ok(Math.abs(world.springLoads().s) > 0)
   })
+}
+
+test('point mounts require bilateral, zero-length links', () => {
+  for (const link of [{ restLength: 1 }, { restLength: 0, tensionOnly: true }])
+    assert.throws(() => fixture('native', { mode: 'point', ...link }), /Point springs/)
+})
+
+for (const backend of ['native', 'rapier'] as const) {
+  test(backend + ' point mount damps transverse motion at coincident anchors', async () => {
+    const frame = fixture(
+      backend,
+      { mode: 'point', restLength: 0, damping: 10, anchorA: [0, 0, -22] },
+      {
+        bodies: {
+          top: { type: 'fixed', shape: 'sphere' },
+          bob: { type: 'dynamic', shape: 'sphere', mass: 1, velocity: [30, 40, 0] },
+        },
+      },
+    )
+    const sample = (await simulate(frame, 1, 1, { observe: ['bob'] })).frames[1]
+    const speed = 50 / (1 + 0.001 * (10 + 0.001 * 100))
+    assert.ok(Math.abs(Math.hypot(...sample.motion!.bob.velocityMmS) - speed) < 0.001)
+    assert.ok(Math.abs(sample.springLoads!.s - (50 - speed) * 1000) < 0.01)
+  })
+  test(
+    backend + ' carries an unlinked load by friction, releases it and fails without friction',
+    async () => {
+      for (const friction of [0.8, 0]) {
+        const { frames } = await simulate(evaluate(pickPlace(backend, friction)), 336, 24, {
+          observe: ['block'],
+        })
+        const at = (i: number) => frames[i].motion!.block.centerMm
+        const near = (i: number, ...target: number[]) =>
+          assert.ok(
+            at(i).every((v, j) => Math.abs(v - target[j]) < 1),
+            String(at(i)),
+          )
+        if (!friction) {
+          frames.forEach((_, i) => near(i, 0, 0, 14))
+          continue
+        }
+        near(6, 0, 0, 54)
+        near(9, 0, 40, 54)
+        near(10, 0, 40, 54)
+        near(14, 0, 40, 14)
+      }
+    },
+  )
 }

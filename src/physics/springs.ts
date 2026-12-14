@@ -9,17 +9,26 @@ import { impulseRow, massProperties, torque } from './impulse.js'
 
 const mm = z.number().min(-10000).max(10000)
 const offset = z.tuple([mm, mm, mm]).default([0, 0, 0])
-export const springSchema = z.strictObject({
-  a: id,
-  b: id,
-  anchorA: offset,
-  anchorB: offset,
-  restLength: mm.nonnegative(),
-  stiffness: z.number().positive().max(1e9),
-  damping: z.number().min(0).max(1e6).default(0),
-  tensionOnly: z.boolean().default(false),
-  visual: id.optional(),
-})
+export const springSchema = z
+  .strictObject({
+    a: id,
+    b: id,
+    anchorA: offset,
+    anchorB: offset,
+    mode: z
+      .enum(['axial', 'point'])
+      .optional()
+      .describe('Point mode pulls anchors together and damps their relative velocity in all three axes'),
+    restLength: mm.nonnegative(),
+    stiffness: z.number().positive().max(1e9),
+    damping: z.number().min(0).max(1e6).default(0),
+    tensionOnly: z.boolean().default(false),
+    visual: id.optional(),
+  })
+  .refine(
+    (s) => s.mode !== 'point' || (s.restLength === 0 && !s.tensionOnly),
+    'Point springs require zero rest length and bilateral force',
+  )
 
 export function springSystem(frame: Frame, { springs, instances, dt, gravity }: PhysicsInput) {
   if (!springs || !Object.keys(springs).length) return
@@ -98,40 +107,49 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
         v = rb.clone().applyQuaternion(B.orientation)
       const p = A.position.clone().add(u),
         q = B.position.clone().add(v)
-      const axis = q.clone().sub(p)
-      const length = axis.length(),
-        stretch = length - s.restLength
-      if (length < 1e-10 || (s.tensionOnly && stretch < 0)) continue
-      axis.divideScalar(length)
-      function drivenSpeed(i: number, r: Vector3, point: Vector3) {
+      const separation = q.clone().sub(p)
+      const length = separation.length()
+      const point = s.mode === 'point'
+      if (!point && (length < 1e-10 || (s.tensionOnly && length < s.restLength))) continue
+      function drivenVelocity(i: number, r: Vector3, anchor: Vector3) {
         const target = instances[i].drive?.(seconds)
-        if (!target) return 0
-        return (
-          r
-            .clone()
-            .add(instances[i].center)
-            .applyQuaternion(target.rotation)
-            .add(target.position)
-            .sub(point)
-            .dot(axis) / dt
-        )
+        if (!target) return new Vector3()
+        return r
+          .clone()
+          .add(instances[i].center)
+          .applyQuaternion(target.rotation)
+          .add(target.position)
+          .sub(anchor)
+          .divideScalar(dt)
       }
-      const driver = drivenSpeed(a, ra, p) - drivenSpeed(b, rb, q)
-      const row = impulseRow(A, B, u, v, axis)
-      // Implicit Hooke force plus axial damping, positive in tension.
-      const bias = dt * s.stiffness * stretch
+      const driver = drivenVelocity(a, ra, p).sub(drivenVelocity(b, rb, q))
+      // Point mounts remain well defined even at coincident anchors.
+      // Solve the coupled axes on the same predicted bodies as axial links.
+      const axes = point
+        ? [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)]
+        : [separation.clone().divideScalar(length)]
       const gain = dt * (s.damping + dt * s.stiffness)
+      const components = axes.map((axis) => {
+        const row = impulseRow(A, B, u, v, axis)
+        const bias = dt * s.stiffness * (point ? separation.dot(axis) : length - s.restLength)
+        const speed = driver.dot(axis)
+        return { row, axis, bias, speed }
+      })
       rows.push({
         solve() {
-          const residual = bias - gain * (row.speed() + driver) - row.total()
-          const next = row.total() + residual / (1 + gain / row.mass)
-          return row.apply(s.tensionOnly ? Math.max(0, next) : next)
+          let change = 0
+          for (const { row, bias, speed } of components) {
+            const residual = bias - gain * (row.speed() + speed) - row.total()
+            const next = row.total() + residual / (1 + gain / row.mass)
+            change = Math.max(change, row.apply(s.tensionOnly ? Math.max(0, next) : next))
+          }
+          return change
         },
         commit() {
-          const impulse = row.total()
-          if (!impulse) return
-          loads[name] = impulse / dt
-          const delta = axis.multiplyScalar(impulse)
+          const delta = new Vector3()
+          for (const { axis, row } of components) delta.addScaledVector(axis, row.total())
+          if (!delta.lengthSq()) return
+          loads[name] = (point ? delta.length() : components[0].row.total()) / dt
           if (A.invMass) solver.impulse(a, delta.toArray(), p)
           if (B.invMass) solver.impulse(b, delta.negate().toArray(), q)
         },
