@@ -320,7 +320,7 @@ export const backend: PhysicsBackend = {
           body.setEnabled(enabled)
           if (enabled && body.isDynamic()) body.wakeUp()
         },
-        step(seconds, external) {
+        step(seconds, external, _probe, interior) {
           earlier.clear()
           const count = subdivisions(external)
           if (count > 1) {
@@ -358,6 +358,7 @@ export const backend: PhysicsBackend = {
                 body.setNextKinematicRotation(target.rotation)
               }
               advance(part, count, external)
+              if (part < count) interior?.(part / count)
               if (part < count) for (const pair of collectContacts()) earlier.set(pair.join(':'), pair)
             }
           } finally {

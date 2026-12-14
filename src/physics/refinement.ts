@@ -27,7 +27,7 @@ export const refinementWatches = z
   .min(1)
   .max(16)
   .describe(
-    'Compare first crossings and matching tick counts at each resolution. Use sampling substep for brief motion.',
+    'Compare first crossings and matching tick counts at each resolution. Use substep or solver sampling for brief motion.',
   )
 
 // Keep event timing fixed. Only the integration interval within a tick changes.

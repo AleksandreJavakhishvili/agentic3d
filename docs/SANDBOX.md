@@ -232,7 +232,11 @@ Use the same fields with `"kind":"joint"` in a `simulate` or `trace_game` stop. 
 | `axisErrorRad` | Hinge and slider |
 | `rotationErrorRad` | Fixed and slider |
 
-`rising` starts strictly below the threshold and ends on or above it. `falling` reverses the comparison. A joint resting on the mark does not repeat the action. Hinge angles follow the shorter arc through ±π, so passing the seam does not count as crossing zero. The default `sampling` is `"tick"`. For quick reversals add `"sampling":"substep"` to the trigger or stop. This checks each configured physics substep and reports the first match per watch per tick with a one-based `substep`. Internal collision subdivisions are outside this sampling clock.
+`rising` starts strictly below the threshold and ends on or above it. `falling` reverses the comparison. A joint resting on the mark does not repeat the action. Hinge angles follow the shorter arc through ±π, so passing the seam does not count as crossing zero. The default `sampling` is `"tick"`. For quick reversals add `"sampling":"substep"` to the trigger or stop. This checks each configured physics substep and reports the first match per watch per tick with a one-based `substep`. This mode skips internal subdivisions.
+
+For fast motion, use `"sampling":"solver"` to also read each native subdivision and each Rapier adapter step. The engine samples the final boundary after strand reactions. A match includes one-based `substep` and `subdivision` indices. Subdivision numbering restarts each substep. The values `fromFraction` and `fraction` bound the crossing within the whole tick. Multiply each by the tick duration to get elapsed seconds from the tick start. For example, a hit between 0.5 and 0.75 in tick 2 with dt 0.02 occurred between simulation times 0.030 and 0.035 seconds.
+
+Watches add observation cost and leave the integration schedule unchanged. Native can run just one interval when CCD is disabled. Rapier’s private CCD stages remain invisible. Increase configured substeps when the bounds are too wide.
 
 A single tick can satisfy separate rising and falling rules. The `previous` and `value` fields bracket the matching interval. The frame and game actions still use the completed tick. Rules run in declaration order even if their substeps differ. Keep rotation below half a turn per sampled interval. A reversal entirely within one interval can still be missed. Compare resolutions with [refine_physics](PHYSICS.md#check-timestep-sensitivity).
 

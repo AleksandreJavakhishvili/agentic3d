@@ -6,10 +6,10 @@ import { jointReadings, type JointReading } from './joints.js'
 export const crossingFields = {
   joint: id,
   sampling: z
-    .enum(['tick', 'substep'])
+    .enum(['tick', 'substep', 'solver'])
     .optional()
     .describe(
-      'Check tick endpoints by default. Substep checks each configured physics interval and reports the first match per tick.',
+      'Check tick endpoints by default. Substep checks configured intervals. Solver also checks internal subdivisions. Reports the first match per tick.',
     ),
   metric: z.enum([
     'gapMm',
@@ -31,7 +31,14 @@ export const crossingFields = {
 const watchesSchema = z.array(z.object(crossingFields)).max(257)
 export type JointThreshold = z.output<typeof watchesSchema>[number]
 export type JointReadings = Record<string, JointReading>
-export type Crossing = JointThreshold & { previous: number; value: number; substep?: number }
+export type Crossing = JointThreshold & {
+  previous: number
+  value: number
+  substep?: number
+  subdivision?: number
+  fromFraction?: number
+  fraction?: number
+}
 
 export function validateCrossing(
   { joint, metric, at }: JointThreshold,
@@ -91,24 +98,42 @@ export function jointMonitor(
   for (const watch of watches) validateCrossing(watch, configs)
   const names = new Set(watches.map((w) => w.joint))
   const selected = joints.filter((j) => names.has(j.name))
-  const detailed = watches.some((w) => w.sampling === 'substep')
+  const observeSolver = watches.some((w) => w.sampling === 'solver')
+  const detailed = observeSolver || watches.some((w) => w.sampling === 'substep')
   const hits = new Map<number, Crossing>()
-  let start: JointReadings, previous: JointReadings
+  let start: JointReadings, previous: JointReadings, inner: JointReadings
+  let fromFraction: number, subdivision: number
   return {
+    observeSolver,
     start(solver: Solver, disabled: ReadonlySet<string>) {
       hits.clear()
-      previous = start = jointReadings(selected, solver, disabled)
+      fromFraction = subdivision = 0
+      inner = previous = start = jointReadings(selected, solver, disabled)
     },
-    sample(solver: Solver, disabled: ReadonlySet<string>, substep: number, last: boolean) {
+    sample(solver: Solver, disabled: ReadonlySet<string>, substep: number, count: number, part = 1) {
+      const boundary = part === 1
+      const last = boundary && substep === count
       if (!last && !detailed) return
       const current = jointReadings(selected, solver, disabled)
+      const fraction = (substep - 1 + part) / count
+      subdivision++
       for (const [index, watch] of watches.entries()) {
-        const fine = watch.sampling === 'substep'
-        if ((!fine && !last) || hits.has(index)) continue
-        const hit = jointCrossing(watch, fine ? previous : start, current)
-        if (hit) hits.set(index, fine ? { ...hit, sampling: 'substep', substep } : hit)
+        if (hits.has(index)) continue
+        const sampling = watch.sampling ?? 'tick'
+        if ((sampling === 'tick' && !last) || (sampling === 'substep' && !boundary)) continue
+        const before = sampling === 'solver' ? inner : sampling === 'substep' ? previous : start
+        const hit = jointCrossing(watch, before, current)
+        if (!hit) continue
+        if (sampling === 'solver')
+          hits.set(index, { ...hit, sampling, substep, subdivision, fromFraction, fraction })
+        else hits.set(index, sampling === 'substep' ? { ...hit, sampling, substep } : hit)
       }
-      previous = current
+      inner = current
+      fromFraction = fraction
+      if (boundary) {
+        previous = current
+        subdivision = 0
+      }
     },
     hit(index: number) {
       return hits.get(index)

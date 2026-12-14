@@ -1,8 +1,10 @@
-# Agentic3D 0.2 · 2026-12-14
+# Agentic3D 0.2 · 2026-12-15
 
 The studio, native renderers, model exchange, animation, two physics backends and standalone game runtime are integrated. All run locally. The [objective](GOAL.md) includes the physics follow-up.
 
 ## Platform evidence
+
+[Joint watches](SANDBOX.md#joint-crossings) can now sample internal solver subdivisions. [Regression tests](../tests/joint-substeps.test.ts) compare a fast hinge against its predicted crossing time and exercise the same trigger in simulation, game replay and timestep refinement on both backends.
 
 [Return Trip](GAME.md#return-trip) uses measured slider crossings to reverse a motor and score two round trips. Both native and Rapier complete the same replay in offline Chrome. Native joint evidence spans the automatic reversal at ticks 450–451.
 

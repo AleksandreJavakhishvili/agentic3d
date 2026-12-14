@@ -331,7 +331,12 @@ export type Solver = {
     velocityLimitHits: number
     impacts?: ImpactReport
   }
-  step(seconds: number, external?: Loads, probe?: ImpactProbe): void
+  step(
+    seconds: number,
+    external?: Loads,
+    probe?: ImpactProbe,
+    interior?: (fraction: number) => void,
+  ): void
   contacts(): [string, string][]
   transforms(): Transforms
   free(): void
@@ -704,7 +709,14 @@ export async function openPhysics(
           ) ?? external
         const capture = probe?.hit ? undefined : probe
         strands?.captureSolids()
-        solver.step(seconds, applied, capture)
+        solver.step(
+          seconds,
+          applied,
+          capture,
+          crossings?.observeSolver
+            ? (fraction) => crossings.sample(solver, disabled, i + 1, count, fraction)
+            : undefined,
+        )
         energy?.afterRigid()
         strands?.step(
           seconds,
@@ -716,7 +728,7 @@ export async function openPhysics(
             ? options.fiberProbe
             : undefined,
         )
-        crossings?.sample(solver, disabled, i + 1, i + 1 === count)
+        crossings?.sample(solver, disabled, i + 1, count)
         sensors?.sample(solver.transforms(), i + 1)
         energy?.sample(ticks + 1, i + 1, external)
         if (options.onEnergy) options.onEnergy(energy!.read())

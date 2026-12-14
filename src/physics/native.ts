@@ -550,7 +550,7 @@ export const backend: PhysicsBackend = {
         bodies[i].enabled = enabled
         carrier(bodies[i]).enabled = enabled
       },
-      step(seconds, external, probe) {
+      step(seconds, external, probe, interior) {
         integrationStep++
         contacts.clear()
         clothContacts.clear()
@@ -676,6 +676,7 @@ export const backend: PhysicsBackend = {
             if (audit) beginAudit(audit, subdivision, end / count, split?.witness)
             integrate(h, !!external?.size)
             stepCloth(h, g, dt, end === count)
+            if (end < count) interior?.(end / count)
             elapsed = end
           }
         }

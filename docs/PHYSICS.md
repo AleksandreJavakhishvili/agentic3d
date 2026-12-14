@@ -975,6 +975,8 @@ Pass one to 16 [joint watches](SANDBOX.md#joint-crossings) in `jointWatches`, or
 )
 ```
 
+Set `"sampling":"solver"` to include internal subdivisions. Compare `first.fromFraction` and `first.fraction` across resolutions for a time bracket. The mismatch count only compares which ticks contain events. Two resolutions may agree on the tick and still have disjoint brackets.
+
 Each entry in `jointResults` contains the watch, first match and count of matching ticks per resolution. `mismatchTicks` counts ticks when only some resolutions report the crossing. `firstMismatch.presentAt` lists the resolutions that detected it on the first such tick. A one-tick shift contributes two mismatches if all levels eventually detect the same single crossing. In the native example, four and eight substeps detect the mark on tick 205. One and two detect it on tick 206. The sweep applies physics inputs only. Use `trace_game` for rule actions and recorded controls.
 
 ## Wheeled vehicles

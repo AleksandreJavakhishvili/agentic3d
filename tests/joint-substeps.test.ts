@@ -38,22 +38,104 @@ function excursion(backend: string, substeps = 8) {
     },
   })
 }
+function dialRotor(backend: string, substeps: number, ccd: boolean) {
+  const { hub, hand } = dial.physics.bodies
+  return evaluate({
+    ...dial,
+    game: undefined,
+    parts: { ...dial.parts, hand: { ...dial.parts.hand, position: dial.parts.hub.position } },
+    physics: {
+      backend,
+      dt: 1 / 30,
+      substeps,
+      gravity: [0, 0, 0],
+      bodies: { hub, hand: { ...hand, angularVelocity: [0, 0, 150], ccd } },
+      joints: { sweep: { type: 'hinge', axis: [0, 0, 1], a: 'hub', b: 'hand' } },
+    },
+  })
+}
 for (const backend of ['native', 'rapier']) {
-  test(backend + ' substeps track forward rotation across the hinge seam', async (t) => {
-    const { hub, hand } = dial.physics.bodies
-    const rotor = evaluate({
-      ...dial,
-      game: undefined,
-      parts: { ...dial.parts, hand: { ...dial.parts.hand, position: dial.parts.hub.position } },
-      physics: {
-        backend,
-        dt: 1 / 30,
-        substeps: 8,
-        gravity: [0, 0, 0],
-        bodies: { hub, hand: { ...hand, angularVelocity: [0, 0, 150], ccd: false } },
-        joints: { sweep: { type: 'hinge', axis: [0, 0, 1], a: 'hub', b: 'hand' } },
+  test(backend + ' solver crossing agrees across game, simulation and refinement', async (t) => {
+    const watch = {
+      joint: 'sweep',
+      metric: 'angleRad',
+      at: -3,
+      direction: 'rising',
+      sampling: 'solver',
+    } as const
+    const frame = evaluate({
+      ...dialRotor(backend, 1, true).scene,
+      game: {
+        mode: 'sandbox',
+        instructions: 'Pass the mark.',
+        entities: {},
+        player: 'hand',
+        goal: 1,
+        rules: [{ on: { type: 'joint', ...watch }, actions: [{ type: 'score', amount: 1 }] }],
       },
     })
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      label: 'Dial',
+      scene: frame.scene,
+    })
+    const stop = { kind: 'joint', ...watch } as const
+    const trace = await studio.call('trace_game', { revision, ...recording, stop })
+    const sim = await studio.call('simulate', { revision, steps: 2, stop })
+    assert.equal(trace.samples.at(-1)!.status, 'won')
+    assert.deepEqual(trace.breakpoint, sim.breakpoint)
+    const sweep = await studio.call('refine_physics', { revision, steps: 1, jointWatches: [watch] })
+    const levels = sweep.jointResults![0].levels
+    assert.deepEqual(trace.breakpoint, { kind: 'joint', ...levels[0].first })
+    const expected = (2 * Math.PI - 3) / 5
+    for (const { first, substeps } of levels) {
+      assert.ok(first && first.fromFraction !== undefined && first.fraction !== undefined)
+      assert.ok(first.fromFraction < expected && expected <= first.fraction)
+      assert.equal(first.substep, Math.ceil(expected * substeps))
+    }
+    if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, recording)
+  })
+  test(backend + ' solver watch resolves direction inside a single authored interval', async (t) => {
+    const frame = dialRotor(backend, 1, true)
+    const watch = {
+      joint: 'sweep',
+      metric: 'angleRad',
+      direction: 'rising',
+      sampling: 'solver',
+      at: -3,
+    } as const
+    const world = await openPhysics(frame, {
+      jointWatches: [
+        watch,
+        { ...watch, sampling: 'substep' },
+        { ...watch, sampling: 'tick' },
+        { ...watch, direction: 'falling', at: -1 },
+        { ...watch, at: 4.95 - 2 * Math.PI },
+      ],
+    })
+    t.after(() => world.free())
+    const reference = await openPhysics(frame)
+    t.after(() => reference.free())
+    world.step()
+    reference.step()
+    assert.deepEqual(world.jointState(), reference.jointState())
+    assert.equal(world.jointCrossing(1), undefined)
+    assert.equal(world.jointCrossing(2), undefined)
+    assert.equal(world.jointCrossing(3), undefined)
+    const hit = world.jointCrossing(0)!
+    assert.equal(hit.substep, 1)
+    assert.ok(hit.subdivision! > 1)
+    const expected = (2 * Math.PI - 3) / 5
+    assert.ok(hit.fromFraction! < expected && expected <= hit.fraction!, JSON.stringify(hit))
+    assert.ok(hit.fraction! < 1)
+    assert.ok(world.jointCrossing(4)!.fraction! > hit.fraction!)
+    world.step()
+    assert.equal(world.jointCrossing(4), undefined)
+  })
+  test(backend + ' substeps track forward rotation across the hinge seam', async (t) => {
+    const rotor = dialRotor(backend, 8, false)
     // 5 radians per tick. Endpoint-only unwrapping would infer a backward turn.
     const watch = {
       joint: 'sweep',
