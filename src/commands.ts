@@ -1,3 +1,4 @@
+import { fuseParts, fusionShape } from './fusion.js'
 import { auditGaps, gapAuditShape } from './gap-audit.js'
 import { surfaceGap, fitGap } from './surface-gap.js'
 import { subdivide } from './subdivision.js'
@@ -122,6 +123,15 @@ export const commands = {
     'Evaluate inline scene JSON and write a single GLB without modifying the project or history.',
     { source: z.string().max(32000000).describe('Agentic3D scene JSON'), ...output },
     (_, { source, ...options }) => compileGlb(evaluate(JSON.parse(source)), options),
+  ),
+  fuse_parts: command(
+    'Replace selected closed static parts with one sampled mesh in a new revision. Small features may merge or disappear.',
+    { ...write, ...fusionShape },
+    (store, a) => {
+      const { changes, ...report } = fuseParts(evaluate(store.get(a.base).scene), a)
+      const { revision } = store.edit(a.base, a.label, changes)
+      return { revision, ...report }
+    },
   ),
   import_obj: command(
     'Import inline OBJ mesh text as a reusable named asset.',

@@ -31,6 +31,8 @@ Create a scene with generator assembly, empty parameters and at least one named 
 
 For continuous rounded or branching geometry, use the [blend shape](docs/MODELING.md#smooth-unions) with overlapping tapered strokes. The [sea fan](examples/coral.json) demonstrates one connected mesh. Keep parts separate when they move independently.
 
+Use [fuse_parts](docs/MODELING.md#mesh-fusion) on closed static parts to bake a shared surface into a new revision. Preserve the base for revisions to individual parts. Review `components` and the returned topology audit. See [Gesture](examples/fuse-gesture.ts).
+
 For indexed meshes, use [Loop subdivision](docs/MODELING.md#loop-subdivision) to smooth the silhouette while keeping the control mesh editable. Inspect final geometry with `audit_meshes` and `evaluated:true`.
 
 Use [surface_gap](docs/MODELING.md#measure-the-gap-between-surfaces) to measure whether named mesh surfaces meet. For static assembly, preview a smaller gap using `targetGap`. Zero can also mean intersection. Use [audit_gaps](docs/MODELING.md#audit-gaps-during-motion) for multiple pairs, motion samples or game replay ticks.

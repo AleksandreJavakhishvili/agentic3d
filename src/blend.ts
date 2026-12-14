@@ -1,5 +1,6 @@
+import { recomputeNormals } from './mesh.js'
 import { Vector3 } from 'three'
-import { assetSchema } from './assets.js'
+import { assetSchema, maxVertices } from './assets.js'
 import type { Blend } from './modeling.js'
 
 // A polynomial smooth minimum can lower the minimum distance by at most
@@ -15,9 +16,15 @@ export function blendGrid({ strokes, resolution, smooth }: Blend) {
       max[d] = Math.max(max[d], start[d] + radius, end[d] + endRadius)
     }
   }
+  const grid = fieldGrid(min, max, resolution, smooth)
+  const { step } = grid
+  if (smallest < 1.5 * step) throw Error('Blend strokes too thin. Increase resolution or radius')
+  return grid
+}
+
+export function fieldGrid(min: number[], max: number[], resolution: number, smooth: number) {
   const span = max.map((v, i) => v - min[i])
   const step = Math.max(...span) / resolution
-  if (smallest < 1.5 * step) throw Error('Blend strokes too thin. Increase resolution or radius')
   if (smooth > (step * resolution) / 4) throw Error('Blend distance exceeds a quarter of the shape span')
   const origin = min.map((v) => v - smooth - step)
   const count = span.map((v) => Math.ceil((v + 2 * smooth) / step) + 3)
@@ -54,11 +61,15 @@ function field({ strokes, smooth }: Blend) {
     let d = brushes[0](x, y, z)
     for (let i = 1; i < brushes.length; i++) {
       const b = brushes[i](x, y, z)
-      const h = Math.max(0, smooth - Math.abs(d - b))
-      d = Math.min(d, b) - (h ? (h * h) / (4 * smooth) : 0)
+      d = smoothUnion(d, b, smooth)
     }
     return d
   }
+}
+
+export function smoothUnion(a: number, b: number, smooth: number) {
+  const h = Math.max(0, smooth - Math.abs(a - b))
+  return Math.min(a, b) - (h ? (h * h) / (4 * smooth) : 0)
 }
 
 // A checkerboard face would give one mesh edge four incident triangles.
@@ -92,18 +103,32 @@ function resolveSaddles(values: Float64Array, nx: number, ny: number, nz: number
 // Surface nets place one vertex per intersected cell and connect four
 // neighboring cells for every sign-changing lattice edge.
 export function blendGeometry(shape: Blend) {
+  const grid = blendGrid(shape)
   const {
     origin: [ox, oy, oz],
     count: [nx, ny, nz],
     step,
-  } = blendGrid(shape)
+  } = grid
   const sample = field(shape)
-  const stride = [1, nx, nx * ny]
   const values = new Float64Array(nx * ny * nz)
-  const ids = new Int32Array(values.length).fill(-1)
   for (let k = 0, i = 0; k < nz; k++)
     for (let j = 0; j < ny; j++)
       for (let l = 0; l < nx; l++) values[i++] = sample(ox + l * step, oy + j * step, oz + k * step)
+  return surfaceNets(grid, values, sample)
+}
+
+export function surfaceNets(
+  grid: ReturnType<typeof fieldGrid>,
+  values: Float64Array,
+  sample?: (x: number, y: number, z: number) => number,
+) {
+  const {
+    origin: [ox, oy, oz],
+    count: [nx, ny, nz],
+    step,
+  } = grid
+  const stride = [1, nx, nx * ny]
+  const ids = new Int32Array(values.length).fill(-1)
   resolveSaddles(values, nx, ny, nz, step)
   const positions: number[] = [],
     indices: number[] = [],
@@ -144,14 +169,18 @@ export function blendGeometry(shape: Blend) {
         x = ox + step * (l + x / hits)
         y = oy + step * (j + y / hits)
         z = oz + step * (k + z / hits)
+        if (positions.length >= maxVertices * 3)
+          throw Error('Surface exceeds mesh vertex limit. Reduce resolution')
         ids[i] = positions.length / 3
         positions.push(x, y, z)
-        n.set(
-          sample(x + eps, y, z) - sample(x - eps, y, z),
-          sample(x, y + eps, z) - sample(x, y - eps, z),
-          sample(x, y, z + eps) - sample(x, y, z - eps),
-        ).normalize()
-        normals.push(n.x, n.y, n.z)
+        if (sample) {
+          n.set(
+            sample(x + eps, y, z) - sample(x - eps, y, z),
+            sample(x, y + eps, z) - sample(x, y - eps, z),
+            sample(x, y, z + eps) - sample(x, y, z - eps),
+          ).normalize()
+          normals.push(n.x, n.y, n.z)
+        }
         for (let d = 0; d < 3; d++) {
           if (values[i] < 0 === values[i + stride[d]] < 0) continue
           const u = stride[(d + 1) % 3],
@@ -166,5 +195,6 @@ export function blendGeometry(shape: Blend) {
           else indices.push(p, c, q, p, q, a)
         }
       }
+  if (!sample) return recomputeNormals({ positions, indices }, 180)
   return assetSchema.parse({ positions, indices, normals })
 }

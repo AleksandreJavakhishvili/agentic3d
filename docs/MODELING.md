@@ -79,7 +79,7 @@ For a flattened tip bending down from a horizontal shaft, start with this shape.
 
 Here the first radius controls Y and the second controls Z at the start. In general the first axis is the normalized cross product of Z and the starting direction. Use X in place of Z when the absolute Z component of the unit direction exceeds 0.9. The second axis is the starting direction crossed with the first axis. Both axes follow the path by the shortest rotation at each bend. Each pair scales the transported axes before the miter cut. A flare crossing the next joint plane fails validation. The final part dimensions scale the whole shape, including its radii.
 
-The [Gesture study](../examples/gesture.json) uses one tapering shape for five curved digits. Each has its own dimensions, placement and rotation. The palm is a second sweep. The joins are overlapping shells and can show seams. For a continuous skin around branches with circular sections, see [smooth unions](#smooth-unions).
+The [Gesture study](../examples/gesture.json) uses one tapering shape for five curved digits. Each has its own dimensions, placement and rotation. The palm is a second sweep. The joins are overlapping shells and can show seams. Use [mesh fusion](#mesh-fusion) to connect them. For a continuous skin around branches with circular sections, see [smooth unions](#smooth-unions).
 
 ```sh
 export AGENTIC3D_HOME=$(mktemp -d)
@@ -213,3 +213,28 @@ The marble starts 44 mm above the tray. Its first sampled failure occurs at 0.05
 - Requests allow up to 64 pairs, 600 samples and 4,096 pair measurements in total. The audit shares transformed geometry across pairs within each frame. It writes no revisions.
 
 The reported `passed` flag covers only the listed samples. A gap may open or close between them. Use a small positive tolerance for approximate contact. As with `surface_gap`, overlapping surfaces can give zero and nested shells can give positive distances.
+
+## Mesh fusion
+
+Use `fuse_parts` to join closed parts that should share a continuous surface. It works on evaluated triangles from primitives, procedural shapes and indexed assets, including subdivision. The CLI, SDK and MCP use the same command. It writes a new revision and replaces the selected placements with one world-space mesh. Keep the base revision for edits to the original shapes. Restore it with `restore` and fuse again to change the join.
+
+Reproduce the [Gesture comparison](../examples/fuse-gesture.ts) with a disposable project. The script renders each revision from two matched viewpoints and exports the fused project and GLB. Open the printed review paths to reveal labels and inspect the finger joins with the wipe control.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+npm run -s open -- examples/gesture.json >/dev/null
+node --import tsx examples/fuse-gesture.ts
+```
+
+To perform the edit alone, use the current revision from `inspect` as `base`. A fresh workspace starts at revision 1 and opening Gesture creates revision 2.
+
+```sh
+npm run -s x fuse_parts '{"base":2,"label":"Join palm and fingers","name":"glove","parts":["hand","thumb","index","middle","ring","little"],"resolution":104,"smooth":2.8}'
+```
+
+- Select 2–16 distinct authored parts in a static scene. Include all descendants of each selected part. Generated objects and prefab instances cannot be selected. If the inputs use different materials, set `material` to a single existing material ID. Supply a fresh part and asset ID in `name`.
+- Use `resolution` from 16 to 160 cells across the longest axis, default 80. The result reports `step` in mm. Allow several cells across features you want to keep. `smooth` controls the blend distance in mm, from zero to a quarter of the longest span. Larger values soften creases and can bridge gaps. The order of parts can affect smooth joins.
+- Inspect `components` to see how many connected surfaces remain. One mesh asset can contain multiple shells. Check `audit` for counts and shading diagnostics. Gesture produced one component with 17,022 vertices and 34,040 triangles at about 0.716 mm per cell.
+- The sampler rejoins coincident source vertices, checks the edge topology, computes interior winding along parallel lines, and measures triangle distances near the surface. It combines the signed distances in input order and extracts an indexed surface using the same surface nets as the blend shape. It orients normals against incident faces without opening index seams.
+- Sampling can round sharp corners, close holes or lose thin features even at zero smoothing. Edge checks do not establish freedom from self-intersections or manufacturing tolerances. Keep independent moving parts separate. The fused mesh has no procedural link to the sources.
+- Bounds include 200,000 total input triangles, five million grid points, 100 million candidate point-to-triangle checks and the usual output asset limits. Reduce resolution, blend distance or input complexity if the operation exceeds these bounds.
