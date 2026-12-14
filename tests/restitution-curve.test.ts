@@ -1,11 +1,12 @@
 import './isolated.js'
-import { checkContactSource, contactSource } from '../src/physics/certificate.js'
+import { checkContactSource, contactCertificate, contactSource } from '../src/physics/certificate.js'
 import measured from '../benchmarks/restitution/measured.json' with { type: 'json' }
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import example from '../examples/glancing.json' with { type: 'json' }
-import { openStudio, sceneSchema } from '../src/sdk.js'
+import { simulate } from '../src/physics.js'
+import { evaluate, openStudio, sceneSchema } from '../src/sdk.js'
 
 const curve = [
   { speedMmS: 100, restitution: 0.8 },
@@ -294,4 +295,34 @@ test('Lean checks endpoints, interpolation and scalar material averaging', async
   })
   assert.equal(certificate?.status, check ? 'verified' : 'unchecked', JSON.stringify(certificate))
   assert.equal(certificate?.materialChecks, 1)
+})
+
+test('native material and exact formula digests match the shared platform fixture', async () => {
+  const scene = sceneSchema.parse(impact('sphere', 200))
+  // Fix the revision independently of the local workspace. The midpoint
+  // gives e = (0.6 + 0.2)/2, hence an 80 mm/s normal rebound.
+  const capture = contactCertificate(
+    {
+      tick: 1,
+      formulas: [
+        { name: 'rebound', expression: 'abs(after.n - exact(80.0) * mm_s) <= exact(0.00000001) * mm_s' },
+      ],
+    },
+    1,
+  )
+  await simulate(evaluate(scene), 1, 1, capture.probes)
+  const packet = capture.serialize(1, scene)
+  const info = await contactSource(packet)
+  assert.deepEqual(
+    [info.sha256, info.leanSha256],
+    [
+      '939eacecd64db7a6f18f055cbe2f2cb64422cbb3e125c77e1f595939807fbbdd',
+      'f4ac58fe3e695ebfdd861bf3bb22fa9314422932f1cd9edd417af4ed31087178',
+    ],
+    packet,
+  )
+  if (process.env.TEST_LEAN) {
+    const result = await checkContactSource(info.source, info.formulaChecks)
+    assert.equal(result.status, 'verified', JSON.stringify(result))
+  }
 })

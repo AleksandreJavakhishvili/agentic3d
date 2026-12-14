@@ -201,6 +201,19 @@ The digest argument is optional. This command validates up to 1 MiB of JSON, reb
 
 A native rigid packet includes a material table for exactly the bodies in the selected samples when any uses a restitution curve. Use `materials:true` to include constant materials too. Version 17 adds `materialChecks`, one per point. [Material.lean](lean/Material.lean) projects incoming relative velocity onto the normal, clamps closing speed at zero, interpolates each curve with fixed endpoint values outside its range, and checks the pair means. Integer cross multiplication avoids floating-point interpolation. The absolute restitution tolerance is 10⁻¹². Friction tolerance is 10⁻¹² times one plus the pair mean. A sufficiently steep curve can expose rounding differences.
 
+The [material proofs](lean/MaterialBounds.lean) run with the [combined Lean generator](lean/generate.ts). They quantify over the exact checker definitions. They cover arbitrary integer speeds and valid material lists, including scalar inputs and clamping beyond either endpoint.
+
+| Theorem | Guarantee |
+| --- | --- |
+| `Material.evaluateBounded` | Each material yields a positive denominator and a coefficient in [0, 1]. |
+| `Material.pairBounded` | The mean used by the checker also stays in [0, 1]. |
+| `Material.pairSymmetric` | Exchanging bodies gives the same numerator and denominator. |
+| `Material.reboundBounded` | For every accepted rigid observation with normal impulse above 10⁻¹¹ kg·mm/s, the final relative normal velocity lies between −10⁻⁸ mm/s and the initial closing speed plus 10⁻⁸ mm/s. |
+
+The final theorem follows from the contact predicate alone and also applies to scalar packets without a material table. Below or at the impulse cutoff, unloading points can separate faster. These local guarantees leave tangential motion, system energy and the accuracy of the floating-point implementation as separate checks.
+
+The [platform fixture](../tests/restitution-curve.test.ts) pins revision 1 and a 200 mm/s sphere impact halfway between two knots. Its material mean is 0.4 and its expected rebound is 80 mm/s. The simulation workflow compares SHA-256 digests for both the observation packet and generated Lean source on each OS. If a digest changes, compare the packet, formula and specification before updating the fixture. A specification edit can change the proof source digest alone. Run the fixture locally with `TEST_LEAN=1 node --import tsx --test --test-name-pattern='shared platform fixture' tests/restitution-curve.test.ts`.
+
 ```sh
 (
   set -e

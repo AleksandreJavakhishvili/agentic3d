@@ -29,16 +29,19 @@ def valid (s : Int) (p : Properties) : Bool :=
   p.curve.all (fun k => decide (0 ≤ k.1 ∧ 0 ≤ k.2 ∧ k.2 ≤ s)) &&
   (p.curve.zip p.curve.tail).all (fun k => decide (k.1.1 < k.2.1))
 
+def pair (s speed : Int) (a b : Properties) : Int × Int :=
+  let x := evaluate s speed a
+  let y := evaluate s speed b
+  (x.1*y.2 + y.1*x.2, 2*(x.2*y.2))
+
 def accepts (r : RigidReading) (a b : Properties) : Bool :=
   let s := r.s
   let speed := max 0 (-(Contact.dot r.initial r.normal))
-  let x := evaluate s speed a
-  let y := evaluate s speed b
-  let d := x.2*y.2
-  let residual := 2*r.restitution*d - (x.1*y.2 + y.1*x.2)
+  let q := pair s speed a b
+  let residual := r.restitution*q.2 - q.1
   valid s a && valid s b &&
-  decide (0 < s ∧ 0 < d ∧
-    residual.natAbs * 1000000000000 ≤ (2*s*d).natAbs ∧
+  decide (0 < s ∧ 0 < q.2 ∧
+    residual.natAbs * 1000000000000 ≤ (s*q.2).natAbs ∧
     (2*r.mu - a.friction - b.friction).natAbs * 1000000000000 ≤
       (2*s + a.friction + b.friction).natAbs)
 

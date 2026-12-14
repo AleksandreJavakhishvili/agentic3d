@@ -4,7 +4,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
-The [contact verifier](../verification/README.md#verify-contact-materials-and-replay-a-scene) checks material curves in Lean and can replay a supplied scene. Three local glancing-impact runs with an exact decimal formula produced matching observation and Lean digests. Replay rejected a changed point index that still satisfied the contact equations. Cross-platform bitwise identity remains untested.
+The [contact verifier](../verification/README.md#verify-contact-materials-and-replay-a-scene) checks material curves in Lean and can replay a supplied scene. Three local glancing-impact runs with an exact decimal formula produced matching observation and Lean digests. Replay rejected a changed point index that still satisfied the contact equations. Lean proves [bounds and symmetry](../verification/lean/MaterialBounds.lean) for the exact restitution law and a normal speed bound for accepted loaded contacts. The simulation workflow now pins the observation and Lean source digests for one impact. Cross-platform agreement on this fixture awaits CI.
 
 | Acceptance check | Observed result |
 | --- | --- |
