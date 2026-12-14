@@ -1,4 +1,4 @@
-import { nativeCloth } from './native-cloth.js'
+import { clothSystem } from './native-cloth.js'
 import { canCollide } from './layers.js'
 import { makeSweep } from './broadphase.js'
 import { cylinderPair } from './cylinder-pair.js'
@@ -197,8 +197,11 @@ export const backend: PhysicsBackend = {
   async create({ instances, gravity, dt, cloth }) {
     const bodies = instances.map(makeBody),
       moving = bodies.filter((b) => b.invMass)
-    const sheets = new Map(cloth.map((c) => [c.name, nativeCloth(c, bodies, sphereContact)]))
-    const clothContacts = new Map<string, [string, string]>()
+    const {
+      sheets,
+      contacts: clothContacts,
+      step: stepCloth,
+    } = clothSystem(cloth, bodies, sphereContact)
     const hasAngularContacts = moving.some((b) => !b.radius)
     const fixed = bodies.filter((b) => !b.invMass)
     const stats = { substeps: 0, directPasses: 0, sweepPasses: 0, pairChecks: 0, narrowPhaseTests: 0 }
@@ -475,13 +478,7 @@ export const backend: PhysicsBackend = {
           }
           for (const { b, target, start, origin } of paths) drive(b, start, origin, target, i / count, h)
           integrate(h, !!external?.size)
-          for (const [a, sheet] of sheets) {
-            const follow = count === 1 || sheet.coupled()
-            if (!follow && i < count) continue
-            for (const name of sheet.step(follow ? h : dt, g)) {
-              clothContacts.set(a + ':' + name, a < name ? [a, name] : [name, a])
-            }
-          }
+          stepCloth(h, g, dt, i === count)
         }
       },
       diagnostics: () => ({ ...stats }),

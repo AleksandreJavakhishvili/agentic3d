@@ -1,15 +1,8 @@
-import { surface, split, type Face, type Tree } from './triangle-tree.js'
+import { lowerBound, surface, split, type Face, type Tree } from './triangle-tree.js'
 import { worldMesh, shiftedPosition } from './world-geometry.js'
-import { Box3, Line3, Plane, Ray, Vector3 } from 'three'
+import { Line3, Plane, Ray, Vector3 } from 'three'
 import { evaluate, patch } from './scene.js'
 import type { Frame, Model, Scene } from './types.js'
-
-function lowerBound(a: Box3, b: Box3) {
-  const x = Math.max(0, a.min.x - b.max.x, b.min.x - a.max.x)
-  const y = Math.max(0, a.min.y - b.max.y, b.min.y - a.max.y)
-  const z = Math.max(0, a.min.z - b.max.z, b.min.z - a.max.z)
-  return x * x + y * y + z * z
-}
 
 // Keep transformed triangles and split branches local to one evaluated pose.
 export function gapReader(model: Model) {

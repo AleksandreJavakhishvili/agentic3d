@@ -1,3 +1,5 @@
+import { layersScene } from '../../examples/layers.js'
+import { measureLayers } from './layers.js'
 import { clearance } from './clearance.js'
 import { writeFile, copyFile } from 'node:fs/promises'
 import { catchScene } from '../../examples/catch.js'
@@ -7,26 +9,30 @@ import { traceImage } from '../../src/tracer.js'
 import { makeMovie } from '../../src/movie.js'
 
 const native = process.argv.includes('--native')
-const stem = native ? '../Native Catch' : '../Catch'
+const layers = process.argv.includes('--layers')
+const stem = layers ? '../Layers' : native ? '../Native Catch' : '../Catch'
 function makeScene() {
   const scene = catchScene()
   if (native) scene.physics!.backend = 'native'
   return scene
 }
-for (const substeps of [1, 6]) {
-  const scene = makeScene()
-  scene.physics!.substeps = substeps
-  console.log({ substeps, ...(await clearance(scene)) })
+if (layers) console.log(await measureLayers())
+else {
+  for (const substeps of [1, 6]) {
+    const scene = makeScene()
+    scene.physics!.substeps = substeps
+    console.log({ substeps, ...(await clearance(scene)) })
+  }
+  for (const mode of ['loaded', 'empty', 'filtered']) {
+    const scene = makeScene()
+    if (mode === 'empty') scene.physics!.bodies = {}
+    if (mode === 'filtered') scene.physics!.cloth!.net.collidesWith = []
+    const { frames } = await simulate(evaluate(scene), 240, 24)
+    const last = frames.at(-1)!
+    console.log(mode, last.cloth!.net, last.transforms.marble?.[14], last.contacts)
+  }
 }
-for (const mode of ['loaded', 'empty', 'filtered']) {
-  const scene = makeScene()
-  if (mode === 'empty') scene.physics!.bodies = {}
-  if (mode === 'filtered') scene.physics!.cloth!.net.collidesWith = []
-  const { frames } = await simulate(evaluate(scene), 240, 24)
-  const last = frames.at(-1)!
-  console.log(mode, last.cloth!.net, last.transforms.marble?.[14], last.contacts)
-}
-const scene = makeScene()
+const scene = layers ? layersScene() : makeScene()
 await writeFile(stem + '.json', JSON.stringify(scene, null, 2) + '\n')
 const quality = { toneMapping: 'filmic', sampler: 'progressive', denoise: true } as const
 for await (const frame of motionFrames(scene, [0.1])) {

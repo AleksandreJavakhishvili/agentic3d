@@ -1,3 +1,4 @@
+import { collisionMesh, sheetContacts, type Particle } from './sheet-contact.js'
 import { Box3, Quaternion, Triangle, Vector3 } from 'three'
 import type { PhysicsInput } from '../physics.js'
 import type { Body } from './native.js'
@@ -6,7 +7,6 @@ import { canCollide } from './layers.js'
 import { edgeKey, nextCorner } from '../mesh.js'
 
 type Sheet = PhysicsInput['cloth'][number]
-type Particle = { x: Vector3; old: Vector3; v: Vector3; w: number }
 type Hit = { n: Vector3; overlap: number }
 type Probe = (p: Vector3, radius: number, body: Body) => Hit | undefined
 
@@ -79,7 +79,7 @@ function effective(body: Body, arm: Vector3, axis: Vector3) {
   return body.invMass + moment.dot(torque(body, moment))
 }
 
-export function nativeCloth(sheet: Sheet, bodies: Body[], probe: Probe) {
+function nativeCloth(sheet: Sheet, bodies: Body[], probe: Probe) {
   let groups = sheet.groups
   const { config, positions } = sheet
   const { points, links, faces, relax } = fabric(sheet)
@@ -167,7 +167,8 @@ export function nativeCloth(sheet: Sheet, bodies: Body[], probe: Probe) {
       project(body, face, normal, r - d, h)
     }
   }
-  function step(h: number, gravity: Vector3) {
+  let active: Body[] = []
+  function begin(h: number, gravity: Vector3) {
     touched.clear()
     const damping = Math.exp(-config.damping * h)
     for (const p of points) {
@@ -177,26 +178,28 @@ export function nativeCloth(sheet: Sheet, bodies: Body[], probe: Probe) {
       p.x.addScaledVector(p.v, h)
     }
     for (const row of links) row.lambda = 0
-    const active = bodies.filter((b) => b.enabled && canCollide(groups, b.groups))
-    for (let pass = 0; pass < 8; pass++) {
-      relax(h, !!(pass % 2))
-      for (const { p, body, local } of mounts) {
-        if (!body.enabled) continue
-        arm.copy(local).applyQuaternion(body.orientation)
-        difference.copy(body.position).add(arm).sub(p.x)
-        const error = difference.length()
-        if (error < 1e-12) continue
-        difference.divideScalar(error)
-        const amount = error / (p.w + effective(body, arm, difference))
-        p.x.addScaledVector(difference, p.w * amount)
-        push(body, arm, difference, -amount, h)
-      }
-      if (active.length) {
-        bounds.makeEmpty()
-        for (const p of points) bounds.expandByPoint(p.x)
-        for (const body of active) contacts(body, h)
-      }
+    active = bodies.filter((b) => b.enabled && canCollide(groups, b.groups))
+  }
+  function solve(pass: number, h: number) {
+    relax(h, !!(pass % 2))
+    for (const { p, body, local } of mounts) {
+      if (!body.enabled) continue
+      arm.copy(local).applyQuaternion(body.orientation)
+      difference.copy(body.position).add(arm).sub(p.x)
+      const error = difference.length()
+      if (error < 1e-12) continue
+      difference.divideScalar(error)
+      const amount = error / (p.w + effective(body, arm, difference))
+      p.x.addScaledVector(difference, p.w * amount)
+      push(body, arm, difference, -amount, h)
     }
+    if (active.length) {
+      bounds.makeEmpty()
+      for (const p of points) bounds.expandByPoint(p.x)
+      for (const body of active) contacts(body, h)
+    }
+  }
+  function finish(h: number, gravity: Vector3) {
     for (const p of points)
       if (p.w)
         p.v
@@ -205,8 +208,19 @@ export function nativeCloth(sheet: Sheet, bodies: Body[], probe: Probe) {
           .addScaledVector(gravity, h / 2)
     return touched
   }
+  let mesh: ReturnType<typeof collisionMesh> | undefined
   return {
-    step,
+    begin,
+    solve,
+    finish,
+    config,
+    name: sheet.name,
+    get groups() {
+      return groups
+    },
+    get mesh() {
+      return (mesh ??= collisionMesh(points, sheet.indices, sheet.name))
+    },
     setGroups(value: number) {
       groups = value
     },
@@ -223,4 +237,61 @@ export function nativeCloth(sheet: Sheet, bodies: Body[], probe: Probe) {
       return out
     },
   }
+}
+
+export function clothSystem(input: Sheet[], bodies: Body[], probe: Probe) {
+  const layers = input.map((c) => nativeCloth(c, bodies, probe))
+  const sheets = new Map(layers.map((s) => [s.name, s]))
+  // Build ownership against the rest mesh, before any triangle can collapse.
+  if (layers.length > 1) for (const layer of layers) void layer.mesh
+  const collide = sheetContacts()
+  const contacts = new Map<string, [string, string]>()
+  function record(a: string, b: string) {
+    contacts.set(a + ':' + b, a < b ? [a, b] : [b, a])
+  }
+  function step(h: number, g: Vector3, dt: number, last: boolean) {
+    if (!layers.length) return
+    if (h === dt) return advance(layers, h, g)
+    // Only follow a rigid CCD subdivision if connected to a moving body,
+    // including via a chain of mutually enabled sheets.
+    const linked = new Set(layers.filter((s) => s.coupled()))
+    for (const a of linked) for (const b of layers) if (canCollide(a.groups, b.groups)) linked.add(b)
+    if (linked.size)
+      advance(
+        layers.filter((s) => linked.has(s)),
+        h,
+        g,
+      )
+    if (last && linked.size < layers.length)
+      advance(
+        layers.filter((s) => !linked.has(s)),
+        dt,
+        g,
+      )
+  }
+  function advance(layers: ReturnType<typeof nativeCloth>[], h: number, g: Vector3) {
+    for (const s of layers) s.begin(h, g)
+    for (let pass = 0; pass < 8; pass++) {
+      for (const s of layers) s.solve(pass, h)
+      if (layers.length < 2) continue
+      for (const s of layers) s.mesh.update()
+      for (let i = 0; i < layers.length; i++)
+        for (let j = i + 1; j < layers.length; j++) {
+          const a = layers[i],
+            b = layers[j]
+          if (
+            canCollide(a.groups, b.groups) &&
+            collide(
+              a.mesh,
+              b.mesh,
+              a.config.radius + b.config.radius,
+              (a.config.friction + b.config.friction) * 0.5,
+            )
+          )
+            record(a.name, b.name)
+        }
+    }
+    for (const s of layers) for (const name of s.finish(h, g)) record(s.name, name)
+  }
+  return { sheets, contacts, step }
 }

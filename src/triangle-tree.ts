@@ -4,13 +4,20 @@ export type Tree = { bounds: Box3; faces: Face[]; children?: [Tree, Tree] }
 
 function tree(faces: Face[]): Tree {
   const bounds = new Box3()
+  fit(bounds, faces)
+  return { bounds, faces }
+}
+function fit(bounds: Box3, faces: Face[]) {
+  bounds.makeEmpty()
   for (const {
     triangle: { a, b, c },
   } of faces)
     bounds.expandByPoint(a).expandByPoint(b).expandByPoint(c)
-  return { bounds, faces }
 }
-export function surface({ points, indices }: { points: Vector3[]; indices: number[] }, name: string) {
+export function surface(
+  { points, indices }: { points: Vector3[]; indices: ArrayLike<number> },
+  name: string,
+) {
   const faces: Face[] = []
   for (let i = 0; i < indices.length; i += 3) {
     const triangle = new Triangle(points[indices[i]], points[indices[i + 1]], points[indices[i + 2]])
@@ -31,4 +38,22 @@ export function split(node: Tree) {
     node.children = [tree(faces.slice(0, mid)), tree(faces.slice(mid))]
   }
   return node.children
+}
+
+export function lowerBound(a: Box3, b: Box3) {
+  const x = Math.max(0, a.min.x - b.max.x, b.min.x - a.max.x)
+  const y = Math.max(0, a.min.y - b.max.y, b.min.y - a.max.y)
+  const z = Math.max(0, a.min.z - b.max.z, b.min.z - a.max.z)
+  return x * x + y * y + z * z
+}
+
+// Dynamic meshes retain their split topology. Only leaf bounds need vertices.
+export function refit(node: Tree) {
+  if (!node.children) fit(node.bounds, node.faces)
+  else {
+    const [a, b] = node.children
+    refit(a)
+    refit(b)
+    node.bounds.copy(a.bounds).union(b.bounds)
+  }
 }

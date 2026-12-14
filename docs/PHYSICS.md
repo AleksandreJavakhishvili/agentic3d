@@ -50,7 +50,7 @@ Run `node --import tsx benchmarks/cloth/compare.ts` to repeat both checks and ti
 
 Native uses extended position-based dynamics with eight alternating constraint passes, equal vertex masses, 180 N/m edge springs and 12 N/m springs between opposite vertices across a shared edge. The latter approximate bending. The native sheet reached 22.74 mm under load and 25.35 mm both empty and filtered at one second with six substeps. Material response differs between solvers, so the clearance and timing results alone cannot establish which predicts a real fabric better.
 
-Native tests the whole triangle against spheres and distributes reaction by barycentric weights. Boxes and cylinders test individual vertices, so small features can pass between samples. Refine the mesh near those contacts. Rigid contacts solve before cloth each substep. Multiple sheets can act on a common rigid body but do not collide directly with each other or themselves. Fast relative motion can tunnel. Increase substeps and measure the gap at the required speed. Fractional impact capture requires a rigid-only native scene.
+Native tests the whole triangle against spheres and distributes reaction by barycentric weights. Boxes and cylinders test individual vertices, so small features can pass between samples. Refine the mesh near those contacts. Rigid contacts solve before cloth each substep. Fast relative motion can tunnel. Increase substeps and measure the gap at the required speed. Fractional impact capture requires a rigid-only native scene.
 
 For a scene with a mesh part named `net` and a sphere part named `marble`, a two-pin setup looks like this.
 
@@ -69,6 +69,16 @@ For a scene with a mesh part named `net` and a sphere part named `marble`, a two
 - Each `simulate` sample includes `cloth.net.minMm`, `maxMm` and `maxDisplacementMm` measured in world space from the initial layout. Use a contact stop with pair `["net", "marble"]` to pause on first touch. For all vertices call `world.clothPositions("net")` on an open SDK world. It returns a fresh array of XYZ triples in mm.
 - Use `motionFrames` for deformed geometry. Rigid transform matrices alone cannot reproduce the sheet. Preview, movies and GLB morphs follow the [deformation sample limits](MODELING.md#compressing-fibers-against-a-moving-box). Freezing stores a new mesh and preserves other instances of the original asset.
 - Both backends support cloth in studio scenes and [sandbox games](SANDBOX.md#jump-from-a-cloth-surface). Collection and flight games reject cloth. Ray queries, direct impulses and motion thresholds apply to rigid bodies. A sheet cannot carry child objects or fiber layers.
+
+### Contact between sheets
+
+With `physics.backend` set to `native`, distinct sheets interact when both collision filters allow it. The target separation is the sum of the two particle radii. Use separate layer names and `collidesWith` to select contacts. The SDK's `setCollisions(name, [])` releases a sheet and `setCollisions(name)` restores its authored filter. Agents can stop on the beginning of a contact between two sheet names, just as for rigid pairs.
+
+The solver refits triangle bounds each pass and checks vertex-to-face and interior edge-to-edge distances. It distributes normal and friction corrections by inverse mass and contact position. Simultaneous contacts on a pair share a correction step when both sheets move. This limits bias toward whichever triangle the solver visited first. Initial overlap correction also adjusts the previous particle positions to avoid adding launch velocity.
+
+Run `node --import tsx benchmarks/cloth/review.ts --layers --movie` to generate the [Layers example](../examples/layers.ts), a still, animated GLB and MP4 in the parent folder. Omit `--movie` to skip video encoding. An 8 g loose square drops onto a 40 g net. Both meshes deform. The [surface check](../benchmarks/cloth/layers.ts) measures the closest distance over all triangles in each of the first 241 poses, including the initial pose. At 240 Hz with three substeps the 1 mm target yielded a minimum of 0.987 mm on tick 16 and 0.999 mm on tick 240. The contact has a small numerical compression at impact.
+
+This is discrete contact between distinct sheets. Folds within one mesh can still intersect. Start with separated surfaces and make relative travel per substep small compared with the combined radii. The solver cannot reliably untangle intersecting meshes or detect a sheet passing completely through another between samples.
 
 ## Coupled substeps
 
