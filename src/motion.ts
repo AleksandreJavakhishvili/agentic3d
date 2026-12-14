@@ -1,4 +1,4 @@
-import { bakeLayer } from './fibers.js'
+import { bakeLayer, fiberMotion } from './fibers.js'
 import { contactPair } from './physics/monitor.js'
 import { validateBodyTracks } from './animated-pose.js'
 import { assetBounds } from './assets.js'
@@ -44,6 +44,7 @@ function streamMotion(
 ): AsyncGenerator<Frame> {
   const rest = evaluate(scene)
   const sample = frameSampler(rest)
+  const deform = fiberMotion(rest)
   const config = expandedPhysics(rest.scene)
   const attachments = config ? bindings(rest.scene, config) : new Map<string, string>()
   return stream()
@@ -87,7 +88,7 @@ function streamMotion(
           for (const [name, matrix] of Object.entries(transforms))
             frame.model.objects[name].matrix = matrix.slice()
         } else frame = sample(time)
-        yield frame
+        yield deform(frame)
       }
     } finally {
       world?.free()
@@ -98,6 +99,9 @@ function streamMotion(
 /** Share geometry with the viewport. Only transfer sampled poses on demand. */
 export async function previewClip(scene: Scene, cancelled: () => boolean) {
   const times = sampleTimes(previewDuration(scene), previewFps)
+  const contacts = Object.entries(scene.fibers ?? {}).filter(([, layer]) => layer.compressAgainst)
+  if (contacts.reduce((sum, [, layer]) => sum + layer.count * 7, 0) * times.length > 1_000_000)
+    throw Error('Preview exceeds one million deforming vertices. Reduce fiber count or duration.')
   const clip: Clip = { times, names: [], poses: [] }
   for await (const frame of motionFrames(scene, times)) {
     if (!clip.poses.length) {
@@ -110,6 +114,16 @@ export async function previewClip(scene: Scene, cancelled: () => boolean) {
       camera,
       lights,
       exposure,
+      ...(contacts.length
+        ? {
+            positions: Object.fromEntries(
+              contacts.map(([name]) => [
+                name,
+                frame.model.meshes[frame.model.objects[name].mesh].positions,
+              ]),
+            ),
+          }
+        : {}),
       matrices: clip.names.map((name) => frame.model.objects[name].matrix),
     })
     if (clip.poses.length % 4 === 0) await new Promise<void>((resolve) => setImmediate(resolve))
@@ -259,7 +273,7 @@ export function freezeFrame(frame: Frame): Scene {
   // Keep the original rest-pose exclusions even when the blocker moved
   // or disappeared during playback. Bake only those dependent layers.
   for (const [name, layer] of Object.entries(frozen.fibers ?? {})) {
-    if (!layer.avoid?.length) continue
+    if (!layer.avoid?.length && !layer.compressAgainst) continue
     delete frozen.fibers![name]
     const object = frame.model.objects[name]
     if (!object) continue

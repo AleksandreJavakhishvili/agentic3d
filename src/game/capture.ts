@@ -1,3 +1,4 @@
+import { fiberMotion } from '../fibers.js'
 import { stageSampler } from '../animation.js'
 import { z } from 'zod'
 import { inputTicks, recording, type Recording } from './inputs.js'
@@ -45,6 +46,7 @@ export async function* gameFrames(
   ticks: Iterable<number>,
 ): AsyncGenerator<Frame> {
   const rest = evaluate(scene)
+  const deform = fiberMotion(rest)
   const stage = stageSampler(rest.scene)
   for await (const { state, dt } of replaySnapshots(rest, recorded, ticks)) {
     const { transforms, hidden, ticks: elapsed } = state
@@ -56,10 +58,10 @@ export async function* gameFrames(
     }
     const shot = stage(elapsed * dt)
     if (state.camera) shot.camera = state.camera
-    yield {
+    yield deform({
       scene: { ...rest.scene, ...shot },
       model: { meshes: rest.model.meshes, objects },
-    }
+    })
   }
 }
 

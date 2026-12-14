@@ -1,6 +1,9 @@
 import type { Scene } from './types.js'
 
-export type Pose = Pick<Scene, 'camera' | 'lights' | 'exposure'> & { matrices: number[][] }
+export type Pose = Pick<Scene, 'camera' | 'lights' | 'exposure'> & {
+  matrices: number[][]
+  positions?: Record<string, number[]>
+}
 export type Clip = { names: string[]; poses: Pose[]; times: number[] }
 export const previewFps = 30
 export const previewDuration = (scene: Scene) => Math.min(60, scene.animation?.duration ?? 3)

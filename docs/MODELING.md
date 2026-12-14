@@ -348,13 +348,21 @@ await studio.call('edit', {
 })
 ```
 
-Use `{ fibers: { grass: null } }` to delete a layer. Each layer counts toward the 512 part limit and the project allows up to 100,000 live strands. A layer inherits motion and visibility from its source. A frozen simulation keeps visible recipes editable. GLB export includes the generated triangles.
+Use `{ fibers: { grass: null } }` to delete a layer. Each layer counts toward the 512 part limit and the project allows up to 100,000 live strands. A layer inherits motion and visibility from its source. A frozen simulation bakes contact and avoidance layers and keeps other visible recipes editable. GLB export includes the generated triangles.
 
 ### Resting fibers on a plane
 
 Use `supportPlane: { normal: [0, 0, 1], offsetMm: -3 }` to keep all strand vertices above local Z = −3 mm. The normal is normalized. The offset is signed distance along it from the source origin, in local millimetres after scaling. Set the field to null to clear it. For a world plane, transform it by the inverse source pose as in the [contact example](../benchmarks/fibers/contact.ts).
 
 A strand that crosses the plane compresses along the normal around its root. Tangential coordinates are unchanged. Roots on or below the plane and nearly collapsed strands fail validation. This static groom moves with the source. It cannot follow an independent moving collider or detect arbitrary surrounding solids.
+
+### Compressing fibers against a moving box
+
+Set `fibers.brush.compressAgainst` to the ID of another authored box part. Set it to null to remove contact. Choose either this field or `supportPlane`. Use `avoid` separately to remove strands at rest. The one-shot `grow_fibers` command bakes only the current pose.
+
+The solver uses the sampled box and layer transforms after rigid motion. It selects a separating face for each strand and scales along its normal to keep all seven vertices outside the box. At a grazing edge this can compress a strand early. For shallow rigid overlap, the embedded base can move inward by up to 10% of strand height projected onto the face normal. Deeper burial can leave no valid placement and raises an error. Each pose starts from the original seeded layout. Release is immediate. This one-way visual response adds no forces, strand inertia or self-collision.
+
+Run `node --import tsx examples/fiber-press.ts --movie` to generate the [brush example](../examples/fiber-press.ts) as JSON, PNG, animated GLB and MP4. Omit the flag to skip ffmpeg. Motion sampling, frozen poses, movies, sandbox replay capture and the studio timeline use the same compression routine. Standalone game playback still displays rest geometry. Timeline previews allow one million deforming vertex samples. Animated GLB uses position morphs with up to 128 distinct non-base shapes per mesh and two million total morph vertices. Interpolated frames between samples can overlap. Increase the sampling rate to reduce that error.
 
 ### Avoiding adjacent solids
 

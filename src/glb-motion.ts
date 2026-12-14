@@ -37,6 +37,7 @@ export async function bakeMotion(
   options: BakeOptions,
   shot: ReturnType<typeof addShot> | undefined,
   add: Add,
+  addPosition: (data: Float32Array) => number,
 ) {
   const settings = bakeSettings(frame.scene, options)
   const { duration, fps, interpolation } = settings
@@ -45,6 +46,10 @@ export async function bakeMotion(
   if (nodes.length * times.length > 1_000_000)
     throw Error('Motion exceeds one million node samples. Reduce duration or fps.')
   const tracks = new Map<number, Partial<Record<Path, Float32Array>>>()
+  // Each distinct sampled deformation contributes a position delta.
+  // Reuse poses on release and during holds. -1 denotes the base mesh.
+  const morphs = new Map<number, { poses: Float32Array[]; indices: number[] }>()
+  let morphVertices = 0
   let index = 0
   function record(node: number, path: Path, value: number[]) {
     const channels = tracks.get(node) ?? {}
@@ -73,6 +78,26 @@ export async function bakeMotion(
   for await (const { model, scene } of motionFrames(frame.scene, times)) {
     for (const child of nodes[0].children!) {
       const name = nodes[child].name!
+      if (scene.fibers?.[name]?.compressAgainst) {
+        const key = model.objects[name].mesh
+        const rest = frame.model.meshes[key].positions
+        const delta = Float32Array.from(model.meshes[key].positions, (v, i) => v - rest[i])
+        const morph = morphs.get(child) ?? { poses: [], indices: [] }
+        morphs.set(child, morph)
+        let target = -1
+        if (delta.some((v) => Math.abs(v) > 1e-7)) {
+          target = morph.poses.findIndex((p) => p.every((v, i) => v === delta[i]))
+          if (target < 0) {
+            morphVertices += delta.length / 3
+            if (morphVertices > 2_000_000 || morph.poses.length >= 128)
+              throw Error(
+                'Motion exceeds 128 morph targets per mesh or two million morph vertices. Reduce fps or fiber count.',
+              )
+            target = morph.poses.push(delta) - 1
+          }
+        }
+        morph.indices.push(target)
+      }
       m.fromArray(model.objects[name].matrix).decompose(p, q, s)
       q.normalize()
       check.compose(p, q, s)
@@ -110,6 +135,20 @@ export async function bakeMotion(
       const sampler = animation.samplers.push({ input, output, interpolation }) - 1
       animation.channels.push({ sampler, target: { node, path } })
     }
+  }
+  for (const [node, { poses, indices }] of morphs) {
+    if (!poses.length) continue
+    const mesh = doc.meshes![nodes[node].mesh!]
+    mesh.primitives[0].targets = poses.map((delta) => ({ POSITION: addPosition(delta) }))
+    const weights = new Float32Array(times.length * poses.length)
+    indices.forEach((id, i) => {
+      if (id >= 0) weights[i * poses.length + id] = 1
+    })
+    mesh.weights = Array.from(weights.subarray(0, poses.length))
+    input ??= add(new Float32Array(times), { min: [0], max: [Math.fround(duration)] }, 'SCALAR')
+    const output = add(weights, undefined, 'SCALAR')
+    const sampler = animation.samplers.push({ input, output, interpolation }) - 1
+    animation.channels.push({ sampler, target: { node, path: 'weights' } })
   }
   if (!animation.channels.length)
     throw Error('No changing transforms sampled. Check motion settings, shot and fps.')

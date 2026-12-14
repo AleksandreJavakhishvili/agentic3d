@@ -78,9 +78,7 @@ export async function glb(
       }) - 1
     )
   }
-  function geometry(key: string) {
-    const g = model.meshes[key]
-    const positions = new Float32Array(g.positions)
+  function addPosition(positions: Float32Array) {
     const min = [Infinity, Infinity, Infinity],
       max = [-Infinity, -Infinity, -Infinity]
     for (let i = 0; i < positions.length; i++) {
@@ -89,7 +87,12 @@ export async function glb(
       if (value < min[axis]) min[axis] = value
       if (value > max[axis]) max[axis] = value
     }
-    const attributes: Record<string, number> = { POSITION: add(positions, { min, max }) }
+    return add(positions, { min, max })
+  }
+  function geometry(key: string) {
+    const g = model.meshes[key]
+    const positions = new Float32Array(g.positions)
+    const attributes: Record<string, number> = { POSITION: addPosition(positions) }
     if (g.normals) attributes.NORMAL = add(new Float32Array(g.normals))
     const Index = positions.length / 3 <= 65535 ? Uint16Array : Uint32Array
     return { attributes, indices: add(new Index(g.indices)) }
@@ -138,7 +141,7 @@ export async function glb(
     )
   }
   const shotNodes = shot ? addShot(doc, motion ? sampleScene(scene, 0) : scene, aspect) : undefined
-  if (motion) await bakeMotion(doc, { scene, model }, motion, shotNodes, add)
+  if (motion) await bakeMotion(doc, { scene, model }, motion, shotNodes, add, addPosition)
   doc.buffers = [{ byteLength: size }]
   return pack(doc, arrays, size)
 }

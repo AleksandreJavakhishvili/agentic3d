@@ -1,3 +1,4 @@
+import { compressFibers } from './fiber-contact.js'
 import { solidReader } from './solid.js'
 import { Box3, Matrix4, Vector3 } from 'three'
 import { z } from 'zod'
@@ -38,6 +39,10 @@ export const fiberShape = {
     .max(32)
     .optional()
     .describe('Omit strand bounds overlapping these closed authored parts at rest'),
+  compressAgainst: id
+    .nullable()
+    .optional()
+    .describe('Compress against this authored box at each sampled pose. Visual response only.'),
   supportPlane: z
     .strictObject({ normal: direction, offsetMm: z.number() })
     .nullable()
@@ -245,5 +250,38 @@ export function fiberGeometry(
     }
   }
   if (!asset.indices.length) throw Error('All fibers overlap avoidance solids')
+  if (options.compressAgainst) {
+    const target = options.compressAgainst
+    if (target === source || scene.parts?.[target]?.shape !== 'box')
+      throw Error('Expected a different authored contact box: ' + target)
+    if (plane) throw Error('Choose a support plane or a contact box')
+    return {
+      asset: compressFibers(asset, pose.elements, model.objects[target].matrix),
+      areaMm2: area,
+      omitted,
+    }
+  }
   return { asset, areaMm2: area, omitted }
+}
+
+// Keep the uncompressed layout fixed across playback, including rest-pose
+// avoidance. Never mutate shared meshes or accumulate strain across seeks.
+export function fiberMotion(rest: Frame) {
+  const layers = Object.entries(rest.scene.fibers ?? {}).flatMap(([name, options]) => {
+    const target = options.compressAgainst
+    if (!target) return []
+    const { asset } = fiberGeometry(rest, { ...options, compressAgainst: null })
+    return [{ name, target, asset }]
+  })
+  return (frame: Frame) => {
+    if (!layers.length) return frame
+    const { model } = frame
+    model.meshes = { ...model.meshes }
+    for (const { name, target, asset } of layers) {
+      const layer = model.objects[name],
+        box = model.objects[target]
+      if (layer) model.meshes[layer.mesh] = box ? compressFibers(asset, layer.matrix, box.matrix) : asset
+    }
+    return frame
+  }
 }

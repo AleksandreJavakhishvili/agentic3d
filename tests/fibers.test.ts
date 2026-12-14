@@ -2,7 +2,7 @@ import './isolated.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { Vector3 } from 'three'
+import { Matrix4, Vector3 } from 'three'
 import {
   evaluate,
   openStudio,
@@ -305,3 +305,116 @@ test('bake receipts report retained and omitted counts and reject self reference
   assert.equal(result.count + result.omitted, top.count)
   assert.equal(result.triangles, result.count * 10)
 })
+
+function press() {
+  const { name, ...recipe } = top
+  return evaluate({
+    ...scene,
+    parts: {
+      ...scene.parts,
+      plate: { shape: 'box', position: [12.5, 5, 0], dimensions: [1, 10, 30], material: 'brass' },
+    },
+    fibers: { pile: { ...recipe, count: 50, compressAgainst: 'plate' } },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.plate.position',
+          keys: [
+            { time: 0, value: [14, 5, 0] },
+            { time: 0.5, value: [12.5, 5, 0] },
+            { time: 1, value: [14, 5, 0] },
+          ],
+        },
+      ],
+    },
+  })
+}
+test('contact box follows sampled poses and restores the seeded groom without changing topology', async () => {
+  const rest = press()
+  const frames = []
+  for await (const f of motionFrames(rest.scene, [0, 0.5, 1])) frames.push(f)
+  const mesh = (f: typeof rest) => f.model.meshes[f.model.objects.pile.mesh]
+  assert.deepEqual(mesh(frames[0]), mesh(frames[2]))
+  assert.notDeepEqual(mesh(frames[0]), mesh(rest))
+  assert.deepEqual(mesh(frames[1]), mesh(rest))
+  assert.equal(auditMesh(mesh(frames[1])).degenerate, 0)
+  const points = worldMesh(frames[1].model, name).points
+  const tips = points.filter((_, i) => i % 7 === 6)
+  assert.ok(tips.some((p) => p.y > 1) && tips.some((p) => p.y < -1))
+  for (const p of tips) if (Math.abs(p.y) > 0.1) assert.ok(Math.abs(p.x - (p.y > 0 ? 12 : 13)) < 1e-8)
+  const frozen = evaluate(await freezeMotion(rest.scene, 0.5))
+  assert.equal(frozen.scene.fibers?.pile, undefined)
+  assert.ok(worldMesh(frozen.model, name).points.every((p, i) => p.distanceTo(points[i]) < 1e-6))
+  const { previewClip } = await import('../src/motion.js')
+  const clip = await previewClip(rest.scene, () => false)
+  assert.deepEqual(clip?.poses[15].positions?.pile, mesh(rest).positions)
+  assert.deepEqual(clip?.poses[0].positions?.pile, mesh(frames[0]).positions)
+})
+test('contact boxes validate targets and reject buried attachments', () => {
+  const frame = press()
+  for (const compressAgainst of ['tile', 'absent'])
+    assert.throws(
+      () => evaluate(patch(frame.scene, { fibers: { pile: { compressAgainst } } })),
+      /contact box/,
+    )
+  assert.throws(
+    () => evaluate(patch(frame.scene, { parts: { plate: { position: [11, 0, 0] } } })),
+    /Fiber base/,
+  )
+})
+test('GLB samples fiber weights and shares identical released shapes', async () => {
+  const bytes = await glb(press(), { motion: { fps: 2 } })
+  const validator = createRequire(import.meta.url)('gltf-validator')
+  const report = await validator.validateBytes(bytes)
+  assert.equal(report.issues.numErrors, 0, JSON.stringify(report.issues.messages))
+  const data = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString())
+  const animation = data.animations[0]
+  const channel = animation.channels.find(
+    (c: { target: { path: string } }) => c.target.path === 'weights',
+  )
+  const node = data.nodes[channel.target.node]
+  assert.equal(node.name, 'pile')
+  assert.equal(data.meshes[node.mesh].primitives[0].targets.length, 1)
+  const out = data.accessors[animation.samplers[channel.sampler].output]
+  const offset = 28 + bytes.readUInt32LE(12) + data.bufferViews[out.bufferView].byteOffset
+  assert.deepEqual(
+    [0, 4, 8].map((i) => bytes.readFloatLE(offset + i)),
+    [1, 0, 1],
+  )
+})
+
+for (const backend of ['native', 'rapier'] as const)
+  test(backend + ' compresses and restores a live pad against a free rigid body', async () => {
+    const { pickPlace } = await import('../examples/pick-place.js')
+    const grip = pickPlace(backend)
+    grip.fibers = {
+      pile: {
+        source: 'left',
+        compressAgainst: 'block',
+        length: 3,
+        radius: 0.11,
+        count: 128,
+        seed: 1,
+        variation: 0,
+        spread: 0,
+        bend: 0,
+        mask: { axis: [1, 0, 0], minDot: 0.99 },
+      },
+    }
+    let index = 0
+    for await (const frame of motionFrames(grip, [0, 0.2, 0.6, 0.9, 1, 1.2, 1.4])) {
+      const { model } = frame
+      const positions = model.meshes[model.objects.pile.mesh].positions
+      const tips = positions.filter((_, i) => i % 21 === 18)
+      if (index > 0 && index < 5) assert.ok(tips.every((x) => Math.abs(x - 4) < 0.4))
+      else assert.ok(tips.every((x) => x === 7))
+      const inverse = new Matrix4().fromArray(model.objects.block.matrix).invert()
+      for (const p of worldMesh(model, 'pile').points) {
+        p.applyMatrix4(inverse)
+        assert.ok(Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) >= 0.5 - 1e-8)
+      }
+      index++
+    }
+    assert.equal(index, 7)
+  })
