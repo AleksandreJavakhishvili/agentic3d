@@ -1,0 +1,172 @@
+import './isolated.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Vector3 } from 'three'
+import { brushScene } from '../examples/brush.js'
+import { evaluate, openPhysics, freezeMotion, glb, motionFrames, openStudio } from '../src/sdk.js'
+import { worldMesh } from '../src/world-geometry.js'
+import { previewClip } from '../src/motion.js'
+import { createSession } from '../src/game/session.js'
+import { gameFrames } from '../src/game/capture.js'
+
+function brush(backend: 'rapier' | 'native' = 'native') {
+  const scene = brushScene(backend)
+  scene.fibers!.pile.count = 16
+  return scene
+}
+function lengths(x: number[], i: number) {
+  const ring = (j: number) =>
+    new Vector3()
+      .fromArray(x, j)
+      .add(new Vector3().fromArray(x, j + 3))
+      .add(new Vector3().fromArray(x, j + 6))
+      .divideScalar(3)
+  const base = ring(i),
+    middle = ring(i + 9),
+    tip = new Vector3().fromArray(x, i + 18)
+  return [base.distanceTo(middle), middle.distanceTo(tip)]
+}
+for (const backend of ['native', 'rapier'] as const)
+  test(
+    backend + ' preserves strand length and roots while the tips lag, overshoot and settle',
+    async (t) => {
+      const scene = brush(backend)
+      scene.physics!.gravity = [0, 0, 0]
+      const world = await openPhysics(evaluate(scene))
+      t.after(() => world.free())
+      const rest = world.strandGeometry('pile').positions
+      for (let tick = 1; tick <= 144; tick++) {
+        world.step()
+        const p = world.strandGeometry('pile').positions
+        for (let i = 0; i < p.length; i += 21) {
+          assert.deepEqual(p.slice(i, i + 9), rest.slice(i, i + 9))
+          const original = lengths(rest, i)
+          lengths(p, i).forEach((d, j) => assert.ok(Math.abs(d - original[j]) < 1e-7))
+          if (tick === 20) assert.ok(p[i + 18] < rest[i + 18] - 1)
+          if (tick === 37) assert.ok(p[i + 18] > rest[i + 18] + 1)
+        }
+      }
+      assert.ok(world.strandState().pile.maxTipDisplacementMm < 0.05)
+    },
+  )
+
+test('world gravity bends horizontal strands in a body-free scene', async (t) => {
+  const scene = brush()
+  delete scene.animation
+  scene.physics!.bodies = {}
+  scene.parts!.carriage.rotation = [0, 90, 0]
+  const w = await openPhysics(evaluate(scene))
+  t.after(() => w.free())
+  const rest = w.strandGeometry('pile').positions
+  for (let i = 0; i < 40; i++) w.step()
+  const moved = w.strandGeometry('pile').positions
+  assert.ok(moved[18] > rest[18] + 1)
+  assert.ok(w.strandState().pile.maxTipDisplacementMm > 1)
+})
+
+test('constant translation carries the groom, an impulse disturbs it and reset restores it', async (t) => {
+  const scene = brush()
+  delete scene.animation
+  const frame = evaluate({
+    ...scene,
+    physics: {
+      ...scene.physics,
+      gravity: [0, 0, 0],
+      bodies: { carriage: { type: 'dynamic', shape: 'box', mass: 1, velocity: [100, 0, 0] } },
+    },
+  })
+  const w = await openPhysics(frame)
+  t.after(() => w.free())
+  for (let i = 0; i < 12; i++) w.step()
+  assert.ok(w.strandState().pile.maxTipDisplacementMm < 1e-8)
+  w.impulse('carriage', [-150, 0, 0])
+  w.step()
+  assert.ok(w.strandState().pile.maxTipDisplacementMm > 0.5)
+  w.reset('carriage')
+  w.step()
+  assert.ok(w.strandState().pile.maxTipDisplacementMm < 1e-8)
+})
+test('sparse samples, previews, frozen geometry and GLB follow the same simulation', async () => {
+  const scene = brush()
+  const time = 0.3
+  const frames: ReturnType<typeof evaluate>[] = []
+  for await (const frame of motionFrames(scene, [0, 0.1, time, time])) frames.push(frame)
+  const coords = (f: (typeof frames)[number]) => f.model.meshes[f.model.objects.pile.mesh].positions
+  const expected = coords(frames[2])
+  assert.notDeepEqual(expected, coords(frames[0]))
+  assert.deepEqual(expected, coords(frames[3]))
+  for await (const f of motionFrames(scene, [time])) assert.deepEqual(coords(f), expected)
+  const clip = await previewClip(scene, () => false)
+  assert.deepEqual(clip!.poses[9].positions!.pile, expected)
+  const frozen = evaluate(await freezeMotion(scene, time))
+  assert.ok(!frozen.scene.fibers?.pile)
+  const baked = worldMesh(frozen.model, 'pile').points
+  assert.ok(worldMesh(frames[2].model, 'pile').points.every((p, i) => p.distanceTo(baked[i]) < 1e-6))
+  const bytes = await glb(evaluate(scene), { motion: { fps: 10 } })
+  const doc = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString())
+  assert.ok(
+    doc.animations[0].channels.some(
+      ({ target }: { target: { node: number; path: string } }) =>
+        target.path === 'weights' && doc.nodes[target.node].name === 'pile',
+    ),
+  )
+})
+
+test('replay and agent motion summaries advance even without visual samples', async (t) => {
+  const base = brush()
+  const frame = evaluate({
+    ...base,
+    parts: {
+      ...base.parts,
+      ball: { shape: 'sphere', dimensions: [2, 2, 2], position: [40, 0, 100], material: 'rim' },
+    },
+    physics: {
+      ...base.physics,
+      bodies: { ...base.physics!.bodies, ball: { shape: 'sphere', type: 'dynamic' } },
+    },
+    game: {
+      mode: 'sandbox',
+      player: 'ball',
+      instructions: 'Watch the brush',
+      goal: 1,
+      entities: {},
+      rules: [],
+    },
+  })
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', { scene: frame.scene, base: 1, label: 'Brush' })
+  const inputs = [{ x: 0, y: 0, ticks: 20 }]
+  const trace = await studio.call('trace_game', { revision, inputs, watch: ['pile'], stride: 20 })
+  const run = await createSession(frame)
+  t.after(() => run.free())
+  for (let i = 0; i < 20; i++) run.step({ x: 0, y: 0 })
+  const snapshot = run.visualSnapshot()
+  assert.deepEqual(trace.samples.at(-1)!.objects.pile.strands, snapshot.strands!.pile)
+  assert.ok(snapshot.strands!.pile.maxTipDisplacementMm > 1)
+  for await (const f of gameFrames(frame.scene, { inputs }, [20]))
+    assert.deepEqual(f.model.meshes[f.model.objects.pile.mesh].positions, snapshot.positions!.pile)
+})
+
+test('sampled contact compression acts on moving strands and releases without changing their roots', async () => {
+  const scene = brush()
+  const f = evaluate({
+    ...scene,
+    parts: {
+      ...scene.parts,
+      plate: { shape: 'box', dimensions: [80, 40, 1], position: [0, 0, 9], material: 'brass' },
+    },
+    fibers: { pile: { ...scene.fibers!.pile, compressAgainst: 'plate' } },
+  })
+  for await (const frame of motionFrames(f.scene, [0.15, 0.3, 0.6])) {
+    const pts = worldMesh(frame.model, 'pile').points
+    assert.ok(pts.every((p) => p.z <= 8.5 + 1e-6))
+    assert.ok(pts.some((p) => p.z > 8.49))
+  }
+})
+test('dynamic layers require an explicit clock and reject incompatible plane constraints', () => {
+  const scene = brush()
+  assert.throws(() => evaluate({ ...scene, physics: undefined }), /scene.physics/)
+  scene.fibers!.pile.supportPlane = { normal: [0, 0, 1], offsetMm: -2 }
+  assert.throws(() => evaluate(scene), /support plane/)
+})

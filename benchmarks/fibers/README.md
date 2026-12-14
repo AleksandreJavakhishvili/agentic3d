@@ -77,3 +77,9 @@ Run `uv run benchmarks/cost/discovery.py grip` to reproduce the [counts](../cost
 On the Apple silicon test host, one run took 1,804 ms to evaluate the editable scene from memory, 252 ms to parse and evaluate it again with cached meshes, and 378 ms to parse and evaluate the baked scene. These single observations exclude recipe creation, rendering and disk reads. A new CLI process pays the initial rebuild cost.
 
 The GLB files were byte-identical and the editable export passed validation with zero errors and warnings. The final Metal image differed from the baked render by one level in 167 channel values. All triangle indices, coordinates, normals, transforms and material assignments were identical. This comparison tests representation and storage, with no claim of improved visual quality.
+
+## Strand dynamics
+
+Generate `../Pip fibers.json` using the study above, then run `node --import tsx benchmarks/fibers/dynamics.ts --render` to create `../Pip dynamics.json` and a Metal still at one second. Add `--cpu` for CPU rendering. Omit `--render` for timing alone. [Brush](../../docs/MODELING.md#strand-dynamics) separately tests a moving carrier.
+
+The nine existing tail layers keep their seeded geometry. Each uses an 18 Hz restoring spring and damping of 18 per second. On the development Mac, three separate Node runs took 1.480, 1.517 and 1.498 seconds for 120 native world steps at 120 Hz. The median total was 1.498 seconds for one simulated second. This excludes initialization, mesh extraction and rendering. All three runs measured a maximum tip displacement of 0.812 mm after one second. The full 48,400-strand setup missed the real-time budget. This checks gravity response on a stationary character and does not test grooming quality, moving obstacles or individual hair contact.

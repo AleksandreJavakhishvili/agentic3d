@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 487 passed with two test workers and no skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 495 passed with two test workers and no skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | [Editable fusion assets](MODELING.md#editable-fusion-assets) | The [compact grip](../benchmarks/fibers/README.md#editable-grip) opened through the CLI with 197 objects and 1,436,320 triangles. The GLB matched the baked scene byte for byte. Verified world-space clearance edits, baking and revision restore. |
@@ -60,6 +60,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 [Orbit Arcade](SANDBOX.md#animated-gameplay-and-lighting) uses shared prefab tracks, moving sensors and studio panels. The recorded controls won on native at tick 418 and Rapier at tick 420. Chrome completed the bundled replay offline with the native backend. Tests compare moving parent and child poses with studio samples and verify the camera and light tracks hold at victory. The rendered H.264 replay decoded to 115 frames at 864 × 576 and 30 fps. The [panel shadow check](SHOT.md#panel-shadows-in-webgl) verified that a moving blue panel shadows the correct side of a sphere while the red fill still lights the floor.
 
 ## Deformable sheets
+
+[Brush](MODELING.md#strand-dynamics) tests two moving points per strand with gravity, moving roots, segment length, reset, preview, GLB, sparse sampling and game replay. Chrome GPU uploads match the replay at tick 24 on both backends. [Pip](../benchmarks/fibers/README.md#strand-dynamics) exercises 48,400 simulated tail strands. Strand-to-strand collision and force feedback remain open.
 
 [Catch](PHYSICS.md#cloth-and-rigid-contact) exercises two-way contact on both physics backends. Tests compare loaded, unloaded and filtered cases, moving supports, world pins, contact stops, independent mesh instances, frozen geometry and animated GLB. Native sphere tests include momentum transfer through the interior of a triangle.
 

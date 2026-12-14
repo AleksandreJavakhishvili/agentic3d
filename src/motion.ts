@@ -90,7 +90,7 @@ function streamMotion(
             frame.model.objects[name].matrix = matrix.slice()
           if (world.hasCloth) applyCloth(frame, world.clothPositions)
         } else frame = sample(time)
-        yield deform(frame)
+        yield deform(frame, world?.strandGeometry)
       }
     } finally {
       world?.free()
@@ -292,7 +292,7 @@ export function freezeFrame(frame: Frame): Scene {
   // Keep the original rest-pose exclusions even when the blocker moved
   // or disappeared during playback. Bake only those dependent layers.
   for (const [name, layer] of Object.entries(frozen.fibers ?? {})) {
-    if (!layer.avoid?.length && !layer.compressAgainst) continue
+    if (!layer.avoid?.length && !layer.compressAgainst && !layer.dynamics) continue
     delete frozen.fibers![name]
     const object = frame.model.objects[name]
     if (!object) continue

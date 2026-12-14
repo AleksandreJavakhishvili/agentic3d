@@ -350,6 +350,31 @@ await studio.call('edit', {
 
 Use `{ fibers: { grass: null } }` to delete a layer. Each layer counts toward the 512 part limit and the project allows up to 100,000 live strands. A layer inherits motion and visibility from its source. A frozen simulation bakes contact and avoidance layers and keeps other visible recipes editable. GLB export includes the generated triangles.
 
+### Strand dynamics
+
+Add `dynamics` to a live fiber layer and provide a physics clock. Both native and Rapier worlds use the same strand solver. The source may be a static part, a driven part, a rigid body or its child. A scene with only moving fibers can leave `bodies` empty. The following fields belong in an assembly with a part named `pad`.
+
+```json
+{
+  "physics": {"backend":"native","dt":0.008333333333333333,"substeps":2,"bodies":{}},
+  "fibers": {
+    "pile": {
+      "source":"pad","length":10,"radius":0.21,"count":1152,
+      "mask":{"axis":[0,0,1],"minDot":0.99},
+      "dynamics":{"frequencyHz":9,"damping":12}
+    }
+  }
+}
+```
+
+- Increase `frequencyHz` for a stronger return to the authored shape. `damping` controls decay of relative velocity per second. Set `dynamics` to null to remove the simulation. The baked `grow_fibers` operation stores a static mesh.
+- Each strand has a fixed base ring and two moving points, the middle ring center and the tip. They inherit rigid motion and respond to gravity and acceleration at each physics substep. Four correction passes and a final length projection preserve the two segment lengths. Both segments keep at least 12% of their length along the outward normal to prevent inversion.
+- Inspect `strands.pile.count` and `strands.pile.maxTipDisplacementMm` in a simulation sample or `world.strandState()`. The displacement is the largest current tip offset from the moving rest shape. In a sandbox, add the layer to `trace_game.watch` and read `objects.pile.strands`. The SDK's `world.strandGeometry("pile")` returns local geometry before visual compression.
+- `motionFrames`, previews, frozen scenes, videos, GLB animation and offline sandbox games consume the same evolving geometry. Fixed-step integration runs even between sparse samples. Fractional rigid impact captures use the completed tick's strand shape. Sampling limits for [deforming layers](#compressing-fibers-against-a-moving-box) still apply.
+- This response is one-way. Strands do not exert forces on the carrier or collide with each other. `avoid` selects roots at rest. Optional `compressAgainst` fits the moving geometry to one box at sample time without changing the simulated velocities. Static `supportPlane` cannot be combined with dynamics.
+
+Run `node --import tsx benchmarks/fibers/brush.ts --movie` to generate [Brush](../examples/brush.ts) as JSON, a still, an animated GLB and MP4. Omit `--movie` to skip video or add `--rapier` to switch the carrier backend. The local 1,152-strand run measured mean tip X offsets of −1.79 mm during acceleration at tick 20 and +2.26 mm after stopping at tick 37.
+
 ### Resting fibers on a plane
 
 Use `supportPlane: { normal: [0, 0, 1], offsetMm: -3 }` to keep all strand vertices above local Z = −3 mm. The normal is normalized. The offset is signed distance along it from the source origin, in local millimetres after scaling. Set the field to null to clear it. For a world plane, transform it by the inverse source pose as in the [contact example](../benchmarks/fibers/contact.ts).

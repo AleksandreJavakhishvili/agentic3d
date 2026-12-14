@@ -51,7 +51,16 @@ export const fiberShape = {
   seed: z.int().min(0).max(0xffffffff).default(1),
 }
 const settings = z.strictObject(fiberShape)
-export const fiberRecipe = settings.omit({ name: true })
+export const fiberRecipe = settings.omit({ name: true }).extend({
+  dynamics: z
+    .strictObject({
+      frequencyHz: z.number().positive().max(1000).describe('Restoring spring frequency in Hz'),
+      damping: z.number().nonnegative().max(1000).describe('Relative velocity decay per second'),
+    })
+    .nullable()
+    .optional()
+    .describe('Simulate strand inertia and gravity at physics substeps'),
+})
 // Zod applies defaults even inside partial objects. A one-field edit must
 // leave the seed, lengths and other previously authored values alone.
 export const fiberPatch = fiberRecipe
@@ -269,18 +278,23 @@ export function fiberGeometry(
 export function fiberMotion(rest: Frame) {
   const layers = Object.entries(rest.scene.fibers ?? {}).flatMap(([name, options]) => {
     const target = options.compressAgainst
-    if (!target) return []
-    const { asset } = fiberGeometry(rest, { ...options, compressAgainst: null })
-    return [{ name, target, asset }]
+    if (!target && !options.dynamics) return []
+    const restAsset = options.dynamics
+      ? undefined
+      : fiberGeometry(rest, { ...options, compressAgainst: null }).asset
+    return [{ name, target, restAsset }]
   })
-  return (frame: Frame) => {
+  return (frame: Frame, dynamic?: (name: string) => Geometry) => {
     if (!layers.length) return frame
     const { model } = frame
     model.meshes = { ...model.meshes }
-    for (const { name, target, asset } of layers) {
-      const layer = model.objects[name],
-        box = model.objects[target]
-      if (layer) model.meshes[layer.mesh] = box ? compressFibers(asset, layer.matrix, box.matrix) : asset
+    for (const { name, target, restAsset } of layers) {
+      const layer = model.objects[name]
+      if (!layer) continue
+      const asset = restAsset ?? dynamic?.(name)
+      if (!asset) throw Error('Missing fiber simulation for ' + name)
+      const box = target && model.objects[target]
+      model.meshes[layer.mesh] = box ? compressFibers(asset, layer.matrix, box.matrix) : asset
     }
     return frame
   }

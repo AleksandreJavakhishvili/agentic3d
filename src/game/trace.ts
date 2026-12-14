@@ -93,12 +93,13 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
   try {
     const monitor = monitorMotion(session, observe, stop?.kind === 'physics' ? stop : undefined)
     function sample() {
-      const { ticks, status, score, transforms, hidden, camera, collisionOverrides, cloth } =
+      const { ticks, status, score, transforms, hidden, camera, collisionOverrides, cloth, strands } =
         session.snapshot()
       const objects = Object.fromEntries(
         watch.map((name) => [
           name,
           {
+            ...(strands?.[name] ? { strands: strands[name] } : {}),
             ...(cloth?.[name] ? { cloth: cloth[name] } : {}),
             matrix: transforms[name] ?? frame.model.objects[name].matrix.slice(),
             visible: !hidden.includes(name),

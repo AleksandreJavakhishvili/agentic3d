@@ -2,7 +2,7 @@
 
 [The marble example](../examples/physics.json) drops a brass sphere onto a tray with horizontal velocity. Over one second it rolls toward the raised stop, hits it and travels back.
 
-After evaluating a scene with physics, call `validatePhysics(frame)` to check references against the generated model. Scenes without physics pass validation. Simulation requires at least one rigid body or cloth mesh.
+After evaluating a scene with physics, call `validatePhysics(frame)` to check references against the generated model. Scenes without physics pass validation. Simulation requires at least one rigid body, cloth mesh or [dynamic fiber layer](MODELING.md#strand-dynamics).
 
 ```ts
 const result = await simulate(frame, 120, 4)

@@ -247,6 +247,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       ticks,
       status,
       score,
+      ...(world.hasStrands ? { strands: world.strandState() } : {}),
       ...(world.hasCloth ? { cloth: world.clothState() } : {}),
       ...(world.hasForces ? { appliedLoads: world.appliedLoads() } : {}),
       ...(follow ? { camera: follow.camera(ticks * dt) } : {}),
@@ -263,7 +264,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     const objects = visibleObjects(frame, state)
     const posed = { scene: frame.scene, model: { objects, meshes: frame.model.meshes } }
     if (world.hasCloth) applyCloth(posed, world.clothPositions)
-    deform(posed)
+    deform(posed, world.strandGeometry)
     const positions: Record<string, number[]> = {}
     for (const id of movingSurfaces) {
       if (objects[id]) positions[id] = posed.model.meshes[objects[id].mesh].positions

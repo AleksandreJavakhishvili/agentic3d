@@ -51,10 +51,24 @@ for (const backend of ['rapier', 'native'] as const) {
     assert.ok(result.events.some((e) => e.type === 'collisions' && e.entity === 'net'))
   })
   test(
-    backend + ' offline WebGL draws the captured cloth and wins at the same tick',
+    backend + ' offline WebGL draws captured cloth and strands and wins at the same tick',
     { skip: !process.env.TEST_CHROME },
     async (t) => {
-      const { html } = await packageGame(frame, 1, demo)
+      const moving = structuredClone(scene)
+      moving.fibers = {
+        tuft: {
+          source: 'marble',
+          length: 2,
+          radius: 0.1,
+          count: 17,
+          variation: 0,
+          bend: 0,
+          spread: 0.1,
+          seed: 2,
+          dynamics: { frequencyHz: 8, damping: 8 },
+        },
+      }
+      const { html } = await packageGame(evaluate(moving), 1, demo)
       const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
       t.after(() => browser.close())
       const page = await browser.newPage({ offline: true, viewport: { width: 640, height: 480 } })
@@ -69,6 +83,7 @@ for (const backend of ['rapier', 'native'] as const) {
  // Inspect actual GPU uploads instead of relying on score alone.
  const upload=WebGL2RenderingContext.prototype.bufferSubData
  WebGL2RenderingContext.prototype.bufferSubData=function(target,offset,data,...args){
+  if(data.length===357&&Math.hypot(data[0],data[1],data[2])>2)window.tuft=Array.from(data)
   if(data.length===507&&data[0]===-.5)window.net=Array.from(data)
   return upload.call(this,target,offset,data,...args)
  }`,
@@ -80,8 +95,12 @@ for (const backend of ['rapier', 'native'] as const) {
       })
       await page.evaluate(() => document.getElementById('continue')!.click())
       const upload = (await page.evaluate('window.advance(2);window.net')) as number[]
-      for await (const sample of gameFrames(scene, demo, [24])) {
+      const tuft = (await page.evaluate('window.tuft')) as number[]
+      for await (const sample of gameFrames(moving, demo, [24])) {
         const { objects, meshes } = sample.model
+        const tips = meshes[objects.tuft.mesh].positions
+        assert.equal(tuft?.length, tips.length)
+        assert.ok(tuft.every((v, i) => Math.abs(v - tips[i]) < 1e-5))
         const expected = meshes[objects.net.mesh].positions
         assert.equal(upload?.length, expected.length)
         assert.ok(upload.every((v, i) => Math.abs(v - expected[i]) < 1e-5))

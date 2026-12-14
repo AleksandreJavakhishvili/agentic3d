@@ -1,3 +1,4 @@
+import { strandSystem } from './physics/strands.js'
 import { clothSchema, clothInput, clothSummary } from './physics/cloth.js'
 import {
   monitorMotion,
@@ -73,6 +74,15 @@ export const physicsSchema = z.strictObject({
 
 function prepare(frame: Frame) {
   const config = expandedPhysics(frame.scene)
+  const dynamic = Object.values(frame.scene.fibers ?? {}).filter((f) => f.dynamics)
+  if (dynamic.length) {
+    if (!config) throw Error('Dynamic fibers require scene.physics')
+    if (dynamic.some((f) => f.supportPlane))
+      throw Error('Dynamic fibers cannot use a static support plane')
+    const game = frame.scene.game
+    if (game && (!('mode' in game) || game.mode !== 'sandbox'))
+      throw Error('Dynamic fibers require studio or sandbox playback')
+  }
   if (!config) return
   const {
     gravity,
@@ -107,7 +117,7 @@ function prepare(frame: Frame) {
       throw Error('Cloth selfCollision requires native physics: ' + name)
     return clothInput(frame, name, layer, groups(layer, layer.collidesWith), ids)
   })
-  if (!names.length && !cloth.length) throw Error('Physics needs at least one body')
+  if (!names.length && !cloth.length && !dynamic.length) throw Error('Physics needs at least one body')
   const bounds = boundsReader()
   let compile: ReturnType<typeof poseSampler> | undefined
   const instances = names.map((name) => {
@@ -237,6 +247,7 @@ export async function openPhysics(frame: Frame) {
   let loads: Record<string, number> = {}
   const backend = await loadBackend(input.backend)
   const solver = await backend.create(integration)
+  const strands = strandSystem(frame, integration, solver)
   const indices = new Map(instances.map(({ name }, i) => [name, i]))
   const forces = forceSystem(input.forces, indices, input)
   let hasForces = input.forces.length > 0 || forces.hasDrag
@@ -312,6 +323,16 @@ export async function openPhysics(frame: Frame) {
     backend: backend.name,
     clothPositions,
     hasCloth: input.cloth.length > 0,
+    hasStrands: !!strands,
+    strandState() {
+      check()
+      return strands?.state() ?? {}
+    },
+    strandGeometry(name: string) {
+      check()
+      if (!strands) throw Error('No dynamic fibers')
+      return strands.geometry(name)
+    },
     selfContact(name: string) {
       check()
       if (!clothByName.get(name)?.config.selfCollision)
@@ -381,6 +402,7 @@ export async function openPhysics(frame: Frame) {
         }
         const capture = probe?.hit ? undefined : probe
         solver.step(seconds, external, capture)
+        strands?.step(seconds)
         if (solver.selfContacts) for (const name of solver.selfContacts) selfContacts.add(name)
         if (count > 1) {
           if (capture?.hit) capture.hit.fraction = (i + capture.hit.fraction) / count
@@ -450,7 +472,9 @@ export async function openPhysics(frame: Frame) {
       }
     },
     reset(name: string) {
-      solver.reset(index(name, true))
+      const i = index(name, true)
+      solver.reset(i)
+      strands?.reset(i, ticks * dt)
       authored.add(name)
       invalidated.add(name)
     },
@@ -533,6 +557,7 @@ export async function simulate(
       ...(observe.length ? { motion: monitor.motion() } : {}),
       ...(options.rays ? { hits: world.castRays(options.rays) } : {}),
       ...(world.hasForces ? { appliedLoads: world.appliedLoads() } : {}),
+      ...(world.hasStrands ? { strands: world.strandState() } : {}),
       ...(world.hasCloth ? { cloth: world.clothState() } : {}),
       ...(world.hasSprings ? { springLoads: world.springLoads() } : {}),
     })
