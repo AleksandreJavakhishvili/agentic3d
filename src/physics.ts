@@ -1,3 +1,4 @@
+import { applicationPoint, schedule, type ApplicationPoint } from './physics/push.js'
 import { boundsReader } from './world-geometry.js'
 import { planPath, type PathQuery } from './physics/path.js'
 import { castRays, type RayQuery } from './physics/rays.js'
@@ -42,12 +43,17 @@ export const physicsSchema = z.strictObject({
     .default(1 / 120),
   bodies: z.record(z.string(), body),
   springs: z.record(id, springSchema).optional(),
+  impulses: schedule.optional(),
 })
 
 function prepare(frame: Frame) {
   const config = expandedPhysics(frame.scene)
   if (!config) return
-  const { gravity, dt, bodies, backend } = physicsSchema.parse(config)
+  const { gravity, dt, bodies, backend, impulses = [] } = physicsSchema.parse(config)
+  for (const { target } of impulses) {
+    if (bodies[target]?.type !== 'dynamic')
+      throw Error('Scheduled impulse requires dynamic body ' + target)
+  }
   const groups = collisionLayers(bodies)
   const names = Object.keys(bodies).sort()
   if (!names.length) throw Error('Physics needs at least one body')
@@ -91,7 +97,15 @@ function prepare(frame: Frame) {
       half,
     }
   })
-  return { gravity, dt, instances, backend, groups, springs: config.springs }
+  return {
+    gravity,
+    dt,
+    instances,
+    backend,
+    groups,
+    springs: config.springs,
+    impulses: impulses.sort((a, b) => a.step - b.step),
+  }
 }
 
 export function validatePhysics(frame: Frame): void {
@@ -105,7 +119,10 @@ export function validatePhysics(frame: Frame): void {
     )
 }
 
-export type PhysicsInput = Omit<NonNullable<ReturnType<typeof prepare>>, 'backend' | 'groups'>
+export type PhysicsInput = Omit<
+  NonNullable<ReturnType<typeof prepare>>,
+  'backend' | 'groups' | 'impulses'
+>
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
 export type Solver = {
@@ -156,6 +173,7 @@ export async function openPhysics(frame: Frame) {
   const invalidated = new Set<string>()
   // Keep authored matrices exact until integration, even for f32 backends.
   const authored = new Set(indices.keys())
+  let nextImpulse = 0
   let ticks = 0
   let freed = false
   function check() {
@@ -167,6 +185,27 @@ export async function openPhysics(frame: Frame) {
     if (i === undefined) throw Error('Unknown physics body ' + name)
     if (dynamic && instances[i].config.type !== 'dynamic') throw Error('Expected dynamic body ' + name)
     return i
+  }
+  function apply(i: number, delta: Impulse, at?: ApplicationPoint) {
+    if (disabled.has(instances[i].name)) return
+    let point: Vector3 | undefined
+    if (at && 'local' in at) {
+      const { position, orientation } = solver.motion(i)
+      point = new Vector3(...at.local).applyQuaternion(orientation).add(position)
+    } else if (at) point = new Vector3(...at.world)
+    solver.impulse(i, delta, point)
+  }
+  function impulse(name: string, delta: Impulse, at?: ApplicationPoint) {
+    const i = index(name, true)
+    if (
+      !Array.isArray(delta) ||
+      delta.length !== 3 ||
+      !Number.isFinite(delta[0]) ||
+      !Number.isFinite(delta[1]) ||
+      !Number.isFinite(delta[2])
+    )
+      throw Error('Expected finite XYZ impulse')
+    apply(i, delta, at === undefined ? undefined : applicationPoint.parse(at))
   }
   function transforms() {
     check()
@@ -180,6 +219,10 @@ export async function openPhysics(frame: Frame) {
     dt,
     step() {
       check()
+      while (input.impulses[nextImpulse]?.step === ticks + 1) {
+        const { target, vector, at } = input.impulses[nextImpulse++]
+        apply(indices.get(target)!, vector, at)
+      }
       if (springs) loads = springs.step(solver, disabled, (ticks + 1) * dt)
       solver.step((ticks + 1) * dt)
       ticks++
@@ -231,18 +274,18 @@ export async function openPhysics(frame: Frame) {
       )
       return matrices
     },
-    /** Linear impulse at the center of mass, in kg mm/s. Disabled bodies ignore inputs. */
-    impulse(name: string, delta: Impulse) {
+    /** Apply a world impulse in kg mm/s, optionally away from the center of mass. */
+    impulse,
+    motion(name: string) {
       const i = index(name, true)
-      if (
-        !Array.isArray(delta) ||
-        delta.length !== 3 ||
-        !Number.isFinite(delta[0]) ||
-        !Number.isFinite(delta[1]) ||
-        !Number.isFinite(delta[2])
-      )
-        throw Error('Expected finite XYZ impulse')
-      if (!disabled.has(name)) solver.impulse(i, delta)
+      const { position, orientation, velocity, spin } = solver.motion(i)
+      return {
+        enabled: !disabled.has(name),
+        centerMm: position.toArray(),
+        orientation: orientation.toArray(),
+        velocityMmS: velocity.toArray(),
+        spinRadS: spin.toArray(),
+      }
     },
     reset(name: string) {
       solver.reset(index(name, true))
@@ -282,7 +325,7 @@ export async function simulate(
   frame: Frame,
   steps: number,
   stride: number,
-  options: { profile?: boolean; rays?: RayQuery[] } = {},
+  options: { profile?: boolean; rays?: RayQuery[]; observe?: string[] } = {},
 ) {
   if (!Number.isSafeInteger(steps) || steps < 0) throw Error('Expected nonnegative integer steps')
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
@@ -302,6 +345,9 @@ export async function simulate(
       step,
       contacts,
       transforms: world.transforms(),
+      ...(options.observe
+        ? { motion: Object.fromEntries(options.observe.map((name) => [name, world.motion(name)])) }
+        : {}),
       ...(options.rays ? { hits: world.castRays(options.rays) } : {}),
       ...(world.hasSprings ? { springLoads: world.springLoads() } : {}),
     })

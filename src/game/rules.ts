@@ -1,3 +1,4 @@
+import { impulseFields } from '../physics/push.js'
 import { collisionLayers, layerList } from '../physics/layers.js'
 import { followSchema } from './follow.js'
 import { validateBodyTracks } from '../animated-pose.js'
@@ -17,7 +18,6 @@ const component = z.strictObject({
     })
     .optional(),
 })
-const scalar = z.number().min(-1e6).max(1e6)
 const action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('score'), amount: z.int().min(-10000).max(10000) }),
   z.strictObject({ type: z.literal('collisions'), target: name, collidesWith: layerList.optional() }),
@@ -25,8 +25,7 @@ const action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('reset'), target: name }),
   z.strictObject({
     type: z.literal('impulse'),
-    target: name,
-    vector: z.tuple([scalar, scalar, scalar]),
+    ...impulseFields,
   }),
   z.strictObject({ type: z.literal('finish'), status: z.enum(['won', 'lost']) }),
 ])

@@ -1,0 +1,458 @@
+{
+  "name": "Tile Relay",
+  "version": 1,
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "deck": {
+      "kind": "matte",
+      "color": "#22354d",
+      "roughness": 0.35
+    },
+    "paper": {
+      "kind": "matte",
+      "color": "#edebde",
+      "roughness": 0.35
+    },
+    "red": {
+      "kind": "matte",
+      "color": "#e64436",
+      "roughness": 0.35
+    },
+    "mango": {
+      "kind": "matte",
+      "color": "#ff9433",
+      "roughness": 0.35
+    },
+    "yellow": {
+      "kind": "matte",
+      "color": "#ffce5c",
+      "roughness": 0.35
+    },
+    "teal": {
+      "kind": "matte",
+      "color": "#20ae9a",
+      "roughness": 0.35
+    },
+    "blue": {
+      "kind": "matte",
+      "color": "#3571aa",
+      "roughness": 0.35
+    }
+  },
+  "parts": {
+    "base": {
+      "shape": "box",
+      "dimensions": [128, 40, 5],
+      "material": "deck",
+      "position": [0, 0, -2.5]
+    },
+    "studio": {
+      "shape": "box",
+      "dimensions": [400, 400, 1],
+      "material": "paper",
+      "position": [0, 0, -5.5]
+    },
+    "tile0": {
+      "shape": "procedural",
+      "dimensions": [3, 12, 19],
+      "material": "red",
+      "position": [-47, 0, 9.5],
+      "asset": "domino"
+    },
+    "tile1": {
+      "shape": "procedural",
+      "dimensions": [3, 12, 19],
+      "material": "red",
+      "position": [-39, 0, 9.5],
+      "asset": "domino"
+    },
+    "tile2": {
+      "shape": "procedural",
+      "dimensions": [3, 12, 19],
+      "material": "mango",
+      "position": [-31, 0, 9.5],
+      "asset": "domino"
+    },
+    "tile3": {
+      "shape": "procedural",
+      "dimensions": [3, 12, 19],
+      "material": "mango",
+      "position": [-23, 0, 9.5],
+      "asset": "domino"
+    },
+    "tile4": {
+      "shape": "procedural",
+      "dimensions": [3, 12, 19],
+      "material": "yellow",
+      "position": [-15, 0, 9.5],
+      "asset": "domino"
+    },
+    "tile5": {
+      "shape": "procedural",
+      "dimensions": [3, 12, 19],
+      "material": "yellow",
+      "position": [10, 0, 9.5],
+      "asset": "domino"
+    },
+    "tile6": {
+      "shape": "procedural",
+      "dimensions": [3, 12, 19],
+      "material": "teal",
+      "position": [18, 0, 9.5],
+      "asset": "domino"
+    },
+    "tile7": {
+      "shape": "procedural",
+      "dimensions": [3, 12, 19],
+      "material": "teal",
+      "position": [26, 0, 9.5],
+      "asset": "domino"
+    },
+    "tile8": {
+      "shape": "procedural",
+      "dimensions": [3, 12, 19],
+      "material": "blue",
+      "position": [34, 0, 9.5],
+      "asset": "domino"
+    },
+    "tile9": {
+      "shape": "procedural",
+      "dimensions": [3, 12, 19],
+      "material": "blue",
+      "position": [42, 0, 9.5],
+      "asset": "domino"
+    },
+    "rim": {
+      "shape": "box",
+      "material": "yellow",
+      "position": [0, 0, -5],
+      "dimensions": [129, 41, 0.4]
+    },
+    "mark0": {
+      "shape": "cylinder",
+      "parent": "tile0",
+      "position": [0, -6.03, 6],
+      "dimensions": [1.55, 1.55, 0.1],
+      "material": "deck",
+      "rotation": [90, 0, 0]
+    },
+    "line0": {
+      "shape": "box",
+      "material": "paper",
+      "position": [-47, -12, 0.025],
+      "dimensions": [0.34, 4, 0.05]
+    },
+    "mark1": {
+      "shape": "cylinder",
+      "parent": "tile1",
+      "position": [0, -6.03, 6],
+      "dimensions": [1.55, 1.55, 0.1],
+      "material": "deck",
+      "rotation": [90, 0, 0]
+    },
+    "line1": {
+      "shape": "box",
+      "material": "paper",
+      "position": [-39, -12, 0.025],
+      "dimensions": [0.34, 4, 0.05]
+    },
+    "mark2": {
+      "shape": "cylinder",
+      "parent": "tile2",
+      "position": [0, -6.03, 6],
+      "dimensions": [1.55, 1.55, 0.1],
+      "material": "deck",
+      "rotation": [90, 0, 0]
+    },
+    "line2": {
+      "shape": "box",
+      "material": "paper",
+      "position": [-31, -12, 0.025],
+      "dimensions": [0.34, 4, 0.05]
+    },
+    "mark3": {
+      "shape": "cylinder",
+      "parent": "tile3",
+      "position": [0, -6.03, 6],
+      "dimensions": [1.55, 1.55, 0.1],
+      "material": "deck",
+      "rotation": [90, 0, 0]
+    },
+    "line3": {
+      "shape": "box",
+      "material": "paper",
+      "position": [-23, -12, 0.025],
+      "dimensions": [0.34, 4, 0.05]
+    },
+    "mark4": {
+      "shape": "cylinder",
+      "parent": "tile4",
+      "position": [0, -6.03, 6],
+      "dimensions": [1.55, 1.55, 0.1],
+      "material": "deck",
+      "rotation": [90, 0, 0]
+    },
+    "line4": {
+      "shape": "box",
+      "material": "paper",
+      "position": [-15, -12, 0.025],
+      "dimensions": [0.34, 4, 0.05]
+    },
+    "mark5": {
+      "shape": "cylinder",
+      "parent": "tile5",
+      "position": [0, -6.03, 6],
+      "dimensions": [1.55, 1.55, 0.1],
+      "material": "deck",
+      "rotation": [90, 0, 0]
+    },
+    "line5": {
+      "shape": "box",
+      "material": "paper",
+      "position": [10, -12, 0.025],
+      "dimensions": [0.34, 4, 0.05]
+    },
+    "mark6": {
+      "shape": "cylinder",
+      "parent": "tile6",
+      "position": [0, -6.03, 6],
+      "dimensions": [1.55, 1.55, 0.1],
+      "material": "deck",
+      "rotation": [90, 0, 0]
+    },
+    "line6": {
+      "shape": "box",
+      "material": "paper",
+      "position": [18, -12, 0.025],
+      "dimensions": [0.34, 4, 0.05]
+    },
+    "mark7": {
+      "shape": "cylinder",
+      "parent": "tile7",
+      "position": [0, -6.03, 6],
+      "dimensions": [1.55, 1.55, 0.1],
+      "material": "deck",
+      "rotation": [90, 0, 0]
+    },
+    "line7": {
+      "shape": "box",
+      "material": "paper",
+      "position": [26, -12, 0.025],
+      "dimensions": [0.34, 4, 0.05]
+    },
+    "mark8": {
+      "shape": "cylinder",
+      "parent": "tile8",
+      "position": [0, -6.03, 6],
+      "dimensions": [1.55, 1.55, 0.1],
+      "material": "deck",
+      "rotation": [90, 0, 0]
+    },
+    "line8": {
+      "shape": "box",
+      "material": "paper",
+      "position": [34, -12, 0.025],
+      "dimensions": [0.34, 4, 0.05]
+    },
+    "mark9": {
+      "shape": "cylinder",
+      "parent": "tile9",
+      "position": [0, -6.03, 6],
+      "dimensions": [1.55, 1.55, 0.1],
+      "material": "deck",
+      "rotation": [90, 0, 0]
+    },
+    "line9": {
+      "shape": "box",
+      "material": "paper",
+      "position": [42, -12, 0.025],
+      "dimensions": [0.34, 4, 0.05]
+    },
+    "signal": {
+      "shape": "cylinder",
+      "material": "teal",
+      "position": [0, -12, 0.3],
+      "dimensions": [5, 5, 0.6]
+    },
+    "wait": {
+      "shape": "cylinder",
+      "material": "red",
+      "position": [0, -12, 0.7],
+      "dimensions": [5, 5, 0.3]
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.004166666666666667,
+    "gravity": [0, 0, -1900],
+    "bodies": {
+      "base": {
+        "type": "fixed",
+        "shape": "box",
+        "friction": 0.8
+      },
+      "tile0": {
+        "type": "dynamic",
+        "shape": "box",
+        "friction": 0.72
+      },
+      "tile1": {
+        "type": "dynamic",
+        "shape": "box",
+        "friction": 0.72
+      },
+      "tile2": {
+        "type": "dynamic",
+        "shape": "box",
+        "friction": 0.72
+      },
+      "tile3": {
+        "type": "dynamic",
+        "shape": "box",
+        "friction": 0.72
+      },
+      "tile4": {
+        "type": "dynamic",
+        "shape": "box",
+        "friction": 0.72
+      },
+      "tile5": {
+        "type": "dynamic",
+        "shape": "box",
+        "friction": 0.72
+      },
+      "tile6": {
+        "type": "dynamic",
+        "shape": "box",
+        "friction": 0.72
+      },
+      "tile7": {
+        "type": "dynamic",
+        "shape": "box",
+        "friction": 0.72
+      },
+      "tile8": {
+        "type": "dynamic",
+        "shape": "box",
+        "friction": 0.72
+      },
+      "tile9": {
+        "type": "dynamic",
+        "shape": "box",
+        "friction": 0.72
+      }
+    },
+    "impulses": [
+      {
+        "vector": [50, 0, 0],
+        "at": {
+          "local": [0, 0, 7]
+        },
+        "step": 48,
+        "target": "tile0"
+      }
+    ]
+  },
+  "camera": {
+    "eye": [36, -151, 81],
+    "target": [0, 0, 5],
+    "span": 99
+  },
+  "lights": {
+    "key": {
+      "position": [-30, -42, 80],
+      "size": 48,
+      "power": 19000,
+      "color": "#fff2dc"
+    },
+    "rim": {
+      "position": [10, 38, 55],
+      "size": 34,
+      "power": 23000,
+      "color": "#dfedff"
+    }
+  },
+  "exposure": 0.3,
+  "shapes": {
+    "domino": {
+      "kind": "roundedBox",
+      "size": [3, 12, 19],
+      "radius": 0.6,
+      "segments": 3
+    }
+  },
+  "game": {
+    "mode": "sandbox",
+    "lighting": "studio",
+    "instructions": "Wait for green. Press Space or tap Action to tip the second row before time runs out.",
+    "player": "tile5",
+    "entities": {},
+    "goal": 2,
+    "rules": [
+      {
+        "on": {
+          "type": "contact",
+          "entity": "tile3",
+          "other": "tile4"
+        },
+        "once": true,
+        "actions": [
+          {
+            "type": "score",
+            "amount": 1
+          },
+          {
+            "type": "enable",
+            "target": "wait",
+            "value": false
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "action"
+        },
+        "once": true,
+        "minScore": 1,
+        "actions": [
+          {
+            "type": "impulse",
+            "target": "tile5",
+            "vector": [50, 0, 0],
+            "at": {
+              "local": [0, 0, 7]
+            }
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "contact",
+          "entity": "tile8",
+          "other": "tile9"
+        },
+        "once": true,
+        "minScore": 1,
+        "actions": [
+          {
+            "type": "score",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "timer",
+          "ticks": 600
+        },
+        "actions": [
+          {
+            "type": "finish",
+            "status": "lost"
+          }
+        ]
+      }
+    ]
+  }
+}

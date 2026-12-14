@@ -128,6 +128,13 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     label: 'debug',
     scene: JSON.parse(readFileSync('examples/orchard.json', 'utf8')),
   })
+  const spin = await ok('simulate', {
+    revision: orchard.revision,
+    steps: 1,
+    observe: ['moon'],
+    impulses: [{ step: 1, target: 'moon', vector: [0, 0, 100], at: { local: [1, 0, 0] } }],
+  })
+  assert.ok(spin.frames[1].motion.moon.spinRadS[1] < 0)
   const trace = await ok('trace_game', {
     revision: orchard.revision,
     inputs: [{ x: 0, y: 1, ticks: 190 }],

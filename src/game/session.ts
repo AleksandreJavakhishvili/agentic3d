@@ -187,7 +187,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
             break
           case 'impulse':
             if (!hidden.has(a.target)) {
-              world.impulse(a.target, a.vector)
+              world.impulse(a.target, a.vector, a.at)
               emit('impulse', a.target)
             }
             break

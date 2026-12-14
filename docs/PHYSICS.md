@@ -225,3 +225,25 @@ A single entry in `physics.springs` can look like this.
 Both adapters use the same implicit spring and damper calculation before collision resolution. Each tick solves up to twelve passes in name order and applies equal and opposite impulses to dynamic endpoints. Kinematic speed comes from the next anchor position. Contact resolution and spring loads interact on subsequent ticks. Large timesteps can damp fast motion. Choose a smaller timestep for stiff networks. Cables model elastic extension along a straight segment, without sag, wrapping or bending.
 
 In the one-kilogram static check at 1 ms per tick, a 100 N/m spring supports 300 mN. The predicted height is 7 mm. After two seconds native measured 7.0000 mm and Rapier 6.9962 mm. Run `node --import tsx --test tests/springs.test.ts` for this check and the free oscillator, mass center, offset, moving support and visibility tests.
+
+## Timed and off-center impulses
+
+Author `physics.impulses` as an array of up to 4096 entries. Steps start at 1. Each push runs once before spring forces and integration. Entries on the same step retain array order. A disabled body skips that step's push. Resetting a body leaves the schedule clock alone. Starting a new world replays the schedule.
+
+```json
+[{"step":48,"target":"tile0","vector":[50,0,0],"at":{"local":[0,0,7]}}]
+```
+
+Vectors use world axes and kg mm/s. Omit `at` for the center of mass, use `local` for a rotating offset from that center in mm, or `world` for an absolute point in mm. Game impulse actions accept the same `at`. The SDK exposes `world.impulse(name, vector, at?)` and `world.motion(name)`. Motion snapshots return enabled state, world center in mm, quaternion XYZW, velocity in mm/s and spin in rad/s. Only dynamic bodies can receive impulses or supply these snapshots.
+
+Load [Tile Relay](../examples/tile-relay.json) in an isolated workspace. The following simulates the first row without the game controller, compares it to a no-push run and packages the complete game with a replay.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+npm run -s open examples/tile-relay.json
+npm run -s x simulate '{"steps":120,"stride":24,"observe":["tile0"]}'
+npm run -s x simulate '{"steps":120,"stride":24,"observe":["tile0"],"impulses":[]}'
+npm run -s x package_game - < examples/replays/tile-relay.json
+```
+
+The simulation override replaces the schedule for one call. Sampling stride affects reporting only. In the game, wait for the center indicator to turn green and press Space or Action once. The second row has to reach its final tile before tick 600.

@@ -1,3 +1,4 @@
+import { schedule } from './physics/push.js'
 import { auditSupport, supportAuditShape } from './support-audit.js'
 import { support, supportShape } from './support.js'
 import { describeBoundaries } from './boundaries.js'
@@ -193,6 +194,13 @@ export const commands = {
       ...read,
       backend: physicsEngineSchema.optional(),
       rays: raysSchema.optional(),
+      impulses: schedule.optional().describe('Replace the scene impulse schedule for this run only'),
+      observe: z
+        .array(id)
+        .min(1)
+        .max(64)
+        .optional()
+        .describe('Dynamic bodies to sample for center, orientation, velocity and angular velocity'),
       profile: z
         .boolean()
         .optional()
@@ -205,15 +213,17 @@ export const commands = {
     (store, a) => {
       const { scene } = store.get(a.revision)
       if (a.backend && scene.physics) scene.physics.backend = a.backend
+      if (a.impulses && scene.physics) scene.physics.impulses = a.impulses
       const frame = evaluate(scene)
       const config = expandedPhysics(frame.scene)
       const perFrame =
         Object.keys(config?.bodies ?? {}).length +
         Object.keys(config?.springs ?? {}).length +
+        (a.observe?.length ?? 0) +
         (a.rays?.length ?? 0)
       if ((Math.ceil(a.steps / a.stride) + 1) * perFrame > 20000)
         throw Error('Too many poses, increase stride')
-      return simulate(frame, a.steps, a.stride, { profile: a.profile, rays: a.rays })
+      return simulate(frame, a.steps, a.stride, { profile: a.profile, rays: a.rays, observe: a.observe })
     },
   ),
   audit_game: command(
