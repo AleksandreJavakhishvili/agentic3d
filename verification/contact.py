@@ -273,3 +273,40 @@ check(
     [budget == 0, tx * tx + ty * ty <= budget * budget],
     And(tx == 0, ty == 0),
 )
+
+# An isolated normal row has a convex quadratic objective proportional
+# to squared distance from its unconstrained optimum, with all other rows
+# held fixed. A relaxed coordinate step followed by clamping is descent.
+old_load, optimum, omega_row = Reals("old_load optimum omega_row")
+trial = old_load + omega_row * (optimum - old_load)
+updated = If(trial < 0, 0, trial)
+valid = [old_load >= 0, omega_row > 0, omega_row < 2]
+check("relaxed normal row remains feasible", valid, updated >= 0)
+check(
+    "relaxed normal row decreases local objective",
+    valid + [updated != old_load],
+    (updated - optimum) ** 2 < (old_load - optimum) ** 2,
+)
+check(
+    "negative control, excessive relaxation",
+    [old_load >= 0, omega_row == 3],
+    (updated - optimum) ** 2 <= (old_load - optimum) ** 2,
+    sat,
+)
+
+# One sphere strikes a touching row of identical spheres. Assume
+# simultaneous contact, elastic separation at the first contact and
+# zero relative normal speed between all followers.
+count, leader, follower, speed = Reals("count leader follower speed")
+chain = [
+    count >= 2,
+    speed > 0,
+    leader + (count - 1) * follower == speed,
+    follower - leader == speed,
+]
+check("elastic chain follower speed", chain, count * follower == 2 * speed)
+check(
+    "elastic chain kinetic energy",
+    chain,
+    leader**2 + (count - 1) * follower**2 == speed**2,
+)

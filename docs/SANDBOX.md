@@ -352,6 +352,7 @@ npm run -s x trace_game '{"inputs":[{"x":0,"y":1,"ticks":190}],"watch":["moon","
 
 The native example reaches the unlock on tick 143. The last sample shows score 1 and a hidden door. A breakpoint finishes the whole tick, including later actions, before sampling. Omit stop to run until the game ends or input runs out. An unmatched breakpoint returns null.
 
+- A [violation breakpoint](PHYSICS.md#stop-on-a-failed-contact-check) stops a native replay on the first failed rigid contact check. Use `capture: true` to inspect the completed game tick and read `impactAudit` for coverage.
 - Event breakpoints can match either participant. A rule breakpoint such as `{"kind":"rule","index":0,"decision":"touching"}` stops when the jump trigger occurs without the required contact. Indices start at zero. The default decision is `fired`.
 - Each rule reports how often it fired and how often a matching trigger was blocked. Only the first failed check counts, in order of once, minScore and touching. A finish skips remaining rules.
 - The timeline interleaves events and decisions in execution order. Follow nextOffset by repeating the same request with the returned revision and offset until nextOffset is null. Each page replays from spawn and includes the same totals and samples. The default page size is 256, with a maximum limit of 2048.

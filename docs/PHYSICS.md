@@ -315,7 +315,23 @@ Read `profile.diagnostics.impacts`. The SDK equivalent for manual stepping is `o
 
 The marble example above checked 114 pairs, including two coupled pairs. The same command on `examples/rolling.json` checked 840 multi-point pairs with 3,120 points. Both had zero violations. The audit observes the main rigid velocity solve. Cloth, fiber, pre-drift push transfer, positional correction and missed collisions fall outside it. The [verification guide](../verification/README.md) distinguishes the equation proofs from these floating-point observations.
 
-The native friction solve now allows up to 256 passes when dynamic nonspheres are present and 32 otherwise. It exits early when impulse changes fall below 10⁻¹¹. Increasing the limit removed the observed speed residuals and can change trajectories. [Paired friction updates and box separation checks](PHYSICS-BENCHMARK.md#contact-solver-replay-and-timing) reduced the cost while preserving the measured replays. The iteration cap does not guarantee convergence in arbitrary stacks.
+The main native velocity solve starts with up to 256 passes when dynamic nonspheres are present and 32 otherwise. It exits early when impulse changes fall below 10⁻¹¹. Increasing the limit removed the observed speed residuals and can change trajectories. [Paired friction updates and box separation checks](PHYSICS-BENCHMARK.md#contact-solver-replay-and-timing) reduced the cost while preserving the measured replays. The iteration cap does not guarantee convergence in arbitrary stacks.
+
+### Stop on a failed contact check
+
+Use `stop: {"kind":"violation"}` in `simulate` or `trace_game`. This enables the native rigid contact audit independently of profiling. Rapier rejects this stop. A match returns the first failed metric as `breakpoint` and samples the completed tick, even between stride boundaries. The breakpoint locates the failing substep and subdivision. A capture contains the tick-end pose. The top-level `impactAudit` includes all checks through that tick. When `breakpoint` is null, inspect `impactAudit.checked` to confirm that contacts took place.
+
+Run the [stress example](../examples/contact-stress.json) in a fresh workspace. A light sphere sits between two spheres each 1,000 times its mass. This is a numerical stress test with deliberately extreme inputs.
+
+```sh
+npm run -s open -- examples/contact-stress.json >/dev/null
+npm run -s x simulate '{"steps":12,"stride":12,"stop":{"kind":"violation"},"profile":true,"capture":true}'
+npm run -s x trace_game '{"inputs":[{"x":0,"y":0,"ticks":12}],"stride":12,"stop":{"kind":"violation"},"capture":true}'
+```
+
+Both commands currently report a normal speed error of about 2.13 mm/s between left and middle at tick 3, substep 2, subdivision 2. The simulation profile reports one velocity iteration limit hit. This example exposes a remaining convergence limit. The [chain regression](../tests/violation.test.ts) separately checks equal masses against an analytic simultaneous impact solution.
+
+If the main rigid solve exhausts its initial passes and every active row is frictionless, the solver continues with projected successive over-relaxation at 1.7. The extra phase allows at most 512 passes and 12,288 row updates per solve. A frictional contact anywhere in that solve disables this phase. `profile.diagnostics.velocityPasses` counts velocity passes including pre-drift push solves but excludes preparatory normal-only passes. `velocityLimitHits` counts solves that exhausted their budget before reaching the impulse-change tolerance. Hitting the limit alone does not trigger the breakpoint. The audit evaluates the resulting physical quantities.
 
 ## Springs and elastic cables
 

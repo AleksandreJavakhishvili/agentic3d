@@ -2,6 +2,7 @@ import { expandedPhysics } from '../game/prefabs.js'
 import type { Frame } from '../types.js'
 import { z } from 'zod'
 import { id } from '../id.js'
+import type { ImpactReport } from './impact-audit.js'
 import type { PhysicsWorld } from '../physics.js'
 
 const metric = z.enum(['speedMmS', 'spinRadS', 'forceN', 'torqueNmm'])
@@ -38,6 +39,9 @@ export const contactPair = z
 const phase = z.enum(['begin', 'end']).describe('First touching tick or first subsequent separated tick')
 export const simulationStop = z.discriminatedUnion('kind', [
   physicalStop,
+  z
+    .strictObject({ kind: z.literal('violation') })
+    .describe('Stop at the first native rigid contact audit failure'),
   z.strictObject({ kind: z.literal('selfContact'), entity: id, phase }),
   z.strictObject({
     kind: z.literal('contact'),
@@ -48,7 +52,21 @@ export const simulationStop = z.discriminatedUnion('kind', [
 export type SimulationStop = z.output<typeof simulationStop>
 
 type ContactStop = Extract<SimulationStop, { kind: 'contact' | 'selfContact' }>
-export type SimulationHit = PhysicalHit | (ContactStop & { tick: number })
+export type SimulationHit =
+  | PhysicalHit
+  | (ContactStop & { tick: number })
+  | ({ kind: 'violation' } & NonNullable<ImpactReport['firstViolation']>)
+
+export function monitorViolations(session: Pick<PhysicsWorld, 'diagnostics' | 'firstViolation'>) {
+  if (!session.diagnostics()?.impacts) throw Error('Violation breakpoints require native physics')
+  return {
+    inspect() {
+      const failure = session.firstViolation()
+      return failure ? { kind: 'violation' as const, ...failure } : null
+    },
+    summary: () => session.diagnostics()!.impacts!,
+  }
+}
 
 export function monitorContact(frame: Frame, stop: ContactStop) {
   const bodies = expandedPhysics(frame.scene)?.bodies

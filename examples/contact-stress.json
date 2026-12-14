@@ -1,0 +1,30 @@
+{
+  "name": "Contact stress",
+  "version": 1,
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "blue": { "kind": "matte", "roughness": 0.5, "color": "#3271ad" },
+    "amber": { "kind": "matte", "roughness": 0.5, "color": "#ffa730" }
+  },
+  "parts": {
+    "left": { "shape": "sphere", "material": "blue", "dimensions": [2,2,2], "position": [-3,0,0] },
+    "middle": { "shape": "sphere", "material": "amber", "dimensions": [2,2,2], "position": [2,0,0] },
+    "right": { "shape": "sphere", "material": "blue", "dimensions": [2,2,2], "position": [4,0,0] }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.008333333333333333,
+    "gravity": [0,0,0],
+    "substeps": 2,
+    "bodies": {
+      "left": { "shape": "sphere", "type": "dynamic", "mass": 1, "friction": 0, "restitution": 1, "velocity": [120,0,0] },
+      "middle": { "shape": "sphere", "type": "dynamic", "mass": 0.001, "friction": 0, "restitution": 1 },
+      "right": { "shape": "sphere", "type": "dynamic", "mass": 1, "friction": 0, "restitution": 1 }
+    }
+  },
+  "game": { "mode": "sandbox", "player": "left", "instructions": "Watch the center sphere during impact.", "entities": {}, "rules": [], "goal": 1 },
+  "camera": { "eye": [0,-24,7], "target": [0,0,0], "span": 12 },
+  "lights": { "key": { "position": [-7,-5,12], "power": 250, "size": 5, "color": "#ffffff" } },
+  "exposure": 0
+}

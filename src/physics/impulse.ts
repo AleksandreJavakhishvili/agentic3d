@@ -152,8 +152,9 @@ export function constraint(
       .addScaledVector(bitangent, v.total()),
   )
   // Accumulated impulses can decrease when another contact takes the load.
-  return (friction = true) => {
-    const load = Math.max(0, normal.predict(target))
+  return (friction = true, omega = 1) => {
+    const trial = normal.predict(target)
+    const load = Math.max(0, omega === 1 ? trial : normal.total() + omega * (trial - normal.total()))
     const delta = normal.apply(load)
     if (!mu || !friction) return delta
     if (load === 0) return Math.max(delta, u.applyPair(0, v, 0))

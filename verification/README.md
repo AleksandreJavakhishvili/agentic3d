@@ -4,7 +4,7 @@ Run these from the studio directory after installing Node dependencies. The firs
 
 ```sh
 uv run verification/contact.py
-node --import tsx --test tests/impulse-verification.test.ts tests/native-physics.test.ts tests/strands.test.ts
+node --import tsx --test tests/impulse-verification.test.ts tests/native-physics.test.ts tests/violation.test.ts tests/strands.test.ts
 ```
 
 ## What the results mean
@@ -40,3 +40,9 @@ The normal work check assumes an incoming or stationary point. Dropping that ass
 The friction solver uses the sum of absolute tangent components as an upper bound on their Euclidean length. If that bound fits inside the friction budget with room for rounding, the impulse needs no radial clamp. The exact checks cover this sufficient condition and the zero-load case. The latter must clear any previously accumulated friction. The numerical regression compares paired tangent updates with sequential scalar updates on both moving and fixed supports.
 
 Later penetration correction passes for a previously resolved box pair still evaluate the separating axes. They omit the contact polygon because the impulse rows were built on the first pass. The [box regression](../tests/native-physics.test.ts) compares normals and depths for separated, grazing, overlapping and rotated boxes. The [contact benchmark](../tools/contact-benchmark.ts) compares complete sampled replays and audit counts between builds.
+
+## Solver convergence and breakpoints
+
+For an individual frictionless normal row with positive effective inverse mass, freeze the other rows. The quadratic objective differs from squared distance to the unconstrained impulse optimum by a positive scale and an additive constant. Z3 verifies that moving toward this optimum with a relaxation factor strictly between zero and two and projecting onto nonnegative loads preserves feasibility and decreases this objective whenever the load changes. A factor of three admits a counterexample. This local result gives no fixed pass count for an entire coupled system.
+
+For a simultaneous elastic strike on a line of N equal masses, let the incoming speed be V and assume all followers leave at a common speed. The first contact must separate at V. Conservation of momentum gives a follower speed of 2V/N and a leader speed of 2V/N − V. The verifier checks follower speed and kinetic energy. [Numerical tests](../tests/violation.test.ts) compare every final velocity at 4, 8, 16 and 32 bodies. The [stress scene](../examples/contact-stress.json) uses unequal masses and exercises failure reporting through both simulation and sandbox replay.

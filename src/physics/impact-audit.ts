@@ -250,6 +250,7 @@ export function impactAudit() {
       for (const account of accounts.values()) checkGroup(account)
       pending.length = 0
     },
+    firstViolation: () => report.firstViolation && structuredClone(report.firstViolation),
     snapshot: () => structuredClone(report),
   }
 }

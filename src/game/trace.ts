@@ -1,5 +1,6 @@
 import {
   monitorMotion,
+  monitorViolations,
   observedNames,
   simulationStop,
   monitorContact,
@@ -74,6 +75,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
     if (count++ >= offset && timeline.length < limit) timeline.push(entry)
   }
   const session = await createSession(frame, {
+    auditImpacts: stop?.kind === 'violation',
     event(e) {
       record(
         { kind: 'event', ...e },
@@ -91,6 +93,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
     },
   })
   try {
+    const verification = stop?.kind === 'violation' ? monitorViolations(session) : undefined
     const monitor = monitorMotion(session, observe, stop?.kind === 'physics' ? stop : undefined)
     function sample() {
       const { ticks, status, score, transforms, hidden, camera, collisionOverrides, cloth, strands } =
@@ -128,6 +131,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
     const samples = [sample()]
     runInputs(session, inputs, (tick) => {
       if (observe.length) breakpoint = monitor.inspect(tick) ?? breakpoint
+      if (verification) breakpoint = verification.inspect()
       if (contact && stop?.kind === 'selfContact')
         breakpoint = contact(tick, session.selfContact(stop.entity))
       if (contact && stop?.kind === 'contact') breakpoint = contact(tick, session.touching(...stop.pair))
@@ -143,6 +147,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
       count,
       nextOffset: offset + limit < count ? offset + limit : null,
       ...(observe.length ? { peaks: monitor.peaks } : {}),
+      ...(verification ? { impactAudit: verification.summary() } : {}),
       breakpoint: breakpoint as Entry | SimulationHit | null,
     }
   } finally {

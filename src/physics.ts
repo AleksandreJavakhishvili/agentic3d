@@ -7,6 +7,7 @@ import {
   type SimulationStop,
   type SimulationHit,
   monitorContact,
+  monitorViolations,
 } from './physics/monitor.js'
 import { forceSystem, readLoad, type Loads } from './physics/forces.js'
 import {
@@ -204,12 +205,15 @@ export type Solver = {
   clothPositions?(name: string): Float32Array
   supportsImpact?: boolean
   motion(index: number): { position: Vector3; orientation: Quaternion; velocity: Vector3; spin: Vector3 }
+  firstViolation?(): ImpactReport['firstViolation']
   diagnostics?(): {
     substeps: number
     directPasses: number
     sweepPasses: number
     pairChecks: number
     narrowPhaseTests: number
+    velocityPasses: number
+    velocityLimitHits: number
     impacts?: ImpactReport
   }
   step(seconds: number, external?: Loads, probe?: ImpactProbe): void
@@ -432,6 +436,10 @@ export async function openPhysics(frame: Frame, options: { auditImpacts?: boolea
       check()
       return { ...loads }
     },
+    firstViolation() {
+      check()
+      return solver.firstViolation?.()
+    },
     diagnostics() {
       check()
       return solver.diagnostics?.()
@@ -532,7 +540,9 @@ export async function simulate(
   if (!Number.isSafeInteger(steps) || steps < 0) throw Error('Expected nonnegative integer steps')
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
   const start = options.profile ? performance.now() : 0
-  const world = await openPhysics(frame, { auditImpacts: options.profile })
+  const world = await openPhysics(frame, {
+    auditImpacts: options.profile || options.stop?.kind === 'violation',
+  })
   const profile = options.profile
     ? {
         setupMs: performance.now() - start,
@@ -544,6 +554,7 @@ export async function simulate(
     : undefined
   try {
     const { stop } = options
+    const verification = stop?.kind === 'violation' ? monitorViolations(world) : undefined
     if (options.impact && !world.supportsImpact)
       throw Error('Impact capture requires native physics without cloth')
     const pair =
@@ -573,6 +584,7 @@ export async function simulate(
       impact = world.step(pair)
       if (profile) profile.stepMs += performance.now() - before
       if (observe.length) breakpoint = monitor.inspect(step) ?? null
+      if (verification) breakpoint = verification.inspect()
       if (contact && stop?.kind === 'selfContact')
         breakpoint = contact(step, world.selfContact(stop.entity))
       const sample = step % stride === 0 || step === steps
@@ -597,6 +609,7 @@ export async function simulate(
       frames,
       ...(observe.length ? { peaks: monitor.peaks } : {}),
       ...(stop ? { breakpoint } : {}),
+      ...(verification ? { impactAudit: verification.summary() } : {}),
       ...(pair
         ? {
             impact:

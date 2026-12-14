@@ -208,25 +208,45 @@ export const backend: PhysicsBackend = {
     } = clothSystem(cloth, bodies, sphereContact)
     const hasAngularContacts = moving.some((b) => !b.radius)
     const fixed = bodies.filter((b) => !b.invMass)
-    const stats = { substeps: 0, directPasses: 0, sweepPasses: 0, pairChecks: 0, narrowPhaseTests: 0 }
+    const stats = {
+      velocityPasses: 0,
+      velocityLimitHits: 0,
+      substeps: 0,
+      directPasses: 0,
+      sweepPasses: 0,
+      pairChecks: 0,
+      narrowPhaseTests: 0,
+    }
     const sweep = makeSweep(fixed, moving)
     const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)
     const contacts = new Map<number, [string, string]>()
     const resting = new Map<number, [Body, Body]>()
     const pushed = new Set<Body>()
-    function solveContacts(constraints: ReturnType<typeof constraint>[], supported: Set<Body>) {
-      function relax(limit: number, friction: boolean) {
+    function solveContacts(
+      constraints: ReturnType<typeof constraint>[],
+      supported: Set<Body>,
+      frictionless = false,
+    ) {
+      function relax(limit: number, friction: boolean, omega = 1) {
         for (let i = 0; i < limit; i++) {
           let change = 0
-          for (const solve of constraints) change = Math.max(change, solve(friction))
-          if (change < 1e-11) break
+          for (const solve of constraints) change = Math.max(change, solve(friction, omega))
+          if (friction) stats.velocityPasses++
+          if (change < 1e-11) return true
         }
+        return false
       }
+      if (!constraints.length) return
       // Distribute the normal load before friction. Otherwise transient
       // slip at the first corner can torque an entire resting stack.
       if (supported.size) relax(Math.min(480, 18 * supported.size ** 2), false)
-      relax(hasAngularContacts ? 256 : 32, true)
+      if (relax(hasAngularContacts ? 256 : 32, true)) return
+      // Projected successive over-relaxation for coupled normal rows.
+      // Bound the additional work and leave frictional solves unchanged.
+      const extra = Math.min(512, Math.floor(12288 / constraints.length))
+      if (frictionless && relax(extra, true, 1.7)) return
+      stats.velocityLimitHits++
     }
     function resolvePush() {
       const constraints: ReturnType<typeof constraint>[] = []
@@ -259,6 +279,7 @@ export const backend: PhysicsBackend = {
       const constraints: ReturnType<typeof constraint>[] = []
       const supported = new Set<Body>()
       const resolved = new Set<number>()
+      let frictionless = true
       const rolling = new Map<Body, { normal: Vector3; velocity: Vector3; spin: Vector3 } | null>()
       const gravityThreshold = 2 * g.length() * h
       for (let pass = 0; pass < (hasAngularContacts ? 24 : 6); pass++) {
@@ -290,6 +311,7 @@ export const backend: PhysicsBackend = {
             const elasticity = (a.instance.config.restitution + b.instance.config.restitution) / 2
             const mu = (a.instance.config.friction + b.instance.config.friction) / 2
             if (first) {
+              if (mu) frictionless = false
               const receipts = audit?.record(a, b, c, mu, elasticity, threshold)
               // A line contact with a stationary plane can roll continuously.
               // Exclude impacts, rim contacts and bodies in another collision.
@@ -336,7 +358,7 @@ export const backend: PhysicsBackend = {
         }
         if (!penetrations) break
       }
-      solveContacts(constraints, supported)
+      solveContacts(constraints, supported, frictionless)
       audit?.finish()
       // The ballistic prediction includes gravity over h but no friction.
       // Integrate the isolated contact's tangential impulse at mid-step.
@@ -496,6 +518,7 @@ export const backend: PhysicsBackend = {
           stepCloth(h, g, dt, i === count)
         }
       },
+      firstViolation: audit?.firstViolation,
       diagnostics: () => ({ ...stats, ...(audit && { impacts: audit.snapshot() }) }),
       contacts: () =>
         [...contacts.values(), ...clothContacts.values()]
