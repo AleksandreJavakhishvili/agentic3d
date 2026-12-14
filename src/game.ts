@@ -1,3 +1,5 @@
+import { inputSchema, recording, type Recording } from './game/inputs.js'
+export { inputSchema } from './game/inputs.js'
 import { sandboxSchema, validateSandbox } from './game/rules.js'
 import { replay } from './game/session.js'
 import { corridor, flight, type Course } from './game/flight.js'
@@ -73,18 +75,6 @@ function isFlight(frame: Frame) {
   const game = frame.scene.game
   return game && 'mode' in game && game.mode === 'flight'
 }
-const axis = z.number().min(-1).max(1)
-export const inputSchema = z
-  .array(
-    z.strictObject({
-      x: axis,
-      y: axis,
-      action: z.boolean().optional(),
-      ticks: z.number().int().min(1).max(600),
-    }),
-  )
-  .max(120)
-
 function level(frame: Frame): Level {
   if (!frame.scene.game) throw Error('Scene has no game settings')
   const game = collectionSchema.parse(frame.scene.game)
@@ -199,14 +189,22 @@ export function playGame(frame: Frame, inputs: z.input<typeof inputSchema>): unk
   }
 }
 
-export async function packageGame(frame: Frame, revision: number): Promise<{ html: string }> {
+export async function packageGame(
+  frame: Frame,
+  revision: number,
+  demo?: Recording,
+): Promise<{ html: string }> {
   const flying = isFlight(frame)
   const sandbox = isSandbox(frame)
   if (sandbox) validateSandbox(frame)
+  if (demo !== undefined && !sandbox) throw Error('A bundled replay requires a sandbox game')
+  const replay = recording.optional().parse(demo)
+  if (replay && !replay.inputs.length) throw Error('Expected a nonempty replay')
   const entry = sandbox ? 'sandbox-browser' : flying ? 'pilot' : 'browser'
   const template = sandbox ? 'sandbox' : flying ? 'flight' : 'page'
   const data = JSON.stringify({
     frame,
+    replay,
     level: sandbox ? undefined : flying ? course(frame) : level(frame),
     revision,
   }).replaceAll('<', '\\u003c')

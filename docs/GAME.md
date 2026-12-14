@@ -86,7 +86,7 @@ Keep spawn clear of every role. Trigger centers must fit on the floor clear of w
 
 Import from `src/game.ts`. Call `validateGame(frame)` after evaluation to check references and placement. It accepts ordinary scenes without game settings. Both `packageGame(frame, revision)` and `playGame(frame, inputs)` require settings and validate them. Packaging returns `{html}` with a path under `$AGENTIC3D_HOME/exports/r<revision>-<uuid>/` (default home `.local`). No server or build step is needed on the receiving machine.
 
-`inputSchema` parses the entire replay array. Supply up to 120 runs of 1–600 integer ticks. Both axes range from −1 to 1. Vectors longer than one are normalized. This replay wins the example.
+`inputSchema` parses the entire replay array. Supply runs of 1–600 integer ticks, up to 72,000 ticks in total. Both axes range from −1 to 1. Vectors longer than one are normalized. This replay wins the example.
 
 ```json
 [

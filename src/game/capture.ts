@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import { inputSchema } from '../game.js'
+import { inputTicks, recording, type Recording } from './inputs.js'
+import { totalTicks } from '../recording.js'
 import { freezeFrame } from '../motion.js'
 import { evaluate } from '../scene.js'
 import type { Scene, Frame } from '../types.js'
-import { createSession, inputTicks } from './session.js'
+import { createSession } from './session.js'
 
-export const recording = z.strictObject({ inputs: inputSchema })
 export const stillReplay = recording.extend({
   tick: z
     .int()
@@ -13,9 +13,6 @@ export const stillReplay = recording.extend({
     .optional()
     .describe('Absolute sandbox tick, defaults to the end of the recording'),
 })
-export type Recording = z.input<typeof recording>
-export const recordedTicks = ({ inputs }: Recording) => inputs.reduce((sum, run) => sum + run.ticks, 0)
-
 /** Advance a single session. A terminal game holds its last displayed pose. */
 export async function* gameFrames(
   scene: Scene,
@@ -24,7 +21,7 @@ export async function* gameFrames(
 ): AsyncGenerator<Frame> {
   const rest = evaluate(scene)
   const data = recording.parse(recorded)
-  const end = recordedTicks(data)
+  const end = totalTicks(data.inputs)
   const controls = inputTicks(data.inputs)
   const session = await createSession(rest)
   try {
@@ -55,7 +52,7 @@ export async function* gameFrames(
 
 export async function freezeGame(scene: Scene, replay: z.input<typeof stillReplay>) {
   const { inputs, tick } = stillReplay.parse(replay)
-  for await (const frame of gameFrames(scene, { inputs }, [tick ?? recordedTicks({ inputs })]))
+  for await (const frame of gameFrames(scene, { inputs }, [tick ?? totalTicks(inputs)]))
     return freezeFrame(frame)
   throw Error('Missing replay frame')
 }

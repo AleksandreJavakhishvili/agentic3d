@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises'
+import { recording as recordingSchema, createRecorder, inputTicks } from '../src/game/inputs.js'
+import { totalTicks, maxTicks } from '../src/recording.js'
 import crossing from '../examples/crossing.json' with { type: 'json' }
 import './isolated.js'
 import assert from 'node:assert/strict'
@@ -51,10 +54,11 @@ for (const backend of ['native', 'rapier'] as const) {
     assert.throws(() => run.step(idle), /closed/)
   })
   test(
-    backend + ' standalone keyboard route and restart work offline',
+    backend + ' offline play, download, load, replay, takeover and restart',
     { skip: !process.env.TEST_CHROME },
     async (t) => {
-      const { html } = await packageGame(frame, 1)
+      const bundled = backend === 'native'
+      const { html } = await packageGame(frame, 1, bundled ? recording : undefined)
       const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
       t.after(() => browser.close())
       const page = await browser.newPage({ offline: true, viewport: { width: 700, height: 520 } })
@@ -82,9 +86,21 @@ for (const backend of ['native', 'rapier'] as const) {
           polling: 50,
           timeout: 12000,
         })
-      await wait('playing')
       const advance = (n: number) =>
         page.evaluate((n) => (window as Window & { advance?: (n: number) => void }).advance!(n), n)
+      if (bundled) {
+        await wait('paused')
+        assert.equal(await page.textContent('#result'), 'Recorded run')
+        assert.equal(await page.locator('#watch').isVisible(), false)
+        assert.deepEqual(await download(), recording)
+        await page.locator('#continue').click()
+        await wait('playing')
+        await advance(60)
+        await wait('won')
+        assert.equal(await page.textContent('#score'), '4')
+        await page.locator('#continue').click()
+      }
+      await wait('playing')
       await page.keyboard.press('p')
       await wait('paused')
       await page.keyboard.press('p')
@@ -102,9 +118,85 @@ for (const backend of ['native', 'rapier'] as const) {
       await advance(10)
       await wait('won')
       await page.keyboard.up('ArrowDown')
+      async function download() {
+        const [file] = await Promise.all([
+          page.waitForEvent('download', { timeout: 5000 }),
+          page.locator('#save').click(),
+        ])
+        const data = recordingSchema.parse(JSON.parse(await readFile(await file.path(), 'utf8')))
+        assert.equal(file.suggestedFilename(), 'sandbox-r1-t' + totalTicks(data.inputs) + '.json')
+        return data
+      }
+      const data = await download()
+      assert.equal(data.inputs.filter((run) => run.action).length, 1)
+      assert.partialDeepStrictEqual(await playGame(frame, data.inputs), {
+        status: 'won',
+        ticks: totalTicks(data.inputs),
+        score: 4,
+      })
+      await page.locator('#watch').click()
+      await wait('playing')
+      await page.keyboard.down('ArrowLeft')
+      await advance(60)
+      await page.keyboard.up('ArrowLeft')
+      await wait('won')
+      assert.deepEqual(await download(), data)
+      async function load(inputs: unknown) {
+        await page.locator('#file').setInputFiles({
+          name: 'recording.json',
+          mimeType: 'application/json',
+          buffer: Buffer.from(JSON.stringify({ inputs })),
+        })
+      }
+      await load([{ x: 2, y: 0, ticks: 7 }])
+      await page.waitForFunction(
+        () => document.querySelector('#recording')?.textContent?.includes('valid input'),
+        undefined,
+        { polling: 50, timeout: 4000 },
+      )
+      assert.deepEqual(await download(), data)
+      await load([{ x: 0, y: 1, ticks: 13 }])
+      await wait('playing')
+      await advance(3)
+      await wait('paused')
+      assert.equal(await page.textContent('#result'), 'Replay complete')
+      assert.deepEqual((await download()).inputs, [{ x: 0, y: 1, ticks: 13 }])
+      await load(data.inputs)
+      await wait('playing')
+      await advance(2)
+      await page.keyboard.press('p')
+      await wait('paused')
+      assert.deepEqual(await download(), data)
+      await page.locator('#takeover').click()
+      await page.keyboard.down('ArrowRight')
+      await advance(1)
+      await page.keyboard.up('ArrowRight')
+      await page.keyboard.press('p')
+      await wait('paused')
+      const branch = await download()
+      assert.equal(branch.inputs.length, 2)
+      assert.equal(branch.inputs[0].y, 1)
+      assert.equal(branch.inputs[1].x, 1)
+      assert.ok(totalTicks(branch.inputs) < totalTicks(data.inputs))
       await page.keyboard.press('r')
       await wait('playing')
       assert.equal(await page.textContent('#score'), '0')
+      await page.keyboard.press('p')
+      await wait('paused')
+      assert.equal(await page.locator('#save').isDisabled(), true)
+      await page.setViewportSize({ width: 390, height: 720 })
+      await page.locator('#continue').click()
+      const stick = await page.locator('#stick').boundingBox()
+      assert.ok(stick)
+      await page.mouse.move(stick.x + stick.width * 0.6, stick.y + stick.height * 0.45)
+      await page.mouse.down()
+      await advance(2)
+      await page.mouse.up()
+      await page.keyboard.press('p')
+      await wait('paused')
+      const pointer = await download()
+      assert.ok(pointer.inputs[0].x > 0 && pointer.inputs[0].x < 1)
+      assert.ok(pointer.inputs[0].y > 0 && pointer.inputs[0].y < 1)
       assert.deepEqual(errors, [])
     },
   )
@@ -247,5 +339,37 @@ test('trace paginates beyond session history and diagnoses blocked rules', async
   await assert.rejects(
     studio.call('trace_game', { ...args, stop: { kind: 'rule', index: 4 } }),
     /Unknown rule/,
+  )
+})
+
+test('recording preserves touch precision, action edges and run lengths', () => {
+  const recorder = createRecorder()
+  for (let i = 0; i < 601; i++) recorder.append(idle)
+  const copy = recorder.snapshot()
+  assert.deepEqual(
+    copy.inputs.map((run) => run.ticks),
+    [600, 1],
+  )
+  recorder.append(idle)
+  assert.equal(copy.inputs[1].ticks, 1)
+  const samples = Array.from({ length: 300 }, (_, i) => ({ x: i / 301, y: -0.77, action: i % 3 === 0 }))
+  for (const sample of samples) recorder.append(sample)
+  const { inputs } = recordingSchema.parse(recorder.snapshot())
+  assert.deepEqual(
+    [...inputTicks(inputs)].slice(602).map((i) => ({ ...i, action: !!i.action })),
+    samples,
+  )
+  assert.equal(totalTicks(inputs), recorder.ticks)
+})
+
+test('recording limit counts simulation ticks even with constantly changing controls', () => {
+  const rec = createRecorder()
+  for (let i = 0; i < maxTicks + 3; i++) rec.append({ x: i % 2, y: 0 })
+  const data = rec.snapshot()
+  assert.equal(rec.ticks, maxTicks)
+  assert.equal(recordingSchema.parse(data).inputs.length, maxTicks)
+  assert.throws(
+    () => recordingSchema.parse({ inputs: Array(121).fill({ ...idle, ticks: 600 }) }),
+    /72000/,
   )
 })

@@ -1,4 +1,6 @@
-import { recording, recordedTicks, gameFrames } from './game/capture.js'
+import { gameFrames } from './game/capture.js'
+import { recording } from './game/inputs.js'
+import { totalTicks } from './recording.js'
 import { motionFrames } from './motion.js'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -79,7 +81,7 @@ export async function makeMovie(
   if (!animation && !physics) throw Error('Movie requires animation or physics')
   if (replay && (!physics || !scene.game || !('mode' in scene.game) || scene.game.mode !== 'sandbox'))
     throw Error('Expected sandbox game')
-  const ticks = replay ? recordedTicks(replay) : 0
+  const ticks = replay ? totalTicks(replay.inputs) : 0
   const dt = physics?.dt ?? 0
   const seconds = duration ?? (replay ? ticks * dt : (animation?.duration ?? 1))
   // Decimal durations such as 0.14 * 50 can land just above an integer.

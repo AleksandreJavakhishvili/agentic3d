@@ -235,7 +235,14 @@
       }
       section .row {
         justify-content: center;
-        margin-top: 22px;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 14px;
+      }
+      #recording {
+        margin: 16px 0 0;
+        color: var(--muted);
+        font-size: 12px;
       }
       #continue,
       #action {
@@ -368,7 +375,7 @@
   <body data-status="loading">
     <header>
       <div class="brand">
-        <small>Sandbox</small>
+        <small id="mode">Sandbox</small>
         <h1></h1>
         <p id="instructions"></p>
       </div>
@@ -407,7 +414,18 @@
         <small id="summary"></small>
         <h2 id="result"></h2>
         <p id="hint"></p>
-        <div class="row"><button id="continue">Resume</button></div>
+        <div class="row">
+          <button id="continue">Resume</button>
+          <button id="takeover" hidden>Take control</button>
+        </div>
+        <p id="recording" role="status"></p>
+        <div class="row">
+          <button id="demo" hidden>Original replay</button>
+          <button id="watch">Watch</button>
+          <button id="save">Save replay</button>
+          <button id="open">Open</button>
+          <input id="file" type="file" accept=".json,application/json" hidden />
+        </div>
       </section>
     </div>
     <!-- game -->

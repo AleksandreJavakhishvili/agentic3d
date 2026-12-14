@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { inputSchema } from '../game.js'
+import { inputSchema } from './inputs.js'
+import { totalTicks } from '../recording.js'
 import type { Frame } from '../types.js'
 import { eventType, ruleDecision, type GameEvent, type RuleDecision } from './rules.js'
 import { createSession, runInputs } from './session.js'
@@ -40,7 +41,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
   ])
     if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown entity ' + name)
   if (stop?.kind === 'rule' && stop.index >= game.rules.length) throw Error('Unknown rule ' + stop.index)
-  const total = inputs.reduce((n, run) => n + run.ticks, 0)
+  const total = totalTicks(inputs)
   if ((Math.ceil(total / stride) + 1) * watch.length > 4096)
     throw Error('Too many watched poses, increase stride')
   const timeline: Entry[] = []

@@ -1,3 +1,5 @@
+import { createRecorder, recording, inputTicks, type Recording } from './inputs.js'
+import { downloadJSON, totalTicks, maxTicks } from '../recording.js'
 import * as T from 'three'
 import type { Frame } from '../types.js'
 import { buildMeshes } from './meshes.js'
@@ -184,7 +186,11 @@ function sound() {
 }
 
 async function main() {
-  const { frame }: { frame: Frame; revision: number } = JSON.parse(el('data').textContent!)
+  const {
+    frame,
+    revision,
+    replay: demo,
+  }: { frame: Frame; revision: number; replay?: Recording } = JSON.parse(el('data').textContent!)
   const { game, name } = frame.scene
   if (!game || !('mode' in game) || game.mode !== 'sandbox') throw Error('Expected sandbox game')
   const { instructions, goal, player } = game
@@ -198,6 +204,16 @@ async function main() {
   const pause = button('pause'),
     restart = button('restart'),
     proceed = button('continue')
+  const watch = button('watch'),
+    save = button('save'),
+    takeover = button('takeover')
+  const file = el('file') as HTMLInputElement
+  let recorder = createRecorder()
+  function playbackFor(source?: Recording) {
+    if (source) return { source, steps: inputTicks(source.inputs), left: totalTicks(source.inputs) }
+  }
+  let playback = playbackFor(demo)
+  let loadId = 0
   const notice = el('notice')
   let run = await createSession(frame)
   let phase: 'loading' | 'playing' | 'paused' | 'won' | 'lost' = 'loading'
@@ -208,7 +224,9 @@ async function main() {
     timer = 0
 
   function change(next: typeof phase) {
+    loadId++
     document.body.dataset.status = phase = next
+    el('mode').textContent = playback ? 'Replay' : 'Sandbox'
     input.clear()
     last = performance.now()
     const paused = phase === 'paused'
@@ -219,11 +237,27 @@ async function main() {
     pause.querySelector('path')!.setAttribute('d', paused ? 'M8 6v12l9-6Z' : 'M8 5v14m8-14v14')
     restart.disabled = phase === 'loading'
     el('overlay').hidden = playing || restart.disabled
-    document.querySelector('footer')!.inert = !playing
+    document.querySelector('footer')!.inert = !playing || !!playback
     if (el('overlay').hidden) return
+    button('demo').hidden = !demo || playback?.source === demo
+    watch.hidden = !ticks
+    watch.textContent = playback ? 'From start' : 'Watch'
+    takeover.hidden = !paused || !playback
+    save.disabled = watch.disabled = !recorder.ticks && !playback
+    el('recording').textContent =
+      ticks > maxTicks
+        ? 'First ' + maxTicks + ' ticks only · recording limit reached'
+        : 'Revision ' +
+          revision +
+          ' · ' +
+          ticks +
+          (playback ? ' / ' + (ticks + playback.left) : '') +
+          ' ticks'
     el('summary').textContent = `Score  ${score} / ${goal}`
     el('result').textContent = paused ? 'Paused' : phase === 'won' ? 'You won!' : 'Round lost'
-    el('hint').textContent = instructions
+    el('hint').textContent = playback
+      ? 'Resume the replay or take control from this tick.'
+      : instructions
     proceed.textContent = paused ? 'Resume' : 'Play again'
     proceed.focus()
   }
@@ -260,12 +294,14 @@ async function main() {
     change('playing')
     refresh(true)
   }
-  async function replay() {
+  async function restartGame(source?: Recording) {
     if (phase === 'loading') return
     clearTimeout(timer)
     change('loading')
     notice.textContent = 'Restarting…'
     run.free()
+    recorder = createRecorder()
+    playback = playbackFor(source)
     run = await createSession(frame)
     start()
   }
@@ -274,7 +310,33 @@ async function main() {
     else if (phase === 'paused') change('playing')
   }
   pause.onclick = toggle
-  restart.onclick = () => void replay().catch(fail)
+  restart.onclick = () => void restartGame().catch(fail)
+  const currentRecording = () => playback?.source ?? recorder.snapshot()
+  save.onclick = () => {
+    const data = currentRecording()
+    downloadJSON('sandbox-r' + revision + '-t' + totalTicks(data.inputs) + '.json', data)
+  }
+  watch.onclick = () => void restartGame(currentRecording()).catch(fail)
+  takeover.onclick = () => {
+    playback = undefined
+    change('playing')
+  }
+  button('demo').onclick = () => void restartGame(demo).catch(fail)
+  button('open').onclick = () => file.click()
+  file.onchange = async () => {
+    const selected = file.files?.[0]
+    if (!selected) return
+    file.value = ''
+    const id = ++loadId
+    try {
+      if (selected.size > 8 * 1024 * 1024) throw Error('File too large')
+      const data = recording.parse(JSON.parse(await selected.text()))
+      if (!data.inputs.length) throw Error('Empty recording')
+      if (id === loadId) void restartGame(data).catch(fail)
+    } catch {
+      if (id === loadId) el('recording').textContent = 'Choose a valid input recording up to 8 MB.'
+    }
+  }
   proceed.onclick = () => (phase === 'paused' ? toggle() : restart.click())
   window.addEventListener('keydown', (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
@@ -297,16 +359,34 @@ async function main() {
       pending += T.MathUtils.clamp((now - last) / 1000, 0, 0.1)
       last = now
       if (pending >= run.dt) {
-        while (pending >= run.dt) {
-          run.step(input.sample())
+        while (pending >= run.dt && !run.finished) {
+          const axes = playback ? playback.steps.next().value : input.sample()
+          if (!axes) throw Error('Replay controls exhausted')
+          run.step(axes)
+          recorder.append(axes)
           pending -= run.dt
+          if (playback && --playback.left === 0) break
         }
+        const ended = playback?.left === 0
+        if (ended || run.finished) playback = undefined
         refresh()
+        if (ended && !run.finished) {
+          pending = 0
+          change('paused')
+          el('result').textContent = 'Replay complete'
+        }
       }
     }
     requestAnimationFrame(animate)
   }
   start()
+  if (demo) {
+    change('paused')
+    el('result').textContent = 'Recorded run'
+    el('hint').textContent =
+      'Watch the recorded inputs or play from the start. Pause at any point to take control.'
+    proceed.textContent = 'Watch replay'
+  }
   requestAnimationFrame(animate)
 }
 

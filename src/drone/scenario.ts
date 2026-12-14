@@ -1,3 +1,5 @@
+import { totalTicks, maxTicks } from '../recording.js'
+export { totalTicks } from '../recording.js'
 import { z } from 'zod'
 
 const coordinate = z.number().min(-250).max(250)
@@ -53,18 +55,16 @@ export const configSchema = z
     'Start overlaps a training obstacle',
   )
 export const inputSchema = z.strictObject({
-  ticks: z.int().min(1).max(72000),
+  ticks: z.int().min(1).max(maxTicks),
   right: axis,
   forward: axis,
   climb: axis,
   yaw: axis,
 })
-export const totalTicks = (inputs: { ticks: number }[]) =>
-  inputs.reduce((n, input) => n + input.ticks, 0)
 export const controlsSchema = z
   .array(inputSchema)
-  .max(72000)
-  .refine((i) => totalTicks(i) <= 72000, 'Recording exceeds 10 minutes at 120 Hz')
+  .max(maxTicks)
+  .refine((i) => totalTicks(i) <= maxTicks, 'Recording exceeds 10 minutes at 120 Hz')
 export const droneSchema = z.strictObject({
   config: configSchema.prefault({}),
   inputs: controlsSchema.default([]),

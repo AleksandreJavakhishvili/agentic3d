@@ -1,3 +1,4 @@
+import { totalTicks, maxTicks as limit, downloadJSON } from '../recording.js'
 import { createSession, hz, type SimulatorConfig } from './session.js'
 import { createView } from './view.js'
 
@@ -6,7 +7,6 @@ declare const __CONFIG__: SimulatorConfig
 declare const __WASM__: string
 declare const __INPUTS__: Scenario['inputs']
 
-const limit = 72000
 const config = __CONFIG__
 const bytes = Uint8Array.from(atob(__WASM__), (ch) => ch.charCodeAt(0))
 const session = createSession(bytes, config)
@@ -24,7 +24,7 @@ let fpv = false
 let paused = false
 let mode: 'live' | 'recording' | 'replay' | 'finished' = 'live'
 let inputs: Scenario['inputs'] = __INPUTS__
-let recorded = inputs.reduce((sum, input) => sum + input.ticks, 0)
+let recorded = totalTicks(inputs)
 let segment = 0
 let elapsed = 0
 let previous = 0
@@ -99,16 +99,7 @@ button('record').onclick = () => {
   } else restart('recording')
 }
 button('replay').onclick = () => restart(mode === 'replay' ? 'live' : 'replay')
-button('download').onclick = () => {
-  const link = document.createElement('a')
-  link.download = 'flight.json'
-  link.href = URL.createObjectURL(
-    new Blob([JSON.stringify({ config, inputs })], { type: 'application/json' }),
-  )
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 10000)
-}
-
+button('download').onclick = () => downloadJSON('flight.json', { config, inputs })
 function panel(open?: string) {
   for (const id of ['help', 'telemetry']) {
     const trigger = button(id)

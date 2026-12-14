@@ -1,3 +1,4 @@
+import { recording } from './game/inputs.js'
 import { stillReplay, freezeGame } from './game/capture.js'
 import type { Scene } from './types.js'
 import { traceShape, traceGame } from './game/trace.js'
@@ -204,10 +205,14 @@ export const commands = {
     { ...read, inputs: inputSchema },
     (store, a) => playGame(evaluate(store.get(a.revision).scene), a.inputs),
   ),
-  package_game: command('Build a standalone offline HTML game.', read, (store, a) => {
-    const r = store.get(a.revision)
-    return packageGame(evaluate(r.scene), r.revision)
-  }),
+  package_game: command(
+    'Build a standalone offline HTML game. Optionally include a sandbox recording to watch or take over.',
+    { ...read, replay: recording.optional() },
+    (store, a) => {
+      const r = store.get(a.revision)
+      return packageGame(evaluate(r.scene), r.revision, a.replay)
+    },
+  ),
   renders: command(
     'List completed renders with paths, exposure metrics and optional exact scene snapshots.',
     { revision: revision.optional(), includeScene: z.boolean().default(false) },

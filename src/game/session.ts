@@ -1,3 +1,4 @@
+import { inputTicks, type Input } from './inputs.js'
 import { openPhysics } from '../physics.js'
 import { validateSandbox, type GameEvent, type RuleDecision } from './rules.js'
 import type { Frame } from '../types.js'
@@ -5,7 +6,6 @@ import { expandedParts } from './prefabs.js'
 import { Vector3, Matrix4 } from 'three'
 
 const pairKey = (a: string, b: string) => (a < b ? a + ':' + b : b + ':' + a)
-type Input = { x: number; y: number; action?: boolean }
 type Observer = {
   event(event: GameEvent): void
   rule(tick: number, index: number, decision: RuleDecision): void
@@ -216,10 +216,6 @@ export async function createSession(frame: Frame, observer?: Observer) {
       }
     },
   }
-}
-
-export function* inputTicks(inputs: (Input & { ticks: number })[]) {
-  for (const { ticks, ...axes } of inputs) for (let i = 0; i < ticks; i++) yield axes
 }
 
 export function runInputs(

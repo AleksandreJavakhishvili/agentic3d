@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 233 passed without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 235 passed without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | Lighting | Temporary scored candidates, preserved snapshots and visible clipping diagnostics. |
@@ -17,7 +17,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Game framework
 
-[Moon Orchard](SANDBOX.md) uses the same scene rules for live play, packaged HTML and agent replay. Chrome completed its keyboard route offline with both native and Rapier physics. Tests also cover contact-gated jumping, disabled bodies, hierarchy transforms, prefab conflicts, swept sensors and one-shot timers. Components and rules are declarative. The runtime supports one local player.
+[Moon Orchard](SANDBOX.md) uses the same scene rules for live play, packaged HTML and agent replay. Chrome completed its keyboard route offline with both native and Rapier physics. Tests also cover contact-gated jumping, disabled bodies, hierarchy transforms, prefab conflicts, swept sensors and one-shot timers. Offline Chrome tests also verify input downloads, malformed file handling, playback and takeover on both solvers. Components and rules are declarative. The runtime supports one local player.
 
 ## Portable shots and performance
 

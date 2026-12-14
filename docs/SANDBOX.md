@@ -86,6 +86,23 @@ The native example reaches the unlock on tick 143. The last sample shows score 1
 - The timeline interleaves events and decisions in execution order. Follow nextOffset by repeating the same request with the returned revision and offset until nextOffset is null. Each page replays from spawn and includes the same totals and samples. The default page size is 256, with a maximum limit of 2048.
 - Watch defaults to the player. Up to 16 names and 4096 requested object poses are allowed. Each sample includes world matrices and visibility at tick zero, stride intervals and the last tick. Stride defaults to 30 and leaves event collection unchanged.
 
+## Record and take control
+
+Open [Moon Orchard with a winning replay](../../Moon%20Orchard%20interactive%20replay.html). Choose **Watch replay** or **Take control**. While watching, press P to pause. Taking control keeps the simulated state and the exact inputs up to that point. It discards future commands from the active run. **Original replay** restores the embedded demonstration from spawn.
+
+The standalone sandbox automatically records the simulation inputs in memory. Pause or finish to choose **Save replay**. **Watch** starts playback from spawn. **Open** reads a local recording up to 8 MB and starts a fresh run. A partial recording pauses at the last tick so you can continue playing. During playback Save exports the source recording. After takeover it exports the new run. Restart clears unsaved live inputs. A won or lost game ends recording on the terminal tick.
+
+Each file has one `inputs` array with the same format as `play`. The recorder merges identical consecutive controls into runs of up to 600 ticks. A run can include fractional joystick values and held actions. Only the first 72,000 ticks are retained, equivalent to ten minutes at 120 Hz. Paused time consumes no ticks. The revision and tick count appear in the suggested filename. The recording contains no level data or compatibility check, so use the same project revision and physics backend for reproduction.
+
+With Moon Orchard loaded, replay the [actual downloaded input](../../Moon%20Orchard%20winning%20inputs.json) through the CLI or embed the example route in a new standalone file.
+
+```sh
+npm run -s x play - < "../Moon Orchard winning inputs.json"
+node -e "console.log(JSON.stringify({replay:require('./examples/replays/orchard.json')}))" | npm run -s x package_game -
+```
+
+The SDK and MCP accept `package_game` with optional `revision` and `replay` fields. Only sandbox games support this option. A recording must contain at least one tick. Without a bundled recording the game starts in live play.
+
 ## Capture an input replay
 
 Use the same revision and inputs as `trace_game`. Pass the breakpoint tick to `sample` for an editable static scene or to `render` for a PNG. Tick zero is spawn. Omit tick to capture the end of the recording. Replay replaces both time and freeze. A terminal game holds its last pose.
