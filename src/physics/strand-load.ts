@@ -4,6 +4,14 @@ import { layout } from './strand-contact.js'
 import { massProperties } from './impulse.js'
 import { readLoad } from './forces.js'
 
+export function carrierMotion({ velocity, spin, orientation }: ReturnType<Solver['motion']>) {
+  return {
+    velocityMmS: velocity.toArray(),
+    spinRadS: spin.toArray(),
+    orientation: orientation.toArray(),
+  }
+}
+
 const { stride, joint, tip } = layout
 type Layer = {
   name: string
@@ -252,6 +260,9 @@ export function strandLoads(
     },
     solve(count: number) {
       for (const c of carriers) c.solve(count)
+    },
+    substep(name: string) {
+      return { name, ...readLoad(records.get(name)!.step, dt) }
     },
     impact(layer: string, point: Vector3, push: Vector3) {
       records.get(layer)?.impact(point, push)

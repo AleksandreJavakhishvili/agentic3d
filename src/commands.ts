@@ -309,7 +309,8 @@ export const commands = {
         throw Error('Too many poses, increase stride')
       const certificate = a.certificate && contactCertificate(a.certificate, a.steps)
       const result = await simulate(frame, a.steps, a.stride, {
-        onContact: certificate?.record,
+        onContact: certificate?.carrierProbe ? undefined : certificate?.record,
+        carrierProbe: certificate?.carrierProbe,
         profile: a.profile,
         rays: a.rays,
         observe: a.observe,

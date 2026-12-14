@@ -40,7 +40,13 @@ The result identifies the first completed tick reaching the threshold and the st
 - `peakForceN` and `peakTorqueNmm` each report `value`, `vector` and `substep`. Opposing impulses in one substep cancel before the magnitude is measured.
 - Impact contributions are impulse divided by substep duration. Changing substeps changes that duration, so compare peaks at the same time resolution. The simulation does not estimate instantaneous material stress.
 
-The [coasting brush check](../verification/README.md#attachment-loads) compares tick averages with independent momentum changes.
+The [coasting brush check](../verification/README.md#attachment-loads) compares tick averages with independent momentum changes. To verify a particular tick in your own scene, use the native backend and pass the carrier body name to `simulate`.
+
+```json
+{"steps":25,"stride":25,"certificate":{"carrier":"lower","tick":20,"check":true}}
+```
+
+The [carrier certificate](../verification/README.md#verify-fiber-reactions-in-your-scene) covers the fiber phase of every substep at the chosen tick, even between saved frames. It checks the net effect on one dynamic box, sphere or cylinder. Each sample includes all attached layers, including those on child parts. Inspect `certificate.status`, `carrierChecks` and `layers`. The contact point count is zero in this mode. Use a separate run for rigid contact filters.
 
 ## Scene fields
 

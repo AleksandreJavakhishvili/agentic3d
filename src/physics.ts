@@ -1,3 +1,4 @@
+import type { CarrierProbe } from './physics/carrier-certificate.js'
 import type { ContactSink, ImpactReport } from './physics/impact-audit.js'
 import { strandSystem } from './physics/strands.js'
 import { clothSchema, clothInput, clothSummary } from './physics/cloth.js'
@@ -260,12 +261,19 @@ type PhysicsInputName = z.infer<typeof physicsEngineSchema>
 /** One fixed-step world. Snapshots belong to the caller. Dispose with free(). */
 export async function openPhysics(
   frame: Frame,
-  options: { auditImpacts?: boolean; onContact?: ContactSink } = {},
+  options: { auditImpacts?: boolean; onContact?: ContactSink; carrierProbe?: CarrierProbe } = {},
 ) {
   const input = prepare(frame)
   if (!input) throw Error('Scene has no physics')
-  if (options.onContact && input.backend !== 'native')
+  if ((options.onContact || options.carrierProbe) && input.backend !== 'native')
     throw Error('Contact certificates require native physics')
+  if (options.carrierProbe) {
+    const name = options.carrierProbe.name
+    if (!frame.scene.physics?.strandNodeMassKg)
+      throw Error('Carrier certificates require physics.strandNodeMassKg')
+    if (!input.instances.some((i) => i.name === name && i.config.type === 'dynamic'))
+      throw Error('Expected dynamic carrier: ' + name)
+  }
   const { instances, dt } = input
   const count = frame.scene.physics?.substeps ?? 1
   const integration = {
@@ -438,7 +446,12 @@ export async function openPhysics(
         }
         const capture = probe?.hit ? undefined : probe
         solver.step(seconds, external, capture)
-        strands?.step(seconds, i, count)
+        strands?.step(
+          seconds,
+          i,
+          count,
+          options.carrierProbe?.tick === ticks + 1 ? options.carrierProbe : undefined,
+        )
         if (solver.selfContacts) for (const name of solver.selfContacts) selfContacts.add(name)
         if (count > 1) {
           if (capture?.hit) capture.hit.fraction = (i + capture.hit.fraction) / count
@@ -562,6 +575,7 @@ export async function simulate(
     stop?: SimulationStop
     impact?: boolean
     onContact?: ContactSink
+    carrierProbe?: CarrierProbe
   } = {},
 ) {
   if (!Number.isSafeInteger(steps) || steps < 0) throw Error('Expected nonnegative integer steps')
@@ -569,6 +583,7 @@ export async function simulate(
   const start = options.profile ? performance.now() : 0
   const world = await openPhysics(frame, {
     onContact: options.onContact,
+    carrierProbe: options.carrierProbe,
     auditImpacts: options.profile || options.stop?.kind === 'violation',
   })
   const profile = options.profile

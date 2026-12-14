@@ -33,7 +33,7 @@ In [Strand.lean](lean/Strand.lean), `Attachment.inertia` checks the point mass t
 
 The Lean generator also [records](carriers.ts) both native carriers over all 40 ticks of the [coasting brush benchmark](../benchmarks/fibers/README.md#carrier-reaction). Each freely rotating box carries one layer. There is no gravity, rigid contact or other external load. [Carrier.lean](lean/Carrier.lean) reconstructs the box inertia from its mass and dimensions. It rotates measured world spin into principal axes and rotates the resulting angular momentum back to world space. Quaternion squared norms must differ from one by at most 10⁻¹². All observations use exact binary64 values encoded with a common integer scale per record.
 
-The checker multiplies the reported tick averages by the tick duration and compares with the changes in linear and angular momentum. Allowed residual norms are 10⁻⁸ kg mm/s and 10⁻⁸ kg mm²/s respectively. Two negative cases independently remove force and torque while retaining the same observed motion. This checks the reported totals for those 80 native observations. It leaves substep timing, coupled energy behavior and other shapes to separate checks.
+The checker multiplies the reported tick averages by the tick duration and compares with the changes in linear and angular momentum. Allowed residual norms are 10⁻⁸ kg mm/s and 10⁻⁸ kg mm²/s respectively. Two negative cases independently remove force and torque while retaining the same observed motion. This checks the reported totals for those 80 native observations. The separate [scene check](#verify-fiber-reactions-in-your-scene) covers individual substeps and additional shapes. Coupled energy stability remains open.
 
 ## Moving strand checks
 
@@ -151,6 +151,26 @@ The checker works in integers scaled by 2⁶⁴ and bounds the displayed equatio
 [Band.lean](lean/Band.lean) proves bounds on the possible nonzero columns during partial pivoting. For half-bandwidth B and pivot i, only rows through i + B can supply a pivot. Their rightmost live column is at most i + 2B. Swapping rows and taking linear combinations within this window preserves the envelope for the next pivot. A separate lemma checks the compact array offsets. These are structural bounds under the stated sparsity assumptions. They do not establish numerical conditioning or convergence.
 
 The [matrix tests](../tests/impulse-verification.test.ts) force pivots at the bottom of the search window for five bandwidths and compare against known solutions. [Simulation tests](../tests/violation.test.ts) vary the bend position, friction, spin and ordering over 144 cases, checking the audit, transmission to the last sphere, storage bounds and agreement of every measured velocity and spin component under reversal.
+
+## Verify fiber reactions in your scene
+
+Use `simulate` from the CLI, SDK or MCP with a native dynamic body, `physics.strandNodeMassKg` and one or more attached layers with dynamics. This example reads the [coasting pads](../examples/paired-brush.ts) into an isolated project. Tick 20 falls between the two requested frames.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  node --import tsx --input-type=module -e "import {coastingBrush} from './examples/paired-brush.ts'; console.log(JSON.stringify(coastingBrush('native',1e-6)))" > "$AGENTIC3D_HOME/pads.json"
+  npm run -s open -- "$AGENTIC3D_HOME/pads.json" > /dev/null
+  npm run -s x simulate '{"steps":25,"stride":25,"certificate":{"carrier":"lower","tick":20,"check":true}}'
+)
+```
+
+The version 4 packet records the effective collider shape, full dimensions, mass and substep duration. The selector names the carrier body. Other contact selectors cannot be combined with it. Each entry in `carrier.samples` gives the motion immediately after rigid integration and again after strand reactions. Gravity, external forces and rigid impacts have already acted at the first reading. Each layer contributes the sum of its attachment and swept pin impulses divided by the substep duration. The checker requires consecutive one-based substeps and a consistent list of distinct layers.
+
+[Carrier.lean](lean/Carrier.lean) sums the layer vectors in integer arithmetic and derives inertia from the full dimensions of the collider. The sphere uses the largest diameter. The Z cylinder uses the larger transverse diameter. The [same residual bounds](#attachment-loads) apply to every substep independently. `carrierChecks` counts substeps. A rejection's `failedSample` is the zero-based index into `carrier.samples`. The JSON digest and the [independent checker](#check-contacts-from-your-scene) work as for contact certificates.
+
+A passing result establishes the net linear and angular balances for the recorded transitions. Equal and opposite errors across layers can cancel. It cannot authenticate the scene or prove individual layer attribution, the peak selection algorithm or the preceding rigid solve. The [tests](../tests/contact-certificate.test.ts) exercise all three shapes with two layers and gravity, compare the captured and uncaptured frames and perturb a force to check rejection.
 
 ## Check contacts from your scene
 

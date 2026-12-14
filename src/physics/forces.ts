@@ -8,10 +8,16 @@ import type { forceSchedule, forceDuration, mediumSchema } from './push.js'
 type Load = { force: Vector3; moment: Vector3 }
 export type Loads = Map<number, Load>
 
-export function readLoad(load: Load) {
+export function readLoad(load: Load, duration = 1) {
   return {
-    newtons: load.force.clone().multiplyScalar(0.001).toArray(),
-    torqueNmm: load.moment.clone().multiplyScalar(0.001).toArray(),
+    newtons: load.force
+      .clone()
+      .multiplyScalar(0.001 / duration)
+      .toArray(),
+    torqueNmm: load.moment
+      .clone()
+      .multiplyScalar(0.001 / duration)
+      .toArray(),
   }
 }
 

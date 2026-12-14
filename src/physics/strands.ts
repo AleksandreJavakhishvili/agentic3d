@@ -1,4 +1,5 @@
-import { strandLoads } from './strand-load.js'
+import type { CarrierProbe } from './carrier-certificate.js'
+import { carrierMotion, strandLoads } from './strand-load.js'
 import { strandReaction } from './strand-reaction.js'
 import { layout, strandContacts } from './strand-contact.js'
 import { Matrix4, Vector3 } from 'three'
@@ -388,12 +389,30 @@ export function strandSystem(
       for (const layer of layers) if (layer.body === index) layer.reset(seconds)
       for (const group of solvers) group.reset(index)
     },
-    step(seconds: number, index: number, count: number) {
+    step(seconds: number, index: number, count: number, probe?: CarrierProbe) {
+      const body = probe ? ids.get(probe.name) : undefined
+      const before = body === undefined ? undefined : carrierMotion(solver.motion(body))
       for (const group of solvers) group.captureStart?.()
       loads?.capture(index)
       for (const { pose, system, body } of layers) system.step(pose(seconds), loads?.drift(body))
       loads?.solve(count)
       for (const group of solvers) group.solve(index, count)
+      if (probe && body !== undefined && before && loads) {
+        const { config, half } = input.instances[body]
+        const observed = layers.filter((l) => l.body === body).map((l) => loads.substep(l.name))
+        if (!observed.length || config.type !== 'dynamic')
+          throw Error('Expected dynamic carrier with attached fibers: ' + probe.name)
+        probe.record(
+          { substep: index + 1, before, after: carrierMotion(solver.motion(body)), loads: observed },
+          {
+            mass: config.mass,
+            shape: config.shape,
+            dimensions: half.clone().multiplyScalar(2).toArray(),
+            dt: input.dt,
+          },
+          count,
+        )
+      }
       loads?.finish(index, count)
     },
     load: (name: string) => loads?.read(name),

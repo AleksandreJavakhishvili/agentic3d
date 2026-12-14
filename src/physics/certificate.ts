@@ -1,3 +1,10 @@
+import {
+  carrierData,
+  carrierPredicate,
+  type CarrierData,
+  type CarrierProbe,
+} from './carrier-certificate.js'
+import { id } from '../id.js'
 import type { SweepSample } from './sphere-crossing.js'
 import { sweepPredicate } from './sweep-certificate.js'
 import { literals } from './lean-values.js'
@@ -18,6 +25,11 @@ import { contactPair } from './monitor.js'
 
 const selection = z.strictObject({
   tick: simulationTick.min(1),
+  carrier: id
+    .optional()
+    .describe(
+      'Check all fiber impulses on this native dynamic body at every substep of the selected tick. Exclusive of contact filters.',
+    ),
   pair: contactPair.optional(),
   substep: z.int().positive().optional(),
   subdivision: z.int().positive().optional(),
@@ -36,7 +48,7 @@ const selection = z.strictObject({
 export const certificateSchema = selection
   .extend({ check: z.boolean().optional() })
   .describe(
-    'Export up to 256 native contact points as JSON and Lean assertions. Set check to true to run local Lean.',
+    'Export a carrier check or up to 256 native contact points as JSON and Lean assertions. Set check to true to run local Lean.',
   )
 
 function statement(sample: ContactSample, index: number) {
@@ -74,11 +86,12 @@ const sampleSchema = z.strictObject({
 })
 const limit = 256
 const packet = z.strictObject({
-  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
   filter: selection,
-  samples: z.array(sampleSchema).min(1).max(limit),
+  samples: z.array(sampleSchema).max(limit),
+  carrier: carrierData.optional(),
 })
 
 function matches(sample: ContactSample, { pair, tick, substep, subdivision, point }: Filter) {
@@ -92,7 +105,7 @@ function matches(sample: ContactSample, { pair, tick, substep, subdivision, poin
 }
 
 // Keep regenerated certificate hashes stable across checkout line endings.
-async function specification(name: 'Contact' | 'Sweep' | 'Balance') {
+async function specification(name: 'Contact' | 'Sweep' | 'Balance' | 'Carrier') {
   const text = await readFile(join(root, 'verification/lean', name + '.lean'), 'utf8')
   return text.replaceAll('\r\n', '\n')
 }
@@ -100,7 +113,12 @@ async function specification(name: 'Contact' | 'Sweep' | 'Balance') {
 // Only numeric literals and a locally computed digest enter the Lean file.
 // Always use the local specification when checking an outside observation.
 export async function contactSource(data: string) {
-  const { version, filter, samples, revision, sceneSha256 } = packet.parse(JSON.parse(data))
+  const { version, filter, samples, revision, sceneSha256, carrier } = packet.parse(JSON.parse(data))
+  validateSelection(filter)
+  if (!!filter.carrier !== !!carrier || (carrier ? samples.length !== 0 : samples.length === 0))
+    throw Error('Expected a carrier observation or at least one contact point')
+  if (carrier && (carrier.body !== filter.carrier || carrier.tick !== filter.tick))
+    throw Error('Observation outside requested carrier filter')
   if (!samples.every((sample) => matches(sample, filter)))
     throw Error('Observation outside requested contact filter')
   if (
@@ -109,7 +127,6 @@ export async function contactSource(data: string) {
     samples.some((sample) => !!sample.ends !== !!filter.balances)
   )
     throw Error('Invalid packet version, balance endpoints or sweep data')
-  if (filter.balances) requireComplete(filter)
   const balance = filter.balances ? balanceStatements(samples) : undefined
   const sweeps = samples.flatMap(({ sweep, normal }, i) =>
     // Rat reduction failures can look like an inconclusive decision. Only
@@ -130,6 +147,16 @@ export async function contactSource(data: string) {
     ...samples.map(statement),
     ...(sweeps.length ? [(await specification('Sweep')).replace(/^import Std\n/, ''), ...sweeps] : []),
     ...(balance ? [await specification('Balance'), ...balance.lines] : []),
+    ...(carrier
+      ? [
+          await specification('Balance'),
+          await specification('Carrier'),
+          ...carrier.samples.map(
+            (sample, i) =>
+              `theorem carrier${i} : ${carrierPredicate(carrier, sample)} = true := by decide +kernel`,
+          ),
+        ]
+      : []),
     '',
   ].join('\n')
   return {
@@ -139,6 +166,9 @@ export async function contactSource(data: string) {
     revision,
     sceneSha256,
     points: samples.length,
+    ...(carrier
+      ? { carrierChecks: carrier.samples.length, layers: carrier.samples[0].loads.map((l) => l.name) }
+      : {}),
     ...(sweeps.length ? { sweepChecks: sweeps.length } : {}),
     ...(balance ? { bodyChecks: balance.bodies, energyChecks: balance.groups } : {}),
     filter,
@@ -173,7 +203,7 @@ export async function checkContactSource(source: string) {
       )
     const index =
       hit &&
-      /^theorem (contact|relative|body|energy|sweep)(\d+)(?:_(\d+))? :/.exec(
+      /^theorem (contact|relative|body|energy|sweep|carrier)(\d+)(?:_(\d+))? :/.exec(
         source.split('\n')[Number(hit[1]) - 1] ?? '',
       )
     if (index)
@@ -192,7 +222,21 @@ export async function checkContactSource(source: string) {
 }
 
 function packetVersion(filter: Filter) {
-  return filter.sweeps ? 3 : filter.balances ? 2 : 1
+  return filter.carrier ? 4 : filter.sweeps ? 3 : filter.balances ? 2 : 1
+}
+
+function validateSelection(filter: Filter) {
+  if (
+    filter.carrier &&
+    (filter.pair ||
+      filter.balances ||
+      filter.sweeps ||
+      filter.substep ||
+      filter.subdivision ||
+      filter.point !== undefined)
+  )
+    throw Error('Carrier certificates cannot include rigid contact filters')
+  if (filter.balances) requireComplete(filter)
 }
 
 function requireComplete(filter: Filter) {
@@ -202,9 +246,21 @@ function requireComplete(filter: Filter) {
 
 export function contactCertificate({ check, ...filter }: Filter, steps: number) {
   if (filter.tick > steps) throw Error('Certificate tick exceeds simulation steps')
-  if (filter.balances) requireComplete(filter)
+  validateSelection(filter)
+  let carrier: CarrierData | undefined
+  const carrierProbe: CarrierProbe | undefined = filter.carrier
+    ? {
+        name: filter.carrier,
+        tick: filter.tick,
+        record(sample, properties, count) {
+          carrier ??= { ...properties, body: this.name, tick: this.tick, substeps: count, samples: [] }
+          carrier.samples.push(sample)
+        },
+      }
+    : undefined
   const samples: (ContactSample & { ends?: ReturnType<ContactDetails>; sweep?: SweepSample })[] = []
   return {
+    carrierProbe,
     record(sample: ContactSample, details?: ContactDetails, sweep?: SweepSample) {
       if (!matches(sample, filter)) return
       if (samples.length === limit)
@@ -220,7 +276,8 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
       })
     },
     async write(revision: number, scene: Scene) {
-      if (!samples.length)
+      if (carrierProbe && !carrier) throw Error('No carrier observations before simulation ended')
+      if (!carrier && !samples.length)
         throw Error('No contact points matched the certificate request before simulation ended')
       const data =
         JSON.stringify(
@@ -230,9 +287,10 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
             sceneSha256: sha256(JSON.stringify(scene)),
             filter,
             samples,
+            carrier,
           },
           null,
-          filter.balances ? undefined : 2,
+          filter.balances || carrier ? undefined : 2,
         ) + '\n'
       const { source, ...info } = await contactSource(data)
       const dir = await exportDirectory(revision)

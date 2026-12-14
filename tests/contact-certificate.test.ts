@@ -1,4 +1,5 @@
 import './isolated.js'
+import { coastingBrush } from '../examples/paired-brush.js'
 import { strict as assert } from 'node:assert'
 import { spawnSync } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -238,5 +239,92 @@ test('scene sweep certificates preserve playback and reject altered first entry'
     }
     delete sample.sweep
     await assert.rejects(contactSource(JSON.stringify(packet)), /No sphere CCD splits/)
+  }
+})
+
+test('carrier certificates isolate all fiber layers on each dynamic shape between saved frames', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  for (const shape of ['box', 'sphere', 'cylinder'] as const) {
+    const scene = coastingBrush('native', 1e-6)
+    scene.physics!.gravity = [0, 0, -9810]
+    scene.physics!.bodies.lower.shape = shape
+    scene.fibers!.extra = { ...scene.fibers!.coarse, seed: 454, count: 21 }
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      label: 'Carrier ' + shape,
+      scene,
+    })
+    const args = { revision, steps: 25, stride: 25 }
+    const filter = { tick: 20, carrier: 'lower' }
+    const out = await studio.call('simulate', {
+      ...args,
+      certificate: { ...filter, check: !!process.env.TEST_LEAN },
+    })
+    const plain = await studio.call('simulate', args)
+    assert.deepEqual(out.frames, plain.frames)
+    const cert = out.certificate!
+    assert.equal(cert.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(cert))
+    assert.equal(cert.carrierChecks, 2)
+    assert.deepEqual(cert.layers, ['coarse', 'extra'])
+    const data = await readFile(cert.observations, 'utf8')
+    assert.equal(sha256(data), cert.sha256)
+    assert.equal((await contactSource(data)).source, await readFile(cert.lean, 'utf8'))
+    const { carrier } = JSON.parse(data)
+    assert.equal(carrier.shape, shape)
+    assert.ok(
+      carrier.samples.some((s: { loads: { newtons: number[] }[] }) =>
+        s.loads.some((l) => Math.hypot(...l.newtons) > 1e-6),
+      ),
+    )
+    if (shape !== 'box') continue
+    for (const change of [
+      (c: typeof carrier) => c.samples.pop(),
+      (c: typeof carrier) => c.samples.reverse(),
+      (c: typeof carrier) => c.samples[1].loads.pop(),
+      (c: typeof carrier) => (c.body = 'upper'),
+      (c: typeof carrier) => c.tick++,
+      (c: typeof carrier) => (c.samples[0].before.spinRadS[0] = '0; sorry'),
+    ]) {
+      const packet = JSON.parse(data)
+      change(packet.carrier)
+      await assert.rejects(contactSource(JSON.stringify(packet)))
+    }
+    if (process.env.TEST_LEAN) {
+      const packet = JSON.parse(data)
+      packet.carrier.samples[1].loads[0].newtons[0] += 0.01
+      const result = await checkContactSource((await contactSource(JSON.stringify(packet))).source)
+      assert.equal(result.status, 'rejected', JSON.stringify(result))
+      if (result.status === 'rejected') {
+        assert.equal(result.failedCheck, 'carrier')
+        assert.equal(result.failedSample, 1)
+      }
+    }
+    for (const certFilter of [
+      { ...filter, pair: ['lower', 'upper'] as [string, string] },
+      { ...filter, substep: 1 },
+      { ...filter, point: 0 },
+    ]) {
+      await assert.rejects(
+        studio.call('simulate', { ...args, certificate: certFilter }),
+        /cannot include/,
+      )
+    }
+    await assert.rejects(
+      studio.call('simulate', { ...args, certificate: filter, backend: 'rapier' }),
+      /native physics/,
+    )
+    await assert.rejects(
+      studio.call('simulate', { ...args, certificate: { ...filter, carrier: 'missing' } }),
+      /dynamic carrier/,
+    )
+    await assert.rejects(
+      studio.call('simulate', {
+        ...args,
+        certificate: filter,
+        stop: { kind: 'physics', metric: 'speedMmS', entity: 'lower', atLeast: 1 },
+      }),
+      /before simulation ended/,
+    )
   }
 })
