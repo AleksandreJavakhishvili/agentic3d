@@ -525,3 +525,53 @@ footer .row > :first-child,
     min-height: 44px;
   }
 }
+
+#timeline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #202326f5;
+  padding: 6px 10px;
+  border-radius: 12px;
+  width: min(570px, calc(100% - 24px));
+  box-shadow: 0 4px 16px #0002;
+}
+#timeline button {
+  padding: 7px 10px;
+  white-space: nowrap;
+}
+#play {
+  min-width: 62px;
+}
+#scrub {
+  flex: 1;
+  min-width: 36px;
+  accent-color: #9ee1ca;
+  cursor: pointer;
+}
+#clock {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (max-width: 850px) {
+  #timeline {
+    bottom: 62px;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  #timeline button {
+    padding: 6px;
+  }
+  #scrub {
+    order: -1;
+    flex-basis: 100%;
+  }
+  #clock {
+    margin: auto;
+  }
+}

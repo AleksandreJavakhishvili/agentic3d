@@ -1,7 +1,9 @@
+import { playback } from './playback.js'
 import './viewer.css'
 import { revisionView } from './revision-view.js'
 import type { Shot, Summary } from './gallery.js'
 import type { Frame } from './types.js'
+let endPlayback: (() => void) | undefined
 const el = (id: string) => document.getElementById(id)!
 const photo = el('photo') as HTMLImageElement
 const download = el('download') as HTMLAnchorElement
@@ -30,8 +32,10 @@ function drawer(open?: HTMLElement) {
   }
   historyView()
 }
-function inspectLighting() {
-  const { lights, exposure } = scene()
+function inspectLighting(
+  { lights, exposure }: Pick<Frame['scene'], 'lights' | 'exposure'> = scene(),
+  time?: number,
+) {
   el('exposure').textContent = (exposure > 0 ? '+' : '') + exposure + ' EV'
   const panels = el('panels')
   panels.replaceChildren()
@@ -45,12 +49,12 @@ function inspectLighting() {
     color.textContent = light.color
     const specs = document.createElement('small')
     specs.textContent =
-      light.power +
+      +light.power.toFixed(2) +
       ' W · ' +
       light.size +
       (light.height ? ' × ' + light.height : '') +
       ' mm · (' +
-      light.position.join(', ') +
+      light.position.map((v) => +v.toFixed(2)).join(', ') +
       ')'
     panel.append(swatch, title, color, specs)
     panels.append(panel)
@@ -66,6 +70,7 @@ function inspectLighting() {
   const args = {
     revision: chosen?.revision ?? state.revision,
     label: 'Lighting test',
+    ...(time === undefined ? {} : { time, freeze: true }),
     changes: { lights, exposure, environment: scene().environment },
   }
   command.value = "npm run -s x render '" + JSON.stringify(args) + "'"
@@ -144,6 +149,8 @@ function showJSON() {
   document.querySelector('pre')!.textContent = JSON.stringify(scene(), null, 2)
 }
 async function select(shot?: Shot) {
+  endPlayback?.()
+  endPlayback = undefined
   const key = ++token
   chosen = shot
   const asset = el('saveGlb') as HTMLAnchorElement
@@ -180,12 +187,16 @@ async function select(shot?: Shot) {
     download.download = shot.label + '.png'
     return
   }
-  if (view) return
+  if (view) {
+    endPlayback = playback(view, state.scene, state.revision, inspectLighting)
+    return
+  }
   try {
     const [{ viewport }, response] = await Promise.all([import('./viewport.js'), fetch('/api/frame')])
     const frame: Frame & { revision: number } = await response.json()
     if (key !== token || frame.revision !== state.revision) return
     view = viewport(el('canvas'), frame)
+    endPlayback = playback(view, state.scene, state.revision, inspectLighting)
   } catch (e) {
     el('error').textContent = 'Could not load 3D view. Check WebGL 2 support. ' + String(e)
   }
@@ -230,6 +241,8 @@ async function refresh() {
         historyView()
         pair = undefined
         lastShot = undefined
+        endPlayback?.()
+        endPlayback = undefined
         view?.dispose()
         view = undefined
         void select(state.shots[0])

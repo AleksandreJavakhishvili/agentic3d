@@ -63,3 +63,18 @@ The same motion object works with MCP export, compile_glb and the SDK function `
 Each bake includes time zero and the exact end time, rounded to float32 for GLB. Simulated bodies and their attached parts use the movie sampler. A looping track wraps at its endpoint. Players choose whether to repeat the clip. LINEAR interpolation approximates movement between samples. Set `"interpolation":"STEP"` for held poses across the entire clip. Use enough samples to capture fast rotations and short events.
 
 With shot enabled, the camera and spotlight proxies can move. Zoom, exposure and light power stay at their initial values. The export manifest, compile_glb result and animation extras list these source tracks under `staticTracks`. The editable scene.json retains all original curves and simulation parameters.
+
+## Reviewing motion
+
+Open **Live 3D** on a revision with animation or physics. Play or drag the slider to request sampled poses once. Pause holds the current frame. Orbit or Fit all takes manual control of the camera. Reset view resumes camera tracking. Stop returns to the authored pose. The Lighting panel follows the sampled light positions, power and exposure. Its command uses the sampled time and authored camera, even after manual orbit. A saved PNG or revision change ends playback.
+
+The timeline previews up to 60 seconds at 30 samples per second, or three seconds for physics alone. It caps preview data at 100,000 node samples. The static contact shadow is hidden during motion. The timeline GLB button exports transforms over this interval with the GLB limitations above. The Scene drawer still exports the source project and static GLB.
+
+For an editable still at a given time, run these commands on a motion revision.
+
+```sh
+npm run -s x sample '{"time":0.2,"freeze":true}'
+npm run -s x render '{"time":0.2,"freeze":true,"width":800,"height":600}'
+```
+
+Both share the SDK function `freezeMotion(scene, time)`. The returned scene removes animation, game rules and physics. Simulated assemblies expand prefab instances and flatten parents into world poses. The poses must fit the scene's coordinate limits. The source revision is unchanged. Omit freeze for the original keyframe-only sampling behavior.

@@ -1,4 +1,5 @@
-import { Matrix4 } from 'three'
+import { sampleTimes, previewDuration, previewFps, type Clip } from './clip.js'
+import { Euler, Vector3, Matrix4 } from 'three'
 import { sampleScene } from './animation.js'
 import { expandedParts, expandedPhysics } from './game/prefabs.js'
 import { openPhysics } from './physics.js'
@@ -94,4 +95,67 @@ export function motionFrames(scene: Scene, times: Iterable<number>): AsyncGenera
       world?.free()
     }
   }
+}
+
+/** Share geometry with the viewport. Only transfer sampled poses on demand. */
+export async function previewClip(scene: Scene, cancelled: () => boolean) {
+  const times = sampleTimes(previewDuration(scene), previewFps)
+  const clip: Clip = { times, names: [], poses: [] }
+  for await (const frame of motionFrames(scene, times)) {
+    if (!clip.poses.length) {
+      clip.names = Object.keys(frame.model.objects)
+      if ((clip.names.length + Object.keys(scene.lights).length + 1) * times.length > 100000)
+        throw Error('Preview exceeds 100,000 node samples. Use a shorter clip.')
+    }
+    const { camera, lights, exposure } = frame.scene
+    clip.poses.push({
+      camera,
+      lights,
+      exposure,
+      matrices: clip.names.map((name) => frame.model.objects[name].matrix),
+    })
+    if (clip.poses.length % 4 === 0) await new Promise<void>((resolve) => setImmediate(resolve))
+    if (cancelled()) return
+  }
+  return clip
+}
+
+// Recover XYZ angles with atan2 even near a vertical Y rotation. Normalize
+// signed zero so the SDK and the serialized project have identical values.
+function worldAngles(matrix: Matrix4): [number, number, number] {
+  const m = new Matrix4().extractRotation(matrix).elements
+  const horizontal = Math.hypot(m[0], m[4])
+  const degrees = (radians: number) => (radians * 180) / Math.PI + 0
+  return [
+    degrees(horizontal > 1e-12 ? Math.atan2(-m[9], m[10]) : Math.atan2(m[6], m[5])),
+    degrees(Math.atan2(m[8], horizontal)),
+    horizontal > 1e-12 ? degrees(Math.atan2(-m[4], m[0])) : 0,
+  ]
+}
+
+/** Make a static, independently editable scene that reproduces the sampled pose. */
+export async function freezeMotion(scene: Scene, time: number): Promise<Scene> {
+  for await (const frame of motionFrames(scene, [time])) {
+    const frozen = structuredClone(frame.scene)
+    delete frozen.animation
+    delete frozen.game
+    delete frozen.physics
+    if (frame.scene.physics) {
+      const { parts } = expandedParts(frozen)
+      for (const [name, part] of Object.entries(parts)) {
+        const matrix = new Matrix4().fromArray(frame.model.objects[name].matrix)
+        parts[name] = {
+          ...part,
+          parent: null,
+          position: new Vector3().setFromMatrixPosition(matrix).toArray(),
+          rotation: worldAngles(matrix),
+        }
+      }
+      frozen.parts = parts
+      delete frozen.instances
+      delete frozen.prefabs
+    }
+    return evaluate(frozen).scene
+  }
+  throw Error('Missing motion frame')
 }

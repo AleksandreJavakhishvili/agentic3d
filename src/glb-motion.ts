@@ -1,3 +1,4 @@
+import { sampleTimes } from './clip.js'
 import type { GLTF } from '@gltf-transform/core'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
@@ -39,9 +40,7 @@ export async function bakeMotion(
 ) {
   const settings = bakeSettings(frame.scene, options)
   const { duration, fps, interpolation } = settings
-  const times = Array.from({ length: Math.ceil(duration * fps) }, (_, i) => i / fps)
-  if (Math.fround(times[times.length - 1]) >= Math.fround(duration)) times.pop()
-  times.push(duration)
+  const times = sampleTimes(duration, fps)
   const nodes = doc.nodes!
   if (nodes.length * times.length > 1_000_000)
     throw Error('Motion exceeds one million node samples. Reduce duration or fps.')

@@ -48,7 +48,7 @@ The last command launches installed Chrome headlessly against the running local 
 - Author with inspect, generators, objects, import_obj, edit, replace, history and restore. The SDK in src/sdk.ts exposes the same command names as the CLI and MCP.
 - Review with render, optimize_lighting and renders. Temporary shots belong to their original revision. The renderer supports auto, metal and cpu. The default auto setting tries Metal on Apple silicon and reports fallback failures when the CPU takes over.
 - Exchange models with export (GLB and JSON) and cad (STEP or STL). The ring exports as faceted surfaces.
-- Evaluate motion with sample or simulate, then produce MP4 with movie. Use separate animation and physics projects.
+- Use sample or render with `{"time":0.2,"freeze":true}` to inspect combined animation and rigid bodies. Physics owns the body pose, so keyframe attached decorations, cameras or lights. Review in Live 3D, export with `{"motion":{"fps":30}}` for animated GLB or use movie for MP4. See [motion review](docs/SHOT.md#reviewing-motion).
 - Use play to replay scripted inputs and package_game for an offline HTML file. See docs/GAME.md for controls, docs/SANDBOX.md for physics gameplay and docs/PREFABS.md for reusable parts.
 - Run npm run physics:bench and the twin marble tests after physics changes. Keep the scene portable and compare solver changes with measured tests.
 

@@ -1,3 +1,4 @@
+import { freezeMotion } from './motion.js'
 import { bakeSchema } from './glb-motion.js'
 import { compareRevisions, reviewEdit } from './revisions.js'
 import { qualityShape } from './tracer.js'
@@ -27,6 +28,10 @@ import { evaluate, patch, describeGenerators } from './scene.js'
 import { render } from './render.js'
 import type { Store } from './store.js'
 
+const freeze = z
+  .boolean()
+  .optional()
+  .describe('Bake both rigid bodies and keyframes into an editable still at time 0–60 seconds.')
 const revision = z.number().int().positive()
 const write = {
   base: revision.describe('Current revision from inspect'),
@@ -134,8 +139,11 @@ export const commands = {
   ),
   sample: command(
     'Sample animation tracks at a time in seconds.',
-    { ...read, time: z.number().min(0) },
-    (store, a) => sampleScene(store.get(a.revision).scene, a.time),
+    { ...read, time: z.number().min(0), freeze },
+    async (store, a) => {
+      const scene = store.get(a.revision).scene
+      return a.freeze ? freezeMotion(scene, a.time) : sampleScene(scene, a.time)
+    },
   ),
   movie: command(
     'Render keyframes, rigid body motion or both together to MP4.',
@@ -327,11 +335,13 @@ export const commands = {
       samples: z.number().int().min(1).max(512).default(16),
       backend: z.enum(['auto', 'metal', 'cpu']).default('auto'),
       time: z.number().min(0).optional(),
+      freeze,
     },
-    (store, a) => {
+    async (store, a) => {
       const record = store.get(a.revision)
+      const scene = a.changes ? patch(record.scene, a.changes) : record.scene
       return render(
-        evaluate(sampleScene(a.changes ? patch(record.scene, a.changes) : record.scene, a.time ?? 0)),
+        evaluate(a.freeze ? await freezeMotion(scene, a.time ?? 0) : sampleScene(scene, a.time ?? 0)),
         record.revision,
         a,
       )

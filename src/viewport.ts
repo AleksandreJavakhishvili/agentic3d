@@ -1,3 +1,4 @@
+import type { Pose } from './clip.js'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
@@ -76,6 +77,7 @@ function lighting(scene: THREE.Scene, frame: Frame) {
     panel.quaternion.copy(light.rotation)
     scene.add(panel)
     return {
+      panel,
       center: panel.position,
       right: new THREE.Vector4(...light.right.toArray(), light.size / 2),
       up: new THREE.Vector4(...light.up.toArray(), light.height / 2),
@@ -254,17 +256,17 @@ function contactShadow(renderer: THREE.WebGLRenderer, scene: THREE.Scene, bounds
   const shadow = new THREE.Mesh(plane, shade)
   shadow.position.set(center.x, center.y, bounds.min.z - 0.001)
   scene.add(shadow)
-  return () => {
-    plane.dispose()
-    shade.dispose()
-    mask.dispose()
+  return {
+    shadow,
+    dispose() {
+      plane.dispose()
+      shade.dispose()
+      mask.dispose()
+    },
   }
 }
 
-export function viewport(
-  host: HTMLElement,
-  frame: Frame,
-): { reset: () => void; fit: () => void; dispose: () => void } {
+export function viewport(host: HTMLElement, frame: Frame) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   renderer.toneMappingExposure = 2 ** (frame.scene.exposure - 1.35)
@@ -273,7 +275,7 @@ export function viewport(
   host.appendChild(canvas)
 
   const scene = new THREE.Scene()
-  const view = frame.scene.camera
+  let view = frame.scene.camera
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.0001, 20000)
   camera.up.set(0, 0, 1)
   camera.position.fromArray(view.eye)
@@ -292,7 +294,8 @@ export function viewport(
   const bounds = new THREE.Box3()
   const point = new THREE.Vector3()
   let fitting = false
-  for (const instance of Object.values(frame.model.objects)) {
+  const meshes = new Map<string, THREE.Mesh>()
+  for (const [name, instance] of Object.entries(frame.model.objects)) {
     const source = frame.model.meshes[instance.mesh]
     let geometry = geometries.get(instance.mesh)
     if (!geometry) {
@@ -328,6 +331,7 @@ export function viewport(
     const mesh = new THREE.Mesh(geometry, material)
     mesh.matrixAutoUpdate = false
     mesh.matrix.fromArray(instance.matrix)
+    meshes.set(name, mesh)
     scene.add(mesh)
     const positions = geometry.getAttribute('position')
     for (let i = 0; i < positions.count; i++) {
@@ -336,17 +340,15 @@ export function viewport(
     }
   }
 
-  const releaseShadow = bounds.isEmpty() ? undefined : contactShadow(renderer, scene, bounds)
+  const contact = bounds.isEmpty() ? undefined : contactShadow(renderer, scene, bounds)
   scene.environment = studio
   renderer.setClearColor(0xedece9)
   const sphere = bounds.getBoundingSphere(new THREE.Sphere())
   const draw = () => renderer.render(scene, camera)
-  const resize = () => {
+  const project = () => {
     const w = host.clientWidth,
       h = host.clientHeight
     if (!w || !h) return
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-    renderer.setSize(w, h, false)
     const aspect = w / h
     // Background geometry can extend far outside the intended composition.
     // Maintain a square safe area on portrait screens.
@@ -358,19 +360,59 @@ export function viewport(
     camera.updateProjectionMatrix()
     draw()
   }
+  const resize = () => {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    renderer.setSize(host.clientWidth, host.clientHeight, false)
+    project()
+  }
+  let follow = true
+  controls.addEventListener('start', () => {
+    follow = false
+  })
   controls.addEventListener('change', draw)
   const observer = new ResizeObserver(resize)
   observer.observe(host)
   resize()
   return {
+    pose(names: string[], sample?: Pose) {
+      if (contact) contact.shadow.visible = !sample
+      names.forEach((name, i) => {
+        const mesh = meshes.get(name)!
+        mesh.matrix.fromArray(sample ? sample.matrices[i] : frame.model.objects[name].matrix)
+        mesh.matrixWorldNeedsUpdate = true
+      })
+      const shot = sample ?? frame.scene
+      renderer.toneMappingExposure = 2 ** (shot.exposure - 1.35)
+      panels({ ...frame.scene, lights: shot.lights }).forEach((light, i) => {
+        const e = lights.emitters.value[i]
+        e.panel.position.fromArray(light.position)
+        e.panel.quaternion.copy(light.rotation)
+        e.panel.color.copy(light.radiance)
+        e.emission.copy(light.radiance)
+        e.right.set(...light.right.toArray(), light.size / 2)
+        e.up.set(...light.up.toArray(), light.height / 2)
+      })
+      view = shot.camera
+      if (follow) {
+        camera.position.fromArray(view.eye)
+        controls.target.fromArray(view.target)
+        camera.lookAt(controls.target)
+        project()
+      } else draw()
+    },
     reset() {
+      follow = true
       fitting = false
       controls.reset()
+      camera.position.fromArray(view.eye)
+      controls.target.fromArray(view.target)
+      controls.update()
       camera.far = 20000
       resize()
     },
     fit() {
       if (!(sphere.radius > 0)) return
+      follow = false
       fitting = true
       const axis = camera.position.clone().sub(controls.target).normalize()
       controls.target.copy(sphere.center)
@@ -384,7 +426,7 @@ export function viewport(
       observer.disconnect()
       controls.removeEventListener('change', draw)
       controls.dispose()
-      releaseShadow?.()
+      contact?.dispose()
       for (const resource of [...geometries.values(), ...materials.values(), ...cuts.values(), studio])
         resource.dispose()
       renderer.dispose()

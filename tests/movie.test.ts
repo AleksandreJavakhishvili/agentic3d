@@ -111,7 +111,7 @@ test('a bad camera sample after frame zero leaves no partial movie', async () =>
 })
 
 test('combined tracks and rigid bodies stream poses with attached geometry', async () => {
-  const { motionFrames } = await import('../src/motion.js')
+  const { motionFrames, freezeMotion, evaluate } = await import('../src/sdk.js')
   const scene = sceneSchema.parse({
     ...physics,
     parts: {
@@ -150,6 +150,17 @@ test('combined tracks and rigid bodies stream poses with attached geometry', asy
     const frames = []
     for await (const frame of motionFrames(scene, [0, 0.05, 0.1])) frames.push(frame)
     const [start, mid, last] = frames
+    const fixed = await freezeMotion(scene, 0.1)
+    assert.equal(fixed.physics, undefined)
+    assert.equal(fixed.animation, undefined)
+    assert.equal(fixed.camera.span, last.scene.camera.span)
+    const restored = evaluate(fixed)
+    for (const [name, obj] of Object.entries(last.model.objects)) {
+      assert.ok(
+        obj.matrix.every((v, i) => Math.abs(v - restored.model.objects[name].matrix[i]) < 1e-4),
+        name,
+      )
+    }
     assert.equal(start.model.objects.marker.matrix[14], 56)
     assert.equal(mid.scene.camera.span, 142.5)
     assert.ok(last.model.objects.marble.matrix[14] < 50)
@@ -164,3 +175,25 @@ test('combined tracks and rigid bodies stream poses with attached geometry', asy
   const movie = await makeMovie(scene, 1, { ...tiny, duration: 0.25, fps: 12 })
   assert.equal(movie.frames, 3)
 })
+
+test(
+  'a frozen still matches the editable sample and leaves history alone',
+  { skip: !process.env.TEST_RENDER },
+  async (t) => {
+    const { openStudio } = await import('../src/sdk.js')
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const { revision } = await studio.call('replace', {
+      base: 1,
+      label: 'Motion',
+      scene: sceneSchema.parse(physics),
+    })
+    const args = { revision, time: 0.2, freeze: true }
+    const expected = await studio.call('sample', args)
+    assert.notDeepEqual(expected.parts!.marble.position, physics.parts.marble.position)
+    await studio.call('render', { ...args, ...tiny })
+    const [shot] = await studio.call('renders', { revision, includeScene: true })
+    assert.deepEqual(shot.scene, expected)
+    assert.equal((await studio.call('inspect', {})).revision, revision)
+  },
+)

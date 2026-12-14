@@ -1,0 +1,13 @@
+import type { Scene } from './types.js'
+
+export type Pose = Pick<Scene, 'camera' | 'lights' | 'exposure'> & { matrices: number[][] }
+export type Clip = { names: string[]; poses: Pose[]; times: number[] }
+export const previewFps = 30
+export const previewDuration = (scene: Scene) => Math.min(60, scene.animation?.duration ?? 3)
+
+export function sampleTimes(duration: number, fps: number) {
+  const times = Array.from({ length: Math.ceil(duration * fps) }, (_, i) => i / fps)
+  if (Math.fround(times[times.length - 1]) >= Math.fround(duration)) times.pop()
+  times.push(duration)
+  return times
+}

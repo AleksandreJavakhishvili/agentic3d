@@ -27,6 +27,18 @@
         <button id="fit" hidden title="Show all geometry, including backdrops">Fit all</button>
         <button id="reset" hidden>↻ &nbsp; Reset view</button>
         <a id="download" hidden download>↓ &nbsp; Save PNG</a>
+        <div id="timeline" hidden role="group" aria-label="Motion preview">
+          <button id="play">Play</button>
+          <button id="stop" title="Return to the original pose">Stop</button>
+          <input id="scrub" type="range" min="0" step="any" aria-label="Time in seconds" />
+          <span id="clock"></span>
+          <button
+            id="saveMotion"
+            title="Download animated GLB. Zoom, exposure and light power remain fixed."
+          >
+            ↓ GLB
+          </button>
+        </div>
         <output id="error"></output>
       </div>
       <section id="lighting" hidden aria-label="Lighting">

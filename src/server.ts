@@ -1,3 +1,5 @@
+import { previewClip } from './motion.js'
+import { previewDuration, previewFps } from './clip.js'
 import { glb } from './glb.js'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -71,6 +73,30 @@ export async function startViewer({ port = 0, dist = join(root, 'dist') } = {}) 
           } catch (error) {
             if (!(error instanceof UnknownRevision)) throw error
             res.writeHead(404).end()
+          }
+          return
+        }
+        const motion = url.match(/^\/api\/motion\/([1-9]\d*)\.(json|glb)$/)
+        if (motion) {
+          const { revision, scene } = store.get()
+          if (String(revision) !== motion[1]) return void res.writeHead(409).end()
+          if (!scene.animation && !scene.physics) return void res.writeHead(404).end()
+          try {
+            if (motion[2] === 'glb') {
+              const bytes = await glb(evaluate(scene), {
+                motion: { duration: previewDuration(scene), fps: previewFps },
+              })
+              res.setHeader('Content-Type', 'model/gltf-binary')
+              res.setHeader('Content-Disposition', 'attachment')
+              res.end(bytes)
+            } else {
+              const clip = await previewClip(scene, () => res.destroyed)
+              if (!clip) return
+              res.setHeader('Content-Type', 'application/json')
+              res.end(JSON.stringify(clip))
+            }
+          } catch (error) {
+            res.writeHead(422, { 'Content-Type': 'text/plain' }).end(String(error))
           }
           return
         }
