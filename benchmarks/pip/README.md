@@ -78,3 +78,15 @@ To repeat, copy the closed round 2 workspace into a temporary directory, point `
 magick compare -metric RMSE benchmarks/pip/round2/agentic3d/result.png "$original" null:
 magick compare -metric RMSE benchmarks/pip/round2/agentic3d/repaired.png "$repaired" null:
 ```
+
+### Two-engine replay at c77fde1
+
+I rerendered the saved round two Blender scene with Blender 4.5.3 LTS and both Agentic3D variants with Metal using the settings above. All three 1024 × 1024 images at 64 samples had zero RMSE against their own references. The review page therefore still shows the current results. This repeated rendering only. The repair used knowledge from the first inspection and stays outside the one-shot score.
+
+To repeat the Blender side from the repository root, use a temporary output directory and compare frame 1.
+
+```sh
+out=$(mktemp -d)
+blender -b --factory-startup --disable-autoexec benchmarks/pip/round2/blender/pip.blend -o "$out/blender" -F PNG -f 1
+magick compare -metric RMSE "$out/blender0001.png" benchmarks/pip/round2/blender/result.png null:
+```
