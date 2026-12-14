@@ -88,11 +88,19 @@ export async function observeGame(
         const { ticks, transforms, hidden } = state
         const objects = await page.evaluate((pose) => window.inspectSandbox(pose, false).observations, {
           ticks,
+          camera: state.camera,
           transforms,
           hidden,
         })
         const failures = checkVisibility(objects, criteria)
-        timeline.push({ tick: state.ticks, status: state.status, score: state.score, objects, failures })
+        timeline.push({
+          ...(state.camera ? { camera: state.camera } : {}),
+          tick: state.ticks,
+          status: state.status,
+          score: state.score,
+          objects,
+          failures,
+        })
         if (Object.keys(failures).length && !selected) selected = sample
       }
       if (state.status !== 'playing' || sample.requestedTick === ticks.at(-1)) {
@@ -143,6 +151,7 @@ export async function observeGame(
         status: state.status,
         score: state.score,
         backend,
+        ...(state.camera ? { camera: state.camera } : {}),
         audit,
         observations,
         metrics: measurePixels(image),

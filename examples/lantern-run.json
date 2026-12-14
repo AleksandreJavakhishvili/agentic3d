@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "name": "Lantern Run",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "ocean": { "kind": "matte", "roughness": 0.4, "color": "#112437" },
+    "blue": { "kind": "matte", "roughness": 0.4, "color": "#266479" },
+    "foam": { "kind": "matte", "roughness": 0.4, "color": "#a7f6e4" },
+    "coral": { "kind": "matte", "roughness": 0.4, "color": "#ff6349" },
+    "lemon": { "kind": "matte", "roughness": 0.4, "color": "#ffcc44" },
+    "white": { "kind": "matte", "roughness": 0.4, "color": "#fff6db" },
+    "pine": { "kind": "matte", "roughness": 0.4, "color": "#126456" }
+  },
+  "parts": {
+    "hull": { "material": "ocean", "position": [0, 0, -5], "dimensions": [404, 64, 6], "shape": "box" },
+    "deck": { "material": "blue", "position": [0, 0, -1], "dimensions": [400, 60, 2], "shape": "box" },
+    "pearl": {
+      "shape": "sphere",
+      "position": [-180, 0, 4],
+      "dimensions": [8, 8, 8],
+      "material": "white"
+    },
+    "rail0": { "material": "foam", "position": [0, 29, 1], "dimensions": [400, 2, 3], "shape": "box" },
+    "end0": { "material": "ocean", "position": [199, 0, 2], "dimensions": [2, 56, 5], "shape": "box" },
+    "rail1": { "material": "foam", "position": [0, -29, 1], "dimensions": [400, 2, 3], "shape": "box" },
+    "end1": { "material": "ocean", "position": [-199, 0, 2], "dimensions": [2, 56, 5], "shape": "box" }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, -600],
+    "bodies": {
+      "deck": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "rail0": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "end0": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "rail1": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "end1": { "type": "fixed", "shape": "box", "friction": 0.2 },
+      "pearl": { "type": "dynamic", "shape": "sphere", "friction": 0.2 }
+    }
+  },
+  "camera": { "eye": [0, -72, 120], "target": [0, 0, 0], "span": 86 },
+  "exposure": 1.25,
+  "lights": {
+    "west": { "position": [-130, -42, 100], "size": 120, "power": 33000, "color": "#fff8ee" },
+    "east": { "position": [130, -42, 100], "size": 120, "power": 33000, "color": "#fff8ee" },
+    "key": { "position": [0, 50, 125], "size": 150, "power": 33000, "color": "#fff8ee" }
+  },
+  "game": {
+    "mode": "sandbox",
+    "player": "pearl",
+    "instructions": "Roll the pearl through all four golden lanterns. Follow the striped path to the right and steer between lanes.",
+    "goal": 4,
+    "follow": {
+      "axes": "x",
+      "offset": [12, 0, 0],
+      "deadZone": [4, 0, 0],
+      "halfLife": 0.08,
+      "bounds": { "min": [-148, -100, -100], "max": [148, 100, 100] }
+    },
+    "entities": {
+      "pearl": { "controller": { "speed": 65, "response": 18 } },
+      "lamp0_globe": { "sensor": { "radius": 8 } },
+      "lamp1_globe": { "sensor": { "radius": 8 } },
+      "lamp2_globe": { "sensor": { "radius": 8 } },
+      "lamp3_globe": { "sensor": { "radius": 8 } }
+    },
+    "rules": [
+      {
+        "on": { "type": "enter", "entity": "lamp0_globe" },
+        "once": true,
+        "actions": [
+          { "type": "enable", "target": "lamp0_globe", "value": false },
+          { "type": "enable", "target": "lamp0_cap", "value": false },
+          { "type": "enable", "target": "lamp0_bead", "value": false },
+          { "type": "score", "amount": 1 }
+        ]
+      },
+      {
+        "on": { "type": "enter", "entity": "lamp1_globe" },
+        "once": true,
+        "actions": [
+          { "type": "enable", "target": "lamp1_globe", "value": false },
+          { "type": "enable", "target": "lamp1_cap", "value": false },
+          { "type": "enable", "target": "lamp1_bead", "value": false },
+          { "type": "score", "amount": 1 }
+        ]
+      },
+      {
+        "on": { "type": "enter", "entity": "lamp2_globe" },
+        "once": true,
+        "actions": [
+          { "type": "enable", "target": "lamp2_globe", "value": false },
+          { "type": "enable", "target": "lamp2_cap", "value": false },
+          { "type": "enable", "target": "lamp2_bead", "value": false },
+          { "type": "score", "amount": 1 }
+        ]
+      },
+      {
+        "on": { "type": "enter", "entity": "lamp3_globe" },
+        "once": true,
+        "actions": [
+          { "type": "enable", "target": "lamp3_globe", "value": false },
+          { "type": "enable", "target": "lamp3_cap", "value": false },
+          { "type": "enable", "target": "lamp3_bead", "value": false },
+          { "type": "score", "amount": 1 }
+        ]
+      }
+    ]
+  },
+  "prefabs": {
+    "lantern": {
+      "parts": {
+        "ring": {
+          "material": "coral",
+          "position": [0, 0, 0.1],
+          "dimensions": [16, 16, 0.2],
+          "shape": "cylinder"
+        },
+        "base": {
+          "material": "ocean",
+          "position": [0, 0, 0.25],
+          "dimensions": [14, 14, 0.2],
+          "shape": "cylinder"
+        },
+        "globe": {
+          "material": "lemon",
+          "position": [0, 0, 5],
+          "dimensions": [8, 8, 9],
+          "shape": "sphere"
+        },
+        "cap": {
+          "material": "coral",
+          "position": [0, 0, 9.25],
+          "dimensions": [5, 5, 1.2],
+          "shape": "cylinder"
+        },
+        "bead": {
+          "material": "white",
+          "position": [0, 0, 10],
+          "dimensions": [2, 2, 2],
+          "shape": "sphere"
+        }
+      }
+    },
+    "marker": {
+      "parts": {
+        "dash": {
+          "material": "foam",
+          "position": [0, 0, 0.05],
+          "dimensions": [6, 0.8, 0.1],
+          "shape": "box"
+        },
+        "north": {
+          "material": "ocean",
+          "position": [0, 24, 0.06],
+          "dimensions": [2, 6, 0.12],
+          "shape": "box"
+        },
+        "south": {
+          "material": "ocean",
+          "position": [0, -24, 0.06],
+          "dimensions": [2, 6, 0.12],
+          "shape": "box"
+        }
+      }
+    }
+  },
+  "instances": {
+    "stripe0": { "prefab": "marker", "position": [-190, 0, 0] },
+    "stripe1": { "prefab": "marker", "position": [-170, 0, 0] },
+    "stripe2": { "prefab": "marker", "position": [-150, 0, 0] },
+    "stripe3": { "prefab": "marker", "position": [-130, 0, 0] },
+    "stripe4": { "prefab": "marker", "position": [-110, 0, 0] },
+    "stripe5": { "prefab": "marker", "position": [-90, 0, 0] },
+    "stripe6": { "prefab": "marker", "position": [-70, 0, 0] },
+    "stripe7": { "prefab": "marker", "position": [-50, 0, 0] },
+    "stripe8": { "prefab": "marker", "position": [-30, 0, 0] },
+    "stripe9": { "prefab": "marker", "position": [-10, 0, 0] },
+    "stripe10": { "prefab": "marker", "position": [10, 0, 0] },
+    "stripe11": { "prefab": "marker", "position": [30, 0, 0] },
+    "stripe12": { "prefab": "marker", "position": [50, 0, 0] },
+    "stripe13": { "prefab": "marker", "position": [70, 0, 0] },
+    "stripe14": { "prefab": "marker", "position": [90, 0, 0] },
+    "stripe15": { "prefab": "marker", "position": [110, 0, 0] },
+    "stripe16": { "prefab": "marker", "position": [130, 0, 0] },
+    "stripe17": { "prefab": "marker", "position": [150, 0, 0] },
+    "stripe18": { "prefab": "marker", "position": [170, 0, 0] },
+    "stripe19": { "prefab": "marker", "position": [190, 0, 0] },
+    "lamp0": { "prefab": "lantern", "position": [-115, 12, 0] },
+    "lamp1": { "prefab": "lantern", "position": [-35, -12, 0] },
+    "lamp2": { "prefab": "lantern", "position": [45, 12, 0] },
+    "lamp3": { "prefab": "lantern", "position": [132, -12, 0] }
+  }
+}

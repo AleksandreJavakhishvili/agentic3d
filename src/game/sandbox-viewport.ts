@@ -28,6 +28,7 @@ export function sandboxViewport(frame: Frame) {
   const sampleStage = stageSampler(frame.scene)
   const dt = frame.scene.physics!.dt
   const tracked = frame.scene.animation?.tracks.some((t) => stageTrack(t.target))
+  let keyLight: T.DirectionalLight | undefined
   let lastTick = -1
   const lights: T.RectAreaLight[] = []
   if (__AGENTIC3D_STUDIO_LIGHTS__) {
@@ -45,6 +46,7 @@ export function sandboxViewport(frame: Frame) {
     const rim = new T.DirectionalLight(0xb0dfff, 1.2)
     rim.position.set(1, 1, 0.6)
     const key = new T.DirectionalLight(0xffedd5, 2.45)
+    keyLight = key
     key.position.copy(center).addScaledVector(new T.Vector3(-1, -0.75, 2), span)
     key.target.position.copy(center)
     key.castShadow = true
@@ -85,21 +87,29 @@ export function sandboxViewport(frame: Frame) {
     transforms,
     hidden,
     ticks,
+    camera: followCamera,
   }: {
+    camera?: Frame['scene']['camera']
     transforms: Record<string, number[]>
     hidden: string[]
     ticks: number
   }) => {
-    if (lastTick === -1 || (tracked && lastTick !== ticks)) {
+    const updateStage = lastTick === -1 || (tracked && lastTick !== ticks)
+    if (updateStage || followCamera) {
       lastTick = ticks
-      const shot = sampleStage(ticks * dt)
-      viewSpan = shot.camera.span
-      camera.position.fromArray(shot.camera.eye)
-      center.fromArray(shot.camera.target)
+      const shot = updateStage ? sampleStage(ticks * dt) : undefined
+      const view = followCamera ?? shot!.camera
+      viewSpan = view.span
+      camera.position.fromArray(view.eye)
+      center.fromArray(view.target)
+      if (keyLight && followCamera) {
+        keyLight.position.sub(keyLight.target.position).add(center)
+        keyLight.target.position.copy(center)
+      }
       camera.lookAt(center)
       camera.far = camera.position.distanceTo(center) + viewSpan * 8
       project()
-      if (__AGENTIC3D_STUDIO_LIGHTS__) {
+      if (__AGENTIC3D_STUDIO_LIGHTS__ && shot) {
         renderer.toneMappingExposure = viewportExposure(shot.exposure)
         shadows?.update(shot)
         panels(shot).forEach((light, i) => {

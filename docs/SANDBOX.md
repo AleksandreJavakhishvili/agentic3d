@@ -39,6 +39,41 @@ Run from `studio/` to package the interactive replay. Select **Watch replay** or
 - Camera tracks apply to the packaged view, stills and movies. Live display fits the authored span to the available window. A win or loss freezes the clock for transforms, camera, lights and exposure.
 - The default browser rig uses directional lighting with shadows. Set `game.lighting` to `"studio"` to use the authored rectangular panels with animated positions, power and exposure. This mode uses the studio viewport’s panel orientation, radiance and filmic exposure mapping. Enable [preview shadows](SHOT.md#panel-shadows-in-webgl) on up to four individual panels. Environment reflections, gem optics and indirect lighting still require separate rendering. Use the studio renderer for final captures.
 
+## Follow a moving object
+
+[Lantern Run](../examples/lantern-run.json) places four lanterns along a 400 mm track. Steer the pearl right, alternating between the far and near lanes. Try the [recorded route](../examples/replays/lantern-run.json) or take control midway. These commands create an isolated project, check every game tick and package a standalone HTML file with replay controls.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/lantern-run.json
+  route=$(cat examples/replays/lantern-run.json)
+  npm run -s x audit_game "{\"replay\":$route,\"stride\":1,\"width\":360,\"height\":240}"
+  npm run -s x package_game "{\"replay\":$route}"
+  npm run -s x movie "{\"replay\":$route,\"width\":864,\"height\":576,\"fps\":24,\"samples\":14,\"toneMapping\":\"filmic\",\"denoise\":true}"
+)
+```
+
+Set `game.follow` to `{}` for immediate tracking on world X and Y. Omit it to use the authored shot alone. Lantern Run uses these settings to leave room ahead of the player and stop scrolling near the ends.
+
+```json
+{
+  "axes": "x",
+  "offset": [12, 0, 0],
+  "deadZone": [4, 0, 0],
+  "halfLife": 0.08,
+  "bounds": { "min": [-148, -100, -100], "max": [148, 100, 100] }
+}
+```
+
+- `entity` defaults to the player. Use a part name such as `lamp2_globe` to follow another object. Hidden targets retain their world transform for tracking.
+- `axes` accepts x, y, z, xy, xz, yz or xyz. The anchor starts at the object's center plus a constant world-space offset in mm on those axes. Untracked axes retain the authored shot.
+- `deadZone` gives half widths in mm. The anchor stays still inside that box and follows the nearest edge outside it. Bounds limit the anchor. A positive `halfLife` halves the remaining error to a stationary goal in that many seconds. Offset, dead zone and half-life default to zero.
+- Spawn and body reset snap to the bounded anchor. Every simulation tick updates tracking after gameplay actions. The final pose holds after victory or loss.
+- The camera translates its eye and target together by the anchor's displacement from the original target. Authored pans and zooms still apply and may move the final shot beyond anchor bounds. Translation stops at scene coordinate limits. The default browser shadow light moves with the shot. Studio lights stay in world space unless animated.
+
+With tracking enabled, inspect `camera` in play results, trace samples and observation results. Replay renders, movies and frozen assemblies use the same camera. Supply a replay to capture gameplay. An ordinary still uses the authored camera. Tracking does not test for obstacles. Use the [visibility audit](#check-visibility-across-a-replay) to find occlusion and clipping.
+
 ## Inspect the game camera
 
 Use `observe_game` through the CLI, MCP or `studio.call` to check what a sandbox camera can see. It runs the simulation in the local engine and draws the resulting snapshot through the packaged game's WebGL viewport in offline Chrome. Run `npm ci` and install Google Chrome on the host. A GPU is optional. The reviewer uses the full requested width and height for the game area and excludes controls and overlays. Match the size of the game's canvas when comparing framing.

@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 265 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 270 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | Lighting | Temporary scored candidates, per-rig radiance reuse, preserved snapshots and visible clipping diagnostics. See [render timings](BENCHMARK.md#frame-preparation-and-repeated-rendering). |
@@ -16,6 +16,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Motion | Chrome verified [timeline playback](SHOT.md#reviewing-motion), seeking, animated downloads and revision switches. Static pose round trips cover both solvers. MP4 exports for a keyframed vane, rolling brass sphere and twin marble course. Validated with ffprobe. Animated GLBs passed Khronos validation and third-party readback for simulated attachments, loop rotations, cameras and lights. |
 
 ## Sandbox camera inspection
+
+[Lantern Run](SANDBOX.md#follow-a-moving-object) won on both physics backends with the same recording. In Chrome at 360 × 240, the native run reached score 4 at tick 630. Tracking passed all 631 visibility samples including spawn. Removing only the follow configuration caused 375 failures, including 344 outside the viewport. The packaged HTML replay also won offline. A separate 24 fps movie held the final pose through the remaining recorded inputs.
 
 [Game observation](SANDBOX.md#inspect-the-game-camera) shares the offline WebGL viewport. CLI, SDK and MCP checks covered temporary changes, replay breakpoints, inline PNG return, hidden and occluded parts, framing, mask readback, an interactive offline review and score hold at victory. At 960 × 640 the Orbit Arcade player occupied 1,644 pixels at spawn. The raised center covered 769 of the middle coin base’s 1,810 projected pixels in Chrome on the test Mac. GPU and browser rasterization can vary.
 

@@ -71,7 +71,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
   })
   try {
     function sample() {
-      const { ticks, status, score, transforms, hidden } = session.snapshot()
+      const { ticks, status, score, transforms, hidden, camera } = session.snapshot()
       const objects = Object.fromEntries(
         watch.map((name) => [
           name,
@@ -81,7 +81,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
           },
         ]),
       )
-      return { tick: ticks, status, score, objects }
+      return { tick: ticks, status, score, objects, ...(camera ? { camera } : {}) }
     }
     const samples = [sample()]
     runInputs(session, inputs, (tick) => {

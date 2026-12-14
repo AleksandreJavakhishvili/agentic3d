@@ -1,3 +1,4 @@
+import { createFollower } from './follow.js'
 import { inputTicks, type Input } from './inputs.js'
 import { openPhysics } from '../physics.js'
 import { validateSandbox, type GameEvent, type RuleDecision } from './rules.js'
@@ -65,6 +66,9 @@ export async function createSession(frame: Frame, observer?: Observer) {
   let touching = new Set<string>()
   const point = (id: string, matrices = poses) =>
     new Vector3().fromArray(matrices[id] ?? frame.model.objects[id].matrix, 12)
+  const tracked = game.follow?.entity ?? game.player
+  const follow = game.follow && createFollower(frame.scene, game.follow, dt)
+  follow?.advance(point(tracked), true)
   function emit(type: GameEvent['type'], entity: string, other?: string) {
     events.push({ type, entity, tick: ticks, ...(other ? { other } : {}) })
     if (observer) observer.event({ ...events[events.length - 1] })
@@ -76,6 +80,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     if (![input.x, input.y].every((v) => Number.isFinite(v) && Math.abs(v) <= 1))
       throw Error('Invalid input axis')
     ticks++
+    let snap = false
     const action = !!input.action && !pressed
     pressed = !!input.action
     const length = Math.max(1, Math.hypot(input.x, input.y))
@@ -174,6 +179,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
             break
           case 'reset':
             world.reset(a.target)
+            if (a.target === (children.get(tracked) ?? tracked)) snap = true
             clearVelocity(a.target)
             poses = transforms()
             emit('reset', a.target)
@@ -195,6 +201,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       }
       if (status !== 'playing') break
     }
+    follow?.advance(point(tracked), snap)
     if (status === 'playing' && score >= game.goal) status = 'won'
     if (status !== 'playing') emit(status, game.player)
   }
@@ -207,6 +214,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       ticks,
       status,
       score,
+      ...(follow ? { camera: follow.camera(ticks * dt) } : {}),
       transforms: structuredClone(poses),
       hidden: [...invisible],
       events: events.map((e) => ({ ...e })),

@@ -1,3 +1,4 @@
+import { followSchema } from './follow.js'
 import { validateBodyTracks } from '../animated-pose.js'
 import { expandedParts, expandedPhysics } from './prefabs.js'
 import { z } from 'zod'
@@ -38,6 +39,7 @@ export const sandboxSchema = z.strictObject({
   mode: z.literal('sandbox'),
   lighting: z.enum(['default', 'studio']).optional(),
   player: name,
+  follow: followSchema.optional(),
   instructions: z.string().trim().min(1).max(180),
   goal: z.int().positive().max(1e6),
   entities: z.record(name, component),
@@ -84,6 +86,7 @@ export function validateSandbox(frame: Frame) {
     if (role === 'dynamic' && bodies[id].type !== 'dynamic') throw Error('Expected dynamic body ' + id)
   }
   check(game.player, 'dynamic')
+  if (game.follow?.entity) check(game.follow.entity)
   for (const [id, c] of Object.entries(game.entities)) {
     check(id, c.controller ? 'dynamic' : 'object')
     if (c.sensor) check(c.sensor.watch ?? game.player, 'dynamic')

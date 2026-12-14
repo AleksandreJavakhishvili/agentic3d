@@ -24,6 +24,7 @@ export const visibilityShape = {
 export type Criteria = z.output<z.ZodObject<typeof visibilityShape>>
 type Observation = ReturnType<Window['inspectSandbox']>['observations'][string]
 export type Sample = {
+  camera?: import('../types.js').Scene['camera']
   tick: number
   score: number
   status: string

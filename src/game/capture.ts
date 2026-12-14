@@ -54,8 +54,10 @@ export async function* gameFrames(
       if (!invisible.has(name))
         objects[name] = { ...object, matrix: transforms[name] ?? object.matrix.slice() }
     }
+    const shot = stage(elapsed * dt)
+    if (state.camera) shot.camera = state.camera
     yield {
-      scene: { ...rest.scene, ...stage(elapsed * dt) },
+      scene: { ...rest.scene, ...shot },
       model: { meshes: rest.model.meshes, objects },
     }
   }
