@@ -1,8 +1,6 @@
 # Diamond Lab
 
-[Loose stones](../../Diamond%20Lab.html) · [Mounted stones](../../Ring%20Lab.html)
-
-From `studio/`, run `npm run diamond` to regenerate both self-contained reports from the seeded Allegra revision. Pick two candidates and press Play to rotate the lights together. Select Ray map to compare the corresponding loose stones face-up. Scene JSON downloads the starting pose at 0°. The HTML embeds the images and scene data, so it works offline.
+From the repository root, run `npm run diamond` to generate `../Diamond Lab.html` and `../Ring Lab.html` from the seeded Allegra revision. Pick two candidates and press Play to rotate the lights together. Select Ray map to compare the corresponding loose stones face-up. Scene JSON downloads the starting pose at 0°. The HTML embeds the images and scene data, so it works offline.
 
 The engine supplies procedural shapes, panel rotation, scene evaluation and native rendering. The module in `src/diamond/` supplies faceting, measurement, parameter sweeps and review. The game runtime needs no lab command or report code.
 

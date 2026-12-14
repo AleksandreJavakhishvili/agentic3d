@@ -4,19 +4,19 @@ Exploratium is a local 3D creation environment operated by external agents. The 
 
 ## Diamond Lab
 
-Compare [loose cuts](../Diamond%20Lab.html) and [mounted stones](../Ring%20Lab.html) under rotating lights. [Screen and render designs with agents](docs/DIAMOND-LAB.md).
+Run `npm run diamond` to compare loose cuts and mounted stones under rotating lights. [Screen and render designs with agents](docs/DIAMOND-LAB.md).
 
 ## Play Moon Orchard
 
-[Open the offline physics game](../Moon%20Orchard.html). [Authoring and SDK guide](docs/SANDBOX.md) · [Reusable assemblies](docs/PREFABS.md)
+Build the [Moon Orchard physics game](examples/orchard.json) using the packaging steps in the guide. [Authoring and SDK guide](docs/SANDBOX.md) · [Reusable assemblies](docs/PREFABS.md)
 
 ## Play Sunskip
 
-[Open the offline flight game](../Sunskip.html) or rebuild it with `npm run sunskip` from `studio/`. See [game controls and authoring](docs/GAME.md).
+Build the offline flight game with `npm run sunskip` from the repository root. See [game controls and authoring](docs/GAME.md).
 
 ## Start here
 
-In the supplied workspace, open [Exploratium for Apple silicon](release/Exploratium-darwin-arm64/Exploratium.app), or run `npm run dev` from `studio/` and open [the local viewer](http://127.0.0.1:4173). The desktop app reads the project directory configured at build time. **Live 3D** follows saved revisions. **Renders** switches between temporary variants. **Lighting** displays individual panels and the command to reproduce their settings. Use **Compare** and A/B to compare renders. **Scene** exports JSON or a [GLB with the selected camera and lights](docs/SHOT.md). See the [MCP export comparison](docs/COMPARISON.md) for timings.
+After setup, run `npm run dev` from the repository root and open [the local viewer](http://127.0.0.1:4173). The desktop app reads the project directory configured at build time. **Live 3D** follows saved revisions. **Renders** switches between temporary variants. **Lighting** displays individual panels and the command to reproduce their settings. Use **Compare** and A/B to compare renders. **Scene** exports JSON or a [GLB with the selected camera and lights](docs/SHOT.md). See the [MCP export comparison](docs/COMPARISON.md) for timings.
 
 For a fresh checkout, use Node 24 with npm and run `npm ci`. The native CPU renderer needs a C++20 compiler on PATH. The Metal backend needs an Apple silicon Mac with Swift and hardware ray tracing. Rendering compiles the selected host on first use. The game packager uses Vite. Chrome is used for browser verification. For video, install ffmpeg with libx264 and ffprobe. CAD export uses Python 3.11 and OpenCascade.
 
