@@ -251,3 +251,28 @@ The table shows the largest difference in joint or tip position in mm between ad
 Bending changes the material and the length solver. Brush shows a visible change in buckling during the reversal. The difference in the settled Pip render is subtle. These measurements quantify sensitivity to timestep. They provide no collision guarantee or physical calibration. Earlier Brush contact counts in this document used the independent springs.
 
 The upright regression in [strands.test.ts](../../tests/strands.test.ts) checks a different question. For rest lengths a and b, lateral joint and tip displacements x and y, and gravitational acceleration g, the quadratic gravitational potential per unit node mass is −g (2x²/a + (y−x)²/b) / 2. Combining it with both restoring springs and the [bending term](../../verification/README.md#fiber-bending) gives a two-variable static equilibrium. With a 0.1 mm/s² sideways acceleration, the predicted displacements were 0.000045665 mm and 0.000051881 mm. The four-substep solution after two seconds was within 0.5% for both signs of the load.
+
+### Physical bristle press
+
+Run from studio. The physical example uses `dynamics.solidContacts` with a kinematic box, 1,800 bristles, 120 ticks per second, two substeps and 12 contact iterations. Its visual compression modifier is disabled.
+
+```sh
+node --import tsx examples/fiber-press.ts --physical --movie
+node --import tsx benchmarks/fibers/press.ts
+(
+  export AGENTIC3D_HOME=$(mktemp -d)
+  npm run -s open -- "../Physical bristle press.json" >/dev/null
+  npm run -s x simulate '{"steps":240,"stride":240,"stop":{"kind":"strandSolid","entity":"brush","body":"shoe"}}'
+)
+```
+
+The first command writes the editable JSON, PNG at one second, animated GLB and MP4 to the parent folder. Omit `--movie` to skip the video. Add `--rapier` to switch the body backend. Omitting `--physical` reproduces the separate visual compression study.
+
+[The benchmark](press.ts) evaluates both backends. It uses the moving shoe center in the stationary fiber coordinate system and tests every deformed triangle against the axis-aligned box at every completed tick. Each face is inset by 0.000001 mm to allow touching. The independent triangle test caught a missing base radius even when the initial tapered proxy reported less than 0.000001 mm of penetration. Solid contact now uses the full base radius. The control detected 6,486 intersections between the lowered box and the undeformed mesh at tick 120 on each backend.
+
+| Backend | First correction tick | Triangle tests | Intersections | Peak residual depth (mm) |
+| --- | ---: | ---: | ---: | ---: |
+| Native | 39 | 4,320,000 | 0 | 0.0000000652 |
+| Rapier | 39 | 4,320,000 | 0 | 0.0000000652 |
+
+These measurements cover this fixture for 240 tick ends. They exclude intermediate motion, contact between bristles and interpolation by external GLB players. The [solver guide](../../docs/MODELING.md#simulating-contact-with-solid-bodies) describes the physical assumptions and [Lean notes](../../verification/README.md#fiber-contact-with-a-solid) describe the algebra checked separately.

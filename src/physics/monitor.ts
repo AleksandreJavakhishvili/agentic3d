@@ -68,6 +68,9 @@ export const simulationStop = z.discriminatedUnion('kind', [
   z
     .strictObject({ kind: z.literal('strandSweep'), entity: id })
     .describe('Stop on the first tick with a swept strand correction in this layer'),
+  z
+    .strictObject({ kind: z.literal('strandSolid'), entity: id, body: id.optional() })
+    .describe('Stop after the first tick with a strand correction against a named rigid body.'),
   z.strictObject({
     kind: z.literal('strandOverlap'),
     entity: id,
@@ -102,13 +105,22 @@ export type SimulationHit =
       vector: [number, number, number]
     })
   | (Extract<SimulationStop, { kind: 'strandSweep' }> & { tick: number; fraction: number })
+  | (Extract<SimulationStop, { kind: 'strandSolid' }> & { tick: number; body: string })
   | (Extract<SimulationStop, { kind: 'strandOverlap' }> & { tick: number; value: number })
   | (ContactStop & { tick: number })
   | ({ kind: 'violation' } & NonNullable<ImpactReport['firstViolation']>)
 
-type StrandStop = Extract<SimulationStop, { kind: 'strandLoad' | 'strandOverlap' | 'strandSweep' }>
+type StrandStop = Extract<
+  SimulationStop,
+  { kind: 'strandLoad' | 'strandOverlap' | 'strandSweep' | 'strandSolid' }
+>
 export function isStrandStop(stop?: { kind: string }): stop is StrandStop {
-  return stop?.kind === 'strandLoad' || stop?.kind === 'strandOverlap' || stop?.kind === 'strandSweep'
+  return (
+    stop?.kind === 'strandSolid' ||
+    stop?.kind === 'strandLoad' ||
+    stop?.kind === 'strandOverlap' ||
+    stop?.kind === 'strandSweep'
+  )
 }
 
 export function monitorStrands(
@@ -128,6 +140,15 @@ export function monitorStrands(
     }
   }
   const dynamics = frame.scene.fibers?.[stop.entity]?.dynamics
+  if (stop.kind === 'strandSolid') {
+    if (!dynamics?.solidContacts || (stop.body && !dynamics.solidContacts.includes(stop.body)))
+      throw Error('Expected solidContacts for strand breakpoint: ' + stop.entity)
+    return (tick: number) => {
+      const bodies = session.strandState(stop.entity)[stop.entity].solidContact!.bodies
+      const body = stop.body ?? bodies[0]
+      return body && bodies.includes(body) ? { ...stop, body, tick } : null
+    }
+  }
   if (!dynamics?.selfCollision && !dynamics?.collisionGroup)
     throw Error('Expected dynamic fibers with selfCollision or collisionGroup enabled: ' + stop.entity)
   if (

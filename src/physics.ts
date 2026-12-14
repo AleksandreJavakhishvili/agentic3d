@@ -94,6 +94,12 @@ function prepare(frame: Frame) {
   const dynamic = Object.values(frame.scene.fibers ?? {}).filter((f) => f.dynamics)
   if (dynamic.length) {
     if (!config) throw Error('Dynamic fibers require scene.physics')
+    for (const f of dynamic)
+      for (const name of f.dynamics?.solidContacts ?? []) {
+        if (!Object.hasOwn(config.bodies, name)) throw Error('Unknown strand contact body: ' + name)
+        if (f.compressAgainst === name)
+          throw Error('Choose simulated contact or visual compression for ' + name)
+      }
     if (dynamic.some((f) => f.supportPlane))
       throw Error('Dynamic fibers cannot use a static support plane')
     const game = frame.scene.game
@@ -280,6 +286,8 @@ export async function openPhysics(
     throw Error('Contact certificates require native physics')
   if (options.carrierProbe) {
     const name = options.carrierProbe.name
+    if (Object.values(frame.scene.fibers ?? {}).some((f) => f.dynamics?.solidContacts?.includes(name)))
+      throw Error('Carrier certificates exclude bodies receiving solid strand impacts')
     if (!frame.scene.physics?.strandNodeMassKg)
       throw Error('Carrier certificates require physics.strandNodeMassKg')
     if (!input.instances.some((i) => i.name === name && i.config.type === 'dynamic'))

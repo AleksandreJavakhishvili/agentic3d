@@ -67,7 +67,9 @@ export const fiberRecipe = settings.omit({ name: true }).extend({
       ccd: z
         .boolean()
         .optional()
-        .describe('Sweep tapered links between strand substeps for enabled self or group contacts.'),
+        .describe(
+          'Sweep tapered links between strand substeps for enabled self, group or solid contacts.',
+        ),
       relativeMass: z
         .number()
         .min(0.0001)
@@ -85,8 +87,15 @@ export const fiberRecipe = settings.omit({ name: true }).extend({
         .max(32)
         .optional()
         .describe(
-          'Maximum strand separation passes per substep for self or group contact. Defaults to 4.',
+          'Maximum strand separation passes per substep for self, group or solid contact. Defaults to 4.',
         ),
+      solidContacts: z
+        .array(id)
+        .min(1)
+        .max(32)
+        .refine((names) => new Set(names).size === names.length, 'Expected distinct solid bodies')
+        .optional()
+        .describe('Rigid body IDs for frictionless tapered strand contact at substep ends'),
       selfCollision: z.boolean().optional().describe('Separate strands within this layer'),
     })
     .nullable()

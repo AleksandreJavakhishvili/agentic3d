@@ -214,4 +214,22 @@ theorem linkProjection (c first second u v : Rat)
   rw [joint]
   grind
 
+-- The signed clearance from a supporting plane is affine along a
+-- linearly tapered link. Nonnegative endpoint gaps cover its interior.
+theorem taperedPlane (a b radius endRadius t : Rat)
+    (joint : radius ≤ a) (tip : endRadius ≤ b) (low : 0 ≤ t) (high : t ≤ 1) :
+    (1-t)*radius + t*endRadius ≤ (1-t)*a + t*b := by
+  have first := Rat.mul_nonneg (show 0 ≤ 1-t by grind) (show 0 ≤ a-radius by grind)
+  have second := Rat.mul_nonneg low (show 0 ≤ b-endRadius by grind)
+  grind
+
+-- Frictionless normal impulse with the two mobile weights p and q.
+-- w includes the remaining rigid response in node mass units.
+theorem strandImpact (p q w v j : Rat)
+    (law : (p*p+q*q+w)*j = -v) :
+    v+p*(p*j)+q*(q*j)+w*j = 0 ∧
+    2*v*j+(p*p+q*q+w)*j*j = v*j := by
+  have work : (p*p+q*q+w)*j*j = -v*j := by rw [law]
+  grind
+
 end Mechanical

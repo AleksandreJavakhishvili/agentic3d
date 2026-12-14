@@ -392,9 +392,31 @@ Use `supportPlane: { normal: [0, 0, 1], offsetMm: -3 }` to keep all strand verti
 
 A strand that crosses the plane compresses along the normal around its root. Tangential coordinates are unchanged. Roots on or below the plane and nearly collapsed strands fail validation. This static groom moves with the source. It cannot follow an independent moving collider or detect arbitrary surrounding solids.
 
+### Simulating contact with solid bodies
+
+Set `fibers.brush.dynamics.solidContacts` to a list of one to 32 distinct physics body IDs. Fixed, kinematic and dynamic boxes, spheres and cylinders work with both backends. This opt-in list directly selects targets independently of rigid collision layers. Disabling a target skips it during the solve. Use the [press fixture](../examples/press.ts) to try a moving plate.
+
+```json
+{
+  "frequencyHz": 12,
+  "bendHz": 18,
+  "damping": 16,
+  "solidContacts": ["shoe"],
+  "collisionIterations": 12
+}
+```
+
+The solver checks both links, including interior hits that miss both mobile nodes. The lower link spans the full root radius to 60% at the joint. The upper link tapers to zero at the tip. At each substep the solver handles fiber pairs first, then solid targets in list order. It removes closing normal velocity and moves the nodes out of the solid while preserving link lengths and tilt limits. The solid pass has its own iteration budget from `collisionIterations`, four by default. Infeasible constraints, trapped roots, multiple obstacles and finite iterations can leave overlaps. A solid correction can also move neighbors back into one another.
+
+By default contact changes the strand only. Set `physics.strandNodeMassKg` for reactions at the carrier and dynamic target, scaled by `dynamics.relativeMass`. This uses frictionless, inelastic normal impulses and separate positional corrections. The solid pass checks substep ends. A fast object can pass through between checks. The `ccd` setting covers strand pairs only. Use smaller substeps to investigate missed contact. A carrier certificate cannot currently select a body that is also a solid contact target.
+
+Inspect `world.strandState('brush').brush.solidContact` in the SDK or `strands.brush.solidContact` on a simulation frame. The report contains the tick's correction count, body IDs in first encounter order and, when applicable, net impulses on dynamic targets in `impulseKgMmS`. Repeated corrections of one link count separately. The optional `peak` describes the deepest attempted correction in the tick, while `residual` describes the deepest overlap still present at inspection, including at spawn. Both give the body, link, one-based substep (zero before stepping), parameter t and depth in mm. For strand i, link 2i runs from joint to root and 2i+1 from joint to tip, with t zero at the joint.
+
+Use `"stop":{"kind":"strandSolid","entity":"brush","body":"shoe"}` in `simulate` or `trace_game` to stop at the first tick with a correction even if the tick ends clear. Omit `body` for any listed solid. Include the layer in the game's `watch` list to inspect its state. [Benchmark commands and limitations](../benchmarks/fibers/README.md#physical-bristle-press).
+
 ### Compressing fibers against a moving box
 
-Set `fibers.brush.compressAgainst` to the ID of another authored box part. Set it to null to remove contact. Choose either this field or `supportPlane`. Use `avoid` separately to remove strands at rest. The one-shot `grow_fibers` command bakes only the current pose.
+For visual compression at sampling time, set `fibers.brush.compressAgainst` to the ID of another authored box part. Set it to null to remove visual compression. A simulated solid cannot also be the visual compression target for the same layer. Choose either this field or `supportPlane`. Use `avoid` separately to remove strands at rest. The one-shot `grow_fibers` command bakes only the current pose.
 
 The solver uses the sampled box and layer transforms after rigid motion. It selects a separating face for each strand and scales along its normal to keep all seven vertices outside the box. At a grazing edge this can compress a strand early. For shallow rigid overlap, the embedded base can move inward by up to 10% of strand height projected onto the face normal. Deeper burial can leave no valid placement and raises an error. Each pose starts from the original seeded layout. Release is immediate. This one-way visual response adds no forces, strand inertia or self-collision.
 

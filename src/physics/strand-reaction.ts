@@ -60,6 +60,7 @@ export function strandReaction(
             if (root.layer) impact?.(root.layer, root.point, push)
             if (root.dynamic) solver.impulse(root.body, push.toArray(), root.point)
           }
+          return (impulse * kg) / input.dt
         },
       }
     },

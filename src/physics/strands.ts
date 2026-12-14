@@ -1,3 +1,4 @@
+import { strandSolids, minimumRise } from './strand-solid.js'
 import type { CarrierProbe } from './carrier-certificate.js'
 import { carrierMotion } from './impulse.js'
 import { strandLoads } from './strand-load.js'
@@ -108,7 +109,7 @@ function strands(
       z = p.z - origin.z
     const d = Math.sqrt(x * x + y * y + z * z)
     const height = x * normal.x + y * normal.y + z * normal.z
-    if (d && height >= 0.12 * d) {
+    if (d && height >= minimumRise * d) {
       const reciprocal = 1 / d
       p.set(
         origin.x + x * reciprocal * length,
@@ -121,7 +122,7 @@ function strands(
     p.copy(origin).add(edge)
   }
   function clampDirection(x: number, y: number, z: number, height: number, length: number) {
-    const min = 0.12 * length
+    const min = minimumRise * length
     edge.set(x, y, z).addScaledVector(normal, -height)
     if (edge.lengthSq() < 1e-20) edge.copy(normal).multiplyScalar(length)
     else edge.setLength(Math.sqrt(length * length - min * min)).addScaledVector(normal, min)
@@ -145,7 +146,9 @@ function strands(
     end.addScaledVector(other, -tipCorrection)
   }
   const velocity =
-    settings.selfCollision || settings.collisionGroup ? new Float64Array(count * 6) : undefined
+    settings.selfCollision || settings.collisionGroup || settings.solidContacts
+      ? new Float64Array(count * 6)
+      : undefined
   let corrected = false
   let maxTipDisplacementMm = 0
   function reset(pose: Matrix4, motion?: ReturnType<Solver['motion']>) {
@@ -370,6 +373,7 @@ export function strandSystem(
       body,
       driven,
       settings: recipe.dynamics!,
+      rootRadius: recipe.radius,
       radius: recipe.radius * 0.6,
     }
   })
@@ -388,6 +392,8 @@ export function strandSystem(
   const summaries = new Map<Layer, () => ReturnType<ReturnType<typeof strandContacts>['summary']>>()
   const loads = kg ? strandLoads(input, solver, disabled, layers, kg) : undefined
   const reaction = kg ? strandReaction(input, solver, disabled, kg, loads?.impact) : undefined
+  const solids = new Map(layers.map((l) => [l, strandSolids(input, solver, disabled, l, reaction)]))
+  const activeSolids = Array.from(solids.values()).filter((s) => s !== undefined)
   const solvers = Array.from(groups.values(), (members) => {
     members.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     const contacts = strandContacts(
@@ -418,7 +424,12 @@ export function strandSystem(
     }
   })
   function summary(layer: Layer) {
-    return { ...layer.system.summary(), ...loads?.summary(layer.name), ...summaries.get(layer)?.() }
+    return {
+      ...layer.system.summary(),
+      ...loads?.summary(layer.name),
+      ...summaries.get(layer)?.(),
+      ...solids.get(layer)?.summary(),
+    }
   }
   function findLayer(name: string) {
     const layer = layers.find((l) => l.name === name)
@@ -471,6 +482,7 @@ export function strandSystem(
     },
     reset(index: number, seconds: number) {
       loads?.reset(index)
+      for (const solid of activeSolids) solid.reset(index)
       for (const layer of layers) if (layer.body === index) layer.reset(seconds)
       for (const group of solvers) group.reset(index)
     },
@@ -484,11 +496,13 @@ export function strandSystem(
       const body = probe ? ids.get(probe.name) : undefined
       const before = body === undefined ? undefined : carrierMotion(solver.motion(body))
       for (const group of solvers) group.captureStart?.()
+      for (const solid of activeSolids) solid.capture()
       loads?.capture(index)
       for (const { pose, system, body } of layers) system.step(pose(seconds), loads?.drift(body))
       loads?.solve(count)
-      if (solvers.length) afterAttachment?.()
+      if (solvers.length || activeSolids.length) afterAttachment?.()
       for (const group of solvers) group.solve(index, count)
+      for (const solid of activeSolids) solid.solve(index)
       if (probe && body !== undefined && before && loads) {
         const { config, half } = input.instances[body]
         const observed = layers.filter((l) => l.body === body).map((l) => loads.substep(l.name))

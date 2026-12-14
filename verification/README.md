@@ -354,3 +354,11 @@ Let j and t be the joint and tip displacements from the moving rest shape. The l
 For the implicit prediction let a = 1 + (2π frequencyHz h)² and b = (2π bendHz h)² with substep duration h. The uncoupled prediction changes by −d at the joint and +r d at the tip, where d = b (j − r t) / (a + b (1 + r²)). The rational identity `bendSolve` proves the two resulting equations under this correction. `linkProjection` proves cancellation of the two linearized length errors for an equal-mass update. The solver repeats that update twice and enforces the existing tilt and length limits. These conditional identities cover local algebra. They do not establish exact nonlinear convergence, floating-point correctness or collision-free motion.
 
 Run `TEST_LEAN=1 node --import tsx --test --test-name-pattern='bend energy' tests/contact-certificate.test.ts` to verify both backends and reject changes to the frequency and a fraction in the final group.
+
+## Fiber contact with a solid
+
+[Mechanical.lean](lean/Mechanical.lean) includes two rational identities for [strand contact](../docs/MODELING.md#simulating-contact-with-solid-bodies). `taperedPlane` takes the endpoints' signed distances from one supporting plane and their two radii. If each endpoint clears that plane by its radius, linear interpolation of the center and radius clears it everywhere on the link. This covers the wider pinned end as well as a tip of zero radius.
+
+`strandImpact` assumes a frictionless impulse j satisfying (p² + q² + w) j = −v. The mobile weights are p and q, w includes the rigid response in units of node mass and v is the signed initial normal speed. The theorem proves zero final relative normal speed and the work identity 2 v j + (p² + q² + w) j² = v j. For an approaching pair with nonnegative j the right side is nonpositive. This identity concerns the velocity solve. Projection can change elastic and gravitational energy.
+
+These statements are conditional on the geometry or impulse hypotheses. They do not certify a recorded collision, establish that the floating-point implementation met the hypotheses or cover motion between samples. The [independent press test](../benchmarks/fibers/README.md#physical-bristle-press) checks rendered geometry against a moving box at tick ends.

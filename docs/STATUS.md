@@ -152,3 +152,7 @@ Earlier result with independent restoring springs. Running `refinePhysics(evalua
 ## Fiber bending and coupled length projection
 
 The brush example now uses [12 Hz bending](MODELING.md#strand-dynamics). The [refinement sweep](../benchmarks/fibers/README.md#bending-and-timestep-sensitivity) measured 0.292 mm peak disagreement at four versus eight substeps. Existing scenes retain the original material unless they request bending. A horizontal load test on an upright strand checked equilibrium within 0.5% of a small-displacement reference. [Lean](../verification/README.md#fiber-bending) checks the two local solves algebraically and reconstructs stored bending energy from version 10 observations. Calibration against measured materials and trajectory validation through collisions remain open.
+
+## Solid contact for fibers
+
+The [physical press](../benchmarks/fibers/README.md#physical-bristle-press) exercises boxes against 1,800 tapered strands. Both backends detected first contact at tick 39. No rendered triangle intersected the inset shoe at any sampled tick end. The smaller replay test uses 120 strands and breaks at tick 40 in simulation and sandbox play. Tests also cover sphere and cylinder interiors, a trapped root and transfer of momentum to dynamic targets. The solver uses frictionless substep contact. Continuous solid sweeps and independent certification of individual impacts remain open.
