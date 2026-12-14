@@ -1,0 +1,98 @@
+{
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "os": "25.5.0",
+    "cpu": "Apple M5 Max",
+    "node": "v24.22.1"
+  },
+  "config": {
+    "width": 224,
+    "height": 224,
+    "samples": 16,
+    "reference": 256,
+    "warmup": 1,
+    "repeats": 5,
+    "fixture": "custom",
+    "backends": [
+      "cpu"
+    ],
+    "samplers": [
+      "progressive"
+    ],
+    "referenceSeed": 65535,
+    "denoise": true
+  },
+  "results": [
+    {
+      "fixture": "custom",
+      "fixtureSha256": "4bf447ed636d4cc12874c447a4252fbf10873ded66eeaf1bfcb936498e3078d2",
+      "referenceSha256": "ed8b075076f56cd1d0c0cd5b9d662ad7202094794f612f5d9be93698bd88affb",
+      "backend": "cpu",
+      "device": "CPU",
+      "threads": 18,
+      "sampler": "progressive",
+      "medians": {
+        "geometryMs": 46.030249999999796,
+        "buildMs": 121.882,
+        "traceMs": 124.035,
+        "traceImageMs": 319.00162500000033,
+        "endToEndMs": 363.52212499999996
+      },
+      "mse": 37.111747980442175,
+      "psnrDb": 32.4356895056703,
+      "runs": [
+        {
+          "sampleSeed": 0,
+          "mse": 37.761645673894556,
+          "psnrDb": 32.3602944803008,
+          "geometryMs": 52.28150000000005,
+          "buildMs": 122.564,
+          "traceMs": 125.16,
+          "traceImageMs": 322.521334,
+          "endToEndMs": 374.8028340000001
+        },
+        {
+          "sampleSeed": 1,
+          "mse": 36.524726296768705,
+          "psnrDb": 32.5049339069685,
+          "geometryMs": 48.97704199999998,
+          "buildMs": 118.67,
+          "traceMs": 124.029,
+          "traceImageMs": 322.5915,
+          "endToEndMs": 371.568542
+        },
+        {
+          "sampleSeed": 2,
+          "mse": 37.32328204719388,
+          "psnrDb": 32.411005341451855,
+          "geometryMs": 44.52049999999963,
+          "buildMs": 121.882,
+          "traceMs": 124.035,
+          "traceImageMs": 319.00162500000033,
+          "endToEndMs": 363.52212499999996
+        },
+        {
+          "sampleSeed": 3,
+          "mse": 37.06156994047619,
+          "psnrDb": 32.441565486361235,
+          "geometryMs": 46.030249999999796,
+          "buildMs": 123.431,
+          "traceMs": 123.837,
+          "traceImageMs": 299.7987499999999,
+          "endToEndMs": 345.8289999999997
+        },
+        {
+          "sampleSeed": 4,
+          "mse": 36.88751594387755,
+          "psnrDb": 32.462009506449085,
+          "geometryMs": 43.28070799999932,
+          "buildMs": 116.462,
+          "traceMs": 132.028,
+          "traceImageMs": 300.8930420000006,
+          "endToEndMs": 344.1737499999999
+        }
+      ]
+    }
+  ]
+}

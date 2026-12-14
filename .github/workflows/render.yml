@@ -1,0 +1,52 @@
+name: Render regression
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: Base revision with benchmark comparison support
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || inputs.baseline }}
+          path: control
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: candidate
+      - name: Check image boundaries and comparison logic
+        working-directory: candidate
+        run: TEST_RENDER=1 node --import tsx --test tests/denoise.test.ts tests/bvh.test.ts tests/check-benchmark.test.ts
+      - name: Compare on the same CPU
+        shell: bash
+        run: |
+          args=(--backend cpu --sampler progressive --denoise --width 224 --height 224 --samples 16 --reference 256 --repeats 5)
+          if [[ -f control/tools/check-benchmark.ts ]]; then
+            (cd control && npm ci)
+            (cd control && npm run -s bench -- "${args[@]}") > control.json
+            args+=(--baseline ../control.json)
+          else
+            echo "::warning::Base revision predates the comparison harness. Recording candidate only."
+          fi
+          (cd candidate && npm run -s bench -- "${args[@]}") > candidate.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: render-reports
+          path: |
+            control.json
+            candidate.json

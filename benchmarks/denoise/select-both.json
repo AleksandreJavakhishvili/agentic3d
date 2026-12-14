@@ -1,0 +1,205 @@
+{
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "os": "25.5.0",
+    "cpu": "Apple M5 Max",
+    "node": "v24.22.1"
+  },
+  "config": {
+    "width": 224,
+    "height": 224,
+    "samples": 16,
+    "reference": 256,
+    "warmup": 1,
+    "repeats": 5,
+    "fixture": "both",
+    "backends": [
+      "cpu"
+    ],
+    "samplers": [
+      "progressive"
+    ],
+    "referenceSeed": 65535,
+    "denoise": true
+  },
+  "results": [
+    {
+      "fixture": "allegra",
+      "fixtureSha256": "ea9e9a309f953eeecd641c108ceaf96c8f0aa8d8c51b2f2fb3834e428531e17e",
+      "referenceSha256": "c85d42ee4f4fb23c1630e5bf8388e5aa5426eec5ca64692398569231744f9ce0",
+      "backend": "cpu",
+      "device": "CPU",
+      "threads": 18,
+      "sampler": "progressive",
+      "medians": {
+        "geometryMs": 7.415207999999893,
+        "buildMs": 39.2587,
+        "traceMs": 186.026,
+        "traceImageMs": 265.39429199999995,
+        "endToEndMs": 272.80949999999984
+      },
+      "mse": 69.37238919005101,
+      "psnrDb": 29.71893708977756,
+      "runs": [
+        {
+          "sampleSeed": 0,
+          "mse": 65.67793367346938,
+          "psnrDb": 29.95660880098892,
+          "geometryMs": 8.646416000000045,
+          "buildMs": 38.0082,
+          "traceMs": 190.406,
+          "traceImageMs": 270.792375,
+          "endToEndMs": 279.43879100000004
+        },
+        {
+          "sampleSeed": 1,
+          "mse": 69.32682291666667,
+          "psnrDb": 29.72179062895822,
+          "geometryMs": 7.415207999999893,
+          "buildMs": 44.5195,
+          "traceMs": 179.765,
+          "traceImageMs": 265.39429199999995,
+          "endToEndMs": 272.80949999999984
+        },
+        {
+          "sampleSeed": 2,
+          "mse": 70.94097443664965,
+          "psnrDb": 29.621832112745096,
+          "geometryMs": 7.832540999999765,
+          "buildMs": 39.5351,
+          "traceMs": 193.376,
+          "traceImageMs": 268.20758399999977,
+          "endToEndMs": 276.04012499999953
+        },
+        {
+          "sampleSeed": 3,
+          "mse": 70.39603927508503,
+          "psnrDb": 29.655321359497183,
+          "geometryMs": 6.729999999999563,
+          "buildMs": 39.2587,
+          "traceMs": 186.026,
+          "traceImageMs": 261.67925000000014,
+          "endToEndMs": 268.4092499999997
+        },
+        {
+          "sampleSeed": 4,
+          "mse": 70.52017564838435,
+          "psnrDb": 29.64766975518716,
+          "geometryMs": 6.362041999999747,
+          "buildMs": 38.587,
+          "traceMs": 181.057,
+          "traceImageMs": 263.5765000000001,
+          "endToEndMs": 269.93854199999987
+        }
+      ]
+    },
+    {
+      "fixture": "lamp",
+      "fixtureSha256": "0475902de050226dc19a652564a4898ea7611b2023aeb435eedef646fd81b7fe",
+      "referenceSha256": "a5c9e84a0a6697f5881694464b42836443f98da13044d7a0a009bc9ac578c22a",
+      "backend": "cpu",
+      "device": "CPU",
+      "threads": 18,
+      "sampler": "progressive",
+      "medians": {
+        "geometryMs": 0.7052499999999782,
+        "buildMs": 0.580625,
+        "traceMs": 29.6185,
+        "traceImageMs": 45.01258400000006,
+        "endToEndMs": 45.704209000000446
+      },
+      "mse": 28.327016900510205,
+      "psnrDb": 33.60879519205271,
+      "runs": [
+        {
+          "sampleSeed": 0,
+          "mse": 28.70968856292517,
+          "psnrDb": 33.55051879487276,
+          "geometryMs": 1.2640000000001237,
+          "buildMs": 0.586,
+          "traceMs": 31.0336,
+          "traceImageMs": 48.35833300000013,
+          "endToEndMs": 49.62233300000025
+        },
+        {
+          "sampleSeed": 1,
+          "mse": 27.94733205782313,
+          "psnrDb": 33.66740005814306,
+          "geometryMs": 0.7052499999999782,
+          "buildMs": 0.541583,
+          "traceMs": 29.6185,
+          "traceImageMs": 44.975124999999935,
+          "endToEndMs": 45.68037499999991
+        },
+        {
+          "sampleSeed": 2,
+          "mse": 29.458997661564627,
+          "psnrDb": 33.438623949212804,
+          "geometryMs": 0.7589170000001104,
+          "buildMs": 0.565375,
+          "traceMs": 28.9168,
+          "traceImageMs": 44.36937499999931,
+          "endToEndMs": 45.12829199999942
+        },
+        {
+          "sampleSeed": 3,
+          "mse": 27.44595025510204,
+          "psnrDb": 33.746020890075954,
+          "geometryMs": 0.6916250000003856,
+          "buildMs": 0.621875,
+          "traceMs": 29.2315,
+          "traceImageMs": 45.01258400000006,
+          "endToEndMs": 45.704209000000446
+        },
+        {
+          "sampleSeed": 4,
+          "mse": 28.073115965136054,
+          "psnrDb": 33.64789741202475,
+          "geometryMs": 0.6744169999992664,
+          "buildMs": 0.580625,
+          "traceMs": 30.2524,
+          "traceImageMs": 45.19383300000027,
+          "endToEndMs": 45.868249999999534
+        }
+      ]
+    }
+  ],
+  "check": {
+    "passed": true,
+    "limits": {
+      "mse": 0.02,
+      "endToEndMs": 0.15
+    },
+    "comparisons": [
+      {
+        "fixture": "allegra",
+        "backend": "cpu",
+        "sampler": "progressive",
+        "mse": {
+          "before": 73.17508901998299,
+          "after": 69.37238919005101
+        },
+        "endToEndMs": {
+          "before": 278.2651659999992,
+          "after": 272.80949999999984
+        },
+        "regressions": []
+      },
+      {
+        "fixture": "lamp",
+        "backend": "cpu",
+        "sampler": "progressive",
+        "mse": {
+          "before": 28.98553890306123,
+          "after": 28.327016900510205
+        },
+        "endToEndMs": {
+          "before": 45.03291700000045,
+          "after": 45.704209000000446
+        },
+        "regressions": []
+      }
+    ]
+  }
+}

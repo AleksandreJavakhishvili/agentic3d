@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { checkBenchmark } from './check-benchmark.js'
 import { pixelDifference, psnrDb } from '../src/metrics.js'
 import { createHash } from 'node:crypto'
 import { cpus, release } from 'node:os'
@@ -25,6 +27,9 @@ function settings() {
       backend: { type: 'string' },
       sampler: { type: 'string' },
       fixture: { type: 'string' },
+      baseline: { type: 'string' },
+      denoise: { type: 'boolean' },
+      scene: { type: 'string' },
       help: { type: 'boolean' },
       width: { type: 'string' },
       height: { type: 'string' },
@@ -36,7 +41,7 @@ function settings() {
   })
   if (values.help) {
     console.log(
-      'npm run -s bench -- [--backend cpu|metal|both] [--fixture allegra|lamp|both] [--sampler random|progressive|both] ' +
+      'npm run -s bench -- [--baseline report.json] [--denoise] [--scene file.json] [--backend cpu|metal|both] [--fixture allegra|lamp|both] [--sampler random|progressive|both] ' +
         Object.entries(defaults)
           .map(([k, v]) => '[--' + k + ' ' + v + ']')
           .join(' '),
@@ -66,7 +71,19 @@ function settings() {
   if (config.repeats > 65535) throw Error('Maximum 65535 distinct seeds')
   const samplers: ('random' | 'progressive')[] =
     sampler === 'both' ? ['random', 'progressive'] : [sampler]
-  return { ...config, fixture, backends, samplers, referenceSeed: 65535 }
+  if (values.scene && values.fixture) throw Error('Choose --scene or --fixture')
+  return {
+    baseline: values.baseline,
+    scene: values.scene,
+    config: {
+      ...config,
+      fixture: values.scene ? 'custom' : fixture,
+      backends,
+      samplers,
+      referenceSeed: 65535,
+      denoise: values.denoise ?? false,
+    },
+  }
 }
 
 function median(values: number[]) {
@@ -82,7 +99,11 @@ function compare(image: Buffer, reference: Buffer) {
   return { mse, psnrDb }
 }
 
-async function benchmark(input: unknown, backend: Backend, config: ReturnType<typeof settings>) {
+async function benchmark(
+  input: unknown,
+  backend: Backend,
+  config: ReturnType<typeof settings>['config'],
+) {
   const { width, height, samples, reference, warmup, repeats } = config
   const options = { width, height, samples, backend }
   const high = await traceImage(evaluate(input), {
@@ -111,7 +132,12 @@ async function benchmark(input: unknown, backend: Backend, config: ReturnType<ty
       const start = performance.now()
       const frame = evaluate(input)
       const evaluated = performance.now()
-      const result = await traceImage(frame, { ...options, sampler, sampleSeed })
+      const result = await traceImage(frame, {
+        ...options,
+        sampler,
+        sampleSeed,
+        denoise: config.denoise,
+      })
       const end = performance.now()
       if (result.backend !== backend) throw Error('Unexpected backend ' + result.backend)
       const info = diagnostics.parse(JSON.parse(result.diagnostics))
@@ -135,6 +161,7 @@ async function benchmark(input: unknown, backend: Backend, config: ReturnType<ty
     const medians = Object.fromEntries(keys.map((key) => [key, median(runs.map((run) => run[key]))]))
     const mse = runs.reduce((sum, r) => sum + r.mse, 0) / runs.length
     return {
+      referenceSha256: createHash('sha256').update(high.png).digest('hex'),
       backend,
       device,
       threads,
@@ -148,9 +175,11 @@ async function benchmark(input: unknown, backend: Backend, config: ReturnType<ty
 }
 
 async function main() {
-  const config = settings()
+  const { config, baseline, scene } = settings()
+  const previous: unknown = baseline ? JSON.parse(readFileSync(baseline, 'utf8')) : undefined
+  const inputs = scene ? { custom: JSON.parse(readFileSync(scene, 'utf8')) } : fixtures
   const results = []
-  for (const [fixture, input] of Object.entries(fixtures)) {
+  for (const [fixture, input] of Object.entries(inputs)) {
     if (config.fixture !== 'both' && fixture !== config.fixture) continue
     const fixtureSha256 = createHash('sha256').update(JSON.stringify(input)).digest('hex')
     for (const backend of config.backends) {
@@ -159,23 +188,20 @@ async function main() {
         results.push({ fixture, fixtureSha256, ...result })
     }
   }
-  console.log(
-    JSON.stringify(
-      {
-        host: {
-          platform: process.platform,
-          arch: process.arch,
-          os: release(),
-          cpu: cpus()[0]?.model,
-          node: process.version,
-        },
-        config,
-        results,
-      },
-      null,
-      2,
-    ),
-  )
+  const report = {
+    host: {
+      platform: process.platform,
+      arch: process.arch,
+      os: release(),
+      cpu: cpus()[0]?.model,
+      node: process.version,
+    },
+    config,
+    results,
+  }
+  const check = previous === undefined ? undefined : checkBenchmark(previous, report)
+  console.log(JSON.stringify({ ...report, check }, null, 2))
+  if (check && !check.passed) process.exitCode = 2
 }
 main().catch((error) => {
   console.error(error.message)

@@ -131,3 +131,20 @@ The [baseline](results/roulette-before.json) at `773de95` and the [follow-up](re
 Previously even a perfectly transparent boundary risked terminating a bright path after the fifth bounce. Random termination needs extra weight on surviving paths to preserve the mean, which can produce noisy highlights. Both renderers now keep paths whose strongest RGB weight is at least 1/8 until they exit or reach the existing depth limit. Dimmer paths survive with probability `max(0.05, 8 × peak weight)` and receive inverse probability weighting. The threshold trades time for lower variance. A one-sample regression test sends light through eight index-matched interfaces and checks every pixel against the expected display value.
 
 The ring's error fell 29.6% on CPU and 35.5% on Metal. Median native time rose 20.5% and 10.3% respectively. Brass showed little change. The ring's CPU versus Metal reference MSE also fell from 30.13 to 23.64. These measurements cover two scenes at fixed sample counts. Equal-time quality and performance on other hardware remain unmeasured.
+
+## Check a renderer change
+
+Capture a control before editing and a candidate afterwards. Keep the control file unchanged. In Bash or zsh, use the same argument array for both runs.
+
+```sh
+args=(--backend cpu --sampler progressive --denoise --width 224 --height 224 --samples 16 --reference 256 --repeats 5)
+npm run -s bench -- "${args[@]}" > /tmp/control.json
+# Apply the proposed change here.
+npm run -s bench -- "${args[@]}" --baseline /tmp/control.json > /tmp/candidate.json
+```
+
+Use `--scene examples/carriage.json` in both commands to test another portable scene instead of the built-in pair. Keep at least one scene outside tuning. With `--denoise`, only timed images are filtered. The reference stays unfiltered. Inspect the resulting images separately for artistic quality.
+
+The comparison requires identical host metadata, settings, cases, device, thread count, fixture hash and high-sample reference PNG hash. A changed reference prevents automatic comparison. Review it separately before capturing a new baseline. Exit 1 indicates an error or incompatible inputs. Exit 2 writes a report with a regression if any individual case increases mean squared error by more than 2% or median end-to-end time by more than 15%. Exit 0 means within these initial tolerances. The thresholds are engineering choices. Retest noisy timing failures on a quiet machine. Retain raw reports and rejected experiments alongside conclusions.
+
+The [render workflow](../.github/workflows/render.yml) runs the two built-in scenes sequentially on one Linux runner for pull requests or a manual baseline ref. It archives reports even on failure. If the base predates comparison support, it warns and records only the candidate. Local checkouts and dashboards do not automatically publish results or change engine code. See the [first denoising experiment](../benchmarks/denoise/README.md).

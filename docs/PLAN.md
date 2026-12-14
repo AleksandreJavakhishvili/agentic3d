@@ -17,3 +17,7 @@ Use simple fixtures with known answers to compare a custom solver and the existi
 ## Longer-term engineering
 
 Measure large-scene costs before replacing the binary triangle format or adding persistent rendering workers. Track cross-platform support with actual device tests. Extend modeling, material, animation and game tools against new projects. Keep machine-verified results separate from aspirations such as matching the breadth of an established editor.
+
+## Continuous evaluation
+
+Reproduce each failure on an unchanged input. Record the baseline, propose a general fix, test it across unrelated scenes, then evaluate a fresh case. Keep failures visible. Use the [renderer check](BENCHMARK.md#check-a-renderer-change) for speed and convergence, [blind comparisons and task counters](../benchmarks/cost/README.md) for authoring, and [physics benchmarks](PHYSICS-BENCHMARK.md) for simulation. Require fresh agent trials to claim lower token use. Do not infer preferences from pixel error.

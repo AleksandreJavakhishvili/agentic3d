@@ -1,0 +1,168 @@
+{
+  "host": {
+    "platform": "darwin",
+    "arch": "arm64",
+    "os": "25.5.0",
+    "cpu": "Apple M5 Max",
+    "node": "v24.22.1"
+  },
+  "config": {
+    "width": 224,
+    "height": 224,
+    "samples": 16,
+    "reference": 256,
+    "warmup": 1,
+    "repeats": 5,
+    "fixture": "both",
+    "backends": [
+      "cpu"
+    ],
+    "samplers": [
+      "progressive"
+    ],
+    "referenceSeed": 65535,
+    "denoise": true
+  },
+  "results": [
+    {
+      "fixture": "allegra",
+      "fixtureSha256": "ea9e9a309f953eeecd641c108ceaf96c8f0aa8d8c51b2f2fb3834e428531e17e",
+      "referenceSha256": "c85d42ee4f4fb23c1630e5bf8388e5aa5426eec5ca64692398569231744f9ce0",
+      "backend": "cpu",
+      "device": "CPU",
+      "threads": 18,
+      "sampler": "progressive",
+      "medians": {
+        "geometryMs": 8.334292000000005,
+        "buildMs": 39.5618,
+        "traceMs": 190.604,
+        "traceImageMs": 270.2234159999998,
+        "endToEndMs": 278.2651659999992
+      },
+      "mse": 73.17508901998299,
+      "psnrDb": 29.487171014277607,
+      "runs": [
+        {
+          "sampleSeed": 0,
+          "mse": 69.32447119472789,
+          "psnrDb": 29.721937953924442,
+          "geometryMs": 9.112167000000227,
+          "buildMs": 39.5618,
+          "traceMs": 188.554,
+          "traceImageMs": 267.8910420000002,
+          "endToEndMs": 277.0032090000004
+        },
+        {
+          "sampleSeed": 1,
+          "mse": 73.21547486181973,
+          "psnrDb": 29.484774773941265,
+          "geometryMs": 8.334292000000005,
+          "buildMs": 38.8086,
+          "traceMs": 185.47,
+          "traceImageMs": 268.8223329999996,
+          "endToEndMs": 277.1566249999996
+        },
+        {
+          "sampleSeed": 2,
+          "mse": 74.85327646683673,
+          "psnrDb": 29.38869545897266,
+          "geometryMs": 8.926250000000437,
+          "buildMs": 39.665,
+          "traceMs": 197.075,
+          "traceImageMs": 277.57937499999935,
+          "endToEndMs": 286.5056249999998
+        },
+        {
+          "sampleSeed": 3,
+          "mse": 73.96773357780613,
+          "psnrDb": 29.44038049043548,
+          "geometryMs": 8.04174999999941,
+          "buildMs": 41.6058,
+          "traceMs": 190.604,
+          "traceImageMs": 270.2234159999998,
+          "endToEndMs": 278.2651659999992
+        },
+        {
+          "sampleSeed": 4,
+          "mse": 74.51448899872449,
+          "psnrDb": 29.40839633349394,
+          "geometryMs": 6.832542000000103,
+          "buildMs": 38.5181,
+          "traceMs": 229.985,
+          "traceImageMs": 302.08508299999994,
+          "endToEndMs": 308.91762500000004
+        }
+      ]
+    },
+    {
+      "fixture": "lamp",
+      "fixtureSha256": "0475902de050226dc19a652564a4898ea7611b2023aeb435eedef646fd81b7fe",
+      "referenceSha256": "a5c9e84a0a6697f5881694464b42836443f98da13044d7a0a009bc9ac578c22a",
+      "backend": "cpu",
+      "device": "CPU",
+      "threads": 18,
+      "sampler": "progressive",
+      "medians": {
+        "geometryMs": 0.9813750000002983,
+        "buildMs": 0.551125,
+        "traceMs": 29.083,
+        "traceImageMs": 44.051542000000154,
+        "endToEndMs": 45.03291700000045
+      },
+      "mse": 28.98553890306123,
+      "psnrDb": 33.508989816242874,
+      "runs": [
+        {
+          "sampleSeed": 0,
+          "mse": 29.244353210034014,
+          "psnrDb": 33.470383402436056,
+          "geometryMs": 1.0838749999993524,
+          "buildMs": 0.556334,
+          "traceMs": 29.0881,
+          "traceImageMs": 45.609457999999904,
+          "endToEndMs": 46.69333299999926
+        },
+        {
+          "sampleSeed": 1,
+          "mse": 28.59931707057823,
+          "psnrDb": 33.56724698229097,
+          "geometryMs": 1.236624999999549,
+          "buildMs": 0.546458,
+          "traceMs": 29.083,
+          "traceImageMs": 45.03191700000025,
+          "endToEndMs": 46.2685419999998
+        },
+        {
+          "sampleSeed": 2,
+          "mse": 30.338461947278912,
+          "psnrDb": 33.31086801053361,
+          "geometryMs": 0.9813750000002983,
+          "buildMs": 0.551125,
+          "traceMs": 29.3739,
+          "traceImageMs": 44.051542000000154,
+          "endToEndMs": 45.03291700000045
+        },
+        {
+          "sampleSeed": 3,
+          "mse": 28.22765199829932,
+          "psnrDb": 33.624056062276054,
+          "geometryMs": 0.7104579999995622,
+          "buildMs": 0.553542,
+          "traceMs": 29.0775,
+          "traceImageMs": 43.49854200000027,
+          "endToEndMs": 44.20899999999983
+        },
+        {
+          "sampleSeed": 4,
+          "mse": 28.517910289115648,
+          "psnrDb": 33.57962662379399,
+          "geometryMs": 0.6273750000000291,
+          "buildMs": 0.547916,
+          "traceMs": 27.5713,
+          "traceImageMs": 42.01599999999962,
+          "endToEndMs": 42.64337499999965
+        }
+      ]
+    }
+  ]
+}

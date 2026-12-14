@@ -1,0 +1,15 @@
+{
+  "settings": {
+    "width": 1024,
+    "height": 1024,
+    "backend": "metal",
+    "toneMapping": "filmic"
+  },
+  "reference": "907d43d1379478e1a9cd2625f446205c552ed57ce8c6d31749e20a90e5df5d4b",
+  "images": [
+    "fa90479915434228d20d486db9fc4a690a0b38ce2910e9346f1f207b959790ec",
+    "759e5bfb9b2bb6365666f841b201fb7140f223406d37093b921a3e6f66d2c6a0"
+  ],
+  "originalMse": 5.8286739985148115,
+  "currentMse": 4.997738520304362
+}

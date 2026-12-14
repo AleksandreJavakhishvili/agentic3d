@@ -15,7 +15,7 @@ export function denoise(data: Float32Array, width: number, height: number): Floa
   const fine = new Float32Array(data.length)
   const result = new Float32Array(data.length)
   filter(data, fine, width, height, 1, 0.13)
-  filter(fine, result, width, height, 2, 0.04)
+  filter(fine, result, width, height, 2, 0.018)
   return result
 }
 
@@ -27,6 +27,9 @@ function filter(
   step: number,
   bandwidth: number,
 ) {
+  // Average nearby dark samples more freely. At distance two the input
+  // is already filtered, so tighten the range to protect silhouette detail.
+  const floor = step === 1 ? 0.065 : 0.012
   const stride = width * 4
   for (let y = 0; y < height; y++) {
     const top = y >= step ? -step * stride : 0
@@ -57,7 +60,7 @@ function filter(
           // Relative RGB distance protects equal-luminance color boundaries.
           // A small floor lets near-black noise average out.
           const distance =
-            (dr * dr + dg * dg + db * db) / (bandwidth * (energy + nr * nr + ng * ng + nb * nb + 0.025))
+            (dr * dr + dg * dg + db * db) / (bandwidth * (energy + nr * nr + ng * ng + nb * nb + floor))
           const squared = distance * distance
           const spatial = dx && dy ? 1 : 2
           const weight = (spatial * (step === 1 ? src[j + 3] || 1 : 1)) / (1 + squared * squared)
