@@ -258,7 +258,7 @@ These are conditional statements. An impulse can remove kinetic energy while a p
 
 [Energy checks](energy.ts) replay the coasting brush on both backends and certify all eight substeps of tick 12 on each. Lean recomputes the difference of the two sums of energy components less accumulated work and inputs. It uses exact binary64 values encoded as integers with a shared power-of-two denominator. The check requires a strict gain below 10⁻⁹ J. Two negative controls increase only the reported fiber spring term while leaving the reported total and residual untouched. The kernel rejects both modified balances. This checks arithmetic on the supplied observations. [Mechanical.lean](lean/Mechanical.lean) separately reconstructs both endpoints of substep 2 from raw body motion and all 384 mobile node positions, previous positions and rest targets. Each component must agree within 10⁻¹⁵ J. A fifth observation uses nonzero gravity, spinning sphere and cylinder colliders and 18 mobile nodes. Three negative controls per observation swap components to preserve their sum. All 15 swaps must fail the reconstruction.
 
-The arithmetic uses binary64 observations encoded as exact integers over a common denominator, including the binary approximation of π. The rigid term uses translational energy and half the dot product of angular momentum and spin. Node speed comes from displacement divided by the substep duration. The restoring term uses mass times squared angular frequency. The checker trusts the supplied masses, dimensions, gravity, frequency, time step and raw state. It does not reconstruct external work, rigid springs, or intermediate motion between observations.
+The arithmetic uses binary64 observations encoded as exact integers over a common denominator, including the binary approximation of π. The rigid term uses translational energy and half the dot product of angular momentum and spin. Node speed comes from displacement divided by the substep duration. The restoring term uses mass times squared angular frequency. The checker trusts the supplied masses, dimensions, gravity, frequency, time step and raw state. It does not reconstruct external work or intermediate motion between observations. Version 6 adds [rigid spring energy](#verify-spring-energy).
 
 ## Verify a mechanical snapshot
 
@@ -289,4 +289,23 @@ npm run -s physics:check -- /path/to/observations.json EXPECTED_SHA256
 
 The checker regenerates Lean statements using local definitions. A verified result establishes component agreement at one sampled instant within an absolute tolerance of one femtojoule. Large energies can exceed that tolerance through rounding alone. The result assumes correct raw inputs and complete observations. It cannot establish the origin of a file or detect consistently falsified inputs. To examine work or dissipation over time, use the [energy balance](#energy-bounds).
 
-Limits are 64 dynamic solids, 32 dynamic layers and 512 mobile nodes total, with at least one dynamic solid or layer. Rigid springs, cloth, driven supports and animated roots are unsupported. Dynamic layers require physical node mass. Contact and carrier filters use separate requests.
+Limits are 64 dynamic solids, 32 dynamic layers and 512 mobile nodes total, with at least one dynamic solid or layer. Cloth, driven supports and animated roots are unsupported. Dynamic layers require physical node mass. Contact and carrier filters use separate requests.
+
+## Verify spring energy
+
+From the studio directory, run the pendulum scene in a temporary workspace.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/pendulum-wave.json > /dev/null
+  npm run -s x simulate '{"steps":120,"stride":120,"energy":true,"certificate":{"tick":60,"mechanical":true,"check":true}}'
+)
+```
+
+The native run recorded 0.0003146000212 J of spring energy across 14 cables and seven pendulums at tick 60. The offline checker also verified the exported JSON. A mechanical certificate with springs uses version 6 and supports up to 64 links and 64 stationary supports. Dynamic endpoints refer to the same poses used for kinetic energy. The checker validates distinct endpoints, requires a dynamic body per link and rejects missing or unused supports.
+
+[Mechanical.lean](lean/Mechanical.lean) rotates each local anchor into world space. With binary scale s the coordinates have denominator s³. Bounded integer Newton iteration proposes a lower distance, and the kernel checks that the squared lower and upper distances enclose the observed squared distance. Their difference is at most 1/s³ mm. A failed bracket cannot pass verification.
+
+The checker evaluates extension and compression separately. Only extension contributes to a tension-only cable. A point spring has zero rest length, so its stored energy uses the squared distance directly through the same formula. `Mechanical.springEnvelope` proves the bound for rational distances in a bracket, including brackets crossing the rest length. Both bounds on the sum must agree with the reported spring energy to within 10⁻¹⁵ J. This checks stored energy at the selected instant. It does not verify damping, the applied spring impulses, work between frames or the physical stiffness of the modeled object.

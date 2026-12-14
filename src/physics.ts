@@ -550,7 +550,7 @@ export async function openPhysics(
     /** Apply a world impulse in kg mm/s, optionally away from the center of mass. */
     impulse,
     motion(name: string) {
-      const i = index(name, true)
+      const i = index(name)
       const { position, orientation, velocity, spin } = solver.motion(i)
       return {
         enabled: !disabled.has(name),

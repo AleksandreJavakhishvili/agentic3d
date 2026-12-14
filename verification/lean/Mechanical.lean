@@ -37,9 +37,95 @@ def kinetic (s : Int) (b : Solid) :=
 def agrees (s reported num den : Int) : Bool :=
   decide ((reported*1000000*den - num*s).natAbs * 1000000000 ≤ (den*s).natAbs)
 
+structure Anchor where
+  center : Vec
+  xyz : Vec
+  w : Int
+  offset : Vec
+
+structure Spring where
+  a : Anchor
+  b : Anchor
+  rest : Int
+  stiffness : Int
+  tensionOnly : Bool
+
+-- Match the solver's q v q* rotation plus the small unit-norm correction.
+-- The world point has denominator s^3.
+def worldPoint (s : Int) (a : Anchor) : Vec :=
+  let residual := s*s - sq a.xyz - a.w*a.w
+  add (mul (s*s) a.center) (add (Carrier.rotate a.xyz a.w a.offset) (mul residual a.offset))
+
+def unitAnchor (s : Int) (a : Anchor) : Bool :=
+  Carrier.unitRotation s a.xyz a.w
+
+-- Bounded Newton iteration proposes an integer square root. The
+-- acceptance check below separately verifies both squared endpoints.
+def refineRoot (n x : Nat) : Nat → Nat
+  | 0 => x
+  | k+1 =>
+    let y := (x + n / x) / 2
+    if x ≤ y then x else refineRoot n y k
+
+-- For rational distances within the bracket, both compression and
+-- extension stay in the stated envelope, even when it crosses rest.
+def positive (x : Rat) := if x < 0 then 0 else x
+
+theorem side (lo x hi : Rat) (l : lo ≤ x) (h : x ≤ hi) :
+    positive lo * positive lo ≤ positive x * positive x ∧
+    positive x * positive x ≤ positive hi * positive hi := by
+  have mono (a b : Rat) (ab : a ≤ b) :
+      positive a * positive a ≤ positive b * positive b := by
+    have sum : 0 ≤ positive b + positive a := by unfold positive; split <;> split <;> grind
+    have diff : 0 ≤ positive b - positive a := by unfold positive; split <;> split <;> grind
+    have := Rat.mul_nonneg sum diff
+    grind
+  exact ⟨mono lo x l, mono x hi h⟩
+
+theorem springEnvelope (lo x hi rest k : Rat) (tensionOnly : Bool)
+    (l : lo ≤ x) (h : x ≤ hi) (stiff : 0 ≤ k) :
+    let sq := fun y : Rat => positive y * positive y
+    let push := fun y : Rat => if tensionOnly then 0 else sq (rest-y)
+    let energy := if tensionOnly then k * sq (x-rest) else k * ((x-rest)*(x-rest))
+    k*(sq (lo-rest)+push hi) ≤ energy ∧ energy ≤ k*(sq (hi-rest)+push lo) := by
+  have a := side (lo-rest) (x-rest) (hi-rest) (by grind) (by grind)
+  have b := side (rest-hi) (rest-x) (rest-lo) (by grind) (by grind)
+  have pair : positive (x-rest) * positive (x-rest) + positive (rest-x) * positive (rest-x) =
+      (x-rest)*(x-rest) := by unfold positive; split <;> split <;> grind
+  cases tensionOnly <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
+    constructor <;> apply Rat.mul_le_mul_of_nonneg_left _ stiff <;> grind
+
+structure Bounds where
+  valid : Bool
+  lower : Int
+  upper : Int
+
+-- Energy in kg mm²/s² with denominator 2*s^7. At rest the interval
+-- may straddle zero, so bound squared stretch on each side separately.
+def springBounds (s : Int) (link : Spring) : Bounds :=
+  let d := sq (sub (worldPoint s link.a) (worldPoint s link.b))
+  let n := d.natAbs
+  let lo : Int := refineRoot n (2^(n.log2/2+1)) 20
+  let hi := if lo*lo = d then lo else lo+1
+  let rest := link.rest*s*s
+  let pullMin := max 0 (lo-rest)
+  let pullMax := max 0 (hi-rest)
+  let pushMin := if link.tensionOnly then 0 else max 0 (rest-hi)
+  let pushMax := if link.tensionOnly then 0 else max 0 (rest-lo)
+  let ok := unitAnchor s link.a && unitAnchor s link.b &&
+    decide (0 ≤ link.rest ∧ 0 < link.stiffness ∧ lo*lo ≤ d ∧ d ≤ hi*hi)
+  ⟨ok, link.stiffness*(pullMin^2 + pushMin^2), link.stiffness*(pullMax^2 + pushMax^2)⟩
+
+def springCheck (s reported : Int) (links : List Spring) : Bool :=
+  let bounds := links.foldl (fun (acc : Bounds) link =>
+    let b := springBounds s link
+    ⟨acc.valid && b.valid, acc.lower+b.lower, acc.upper+b.upper⟩) ⟨true,0,0⟩
+  bounds.valid && agrees s reported bounds.lower (2*s^7) &&
+    agrees s reported bounds.upper (2*s^7)
+
 -- Require the exact binary64 representation of π used by the integrator.
 def accepts (s dt pi : Int) (g : Vec) (bodies : List Solid) (layers : List Layer)
-    (r : Reading) : Bool :=
+    (links : List Spring) (r : Reading) : Bool :=
   let rigid := bodies.foldl (fun k b => k + kinetic s b) 0
   let travel := layers.foldl (fun k l => k + l.mass *
     l.nodes.foldl (fun a n => a + sq (sub n.pos n.prev)) 0) 0
@@ -48,7 +134,8 @@ def accepts (s dt pi : Int) (g : Vec) (bodies : List Solid) (layers : List Layer
   let potential := bodies.foldl (fun u b => u - b.mass * dot g b.center) 0
   let gravity := layers.foldl (fun u l => u - l.mass *
     l.nodes.foldl (fun a n => a + dot g n.pos) 0) potential
-  decide (s > 0 ∧ dt > 0 ∧ pi*281474976710656 = 884279719003555*s ∧ r.spring = 0) &&
+  decide (s > 0 ∧ dt > 0 ∧ pi*281474976710656 = 884279719003555*s) &&
+  (if links.isEmpty then decide (r.spring = 0) else springCheck s r.spring links) &&
   bodies.all (fun b => decide (b.mass > 0 ∧ b.shape ≤ 2 ∧ b.dims.x > 0 ∧
     b.dims.y > 0 ∧ b.dims.z > 0) && Carrier.unit s b.motion) &&
   layers.all (fun l => decide (l.mass > 0 ∧ l.frequency ≥ 0)) &&

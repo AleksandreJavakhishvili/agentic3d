@@ -13,8 +13,10 @@ def rotate (q : Vec) (w : Int) (v : Vec) : Vec :=
   add (mul (w*w-dot q q) v)
     (add (mul (2*dot q v) q) (mul (2*w) (cross q v)))
 
-def unit (s : Int) (b : Motion) : Bool :=
-  decide ((dot b.xyz b.xyz + b.w*b.w - s*s).natAbs * 1000000000000 ≤ (s*s).natAbs)
+def unitRotation (s : Int) (xyz : Vec) (w : Int) : Bool :=
+  decide ((dot xyz xyz + w*w - s*s).natAbs * 1000000000000 ≤ (s*s).natAbs)
+
+def unit (s : Int) (b : Motion) : Bool := unitRotation s b.xyz b.w
 
 -- 240 times world angular momentum, scaled by s^8. The common
 -- denominator handles a box, ball or Z cylinder using full dimensions.

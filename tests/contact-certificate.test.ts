@@ -396,7 +396,7 @@ for (const backend of ['native', 'rapier'] as const)
     )
   })
 
-test('mechanical snapshots account for instantiated bodies and reject rigid springs', async (t) => {
+test('mechanical snapshots account for instantiated bodies and pendulum springs', async (t) => {
   const studio = openStudio()
   t.after(() => studio.close())
   const { parts, physics, ...base } = marble
@@ -434,5 +434,102 @@ test('mechanical snapshots account for instantiated bodies and reject rigid spri
     scene: sceneSchema.parse(wave),
     label: 'Spring energy',
   })
-  await assert.rejects(studio.call('simulate', { revision: springs.revision, ...args }), /rigid springs/)
+  const pendulum = (await studio.call('simulate', { revision: springs.revision, ...args })).certificate!
+  assert.equal(
+    pendulum.status,
+    process.env.TEST_LEAN ? 'verified' : 'unchecked',
+    JSON.stringify(pendulum),
+  )
+  assert.equal(pendulum.springs, 14)
+  const packet = JSON.parse(await readFile(pendulum.observations, 'utf8'))
+  assert.equal(packet.version, 6)
+  assert.equal(packet.mechanical.suspension.supports.length, 1)
 })
+
+for (const backend of ['native', 'rapier'] as const)
+  test(
+    backend +
+      ' spring certificates recompute rotated mounts, slack cables and compression alongside fibers',
+    async (t) => {
+      const studio = openStudio()
+      t.after(() => studio.close())
+      const base = coastingBrush(backend, 1e-6)
+      base.fibers!.fine.count = 4
+      base.fibers!.coarse.count = 4
+      const link = { a: 'mount', b: 'lower', anchorA: [2, -1, 3], anchorB: [-2, 3, 0], stiffness: 10 }
+      const scene = sceneSchema.parse({
+        ...base,
+        parts: {
+          ...base.parts,
+          mount: {
+            shape: 'box',
+            dimensions: [5, 5, 5],
+            position: [0, 0, 25],
+            rotation: [35, 30, 15],
+            material: 'rim',
+          },
+        },
+        physics: {
+          ...base.physics,
+          substeps: 3,
+          bodies: { ...base.physics!.bodies, mount: { type: 'fixed', shape: 'box' } },
+          springs: {
+            compressed: { ...link, restLength: 40 },
+            slack: { ...link, restLength: 50, tensionOnly: true },
+            taut: { ...link, b: 'upper', restLength: 4, tensionOnly: true },
+            pin: { ...link, a: 'upper', restLength: 0, mode: 'point' },
+          },
+        },
+      })
+      const { revision } = await studio.call('replace', {
+        base: (await studio.call('inspect', {})).revision,
+        scene,
+        label: 'Loaded fibers',
+      })
+      const out = await studio.call('simulate', {
+        revision,
+        steps: 4,
+        stride: 4,
+        energy: true,
+        certificate: { tick: 4, mechanical: true, check: !!process.env.TEST_LEAN },
+      })
+      const cert = out.certificate!
+      assert.equal(cert.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(cert))
+      assert.equal(cert.springs, 4)
+      assert.equal(cert.nodes, 16)
+      const data = await readFile(cert.observations, 'utf8')
+      const { mechanical: m } = JSON.parse(data)
+      assert.ok(m.reading.springJ > 0)
+      assert.equal(m.reading.springJ, out.frames.at(-1)!.energy!.springJ)
+      assert.equal(out.frames.at(-1)!.springLoads!.slack, 0)
+      for (const change of [
+        (s: typeof m) => s.suspension.supports.pop(),
+        (s: typeof m) => (s.suspension.links[0].b = 'mount'),
+        (s: typeof m) => (s.suspension.links[1].name = s.suspension.links[0].name),
+        (s: typeof m) => (s.suspension.links[0].stiffness = -1),
+        (s: typeof m) => (s.suspension.links[0].anchorA[0] = '0; sorry'),
+      ]) {
+        const bad = JSON.parse(data)
+        change(bad.mechanical)
+        await assert.rejects(contactSource(JSON.stringify(bad)))
+      }
+      await assert.rejects(
+        contactSource(JSON.stringify({ ...JSON.parse(data), version: 5 })),
+        /packet version/,
+      )
+      if (process.env.TEST_LEAN) {
+        for (const change of [
+          (s: typeof m) =>
+            (s.suspension.links.find((l: { name: string }) => l.name === 'slack').tensionOnly = false),
+          (s: typeof m) => (s.suspension.supports[0].orientation = [0, 0, 0, 1]),
+          (s: typeof m) => (s.suspension.links[0].anchorB[0] += 0.05),
+        ]) {
+          const bad = JSON.parse(data)
+          change(bad.mechanical)
+          const result = await checkContactSource((await contactSource(JSON.stringify(bad))).source)
+          assert.equal(result.status, 'rejected', JSON.stringify(result))
+          if (result.status === 'rejected') assert.equal(result.failedCheck, 'mechanical')
+        }
+      }
+    },
+  )

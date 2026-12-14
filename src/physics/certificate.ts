@@ -99,7 +99,7 @@ const sampleSchema = z.strictObject({
 })
 const limit = 256
 const packet = z.strictObject({
-  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
   filter: selection,
@@ -148,7 +148,7 @@ export async function contactSource(data: string) {
   if (!samples.every((sample) => matches(sample, filter)))
     throw Error('Observation outside requested contact filter')
   if (
-    version !== packetVersion(filter) ||
+    version !== packetVersion(filter, mechanical) ||
     samples.some((sample) => sample.sweep && !filter.sweeps) ||
     samples.some((sample) => !!sample.ends !== !!filter.balances)
   )
@@ -205,6 +205,7 @@ export async function contactSource(data: string) {
     ...(mechanical
       ? {
           mechanicalChecks: 1,
+          ...(mechanical.suspension ? { springs: mechanical.suspension.links.length } : {}),
           substep: mechanical.substep,
           backend: mechanical.backend,
           solids: mechanical.solids.length,
@@ -243,7 +244,7 @@ export async function checkContactSource(source: string) {
     const e = error as Error & { stdout?: string; stderr?: string }
     const message = (e.stdout || e.stderr || e.message).trim()
     const hit =
-      /Observed\.lean:(\d+):\d+: error: (?:Tactic .decide. proved that the proposition|Sweep predicate refuted)/.exec(
+      /Observed\.lean:(\d+):\d+: error: (?:Tactic .decide. proved that the proposition|Sweep predicate refuted|Mechanical predicate refuted)/.exec(
         message,
       )
     const index =
@@ -266,7 +267,8 @@ export async function checkContactSource(source: string) {
   }
 }
 
-function packetVersion(filter: Filter) {
+function packetVersion(filter: Filter, mechanical?: MechanicalData) {
+  if (mechanical?.suspension) return 6
   return filter.mechanical ? 5 : filter.carrier ? 4 : filter.sweeps ? 3 : filter.balances ? 2 : 1
 }
 
@@ -350,7 +352,7 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
       const data =
         JSON.stringify(
           {
-            version: packetVersion(filter),
+            version: packetVersion(filter, mechanical),
             revision,
             sceneSha256: sha256(JSON.stringify(scene)),
             filter,

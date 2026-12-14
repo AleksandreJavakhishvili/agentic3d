@@ -604,4 +604,6 @@ npm run -s x simulate '{"steps":15,"stride":15,"certificate":{"tick":12,"substep
 
 The CLI, MCP and SDK command share this request. Omit `substep` to use the last substep of the selected tick. The certificate is independent of frame stride. It reconstructs stored and kinetic energies at one instant. To locate a gain over time first use the [runtime monitor](#mechanical-energy), then request a certificate for the reported tick and substep on the same inputs.
 
-See [version 5 observations](../verification/README.md#verify-a-mechanical-snapshot) for the assumptions, limits and offline checker.
+The same request automatically includes rigid spring energy when the scene has springs. The version 6 packet records local anchor offsets, rest lengths, stiffness, cable behavior and the poses of stationary supports. The SDK also exposes stationary bodies through `world.motion(name)`. Scenes without springs keep the version 5 format.
+
+See [mechanical observations](../verification/README.md#verify-a-mechanical-snapshot) for the assumptions, limits and offline checker, and the [pendulum example](../verification/README.md#verify-spring-energy) for a run with 14 cables.

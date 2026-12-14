@@ -1,5 +1,6 @@
 import { expandedPhysics } from '../game/prefabs.js'
 import { z } from 'zod'
+import { springSchema } from './springs.js'
 import { id } from '../id.js'
 import type { PhysicsWorld } from '../physics.js'
 import type { Scene } from '../types.js'
@@ -15,6 +16,25 @@ const solid = carrierMotionSchema.extend({
   dimensionsMm: vec,
   mass: z.number().positive(),
   shape: z.enum(solidShapes),
+})
+const support = z.strictObject({
+  name: id,
+  centerMm: vec,
+  orientation: carrierMotionSchema.shape.orientation,
+})
+const spring = z.strictObject({
+  name: id,
+  a: id,
+  b: id,
+  anchorA: vec,
+  anchorB: vec,
+  restLength: springSchema.shape.restLength,
+  stiffness: springSchema.shape.stiffness,
+  tensionOnly: z.boolean(),
+})
+const suspension = z.strictObject({
+  supports: z.array(support).max(64),
+  links: z.array(spring).min(1).max(64),
 })
 const node = z.strictObject({ positionMm: vec, previousMm: vec, targetMm: vec })
 const layer = z.strictObject({
@@ -41,9 +61,27 @@ export const mechanicalData = z
     gravity: vec,
     solids: z.array(solid).max(64),
     layers: z.array(layer).max(32),
+    suspension: suspension.optional(),
     reading,
   })
-  .superRefine(({ solids, layers, substep, substeps }, ctx) => {
+  .superRefine(({ solids, layers, substep, substeps, suspension }, ctx) => {
+    if (suspension) {
+      const { links, supports } = suspension
+      const moving = new Set(solids.map((b) => b.name))
+      const fixed = new Set(supports.map((b) => b.name))
+      const used = new Set(links.flatMap((l) => [l.a, l.b]))
+      if (
+        fixed.size !== supports.length ||
+        new Set(links.map((l) => l.name)).size !== links.length ||
+        supports.some((b) => moving.has(b.name) || !used.has(b.name)) ||
+        [...used].some((n) => !moving.has(n) && !fixed.has(n)) ||
+        links.some((l) => l.a === l.b || (!moving.has(l.a) && !moving.has(l.b)))
+      )
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Expected distinct spring names and two known endpoints including a dynamic body',
+        })
+    }
     const names = [...solids, ...layers].map((x) => x.name)
     if (
       !names.length ||
@@ -66,8 +104,25 @@ export type MechanicalProbe = {
 
 export function observeMechanical(scene: Scene, world: PhysicsWorld, r: EnergyReading) {
   const p = expandedPhysics(scene)!
-  if (Object.keys(p.springs ?? {}).length)
-    throw Error('Mechanical certificates do not cover rigid springs')
+  const links = Object.entries(p.springs ?? {}).map(
+    ([name, { a, b, anchorA, anchorB, restLength, stiffness, tensionOnly }]) => ({
+      name,
+      a,
+      b,
+      anchorA,
+      anchorB,
+      restLength,
+      stiffness,
+      tensionOnly,
+    }),
+  )
+  const supports = [...new Set(links.flatMap((l) => [l.a, l.b]))]
+    .filter((name) => p.bodies[name].type !== 'dynamic')
+    .map((name) => {
+      const { centerMm, orientation, enabled } = world.motion(name)
+      if (!enabled) throw Error('Mechanical certificates require enabled supports')
+      return { name, centerMm, orientation }
+    })
   const substeps = p.substeps ?? 1
   const solids = Object.entries(p.bodies).flatMap(([name, b]) => {
     if (b.type !== 'dynamic') return []
@@ -101,6 +156,7 @@ export function observeMechanical(scene: Scene, world: PhysicsWorld, r: EnergyRe
     backend: p.backend,
     dt: p.dt / substeps,
     gravity: p.gravity,
+    ...(links.length ? { suspension: { supports, links } } : {}),
     solids,
     layers,
     reading: { rigidKineticJ, fiberKineticJ, springJ, fiberSpringJ, gravityJ },
@@ -125,8 +181,34 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
     values.push(mass, hz)
     for (const n of nodes) values.push(...n.positionMm, ...n.previousMm, ...n.targetMm)
   }
+  const { links, supports } = data.suspension ?? { links: [], supports: [] }
+  const poses = new Map([...solids, ...supports].map((b) => [b.name, b]))
+  for (const b of supports) values.push(...b.centerMm, ...b.orientation)
+  for (const l of links) values.push(...l.anchorA, ...l.anchorB, l.stiffness, l.restLength)
   const enc = literals(values)
   const { literal, vector, scale } = enc
+  const anchor = (body: string, offset: number[]) => {
+    const { centerMm, orientation } = poses.get(body)!
+    return (
+      '⟨' +
+      [vector(centerMm), vector(orientation.slice(0, 3)), literal(orientation[3]), vector(offset)].join(
+        ',',
+      ) +
+      '⟩'
+    )
+  }
+  const springs = links.map(
+    (l) =>
+      '⟨' +
+      [
+        anchor(l.a, l.anchorA),
+        anchor(l.b, l.anchorB),
+        literal(l.restLength),
+        literal(l.stiffness),
+        l.tensionOnly,
+      ].join(',') +
+      '⟩',
+  )
   const bodies = solids.map(
     (m) =>
       '⟨' +
@@ -160,8 +242,10 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
       vector(gravity),
       '[' + bodies.join(',') + ']',
       name + 'Layers',
+      '[' + springs.map((_, i) => name + 'Link' + i).join(',') + ']',
     ].join(' ')
   const definitions = [
+    ...springs.map((l, i) => 'def ' + name + 'Link' + i + ' : Mechanical.Spring := ' + l),
     ...groups.map((g, i) => 'def ' + name + 'Group' + i + ' : Mechanical.Layer := ' + g),
     'def ' +
       name +
@@ -169,11 +253,13 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
       groups.map((_, i) => name + 'Group' + i).join(',') +
       ']',
   ]
+  const predicate = name + 'Accepts'
+  definitions.push('def ' + predicate + ' := ' + check + ' ' + vector(actual))
   return {
     definitions,
     check,
     actual,
     vector,
-    theorem: 'theorem ' + name + ' : ' + check + ' ' + vector(actual) + ' = true := by decide +kernel',
+    theorem: `theorem ${name} : ${predicate} = true := by first | decide +kernel | (have bad : ${predicate} = false := by decide +kernel; fail "Mechanical predicate refuted")`,
   }
 }
