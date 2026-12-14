@@ -57,7 +57,9 @@ const selection = z.strictObject({
     ),
   formulas: impactFormulas
     .optional()
-    .describe('Named unit-checked comparisons for one swept fiber impact. Requires fiber.'),
+    .describe(
+      'Check each selected native rigid point or one swept fiber impact. At most 256 formula evaluations per certificate.',
+    ),
   laws: impactLaws
     .optional()
     .describe(
@@ -100,12 +102,20 @@ export const certificateSchema = selection
     'Export a swept fiber check, mechanical energy check, carrier check or up to 256 native contact points as JSON and Lean assertions. Set check to true to run local Lean.',
   )
 
-function statement(sample: ContactSample, index: number) {
+function statement(sample: ContactSample, index: number, formulas: ReturnType<typeof compileFormulas>) {
   const params = [sample.mu, sample.restitution, sample.threshold]
   const vectors = [sample.normal, sample.before, sample.after, sample.impulse]
-  const { scale, literal, vector } = literals([...params, ...vectors.flat()])
+  const { scale, literal, vector } = literals([...params, ...vectors.flat(), ...formulas.constants])
   const args = [scale, ...params.map(literal), ...vectors.map(vector)]
-  return `theorem contact${index} : Contact.accepts ${args.join(' ')} = true := by decide +kernel`
+  if (!formulas.checks.length)
+    return `theorem contact${index} : Contact.accepts ${args.join(' ')} = true := by decide +kernel`
+  return [
+    `namespace Point${index}`,
+    `def measured : RigidReading := ⟨${args.join(', ')}⟩`,
+    `theorem contact${index} : measured.accepts = true := by decide +kernel`,
+    ...formulas.checks.map((check) => check.statement(literal, index)),
+    `end Point${index}`,
+  ].join('\n')
 }
 
 type Filter = z.output<typeof certificateSchema>
@@ -150,6 +160,7 @@ const packet = z.strictObject({
     z.literal(12),
     z.literal(13),
     z.literal(14),
+    z.literal(15),
   ]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -182,6 +193,7 @@ async function specification(
     | 'Transfer'
     | 'Fiber'
     | 'FiberSolid'
+    | 'RigidReading'
     | 'ImpactLaw',
 ) {
   const text = await readFile(join(root, 'verification/lean', name + '.lean'), 'utf8')
@@ -194,7 +206,7 @@ export async function contactSource(data: string) {
   const { version, filter, samples, revision, sceneSha256, carrier, mechanical, fiber, impact } =
     packet.parse(JSON.parse(data))
   const formulas = validateSelection(filter)
-  if (!!(filter.laws || filter.formulas) !== !!impact || (impact && !fiber?.entry))
+  if (!!(filter.fiber && (filter.laws || filter.formulas)) !== !!impact || (impact && !fiber?.entry))
     throw Error('Impact laws require an observed fiber entry and impulse')
   if (
     !!filter.fiber !== !!fiber ||
@@ -229,6 +241,16 @@ export async function contactSource(data: string) {
     samples.some((sample) => !!sample.ends !== !!filter.balances)
   )
     throw Error('Invalid packet version, balance endpoints or sweep data')
+  if (samples.length * formulas.checks.length > limit)
+    throw Error(
+      'More than 256 formula evaluations. Narrow the contact selection or request fewer formulas.',
+    )
+  const points = new Set<string>()
+  for (const { substep, subdivision, pair, point } of samples) {
+    const key = JSON.stringify([substep, subdivision, ...pair.slice().sort(), point])
+    if (points.has(key)) throw Error('Duplicate contact observation')
+    points.add(key)
+  }
   const balance = filter.balances ? balanceStatements(samples) : undefined
   const sweeps = samples.flatMap(({ sweep, normal }, i) =>
     // Rat reduction failures can look like an inconclusive decision. Only
@@ -250,7 +272,8 @@ export async function contactSource(data: string) {
   const source = [
     spec,
     `-- Observations SHA-256 ${digest}`,
-    ...samples.map(statement),
+    ...(samples.length && formulas.checks.length ? [await specification('RigidReading')] : []),
+    ...samples.map((sample, i) => statement(sample, i, formulas)),
     ...(proof ? [await specification('ImpactLaw'), ...proof.statements] : []),
     ...(fiber
       ? [
@@ -298,7 +321,7 @@ export async function contactSource(data: string) {
     revision,
     sceneSha256,
     points: samples.length,
-    ...(proof?.formulaChecks.length ? { formulaChecks: proof.formulaChecks } : {}),
+    ...(formulas.checks.length ? { formulaChecks: formulas.formulaChecks } : {}),
     ...(filter.laws
       ? {
           laws: filter.laws,
@@ -357,7 +380,7 @@ export async function checkContactSource(source: string, formulas?: { name: stri
       )
     const index =
       hit &&
-      /^theorem (contact|relative|body|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage|normalClosure|coulomb|passivity|formula)(\d+)(?:_(\d+))? :/.exec(
+      /^theorem (contact|relative|body|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage|normalClosure|coulomb|passivity|formula|rigidFormula)(\d+)(?:_(\d+))? :/.exec(
         source.split('\n')[Number(hit[1]) - 1] ?? '',
       )
     if (index?.[1] === 'coverage')
@@ -372,11 +395,16 @@ export async function checkContactSource(source: string, formulas?: { name: stri
         status: 'rejected' as const,
         checker,
         failedSample: Number(index[2]),
-        failedCheck: index[1],
-        ...(index[1] === 'formula' && formulas
-          ? { failedFormula: formulas[Number(index[2])]?.name }
+        failedCheck: index[1] === 'rigidFormula' ? 'formula' : index[1],
+        ...(index[1] === 'formula' || index[1] === 'rigidFormula'
+          ? {
+              failedFormulaIndex: Number(index[3] ?? index[2]),
+              failedFormula: formulas?.[Number(index[3] ?? index[2])]?.name,
+            }
           : {}),
-        ...(index[3] !== undefined ? { failedEndpoint: Number(index[3]) } : {}),
+        ...(index[3] !== undefined && index[1] !== 'rigidFormula'
+          ? { failedEndpoint: Number(index[3]) }
+          : {}),
         message: message.slice(0, 2000),
       }
     return { status: 'error' as const, checker, message: message.slice(0, 2000) }
@@ -386,7 +414,7 @@ export async function checkContactSource(source: string, formulas?: { name: stri
 }
 
 function packetVersion(filter: Filter, mechanical?: MechanicalData, fiber?: FiberData) {
-  if (filter.formulas) return 14
+  if (filter.formulas) return filter.fiber ? 14 : 15
   if (filter.laws) return 13
   if (filter.fiber) return fiber && 'solid' in fiber ? 12 : 11
   if (mechanical?.layers.some((l) => l.bending)) return 10
@@ -399,7 +427,8 @@ function packetVersion(filter: Filter, mechanical?: MechanicalData, fiber?: Fibe
 function validateSelection(filter: Filter) {
   if (filter.velocityToleranceMmS !== undefined && !filter.laws?.some((name) => name !== 'passivity'))
     throw Error('Velocity tolerance requires normalClosure or coulomb')
-  if (filter.formulas && !filter.fiber) throw Error('Impact formulas require a fiber selection')
+  if (filter.formulas && (filter.mechanical || filter.carrier))
+    throw Error('Impact formulas require contact points or a fiber selection')
   if (filter.laws && !filter.fiber) throw Error('Impact laws require a fiber selection')
   if (
     filter.fiber &&
@@ -429,7 +458,7 @@ function validateSelection(filter: Filter) {
   )
     throw Error('Carrier certificates cannot include rigid contact filters')
   if (filter.balances) requireComplete(filter)
-  return compileFormulas(filter.formulas)
+  return compileFormulas(filter.formulas, !filter.fiber)
 }
 
 function requireComplete(filter: Filter) {
@@ -502,7 +531,7 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
       if (carrierProbe && !carrier) throw Error('No carrier observations before simulation ended')
       if (mechanicalProbe && !mechanical)
         throw Error('No mechanical observation before simulation ended')
-      if ((filter.laws || filter.formulas) && !impact)
+      if (filter.fiber && (filter.laws || filter.formulas) && !impact)
         throw Error('No approaching swept impulse on the selected link for impact laws')
       if (fiberProbe && !fiber) throw Error('No fiber observation before simulation ended')
       if (!fiber && !carrier && !mechanical && !samples.length)

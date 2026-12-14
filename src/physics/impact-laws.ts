@@ -39,7 +39,6 @@ export function impactStatements(
     ...vectors.map(vector),
   ]
   return {
-    formulaChecks: checks.map(({ name, velocityPower }) => ({ name, velocityPower })),
     statements: [
       `def measured : ImpactLaw.Reading := ⟨${values.join(', ')}⟩`,
       ...laws.map((name) => `theorem ${name}0 : ImpactLaw.${name} measured = true := by decide +kernel`),

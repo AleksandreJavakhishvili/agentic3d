@@ -25,12 +25,8 @@ function vectors(r: BodyReading) {
 // the same named body. Fixed surfaces do not join independent groups.
 export function balanceStatements(samples: Sample[]) {
   const seen = new Map<string, string>()
-  const points = new Set<string>()
   const rows = samples.map((sample, index) => {
     const clock = [sample.substep, sample.subdivision].join('/')
-    const point = JSON.stringify([clock, ...sample.pair.slice().sort(), sample.point])
-    if (points.has(point)) throw Error('Duplicate contact observation')
-    points.add(point)
     if (!sample.ends) throw Error('Missing balance endpoints')
     const ends = sample.ends.map((end, i) => {
       const key = clock + '/' + sample.pair[i]

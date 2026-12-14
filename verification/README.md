@@ -500,3 +500,61 @@ Use parentheses, unary minus, multiplication, addition, subtraction, `abs(x)`, `
 Use up to eight distinct names (letter first, then letters, digits or underscores, up to 48 ASCII characters total). Each expression allows 512 characters, 96 tokens and scaled degree eight. Each leaf counts as one degree, products add degrees, squares double them and sums take the larger degree. Use ordinary decimal notation with a leading digit, up to 24 characters per literal. Constants round once to binary64, just like observations. Lean compares the resulting values with exact integer arithmetic after clearing positive powers of the shared denominator.
 
 The local compiler accepts a fixed grammar and generates numbered Lean statements. Replay rebuilds the statements from JSON and the local specifications. The compiler, unit checker and recording process remain trusted. A proof applies to the chosen comparison on this one observation. It cannot establish the accuracy of the input data or the solver across all scenes.
+
+### Check rigid impacts with formulas
+
+Omit `fiber` to apply each comparison to every matching native rigid contact point. The version 15 packet retains the point samples and filter. Lean evaluates the built-in contact checks and the custom comparisons on the same reading. Pair, point, substep and subdivision filters work as for ordinary contact certificates. The product of the number of formulas and selected points may be at most 256. An empty selection fails.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/contact-stress.json
+  npm run -s x simulate - <<'JSON'
+{
+  "steps": 3,
+  "certificate": {
+    "tick": 3,
+    "check": true,
+    "formulas": [
+      {"name":"separation","expression":"after.n >= -0.00001 * mm_s"},
+      {"name":"load","expression":"impulse.n < 120 * kg * mm_s"}
+    ]
+  }
+}
+JSON
+)
+```
+
+This example intentionally rejects `load` at sample index 3. That contact between left and middle carries about 120.06 kg·mm/s along the normal. Raise the limit to 121 to pass all five samples. Alternatively, filter to `"pair":["middle","right"]` to test only that pair. For a failed rigid formula, `failedSample` indexes the packet's samples, `failedFormulaIndex` indexes the requested formulas and `failedFormula` gives the name. All indices start at zero.
+
+| Rigid field | Meaning |
+| --- | --- |
+| `before`, `after` | Relative point velocities including spin, in mm/s |
+| `impulse` | Full contact impulse in kg·mm/s |
+| `.x`, `.y`, `.z` | World components of the three vectors above or of the dimensionless `normal` |
+| `.n` | Dot product with the recorded normal, evaluated exactly at scaled degree two |
+| `mu`, `restitution`, `threshold` | Friction and restitution coefficients and the bounce cutoff speed in mm/s |
+| `kg`, `mm_s` | One kilogram and one millimetre per second |
+
+Pair filters match in either order. World components always follow the stored `sample.pair` order. Relative velocity is the first body's point velocity minus the second's, and the impulse acts on the first body. Reversing the filter leaves these signs unchanged. Replay rejects repeated point identifiers within the same pair, substep and subdivision, even when one record reverses the pair.
+
+The unit checker tracks mass and velocity powers independently. A rigid impulse cannot be compared directly with velocity. Fiber impulses already include division by mobile node mass. On a rigid contact the normal projection uses all three world components, including for oblique contact. Ordinary contact checks enforce a near-unit normal. Formula checks apply to observed points and cannot detect a missing collision. Use a separately retained digest to replay a specific record, and use `balances:true` for body-level checks across all contacts in a subdivision.
+
+The independent [oblique impact test](../tests/oblique-reference.test.ts) predicts both bodies’ velocities from conservation of momentum and restitution for nine frictionless sphere cases. It also checks that neither sphere spins up. These are analytic reference cases under idealized assumptions. Real material calibration needs separate measured data.
+
+### Parallel solver experiments
+
+Separate the implementation, reference and review tasks so an agent cannot change both a solver and its acceptance test unnoticed. Give each worker an isolated `AGENTIC3D_HOME`. Keep a common baseline revision, scene digest, timestep and units.
+
+1. **Reference author** derives expected outputs independently of solver code. State the physical assumptions, observables and tolerances up front. Include a case where a plausible incorrect answer fails. For an oblique frictionless impact the component along the line of centers changes, while tangential velocity and spin stay constant. A solver that conserves total momentum can still get these components wrong.
+2. **Solver author** implements the candidate against the existing simulation interface. Record the backend, configuration and timing. Run identical scenes at smaller timesteps to separate discretization error from a wrong physical model.
+3. **Reviewer** runs the reference cases and tries to falsify the claims. Vary mass ratio, orientation, point order and impact speed. Replay the signed-off observation digest and try altered records independently. Record the smallest counterexample and distinguish a rejected equation from a checker timeout.
+4. **Integrator** compares baseline and candidate on the same cases. Keep new counterexamples as regression tests. For claims about physical accuracy, compare with held-out measurements and report uncertainty separately from numerical residuals.
+
+From `studio/`, exercise the oblique reference and the certificate rejection tests with local Lean installed.
+
+```sh
+AGENTIC3D_HOME="$(mktemp -d)" TEST_LEAN=1 node --import tsx --test \
+  --test-name-pattern='oblique two-body|rigid formulas|custom impact equations' \
+  tests/oblique-reference.test.ts tests/contact-certificate.test.ts tests/strand-friction.test.ts
+```

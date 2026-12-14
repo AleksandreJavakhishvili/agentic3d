@@ -696,3 +696,78 @@ for (const backend of ['native', 'rapier'] as const)
       }
     }
   })
+
+test('rigid formulas check every selected point with independent mass and velocity dimensions', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Rigid formulas',
+    scene: sceneSchema.parse(stress),
+  })
+  const check = !!process.env.TEST_LEAN
+  const run = (expression: string) =>
+    studio.call('simulate', {
+      revision,
+      steps: 3,
+      certificate: {
+        tick: 3,
+        check,
+        formulas: [
+          {
+            name: 'project',
+            expression: 'after.n == after.x * normal.x + after.y * normal.y + after.z * normal.z',
+          },
+          { name: 'separate', expression: 'after.n >= -0.00001 * mm_s' },
+          { name: 'load', expression },
+        ],
+      },
+    })
+  await assert.rejects(run('impulse.n <= before.n'), /Incompatible units/)
+  await assert.rejects(run('after.u == 0'), /impact field/)
+  await assert.rejects(run('kg > 0'), /observed/)
+  const out = await run('impulse.n < 121 * kg * mm_s')
+  const cert = out.certificate!
+  assert.equal(cert.status, check ? 'verified' : 'unchecked', JSON.stringify(cert))
+  assert.deepEqual(cert.formulaChecks?.[2], { name: 'load', massPower: 1, velocityPower: 1 })
+  assert.equal(cert.points, 5)
+  const text = await readFile(cert.observations, 'utf8')
+  const packet = JSON.parse(text)
+  assert.equal(packet.version, 15)
+  const { source } = await contactSource(text)
+  assert.equal(source, await readFile(cert.lean, 'utf8'))
+  assert.equal(source.match(/theorem rigidFormula/g)?.length, 15)
+  await assert.rejects(contactSource(JSON.stringify({ ...packet, version: 14 })), /version/)
+  await assert.rejects(
+    contactSource(JSON.stringify({ ...packet, samples: Array(86).fill(packet.samples[0]) })),
+    /256 formula/,
+  )
+  const other = structuredClone(packet.samples[0])
+  other.pair.reverse()
+  other.before[0] = 2
+  await assert.rejects(
+    contactSource(JSON.stringify({ ...packet, samples: [...packet.samples, other] })),
+    /Duplicate contact observation/,
+  )
+  if (!check) return
+  const failed = (await run('impulse.n < 120 * kg * mm_s')).certificate!
+  assert.equal(failed.status, 'rejected', JSON.stringify(failed))
+  if (failed.status === 'rejected') {
+    assert.equal(failed.failedCheck, 'formula')
+    assert.equal(failed.failedSample, 3)
+    assert.equal(failed.failedFormulaIndex, 2)
+    assert.equal(failed.failedFormula, 'load')
+    assert.deepEqual(packet.samples[failed.failedSample].pair, ['left', 'middle'])
+  }
+  const filtered = await studio.call('simulate', {
+    revision,
+    steps: 3,
+    certificate: {
+      tick: 3,
+      pair: ['middle', 'right'],
+      formulas: [{ name: 'load', expression: 'impulse.n < 120 * kg * mm_s' }],
+      check,
+    },
+  })
+  assert.equal(filtered.certificate!.status, 'verified')
+})

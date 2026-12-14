@@ -63,7 +63,7 @@ The last command launches installed Chrome headlessly against the running local 
 - Use [audit_game](docs/SANDBOX.md#check-visibility-across-a-replay) for visibility checks over a recording. Choose stride 1 for short obstructions. Check `audit.passed` and `audit.finalStatus` separately. The screenshot is taken at the first failure or the final sample.
 - Use [observe_game](docs/SANDBOX.md#inspect-the-game-camera) for exact sandbox ticks in local Chrome. Inspect the object mask and blockers before changing the layout. Check camera clipping separately from occlusion. Pass `changes` for temporary edits.
 - Use play to replay scripted inputs and package_game for an offline HTML file. See docs/GAME.md for controls, docs/SANDBOX.md for physics gameplay and docs/PREFABS.md for reusable parts.
-- Run npm run physics:bench and the twin marble tests after physics changes. Keep the scene portable and compare solver changes with measured tests.
+- Run npm run physics:bench and the twin marble tests after physics changes. Keep the scene portable and compare solver changes with measured tests. See [parallel solver experiments](verification/README.md#parallel-solver-experiments) for independent reference cases and counterexample checks.
 
 For character portraits try `optimize_lighting` with `strategy: "camera-fill"`, a normalized `region` around the face, `toneMapping: "filmic"` and `denoise: true`. Pass the returned changes and the same display options into `render`. See [render quality](docs/LIGHTING.md#render-quality) for sample budgets and tradeoffs.
 
