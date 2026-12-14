@@ -446,6 +446,29 @@ For live control use `openPhysics(frame, {onJointSolve: sample => samples.push(s
 
 A ball joint must transmit zero pure angular impulse within 10⁻⁸ kg mm²/s. A hinge's axial angular impulse or a slider's axial linear impulse must equal motor plus stop impulse within 10⁻⁸ in the corresponding units. The drive also obeys the [motor effort bound](#motor-work). [Regression tests](../tests/joint-audit.test.ts) corrupt spin, drive, lever arms, contact loads and stop impulses.
 
+### Replay joint controls from a game
+
+Use `jointCertificate` with `trace_game` for player inputs and game rules, or with `simulate` for a physics-only run. The scene must have active native joints. The following runs in an isolated workspace and captures the two ticks around the Dial Catch action.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  node -e 'const d=require("./examples/dial-catch.json"); d.physics.backend="native"; console.log(JSON.stringify(d))' > "$AGENTIC3D_HOME/dial.json"
+  npm run -s open -- "$AGENTIC3D_HOME/dial.json" > /dev/null
+  node -p "JSON.stringify({...require('./examples/replays/dial-catch.json'),stride:250,jointCertificate:{tick:162,throughTick:163,check:true}})" |
+    npm run -s x trace_game - > "$AGENTIC3D_HOME/trace.json"
+  joint_field() { node -p 'require(process.argv[1]).jointCertificate[process.argv[2]]' "$AGENTIC3D_HOME/trace.json" "$1"; }
+  npm run -s physics:joints -- --replay "$(joint_field observations)" "$(joint_field sha256)" "$(joint_field scene)"
+)
+```
+
+The action fires after tick 162. The slider target changes from 0 to 20 mm for tick 163. The [regression test](../tests/joint-packet.test.ts) checks all eight solves despite the sparse pose samples. A physics-only run keeps the target at zero.
+
+- `tick` starts at 1. `throughTick` is inclusive and defaults to `tick`. Each configured substep must have at least one active joint solve. Early termination before the end of the range, missing substeps, more than 512 solves or over 1 MiB of observations fail the request.
+- The result gives paths to the effective scene, observations and generated Lean file. By default the status is `unchecked`. Set `check:true` to run Lean. A rejected solve includes its one-based `failedTick` and `failedSubstep` when the failing sample is known.
+- Version 6 records the tick and substep of each solve and, for games, the input prefix through the final selected tick. Multiple internal subdivisions may share a timestamp. The checker reads versions 1–5 as single physics ticks. Keep the solver revision with archived evidence. For example, the original v1 Dial Catch packet still passes Lean offline, but its tick 60 orientations differ from the current solver and strict scene replay rejects it.
+- Lean checks the recorded joint equations. Supply the exported scene during replay to additionally check the correspondence with the input sequence, game rules and solve order. Only that rerun sets `sceneReplayed:true`. Neither check proves the entire trajectory or validates the physical model against measurements.
+
 ### Verify rotation-constrained joints
 
 Version 5 adds `rotationAxis` and `reactionKgMm2S` on constrained dynamic endpoints. `reactionChecks` counts those endpoints across the captured velocity solves. The reaction is the inferred world angular impulse left after subtracting contact moments and all signed joint moments from the angular momentum change. A joint couple acts in opposite directions on its endpoints. The world reaction belongs to a single body.

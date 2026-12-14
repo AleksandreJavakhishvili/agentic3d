@@ -10,6 +10,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 [Sun Arcade](GAME.md#sun-arcade) uses two animated compound obstacles with open passages. Native and Rapier both win at tick 560 using the same planned inputs. The native replay wins in offline Chrome. [Integration tests](../tests/compound.test.ts) cover body filters, part-level queries, trigger coalescing, contact capture and validation of a selected fiber contact with Lean.
 
+[Joint replay](../verification/README.md#replay-joint-controls-from-a-game) captures native joint solves between pose samples. Dial Catch reproduces eight solves around the player action at ticks 162–163. Changing the action breaks scene replay even with a recomputed digest.
+
 [Joint reaction verification](../verification/README.md#verify-rotation-constrained-joints) covers native fixed, ball, slider and hinge connections with world-axis rotation constraints. Redundant angular equations previously made a Z hinge on a Z-only rotor singular. The solver now uses independent directions. Lean verified the compound beam at tick 60 and rejected a modified effective inertia, a changed reaction and a forbidden axial impulse concealed by an opposite contact moment.
 
 [Constrained fiber recoil](../verification/README.md#verify-a-constrained-brush) uses the carrier’s permitted axes on both backends. In the [offset load test](../tests/strand-load.test.ts), the original locked carrier moved sideways at 30.77 mm/s after a vertical impulse. The corrected solver gives 100 mm/s vertically with lateral speed below 0.0001 mm/s. Native version 22 certificates check the reaction on every substep, including a tilted brush with two layers.

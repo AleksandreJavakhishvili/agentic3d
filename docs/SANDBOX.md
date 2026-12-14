@@ -212,6 +212,8 @@ For example, this rule lets the moon jump only from the deck.
 
 ### Motor actions
 
+To verify a rule-driven motor change, use [joint replay](../verification/README.md#replay-joint-controls-from-a-game) on a native scene. Include both the event tick and the following tick in `jointCertificate`.
+
 Use `{"type":"motor","joint":"slide","target":20}` to retarget an existing [motor](PHYSICS.md#mechanical-joints-and-motors). A rule changes the target after the current physics step. The next step uses the new value. This emits a `motor` event with the joint ID in `entity`. To inspect the action tick use `"stop":{"kind":"event","type":"motor","entity":"slide"}` in `trace_game`. In a prefab, use the expanded joint name. The [Dial Catch replay](GAME.md#dial-catch) illustrates a position command on a rotating slider.
 
 ## Change collisions during play
