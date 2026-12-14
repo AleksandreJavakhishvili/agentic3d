@@ -107,6 +107,8 @@ for (const source of [
   'FiberSolid',
   'Balance',
   'Carrier',
+  'Inertia',
+  'InertiaSymmetry',
   'Mechanical',
 ]) {
   console.log(
@@ -199,6 +201,8 @@ example : Impact.accepts 8 8 (1000000*Impact.scale) (1000000*Impact.scale) 0
 -- Dropping the entire tangential impulse leaves excessive slip.
 example : Friction.accepts Impact.scale 8 (4*Impact.scale) (3*Impact.scale) 4 2
     0 (4*Impact.scale) (3*Impact.scale) 0 0 0 (2*Impact.scale) 0 0 = false := by decide +kernel
+#print axioms Inertia.symmetry
+#print axioms Inertia.angularWork
 #print axioms Friction.minimumWork
 #print axioms Friction.passiveFriction
 #print axioms observed842

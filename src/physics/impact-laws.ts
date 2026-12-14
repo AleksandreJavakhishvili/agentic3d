@@ -1,7 +1,6 @@
 import { z } from 'zod'
-import { vectorSchema } from './balance-certificate.js'
 import { compileFormulas } from './impact-formulas.js'
-import { literals } from './lean-values.js'
+import { literals, vectorSchema } from './lean-values.js'
 
 // The grammar is closed. Only approved names and exact numeric literals
 // may be emitted into a regenerated proof.

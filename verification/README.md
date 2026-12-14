@@ -244,7 +244,27 @@ Balance capture requires every pair and manifold point in a selected subdivision
 
 Vector residuals use a Euclidean tolerance of 10⁻⁸ in mm/s, kg·mm/s or kg·mm²/s as appropriate. The energy allowance is 10⁻⁸ kg·mm²/s². The file also proves the point-work identity and a kinetic energy identity assuming a symmetric mass or inertia map. On rejection, `failedCheck` names the assertion, `failedSample` locates the point or the first sample of the body or group, and `failedEndpoint` selects the zero-based pair member for a body failure.
 
-These checks use recorded momentum and motion. They do not independently derive the inertia tensor from geometry, authenticate the inputs, prove collision detection complete, or cover integration between subdivisions. A verified result applies only to the main rigid velocity solves represented in the packet.
+The boolean option uses recorded momenta. A verified result applies only to the main rigid velocity solves represented in the packet. It cannot establish collision detection completeness or the accuracy of integration between subdivisions.
+
+### Reconstruct contact momentum
+
+Set `"balances":"inertia"` for version 16. This includes every ordinary [body and group check](#body-and-group-balances) and asks Lean to reconstruct the absolute momenta of each dynamic endpoint before and after the solve. A constant offset in both readings cancels in a momentum difference. Reconstructing each side independently exposes that error.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/glancing.json
+  npm run -s x simulate '{"steps":1,"certificate":{"tick":1,"balances":"inertia","sweeps":true,"formulas":[{"name":"load","expression":"impulse.n >= 0"}],"check":true}}'
+)
+```
+
+The glancing example checks one split and one moving body. The coupled contact example above gives nine `inertiaChecks` across four groups. Each dynamic body contributes one check per selected solver subdivision. The pair and point filters remain unavailable because the balance checks need every load. Fixed and driven supports contribute work without dynamic inertia checks. On a rejection with `failedCheck` equal to `inertia`, use `failedSample` and `failedEndpoint` to locate the first recorded occurrence.
+
+[Inertia.lean](lean/Inertia.lean) checks linear momentum m v and angular momentum R I Rᵀ ω. The [shape calculation](lean/Carrier.lean) uses the full collider dimensions and configured mass of a uniform box, solid sphere or solid cylinder with local Z axis. R comes from the recorded quaternion, whose squared norm must be within 10⁻¹² of one. Orientation remains fixed during an instantaneous impulse. Replay requires consistent mass, dimensions and shape across subdivisions, while allowing orientation to evolve between them.
+
+For each momentum vector the Euclidean residual may be at most 10⁻⁸ plus 10⁻¹² times the sum of absolute predicted components, in kg·mm/s or kg·mm²/s. This tolerance applies to the reconstruction only. The separate impulse balance still uses its own absolute tolerance. The checker trusts the recorded collider, pose and contact selection. A passing record alone cannot authenticate the source scene or demonstrate that a real object's mass is distributed uniformly.
+
+[InertiaSymmetry.lean](lean/InertiaSymmetry.lean) proves that the angular momentum map used by the checker is symmetric at fixed pose. The proof moves the world rotation across the dot product and applies symmetry of the diagonal principal moments. Substitution into `Balance.workChange` proves the rotational work identity for arbitrary initial and final spins using that map. This symbolic result concerns the exact scaled formula. The recorded state comparisons separately test the numerical implementation.
 
 ## Energy bounds
 
@@ -540,7 +560,7 @@ Pair filters match in either order. World components always follow the stored `s
 
 The unit checker tracks mass and velocity powers independently. A rigid impulse cannot be compared directly with velocity. Fiber impulses already include division by mobile node mass. On a rigid contact the normal projection uses all three world components, including for oblique contact. Ordinary contact checks enforce a near-unit normal. Formula checks apply to observed points and cannot detect a missing collision. Use a separately retained digest to replay a specific record, and use `balances:true` for body-level checks across all contacts in a subdivision.
 
-The independent [oblique impact test](../tests/oblique-reference.test.ts) predicts both bodies’ velocities from conservation of momentum and restitution for nine frictionless sphere cases. It also checks that neither sphere spins up. These are analytic reference cases under idealized assumptions. Real material calibration needs separate measured data.
+The independent [oblique impact test](../tests/oblique-reference.test.ts) predicts both bodies’ velocities from conservation of momentum and restitution for nine frictionless sphere cases. The frictionless cases also check that neither sphere spins up. Two additional cases use unequal radii and masses with nonzero initial spin. For a solid sphere the inverse tangential response includes translation and rotation, giving 1/m + r²/I = 7/(2m). The test divides initial surface slip speed by the sum of both responses, caps the resulting impulse by the Coulomb limit and predicts the resulting velocities and spins. One case slides and one sticks. These are analytic reference cases under idealized assumptions. Real material calibration needs separate measured data.
 
 ### Parallel solver experiments
 

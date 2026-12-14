@@ -1,9 +1,8 @@
 import { z } from 'zod'
 import type { BodyReading, ContactSample, ContactEnd } from './impact-audit.js'
-import { literals } from './lean-values.js'
+import { literals, vectorSchema, solidShapes, orientationSchema } from './lean-values.js'
 import { contactGroups } from './contact-groups.js'
 
-export const vectorSchema = z.tuple([z.number(), z.number(), z.number()])
 const reading = z.strictObject({
   velocity: vectorSchema,
   spin: vectorSchema,
@@ -11,6 +10,14 @@ const reading = z.strictObject({
   angular: vectorSchema,
 })
 export const endpointSchema = z.strictObject({
+  inertia: z
+    .strictObject({
+      mass: z.number().positive(),
+      shape: z.enum(solidShapes),
+      dimensions: vectorSchema,
+      orientation: orientationSchema,
+    })
+    .optional(),
   arm: vectorSchema,
   dynamic: z.boolean(),
   before: reading,
@@ -23,14 +30,29 @@ function vectors(r: BodyReading) {
 
 // Keep occurrences in different solver subdivisions independent, even for
 // the same named body. Fixed surfaces do not join independent groups.
-export function balanceStatements(samples: Sample[]) {
+export function balanceStatements(samples: Sample[], inertia: boolean) {
+  const properties = new Map<string, string>()
   const seen = new Map<string, string>()
   const rows = samples.map((sample, index) => {
     const clock = [sample.substep, sample.subdivision].join('/')
     if (!sample.ends) throw Error('Missing balance endpoints')
     const ends = sample.ends.map((end, i) => {
-      const key = clock + '/' + sample.pair[i]
-      const signature = JSON.stringify([end.dynamic, end.before, end.after])
+      const body = sample.pair[i]
+      if (!!end.inertia !== (inertia && end.dynamic))
+        throw Error('Missing or unexpected contact inertia')
+      if (inertia) {
+        const spec = JSON.stringify([
+          end.dynamic,
+          end.inertia?.shape,
+          end.inertia?.mass,
+          end.inertia?.dimensions,
+        ])
+        if (properties.has(body) && properties.get(body) !== spec)
+          throw Error('Inconsistent collider properties')
+        properties.set(body, spec)
+      }
+      const key = clock + '/' + body
+      const signature = JSON.stringify([end.dynamic, end.before, end.after, end.inertia])
       if (seen.has(key) && seen.get(key) !== signature) throw Error('Inconsistent contact body state')
       seen.set(key, signature)
       if (!end.dynamic && JSON.stringify(end.before) !== JSON.stringify(end.after))
@@ -50,11 +72,14 @@ export function balanceStatements(samples: Sample[]) {
       ...sample.after,
       ...ends.flatMap(({ end }) => [
         ...end.arm,
+        ...(end.inertia
+          ? [end.inertia.mass, ...end.inertia.dimensions, ...end.inertia.orientation]
+          : []),
         ...vectors(end.before).flat(),
         ...vectors(end.after).flat(),
       ]),
     ])
-    const { scale, vector } = literals(values)
+    const { scale, vector, literal } = literals(values)
     const state = (r: BodyReading) => '⟨' + vectors(r).map(vector).join(', ') + '⟩'
     const accounts = new Map<string, { name: string; loads: string[] }>()
     const work: string[] = []
@@ -65,6 +90,21 @@ export function balanceStatements(samples: Sample[]) {
         if (!account) {
           const name = 'state' + index + '_' + side
           lines.push(`def ${name} : Balance.Body := ⟨${state(end.before)}, ${state(end.after)}⟩`)
+          if (end.inertia) {
+            const { mass, shape, dimensions, orientation } = end.inertia
+            const args = [
+              scale,
+              literal(mass),
+              solidShapes.indexOf(shape),
+              vector(dimensions),
+              vector(orientation.slice(0, 3)),
+              literal(orientation[3]),
+              name,
+            ]
+            lines.push(
+              `theorem inertia${index}_${side} : Inertia.accepts ${args.join(' ')} = true := by decide +kernel`,
+            )
+          }
           account = { name, loads: [] }
           accounts.set(key, account)
         }

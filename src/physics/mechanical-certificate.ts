@@ -5,9 +5,8 @@ import { id } from '../id.js'
 import type { PhysicsWorld } from '../physics.js'
 import type { Scene } from '../types.js'
 import type { EnergyReading } from './energy.js'
-import { motionLiteral, carrierMotionSchema, solidShapes } from './carrier-certificate.js'
-import { vectorSchema as vec } from './balance-certificate.js'
-import { literals } from './lean-values.js'
+import { motionLiteral, carrierMotionSchema } from './carrier-certificate.js'
+import { literals, vectorSchema as vec, solidShapes } from './lean-values.js'
 
 const nodeLimit = 512
 const solid = carrierMotionSchema.extend({

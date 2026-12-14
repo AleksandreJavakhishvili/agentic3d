@@ -29,8 +29,8 @@ import {
 import { id } from '../id.js'
 import type { SweepSample } from './sphere-crossing.js'
 import { sweepPredicate } from './sweep-certificate.js'
-import { literals } from './lean-values.js'
-import { balanceStatements, endpointSchema, vectorSchema as vec } from './balance-certificate.js'
+import { literals, vectorSchema as vec } from './lean-values.js'
+import { balanceStatements, endpointSchema } from './balance-certificate.js'
 import { existsSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { tmpdir } from 'node:os'
@@ -92,9 +92,11 @@ const selection = z.strictObject({
       'Check first entry for native sphere pairs that triggered a CCD split. Requires at least one matching split.',
     ),
   balances: z
-    .boolean()
+    .union([z.boolean(), z.literal('inertia')])
     .optional()
-    .describe('Include all bodies in each subdivision. Cannot filter by pair or point.'),
+    .describe(
+      'Include all bodies in each subdivision. Use "inertia" to reconstruct linear and angular momentum from collider properties. Cannot filter by pair or point.',
+    ),
 })
 export const certificateSchema = selection
   .extend({ check: z.boolean().optional() })
@@ -161,6 +163,7 @@ const packet = z.strictObject({
     z.literal(13),
     z.literal(14),
     z.literal(15),
+    z.literal(16),
   ]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -187,6 +190,7 @@ async function specification(
   name:
     | 'Contact'
     | 'Sweep'
+    | 'Inertia'
     | 'Balance'
     | 'Carrier'
     | 'Mechanical'
@@ -251,7 +255,8 @@ export async function contactSource(data: string) {
     if (points.has(key)) throw Error('Duplicate contact observation')
     points.add(key)
   }
-  const balance = filter.balances ? balanceStatements(samples) : undefined
+  const inertia = filter.balances === 'inertia'
+  const balance = filter.balances ? balanceStatements(samples, inertia) : undefined
   const sweeps = samples.flatMap(({ sweep, normal }, i) =>
     // Rat reduction failures can look like an inconclusive decision. Only
     // report a rejection after the kernel has proved the opposite value.
@@ -301,7 +306,13 @@ export async function contactSource(data: string) {
         ]
       : []),
     ...(sweeps.length ? [(await specification('Sweep')).replace(/^import Std\n/, ''), ...sweeps] : []),
-    ...(balance ? [await specification('Balance'), ...balance.lines] : []),
+    ...(balance
+      ? [
+          await specification('Balance'),
+          ...(inertia ? [await specification('Carrier'), await specification('Inertia')] : []),
+          ...balance.lines,
+        ]
+      : []),
     ...(carrier
       ? [
           await specification('Balance'),
@@ -347,6 +358,7 @@ export async function contactSource(data: string) {
       ? { carrierChecks: carrier.samples.length, layers: carrier.samples[0].loads.map((l) => l.name) }
       : {}),
     ...(sweeps.length ? { sweepChecks: sweeps.length } : {}),
+    ...(balance && inertia ? { inertiaChecks: balance.bodies } : {}),
     ...(balance ? { bodyChecks: balance.bodies, energyChecks: balance.groups } : {}),
     filter,
   }
@@ -380,7 +392,7 @@ export async function checkContactSource(source: string, formulas?: { name: stri
       )
     const index =
       hit &&
-      /^theorem (contact|relative|body|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage|normalClosure|coulomb|passivity|formula|rigidFormula)(\d+)(?:_(\d+))? :/.exec(
+      /^theorem (contact|relative|body|inertia|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage|normalClosure|coulomb|passivity|formula|rigidFormula)(\d+)(?:_(\d+))? :/.exec(
         source.split('\n')[Number(hit[1]) - 1] ?? '',
       )
     if (index?.[1] === 'coverage')
@@ -414,6 +426,7 @@ export async function checkContactSource(source: string, formulas?: { name: stri
 }
 
 function packetVersion(filter: Filter, mechanical?: MechanicalData, fiber?: FiberData) {
+  if (filter.balances === 'inertia') return 16
   if (filter.formulas) return filter.fiber ? 14 : 15
   if (filter.laws) return 13
   if (filter.fiber) return fiber && 'solid' in fiber ? 12 : 11
@@ -523,7 +536,7 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
         )
       samples.push({
         ...sample,
-        ...(filter.balances ? { ends: details?.() } : {}),
+        ...(filter.balances ? { ends: details?.(filter.balances === 'inertia') } : {}),
         ...(filter.sweeps && sweep ? { sweep } : {}),
       })
     },

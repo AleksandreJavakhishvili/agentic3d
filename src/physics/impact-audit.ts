@@ -5,9 +5,9 @@ import type { Manifold } from './contact.js'
 
 type State = Pick<
   Body,
-  'velocity' | 'spin' | 'position' | 'inverse' | 'invInertia' | 'invMass' | 'radius'
+  'velocity' | 'spin' | 'orientation' | 'position' | 'inverse' | 'invInertia' | 'invMass' | 'radius'
 > & {
-  instance: { name: string; drive?: unknown }
+  instance: { name: string; drive?: unknown } & Partial<Pick<Body['instance'], 'config' | 'half'>>
 }
 type Metric =
   | 'momentum'
@@ -43,8 +43,19 @@ export type BodyReading = {
   momentum: number[]
   angular: number[]
 }
-export type ContactEnd = { arm: number[]; dynamic: boolean; before: BodyReading; after: BodyReading }
-export type ContactDetails = () => [ContactEnd, ContactEnd]
+export type ContactEnd = {
+  inertia?: {
+    mass: number
+    shape: Body['instance']['config']['shape']
+    dimensions: number[]
+    orientation: number[]
+  }
+  arm: number[]
+  dynamic: boolean
+  before: BodyReading
+  after: BodyReading
+}
+export type ContactDetails = (inertia?: boolean) => [ContactEnd, ContactEnd]
 export type ContactSink = (sample: ContactSample, details: ContactDetails, sweep?: SweepSample) => void
 type Failure = Event & { metric: Metric; error: number | null; tolerance: number | null }
 export type ImpactReport = {
@@ -111,9 +122,26 @@ function endpoint(
     ? normal.clone().multiplyScalar(-sign * body.radius)
     : point.clone().sub(body.position)
   return {
-    details(): ContactEnd {
+    details(inertia = false): ContactEnd {
       const after = reading(body)
-      return { arm: arm.toArray(), dynamic: !!account, before: account?.initial ?? after, after }
+      const end: ContactEnd = {
+        arm: arm.toArray(),
+        dynamic: !!account,
+        before: account?.initial ?? after,
+        after,
+      }
+      if (inertia && account) {
+        const { config, half } = body.instance
+        if (config?.type !== 'dynamic' || !half)
+          throw Error('Missing collider properties for contact inertia')
+        end.inertia = {
+          mass: config.mass,
+          shape: config.shape,
+          dimensions: half.toArray().map((x) => 2 * x),
+          orientation: body.orientation.toArray(),
+        }
+      }
+      return end
     },
     velocity: () => new Vector3().crossVectors(body.spin, arm).add(body.velocity),
     apply(impulse: Vector3) {
@@ -236,7 +264,7 @@ export function impactAudit(onContact?: ContactSink) {
             restitution,
             threshold,
           },
-          () => [x.details(), y.details()],
+          (inertia) => [x.details(inertia), y.details(inertia)],
           split?.first === a && split.second === b ? split.sample : undefined,
         )
         const speed = relative.dot(n)

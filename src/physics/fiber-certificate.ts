@@ -3,8 +3,7 @@ import { Vector3, Quaternion } from 'three'
 import { taperedContact, strandTolerance as tolerance } from './sphere-contact.js'
 import { z } from 'zod'
 import { id } from '../id.js'
-import { vectorSchema as vec } from './balance-certificate.js'
-import { literals } from './lean-values.js'
+import { literals, vectorSchema as vec } from './lean-values.js'
 
 export const fiberSelection = z.strictObject({ entity: id, body: id, link: z.int().nonnegative() })
 const pose = z.strictObject({ joint: vec, end: vec, center: vec })

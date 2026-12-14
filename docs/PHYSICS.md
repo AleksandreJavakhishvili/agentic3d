@@ -401,6 +401,8 @@ Omit `fiber` to [check every selected native rigid point](../verification/README
 
 For [first entry between samples](../verification/README.md#first-entry-for-a-scene-collision), open [Glancing impact](../examples/glancing.json) and run `simulate` with `{"steps":1,"certificate":{"tick":1,"sweeps":true,"check":true}}`. The certificate checks a narrow time bracket and the contact normal for each selected sphere pair that triggered a split. Inspect `sweepChecks` and `status`. A request with no matching split fails. This option also works with balances.
 
+For [momentum reconstruction](../verification/README.md#reconstruct-contact-momentum), use `"certificate":{"tick":3,"balances":"inertia","check":true}` on native rigid contacts. This checks mass, dimensions, orientation and motion against the recorded linear and angular momentum on both sides of the impulse. It includes the body and group checks below.
+
 For [body and group balances](../verification/README.md#body-and-group-balances), set `"certificate":{"tick":3,"balances":true,"check":true}`. This also checks relative point velocity, linear and angular impulse balances, and group kinetic energy including moving support work. Omit the pair and point filters so all reactions for the selected subdivisions are included. On failure inspect `failedCheck`, `failedSample` and, for body checks, `failedEndpoint`.
 
 ### Coupled normal impulses

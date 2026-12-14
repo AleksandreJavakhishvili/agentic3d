@@ -153,6 +153,8 @@ Earlier result with independent restoring springs. Running `refinePhysics(evalua
 
 The brush example now uses [12 Hz bending](MODELING.md#strand-dynamics). The [refinement sweep](../benchmarks/fibers/README.md#bending-and-timestep-sensitivity) measured 0.292 mm peak disagreement at four versus eight substeps. Existing scenes retain the original material unless they request bending. A horizontal load test on an upright strand checked equilibrium within 0.5% of a small-displacement reference. [Lean](../verification/README.md#fiber-bending) checks the two local solves algebraically and reconstructs stored bending energy from version 10 observations. Calibration against measured materials and trajectory validation through collisions remain open.
 
+[Contact inertia checks](../verification/README.md#reconstruct-contact-momentum) reconstruct both momenta of native rigid bodies in version 16 certificates. Lean also proves the fixed-pose rotational work identity for the three collider formulas. The oblique sphere tests include sliding and sticking with initial spin.
+
 ## Solid contact for fibers
 
 [Custom impact formulas](../verification/README.md#write-an-impact-formula) let agents attach unit-checked equations to a swept fiber impulse on either backend. Version 14 saves the expressions for independent Lean replay. Version 15 extends [formula checks to native rigid contacts](../verification/README.md#check-rigid-impacts-with-formulas) with dimension checks for mass and velocity and independent normal projections at every selected point.

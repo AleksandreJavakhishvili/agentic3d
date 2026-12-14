@@ -1,14 +1,12 @@
 import { z } from 'zod'
 import { id } from '../id.js'
-import { vectorSchema as vec } from './balance-certificate.js'
-import { literals } from './lean-values.js'
+import { literals, vectorSchema as vec, solidShapes, orientationSchema } from './lean-values.js'
 
 export const carrierMotionSchema = z.strictObject({
   velocityMmS: vec,
   spinRadS: vec,
-  orientation: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+  orientation: orientationSchema,
 })
-export const solidShapes = ['box', 'sphere', 'cylinder'] as const
 const spec = z.strictObject({
   mass: z.number().positive(),
   shape: z.enum(solidShapes),

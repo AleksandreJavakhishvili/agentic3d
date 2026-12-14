@@ -1,3 +1,8 @@
+import { z } from 'zod'
+export const vectorSchema = z.tuple([z.number(), z.number(), z.number()])
+export const orientationSchema = z.tuple([z.number(), z.number(), z.number(), z.number()])
+export const solidShapes = ['box', 'sphere', 'cylinder'] as const
+
 // Decode each finite binary64 value without a decimal round trip. A shared
 // power of two handles very small components, including subnormals.
 export function literals(values: number[]) {

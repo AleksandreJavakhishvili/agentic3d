@@ -771,3 +771,120 @@ test('rigid formulas check every selected point with independent mass and veloci
   })
   assert.equal(filtered.certificate!.status, 'verified')
 })
+
+for (const shape of ['sphere', 'box', 'cylinder'] as const) {
+  test('inertia replay verifies a spinning ' + shape + ' against its collider properties', async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const scene = sceneSchema.parse(graze)
+    Object.assign(scene.parts!.left, {
+      shape,
+      dimensions: shape === 'sphere' ? [4, 4, 4] : [4, 4, 6],
+      position: [0, 0, 2],
+      rotation: [24, 16, 35],
+    })
+    Object.assign(scene.parts!.right, { shape: 'box', dimensions: [100, 100, 2], position: [0, 0, -1] })
+    Object.assign(scene.physics!.bodies.left, {
+      shape,
+      velocity: [14, 5, -60],
+      angularVelocity: [2, 3, 5],
+      mass: 2.5,
+      friction: 0.2,
+      restitution: 0.3,
+      ccd: false,
+    })
+    Object.assign(scene.physics!.bodies.right, { shape: 'box', friction: 0.2, restitution: 0.3 })
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      label: 'Spin ' + shape,
+      scene,
+    })
+    const check = !!process.env.TEST_LEAN
+    const args = { steps: 1, revision }
+    const out = await studio.call('simulate', {
+      ...args,
+      certificate: {
+        tick: 1,
+        balances: 'inertia',
+        formulas: [{ name: 'compressive', expression: 'impulse.n >= 0' }],
+        check,
+      },
+    })
+    assert.deepEqual(out.frames, (await studio.call('simulate', args)).frames)
+    const cert = out.certificate!
+    assert.equal(cert.status, check ? 'verified' : 'unchecked', JSON.stringify(cert))
+    assert.equal(cert.inertiaChecks, 1)
+    const text = await readFile(cert.observations, 'utf8')
+    const packet = JSON.parse(text)
+    assert.equal(packet.version, 16)
+    assert.equal((await contactSource(text)).source, await readFile(cert.lean, 'utf8'))
+    const side = packet.samples[0].pair.indexOf('left')
+    const end = packet.samples[0].ends[side]
+    assert.equal(end.inertia.mass, 2.5)
+    assert.equal(end.inertia.shape, shape)
+    for (const [i, x] of scene.parts!.left.dimensions.entries())
+      assert.ok(Math.abs(end.inertia.dimensions[i] - x) < 1e-12)
+    assert.ok(Math.hypot(...end.after.angular) > 0)
+    delete end.inertia
+    await assert.rejects(contactSource(JSON.stringify(packet)), /contact inertia/)
+    if (!check) return
+    for (const field of ['momentum', 'angular', 'dimensions', 'orientation']) {
+      const altered = JSON.parse(text)
+      for (const sample of altered.samples) {
+        const body = sample.ends[side]
+        if (field === 'momentum' || field === 'angular') {
+          body.before[field][1] += 100
+          body.after[field][1] += 100
+        } else if (field === 'dimensions') body.inertia.dimensions[0] *= 3
+        else body.inertia.orientation = shape === 'sphere' ? [0, 0, 0, 0] : [0, 0, 0, 1]
+      }
+      const replay = await contactSource(JSON.stringify(altered))
+      const result = await checkContactSource(replay.source, replay.formulaChecks)
+      assert.equal(result.status, 'rejected', JSON.stringify({ field, result }))
+      if (result.status === 'rejected') {
+        assert.equal(result.failedCheck, 'inertia')
+        assert.equal(result.failedEndpoint, side)
+      }
+    }
+  })
+}
+
+test('inertia replay binds collider properties across subdivisions', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Coupled inertias',
+    scene: sceneSchema.parse(stress),
+  })
+  const cert = (
+    await studio.call('simulate', {
+      revision,
+      steps: 3,
+      certificate: { tick: 3, balances: 'inertia', check: !!process.env.TEST_LEAN },
+    })
+  ).certificate!
+  assert.equal(cert.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(cert))
+  assert.equal(cert.inertiaChecks, 9)
+  const data = JSON.parse(await readFile(cert.observations, 'utf8'))
+  if (process.env.TEST_LEAN) {
+    // This central collision has no spin. A bias in angular momentum
+    // cancels in the impulse balance and contributes no kinetic energy.
+    const biased = structuredClone(data)
+    for (const sample of biased.samples)
+      for (const end of sample.ends) {
+        end.before.angular[0] += 5
+        end.after.angular[0] += 5
+      }
+    const replay = async () => checkContactSource((await contactSource(JSON.stringify(biased))).source)
+    const result = await replay()
+    assert.equal(result.status, 'rejected')
+    if (result.status === 'rejected') assert.equal(result.failedCheck, 'inertia')
+    biased.version = 2
+    biased.filter.balances = true
+    for (const sample of biased.samples) for (const end of sample.ends) delete end.inertia
+    assert.equal((await replay()).status, 'verified')
+  }
+  data.samples[0].ends[0].inertia.mass *= 2
+  await assert.rejects(contactSource(JSON.stringify(data)), /Inconsistent collider properties/)
+})
