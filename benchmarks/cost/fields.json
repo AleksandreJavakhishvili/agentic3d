@@ -1,0 +1,69 @@
+{
+  "encoding": "o200k_base",
+  "ringFull": {
+    "total": 620,
+    "requests": [
+      9,
+      26
+    ],
+    "responses": [
+      298,
+      287
+    ]
+  },
+  "ringSelected": {
+    "total": 116,
+    "requests": [
+      14,
+      32
+    ],
+    "responses": [
+      40,
+      30
+    ]
+  },
+  "characterFull": {
+    "total": 37060,
+    "requests": [
+      9,
+      26
+    ],
+    "responses": [
+      18517,
+      18508
+    ]
+  },
+  "characterSelected": {
+    "total": 114,
+    "requests": [
+      14,
+      32
+    ],
+    "responses": [
+      38,
+      30
+    ]
+  },
+  "teaFull": {
+    "total": 55266,
+    "requests": [
+      9,
+      26
+    ],
+    "responses": [
+      27621,
+      27610
+    ]
+  },
+  "teaSelected": {
+    "total": 116,
+    "requests": [
+      14,
+      32
+    ],
+    "responses": [
+      40,
+      30
+    ]
+  }
+}

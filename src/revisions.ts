@@ -1,5 +1,5 @@
 import { isDeepStrictEqual as equal } from 'node:util'
-import type { z } from 'zod'
+import { z } from 'zod'
 import type { patchSchema } from './schema.js'
 import type { Scene } from './types.js'
 import { evaluate, patch, patchDepth } from './scene.js'
@@ -12,14 +12,61 @@ type Page = { offset: number; limit: number }
 const pointer = (key: string) => key.replaceAll('~', '~0').replaceAll('/', '~1')
 const object = (x: unknown): x is Record<string, unknown> =>
   x !== null && typeof x === 'object' && !Array.isArray(x)
-function hasEntry(value: unknown, name: string) {
+function hasEntry(value: unknown, name: string): value is Record<string, unknown> {
   return object(value) && Object.hasOwn(value, name)
 }
-function compact(value: unknown) {
-  if (value === undefined) return undefined
+export const selectFields = z
+  .array(
+    z
+      .string()
+      .max(240)
+      .regex(/^(?:\/(?:[^~/]|~[01])*)+$/, 'Expected a scene JSON Pointer, e.g. /materials/stone/color'),
+  )
+  .max(32)
+  .optional()
+  .describe(
+    'Return selected scene fields instead of the full scene. Use JSON Pointers or [] for metadata only. Values over 512 bytes return a digest.',
+  )
+
+type Field = { value: unknown } | { missing: true } | { bytes: number; sha256: string }
+function summarize(value: unknown): Field {
+  if (value === undefined) return { missing: true }
   const json = JSON.stringify(value)
   const bytes = Buffer.byteLength(json)
-  return bytes <= 512 ? value : { bytes, sha256: sha256(json) }
+  return bytes <= 512 ? { value } : { bytes, sha256: sha256(json) }
+}
+
+function compact(value: unknown) {
+  const field = summarize(value)
+  return 'value' in field ? field.value : field
+}
+
+function readPath(scene: Scene, parts: string[]) {
+  let value: unknown = scene
+  for (const part of parts) {
+    if (Array.isArray(value)) {
+      if (!/^(0|[1-9][0-9]*)$/.test(part) || !Object.hasOwn(value, part)) return undefined
+      value = value[Number(part)]
+    } else if (hasEntry(value, part)) {
+      value = value[part]
+    } else return undefined
+  }
+  return value
+}
+
+// A missing field is data, not a failed write. Validate pointer syntax before
+// committing and only read from the exact scene the store returned.
+export function revisionResponse(record: { revision: number; scene: Scene }, select?: string[]) {
+  if (!select) return record
+  const fields: Record<string, Field> = {}
+  for (const path of new Set(select)) {
+    const parts = path
+      .slice(1)
+      .split('/')
+      .map((key) => key.replaceAll('~1', '/').replaceAll('~0', '~'))
+    fields[path] = summarize(readPath(record.scene, parts))
+  }
+  return { revision: record.revision, fields }
 }
 
 // Keep vectors, tracks and buffers atomic. Do not hash values outside this page.
@@ -63,12 +110,7 @@ export function compareRevisions(store: Store, base: number, revision: number | 
 function conflicts(original: Scene, current: Scene, desired: Scene, changes: Patch) {
   const paths = new Set<string>()
   function check(parts: string[]) {
-    function read(scene: Scene) {
-      let value: unknown = scene
-      for (const key of parts)
-        value = object(value) && Object.hasOwn(value, key) ? value[key] : undefined
-      return value
-    }
+    const read = (scene: Scene) => readPath(scene, parts)
     const latest = read(current)
     if (!equal(latest, read(original)) && !equal(latest, read(desired)))
       paths.add('/' + parts.map(pointer).join('/'))

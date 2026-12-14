@@ -120,4 +120,4 @@ Run `npm run showcase` to produce five standalone HTML games, a modeled tea set,
 
 [One-shot character comparison](benchmarks/pip/README.md) pairs independent Codex builds from one red panda courier brief.
 
-See [revision review](docs/REVISIONS.md) for field diffs, conflict detection and the read-only history panel.
+Add `"select":["/exposure","/lights/key/power"]` to `inspect`, `edit`, `replace` or `restore` to receive just those values and revision metadata. See [revision review](docs/REVISIONS.md) for selection, field diffs, conflict detection and the read-only history panel.

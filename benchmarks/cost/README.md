@@ -10,15 +10,27 @@ Run `uv run benchmarks/cost/discovery.py` from the studio directory after instal
 
 | Interface | Listing | Follow-up responses | Total tokens | Reduction within interface |
 | --- | ---: | ---: | ---: | ---: |
-| CLI full help | 236,565 | 0 | 236,565 | baseline |
+| CLI full help | 236,957 | 0 | 236,957 | baseline |
 | CLI compact index, render help, material fields | 988 | 578 + 127 | 1,693 | 99.3% |
-| MCP full tool schemas | 135,662 | 0 | 135,662 | baseline |
-| MCP compact, all commands | 13,265 | 147 | 13,412 | 90.1% |
-| MCP compact, inspect + edit + render only | 955 | 147 | 1,102 | 99.2% |
+| MCP full tool schemas | 135,945 | 0 | 135,945 | baseline |
+| MCP compact, all commands | 13,548 | 147 | 13,695 | 89.9% |
+| MCP compact, inspect + edit + render only | 1,096 | 147 | 1,243 | 99.1% |
 
 Counts use `o200k_base` on CLI stdout including its trailing newline, or compact JSON serialization of the SDK's MCP list and tool results. Full listings already contain the requested fields. Compact MCP retains the individual tool names and resolves `changes.materials.*` with one additional call. The three-command selection deliberately narrows the available tools. [Configuration and examples](../../README.md#agent-access) cover both modes.
 
 These measurements isolate discovery. A client may cache, transform or defer tool schemas. Request messages, protocol envelopes, model output, reasoning, render images and repeated turns are excluded. The earlier Pip tasks below have separate billing counters. This study does not measure a new end-to-end cost advantage over Blender.
+
+## Selected field token counts
+
+Run `uv run benchmarks/cost/discovery.py fields` to reproduce [the counters](fields.json). Each [trial](fields.mjs) loads a checked-in scene into an isolated MCP server, reads exposure and adds 0.25 using the inspected revision. The script checks both values and the revision increment. Full and selected runs use identical fixtures and edits. The selected run requests `/exposure` on both calls.
+
+| Fixture | Full messages | Selected messages | Reduction |
+| --- | ---: | ---: | ---: |
+| Allegra | 620 | 116 | 81.3% |
+| Pip round six | 37,060 | 114 | 99.7% |
+| Jade tea service | 55,266 | 116 | 99.8% |
+
+Totals count two compact MCP SDK requests and two results using `o200k_base`. Selection costs 11 extra request tokens per trial. The saving comes from omitting unrelated scene data in both replies. Setup, discovery, transport envelopes, model context and inference are excluded. This measures a narrow read and write when the field name is already known. For open-ended modeling the agent may need the rest of the scene.
 
 ## Agent usage
 

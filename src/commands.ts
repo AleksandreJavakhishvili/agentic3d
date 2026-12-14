@@ -25,7 +25,7 @@ import {
   simulationOverrides,
 } from './motion.js'
 import { bakeSchema } from './glb-motion.js'
-import { compareRevisions, reviewEdit } from './revisions.js'
+import { compareRevisions, reviewEdit, revisionResponse, selectFields } from './revisions.js'
 import { qualityShape } from './tracer.js'
 import { labShape, packageLab } from './surfaces/lab.js'
 import { fleetShape, simulateFleet } from './drone/fleet.js'
@@ -109,6 +109,7 @@ const revisionPage = {
   limit: z.int().min(1).max(100).default(30),
 }
 const read = { revision: revision.optional() }
+const revisionWrite = { ...write, select: selectFields }
 const output = {
   motion: bakeSchema
     .optional()
@@ -539,13 +540,13 @@ export const commands = {
   ),
   inspect: command(
     'Read a portable scene, its revision and instance counts.',
-    { revision: revision.optional() },
+    { ...read, select: selectFields },
     (store, args) => {
       const record = store.get(args.revision)
       const { model } = evaluate(record.scene)
       const instances = Object.values(model.objects)
       return {
-        ...record,
+        ...revisionResponse(record, args.select),
         objects: instances.length,
         triangles: instances.reduce((n, o) => n + model.meshes[o.mesh].indices.length / 3, 0),
       }
@@ -571,18 +572,18 @@ export const commands = {
   ),
   edit: command(
     'Commit a partial scene change atomically. Named materials and lights merge field by field.',
-    { ...write, changes: patchSchema },
-    (store, a) => store.edit(a.base, a.label, a.changes),
+    { ...revisionWrite, changes: patchSchema },
+    (store, a) => revisionResponse(store.edit(a.base, a.label, a.changes), a.select),
   ),
   replace: command(
     'Load a complete scene as a new revision.',
-    { ...write, scene: sceneSchema },
-    (store, a) => store.commit(a.base, a.label, a.scene),
+    { ...revisionWrite, scene: sceneSchema },
+    (store, a) => revisionResponse(store.commit(a.base, a.label, a.scene), a.select),
   ),
   restore: command(
     'Copy an earlier revision into a new revision without erasing history.',
-    { ...write, revision },
-    (store, a) => store.commit(a.base, a.label, store.get(a.revision).scene),
+    { ...revisionWrite, revision },
+    (store, a) => revisionResponse(store.commit(a.base, a.label, store.get(a.revision).scene), a.select),
   ),
   render: command(
     'Render native PNG and report whole-image exposure metrics. Optional changes are temporary.',

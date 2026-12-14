@@ -2,6 +2,31 @@
 
 Each workspace has one linear sequence of immutable revisions. Use `history` to find earlier revision numbers. Open **Scene → Revision history** in the browser or desktop viewer to compare the saved head with one of the last 499 earlier revisions. This compares authored scenes. Temporary renders and their lighting overrides stay in the gallery.
 
+## Read selected fields
+
+Use `select` with `inspect`, `edit`, `replace` or `restore` to bound the reply. Omit it to receive the full scene as usual. The same option works through CLI, MCP and SDK. A write returns fields from the accepted revision, including defaults and normalized values. This avoids a second read that might see another agent's edits.
+
+```ts
+const select = ['/exposure', '/camera/eye/2']
+const current = await studio.call('inspect', { select })
+const exposure = current.fields['/exposure']
+if ('value' in exposure && typeof exposure.value === 'number') {
+  const saved = await studio.call('edit', {
+    base: current.revision, label: 'Lighten',
+    changes: { exposure: exposure.value + 0.25 }, select,
+  })
+  console.log(saved.revision, saved.fields)
+}
+```
+
+Use up to 32 nonempty JSON Pointers, each up to 240 characters. A path from `diff` works directly. Escape a literal slash as `~1` and a tilde as `~0`. Array indices start at zero. Names are case sensitive. Each unique key in `fields` holds one of the following.
+
+- `{value: ...}` holds the requested data, including null.
+- `{missing: true}` indicates an absent path. A missing path is a valid result, including after a deletion.
+- `{bytes, sha256}` describes a value above 512 UTF-8 bytes of compact JSON. Select a deeper path or omit selection when you need the whole value.
+
+Pass `select: []` to get the revision and an empty fields object. Inspection also returns object and triangle counts. Invalid pointer syntax fails before writing. Selection only controls the reply. The engine still evaluates the scene, enforces the revision guard and stores the complete project.
+
 ## Inspect a change
 
 ```sh

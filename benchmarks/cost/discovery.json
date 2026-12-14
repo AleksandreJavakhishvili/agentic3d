@@ -1,37 +1,37 @@
 {
   "encoding": "o200k_base",
   "cliFull": {
+    "total": 236957,
     "responses": [
-      236565
-    ],
-    "total": 236565
+      236957
+    ]
   },
   "cliFocused": {
+    "total": 1693,
     "responses": [
       988,
       578,
       127
-    ],
-    "total": 1693
+    ]
   },
   "mcpFull": {
+    "total": 135945,
     "responses": [
-      135662
-    ],
-    "total": 135662
+      135945
+    ]
   },
   "mcpCompact": {
+    "total": 13695,
     "responses": [
-      13265,
+      13548,
       147
-    ],
-    "total": 13412
+    ]
   },
   "mcpSelected": {
+    "total": 1243,
     "responses": [
-      955,
+      1096,
       147
-    ],
-    "total": 1102
+    ]
   }
 }

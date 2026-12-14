@@ -1,13 +1,6 @@
 // Emit only public tool metadata. Use a fresh database for every server.
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-const cwd = fileURLToPath(new URL('../../', import.meta.url))
+import { withMcp, cwd } from './client.mjs'
 function cli(...args) {
   return execFileSync(process.execPath, ['--import', 'tsx', 'src/cli.ts', ...args], {
     cwd,
@@ -16,17 +9,7 @@ function cli(...args) {
   })
 }
 async function mcp(...args) {
-  const client = new Client({ name: 'discovery-benchmark', version: '1' })
-  const home = mkdtempSync(join(tmpdir(), 'agentic3d-discovery-'))
-  try {
-    await client.connect(
-      new StdioClientTransport({
-        command: process.execPath,
-        cwd,
-        args: ['--import', 'tsx', 'src/mcp.ts', ...args],
-        env: { AGENTIC3D_HOME: home, PATH: process.env.PATH ?? '' },
-      }),
-    )
+  return withMcp(args, async (client) => {
     const listing = JSON.stringify(await client.listTools())
     const responses = [listing]
     if (args.includes('--compact')) {
@@ -38,10 +21,7 @@ async function mcp(...args) {
       responses.push(JSON.stringify(result))
     }
     return responses
-  } finally {
-    await client.close()
-    rmSync(home, { recursive: true, force: true })
-  }
+  })
 }
 const compact = ['--compact', 'help']
 console.log(

@@ -48,6 +48,16 @@ test('compact discovery scopes available tools and retains validation and revisi
   const saved = JSON.parse((accepted.content as { text: string }[])[0].text)
   assert.equal(saved.scene.materials.stone.color, '#bce4ff')
   assert.equal(saved.revision, 2)
+  const projected = await call('edit', {
+    ...change,
+    base: 2,
+    changes: { exposure: 0 },
+    select: ['/exposure'],
+  })
+  assert.deepEqual(JSON.parse((projected.content as { text: string }[])[0].text), {
+    revision: 3,
+    fields: { '/exposure': { value: 0 } },
+  })
   assert.equal((await call('edit', change)).isError, true)
 })
 

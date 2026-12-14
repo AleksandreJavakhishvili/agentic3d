@@ -9,17 +9,27 @@ export { importOBJ } from './assets.js'
 type Registry = typeof commands
 export type Command = keyof Registry
 export type Input<K extends Command> = z.input<Registry[K]['schema']>
-export type Result<K extends Command> = Awaited<ReturnType<Registry[K]['run']>>
+type Response<K extends Command> = Awaited<ReturnType<Registry[K]['run']>>
+export type Result<K extends Command, A = {}> = K extends 'inspect' | 'edit' | 'restore' | 'replace'
+  ? A extends { select: string[] }
+    ? Extract<Response<K>, { fields: unknown }>
+    : 'select' extends keyof A
+      ? Response<K>
+      : Extract<Response<K>, { scene: unknown }>
+  : Response<K>
 
 /** Opens the same workspace as the CLI, MCP server and viewer. */
 export function openStudio() {
   const store = new Store()
   let closed = false
   return {
-    async call<K extends Command>(name: K, input: Input<K>): Promise<Result<K>> {
+    async call<K extends Command, A extends Input<K> = Input<K>>(
+      name: K,
+      input: Input<K> & A,
+    ): Promise<Result<K, A>> {
       if (closed) throw Error('Studio is closed')
       // Dynamic lookup loses the correlation between a command key and its return type.
-      return (await execute(store, name, input)) as Result<K>
+      return (await execute(store, name, input)) as Result<K, A>
     },
     close() {
       if (!closed) store.close()
