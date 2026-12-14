@@ -1,4 +1,9 @@
-import { expandCompounds, colliderGroups } from './physics/compound.js'
+import {
+  expandCompounds,
+  colliderGroups,
+  prepareAssemblies,
+  type DynamicPiece,
+} from './physics/compound.js'
 import { vehicles, vehicleSchema, type VehicleInput } from './physics/vehicle.js'
 import { walkingSystem, walkSchema, type WalkInput } from './physics/walk.js'
 import { sensorSystem } from './physics/sensors.js'
@@ -70,6 +75,7 @@ const body = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('kinematic'), compound, walk: walkSchema.optional(), ...contact }),
   z.strictObject({
     type: z.literal('dynamic'),
+    compound,
     vehicle: vehicleSchema.optional(),
     ...contact,
     mass: z.number().positive().default(1),
@@ -209,6 +215,7 @@ function prepare(frame: Frame) {
       throw Error('Invalid physics dimensions for ' + name)
     return {
       name,
+      assembly: undefined as DynamicPiece | undefined,
       owner: owners.get(name) ?? name,
       config: bodies[name],
       groups: groups(bodies[name], bodies[name].collidesWith),
@@ -222,6 +229,11 @@ function prepare(frame: Frame) {
       half,
     }
   })
+  if (owners.size) prepareAssemblies(instances)
+  if (instances.some((i) => i.assembly)) {
+    if (backend === 'native' && cloth.length) throw Error('Native cloth cannot use dynamic compounds')
+    if (dynamic.length) throw Error('Dynamic strands cannot use dynamic compounds')
+  }
   return {
     gravity,
     dt,
@@ -342,6 +354,11 @@ export async function openPhysics(
       throw Error('Expected dynamic carrier: ' + name)
   }
   const { instances, dt } = input
+  if (
+    instances.some((i) => i.assembly) &&
+    (options.auditImpacts || options.auditSprings || options.onContact || options.carrierProbe)
+  )
+    throw Error('Physics certificates and impulse audits require single dynamic colliders')
   const count = frame.scene.physics?.substeps ?? 1
   if (options.fiberProbe) {
     const { entity, body, link, substep } = options.fiberProbe
@@ -719,11 +736,22 @@ export async function openPhysics(
       }
       return [...unique.values()].sort()
     },
+    compoundMass(name: string) {
+      const assembly = instances[index(name)].assembly
+      if (!assembly) return null
+      return {
+        centerLocalMm: assembly.center.toArray(),
+        inertiaKgMm2: assembly.tensor.toArray(),
+        parts: members
+          .get(name)!
+          .map((j) => ({ name: instances[j].name, massKg: instances[j].assembly!.mass })),
+      }
+    },
     dynamicCenter(name: string) {
       const i = mobileIndex(name)
-      const { center, position, rotation } = instances[i]
+      const { center, position, rotation, assembly } = instances[i]
       return authored.has(name)
-        ? center.clone().applyQuaternion(rotation).add(position)
+        ? (assembly?.center ?? center).clone().applyQuaternion(rotation).add(position)
         : solver.motion(i).position
     },
     planPath(query: PathQuery) {
@@ -756,8 +784,10 @@ export async function openPhysics(
       solver.reset(i)
       strands?.reset(i, ticks * dt)
       energy?.boundary()
-      authored.add(name)
-      invalidated.add(name)
+      for (const j of members.get(name)!) {
+        authored.add(instances[j].name)
+        invalidated.add(instances[j].name)
+      }
     },
     /** Change physical interactions without disabling the body. Omit layers to restore the scene filter. */
     setCollisions(name: string, layers?: string[]) {
@@ -823,6 +853,11 @@ export async function simulate(
   const start = options.profile ? performance.now() : 0
   const probe = options.mechanicalProbe
   const count = frame.scene.physics?.substeps ?? 1
+  if (
+    probe &&
+    Object.values(frame.scene.physics?.bodies ?? {}).some((b) => b.type === 'dynamic' && b.compound)
+  )
+    throw Error('Mechanical certificates require single dynamic colliders')
   if (probe?.substep && probe.substep > count) throw Error('Mechanical substep exceeds scene substeps')
   const world: PhysicsWorld = await openPhysics(frame, {
     onEnergy: probe

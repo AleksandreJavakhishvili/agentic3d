@@ -488,7 +488,7 @@ Keep per-tick turns below 180 degrees. Use matching endpoints for loops. Discont
 
 ### Compound colliders
 
-A fixed or animated kinematic body can include several rigid descendants. Give each collider its own visible part. In [Sun Arcade](../examples/sun-arcade.json) the crossbar and two posts form a single obstacle with an open middle. The prefab defines this body.
+A fixed, animated kinematic or dynamic body can include several rigid descendants. Give each collider its own visible part. In [Sun Arcade](../examples/sun-arcade.json) the crossbar and two posts form a single obstacle with an open middle. The prefab defines this body.
 
 ```json
 {
@@ -500,12 +500,20 @@ A fixed or animated kinematic body can include several rigid descendants. Give e
 }
 ```
 
-The root shape always participates. The keys of `compound` name parts in the same assembly or prefab. Each value is `box`, `sphere` or `cylinder`. Each shape fits that part's own scaled mesh bounds. Offsets and rotations follow the part hierarchy in millimetres. Animate the root or its parent. Members must keep a fixed pose relative to the root and cannot have their own bodies, cloth, live fibers or independent animation.
+The root shape always participates. The keys of `compound` name parts in the same assembly or prefab. Each value is `box`, `sphere` or `cylinder`. Each shape fits that part's own scaled mesh bounds. Offsets and rotations follow the part hierarchy in millimetres. For kinematic bodies, animate the root or its parent. Members must keep a fixed pose relative to the root and cannot have their own bodies, cloth, live fibers or independent animation.
 
 - Use the root ID for contacts, rules, springs, joints, collision filters, enabling, exclusions and `solidContacts`. A compound sensor emits one overlap per other body, even when several parts intersect. Low-level impact and fiber certificates select the specific physical part by ID.
 - `world.colliderParts(name)` lists fitted part IDs, primitive types and dimensions. `colliderDimensions(name)` still measures the root primitive. A ray or shape hit returns the root as `body` and a child hit adds `part`. A cast from a compound with no explicit shape sweeps each member by the same displacement. A child probe adds `sourcePart`. A ray from a body uses the root collider center. Queries skip the entire source.
 - Route planning checks each obstacle primitive and groups deferred motion by root. Timed planning checks the resulting trajectory. For a floor, use the main supporting box as the root. Each child remains an obstacle.
-- Both backends use separate primitive handles internally and sample animated poses on the shared integration clock. Increase substeps for rapid rotations, because each offset member interpolates its own motion between samples. This implementation covers fixed and kinematic bodies. Freely moving compounds need shared inertia and impulse response. Walking characters still use one collider.
+- Both backends use separate primitive handles internally and sample animated poses on the shared integration clock. Increase substeps for rapid rotations, because each offset member interpolates its own motion between samples. Spinning dynamic assemblies use bounded subdivisions in the native solver.
+
+### Dynamic compound mass
+
+Set the root to `"type": "dynamic"` and give it the total `mass` in kg. The engine distributes mass in proportion to fitted collider volumes. Intersecting volumes contribute once per shape. For example, two identical 2 mm cubes with centers 6 mm apart and a total mass of 2 kg have their center of mass halfway between the cubes. The moment about a perpendicular axis through that center is 2 × (2/3 + 3²) = 58/3 kg mm².
+
+`world.compoundMass(name)` returns each part's mass, the center relative to the root origin in scaled millimeters and the symmetric 3×3 inertia tensor in root axes as nine numbers. Single colliders and immovable assemblies return null. Local impulse offsets, joint mounts and spring mounts start at the center of mass. A hit on any part acts on the whole body. The [tests](../tests/compound.test.ts) exercise these calculations with an off-axis impulse, overlapping primitives and a rotating assembly.
+
+Rapier uses one rigid body with multiple colliders and keeps dynamic assemblies awake to preserve slow rotations. Native integrates the combined inertia tensor and computes contacts at individual shapes. Use ordinary energy readings for diagnostics. Impulse audits, simulation profiling and mechanical certificates still require single dynamic colliders. Scenes with dynamic strands or native cloth cannot include dynamic compounds yet. Walking characters and vehicle chassis require one collider.
 
 ### Tidal Crossing
 

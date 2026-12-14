@@ -1,3 +1,6 @@
+import { Matrix3, Vector3, type Quaternion } from 'three'
+import { massProperties } from './impulse.js'
+
 import { poseSampler } from '../animated-pose.js'
 import { expandedParts } from '../game/prefabs.js'
 import type { Scene } from '../types.js'
@@ -10,12 +13,14 @@ type Physics = NonNullable<Scene['physics']>
 export function expandCompounds(scene: Scene, physics: Physics, ids: Set<string>) {
   const { bodies } = physics
   const owners = new Map<string, string>()
-  const roots = Object.entries(bodies).filter(([, b]) => b.type !== 'dynamic' && b.compound)
+  const roots = Object.entries(bodies).filter(([, b]) => b.compound)
   if (!roots.length) return owners
   const layout = expandedParts(scene)
   const sample = poseSampler(scene, ids, layout)
   for (const [name, body] of roots) {
-    if (body.type === 'dynamic' || !body.compound) continue
+    if (!body.compound) continue
+    if (body.type === 'dynamic' && body.vehicle)
+      throw Error('Vehicles require a single chassis collider')
     if (body.type === 'kinematic' && body.walk)
       throw Error('Walking requires a single collider: ' + name)
     for (const [child, shape] of Object.entries(body.compound)) {
@@ -51,4 +56,83 @@ export function colliderGroups(instances: PhysicsInput['instances']) {
     else groups.set(owner, [i])
   })
   return groups
+}
+
+export type DynamicPiece = {
+  root: number
+  rotation: Quaternion
+  origin: Vector3
+  localCenter: Vector3
+  offset: Vector3
+  mass: number
+  center: Vector3
+  tensor: Matrix3
+  inverseTensor: Matrix3
+  bound: number
+  size: number
+}
+
+type Instances = PhysicsInput['instances']
+function volume({ half: { x, y, z }, config }: Instances[number]) {
+  switch (config.shape) {
+    case 'box':
+      return 8 * x * y * z
+    case 'sphere':
+      return (4 * Math.PI * Math.max(x, y, z) ** 3) / 3
+    case 'cylinder':
+      return 2 * Math.PI * Math.max(x, y) ** 2 * z
+  }
+}
+
+// Work in the root's rotated frame with scale already baked into lengths.
+// Each fitted primitive contributes once, including any overlapping volume.
+export function prepareAssemblies(instances: Instances): void {
+  for (const [name, indices] of colliderGroups(instances)) {
+    if (indices.length === 1) continue
+    const root = indices.find((i) => instances[i].name === name)!
+    const base = instances[root],
+      config = base.config
+    if (config.type !== 'dynamic') continue
+    const inverse = base.rotation.clone().invert()
+    const total = indices.reduce((sum, i) => sum + volume(instances[i]), 0)
+    const center = new Vector3()
+    const parts = indices.map((i) => {
+      const instance = instances[i]
+      const rotation = inverse.clone().multiply(instance.rotation).normalize()
+      const origin = instance.position.clone().sub(base.position).applyQuaternion(inverse)
+      const localCenter = instance.center.clone().applyQuaternion(rotation).add(origin)
+      const mass = (config.mass * volume(instance)) / total
+      center.addScaledVector(localCenter, mass / config.mass)
+      return { instance, rotation, origin, localCenter, mass }
+    })
+    const tensor = new Matrix3().multiplyScalar(0)
+    let bound = 0,
+      size = Infinity
+    const pieces = parts.map((part) => {
+      const { instance, localCenter, rotation, mass } = part
+      const offset = localCenter.clone().sub(center)
+      const props = massProperties({ ...config, shape: instance.config.shape, mass }, instance.half)
+      bound = Math.max(bound, offset.length() + props.bound)
+      size = Math.min(size, props.size)
+      // Rotate principal moments and apply the parallel-axis theorem.
+      const axes = [0, 1, 2].map((k) => new Vector3().setComponent(k, 1).applyQuaternion(rotation))
+      for (let j = 0; j < 3; j++)
+        for (let k = 0; k < 3; k++) {
+          let value =
+            mass * ((j === k ? offset.lengthSq() : 0) - offset.getComponent(j) * offset.getComponent(k))
+          axes.forEach(
+            (axis, l) =>
+              (value +=
+                (axis.getComponent(j) * axis.getComponent(k)) / props.invInertia.getComponent(l)),
+          )
+          tensor.elements[j + 3 * k] += value
+        }
+      return { ...part, offset }
+    })
+    const inverseTensor = tensor.clone().invert()
+    if (!(tensor.determinant() > 0) || !inverseTensor.elements.every(Number.isFinite))
+      throw Error('Invalid compound inertia: ' + name)
+    for (const { instance, ...piece } of pieces)
+      instance.assembly = { ...piece, root, center, tensor, inverseTensor, size, bound }
+  }
 }

@@ -1,6 +1,6 @@
 import { atSpeed, type Restitution } from './restitution.js'
 import type { PhysicsInput, Solver } from '../physics.js'
-import { Quaternion, Vector3 } from 'three'
+import { type Matrix3, Quaternion, Vector3 } from 'three'
 
 export function carrierMotion({ velocity, spin, orientation }: ReturnType<Solver['motion']>) {
   return {
@@ -12,6 +12,8 @@ export function carrierMotion({ velocity, spin, orientation }: ReturnType<Solver
 
 type Body = {
   invMass: number
+  inverseTensor?: Matrix3
+  tensor?: Matrix3
   invInertia: Vector3
   position: Vector3
   velocity: Vector3
@@ -21,13 +23,22 @@ type Body = {
   radius: number
 }
 
-// Apply the diagonal inverse inertia tensor in the body's principal frame.
+export function spinMomentum(b: Pick<Body, 'tensor' | 'invInertia'>, local: Vector3) {
+  return b.tensor ? local.applyMatrix3(b.tensor) : local.divide(b.invInertia)
+}
+export function angularVelocity(b: Pick<Body, 'inverseTensor' | 'invInertia'>, local: Vector3) {
+  return b.inverseTensor ? local.applyMatrix3(b.inverseTensor) : local.multiply(b.invInertia)
+}
 export function torque(body: Body, moment: Vector3) {
-  return moment
-    .clone()
-    .applyQuaternion(body.inverse)
-    .multiply(body.invInertia)
-    .applyQuaternion(body.orientation)
+  return angularVelocity(body, moment.clone().applyQuaternion(body.inverse)).applyQuaternion(
+    body.orientation,
+  )
+}
+export function bodyProperties({ config, half, assembly }: PhysicsInput['instances'][number]) {
+  const props = massProperties(config, half)
+  if (!assembly) return props
+  const { tensor, inverseTensor, bound, size } = assembly
+  return { ...props, tensor, inverseTensor, bound, size, radius: 0, cylinder: false }
 }
 
 export function massProperties(config: PhysicsInput['instances'][number]['config'], half: Vector3) {

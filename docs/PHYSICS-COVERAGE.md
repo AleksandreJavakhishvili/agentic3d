@@ -2,6 +2,17 @@
 
 This checklist counts workflows an agent can request through Agentic3D's scene format, commands or live world API. It includes both backends and shared engine layers. A dependency's private API does not count. Each row has equal weight for this inventory. The choice of rows favors interactive scenes, asset dynamics and agent verification. It gives no percentage of another library's implementation or physical accuracy.
 
+## Coverage by backend
+
+| Where the workflow runs | Count | Scope |
+| --- | ---: | --- |
+| Either backend | 15 | Basic body dynamics, primitive collisions, loads, materials, filters, contacts, sensors, walking, vehicles, rays, sweeps, springs, replay, cloth and fibers |
+| Rapier required | 2 | Mechanical joints and motor controls |
+| Native required for the full workflow | 1 | Recorded rigid impact verification, including selected Lean checks |
+| Partial across the platform | 2 | Continuous collision detection and complex collider geometry |
+
+Native plus the shared engine layers covers 16 of the 20 rows at the scopes below. Enabling Rapier brings the platform to 18. The two partial rows count toward neither total. An individual scene uses one backend. For instance, a Rapier hinge and the native rigid impact verifier cannot currently operate on the same simulation.
+
 ## Supported workflows (18)
 
 | Workflow | Scope and evidence |
@@ -30,7 +41,7 @@ This checklist counts workflows an agent can request through Agentic3D's scene f
 | Workflow | Boundary |
 | --- | --- |
 | Detect collisions between timesteps | Native checks [all six primitive pair types](PHYSICS.md#hidden-rigid-crossings) under specific orientation and motion conditions. Tumbling shapes, skew cylinder pairs, oblique box–cylinder pairs and offset driven centers rely on bounded subdivisions. |
-| Attach complex colliders | [Compound colliders](PHYSICS.md#compound-colliders) support fixed and animated assemblies on both backends. Dynamic compounds, rigid capsules, convex hulls, triangle meshes and terrain remain open. [Tests](../tests/compound.test.ts) |
+| Attach complex colliders | [Compound colliders](PHYSICS.md#compound-colliders) support fixed, animated and freely moving assemblies on both backends. Rigid capsules, convex hulls, triangle meshes and terrain remain open. [Tests](../tests/compound.test.ts) |
 
 ## How to interpret the result
 

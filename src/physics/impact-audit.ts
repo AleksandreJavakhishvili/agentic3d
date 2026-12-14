@@ -1,3 +1,4 @@
+import { spinMomentum } from './impulse.js'
 import { atSpeed, type Restitution } from './restitution.js'
 import type { SweepHit, SweepSample } from './rigid-crossing.js'
 import { Vector3 } from 'three'
@@ -78,11 +79,9 @@ export function rigidState(
 ) {
   const momentum = body.invMass ? body.velocity.clone().divideScalar(body.invMass) : new Vector3()
   const angular = body.invMass
-    ? body.spin
-        .clone()
-        .applyQuaternion(body.inverse)
-        .divide(body.invInertia)
-        .applyQuaternion(body.inverse.clone().invert())
+    ? spinMomentum(body, body.spin.clone().applyQuaternion(body.inverse)).applyQuaternion(
+        body.inverse.clone().invert(),
+      )
     : new Vector3()
   return { momentum, angular, energy: (body.velocity.dot(momentum) + body.spin.dot(angular)) / 2 }
 }

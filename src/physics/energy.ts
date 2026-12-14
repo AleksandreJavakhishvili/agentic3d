@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
 import type { Loads } from './forces.js'
-import { massProperties } from './impulse.js'
+import { bodyProperties } from './impulse.js'
 import { rigidState } from './impact-audit.js'
 import type { springSystem } from './springs.js'
 import type { strandSystem } from './strands.js'
@@ -26,13 +26,13 @@ export function energyAudit(
   if (strands && !strands.massKg)
     throw Error('Energy accounting requires physics.strandNodeMassKg for dynamic fibers')
   const gravity = new Vector3(...input.gravity)
-  const props = input.instances.map(({ config, half }) => massProperties(config, half))
+  const props = input.instances.map(bodyProperties)
   function measure() {
     let rigidKineticJ = 0,
       gravityJ = 0
     const motions = input.instances.map(({ name, config }, i) => {
       const motion = solver.motion(i)
-      if (config.type === 'dynamic' && !disabled.has(name)) {
+      if (name === input.instances[i].owner && config.type === 'dynamic' && !disabled.has(name)) {
         const body = { ...props[i], ...motion, inverse: motion.orientation.clone().invert() }
         rigidKineticJ += rigidState(body).energy * joule
         gravityJ -= config.mass * gravity.dot(motion.position) * joule

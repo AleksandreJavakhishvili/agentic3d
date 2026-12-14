@@ -64,6 +64,7 @@ export const jointSchema = z
   })
 
 type Instance = {
+  assembly?: { center: Vector3 }
   name: string
   config: { type: string }
   position: Vector3
@@ -94,7 +95,7 @@ export function prepareJoints(joints: Record<string, Joint>, instances: Instance
     if (first.config.type !== 'dynamic' && second.config.type !== 'dynamic')
       throw Error('Joint needs a dynamic body: ' + name)
     const offsetA = new Vector3(...config.anchorA)
-    const anchorA = offsetA.clone().add(first.center)
+    const anchorA = offsetA.clone().add(first.assembly?.center ?? first.center)
     const inverse = second.rotation.clone().invert()
     const anchorB = anchorA
       .clone()
@@ -102,7 +103,7 @@ export function prepareJoints(joints: Record<string, Joint>, instances: Instance
       .add(first.position)
       .sub(second.position)
       .applyQuaternion(inverse)
-    const offsetB = anchorB.clone().sub(second.center)
+    const offsetB = anchorB.clone().sub(second.assembly?.center ?? second.center)
     // Both frames start coincident even for rotated bodies and prefab placements.
     const frameA = new Quaternion()
     if ('axis' in config)

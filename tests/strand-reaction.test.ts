@@ -24,6 +24,7 @@ for (const backend of [native, rapier])
         {
           name: 'ball',
           owner: 'ball',
+          assembly: undefined,
           config: bodies.ball,
           groups: 0x10001,
           drive: undefined,

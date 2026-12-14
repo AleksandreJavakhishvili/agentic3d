@@ -8,16 +8,17 @@ function compareNames(a: string, b: string) {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
-function collider({ config, half: { x, y, z } }: PhysicsInput['instances'][number]) {
+function collider({ config, assembly, half: { x, y, z } }: PhysicsInput['instances'][number]) {
+  const rotation = assembly?.rotation.clone() ?? new Quaternion()
   switch (config.shape) {
     case 'box':
-      return RAPIER.ColliderDesc.cuboid(x, y, z)
+      return RAPIER.ColliderDesc.cuboid(x, y, z).setRotation(rotation)
     case 'sphere':
       return RAPIER.ColliderDesc.ball(Math.max(x, y, z))
     case 'cylinder':
       // Rapier's cylinder axis is Y. Studio's is Z.
       return RAPIER.ColliderDesc.cylinder(z, Math.max(x, y)).setRotation(
-        new Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2),
+        rotation.multiply(new Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2)),
       )
   }
 }
@@ -40,33 +41,39 @@ export const backend: PhysicsBackend = {
         joints?.flatMap(({ a, b, config }) => ('motor' in config && config.motor ? [a, b] : [])),
       )
       const names = new Map<number, string>()
-      const bodies = instances.map((instance, index) => {
-        const { config, position, rotation, center } = instance
+      const rigid = instances.map((instance, index) => {
+        if (instance.assembly && instance.assembly.root !== index) return
+        const { config, position, rotation } = instance
         const desc =
           config.type === 'fixed'
             ? RAPIER.RigidBodyDesc.fixed()
             : config.type === 'kinematic'
               ? RAPIER.RigidBodyDesc.kinematicPositionBased()
               : RAPIER.RigidBodyDesc.dynamic()
-                  .setCanSleep(!drivenByMotor.has(index))
+                  // Slow assemblies can still have considerable tip speed.
+                  .setCanSleep(!instance.assembly && !drivenByMotor.has(index))
                   .setLinvel(...config.velocity)
                   .setAngvel(new Vector3(...config.angularVelocity))
                   .setCcdEnabled(config.ccd)
-        const body = world.createRigidBody(
+        return world.createRigidBody(
           desc.setTranslation(position.x, position.y, position.z).setRotation(rotation),
         )
+      })
+      const bodies = instances.map((instance, index) => {
+        const { config, assembly } = instance
+        const center = assembly?.localCenter ?? instance.center
+        const body = rigid[assembly?.root ?? index]!
         const shape = collider(instance)
           .setCollisionGroups(instance.groups)
           .setTranslation(center.x, center.y, center.z)
           .setFriction(config.friction)
           .setRestitution(config.restitution)
-        if (config.type === 'dynamic') shape.setMass(config.mass)
+        if (config.type === 'dynamic') shape.setMass(assembly?.mass ?? config.mass)
         const physical = world.createCollider(shape, body)
-        names.set(physical.handle, instance.name)
-        // Make impulses valid before the very first integration step.
-        if (config.type === 'dynamic') body.recomputeMassPropertiesFromColliders()
+        names.set(physical.handle, instance.assembly ? instance.owner : instance.name)
         return { body, instance, physical }
       })
+      for (const body of rigid) if (body?.isDynamic()) body.recomputeMassPropertiesFromColliders()
       const motors = new Map<string, (value: number) => void>()
       const silent = new Set<string>()
       for (const { name, a, b, config, anchorA, anchorB, frameA, frameB } of joints ?? []) {
@@ -238,6 +245,10 @@ export const backend: PhysicsBackend = {
               if (config.type === 'fixed') return [name, matrix.slice()]
               const position = new Vector3().copy(body.translation())
               const rotation = new Quaternion().copy(body.rotation()).normalize()
+              if (instance.assembly) {
+                position.add(instance.assembly.origin.clone().applyQuaternion(rotation))
+                rotation.multiply(instance.assembly.rotation)
+              }
               return [name, new Matrix4().compose(position, rotation, scale).toArray()]
             }),
           ),

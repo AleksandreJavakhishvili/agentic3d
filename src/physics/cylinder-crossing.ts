@@ -56,6 +56,7 @@ function axis(body: Body) {
 }
 
 export function changesOrientation(body: Body) {
+  if (body.instance.assembly) return !!(body.spin.lengthSq() || body.moment?.lengthSq())
   if (body.radius) return false
   if (body.moment?.lengthSq()) return true
   if (!body.spin.lengthSq()) return false

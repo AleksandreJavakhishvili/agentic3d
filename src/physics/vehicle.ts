@@ -6,7 +6,7 @@ import { localPose } from '../pose.js'
 import type { Frame, Scene } from '../types.js'
 import type { PhysicsInput, Solver } from '../physics.js'
 import { addLoad, type Loads } from './forces.js'
-import { impulseRow, massProperties, torque } from './impulse.js'
+import { impulseRow, bodyProperties, torque } from './impulse.js'
 import { xyz, type QueryWorld } from './query.js'
 import { castRays, type RayQuery } from './rays.js'
 
@@ -105,7 +105,7 @@ export function vehicles(frame: Frame, { instances, dt, gravity }: PhysicsInput)
         )
       visuals.add(visual)
     }
-  const props = instances.map((b) => massProperties(b.config, b.half))
+  const props = instances.map(bodyProperties)
   const g = new Vector3(...gravity)
   const commands = new Map<string, Input>()
 

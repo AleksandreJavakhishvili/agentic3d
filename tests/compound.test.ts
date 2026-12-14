@@ -245,3 +245,117 @@ test('fiber certificates select the physical member without conflating it with i
     if (process.env.TEST_LEAN) assert.equal(result.certificate!.status, 'verified')
   }
 })
+
+function dumbbell(backend: string, y = 0) {
+  const cube = { shape: 'box', dimensions: [2, 2, 2], material: 'blue' }
+  return {
+    ...source,
+    parts: {
+      root: { ...cube, position: [0, 0, 0] },
+      end: { ...cube, parent: 'root', position: [6, y, 0] },
+    },
+    physics: {
+      backend,
+      gravity: [0, 0, 0],
+      dt: 1 / 120,
+      bodies: {
+        root: { type: 'dynamic', shape: 'box', mass: 2, compound: { end: 'box' } },
+      },
+    },
+  }
+}
+function closeTo(actual: number, expected: number, epsilon = 1e-5) {
+  assert.ok(Math.abs(actual - expected) < epsilon, actual + ' vs ' + expected)
+}
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' one center, one angular response and one energy contribution', async (t) => {
+    const w = await openPhysics(evaluate(dumbbell(backend)), { energy: true })
+    t.after(() => w.free())
+    const mass = w.compoundMass('root')!
+    assert.deepEqual(mass.centerLocalMm, [3, 0, 0])
+    closeTo(mass.inertiaKgMm2[8], 58 / 3)
+    assert.deepEqual(w.dynamicCenter('root').toArray(), [3, 0, 0])
+    w.impulse('root', [0, 2, 0], { local: [3, 0, 0] })
+    const omega = 18 / 58
+    closeTo(w.motion('root').spinRadS[2], omega)
+    closeTo(w.motion('root').velocityMmS[1], 1)
+    for (let i = 0; i < 120; i++) w.step()
+    closeTo(w.energy()!.rigidKineticJ * 1e6, 1 + 3 * omega, backend === 'rapier' ? 0.001 : 1e-10)
+    const state = w.motion('root')
+    closeTo(state.centerMm[1], 1, 0.0001)
+    const x = 3 + 3 * Math.cos(omega),
+      y = 1 + 3 * Math.sin(omega)
+    const ray: RayQuery = { origin: [x, y, 4], direction: [0, 0, -1], maxDistance: 8 }
+    assert.equal(w.castRays([ray])[0]?.part, 'end')
+    w.enable('root', false)
+    assert.equal(w.castRays([ray])[0], null)
+    w.enable('root', true)
+    w.reset('root')
+    assert.equal(w.castRays([ray])[0], null)
+    assert.equal(w.castRays([{ ...ray, origin: [6, 0, 4] }])[0]?.part, 'end')
+    closeTo(w.motion('root').spinRadS[2], 0)
+  })
+  test(backend + ' asymmetric mass distribution couples angular axes', async (t) => {
+    const w = await openPhysics(evaluate(dumbbell(backend, 6)))
+    t.after(() => w.free())
+    // Ixx = Iyy = 58/3, Ixy = -18. A unit Z impulse at Y=1 gives torque along X.
+    closeTo(w.compoundMass('root')!.inertiaKgMm2[1], -18)
+    w.impulse('root', [0, 0, 1], { local: [0, 1, 0] })
+    const spin = w.motion('root').spinRadS
+    closeTo(spin[0], (3 / 4 + 3 / 112) / 2)
+    closeTo(spin[1], (3 / 4 - 3 / 112) / 2)
+  })
+  test(backend + ' collision on a child rotates the entire dynamic assembly', async (t) => {
+    const scene = dumbbell(backend)
+    Object.assign(scene.parts, { ball: { ...source.parts.left, position: [6, -5, 0] } })
+    Object.assign(scene.physics.bodies, {
+      ball: { type: 'dynamic', shape: 'sphere', velocity: [0, 40, 0] },
+    })
+    const w = await openPhysics(evaluate(scene))
+    t.after(() => w.free())
+    let hit = false
+    for (let i = 0; i < 20; i++) {
+      w.step()
+      for (const pair of w.contacts()) {
+        assert.deepEqual(pair, ['ball', 'root'])
+        hit = true
+      }
+    }
+    assert.ok(hit)
+    assert.ok(w.motion('root').spinRadS[2] > 0)
+    closeTo(w.motion('ball').velocityMmS[1] + 2 * w.motion('root').velocityMmS[1], 40, 0.001)
+  })
+}
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' overlapping rotated solids use fitted volumes without self impulses', async (t) => {
+    const scene = dumbbell(backend)
+    Object.assign(scene.parts.root, { shape: 'sphere', rotation: [0, 0, 90] })
+    Object.assign(scene.parts.end, {
+      shape: 'cylinder',
+      dimensions: [2, 2, 4],
+      position: [1, 0, 0],
+      rotation: [0, 90, 0],
+    })
+    Object.assign(scene.physics.bodies.root, { shape: 'sphere', mass: 4, compound: { end: 'cylinder' } })
+    const w = await openPhysics(evaluate(scene))
+    t.after(() => w.free())
+    const mass = w.compoundMass('root')!
+    closeTo(mass.parts.find((p) => p.name === 'end')!.massKg, 3)
+    closeTo(mass.centerLocalMm[0], 0.75)
+    closeTo(mass.inertiaKgMm2[0], 0.4 + 1.5)
+    closeTo(mass.inertiaKgMm2[8], 0.4 + 19 / 4 + 0.75)
+    for (let i = 0; i < 20; i++) w.step()
+    assert.deepEqual(w.contacts(), [])
+    closeTo(w.motion('root').centerMm[1], 0.75)
+    closeTo(w.motion('root').centerMm[0], 0)
+    w.impulse('root', [-1, 0, 0], { local: [1, 0, 0] })
+    closeTo(w.motion('root').spinRadS[2], 1 / 5.9)
+  })
+}
+test('dynamic compound refuses a primitive-only proof request', async () => {
+  await assert.rejects(
+    openPhysics(evaluate(dumbbell('native')), { auditImpacts: true }),
+    /single dynamic colliders/,
+  )
+})

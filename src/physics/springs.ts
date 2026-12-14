@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { id } from '../id.js'
 import type { PhysicsInput, Solver } from '../physics.js'
 import type { Frame } from '../types.js'
-import { carrierMotion, impulseRow, massProperties, torque } from './impulse.js'
+import { carrierMotion, impulseRow, bodyProperties, torque } from './impulse.js'
 
 export const minimumSpringLength = 1e-10
 type SpringSolve = {
@@ -86,7 +86,7 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
       }
       return { name, s, a, b, width, ra: new Vector3(...s.anchorA), rb: new Vector3(...s.anchorB) }
     })
-  const properties = instances.map(({ config, half }) => massProperties(config, half))
+  const properties = instances.map(bodyProperties)
   const g = new Vector3(...gravity)
   type State = ReturnType<typeof carrierMotion>
   let transfers:
@@ -175,7 +175,7 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
         if (!target) return new Vector3()
         return r
           .clone()
-          .add(instances[i].center)
+          .add(instances[i].assembly?.center ?? instances[i].center)
           .applyQuaternion(target.rotation)
           .add(target.position)
           .sub(anchor)
@@ -287,7 +287,7 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
       const { name, center, scale } = instances[i]
       return r
         .clone()
-        .add(center)
+        .add(instances[i].assembly?.center ?? center)
         .divide(scale)
         .applyMatrix4(new Matrix4().fromArray(get(name)))
     }

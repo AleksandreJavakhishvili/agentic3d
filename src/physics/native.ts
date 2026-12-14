@@ -10,24 +10,34 @@ import { makeSweep } from './broadphase.js'
 import { cylinderPair } from './cylinder-pair.js'
 import { boxContact } from './box-contact.js'
 import { boxCylinder } from './box-cylinder.js'
-import { constraint, massProperties, torque } from './impulse.js'
+import {
+  constraint,
+  massProperties,
+  torque,
+  bodyProperties,
+  spinMomentum,
+  angularVelocity,
+} from './impulse.js'
 import type { Manifold } from './contact.js'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import type { PhysicsBackend, PhysicsInput } from '../physics.js'
 
 type Instance = PhysicsInput['instances'][number]
-function makeBody(instance: Instance) {
+function makeBody(instance: Instance, aggregate = false) {
   const { center, position, rotation, half, config } = instance
   const dynamic = config.type === 'dynamic'
   return {
     instance,
     enabled: true,
     groups: instance.groups,
-    ...massProperties(config, half),
+    ...(aggregate ? bodyProperties(instance) : massProperties(config, half)),
     acceleration: new Vector3(),
     moment: undefined as Vector3 | undefined,
     travel: new Vector3(),
-    position: center.clone().applyQuaternion(rotation).add(position),
+    position: (aggregate ? instance.assembly!.center : center)
+      .clone()
+      .applyQuaternion(rotation)
+      .add(position),
     orientation: rotation.clone(),
     inverse: rotation.clone().invert(),
     velocity: dynamic ? new Vector3(...config.velocity) : new Vector3(),
@@ -79,24 +89,20 @@ function rotate(b: Body, h: number) {
   if (b.radius) {
     b.orientation.premultiply(delta).normalize()
   } else {
-    const momentum = b.spin
-      .clone()
-      .applyQuaternion(b.inverse)
-      .divide(b.invInertia)
-      .applyQuaternion(b.orientation)
+    const momentum = spinMomentum(b, b.spin.clone().applyQuaternion(b.inverse)).applyQuaternion(
+      b.orientation,
+    )
     const mid = b.orientation.clone().slerp(delta.multiply(b.orientation), 0.5)
-    const spin = momentum
-      .clone()
-      .applyQuaternion(mid.clone().invert())
-      .multiply(b.invInertia)
-      .applyQuaternion(mid)
+    const spin = angularVelocity(
+      b,
+      momentum.clone().applyQuaternion(mid.clone().invert()),
+    ).applyQuaternion(mid)
     const angle = spin.length() * h
     b.orientation.premultiply(delta.setFromAxisAngle(spin.normalize(), angle)).normalize()
-    b.spin
-      .copy(momentum)
-      .applyQuaternion(b.orientation.clone().invert())
-      .multiply(b.invInertia)
-      .applyQuaternion(b.orientation)
+    angularVelocity(
+      b,
+      b.spin.copy(momentum).applyQuaternion(b.orientation.clone().invert()),
+    ).applyQuaternion(b.orientation)
   }
   b.inverse.copy(b.orientation).invert()
 }
@@ -145,15 +151,51 @@ export const backend: PhysicsBackend = {
   async create({ instances, gravity, dt, cloth, onContact, auditSubsteps = 0 }) {
     const audit = auditSubsteps ? impactAudit(onContact) : undefined
     let integrationStep = 0
-    const bodies = instances.map(makeBody),
+    const bodies = instances.map((i) => makeBody(i)),
       moving = bodies.filter((b) => b.invMass)
+    // Keep collision geometry separate from each assembly's one inertial state.
+    const roots = instances.map((instance, i) =>
+      instance.assembly?.root === i ? makeBody(instance, true) : bodies[i],
+    )
+    function carrier(b: Body) {
+      return b.instance.assembly ? roots[b.instance.assembly.root] : b
+    }
+    const mobile = moving.filter((b) => b.instance.owner === b.instance.name).map(carrier)
+    const pieces = new Map<Body, Body[]>()
+    for (const b of moving)
+      if (b.instance.assembly) {
+        const root = carrier(b)
+        if (!pieces.has(root)) pieces.set(root, [])
+        pieces.get(root)!.push(b)
+      }
+    function place(b: Body, root: Body) {
+      const part = b.instance.assembly!
+      b.travel.copy(b.position).negate()
+      b.position.copy(part.offset).applyQuaternion(root.orientation)
+      b.velocity.crossVectors(root.spin, b.position).add(root.velocity)
+      b.position.add(root.position)
+      b.travel.add(b.position)
+      b.orientation.copy(root.orientation).multiply(part.rotation)
+      b.inverse.copy(b.orientation).invert()
+      b.spin.copy(root.spin)
+      b.acceleration.copy(root.acceleration)
+      b.moment = root.moment
+    }
+    function sync() {
+      for (const [root, children] of pieces) for (const child of children) place(child, root)
+    }
+    function translate(b: Body, n: Vector3, d: number) {
+      const root = carrier(b)
+      root.position.addScaledVector(n, d)
+      if (root !== b) for (const child of pieces.get(root)!) child.position.addScaledVector(n, d)
+    }
     const {
       sheets,
       contacts: clothContacts,
       selfContacts,
       step: stepCloth,
     } = clothSystem(cloth, bodies, sphereContact)
-    const hasAngularContacts = moving.some((b) => !b.radius)
+    const hasAngularContacts = mobile.some((b) => !b.radius)
     const fixed = bodies.filter((b) => !b.invMass)
     const stats = {
       normalBlocks: 0,
@@ -243,7 +285,7 @@ export const backend: PhysicsBackend = {
       // them across existing inelastic face contacts before ballistic drift.
       // A velocity solve after drift alone loses a little distance every tick.
       for (const [key, [a, b]] of resting) {
-        if (!pushed.has(a) && !pushed.has(b)) continue
+        if (!pushed.has(carrier(a)) && !pushed.has(carrier(b))) continue
         if (!a.enabled || !b.enabled || !canCollide(a.groups, b.groups)) continue
         stats.pairChecks++
         stats.narrowPhaseTests++
@@ -251,19 +293,21 @@ export const backend: PhysicsBackend = {
         if (!c || c.points.length < 3) continue
         contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
         const mu = (a.instance.config.friction + b.instance.config.friction) / 2
-        for (const point of c.points) constraints.push(constraint(a, b, point, c.n, mu, 0, Infinity))
-        supported.add(a)
-        supported.add(b)
+        for (const point of c.points)
+          constraints.push(constraint(carrier(a), carrier(b), point, c.n, mu, 0, Infinity))
+        supported.add(carrier(a))
+        supported.add(carrier(b))
       }
       if (constraints.length) solveContacts(constraints, supported)
     }
     function integrate(h: number, externalLoads: boolean) {
       resting.clear()
       stats.substeps++
-      for (const b of moving) {
+      for (const b of mobile) {
         if (!b.enabled) continue
         advance(b, h)
       }
+      sync()
       const constraints: ReturnType<typeof constraint>[] = []
       const supported = new Set<Body>()
       const resolved = new Set<number>()
@@ -278,7 +322,8 @@ export const backend: PhysicsBackend = {
           const a = moving[i]
           if (!a.enabled) continue
           const pair = (b: Body, index: number) => {
-            if (!b.enabled || !canCollide(a.groups, b.groups)) return
+            if (a.instance.owner === b.instance.owner || !b.enabled || !canCollide(a.groups, b.groups))
+              return
             stats.pairChecks++
             if (a.position.distanceToSquared(b.position) > (a.bound + b.bound + 2e-8) ** 2) return
             stats.narrowPhaseTests++
@@ -302,7 +347,7 @@ export const backend: PhysicsBackend = {
               // A line contact with a stationary plane can roll continuously.
               // Exclude impacts, rim contacts and bodies in another collision.
               if (b.cylinder && b.invMass) rolling.set(b, null)
-              if (a.cylinder) {
+              if (a.cylinder && !a.instance.assembly) {
                 const steady =
                   !rolling.has(a) &&
                   b.instance.config.shape === 'box' &&
@@ -318,11 +363,13 @@ export const backend: PhysicsBackend = {
               }
               if (c.points.length >= 3) {
                 if (b.invMass && !elasticity) resting.set(key, [a, b])
-                if (a.invMass && !a.radius) supported.add(a)
-                if (b.invMass && !b.radius) supported.add(b)
+                if (a.invMass && !a.radius) supported.add(carrier(a))
+                if (b.invMass && !b.radius) supported.add(carrier(b))
               }
               for (const point of c.points)
-                constraints.push(constraint(a, b, point, n, mu, elasticity, threshold, receipts))
+                constraints.push(
+                  constraint(carrier(a), carrier(b), point, n, mu, elasticity, threshold, receipts),
+                )
               resolved.add(key)
             }
             const depth = Math.max(0, overlap)
@@ -332,8 +379,8 @@ export const backend: PhysicsBackend = {
                 ? atSpeed(elasticity, approach / h)
                 : 0
             const correction = (depth * (1 + bounce)) / (a.invMass + b.invMass)
-            a.position.addScaledVector(n, correction * a.invMass)
-            b.position.addScaledVector(n, -correction * b.invMass)
+            translate(a, n, correction * a.invMass)
+            translate(b, n, -correction * b.invMass)
           }
           if (rows) {
             for (const j of rows[i]) {
@@ -376,7 +423,7 @@ export const backend: PhysicsBackend = {
         sheets.get(name)!.setGroups(groups)
       },
       motion(i) {
-        const b = bodies[i]
+        const b = carrier(bodies[i])
         return {
           position: b.position.clone(),
           orientation: b.orientation.clone(),
@@ -385,7 +432,7 @@ export const backend: PhysicsBackend = {
         }
       },
       impulse(i, delta, point, moment) {
-        const b = bodies[i]
+        const b = carrier(bodies[i])
         pushed.add(b)
         const push = new Vector3(...delta)
         b.velocity.addScaledVector(push, b.invMass)
@@ -393,16 +440,21 @@ export const backend: PhysicsBackend = {
         if (point) b.spin.add(torque(b, point.clone().sub(b.position).cross(push)))
       },
       reset(i) {
-        const b = bodies[i]
+        const b = carrier(bodies[i])
         pushed.delete(b)
-        for (const [key, pair] of resting) if (pair.includes(b)) resting.delete(key)
-        Object.assign(b, makeBody(b.instance), { enabled: b.enabled, groups: b.groups })
+        for (const [key, pair] of resting) if (pair.some((p) => carrier(p) === b)) resting.delete(key)
+        Object.assign(b, makeBody(b.instance, !!b.instance.assembly), {
+          enabled: b.enabled,
+          groups: b.groups,
+        })
+        sync()
       },
       setGroups(i, groups) {
         bodies[i].groups = groups
       },
       enable(i, enabled) {
         bodies[i].enabled = enabled
+        carrier(bodies[i]).enabled = enabled
       },
       step(seconds, external, probe) {
         integrationStep++
@@ -411,13 +463,13 @@ export const backend: PhysicsBackend = {
         selfContacts.clear()
         if (pushed.size) resolvePush()
         pushed.clear()
-        for (const b of moving) {
+        for (const b of mobile) {
           b.acceleration.copy(g)
           b.moment = undefined
         }
         if (external)
           for (const [i, load] of external) {
-            const b = bodies[i]
+            const b = carrier(bodies[i])
             b.acceleration.addScaledVector(load.force, b.invMass)
             if (load.moment.lengthSq()) b.moment = load.moment
           }
@@ -441,13 +493,19 @@ export const backend: PhysicsBackend = {
         })
         const obstacleTravel = paths.reduce((d, p) => (p.b.enabled ? Math.max(d, p.sweep) : d), 0)
         let count = 1
-        for (const b of moving) {
+        for (const b of mobile) {
           if (!b.enabled) continue
           const config = b.instance.config
           if (config.type === 'dynamic' && config.ccd) {
             const angular =
               b.spin.length() +
-              (b.moment ? b.moment.length() * Math.max(...b.invInertia.toArray()) * dt : 0)
+              (b.moment
+                ? b.moment.length() *
+                  (b.instance.assembly
+                    ? Math.hypot(...b.instance.assembly.inverseTensor.elements)
+                    : Math.max(...b.invInertia.toArray())) *
+                  dt
+                : 0)
             const sweep = b.radius ? 0 : angular * b.bound
             const travel =
               (b.velocity.length() + sweep + b.acceleration.length() * dt) * dt + obstacleTravel
@@ -459,10 +517,11 @@ export const backend: PhysicsBackend = {
         const base = dt / count
         // Probe copies of the free trajectories before the contact solver applies
         // its impulses and position corrections. Never rewind the live bodies.
-        function predict(body: Body, substep: number, fraction: number) {
+        function predict(body: Body, substep: number, fraction: number): Body {
           if (!fraction || !body.enabled || (!body.invMass && !body.instance.drive)) return body
           const copy = {
             ...body,
+            acceleration: body.acceleration.clone(),
             position: body.position.clone(),
             orientation: body.orientation.clone(),
             inverse: body.inverse.clone(),
@@ -470,7 +529,9 @@ export const backend: PhysicsBackend = {
             spin: body.spin.clone(),
             travel: new Vector3(),
           }
-          if (copy.invMass) advance(copy, base * fraction)
+          if (body.instance.assembly && pieces.has(body) === false)
+            place(copy, predict(carrier(body), substep, fraction))
+          else if (copy.invMass) advance(copy, base * fraction)
           else {
             const path = paths.find((p) => p.b === body)!
             drive(copy, path.start, path.origin, path.target, (substep + fraction) / count, base)
@@ -481,6 +542,7 @@ export const backend: PhysicsBackend = {
         for (let i = 1; i <= count; i++) {
           let elapsed = i - 1
           while (elapsed < i) {
+            sync()
             const split = crossings?.(
               base * (i - elapsed),
               (b, out) => {

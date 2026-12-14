@@ -7,7 +7,7 @@
 1. Validate one versioned project across CLI, MCP, SDK, browser and desktop. Demonstrate atomic conflict handling, restore and an isolated temporary render.
 2. Exercise the same modeling API with jewelry, a lamp, a procedural tea set and imported geometry. Share named geometry, test parent transforms and reject invalid references. Verify interchangeable GLB and JSON plus CAD export and content digests.
 3. Render the jewelry study with native code, six colors under fixed lighting. Compare CPU and Metal workloads against higher-sample references. Expose light geometry, brightness, diagnostics, variation scoring, and A/B inspection.
-4. Exercise fixed-step rigid bodies, deterministic replay, collisions and baked video. Check keyframe interpolation and looping independently. Keep solver state separate from editable scene data.
+4. Exercise fixed-step rigid bodies, deterministic replay, collisions and baked video. Check keyframe interpolation and looping independently. Keep solver state separate from editable scene data. Check [compound mass and angular response](PHYSICS.md#dynamic-compound-mass) on both backends. Extend formal checks to combined inertia tensors and off-center contacts.
 5. Deliver two offline playable levels with input, collision, game rules, retry and deterministic headless testing. Test locally packaged HTML in Chrome and desktop hardware rendering on Apple silicon.
 
 ## Physics follow-up
