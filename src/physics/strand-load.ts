@@ -114,7 +114,7 @@ export function strandLoads(
   const records = new Map<string, Measurement>()
   const carriers = Array.from(groups, ([body, list]) => {
     const { name, config, half } = input.instances[body]
-    const { invInertia } = massProperties(config, half)
+    const { invInertia, spinAxis } = massProperties(config, half)
     const dynamic = config.type === 'dynamic'
     const previous = solver.motion(body).position
     const drift = new Vector3()
@@ -205,7 +205,16 @@ export function strandLoads(
         if (dynamic) {
           center.divideScalar(total)
           addPoint(tensor, center, -total)
-          angular.sub(cross.crossVectors(center, linear)).applyMatrix3(tensor.invert())
+          angular.sub(cross.crossVectors(center, linear))
+          // The combined center eliminates translation. Solve only for the
+          // permitted spin before correcting either the carrier or its nodes.
+          if (!spinAxis) angular.applyMatrix3(tensor.invert())
+          else if (!spinAxis.lengthSq()) angular.setScalar(0)
+          else {
+            const inertia = spinAxis.dot(cross.copy(spinAxis).applyMatrix3(tensor))
+            const speed = spinAxis.dot(angular) / inertia
+            angular.copy(spinAxis).multiplyScalar(speed)
+          }
           linear.divideScalar(total).sub(cross.crossVectors(angular, center))
         }
         const push = new Vector3(),

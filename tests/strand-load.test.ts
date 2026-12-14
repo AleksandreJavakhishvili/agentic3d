@@ -10,6 +10,7 @@ function fixture(
   offset = 0,
   substeps = 1,
   masses = [1],
+  rotationAxis?: string,
 ) {
   const scene = brushScene(backend)
   delete scene.animation
@@ -32,7 +33,13 @@ function fixture(
       substeps,
       strandNodeMassKg: 1,
       gravity: mode === 'side' ? [-9810, 0, 0] : mode === 'axial' ? [0, 0, 0] : [0, 0, -9810],
-      bodies: { carriage: { type: mode === 'fixed' ? 'fixed' : 'dynamic', shape: 'box' } },
+      bodies: {
+        carriage: {
+          type: mode === 'fixed' ? 'fixed' : 'dynamic',
+          shape: 'box',
+          ...(rotationAxis ? { rotationAxis } : {}),
+        },
+      },
     },
   })
   // Straight links make the axial velocity constraint exact. The test
@@ -95,17 +102,39 @@ for (const backend of ['native', 'rapier'] as const) {
       assert.ok(Math.abs(w.motion('carriage').velocityMmS[2]) < 0.001)
     }
   })
-  test(backend + ' an eccentric load rotates about the combined center of mass', async (t) => {
-    const w = await fixture(backend, 'axial', 2)
-    t.after(() => w.free())
-    w.impulse('carriage', [0, 0, 300])
-    w.step()
-    // One kg each at (y,z) = (0,0), (2,5), (2,10).
-    const inertia = (12 ** 2 + 2 ** 2) / 12 + 8 + 125 - 3 * ((4 / 3) ** 2 + 5 ** 2)
-    const spin = -400 / inertia
-    const { velocityMmS, spinRadS } = w.motion('carriage')
-    assert.ok(Math.abs(spinRadS[0] - spin) < 0.0001)
-    assert.ok(Math.abs(velocityMmS[1] - 5 * spin) < 0.0001)
-    assert.ok(Math.abs(velocityMmS[2] - (100 - (4 * spin) / 3)) < 0.0001)
-  })
+  for (const axis of ['locked', 'y', 'z']) {
+    test(
+      backend + ' shares an eccentric impulse without recoil around a blocked axis ' + axis,
+      async (t) => {
+        const w = await fixture(backend, 'axial', 2, 1, [1], axis)
+        t.after(() => w.free())
+        w.impulse('carriage', [0, 0, 300])
+        w.step()
+        const { velocityMmS, spinRadS } = w.motion('carriage')
+        // Three equal masses share the linear impulse. No X spin is allowed,
+        // so the two offset nodes require 2 * 2 * 100 kg mm²/s of reaction.
+        assert.ok(Math.abs(velocityMmS[2] - 100) < 0.0001, JSON.stringify(velocityMmS))
+        assert.ok(Math.hypot(velocityMmS[0], velocityMmS[1]) < 0.0001)
+        assert.ok(Math.hypot(...spinRadS) < 0.0001)
+        assert.ok(Math.abs(w.strandState().pile0.attachmentLoad!.torqueNmm[0] + 48) < 0.0001)
+      },
+    )
+  }
+  for (const axis of [undefined, 'x'])
+    test(
+      backend + ' an eccentric load rotates about the combined center of mass ' + (axis ?? 'free'),
+      async (t) => {
+        const w = await fixture(backend, 'axial', 2, 1, [1], axis)
+        t.after(() => w.free())
+        w.impulse('carriage', [0, 0, 300])
+        w.step()
+        // One kg each at (y,z) = (0,0), (2,5), (2,10).
+        const inertia = (12 ** 2 + 2 ** 2) / 12 + 8 + 125 - 3 * ((4 / 3) ** 2 + 5 ** 2)
+        const spin = -400 / inertia
+        const { velocityMmS, spinRadS } = w.motion('carriage')
+        assert.ok(Math.abs(spinRadS[0] - spin) < 0.0001)
+        assert.ok(Math.abs(velocityMmS[1] - 5 * spin) < 0.0001)
+        assert.ok(Math.abs(velocityMmS[2] - (100 - (4 * spin) / 3)) < 0.0001)
+      },
+    )
 }
