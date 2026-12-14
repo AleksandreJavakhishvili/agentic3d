@@ -1,3 +1,4 @@
+import { sensorSystem } from './physics/sensors.js'
 import { restitutionValue, restitutionCurve } from './physics/restitution.js'
 import type { FiberProbe } from './physics/fiber-certificate.js'
 import { carrierMotion } from './physics/impulse.js'
@@ -13,6 +14,7 @@ import {
   type SimulationStop,
   type SimulationHit,
   monitorContact,
+  monitorSensor,
   monitorViolations,
   monitorStrands,
   energyHit,
@@ -45,6 +47,10 @@ import type { Frame } from './types.js'
 const vector = z.tuple([z.number(), z.number(), z.number()])
 const contact = {
   ...layerFields,
+  sensor: z
+    .boolean()
+    .optional()
+    .describe('Nonblocking trigger for other rigid bodies. Emits begin and end events.'),
   shape: z.enum(['box', 'sphere', 'cylinder']),
   friction: z.number().nonnegative().default(0.5),
   restitution: restitutionValue.default(0),
@@ -104,6 +110,7 @@ function prepare(frame: Frame) {
       if (f.dynamics?.solidFriction && !f.dynamics.solidContacts)
         throw Error('solidFriction requires solidContacts')
       for (const name of f.dynamics?.solidContacts ?? []) {
+        if (config.bodies[name]?.sensor) throw Error('Strand solid contact cannot target sensor ' + name)
         if (!Object.hasOwn(config.bodies, name)) throw Error('Unknown strand contact body: ' + name)
         if (f.compressAgainst === name)
           throw Error('Choose simulated contact or visual compression for ' + name)
@@ -319,6 +326,7 @@ export async function openPhysics(
   }
   const integration = {
     ...input,
+    instances: instances.map((b) => (b.config.sensor ? { ...b, groups: 0 } : b)),
     dt: dt / count,
     auditSubsteps: options.auditImpacts || options.onContact ? count : undefined,
     onContact: options.onContact,
@@ -346,6 +354,7 @@ export async function openPhysics(
   // Rigid indices stay stable for ray and path queries. Sheets have
   // their own handles but share the same collision-layer table.
   const activeGroups = [...instances, ...input.cloth].map((body) => body.groups)
+  const sensors = sensorSystem(instances, activeGroups, disabled)
   const selfContacts = new Set<string>()
   const clothByName = new Map(input.cloth.map((c, i) => [c.name, { ...c, index: i + instances.length }]))
   const groupOf = (name: string) => activeGroups[indices.get(name) ?? clothByName.get(name)!.index]
@@ -420,6 +429,11 @@ export async function openPhysics(
       return energy?.read()
     },
     clothPositions,
+    hasSensors: !!sensors,
+    sensorState() {
+      check()
+      return sensors?.state()
+    },
     hasCloth: input.cloth.length > 0,
     hasStrands: !!strands,
     strandLoad(name: string) {
@@ -511,6 +525,7 @@ export async function openPhysics(
         const { target, vector, at } = input.impulses[nextImpulse++]
         apply(indices.get(target)!, vector, at)
       }
+      sensors?.start(transforms())
       selfContacts.clear()
       external = forces.step(ticks + 1, solver, disabled)
       // Inputs and world-space loads belong to the authored tick. Advance
@@ -548,6 +563,7 @@ export async function openPhysics(
             ? options.fiberProbe
             : undefined,
         )
+        sensors?.sample(solver.transforms(), i + 1)
         energy?.sample(ticks + 1, i + 1, external)
         if (options.onEnergy) options.onEnergy(energy!.read())
         if (solver.selfContacts) for (const name of solver.selfContacts) selfContacts.add(name)
@@ -655,7 +671,7 @@ export async function openPhysics(
       if (sheet) {
         if (!solver.setClothGroups) throw Error('Backend cannot change cloth collision layers')
         solver.setClothGroups(name, groups)
-      } else solver.setGroups(i, groups)
+      } else if (!instances[i].config.sensor) solver.setGroups(i, groups)
       activeGroups[i] = groups
     },
     enable(name: string, enabled: boolean) {
@@ -737,6 +753,7 @@ export async function simulate(
     const observe = observedNames(options.observe, stop)
     const monitor = monitorMotion(world, observe, stop?.kind === 'physics' ? stop : undefined)
     let breakpoint: SimulationHit | null = null
+    const sensorStop = stop?.kind === 'sensor' ? monitorSensor(frame, world, stop) : undefined
     const contact =
       stop?.kind === 'contact' || stop?.kind === 'selfContact' ? monitorContact(frame, stop) : undefined
     monitor.inspect(0)
@@ -744,6 +761,7 @@ export async function simulate(
       step,
       ...(options.energy || stop?.kind === 'energyGain' ? { energy: world.energy() } : {}),
       contacts,
+      ...(world.hasSensors ? { sensors: world.sensorState() } : {}),
       transforms: world.transforms(),
       ...(observe.length ? { motion: monitor.motion() } : {}),
       ...(options.casts ? { castHits: world.castShapes(options.casts) } : {}),
@@ -762,6 +780,7 @@ export async function simulate(
       if (observe.length) breakpoint = monitor.inspect(step) ?? null
       if (stop?.kind === 'energyGain') breakpoint = energyHit(stop, world)
       if (fiberStop) breakpoint = fiberStop(step)
+      if (sensorStop) breakpoint = sensorStop(step)
       if (verification) breakpoint = verification.inspect()
       if (contact && stop?.kind === 'selfContact')
         breakpoint = contact(step, world.selfContact(stop.entity))

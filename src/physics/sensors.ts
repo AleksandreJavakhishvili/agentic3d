@@ -1,0 +1,88 @@
+import { Vector3 } from 'three'
+import type { Scene } from '../types.js'
+import type { PhysicsInput } from '../physics.js'
+import { collider } from './collider.js'
+import { fitted } from './shape-casts.js'
+import { sweepConvex } from './convex-cast.js'
+import { canCollide } from './layers.js'
+
+type Pair = [string, string]
+export type SensorEvent = { sensor: string; other: string; phase: 'begin' | 'end'; substep: number }
+type Poses = Record<string, number[]>
+const forward = new Vector3(1, 0, 0)
+
+// Sensors keep their authored layer masks here. Their solver masks stay zero.
+export function sensorSystem(
+  instances: PhysicsInput['instances'],
+  groups: number[],
+  disabled: ReadonlySet<string>,
+) {
+  const sensors = instances.flatMap((b, i) => (b.config.sensor ? [i] : []))
+  if (!sensors.length) return
+  const actors = instances.flatMap((b, i) => (b.config.sensor ? [] : [i]))
+  const inside = new Map<number, Pair>()
+  const events: SensorEvent[] = []
+  function read(poses: Poses) {
+    return instances.map((b) => {
+      const c = collider(b, poses[b.name])
+      return { center: c.center, rotation: c.rotation, shape: fitted(c) }
+    })
+  }
+  let previous: ReturnType<typeof read>
+  return {
+    start(poses: Poses) {
+      events.length = 0
+      previous = read(poses)
+    },
+    sample(poses: Poses, substep: number) {
+      const current = read(poses)
+      for (const i of sensors)
+        for (const j of actors) {
+          const sensor = instances[i].name,
+            other = instances[j].name
+          const key = i * instances.length + j
+          const was = inside.has(key)
+          let hit = false,
+            transit = false
+          if (!disabled.has(sensor) && !disabled.has(other) && canCollide(groups[i], groups[j])) {
+            const a = current[i],
+              b = current[j]
+            hit = !!sweepConvex(b.shape, b.center, forward, a.shape, a.center, 0)
+            if (!hit && !was) {
+              // Linear relative motion between samples. Never sweep a teleport made
+              // between ticks, or substitute a fixed orientation for a rotating solid.
+              const p = previous[i],
+                q = previous[j]
+              const stable = (u: typeof a, v: typeof a) =>
+                u.shape.ball || Math.abs(u.rotation.dot(v.rotation)) >= 1 - 1e-12
+              if (stable(a, p) && stable(b, q)) {
+                const delta = b.center.clone().sub(q.center).sub(a.center).add(p.center)
+                const range = delta.length()
+                if (range > 0)
+                  transit = !!sweepConvex(q.shape, q.center, delta.normalize(), p.shape, p.center, range)
+              } else if (substep === 1)
+                transit = !!sweepConvex(q.shape, q.center, forward, p.shape, p.center, 0)
+            }
+          }
+          if (!was && (hit || transit)) events.push({ sensor, other, phase: 'begin', substep })
+          if (!hit && (was || transit)) events.push({ sensor, other, phase: 'end', substep })
+          if (hit && !was) inside.set(key, [sensor, other])
+          if (!hit && was) inside.delete(key)
+        }
+      previous = current
+    },
+    state() {
+      return {
+        overlaps: Array.from(inside.values(), ([a, b]): Pair => [a, b]),
+        events: events.map((e) => ({ ...e })),
+      }
+    },
+  }
+}
+
+// Budget one overlap and up to two transitions per substep and pair.
+export function sensorBudget(physics: Scene['physics']) {
+  const bodies = Object.values(physics?.bodies ?? {})
+  const sensors = bodies.filter((b) => b.sensor).length
+  return sensors * (bodies.length - sensors) * (1 + 2 * (physics?.substeps ?? 1))
+}

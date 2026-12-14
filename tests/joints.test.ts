@@ -1,11 +1,9 @@
 import './isolated.js'
+import { verifyOfflineWin } from './offline-win.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pathToFileURL } from 'node:url'
-import { chromium } from 'playwright-core'
 import { evaluate, openPhysics, openStudio } from '../src/sdk.js'
 import { simulate } from '../src/physics.js'
-import { packageGame } from '../src/game.js'
 import { replay } from '../src/game/session.js'
 import sample from '../examples/glancing.json' with { type: 'json' }
 import game from '../examples/dial-catch.json' with { type: 'json' }
@@ -197,16 +195,7 @@ test('Dial Catch reacts to a timed motor command through headless and studio rep
   assert.ok(result.frames[1].joints!.sweep.angleRad! > 0.45)
 })
 test('offline game drives joints from recorded input', { skip: !process.env.TEST_CHROME }, async (t) => {
-  const { html } = await packageGame(evaluate(game), 1, demo)
-  const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
-  t.after(() => browser.close())
-  const page = await browser.newPage({ offline: true })
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  await page.goto(pathToFileURL(html).href)
-  await page.getByRole('button', { name: 'Watch replay' }).click({ timeout: 10000 })
-  await page.waitForFunction(() => document.body.dataset.status === 'won', null, { timeout: 20000 })
-  assert.deepEqual(errors, [])
+  await verifyOfflineWin(t, evaluate(game), demo)
 })
 
 test('two free bodies transfer a push across an offset joint and preserve total momentum', async (t) => {

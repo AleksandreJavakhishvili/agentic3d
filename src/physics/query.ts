@@ -19,6 +19,10 @@ export const castFields = {
     .describe('World direction, normalized automatically.'),
   maxDistance: z.number().positive().max(1e9).describe('Inclusive range in mm.'),
   layers: layerList.optional(),
+  includeSensors: z
+    .boolean()
+    .optional()
+    .describe('Include nonblocking rigid triggers in query targets.'),
   exclude: z.array(bodyName).max(64).optional(),
 }
 
@@ -63,6 +67,7 @@ export function queryBatch<Query extends z.output<typeof base>, Hit extends { di
       const layer = config.layer ?? 'default'
       if (
         i === source ||
+        (config.sensor && !q.includeSensors) ||
         disabled.has(name) ||
         exclude.has(i) ||
         (q.layers && !q.layers.includes(layer))

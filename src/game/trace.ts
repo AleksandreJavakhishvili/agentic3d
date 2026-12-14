@@ -1,3 +1,4 @@
+import { sensorBudget } from '../physics/sensors.js'
 import {
   monitorMotion,
   energyHit,
@@ -8,6 +9,7 @@ import {
   observedNames,
   simulationStop,
   monitorContact,
+  monitorSensor,
   type SimulationHit,
 } from '../physics/monitor.js'
 import { id } from '../id.js'
@@ -62,7 +64,8 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
   const { stop, inputs, offset, limit, stride } = options
   const observe = observedNames(options.observe, stop?.kind === 'physics' ? stop : undefined)
   const watch = [...new Set(options.watch ?? [game.player])]
-  const jointMap = expandedPhysics(frame.scene)?.joints ?? {}
+  const physics = expandedPhysics(frame.scene)
+  const jointMap = physics?.joints ?? {}
   if (
     stop?.kind === 'event' &&
     stop.type === 'motor' &&
@@ -81,7 +84,8 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
   const total = totalTicks(inputs)
   if (
     (Math.ceil(total / stride) + 1) *
-      (watch.length +
+      (sensorBudget(physics) +
+        watch.length +
         observe.length +
         Object.keys(jointMap).length +
         (options.casts?.length ?? 0) +
@@ -133,6 +137,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
         cloth,
         strands,
         joints,
+        sensors,
       } = session.snapshot()
       const objects = Object.fromEntries(
         watch.map((name) => [
@@ -148,6 +153,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
       )
       return {
         tick: ticks,
+        ...(sensors ? { sensors } : {}),
         ...(joints ? { joints } : {}),
         ...(energy ? { energy: session.energy() } : {}),
         status,
@@ -164,6 +170,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
         ...(camera ? { camera } : {}),
       }
     }
+    const sensorStop = stop?.kind === 'sensor' ? monitorSensor(frame, session, stop) : undefined
     const contact =
       stop?.kind === 'contact' || stop?.kind === 'selfContact' ? monitorContact(frame, stop) : undefined
     monitor.inspect(0)
@@ -172,6 +179,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
       if (observe.length) breakpoint = monitor.inspect(tick) ?? breakpoint
       if (stop?.kind === 'energyGain') breakpoint = energyHit(stop, session)
       if (fiberStop) breakpoint = fiberStop(tick)
+      if (sensorStop) breakpoint = sensorStop(tick)
       if (verification) breakpoint = verification.inspect()
       if (contact && stop?.kind === 'selfContact')
         breakpoint = contact(tick, session.selfContact(stop.entity))

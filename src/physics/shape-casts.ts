@@ -66,7 +66,7 @@ function solid(half: Vector3, rotation: Quaternion, box: boolean): Convex {
     },
   }
 }
-function fitted(c: Collider) {
+export function fitted(c: Collider) {
   return c.ball ? ball(c.ball) : solid(c.half, c.rotation, !!c.box)
 }
 function probe(s: z.output<typeof shape>): Convex {

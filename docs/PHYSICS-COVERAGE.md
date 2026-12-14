@@ -2,7 +2,7 @@
 
 This checklist counts workflows an agent can request through Agentic3D's scene format, commands or live world API. It includes both backends and shared engine layers. A dependency's private API does not count. Each row has equal weight for this inventory. The choice of rows favors interactive scenes, asset dynamics and agent verification. It gives no percentage of another library's implementation or physical accuracy.
 
-## Supported workflows (15)
+## Supported workflows (16)
 
 | Workflow | Scope and evidence |
 | --- | --- |
@@ -12,6 +12,7 @@ This checklist counts workflows an agent can request through Agentic3D's scene f
 | Set friction and rebound | Scalar coefficients on both backends. Native also handles speed-dependent restitution. [Curve tests](../tests/restitution-curve.test.ts) |
 | Filter collisions by layer | Change membership and filtering in live worlds. [Layer tests](../tests/collision-layers.test.ts) |
 | Detect and inspect contacts | Query pairs and stop at a contact or motion threshold. [Monitoring](../tests/physics-monitor.test.ts) |
+| Detect nonblocking trigger volumes | Fitted rigid shapes, substep transitions and relative linear sweeps on both backends. [Sensor tests](../tests/sensors.test.ts) |
 | Cast rays | Query primitive surfaces. [Ray tests](../tests/physics-rays.test.ts) |
 | Sweep convex probes | Linear casts against all rigid collider types at their sampled poses. [Shape tests](../tests/shape-casts.test.ts) |
 | Connect bodies with springs or cables | Compliant connections with mounted endpoints. [Spring tests](../tests/springs.test.ts) |
@@ -22,12 +23,11 @@ This checklist counts workflows an agent can request through Agentic3D's scene f
 | Simulate flexible fibers | Strand motion, friction and reaction. [Impulse tests](../tests/strand-friction.test.ts) |
 | Verify recorded impacts | Exact comparisons, diagnostics and Lean checks for native rigid contacts and selected fiber impacts. [Certificate tests](../tests/contact-certificate.test.ts) |
 
-## Partial workflows (2)
+## Partial workflows (1)
 
 | Workflow | Boundary |
 | --- | --- |
 | Detect collisions between timesteps | Native solves [hidden sphere crossings](PHYSICS.md#hidden-sphere-crossings) under specific conditions. Other rigid shapes rely on bounded subdivisions. |
-| Detect nonblocking trigger volumes | [Game sensors](../src/game/session.ts) check a watched actor against a radius, including crossings. General rigid collider sensors are unavailable. |
 
 ## Missing workflows (3)
 

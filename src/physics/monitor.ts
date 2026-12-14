@@ -84,6 +84,7 @@ export const simulationStop = z.discriminatedUnion('kind', [
   z
     .strictObject({ kind: z.literal('violation') })
     .describe('Stop at the first native rigid contact audit failure'),
+  z.strictObject({ kind: z.literal('sensor'), entity: id, other: id, phase }),
   z.strictObject({ kind: z.literal('selfContact'), entity: id, phase }),
   z.strictObject({
     kind: z.literal('contact'),
@@ -96,6 +97,7 @@ export type SimulationStop = z.output<typeof simulationStop>
 type ContactStop = Extract<SimulationStop, { kind: 'contact' | 'selfContact' }>
 export type SimulationHit =
   | PhysicalHit
+  | (Extract<SimulationStop, { kind: 'sensor' }> & { tick: number; substep: number })
   | (Extract<SimulationStop, { kind: 'energyGain' }> & { tick: number; substep: number; valueJ: number })
   | (Extract<SimulationStop, { kind: 'strandLoad' }> & {
       tick: number
@@ -191,6 +193,22 @@ export function monitorViolations(session: Pick<PhysicsWorld, 'diagnostics' | 'f
   }
 }
 
+export function monitorSensor(
+  frame: Frame,
+  world: Pick<PhysicsWorld, 'sensorState'>,
+  stop: Extract<SimulationStop, { kind: 'sensor' }>,
+) {
+  const bodies = expandedPhysics(frame.scene)?.bodies
+  if (!bodies?.[stop.entity]?.sensor) throw Error('Expected rigid sensor ' + stop.entity)
+  if (!Object.hasOwn(bodies, stop.other) || bodies[stop.other].sensor)
+    throw Error('Expected nonsensor rigid body ' + stop.other)
+  return (tick: number) => {
+    const event = world
+      .sensorState()
+      ?.events.find((e) => e.sensor === stop.entity && e.other === stop.other && e.phase === stop.phase)
+    return event ? { ...stop, tick, substep: event.substep } : null
+  }
+}
 export function monitorContact(frame: Frame, stop: ContactStop) {
   const bodies = expandedPhysics(frame.scene)?.bodies
   if (stop.kind === 'selfContact') {
@@ -200,6 +218,7 @@ export function monitorContact(frame: Frame, stop: ContactStop) {
     for (const name of stop.pair)
       if (!bodies || (!Object.hasOwn(bodies, name) && !frame.scene.physics?.cloth?.[name]))
         throw Error('Unknown physics body ' + name)
+      else if (bodies[name]?.sensor) throw Error('Use a sensor stop for ' + name)
   let touching = false
   return (tick: number, now: boolean) => {
     const match = now !== touching && now === (stop.phase === 'begin')

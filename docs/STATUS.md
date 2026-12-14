@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Signal Run](GAME.md#signal-run) uses nonblocking rigid sensors, one set of rules and the same input on both backends. The disc reaches the three pads on ticks 36, 109 and 181. The packaged native replay also wins in offline Chrome.
+
 [Shape casts](PHYSICS.md#sweep-a-shape) measure clearance on both backends. Regression tests compare 1,000 oriented box sweeps against independent separating-axis calculations. Rigid bodies still use primitive colliders.
 
 [Dial Catch](GAME.md#dial-catch) runs a Rapier hinge and slider in a packaged game. The offline Chrome replay wins at tick 172. Fixed mounts and ball joints also have simulation tests. Native joint solving and motor work accounting remain open.

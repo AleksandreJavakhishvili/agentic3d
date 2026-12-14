@@ -179,7 +179,8 @@ The trigger uses the center and sensor radius. This adjustment changes only the 
 Set `game.mode` to `sandbox`. Each evaluated object is addressable by name. A [prefab instance](PREFABS.md) named `east` with a part named `core` exposes `east_core`. Put collision bodies in physics and components in `game.entities`. The player must be a dynamic body. A controller is optional.
 
 - A controller applies horizontal impulses toward the requested XY velocity. Speed is in mm/s and response sets how quickly the body approaches that speed. Controllers share a single player's axes. The controller estimates velocity from consecutive poses.
-- A sensor watches a dynamic actor's origin within a spherical radius in millimetres. The player is the default actor. Set `watch` to another body's name to detect a movable puzzle piece. A segment test also detects a complete crossing within one step.
+- A [rigid sensor](PHYSICS.md#rigid-sensors) uses the whole fitted collider. Set `sensor: true` in the physics body. Use `enter` and `exit` rules with the sensor as `entity` and optionally specify `other` to select one actor. Each rule can fire once per tick even when several actors enter. The event stream records each pair. Choose one sensor type per object.
+- A game entity sensor watches a dynamic actor's origin within a spherical radius in millimetres. The player is the default actor. Set `watch` to another body's name to detect a movable puzzle piece. A segment test also detects a complete crossing within one step.
 - Parts without bodies follow their nearest physics ancestor. A part with a separate body moves independently. Enable actions target one object and disable collision when a body is hidden. Dynamic bodies pause while disabled. Kinematic bodies keep tracking the clock so that re-enabling them does not replay missed movement. Attached visuals follow their body's visibility.
 
 ## Rules
@@ -188,7 +189,7 @@ Each fixed tick applies control input, advances the selected solver, collects co
 
 | Trigger | Parameters | Fires |
 | --- | --- | --- |
-| enter, exit | entity | At the boundary of a sensor |
+| enter, exit | entity, optional other | At the boundary of a sensor |
 | contact | entity, other | When two bodies begin touching |
 | action | none | On the rising edge of the action button |
 | timer | ticks | At every positive multiple of the interval |

@@ -1,0 +1,229 @@
+{
+  "version": 1,
+  "generator": "assembly",
+  "name": "Signal Run",
+  "parameters": {},
+  "materials": {
+    "ink": { "kind": "matte", "roughness": 0.4, "color": "#122137" },
+    "sea": { "kind": "matte", "roughness": 0.4, "color": "#25506a" },
+    "brass": { "kind": "metal", "roughness": 0.28, "color": "#f6bb58" },
+    "gold": { "kind": "matte", "roughness": 0.35, "color": "#ffbe44" },
+    "coral": { "kind": "matte", "roughness": 0.32, "color": "#ff6547" },
+    "mint": { "kind": "matte", "roughness": 0.31, "color": "#51f5c1" },
+    "ivory": { "kind": "matte", "roughness": 0.3, "color": "#fff7e2" }
+  },
+  "parts": {
+    "base": { "shape": "box", "position": [0, 0, -3], "dimensions": [150, 76, 5], "material": "sea" },
+    "inlay": { "shape": "box", "position": [0, 0, -0.4], "dimensions": [145, 71, 1], "material": "ink" },
+    "disc": {
+      "shape": "cylinder",
+      "position": [-60, 0, 3],
+      "dimensions": [8, 8, 3],
+      "material": "ivory"
+    },
+    "hub": {
+      "shape": "cylinder",
+      "position": [0, 0, 1.6],
+      "dimensions": [4, 4, 0.5],
+      "material": "gold",
+      "parent": "disc"
+    },
+    "rail0": { "shape": "box", "position": [0, 35, 1], "dimensions": [144, 2, 3], "material": "sea" },
+    "rail1": { "shape": "box", "position": [0, -35, 1], "dimensions": [144, 2, 3], "material": "sea" },
+    "rail2": { "shape": "box", "position": [-72, 0, 1], "dimensions": [2, 72, 3], "material": "sea" },
+    "rail3": { "shape": "box", "position": [72, 0, 1], "dimensions": [2, 72, 3], "material": "sea" },
+    "pad0": {
+      "shape": "cylinder",
+      "position": [-32, 17, 0.8],
+      "dimensions": [13, 13, 1.5],
+      "material": "mint"
+    },
+    "strip0": {
+      "shape": "box",
+      "position": [-32, -14, 0.8],
+      "dimensions": [3, 39, 1.5],
+      "material": "coral"
+    },
+    "pad1": {
+      "shape": "cylinder",
+      "position": [10, -15, 0.8],
+      "dimensions": [13, 13, 1.5],
+      "material": "mint"
+    },
+    "strip1": {
+      "shape": "box",
+      "position": [10, 14, 0.8],
+      "dimensions": [3, 39, 1.5],
+      "material": "coral"
+    },
+    "pad2": {
+      "shape": "cylinder",
+      "position": [51, 16, 0.8],
+      "dimensions": [13, 13, 1.5],
+      "material": "mint"
+    },
+    "strip2": {
+      "shape": "box",
+      "position": [51, -14, 0.8],
+      "dimensions": [3, 39, 1.5],
+      "material": "coral"
+    },
+    "well0": {
+      "shape": "cylinder",
+      "material": "ink",
+      "parent": "pad0",
+      "position": [0, 0, 0.8],
+      "dimensions": [9.5, 9.5, 0.25]
+    },
+    "core0": {
+      "shape": "cylinder",
+      "material": "mint",
+      "parent": "pad0",
+      "position": [0, 0, 0.99],
+      "dimensions": [4, 4, 0.25]
+    },
+    "bar0": {
+      "shape": "box",
+      "material": "ink",
+      "parent": "strip0",
+      "position": [0, 0, 0.81],
+      "dimensions": [1, 34, 0.25]
+    },
+    "well1": {
+      "shape": "cylinder",
+      "material": "ink",
+      "parent": "pad1",
+      "position": [0, 0, 0.8],
+      "dimensions": [9.5, 9.5, 0.25]
+    },
+    "core1": {
+      "shape": "cylinder",
+      "material": "mint",
+      "parent": "pad1",
+      "position": [0, 0, 0.99],
+      "dimensions": [4, 4, 0.25]
+    },
+    "bar1": {
+      "shape": "box",
+      "material": "ink",
+      "parent": "strip1",
+      "position": [0, 0, 0.81],
+      "dimensions": [1, 34, 0.25]
+    },
+    "well2": {
+      "shape": "cylinder",
+      "material": "ink",
+      "parent": "pad2",
+      "position": [0, 0, 0.8],
+      "dimensions": [9.5, 9.5, 0.25]
+    },
+    "core2": {
+      "shape": "cylinder",
+      "material": "mint",
+      "parent": "pad2",
+      "position": [0, 0, 0.99],
+      "dimensions": [4, 4, 0.25]
+    },
+    "bar2": {
+      "shape": "box",
+      "material": "ink",
+      "parent": "strip2",
+      "position": [0, 0, 0.81],
+      "dimensions": [1, 34, 0.25]
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.016666666666666666,
+    "gravity": [0, 0, 0],
+    "bodies": {
+      "disc": { "shape": "cylinder", "type": "dynamic", "layer": "player", "friction": 0 },
+      "rail0": { "type": "fixed", "shape": "box" },
+      "rail1": { "type": "fixed", "shape": "box" },
+      "rail2": { "type": "fixed", "shape": "box" },
+      "rail3": { "type": "fixed", "shape": "box" },
+      "pad0": { "type": "fixed", "shape": "cylinder", "sensor": true, "collidesWith": ["player"] },
+      "strip0": { "type": "fixed", "shape": "box", "sensor": true, "collidesWith": ["player"] },
+      "pad1": { "type": "fixed", "shape": "cylinder", "sensor": true, "collidesWith": ["player"] },
+      "strip1": { "type": "fixed", "shape": "box", "sensor": true, "collidesWith": ["player"] },
+      "pad2": { "type": "fixed", "shape": "cylinder", "sensor": true, "collidesWith": ["player"] },
+      "strip2": { "type": "fixed", "shape": "box", "sensor": true, "collidesWith": ["player"] }
+    }
+  },
+  "camera": { "eye": [0, -92, 220], "target": [0, 0, 0], "span": 119 },
+  "lights": {
+    "key": { "position": [-65, -80, 150], "power": 5500, "size": 85, "color": "#fff1dc" },
+    "fill": { "position": [80, 42, 115], "power": 3500, "size": 70, "color": "#e2faff" }
+  },
+  "exposure": 0,
+  "game": {
+    "mode": "sandbox",
+    "player": "disc",
+    "goal": 3,
+    "instructions": "Steer the ivory puck with WASD or arrows. Collect the three mint pads and avoid the coral strips.",
+    "entities": { "disc": { "controller": { "speed": 45, "response": 15 } } },
+    "rules": [
+      {
+        "on": { "type": "enter", "entity": "pad0", "other": "disc" },
+        "actions": [
+          { "type": "score", "amount": 1 },
+          { "type": "enable", "target": "pad0", "value": false }
+        ]
+      },
+      {
+        "on": { "type": "enter", "entity": "strip0", "other": "disc" },
+        "actions": [{ "type": "finish", "status": "lost" }]
+      },
+      {
+        "on": { "type": "enter", "entity": "pad1", "other": "disc" },
+        "actions": [
+          { "type": "score", "amount": 1 },
+          { "type": "enable", "target": "pad1", "value": false }
+        ]
+      },
+      {
+        "on": { "type": "enter", "entity": "strip1", "other": "disc" },
+        "actions": [{ "type": "finish", "status": "lost" }]
+      },
+      {
+        "on": { "type": "enter", "entity": "pad2", "other": "disc" },
+        "actions": [
+          { "type": "score", "amount": 1 },
+          { "type": "enable", "target": "pad2", "value": false }
+        ]
+      },
+      {
+        "on": { "type": "enter", "entity": "strip2", "other": "disc" },
+        "actions": [{ "type": "finish", "status": "lost" }]
+      }
+    ]
+  },
+  "prefabs": {
+    "guide": {
+      "parts": {
+        "a": {
+          "shape": "box",
+          "material": "sea",
+          "position": [0, 1, 0],
+          "rotation": [0, 0, -35],
+          "dimensions": [3.8, 0.8, 0.2]
+        },
+        "b": {
+          "shape": "box",
+          "material": "sea",
+          "position": [0, -1, 0],
+          "rotation": [0, 0, 35],
+          "dimensions": [3.8, 0.8, 0.2]
+        }
+      }
+    }
+  },
+  "instances": {
+    "arrow0": { "prefab": "guide", "position": [-51, 10, 0.25], "rotation": [0, 0, 38] },
+    "arrow1": { "prefab": "guide", "position": [-46, 14, 0.25], "rotation": [0, 0, 38] },
+    "arrow2": { "prefab": "guide", "position": [-14, 3, 0.25], "rotation": [0, 0, -45] },
+    "arrow3": { "prefab": "guide", "position": [-10, -1, 0.25], "rotation": [0, 0, -45] },
+    "arrow4": { "prefab": "guide", "position": [28, -2, 0.25], "rotation": [0, 0, 45] },
+    "arrow5": { "prefab": "guide", "position": [32, 2, 0.25], "rotation": [0, 0, 45] }
+  }
+}

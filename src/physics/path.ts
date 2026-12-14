@@ -194,8 +194,10 @@ export function planPath(
     base = index(floor)
   const player = collider(instances[source], poses[from])
   const deck = collider(instances[base], poses[floor])
-  if (!player.ball || disabled.has(from)) throw Error('Expected enabled spherical mover')
+  if (instances[source].config.sensor || !player.ball || disabled.has(from))
+    throw Error('Expected enabled spherical mover')
   if (
+    instances[base].config.sensor ||
     !deck.box ||
     !upright(deck) ||
     instances[base].config.type !== 'fixed' ||
@@ -213,6 +215,7 @@ export function planPath(
   const deferred: string[] = []
   for (let i = 0; i < instances.length; i++) {
     const body = instances[i]
+    if (body.config.sensor) continue
     if (deferKinematic && body.config.type === 'kinematic') {
       deferred.push(body.name)
       if (!reserved.has(body.name)) continue

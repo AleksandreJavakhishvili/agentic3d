@@ -2,6 +2,22 @@
 
 Open the exported `index.html` in a WebGL 2 browser. The file contains the evaluated scene, Three.js and the game. It works offline and can be moved by itself.
 
+## Signal Run
+
+[Scene](../examples/signal-run.json) · [Winning input](../examples/replays/signal-run.json) · [Rigid sensor API](PHYSICS.md#rigid-sensors)
+
+Steer the puck with WASD, arrows or the touch stick. Weave between the coral strips to collect three mint pads. The strips and pads both use nonblocking sensor bodies. The rules decide which crossings award points and which end the run. Going straight right loses at the first strip.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/signal-run.json >/dev/null
+  npm run -s x play - < examples/replays/signal-run.json
+  node -e 'console.log(JSON.stringify({replay:require("./examples/replays/signal-run.json")}))' | npm run -s x package_game -
+)
+```
+
 ## Dial Catch
 
 [Scene](../examples/dial-catch.json) · [Winning input](../examples/replays/dial-catch.json) · [Joint settings](PHYSICS.md#mechanical-joints-and-motors)

@@ -127,6 +127,15 @@ export async function createSession(frame: Frame, observer?: Observer) {
       v.set((poses[id][12] - previous[id][12]) / dt, (poses[id][13] - previous[id][13]) / dt, 0)
     const entered = new Set<string>(),
       exited = new Set<string>()
+    function boundary(type: 'enter' | 'exit', id: string, actor: string) {
+      const set = type === 'enter' ? entered : exited
+      set.add(id)
+      set.add(pairKey(id, actor))
+      emit(type, id, actor)
+    }
+    if (world.hasSensors)
+      for (const { sensor, other, phase } of world.sensorState()!.events)
+        boundary(phase === 'begin' ? 'enter' : 'exit', sensor, other)
     for (const [id, { sensor }] of components) {
       if (!sensor) continue
       const actor = sensor.watch ?? game.player
@@ -139,20 +148,16 @@ export async function createSession(frame: Frame, observer?: Observer) {
         const delta = end.clone().sub(start)
         const t = -start.dot(delta) / delta.lengthSq()
         if (t > 0 && t < 1 && start.addScaledVector(delta, t).lengthSq() <= sensor.radius ** 2) {
-          entered.add(id)
-          exited.add(id)
-          emit('enter', id, actor)
-          emit('exit', id, actor)
+          boundary('enter', id, actor)
+          boundary('exit', id, actor)
         }
       }
       if (hit && !inside.has(id)) {
-        entered.add(id)
         inside.add(id)
-        emit('enter', id, actor)
+        boundary('enter', id, actor)
       }
       if (!hit && inside.delete(id)) {
-        exited.add(id)
-        emit('exit', id, actor)
+        boundary('exit', id, actor)
       }
     }
     const began = new Set<string>(),
@@ -175,9 +180,9 @@ export async function createSession(frame: Frame, observer?: Observer) {
             ? action
             : on.type === 'contact'
               ? began.has(pairKey(on.entity, on.other))
-              : on.type === 'enter'
-                ? entered.has(on.entity)
-                : exited.has(on.entity)
+              : (on.type === 'enter' ? entered : exited).has(
+                  on.other ? pairKey(on.entity, on.other) : on.entity,
+                )
       if (!active) continue
       const decision = spent.has(index)
         ? 'once'
@@ -256,6 +261,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       ticks,
       status,
       score,
+      ...(world.hasSensors ? { sensors: world.sensorState() } : {}),
       ...(world.hasJoints ? { joints: world.jointState() } : {}),
       ...(world.hasStrands ? { strands: world.strandState() } : {}),
       ...(world.hasCloth ? { cloth: world.clothState() } : {}),
@@ -288,6 +294,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     energy: world.energy,
     diagnostics: world.diagnostics,
     firstViolation: world.firstViolation,
+    sensorState: world.sensorState,
     selfContact: world.selfContact,
     strandState: world.strandState,
     strandLoad: world.strandLoad,

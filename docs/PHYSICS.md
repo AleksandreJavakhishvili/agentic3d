@@ -295,6 +295,26 @@ A miss returns null. A hit gives the nearest body and layer, translation distanc
 
 Both backends share a linear scan and a convex support query with a 96-iteration limit. Nonconvergence raises an error. Near grazing contact, floating-point tolerance can affect the reported distance. The sweep holds orientation and target poses fixed. It covers rigid spheres, boxes and cylinders. It does not predict simultaneous target motion or provide continuous collision response. Capsule and hull probes are query geometry only.
 
+## Rigid sensors
+
+Set `sensor: true` on a fixed, kinematic or dynamic body. Its fitted box, cylinder or sphere detects other enabled nonsensor rigid bodies when both layer masks agree. The solver applies no contact impulses to the sensor. Gravity, joints and forces can still move a dynamic sensor. Use `collidesWith` to exclude scenery such as a supporting floor. Sensors ignore cloth and other sensors. Fiber solid contacts cannot target them.
+
+A live physics world or game session exposes `sensorState()`. It returns undefined without sensors. Otherwise it returns the latest completed tick's `overlaps` as [sensor, other] pairs and `events` as records with `sensor`, `other`, `phase` (begin or end) and one-based `substep`. Tick zero starts empty. Initial overlap emits begin on the first step. Disabling or filtering out an overlapping body ends the pair on the next step. Resetting between ticks never sweeps through the intervening space.
+
+Both backends check endpoints on every authored substep. For fixed orientations they also sweep the relative translation between endpoints. A fast transit can emit begin and end in one substep. Rotating shapes and a curved or bouncing trajectory can cross and leave between samples. Increase `physics.substeps` or shorten `dt` for those cases.
+
+The `simulate` and `trace_game` samples include this state as `sensors`. Events belong to the sampled tick only. Use a sensor stop to catch a specific crossing even with sparse output. The returned frame is the completed tick, with the matching substep in the breakpoint. Sample budgets reserve room for every possible sensor and nonsensor pair, including two transitions per substep.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/signal-run.json >/dev/null
+  node -e 'console.log(JSON.stringify({...require("./examples/replays/signal-run.json"),stride:60,stop:{kind:"sensor",entity:"pad1",other:"disc",phase:"begin"}}))' | npm run -s x trace_game -
+)
+```
+
+The [Signal Run replay](GAME.md#signal-run) stops at tick 109. Sensor state records the overlap before the scoring rule hides the pad. Ray and shape queries skip sensor targets unless `includeSensors: true` is requested. Path planning ignores them, so agents must still account for any game rules that make a trigger hazardous.
+
 ## Collision layers
 
 Assign a `layer` and an optional `collidesWith` list to any fixed, dynamic or kinematic body. The same fields work inside prefabs. For example, two runners can share a platform and pass through one another.

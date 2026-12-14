@@ -33,8 +33,8 @@ const action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('finish'), status: z.enum(['won', 'lost']) }),
 ])
 const trigger = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('enter'), entity: name }),
-  z.strictObject({ type: z.literal('exit'), entity: name }),
+  z.strictObject({ type: z.literal('enter'), entity: name, other: name.optional() }),
+  z.strictObject({ type: z.literal('exit'), entity: name, other: name.optional() }),
   z.strictObject({ type: z.literal('contact'), entity: name, other: name }),
   z.strictObject({ type: z.literal('action') }),
   z.strictObject({ type: z.literal('timer'), ticks: z.int().min(1).max(1e7) }),
@@ -93,12 +93,14 @@ export function validateSandbox(frame: Frame) {
     if (!Object.hasOwn(frame.model.objects, id)) throw Error('Unknown entity ' + id)
     if (role !== 'object' && !Object.hasOwn(role === 'dynamic' ? bodies : colliders, id))
       throw Error('Missing body ' + id)
+    if (role === 'body' && bodies[id]?.sensor) throw Error('Use enter or exit for sensor ' + id)
     if (role === 'dynamic' && bodies[id].type !== 'dynamic') throw Error('Expected dynamic body ' + id)
   }
   check(game.player, 'dynamic')
   if (game.follow?.entity) check(game.follow.entity)
   for (const [id, c] of Object.entries(game.entities)) {
     check(id, c.controller ? 'dynamic' : 'object')
+    if (c.sensor && bodies[id]?.sensor) throw Error('Choose one sensor type for ' + id)
     if (c.sensor) check(c.sensor.watch ?? game.player, 'dynamic')
   }
   for (const { on, actions, touching } of game.rules) {
@@ -112,13 +114,22 @@ export function validateSandbox(frame: Frame) {
       check(on.other, 'body')
       if (on.entity === on.other) throw Error('Contact needs distinct bodies')
     }
-    if ((on.type === 'enter' || on.type === 'exit') && !game.entities[on.entity]?.sensor)
-      throw Error('Missing sensor ' + on.entity)
+    if (on.type === 'enter' || on.type === 'exit') {
+      if (bodies[on.entity]?.sensor) {
+        if (on.other !== undefined && (!Object.hasOwn(bodies, on.other) || bodies[on.other].sensor))
+          throw Error('Expected nonsensor rigid body ' + on.other)
+      } else {
+        const sensor = game.entities[on.entity]?.sensor
+        if (!sensor) throw Error('Missing sensor ' + on.entity)
+        if (on.other !== undefined && on.other !== (sensor.watch ?? game.player))
+          throw Error('Unexpected watched actor ' + on.other)
+      }
+    }
     for (const a of actions) {
       if (a.type === 'motor') validateMotorTarget(physics.joints?.[a.joint], a.target)
       if (a.type === 'impulse' || a.type === 'force' || a.type === 'reset') check(a.target, 'dynamic')
       if (a.type === 'collisions') {
-        check(a.target, 'body')
+        if (!bodies[a.target]?.sensor) check(a.target, 'body')
         groups(colliders[a.target], a.collidesWith)
       }
       if (a.type === 'enable') {

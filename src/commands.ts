@@ -1,3 +1,4 @@
+import { sensorBudget } from './physics/sensors.js'
 import { reboundShape, calibrateRestitution } from './physics/restitution-calibration.js'
 import { calibrationShape, calibrateImpact, calibrationEdit } from './physics/impact-calibration.js'
 import {
@@ -317,7 +318,7 @@ export const commands = {
     },
   ),
   simulate: command(
-    'Simulate rigid bodies and Rapier cloth. Report contacts, cloth displacement, rigid ray and shape hits, spring loads and motion peaks. Stop at contacts or thresholds.',
+    'Simulate rigid bodies and Rapier cloth. Report contacts, trigger events, cloth displacement, rigid ray and shape hits, spring loads and motion peaks. Stop at contacts or thresholds.',
     {
       ...read,
       ...simulationOverrides,
@@ -353,6 +354,7 @@ export const commands = {
       const frame = evaluate(scene)
       const config = expandedPhysics(frame.scene)
       const perFrame =
+        sensorBudget(config) +
         Object.keys(config?.bodies ?? {}).length +
         Object.keys(config?.springs ?? {}).length +
         Object.keys(config?.joints ?? {}).length +
@@ -414,7 +416,7 @@ export const commands = {
     },
   ),
   trace_game: command(
-    'Debug a sandbox replay with rules, ray and shape hits, poses, peak speeds and loads. Stop at events or physical thresholds.',
+    'Debug a sandbox replay with rules, trigger events, ray and shape hits, poses, peak speeds and loads. Stop at events or physical thresholds.',
     { ...read, ...traceShape, capture },
     async (store, a) => {
       const r = store.get(a.revision)
