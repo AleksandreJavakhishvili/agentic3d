@@ -1,0 +1,137 @@
+import type { GLTF } from '@gltf-transform/core'
+import { Color } from 'three'
+import { addShot, modelBasis } from './shot.js'
+import type { Frame } from './types.js'
+
+export type ExportOptions = { shot?: boolean; aspect?: number }
+const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+const aligned = (n: number) => Math.ceil(n / 4) * 4
+
+// Pack typed arrays directly into a single aligned binary chunk.
+function pack(doc: GLTF.IGLTF, arrays: ArrayBufferView[], size: number) {
+  const json = Buffer.from(JSON.stringify(doc))
+  const padded = aligned(json.length)
+  const out = Buffer.alloc(28 + padded + size)
+  out.write('glTF')
+  out.writeUInt32LE(2, 4)
+  out.writeUInt32LE(out.length, 8)
+  out.writeUInt32LE(padded, 12)
+  out.write('JSON', 16)
+  json.copy(out, 20)
+  out.fill(32, 20 + json.length, 20 + padded)
+  out.writeUInt32LE(size, 20 + padded)
+  out.write('BIN\0', 24 + padded)
+  let pos = 28 + padded
+  for (const data of arrays) {
+    out.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), pos)
+    pos += aligned(data.byteLength)
+  }
+  return out
+}
+
+export async function glb({ scene, model }: Frame, { shot = true, aspect = 4 / 3 }: ExportOptions = {}) {
+  const children: number[] = []
+  const nodes: GLTF.INode[] = [{ name: scene.name, ...modelBasis, children }]
+  const accessors: GLTF.IAccessor[] = [],
+    bufferViews: GLTF.IBufferView[] = [],
+    meshes: GLTF.IMesh[] = [],
+    materials: GLTF.IMaterial[] = []
+  const doc: GLTF.IGLTF = {
+    asset: { version: '2.0', generator: 'Exploratium' },
+    scene: 0,
+    scenes: [{ name: scene.name, nodes: [0] }],
+    nodes,
+    accessors,
+    bufferViews,
+    meshes,
+    materials,
+  }
+  const arrays: ArrayBufferView[] = []
+  let size = 0
+  function add(
+    data: Float32Array | Uint16Array | Uint32Array,
+    bounds?: { min: number[]; max: number[] },
+  ) {
+    const vertex = data instanceof Float32Array
+    const bufferView = arrays.length
+    arrays.push(data)
+    bufferViews.push({
+      buffer: 0,
+      byteOffset: size,
+      byteLength: data.byteLength,
+      target: vertex ? 34962 : 34963,
+    })
+    size += aligned(data.byteLength)
+    return (
+      accessors.push({
+        bufferView,
+        componentType: vertex ? 5126 : data instanceof Uint16Array ? 5123 : 5125,
+        count: vertex ? data.length / 3 : data.length,
+        type: vertex ? 'VEC3' : 'SCALAR',
+        ...bounds,
+      }) - 1
+    )
+  }
+  function geometry(key: string) {
+    const g = model.meshes[key]
+    const positions = new Float32Array(g.positions)
+    const min = [Infinity, Infinity, Infinity],
+      max = [-Infinity, -Infinity, -Infinity]
+    for (let i = 0; i < positions.length; i++) {
+      const axis = i % 3,
+        value = positions[i]
+      if (value < min[axis]) min[axis] = value
+      if (value > max[axis]) max[axis] = value
+    }
+    const attributes: Record<string, number> = { POSITION: add(positions, { min, max }) }
+    if (g.normals) attributes.NORMAL = add(new Float32Array(g.normals))
+    const Index = positions.length / 3 <= 65535 ? Uint16Array : Uint32Array
+    return { attributes, indices: add(new Index(g.indices)) }
+  }
+  const surfaceIDs = new Map<string, number>()
+  function surface(name: string) {
+    const cached = surfaceIDs.get(name)
+    if (cached !== undefined) return cached
+    const m = scene.materials[name]
+    const mat: GLTF.IMaterial = {
+      name,
+      pbrMetallicRoughness: {
+        baseColorFactor: [...new Color(m.color).toArray(), 1],
+        metallicFactor: m.kind === 'metal' ? 1 : 0,
+        roughnessFactor: m.roughness,
+      },
+    }
+    if (m.kind === 'glass') {
+      doc.extensionsUsed ??= ['KHR_materials_transmission', 'KHR_materials_ior']
+      mat.extensions = {
+        KHR_materials_transmission: { transmissionFactor: 1 },
+        KHR_materials_ior: { ior: m.ior ?? 1.5 },
+      }
+    }
+    const index = materials.push(mat) - 1
+    surfaceIDs.set(name, index)
+    return index
+  }
+  const shapes = new Map<string, ReturnType<typeof geometry>>()
+  const variants = new Map<string, number>()
+  for (const [name, obj] of Object.entries(model.objects)) {
+    const key = obj.mesh + '/' + obj.material
+    let mesh = variants.get(key)
+    if (mesh === undefined) {
+      const shape = shapes.get(obj.mesh) ?? geometry(obj.mesh)
+      shapes.set(obj.mesh, shape)
+      mesh = meshes.push({ name: key, primitives: [{ ...shape, material: surface(obj.material) }] }) - 1
+      variants.set(key, mesh)
+    }
+    children.push(
+      nodes.push({
+        name,
+        mesh,
+        matrix: obj.matrix.every((v, i) => v === identity[i]) ? undefined : obj.matrix,
+      }) - 1,
+    )
+  }
+  doc.buffers = [{ byteLength: size }]
+  if (shot) addShot(doc, scene, aspect)
+  return pack(doc, arrays, size)
+}

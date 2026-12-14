@@ -141,6 +141,9 @@ function showJSON() {
 async function select(shot?: Shot) {
   const key = ++token
   chosen = shot
+  const asset = el('saveGlb') as HTMLAnchorElement
+  asset.href = '/api/model/' + state.revision + (shot ? '/' + shot.id : '') + '.glb'
+  asset.download = (shot?.label ?? state.scene.name) + '.glb'
   if (shot) lastShot = shot
   if (!shot) pair = undefined
   else if (pair && shot.id !== pair[0].id) pair[1] = shot

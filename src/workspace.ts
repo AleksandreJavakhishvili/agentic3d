@@ -4,8 +4,8 @@ import { mkdir, mkdtemp } from 'node:fs/promises'
 
 export const root = dirname(dirname(fileURLToPath(import.meta.url)))
 export const local = resolve(process.env.EXPLORATIUM_HOME || join(root, '.local'))
-export async function exportDirectory(revision: number) {
+export async function exportDirectory(revision?: number) {
   const base = join(local, 'exports')
   await mkdir(base, { recursive: true })
-  return mkdtemp(join(base, 'r' + revision + '-'))
+  return mkdtemp(join(base, revision === undefined ? 'compile-' : 'r' + revision + '-'))
 }

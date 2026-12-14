@@ -2,7 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { commands } from '../src/commands.js'
@@ -32,6 +32,12 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   }
   const initial = await ok('inspect')
   assert.equal(initial.revision, 1)
+  const asset = await ok('compile_glb', { source: JSON.stringify(initial.scene) })
+  const bytes = readFileSync(asset.asset)
+  assert.equal(bytes.length, asset.bytes)
+  const imported = await ok('import_shot', { glb: bytes.toString('base64') })
+  assert.deepEqual(imported.shot.lights, initial.scene.lights)
+  assert.equal((await ok('inspect')).revision, 1)
   const change = {
     base: 1,
     label: 'Ice',

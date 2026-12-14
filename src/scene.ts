@@ -78,10 +78,12 @@ export function evaluate(input: unknown) {
     resolving.add(name)
     const part = scene.parts?.[name]
     if (!part) throw Error('Missing parent ' + name)
-    const [x, y, z] = (part.rotation ?? [0, 0, 0]).map((deg) => (deg * Math.PI) / 180)
     const transform = new Matrix4()
-      .makeRotationFromEuler(new Euler(x, y, z))
-      .setPosition(...part.position)
+    if (part.rotation) {
+      const [x, y, z] = part.rotation.map((deg) => (deg * Math.PI) / 180)
+      transform.makeRotationFromEuler(new Euler(x, y, z))
+    }
+    transform.setPosition(...part.position)
     if (part.parent) transform.premultiply(pose(part.parent))
     resolving.delete(name)
     poses.set(name, transform)
@@ -104,10 +106,14 @@ export function evaluate(input: unknown) {
       mesh = 'primitive-' + part.shape
       model.meshes[mesh] ??= serialize(primitives[part.shape]())
     }
-    const matrix = pose(name)
-      .clone()
-      .scale(new Vector3(...part.dimensions))
-    model.objects[name] = { mesh, material: part.material, matrix: matrix.toArray() }
+    // Independent parts need no parent traversal or temporary rotation.
+    const matrix =
+      !part.parent && !part.rotation
+        ? new Matrix4().makeScale(...part.dimensions).setPosition(...part.position)
+        : pose(name)
+            .clone()
+            .scale(new Vector3(...part.dimensions))
+    model.objects[name] = { mesh, material: part.material, matrix: matrix.elements }
   }
   if (!Object.keys(model.objects).length) throw Error('Add at least one part to the assembly')
   for (const o of Object.values(model.objects)) {

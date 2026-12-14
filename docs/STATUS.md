@@ -7,13 +7,17 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 72 passed without skips including the physics follow-up. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 77 passed without skips including shot transfers. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | Lighting | Temporary scored candidates, preserved snapshots and visible clipping diagnostics. |
 | CAD | Full ring STEP 180 surfaces, 184,450 triangles. Metal-only STL 170,256 triangles. Round-trip tests include analytic solids and faceted geometry. |
 | Games | Two offline HTML files and deterministic headless replays. Chrome tests cover input, collisions, retries and winning. |
 | Motion | MP4 exports for a keyframed vane, rolling brass sphere and twin marble course. Validated with ffprobe. |
+
+## Portable shots and performance
+
+The [GLB workflow](SHOT.md) carries a standard camera, spotlight proxies and exact studio metadata. Both showcase GLBs passed Khronos validation without messages. [MCP benchmarks](COMPARISON.md) cover cold and persistent exports of repeated parts with geometry checks.
 
 ## Physics follow-up
 

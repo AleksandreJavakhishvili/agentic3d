@@ -1,3 +1,4 @@
+import { glb } from './glb.js'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -6,7 +7,7 @@ import { once } from 'node:events'
 import { local, root } from './workspace.js'
 import { Store } from './store.js'
 import { evaluate } from './scene.js'
-import { shots, folder } from './gallery.js'
+import { shots, folder, snapshot } from './gallery.js'
 export async function startViewer({ port = 0, dist = join(root, 'dist') } = {}) {
   const db = new DatabaseSync(join(local, 'studio.sqlite'), { readOnly: true })
   try {
@@ -41,6 +42,25 @@ export async function startViewer({ port = 0, dist = join(root, 'dist') } = {}) 
                 : { revision: state.revision, ...evaluate(state.scene) },
             ),
           )
+          return
+        }
+        const model = url.match(/^\/api\/model\/(\d+)(?:\/(r\d+-[a-zA-Z0-9]+))?\.glb$/)
+        if (model) {
+          const row = latest.get()
+          if (!row || String(row.revision) !== model[1]) {
+            res.writeHead(409).end()
+            return
+          }
+          const state = { revision: Number(row.revision), scene: JSON.parse(String(row.scene)) }
+          const saved = await snapshot(state, model[2]).catch(() => null)
+          if (!saved) {
+            res.writeHead(404).end()
+            return
+          }
+          const bytes = await glb(evaluate(saved.scene), { aspect: saved.aspect })
+          res.setHeader('Content-Type', 'model/gltf-binary')
+          res.setHeader('Content-Disposition', 'attachment')
+          res.end(bytes)
           return
         }
         const id = url.match(/^\/shots\/(r\d+-[a-zA-Z0-9]+)\.png$/)?.[1]

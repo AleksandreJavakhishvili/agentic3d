@@ -1,12 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { NodeIO, getBounds } from '@gltf-transform/core'
-import { KHRMaterialsIOR, KHRMaterialsTransmission } from '@gltf-transform/extensions'
+import { KHRMaterialsIOR, KHRMaterialsTransmission, KHRLightsPunctual } from '@gltf-transform/extensions'
 import { glb } from '../src/export.js'
 import { evaluate, patch } from '../src/scene.js'
 import lamp from '../examples/assembly.json' with { type: 'json' }
 import ring from '../examples/allegra.json' with { type: 'json' }
-const io = new NodeIO().registerExtensions([KHRMaterialsIOR, KHRMaterialsTransmission])
+const io = new NodeIO().registerExtensions([
+  KHRMaterialsIOR,
+  KHRMaterialsTransmission,
+  KHRLightsPunctual,
+])
 test('assembly reuses geometry and accepts part transforms and removal', async () => {
   const { scene, model } = evaluate(lamp)
   assert.equal(Object.keys(model.meshes).length, 3)
@@ -23,7 +27,7 @@ test('assembly reuses geometry and accepts part transforms and removal', async (
 test('GLB preserves instances, units, vertical axis and glass', async () => {
   const doc = await io.readBinary(await glb(evaluate(ring)))
   const root = doc.getRoot()
-  assert.equal(root.listNodes().length, 181)
+  assert.equal(root.listNodes().filter((n) => n.getMesh()).length, 180)
   assert.equal(root.listMeshes().length, 3)
   const { min, max } = getBounds(root.listScenes()[0])
   assert.ok(max[0] - min[0] > 0.02 && max[0] - min[0] < 0.022)

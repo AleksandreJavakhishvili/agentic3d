@@ -27,3 +27,5 @@ export function openStudio() {
     },
   }
 }
+export { glb } from './glb.js'
+export { readShot, fitShot, sceneShot } from './shot.js'

@@ -36,3 +36,10 @@ export async function shots(revision: number) {
   }
   return list.sort((a, b) => a.time - b.time)
 }
+
+export async function snapshot(record: Pick<Summary, 'revision' | 'scene'>, renderId?: string) {
+  if (!renderId) return { scene: record.scene, aspect: 4 / 3 }
+  const saved = (await shots(record.revision)).find((s) => s.id === renderId)
+  if (!saved) throw Error('Unknown render for revision ' + record.revision)
+  return { scene: saved.scene, aspect: saved.width / saved.height }
+}

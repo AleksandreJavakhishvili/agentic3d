@@ -1,6 +1,6 @@
 import { chromium } from 'playwright-core'
 import { strict as assert } from 'node:assert'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { tsImport } from 'tsx/esm/api'
 const { commands } = await tsImport('../src/commands.ts', import.meta.url)
 await mkdir('.local/review', { recursive: true })
@@ -67,7 +67,15 @@ try {
   await checkSelection(third)
   await page.click('#inspect')
   assert.deepEqual(JSON.parse(await page.locator('pre').innerText()), third.scene)
+  const download = page.waitForEvent('download')
+  await page.click('#saveGlb')
+  const bytes = await readFile(await (await download).path())
+  const doc = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
+  assert.deepEqual(doc.scenes[0].extras.exploratiumShot.lights, third.scene.lights)
+  assert.equal(doc.scenes[0].extras.exploratiumShot.aspect, third.width / third.height)
+  assert.ok((await page.getAttribute('#saveGlb', 'href')).includes(third.id))
   await page.keyboard.press('ArrowLeft')
+  assert.ok((await page.getAttribute('#saveGlb', 'href')).includes(second.id))
   assert.deepEqual(JSON.parse(await page.locator('pre').innerText()), second.scene)
   await page.click('#inspect')
   await page.click('#orbit')

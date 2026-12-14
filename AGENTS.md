@@ -7,7 +7,7 @@ Use the command layer for scene work. Editing TypeScript is only necessary for n
 1. Run `npm run -s x inspect` or MCP inspect. Keep the returned revision. Read generators for parameter limits and objects for per-instance bounds. All coordinates use millimetres, Z up.
 2. Render a small test with temporary changes. Compare the actual PNG and exposure metrics. Pin revision when comparing candidates. A render never commits changes.
 3. Apply the selected changes with edit and a descriptive label. Set base to the revision you inspected. On conflict, inspect again, review the difference, and merge intentionally.
-4. Run export for scene.json and model.glb. Use cad for STEP or STL. Keep the source JSON for editable construction history. See [the objective](docs/GOAL.md).
+4. Run export for scene.json and model.glb. See [portable shots](docs/SHOT.md) for renderId, compile_glb and import_shot. Use cad for STEP or STL. Keep the source JSON for editable construction history. See [the objective](docs/GOAL.md).
 5. To recover, use history and restore. Restore creates a new revision. Prior renders remain available under their source revision through renders.
 
 The CLI uses the same tool names and argument objects as MCP. Use `npm run -s x help` for generated JSON schemas. Pass a single dash as the argument to read JSON from stdin. CLI errors go to stderr and return a nonzero status. MCP failures return isError.

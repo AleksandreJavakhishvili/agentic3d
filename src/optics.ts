@@ -9,14 +9,17 @@ export function basis(position: number[], target: number[], roll = 0) {
   const up = right.clone().cross(forward)
   return { right, up, forward }
 }
+export function rotationOf({ right, up, forward }: ReturnType<typeof basis>) {
+  return new Quaternion().setFromRotationMatrix(
+    new Matrix4().makeBasis(right, up, forward.clone().negate()),
+  )
+}
 export function panels(scene: Scene) {
   return Object.values(scene.lights).map((l) => {
     const { right, up, forward } = basis(l.position, l.target ?? [0, 0, 0], l.roll)
     const height = l.height ?? l.size
     const radiance = new Color(l.color).multiplyScalar(l.power / (Math.PI * height * l.size))
-    const rotation = new Quaternion().setFromRotationMatrix(
-      new Matrix4().makeBasis(right, up, forward.negate()),
-    )
+    const rotation = rotationOf({ right, up, forward })
     return { ...l, height, radiance, right, up, rotation }
   })
 }

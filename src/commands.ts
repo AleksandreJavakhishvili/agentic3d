@@ -1,3 +1,4 @@
+import { readShot, aspectSchema, fitShot, sceneShot } from './shot.js'
 import { lightingShape, optimizeLighting } from './lighting.js'
 import { importOBJ } from './assets.js'
 import { id } from './schema.js'
@@ -7,9 +8,9 @@ import { simulate, physicsEngineSchema } from './physics.js'
 import { inputSchema, playGame, packageGame } from './game.js'
 import { movieShape, makeMovie } from './movie.js'
 import { join } from 'node:path'
-import { shots, folder } from './gallery.js'
+import { shots, folder, snapshot } from './gallery.js'
 import { inventory } from './inspect.js'
-import { exportProject } from './export.js'
+import { compileGlb, exportProject } from './export.js'
 import { patchSchema, sceneSchema } from './schema.js'
 import { z } from 'zod'
 import { evaluate, patch, describeGenerators } from './scene.js'
@@ -34,7 +35,13 @@ function command<S extends z.ZodRawShape, R>(
   }
 }
 const read = { revision: revision.optional() }
+const output = { shot: z.boolean().default(true), aspect: aspectSchema.optional() }
 export const commands = {
+  compile_glb: command(
+    'Evaluate inline scene JSON and write a single GLB without modifying the project or history.',
+    { source: z.string().max(32000000).describe('Exploratium scene JSON'), ...output },
+    (_, { source, ...options }) => compileGlb(evaluate(JSON.parse(source)), options),
+  ),
   import_obj: command(
     'Import inline OBJ mesh text as a reusable named asset.',
     { ...write, name: id, text: z.string().min(1).max(8000000) },
@@ -130,12 +137,45 @@ export const commands = {
       }
     },
   ),
+  import_shot: command(
+    'Preview a GLB shot or current rig. Fill reframes the model and scales panel power. Pass commit to save.',
+    {
+      glb: z.string().max(32000000).base64().optional(),
+      aspect: aspectSchema.optional(),
+      fill: z.number().min(0.01).max(1).optional(),
+      commit: z.strictObject(write).optional(),
+    },
+    (store, { glb, commit, fill, aspect }) => {
+      const { scene, revision: source } = store.get(commit?.base)
+      const original = glb === undefined ? sceneShot(scene) : readShot(Buffer.from(glb, 'base64'))
+      original.aspect = aspect ?? original.aspect
+      const shot = fill ? fitShot(original, evaluate(scene).model, fill) : original
+      if (!commit) return { shot, source }
+      const { base, label } = commit
+      const { camera, lights, environment, exposure } = shot
+      const { revision } = store.commit(base, label, { ...scene, camera, lights, environment, exposure })
+      return { shot, revision }
+    },
+  ),
   export: command(
-    'Save editable JSON and portable binary glTF in metres, Y up.',
-    { revision: revision.optional() },
-    (store, args) => {
+    'Save editable JSON and GLB with camera, approximate spotlights and exact shot metadata.',
+    {
+      ...read,
+      ...output,
+      renderId: z
+        .string()
+        .min(1)
+        .optional()
+        .describe('Use a saved render snapshot and its aspect ratio'),
+    },
+    async (store, args) => {
       const record = store.get(args.revision)
-      return exportProject(evaluate(record.scene), record.revision)
+      const saved = await snapshot(record, args.renderId)
+      return exportProject(evaluate(saved.scene), record.revision, {
+        shot: args.shot,
+        aspect: args.aspect ?? saved.aspect,
+        renderId: args.renderId,
+      })
     },
   ),
   inspect: command(
