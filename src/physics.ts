@@ -14,6 +14,7 @@ import { carrierMotion } from './physics/impulse.js'
 import type { MechanicalProbe } from './physics/mechanical-certificate.js'
 import { energyAudit, type EnergyReading, type MotorImpulse, type MotorSink } from './physics/energy.js'
 import type { CarrierProbe } from './physics/carrier-certificate.js'
+import { impactLog, type ImpactLogOptions, type ImpactSink } from './physics/impact-log.js'
 import type { ContactSink, ImpactReport } from './physics/impact-audit.js'
 import { strandSystem } from './physics/strands.js'
 import { clothSchema, clothInput, clothSummary } from './physics/cloth.js'
@@ -274,7 +275,7 @@ export function validatePhysics(frame: Frame): void {
 export type PhysicsInput = Omit<
   NonNullable<ReturnType<typeof prepare>>,
   'backend' | 'groups' | 'impulses' | 'forces' | 'medium'
-> & { auditSubsteps?: number; onContact?: ContactSink; onJointSolve?: JointSink }
+> & { auditSubsteps?: number; onImpact?: ImpactSink; onContact?: ContactSink; onJointSolve?: JointSink }
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
 type ImpactProbe = {
@@ -348,6 +349,7 @@ export async function openPhysics(
     onJointSolve?: JointSink
     auditSprings?: boolean
     auditImpacts?: boolean
+    onImpact?: ImpactSink
     onContact?: ContactSink
     fiberProbe?: FiberProbe
     carrierProbe?: CarrierProbe
@@ -355,6 +357,7 @@ export async function openPhysics(
 ) {
   const input = prepare(frame)
   if (!input) throw Error('Scene has no physics')
+  if (options.onImpact && input.backend !== 'native') throw Error('Impact log requires native physics')
   if (options.onJointSolve && (input.backend !== 'native' || !input.joints?.length))
     throw Error('Joint observations require native joints')
   if ((options.onContact || options.carrierProbe) && input.backend !== 'native')
@@ -384,7 +387,8 @@ export async function openPhysics(
     ...input,
     instances: instances.map((b) => (b.config.sensor ? { ...b, groups: 0 } : b)),
     dt: dt / count,
-    auditSubsteps: options.auditImpacts || options.onContact ? count : undefined,
+    auditSubsteps: options.auditImpacts || options.onContact || options.onImpact ? count : undefined,
+    onImpact: options.onImpact,
     onContact: options.onContact,
     onJointSolve: options.onJointSolve,
   }
@@ -848,6 +852,7 @@ export async function simulate(
     observe?: string[]
     stop?: SimulationStop
     impact?: boolean
+    impactLog?: ImpactLogOptions
     onContact?: ContactSink
     fiberProbe?: FiberProbe
     carrierProbe?: CarrierProbe
@@ -860,7 +865,9 @@ export async function simulate(
   const probe = options.mechanicalProbe
   const count = frame.scene.physics?.substeps ?? 1
   if (probe?.substep && probe.substep > count) throw Error('Mechanical substep exceeds scene substeps')
+  const log = options.impactLog && impactLog(frame.scene, options.impactLog)
   const world: PhysicsWorld = await openPhysics(frame, {
+    onImpact: log?.record,
     onEnergy: probe
       ? (r) => {
           if (r.samples === (probe.tick - 1) * count + (probe.substep ?? count))
@@ -952,6 +959,7 @@ export async function simulate(
       ...(observe.length ? { peaks: monitor.peaks } : {}),
       ...(stop ? { breakpoint } : {}),
       ...(verification ? { impactAudit: verification.summary() } : {}),
+      ...(log ? { impactLog: log.result() } : {}),
       ...(pair
         ? {
             impact:

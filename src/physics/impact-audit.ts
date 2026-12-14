@@ -1,3 +1,4 @@
+import type { ImpactSink } from './impact-log.js'
 import { freezeGeometry, type ContactGeometry } from './geometry-certificate.js'
 import type { Assembly } from './assembly-certificate.js'
 import { spinMomentum } from './impulse.js'
@@ -172,7 +173,11 @@ function endpoint(
   }
 }
 
-export function impactAudit(onContact?: ContactSink, lookup?: (root: number) => Assembly) {
+export function impactAudit(
+  onContact?: ContactSink,
+  lookup?: (root: number) => Assembly,
+  onImpact?: ImpactSink,
+) {
   const report: ImpactReport = {
     checked: 0,
     points: 0,
@@ -188,6 +193,8 @@ export function impactAudit(onContact?: ContactSink, lookup?: (root: number) => 
   const accounts = new Map<State, Account>()
   const pending: Array<() => void> = []
   let split: SweepHit | undefined
+  let fraction = 0,
+    seconds = 0
   let clock: Pick<Event, 'tick' | 'substep' | 'subdivision'>
   function test(event: Event, metric: Metric, error: number, scale: number) {
     const tolerance = 1e-9 * Math.max(1, scale)
@@ -250,6 +257,11 @@ export function impactAudit(onContact?: ContactSink, lookup?: (root: number) => 
       left.neighbors.push(right)
       right.neighbors.push(left)
     }
+    // Report the resultant once per manifold, including a center of
+    // pressure weighted by each point's compressive impulse.
+    const resultant = onImpact
+      ? { impulse: new Vector3(), center: new Vector3(), load: 0, closing: 0 }
+      : undefined
     const receipts: Array<() => Vector3> = []
     const n = contact.n.clone()
     const points = contact.points.map((point, index) => {
@@ -271,6 +283,14 @@ export function impactAudit(onContact?: ContactSink, lookup?: (root: number) => 
         x.apply(impulse)
         y.apply(impulse)
         const load = impulse.dot(n)
+        if (resultant) {
+          resultant.impulse.add(impulse)
+          if (load > 0) {
+            resultant.load += load
+            resultant.center.addScaledVector(point, load)
+            resultant.closing = Math.max(resultant.closing, -approach)
+          }
+        }
         const tangent = impulse.clone().addScaledVector(n, -load)
         const budget = mu * Math.max(0, load)
         test(at, 'normalImpulse', -load, impulse.length())
@@ -323,6 +343,23 @@ export function impactAudit(onContact?: ContactSink, lookup?: (root: number) => 
       if (points.length > 1) report.multiPoint++
       if ((left?.contacts ?? 0) > 1 || (right?.contacts ?? 0) > 1) report.coupled++
       for (const check of points) check()
+      if (resultant && resultant.load > 0)
+        onImpact!({
+          ...clock,
+          fraction,
+          seconds,
+          pair: [
+            colliderA?.instance.owner ?? a.instance.name,
+            colliderB?.instance.owner ?? b.instance.name,
+          ],
+          colliders: [...event.pair],
+          normal: n.toArray(),
+          pointMm: resultant.center.divideScalar(resultant.load).toArray(),
+          impulseKgMmS: resultant.impulse.toArray(),
+          normalImpulseKgMmS: resultant.load,
+          closingMmS: resultant.closing,
+          points: points.length,
+        })
     })
     return receipts
   }
@@ -370,7 +407,16 @@ export function impactAudit(onContact?: ContactSink, lookup?: (root: number) => 
     }
   }
   return {
-    begin(tick: number, substep: number, subdivision: number, hit?: SweepHit) {
+    begin(
+      tick: number,
+      substep: number,
+      subdivision: number,
+      hit?: SweepHit,
+      tickFraction = 0,
+      time = 0,
+    ) {
+      fraction = tickFraction
+      seconds = time
       split = hit
       clock = { tick, substep, subdivision }
       accounts.clear()

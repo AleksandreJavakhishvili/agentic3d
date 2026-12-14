@@ -1,3 +1,4 @@
+import { impactLogSchema, impactLog } from '../physics/impact-log.js'
 import { vehicleBudget } from '../physics/vehicle.js'
 import { sensorBudget } from '../physics/sensors.js'
 import {
@@ -26,6 +27,7 @@ import { createSession, runInputs } from './session.js'
 
 export const traceShape = {
   inputs: inputSchema,
+  impactLog: impactLogSchema.optional(),
   energy: energyOption,
   observe: z
     .array(id)
@@ -112,7 +114,9 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
     if (count++ >= offset && timeline.length < limit) timeline.push(entry)
   }
   const energy = options.energy || stop?.kind === 'energyGain'
+  const log = options.impactLog && impactLog(frame.scene, options.impactLog)
   const session = await createSession(frame, {
+    onImpact: log?.record,
     energy,
     auditImpacts: stop?.kind === 'violation',
     event(e) {
@@ -207,6 +211,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
       samples,
       rules,
       timeline,
+      ...(log ? { impactLog: log.result() } : {}),
       count,
       nextOffset: offset + limit < count ? offset + limit : null,
       ...(observe.length ? { peaks: monitor.peaks } : {}),

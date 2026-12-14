@@ -2,7 +2,7 @@ import { nativeJoints } from './native-joints.js'
 import { colliderGroups, compoundMass } from './compound.js'
 import { pairRestitution, atSpeed } from './restitution.js'
 import { sphereContact } from './sphere-contact.js'
-import { rigidCrossings } from './rigid-crossing.js'
+import { rigidCrossings, type SweepHit } from './rigid-crossing.js'
 import { refineFriction } from './friction-block.js'
 import { normalGroups, refineNormals } from './normal-block.js'
 import { impactAudit } from './impact-audit.js'
@@ -174,16 +174,39 @@ export const backend: PhysicsBackend = {
     cloth,
     joints,
     onContact,
+    onImpact,
     onJointSolve,
     auditSubsteps = 0,
   }) {
     const groups = onContact || onJointSolve ? colliderGroups(instances) : undefined
     const audit = auditSubsteps
-      ? impactAudit(onContact, (root) =>
-          compoundMass(instances, root, groups!.get(instances[root].name)!)!,
+      ? impactAudit(
+          onContact,
+          (root) => compoundMass(instances, root, groups!.get(instances[root].name)!)!,
+          onImpact,
         )
       : undefined
+    // Pushes transfer momentum through existing faces before drift.
+    // Keep these receipts separate from integration certificates and stats.
+    const pushLog = onImpact ? impactAudit(undefined, undefined, onImpact) : undefined
     let integrationStep = 0
+    function beginAudit(
+      target: ReturnType<typeof impactAudit>,
+      subdivision: number,
+      within: number,
+      hit?: SweepHit,
+    ) {
+      const index = integrationStep - 1
+      const local = index % auditSubsteps
+      target.begin(
+        Math.floor(index / auditSubsteps) + 1,
+        local + 1,
+        subdivision,
+        hit,
+        (local + within) / auditSubsteps,
+        (index + within) * dt,
+      )
+    }
     const bodies = instances.map((i) => makeBody(i)),
       moving = bodies.filter((b) => b.invMass)
     // Keep collision geometry separate from each assembly's one inertial state.
@@ -323,6 +346,7 @@ export const backend: PhysicsBackend = {
       if (exhausted) stats.velocityLimitHits++
     }
     function resolvePush() {
+      if (pushLog) beginAudit(pushLog, 0, 0)
       const constraints: ReturnType<typeof constraint>[] = []
       const supported = new Set<Body>()
       // Spring and scripted impulses act at the start of the tick. Transfer
@@ -338,12 +362,14 @@ export const backend: PhysicsBackend = {
         if (!c || c.points.length < 3) continue
         contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
         const mu = (a.instance.config.friction + b.instance.config.friction) / 2
+        const receipts = pushLog?.record(carrier(a), carrier(b), c, mu, 0, Infinity, a, b)
         for (const point of c.points)
-          constraints.push(constraint(carrier(a), carrier(b), point, c.n, mu, 0, Infinity))
+          constraints.push(constraint(carrier(a), carrier(b), point, c.n, mu, 0, Infinity, receipts))
         supported.add(carrier(a))
         supported.add(carrier(b))
       }
       if (constraints.length) solveContacts(constraints, supported)
+      pushLog?.finish()
     }
     function integrate(h: number, externalLoads: boolean) {
       resting.clear()
@@ -648,12 +674,7 @@ export const backend: PhysicsBackend = {
             mounts?.prepare(h)
             for (const { b, target, start, origin } of paths)
               drive(b, start, origin, target, end / count, dt)
-            audit?.begin(
-              Math.ceil(integrationStep / auditSubsteps),
-              1 + ((integrationStep - 1) % auditSubsteps),
-              subdivision,
-              split?.witness,
-            )
+            if (audit) beginAudit(audit, subdivision, end / count, split?.witness)
             integrate(h, !!external?.size)
             stepCloth(h, g, dt, end === count)
             elapsed = end

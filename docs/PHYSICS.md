@@ -435,10 +435,32 @@ npm run -s open -- examples/oblique-transfer.json
 npm run -s x simulate '{"steps":1,"profile":true,"observe":["left","right","target"],"capture":"impact","stop":{"kind":"contact","phase":"begin","pair":["right","target"]}}'
 ```
 
-The first sphere strikes the second at 2 ms. The second strikes a tilted box at 5 ms. Expect two sphere splits, `impact.seconds` near 0.005 and a final box velocity of [12.96, 17.28, 0] mm/s. The frame lists unique pairs in sorted order. Use separate impact probes to measure first contacts.
+The first sphere strikes the second at 2 ms. The second strikes a tilted box at 5 ms. Expect two sphere splits, `impact.seconds` near 0.005 and a final box velocity of [12.96, 17.28, 0] mm/s. The frame lists unique pairs in sorted order. Use the [impulse log](#ordered-impulse-log) for solver order and repeated hits.
 
 Additional splits cost time and can change the integration of forces and constraints throughout the scene. The native solver limits each configured substep to 512 subdivisions. Reduce dt or increase substeps if the limit is reached. Existing overlaps, simultaneous constraints and contacts introduced by position corrections still use the ordinary solver. See the [independent transfer checks](../verification/README.md#interacting-rigid-bodies) for the scope of the timing measurements.
 
+#### Ordered impulse log
+
+Pass `impactLog: {}` to `simulate` or [`trace_game`](SANDBOX.md#debug-a-replay) with native physics. The log covers every simulated tick through the completed stop tick, independent of sample stride. With the oblique transfer scene loaded, run
+
+```sh
+npm run -s x simulate '{"steps":1,"impactLog":{}}'
+```
+
+Expect two events in one response. Both have a normal impulse of 21.6 kg·mm/s, first between `left` and `right`, then between `right` and `target`. Each event groups the points of one rigid contact manifold with positive compressive impulse. A body can appear multiple times in a tick. Simultaneous responses share a timestamp and follow solver traversal order.
+
+| Field | Meaning |
+| --- | --- |
+| `tick`, `substep`, `subdivision` | One-based solver indices. Subdivision zero is an impulse through resting faces before drift. |
+| `seconds`, `fraction` | Solver time from spawn and fraction of the tick. For endpoint response this can be later than first touch. Use [impact capture](#native-impact-estimate) for a bracketed pose. |
+| `pair`, `colliders` | Ordered body names and actual contacting parts. Compound children retain their names in `colliders`. |
+| `normal`, `impulseKgMmS` | Normal from the second collider toward the first and net impulse on the first, including friction. |
+| `pointMm`, `points` | World center of pressure weighted by normal impulse and number of manifold points. |
+| `normalImpulseKgMmS`, `closingMmS` | Sum of compressive impulses and fastest pre-solve approach among loaded points. |
+
+Filter with `pair` in either order, `minClosingMmS` and `minNormalImpulseKgMmS`. The log includes support reactions. Use a speed threshold above the velocity gained from gravity in a substep to suppress many of them. Sensor crossings, cloth, strand and joint reactions have separate diagnostics.
+
+The response contains `events`, filtered `total` and `nextOffset`. The default limit is 100 events and the maximum is 1,000. To page, repeat the same request at the same revision with `impactLog.offset` set to the previous `nextOffset`. A null offset means the page is final. Replay runs again for each page. For a live SDK world use `openPhysics(frame, {onImpact(event) { ... }})` to stream each response synchronously. The callback receives its own arrays.
 
 ### Rolling example
 

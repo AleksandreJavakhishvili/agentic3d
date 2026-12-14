@@ -1,7 +1,7 @@
 import './isolated.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { evaluate, openPhysics, openStudio, type RayQuery } from '../src/sdk.js'
+import { evaluate, openPhysics, openStudio, sceneSchema, type RayQuery } from '../src/sdk.js'
 import { crossingScene } from '../examples/fiber-crossing.js'
 import { readFile } from 'node:fs/promises'
 import { verifyOfflineWin } from './offline-win.js'
@@ -503,4 +503,22 @@ test('rotated assembly reconstructs its lever arm in world axes and replays dete
   closeTo(end.memberArm[1], 0)
   const proof = await contactSource(data)
   if (process.env.TEST_LEAN) assert.equal((await checkContactSource(proof.source)).status, 'verified')
+})
+
+test('impact log filters by a compound owner and identifies its struck child', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Gate',
+    scene: sceneSchema.parse(gate('native', 4)),
+  })
+  const result = await studio.call('simulate', {
+    revision,
+    steps: 12,
+    impactLog: { pair: ['arch', 'ball'] },
+  })
+  const event = result.impactLog!.events[0]
+  assert.deepEqual(event.pair, ['ball', 'arch'])
+  assert.deepEqual(event.colliders, ['ball', 'east'])
 })

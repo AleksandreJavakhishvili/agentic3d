@@ -352,6 +352,14 @@ The bundled player supports fixed, animated and following orthographic cameras, 
 
 ## Debug a replay
 
+Native replays can include an [ordered impulse log](PHYSICS.md#ordered-impulse-log). Its pagination and speed filters are independent of the rule timeline. This example isolates two fast impacts in Prism Lock, at ticks 80 and 309, while filtering out reactions against the deck.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+npm run -s open -- examples/prism-lock.json
+node -p "JSON.stringify({...require('./examples/replays/prism-lock.json'),impactLog:{limit:5,minClosingMmS:30}})" | npm run -s x trace_game -
+```
+
 Set `capture: true` on `trace_game` to return a request containing the original revision, inputs and final completed tick. Pass `trace.capture` directly to `sample` or `render` to reproduce the outcome with game rules, visibility and camera tracking. The request includes the recording, so leave capture off for smaller responses when reviewing only the trace. For rigid bodies without game rules use [simulation capture](PHYSICS.md#capture-a-simulation-tick).
 
 Use `trace_game` through CLI, MCP or `studio.call` to inspect a sandbox revision without editing it. With Moon Orchard loaded, this command follows the moon and gate through the first unlock.

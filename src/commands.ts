@@ -1,3 +1,4 @@
+import { impactLogSchema } from './physics/impact-log.js'
 import { vehicleBudget } from './physics/vehicle.js'
 import { sensorBudget } from './physics/sensors.js'
 import { reboundShape, calibrateRestitution } from './physics/restitution-calibration.js'
@@ -324,6 +325,7 @@ export const commands = {
       ...read,
       ...simulationOverrides,
       certificate: certificateSchema.optional(),
+      impactLog: impactLogSchema.optional(),
       capture: z
         .union([z.boolean(), z.literal('impact')])
         .optional()
@@ -382,6 +384,7 @@ export const commands = {
         observe: a.observe,
         stop: a.stop,
         impact: a.capture === 'impact',
+        impactLog: a.impactLog,
       })
       const simulation =
         a.capture && (a.capture === true || result.impact)

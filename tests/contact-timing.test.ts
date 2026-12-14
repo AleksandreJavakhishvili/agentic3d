@@ -99,8 +99,10 @@ test('contact timing survives a studio revision and its sphere entry verifies', 
     revision,
     steps: 1,
     profile: true,
+    impactLog: {},
     certificate: { tick: 1, pair: ['left', 'right'], sweeps: true, check: !!process.env.TEST_LEAN },
   })
+  assert.equal(result.impactLog!.total, 2)
   assert.equal(result.certificate!.sweepChecks, 1)
   assert.equal(
     result.certificate!.status,

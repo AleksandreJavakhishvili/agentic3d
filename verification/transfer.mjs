@@ -15,6 +15,7 @@ let crossings = 0,
   pairs = 0,
   maxPositionError = 0,
   maxVelocityError = 0,
+  maxImpulseError = 0,
   maxTimeError = 0
 const covered = new Set()
 for (let run = 0; run < scenes; run++) {
@@ -29,32 +30,38 @@ for (let run = 0; run < scenes; run++) {
     bodies[name] = { ...template.physics.bodies.left, shape, velocity: [v, 0, 0] }
     return { x, v, end: x + v * dt }
   })
-  const initial = crossings
-  const expected = new Map()
+  const expected = []
   for (const [i, a] of paths.entries())
     for (const b of paths.slice(i + 1)) {
       if (a.end <= b.end) continue
       const t = (b.x - a.x) / (a.v - b.v)
       const rank = paths.filter((c) => c !== a && c !== b && c.x + c.v * t < a.x + a.v * t).length
-      expected.set(rank, Math.min(t, expected.get(rank) ?? Infinity))
+      expected.push({ rank, t, impulse: a.v - b.v })
       crossings++
     }
   const scene = evaluate({ ...template, parts, physics: { ...template.physics, bodies } })
-  const { frames, profile } = await simulate(scene, 1, 1, { observe, profile: true })
+  expected.sort((a, b) => a.t - b.t)
+  const { frames, profile, impactLog } = await simulate(scene, 1, 1, {
+    observe,
+    profile: true,
+    impactLog: { minClosingMmS: 1e-8 },
+  })
   const { sphereSplits, boxSplits, cylinderSplits } = profile.diagnostics
   assert.equal(
     sphereSplits + boxSplits + cylinderSplits,
-    crossings - initial,
+    expected.length,
     'crossing count in scene ' + run,
   )
   const frame = frames[1]
-  const keys = [...expected.keys()].sort()
+  const keys = [...new Set(expected.map((e) => e.rank))].sort()
   assert.deepEqual(
     frame.contacts,
     keys.map((i) => observe.slice(i, i + 2)),
     'contacts in scene ' + run,
   )
-  for (const i of keys) {
+  pairs += keys.length
+  assert.equal(impactLog.total, expected.length, 'logged count in scene ' + run)
+  for (const [index, { rank: i, t, impulse }] of expected.entries()) {
     const pair = observe.slice(i, i + 2)
     covered.add(
       pair
@@ -62,13 +69,10 @@ for (let run = 0; run < scenes; run++) {
         .sort()
         .join('/'),
     )
-    const { impact } = await simulate(scene, 1, 1, {
-      impact: true,
-      stop: { kind: 'contact', phase: 'begin', pair },
-    })
-    assert.ok(impact, 'unobserved crossing in scene ' + run)
-    maxTimeError = Math.max(maxTimeError, Math.abs(impact.seconds - expected.get(i)))
-    pairs++
+    const event = impactLog.events[index]
+    assert.deepEqual(event.pair, pair, 'order in scene ' + run)
+    maxTimeError = Math.max(maxTimeError, Math.abs(event.seconds - t))
+    maxImpulseError = Math.max(maxImpulseError, Math.abs(event.normalImpulseKgMmS - impulse))
   }
   paths.sort((a, b) => a.end - b.end)
   for (const [i, p] of paths.entries()) {
@@ -84,11 +88,19 @@ for (let run = 0; run < scenes; run++) {
     )
   }
   assert.ok(
-    maxTimeError < 1e-7 && maxPositionError < 1e-6 && maxVelocityError < 1e-5,
-    JSON.stringify({ run, maxPositionError, maxVelocityError, maxTimeError }),
+    maxImpulseError < 1e-6 && maxTimeError < 1e-7 && maxPositionError < 1e-6 && maxVelocityError < 1e-5,
+    JSON.stringify({ run, maxPositionError, maxVelocityError, maxImpulseError, maxTimeError }),
   )
 }
 assert.equal(covered.size, 6)
 console.log(
-  JSON.stringify({ scenes, crossings, pairs, maxPositionError, maxVelocityError, maxTimeError }),
+  JSON.stringify({
+    scenes,
+    crossings,
+    pairs,
+    maxPositionError,
+    maxVelocityError,
+    maxImpulseError,
+    maxTimeError,
+  }),
 )

@@ -1,3 +1,4 @@
+import type { ImpactSink } from '../physics/impact-log.js'
 import { wheelVisuals } from '../physics/vehicle.js'
 import { fiberMotion } from '../fibers.js'
 import { applyCloth } from '../physics/cloth.js'
@@ -13,6 +14,7 @@ import { Vector3, Matrix4 } from 'three'
 const pairKey = (a: string, b: string) => (a < b ? a + ':' + b : b + ':' + a)
 type Observer = {
   auditImpacts?: boolean
+  onImpact?: ImpactSink
   energy?: boolean
   event(event: GameEvent): void
   rule(tick: number, index: number, decision: RuleDecision): void
@@ -48,6 +50,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
   const movingSurfaces = Object.keys(frame.model.objects).filter((name) => deforms(frame.scene, name))
   const world = await openPhysics(frame, {
     auditImpacts: observer?.auditImpacts,
+    onImpact: observer?.onImpact,
     energy: observer?.energy,
   })
   function transforms() {
