@@ -53,7 +53,7 @@ This example covers the middle 30% of the image width, from 15% to 50% down the 
 npm run -s x optimize_lighting '{"strategy":"camera-fill","region":{"x":0.35,"y":0.15,"width":0.3,"height":0.35},"budget":6,"toneMapping":"filmic","denoise":true,"adaptive":true}'
 ```
 
-The optional `region` works with either search. Coordinates start at the top left,
+The optional `region` works with all strategies. Coordinates start at the top left,
 increase rightward and downward, and use fractions of the full image. Width and
 height must be positive and the rectangle must fit inside the frame. Only silhouette
 pixel centers inside the rectangle count. All PNGs retain their full dimensions.
@@ -152,3 +152,15 @@ npm run -s x render '{"width":1024,"height":1024,"samples":256,"sampler":"progre
 The CPU and Metal paths share [opaque reflection calculations](../native/surface.h). A metal's linear RGB color represents normal-incidence reflectance. Roughness below 0.04 gives mirror reflection. At or above that threshold, GGX models the distribution of surface orientations. The renderer samples normals visible from the incoming direction. It combines panel and reflection samples using their probability densities. This also applies to the glossy component of matte materials. These are isotropic models with approximate Fresnel color. They do not simulate directional brushing or measured spectral metal data.
 
 Panels emit toward their targets. They illuminate the scene and appear in reflections while remaining invisible to direct camera rays. Both native backends use the same procedural studio environment, including yaw, and floor color. The viewport uses its own preview shaders. Glass scattering, maximum path depth and ray offsets still differ between native backends. Earlier renders can change even with the same seed. See the [paired study](BENCHMARK.md#metal-reflection-study).
+
+## Automatic exposure
+
+```sh
+npm run -s x optimize_lighting '{"strategy":"exposure","budget":2,"targetLuma":140,"toneMapping":"filmic"}'
+```
+
+This CLI and MCP strategy uses one native trace. It tests the starting exposure and whole stops from −8 to +8, then refines the best score down to 1/16 stop. The trial set uses up to 8,192 evenly spaced samples in raster order across the mask. The final decision uses every masked pixel and the same score as the default search. A tie keeps the starting exposure. A budget of one disables the search and larger budgets produce at most two gallery images. Only exposure changes. Changing brightness cannot create missing detail or move shadows.
+
+All strategies accept `objects`, a list of evaluated object IDs. The optional `region` further restricts these pixels. The meter tracks the nearest modeled triangle at each pixel center, including objects outside the list as occluders. Glass counts as a front surface. Unknown IDs, empty selections and entirely hidden subjects are errors. The default without IDs includes every modeled surface. The score targets a midtone subject. Set a different target for high-key or low-key art direction.
+
+For a standalone SDK render, call `traceMetered(evaluate(scene), renderOptions, { objects, targetLuma: 145 })`. The result includes PNG bytes, exposure, baseline metrics and selected metrics. The SDK function leaves the input scene and history untouched. Use the returned exposure when saving the scene or use [compose](COMPOSE.md#automatic-exposure). See the [four-scene study](../benchmarks/exposure/README.md).

@@ -231,4 +231,18 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   })
   assert.equal(detour.timing.verified, true)
   assert.equal(detour.timing.detours[0].reason, 'disconnected')
+  if (process.env.TEST_RENDER) {
+    const meter = await ok('optimize_lighting', {
+      revision: 1,
+      strategy: 'exposure',
+      objects: ['face-0', 'face-1', 'face-2', 'face-3', 'face-4', 'face-5'],
+      width: 160,
+      height: 128,
+      samples: 4,
+      backend: 'cpu',
+    })
+    assert.equal(meter.nativeTraces, 1)
+    assert.ok(meter.metrics.pixels > 0)
+    assert.equal((await ok('inspect')).revision, crossing.revision)
+  }
 })

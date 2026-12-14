@@ -262,10 +262,11 @@ function prepareDisplay(bytes: Buffer, options: TraceOptions) {
     }
   }
   const floats = filter ? denoise(raw, width, height) : raw
-  function develop(exposure: number) {
+  function develop(exposure: number, pixels?: Uint32Array) {
     const factor = (0.73 * 2 ** exposure) / (filter ? 1 : samples)
-    const image = new PNG({ width, height })
-    for (let i = 0; i < floats.length; i += 4) {
+    const image = new PNG(pixels ? { width: pixels.length, height: 1 } : { width, height })
+    for (let offset = 0; offset < image.data.length; offset += 4) {
+      const i = pixels ? pixels[offset / 4] * 4 : offset
       let r = Math.max(0, floats[i] * factor),
         g = Math.max(0, floats[i + 1] * factor),
         b = Math.max(0, floats[i + 2] * factor)
@@ -275,10 +276,10 @@ function prepareDisplay(bytes: Buffer, options: TraceOptions) {
         g = standard(g)
         b = standard(b)
       }
-      image.data[i] = srgb(r)
-      image.data[i + 1] = srgb(g)
-      image.data[i + 2] = srgb(b)
-      image.data[i + 3] = 255
+      image.data[offset] = srgb(r)
+      image.data[offset + 1] = srgb(g)
+      image.data[offset + 2] = srgb(b)
+      image.data[offset + 3] = 255
     }
     return image
   }
@@ -334,8 +335,12 @@ export async function traceRadiance(frame: Frame, options: TraceOptions) {
 
 export type Radiance = Awaited<ReturnType<typeof traceRadiance>>
 
-export function encodeImage({ develop, ...info }: Radiance, exposure: number, start: number) {
-  const image = develop(exposure)
+export function encodeImage(
+  { develop, ...info }: Radiance,
+  exposure: number,
+  start: number,
+  image = develop(exposure),
+) {
   const png = PNG.sync.write(image, { deflateLevel: 3 })
   return { rgba: image.data, result: { ...info, png, elapsedMs: Math.round(performance.now() - start) } }
 }

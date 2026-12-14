@@ -1,6 +1,6 @@
-import { measureForeground } from './metrics.js'
+import { exposureChoice, meterShape, silhouette, scoreLight } from './metering.js'
 import { isDeepStrictEqual } from 'node:util'
-import { Matrix4, Vector3 } from 'three'
+import { Vector3 } from 'three'
 import { z } from 'zod'
 import { qualityShape, type Radiance } from './tracer.js'
 import { renderTrial } from './render.js'
@@ -8,35 +8,17 @@ import { evaluate, validateLights } from './scene.js'
 import { sceneSchema, type patchSchema } from './schema.js'
 import type { Frame, Scene } from './types.js'
 
-const fraction = z.number().min(0).max(1)
-const regionSchema = z
-  .strictObject({ x: fraction, y: fraction, width: fraction.positive(), height: fraction.positive() })
-  .refine((r) => r.x + r.width <= 1 && r.y + r.height <= 1, 'Region must fit inside the image')
-
 export const lightingShape = {
   ...qualityShape,
+  ...meterShape,
   strategy: z
-    .literal('camera-fill')
+    .enum(['camera-fill', 'exposure'])
     .optional()
-    .describe('Try soft camera fill and favor readable shadows'),
-  region: regionSchema.optional().describe('Meter normalized image coordinates from the top left'),
+    .describe('Try camera fill or automatically adjust exposure with one trace'),
   budget: z.int().min(1).max(8).default(5).describe('Maximum gallery candidates including the baseline'),
   width: z.int().min(64).max(640).default(320),
   height: z.int().min(64).max(640).default(240),
   samples: z.int().min(1).max(32).default(4),
-  targetLuma: z.number().min(0).max(255).default(145).describe('Desired foreground mean luma'),
-  minContrast: z
-    .number()
-    .min(0)
-    .max(127.5)
-    .default(45)
-    .describe('Minimum foreground luma standard deviation'),
-  maxClipping: z
-    .number()
-    .min(0)
-    .max(1)
-    .default(0.02)
-    .describe('Allowed fraction of clipped foreground pixels'),
 }
 const optionsSchema = z.object(lightingShape)
 type Changes = Pick<z.infer<typeof patchSchema>, 'lights' | 'exposure'>
@@ -49,64 +31,6 @@ function relight(frame: Frame, changes: Changes): Frame {
   const rig = rigSchema.parse({ lights, exposure: changes.exposure ?? frame.scene.exposure })
   validateLights(rig.lights)
   return { scene: { ...frame.scene, ...rig }, model: frame.model }
-}
-
-// Match the tracer's vertical orthographic span and Z-up camera. A union of
-// projected triangles needs no depth buffer because every model surface counts.
-function silhouette(
-  { scene: { camera }, model }: Frame,
-  width: number,
-  height: number,
-  region?: z.infer<typeof regionSchema>,
-) {
-  const eye = new Vector3(...camera.eye)
-  const target = new Vector3(...camera.target)
-  const up = eye.x === target.x && eye.y === target.y ? new Vector3(0, 1, 0) : new Vector3(0, 0, 1)
-  const view = new Matrix4().lookAt(eye, target, up).setPosition(eye).invert()
-  const scale = height / camera.span
-  const mask = new Uint8Array(width * height)
-  // Half-open crop in pixel-center coordinates.
-  const x0 = region ? Math.ceil(region.x * width - 0.5) : 0
-  const y0 = region ? Math.ceil(region.y * height - 0.5) : 0
-  const x1 = region ? Math.ceil((region.x + region.width) * width - 0.5) : width
-  const y1 = region ? Math.ceil((region.y + region.height) * height - 0.5) : height
-  for (const instance of Object.values(model.objects)) {
-    const transform = new Matrix4().multiplyMatrices(view, new Matrix4().fromArray(instance.matrix))
-    const { positions, indices } = model.meshes[instance.mesh]
-    const points: Vector3[] = []
-    for (let i = 0; i < positions.length; i += 3) {
-      const p = new Vector3().fromArray(positions, i).applyMatrix4(transform)
-      points.push(p.set(width / 2 + p.x * scale, height / 2 - p.y * scale, p.z))
-    }
-    for (let i = 0; i < indices.length; i += 3) {
-      const a = points[indices[i]],
-        b = points[indices[i + 1]],
-        c = points[indices[i + 2]]
-      if (Math.min(a.z, b.z, c.z) > -0.001) continue
-      const ax = b.x - a.x,
-        ay = b.y - a.y,
-        bx = c.x - a.x,
-        by = c.y - a.y
-      const det = ax * by - ay * bx
-      if (!det) continue
-      const left = Math.max(x0, Math.ceil(Math.min(a.x, b.x, c.x) - 0.5))
-      const right = Math.min(x1 - 1, Math.floor(Math.max(a.x, b.x, c.x) - 0.5))
-      const top = Math.max(y0, Math.ceil(Math.min(a.y, b.y, c.y) - 0.5))
-      const bottom = Math.min(y1 - 1, Math.floor(Math.max(a.y, b.y, c.y) - 0.5))
-      for (let y = top; y <= bottom; y++)
-        for (let x = left; x <= right; x++) {
-          const dx = x + 0.5 - a.x,
-            dy = y + 0.5 - a.y
-          const u = (dx * by - dy * bx) / det,
-            v = (dy * ax - dx * ay) / det
-          if (u >= 0 && v >= 0 && u + v <= 1 && a.z + u * (b.z - a.z) + v * (c.z - a.z) <= -0.001)
-            mask[y * width + x] = 1
-        }
-    }
-  }
-  if (!mask.includes(1))
-    throw Error('No foreground pixels. Check camera framing or increase resolution.')
-  return mask
 }
 
 function cameraFill({ camera, lights, exposure }: Scene) {
@@ -136,10 +60,10 @@ export async function optimizeLighting(
   options: z.input<typeof optionsSchema> = {},
 ) {
   const settings = optionsSchema.parse(options)
-  const { budget, width, height, samples, targetLuma, minContrast, maxClipping } = settings
+  const { budget, width, height, samples, targetLuma } = settings
   const frame = evaluate(input)
   const { scene } = frame
-  const mask = silhouette(frame, width, height, settings.region)
+  const mask = silhouette(frame, width, height, settings)
   const useFill = settings.strategy === 'camera-fill'
   // The search only varies lights and exposure. All other scene fields and
   // sampling settings are fixed for this call. Exposure is applied after tracing.
@@ -170,19 +94,14 @@ export async function optimizeLighting(
       cached,
     )
     rigs.set(key, radiance)
-    const metrics = measureForeground(mask, rgba, useFill ? targetLuma * 0.4 : undefined)
-    const loss =
-      Math.abs(metrics.meanLuma - targetLuma) / 255 +
-      Math.max(0, minContrast - metrics.contrast) / 127.5 +
-      2 * Math.max(0, metrics.clipping - maxClipping) +
-      (metrics.shadowDeficit ?? 0)
+    const { metrics, score } = scoreLight(mask, rgba, settings, useFill)
     return {
       changes,
       png,
       metrics,
       backend: radiance.backend,
       reusedRadiance: !!cached,
-      score: 100 / (1 + loss),
+      score,
     }
   }
   const baseline = await trial({}, 'baseline')
@@ -205,6 +124,14 @@ export async function optimizeLighting(
   }
   const correction = (from = best) =>
     Math.max(-3, Math.min(3, (targetLuma - from.metrics.meanLuma) / 45))
+  if (settings.strategy === 'exposure') {
+    if (budget > 1) {
+      const radiance = rigs.get(JSON.stringify(scene.lights))!
+      const exposure = exposureChoice(mask, radiance, scene.exposure, settings)
+      if (exposure !== scene.exposure) await consider({ exposure }, 'automatic exposure')
+    }
+    return { revision, settings, ...best, candidates, nativeTraces: rigs.size }
+  }
   if (useFill) {
     // Correct each rig independently, even when the first fill trial overshoots.
     const fill = cameraFill(scene)

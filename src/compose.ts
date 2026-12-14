@@ -6,6 +6,7 @@ import { shapeSchema, sweepPlacement } from './modeling.js'
 import { assetPlacement } from './assets.js'
 import { blendGeometry } from './blend.js'
 import { evaluate } from './scene.js'
+import { traceMetered, type meterSchema } from './metering.js'
 import { traceImage, type TraceOptions } from './tracer.js'
 import type { Scene, Material } from './types.js'
 
@@ -91,12 +92,12 @@ export function compose(name: string) {
     eye: XYZ,
     target: XYZ,
     span: number,
-    options: Partial<TraceOptions> = {},
+    options: Partial<TraceOptions> & { autoExposure?: boolean | z.input<typeof meterSchema> } = {},
     dir = '.',
   ) {
     const frame = evaluate(scene(eye, target, span))
-    await writeFile(join(dir, 'scene.json'), JSON.stringify(frame.scene))
-    const shot = await traceImage(frame, {
+    const { autoExposure, ...render } = options
+    const settings: TraceOptions = {
       width: 1024,
       height: 1024,
       samples: 64,
@@ -104,10 +105,15 @@ export function compose(name: string) {
       denoise: true,
       toneMapping: 'filmic',
       sampler: 'progressive',
-      ...options,
-    })
+      ...render,
+    }
+    const shot = autoExposure
+      ? await traceMetered(frame, settings, autoExposure === true ? {} : autoExposure)
+      : { ...(await traceImage(frame, settings)), exposure: frame.scene.exposure }
+    const { exposure } = shot
+    await writeFile(join(dir, 'scene.json'), JSON.stringify({ ...frame.scene, exposure }))
     await writeFile(join(dir, 'result.png'), shot.png)
-    return { backend: shot.backend, elapsedMs: shot.elapsedMs }
+    return { backend: shot.backend, elapsedMs: shot.elapsedMs, exposure }
   }
   return { mat, add, box, tube, skin, light, scene, save }
 }

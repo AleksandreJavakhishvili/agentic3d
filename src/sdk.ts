@@ -42,3 +42,5 @@ export { createHoverEpisode } from './drone/episode.js'
 export { motionFrames, freezeMotion } from './motion.js'
 export { gameFrames, freezeGame } from './game/capture.js'
 export { compose } from './compose.js'
+
+export { traceMetered } from './metering.js'

@@ -1,0 +1,94 @@
+[
+  {
+    "title": "Pip",
+    "backend": "metal",
+    "width": 1024,
+    "original": 0,
+    "exposure": 2.0625,
+    "baseline": {
+      "pixels": 413086,
+      "meanLuma": 84.19737531208449,
+      "contrast": 42.41111037973197,
+      "clipping": 0
+    },
+    "metrics": {
+      "pixels": 413086,
+      "meanLuma": 144.09226877143766,
+      "contrast": 51.326534833163926,
+      "clipping": 0
+    },
+    "images": [
+      "759e5bfb9b2bb6365666f841b201fb7140f223406d37093b921a3e6f66d2c6a0",
+      "b9646ed757fb21aebb05bba45c5ab4750891868f3c774e9f5d4f47f1ae45419f"
+    ]
+  },
+  {
+    "title": "Lamp",
+    "backend": "metal",
+    "width": 1024,
+    "original": 0.65,
+    "exposure": 1.75,
+    "baseline": {
+      "pixels": 368358,
+      "meanLuma": 108.37540463222382,
+      "contrast": 49.1836807985464,
+      "clipping": 0
+    },
+    "metrics": {
+      "pixels": 368358,
+      "meanLuma": 144.33249383638847,
+      "contrast": 47.0684441080825,
+      "clipping": 0
+    },
+    "images": [
+      "25acaf71fb8c95aee98fc21bde323219a9e825b24de39a9c277277f619ea370e",
+      "d1f12ca89e7d17930556eeada122b61c3756e55c027b274ff14d1adbda747968"
+    ]
+  },
+  {
+    "title": "Allegra",
+    "backend": "metal",
+    "width": 1536,
+    "original": 1.2,
+    "exposure": -0.375,
+    "baseline": {
+      "pixels": 411882,
+      "meanLuma": 203.21937218837726,
+      "contrast": 23.759126320072514,
+      "clipping": 0.00018451886705415628
+    },
+    "metrics": {
+      "pixels": 411882,
+      "meanLuma": 143.4652932488023,
+      "contrast": 33.269940251829546,
+      "clipping": 0
+    },
+    "images": [
+      "17b01c395ac8da59a7a38d49fb3d08668ff715e718deca2ab22138fcd922c5a3",
+      "9d6f13aed212d85561f3dfd67cdba82c3d9351b945c0ab15a651a318ed4b9219"
+    ]
+  },
+  {
+    "title": "Carriage",
+    "backend": "metal",
+    "width": 2048,
+    "original": 0,
+    "exposure": 2.4375,
+    "baseline": {
+      "pixels": 317400,
+      "meanLuma": 75.89105507871881,
+      "contrast": 50.747632286562826,
+      "clipping": 0.0008223062381852552
+    },
+    "metrics": {
+      "pixels": 317400,
+      "meanLuma": 144.86666763644206,
+      "contrast": 56.03742553689751,
+      "clipping": 0
+    },
+    "images": [
+      "9722a3c3ab56e4cc73244a0bcb3a4b71c46493d9b0d91383c0740cafe52d2d12",
+      "1c8fa7a8411cfd94d3c401f992050bd835ccd7cab30c0205c4e3cf238a9fd335"
+    ]
+  }
+]
