@@ -1,6 +1,6 @@
 import { joinSweeps, joinSweepsShape } from './join-sweeps.js'
 import { readFile } from 'node:fs/promises'
-import { schedule } from './physics/push.js'
+import { schedule, forceSchedule } from './physics/push.js'
 import { auditSupport, supportAuditShape } from './support-audit.js'
 import { support, supportShape } from './support.js'
 import { describeBoundaries } from './boundaries.js'
@@ -210,6 +210,7 @@ export const commands = {
       ...read,
       backend: physicsEngineSchema.optional(),
       rays: raysSchema.optional(),
+      forces: forceSchedule.optional().describe('Replace sustained forces for this simulation only'),
       impulses: schedule.optional().describe('Replace the scene impulse schedule for this run only'),
       observe: z
         .array(id)
@@ -229,12 +230,14 @@ export const commands = {
     (store, a) => {
       const { scene } = store.get(a.revision)
       if (a.backend && scene.physics) scene.physics.backend = a.backend
+      if (a.forces && scene.physics) scene.physics.forces = a.forces
       if (a.impulses && scene.physics) scene.physics.impulses = a.impulses
       const frame = evaluate(scene)
       const config = expandedPhysics(frame.scene)
       const perFrame =
         Object.keys(config?.bodies ?? {}).length +
         Object.keys(config?.springs ?? {}).length +
+        new Set(config?.forces?.map((f) => f.target)).size +
         (a.observe?.length ?? 0) +
         (a.rays?.length ?? 0)
       if ((Math.ceil(a.steps / a.stride) + 1) * perFrame > 20000)

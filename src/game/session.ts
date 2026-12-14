@@ -185,6 +185,13 @@ export async function createSession(frame: Frame, observer?: Observer) {
             poses = transforms()
             emit('reset', a.target)
             break
+          case 'force':
+            if (!hidden.has(a.target)) {
+              const { type, ...request } = a
+              world.force(request)
+              emit(type, a.target)
+            }
+            break
           case 'impulse':
             if (!hidden.has(a.target)) {
               world.impulse(a.target, a.vector, a.at)
@@ -221,6 +228,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       ticks,
       status,
       score,
+      ...(world.hasForces ? { appliedLoads: world.appliedLoads() } : {}),
       ...(follow ? { camera: follow.camera(ticks * dt) } : {}),
       ...(overrides.size ? { collisionOverrides: structuredClone(Object.fromEntries(overrides)) } : {}),
       transforms: structuredClone(poses),

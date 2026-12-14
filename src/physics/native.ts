@@ -17,6 +17,8 @@ function makeBody(instance: Instance) {
     enabled: true,
     groups: instance.groups,
     ...massProperties(config, half),
+    acceleration: new Vector3(),
+    moment: undefined as Vector3 | undefined,
     travel: new Vector3(),
     position: center.clone().applyQuaternion(rotation).add(position),
     orientation: rotation.clone(),
@@ -149,23 +151,26 @@ export const backend: PhysicsBackend = {
     const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)
     const contacts = new Map<number, [string, string]>()
-    function integrate(h: number) {
+    function integrate(h: number, externalLoads: boolean) {
       stats.substeps++
       for (const b of moving) {
         if (!b.enabled) continue
         b.travel
           .copy(b.velocity)
           .multiplyScalar(h)
-          .addScaledVector(g, h * h * 0.5)
+          .addScaledVector(b.acceleration, h * h * 0.5)
         b.position.add(b.travel)
-        b.velocity.addScaledVector(g, h)
+        b.velocity.addScaledVector(b.acceleration, h)
+        // Split the torque kick around the momentum-preserving rotation.
+        if (b.moment) b.spin.addScaledVector(torque(b, b.moment), h / 2)
         rotate(b, h)
+        if (b.moment) b.spin.addScaledVector(torque(b, b.moment), h / 2)
       }
       const constraints: ReturnType<typeof constraint>[] = []
       const supported = new Set<Body>()
       const resolved = new Set<number>()
       const rolling = new Map<Body, { normal: Vector3; velocity: Vector3; spin: Vector3 } | null>()
-      const threshold = 2 * g.length() * h
+      const gravityThreshold = 2 * g.length() * h
       for (let pass = 0; pass < (hasAngularContacts ? 24 : 6); pass++) {
         const rows = sweep?.()
         if (rows) stats.sweepPasses++
@@ -185,6 +190,9 @@ export const backend: PhysicsBackend = {
             if (!contacts.has(key))
               contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
             if (c.overlap > 1e-7) penetrations = true
+            const threshold = externalLoads
+              ? 2 * h * Math.max(a.acceleration.length(), b.acceleration.length())
+              : gravityThreshold
             const { n, overlap } = c
             const elasticity = (a.instance.config.restitution + b.instance.config.restitution) / 2
             const mu = (a.instance.config.friction + b.instance.config.friction) / 2
@@ -291,8 +299,18 @@ export const backend: PhysicsBackend = {
       enable(i, enabled) {
         bodies[i].enabled = enabled
       },
-      step(seconds) {
+      step(seconds, external) {
         contacts.clear()
+        for (const b of moving) {
+          b.acceleration.copy(g)
+          b.moment = undefined
+        }
+        if (external)
+          for (const [i, load] of external) {
+            const b = bodies[i]
+            b.acceleration.addScaledVector(load.force, b.invMass)
+            if (load.moment.lengthSq()) b.moment = load.moment
+          }
         const paths = driven.map((b) => {
           const target = b.instance.drive!(seconds)
           const start = b.orientation.clone()
@@ -317,8 +335,12 @@ export const backend: PhysicsBackend = {
           if (!b.enabled) continue
           const config = b.instance.config
           if (config.type === 'dynamic' && config.ccd) {
-            const sweep = b.radius ? 0 : b.spin.length() * b.bound
-            const travel = (b.velocity.length() + sweep + g.length() * dt) * dt + obstacleTravel
+            const angular =
+              b.spin.length() +
+              (b.moment ? b.moment.length() * Math.max(...b.invInertia.toArray()) * dt : 0)
+            const sweep = b.radius ? 0 : angular * b.bound
+            const travel =
+              (b.velocity.length() + sweep + b.acceleration.length() * dt) * dt + obstacleTravel
             count = Math.max(count, Math.ceil(travel / (0.35 * b.size)))
           }
         }
@@ -338,7 +360,7 @@ export const backend: PhysicsBackend = {
             b.travel.add(b.position)
             b.velocity.copy(b.travel).divideScalar(h)
           }
-          integrate(h)
+          integrate(h, !!external?.size)
         }
       },
       diagnostics: () => ({ ...stats }),

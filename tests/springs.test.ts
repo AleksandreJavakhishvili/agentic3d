@@ -155,3 +155,23 @@ test('springs reject invalid names, conflicting visuals and nonphysical values',
     /dynamic/,
   )
 })
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' balanced external load leaves a resting spring unloaded', async (t) => {
+    const frame = fixture(
+      backend,
+      { restLength: 22, damping: 20 },
+      {
+        gravity: [0, 0, -1000],
+        forces: [{ target: 'bob', start: 1, end: 50, newtons: [0, 0, 1] }],
+      },
+    )
+    const world = await openPhysics(frame)
+    t.after(() => world.free())
+    for (let i = 0; i < 50; i++) world.step()
+    assert.ok(Math.abs(world.motion('bob').centerMm[2] - 8) < 1e-5)
+    assert.ok(Math.abs(world.springLoads().s) < 1e-4)
+    world.step()
+    assert.ok(Math.abs(world.springLoads().s) > 0)
+  })
+}

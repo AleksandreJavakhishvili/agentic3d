@@ -18,6 +18,8 @@ Run `npm run diamond` to compare loose cuts and mounted stones under rotating li
 
 ## Play a physics game
 
+Run `node --import tsx examples/package-updraft.ts` from the studio directory. Open `../Updraft.html` offline and tap Space at each green beacon to steer the balloon vertically. The [scene and replay](examples/updraft.ts) combine [sustained forces](docs/PHYSICS.md#sustained-forces) with game rules.
+
 Plan and drive a route through [Tide Gardens](docs/SANDBOX.md#plan-and-drive-a-route) with `navigate_game`, then package the returned inputs for offline play.
 
 Run a [sensor-driven controller](docs/SANDBOX.md#steer-from-live-measurements) using live collider distances and replay its inputs offline.

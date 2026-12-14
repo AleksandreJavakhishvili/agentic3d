@@ -14,12 +14,14 @@ for (const [name, matrix] of Object.entries(result.frames.at(-1)!.transforms)) {
 
 ## Scene fields
 
-`physics` accepts five keys. All objects use strict schemas.
+`physics` accepts seven keys. All objects use strict schemas.
 
 - `backend` defaults to `rapier`. Choose `native` for the Agentic3D rigid body solver.
 - `gravity` defaults to `[0, 0, -9810]` in mm/s². Studio uses world Z up.
 - `dt` is the fixed timestep in seconds, from 1/1000 through 1/30. The default is 1/120.
 - `bodies` maps exact model object names to body descriptions. Only listed objects participate in collisions.
+- `impulses` schedules [instantaneous changes in momentum](#timed-and-off-center-impulses).
+- `forces` schedules [sustained forces](#sustained-forces).
 - `springs` optionally maps stable names to [elastic connections](#springs-and-elastic-cables). Connector poses also appear in samples.
 
 Each body requires `type` (`fixed`, `kinematic` or `dynamic`) and `shape` (`box`, `sphere` or `cylinder`). Optional contact properties are nonnegative `friction` (default 0.5) and `restitution` from 0 to 1 (default 0). Dynamic bodies also accept positive `mass` in kg (default 1), world XYZ `velocity` in mm/s and `angularVelocity` in radians/s (both default to zero), and `ccd` for continuous collision detection (default true).
@@ -247,3 +249,23 @@ node -e 'console.log(JSON.stringify({replay:require("./examples/replays/tile-rel
 ```
 
 The simulation override replaces the schedule for one call. Sampling stride affects reporting only. In the game, wait for the center indicator to turn green and press Space or Action once. The second row has to reach its final tile before tick 600.
+
+## Sustained forces
+
+Set `physics.forces` to an array of up to 4096 entries. This example applies 2 N along a dynamic body's local X axis for 50 ticks. The point sits 3 mm above its center of mass in body coordinates.
+
+```json
+[{"target":"ball","start":11,"end":60,"newtons":[2,0,0],"space":"local","at":{"local":[0,0,3]}}]
+```
+
+Ticks start at 1 and both endpoints are inclusive. Direction defaults to world axes. Each component is limited to ±1,000,000 N. The point is independent of direction. Omit it for the center of mass or use `at.world` for an absolute point in mm. Each tick, the engine transforms directions and points, adds overlapping forces and moments, and holds the result constant through solver substeps. Springs use the same loads to predict motion.
+
+Use `simulate` with a `forces` array to replace the schedule for one run via CLI, MCP or SDK. Pass `[]` to remove all scheduled loads for that run. Samples with a schedule include `appliedLoads` keyed by body, with world `newtons` and `torqueNmm` for the most recent tick. Tick zero is empty. Gravity, contact, spring and impulse effects are excluded.
+
+```ts
+world.force({ target: 'ball', newtons: [0, 0, 1], ticks: 12 })
+world.step()
+console.log(world.appliedLoads())
+```
+
+Live requests start at the next step and last 1 to 12000 ticks. Disabled bodies skip ticks while the schedule advances. Resetting a pose leaves the clock unchanged. Native and Rapier share timing and units. Small differences in integrated poses are expected.

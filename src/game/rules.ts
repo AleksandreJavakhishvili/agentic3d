@@ -1,4 +1,4 @@
-import { impulseFields } from '../physics/push.js'
+import { impulseFields, forceDuration } from '../physics/push.js'
 import { collisionLayers, layerList } from '../physics/layers.js'
 import { followSchema } from './follow.js'
 import { validateBodyTracks } from '../animated-pose.js'
@@ -27,6 +27,7 @@ const action = z.discriminatedUnion('type', [
     type: z.literal('impulse'),
     ...impulseFields,
   }),
+  forceDuration.extend({ type: z.literal('force') }),
   z.strictObject({ type: z.literal('finish'), status: z.enum(['won', 'lost']) }),
 ])
 const trigger = z.discriminatedUnion('type', [
@@ -66,6 +67,7 @@ export const eventType = z.enum([
   'score',
   'reset',
   'impulse',
+  'force',
   'collisions',
   'enabled',
   'disabled',
@@ -108,7 +110,7 @@ export function validateSandbox(frame: Frame) {
     if ((on.type === 'enter' || on.type === 'exit') && !game.entities[on.entity]?.sensor)
       throw Error('Missing sensor ' + on.entity)
     for (const a of actions) {
-      if (a.type === 'impulse' || a.type === 'reset') check(a.target, 'dynamic')
+      if (a.type === 'impulse' || a.type === 'force' || a.type === 'reset') check(a.target, 'dynamic')
       if (a.type === 'collisions') {
         check(a.target, 'body')
         groups(bodies[a.target], a.collidesWith)

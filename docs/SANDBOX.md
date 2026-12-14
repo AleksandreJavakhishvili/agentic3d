@@ -371,3 +371,13 @@ From `studio/`, reproduce the [gate unlock](../../Moon%20Orchard%20unlock.png) a
 In the SDK, iterate `gameFrames(scene, {inputs}, [0, 142, 143])` with `for await` for the visible world objects at nondecreasing integer ticks. The stream shares immutable geometry and releases the session on early exit. Call `freezeGame(scene, {inputs, tick:143})` to flatten visible parts into an editable assembly with world poses. This removes runtime settings, expands prefabs and converts generator output to shared mesh assets. The result needs at least one visible part and must fit normal scene size and coordinate limits. The saved game stays unchanged.
 
 Capture uses the sandbox simulation and studio lighting. Camera, lighting and exposure tracks sample the actual session tick. Browser overlays, sound and the WebGL lighting rig are excluded. See [MP4 timing](MOVIE.md#sandbox-recordings).
+
+## Timed lift in Updraft
+
+A force action applies a [sustained load](PHYSICS.md#sustained-forces) to a dynamic entity. The event records the trigger tick. Integration begins on the next tick. Overlapping bursts add together.
+
+```json
+{"on":{"type":"action"},"actions":[{"type":"force","target":"part1","newtons":[0,0,0.01],"ticks":36}]}
+```
+
+In [Updraft](../examples/updraft.ts), the first tap at tick 162 raises the continuous lift from 0.001 N to 0.011 N for ticks 163 through 198. Read `session.snapshot().appliedLoads` to check timing. Replay taps at ticks 162 and 342 collect all three diamonds by tick 432 on both backends. The offline player hides the movement controls for games without a movement controller.

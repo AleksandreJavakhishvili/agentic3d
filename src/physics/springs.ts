@@ -1,10 +1,11 @@
+import type { Loads } from './forces.js'
 import { expandedParts } from '../game/prefabs.js'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
 import { id } from '../id.js'
 import type { PhysicsInput, Solver } from '../physics.js'
 import type { Frame } from '../types.js'
-import { impulseRow, massProperties } from './impulse.js'
+import { impulseRow, massProperties, torque } from './impulse.js'
 
 const mm = z.number().min(-10000).max(10000)
 const offset = z.tuple([mm, mm, mm]).default([0, 0, 0])
@@ -63,20 +64,27 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
     })
   const properties = instances.map(({ config, half }) => massProperties(config, half))
   const g = new Vector3(...gravity)
-  function step(solver: Solver, disabled: Set<string>, seconds: number) {
+  function step(solver: Solver, disabled: Set<string>, seconds: number, external?: Loads) {
     // Work on snapshots so coupled springs see one another's predicted
     // velocities without applying intermediate impulses to either backend.
     const bodies = new Map(
       [...involved].map((i) => {
         const state = solver.motion(i)
         const prop = properties[i]
-        // Gravity acts throughout the tick. Predict the mean drift used by the integrator.
-        if (prop.invMass) state.velocity.addScaledVector(g, dt * 0.5)
-        else {
+        const body = { ...state, ...prop, inverse: state.orientation.clone().invert() }
+        // Predict mean drift including gravity and the current tick's load.
+        if (prop.invMass) {
+          state.velocity.addScaledVector(g, dt * 0.5)
+          const load = external?.get(i)
+          if (load) {
+            state.velocity.addScaledVector(load.force, dt * prop.invMass * 0.5)
+            state.spin.addScaledVector(torque(body, load.moment), dt * 0.5)
+          }
+        } else {
           state.velocity.setScalar(0)
           state.spin.setScalar(0)
         }
-        return [i, { ...state, ...prop, inverse: state.orientation.clone().invert() }]
+        return [i, body]
       }),
     )
     const loads: Record<string, number> = {}

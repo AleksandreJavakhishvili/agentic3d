@@ -1,4 +1,11 @@
-import { applicationPoint, schedule, type ApplicationPoint } from './physics/push.js'
+import { forceSystem, type Loads } from './physics/forces.js'
+import {
+  forceDuration,
+  applicationPoint,
+  schedule,
+  forceSchedule,
+  type ApplicationPoint,
+} from './physics/push.js'
 import { boundsReader } from './world-geometry.js'
 import { planPath, type PathQuery } from './physics/path.js'
 import { castRays, type RayQuery } from './physics/rays.js'
@@ -44,16 +51,20 @@ export const physicsSchema = z.strictObject({
   bodies: z.record(z.string(), body),
   springs: z.record(id, springSchema).optional(),
   impulses: schedule.optional(),
+  forces: forceSchedule.optional(),
 })
 
 function prepare(frame: Frame) {
   const config = expandedPhysics(frame.scene)
   if (!config) return
-  const { gravity, dt, bodies, backend, impulses = [] } = physicsSchema.parse(config)
+  const { gravity, dt, bodies, backend, impulses = [], forces = [] } = physicsSchema.parse(config)
   for (const { target } of impulses) {
     if (bodies[target]?.type !== 'dynamic')
       throw Error('Scheduled impulse requires dynamic body ' + target)
   }
+  for (const { target } of forces)
+    if (bodies[target]?.type !== 'dynamic')
+      throw Error('Scheduled force requires dynamic body ' + target)
   const groups = collisionLayers(bodies)
   const names = Object.keys(bodies).sort()
   if (!names.length) throw Error('Physics needs at least one body')
@@ -104,6 +115,7 @@ function prepare(frame: Frame) {
     backend,
     groups,
     springs: config.springs,
+    forces,
     impulses: impulses.sort((a, b) => a.step - b.step),
   }
 }
@@ -121,7 +133,7 @@ export function validatePhysics(frame: Frame): void {
 
 export type PhysicsInput = Omit<
   NonNullable<ReturnType<typeof prepare>>,
-  'backend' | 'groups' | 'impulses'
+  'backend' | 'groups' | 'impulses' | 'forces'
 >
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
@@ -134,7 +146,7 @@ export type Solver = {
     pairChecks: number
     narrowPhaseTests: number
   }
-  step(seconds: number): void
+  step(seconds: number, external?: Loads): void
   contacts(): [string, string][]
   transforms(): Transforms
   free(): void
@@ -168,6 +180,9 @@ export async function openPhysics(frame: Frame) {
   const backend = await loadBackend(input.backend)
   const solver = await backend.create(input)
   const indices = new Map(instances.map(({ name }, i) => [name, i]))
+  const forces = forceSystem(input.forces, indices)
+  let hasForces = input.forces.length > 0
+  let external: Loads | undefined
   const activeGroups = instances.map((body) => body.groups)
   const disabled = new Set<string>()
   const invalidated = new Set<string>()
@@ -216,6 +231,26 @@ export async function openPhysics(frame: Frame) {
   return {
     backend: backend.name,
     hasSprings: !!springs,
+    get hasForces() {
+      return hasForces
+    },
+    force(request: z.input<typeof forceDuration>) {
+      const load = forceDuration.parse(request)
+      forces.add(load, index(load.target, true), ticks + 1)
+      hasForces = true
+    },
+    appliedLoads() {
+      check()
+      return Object.fromEntries(
+        Array.from(external ?? [], ([i, load]) => [
+          instances[i].name,
+          {
+            newtons: load.force.clone().multiplyScalar(0.001).toArray(),
+            torqueNmm: load.moment.clone().multiplyScalar(0.001).toArray(),
+          },
+        ]),
+      )
+    },
     dt,
     step() {
       check()
@@ -223,8 +258,9 @@ export async function openPhysics(frame: Frame) {
         const { target, vector, at } = input.impulses[nextImpulse++]
         apply(indices.get(target)!, vector, at)
       }
-      if (springs) loads = springs.step(solver, disabled, (ticks + 1) * dt)
-      solver.step((ticks + 1) * dt)
+      external = forces.step(ticks + 1, solver, disabled)
+      if (springs) loads = springs.step(solver, disabled, (ticks + 1) * dt, external)
+      solver.step((ticks + 1) * dt, external)
       ticks++
       invalidated.clear()
       for (const name of authored)
@@ -349,6 +385,7 @@ export async function simulate(
         ? { motion: Object.fromEntries(options.observe.map((name) => [name, world.motion(name)])) }
         : {}),
       ...(options.rays ? { hits: world.castRays(options.rays) } : {}),
+      ...(world.hasForces ? { appliedLoads: world.appliedLoads() } : {}),
       ...(world.hasSprings ? { springLoads: world.springLoads() } : {}),
     })
     const frames = [snapshot(0)]

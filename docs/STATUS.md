@@ -7,7 +7,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 380 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 392 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | [Support placement](MODELING.md#check-and-seat-supports) | Verified signed clearances, clipped contact hulls, parent-relative edits and load margins with boxes, a cone and the [stance study](../benchmarks/pip/README.md#stance-study). |
@@ -31,7 +31,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | [Shading checks](ASSETS.md#automatic-shading-checks) | Automatic normal repair reproduced the [Pip follow-up](../benchmarks/pip/README.md#automatic-shading-check-on-the-saved-submission) with zero pixel RMSE on M5 Max. The saved revision stayed unchanged. |
 | Lighting | Temporary scored candidates, per-rig radiance reuse, preserved snapshots and visible clipping diagnostics. See [render timings](BENCHMARK.md#frame-preparation-and-repeated-rendering). |
 | CAD | Full ring STEP 180 surfaces, 184,450 triangles. Metal-only STL 170,256 triangles. Round-trip tests include analytic solids and faceted geometry. |
-| Games | Five offline games and deterministic headless replays. The full Sunskip course scored 18/18 in Chrome with simulated pointer input. Chrome tests cover input, collisions, retries and winning. |
+| Games | Offline games and deterministic headless replays. [Updraft](SANDBOX.md#timed-lift-in-updraft) scores 3/3 on both solvers and in disconnected Chrome. The full Sunskip course scored 18/18 in Chrome with simulated pointer input. Chrome tests cover input, collisions, retries and winning. |
 | Motion | Chrome verified [timeline playback](SHOT.md#reviewing-motion), seeking, animated downloads and revision switches. Static pose round trips cover both solvers. MP4 exports for a keyframed vane, rolling brass sphere and twin marble course. Validated with ffprobe. Animated GLBs passed Khronos validation and third-party readback for simulated attachments, loop rotations, cameras and lights. |
 
 ## Sandbox camera inspection
@@ -85,6 +85,10 @@ The demo project at revision 3 restores the original scene after a lighting test
 - The ring is estimated from the reference photograph. CAD surfaces may intersect and have not been fused into a single fabrication-ready solid.
 - Movies can combine keyframes and simulated bodies with independent transform ownership. Game scripts use declarative triggers, checkpoints, pickups and doors. Networking, multiplayer, unrestricted scripting and cross-platform desktop installers have not been verified.
 - Native build tools are required for a new machine. Tests exercised macOS on Apple silicon. Required dependencies are listed in [setup](../README.md).
+
+## Sustained forces
+
+Both solvers accept scheduled and live [loads](PHYSICS.md#sustained-forces). Tests cover acceleration and coasting, rotating force couples, balancing gravity on an elastic suspension, disabled bodies and one-run schedule overrides. Updraft uses the general rigid-body API. Drone Park still uses its separate flight model.
 
 ## Drone Park
 

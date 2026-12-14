@@ -99,7 +99,7 @@ export const backend: PhysicsBackend = {
           body.setEnabled(enabled)
           if (enabled && body.isDynamic()) body.wakeUp()
         },
-        step(seconds) {
+        step(seconds, external) {
           for (const { body, instance } of driven) {
             const target = instance.drive!(seconds)
             if (!body.isEnabled()) {
@@ -109,7 +109,22 @@ export const backend: PhysicsBackend = {
             body.setNextKinematicTranslation(target.position)
             body.setNextKinematicRotation(target.rotation)
           }
-          world.step()
+          if (!external?.size) return world.step()
+          try {
+            for (const [index, { force, moment }] of external) {
+              const { body } = bodies[index]
+              body.addForce(force, true)
+              body.addTorque(moment, true)
+            }
+            world.step()
+          } finally {
+            // Rapier user forces persist until explicitly cleared.
+            for (const index of external.keys()) {
+              const { body } = bodies[index]
+              body.resetForces(false)
+              body.resetTorques(false)
+            }
+          }
         },
         contacts(): [string, string][] {
           const pairs: [string, string][] = []

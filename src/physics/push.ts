@@ -21,3 +21,22 @@ export const schedule = z
     }),
   )
   .max(4096)
+
+export const forceFields = {
+  target: id,
+  newtons: xyz.describe('Force in N. Direction defaults to world coordinates'),
+  space: z.enum(['world', 'local']).optional(),
+  at: applicationPoint.optional(),
+}
+export const forceDuration = z.strictObject({ ...forceFields, ticks: z.int().min(1).max(12000) })
+export const forceSchedule = z
+  .array(
+    z
+      .strictObject({
+        ...forceFields,
+        start: z.int().positive().describe('First active tick, starting at 1'),
+        end: z.int().positive().describe('Last active tick, inclusive'),
+      })
+      .refine((f) => f.end >= f.start, 'Force end precedes start'),
+  )
+  .max(4096)
