@@ -176,12 +176,14 @@ The trigger uses the center and sensor radius. This adjustment changes only the 
 
 ## Entities and components
 
-Set `game.mode` to `sandbox`. Each evaluated object is addressable by name. A [prefab instance](PREFABS.md) named `east` with a part named `core` exposes `east_core`. Put collision bodies in physics and components in `game.entities`. The player must be a dynamic body. A controller is optional.
+Set `game.mode` to `sandbox`. Each evaluated object is addressable by name. A [prefab instance](PREFABS.md) named `east` with a part named `core` exposes `east_core`. Put collision bodies in physics and components in `game.entities`. The player can be a dynamic body with an optional impulse controller or a [walking character](PHYSICS.md#walking-characters).
+
+- For a walking player, set `walk` on the kinematic physics body. Omit the entity controller. The player receives the movement axes directly. Pressing Action requests a jump and also triggers any authored action rules. Holding Action does not repeat the jump. [Beacon Steps](GAME.md#beacon-steps) shows the scene and replay.
 
 - A controller applies horizontal impulses toward the requested XY velocity. Speed is in mm/s and response sets how quickly the body approaches that speed. Controllers share a single player's axes. The controller estimates velocity from consecutive poses.
 - A [rigid sensor](PHYSICS.md#rigid-sensors) uses the whole fitted collider. Set `sensor: true` in the physics body. Use `enter` and `exit` rules with the sensor as `entity` and optionally specify `other` to select one actor. Each rule can fire once per tick even when several actors enter. The event stream records each pair. Choose one sensor type per object.
-- A game entity sensor watches a dynamic actor's origin within a spherical radius in millimetres. The player is the default actor. Set `watch` to another body's name to detect a movable puzzle piece. A segment test also detects a complete crossing within one step.
-- Parts without bodies follow their nearest physics ancestor. A part with a separate body moves independently. Enable actions target one object and disable collision when a body is hidden. Dynamic bodies pause while disabled. Kinematic bodies keep tracking the clock so that re-enabling them does not replay missed movement. Attached visuals follow their body's visibility.
+- A game entity sensor watches a dynamic or walking actor's origin within a spherical radius in millimetres. The player is the default actor. Set `watch` to another body's name to detect a movable puzzle piece. A segment test also detects a complete crossing within one step.
+- Parts without bodies follow their nearest physics ancestor. A part with a separate body moves independently. Enable actions target one object and disable collision when a body is hidden. Dynamic bodies and walkers pause while disabled. Animated kinematic bodies keep tracking the clock so that re-enabling them does not replay missed movement. Attached visuals follow their body's visibility.
 
 ## Rules
 
@@ -194,7 +196,7 @@ Each fixed tick applies control input, advances the selected solver, collects co
 | action | none | On the rising edge of the action button |
 | timer | ticks | At every positive multiple of the interval |
 
-A rule can require `minScore`, a current `touching` pair, or `once` per session. Available actions add score, change collision filters, enable or disable an object, reset a dynamic body, retarget a motor, apply a 3D impulse in kg mm/s, or finish with won or lost status. An explicit finish stops subsequent actions. Otherwise reaching the score goal at the end of the step wins. A reset restores the body's authored pose and velocities while retaining score and trigger history.
+A rule can require `minScore`, a current `touching` pair, or `once` per session. Available actions add score, change collision filters, enable or disable an object, reset a dynamic body or walker, retarget a motor, apply a 3D impulse in kg mm/s, or finish with won or lost status. An explicit finish stops subsequent actions. Otherwise reaching the score goal at the end of the step wins. A reset restores the body's authored pose and velocities while retaining score and trigger history.
 
 For example, this rule lets the moon jump only from the deck.
 
@@ -361,11 +363,11 @@ The native example reaches the unlock on tick 143. The last sample shows score 1
 - Event breakpoints can match either participant. A rule breakpoint such as `{"kind":"rule","index":0,"decision":"touching"}` stops when the jump trigger occurs without the required contact. Indices start at zero. The default decision is `fired`.
 - Each rule reports how often it fired and how often a matching trigger was blocked. Only the first failed check counts, in order of once, minScore and touching. A finish skips remaining rules.
 - The timeline interleaves events and decisions in execution order. Follow nextOffset by repeating the same request with the returned revision and offset until nextOffset is null. Each page replays from spawn and includes the same totals and samples. The default page size is 256, with a maximum limit of 2048.
-- Watch defaults to the player. Watch accepts up to 16 names. The 4096 sample budget counts watched poses, observed bodies, joints, rays and [shape casts](PHYSICS.md#sweep-a-shape) together. Each sample includes world matrices and visibility at tick zero, stride intervals and the last tick. Stride defaults to 30 and leaves event collection unchanged.
+- Watch defaults to the player. Watch accepts up to 16 names. The 4096 sample budget counts watched poses, observed bodies, character states, sensor pairs, joints, rays and [shape casts](PHYSICS.md#sweep-a-shape) together. Each sample includes world matrices and visibility at tick zero, stride intervals and the last tick. Stride defaults to 30 and leaves event collection unchanged.
 
 ### Find a brief peak with a sparse trace
 
-Pass `observe` with up to 16 dynamic body names. Each returned sample includes `motion` and `appliedLoads` for those bodies. The top-level `peaks` records the first maximum magnitude and its tick for linear speed, angular speed, external force and external torque. Peak collection includes spawn and every completed tick, even with a large stride. Force and torque cover only [sustained loads](PHYSICS.md#sustained-forces) during the last integration. Motion reflects the state after game rules, including impulses and resets.
+Pass `observe` with up to 16 dynamic body or walker names. Each returned sample includes `motion` and `appliedLoads` for those bodies. The top-level `peaks` records the first maximum magnitude and its tick for linear speed, angular speed, external force and external torque. Peak collection includes spawn and every completed tick, even with a large stride. Force and torque cover only [sustained loads](PHYSICS.md#sustained-forces) during the last integration. Motion reflects the state after game rules, including impulses and resets.
 
 For [native self-collision](PHYSICS.md#cloth-self-collision), use `stop: {kind:"selfContact",entity:"ribbon",phase:"begin"}` and include the sheet in `watch` to sample its deformation.
 

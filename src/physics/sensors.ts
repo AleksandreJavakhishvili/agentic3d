@@ -4,7 +4,7 @@ import type { PhysicsInput } from '../physics.js'
 import { collider } from './collider.js'
 import { fitted } from './shape-casts.js'
 import { sweepConvex } from './convex-cast.js'
-import { canCollide } from './layers.js'
+import { canCollide, collisionLayers } from './layers.js'
 
 type Pair = [string, string]
 export type SensorEvent = { sensor: string; other: string; phase: 'begin' | 'end'; substep: number }
@@ -80,9 +80,19 @@ export function sensorSystem(
   }
 }
 
-// Budget one overlap and up to two transitions per substep and pair.
-export function sensorBudget(physics: Scene['physics']) {
-  const bodies = Object.values(physics?.bodies ?? {})
-  const sensors = bodies.filter((b) => b.sensor).length
-  return sensors * (bodies.length - sensors) * (1 + 2 * (physics?.substeps ?? 1))
+// Reserve one overlap and two transitions per substep for each eligible
+// pair. A rule that changes a body's filter can admit new peers at runtime.
+export function sensorBudget(physics: Scene['physics'], mutable = new Set<string>()) {
+  const rigid = physics?.bodies ?? {}
+  const bodies = Object.entries(rigid)
+  if (!bodies.some(([, body]) => body.sensor)) return 0
+  const groups = collisionLayers({ ...rigid, ...physics?.cloth })
+  const masks = bodies.map(([name, body]) => ({
+    sensor: body.sensor,
+    group: groups(body, mutable.has(name) ? undefined : body.collidesWith),
+  }))
+  let pairs = 0
+  for (const a of masks)
+    if (a.sensor) for (const b of masks) if (!b.sensor && canCollide(a.group, b.group)) pairs++
+  return pairs * (1 + 2 * (physics?.substeps ?? 1))
 }

@@ -2,6 +2,23 @@
 
 Open the exported `index.html` in a WebGL 2 browser. The file contains the evaluated scene, Three.js and the game. It works offline and can be moved by itself.
 
+## Beacon Steps
+
+[Scene](../examples/beacon-steps.json) · [Winning input](../examples/replays/beacon-steps.json) · [Walking controller](PHYSICS.md#walking-characters)
+
+Hold Right to climb the stairs. Press Space or Action on the yellow stripes and keep moving toward the beacon. The recorded jump begins at tick 58 and reaches the beacon at tick 117 on both backends. Skipping the jump loses on tick 89.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/beacon-steps.json >/dev/null
+  npm run -s x play - < examples/replays/beacon-steps.json
+  node -e 'console.log(JSON.stringify({...require("./examples/replays/beacon-steps.json"),stride:1,observe:["pip"]}))' | npm run -s x trace_game - > "$AGENTIC3D_HOME/trace.json"
+  node -e 'console.log(JSON.stringify({replay:require("./examples/replays/beacon-steps.json")}))' | npm run -s x package_game -
+)
+```
+
 ## Signal Run
 
 [Scene](../examples/signal-run.json) · [Winning input](../examples/replays/signal-run.json) · [Rigid sensor API](PHYSICS.md#rigid-sensors)

@@ -96,12 +96,16 @@ export function validateSandbox(frame: Frame) {
     if (role === 'body' && bodies[id]?.sensor) throw Error('Use enter or exit for sensor ' + id)
     if (role === 'dynamic' && bodies[id].type !== 'dynamic') throw Error('Expected dynamic body ' + id)
   }
-  check(game.player, 'dynamic')
+  const mobile = (name: string) => {
+    const body = bodies[name]
+    if (body?.type !== 'kinematic' || !body.walk) check(name, 'dynamic')
+  }
+  mobile(game.player)
   if (game.follow?.entity) check(game.follow.entity)
   for (const [id, c] of Object.entries(game.entities)) {
     check(id, c.controller ? 'dynamic' : 'object')
     if (c.sensor && bodies[id]?.sensor) throw Error('Choose one sensor type for ' + id)
-    if (c.sensor) check(c.sensor.watch ?? game.player, 'dynamic')
+    if (c.sensor) mobile(c.sensor.watch ?? game.player)
   }
   for (const { on, actions, touching } of game.rules) {
     if (touching) {
@@ -127,7 +131,8 @@ export function validateSandbox(frame: Frame) {
     }
     for (const a of actions) {
       if (a.type === 'motor') validateMotorTarget(physics.joints?.[a.joint], a.target)
-      if (a.type === 'impulse' || a.type === 'force' || a.type === 'reset') check(a.target, 'dynamic')
+      if (a.type === 'reset') mobile(a.target)
+      if (a.type === 'impulse' || a.type === 'force') check(a.target, 'dynamic')
       if (a.type === 'collisions') {
         if (!bodies[a.target]?.sensor) check(a.target, 'body')
         groups(colliders[a.target], a.collidesWith)

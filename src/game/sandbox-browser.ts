@@ -1,3 +1,4 @@
+import { expandedPhysics } from './prefabs.js'
 import { sandboxViewport } from './sandbox-viewport.js'
 import { createRecorder, recording, inputTicks, type Recording } from './inputs.js'
 import { downloadJSON, totalTicks, maxTicks } from '../recording.js'
@@ -136,10 +137,12 @@ async function main() {
   if (!game || !('mode' in game) || game.mode !== 'sandbox') throw Error('Expected sandbox game')
   const { instructions, goal, player } = game
   document.title = document.querySelector('h1')!.textContent = name
-  el('moveHint').hidden = el('stick').hidden = !Object.values(game.entities).some(
-    (entry) => entry.controller,
-  )
-  el('actionHint').hidden = el('action').hidden = !game.rules.some((rule) => rule.on.type === 'action')
+  const actor = expandedPhysics(frame.scene)?.bodies[player]
+  const walking = actor?.type === 'kinematic' && actor.walk
+  el('moveHint').hidden = el('stick').hidden =
+    !walking && !Object.values(game.entities).some((entry) => entry.controller)
+  el('actionHint').hidden = el('action').hidden =
+    !(walking && walking.jumpSpeed) && !game.rules.some((rule) => rule.on.type === 'action')
   el('instructions').textContent = instructions
   el('goal').textContent = '/ ' + goal
   const { draw } = sandboxViewport(frame),

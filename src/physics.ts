@@ -1,3 +1,4 @@
+import { walkingSystem, walkSchema, type WalkInput } from './physics/walk.js'
 import { sensorSystem } from './physics/sensors.js'
 import { restitutionValue, restitutionCurve } from './physics/restitution.js'
 import type { FiberProbe } from './physics/fiber-certificate.js'
@@ -58,7 +59,7 @@ const contact = {
 }
 const body = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('fixed'), ...contact }),
-  z.strictObject({ type: z.literal('kinematic'), ...contact }),
+  z.strictObject({ type: z.literal('kinematic'), walk: walkSchema.optional(), ...contact }),
   z.strictObject({
     type: z.literal('dynamic'),
     ...contact,
@@ -170,8 +171,21 @@ function prepare(frame: Frame) {
     const scale = new Vector3()
     new Matrix4().fromArray(matrix).decompose(position, rotation, scale)
 
-    const drive =
-      bodies[name].type === 'kinematic'
+    const config = bodies[name]
+    const walkTarget =
+      config.type === 'kinematic' && config.walk
+        ? { position: position.clone(), rotation: rotation.clone() }
+        : undefined
+    if (walkTarget) {
+      if (config.sensor || gravity[0] || gravity[1] || gravity[2] >= 0)
+        throw Error('Walking requires a solid body and downward Z gravity: ' + name)
+      const pose = (compile ??= poseSampler(frame.scene, ids))(name)
+      if (pose.root || pose.driven)
+        throw Error('Walking conflicts with a moving parent or animation: ' + name)
+    }
+    const drive = walkTarget
+      ? (_: number) => walkTarget
+      : config.type === 'kinematic'
         ? driver(frame.scene, name, (compile ??= poseSampler(frame.scene, ids)))
         : undefined
     if (drive) {
@@ -191,6 +205,7 @@ function prepare(frame: Frame) {
       config: bodies[name],
       groups: groups(bodies[name], bodies[name].collidesWith),
       drive,
+      ...(walkTarget ? { walkTarget } : {}),
       matrix: drive ? new Matrix4().compose(position, rotation, scale).toArray() : matrix.slice(),
       position,
       rotation,
@@ -354,6 +369,7 @@ export async function openPhysics(
   // Rigid indices stay stable for ray and path queries. Sheets have
   // their own handles but share the same collision-layer table.
   const activeGroups = [...instances, ...input.cloth].map((body) => body.groups)
+  const walking = walkingSystem(instances, activeGroups, disabled, integration.dt, input.gravity[2])
   const sensors = sensorSystem(instances, activeGroups, disabled)
   const selfContacts = new Set<string>()
   const clothByName = new Map(input.cloth.map((c, i) => [c.name, { ...c, index: i + instances.length }]))
@@ -380,6 +396,12 @@ export async function openPhysics(
     const i = indices.get(name)
     if (i === undefined) throw Error('Unknown physics body ' + name)
     if (dynamic && instances[i].config.type !== 'dynamic') throw Error('Expected dynamic body ' + name)
+    return i
+  }
+  function mobileIndex(name: string) {
+    const i = index(name)
+    if (!instances[i].walkTarget && instances[i].config.type !== 'dynamic')
+      throw Error('Expected dynamic body or walking character ' + name)
     return i
   }
   function apply(i: number, delta: Impulse, at?: ApplicationPoint) {
@@ -429,6 +451,16 @@ export async function openPhysics(
       return energy?.read()
     },
     clothPositions,
+    moveCharacter(name: string, input: WalkInput) {
+      check()
+      if (!walking) throw Error('Expected walking character ' + name)
+      walking.move(name, input)
+    },
+    hasCharacters: !!walking,
+    characters() {
+      check()
+      return walking?.snapshot()
+    },
     hasSensors: !!sensors,
     sensorState() {
       check()
@@ -501,7 +533,7 @@ export async function openPhysics(
       hasForces = true
     },
     appliedLoad(name: string) {
-      const i = index(name, true)
+      const i = mobileIndex(name)
       const load = external?.get(i)
       return load && readLoad(load)
     },
@@ -536,6 +568,7 @@ export async function openPhysics(
       }
       for (let i = 0; i < count; i++) {
         const seconds = (ticks * count + i + 1) * integration.dt
+        walking?.step(i === 0 ? transforms() : solver.transforms(), i === 0, i === count - 1, seconds)
         if (springs) {
           const sample = springs.step(
             solver,
@@ -622,7 +655,7 @@ export async function openPhysics(
       )
     },
     dynamicCenter(name: string) {
-      const i = index(name, true)
+      const i = mobileIndex(name)
       const { center, position, rotation } = instances[i]
       return authored.has(name)
         ? center.clone().applyQuaternion(rotation).add(position)
@@ -652,7 +685,8 @@ export async function openPhysics(
       }
     },
     reset(name: string) {
-      const i = index(name, true)
+      const i = mobileIndex(name)
+      walking?.reset(name)
       solver.reset(i)
       strands?.reset(i, ticks * dt)
       energy?.boundary()
@@ -761,6 +795,7 @@ export async function simulate(
       step,
       ...(options.energy || stop?.kind === 'energyGain' ? { energy: world.energy() } : {}),
       contacts,
+      ...(world.hasCharacters ? { characters: world.characters() } : {}),
       ...(world.hasSensors ? { sensors: world.sensorState() } : {}),
       transforms: world.transforms(),
       ...(observe.length ? { motion: monitor.motion() } : {}),

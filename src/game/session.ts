@@ -76,6 +76,8 @@ export async function createSession(frame: Frame, observer?: Observer) {
   const hidden = new Set<string>(),
     inside = new Set<string>(),
     spent = new Set<number>()
+  const player = bodies[game.player]
+  const walking = player.type === 'kinematic' && player.walk
   const components = Object.entries(game.entities)
   const velocities = new Map<string, Vector3>()
   function clearVelocity(id: string) {
@@ -120,6 +122,8 @@ export async function createSession(frame: Frame, observer?: Observer) {
         0,
       ])
     }
+    if (walking && !hidden.has(game.player))
+      world.moveCharacter(game.player, { x: input.x, y: input.y, jump: action })
     world.step()
     const previous = poses
     poses = transforms()
@@ -261,6 +265,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       ticks,
       status,
       score,
+      ...(world.hasCharacters ? { characters: world.characters() } : {}),
       ...(world.hasSensors ? { sensors: world.sensorState() } : {}),
       ...(world.hasJoints ? { joints: world.jointState() } : {}),
       ...(world.hasStrands ? { strands: world.strandState() } : {}),

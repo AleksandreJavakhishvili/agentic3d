@@ -31,7 +31,9 @@ export const traceShape = {
     .min(1)
     .max(16)
     .optional()
-    .describe('Dynamic bodies for motion, applied loads and peaks over every replay tick'),
+    .describe(
+      'Dynamic bodies and walking characters for motion, applied loads and peaks over every replay tick',
+    ),
   casts: castsSchema.optional(),
   rays: raysSchema.optional(),
   watch: z.array(z.string().min(1)).min(1).max(16).optional().describe('Object names, default player'),
@@ -81,10 +83,16 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
   ])
     if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown entity ' + name)
   if (stop?.kind === 'rule' && stop.index >= game.rules.length) throw Error('Unknown rule ' + stop.index)
+  const mutableFilters = new Set(
+    game.rules.flatMap((rule) =>
+      rule.actions.flatMap((a) => (a.type === 'collisions' ? [a.target] : [])),
+    ),
+  )
   const total = totalTicks(inputs)
   if (
     (Math.ceil(total / stride) + 1) *
-      (sensorBudget(physics) +
+      (sensorBudget(physics, mutableFilters) +
+        Object.values(physics?.bodies ?? {}).filter((b) => b.type === 'kinematic' && b.walk).length +
         watch.length +
         observe.length +
         Object.keys(jointMap).length +
@@ -138,6 +146,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
         strands,
         joints,
         sensors,
+        characters,
       } = session.snapshot()
       const objects = Object.fromEntries(
         watch.map((name) => [
@@ -153,6 +162,7 @@ export async function traceGame(frame: Frame, options: z.output<z.ZodObject<type
       )
       return {
         tick: ticks,
+        ...(characters ? { characters } : {}),
         ...(sensors ? { sensors } : {}),
         ...(joints ? { joints } : {}),
         ...(energy ? { energy: session.energy() } : {}),

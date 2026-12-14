@@ -1,0 +1,399 @@
+{
+  "version": 1,
+  "generator": "assembly",
+  "name": "Beacon Steps",
+  "parameters": {},
+  "materials": {
+    "ink": { "kind": "matte", "roughness": 0.4, "color": "#122137" },
+    "sea": { "kind": "matte", "roughness": 0.4, "color": "#25506a" },
+    "brass": { "kind": "metal", "roughness": 0.28, "color": "#f6bb58" },
+    "gold": { "kind": "matte", "roughness": 0.35, "color": "#ffbe44" },
+    "coral": { "kind": "matte", "roughness": 0.32, "color": "#ff6547" },
+    "mint": { "kind": "matte", "roughness": 0.31, "color": "#51f5c1" },
+    "ivory": { "kind": "matte", "roughness": 0.3, "color": "#fff7e2" },
+    "dusk": { "color": "#433862", "kind": "matte", "roughness": 0.48 },
+    "plum": { "color": "#645384", "kind": "matte", "roughness": 0.48 },
+    "sky": { "color": "#81b5cb", "kind": "matte", "roughness": 0.48 },
+    "peach": { "color": "#ff916c", "kind": "matte", "roughness": 0.48 },
+    "lemon": { "color": "#ffe692", "kind": "matte", "roughness": 0.48 },
+    "dark": { "color": "#202341", "kind": "matte", "roughness": 0.48 },
+    "berry": { "color": "#e45668", "kind": "matte", "roughness": 0.48 }
+  },
+  "parts": {
+    "pier0": {
+      "shape": "box",
+      "position": [-52.0, 0, -1],
+      "dimensions": [44, 20, 2],
+      "material": "sky"
+    },
+    "pillar0": {
+      "shape": "box",
+      "position": [-52.0, 0, -13.5],
+      "dimensions": [43.3, 18, 23],
+      "material": "plum"
+    },
+    "trim0": {
+      "shape": "box",
+      "position": [-52.0, -9, -3],
+      "dimensions": [43.3, 0.5, 0.5],
+      "material": "gold"
+    },
+    "slot0x0": {
+      "shape": "box",
+      "position": [-70.33333333333333, -9, -12],
+      "dimensions": [2.8, 0.4, 12],
+      "material": "dusk"
+    },
+    "slot0x1": {
+      "shape": "box",
+      "position": [-63.0, -9, -12],
+      "dimensions": [2.8, 0.4, 12],
+      "material": "dusk"
+    },
+    "slot0x2": {
+      "shape": "box",
+      "position": [-55.66666666666667, -9, -12],
+      "dimensions": [2.8, 0.4, 12],
+      "material": "dusk"
+    },
+    "slot0x3": {
+      "shape": "box",
+      "position": [-48.33333333333333, -9, -12],
+      "dimensions": [2.8, 0.4, 12],
+      "material": "dusk"
+    },
+    "slot0x4": {
+      "shape": "box",
+      "position": [-41.0, -9, -12],
+      "dimensions": [2.8, 0.4, 12],
+      "material": "dusk"
+    },
+    "slot0x5": {
+      "shape": "box",
+      "position": [-33.666666666666664, -9, -12],
+      "dimensions": [2.8, 0.4, 12],
+      "material": "dusk"
+    },
+    "pier1": { "shape": "box", "position": [-25.0, 0, 2], "dimensions": [10, 20, 2], "material": "sky" },
+    "pillar1": {
+      "shape": "box",
+      "position": [-25.0, 0, -12.0],
+      "dimensions": [9.3, 18, 26],
+      "material": "plum"
+    },
+    "trim1": {
+      "shape": "box",
+      "position": [-25.0, -9, 0],
+      "dimensions": [9.3, 0.5, 0.5],
+      "material": "gold"
+    },
+    "slot1x0": {
+      "shape": "box",
+      "position": [-25.0, -9, -9],
+      "dimensions": [2.8, 0.4, 12],
+      "material": "dusk"
+    },
+    "pier2": { "shape": "box", "position": [-15.0, 0, 5], "dimensions": [10, 20, 2], "material": "sky" },
+    "pillar2": {
+      "shape": "box",
+      "position": [-15.0, 0, -10.5],
+      "dimensions": [9.3, 18, 29],
+      "material": "plum"
+    },
+    "trim2": {
+      "shape": "box",
+      "position": [-15.0, -9, 3],
+      "dimensions": [9.3, 0.5, 0.5],
+      "material": "gold"
+    },
+    "slot2x0": {
+      "shape": "box",
+      "position": [-15.0, -9, -6],
+      "dimensions": [2.8, 0.4, 12],
+      "material": "dusk"
+    },
+    "pier3": { "shape": "box", "position": [-3.0, 0, 8], "dimensions": [14, 20, 2], "material": "sky" },
+    "pillar3": {
+      "shape": "box",
+      "position": [-3.0, 0, -9.0],
+      "dimensions": [13.3, 18, 32],
+      "material": "plum"
+    },
+    "trim3": {
+      "shape": "box",
+      "position": [-3.0, -9, 6],
+      "dimensions": [13.3, 0.5, 0.5],
+      "material": "gold"
+    },
+    "slot3x0": {
+      "shape": "box",
+      "position": [-6.5, -9, -3],
+      "dimensions": [2.8, 0.4, 12],
+      "material": "dusk"
+    },
+    "slot3x1": {
+      "shape": "box",
+      "position": [0.5, -9, -3],
+      "dimensions": [2.8, 0.4, 12],
+      "material": "dusk"
+    },
+    "pier4": { "shape": "box", "position": [32.0, 0, 8], "dimensions": [20, 20, 2], "material": "sky" },
+    "pillar4": {
+      "shape": "box",
+      "position": [32.0, 0, -9.0],
+      "dimensions": [19.3, 18, 32],
+      "material": "plum"
+    },
+    "trim4": {
+      "shape": "box",
+      "position": [32.0, -9, 6],
+      "dimensions": [19.3, 0.5, 0.5],
+      "material": "gold"
+    },
+    "slot4x0": {
+      "shape": "box",
+      "position": [27.0, -9, -3],
+      "dimensions": [2.8, 0.4, 12],
+      "material": "dusk"
+    },
+    "slot4x1": {
+      "shape": "box",
+      "position": [37.0, -9, -3],
+      "dimensions": [2.8, 0.4, 12],
+      "material": "dusk"
+    },
+    "pier5": { "shape": "box", "position": [66.5, 0, 16], "dimensions": [17, 20, 2], "material": "sky" },
+    "pillar5": {
+      "shape": "box",
+      "position": [66.5, 0, -5.0],
+      "dimensions": [16.3, 18, 40],
+      "material": "plum"
+    },
+    "trim5": {
+      "shape": "box",
+      "position": [66.5, -9, 14],
+      "dimensions": [16.3, 0.5, 0.5],
+      "material": "gold"
+    },
+    "slot5x0": {
+      "shape": "box",
+      "position": [62.25, -9, 5],
+      "dimensions": [2.8, 0.4, 12],
+      "material": "dusk"
+    },
+    "slot5x1": {
+      "shape": "box",
+      "position": [70.75, -9, 5],
+      "dimensions": [2.8, 0.4, 12],
+      "material": "dusk"
+    },
+    "ramp": {
+      "shape": "box",
+      "position": [50.44721359549996, 0, 12.105572809000083],
+      "dimensions": [17.88854381999832, 20, 2],
+      "material": "sky",
+      "rotation": [0, -26.565051177077994, 0]
+    },
+    "bridge": {
+      "shape": "box",
+      "position": [50, 0, -10],
+      "dimensions": [15, 16, 33],
+      "material": "plum"
+    },
+    "jump0": {
+      "shape": "box",
+      "position": [-5.0, 0, 9.1],
+      "dimensions": [1, 12, 0.2],
+      "material": "lemon",
+      "rotation": [0, 0, -14]
+    },
+    "jump1": {
+      "shape": "box",
+      "position": [-2.4, 0, 9.1],
+      "dimensions": [1, 12, 0.2],
+      "material": "lemon",
+      "rotation": [0, 0, -14]
+    },
+    "jump2": {
+      "shape": "box",
+      "position": [0.20000000000000018, 0, 9.1],
+      "dimensions": [1, 12, 0.2],
+      "material": "lemon",
+      "rotation": [0, 0, -14]
+    },
+    "pip": {
+      "shape": "cylinder",
+      "position": [-60, 0, 5],
+      "dimensions": [6, 6, 10],
+      "material": "ivory"
+    },
+    "hood": {
+      "shape": "sphere",
+      "position": [0, 0, 3],
+      "dimensions": [9, 9, 9],
+      "material": "coral",
+      "parent": "pip"
+    },
+    "visor": {
+      "shape": "sphere",
+      "position": [1, -3, 3],
+      "dimensions": [7, 3.7, 5.5],
+      "material": "dark",
+      "parent": "pip"
+    },
+    "eyeL": {
+      "shape": "sphere",
+      "position": [0, -4.8, 3],
+      "dimensions": [0.9, 0.5, 1.9],
+      "material": "mint",
+      "parent": "pip"
+    },
+    "eyeR": {
+      "shape": "sphere",
+      "position": [2.4, -4.6, 3],
+      "dimensions": [0.9, 0.5, 1.9],
+      "material": "mint",
+      "parent": "pip"
+    },
+    "belt": {
+      "shape": "cylinder",
+      "position": [0, 0, -1],
+      "dimensions": [6.7, 6.7, 1.9],
+      "material": "berry",
+      "parent": "pip"
+    },
+    "pack": {
+      "shape": "box",
+      "position": [-3, 0, 0],
+      "dimensions": [3, 4, 5],
+      "material": "lemon",
+      "parent": "pip"
+    },
+    "star": {
+      "shape": "box",
+      "position": [66, 0, 23],
+      "dimensions": [9, 9, 9],
+      "material": "lemon",
+      "rotation": [0, 45, 0]
+    },
+    "gem": {
+      "shape": "box",
+      "position": [66, -4.55, 23],
+      "dimensions": [4, 0.4, 4],
+      "material": "coral",
+      "rotation": [0, 45, 0]
+    },
+    "finish": {
+      "shape": "cylinder",
+      "position": [66, 0, 17.3],
+      "dimensions": [13, 13, 0.6],
+      "material": "gold"
+    },
+    "water": { "shape": "box", "position": [0, 0, -23], "dimensions": [650, 650, 2], "material": "sea" },
+    "sun": {
+      "shape": "sphere",
+      "position": [-37, 33, 32],
+      "dimensions": [23, 3, 23],
+      "material": "peach"
+    },
+    "cloud0x0": {
+      "shape": "sphere",
+      "position": [-59, 26, 24],
+      "dimensions": [7, 5, 4.62],
+      "material": "sky"
+    },
+    "cloud0x1": {
+      "shape": "sphere",
+      "position": [-53, 26, 26],
+      "dimensions": [11, 5, 7.260000000000001],
+      "material": "sky"
+    },
+    "cloud0x2": {
+      "shape": "sphere",
+      "position": [-47, 26, 24],
+      "dimensions": [8, 5, 5.28],
+      "material": "sky"
+    },
+    "cloud1x0": {
+      "shape": "sphere",
+      "position": [-6, 26, 40],
+      "dimensions": [7, 5, 4.62],
+      "material": "sky"
+    },
+    "cloud1x1": {
+      "shape": "sphere",
+      "position": [0, 26, 42],
+      "dimensions": [11, 5, 7.260000000000001],
+      "material": "sky"
+    },
+    "cloud1x2": {
+      "shape": "sphere",
+      "position": [6, 26, 40],
+      "dimensions": [8, 5, 5.28],
+      "material": "sky"
+    },
+    "cloud2x0": {
+      "shape": "sphere",
+      "position": [22, 26, 32],
+      "dimensions": [7, 5, 4.62],
+      "material": "sky"
+    },
+    "cloud2x1": {
+      "shape": "sphere",
+      "position": [28, 26, 34],
+      "dimensions": [11, 5, 7.260000000000001],
+      "material": "sky"
+    },
+    "cloud2x2": {
+      "shape": "sphere",
+      "position": [34, 26, 32],
+      "dimensions": [8, 5, 5.28],
+      "material": "sky"
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, -450],
+    "dt": 0.016666666666666666,
+    "bodies": {
+      "pier0": { "type": "fixed", "shape": "box" },
+      "pier1": { "type": "fixed", "shape": "box" },
+      "pier2": { "type": "fixed", "shape": "box" },
+      "pier3": { "type": "fixed", "shape": "box" },
+      "pier4": { "type": "fixed", "shape": "box" },
+      "pier5": { "type": "fixed", "shape": "box" },
+      "ramp": { "type": "fixed", "shape": "box" },
+      "pip": {
+        "type": "kinematic",
+        "shape": "cylinder",
+        "layer": "actor",
+        "walk": { "speed": 60, "stepHeight": 3.1, "snapDistance": 3.1, "maxSlope": 34, "jumpSpeed": 118 }
+      },
+      "star": { "type": "fixed", "shape": "box", "sensor": true, "collidesWith": ["actor"] },
+      "water": { "type": "fixed", "shape": "box", "sensor": true, "collidesWith": ["actor"] }
+    }
+  },
+  "camera": { "eye": [39, -240, 90], "target": [0, 0, 10], "span": 120 },
+  "lights": {
+    "key": { "position": [-65, -80, 150], "power": 5500, "size": 85, "color": "#fff1dc" },
+    "fill": { "position": [80, 42, 115], "power": 3500, "size": 70, "color": "#e2faff" }
+  },
+  "exposure": 0,
+  "game": {
+    "mode": "sandbox",
+    "player": "pip",
+    "goal": 1,
+    "instructions": "Head right toward the gold beacon. Press Space or Action on the yellow stripes to jump the gap.",
+    "entities": {},
+    "rules": [
+      {
+        "on": { "type": "enter", "entity": "star", "other": "pip" },
+        "actions": [{ "type": "score", "amount": 1 }]
+      },
+      {
+        "on": { "type": "enter", "entity": "water", "other": "pip" },
+        "actions": [{ "type": "finish", "status": "lost" }]
+      }
+    ]
+  }
+}

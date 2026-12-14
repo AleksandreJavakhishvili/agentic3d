@@ -158,6 +158,12 @@ export const backend: PhysicsBackend = {
             body,
             instance: { position, rotation, config },
           } = bodies[i]
+          if (bodies[i].instance.walkTarget) {
+            body.setTranslation(position, true)
+            body.setNextKinematicTranslation(position)
+            body.setLinvel(new Vector3(), true)
+            return
+          }
           if (config.type !== 'dynamic') return
           body.setTranslation(position, true)
           body.setRotation(rotation, true)

@@ -338,7 +338,9 @@ export const commands = {
         .min(1)
         .max(64)
         .optional()
-        .describe('Dynamic bodies to sample for center, orientation, velocity and angular velocity'),
+        .describe(
+          'Dynamic bodies and walking characters to sample for center, orientation, velocity and angular velocity',
+        ),
       profile: z
         .boolean()
         .optional()

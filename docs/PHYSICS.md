@@ -295,6 +295,48 @@ A miss returns null. A hit gives the nearest body and layer, translation distanc
 
 Both backends share a linear scan and a convex support query with a 96-iteration limit. Nonconvergence raises an error. Near grazing contact, floating-point tolerance can affect the reported distance. The sweep holds orientation and target poses fixed. It covers rigid spheres, boxes and cylinders. It does not predict simultaneous target motion or provide continuous collision response. Capsule and hull probes are query geometry only.
 
+## Walking characters
+
+Add `walk` to a solid kinematic assembly part. The character keeps its initial orientation and uses its fitted collider. Attach visual parts to it as children. Provide downward Z gravity and a starting pose clear of solid overlaps. Do not add a transform track or parent the character to another body.
+
+```json
+{
+  "type": "kinematic",
+  "shape": "cylinder",
+  "walk": {
+    "speed": 60,
+    "stepHeight": 3.1,
+    "snapDistance": 3.1,
+    "maxSlope": 34,
+    "jumpSpeed": 118
+  }
+}
+```
+
+Only horizontal speed is required, in mm/s. Step height and snap distance are in mm and default to zero. The slope limit defaults to 45 degrees from horizontal. Set jump speed in mm/s. Zero disables jumps. An upright cylinder or box gives the character a flat base.
+
+```ts
+const world = await openPhysics(frame)
+try {
+  for (let tick = 1; tick <= 117; tick++) {
+    world.moveCharacter('pip', { x: 1, y: 0, jump: tick === 58 })
+    world.step()
+    const state = world.characters()!.pip
+    if (state.stepped) console.log(tick, state.ground)
+  }
+} finally {
+  world.free()
+}
+```
+
+The last command for each character sets the next tick's input. Each axis ranges from −1 to 1. Diagonal commands have a combined magnitude cap of one. No input leaves gravity and platform motion active. A jump request applies once on the first substep if supported. Reset clears queued input and vertical speed. Disabling a character pauses it.
+
+Both solvers use the same shape sweep against enabled rigid solids with matching filters. Each substep checks support, resolves up to four horizontal slides or ramp adjustments, then checks vertical travel. A step requires head clearance, a clear raised traverse and a walkable landing. Ground snap follows short drops while supported. A fall onto a steeper face slides downhill until another surface blocks it. A translating animated platform carries its rider until takeoff. Multiple characters resolve in body name order.
+
+Read `characters` on simulation frames, session snapshots and game trace samples. Tick zero initializes the state before the first ground check. Each entry reports `grounded`, supporting body `ground` or null, controller `verticalSpeed` in mm/s, and whether a step up or obstruction occurred during that tick (`stepped`, `blocked`). Use `observe` to measure full world velocity, including ramps and platform travel. Use [game replay](GAME.md#beacon-steps) to author input through CLI or MCP. Plain `simulate` applies no walking commands.
+
+The controller prescribes a kinematic pose. Forces and impulses still require a dynamic body. Use the controller's ground state to identify support, since two kinematic or fixed bodies can have no solver contact pair. Rotating platforms, crushing, automatic recovery from penetration and three-dimensional route planning remain outside this controller. An overlapping solid can cause a walking query to fail. Keep moving obstacles clear of the character between samples and choose substeps appropriate to their speed.
+
 ## Rigid sensors
 
 Set `sensor: true` on a fixed, kinematic or dynamic body. Its fitted box, cylinder or sphere detects other enabled nonsensor rigid bodies when both layer masks agree. The solver applies no contact impulses to the sensor. Gravity, joints and forces can still move a dynamic sensor. Use `collidesWith` to exclude scenery such as a supporting floor. Sensors ignore cloth and other sensors. Fiber solid contacts cannot target them.
@@ -303,7 +345,7 @@ A live physics world or game session exposes `sensorState()`. It returns undefin
 
 Both backends check endpoints on every authored substep. For fixed orientations they also sweep the relative translation between endpoints. A fast transit can emit begin and end in one substep. Rotating shapes and a curved or bouncing trajectory can cross and leave between samples. Increase `physics.substeps` or shorten `dt` for those cases.
 
-The `simulate` and `trace_game` samples include this state as `sensors`. Events belong to the sampled tick only. Use a sensor stop to catch a specific crossing even with sparse output. The returned frame is the completed tick, with the matching substep in the breakpoint. Sample budgets reserve room for every possible sensor and nonsensor pair, including two transitions per substep.
+The `simulate` and `trace_game` samples include this state as `sensors`. Events belong to the sampled tick only. Use a sensor stop to catch a specific crossing even with sparse output. The returned frame is the completed tick, with the matching substep in the breakpoint. Sample budgets reserve room for each sensor and nonsensor pair allowed by the filters, including potential rule changes, including two transitions per substep.
 
 ```sh
 (
@@ -413,7 +455,7 @@ The contact pair accepts two distinct body names in either order. The first tick
 
 In this example both solvers report first contact at tick 12. Native next reports separation at tick 13 and Rapier at tick 14. A stride of 120 returns only the initial and matching frames. With a stop condition, `breakpoint` contains the matching tick and condition or is null if the run finishes without a match. The last frame and any profiling totals include the stopping tick.
 
-Pass `observe` for up to 64 dynamic bodies. The result includes sampled `motion` and the earliest `peaks` over **every** tick including spawn. Metrics are vector magnitudes of linear speed (`speedMmS`), angular speed (`spinRadS`), sustained force (`forceN`) and its torque (`torqueNmm`). See [sustained forces](#sustained-forces) for exclusions. A physical threshold automatically observes its target, checks from tick 1 onward and includes the measured value in the breakpoint. For the native tray impact the highest speed through contact is 936.08 mm/s at tick 11, even when that frame is omitted. Increasing stride reduces the returned data. It still costs one measurement per observed body per tick.
+Pass `observe` for up to 64 dynamic bodies or walkers. The result includes sampled `motion` and the earliest `peaks` over **every** tick including spawn. Metrics are vector magnitudes of linear speed (`speedMmS`), angular speed (`spinRadS`), sustained force (`forceN`) and its torque (`torqueNmm`). See [sustained forces](#sustained-forces) for exclusions. A physical threshold automatically observes its target, checks from tick 1 onward and includes the measured value in the breakpoint. For the native tray impact the highest speed through contact is 936.08 mm/s at tick 11, even when that frame is omitted. Increasing stride reduces the returned data. It still costs one measurement per observed body per tick.
 
 ## Live worlds
 
