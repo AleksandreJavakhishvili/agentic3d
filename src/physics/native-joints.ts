@@ -1,0 +1,236 @@
+import { Quaternion, Vector3 } from 'three'
+import type { PhysicsInput } from '../physics.js'
+import type { Body } from './native.js'
+import { torque } from './impulse.js'
+import { hingeAngle } from './joints.js'
+
+type Mount = NonNullable<PhysicsInput['joints']>[number]
+type Change = { linear: Vector3; first: Vector3; second: Vector3 }
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
+
+function correct(body: Body, linear: Vector3, angular: Vector3, sign: number) {
+  if (!body.invMass) return
+  body.position.addScaledVector(linear, sign * body.invMass)
+  const angle = angular.length()
+  if (!angle) return
+  body.orientation
+    .premultiply(new Quaternion().setFromAxisAngle(angular.divideScalar(angle), Math.min(angle, 0.5)))
+    .normalize()
+  body.inverse.copy(body.orientation).invert()
+}
+
+// Build the inverse-mass response of each constraint, projecting out all
+// preceding rows. The free axis comes last so its motor cannot move a locked
+// axis. The last diagonal includes the inertia of the entire offset mount.
+function block(j: Mount, a: Body, b: Body) {
+  const { config, frameA, frameB, offsetA, offsetB } = j
+  const qa = a.orientation.clone().multiply(frameA)
+  const qb = b.orientation.clone().multiply(frameB)
+  const relative = qa.clone().invert().multiply(qb)
+  const ra = offsetA.clone().applyQuaternion(a.orientation)
+  const rb = offsetB.clone().applyQuaternion(b.orientation)
+  const delta = b.position.clone().add(rb).sub(a.position).sub(ra)
+  const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)].map((v) =>
+    v.applyQuaternion(qa),
+  )
+  const locked: ReturnType<typeof row>[] = []
+  function row(i: number, angular: boolean, error: number) {
+    const axis = axes[i]
+    const linear = angular ? new Vector3() : axis
+    // Slider directions rotate with A, so the derivative uses B's mount
+    // relative to A's center even after travel along the free axis.
+    const first = angular
+      ? axis.clone().negate()
+      : axis.clone().cross(config.type === 'slider' ? ra.clone().add(delta) : ra)
+    const second = angular ? axis : rb.clone().cross(axis)
+    const dot = (x: Change): number =>
+      linear.dot(x.linear) * (a.invMass + b.invMass) + first.dot(x.first) + second.dot(x.second)
+    const response: Change = {
+      linear: linear.clone(),
+      first: torque(a, first),
+      second: torque(b, second),
+    }
+    for (const prior of locked) {
+      const scale = -prior.dot(response) / prior.diagonal
+      add(response, prior.response, scale)
+    }
+    const diagonal = dot(response)
+    if (!(diagonal > 0)) throw Error('Singular joint ' + j.name)
+    function speed() {
+      return linear.dot(b.velocity) - linear.dot(a.velocity) + first.dot(a.spin) + second.dot(b.spin)
+    }
+    function push(impulse: number) {
+      a.velocity.addScaledVector(response.linear, -impulse * a.invMass)
+      b.velocity.addScaledVector(response.linear, impulse * b.invMass)
+      a.spin.addScaledVector(response.first, impulse)
+      b.spin.addScaledVector(response.second, impulse)
+    }
+    return { response, diagonal, dot, speed, push, error }
+  }
+  for (let i = config.type === 'slider' ? 1 : 0; i < 3; i++)
+    locked.push(row(i, false, delta.dot(axes[i])))
+  if (config.type !== 'ball') {
+    const rotation = new Vector3(relative.x, relative.y, relative.z)
+    if (config.type === 'hinge') {
+      const swing = new Quaternion().setFromUnitVectors(
+        new Vector3(1, 0, 0),
+        new Vector3(1, 0, 0).applyQuaternion(relative),
+      )
+      rotation.set(swing.x, swing.y, swing.z).multiplyScalar(2)
+    } else rotation.multiplyScalar(relative.w < 0 ? -2 : 2)
+    for (let i = config.type === 'hinge' ? 1 : 0; i < 3; i++)
+      locked.push(row(i, true, rotation.getComponent(i)))
+  }
+  const value = config.type === 'slider' ? delta.dot(axes[0]) : hingeAngle(relative)
+  const axial = 'axis' in config ? row(0, config.type === 'hinge', 0) : undefined
+  const limits = 'axis' in config ? config.limits : undefined
+  const motor = 'axis' in config ? config.motor : undefined
+  let applied = 0
+  return {
+    locked,
+    project(start?: typeof locked, h = 0) {
+      const change = { linear: new Vector3(), first: new Vector3(), second: new Vector3() }
+      let error = 0
+      function solve(r: ReturnType<typeof row>, e: number) {
+        error = Math.max(error, Math.abs(e))
+        const impulse = -(e + r.dot(change)) / r.diagonal
+        add(change, r.response, impulse)
+        return impulse
+      }
+      // The initial constraint directions supply the curvature impulse
+      // during free drift. Later projection passes only repair position.
+      for (const [i, r] of locked.entries()) {
+        const basis = start?.[i] ?? r
+        const impulse = solve(basis, r.error)
+        if (start) basis.push(impulse / h)
+      }
+      if (axial && limits) {
+        const predicted = value + axial.dot(change)
+        if (predicted < limits[0] || predicted > limits[1])
+          solve(axial, value - clamp(predicted, ...limits))
+      }
+      correct(a, change.linear, change.first, -1)
+      correct(b, change.linear, change.second, 1)
+      return error
+    },
+    velocity(h: number, target?: number) {
+      for (const r of locked) r.push(-r.speed() / r.diagonal)
+      if (!axial) return
+      if (motor && target !== undefined) {
+        // Backward Euler on the free coordinate. Accumulate the impulse
+        // across iterations so the effort budget is spent once per step.
+        const k = 'position' in motor ? motor.stiffness : 0
+        const gain = motor.damping + h * k
+        const drive = 'velocity' in motor ? motor.damping * target : k * (target - value)
+        const cap = motor.maxEffort * h
+        const next = clamp(
+          (applied * (h * gain) + h * (drive - gain * axial.speed())) / (1 + h * gain),
+          -cap * axial.diagonal,
+          cap * axial.diagonal,
+        )
+        axial.push((next - applied) / axial.diagonal)
+        applied = next
+      }
+      if (limits) {
+        const v = axial.speed()
+        const safe = clamp(v, Math.min(0, (limits[0] - value) / h), Math.max(0, (limits[1] - value) / h))
+        axial.push((safe - v) / axial.diagonal)
+      }
+    },
+  }
+}
+function add(change: Change, response: Change, scale: number) {
+  change.linear.addScaledVector(response.linear, scale)
+  change.first.addScaledVector(response.first, scale)
+  change.second.addScaledVector(response.second, scale)
+}
+
+export function nativeJoints(joints: Mount[], roots: Body[]) {
+  const attached = new Set(joints.flatMap(({ config }) => [config.a, config.b]))
+  const excluded = new Map<string, Set<string>>()
+  const targets = new Map<string, number>()
+  const pairs = joints.map((j) => {
+    const c = j.config
+    if (!c.contacts) {
+      for (const [x, y] of [
+        [c.a, c.b],
+        [c.b, c.a],
+      ]) {
+        if (!excluded.has(x)) excluded.set(x, new Set())
+        excluded.get(x)!.add(y)
+      }
+    }
+    if ('motor' in c && c.motor)
+      targets.set(j.name, 'velocity' in c.motor ? c.motor.velocity : c.motor.position)
+    return { j, a: roots[j.a], b: roots[j.b] }
+  })
+  const start = new Map<Mount, ReturnType<typeof block>['locked']>()
+  const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
+  return {
+    isLinked: (b: object) => linked.has(b as Body),
+    prepare(h: number) {
+      // Apply half the external kick in the initial tangent space. Undo
+      // the unconstrained kick only, since advance applies the full load.
+      function kick(time: number) {
+        for (const b of linked)
+          if (b.enabled) {
+            b.velocity.addScaledVector(b.acceleration, time)
+            if (b.moment) b.spin.addScaledVector(torque(b, b.moment), time)
+          }
+      }
+      kick(h / 2)
+      start.clear()
+      const constraints = pairs
+        .filter(({ a, b }) => a.enabled && b.enabled)
+        .map(({ j, a, b }) => {
+          const c = block(j, a, b)
+          // Re-enabling a separated mount can leave a large inherited gap.
+          // Repair that gap without converting it into kinetic energy.
+          if (c.locked.every((r) => Math.abs(r.error) < 1e-6)) start.set(j, c.locked)
+          return c
+        })
+      for (let pass = 0; pass < (constraints.length > 1 ? 16 : 1); pass++)
+        for (const constraint of constraints) constraint.velocity(h)
+      kick(-h / 2)
+    },
+    attached: (a: Body) => attached.has(a.instance.owner),
+    excluded: (a: Body, b: Body) => excluded.get(a.instance.owner)?.has(b.instance.owner),
+    setTarget: (name: string, target: number) => {
+      targets.set(name, target)
+    },
+    project(h = 0) {
+      for (let pass = 0; pass < 24; pass++) {
+        let error = 0
+        for (const { j, a, b } of pairs)
+          if (a.enabled && b.enabled)
+            error = Math.max(
+              error,
+              block(j, a, b).project(pass === 0 && h ? start.get(j) : undefined, h),
+            )
+        if (error < 1e-10) break
+      }
+    },
+    velocity(
+      h: number,
+      contacts: ((friction: boolean, omega: number) => number)[],
+      stats: { velocityPasses: number; velocityLimitHits: number },
+    ) {
+      const blocks = pairs
+        .filter(({ a, b }) => a.enabled && b.enabled)
+        .map(({ j, a, b }) => ({ constraint: block(j, a, b), target: targets.get(j.name) }))
+      // Reuse the same rows for every pass, including accumulated friction
+      // and motor effort. A blocked motor must not drive through a stop.
+      const passes = contacts.length ? 128 : blocks.length > 1 ? 16 : 1
+      for (let i = 0; i < passes; i++) {
+        let change = 0
+        for (const contact of contacts) change = Math.max(change, contact(true, 1))
+        for (const { constraint, target } of blocks) constraint.velocity(h, target)
+        if (contacts.length) {
+          stats.velocityPasses++
+          if (i >= 15 && change < 1e-11) break
+          if (i + 1 === passes) stats.velocityLimitHits++
+        }
+      }
+    },
+  }
+}

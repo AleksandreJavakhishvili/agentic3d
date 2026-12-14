@@ -1,3 +1,4 @@
+import { nativeJoints } from './native-joints.js'
 import { colliderGroups, compoundMass } from './compound.js'
 import { pairRestitution, atSpeed } from './restitution.js'
 import { sphereContact } from './sphere-contact.js'
@@ -149,7 +150,7 @@ function transform(body: Body) {
 
 export const backend: PhysicsBackend = {
   name: 'agentic3d-rigid-v2',
-  async create({ instances, gravity, dt, cloth, onContact, auditSubsteps = 0 }) {
+  async create({ instances, gravity, dt, cloth, joints, onContact, auditSubsteps = 0 }) {
     const groups = onContact ? colliderGroups(instances) : undefined
     const audit = auditSubsteps
       ? impactAudit(onContact, (root) =>
@@ -221,7 +222,8 @@ export const backend: PhysicsBackend = {
       narrowPhaseTests: 0,
     }
     const sweep = makeSweep(fixed, moving)
-    const crossings = rigidCrossings(fixed, moving)
+    const mounts = joints?.length ? nativeJoints(joints, roots) : undefined
+    const crossings = rigidCrossings(fixed, moving, mounts?.excluded)
     const driven = fixed.filter((b) => b.instance.drive)
     const g = new Vector3(...gravity)
     // Bound speculative support by free fall from rest over one integration
@@ -295,7 +297,8 @@ export const backend: PhysicsBackend = {
       // A velocity solve after drift alone loses a little distance every tick.
       for (const [key, [a, b]] of resting) {
         if (!pushed.has(carrier(a)) && !pushed.has(carrier(b))) continue
-        if (!a.enabled || !b.enabled || !canCollide(a.groups, b.groups)) continue
+        if (!a.enabled || !b.enabled || mounts?.excluded(a, b) || !canCollide(a.groups, b.groups))
+          continue
         stats.pairChecks++
         stats.narrowPhaseTests++
         const c = contact(a, b, true, supportGap)
@@ -316,6 +319,7 @@ export const backend: PhysicsBackend = {
         if (!b.enabled) continue
         advance(b, h)
       }
+      mounts?.project(h)
       sync()
       const constraints: ReturnType<typeof constraint>[] = []
       const supported = new Set<Body>()
@@ -331,7 +335,12 @@ export const backend: PhysicsBackend = {
           const a = moving[i]
           if (!a.enabled) continue
           const pair = (b: Body, index: number) => {
-            if (a.instance.owner === b.instance.owner || !b.enabled || !canCollide(a.groups, b.groups))
+            if (
+              a.instance.owner === b.instance.owner ||
+              !b.enabled ||
+              mounts?.excluded(a, b) ||
+              !canCollide(a.groups, b.groups)
+            )
               return
             stats.pairChecks++
             if (a.position.distanceToSquared(b.position) > (a.bound + b.bound + 2e-8) ** 2) return
@@ -358,6 +367,7 @@ export const backend: PhysicsBackend = {
               if (b.cylinder && b.invMass) rolling.set(b, null)
               if (a.cylinder && !a.instance.assembly) {
                 const steady =
+                  !mounts?.attached(a) &&
                   !rolling.has(a) &&
                   b.instance.config.shape === 'box' &&
                   !b.invMass &&
@@ -402,8 +412,23 @@ export const backend: PhysicsBackend = {
           }
         }
         if (!penetrations) break
+        if (mounts) {
+          mounts.project()
+          sync()
+        }
       }
-      solveContacts(constraints, supported)
+      if (mounts) {
+        const linked: ContactRow[] = [],
+          independent: ContactRow[] = []
+        for (const group of normalGroups(constraints)) {
+          const coupled = group.some(
+            ({ normal }) => mounts.isLinked(normal.a) || mounts.isLinked(normal.b),
+          )
+          for (const row of group) (coupled ? linked : independent).push(row)
+        }
+        solveContacts(independent, supported)
+        mounts.velocity(h, linked, stats)
+      } else solveContacts(constraints, supported)
       audit?.finish()
       // The ballistic prediction includes gravity over h but no friction.
       // Integrate the isolated contact's tangential impulse at mid-step.
@@ -425,7 +450,8 @@ export const backend: PhysicsBackend = {
       }
     }
     return {
-      supportsImpact: !sheets.size,
+      supportsImpact: !sheets.size && !mounts,
+      setMotorTarget: mounts?.setTarget,
       selfContacts,
       clothPositions: (name) => sheets.get(name)!.positions(),
       setClothGroups(name, groups) {
@@ -577,6 +603,7 @@ export const backend: PhysicsBackend = {
                   a.enabled &&
                   b.enabled &&
                   (a.invMass || b.invMass) &&
+                  !mounts?.excluded(a, b) &&
                   canCollide(a.groups, b.groups)
                 ) {
                   const pose = (body: Body, u: number) => predict(body, elapsed, u * (end - elapsed))
@@ -597,6 +624,7 @@ export const backend: PhysicsBackend = {
                   }
                 }
               }
+            mounts?.prepare(h)
             for (const { b, target, start, origin } of paths)
               drive(b, start, origin, target, end / count, h)
             audit?.begin(

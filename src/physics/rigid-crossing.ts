@@ -119,7 +119,11 @@ export type SweepSample = { p: number[]; v: number[]; a: number[]; radius: numbe
 export type SweepHit = { first: Body; second: Body; sample: SweepSample }
 
 // Reuse the rigid broad phase with bounds expanded by maximum travel.
-export function rigidCrossings(fixed: Body[], moving: Body[]) {
+export function rigidCrossings(
+  fixed: Body[],
+  moving: Body[],
+  excluded?: (a: Body, b: Body) => boolean | undefined,
+) {
   const movers = moving.map(path)
   const supports = fixed.filter((b) => !b.instance.drive || !b.instance.center.lengthSq()).map(path)
   if (!movers.some((p) => p.ccd) || movers.length + supports.length < 2) return
@@ -147,7 +151,7 @@ export function rigidCrossings(fixed: Body[], moving: Body[]) {
       const distance = x.position.distanceToSquared(y.position)
       const radius = x.body.radius + y.body.radius
       if (distance <= (radius + 1e-8) ** 2 || distance > (x.bound + y.bound + 1e-8) ** 2) return
-      if (!canCollide(x.body.groups, y.body.groups)) return
+      if (excluded?.(x.body, y.body) || !canCollide(x.body.groups, y.body.groups)) return
       p.subVectors(x.position, y.position)
       v.subVectors(x.v, y.v)
       a.subVectors(x.a, y.a)

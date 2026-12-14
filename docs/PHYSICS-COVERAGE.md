@@ -6,12 +6,11 @@ This checklist counts workflows an agent can request through Agentic3D's scene f
 
 | Where the workflow runs | Count | Scope |
 | --- | ---: | --- |
-| Either backend | 15 | Basic body dynamics, primitive collisions, loads, materials, filters, contacts, sensors, walking, vehicles, rays, sweeps, springs, replay, cloth and fibers |
-| Rapier required | 2 | Mechanical joints and motor controls |
+| Either backend | 17 | Basic body dynamics, primitive collisions, loads, materials, filters, contacts, sensors, walking, vehicles, rays, sweeps, springs, replay, cloth, fibers, joints and motor controls |
 | Native required for the full workflow | 1 | Recorded rigid impact verification, including selected Lean checks |
 | Partial across the platform | 2 | Continuous collision detection and complex collider geometry |
 
-Native plus the shared engine layers covers 16 of the 20 rows at the scopes below. Enabling Rapier brings the platform to 18. The two partial rows count toward neither total. An individual scene uses one backend. For instance, a Rapier hinge and the native rigid impact verifier cannot currently operate on the same simulation.
+Native plus the shared engine layers covers 18 of the 20 rows at the scopes below. Rapier plus the shared layers covers 17. The two partial rows count toward neither total. An individual scene uses one backend. The impact verifier excludes scenes with joints on either backend.
 
 ## Supported workflows (18)
 
@@ -29,8 +28,8 @@ Native plus the shared engine layers covers 16 of the 20 rows at the scopes belo
 | Cast rays | Query primitive surfaces. [Ray tests](../tests/physics-rays.test.ts) |
 | Sweep convex probes | Linear casts against all rigid collider types at their sampled poses. [Shape tests](../tests/shape-casts.test.ts) |
 | Connect bodies with springs or cables | Compliant connections with mounted endpoints. [Spring tests](../tests/springs.test.ts) |
-| Connect rigid bodies | Fixed, ball, hinge and slider constraints via Rapier. [Joint tests](../tests/joints.test.ts) |
-| Drive mechanisms | Hinge and slider motors, limits and live target changes via Rapier. [Dial Catch](../examples/dial-catch.json) |
+| Connect rigid bodies | Fixed, ball, hinge and slider constraints. [Joint tests](../tests/joints.test.ts) |
+| Drive mechanisms | Hinge and slider motors, limits and live target changes. [Dial Catch](../examples/dial-catch.json) |
 | Replay from initial conditions | Same build, settings and inputs. [Replay tests](../tests/physics.test.ts) |
 | Simulate cloth | Pinned sheets with rigid contact. [Cloth tests](../tests/cloth.test.ts) |
 | Simulate flexible fibers | Strand motion, friction and reaction. [Impulse tests](../tests/strand-friction.test.ts) |
@@ -45,7 +44,7 @@ Native plus the shared engine layers covers 16 of the 20 rows at the scopes belo
 
 ## How to interpret the result
 
-Joint support currently depends on Rapier. It does not establish robot dynamics accuracy or actuator calibration. For a bouncing or rolling product, collider fit, material evidence and accuracy at the intended timestep matter more. Fluid simulation, GPU training environments and domain-specific flight models are outside this checklist.
+The joint tests cover individual mounts and a two-joint mechanism. Robot dynamics accuracy and actuator calibration remain open. For a bouncing or rolling product, collider fit, material evidence and accuracy at the intended timestep matter more. Fluid simulation, GPU training environments and domain-specific flight models are outside this checklist.
 
 Use the [physics benchmark](PHYSICS-BENCHMARK.md) separately for speed and error. The 512-body tests measure step time and repeatability. Matching final hashes across repetitions of a backend says nothing about agreement between backends or physical validity.
 
@@ -66,3 +65,16 @@ The example crosses the original height on step 31. Both solvers won for jumps o
 Run `node --import tsx benchmarks/physics/vehicle.mjs`. The [reference](../benchmarks/physics/vehicle.mjs) uses a symmetric chassis on flat ground. With mass m, gravity magnitude g in m/s², N identical springs and stiffness k in N/m, static compression is mg/(Nk) metres. Under constant straight drive below the traction limit the speed change is Ft/m. The script checks these predictions with one and four substeps on both backends and checks the friction bound during a turn.
 
 The largest errors in the local run were below 0.000006 mm for ride height and 0.0004 mm/s for speed. These numerical checks cover this rig and force regime. Both backends use the same wheel controller.
+
+## Reproduce the hinge check
+
+Run `node --import tsx benchmarks/physics/hinge.mjs`. The [pendulum benchmark](../benchmarks/physics/hinge.mjs) releases a 30 mm cube from rest at 0.1 and 0.5 radians on a 250 mm arm. The reference uses the cube's moment of inertia about the pivot and the finite-amplitude pendulum period. The script interpolates five descending crossings of the vertical and measures the largest sampled horizontal displacement around the fifth return. Sampling can miss the true peak.
+
+| Release (rad) | Backend | Period error (%) | Horizontal amplitude retained (%) |
+| ---: | --- | ---: | ---: |
+| 0.1 | Native | 0.01149 | 99.9969 |
+| 0.1 | Rapier | 0.00021 | 99.9597 |
+| 0.5 | Native | 0.00023 | 99.9876 |
+| 0.5 | Rapier | 0.01368 | 99.1301 |
+
+These local results use one substep at 120 Hz. CI also checks four substeps. This comparison covers a single passive hinge without collisions. It cannot establish the accuracy of a driven mechanism or a chain.

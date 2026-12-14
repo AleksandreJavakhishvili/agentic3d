@@ -80,9 +80,8 @@ export function validateMotorTarget(j: Joint | undefined, target: number) {
     throw Error('Motor target outside joint travel')
 }
 
-export function prepareJoints(joints: Record<string, Joint>, instances: Instance[], backend: string) {
+export function prepareJoints(joints: Record<string, Joint>, instances: Instance[]) {
   const names = Object.keys(joints).sort()
-  if (names.length && backend !== 'rapier') throw Error('Mechanical joints require the Rapier backend')
   if (names.length > 512) throw Error('Limit of 512 joints')
   const indices = new Map(instances.map((body, i) => [body.name, i]))
   return names.map((name) => {
@@ -124,6 +123,11 @@ export type JointReading = {
   speedMmS?: number
 }
 
+export function hingeAngle(relative: Quaternion) {
+  const angle = 2 * Math.atan2(relative.x, relative.w)
+  return Math.atan2(Math.sin(angle), Math.cos(angle))
+}
+
 export function jointReadings(
   joints: ReturnType<typeof prepareJoints>,
   solver: Solver,
@@ -149,13 +153,12 @@ export function jointReadings(
       if (config.type === 'fixed') return [name, { ...base, rotationErrorRad: qa.angleTo(qb) }]
       const axisErrorRad = axis.angleTo(new Vector3(1, 0, 0).applyQuaternion(qb))
       if (config.type === 'hinge') {
-        const angle = 2 * Math.atan2(relative.x, relative.w)
         return [
           name,
           {
             ...base,
             axisErrorRad,
-            angleRad: Math.atan2(Math.sin(angle), Math.cos(angle)),
+            angleRad: hingeAngle(relative),
             speedRadS: second.spin.clone().sub(first.spin).dot(axis),
           },
         ]

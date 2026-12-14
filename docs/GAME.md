@@ -84,7 +84,7 @@ Press Space once as the gold hand approaches the mint ring. The command moves th
 )
 ```
 
-The saved input triggers `slide` at tick 162 and wins at tick 172. Open the returned HTML locally and select **Watch replay** to reproduce it.
+The saved input triggers `slide` at tick 162 and wins at tick 172 with Rapier. Set `physics.backend` to `native` in a copy of the scene to run the same controls with the independent solver. Its replay wins at tick 170. Open the returned HTML locally and select **Watch replay** to reproduce it.
 
 ## [Moon Orchard](SANDBOX.md)
 

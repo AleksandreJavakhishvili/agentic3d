@@ -242,7 +242,7 @@ function prepare(frame: Frame) {
     backend,
     groups,
     cloth,
-    ...(joints ? { joints: prepareJoints(joints, instances, backend) } : {}),
+    ...(joints ? { joints: prepareJoints(joints, instances) } : {}),
     springs: config.springs,
     forces,
     medium,
@@ -345,6 +345,8 @@ export async function openPhysics(
   if (!input) throw Error('Scene has no physics')
   if ((options.onContact || options.carrierProbe) && input.backend !== 'native')
     throw Error('Contact certificates require native physics')
+  if ((options.onContact || options.carrierProbe) && input.joints?.length)
+    throw Error('Contact certificates exclude joint impulses')
   if (options.carrierProbe) {
     const name = options.carrierProbe.name
     if (Object.values(frame.scene.fibers ?? {}).some((f) => f.dynamics?.solidContacts?.includes(name)))

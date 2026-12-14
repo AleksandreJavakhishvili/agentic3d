@@ -20,7 +20,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 [Shape casts](PHYSICS.md#sweep-a-shape) measure clearance on both backends. Regression tests compare 1,000 oriented box sweeps against independent separating-axis calculations. Rigid bodies still use primitive colliders.
 
-[Dial Catch](GAME.md#dial-catch) runs a Rapier hinge and slider in a packaged game. The offline Chrome replay wins at tick 172. Fixed mounts and ball joints also have simulation tests. Native joint solving and motor work accounting remain open.
+[Dial Catch](GAME.md#dial-catch) uses a hinge and slider. Both packaged games win in offline Chrome. The same input wins at tick 170 on native and 172 on Rapier in headless and studio playback. [Joint tests](../tests/joints.test.ts) also cover fixed and ball mounts, external stops and motor effort. The [pendulum benchmark](PHYSICS-COVERAGE.md#reproduce-the-hinge-check) measures period and amplitude. Motor work accounting and certified joint impulses remain open.
 
 The [physics coverage checklist](PHYSICS-COVERAGE.md) separates supported workflows from partial features and gaps. Agents can [review a saved impact](../verification/README.md#review-saved-impact-evidence) with additional formulas through CLI, SDK or MCP.
 

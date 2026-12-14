@@ -63,7 +63,7 @@ The [carrier certificate](../verification/README.md#verify-fiber-reactions-in-yo
 - `impulses` schedules [instantaneous changes in momentum](#timed-and-off-center-impulses).
 - `forces` schedules [sustained forces](#sustained-forces).
 - `medium` optionally applies [quadratic drag](#quadratic-drag) in a uniform flow.
-- `joints` connects pairs of Rapier bodies with [mechanical joints](#mechanical-joints-and-motors).
+- `joints` connects pairs of rigid bodies with [mechanical joints](#mechanical-joints-and-motors).
 - `springs` optionally maps stable names to [elastic connections](#springs-and-elastic-cables). Connector poses also appear in samples.
 
 Each body requires `type` (`fixed`, `kinematic` or `dynamic`) and `shape` (`box`, `sphere` or `cylinder`). Optional contact properties are nonnegative `friction` (default 0.5) and `restitution` from 0 to 1 (default 0). Dynamic bodies also accept positive `mass` in kg (default 1), world XYZ `velocity` in mm/s and `angularVelocity` in radians/s (both default to zero), and `ccd` for continuous collision detection (default true).
@@ -628,7 +628,7 @@ Native `profile.diagnostics` exposes seven solver counters. `frictionBudgetHits`
 
 ## Mechanical joints and motors
 
-Choose `physics.backend: "rapier"`. Map a stable joint ID to two distinct body names in `physics.joints`. At least one endpoint must be dynamic. Place both parts in their assembled pose. The solver derives the second mount from that pose, including initial rotations and collider offsets. The optional `anchorA` is measured in physical mm along the first body's local axes from its collider centre. It defaults to the centre itself. Mesh scale is already applied when fitting the collider. Set `contacts:true` to allow the two linked bodies to collide. The default suppresses their mutual contact while leaving other contacts alone.
+Choose `native` or `rapier` for `physics.backend`. Map a stable joint ID to two distinct body names in `physics.joints`. At least one endpoint must be dynamic. Place both parts in their assembled pose. The solver derives the second mount from that pose, including initial rotations and collider offsets. The optional `anchorA` is measured in physical mm along the first body's local axes from its collider centre. It defaults to the centre itself. Mesh scale is already applied when fitting the collider. Set `contacts:true` to allow the two linked bodies to collide. The default suppresses their mutual contact while leaving other contacts alone.
 
 | Type | Motion relative to the starting pose | Sample fields in addition to `active` and `gapMm` |
 | --- | --- | --- |
@@ -659,7 +659,9 @@ Hinges and sliders accept optional ascending limits containing zero. Hinge limit
 
 Change a running target with `world.setMotorTarget('slide', 20)` or a [sandbox motor action](SANDBOX.md#motor-actions). The original motor mode, gains and effort cap remain fixed. Prefabs accept local joint IDs, with both endpoints referring to bodies inside the prefab. An instance named `east` exposes `slide` as `east_slide`. The expanded world accepts up to 512 joints.
 
-Native simulation rejects joint scenes. Energy accounting rejects motorized scenes because it cannot yet distinguish actuator work from drift. Current Lean contact certificates do not cover joint constraint impulses. The [tests](../tests/joints.test.ts) check motion, momentum transfer, limits, effort caps, rotated prefab placement, replay and offline input.
+The [native solver](../src/physics/native-joints.ts) projects the locked directions using inverse mass and world inertia. It splits the external load around motion, corrects curved motion using the starting constraint directions and solves motor and contact impulses together. Iterations share one effort cap per integration step. Watch the reported gaps and axis errors on closed loops, conflicting stops and large mass ratios. Smaller steps can improve convergence. Continuous collision prediction uses free trajectories and can miss a curved path. See the [pendulum comparison](PHYSICS-COVERAGE.md#reproduce-the-hinge-check).
+
+Energy accounting rejects motorized scenes because it cannot yet distinguish actuator work from drift. Current Lean contact certificates do not cover joint constraint impulses. The [tests](../tests/joints.test.ts) check motion, momentum transfer, limits, effort caps, rotated prefab placement, replay and offline input.
 
 ## Springs and elastic cables
 
