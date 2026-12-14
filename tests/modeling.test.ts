@@ -396,3 +396,44 @@ test('sweep rejects incomplete profiles, collapsed axes and flares through miter
     ]),
   )
 })
+
+test('closed sweep joins the seam without caps and transports frames on spatial loops', () => {
+  const path = Array.from({ length: 121 }, (_, i) => {
+    const t = (2 * Math.PI * i) / 120
+    return [2.49 * Math.cos(t), 2.49 * Math.sin(t), 0.22]
+  })
+  solid({ kind: 'sweep', path, radius: 0.044 }, 1)
+  const loop = [
+    [0, 0, 0],
+    [4, 0, 0],
+    [5, 3, 2],
+    [2, 5, 4],
+    [0, 3, 1],
+    [0, 0, 0],
+  ]
+  solid({ kind: 'sweep', path: loop, radius: 0.1 }, 1)
+  assert.throws(
+    () =>
+      shapeSchema.parse({
+        kind: 'sweep',
+        path: loop,
+        radius: loop.map((_, i) => (i ? [0.1, 0.1] : [0.2, 0.2])),
+      }),
+    /matching/,
+  )
+  assert.throws(
+    () =>
+      shapeSchema.parse({
+        kind: 'sweep',
+        path: [
+          [0, 0, 0],
+          [2, 2, 0],
+          [2, 0, 0],
+          [0, 2, 0],
+          [0, 0, 0],
+        ],
+        radius: 0.1,
+      }),
+    /overlap/,
+  )
+})

@@ -1,0 +1,42 @@
+{
+  "4": {
+    "agentic3d": {
+      "calls": 9,
+      "records": 10,
+      "input": 167698,
+      "cached": 154799,
+      "uncached": 12899,
+      "output": 4107,
+      "total": 171805
+    },
+    "blender": {
+      "calls": 2,
+      "records": 3,
+      "input": 39791,
+      "cached": 34861,
+      "uncached": 4930,
+      "output": 3882,
+      "total": 43673
+    }
+  },
+  "5": {
+    "blender": {
+      "calls": 5,
+      "records": 6,
+      "input": 79494,
+      "cached": 63255,
+      "uncached": 16239,
+      "output": 4399,
+      "total": 83893
+    },
+    "agentic3d": {
+      "calls": 5,
+      "records": 6,
+      "input": 83898,
+      "cached": 78202,
+      "uncached": 5696,
+      "output": 4049,
+      "total": 87947
+    }
+  }
+}

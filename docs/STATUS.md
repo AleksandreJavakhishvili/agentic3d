@@ -7,11 +7,14 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 354 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 368 passed serially without skips including physics gameplay and sandbox replay debugging, stills and video. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | [Support placement](MODELING.md#check-and-seat-supports) | Verified signed clearances, clipped contact hulls, parent-relative edits and load margins with boxes, a cone and the [stance study](../benchmarks/pip/README.md#stance-study). |
 | [Surface gaps](MODELING.md#measure-the-gap-between-surfaces) | The lid fit preview closed a 1.485 mm gap. Rotated test boxes matched analytic distances. See the [original character measurements](../benchmarks/pip/README.md#round-three-geometry-diagnostics). |
+| [Agent and render costs](../benchmarks/cost/README.md) | Both round-five reviewers preferred Blender overall. Agentic3D used 8% fewer output tokens and 4.8% more total tokens. Shared mesh timings favored Agentic3D on Metal and Cycles on CPU. |
+| [Compact authoring](COMPOSE.md) | The SDK produced a portable scene and PNG. Closed sweeps passed edge, Euler characteristic and volume checks. |
+| [Tile Relay](PHYSICS.md#timed-and-off-center-impulses) | Both solvers reproduced an analytical impulse couple and completed the timed relay. Chrome played the bundled replay offline. |
 | [Pip round four](../benchmarks/pip/README.md#round-four) | Two anonymous reviews preferred Agentic3D on face and grip, Blender on stance, composition, lighting and overall. A separate boundary repair closed two 56-edge loops on the shared pedestal asset. |
 | [Mesh fusion](MODELING.md#mesh-fusion) | The six Gesture parts formed one closed component with 34,040 triangles. Matched Metal renders and GLB checked. Sixty rotated assemblies passed the outward normal audit. |
 | [Variable sweeps](MODELING.md#shape-definitions) | The Gesture example rendered from two angles on Metal. All five digit surfaces meet or intersect the palm. The parts remain separate shells. |

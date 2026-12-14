@@ -65,7 +65,7 @@ The [openwork pendant](../examples/openwork.json) uses 21 openings in one bevele
 
 For either outline, use either winding, omit repeated closing points and remove redundant collinear vertices. Outlines must have positive area in magnitude and cannot cross or touch themselves.
 
-**Sweep** builds a solid tube with flat end caps. Use a single numeric `radius` for a constant circular section. To vary the width and thickness independently, supply one pair of positive ellipse radii per path point. The path is an open polyline. Each bend joins the neighboring spans on a miter plane. Add points to follow a curve. Tight reversals, repeated points and overlapping joints fail validation. Clearance checks conservatively reject nonadjacent spans when a separating plane cannot be established. Reduce the radius or separate the spans.
+**Sweep** builds a tube with flat end caps on open paths. Use a single numeric `radius` for a constant circular section. To vary the width and thickness independently, supply one pair of positive ellipse radii per path point. For a closed loop, repeat the first center at the end and use circular sections with matching start and end radii. The engine shares the closing ring and distributes residual frame twist along the path. Each bend joins the neighboring spans on a miter plane. Add points to follow a curve. Tight reversals, consecutive duplicate points and overlapping joints fail validation. Clearance checks conservatively reject nonadjacent spans when a separating plane cannot be established. Reduce the radius or separate the spans.
 
 For a flattened tip bending down from a horizontal shaft, start with this shape.
 

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { schedule } from './physics/push.js'
 import { auditSupport, supportAuditShape } from './support-audit.js'
 import { support, supportShape } from './support.js'
@@ -92,6 +93,11 @@ const output = {
   aspect: aspectSchema.optional(),
 }
 export const commands = {
+  authoring_guide: command(
+    'Get a compact runnable TypeScript assembly example and units, materials, lighting and render conventions.',
+    {},
+    async () => ({ guide: await readFile(new URL('../docs/COMPOSE.md', import.meta.url), 'utf8') }),
+  ),
   package_motion_lab: command(
     'Build offline cloth, water and wind simulations.',
     labShape,

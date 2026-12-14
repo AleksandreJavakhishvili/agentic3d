@@ -2,6 +2,8 @@
 
 Agentic3D is a local 3D creation environment operated by external agents. The CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or [desktop viewer](docs/DESKTOP.md). Two native renderers run independently of third-party 3D applications.
 
+For a short working script, see [Author an assembly](docs/COMPOSE.md) or call `authoring_guide` via CLI, SDK or MCP. [Agent and renderer measurements](benchmarks/cost/README.md) include the comparison scripts.
+
 ## Drone Park
 
 Run `npm run drone` to build the offline quadcopter trainer, Motion Lab and a 100-case weather comparison. [Controls, flight replay and simulation commands](docs/DRONES.md).

@@ -30,6 +30,7 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     assert.ok(!reply.isError, JSON.stringify(reply.content))
     return JSON.parse((reply.content as { text: string }[])[0].text)
   }
+  assert.match((await ok('authoring_guide')).guide, /compose\(/)
   const initial = await ok('inspect')
   assert.equal(initial.revision, 1)
   const gap = await ok('surface_gap', { first: 'face-0', second: 'face-1' })

@@ -3,7 +3,7 @@ import { cutGeometry, cutSchema } from './diamond/cuts.js'
 import { BufferGeometry, Float32BufferAttribute, Quaternion, ShapeUtils, Vector2, Vector3 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { z } from 'zod'
-import { assetGeometry } from './assets.js'
+import { assetBounds, assetGeometry } from './assets.js'
 import { recomputeNormals } from './mesh.js'
 import { serialize } from './geometry.js'
 import type { Geometry } from './types.js'
@@ -252,19 +252,31 @@ function sections({ path, radius }: z.output<typeof sweep>) {
     'Expected one radius pair per path point',
   )
   const p = path.map((v) => new Vector3(...v))
+  const closed = p[0].distanceTo(p.at(-1)!) < 1e-9
+  if (closed) {
+    requireShape(p.length >= 4, 'Closed sweep needs three distinct points')
+    if (typeof radius !== 'number') {
+      requireShape(
+        radius.every(([a, b]) => a === b) && radius[0][0] === radius.at(-1)![0],
+        'Closed sweep needs circular radii with matching endpoints',
+      )
+    }
+    p[p.length - 1] = p[0]
+  }
   const directions = p.slice(1).map((b, i) => {
     const delta = b.clone().sub(p[i])
     requireShape(delta.length() >= 0.0001, 'Repeated path point')
     return delta.normalize()
   })
-  let tangent = directions[0]
+  let tangent = closed ? directions.at(-1)! : directions[0]
   let u = new Vector3(0, 0, 1)
   if (Math.abs(tangent.z) > 0.9) u.set(1, 0, 0)
   u.cross(tangent).normalize()
   if (typeof radius === 'number') u.multiplyScalar(radius)
   let v = tangent.clone().cross(u)
+  const startU = u.clone()
   const rings = p.map((center, i) => {
-    const next = directions[i] ?? tangent
+    const next = directions[i] ?? (closed ? directions[0] : tangent)
     const plane = tangent.clone().add(next).normalize()
     const cosine = plane.dot(tangent)
     requireShape(cosine > 0.05, 'Path reverses too sharply')
@@ -307,6 +319,7 @@ function sections({ path, radius }: z.output<typeof sweep>) {
     // Require a separating plane between nonadjacent spans. An ellipse
     // projects to center +/- extent, so this also bounds the faceted mesh.
     for (let j = 0; j < i - 1; j++) {
+      if (closed && j === 0 && i === directions.length - 1) continue
       const c = rings[j],
         e = rings[j + 1],
         f = directions[j]
@@ -333,7 +346,27 @@ function sections({ path, radius }: z.output<typeof sweep>) {
       )
     }
   }
-  return rings
+  // Parallel transport around a spatial loop can accumulate twist. Spread
+  // the residual angle across the spans so the closing ring matches exactly.
+  let twist = 0
+  if (closed) {
+    const axis = directions.at(-1)!
+    const endU = rings.at(-1)!.u.clone().projectOnPlane(axis)
+    twist = Math.atan2(endU.clone().cross(startU).dot(axis), endU.dot(startU))
+    rings.pop()
+  }
+  return { rings, closed, twist }
+}
+
+function sweepRings(shape: z.output<typeof sweep>) {
+  const { rings, closed, twist } = sections(shape)
+  const points = rings.map(({ center, u, v }, i) =>
+    Array.from({ length: shape.segments }, (_, j) => {
+      const angle = (2 * Math.PI * j) / shape.segments + (twist * i) / rings.length
+      return center.clone().addScaledVector(u, Math.cos(angle)).addScaledVector(v, Math.sin(angle))
+    }),
+  )
+  return { closed, points }
 }
 
 export const shapeSchema = z
@@ -423,16 +456,15 @@ export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
       break
     }
     case 'sweep': {
-      const rings = sections(shape)
-      let prev = [vertex(rings[0].center)]
-      for (const { center, u, v } of rings) {
-        const ring = circle(shape.segments, (x, y) =>
-          vertex(center.clone().addScaledVector(u, x).addScaledVector(v, y)),
-        )
-        bridge(prev, ring)
-        prev = ring
+      const { closed, points } = sweepRings(shape)
+      const start = closed ? undefined : [vertex(new Vector3(...shape.path[0]))]
+      const loops = points.map((ring) => ring.map((p) => vertex(p)))
+      if (start) bridge(start, loops[0])
+      for (let i = 1; i < loops.length; i++) bridge(loops[i - 1], loops[i])
+      if (closed) bridge(loops.at(-1)!, loops[0])
+      else {
+        bridge(loops.at(-1)!, [vertex(new Vector3(...shape.path.at(-1)!))])
       }
-      bridge(prev, [vertex(rings.at(-1)!.center)])
       break
     }
     case 'roundedBox': {
@@ -479,4 +511,14 @@ export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
     result.normals = serialize(mesh).normals
   }
   return result
+}
+
+// Preserve the authored world path when the scene normalizes a sweep.
+export function sweepPlacement(shape: z.output<typeof sweep>) {
+  const points = sweepRings(shape).points.flatMap((ring) => ring.flatMap((p) => p.toArray()))
+  const { min, extent } = assetBounds(points)
+  return {
+    position: min.map((x, i) => x + extent[i] / 2) as [number, number, number],
+    dimensions: extent as [number, number, number],
+  }
 }

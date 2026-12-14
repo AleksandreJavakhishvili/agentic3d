@@ -1,0 +1,38 @@
+import { home } from './isolated.js'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+test('agent accounting reads cumulative counters once and prices cache hits separately', async () => {
+  const { usage, estimate } = await import(new URL('../tools/agent-cost.mjs', import.meta.url).href)
+  const path = join(home, 'usage.jsonl')
+  const count = (input: number) => ({
+    type: 'token_count',
+    info: {
+      total_token_usage: {
+        input_tokens: input,
+        cached_input_tokens: 3,
+        output_tokens: 4,
+        total_tokens: input + 4,
+        reasoning_output_tokens: 2,
+      },
+    },
+  })
+  const lines = [
+    { type: 'turn_context', payload: { model: 'test' } },
+    ...[{ type: 'task_started' }, count(5), count(10), { type: 'task_complete' }].map((payload) => ({
+      type: 'event_msg',
+      payload,
+    })),
+  ]
+  const save = () => writeFileSync(path, lines.map((l) => JSON.stringify(l)).join('\n'))
+  save()
+  const row = await usage(path)
+  assert.equal(row.total, 14)
+  assert.equal(row.uncached, 7)
+  assert.equal(estimate(row, [1, 0.5, 5]), 28.5 / 1e6)
+  assert.throws(() => estimate(row, [1, -1, 2]), /rates/)
+  lines.pop()
+  save()
+  await assert.rejects(usage(path), /complete/)
+})

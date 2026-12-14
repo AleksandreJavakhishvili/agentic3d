@@ -1,0 +1,92 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { z } from 'zod'
+import { id, sceneSchema } from './schema.js'
+import { shapeSchema, sweepPlacement } from './modeling.js'
+import { evaluate } from './scene.js'
+import { traceImage, type TraceOptions } from './tracer.js'
+import type { Scene, Material } from './types.js'
+
+type XYZ = [number, number, number]
+type Shape = 'box' | 'sphere' | 'cone' | 'cylinder' | z.input<typeof shapeSchema>
+export function compose(name: string) {
+  const materials: Scene['materials'] = Object.create(null)
+  const parts: NonNullable<Scene['parts']> = Object.create(null)
+  const shapes: NonNullable<Scene['shapes']> = Object.create(null)
+  const panels: Scene['lights'][string][] = []
+  let next = 0
+  function mat(key: string, color: string, roughness = 0.4, kind: Material['kind'] = 'matte') {
+    id.parse(key)
+    if (materials[key]) throw Error('Duplicate material ' + key)
+    materials[key] = { color, roughness, kind }
+    return key
+  }
+  function add(shape: Shape, material: string, position: XYZ, dimensions: XYZ, rotation?: XYZ) {
+    const key = 'part' + ++next
+    if (typeof shape === 'string') parts[key] = { shape, material, position, dimensions, rotation }
+    else {
+      shapes[key] = shapeSchema.parse(shape)
+      parts[key] = { shape: 'procedural', asset: key, material, position, dimensions, rotation }
+    }
+    return key
+  }
+  // Requested fillet is an upper bound. Keep a small flat strip between
+  // opposite fillets to preserve the indexed topology at the limit.
+  function box(material: string, position: XYZ, size: XYZ, maxRadius: number, rotation?: XYZ) {
+    const radius = Math.min(maxRadius, Math.min(...size) * 0.499)
+    return add({ kind: 'roundedBox', size, radius }, material, position, size, rotation)
+  }
+  function tube(material: string, path: XYZ[], radius: number | number[]) {
+    const shape = shapeSchema.parse({
+      kind: 'sweep',
+      path,
+      radius: typeof radius === 'number' ? radius : radius.map((r) => [r, r]),
+    })
+    if (shape.kind !== 'sweep') throw Error('Expected sweep')
+    const { position, dimensions } = sweepPlacement(shape)
+    return add(shape, material, position, dimensions)
+  }
+  function light(position: XYZ, size: number, power: number, color = '#ffffff', target?: XYZ) {
+    panels.push({ position, size, power, color, target })
+  }
+  function scene(eye: XYZ, target: XYZ, span: number) {
+    const lights = Object.fromEntries(
+      panels.map((p, i) => ['light' + i, { ...p, target: p.target ?? target }]),
+    )
+    return sceneSchema.parse({
+      version: 1,
+      name,
+      generator: 'assembly',
+      parameters: {},
+      materials,
+      shapes,
+      parts,
+      camera: { eye, target, span },
+      lights,
+      exposure: 0,
+    })
+  }
+  async function save(
+    eye: XYZ,
+    target: XYZ,
+    span: number,
+    options: Partial<TraceOptions> = {},
+    dir = '.',
+  ) {
+    const frame = evaluate(scene(eye, target, span))
+    await writeFile(join(dir, 'scene.json'), JSON.stringify(frame.scene))
+    const shot = await traceImage(frame, {
+      width: 1024,
+      height: 1024,
+      samples: 64,
+      backend: 'auto',
+      denoise: true,
+      toneMapping: 'filmic',
+      sampler: 'progressive',
+      ...options,
+    })
+    await writeFile(join(dir, 'result.png'), shot.png)
+    return { backend: shot.backend, elapsedMs: shot.elapsedMs }
+  }
+  return { mat, add, box, tube, light, scene, save }
+}
