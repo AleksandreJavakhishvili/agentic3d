@@ -1,3 +1,4 @@
+import { solidReader } from './solid.js'
 import { fiberGeometry } from './fibers.js'
 import { capBoundaries } from './boundaries.js'
 import { subdivide } from './subdivision.js'
@@ -97,6 +98,7 @@ export function evaluate(input: unknown) {
     if (!asset) throw Error('Unknown subdivision asset ' + name)
     refined.set(name, assetGeometry(subdivide(asset, settings)))
   }
+  const readSolid = solidReader(model)
   const procedural = new Map<string, Geometry>()
   placeParts(scene, (name, part, matrix) => {
     if (Object.hasOwn(model.objects, name)) throw Error('Duplicate object ' + name)
@@ -104,10 +106,8 @@ export function evaluate(input: unknown) {
     let mesh: string
     const layer = scene.fibers?.[name]
     if (layer) {
-      const source = scene.parts![layer.source]
-      const surface = model.meshes[model.objects[layer.source].mesh]
       mesh = 'fibers-' + name
-      model.meshes[mesh] = fiberGeometry(surface, source.dimensions, layer).asset
+      model.meshes[mesh] = fiberGeometry({ scene, model }, layer, readSolid).asset
     } else if (part.shape === 'procedural') {
       const profile = part.asset && scene.shapes?.[part.asset]
       if (!profile) throw Error('Missing procedural definition for ' + name)

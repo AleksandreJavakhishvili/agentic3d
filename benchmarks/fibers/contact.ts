@@ -1,4 +1,5 @@
-import { Plane, Vector3, Matrix4 } from 'three'
+import { gapReader } from '../../src/surface-gap.js'
+import { Triangle, Plane, Vector3, Matrix4 } from 'three'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { evaluate, patch } from '../../src/scene.js'
 import { support } from '../../src/support.js'
@@ -47,7 +48,59 @@ for (const [i, id] of [123, 124, 125, 126, 143, 144, 161].entries()) {
     variation: 0.25,
   }
 }
+const filtered = process.argv.includes('--avoid')
+if (filtered) {
+  const targets: Record<string, string[]> = {
+    coat0: ['part28'],
+    coat6: ['part12', 'part13'],
+    coat7: ['part13'],
+    coat8: ['part12'],
+  }
+  for (const [name, avoid] of Object.entries(targets)) layers[name].avoid = avoid
+}
 const frame = evaluate(scene)
+if (filtered) {
+  const gap = gapReader(frame.model)
+  const control = evaluate(JSON.parse(readFileSync('../Pip contact.json', 'utf8')))
+  // Independent convex half-space test. A positive surface gap alone
+  // cannot distinguish outside from completely inside a solid.
+  function buried(name: string, solid: string, model: typeof frame.model) {
+    if (scene.parts![solid].shape !== 'sphere') throw Error('Expected a convex ellipsoid')
+    const { points, indices } = worldMesh(model, solid)
+    const planes: Plane[] = []
+    for (let i = 0; i < indices.length; i += 3) {
+      planes.push(
+        new Triangle(points[indices[i]], points[indices[i + 1]], points[indices[i + 2]]).getPlane(
+          new Plane(),
+        ),
+      )
+    }
+    const vertices = worldMesh(model, name).points
+    let inside = 0
+    for (let i = 0; i < vertices.length; i += 7) {
+      if (
+        vertices.slice(i, i + 7).every((p) => planes.every((plane) => plane.distanceToPoint(p) <= 1e-8))
+      )
+        inside++
+    }
+    return inside
+  }
+  for (const [name, layer] of Object.entries(layers)) {
+    if (!layer.avoid) continue
+    const mesh = frame.model.meshes[frame.model.objects[name].mesh]
+    const kept = mesh.positions.length / 21
+    console.log(name, { kept, omitted: layer.count - kept })
+    for (const solid of layer.avoid) {
+      const { distance } = gap(name, solid)
+      if (!(distance > 0)) throw Error('Groom crosses ' + solid)
+      const previous = buried(name, solid, control.model)
+      const current = buried(name, solid, frame.model)
+      if (current) throw Error('Buried strands in ' + solid)
+      console.log(name, solid, { distance, previous, current })
+    }
+  }
+}
+
 const { png } = await traceImage(frame, {
   width: 1024,
   height: 1024,
@@ -57,14 +110,17 @@ const { png } = await traceImage(frame, {
   sampler: 'progressive',
   toneMapping: 'filmic',
 })
-const base = '../Pip contact'
+const base = filtered ? '../Pip groom' : '../Pip contact'
 writeFileSync(base + '.png', png)
 writeFileSync(base + '.json', JSON.stringify(scene))
 writeFileSync(base + '.glb', await glb(frame))
 writeFileSync(
   base + '.html',
   reviewPair(
-    { label: 'Original', png: readFileSync('../Pip fibers.png') },
-    { label: 'Contact and nap', png },
+    {
+      label: filtered ? 'Contact and nap' : 'Original',
+      png: readFileSync(filtered ? '../Pip contact.png' : '../Pip fibers.png'),
+    },
+    { label: filtered ? 'Filtered groom' : 'Contact and nap', png },
   ).html,
 )

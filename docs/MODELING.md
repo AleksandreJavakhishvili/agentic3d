@@ -310,6 +310,14 @@ Use `supportPlane: { normal: [0, 0, 1], offsetMm: -3 }` to keep all strand verti
 
 A strand that crosses the plane compresses along the normal around its root. Tangential coordinates are unchanged. Roots on or below the plane and nearly collapsed strands fail validation. This static groom moves with the source. It cannot follow an independent moving collider or detect arbitrary surrounding solids.
 
+### Avoiding adjacent solids
+
+For an editable layer, use `{ fibers: { grass: { avoid: ['path', 'house'] } } }` in an edit. The same optional `avoid` array works on `grow_fibers`. Each entry names a different closed, consistently wound authored part. Up to 32 are allowed. Set it to `[]` to clear the filter.
+
+The engine tests world-space bounds of tapered sections for surface crossings and containment. It subdivides ambiguous bounds along the strand up to four times. The check is conservative and may omit a near miss. The seed and candidate count still determine the unfiltered layout. No replacement samples are drawn. In the baked receipt, `count` gives retained strands, `omitted` reports rejections when filtering, and `areaMm2` measures source area before avoidance. Complete occlusion fails the edit.
+
+The filter uses the authored pose. During playback the surviving strands stay attached to their source, even if the obstacle moves. Freezing bakes filtered layers to preserve that selection. This adds mesh data to the frozen scene. Unfiltered layers keep their recipes. Strands may still overlap one another or unlisted objects.
+
 ### Baking for vertex editing
 
 Use `grow_fibers` to add tapered geometry to a named authored part. The command stores a mesh asset and a child part with the same new ID in one revision. It returns the revision, name, strand count, eligible area in square millimetres and triangle count. The SDK also exports `growFibers(frame, options)` for generating a patch without writing.

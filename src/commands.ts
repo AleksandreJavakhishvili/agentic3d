@@ -167,7 +167,7 @@ export const commands = {
       const { base, label, ...request } = a
       const { changes, ...report } = growFibers(evaluate(store.get(base).scene), request)
       const { revision } = store.edit(base, label, changes)
-      return { revision, name: a.name, count: a.count, ...report }
+      return { revision, name: a.name, count: a.count - (report.omitted ?? 0), ...report }
     },
   ),
   join_sweeps: command(

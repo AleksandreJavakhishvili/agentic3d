@@ -1,4 +1,5 @@
-import { Vector3 } from 'three'
+import { solidReader } from './solid.js'
+import { Box3, Matrix4, Vector3 } from 'three'
 import { z } from 'zod'
 import { assetPlacement, maxVertices } from './assets.js'
 import { id } from './id.js'
@@ -32,6 +33,11 @@ export const fiberShape = {
     .strictObject({ axis: direction, minDot: component.default(0) })
     .optional()
     .describe('Filter source triangles by local facing'),
+  avoid: z
+    .array(id)
+    .max(32)
+    .optional()
+    .describe('Omit strand bounds overlapping these closed authored parts at rest'),
   supportPlane: z
     .strictObject({ normal: direction, offsetMm: z.number() })
     .nullable()
@@ -109,25 +115,71 @@ export function growFibers({ scene, model }: Frame, request: z.input<typeof sett
     throw Error('Name already in use ' + name)
   const selected = material ?? part.material
   if (!scene.materials[selected]) throw Error('Missing material ' + selected)
-  const mesh = model.meshes[model.objects[source].mesh]
-  const { asset, areaMm2 } = fiberGeometry(mesh, part.dimensions, options)
-  const child = {
+  const { asset, areaMm2, omitted } = fiberGeometry({ scene, model }, options)
+  const child = bakeLayer(source, name, selected, asset)
+  return {
+    changes: { assets: { [name]: asset }, parts: { [name]: child } },
+    areaMm2,
+    triangles: asset.indices.length / 3,
+    ...(options.avoid?.length ? { omitted } : {}),
+  }
+}
+
+export function bakeLayer(source: string, name: string, selected: string, asset: Geometry) {
+  return {
     shape: 'mesh' as const,
     parent: source,
     asset: name,
     material: selected,
     ...assetPlacement(asset.positions),
   }
-  return {
-    changes: { assets: { [name]: asset }, parts: { [name]: child } },
-    areaMm2,
-    triangles: asset.indices.length / 3,
-  }
 }
 
 // Return vertices in source-local millimetres. Live child instances inherit
 // only the source pose, while standalone baked assets normalize this mesh.
-export function fiberGeometry(mesh: Geometry, dimensions: [number, number, number], options: Options) {
+export function fiberGeometry(
+  { scene, model }: Frame,
+  options: Options,
+  readSolid = solidReader(model),
+) {
+  const { source, avoid = [] } = options
+  const { dimensions } = scene.parts![source]
+  const object = model.objects[source]
+  const mesh = model.meshes[object.mesh]
+  if (new Set(avoid).size !== avoid.length) throw Error('Duplicate avoidance part')
+  const solids = avoid.map((name) => {
+    if (name === source || !scene.parts?.[name])
+      throw Error('Expected a different authored solid ' + name)
+    return readSolid(name)
+  })
+  const matrix = new Matrix4().fromArray(object.matrix)
+  const pose = new Matrix4().extractRotation(matrix).copyPosition(matrix)
+  const bounds = new Box3()
+  const vertices = Array.from({ length: 7 }, () => new Vector3())
+  const corner = new Vector3()
+  function blocked(positions: number[], start: number) {
+    bounds.makeEmpty()
+    for (const [i, v] of vertices.entries())
+      bounds.expandByPoint(v.fromArray(positions, start + 3 * i).applyMatrix4(pose))
+    if (!solids.some((overlap) => overlap(bounds))) return false
+    // Parallel triangular rings form two tapered sections. Recursively
+    // bound slices along the bend to exclude empty corners of the first box.
+    function intersects(section: number, lo: number, hi: number, depth: number): boolean {
+      bounds.makeEmpty()
+      for (let i = 0; i < 3; i++) {
+        const a = vertices[section * 3 + i],
+          b = vertices[section ? 6 : 3 + i]
+        bounds.expandByPoint(corner.lerpVectors(a, b, lo))
+        bounds.expandByPoint(corner.lerpVectors(a, b, hi))
+      }
+      if (!solids.some((overlap) => overlap(bounds))) return false
+      if (!depth) return true
+      const mid = (lo + hi) / 2
+      return intersects(section, lo, mid, depth - 1) || intersects(section, mid, hi, depth - 1)
+    }
+    return intersects(0, 0, 1, 4) || intersects(1, 0, 1, 4)
+  }
+  let omitted = 0
   const { count, mask, seed } = options
   const scale = new Vector3(...dimensions)
   const vertex = (i: number) =>
@@ -165,6 +217,7 @@ export function fiberGeometry(mesh: Geometry, dimensions: [number, number, numbe
       s = random()
     const root = a.addScaledVector(ab, r * (1 - s)).addScaledVector(ac, r * s)
     const start = asset.positions.length
+    const indexStart = asset.indices.length
     strand(asset, root, n, comb, options, random)
     if (normal && plane) {
       // Compress only the normal component around the attachment. One
@@ -184,6 +237,13 @@ export function fiberGeometry(mesh: Geometry, dimensions: [number, number, numbe
         }
       }
     }
+    // Draw every sample before rejection to preserve the seeded layout.
+    if (solids.length && blocked(asset.positions, start)) {
+      asset.positions.length = start
+      asset.indices.length = indexStart
+      omitted++
+    }
   }
-  return { asset, areaMm2: area }
+  if (!asset.indices.length) throw Error('All fibers overlap avoidance solids')
+  return { asset, areaMm2: area, omitted }
 }

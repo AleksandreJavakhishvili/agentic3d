@@ -200,3 +200,108 @@ test('a local support plane compresses bristles without folding or detaching the
     /root/,
   )
 })
+
+function blockedTile(thickness: number) {
+  return evaluate({
+    ...scene,
+    parts: {
+      ...scene.parts,
+      blocker: {
+        shape: 'box',
+        material: 'rim',
+        dimensions: [thickness, 10, 30],
+        position: [12, 5, 0],
+      },
+    },
+  })
+}
+
+test('avoid detects containment and thin crossings without resampling other bristles', () => {
+  const { name, ...recipe } = top
+  const baseline = worldMesh(evaluate({ ...scene, fibers: { pile: recipe } }).model, name)
+  for (const thickness of [0.01, 20]) {
+    // At the slab entrance a tapered straight bristle is narrower than
+    // its base. Compute the exact projected width from its ring corners.
+    const remaining: Vector3[] = []
+    for (let i = 0; i < baseline.points.length; i += 7) {
+      const strand = baseline.points.slice(i, i + 7)
+      const t = Math.max(0, (12 - thickness / 2 - strand[0].x) / (strand[3].x - strand[0].x))
+      if (strand.slice(0, 3).every((p, j) => p.clone().lerp(strand[j + 3], t).y < 0))
+        remaining.push(...strand)
+    }
+    assert.ok(remaining.length > 0 && remaining.length < baseline.points.length)
+    const frame = blockedTile(thickness)
+    const avoid = ['blocker']
+    const filtered = evaluate({ ...frame.scene, fibers: { pile: { ...recipe, avoid } } })
+    const points = worldMesh(filtered.model, name).points
+    assert.equal(points.length, remaining.length)
+    assert.deepEqual(points, remaining)
+    const { changes, omitted, triangles } = growFibers(frame, { ...top, avoid })
+    assert.equal(omitted, top.count - remaining.length / 7)
+    assert.equal(triangles, (remaining.length / 7) * 10)
+    const baked = worldMesh(evaluate(patch(frame.scene, changes)).model, name)
+    assert.ok(points.every((p, i) => p.distanceTo(baked.points[i]) < 1e-8))
+    assert.deepEqual(
+      worldMesh(evaluate(patch(filtered.scene, { fibers: { pile: { avoid: [] } } })).model, name),
+      baseline,
+    )
+  }
+})
+test('filter rejects bad references, open meshes and complete occlusion', () => {
+  const frame = blockedTile(20)
+  for (const avoid of [['missing'], [source], ['blocker', 'blocker']])
+    assert.throws(() => growFibers(frame, { ...top, avoid }))
+  const full = evaluate(
+    patch(frame.scene, { parts: { blocker: { position: [12, 0, 0], dimensions: [20, 20, 30] } } }),
+  )
+  assert.throws(() => growFibers(full, { ...top, avoid: ['blocker'] }), /All fibers/)
+  const open = evaluate(
+    patch(frame.scene, {
+      assets: { sheet: { positions: [0, 0, 0, 1, 0, 0, 0, 1, 1], indices: [0, 1, 2] } },
+      parts: { blocker: { shape: 'mesh', asset: 'sheet' } },
+    }),
+  )
+  assert.throws(() => growFibers(open, { ...top, avoid: ['blocker'] }), /closed/)
+})
+test('a moving blocker does not change an attached groom in motion or frozen output', async () => {
+  const { name, ...recipe } = top
+  const frame = evaluate({
+    ...blockedTile(20).scene,
+    fibers: { pile: { ...recipe, avoid: ['blocker'] } },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.blocker.position',
+          keys: [
+            { time: 0, value: [12, 5, 0] },
+            { time: 1, value: [12, 100, 0] },
+          ],
+        },
+      ],
+    },
+  })
+  const expected = worldMesh(frame.model, name)
+  const frozen = await freezeMotion(frame.scene, 0.5)
+  const saved = worldMesh(evaluate(frozen).model, name)
+  assert.equal(saved.points.length, expected.points.length)
+  assert.ok(expected.points.every((p, i) => p.distanceTo(saved.points[i]) < 1e-8))
+})
+
+test('bake receipts report retained and omitted counts and reject self references atomically', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('inspect', { select: [] })
+  const { revision: base } = await studio.call('replace', {
+    base: revision,
+    scene: blockedTile(20).scene,
+    label: 'blocked tile',
+    select: [],
+  })
+  const args = { ...top, avoid: ['blocker'], base, label: 'bristles' }
+  await assert.rejects(studio.call('grow_fibers', { ...args, avoid: [source] }), /different authored/)
+  const result = await studio.call('grow_fibers', args)
+  assert.ok(result.omitted && result.omitted > 0)
+  assert.equal(result.count + result.omitted, top.count)
+  assert.equal(result.triangles, result.count * 10)
+})

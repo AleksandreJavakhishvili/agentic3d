@@ -29,3 +29,19 @@ The pedestal top lies at Z 7.125 mm. Both soles extended 0.725 mm below it. 78 t
 The image also moves the cap trim, adds short facial fibers and raises sampling to 192. This comparison combines art and engineering changes. The original grip still intersects the envelope. Hair can grow inside the torso and adjacent tail solids. Toes remain above the pedestal and the rounded soles have limited contact area. No static placement check establishes dynamic balance.
 
 The visual reviewer preferred the more coherent face and tail texture and continuous badge wings. The chin and temples picked up a ragged fringe. Ear borders and cheek transitions remain abrupt. This was a labeled comparison by one reviewer.
+
+## Avoiding solids in the tail
+
+Run `node --import tsx benchmarks/fibers/contact.ts --avoid` after the contact pass, using the same backend. It exports Pip groom PNG, GLB, JSON and an offline comparison. The only scene change from Pip contact is the list of avoided solids on four tail layers.
+
+The test checks triangle gaps and independently classifies every strand against the face planes of each convex ellipsoid. All seven vertices must be inside for a strand to count as buried. A strand may be inside two overlapping parts, so the rows should not be summed.
+
+| Layer | Solid | Buried before | Buried after | Minimum surface gap after (mm) |
+| --- | --- | ---: | ---: | ---: |
+| coat0 | torso part28 | 773 | 0 | 0.01766 |
+| coat6 | tip part12 | 1,518 | 0 | 0.02045 |
+| coat6 | tip part13 | 584 | 0 | 4.62292 |
+| coat7 | tip part13 | 370 | 0 | 0.03282 |
+| coat8 | tip part12 | 2,003 | 0 | 0.02232 |
+
+The conservative filter removes 7,514 candidates including partial crossings and nearby misses. Bounding each entire strand with one box removed 8,264 and left a visible notch. Subdividing ambiguous sections recovered 750 strands. The filtered GLB shrank from 14,475,656 to 13,393,636 bytes. Both passed validation without errors or warnings. The visual effect is subtle. The test covers only the five listed pairs at rest. It leaves the envelope grip, facial seams and other interactions unchanged.

@@ -1,3 +1,4 @@
+import { bakeLayer } from './fibers.js'
 import { contactPair } from './physics/monitor.js'
 import { validateBodyTracks } from './animated-pose.js'
 import { assetBounds } from './assets.js'
@@ -254,6 +255,18 @@ export function freezeFrame(frame: Frame): Scene {
     frozen.parts = parts
     delete frozen.instances
     delete frozen.prefabs
+  }
+  // Keep the original rest-pose exclusions even when the blocker moved
+  // or disappeared during playback. Bake only those dependent layers.
+  for (const [name, layer] of Object.entries(frozen.fibers ?? {})) {
+    if (!layer.avoid?.length) continue
+    delete frozen.fibers![name]
+    const object = frame.model.objects[name]
+    if (!object) continue
+    const asset = structuredClone(frame.model.meshes[object.mesh])
+    const assets = (frozen.assets ??= {})
+    assets[name] = asset
+    frozen.parts![name] = bakeLayer(layer.source, name, object.material, asset)
   }
   return evaluate(frozen).scene
 }

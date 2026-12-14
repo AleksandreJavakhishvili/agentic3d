@@ -1,42 +1,8 @@
+import { surface, split, type Face, type Tree } from './triangle-tree.js'
 import { worldMesh, shiftedPosition } from './world-geometry.js'
-import { Box3, Line3, Plane, Ray, Triangle, Vector3 } from 'three'
+import { Box3, Line3, Plane, Ray, Vector3 } from 'three'
 import { evaluate, patch } from './scene.js'
 import type { Frame, Model, Scene } from './types.js'
-
-type Face = { number: number; triangle: Triangle; center: Vector3 }
-type Tree = { bounds: Box3; faces: Face[]; children?: [Tree, Tree] }
-
-function tree(faces: Face[]): Tree {
-  const bounds = new Box3()
-  for (const {
-    triangle: { a, b, c },
-  } of faces)
-    bounds.expandByPoint(a).expandByPoint(b).expandByPoint(c)
-  return { bounds, faces }
-}
-function surface(model: Model, name: string) {
-  const { points, indices } = worldMesh(model, name)
-  const faces: Face[] = []
-  for (let i = 0; i < indices.length; i += 3) {
-    const triangle = new Triangle(points[indices[i]], points[indices[i + 1]], points[indices[i + 2]])
-    if (triangle.getArea() > 0)
-      faces.push({ number: i / 3, triangle, center: triangle.getMidpoint(new Vector3()) })
-  }
-  if (!faces.length) throw Error('No measurable surface for ' + name)
-  return tree(faces)
-}
-
-// Build only those branches that survive the nearest-distance bound.
-function split(node: Tree) {
-  if (!node.children) {
-    const span = node.bounds.getSize(new Vector3())
-    const axis = span.x >= span.y && span.x >= span.z ? 'x' : span.y >= span.z ? 'y' : 'z'
-    const faces = node.faces.sort((a, b) => a.center[axis] - b.center[axis])
-    const mid = faces.length >> 1
-    node.children = [tree(faces.slice(0, mid)), tree(faces.slice(mid))]
-  }
-  return node.children
-}
 
 function lowerBound(a: Box3, b: Box3) {
   const x = Math.max(0, a.min.x - b.max.x, b.min.x - a.max.x)
@@ -51,7 +17,7 @@ export function gapReader(model: Model) {
   function get(name: string) {
     let result = cache.get(name)
     if (!result) {
-      result = surface(model, name)
+      result = surface(worldMesh(model, name), name)
       cache.set(name, result)
     }
     return result
