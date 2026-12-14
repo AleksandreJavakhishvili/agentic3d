@@ -42,6 +42,7 @@ import { importOBJ } from './assets.js'
 import { id } from './schema.js'
 import { exportCad } from './cad.js'
 import { sampleScene } from './animation.js'
+import { refinePhysics } from './physics/refinement.js'
 import { simulate } from './physics.js'
 import { inputSchema, playGame, packageGame } from './game.js'
 import { movieShape, makeMovie } from './movie.js'
@@ -259,6 +260,17 @@ export const commands = {
     (store, { revision, ...options }) => {
       const r = store.get(revision)
       return makeMovie(r.scene, r.revision, options)
+    },
+  ),
+  refine_physics: command(
+    'Compare rigid motion, fibers, cloth and contact timing at 1, 2, 4 and 8 substeps per tick. Peak differences measure timestep sensitivity.',
+    { ...read, ...simulationOverrides, steps: simulationTick.min(1) },
+    async (store, a) => {
+      const record = store.get(a.revision)
+      return {
+        revision: record.revision,
+        ...(await refinePhysics(evaluate(simulationScene(record.scene, a)), a.steps)),
+      }
     },
   ),
   simulate: command(

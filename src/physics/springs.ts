@@ -29,6 +29,12 @@ export const springSchema = z
       .optional()
       .describe('Point mode pulls anchors together and damps their relative velocity in all three axes'),
     restLength: mm.nonnegative(),
+    integrator: z
+      .enum(['implicit', 'symplectic'])
+      .optional()
+      .describe(
+        'Implicit for stiff systems (default). Symplectic Euler for resolved oscillations, with implicit damping.',
+      ),
     stiffness: z.number().positive().max(1e9),
     damping: z.number().min(0).max(1e6).default(0),
     tensionOnly: z.boolean().default(false),
@@ -181,7 +187,9 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
       const axes = point
         ? [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)]
         : [separation.clone().divideScalar(length)]
-      const gain = dt * (s.damping + dt * s.stiffness)
+      // Symplectic Euler kicks from the current extension, then the backend drifts
+      // with the updated velocity. Damping still sees the coupled prediction.
+      const gain = dt * (s.damping + (s.integrator === 'symplectic' ? 0 : dt * s.stiffness))
       const components = axes.map((axis) => {
         const row = impulseRow(A, B, u, v, axis)
         const separationMm = point ? separation.dot(axis) : length
@@ -200,6 +208,8 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
           return change
         },
         append(block: ElasticRow[]) {
+          // An explicit undamped kick is already final and contributes to row.speed().
+          if (gain === 0) return
           for (const { row, bias, speed } of components)
             block.push({
               normal: row,

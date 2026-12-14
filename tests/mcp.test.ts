@@ -171,6 +171,14 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     label: 'debug',
     scene: JSON.parse(readFileSync('examples/orchard.json', 'utf8')),
   })
+  const refined = await ok('refine_physics', {
+    revision: orchard.revision,
+    steps: 3,
+    impulses: [{ step: 1, target: 'moon', vector: [0, 0, 100], at: { local: [1, 0, 0] } }],
+  })
+  assert.equal(refined.revision, orchard.revision)
+  assert.equal(refined.comparisons.length, 3)
+  assert.ok(refined.comparisons[0].peaks.orientationRad.delta >= 0)
   const spin = await ok('simulate', {
     revision: orchard.revision,
     steps: 20,

@@ -130,3 +130,26 @@ The banded solver passed all audited sizes with no iteration limit hits. The err
 | 512 | 38307 | 6.699 | 242448 | 8.88e-16 |
 
 Local Apple silicon run with Node 24.22.1. As in the straight chain test, each timing covers step three only and reports the median of the last seven of ten worlds. This chain has half-bandwidth five. Dense or highly branched groups can exceed the [work budget](PHYSICS.md#coupled-friction-and-rotation).
+
+## Spring refinement
+
+[Undamped oscillator](../examples/oscillator.json) uses a one-kilogram bob released from rest at 8 mm, equilibrium height 10 mm and stiffness 100 N/m. With gravity disabled, the reference height is 10 − 2 cos(10 t) mm, where t is seconds. The regression compares every tick against that solution for 754 ticks at 120 Hz, approximately ten cycles. It also cross-checks the refinement command against separate simulations.
+
+```sh
+node --import tsx --test --test-name-pattern='oscillator refinement' tests/springs.test.ts
+export AGENTIC3D_HOME=$(mktemp -d)
+npm run -s open -- examples/oscillator.json
+npm run -s x refine_physics '{"steps":754}'
+npm run -s x simulate '{"steps":754,"stride":754,"certificate":{"tick":754,"mechanical":true,"check":true}}'
+```
+
+The last command requires the [Lean setup](../verification/README.md). Peak absolute height error in mm on one local run follows.
+
+| Backend and spring integrator | 1 substep | 2 | 4 | 8 |
+| --- | ---: | ---: | ---: | ---: |
+| Native implicit | 1.85429 | 1.45955 | 0.96049 | 0.55818 |
+| Native symplectic | 0.11888 | 0.05054 | 0.02305 | 0.01097 |
+| Rapier implicit | 1.85429 | 1.45957 | 0.96042 | 0.55812 |
+| Rapier symplectic | 0.11890 | 0.05052 | 0.02302 | 0.01114 |
+
+The [refinement command](PHYSICS.md#check-timestep-sensitivity) measures differences between adjacent resolutions. For native symplectic integration these were 0.06834, 0.02749 and 0.01208 mm. Only the analytical reference gives the errors in the table. These results cover an isolated resolved oscillator. Stiff networks may require implicit integration.

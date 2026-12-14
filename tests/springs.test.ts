@@ -1,3 +1,4 @@
+import { refinePhysics } from '../src/physics/refinement.js'
 import { pickPlace } from '../examples/pick-place.js'
 import { createSession } from '../src/game/session.js'
 import assert from 'node:assert/strict'
@@ -6,24 +7,17 @@ import { Matrix4, Vector3 } from 'three'
 import { openPhysics, simulate } from '../src/physics.js'
 import { evaluate } from '../src/scene.js'
 import { freezeMotion } from '../src/motion.js'
-import example from '../examples/physics.json' with { type: 'json' }
+import example from '../examples/oscillator.json' with { type: 'json' }
 import wave from '../examples/pendulum-wave.json' with { type: 'json' }
 
 function fixture(backend: string, link = {}, physics = {}) {
-  const ball = { ...example.parts.marble, dimensions: [2, 2, 2] }
   return evaluate({
     ...example,
-    parts: {
-      top: { ...ball, position: [0, 0, 30] },
-      bob: { ...ball, position: [0, 0, 8] },
-      wire: { ...ball, shape: 'cylinder', dimensions: [0.2, 0.2, 1], position: [0, 0, 0] },
-    },
     physics: {
+      ...example.physics,
       backend,
       dt: 0.001,
-      gravity: [0, 0, 0],
-      bodies: { top: { type: 'fixed', shape: 'sphere' }, bob: { type: 'dynamic', shape: 'sphere' } },
-      springs: { s: { a: 'top', b: 'bob', stiffness: 100, restLength: 20, visual: 'wire', ...link } },
+      springs: { s: { ...example.physics.springs.s, integrator: undefined, ...link } },
       ...physics,
     },
   })
@@ -344,3 +338,29 @@ for (const backend of ['native', 'rapier'] as const)
       assert.equal(world.springTransfers()![0].after.velocityMmS[0], x)
     },
   )
+
+for (const backend of ['native', 'rapier'])
+  test(backend + ' oscillator refinement tracks exact motion over ten cycles', async () => {
+    const steps = 754,
+      dt = 1 / 120
+    for (const integrator of ['implicit', example.physics.springs.s.integrator]) {
+      const run = (substeps: number) => fixture(backend, { integrator }, { dt, substeps })
+      const { comparisons } = await refinePhysics(run(2), steps)
+      const series = await Promise.all(
+        [1, 2, 4, 8].map(async (n) =>
+          (await simulate(run(n), steps, 1)).frames.map((f) => f.transforms.bob[14]),
+        ),
+      )
+      const errors = series.map((samples) =>
+        Math.max(...samples.map((z, t) => Math.abs(z - (10 - 2 * Math.cos(10 * dt * t))))),
+      )
+      for (const [i, row] of comparisons.entries()) {
+        const deltas = series[i].map((z, t) => Math.abs(z - series[i + 1][t]))
+        assert.ok(Math.abs(row.peaks.centerMm!.delta - Math.max(...deltas)) < 1e-5)
+        assert.ok(errors[i + 1] < errors[i])
+        assert.equal(row.contactMismatchTicks, 0)
+      }
+      assert.ok(errors[3] < (integrator === 'symplectic' ? 0.015 : 0.6))
+      if (integrator === 'symplectic') assert.ok(errors[0] < 0.13)
+    }
+  })

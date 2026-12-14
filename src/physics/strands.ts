@@ -457,6 +457,19 @@ export function strandSystem(
       loads?.finish(index, count)
     },
     load: (name: string) => loads?.read(name),
+    positions(name: string, target?: Float64Array) {
+      const { data } = findLayer(name).system
+      const { stride, joint, tip } = layout
+      const length = (data.length / stride) * 6
+      const xyz = target ?? new Float64Array(length)
+      if (xyz.length !== length) throw Error('Expected ' + length + ' fiber coordinates for ' + name)
+      for (let i = 0, j = 0; i < data.length; i += stride, j += 6)
+        for (let k = 0; k < 3; k++) {
+          xyz[j + k] = data[i + joint + k]
+          xyz[j + 3 + k] = data[i + tip + k]
+        }
+      return xyz
+    },
     nodes(name: string) {
       const {
         system: { data },

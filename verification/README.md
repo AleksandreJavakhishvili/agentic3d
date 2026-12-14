@@ -312,17 +312,18 @@ The checker evaluates extension and compression separately. Only extension contr
 
 ## Verify the spring solve
 
-When springs are present, new mechanical certificates use version 8. The offline checker continues to accept version 6 for stored energy and version 7 for the spring equations. Versions 7 and 8 require an equation record on every link. Use the pendulum example above with `"profile":true` to find the largest residual. Inspect the returned `springChecks` count for the selected substep. Each axial spring or cable has one signed equation and each point mount has three world-axis equations. A rejected spring check identifies its zero-based equation index in packet order.
+Implicit springs use version 8. A scene with any symplectic link uses version 9. The offline checker continues to accept version 6 for stored energy and version 7 for the spring equations. Versions 7 through 9 require an equation record on every link. Use the pendulum example above with `"profile":true` to find the largest residual. Inspect the returned `springChecks` count for the selected substep. Each axial spring or cable has one signed equation and each point mount has three world-axis equations. A rejected spring check identifies its zero-based equation index in packet order.
 
 For substep duration h in seconds, stiffness k in N/m, damping c in kg/s, initial extension x in mm and predicted closing velocity u in mm/s, Lean checks the scalar impulse J in kg mm/s.
 
 ```text
 elastic = h k x
-velocity term = h (c + h k) u
+implicit velocity term = h (c + h k) u
+symplectic velocity term = h c u
 J = elastic − velocity term
 ```
 
-Cables clamp J to a nonnegative value. Axial links shorter than 10⁻¹⁰ mm or slack cables below rest length must report zero impulse and a zero closing-speed placeholder. The checker accepts an absolute error of 10⁻⁸ kg mm/s plus 10⁻¹⁰ times the sum of the magnitudes of both terms. It uses exact integers over a common binary scale. This checks the equation against the reported initial separation and final solver prediction. Version 7 trusts those observations. Version 8 also checks them against the anchor poses and predicted body motions. Subsequent collision response can change velocity.
+Cables clamp J to a nonnegative value. Axial links shorter than 10⁻¹⁰ mm or slack cables below rest length must report zero impulse and a zero closing-speed placeholder. The checker accepts an absolute error of 10⁻⁸ kg mm/s plus 10⁻¹⁰ times the sum of the magnitudes of both terms. It uses exact integers over a common binary scale. This checks the equation against the reported initial separation and final solver prediction. Version 7 trusts those observations. Versions 8 and 9 also check them against the anchor poses and predicted body motions. Subsequent collision response can change velocity.
 
 `Mechanical.springLoss` proves a separate identity for an isolated bilateral axis with effective mass m, initial speed v, final speed u, impulse m(u − v) and final extension x − hu. Twice the mechanical energy lost equals m(u − v)² + k(hu)² + 2chu². The last term is viscous dissipation. The other terms are integration losses. This conditional identity does not establish the same balance for a complete coupled scene.
 
@@ -337,3 +338,9 @@ Two velocity changes matter. The backend receives the spring impulses before its
 Momentum residuals use the Euclidean norm. Let M be the sum of the componentwise absolute magnitudes of the initial and final momenta and each impulse contribution. The native and prediction bounds are 10⁻⁸ + 10⁻¹² M. The Rapier backend bound is 10⁻⁶ + 2 × 10⁻⁶ M to allow for single-precision state updates. Units are kg mm/s for linear momentum and kg mm²/s for angular momentum. Anchor speeds use an absolute allowance of 10⁻⁸ mm/s plus 10⁻¹² times the summed absolute endpoint speed components. Axial directions use the recorded length after checking it against the geometric distance within 10⁻¹⁰ mm plus a relative allowance of 10⁻¹².
 
 These bounds check the net spring update on the supplied bodies. Contributions that cancel on a body can hide individual application errors. The checker assumes the reported masses, collider dimensions, external loads and raw state came from the intended scene. It cannot authenticate those observations, establish integration accuracy over time or verify subsequent collisions through this request.
+
+## Symplectic spring verification
+
+Version 9 requires the same transfer records as version 8. It marks each symplectic link with `integrator` set to `symplectic`. Unmarked links retain the implicit law. Changing the integrator can change the required impulse even with identical stiffness, damping and closing speed. A stationary link can satisfy both laws.
+
+[Mechanical.symplecticInvariant](lean/Mechanical.lean) proves that m v² + k x² + h k x v stays constant for an isolated undamped oscillator in exact rational arithmetic, given the kick m(u − v) = h k x and drift to x − h u. This modified energy includes a cross term. The theorem assumes the ideal update. The observation checker separately checks the supplied impulses and momentum transfers within tolerance. Neither proves long-run accuracy for floating-point trajectories. See the [ten-cycle benchmark](../docs/PHYSICS-BENCHMARK.md#spring-refinement).

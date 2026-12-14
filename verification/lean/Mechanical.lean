@@ -144,13 +144,13 @@ def accepts (s dt pi : Int) (g : Vec) (bodies : List Solid) (layers : List Layer
   agrees s r.restoring (2*pi^2*stretch) (s^7) &&
   agrees s r.gravity gravity (s^3)
 
--- Implicit spring step on one axis, with closing velocity positive.
+-- Spring step on one axis, with closing velocity positive.
 -- The velocity is the prediction after all coupled spring impulses,
 -- before collision response. All three terms below have scale s^4.
 def impulse (s dt cutoff k damping rest separation closing j : Int)
-    (cable point : Bool) : Bool :=
+    (cable point symplectic : Bool) : Bool :=
   let elastic := dt*k*(separation-rest)*s
-  let drag := dt*(damping*s+dt*k)*closing
+  let drag := dt*(damping*s+(if symplectic then 0 else dt*k))*closing
   let trial := elastic-drag
   let expected := if cable then max 0 trial else trial
   let valid := decide (s > 0 ∧ dt > 0 ∧ cutoff > 0 ∧ k > 0 ∧ damping ≥ 0 ∧ rest ≥ 0)
@@ -169,6 +169,15 @@ theorem springLoss (m k c dt x v u j : Rat)
     m*v*v + k*x*x - (m*u*u + k*(x-dt*u)*(x-dt*u)) =
       m*(u-v)*(u-v) + k*(dt*u)*(dt*u) + 2*c*dt*u*u := by
   have link : m*(u-v)*u = (dt*k*x - dt*(c+dt*k)*u)*u := by rw [velocity,law]
+  grind
+
+-- For the undamped kick followed by drift, twice the modified energy
+-- is invariant. This is an isolated axis in exact arithmetic.
+theorem symplecticInvariant (m k dt x v u : Rat)
+    (kick : m*(u-v) = dt*k*x) :
+    m*u*u + k*(x-dt*u)*(x-dt*u) + dt*k*(x-dt*u)*u =
+      m*v*v + k*x*x + dt*k*x*v := by
+  have work : m*(u-v)*(u+v) = dt*k*x*(u+v) := by rw [kick]
   grind
 
 end Mechanical

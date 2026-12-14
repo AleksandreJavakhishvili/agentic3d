@@ -604,3 +604,39 @@ for (const backend of ['native', 'rapier'] as const)
       }
     },
   )
+
+test('mixed spring laws verify on both backends and reject a substituted integrator', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  let base = (await studio.call('inspect', {})).revision
+  for (const backend of ['native', 'rapier'] as const) {
+    const scene = sceneSchema.parse(wave)
+    scene.physics!.backend = backend
+    const first = Object.values(scene.physics!.springs!)[0]
+    first.integrator = 'symplectic'
+    first.stiffness = 100
+    first.damping = 0
+    first.restLength -= 1
+    const { revision } = await studio.call('replace', { base, label: 'Mixed spring laws', scene })
+    base = revision
+    const result = await studio.call('simulate', {
+      revision,
+      steps: 2,
+      stride: 2,
+      certificate: { tick: 2, mechanical: true, check: !!process.env.TEST_LEAN },
+    })
+    const cert = result.certificate!
+    assert.equal(cert.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(cert))
+    const packet = JSON.parse(await readFile(cert.observations, 'utf8'))
+    assert.equal(packet.version, 9)
+    packet.version = 8
+    await assert.rejects(contactSource(JSON.stringify(packet)), /version/)
+    delete packet.mechanical.suspension.links.find((l: { integrator?: string }) => l.integrator)
+      .integrator
+    if (process.env.TEST_LEAN) {
+      const bad = await checkContactSource((await contactSource(JSON.stringify(packet))).source)
+      assert.equal(bad.status, 'rejected', JSON.stringify(bad))
+      if (bad.status === 'rejected') assert.equal(bad.failedCheck, 'spring')
+    }
+  }
+})

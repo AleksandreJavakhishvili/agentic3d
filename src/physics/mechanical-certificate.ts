@@ -34,6 +34,7 @@ const solve = z.strictObject({
 })
 const spring = z.strictObject({
   solve: solve.optional(),
+  integrator: z.literal('symplectic').optional(),
   name: id,
   a: id,
   b: id,
@@ -105,6 +106,8 @@ export const mechanicalData = z
       const moving = new Set(solids.map((b) => b.name))
       const fixed = new Set(supports.map((b) => b.name))
       const used = new Set(links.flatMap((l) => [l.a, l.b]))
+      if (!suspension.transfers && links.some((l) => l.integrator))
+        ctx.addIssue({ code: 'custom', message: 'Symplectic observations require transfers' })
       if (suspension.transfers) {
         const names = new Set(suspension.transfers.map((t) => t.name))
         if (
@@ -158,7 +161,8 @@ export function observeMechanical(scene: Scene, world: PhysicsWorld, r: EnergyRe
     ...(world.appliedLoad(t.name) ?? { newtons: [0, 0, 0], torqueNmm: [0, 0, 0] }),
   }))
   const links = Object.entries(p.springs ?? {}).map(
-    ([name, { a, b, anchorA, anchorB, restLength, stiffness, tensionOnly }]) => ({
+    ([name, { a, b, anchorA, anchorB, restLength, stiffness, tensionOnly, integrator }]) => ({
+      ...(integrator === 'symplectic' ? { integrator } : {}),
       name,
       solve: observations?.[name],
       a,
@@ -367,6 +371,7 @@ export function mechanicalStatements(name: string, data: MechanicalData) {
       literal(axis.impulseKgMmS),
       link.tensionOnly,
       point,
+      link.integrator === 'symplectic',
     ]
     return `theorem spring${i} : Mechanical.impulse ${args.join(' ')} = true := by decide +kernel`
   })

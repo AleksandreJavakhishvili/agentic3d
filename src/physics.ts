@@ -401,6 +401,12 @@ export async function openPhysics(
       check()
       return instances[index(name)].half.clone().multiplyScalar(2).toArray()
     },
+    /** Packed joint XYZ then tip XYZ in world mm for each strand. */
+    strandPositions(name: string, target?: Float64Array) {
+      check()
+      if (!strands) throw Error('No dynamic fibers')
+      return strands.positions(name, target)
+    },
     strandNodes(name: string) {
       check()
       if (!strands) throw Error('No dynamic fibers')
