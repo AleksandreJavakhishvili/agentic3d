@@ -47,10 +47,14 @@ Native supports dynamic spheres against each other and fixed spheres or oriented
 
 `simulate(frame, steps, stride)` returns `{ backend, dt, frames }`. Use a nonnegative integer step count and positive integer stride. Each sample contains `step` and `transforms`, a map of column-major world matrices with translation in millimetres at indices 12–14. Step zero copies the original matrices exactly. The final step is always included once, even for zero steps or a partial stride. Sampling leaves the solver timestep unchanged.
 
-Each sample includes sorted `contacts` pairs of object names. Step zero has an empty list. Native reports contacts encountered within the sampled step, including brief rebounds. Rapier reports active solver contacts from its narrow phase. Use stride one to capture successive steps. A larger stride omits contacts in skipped steps.
+Each sample includes sorted `contacts` pairs of object names. Step zero has an empty list. Native reports contacts encountered within the sampled step, including brief rebounds. Rapier checks current shape proximity within 0.02 mm and positive contact impulses, which also capture brief impacts. Use stride one to capture successive steps. A larger stride omits contacts in skipped steps.
 
 Each call creates a fresh world and leaves the input untouched. For deterministic replay with the same engine build and runtime, restore step zero and use the same scene settings. Body creation follows sorted object names. Later samples can restore visual poses only. They omit velocities and solver state.
 
+## Live worlds
+
+Use `await openPhysics(frame)` from the SDK for direct control. It returns a solver with `dt`, `backend`, `step()`, `contacts()`, `transforms()` and `free()`. Apply a center-of-mass impulse with `impulse(name, [x, y, z])` in kg mm/s. Reset a dynamic body to authored motion with `reset(name)`. Toggle collisions and motion with `enable(name, boolean)`. Free the world in a finally block. Use [createSession](SANDBOX.md) for game rules on top of this API.
+
 ## Replacing the engine
 
-`src/physics.ts` owns validation, collider fitting, sampling and cleanup. Implement its `PhysicsBackend` interface and change the lazy adapter import in `simulate`. The adapter owns initialization, stepping, pose extraction with original scale, and native resource release. Each simulation loads the chosen adapter on demand. Register new names in physicsEngineSchema, shared with the agent command.
+`src/physics.ts` owns validation, collider fitting, sampling and cleanup. Implement its `PhysicsBackend` interface and change the lazy adapter import in `loadBackend`. The adapter owns initialization, stepping, pose extraction with original scale, and native resource release. Each simulation loads the chosen adapter on demand. Register new names in physicsEngineSchema, shared with the agent command.

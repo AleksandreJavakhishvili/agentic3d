@@ -1,0 +1,970 @@
+{
+  "version": 1,
+  "generator": "assembly",
+  "name": "Moon Orchard",
+  "parameters": {},
+  "materials": {
+    "ink": { "kind": "matte", "roughness": 0.45, "color": "#5490a3" },
+    "rim": { "kind": "matte", "roughness": 0.45, "color": "#122837" },
+    "slate": { "kind": "matte", "roughness": 0.45, "color": "#20425a" },
+    "mint": { "kind": "matte", "roughness": 0.45, "color": "#3bc9b7" },
+    "jade": { "kind": "matte", "roughness": 0.45, "color": "#176766" },
+    "coral": { "kind": "matte", "roughness": 0.45, "color": "#ff6143" },
+    "gold": { "kind": "matte", "roughness": 0.45, "color": "#ffb620" },
+    "bronze": { "kind": "matte", "roughness": 0.45, "color": "#824029" },
+    "pearl": { "kind": "matte", "roughness": 0.2, "color": "#fff5ec" },
+    "honey": { "kind": "matte", "roughness": 0.45, "color": "#ffe88c" },
+    "pool": { "kind": "matte", "color": "#b13045", "roughness": 0.23 },
+    "leaf": { "kind": "matte", "color": "#35bf9a", "roughness": 0.3 }
+  },
+  "shapes": { "tile": { "kind": "roundedBox", "size": [118, 78, 6], "radius": 2, "segments": 3 } },
+  "parts": {
+    "base": {
+      "material": "rim",
+      "position": [0, 0, -4],
+      "dimensions": [118, 78, 6],
+      "shape": "procedural",
+      "asset": "tile"
+    },
+    "deck": { "material": "slate", "position": [0, 0, -1], "dimensions": [115, 75, 2], "shape": "box" },
+    "moon": {
+      "material": "pearl",
+      "position": [-48, -28, 3],
+      "dimensions": [6, 6, 6],
+      "shape": "sphere"
+    },
+    "west": { "material": "mint", "position": [-54, 0, 2], "dimensions": [3, 72, 4], "shape": "box" },
+    "east": { "material": "mint", "position": [54, 0, 2], "dimensions": [3, 72, 4], "shape": "box" },
+    "south": { "material": "mint", "position": [0, -34, 2], "dimensions": [106, 3, 4], "shape": "box" },
+    "north": { "material": "mint", "position": [0, 34, 2], "dimensions": [106, 3, 4], "shape": "box" },
+    "door": { "material": "coral", "position": [-24, 25, 4], "dimensions": [3, 15, 8], "shape": "box" },
+    "bridge": {
+      "material": "jade",
+      "position": [-24, -6, 2.5],
+      "dimensions": [4, 53, 5],
+      "shape": "box"
+    },
+    "reef": { "material": "jade", "position": [24, 7, 2.5], "dimensions": [4, 25, 5], "shape": "box" },
+    "weir": {
+      "material": "coral",
+      "position": [38, 0, 1.1],
+      "dimensions": [30, 2, 2.2],
+      "shape": "box"
+    },
+    "spring": {
+      "material": "pool",
+      "position": [0, -9, 0.15],
+      "dimensions": [12, 12, 0.29],
+      "shape": "cylinder"
+    },
+    "inlay0_0": {
+      "material": "ink",
+      "position": [-50, -30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay0_1": {
+      "material": "ink",
+      "position": [-50, -20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay0_2": {
+      "material": "ink",
+      "position": [-50, -10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay0_3": {
+      "material": "ink",
+      "position": [-50, 0, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay0_4": {
+      "material": "ink",
+      "position": [-50, 10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay0_5": {
+      "material": "ink",
+      "position": [-50, 20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay0_6": {
+      "material": "ink",
+      "position": [-50, 30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay1_0": {
+      "material": "ink",
+      "position": [-40, -30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay1_1": {
+      "material": "ink",
+      "position": [-40, -20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay1_2": {
+      "material": "ink",
+      "position": [-40, -10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay1_3": {
+      "material": "ink",
+      "position": [-40, 0, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay1_4": {
+      "material": "ink",
+      "position": [-40, 10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay1_5": {
+      "material": "ink",
+      "position": [-40, 20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay1_6": {
+      "material": "ink",
+      "position": [-40, 30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay2_0": {
+      "material": "ink",
+      "position": [-30, -30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay2_1": {
+      "material": "ink",
+      "position": [-30, -20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay2_2": {
+      "material": "ink",
+      "position": [-30, -10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay2_3": {
+      "material": "ink",
+      "position": [-30, 0, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay2_4": {
+      "material": "ink",
+      "position": [-30, 10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay2_5": {
+      "material": "ink",
+      "position": [-30, 20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay2_6": {
+      "material": "ink",
+      "position": [-30, 30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay3_0": {
+      "material": "ink",
+      "position": [-20, -30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay3_1": {
+      "material": "ink",
+      "position": [-20, -20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay3_2": {
+      "material": "ink",
+      "position": [-20, -10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay3_3": {
+      "material": "ink",
+      "position": [-20, 0, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay3_4": {
+      "material": "ink",
+      "position": [-20, 10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay3_5": {
+      "material": "ink",
+      "position": [-20, 20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay3_6": {
+      "material": "ink",
+      "position": [-20, 30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay4_0": {
+      "material": "ink",
+      "position": [-10, -30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay4_1": {
+      "material": "ink",
+      "position": [-10, -20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay4_2": {
+      "material": "ink",
+      "position": [-10, -10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay4_3": {
+      "material": "ink",
+      "position": [-10, 0, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay4_4": {
+      "material": "ink",
+      "position": [-10, 10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay4_5": {
+      "material": "ink",
+      "position": [-10, 20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay4_6": {
+      "material": "ink",
+      "position": [-10, 30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay5_0": {
+      "material": "ink",
+      "position": [0, -30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay5_1": {
+      "material": "ink",
+      "position": [0, -20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay5_2": {
+      "material": "ink",
+      "position": [0, -10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay5_3": {
+      "material": "ink",
+      "position": [0, 0, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay5_4": {
+      "material": "ink",
+      "position": [0, 10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay5_5": {
+      "material": "ink",
+      "position": [0, 20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay5_6": {
+      "material": "ink",
+      "position": [0, 30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay6_0": {
+      "material": "ink",
+      "position": [10, -30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay6_1": {
+      "material": "ink",
+      "position": [10, -20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay6_2": {
+      "material": "ink",
+      "position": [10, -10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay6_3": {
+      "material": "ink",
+      "position": [10, 0, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay6_4": {
+      "material": "ink",
+      "position": [10, 10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay6_5": {
+      "material": "ink",
+      "position": [10, 20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay6_6": {
+      "material": "ink",
+      "position": [10, 30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay7_0": {
+      "material": "ink",
+      "position": [20, -30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay7_1": {
+      "material": "ink",
+      "position": [20, -20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay7_2": {
+      "material": "ink",
+      "position": [20, -10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay7_3": {
+      "material": "ink",
+      "position": [20, 0, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay7_4": {
+      "material": "ink",
+      "position": [20, 10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay7_5": {
+      "material": "ink",
+      "position": [20, 20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay7_6": {
+      "material": "ink",
+      "position": [20, 30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay8_0": {
+      "material": "ink",
+      "position": [30, -30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay8_1": {
+      "material": "ink",
+      "position": [30, -20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay8_2": {
+      "material": "ink",
+      "position": [30, -10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay8_3": {
+      "material": "ink",
+      "position": [30, 0, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay8_4": {
+      "material": "ink",
+      "position": [30, 10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay8_5": {
+      "material": "ink",
+      "position": [30, 20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay8_6": {
+      "material": "ink",
+      "position": [30, 30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay9_0": {
+      "material": "ink",
+      "position": [40, -30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay9_1": {
+      "material": "ink",
+      "position": [40, -20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay9_2": {
+      "material": "ink",
+      "position": [40, -10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay9_3": {
+      "material": "ink",
+      "position": [40, 0, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay9_4": {
+      "material": "ink",
+      "position": [40, 10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay9_5": {
+      "material": "ink",
+      "position": [40, 20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay9_6": {
+      "material": "ink",
+      "position": [40, 30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay10_0": {
+      "material": "ink",
+      "position": [50, -30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay10_1": {
+      "material": "ink",
+      "position": [50, -20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay10_2": {
+      "material": "ink",
+      "position": [50, -10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay10_3": {
+      "material": "ink",
+      "position": [50, 0, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay10_4": {
+      "material": "ink",
+      "position": [50, 10, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay10_5": {
+      "material": "ink",
+      "position": [50, 20, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "inlay10_6": {
+      "material": "ink",
+      "position": [50, 30, 0.015],
+      "dimensions": [0.52, 0.52, 0.03],
+      "shape": "cylinder"
+    },
+    "line0L": {
+      "material": "rim",
+      "position": [-50, -36, 0.1],
+      "dimensions": [1, 1, 0.4],
+      "shape": "cylinder"
+    },
+    "line0R": {
+      "material": "rim",
+      "position": [50, -36, 0.1],
+      "dimensions": [1, 1, 0.4],
+      "shape": "cylinder"
+    },
+    "line1L": {
+      "material": "rim",
+      "position": [-48, -36, 0.1],
+      "dimensions": [1, 1, 0.4],
+      "shape": "cylinder"
+    },
+    "line1R": {
+      "material": "rim",
+      "position": [48, -36, 0.1],
+      "dimensions": [1, 1, 0.4],
+      "shape": "cylinder"
+    },
+    "line2L": {
+      "material": "rim",
+      "position": [-46, -36, 0.1],
+      "dimensions": [1, 1, 0.4],
+      "shape": "cylinder"
+    },
+    "line2R": {
+      "material": "rim",
+      "position": [46, -36, 0.1],
+      "dimensions": [1, 1, 0.4],
+      "shape": "cylinder"
+    },
+    "line3L": {
+      "material": "rim",
+      "position": [-44, -36, 0.1],
+      "dimensions": [1, 1, 0.4],
+      "shape": "cylinder"
+    },
+    "line3R": {
+      "material": "rim",
+      "position": [44, -36, 0.1],
+      "dimensions": [1, 1, 0.4],
+      "shape": "cylinder"
+    },
+    "flare0": {
+      "shape": "box",
+      "material": "coral",
+      "position": [5.0, -9.0, 0.34],
+      "rotation": [0, 0, 0.0],
+      "dimensions": [0.7, 2.1, 0.15]
+    },
+    "flare1": {
+      "shape": "box",
+      "material": "coral",
+      "position": [4.33, -6.5, 0.34],
+      "rotation": [0, 0, 29.999999999999996],
+      "dimensions": [0.7, 2.1, 0.15]
+    },
+    "flare2": {
+      "shape": "box",
+      "material": "coral",
+      "position": [2.5, -4.67, 0.34],
+      "rotation": [0, 0, 59.99999999999999],
+      "dimensions": [0.7, 2.1, 0.15]
+    },
+    "flare3": {
+      "shape": "box",
+      "material": "coral",
+      "position": [0.0, -4.0, 0.34],
+      "rotation": [0, 0, 90.0],
+      "dimensions": [0.7, 2.1, 0.15]
+    },
+    "flare4": {
+      "shape": "box",
+      "material": "coral",
+      "position": [-2.5, -4.67, 0.34],
+      "rotation": [0, 0, 119.99999999999999],
+      "dimensions": [0.7, 2.1, 0.15]
+    },
+    "flare5": {
+      "shape": "box",
+      "material": "coral",
+      "position": [-4.33, -6.5, 0.34],
+      "rotation": [0, 0, 150.00000000000003],
+      "dimensions": [0.7, 2.1, 0.15]
+    },
+    "flare6": {
+      "shape": "box",
+      "material": "coral",
+      "position": [-5.0, -9.0, 0.34],
+      "rotation": [0, 0, 180.0],
+      "dimensions": [0.7, 2.1, 0.15]
+    },
+    "flare7": {
+      "shape": "box",
+      "material": "coral",
+      "position": [-4.33, -11.5, 0.34],
+      "rotation": [0, 0, 209.99999999999997],
+      "dimensions": [0.7, 2.1, 0.15]
+    },
+    "flare8": {
+      "shape": "box",
+      "material": "coral",
+      "position": [-2.5, -13.33, 0.34],
+      "rotation": [0, 0, 239.99999999999997],
+      "dimensions": [0.7, 2.1, 0.15]
+    },
+    "flare9": {
+      "shape": "box",
+      "material": "coral",
+      "position": [-0.0, -14.0, 0.34],
+      "rotation": [0, 0, 270.0],
+      "dimensions": [0.7, 2.1, 0.15]
+    },
+    "flare10": {
+      "shape": "box",
+      "material": "coral",
+      "position": [2.5, -13.33, 0.34],
+      "rotation": [0, 0, 300.00000000000006],
+      "dimensions": [0.7, 2.1, 0.15]
+    },
+    "flare11": {
+      "shape": "box",
+      "material": "coral",
+      "position": [4.33, -11.5, 0.34],
+      "rotation": [0, 0, 329.99999999999994],
+      "dimensions": [0.7, 2.1, 0.15]
+    },
+    "mark45": {
+      "shape": "box",
+      "material": "pearl",
+      "position": [0, -9, 0.35],
+      "rotation": [0, 0, 45],
+      "dimensions": [0.7, 5, 0.14]
+    },
+    "mark-45": {
+      "shape": "box",
+      "material": "pearl",
+      "position": [0, -9, 0.35],
+      "rotation": [0, 0, -45],
+      "dimensions": [0.7, 5, 0.14]
+    },
+    "chevron0": {
+      "shape": "box",
+      "material": "honey",
+      "position": [27.0, 0, 2.22],
+      "rotation": [0, 0, -24],
+      "dimensions": [1.1, 1.8, 0.14]
+    },
+    "chevron1": {
+      "shape": "box",
+      "material": "honey",
+      "position": [31.25, 0, 2.22],
+      "rotation": [0, 0, -24],
+      "dimensions": [1.1, 1.8, 0.14]
+    },
+    "chevron2": {
+      "shape": "box",
+      "material": "honey",
+      "position": [35.5, 0, 2.22],
+      "rotation": [0, 0, -24],
+      "dimensions": [1.1, 1.8, 0.14]
+    },
+    "chevron3": {
+      "shape": "box",
+      "material": "honey",
+      "position": [39.75, 0, 2.22],
+      "rotation": [0, 0, -24],
+      "dimensions": [1.1, 1.8, 0.14]
+    },
+    "chevron4": {
+      "shape": "box",
+      "material": "honey",
+      "position": [44.0, 0, 2.22],
+      "rotation": [0, 0, -24],
+      "dimensions": [1.1, 1.8, 0.14]
+    },
+    "chevron5": {
+      "shape": "box",
+      "material": "honey",
+      "position": [48.25, 0, 2.22],
+      "rotation": [0, 0, -24],
+      "dimensions": [1.1, 1.8, 0.14]
+    },
+    "jump0_-1": {
+      "shape": "box",
+      "material": "mint",
+      "position": [45.8, 6, 0.15],
+      "rotation": [0, 0, -30],
+      "dimensions": [2.96, 0.61, 0.15]
+    },
+    "jump0_1": {
+      "shape": "box",
+      "material": "mint",
+      "position": [48.2, 6, 0.15],
+      "rotation": [0, 0, 30],
+      "dimensions": [2.96, 0.61, 0.15]
+    },
+    "jump1_-1": {
+      "shape": "box",
+      "material": "mint",
+      "position": [45.8, 10, 0.15],
+      "rotation": [0, 0, -30],
+      "dimensions": [2.96, 0.61, 0.15]
+    },
+    "jump1_1": {
+      "shape": "box",
+      "material": "mint",
+      "position": [48.2, 10, 0.15],
+      "rotation": [0, 0, 30],
+      "dimensions": [2.96, 0.61, 0.15]
+    },
+    "jump2_-1": {
+      "shape": "box",
+      "material": "mint",
+      "position": [45.8, 14, 0.15],
+      "rotation": [0, 0, -30],
+      "dimensions": [2.96, 0.61, 0.15]
+    },
+    "jump2_1": {
+      "shape": "box",
+      "material": "mint",
+      "position": [48.2, 14, 0.15],
+      "rotation": [0, 0, 30],
+      "dimensions": [2.96, 0.61, 0.15]
+    }
+  },
+  "prefabs": {
+    "bloom": {
+      "parts": {
+        "core": {
+          "material": "gold",
+          "position": [0, 0, 2.75],
+          "dimensions": [5, 5, 5],
+          "shape": "sphere"
+        },
+        "base": {
+          "material": "bronze",
+          "position": [0, 0, 0.15],
+          "dimensions": [9, 9, 0.3],
+          "shape": "cylinder"
+        },
+        "leaf0": {
+          "material": "honey",
+          "position": [3.5, 0.0, 0.28],
+          "dimensions": [2.5, 1.4, 0.32],
+          "shape": "sphere",
+          "rotation": [0, 0, 0]
+        },
+        "leaf1": {
+          "material": "honey",
+          "position": [1.75, 3.031, 0.28],
+          "dimensions": [2.5, 1.4, 0.32],
+          "shape": "sphere",
+          "rotation": [0, 0, 60]
+        },
+        "leaf2": {
+          "material": "honey",
+          "position": [-1.75, 3.031, 0.28],
+          "dimensions": [2.5, 1.4, 0.32],
+          "shape": "sphere",
+          "rotation": [0, 0, 120]
+        },
+        "leaf3": {
+          "material": "honey",
+          "position": [-3.5, 0.0, 0.28],
+          "dimensions": [2.5, 1.4, 0.32],
+          "shape": "sphere",
+          "rotation": [0, 0, 180]
+        },
+        "leaf4": {
+          "material": "honey",
+          "position": [-1.75, -3.031, 0.28],
+          "dimensions": [2.5, 1.4, 0.32],
+          "shape": "sphere",
+          "rotation": [0, 0, 240]
+        },
+        "leaf5": {
+          "material": "honey",
+          "position": [1.75, -3.031, 0.28],
+          "dimensions": [2.5, 1.4, 0.32],
+          "shape": "sphere",
+          "rotation": [0, 0, 300]
+        }
+      }
+    },
+    "bumper": {
+      "parts": {
+        "rock": {
+          "material": "jade",
+          "position": [0, 0, 3],
+          "dimensions": [9, 9, 9],
+          "shape": "sphere"
+        },
+        "stud": {
+          "material": "honey",
+          "position": [0, 0, 4.4],
+          "dimensions": [2, 2, 1.8],
+          "shape": "sphere",
+          "parent": "rock"
+        },
+        "frond0": {
+          "shape": "sphere",
+          "material": "mint",
+          "position": [1.65, 0.0, 3.86],
+          "rotation": [0, 24, 0],
+          "dimensions": [4.5, 1.65, 0.8],
+          "parent": "rock"
+        },
+        "frond1": {
+          "shape": "sphere",
+          "material": "leaf",
+          "position": [0.825, 1.429, 3.86],
+          "rotation": [0, 24, 60],
+          "dimensions": [4.5, 1.65, 0.8],
+          "parent": "rock"
+        },
+        "frond2": {
+          "shape": "sphere",
+          "material": "mint",
+          "position": [-0.825, 1.429, 3.86],
+          "rotation": [0, 24, 120],
+          "dimensions": [4.5, 1.65, 0.8],
+          "parent": "rock"
+        },
+        "frond3": {
+          "shape": "sphere",
+          "material": "leaf",
+          "position": [-1.65, 0.0, 3.86],
+          "rotation": [0, 24, 180],
+          "dimensions": [4.5, 1.65, 0.8],
+          "parent": "rock"
+        },
+        "frond4": {
+          "shape": "sphere",
+          "material": "mint",
+          "position": [-0.825, -1.429, 3.86],
+          "rotation": [0, 24, 240],
+          "dimensions": [4.5, 1.65, 0.8],
+          "parent": "rock"
+        },
+        "frond5": {
+          "shape": "sphere",
+          "material": "leaf",
+          "position": [0.825, -1.429, 3.86],
+          "rotation": [0, 24, 300],
+          "dimensions": [4.5, 1.65, 0.8],
+          "parent": "rock"
+        }
+      },
+      "bodies": { "rock": { "type": "fixed", "shape": "sphere", "friction": 0.09 } }
+    }
+  },
+  "instances": {
+    "sun0": { "prefab": "bloom", "position": [-48, 28, 0], "rotation": [0, 0, 0] },
+    "sun1": { "prefab": "bloom", "position": [0, 28, 0], "rotation": [0, 0, 15] },
+    "sun2": { "prefab": "bloom", "position": [48, 28, 0], "rotation": [0, 0, 30] },
+    "sun3": { "prefab": "bloom", "position": [48, -28, 0], "rotation": [0, 0, 45] },
+    "moss0": { "prefab": "bumper", "position": [-36, 8, 0], "rotation": [0, 0, 0] },
+    "moss1": { "prefab": "bumper", "position": [-35, -17, 0], "rotation": [0, 0, 15] },
+    "moss2": { "prefab": "bumper", "position": [-11, 13, 0], "rotation": [0, 0, 30] },
+    "moss3": { "prefab": "bumper", "position": [9, 4, 0], "rotation": [0, 0, 45] },
+    "moss4": { "prefab": "bumper", "position": [10, -22, 0], "rotation": [0, 0, 0] },
+    "moss5": { "prefab": "bumper", "position": [36, 12, 0], "rotation": [0, 0, 15] },
+    "moss6": { "prefab": "bumper", "position": [36, -16, 0], "rotation": [0, 0, 30] }
+  },
+  "camera": { "eye": [0, -108, 209], "target": [0, 0, 0], "span": 88 },
+  "lights": { "key": { "position": [-62, -50, 140], "size": 92, "power": 69000, "color": "#ffe6c9" } },
+  "exposure": 0.4,
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, -240],
+    "dt": 0.008333333333333333,
+    "bodies": {
+      "deck": { "type": "fixed", "shape": "box", "friction": 0.09 },
+      "west": { "type": "fixed", "shape": "box", "friction": 0.09 },
+      "east": { "type": "fixed", "shape": "box", "friction": 0.09 },
+      "south": { "type": "fixed", "shape": "box", "friction": 0.09 },
+      "north": { "type": "fixed", "shape": "box", "friction": 0.09 },
+      "door": { "type": "fixed", "shape": "box", "friction": 0.09 },
+      "bridge": { "type": "fixed", "shape": "box", "friction": 0.09 },
+      "reef": { "type": "fixed", "shape": "box", "friction": 0.09 },
+      "weir": { "type": "fixed", "shape": "box", "friction": 0.09 },
+      "moon": { "type": "dynamic", "shape": "sphere", "mass": 1, "friction": 0.065, "restitution": 0.12 }
+    }
+  },
+  "game": {
+    "mode": "sandbox",
+    "player": "moon",
+    "goal": 4,
+    "instructions": "Gather four suns. The upper left opens the gate. Jump the red rail with Space or Action. Avoid the red pool.",
+    "entities": {
+      "moon": { "controller": { "speed": 46, "response": 14 } },
+      "spring": { "sensor": { "radius": 6.6 } },
+      "sun0_core": { "sensor": { "radius": 6 } },
+      "sun1_core": { "sensor": { "radius": 6 } },
+      "sun2_core": { "sensor": { "radius": 6 } },
+      "sun3_core": { "sensor": { "radius": 6 } }
+    },
+    "rules": [
+      {
+        "on": { "type": "action" },
+        "actions": [{ "type": "impulse", "target": "moon", "vector": [0, 0, 55] }],
+        "touching": ["deck", "moon"]
+      },
+      {
+        "on": { "type": "enter", "entity": "spring" },
+        "actions": [{ "type": "reset", "target": "moon" }]
+      },
+      {
+        "on": { "type": "enter", "entity": "sun0_core" },
+        "once": true,
+        "actions": [
+          { "type": "score", "amount": 1 },
+          { "type": "enable", "target": "sun0_core", "value": false },
+          { "type": "enable", "target": "door", "value": false }
+        ]
+      },
+      {
+        "on": { "type": "enter", "entity": "sun1_core" },
+        "once": true,
+        "actions": [
+          { "type": "score", "amount": 1 },
+          { "type": "enable", "target": "sun1_core", "value": false }
+        ]
+      },
+      {
+        "on": { "type": "enter", "entity": "sun2_core" },
+        "once": true,
+        "actions": [
+          { "type": "score", "amount": 1 },
+          { "type": "enable", "target": "sun2_core", "value": false }
+        ]
+      },
+      {
+        "on": { "type": "enter", "entity": "sun3_core" },
+        "once": true,
+        "actions": [
+          { "type": "score", "amount": 1 },
+          { "type": "enable", "target": "sun3_core", "value": false }
+        ]
+      }
+    ]
+  }
+}

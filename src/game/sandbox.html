@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Sandbox</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        --mint: #adffcd;
+        --muted: #afbdd1;
+        --edge: #ffffff21;
+        --gap: clamp(12px, 3vw, 44px);
+        margin: 0;
+        height: 100vh;
+        height: 100dvh;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+          env(safe-area-inset-left);
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        overflow: hidden;
+        background: radial-gradient(ellipse at 50% 46%, #293d55, #101929 72%, #0a111d);
+        color: #f6f9ff;
+        font:
+          500 14px/1.4 system-ui,
+          sans-serif;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+      }
+      header,
+      footer,
+      nav,
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      header,
+      footer {
+        padding: 18px var(--gap);
+        justify-content: space-between;
+        gap: var(--gap);
+      }
+      header {
+        border-bottom: 1px solid var(--edge);
+        background: #09112066;
+      }
+      .brand {
+        min-width: 0;
+        flex: 1;
+      }
+      small {
+        color: var(--mint);
+        font:
+          bold 11px ui-monospace,
+          monospace;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+      h1 {
+        font-size: clamp(18px, 2vw, 26px);
+        letter-spacing: -0.04em;
+        margin: 2px 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      p {
+        margin: 0;
+        color: var(--muted);
+        overflow-wrap: anywhere;
+      }
+      #instructions {
+        max-height: 12vh;
+        overflow: auto;
+        touch-action: pan-y;
+      }
+      .stats {
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        min-width: 100px;
+      }
+      .stats div {
+        color: var(--muted);
+        font-weight: 600;
+      }
+      output {
+        font-size: 24px;
+        font-weight: 750;
+        color: white;
+      }
+      .track {
+        height: 5px;
+        background: var(--edge);
+        border-radius: 6px;
+        overflow: hidden;
+        margin-top: 4px;
+      }
+      #fill {
+        background: var(--mint);
+        height: 100%;
+        width: 0;
+        transition: width 0.24s;
+      }
+      button {
+        display: grid;
+        place-items: center;
+        min-width: 44px;
+        height: 44px;
+        padding: 0 10px;
+        color: inherit;
+        font: inherit;
+        font-weight: 700;
+        background: #1d2a3e;
+        border: 1px solid var(--edge);
+        border-radius: 14px;
+        cursor: pointer;
+        touch-action: none;
+      }
+      button:focus-visible {
+        outline: 3px solid var(--mint);
+        outline-offset: 3px;
+      }
+      @media (hover: hover) {
+        button:hover {
+          border-color: var(--mint);
+        }
+      }
+      button:active,
+      .held {
+        transform: scale(0.94);
+        background: #416075;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      svg {
+        width: 21px;
+        height: 21px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #sound[aria-pressed='true'] {
+        color: var(--mint);
+      }
+      #sound[aria-pressed='true'] .off,
+      #sound[aria-pressed='false'] .on {
+        display: none;
+      }
+      main {
+        position: relative;
+        min-width: 0;
+        background: radial-gradient(#a4ccff16 1px, transparent 1px) center/24px 24px;
+      }
+      canvas {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+        inset: 0;
+      }
+      #notice {
+        position: absolute;
+        top: 6%;
+        left: 50%;
+        transform: translateX(-50%);
+        color: var(--mint);
+        font-size: 20px;
+        font-weight: 800;
+        text-shadow: 0 2px 6px #000;
+        pointer-events: none;
+      }
+      footer {
+        justify-content: center;
+        color: var(--muted);
+        padding-bottom: 26px;
+      }
+      kbd {
+        font: 600 12px system-ui;
+        color: white;
+        padding: 5px 9px;
+        background: #ffffff0a;
+        border: 1px solid var(--edge);
+        border-bottom-width: 3px;
+        border-radius: 7px;
+      }
+      #stick,
+      #action {
+        display: none;
+      }
+      main {
+        grid-row: 2;
+        grid-column: 1;
+      }
+      footer {
+        grid-row: 3;
+        grid-column: 1;
+      }
+      #overlay {
+        grid-area: 2/1/4/2;
+        position: relative;
+        z-index: 1;
+        min-height: 0;
+        background: #070e1c9c;
+        backdrop-filter: blur(8px);
+        display: grid;
+        place-items: safe center;
+        overflow: auto;
+        padding: 16px;
+      }
+      section {
+        width: min(100%, 360px);
+        text-align: center;
+        background: #121e30;
+        border: 1px solid var(--edge);
+        border-radius: 26px;
+        padding: 30px;
+        box-shadow: 0 20px 80px #0005;
+      }
+      h2 {
+        font-size: 34px;
+        letter-spacing: -0.05em;
+        margin: 6px 0;
+      }
+      section .row {
+        justify-content: center;
+        margin-top: 22px;
+      }
+      #continue,
+      #action {
+        color: #102434;
+        background: var(--mint);
+        padding: 0 24px;
+      }
+      body[data-status='lost'] section small {
+        color: #ffbc98;
+      }
+      @media (max-width: 650px) {
+        header {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          gap: 10px;
+        }
+        .brand {
+          grid-column: 1/-1;
+        }
+        nav {
+          gap: 6px;
+        }
+        .stats {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .track {
+          flex: 1;
+          max-width: 125px;
+          min-width: 0;
+        }
+        footer {
+          font-size: 12px;
+        }
+        .shortcut {
+          display: none;
+        }
+      }
+      @media (any-pointer: coarse), (max-width: 540px) {
+        footer {
+          justify-content: space-between;
+          padding: 12px 7vw 22px;
+        }
+        footer .row {
+          display: none;
+        }
+        #stick,
+        #action {
+          display: grid;
+          border-radius: 50%;
+          box-shadow: 0 7px 20px #02081766;
+        }
+        #stick {
+          width: 120px;
+          height: 120px;
+          background: #09142299;
+          border: 1px solid #ffffff40;
+          place-items: center;
+          touch-action: none;
+        }
+        #thumb {
+          width: 52px;
+          height: 52px;
+          border-radius: 50%;
+          background: linear-gradient(#52657f, #314056);
+          border: 1px solid #ffffff47;
+          box-shadow: 0 5px 14px #0005;
+        }
+        #action {
+          width: 84px;
+          height: 84px;
+          padding: 0;
+          border: 4px solid #79ceaa;
+        }
+      }
+      @media (max-height: 500px) {
+        header {
+          display: flex;
+          padding: 6px var(--gap);
+          gap: 10px;
+        }
+        .brand small,
+        .shortcut {
+          display: none;
+        }
+        h1 {
+          font-size: 16px;
+          margin: 0;
+        }
+        #instructions {
+          font-size: 12px;
+        }
+        footer {
+          padding: 6px 0 10px;
+        }
+        section {
+          padding: 16px;
+        }
+      }
+      @media (any-pointer: coarse) and (orientation: landscape) and (max-height: 540px) {
+        main {
+          margin-inline: 17vw;
+        }
+        footer {
+          padding: 0;
+        }
+        #stick,
+        #action {
+          position: fixed;
+          bottom: 8vh;
+        }
+        #stick {
+          left: max(env(safe-area-inset-left), 2vw);
+          width: 15vw;
+          height: 15vw;
+        }
+        #thumb {
+          width: 45%;
+          height: 45%;
+        }
+        #action {
+          right: max(env(safe-area-inset-right), 3vw);
+          width: 12vw;
+          height: 12vw;
+        }
+      }
+    </style>
+  </head>
+  <body data-status="loading">
+    <header>
+      <div class="brand">
+        <small>Sandbox</small>
+        <h1></h1>
+        <p id="instructions"></p>
+      </div>
+      <div class="stats">
+        <small>Score</small>
+        <div><output id="score">0</output> <span id="goal"></span></div>
+        <div class="track"><div id="fill"></div></div>
+      </div>
+      <nav aria-label="Game controls">
+        <button id="sound" aria-label="Sound" aria-pressed="false" title="Sound">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 9h4l5-4v14l-5-4H3Z" />
+            <path class="off" d="m16 10 5 5m0-5-5 5" />
+            <path class="on" d="M16 9q3 3 0 6m3-9q6 6 0 12" />
+          </svg>
+        </button>
+        <button id="restart" aria-label="Restart" title="Restart (R)" disabled>
+          <svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7" /></svg>
+        </button>
+        <button id="pause" aria-label="Pause" title="Pause (P)" disabled>
+          <svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14m8-14v14" /></svg>
+        </button>
+      </nav>
+    </header>
+    <main><div id="notice" role="status">Loading…</div></main>
+    <footer>
+      <div class="row"><kbd>WASD</kbd><kbd>← ↑ ↓ →</kbd> Move</div>
+      <div class="row"><kbd>Space</kbd> Action</div>
+      <div class="row shortcut"><kbd>P</kbd> Pause</div>
+      <div class="row shortcut"><kbd>R</kbd> Restart</div>
+      <div id="stick" aria-label="Move" role="group"><div id="thumb"></div></div>
+      <button id="action">Action</button>
+    </footer>
+    <div id="overlay" hidden>
+      <section role="dialog" aria-labelledby="result">
+        <small id="summary"></small>
+        <h2 id="result"></h2>
+        <p id="hint"></p>
+        <div class="row"><button id="continue">Resume</button></div>
+      </section>
+    </div>
+    <!-- game -->
+  </body>
+</html>

@@ -2,6 +2,10 @@
 
 Open the exported `index.html` in a WebGL 2 browser. The file contains the evaluated scene, Three.js and the game. It works offline and can be moved by itself.
 
+## [Moon Orchard](SANDBOX.md)
+
+A physics game built with reusable assemblies, sensors, contacts and actions. The [authoring guide](SANDBOX.md) includes the winning replay and session API.
+
 ## [Sunskip](../../Sunskip.html)
 
 Fly through at least 12 of 18 rings in a single pass. Move with WASD or the arrow keys. On touchscreens, drag away from the starting point of your touch, then release to level out. Align the white sight with the gold cross. A centered hit earns 150 points, another hit earns 100, and a miss resets the streak multiplier. The multiplier tops out at 5. Press P or Escape to pause and R to retry. Sound is opt-in. Your best score is stored locally when the browser allows it.

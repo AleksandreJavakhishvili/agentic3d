@@ -7,13 +7,17 @@ The studio, native renderers, model exchange, animation, two physics backends an
 | Acceptance check | Observed result |
 | --- | --- |
 | Strict TypeScript and production build | Passed on Node 24.22.1 and Apple silicon. Vite reports a large lazy WebGL bundle. |
-| Full test suite with real render, browser and ring CAD checks | 82 passed without skips including flight gameplay. The test runner leaves the demo database checksum unchanged. |
+| Full test suite with real render, browser and ring CAD checks | 106 passed without skips including physics gameplay. The test runner leaves the demo database checksum unchanged. |
 | MCP, SDK and CLI | Stdio subprocess discovered the same tools. Verified edits, conflicts, renders, restoring an earlier revision, asset import and export hashes. |
 | Browser and packaged desktop | Live orbit, panel inspector, A/B comparison, JSON and mobile sizing verified. Packaged Electron app uses Metal-backed WebGL 2 on M5 Max. Local signature only. |
 | Lighting | Temporary scored candidates, preserved snapshots and visible clipping diagnostics. |
 | CAD | Full ring STEP 180 surfaces, 184,450 triangles. Metal-only STL 170,256 triangles. Round-trip tests include analytic solids and faceted geometry. |
-| Games | Three offline games and deterministic headless replays. The full Sunskip course scored 18/18 in Chrome with simulated pointer input. Chrome tests cover input, collisions, retries and winning. |
+| Games | Four offline games and deterministic headless replays. The full Sunskip course scored 18/18 in Chrome with simulated pointer input. Chrome tests cover input, collisions, retries and winning. |
 | Motion | MP4 exports for a keyframed vane, rolling brass sphere and twin marble course. Validated with ffprobe. |
+
+## Game framework
+
+[Moon Orchard](SANDBOX.md) uses the same scene rules for live play, packaged HTML and agent replay. Chrome completed its keyboard route offline with both native and Rapier physics. Tests also cover contact-gated jumping, disabled bodies, hierarchy transforms, prefab conflicts, swept sensors and one-shot timers. Components and rules are declarative. The runtime supports one local player.
 
 ## Portable shots and performance
 

@@ -1,0 +1,91 @@
+import { expandedPhysics } from './prefabs.js'
+import { z } from 'zod'
+import type { Frame } from '../types.js'
+
+import { id as name } from '../id.js'
+const component = z.strictObject({
+  sensor: z
+    .strictObject({ radius: z.number().positive().max(10000), watch: name.optional() })
+    .optional(),
+  controller: z
+    .strictObject({
+      speed: z.number().positive().max(10000),
+      response: z.number().positive().max(60).default(10),
+    })
+    .optional(),
+})
+const scalar = z.number().min(-1e6).max(1e6)
+const action = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('score'), amount: z.int().min(-10000).max(10000) }),
+  z.strictObject({ type: z.literal('enable'), target: name, value: z.boolean() }),
+  z.strictObject({ type: z.literal('reset'), target: name }),
+  z.strictObject({
+    type: z.literal('impulse'),
+    target: name,
+    vector: z.tuple([scalar, scalar, scalar]),
+  }),
+  z.strictObject({ type: z.literal('finish'), status: z.enum(['won', 'lost']) }),
+])
+const trigger = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('enter'), entity: name }),
+  z.strictObject({ type: z.literal('exit'), entity: name }),
+  z.strictObject({ type: z.literal('contact'), entity: name, other: name }),
+  z.strictObject({ type: z.literal('action') }),
+  z.strictObject({ type: z.literal('timer'), ticks: z.int().min(1).max(1e7) }),
+])
+export const sandboxSchema = z.strictObject({
+  mode: z.literal('sandbox'),
+  player: name,
+  instructions: z.string().trim().min(1).max(180),
+  goal: z.int().positive().max(1e6),
+  entities: z.record(name, component),
+  rules: z
+    .array(
+      z.strictObject({
+        on: trigger,
+        once: z.boolean().default(false),
+        touching: z.tuple([name, name]).optional(),
+        minScore: z.int().optional(),
+        actions: z.array(action).min(1).max(32),
+      }),
+    )
+    .max(256),
+})
+export type GameEvent = { type: string; entity: string; other?: string; tick: number }
+
+export function validateSandbox(frame: Frame) {
+  const { game } = frame.scene
+  const physics = expandedPhysics(frame.scene)
+  if (!game || !('mode' in game) || game.mode !== 'sandbox') throw Error('Expected sandbox game')
+  if (!physics) throw Error('Sandbox requires physics')
+  const bodies = physics.bodies
+  function check(id: string, role: 'object' | 'body' | 'dynamic' = 'object') {
+    if (!Object.hasOwn(frame.model.objects, id)) throw Error('Unknown entity ' + id)
+    if (role !== 'object' && !Object.hasOwn(bodies, id)) throw Error('Missing body ' + id)
+    if (role === 'dynamic' && bodies[id].type !== 'dynamic') throw Error('Expected dynamic body ' + id)
+  }
+  check(game.player, 'dynamic')
+  for (const [id, c] of Object.entries(game.entities)) {
+    check(id, c.controller ? 'dynamic' : 'object')
+    if (c.sensor) check(c.sensor.watch ?? game.player, 'dynamic')
+  }
+  for (const { on, actions, touching } of game.rules) {
+    if (touching) {
+      check(touching[0], 'body')
+      check(touching[1], 'body')
+      if (touching[0] === touching[1]) throw Error('Contact needs distinct bodies')
+    }
+    if (on.type === 'contact') {
+      check(on.entity, 'body')
+      check(on.other, 'body')
+      if (on.entity === on.other) throw Error('Contact needs distinct bodies')
+    }
+    if ((on.type === 'enter' || on.type === 'exit') && !game.entities[on.entity]?.sensor)
+      throw Error('Missing sensor ' + on.entity)
+    for (const a of actions) {
+      if (a.type === 'impulse' || a.type === 'reset') check(a.target, 'dynamic')
+      if (a.type === 'enable') check(a.target)
+    }
+  }
+  return { game, bodies }
+}

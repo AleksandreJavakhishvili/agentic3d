@@ -1,3 +1,4 @@
+import { expandedPhysics } from './game/prefabs.js'
 import { readShot, aspectSchema, fitShot, sceneShot } from './shot.js'
 import { lightingShape, optimizeLighting } from './lighting.js'
 import { importOBJ } from './assets.js'
@@ -93,7 +94,8 @@ export const commands = {
       if (a.backend && scene.physics) scene.physics.backend = a.backend
       const frame = evaluate(scene)
       if (
-        (Math.ceil(a.steps / a.stride) + 1) * Object.keys(frame.scene.physics?.bodies ?? {}).length >
+        (Math.ceil(a.steps / a.stride) + 1) *
+          Object.keys(expandedPhysics(frame.scene)?.bodies ?? {}).length >
         20000
       )
         throw Error('Too many poses, increase stride')
@@ -101,7 +103,7 @@ export const commands = {
     },
   ),
   play: command(
-    'Run a deterministic headless game replay.',
+    'Replay fixed ticks from spawn. Sandbox returns body transforms, hidden entities and the latest 128 events.',
     { ...read, inputs: inputSchema },
     (store, a) => playGame(evaluate(store.get(a.revision).scene), a.inputs),
   ),

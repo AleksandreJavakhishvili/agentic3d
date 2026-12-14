@@ -1,3 +1,4 @@
+import { expandedParts } from './game/prefabs.js'
 import { execFile } from 'node:child_process'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -14,12 +15,13 @@ export async function exportCad(
 ) {
   if (format !== 'step' && format !== 'stl') throw Error('Expected step or stl')
   const meshes = new Map<string, Pick<Frame['model']['meshes'][string], 'positions' | 'indices'>>()
+  const { parts } = expandedParts(scene)
   const objects = Object.entries(model.objects)
     .filter(([, o]) => material === undefined || o.material === material)
     .map(([name, { mesh, matrix }]) => {
       const { positions, indices } = model.meshes[mesh]
       meshes.set(mesh, { positions, indices })
-      const part = scene.parts?.[name]
+      const part = parts[name]
       const shape = part && mesh === 'primitive-' + part.shape ? part.shape : undefined
       const torus =
         scene.generator === 'torus' && name === 'form' && mesh === 'form' ? scene.parameters : undefined

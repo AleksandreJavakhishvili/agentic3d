@@ -4,10 +4,8 @@ import { animationSchema } from './animation.js'
 import { physicsSchema } from './physics.js'
 import { assetSchema } from './assets.js'
 import { z } from 'zod'
-export const id = z
-  .string()
-  .regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/)
-  .refine((k) => !Object.hasOwn(Object.prototype, k))
+import { id } from './id.js'
+export { id }
 const coordinate = z.number().min(-10000).max(10000)
 const vec = z.tuple([coordinate, coordinate, coordinate])
 const color = z.string().regex(/^#[a-fA-F0-9]{6}$/)
@@ -43,6 +41,16 @@ const part = z.strictObject({
   dimensions: z.tuple([size, size, size]),
   rotation: vec.optional().describe('XYZ degrees'),
 })
+const prefab = z.strictObject({
+  parts: z.record(id, part),
+  bodies: physicsSchema.shape.bodies.optional(),
+})
+const instance = z.strictObject({
+  prefab: id,
+  position: vec,
+  rotation: vec.optional(),
+  materials: z.record(id, id).optional().describe('Local part to replacement material'),
+})
 export const sceneSchema = z.strictObject({
   version: z.literal(1),
   environment: z
@@ -56,6 +64,8 @@ export const sceneSchema = z.strictObject({
   name: z.string().trim().min(1).max(80),
   generator: z.enum(['eternity-band', 'torus', 'assembly']),
   parts: z.record(id, part).optional(),
+  prefabs: z.record(id, prefab).optional(),
+  instances: z.record(id, instance).optional(),
   parameters: z.record(id, z.number()),
   materials: z.record(id, material),
   camera,
@@ -69,6 +79,8 @@ export const patchSchema = sceneSchema
     game: gameSchema.nullable(),
     animation: animationSchema.nullable(),
     parts: z.record(id, part.partial().nullable()),
+    prefabs: z.record(id, prefab.nullable()),
+    instances: z.record(id, instance.partial().nullable()),
     camera: camera.partial(),
     lights: z.record(id, light.partial()),
     materials: z.record(id, material.partial()),

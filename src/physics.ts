@@ -1,3 +1,4 @@
+import { expandedPhysics } from './game/prefabs.js'
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
 import type { Frame } from './types.js'
@@ -33,8 +34,9 @@ export const physicsSchema = z.strictObject({
 })
 
 function prepare(frame: Frame) {
-  if (!('physics' in frame.scene) || frame.scene.physics === undefined) return
-  const { gravity, dt, bodies, backend } = physicsSchema.parse(frame.scene.physics)
+  const config = expandedPhysics(frame.scene)
+  if (!config) return
+  const { gravity, dt, bodies, backend } = physicsSchema.parse(config)
   const names = Object.keys(bodies).sort()
   if (!names.length) throw Error('Physics needs at least one body')
   const bounds = new Map<string, Box3>()
@@ -84,40 +86,123 @@ export function validatePhysics(frame: Frame): void {
 
 export type PhysicsInput = Omit<NonNullable<ReturnType<typeof prepare>>, 'backend'>
 type Transforms = Record<string, number[]>
+type Impulse = [number, number, number]
+type Solver = {
+  step(): void
+  contacts(): [string, string][]
+  transforms(): Transforms
+  free(): void
+  impulse(index: number, delta: Impulse): void
+  reset(index: number): void
+  enable(index: number, enabled: boolean): void
+}
 export type PhysicsBackend = {
   name: string
-  create(input: PhysicsInput): Promise<{
-    step(): void
-    contacts(): [string, string][]
-    transforms(): Transforms
-    free(): void
-  }>
+  create(input: PhysicsInput): Promise<Solver>
 }
+
+// Vite define for single-file games. Ordinary builds load only the requested module.
+declare const __EXPLORATIUM_NATIVE_ONLY__: boolean
+async function loadBackend(name: PhysicsInputName) {
+  if (name === 'native') return (await import('./physics/native.js')).backend
+  if (typeof __EXPLORATIUM_NATIVE_ONLY__ !== 'undefined' && __EXPLORATIUM_NATIVE_ONLY__)
+    throw Error('This game was built for native physics only')
+  return (await import('./physics/rapier.js')).backend
+}
+type PhysicsInputName = z.infer<typeof physicsEngineSchema>
+
+/** One fixed-step world. Snapshots belong to the caller. Dispose with free(). */
+export async function openPhysics(frame: Frame) {
+  const input = prepare(frame)
+  if (!input) throw Error('Scene has no physics')
+  const { instances, dt } = input
+  const backend = await loadBackend(input.backend)
+  const solver = await backend.create(input)
+  const indices = new Map(instances.map(({ name }, i) => [name, i]))
+  const disabled = new Set<string>()
+  const invalidated = new Set<string>()
+  // Keep authored matrices exact until integration, even for f32 backends.
+  const authored = new Set(indices.keys())
+  let freed = false
+  function check() {
+    if (freed) throw Error('Physics world has been freed')
+  }
+  function index(name: string, dynamic = false) {
+    check()
+    const i = indices.get(name)
+    if (i === undefined) throw Error('Unknown physics body ' + name)
+    if (dynamic && instances[i].config.type !== 'dynamic') throw Error('Expected dynamic body ' + name)
+    return i
+  }
+  return {
+    backend: backend.name,
+    dt,
+    step() {
+      check()
+      solver.step()
+      invalidated.clear()
+      for (const name of authored) if (!disabled.has(name)) authored.delete(name)
+    },
+    contacts() {
+      check()
+      return solver
+        .contacts()
+        .filter((pair) => !pair.some((name) => disabled.has(name) || invalidated.has(name)))
+    },
+    transforms() {
+      check()
+      const matrices = solver.transforms()
+      for (const name of authored) matrices[name] = instances[indices.get(name)!].matrix.slice()
+      return matrices
+    },
+    /** Linear impulse at the center of mass, in kg mm/s. Disabled bodies ignore inputs. */
+    impulse(name: string, delta: Impulse) {
+      const i = index(name, true)
+      if (
+        !Array.isArray(delta) ||
+        delta.length !== 3 ||
+        !Number.isFinite(delta[0]) ||
+        !Number.isFinite(delta[1]) ||
+        !Number.isFinite(delta[2])
+      )
+        throw Error('Expected finite XYZ impulse')
+      if (!disabled.has(name)) solver.impulse(i, delta)
+    },
+    reset(name: string) {
+      solver.reset(index(name, true))
+      authored.add(name)
+      invalidated.add(name)
+    },
+    enable(name: string, enabled: boolean) {
+      const i = index(name)
+      if (typeof enabled !== 'boolean') throw Error('Expected boolean enabled state')
+      if (disabled.has(name) === !enabled) return
+      solver.enable(i, enabled)
+      if (enabled) disabled.delete(name)
+      else disabled.add(name)
+      invalidated.add(name)
+    },
+    free() {
+      if (freed) return
+      freed = true
+      solver.free()
+    },
+  }
+}
+export type PhysicsWorld = Awaited<ReturnType<typeof openPhysics>>
 
 export async function simulate(frame: Frame, steps: number, stride: number) {
   if (!Number.isSafeInteger(steps) || steps < 0) throw Error('Expected nonnegative integer steps')
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
-  const input = prepare(frame)
-  if (!input) throw Error('Scene has no physics')
-  const { backend } =
-    input.backend === 'native'
-      ? await import('./physics/native.js')
-      : await import('./physics/rapier.js')
-  const world = await backend.create(input)
+  const world = await openPhysics(frame)
   try {
-    const frames = [
-      {
-        step: 0,
-        contacts: [] as [string, string][],
-        transforms: Object.fromEntries(input.instances.map(({ name, matrix }) => [name, matrix])),
-      },
-    ]
+    const frames = [{ step: 0, contacts: world.contacts(), transforms: world.transforms() }]
     for (let step = 1; step <= steps; step++) {
       world.step()
       if (step % stride === 0 || step === steps)
         frames.push({ step, contacts: world.contacts(), transforms: world.transforms() })
     }
-    return { backend: backend.name, dt: input.dt, frames }
+    return { backend: world.backend, dt: world.dt, frames }
   } finally {
     world.free()
   }

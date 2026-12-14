@@ -54,9 +54,30 @@ export const backend: PhysicsBackend = {
           .setRestitution(config.restitution)
         if (config.type === 'dynamic') shape.setMass(config.mass)
         names.set(world.createCollider(shape, body).handle, instance.name)
+        // Make impulses valid before the very first integration step.
+        if (config.type === 'dynamic') body.recomputeMassPropertiesFromColliders()
         return { body, instance }
       })
       return {
+        impulse(i, delta) {
+          bodies[i].body.applyImpulse(new Vector3(...delta), true)
+        },
+        reset(i) {
+          const {
+            body,
+            instance: { position, rotation, config },
+          } = bodies[i]
+          if (config.type !== 'dynamic') return
+          body.setTranslation(position, true)
+          body.setRotation(rotation, true)
+          body.setLinvel(new Vector3(...config.velocity), true)
+          body.setAngvel(new Vector3(...config.angularVelocity), true)
+        },
+        enable(i, enabled) {
+          const { body } = bodies[i]
+          body.setEnabled(enabled)
+          if (enabled && body.isDynamic()) body.wakeUp()
+        },
         step: () => world.step(),
         contacts(): [string, string][] {
           const pairs: [string, string][] = []
@@ -64,11 +85,15 @@ export const backend: PhysicsBackend = {
             world.narrowPhase.contactPairsWith(handle, (other) => {
               const peer = names.get(other)!
               if (name >= peer) return
-              // The narrow phase also retains nearby pairs without active solver contacts.
-              let touching = false
-              world.narrowPhase.contactPair(handle, other, world.bodies, (manifold) => {
-                if (manifold.numSolverContacts() > 0) touching = true
-              })
+              // The narrow phase can retain stale solver contacts after separation.
+              // Query the current shapes, also keeping short impacts within this tick.
+              let touching = !!world.getCollider(handle).contactCollider(world.getCollider(other), 0.02)
+              if (!touching)
+                world.narrowPhase.contactPair(handle, other, world.bodies, (manifold) => {
+                  for (let i = 0; i < manifold.numContacts(); i++) {
+                    if (manifold.contactImpulse(i) > 0) touching = true
+                  }
+                })
               if (touching) pairs.push([name, peer])
             })
           }

@@ -2,6 +2,10 @@
 
 Exploratium is a local 3D creation environment operated by external agents. The CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or macOS viewer. Two native renderers run independently of third-party 3D applications.
 
+## Play Moon Orchard
+
+[Open the offline physics game](../Moon%20Orchard.html). [Authoring and SDK guide](docs/SANDBOX.md) · [Reusable assemblies](docs/PREFABS.md)
+
 ## Play Sunskip
 
 [Open the offline flight game](../Sunskip.html) or rebuild it with `npm run sunskip` from `studio/`. See [game controls and authoring](docs/GAME.md).
@@ -65,4 +69,4 @@ The default workspace is `.local`. Set EXPLORATIUM_HOME to the same absolute dir
 - [Lighting optimization](docs/LIGHTING.md), [Metal host](docs/METAL.md), [render benchmarks](docs/BENCHMARK.md)
 - [Keyframes](docs/ANIMATION.md), [rigid bodies](docs/PHYSICS.md), [native and Rapier comparison](docs/PHYSICS-BENCHMARK.md), [video](docs/MOVIE.md), [standalone games](docs/GAME.md)
 
-Run `npm run showcase` to produce three standalone HTML games, a modeled tea set, and three videos in `release/Showcase` using a temporary project. Run `npm run study` against the ring to produce six images. The original [Majestic Allegra listing](https://majestic-ny.com/products/allegra-eternity-band) informed the estimated ring proportions. The example is a visualization with approximate materials and individually modeled pieces. It has no manufacturing tolerance or stone certification.
+Run `npm run showcase` to produce four standalone HTML games, a modeled tea set, and three videos in `release/Showcase` using a temporary project. Run `npm run study` against the ring to produce six images. The original [Majestic Allegra listing](https://majestic-ny.com/products/allegra-eternity-band) informed the estimated ring proportions. The example is a visualization with approximate materials and individually modeled pieces. It has no manufacturing tolerance or stone certification.

@@ -1,0 +1,66 @@
+import type { Scene } from '../types.js'
+
+type Parts = NonNullable<Scene['parts']>
+type Body = NonNullable<Scene['physics']>['bodies'][string]
+
+function objectId(instance: string, local: string) {
+  const name = instance + '_' + local
+  if (name.length > 64) throw Error('Prefab object ID exceeds 64 characters: ' + name)
+  return name
+}
+
+function* placements(scene: Scene) {
+  for (const [prefix, instance] of Object.entries(scene.instances ?? {})) {
+    const prefab = scene.prefabs?.[instance.prefab]
+    if (!prefab) throw Error('Unknown prefab ' + instance.prefab + ' for ' + prefix)
+    yield { prefix, instance, prefab }
+  }
+}
+
+// Keep the authored scene compact. Only root parts receive an instance pose.
+export function expandedParts(scene: Scene) {
+  const parts: Parts = scene.instances ? { ...scene.parts } : (scene.parts ?? {})
+  const roots = new Map<string, NonNullable<Scene['instances']>[string]>()
+  let count = Object.keys(parts).length
+  if (count > 512) throw Error('Limit of 512 parts exceeded')
+  for (const [name, prefab] of Object.entries(scene.prefabs ?? {})) {
+    const names = Object.keys(prefab.parts)
+    if (!names.length || names.length > 512) throw Error('Expected 1–512 parts in prefab ' + name)
+    for (const local of Object.keys(prefab.bodies ?? {}))
+      if (!Object.hasOwn(prefab.parts, local)) throw Error('Unknown prefab body ' + name + '.' + local)
+    for (const part of Object.values(prefab.parts))
+      if (part.parent && !Object.hasOwn(prefab.parts, part.parent))
+        throw Error('Missing parent in prefab ' + name + ': ' + part.parent)
+  }
+  for (const { prefix, instance, prefab } of placements(scene)) {
+    for (const local of Object.keys(instance.materials ?? {}))
+      if (!Object.hasOwn(prefab.parts, local)) throw Error('Unknown material override part ' + local)
+    for (const [local, part] of Object.entries(prefab.parts)) {
+      if (++count > 512) throw Error('Limit of 512 parts exceeded')
+      const name = objectId(prefix, local)
+      if (Object.hasOwn(parts, name)) throw Error('Duplicate object ' + name)
+      if (!part.parent) roots.set(name, instance)
+      parts[name] = {
+        ...part,
+        parent: part.parent ? objectId(prefix, part.parent) : null,
+        material: instance.materials?.[local] ?? part.material,
+      }
+    }
+  }
+  return { parts, roots }
+}
+
+/** Body velocities use world axes, just like explicitly authored bodies. */
+export function expandedPhysics(scene: Scene): Scene['physics'] {
+  if (!scene.instances) return scene.physics
+  const bodies: Record<string, Body> = { ...scene.physics?.bodies }
+  for (const { prefix, prefab } of placements(scene)) {
+    for (const [local, body] of Object.entries(prefab.bodies ?? {})) {
+      if (!scene.physics) throw Error('Prefab bodies require scene.physics with a bodies map')
+      const name = objectId(prefix, local)
+      if (Object.hasOwn(bodies, name)) throw Error('Duplicate physics body ' + name)
+      bodies[name] = body
+    }
+  }
+  return scene.physics && { ...scene.physics, bodies }
+}

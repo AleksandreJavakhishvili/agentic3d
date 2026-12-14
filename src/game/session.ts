@@ -1,0 +1,215 @@
+import { openPhysics } from '../physics.js'
+import { validateSandbox, type GameEvent } from './rules.js'
+import type { Frame } from '../types.js'
+import { expandedParts } from './prefabs.js'
+import { Vector3, Matrix4 } from 'three'
+
+const pairKey = (a: string, b: string) => (a < b ? a + ':' + b : b + ':' + a)
+type Input = { x: number; y: number; action?: boolean }
+export async function createSession(frame: Frame) {
+  const { game, bodies } = validateSandbox(frame)
+  // Attach visual descendants using relative world transforms. Bodies are independent roots.
+  const parts = expandedParts(frame.scene).parts
+  const children = new Map<string, { root: string; local: Matrix4 }>()
+  for (const [id, part] of Object.entries(parts)) {
+    if (Object.hasOwn(bodies, id)) continue
+    let root = part.parent
+    while (root && !Object.hasOwn(bodies, root)) root = parts[root]?.parent
+    if (root) {
+      const inverse = new Matrix4().fromArray(frame.model.objects[root].matrix).invert()
+      children.set(id, {
+        root,
+        local: inverse.multiply(new Matrix4().fromArray(frame.model.objects[id].matrix)),
+      })
+    }
+  }
+  const world = await openPhysics(frame)
+  function transforms() {
+    const matrices = world.transforms()
+    for (const [id, { root, local }] of children)
+      matrices[id] = new Matrix4().fromArray(matrices[root]).multiply(local).toArray()
+    return matrices
+  }
+  const { dt } = world
+  let closed = false,
+    pressed = false,
+    ticks = 0,
+    score = 0
+  let status: 'playing' | 'won' | 'lost' = 'playing'
+  let poses = transforms()
+  const hidden = new Set<string>(),
+    inside = new Set<string>(),
+    spent = new Set<number>()
+  const components = Object.entries(game.entities)
+  const velocities = new Map<string, Vector3>()
+  function clearVelocity(id: string) {
+    if (!game.entities[id]?.controller) return
+    const body = bodies[id]
+    if (body.type === 'dynamic') velocities.set(id, new Vector3(...body.velocity))
+  }
+  for (const [id, c] of components) if (c.controller) clearVelocity(id)
+  const events: GameEvent[] = []
+  let touching = new Set<string>()
+  const point = (id: string, matrices = poses) =>
+    new Vector3().fromArray(matrices[id] ?? frame.model.objects[id].matrix, 12)
+  function emit(type: string, entity: string, other?: string) {
+    events.push({ type, entity, tick: ticks, ...(other ? { other } : {}) })
+    if (events.length > 128) events.shift()
+  }
+  function step(input: Input) {
+    if (closed) throw Error('Session closed')
+    if (status !== 'playing') return
+    if (![input.x, input.y].every((v) => Number.isFinite(v) && Math.abs(v) <= 1))
+      throw Error('Invalid input axis')
+    ticks++
+    const action = !!input.action && !pressed
+    pressed = !!input.action
+    const length = Math.max(1, Math.hypot(input.x, input.y))
+    for (const [id, velocity] of velocities) {
+      if (hidden.has(id)) continue
+      const controller = game.entities[id].controller!
+      const body = bodies[id]
+      if (body.type !== 'dynamic') continue
+      const force = body.mass * (1 - Math.exp(-dt * controller.response))
+      const target = controller.speed / length
+      world.impulse(id, [
+        (input.x * target - velocity.x) * force,
+        (input.y * target - velocity.y) * force,
+        0,
+      ])
+    }
+    world.step()
+    const previous = poses
+    poses = transforms()
+    for (const [id, v] of velocities)
+      v.set((poses[id][12] - previous[id][12]) / dt, (poses[id][13] - previous[id][13]) / dt, 0)
+    const entered = new Set<string>(),
+      exited = new Set<string>()
+    for (const [id, { sensor }] of components) {
+      if (!sensor) continue
+      const actor = sensor.watch ?? game.player
+      const visible = !hidden.has(id) && !hidden.has(actor)
+      const end = point(actor).sub(point(id))
+      const hit = visible && end.lengthSq() <= sensor.radius ** 2
+      // Detect a complete transit even when both endpoints lie outside a small sensor.
+      if (visible && !hit && !inside.has(id)) {
+        const start = point(actor, previous).sub(point(id, previous))
+        const delta = end.clone().sub(start)
+        const t = -start.dot(delta) / delta.lengthSq()
+        if (t > 0 && t < 1 && start.addScaledVector(delta, t).lengthSq() <= sensor.radius ** 2) {
+          entered.add(id)
+          exited.add(id)
+          emit('enter', id, actor)
+          emit('exit', id, actor)
+        }
+      }
+      if (hit && !inside.has(id)) {
+        entered.add(id)
+        inside.add(id)
+        emit('enter', id, actor)
+      }
+      if (!hit && inside.delete(id)) {
+        exited.add(id)
+        emit('exit', id, actor)
+      }
+    }
+    const began = new Set<string>(),
+      contacts = new Set<string>()
+    for (const [a, b] of world.contacts()) {
+      const pair = pairKey(a, b)
+      contacts.add(pair)
+      if (!touching.has(pair)) {
+        began.add(pair)
+        emit('contact', a, b)
+      }
+    }
+    touching = contacts
+    if (action) emit('action', game.player)
+    for (const [index, { on, actions, once, minScore, touching: required }] of game.rules.entries()) {
+      if (spent.has(index) || (minScore !== undefined && score < minScore)) continue
+      if (required && !contacts.has(pairKey(...required))) continue
+      const active =
+        on.type === 'timer'
+          ? ticks % on.ticks === 0
+          : on.type === 'action'
+            ? action
+            : on.type === 'contact'
+              ? began.has(pairKey(on.entity, on.other))
+              : on.type === 'enter'
+                ? entered.has(on.entity)
+                : exited.has(on.entity)
+      if (!active) continue
+      if (once) spent.add(index)
+      const source = 'entity' in on ? on.entity : game.player
+      if (on.type === 'timer') emit('timer', source)
+      for (const a of actions) {
+        switch (a.type) {
+          case 'score':
+            score += a.amount
+            emit('score', source)
+            break
+          case 'finish':
+            status = a.status
+            break
+          case 'reset':
+            world.reset(a.target)
+            clearVelocity(a.target)
+            poses = transforms()
+            emit('reset', a.target)
+            break
+          case 'impulse':
+            if (!hidden.has(a.target)) {
+              world.impulse(a.target, a.vector)
+              emit('impulse', a.target)
+            }
+            break
+          case 'enable':
+            if (a.value) hidden.delete(a.target)
+            else hidden.add(a.target)
+            if (Object.hasOwn(bodies, a.target)) world.enable(a.target, a.value)
+            emit(a.value ? 'enabled' : 'disabled', a.target)
+            break
+        }
+        if (status !== 'playing') break
+      }
+      if (status !== 'playing') break
+    }
+    if (status === 'playing' && score >= game.goal) status = 'won'
+    if (status !== 'playing') emit(status, game.player)
+  }
+  function snapshot() {
+    const invisible = new Set(hidden)
+    for (const [id, { root }] of children) if (hidden.has(root)) invisible.add(id)
+    return {
+      ticks,
+      status,
+      score,
+      transforms: structuredClone(poses),
+      hidden: [...invisible],
+      events: events.map((e) => ({ ...e })),
+    }
+  }
+  return {
+    dt,
+    backend: world.backend,
+    step,
+    snapshot,
+    free() {
+      if (!closed) {
+        closed = true
+        world.free()
+      }
+    },
+  }
+}
+
+export async function replay(frame: Frame, inputs: (Input & { ticks: number })[]) {
+  const session = await createSession(frame)
+  try {
+    for (const { ticks, ...axes } of inputs) for (let i = 0; i < ticks; i++) session.step(axes)
+    const result = session.snapshot()
+    return { ...result, won: result.status === 'won', backend: session.backend, dt: session.dt }
+  } finally {
+    session.free()
+  }
+}

@@ -1,3 +1,4 @@
+import { expandedPhysics } from './game/prefabs.js'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
@@ -26,7 +27,7 @@ async function prepare(scene: Scene, frames: number, fps: number) {
   if (!scene.physics) return (i: number) => evaluate(sampleScene(scene, i / fps))
 
   const frame = evaluate(scene)
-  const config = frame.scene.physics!
+  const config = expandedPhysics(frame.scene)!
   // Keep only output poses for integral ratios. Otherwise round absolute times
   // to solver steps, so fractional steps never accumulate timing drift.
   const ratio = 1 / (fps * config.dt)

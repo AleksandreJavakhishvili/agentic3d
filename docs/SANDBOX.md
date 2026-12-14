@@ -1,0 +1,72 @@
+# Author a physics game
+
+[Moon Orchard](../examples/orchard.json) is an ordinary assembly with materials, a camera, physics, [prefabs](PREFABS.md) and game rules. The player loads the same JSON as the studio. No game-specific source is required to change its layout, controls, goals or trigger responses.
+
+## Run the example
+
+Open [the standalone game](../../Moon%20Orchard.html) in a WebGL 2 browser. Roll the white moon with WASD, arrows or the touch stick. Collect the upper-left sun to open the gate. Cross the top lane, then turn down the right edge. Press Space or Action a little before reaching the striped rail. The red pool returns the moon to its starting point. P pauses and R restarts.
+
+Use this isolated project to test the route and build a fresh copy from `studio/`. The final command prints the standalone file path.
+
+```sh
+(
+  export EXPLORATIUM_HOME="$(mktemp -d)"
+  npm run -s open -- examples/orchard.json
+  npm run -s x play '{"inputs":[{"x":0,"y":1,"ticks":190},{"x":1,"y":0,"ticks":300},{"x":0,"y":-1,"ticks":60},{"x":0,"y":-1,"action":true,"ticks":100}]}'
+  npm run -s x package_game
+)
+```
+
+The same arguments work through MCP and the TypeScript SDK. Each play call starts from the chosen revision. The packaged game uses the physics backend saved in that revision. To switch engines, replace the physics field with its full configuration and a different backend. Package again. Native-only builds exclude Rapier.
+
+## Entities and components
+
+Set `game.mode` to `sandbox`. Each evaluated object is addressable by name. A [prefab instance](PREFABS.md) named `east` with a part named `core` exposes `east_core`. Put collision bodies in physics and components in `game.entities`. The player must be a dynamic body. A controller is optional.
+
+- A controller applies horizontal impulses toward the requested XY velocity. Speed is in mm/s and response sets how quickly the body approaches that speed. Controllers share a single player's axes. The controller estimates velocity from consecutive poses.
+- A sensor watches a dynamic actor's origin within a spherical radius in millimetres. The player is the default actor. Set `watch` to another body's name to detect a movable puzzle piece. A segment test also detects a complete crossing within one step.
+- Parts without bodies follow their nearest physics ancestor. A part with a separate body moves independently. Enable actions target one object and disable collision and motion if it has a body. Attached visuals follow their body's visibility.
+
+## Rules
+
+Each fixed tick applies control input, advances the selected solver, collects contacts and sensor crossings, then evaluates rules in array order. Use `on.type` to select an event.
+
+| Trigger | Parameters | Fires |
+| --- | --- | --- |
+| enter, exit | entity | At the boundary of a sensor |
+| contact | entity, other | When two bodies begin touching |
+| action | none | On the rising edge of the action button |
+| timer | ticks | At every positive multiple of the interval |
+
+A rule can require `minScore`, a current `touching` pair, or `once` per session. Available actions add score, enable or disable an object, reset a dynamic body, apply a 3D impulse in kg mm/s, or finish with won or lost status. An explicit finish stops subsequent actions. Otherwise reaching the score goal at the end of the step wins. A reset restores the body's authored pose and velocities while retaining score and trigger history.
+
+For example, this rule lets the moon jump only from the deck.
+
+```json
+{
+  "on": { "type": "action" },
+  "touching": ["moon", "deck"],
+  "actions": [{ "type": "impulse", "target": "moon", "vector": [0, 0, 55] }]
+}
+```
+
+## Live SDK control
+
+```ts
+import { readFileSync } from 'node:fs'
+import { createSession, evaluate } from './src/sdk.js'
+
+const frame = evaluate(JSON.parse(readFileSync('examples/orchard.json', 'utf8')))
+const run = await createSession(frame)
+try {
+  for (let tick = 0; tick < 190; tick++) run.step({ x: 0, y: 1 })
+  const { score, hidden, events, transforms } = run.snapshot()
+  console.log(score, hidden, events, transforms.moon.slice(12, 15))
+} finally {
+  run.free()
+}
+```
+
+The snapshot contains world transforms of bodies and attached visuals, the hidden IDs, score, tick, status and the most recent 128 events. Read static transforms from the evaluated frame. The session owns the world until freed. A snapshot is an observation and lacks internal solver state. Replay the same input sequence on the same build to reproduce a run. Different solvers can take different paths.
+
+The bundled player supports a fixed orthographic camera, studio-style game lights, simple materials, one local input stream and a score HUD. Other game modes keep their own movement rules. Custom behavior types still require engine code.

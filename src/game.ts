@@ -1,3 +1,5 @@
+import { sandboxSchema, validateSandbox } from './game/rules.js'
+import { replay } from './game/session.js'
 import { corridor, flight, type Course } from './game/flight.js'
 import { z } from 'zod'
 import { exportDirectory, root } from './workspace.js'
@@ -34,7 +36,7 @@ const flightSchema = z.strictObject({
   goal: z.int().min(1),
   speed: z.number().min(1).max(100),
 })
-export const gameSchema = z.union([collectionSchema, flightSchema])
+export const gameSchema = z.union([collectionSchema, flightSchema, sandboxSchema])
 function course(frame: Frame): Course {
   const { player, gates, speed, goal } = flightSchema.parse(frame.scene.game)
   if (goal > gates.length || new Set([player, ...gates]).size !== gates.length + 1)
@@ -63,6 +65,10 @@ function course(frame: Frame): Course {
   })
   return { player, spawn: [x, y, z], gates: rings, goal, speed }
 }
+function isSandbox(frame: Frame) {
+  const g = frame.scene.game
+  return g && 'mode' in g && g.mode === 'sandbox'
+}
 function isFlight(frame: Frame) {
   const game = frame.scene.game
   return game && 'mode' in game && game.mode === 'flight'
@@ -73,6 +79,7 @@ export const inputSchema = z
     z.strictObject({
       x: axis,
       y: axis,
+      action: z.boolean().optional(),
       ticks: z.number().int().min(1).max(600),
     }),
   )
@@ -156,11 +163,13 @@ function level(frame: Frame): Level {
 }
 
 export function validateGame(frame: Frame): void {
-  if (isFlight(frame)) course(frame)
+  if (isSandbox(frame)) validateSandbox(frame)
+  else if (isFlight(frame)) course(frame)
   else if (frame.scene.game !== undefined) level(frame)
 }
 
 export function playGame(frame: Frame, inputs: z.input<typeof inputSchema>): unknown {
+  if (isSandbox(frame)) return replay(frame, inputSchema.parse(inputs))
   if (isFlight(frame)) {
     const config = course(frame)
     const run = flight(config)
@@ -192,9 +201,13 @@ export function playGame(frame: Frame, inputs: z.input<typeof inputSchema>): unk
 
 export async function packageGame(frame: Frame, revision: number): Promise<{ html: string }> {
   const flying = isFlight(frame)
+  const sandbox = isSandbox(frame)
+  if (sandbox) validateSandbox(frame)
+  const entry = sandbox ? 'sandbox-browser' : flying ? 'pilot' : 'browser'
+  const template = sandbox ? 'sandbox' : flying ? 'flight' : 'page'
   const data = JSON.stringify({
     frame,
-    level: flying ? course(frame) : level(frame),
+    level: sandbox ? undefined : flying ? course(frame) : level(frame),
     revision,
   }).replaceAll('<', '\\u003c')
   const { build } = await import('vite')
@@ -204,10 +217,11 @@ export async function packageGame(frame: Frame, revision: number): Promise<{ htm
     publicDir: false,
     envFile: false,
     logLevel: 'silent',
+    define: { __EXPLORATIUM_NATIVE_ONLY__: JSON.stringify(frame.scene.physics?.backend === 'native') },
     build: {
       write: false,
       lib: {
-        entry: fileURLToPath(new URL(flying ? './game/pilot.ts' : './game/browser.ts', import.meta.url)),
+        entry: fileURLToPath(new URL('./game/' + entry + '.ts', import.meta.url)),
         formats: ['iife'],
         name: 'Game',
       },
@@ -218,10 +232,7 @@ export async function packageGame(frame: Frame, revision: number): Promise<{ htm
   if (!('output' in bundle) || bundle.output.length !== 1 || bundle.output[0].type !== 'chunk')
     throw Error('Expected one game bundle')
   const script = bundle.output[0].code.replace(/<\/script/gi, '<\\/script')
-  const page = await readFile(
-    new URL(flying ? './game/flight.html' : './game/page.html', import.meta.url),
-    'utf8',
-  )
+  const page = await readFile(new URL('./game/' + template + '.html', import.meta.url), 'utf8')
   const folder = await exportDirectory(revision)
   const html = join(folder, 'index.html')
   const scripts = `<script type="application/json" id="data">${data}</script><script>${script}</script>`

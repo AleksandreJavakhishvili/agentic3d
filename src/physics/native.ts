@@ -9,6 +9,7 @@ function makeBody(instance: Instance) {
   const invMass = dynamic ? 1 / config.mass : 0
   return {
     instance,
+    enabled: true,
     radius,
     invMass,
     travel: new Vector3(),
@@ -105,6 +106,7 @@ export const backend: PhysicsBackend = {
     const contacts = new Map<number, [string, string]>()
     function integrate(h: number) {
       for (const b of moving) {
+        if (!b.enabled) continue
         b.travel
           .copy(b.velocity)
           .multiplyScalar(h)
@@ -122,7 +124,9 @@ export const backend: PhysicsBackend = {
         let penetrations = false
         for (let i = 0; i < moving.length; i++) {
           const a = moving[i]
+          if (!a.enabled) continue
           const pair = (b: Body, index: number) => {
+            if (!b.enabled) return
             const c = contact(a, b)
             if (!c) return
             const key = i * bodies.length + index
@@ -138,10 +142,22 @@ export const backend: PhysicsBackend = {
       }
     }
     return {
+      impulse(i, delta) {
+        const b = bodies[i]
+        b.velocity.addScaledVector(new Vector3(...delta), b.invMass)
+      },
+      reset(i) {
+        const b = bodies[i]
+        Object.assign(b, makeBody(b.instance), { enabled: b.enabled })
+      },
+      enable(i, enabled) {
+        bodies[i].enabled = enabled
+      },
       step() {
         contacts.clear()
         let count = 1
         for (const b of moving) {
+          if (!b.enabled) continue
           const config = b.instance.config
           if (config.type === 'dynamic' && config.ccd) {
             const travel = (b.velocity.length() + g.length() * dt) * dt
@@ -152,7 +168,7 @@ export const backend: PhysicsBackend = {
           throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
         for (let i = 0; i < count; i++) integrate(dt / count)
       },
-      contacts: () => [...contacts.values()].sort(),
+      contacts: () => [...contacts.values()].sort().map(([a, b]): [string, string] => [a, b]),
       transforms: () => Object.fromEntries(bodies.map((b) => [b.instance.name, transform(b)])),
       free() {
         contacts.clear()

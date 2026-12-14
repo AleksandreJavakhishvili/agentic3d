@@ -49,5 +49,5 @@ The last command launches installed Chrome headlessly against the running local 
 - Review with render, optimize_lighting and renders. Temporary shots belong to their original revision. The renderer supports auto, metal and cpu. The default auto setting tries Metal on Apple silicon and reports fallback failures when the CPU takes over.
 - Exchange models with export (GLB and JSON) and cad (STEP or STL). The ring exports as faceted surfaces.
 - Evaluate motion with sample or simulate, then produce MP4 with movie. Use separate animation and physics projects.
-- Use play to replay scripted inputs and package_game for an offline HTML file. See docs/GAME.md for controls.
+- Use play to replay scripted inputs and package_game for an offline HTML file. See docs/GAME.md for controls, docs/SANDBOX.md for physics gameplay and docs/PREFABS.md for reusable parts.
 - Run npm run physics:bench and the twin marble tests after physics changes. Keep the scene portable and compare solver changes with measured tests.

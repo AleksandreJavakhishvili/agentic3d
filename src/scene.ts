@@ -1,3 +1,4 @@
+import { expandedParts } from './game/prefabs.js'
 import { shapeGeometry } from './modeling.js'
 import { validateAnimation } from './animation.js'
 import { validateGame } from './game.js'
@@ -39,11 +40,11 @@ export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
     if ((key === 'animation' || key === 'game' || key === 'physics') && value === null) delete next[key]
     else if (key === 'assets' || key === 'shapes' || key === 'environment')
       Object.assign(next, { [key]: { ...next[key], ...changes[key] } })
-    else if (key === 'parts' && changes.parts) {
-      const parts = (next.parts ??= {})
-      for (const [id, fields] of Object.entries(changes.parts)) {
+    else if (key === 'parts' || key === 'instances' || key === 'prefabs') {
+      const parts = (next[key] ??= {})
+      for (const [id, fields] of Object.entries(changes[key] ?? {})) {
         if (fields === null) delete parts[id]
-        else Object.assign(parts, { [id]: { ...parts[id], ...fields } })
+        else Object.assign(parts, { [id]: key === 'prefabs' ? fields : { ...parts[id], ...fields } })
       }
     } else if (key === 'lights' || key === 'materials') {
       for (const [id, fields] of Object.entries(changes[key] ?? {}))
@@ -67,29 +68,35 @@ export function evaluate(input: unknown) {
   const generator = generators[scene.generator]
   scene.parameters = generator.schema.parse(scene.parameters)
   const model = generator.generate(scene.parameters)
-  if (Object.keys(scene.parts ?? {}).length > 512) throw Error('Limit of 512 parts exceeded')
+  const { parts, roots } = expandedParts(scene)
   // Child positions are local millimetres. Parent dimensions resize its geometry only.
   const poses = new Map<string, Matrix4>(),
     resolving = new Set<string>()
-  function pose(name: string): Matrix4 {
-    const cached = poses.get(name)
-    if (cached) return cached
-    if (resolving.has(name)) throw Error('Parent cycle at ' + name)
-    resolving.add(name)
-    const part = scene.parts?.[name]
-    if (!part) throw Error('Missing parent ' + name)
+  function localPose(part: Pick<(typeof parts)[string], 'position' | 'rotation'>) {
     const transform = new Matrix4()
     if (part.rotation) {
       const [x, y, z] = part.rotation.map((deg) => (deg * Math.PI) / 180)
       transform.makeRotationFromEuler(new Euler(x, y, z))
     }
     transform.setPosition(...part.position)
+    return transform
+  }
+  function pose(name: string): Matrix4 {
+    const cached = poses.get(name)
+    if (cached) return cached
+    if (resolving.has(name)) throw Error('Parent cycle at ' + name)
+    resolving.add(name)
+    const part = parts[name]
+    if (!part) throw Error('Missing parent ' + name)
+    const transform = localPose(part)
+    const root = roots.get(name)
+    if (root) transform.premultiply(localPose(root))
     if (part.parent) transform.premultiply(pose(part.parent))
     resolving.delete(name)
     poses.set(name, transform)
     return transform
   }
-  for (const [name, part] of Object.entries(scene.parts ?? {})) {
+  for (const [name, part] of Object.entries(parts)) {
     if (Object.hasOwn(model.objects, name)) throw Error('Duplicate object ' + name)
     let mesh: string
     if (part.shape === 'procedural') {
@@ -108,7 +115,7 @@ export function evaluate(input: unknown) {
     }
     // Independent parts need no parent traversal or temporary rotation.
     const matrix =
-      !part.parent && !part.rotation
+      !part.parent && !part.rotation && !roots.has(name)
         ? new Matrix4().makeScale(...part.dimensions).setPosition(...part.position)
         : pose(name)
             .clone()
