@@ -215,3 +215,20 @@ test('compound reaction combines opposite signed impulses at different children'
   packet.samples[1].ends[0].rotationAxis = 'locked'
   await assert.rejects(contactSource(JSON.stringify(packet)), /Inconsistent rotation axis/)
 })
+
+test('CCD ignores a torque entirely resisted by a fixed world axis', async (t) => {
+  const w = await openPhysics(rotor('native', 'z'))
+  t.after(() => w.free())
+  for (const sign of [-1, 1])
+    w.force({
+      target: 'a',
+      space: 'world',
+      newtons: [0, 0, sign * 100],
+      at: { local: [0, sign, 0] },
+      ticks: 1,
+    })
+  w.step()
+  assert.equal(w.diagnostics()!.substeps, 1)
+  near(w.motion('a').spinRadS, [0, 0, 0])
+  near(w.motion('a').velocityMmS, [0, 0, 0])
+})

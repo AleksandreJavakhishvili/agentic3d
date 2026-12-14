@@ -68,7 +68,7 @@ The [carrier certificate](../verification/README.md#verify-fiber-reactions-in-yo
 
 Each body requires `type` (`fixed`, `kinematic` or `dynamic`) and `shape` (`box`, `sphere` or `cylinder`). Optional contact properties are nonnegative `friction` (default 0.5) and `restitution` from 0 to 1 (default 0). Dynamic bodies also accept positive `mass` in kg (default 1), world XYZ `velocity` in mm/s and `angularVelocity` in radians/s (both default to zero), and `ccd` for continuous collision detection (default true).
 
-Dynamic bodies can set `rotationAxis` to `x`, `y` or `z` for spin about one world axis through the center of mass. Set it to `locked` to hold the initial orientation, or omit it for free rotation. Translation stays free in all three directions. Initial `angularVelocity` must respect the constraint. For example, a puck can keep its cylindrical collider and stay upright during off-center strikes.
+Dynamic bodies can set `rotationAxis` to `x`, `y` or `z` for spin about one world axis through the center of mass. Set it to `locked` to hold the initial orientation, or omit it for free rotation. Translation stays free in all three directions. Native CCD estimates the rotational sweep from the torque about the permitted axis and its axial inertia. Torque resisted by a locked axis adds no sweep. A joint alone leaves the body free to rotate during integration, so the conservative bound still applies. Initial `angularVelocity` must respect the constraint. For example, a puck can keep its cylindrical collider and stay upright during off-center strikes.
 
 ```json
 { "type": "dynamic", "shape": "cylinder", "rotationAxis": "z", "angularVelocity": [0, 0, 2] }

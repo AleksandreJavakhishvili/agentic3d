@@ -597,8 +597,13 @@ export const backend: PhysicsBackend = {
             if (!b.enabled) continue
             const config = b.instance.config
             if (config.type === 'dynamic' && config.ccd) {
-              const angular =
-                b.spin.length() + (b.moment ? b.moment.length() * inverseInertiaBound(b) * dt : 0)
+              // A fixed world axis has constant axial inertia throughout the sweep.
+              const acceleration = !b.moment
+                ? 0
+                : b.spinAxis
+                  ? torque(b, b.moment).length()
+                  : b.moment.length() * inverseInertiaBound(b)
+              const angular = b.spin.length() + acceleration * dt
               const sweep = b.radius ? 0 : angular * b.bound
               const travel =
                 (b.velocity.length() + sweep + b.acceleration.length() * dt) * dt + obstacleTravel
