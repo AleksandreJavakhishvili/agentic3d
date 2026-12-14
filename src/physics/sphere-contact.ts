@@ -1,7 +1,7 @@
 import { Vector3, type Quaternion } from 'three'
 import type { PhysicsInput } from '../physics.js'
 export type Solid = {
-  instance: PhysicsInput['instances'][number]
+  instance: { half: Vector3; config: Pick<PhysicsInput['instances'][number]['config'], 'shape'> }
   position: Vector3
   orientation: Quaternion
   inverse: Quaternion
@@ -74,4 +74,40 @@ export function sphereContact(
   }
   n.set(0, 0, 0).setComponent(axis, nearest.getComponent(axis) < 0 ? -1 : 1)
   return { n: n.applyQuaternion(b.orientation), overlap: radius + gap }
+}
+
+export const strandTolerance = 1e-8
+
+// Signed distance to a convex solid minus the linearly varying radius
+// is convex along the link. Its derivative brackets the deepest point,
+// including interior hits where both endpoint spheres miss.
+export function taperedContact(
+  start: Vector3,
+  end: Vector3,
+  radius: number,
+  endRadius: number,
+  solid: Solid,
+  iterations = 36,
+) {
+  const delta = end.clone().sub(start)
+  const point = new Vector3()
+  function sample(t: number) {
+    point.copy(start).addScaledVector(delta, t)
+    const hit = sphereContact(point, radius * (1 - t) + t * endRadius, solid, Infinity)!
+    return { ...hit, t, slope: hit.n.dot(delta) + radius - endRadius }
+  }
+  const left = sample(0)
+  if (left.slope >= 0) return left
+  const right = sample(1)
+  if (right.slope <= 0) return right
+  let lo = 0,
+    hi = 1
+  for (let i = 0; i < iterations; i++) {
+    const mid = (lo + hi) / 2
+    const hit = sample(mid)
+    if (hit.slope === 0) return hit
+    if (hit.slope < 0) lo = mid
+    else hi = mid
+  }
+  return sample((lo + hi) / 2)
 }

@@ -91,6 +91,41 @@ theorem fiberQuadratic (f g h x y : Rat)
   have := (Rat.mul_eq_zero.mp eq).resolve_left nonzero
   grind
 
+-- At each time endpoint, the two signed distances include the
+-- linearly varying link radius. After fixing u, interpolate in time.
+theorem fiberSlab (a b c d u t : Rat)
+    (a0 : 0 ≤ a) (b0 : 0 ≤ b) (c0 : 0 ≤ c) (d0 : 0 ≤ d)
+    (u0 : 0 ≤ u) (u1 : u ≤ 1) (t0 : 0 ≤ t) (t1 : t ≤ 1) :
+    0 ≤ (1-u)*((1-t)*a+t*c) + u*((1-t)*b+t*d) := by
+  have rev : 0 ≤ 1-t := by grind
+  have left := Rat.mul_nonneg (show 0 ≤ 1-u by grind)
+    (show 0 ≤ (1-t)*a+t*c by
+      have := Rat.mul_nonneg rev a0
+      have := Rat.mul_nonneg t0 c0
+      grind)
+  have right := Rat.mul_nonneg u0 (show 0 ≤ (1-t)*b+t*d by
+    have := Rat.mul_nonneg rev b0
+    have := Rat.mul_nonneg t0 d0
+    grind)
+  grind
+
+private theorem squareOrder (x y : Rat) (pos : 0 ≤ x) (bound : y*y ≤ x*x) :
+    y ≤ x := by
+  by_cases ok : y ≤ x
+  · exact ok
+  have := Rat.mul_pos (show 0 < y-x by grind) (show 0 < y+x by grind)
+  grind
+
+-- Recover the unsquared support inequality when x and both radicals
+-- are nonnegative. For a recessed tip the negative radius moves one
+-- radical to the opposite side.
+theorem fiberSupport (x u v : Rat)
+    (pos : 0 ≤ x) (d : 0 ≤ x*x-u*u-v*v)
+    (bound : 4*(u*u)*(v*v) ≤ (x*x-u*u-v*v)*(x*x-u*u-v*v)) :
+    u+v ≤ x := by
+  have := squareOrder (x*x-u*u-v*v) (2*u*v) d (by grind)
+  exact squareOrder x (u+v) pos (by grind)
+
 -- Straight-link fixture. Check the squared distance on either side
 -- of the observed time with a 1/5000000 tick tolerance. The taper
 -- is 87/2500. Require both samples on the approaching branch.

@@ -3,47 +3,17 @@ import { Vector3, type Matrix4 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
 import { firstEntry, planeSpanClear } from './strand-sweep.js'
 import { massProperties } from './impulse.js'
-import { sphereContact, type Solid } from './sphere-contact.js'
+import {
+  sphereContact,
+  taperedContact,
+  strandTolerance as tolerance,
+  type Solid,
+} from './sphere-contact.js'
 import { layout } from './strand-contact.js'
 import type { strandReaction } from './strand-reaction.js'
 
 const { stride, joint, tip, baseIndex, normalIndex } = layout
 export const minimumRise = 0.12
-const tolerance = 1e-8
-
-// Signed distance to a convex solid minus the linearly varying radius
-// is convex along the link. Its derivative brackets the deepest point,
-// including interior hits where both endpoint spheres miss.
-function taperedContact(
-  start: Vector3,
-  end: Vector3,
-  radius: number,
-  endRadius: number,
-  solid: Solid,
-  iterations = 36,
-) {
-  const delta = end.clone().sub(start)
-  const point = new Vector3()
-  function sample(t: number) {
-    point.copy(start).addScaledVector(delta, t)
-    const hit = sphereContact(point, radius * (1 - t) + t * endRadius, solid, Infinity)!
-    return { ...hit, t, slope: hit.n.dot(delta) + radius - endRadius }
-  }
-  const left = sample(0)
-  if (left.slope >= 0) return left
-  const right = sample(1)
-  if (right.slope <= 0) return right
-  let lo = 0,
-    hi = 1
-  for (let i = 0; i < iterations; i++) {
-    const mid = (lo + hi) / 2
-    const hit = sample(mid)
-    if (hit.slope === 0) return hit
-    if (hit.slope < 0) lo = mid
-    else hi = mid
-  }
-  return sample((lo + hi) / 2)
-}
 
 // Rotate a link at fixed length onto the tangent plane of the obstacle.
 // Purely axial compression needs a deterministic transverse direction.
@@ -232,6 +202,14 @@ export function strandSolids(
       let observation: FiberData | undefined
       const watched = probe?.entity === layer.name && probe.body === instance.name ? probe : undefined
       const motion = solver.motion(obstacle.index)
+      if (watched && !radius) {
+        const a = before.orientation,
+          b = motion.orientation
+        if (!a.equals(b) && !(a.x === -b.x && a.y === -b.y && a.z === -b.z && a.w === -b.w))
+          throw Error(
+            'Fiber certificates require a constant target orientation within the selected substep for boxes and cylinders',
+          )
+      }
       const target = { ...obstacle, ...motion }
       const solid: Solid = {
         ...target,
@@ -254,7 +232,15 @@ export function strandSolids(
             tick: watched.tick,
             substep: index + 1,
             substeps: count,
-            radius,
+            ...(instance.config.shape === 'sphere'
+              ? { radius }
+              : {
+                  solid: {
+                    shape: instance.config.shape,
+                    half: instance.half.toArray(),
+                    orientation: before.orientation.toArray(),
+                  },
+                }),
             jointRadius: layer.radius,
             endRadius: upper ? 0 : layer.rootRadius,
             before: {

@@ -302,8 +302,6 @@ export async function openPhysics(
     const layer = frame.scene.fibers?.[entity]
     if (!layer?.dynamics?.ccd || !layer.dynamics.solidContacts?.includes(body))
       throw Error('Fiber certificate requires ccd and a listed solidContacts target')
-    if (!instances.some((i) => i.name === body && i.config.shape === 'sphere'))
-      throw Error('Fiber certificate requires a sphere target')
     if (link >= layer.count * 2 || substep > count) throw Error('Fiber link or substep outside scene')
   }
   const integration = {

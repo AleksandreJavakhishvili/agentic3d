@@ -103,6 +103,7 @@ for (const source of [
   'Strand',
   'Contact',
   'Fiber',
+  'FiberSolid',
   'Balance',
   'Carrier',
   'Mechanical',
@@ -177,7 +178,7 @@ for (const backend of ['native', 'rapier'] as const) {
 }
 assert.deepEqual([crossings, misses], [566, 160])
 for await (const statement of movingFiberChecks()) console.log(statement)
-console.log('#print axioms MovingFiber0.fiber0')
+for (const i of [0, 40, 80]) console.log(`#print axioms MovingFiber${i}.fiber0`)
 for await (const statement of carrierChecks()) console.log(statement)
 console.log('#print axioms upper40')
 for await (const statement of energyChecks()) console.log(statement)
@@ -221,6 +222,8 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms Sweep.solidPlane
 #print axioms Sweep.solidCover
 #print axioms Sweep.solidBlend
+#print axioms Sweep.fiberSlab
+#print axioms Sweep.fiberSupport
 #print axioms Sweep.fiberPolarization
 #print axioms Sweep.fiberQuadratic
 #print axioms bracket_native_sphere_2

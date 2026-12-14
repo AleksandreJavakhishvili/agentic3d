@@ -42,7 +42,7 @@ const selection = z.strictObject({
   fiber: fiberSelection
     .optional()
     .describe(
-      'Check a CCD link against one listed sphere on either backend. Use a zero-based link and one-based substep (default 1).',
+      'Check a CCD link against a sphere or a non-turning box or cylinder on either backend. Use a zero-based link and one-based substep (default 1).',
     ),
   mechanical: z
     .literal(true)
@@ -123,6 +123,7 @@ const packet = z.strictObject({
     z.literal(9),
     z.literal(10),
     z.literal(11),
+    z.literal(12),
   ]),
   revision: z.int().positive(),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -145,7 +146,7 @@ function matches(sample: ContactSample, { pair, tick, substep, subdivision, poin
 
 // Keep regenerated certificate hashes stable across checkout line endings.
 async function specification(
-  name: 'Contact' | 'Sweep' | 'Balance' | 'Carrier' | 'Mechanical' | 'Transfer' | 'Fiber',
+  name: 'Contact' | 'Sweep' | 'Balance' | 'Carrier' | 'Mechanical' | 'Transfer' | 'Fiber' | 'FiberSolid',
 ) {
   const text = await readFile(join(root, 'verification/lean', name + '.lean'), 'utf8')
   return text.replaceAll('\r\n', '\n')
@@ -186,7 +187,7 @@ export async function contactSource(data: string) {
   if (!samples.every((sample) => matches(sample, filter)))
     throw Error('Observation outside requested contact filter')
   if (
-    version !== packetVersion(filter, mechanical) ||
+    version !== packetVersion(filter, mechanical, fiber) ||
     samples.some((sample) => sample.sweep && !filter.sweeps) ||
     samples.some((sample) => !!sample.ends !== !!filter.balances)
   )
@@ -210,7 +211,13 @@ export async function contactSource(data: string) {
     spec,
     `-- Observations SHA-256 ${digest}`,
     ...samples.map(statement),
-    ...(fiber ? [await specification('Fiber'), fiberStatement(fiber)] : []),
+    ...(fiber
+      ? [
+          await specification('Fiber'),
+          ...('solid' in fiber ? [await specification('FiberSolid')] : []),
+          fiberStatement(fiber),
+        ]
+      : []),
     ...(raw
       ? [
           await specification('Balance'),
@@ -310,7 +317,7 @@ export async function checkContactSource(source: string) {
         status: 'inconclusive' as const,
         checker,
         message:
-          'Fiber clearance remains unresolved after eight bisections. Reduce the substep duration.',
+          'Fiber clearance remains unresolved within the proof budget. Reduce the substep duration.',
       }
     if (index)
       return {
@@ -327,8 +334,8 @@ export async function checkContactSource(source: string) {
   }
 }
 
-function packetVersion(filter: Filter, mechanical?: MechanicalData) {
-  if (filter.fiber) return 11
+function packetVersion(filter: Filter, mechanical?: MechanicalData, fiber?: FiberData) {
+  if (filter.fiber) return fiber && 'solid' in fiber ? 12 : 11
   if (mechanical?.layers.some((l) => l.bending)) return 10
   if (mechanical?.suspension?.transfers)
     return mechanical.suspension.links.some((l) => l.integrator) ? 9 : 8
@@ -431,7 +438,7 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
       const data =
         JSON.stringify(
           {
-            version: packetVersion(filter, mechanical),
+            version: packetVersion(filter, mechanical, fiber),
             revision,
             sceneSha256: sha256(JSON.stringify(scene)),
             filter,

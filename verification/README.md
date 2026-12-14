@@ -401,4 +401,32 @@ At fixed time this expression is quadratic along the link. At fixed link coordin
 
 These checks cover the recorded prediction when that target is processed. Other targets can already have moved the link. A second link may take precedence in the response. The result does not certify the impulse, post-contact trajectory, exact rotational arc, scene provenance or all links in the brush. The position capture, interpolation model and translation to the predicate remain trusted.
 
-The [moving-fiber grid](moving-fibers.ts) feeds the same runtime predicate into the Lean generator for both backends. It varies the sphere's lateral position, the selected half of the bristle and the pad's spin. The 40 cases include 22 entries and 18 misses. The end-to-end tests also delete a recorded entry, change the witness coordinate and force an inconclusive near-tangent interval.
+The [moving-fiber grid](moving-fibers.ts) feeds the same runtime predicate into the Lean generator for both backends. It varies the solid's lateral position, the selected half of the bristle and the pad's spin. The 40 sphere cases include 22 entries and 18 misses. The end-to-end tests also delete a recorded entry, change the witness coordinate and force an inconclusive near-tangent interval.
+
+### Verify a moving fiber against a box or cylinder
+
+Use the same `certificate.fiber` selection as for spheres. Version 12 observations store the shape, local half-extents in mm, orientation quaternion in XYZW order and world positions before and after prediction. A fixed, dynamic or kinematic target may translate and can be tilted. Its orientation must stay constant over the selected substep. The solver still simulates turning targets, but the certificate request fails when the two target poses differ in orientation. The carrier can turn. Certification follows the predicted straight paths of its strand nodes.
+
+Run the full [press](../benchmarks/fibers/README.md#continuous-solid-contact) in an isolated revision store from studio.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  node --import tsx --input-type=module -e "
+    import {pressScene} from './examples/press.ts'
+    const scene=pressScene(true)
+    scene.fibers.brush.dynamics.ccd=true
+    console.log(JSON.stringify({base:1,label:'Press sweep',scene}))
+  " | npm run -s x replace -
+  npm run -s x simulate '{"steps":39,"stride":39,"certificate":{"tick":39,"substep":2,"fiber":{"entity":"brush","body":"shoe","link":3353},"check":true}}'
+)
+```
+
+Both backends reported the same first link in this run. On native its tip crossed the penetration threshold between 0.4644454121 and 0.4644454718 of substep 2. The certificate verifies that link's prediction within this substep. It makes no claim about earlier ticks or other links. Run `npm run -s physics:check PATH SHA256` with the returned observations path and digest to regenerate the proof independently of the simulator process.
+
+The [engine](../src/physics/fiber-certificate.ts) proposes a list of time intervals and separating plane normals. [Lean](lean/FiberSolid.lean) reconstructs target-local positions from the original coordinates, carrying the squared quaternion norm as an integer denominator. It checks interval coverage in order from time zero through the lower bound (or the full step for a miss). Every plane must separate both tapered endpoints at both ends of its interval by the appropriate radius less the penetration tolerance. The distance projected on a fixed normal is affine in each parameter separately, so these four inequalities cover the whole patch. The checker uses the exact support of the box or circular cylinder and compares radicals by sign-aware squaring. A zero-radius tip requires strict interior penetration beyond tolerance for a hit.
+
+For an entry, Lean checks the upper time and reported link coordinate against the signed distance and requires a bracket no wider than 2⁻²⁴ of the substep. It can refute a missed penetration at a proposed earlier point. Failed plane coverage alone yields `inconclusive`. Plane generation has a 64-interval search budget and a depth limit of 12. Separate rational lemmas in [Strand.lean](lean/Strand.lean) check the interpolation and a radical comparison. They do not establish full correctness of the checker or the floating-point solver.
+
+The moving-fiber grid also exercises 40 tilted box paths (34 entries) and 40 tilted cylinder paths (26 entries). The tests independently check the press, altered half-extents, deleted entries, passing beside a tip and unsupported changing orientations.
