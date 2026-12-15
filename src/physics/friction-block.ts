@@ -92,14 +92,14 @@ export function refineFriction(
     return false
   }
   const current = Float64Array.from(axes, (r) => r.total())
-  const initial = new Float64Array(n)
+  const baseSpeed = new Float64Array(n)
   function measure() {
     for (const { row, i } of contacts) {
-      initial[i] = row.normal.speed() - row.target
-      initial[i + 1] = row.u.speed()
-      initial[i + 2] = row.v.speed()
+      baseSpeed[i] = row.normal.speed() - row.target
+      baseSpeed[i + 1] = row.u.speed()
+      baseSpeed[i + 2] = row.v.speed()
     }
-    for (const { row, i } of locks) initial[i] = -impulseResidual(row)
+    for (const { row, i } of locks) baseSpeed[i] = -impulseResidual(row)
   }
   measure()
   const start = upper.map((last) => Math.max(0, last - band))
@@ -121,14 +121,14 @@ export function refineFriction(
       norm = 0,
       valid = true
     for (let i = 0; i < n; i++) {
-      let speed = initial[i]
+      let speed = baseSpeed[i]
       let magnitude = Math.abs(speed)
-      for (let k = 0; k < response[i].length; k++) {
-        const j = start[i] + k
-        const term = response[i][k] * (correction ? -correction[j] : trial[j] - current[j])
-        speed += term
-        magnitude += Math.abs(term)
-      }
+      if (correction)
+        for (let k = 0; k < response[i].length; k++) {
+          const term = -response[i][k] * correction[start[i] + k]
+          speed += term
+          magnitude += Math.abs(term)
+        }
       roundoff = Math.max(roundoff, (response[i].length + 2) * Number.EPSILON * magnitude)
       velocity[i] = speed
     }
@@ -199,12 +199,17 @@ export function refineFriction(
         for (let j = 0; j < response[i].length; j++)
           jac[i][band + start[i] + j - i] = step * response[i][j]
       else jac[i][band] = 1
-      // Redundant locks can leave the Newton direction underdetermined.
-      // Regularize only that direction. Acceptance still uses the original
-      // velocity equations and the unmodified friction cone.
-      if (row.bilateral && row.compliance === 0) jac[i][band] += 1e-9
     }
     return { norm, valid, tolerance }
+  }
+  function solveDirection(trial: Float64Array) {
+    if (eliminateBand(jac, error, band)) return true
+    if (!locks.some(({ row }) => row.bilateral && row.compliance === 0)) return false
+    // Only regularize after a singular pivot. Redundant hard locks may
+    // admit several impulses for the same motion.
+    evaluate(trial, true)
+    for (const { row, i } of locks) if (row.bilateral && row.compliance === 0) jac[i][band] += 1e-9
+    return eliminateBand(jac, error, band)
   }
   let trial = current
   for (let pass = 0; pass < 12; pass++) {
@@ -221,7 +226,7 @@ export function refineFriction(
         }
         measure()
         const check = evaluate(current, true)
-        if (check.norm < 1e-13 || !eliminateBand(jac, error, band)) break
+        if (check.norm < 1e-13 || !solveDirection(current)) break
         const correction = error.slice()
         const next = current.map((value, i) => value - correction[i])
         const estimate = evaluate(next, false, correction)
@@ -230,16 +235,20 @@ export function refineFriction(
       }
       return true
     }
-    if (!eliminateBand(jac, error, band)) return false
+    if (!solveDirection(trial)) return false
+    // Evaluate each step from the last accepted speed. Reconstructing it
+    // from rounded impulse totals can erase the update on a light body.
     const direction = error.slice()
     let accepted = false
-    for (let alpha = 1; alpha >= 1 / 64; alpha /= 2) {
-      const candidate = trial.map((x, i) => x - alpha * direction[i])
-      if (evaluate(candidate, false).norm < norm) {
+    for (let halvings = 0; halvings <= 6; halvings++) {
+      const candidate = trial.map((x, i) => x - direction[i])
+      if (evaluate(candidate, false, direction).norm < norm) {
+        baseSpeed.set(velocity)
         trial = candidate
         accepted = true
         break
       }
+      for (let i = 0; i < n; i++) direction[i] *= 0.5
     }
     if (!accepted) return false
   }

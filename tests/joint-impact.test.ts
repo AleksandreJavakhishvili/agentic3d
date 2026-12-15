@@ -21,12 +21,13 @@ function checkMotion(
 
 test('a light link transmits central and oblique impacts with sticking, sliding and release', async () => {
   const samples: JointSolve[] = []
-  for (const linkMass of [0.0001, 0.001, 0.01, 1, 100])
+  for (const linkMass of [1e-7, 1e-6, 1e-5, 0.0001, 0.001, 0.01, 1, 100])
     for (const ballMass of [0.1, 1, 10])
       for (const restitution of [0, 0.5, 1])
         for (const friction of [0, 0.01, 0.5])
           for (const sideSpeed of [0, -30, 60]) {
-            const observe = linkMass === 0.001 && ballMass === 1 && sideSpeed === -30
+            const observe =
+              (linkMass === 0.001 || linkMass === 1e-7) && ballMass === 1 && sideSpeed === -30
             const world = await openPhysics(
               evaluate(jointImpact({ friction, restitution, sideSpeed, ballMass, linkMass })),
               {
@@ -50,7 +51,7 @@ test('a light link transmits central and oblique impacts with sticking, sliding 
               world.free()
             }
           }
-  assert.equal(samples.length, 9)
+  assert.equal(samples.length, 18)
   if (process.env.TEST_LEAN) {
     const proof = await verifyJointSolves(samples)
     assert.equal(proof.status, 'verified', JSON.stringify(proof))
@@ -110,33 +111,34 @@ test('an impact couples two otherwise separate mechanisms', async () => {
 })
 
 test('long fixed chains transmit sliding and sticking impacts within a narrow band', async () => {
-  for (const length of [9, 10, 32, 128])
-    for (const friction of [0.01, 0.5]) {
-      const scene = jointImpact({ friction, sideSpeed: -30 })
-      const physics = scene.physics!
-      const positions = Array.from({ length }, (_, i) => -6 - 3 * i)
-      let previous = 'left'
-      const names = positions.map((x, i) => {
-        const name = 'extra' + i
-        scene.parts![name] = { ...scene.parts!.left, position: [x, 0, 0] }
-        physics.bodies[name] = { ...physics.bodies.left }
-        physics.joints![name] = { ...physics.joints!.second, a: previous, b: name }
-        previous = name
-        return name
-      })
-      const world = await openPhysics(evaluate(scene), { jointResiduals: true })
-      try {
-        world.step()
-        checkMotion(world, impactReference(0.001, 1, 1, friction, -30, positions), names)
-        const stats = world.diagnostics()!
-        assert.ok(stats.frictionBlocks! > 0)
-        assert.equal(stats.frictionBudgetHits, 0)
-        assert.equal(stats.velocityLimitHits, 0)
-        const axes = 3 + 6 * (length + 2)
-        assert.ok(stats.peakFrictionEntries! <= 60 * axes)
-        assert.ok(world.jointResiduals!.summary().linearMmS!.value < 1e-9)
-      } finally {
-        world.free()
+  for (const linkMass of [0.001, 1e-6, 1e-7])
+    for (const length of [9, 10, 32, 128])
+      for (const friction of [0.01, 0.5]) {
+        const scene = jointImpact({ linkMass, friction, sideSpeed: -30 })
+        const physics = scene.physics!
+        const positions = Array.from({ length }, (_, i) => -6 - 3 * i)
+        let previous = 'left'
+        const names = positions.map((x, i) => {
+          const name = 'extra' + i
+          scene.parts![name] = { ...scene.parts!.left, position: [x, 0, 0] }
+          physics.bodies[name] = { ...physics.bodies.left }
+          physics.joints![name] = { ...physics.joints!.second, a: previous, b: name }
+          previous = name
+          return name
+        })
+        const world = await openPhysics(evaluate(scene), { jointResiduals: true })
+        try {
+          world.step()
+          checkMotion(world, impactReference(linkMass, 1, 1, friction, -30, positions), names)
+          const stats = world.diagnostics()!
+          assert.ok(stats.frictionBlocks! > 0)
+          assert.equal(stats.frictionBudgetHits, 0)
+          assert.equal(stats.velocityLimitHits, 0)
+          const axes = 3 + 6 * (length + 2)
+          assert.ok(stats.peakFrictionEntries! <= 60 * axes)
+          assert.ok(world.jointResiduals!.summary().linearMmS!.value < 1e-9)
+        } finally {
+          world.free()
+        }
       }
-    }
 })
