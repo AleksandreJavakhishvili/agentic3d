@@ -11,7 +11,15 @@ import { exportDirectory } from '../workspace.js'
 import { evaluate, patch } from '../scene.js'
 import type { Scene } from '../types.js'
 import { stillReplay, replaySnapshots } from './capture.js'
-import { auditTicks, visibilityShape, summarize, checkVisibility, type Sample } from './visibility.js'
+import {
+  renderCheck,
+  failed,
+  auditTicks,
+  visibilityShape,
+  summarize,
+  checkVisibility,
+  type Sample,
+} from './visibility.js'
 
 export const observationShape = {
   changes: patchSchema.optional(),
@@ -86,23 +94,25 @@ export async function observeGame(
       const { state } = sample
       if (criteria) {
         const { ticks, transforms, hidden } = state
-        const objects = await page.evaluate((pose) => window.inspectSandbox(pose, false).observations, {
-          ticks,
-          camera: state.camera,
-          transforms,
-          positions: state.positions,
-          hidden,
-        })
+        const { observations: objects, renderStats } = await page.evaluate(
+          ({ pose, profile }) => window.inspectSandbox(pose, false, profile),
+          {
+            profile: !!criteria.renderBudget,
+            pose: { ticks, camera: state.camera, transforms, positions: state.positions, hidden },
+          },
+        )
         const failures = checkVisibility(objects, criteria)
-        timeline.push({
+        const entry: Sample = {
+          ...renderCheck(renderStats, criteria.renderBudget),
           ...(state.camera ? { camera: state.camera } : {}),
           tick: state.ticks,
           status: state.status,
           score: state.score,
           objects,
           failures,
-        })
-        if (Object.keys(failures).length && !selected) selected = sample
+        }
+        timeline.push(entry)
+        if (failed(entry) && !selected) selected = sample
       }
       if (state.status !== 'playing' || sample.requestedTick === ticks.at(-1)) {
         selected ??= sample
@@ -116,8 +126,10 @@ export async function observeGame(
       mask,
       palette,
       observations: visibility,
+      renderStats,
       detail,
     } = await page.evaluate((state) => window.inspectSandbox(state, true), state)
+    if (!renderStats) throw Error('Missing WebGL counters for captured frame')
     const pixels = await page.screenshot()
     if (errors.length) throw Error('Game preview failed: ' + errors[0])
     const folder = await exportDirectory(revision)
@@ -147,6 +159,7 @@ export async function observeGame(
       const result = {
         temporary: !!options.changes,
         ...(detail && { detail }),
+        renderStats,
         browser: browser.version(),
         revision,
         requestedTick,
@@ -176,6 +189,7 @@ export async function observeGame(
         score: state.score,
         status: state.status,
         palette,
+        renderStats,
         observations,
         audit,
         timeline,

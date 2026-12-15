@@ -604,12 +604,12 @@ export const commands = {
     },
   ),
   audit_game: command(
-    'Scan a sandbox replay for blocked, clipped, hidden or small objects in local Chrome. Return visibility summaries, a timeline, and a screenshot at the first failure or last sample.',
+    'Check sandbox replay visibility and optional WebGL draw and triangle limits in local Chrome. Return visibility summaries, a timeline, and a screenshot at the first failure or last sample.',
     { ...read, ...auditShape },
     (store, { revision, ...options }) => observeGame(store.get(revision), options),
   ),
   observe_game: command(
-    'Capture the sandbox WebGL camera at an exact replay tick in local Chrome. Return a PNG, object mask, pixel bounds, visibility fractions and blockers. Changes are temporary.',
+    'Capture the sandbox WebGL camera at an exact replay tick in local Chrome. Return WebGL draw and triangle counts, a PNG, object mask, pixel bounds, visibility fractions and blockers. Changes are temporary.',
     { ...read, ...observationShape },
     (store, { revision, ...options }) => observeGame(store.get(revision), options),
   ),

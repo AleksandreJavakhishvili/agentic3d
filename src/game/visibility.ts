@@ -4,6 +4,15 @@ import { totalTicks } from '../recording.js'
 
 export const visibilityShape = {
   replay: recording,
+  renderBudget: z
+    .strictObject({
+      calls: z.int().nonnegative().optional(),
+      triangles: z.int().nonnegative().optional(),
+    })
+    .optional()
+    .describe(
+      'Measure WebGL submissions including shadows at every sample. Optional inclusive maxima for calls and triangles. Pass {} to measure only.',
+    ),
   start: z.int().nonnegative().default(0),
   end: z.int().nonnegative().optional().describe('Inclusive tick. Defaults to the end of the inputs.'),
   stride: z
@@ -23,7 +32,11 @@ export const visibilityShape = {
 }
 export type Criteria = z.output<z.ZodObject<typeof visibilityShape>>
 type Observation = ReturnType<Window['inspectSandbox']>['observations'][string]
+type RenderStats = NonNullable<ReturnType<Window['inspectSandbox']>['renderStats']>
+const metrics = ['calls', 'triangles'] as const
 export type Sample = {
+  renderStats?: RenderStats
+  exceeded?: (keyof RenderStats)[]
   camera?: import('../types.js').Scene['camera']
   tick: number
   score: number
@@ -37,7 +50,10 @@ export function auditTicks(options: Criteria, width: number, height: number, wat
   const { start, end = limit, stride } = options
   if (start > end || end > limit) throw Error('Expected ordered replay ticks from 0 to ' + limit)
   const count = Math.ceil((end - start) / stride) + 1
-  if (count > 3600 || count * (watched + 1) * width * height > 500_000_000)
+  if (
+    count > 3600 ||
+    count * (watched + 1 + Number(!!options.renderBudget)) * width * height > 500_000_000
+  )
     throw Error(
       'Camera audit too large. Reduce resolution, watched objects or tick range, or increase stride.',
     )
@@ -63,8 +79,33 @@ export function checkVisibility(objects: Sample['objects'], criteria: Criteria) 
   return failures
 }
 
+export function renderCheck(stats: RenderStats | undefined, budget: Criteria['renderBudget']) {
+  if (!budget) return {}
+  if (!stats) throw Error('Missing WebGL counters for budget check')
+  return {
+    renderStats: stats,
+    exceeded: metrics.filter((key) => stats[key] > (budget[key] ?? Infinity)),
+  }
+}
+
+export function failed(sample: Sample) {
+  return !!sample.exceeded?.length || Object.keys(sample.failures).length > 0
+}
+
+function renderSummary(samples: Sample[]) {
+  const peak = (key: keyof RenderStats) => {
+    const highest = samples.reduce((a, b) => (b.renderStats![key] > a.renderStats![key] ? b : a))
+    return { tick: highest.tick, value: highest.renderStats![key] }
+  }
+  return {
+    calls: peak('calls'),
+    triangles: peak('triangles'),
+    failedSamples: samples.filter((s) => s.exceeded?.length).length,
+  }
+}
+
 export function summarize(samples: Sample[], criteria: Criteria) {
-  const first = samples.find((s) => Object.keys(s.failures).length)
+  const first = samples.find(failed)
   const last = samples.at(-1)!
   const { replay, start, end, stride, minFraction, minPixels, allowHidden, allowClipped } = criteria
   const objects = Object.fromEntries(
@@ -130,8 +171,18 @@ export function summarize(samples: Sample[], criteria: Criteria) {
   )
   return {
     passed: !first,
-    firstFailure: first ? { tick: first.tick, objects: first.failures } : null,
+    ...(criteria.renderBudget ? { render: renderSummary(samples) } : {}),
+    firstFailure: first
+      ? {
+          tick: first.tick,
+          objects: first.failures,
+          ...(first.exceeded?.length
+            ? { exceeded: first.exceeded, renderStats: first.renderStats }
+            : {}),
+        }
+      : null,
     settings: {
+      ...(criteria.renderBudget ? { renderBudget: criteria.renderBudget } : {}),
       start,
       stride,
       minFraction,

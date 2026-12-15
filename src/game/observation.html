@@ -171,6 +171,7 @@
         <small id="verdict"></small>
         <h2 id="coverage"></h2>
         <p id="range"></p>
+        <p id="budget" hidden></p>
         <svg
           viewBox="0 0 1000 100"
           preserveAspectRatio="none"
@@ -213,13 +214,16 @@
         'Tick ' + data.tick,
         data.status,
         'Score ' + data.score,
+        data.renderStats.calls + ' draws',
+        data.renderStats.triangles.toLocaleString() + ' triangles',
       ].join('   /   ')
       const names = new Map()
       for (const id of new Set([...Object.keys(observations), ...Object.keys(palette)])) {
         select.add(new Option(id + (Object.hasOwn(observations, id) ? '  · watched' : ''), id))
         names.set(parseInt(palette[id].slice(1), 16), id)
       }
-      if (data.audit?.firstFailure) select.value = Object.keys(data.audit.firstFailure.objects)[0]
+      if (data.audit?.firstFailure)
+        select.value = Object.keys(data.audit.firstFailure.objects)[0] ?? select.value
       let showMask = false
       function detail(label, value) {
         const key = document.createElement('dt'),
@@ -245,7 +249,14 @@
           details.push(
             'Blocked by ' + item.blockers.map((b) => b.object + ' (' + b.pixels + ' px)').join(', '),
           )
-        details.push(point.failures[name]?.join(', ') ?? 'passed')
+        details.push(point.failures[name]?.join(', ') ?? 'visibility passed')
+        if (point.renderStats) {
+          details.push(
+            point.renderStats.calls + ' draws',
+            point.renderStats.triangles.toLocaleString() + ' triangles',
+          )
+          if (point.exceeded.length) details.push('Over budget for ' + point.exceeded.join(' and '))
+        }
         byId('reading').textContent = details.join('  ·  ')
       }
       function plot(name) {
@@ -253,6 +264,24 @@
         byId('scan').hidden = !summary
         if (!summary) return
         const settings = audit.settings
+        if (audit.render) {
+          const { calls, triangles, failedSamples } = audit.render
+          const limit = settings.renderBudget
+          byId('budget').hidden = false
+          byId('budget').textContent = [
+            failedSamples + ' of ' + timeline.length + ' samples over budget',
+            'Peak draws ' +
+              calls.value +
+              (limit.calls != null ? ' / ' + limit.calls : '') +
+              ' at tick ' +
+              calls.tick,
+            'Peak triangles ' +
+              triangles.value.toLocaleString() +
+              (limit.triangles != null ? ' / ' + limit.triangles.toLocaleString() : '') +
+              ' at tick ' +
+              triangles.tick,
+          ].join(' · ')
+        }
         byId('verdict').textContent = summary.failedSamples
           ? 'Visibility check failed'
           : 'Visibility check passed'
@@ -280,7 +309,9 @@
           'd',
           timeline
             .map((p, i) =>
-              p.failures[name] ? 'M' + i * w + ' 0h' + Math.max(w, 1) + 'v100H' + i * w + 'Z' : '',
+              p.failures[name] || p.exceeded?.length
+                ? 'M' + i * w + ' 0h' + Math.max(w, 1) + 'v100H' + i * w + 'Z'
+                : '',
             )
             .join(' '),
         )
@@ -288,7 +319,9 @@
         slider.max = timeline.length - 1
         slider.value = Math.max(
           0,
-          timeline.findIndex((s) => s.tick === (summary.first?.first ?? data.tick)),
+          timeline.findIndex(
+            (s) => s.tick === (audit.render ? data.tick : (summary.first?.first ?? data.tick)),
+          ),
         )
         slider.oninput = updateReading
         byId('scan').querySelector('svg').onclick = (e) => {
@@ -297,7 +330,7 @@
           updateReading()
         }
         byId('explanation').textContent =
-          'Green shows the visible share inside the frame. Red marks failed checks. The slider inspects measurements. The camera image stays at tick ' +
+          'Green shows the visible share inside the frame. Red marks failed visibility or render checks. The slider inspects measurements. The camera image stays at tick ' +
           data.tick +
           '.'
         updateReading()

@@ -114,9 +114,22 @@ function openInspector(frame: Frame, watch: string[]) {
         .map(([object, pixels]) => ({ object, pixels })),
     }
   }
-  return (state: Snapshot, photo: boolean) => {
-    if (photo) draw(state)
-    else {
+  return (state: Snapshot, photo: boolean, profile = false) => {
+    let renderStats
+    if (photo || profile) {
+      // Include shadow maps, then snapshot before the separate ID and visibility passes.
+      const info = renderer.info
+      const reset = info.autoReset
+      info.autoReset = false
+      try {
+        info.reset()
+        draw(state)
+        const { calls, triangles } = info.render
+        renderStats = { calls, triangles }
+      } finally {
+        info.autoReset = reset
+      }
+    } else {
       pose(state)
       camera.updateMatrixWorld()
     }
@@ -150,7 +163,13 @@ function openInspector(frame: Frame, watch: string[]) {
               }),
             )
           : undefined
-      return { detail, mask: photo ? encode() : '', palette: photo ? palette : {}, observations }
+      return {
+        renderStats,
+        detail,
+        mask: photo ? encode() : '',
+        palette: photo ? palette : {},
+        observations,
+      }
     } finally {
       renderer.setRenderTarget(null)
     }

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 import { openStudio, sceneSchema } from '../src/sdk.js'
-import { checkVisibility, summarize, auditTicks } from '../src/game/visibility.js'
+import { checkVisibility, summarize, auditTicks, renderCheck } from '../src/game/visibility.js'
 import orbit from '../examples/orbit-arcade.json' with { type: 'json' }
 
 const replay = { inputs: [{ x: 0, y: 0, ticks: 12 }] }
@@ -160,5 +160,92 @@ test(
     assert.match(await page.innerText('#reading'), /Tick 6.*passed/)
     await page.selectOption('#object', 'screen')
     assert.match(await page.innerText('#coverage'), /0 of 10/)
+  },
+)
+
+test('render budgets use inclusive limits, independent peaks and the earliest joint failure', () => {
+  const renderBudget = { calls: 4, triangles: 100 }
+  const samples = [
+    [4, 100],
+    [5, 101],
+    [4, 120],
+    [5, 60],
+  ].map(([calls, triangles], tick) => ({
+    ...renderCheck({ calls, triangles }, renderBudget),
+    tick,
+    score: 0,
+    status: 'playing',
+    objects: { pearl: { state: 'hidden' as const, visiblePixels: 0 } },
+    failures: tick === 1 ? { pearl: ['hidden'] } : ({} as Record<string, string[]>),
+  }))
+  assert.deepEqual(samples[0].exceeded, [])
+  const summary = summarize(samples, { ...settings, renderBudget })
+  assert.equal(summary.passed, false)
+  assert.deepEqual(summary.render, {
+    calls: { tick: 1, value: 5 },
+    triangles: { tick: 2, value: 120 },
+    failedSamples: 3,
+  })
+  assert.deepEqual(summary.firstFailure, {
+    tick: 1,
+    objects: { pearl: ['hidden'] },
+    exceeded: ['calls', 'triangles'],
+    renderStats: { calls: 5, triangles: 101 },
+  })
+  assert.throws(() => renderCheck(undefined, renderBudget), /Missing WebGL/)
+  assert.deepEqual(renderCheck({ calls: 500, triangles: 10000 }, {}).exceeded, [])
+})
+
+test(
+  'replay budgets isolate scene draws, preserve object IDs and expose render-only failures offline',
+  { skip: !process.env.TEST_CHROME },
+  async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      label: 'budget',
+      scene: sceneSchema.parse(orbit),
+    })
+    const options = { revision, replay, width: 480, height: 320, stride: 6 }
+    await assert.rejects(studio.call('audit_game', { ...options, renderBudget: { calls: -1 } }))
+    const original = await studio.call('audit_game', { ...options, renderBudget: { calls: 0 } })
+    const { calls, triangles } = original.renderStats
+    assert.ok(calls > 0 && triangles > 0)
+    assert.equal(original.tick, 0)
+    assert.equal(original.audit!.passed, false)
+    assert.deepEqual(original.audit!.firstFailure, {
+      tick: 0,
+      objects: {},
+      exceeded: ['calls'],
+      renderStats: original.renderStats,
+    })
+    assert.equal(original.audit!.render!.failedSamples, 3)
+    const still = await studio.call('observe_game', {
+      revision,
+      width: 480,
+      height: 320,
+      watch: ['pearl', 'deck', 'mid_sun'],
+    })
+    assert.deepEqual(still.renderStats, original.renderStats)
+    const optimized = await studio.call('audit_game', {
+      ...options,
+      changes: { game: { ...sceneSchema.parse(orbit).game!, instancing: true } },
+      renderBudget: { calls: calls - 1 },
+    })
+    assert.equal(optimized.audit!.passed, true)
+    assert.ok(optimized.audit!.render!.calls.value < calls)
+    assert.equal(optimized.audit!.render!.triangles.value, original.audit!.render!.triangles.value)
+    assert.equal(optimized.tick, 12)
+    assert.equal((await studio.call('inspect', {})).revision, revision)
+    const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
+    t.after(() => browser.close())
+    const page = await browser.newPage({ offline: true })
+    await page.goto(pathToFileURL(original.review).href)
+    assert.equal(await page.inputValue('#object'), 'pearl')
+    assert.match(await page.innerText('#budget'), /3 of 3 samples over budget/)
+    assert.match(await page.innerText('#reading'), /Over budget for calls/)
+    await page.locator('#sample').fill('2')
+    assert.match(await page.innerText('#reading'), /Tick 12.*triangles/)
   },
 )

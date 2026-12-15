@@ -152,11 +152,26 @@ The example below checks every tick of Orbit Arcade including spawn. Setting `mi
 | `minPixels` | Minimum visible pixels at the chosen resolution. Defaults to 1. |
 | `allowHidden` | Defaults to false. Enable to exempt objects disabled by rules, such as collected pickups. |
 | `allowClipped` | Defaults to false. Enable to permit partial clipping. Objects entirely outside the view or without raster samples still fail. |
-| `width`, `height` | Default 480 × 320. For longer recordings, split the range or lower the resolution. Limit each call to 3,600 samples and 500 million pixel tests, estimated as samples × width × height × (1 + number of watched objects). |
+| `renderBudget` | Optional. Pass `{}` for counters or set inclusive nonnegative integer limits such as `{"calls":40,"triangles":30000}`. |
+| `width`, `height` | Default 480 × 320. For longer recordings, split the range or lower the resolution. Limit each call to 3,600 samples and 500 million pixel tests, estimated as samples × width × height × (1 + number of watched objects + one extra pass when measuring a render budget). |
 
 Use `watch`, `changes` and `revision` as in `observe_game`. The returned `tick`, `score`, `status` and `observations` describe the screenshot. Read `audit.finalTick`, `audit.finalScore` and `audit.finalStatus` for the end of the scan. Each object's summary includes state counts, the lowest measured visible fraction, first and longest consecutive failure runs, and the biggest blockers by summed pixel count across failed samples. The lowest fraction excludes ticks with no projected pixels. Check state counts for hidden or off-screen intervals.
 
 Open `review` offline and select a watched part. The slider inspects individual measurements while the screenshot remains fixed. The JSON `manifest` contains the full timeline. Run `observe_game` with a timeline tick in `replay.tick` and matching dimensions to see another image. A stride greater than one can miss a short obstruction. Failure runs describe consecutive **samples** and do not assert anything about unsampled ticks.
+
+### Check WebGL rendering work
+
+Both `observe_game` and `audit_game` return `renderStats.calls` and `renderStats.triangles` for the captured tick. These count scene submissions including shadow maps. The ID mask, individual visibility passes and HTML overlays are excluded. Instanced draws count once per submission and triangles count once per submitted instance. Use timing benchmarks separately to measure speed.
+
+Add `renderBudget` to `audit_game` to render every sampled tick. This adds work to the usual visibility scan. Read `audit.render.calls` and `audit.render.triangles` for each peak value and its earliest tick, and `audit.render.failedSamples` for the number of samples over either limit. The manifest timeline includes `renderStats` and `exceeded` at each sample. The first failure of either visibility or rendering selects the screenshot. A render-only failure has an empty `audit.firstFailure.objects` and lists the failed limits in `audit.firstFailure.exceeded`. With no budget, only the selected tick gets render counters.
+
+Run the [paired SDK example](../examples/orbit-budget.ts) from the studio directory with local Chrome and the Rust modules built.
+
+```sh
+node --import tsx examples/orbit-budget.ts /tmp/orbit-budget
+```
+
+The example uses a disposable workspace. It checks one recording twice with a 40-draw limit and a temporary instancing change. It verifies matching terminal tick, score, status and player visibility summary, then writes two standalone HTML reports. On the development Mac, all 36 original samples exceeded the example limit and all 36 instanced samples passed. Peak draw calls fell from 93 to 33 with 25,380 peak triangles in both scans. The screenshots show different ticks because the first run failed at spawn and the second passed through the final sample.
 
 ### Reproduce the Orbit Arcade adjustment
 
