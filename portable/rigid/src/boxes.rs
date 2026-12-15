@@ -1,6 +1,7 @@
 //! Oriented box pairs. Project relative to B to retain precision far from
 //! the world origin. The same axes serve manifolds, clearance and sweeps.
 use super::{
+    crossing::{Path, Sweep},
     dot,
     geometry::{add, cross, lerp, rotate, scale, sub, vec3, V},
     PAD,
@@ -190,7 +191,9 @@ fn axes(a: &Frame, b: &Frame, mut visit: impl FnMut(V, Feature) -> bool) -> bool
 // Output: normal, depth or gap, then points. Sweep mode emits axis/extent rows.
 // Return 0 for a miss, 1 + point count for a hit, or the number of sweep axes.
 fn solve(p: &mut [f64]) -> Option<usize> {
-    if p.len() != 82 || !p[..22].iter().all(|x| x.is_finite()) || !matches!(p[0], 0. | 1. | 2. | 3.)
+    if p.len() != 82
+        || !p[..22].iter().all(|x| x.is_finite())
+        || !matches!(p[0], 0. | 1. | 2. | 3. | 4.)
     {
         return None;
     }
@@ -206,6 +209,28 @@ fn solve(p: &mut [f64]) -> Option<usize> {
         .fold(f64::INFINITY, f64::min);
     if min < 0. {
         return None;
+    }
+    // Mode 4 consumes relative velocity and curvature directly. Mode 3
+    // remains the v1 projection query for older hosts.
+    if mode == 4. {
+        if !matches!(support, 0. | 1.) || !p[22..28].iter().all(|x| x.is_finite()) {
+            return None;
+        }
+        let path = Path {
+            p: delta,
+            v: vec3(&p[22..]),
+            a: vec3(&p[25..]),
+        };
+        let mut sweep = Sweep::new(path, PAD);
+        if axes(&a, &b, |axis, _| {
+            sweep.test(axis, a.radius(axis) + b.radius(axis), 0.)
+        }) {
+            if let Some(t) = sweep.hit(support == 1.) {
+                p[22] = t;
+                return Some(1);
+            }
+        }
+        return Some(0);
     }
     let margin = PAD.max(0.006 * min);
     let mut best = f64::INFINITY;

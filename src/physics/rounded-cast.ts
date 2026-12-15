@@ -3,7 +3,7 @@ import { boxGeometry } from './box-cast.js'
 import type { CastContact } from './convex-cast.js'
 import { ratioPower } from './dyadic.js'
 import { coreWitness, firstDistance } from './exact-contact.js'
-import { boxPathEntry } from './sphere-entry.js'
+import { boxPathEntry } from './crossing-path.js'
 
 type Geometry = ReturnType<typeof boxGeometry>
 

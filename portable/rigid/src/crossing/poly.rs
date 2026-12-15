@@ -1,0 +1,163 @@
+//! Translating polyhedra. Cylinders use the same inscribed 64-gon phase
+//! as the discrete manifolds. Opposite sides share a separating direction.
+use super::{Path, Sweep};
+use crate::{
+    dot,
+    geometry::{add, cross, norm2, normalized, scale, sub, vec3, V},
+    PAD,
+};
+use std::sync::OnceLock;
+const X: V = [1., 0., 0.];
+const Y: V = [0., 1., 0.];
+const Z: V = [0., 0., 1.];
+const HALF: usize = 32;
+const STEP: f64 = std::f64::consts::PI / HALF as f64;
+struct Prism {
+    axis: V,
+    u: V,
+    v: V,
+    radius: f64,
+    height: f64,
+}
+impl Prism {
+    fn faces(&self) -> [V; HALF] {
+        static NORMALS: OnceLock<[(f64, f64); HALF]> = OnceLock::new();
+        let normals =
+            NORMALS.get_or_init(|| std::array::from_fn(|i| libm::sincos((i as f64 + 0.5) * STEP)));
+        normals.map(|(s, c)| add(scale(self.u, c), self.v, s))
+    }
+    fn reach(&self, n: V) -> f64 {
+        // Reflection and coordinate exchange fold a regular 64-gon into
+        // one octant. Its nine vertices suffice for the support maximum.
+        static OCTANT: OnceLock<[(f64, f64); HALF / 4 + 1]> = OnceLock::new();
+        let rim = OCTANT.get_or_init(|| std::array::from_fn(|i| libm::sincos(i as f64 * STEP)));
+        let x = dot(&n, &self.u).abs();
+        let y = dot(&n, &self.v).abs();
+        let (x, y) = (x.max(y), x.min(y));
+        let reach = rim
+            .iter()
+            .fold(0_f64, |best, &(s, c)| best.max(x * c + y * s));
+        self.height * dot(&n, &self.axis).abs() + self.radius * reach
+    }
+    fn edges(&self, faces: &[V; HALF]) -> [V; HALF + 1] {
+        std::array::from_fn(|i| {
+            if i == 0 {
+                self.axis
+            } else {
+                cross(self.axis, faces[i - 1])
+            }
+        })
+    }
+}
+
+fn edge_pairs(a: &[V], b: &[V], threshold: f64, mut test: impl FnMut(V) -> bool) -> bool {
+    for &x in a {
+        for &y in b {
+            let axis = cross(x, y);
+            if norm2(axis) > threshold && !test(normalized(axis)) {
+                return false;
+            }
+        }
+    }
+    true
+}
+
+pub(super) fn skew(path: Path, p: &[f64], entry: bool) -> Option<f64> {
+    let u = vec3(p);
+    let prism = |row: &[f64]| {
+        let axis = vec3(row);
+        Prism {
+            axis,
+            u,
+            v: normalized(cross(axis, u)),
+            radius: row[3],
+            height: row[4],
+        }
+    };
+    let a = prism(&p[3..]);
+    let b = prism(&p[8..]);
+    let mut sweep = Sweep::new(path, PAD);
+    let mut test = |n| sweep.test(n, a.reach(n) + b.reach(n), 0.);
+    if !test(a.axis) || !test(b.axis) || !test(u) {
+        return None;
+    }
+    let fa = a.faces();
+    let fb = b.faces();
+    if !fa.iter().chain(&fb).all(|&n| test(n))
+        || !edge_pairs(&a.edges(&fa), &b.edges(&fb), 1e-22, test)
+    {
+        return None;
+    }
+    sweep.hit(entry)
+}
+
+// The triangle is expressed relative to the initial primitive center, in
+// primitive space. Its projected interval can be asymmetric about zero.
+pub(super) fn triangle(path: Path, p: &[f64], cylinder: bool) -> Option<f64> {
+    let half = vec3(p);
+    let points = [vec3(&p[3..]), vec3(&p[6..]), vec3(&p[9..])];
+    let prism = Prism {
+        axis: Z,
+        u: X,
+        v: Y,
+        radius: half[0].max(half[1]),
+        height: half[2],
+    };
+    let mut sweep = Sweep::new(path, 1e-8);
+    let mut test = |n: V| {
+        let h = if cylinder {
+            prism.reach(n)
+        } else {
+            dot(&n.map(f64::abs), &half)
+        };
+        let [a, b, c] = points.map(|q| dot(&q, &n));
+        let lo = a.min(b).min(c) - h;
+        let hi = a.max(b).max(c) + h;
+        sweep.test(n, (hi - lo) / 2., (lo + hi) / 2.)
+    };
+    let normal = normalized(cross(sub(points[2], points[1]), sub(points[0], points[1])));
+    if !test(normal) {
+        return None;
+    }
+    let edges: [V; 3] = std::array::from_fn(|i| normalized(sub(points[i], points[(i + 1) % 3])));
+    let possible = if cylinder {
+        let faces = prism.faces();
+        test(Z)
+            && faces.iter().all(|&n| test(n))
+            && edge_pairs(&edges, &prism.edges(&faces), 1e-24, test)
+    } else {
+        [X, Y, Z].into_iter().all(&mut test) && edge_pairs(&edges, &[X, Y, Z], 1e-24, test)
+    };
+    if !possible {
+        return None;
+    }
+    sweep.hit(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folded_support_matches_all_vertices_in_every_octant() {
+        let prism = Prism {
+            axis: Z,
+            u: X,
+            v: Y,
+            radius: 2.3,
+            height: 1.2,
+        };
+        for i in 0..1024 {
+            let (y, x) = libm::sincos(i as f64 * STEP / 16.);
+            let n = [x, y, x - y];
+            let mut support = f64::NEG_INFINITY;
+            for j in 0..2 * HALF {
+                let (s, c) = libm::sincos(j as f64 * STEP);
+                for h in [-prism.height, prism.height] {
+                    support = support.max(dot(&n, &[c * prism.radius, s * prism.radius, h]));
+                }
+            }
+            assert!((prism.reach(n) - support).abs() < 4e-15);
+        }
+    }
+}

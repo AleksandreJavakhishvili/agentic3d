@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { sweptAxes, type Shape, type Manifold } from './contact.js'
+import { type Shape, type Manifold } from './contact.js'
 import { fixedBatch } from './rigid-runtime.js'
 
 // Synchronous scratch space. Copy every result before returning to the caller.
@@ -11,15 +11,17 @@ function write(p: Float64Array, at: number, box: Shape) {
   box.orientation.toArray(p, at + 3)
   box.instance.half.toArray(p, at + 7)
 }
-function query(a: Shape, b: Shape, mode: number, gap = 0) {
+function query(a: Shape, b: Shape, mode: number, gap = 0, v?: Vector3, curve?: Vector3) {
   const { packet: p, run } = (scratch ??= fixedBatch('boxes_v1', output + 15 * 4))
   p[0] = mode
   p[1] = gap
   write(p, 2, a)
   write(p, 12, b)
+  v?.toArray(p, output)
+  curve?.toArray(p, output + 3)
   const count = run()
   if (count < 0) throw Error('Invalid oriented box pair')
-  return { p, count }
+  return { p: scratch.packet, count }
 }
 export function boxContact(
   a: Shape,
@@ -41,20 +43,6 @@ export function boxPairGap(a: Shape, b: Shape) {
 
 // The time interval solver is shared with triangle and cylinder sweeps.
 export function boxPairEntry(a: Shape, b: Shape, v: Vector3, curve: Vector3, entry = false) {
-  const { p, count } = query(a, b, 3)
-  const axis = new Vector3()
-  return sweptAxes(
-    a.position.clone().sub(b.position),
-    v,
-    curve,
-    2e-8,
-    (test) => {
-      for (let i = 0; i < count; i++) {
-        const at = output + 4 * i
-        if (!test(axis.fromArray(p, at), p[at + 3])) return false
-      }
-      return true
-    },
-    entry,
-  )
+  const { p, count } = query(a, b, 4, Number(entry), v, curve)
+  if (count) return p[output]
 }

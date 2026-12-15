@@ -375,7 +375,7 @@ test('box contacts, clearance and sweep projections agree across Rust bindings',
   const p = native.packet
   function compare(mode: number) {
     p[0] = mode
-    browser.packet.set(p.subarray(0, 22))
+    browser.packet.set(p.subarray(0, mode === 4 ? 28 : 22))
     const code = native.run()
     assert.equal(browser.run(), code)
     assert.deepEqual(browser.packet, p)
@@ -402,6 +402,9 @@ test('box contacts, clearance and sweep projections agree across Rust bindings',
     assert.equal(compare(2), 1)
     assert.equal(p[25] <= 2e-8, hit > 0)
     assert.ok(compare(3) >= 6)
+    p.set([-5, 0, 0, i % 2 === 0 ? 0 : 2, 0, 0], 22)
+    p[1] = i % 2
+    assert.ok([0, 1].includes(compare(4)))
   }
 })
 
@@ -884,4 +887,29 @@ test('Rust tick grid combines predicted motion, spring error and motor limits id
   check([3, 10, 0])
   p[body + 18] = 2000
   check([], -2)
+})
+
+test('native and WebAssembly crossings share curved paths, cast distances and asymmetric triangle projections', () => {
+  const native = fixedBatch('crossing_v1', 24)
+  const browser = fixedBatch('crossing_v1', 24, wasm)
+  function check(input: number[], expected?: number) {
+    native.packet.fill(0)
+    native.packet.set(input)
+    browser.packet.set(native.packet)
+    const status = native.run()
+    assert.equal(browser.run(), status)
+    assert.deepEqual(browser.packet, native.packet)
+    assert.equal(status, expected === undefined ? 0 : 1)
+    if (expected !== undefined) assert.ok(Math.abs(native.packet[23] - expected) < 1e-12)
+  }
+  check([0, 2, 0, 0, -4, 0, 0, 4, 0, 0, 1, 0, 1], 0.5)
+  check([1, 8, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 8, 2, 1, 1], 5)
+  for (const mode of [4, 5]) {
+    check([mode, 0, 0, 0, 0, 0, 8, 0, 0, 0, 1, 1, 1, -3, -3, 4, 3, -3, 4, 0, 3, 4], 3 / 8)
+  }
+  // Two unit prisms along Z and X, common perpendicular Y.
+  const prism = [0, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 1, 1]
+  check([6, 0, 4, 0, 0, -8, 0, 0, 0, 0, ...prism], 0.25)
+  check([6, 0, 4, 0, 0, -4, 0, 0, 0, 0, ...prism])
+  check([7, 0, 4, 0, 0, -4, 0, 0, 0, 0, ...prism], 0.5)
 })

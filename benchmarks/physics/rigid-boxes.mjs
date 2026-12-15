@@ -45,7 +45,7 @@ for (let i = 0; i < 20000; i++) {
     points += c.points.length
   }
   if (t) entries++
-  pairs.push([a, b])
+  pairs.push([a, b, v, curve, i % 5 === 0])
 }
 assert.deepEqual({ hits, points, entries }, { hits: 10992, points: 22906, entries: 1482 })
 console.log(JSON.stringify({ pairs: pairs.length, hits, points, entries }))
@@ -56,6 +56,7 @@ const cases = old
     ]
   : [['current', rust]]
 const times = cases.map(() => [])
+const sweeps = cases.map(() => [])
 for (let j = 0; j < 15; j++) {
   for (let k = 0; k < cases.length; k++) {
     const id = (j + k) % cases.length
@@ -66,8 +67,21 @@ for (let j = 0; j < 15; j++) {
     const elapsed = performance.now() - start
     assert.equal(sum, 30503)
     if (j >= 4) times[id].push(elapsed)
+    let count = 0
+    const sweepStart = performance.now()
+    for (const [a, b, v, curve, entry] of pairs)
+      if (api.boxPairEntry(a, b, v, curve, entry) !== undefined) count++
+    const duration = performance.now() - sweepStart
+    assert.equal(count, entries)
+    if (j >= 4) sweeps[id].push(duration)
   }
 }
 for (const [i, [implementation]] of cases.entries()) {
-  console.log(JSON.stringify({ implementation, medianMs: times[i].sort((a, b) => a - b)[5] }))
+  console.log(
+    JSON.stringify({
+      implementation,
+      sweepMedianMs: sweeps[i].sort((a, b) => a - b)[5],
+      medianMs: times[i].sort((a, b) => a - b)[5],
+    }),
+  )
 }

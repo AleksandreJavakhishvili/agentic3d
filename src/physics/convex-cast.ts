@@ -3,7 +3,7 @@ import { castRounded } from './rounded-cast.js'
 import { castBoxes, alignedBoxes } from './box-cast.js'
 import { exactContact, exactSphereEntry } from './exact-contact.js'
 import { Vector3, type Quaternion } from 'three'
-import { boxPathEntry } from './sphere-entry.js'
+import { boxPathEntry } from './crossing-path.js'
 import { segmentDistance, sphereDistance } from './query.js'
 
 // A support function returns the extreme offset along a unit world direction.

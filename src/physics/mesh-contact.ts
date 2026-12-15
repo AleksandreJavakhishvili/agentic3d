@@ -1,10 +1,10 @@
 import type { ContactBody } from './pair-contact.js'
 import { terrainNearby } from './terrain.js'
 import { searchArc } from './arc-crossing.js'
-import { sphereEntry } from './sphere-entry.js'
+import { sphereEntry, triangleEntry } from './crossing-path.js'
 import { Triangle, Vector3 } from 'three'
 import { indexedSurface, split, type Tree } from '../triangle-tree.js'
-import { clip, spread, sweptAxes, type Manifold } from './contact.js'
+import { clip, spread, type Manifold } from './contact.js'
 import type { Body } from './native.js'
 
 const trees = new WeakMap<object, Tree>()
@@ -167,7 +167,6 @@ export function meshEntry(mesh: Body, body: Body, velocity: Vector3, acceleratio
   const local = (q: Vector3) => q.clone().sub(p).applyQuaternion(rotation)
   const motion = velocity.clone().applyQuaternion(body.inverse)
   const curve = acceleration.clone().applyQuaternion(body.inverse)
-  const origin = new Vector3()
   const point = new Vector3(),
     closest = new Vector3()
   let first = 1
@@ -176,9 +175,7 @@ export function meshEntry(mesh: Body, body: Body, velocity: Vector3, acceleratio
   for (const triangle of nearby(mesh, p, reach, closest)) {
     if (!r) {
       const points = [local(triangle.a), local(triangle.b), local(triangle.c)]
-      const t = sweptAxes(origin, motion, curve, eps, (test) =>
-        polyAxes(points, body, (axis, lo, hi) => test(axis, (hi - lo) / 2, (lo + hi) / 2)),
-      )
+      const t = triangleEntry(points, body.instance.half, !!body.cylinder, motion, curve)
       if (t !== undefined && t < first) first = t
       continue
     }

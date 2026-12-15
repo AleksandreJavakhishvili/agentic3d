@@ -1,5 +1,6 @@
+import { prismEntry } from './crossing-path.js'
 import { Vector3 } from 'three'
-import { sweptAxes, clip, spread, prismSupport, type Manifold, type Shape } from './contact.js'
+import { clip, spread, prismSupport, type Manifold, type Shape } from './contact.js'
 
 function cylinder(body: Shape) {
   const { x, y, z } = body.instance.half
@@ -198,16 +199,7 @@ export function skewCylinderEntry(
   if (!v.lengthSq() && !curve.lengthSq()) return
   if (Math.abs(delta.dot(u)) > a.radius + b.radius + Math.abs(v.dot(u)) + Math.abs(curve.dot(u)) + eps)
     return
-  const A = prism(a, u),
-    B = prism(b, u)
-  return sweptAxes(
-    delta,
-    v,
-    curve,
-    eps,
-    (test) => testAxes(A, B, u, (axis) => test(axis, A.reach(axis) + B.reach(axis))),
-    entry,
-  )
+  return prismEntry(delta, v, curve, u, a, b, entry)
 }
 
 function skew(a: Cylinder, b: Cylinder, d: Vector3, u: Vector3): Manifold | undefined {
