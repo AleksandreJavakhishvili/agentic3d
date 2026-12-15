@@ -50,6 +50,7 @@ export function openStudio() {
 export { glb } from './glb.js'
 export { readShot, fitShot, sceneShot } from './shot.js'
 export { createRecorder, type Recording } from './game/inputs.js'
+export { compareGame } from './game/compare.js'
 export { timeAction } from './game/time-action.js'
 export { createSession } from './game/session.js'
 export type { PathQuery } from './physics/path.js'

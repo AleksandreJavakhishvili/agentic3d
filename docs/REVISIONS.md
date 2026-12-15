@@ -50,7 +50,7 @@ npm run -s x review_edit '{"base":1,"changes":{"lights":{"key":{"power":2000}}}}
 
 - On existing parts, instances, lights and materials, separate fields can change independently. Adding or deleting an entire item checks ownership of the whole item.
 - Named assets, shapes and prefabs are compared as units. Recomputing normals checks the source asset. Camera fields, environment fields and generator parameters are checked individually.
-- Arrays and replacement configurations such as physics, animation, game and drone are atomic. A generator change requires fresh review.
+- Arrays and replacement configurations such as physics, animation, game and drone are atomic. A `solver` patch updates only the requested backend or substep count but still checks the entire `/physics` path for conflicts. A generator change requires fresh review.
 - A field already set to the requested value is compatible. A patch explicitly writing the original value can conflict with a newer value.
 
 Review the proposed effects even when `canApply` is true. Compatible edits to different fields can interact visually or physically. The following SDK pattern assumes the patch has been reviewed and authorized.

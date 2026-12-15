@@ -1,3 +1,5 @@
+import { gameVariant } from './compare.js'
+import { physicsEngineSchema, solverSettings } from '../physics.js'
 import { z } from 'zod'
 import type { Frame } from '../types.js'
 import { maxTicks, totalTicks } from '../recording.js'
@@ -18,8 +20,13 @@ export const actionTiming = z.strictObject({
     .default(1)
     .describe('Duration in ticks of the new press. Axes and other presses stay fixed.'),
   rule: z.int().nonnegative().optional().describe('Target a fired zero-based rule instead of winning.'),
+  backends: z
+    .array(physicsEngineSchema)
+    .max(2)
+    .optional()
+    .describe('Also require success on these backends at every requested resolution.'),
   substeps: z
-    .array(z.int().min(1).max(8))
+    .array(solverSettings.shape.substeps.unwrap())
     .max(8)
     .optional()
     .describe('Additional physics resolutions to check alongside the authored one.'),
@@ -87,7 +94,7 @@ async function trial(
 }
 
 export async function timeAction(frame: Frame, options: z.input<typeof actionTiming>) {
-  const { inputs, from, through, hold, rule, press, substeps } = actionTiming.parse(options)
+  const { inputs, from, through, hold, rule, press, substeps, backends } = actionTiming.parse(options)
   const { game, physics } = frame.scene
   if (!physics || !game || !('mode' in game) || game.mode !== 'sandbox')
     throw Error('Expected sandbox game')
@@ -95,17 +102,20 @@ export async function timeAction(frame: Frame, options: z.input<typeof actionTim
   const length = totalTicks(inputs)
   if (through < from || through + hold - 1 > length) throw Error('Action range must fit the recording')
   const levels = [...new Set([physics.substeps ?? 1, ...(substeps ?? [])])]
+  const engines = [...new Set([physics.backend, ...(backends ?? [])])]
   const trials = through - from + 2 // include the control recording
-  if (trials > 257 || trials * length * levels.length > 240000)
+  if (trials > 257 || trials * length * levels.length * engines.length > 240000)
     throw Error('Action search exceeds 256 candidates or 240000 replay ticks')
   const track = actionTrack(inputs, press)
   const baseline = recording(track, 0, 0)
-  const runs = levels.map((substeps) => ({
-    substeps,
-    frame: { ...frame, scene: { ...frame.scene, physics: { ...physics, substeps } } },
-    hits: new Map<number, Awaited<ReturnType<typeof trial>>>(),
-  }))
-  const controls = await Promise.all(runs.map((r) => trial(r.frame, baseline.inputs, rule, 1)))
+  const runs = engines.flatMap((backend) =>
+    levels.map((substeps) => ({
+      ...gameVariant(frame, { backend, substeps }),
+      hits: new Map<number, Awaited<ReturnType<typeof trial>>>(),
+    })),
+  )
+  const controls: Awaited<ReturnType<typeof trial>>[] = []
+  for (const r of runs) controls.push(await trial(r.frame, baseline.inputs, rule, 1))
   const common: number[] = [],
     conflicts: number[] = []
   for (let start = from; start <= through; start++) {
@@ -132,6 +142,7 @@ export async function timeAction(frame: Frame, options: z.input<typeof actionTim
     conflicts: windows(conflicts),
     tested: through - from + 1 - conflicts.length,
     levels: runs.map((r, i) => ({
+      backend: r.backend,
       substeps: r.substeps,
       baseline: controls[i],
       successful: windows([...r.hits.keys()]),

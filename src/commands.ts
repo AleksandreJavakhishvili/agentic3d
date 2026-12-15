@@ -22,6 +22,7 @@ import { auditGaps, gapAuditShape } from './gap-audit.js'
 import { surfaceGap, fitGap } from './surface-gap.js'
 import { subdivide } from './subdivision.js'
 import { compareRenders } from './render-review.js'
+import { compareGame, gameComparison } from './game/compare.js'
 import { actionTiming, timeAction } from './game/time-action.js'
 import { navigationShape, navigateGame } from './game/navigate.js'
 import { castsSchema } from './physics/shape-casts.js'
@@ -470,6 +471,14 @@ export const commands = {
     'Capture the sandbox WebGL camera at an exact replay tick in local Chrome. Return a PNG, object mask, pixel bounds, visibility fractions and blockers. Changes are temporary.',
     { ...read, ...observationShape },
     (store, { revision, ...options }) => observeGame(store.get(revision), options),
+  ),
+  compare_game: command(
+    'Replay one sandbox recording twice. Find the first differing game event, rule decision, score, status or watched pose and measure peak drift.',
+    { ...variantRead, ...gameComparison.shape },
+    async (store, { revision, changes, ...args }) => {
+      const r = store.get(revision)
+      return { revision: r.revision, ...(await compareGame(evaluate(variant(r.scene, changes)), args)) }
+    },
   ),
   time_action: command(
     'Search a sandbox recording for action press ticks that win or fire a rule. Return a replay centered in the widest shared success window.',

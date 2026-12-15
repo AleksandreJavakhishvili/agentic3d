@@ -187,6 +187,22 @@ export const physicsSchema = z.strictObject({
   medium: mediumSchema.optional(),
 })
 
+export const solverSettings = z.strictObject({
+  backend: physicsEngineSchema.optional(),
+  substeps: physicsSchema.shape.substeps,
+})
+export function withSolver(
+  physics: Frame['scene']['physics'],
+  settings: z.input<typeof solverSettings>,
+) {
+  if (!physics) throw Error('Scene has no physics')
+  return {
+    ...physics,
+    ...(settings.backend !== undefined && { backend: settings.backend }),
+    ...(settings.substeps !== undefined && { substeps: settings.substeps }),
+  }
+}
+
 function prepare(frame: Frame) {
   const config = expandedPhysics(frame.scene)
   const dynamic = Object.values(frame.scene.fibers ?? {}).filter((f) => f.dynamics)

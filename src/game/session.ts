@@ -459,6 +459,10 @@ export async function createSession(frame: Frame, observer?: Observer) {
     castRays: world.castRays,
     planPath: world.planPath,
     touching: (a: string, b: string) => touching.has(pairKey(a, b)),
+    objectMatrix(name: string) {
+      if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown entity ' + name)
+      return (poses[name] ?? frame.model.objects[name].matrix).slice()
+    },
     playerCenter: () => world.dynamicCenter(game.player),
     step,
     get finished() {

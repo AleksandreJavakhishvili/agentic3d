@@ -9,7 +9,7 @@ import { expandedParts } from './game/prefabs.js'
 import { shapeGeometry, sweepSlice } from './modeling.js'
 import { sceneSampler, stageTrack, validateAnimation } from './animation.js'
 import { validateGame } from './game.js'
-import { validatePhysics } from './physics.js'
+import { validatePhysics, withSolver } from './physics.js'
 import { assetGeometry } from './assets.js'
 import { z } from 'zod'
 import { sceneSchema, patchSchema, torusParameters } from './schema.js'
@@ -52,7 +52,7 @@ export function patchDepth(key: string) {
 }
 export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
   const next = structuredClone(scene)
-  const { capBoundaries: caps, recomputeNormals: angles, ...fields } = changes
+  const { capBoundaries: caps, recomputeNormals: angles, solver, ...fields } = changes
   for (const [key, value] of Object.entries(fields)) {
     const depth = patchDepth(key)
     if (depth === 0) {
@@ -69,6 +69,7 @@ export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
     }
     Object.assign(next, { [key]: entries })
   }
+  if (solver) next.physics = withSolver(next.physics, solver)
   for (const [name, vertices] of Object.entries(caps ?? {})) {
     if (!next.assets || !Object.hasOwn(next.assets, name)) throw Error('Unknown mesh asset ' + name)
     next.assets[name] = capBoundaries(next.assets[name], vertices)

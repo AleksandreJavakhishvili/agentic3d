@@ -17,7 +17,7 @@ Use this isolated project to test the route and build a fresh copy from `studio/
 )
 ```
 
-The same arguments work through MCP and the TypeScript SDK. Each play call starts from the chosen revision. The packaged game uses the physics backend saved in that revision. To switch engines, replace the physics field with its full configuration and a different backend. Package again. Native-only builds exclude Rapier.
+The same arguments work through MCP and the TypeScript SDK. Each play call starts from the chosen revision. The packaged game uses the physics backend saved in that revision. To try another engine, pass [temporary solver settings](#compare-game-replays) when packaging. Native-only builds exclude Rapier.
 
 ## Jump from a cloth surface
 
@@ -420,6 +420,36 @@ Build the standalone game with the commands below. Drive the white puck with the
 
 The [recording](../examples/replays/tempo.json) scores at ticks 136, 391 and 543 on native and 137, 392 and 544 on Rapier. The native breakpoint at the second pad reports about 23.58 mm/s closing speed and 27.24 kg·mm/s normal impulse. Open the packaged HTML offline to watch the replay or take control.
 
+## Compare game replays
+
+Use `compare_game` to check whether changing physics shifts the timing of an existing game. Both sessions start at spawn and consume the same axes and button states. Set `against` to `{}` for a repeatability check, or supply a different `backend`, `substeps`, or both. Any temporary `changes` apply to both sessions first. The SDK also exports `compareGame(evaluate(scene), options)`.
+
+The second motor reversal in [Return Trip](GAME.md#return-trip) illustrates why matching win screens can be misleading.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/return-trip.json >/dev/null
+  node -e 'console.log(JSON.stringify({...require("./examples/replays/return-trip.json"),press:2,from:642,through:706,backends:["rapier"]}))' |
+    npm run -s x time_action - > "$AGENTIC3D_HOME/window.json"
+  node -e '
+    const { revision, shared, selected, replay } = require(process.env.AGENTIC3D_HOME + "/window.json")
+    console.error({ shared, selected })
+    if (!replay) throw Error("No shared action")
+    console.log(JSON.stringify({ revision, ...replay, against: { backend: "rapier" } }))
+  ' | npm run -s x compare_game -
+)
+```
+
+In this search both engines won for second presses from ticks 643 through 699. Tick 700 worked only on native. The selected tick 671 gave both engines four points. Rapier scored earlier on tick 205, then won on tick 893, one tick after native. The car's peak position difference was about 0.667 mm.
+
+- `firstSignal` gives the first difference in ordered game events and rule decisions. Its index starts at zero within the tick. A null side means it had no corresponding entry. `firstOutcome` identifies the first difference in score, status or tick count.
+- `watch` selects up to 16 objects and defaults to the player. `firstPose` reports the first visibility flag change between runs or difference exceeding `positionMm` (default 0.001) or `orientationRad` (default 0.0001). `peaks` retains the largest differences even below these thresholds.
+- Poses are compared at spawn and every common tick through `comparedTicks`. If one game ends first, the other continues to completion or input exhaustion. Read both final statuses. A matched pair can include two losses or two unfinished games.
+- `matched` covers these observations only. It does not compare every solver variable, vertex, contact or rendered pixel. An unsupported configuration fails the request.
+
+To trace the second run in detail, use the same recording with `trace_game` and `"changes":{"solver":{"backend":"rapier"}}`. This patch also works with `play`, `package_game` and `edit`. It preserves body definitions and accepts a substep count. If the patch also replaces `physics`, solver settings apply to the replacement. Only `edit` saves the change.
+
 ## Find an action window
 
 Give `time_action` the movement you want to keep and the range of ticks where a jump, switch press or brake might work. It starts each trial from spawn and runs the actual sandbox rules. The same command is available from the CLI, MCP and `studio.call`. Use `timeAction(evaluate(scene), options)` directly in the SDK for an in-memory scene.
@@ -444,7 +474,7 @@ The character wins on ticks 49–67 at all four resolutions, matching the [indep
 
 - `from` and `through` are inclusive, one-based recording ticks. `hold` defaults to one tick and must fit the recording even at the last candidate. The movement axes and recording length stay fixed.
 - A recording with no press gains one. With one existing press the command replaces it. With multiple presses, set `press` to the one-based press number. A press lasts until release, even across changes of direction. Other presses keep their original ticks. Candidates overlapping or adjoining them appear in `conflicts` and do not count toward `tested`.
-- Each level tests the authored backend at a single substep count. The authored count is always included. Each `baseline` omits the chosen press. Check whether it already succeeds before concluding that the press mattered. By default `hit` is the win tick. An optional zero-based `rule` targets its first firing at or after the press, even if the game later loses. A null hit means the target was missed.
+- Each level tests one backend and substep count. The search includes the authored settings and every combination with the additional `backends` and `substeps` you request. Each `baseline` omits the chosen press. Check whether it already succeeds before concluding that the press mattered. By default `hit` is the win tick. An optional zero-based `rule` targets its first firing at or after the press, even if the game later loses. A null hit means the target was missed.
 - `shared` intersects the successful press ticks across levels. The command chooses the earlier midpoint of the widest interval, preferring the first interval on a tie. Both `selected` and `replay` are null if no candidate succeeds everywhere. These results apply only to the tested inputs and physics settings.
 - The limit is 256 candidate ticks and 240,000 total replay ticks including controls, calculated before early finishes or conflicts. Narrow the range or shorten the recording if needed.
 

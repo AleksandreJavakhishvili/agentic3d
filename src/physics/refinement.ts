@@ -3,6 +3,7 @@ import { id } from '../id.js'
 import { supportFields } from './support.js'
 import { z } from 'zod'
 import { crossingFields, type JointThreshold, type Crossing } from './joint-crossing.js'
+import { angle } from './rotation-sweep.js'
 import { Quaternion } from 'three'
 import { expandedPhysics } from '../game/prefabs.js'
 import { openPhysics, type PhysicsWorld } from '../physics.js'
@@ -277,11 +278,7 @@ export async function refinePhysics(
           update('velocityMmS', distance(x.velocityMmS, y.velocityMmS), name)
           update('spinRadS', distance(x.spinRadS, y.spinRadS), name)
           relative.fromArray(x.orientation).conjugate().multiply(other.fromArray(y.orientation))
-          update(
-            'orientationRad',
-            2 * Math.atan2(Math.hypot(relative.x, relative.y, relative.z), Math.abs(relative.w)),
-            name,
-          )
+          update('orientationRad', angle(relative), name)
         }
         for (const name of cloth) {
           const x = a.clothPositions(name),

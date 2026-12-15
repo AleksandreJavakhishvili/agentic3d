@@ -1,0 +1,202 @@
+import { z } from 'zod'
+import { Matrix4, Quaternion, Vector3 } from 'three'
+import { angle } from '../physics/rotation-sweep.js'
+import { solverSettings, withSolver } from '../physics.js'
+import type { Frame } from '../types.js'
+import { inputSchema, inputTicks } from './inputs.js'
+import type { GameEvent, RuleDecision } from './rules.js'
+import { createSession } from './session.js'
+
+export const gameComparison = z.strictObject({
+  inputs: inputSchema,
+  against: solverSettings.describe('Override the second session only. Use {} to check repeatability.'),
+  watch: z
+    .array(z.string().min(1))
+    .min(1)
+    .max(16)
+    .optional()
+    .describe('Object transforms to compare every tick. Defaults to the player.'),
+  positionMm: z
+    .number()
+    .nonnegative()
+    .default(0.001)
+    .describe('Report translation differences strictly above this distance.'),
+  orientationRad: z
+    .number()
+    .nonnegative()
+    .default(0.0001)
+    .describe('Report angular differences strictly above this angle.'),
+})
+
+export function gameVariant(frame: Frame, overrides: z.input<typeof solverSettings>) {
+  const physics = withSolver(frame.scene.physics, overrides)
+  return {
+    backend: physics.backend,
+    substeps: physics.substeps ?? 1,
+    frame: { ...frame, scene: { ...frame.scene, physics } },
+  }
+}
+
+type Signal = GameEvent | { rule: number; decision: RuleDecision }
+function equalSignal(a: Signal | null, b: Signal | null) {
+  if (!a || !b) return a === b
+  if ('rule' in a) return 'rule' in b && a.rule === b.rule && a.decision === b.decision
+  return !('rule' in b) && a.type === b.type && a.entity === b.entity && a.other === b.other
+}
+async function observe(frame: Frame) {
+  const signals: Signal[] = []
+  const session = await createSession(frame, {
+    event(e) {
+      signals.push(e)
+    },
+    rule(_tick, rule, decision) {
+      signals.push({ rule, decision })
+    },
+  })
+  return { session, signals }
+}
+
+function pose() {
+  const matrix = new Matrix4(),
+    position = new Vector3(),
+    rotation = new Quaternion(),
+    scale = new Vector3()
+  return {
+    position,
+    rotation,
+    read(values: number[]) {
+      matrix.fromArray(values).decompose(position, rotation, scale)
+      rotation.normalize()
+    },
+  }
+}
+
+function compare(
+  left: Awaited<ReturnType<typeof observe>>,
+  right: Awaited<ReturnType<typeof observe>>,
+  names: string[],
+  options: z.output<typeof gameComparison>,
+) {
+  const a = pose(),
+    b = pose(),
+    relative = new Quaternion()
+  const peaks = names.map((name) => ({
+    name,
+    positionMm: { value: 0, tick: 0 },
+    orientationRad: { value: 0, tick: 0 },
+  }))
+  let firstSignal: null | {
+    tick: number
+    index: number
+    original: Signal | null
+    against: Signal | null
+  } = null
+  type PoseMismatch = {
+    tick: number
+    name: string
+    positionMm: number
+    orientationRad: number
+    originalVisible: boolean
+    againstVisible: boolean
+  }
+  let firstPose: PoseMismatch | null = null
+  let firstOutcome: null | {
+    tick: number
+    original: ReturnType<typeof left.session.outcome>
+    against: ReturnType<typeof right.session.outcome>
+  } = null
+  let comparedTicks = 0
+  function sample(tick: number) {
+    let mismatch: PoseMismatch | null = null
+    const hiddenA = left.session.hiddenObjects(),
+      hiddenB = right.session.hiddenObjects()
+    for (const peak of peaks) {
+      const { name } = peak
+      a.read(left.session.objectMatrix(name))
+      b.read(right.session.objectMatrix(name))
+      const positionMm = a.position.distanceTo(b.position)
+      relative.copy(a.rotation).conjugate().multiply(b.rotation)
+      const orientationRad = a.rotation.equals(b.rotation) ? 0 : angle(relative)
+      if (!Number.isFinite(positionMm + orientationRad))
+        throw Error('Invalid transform for ' + name + ' at tick ' + tick)
+      if (positionMm > peak.positionMm.value) peak.positionMm = { value: positionMm, tick }
+      if (orientationRad > peak.orientationRad.value)
+        peak.orientationRad = { value: orientationRad, tick }
+      const originalVisible = !hiddenA.includes(name),
+        againstVisible = !hiddenB.includes(name)
+      if (
+        positionMm > options.positionMm ||
+        orientationRad > options.orientationRad ||
+        originalVisible !== againstVisible
+      )
+        mismatch ??= { tick, name, positionMm, orientationRad, originalVisible, againstVisible }
+    }
+    return mismatch
+  }
+  firstPose = sample(0)
+  for (const input of inputTicks(options.inputs)) {
+    left.signals.length = right.signals.length = 0
+    left.session.step(input)
+    right.session.step(input)
+    const original = left.session.outcome(),
+      against = right.session.outcome()
+    const tick = Math.max(original.ticks, against.ticks)
+    if (original.ticks === against.ticks) {
+      comparedTicks = tick
+      const mismatch = sample(tick)
+      firstPose ??= mismatch
+    }
+    if (!firstSignal) {
+      for (let index = 0; index < Math.max(left.signals.length, right.signals.length); index++) {
+        const l = left.signals[index] ?? null,
+          r = right.signals[index] ?? null
+        if (!equalSignal(l, r)) {
+          firstSignal = { tick, index, original: l, against: r }
+          break
+        }
+      }
+    }
+    if (
+      original.status !== against.status ||
+      original.score !== against.score ||
+      original.ticks !== against.ticks
+    )
+      firstOutcome ??= { tick, original, against }
+    if (left.session.finished && right.session.finished) break
+  }
+  return {
+    comparedTicks,
+    peaks,
+    firstSignal,
+    firstPose,
+    firstOutcome,
+    matched: !firstPose && !firstSignal && !firstOutcome,
+  }
+}
+
+export async function compareGame(frame: Frame, request: z.input<typeof gameComparison>) {
+  const options = gameComparison.parse(request)
+  const game = frame.scene.game
+  if (!game || !('mode' in game) || game.mode !== 'sandbox') throw Error('Expected sandbox game')
+  const names = [...new Set(options.watch ?? [game.player])]
+  for (const name of names)
+    if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown entity ' + name)
+  const { frame: base, ...original } = gameVariant(frame, {})
+  const { frame: variant, ...against } = gameVariant(frame, options.against)
+  const left = await observe(base)
+  try {
+    const right = await observe(variant)
+    try {
+      const result = compare(left, right, names, options)
+      return {
+        ...result,
+        original: { ...original, ...left.session.outcome() },
+        against: { ...against, ...right.session.outcome() },
+      }
+    } finally {
+      right.session.free()
+    }
+  } finally {
+    left.session.free()
+  }
+}

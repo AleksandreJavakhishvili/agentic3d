@@ -348,6 +348,14 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   const { revision: pin, changes: patch, replay: winning } = timing
   assert.equal((await ok('play', { revision: pin, changes: patch, ...winning })).ticks, 126)
   assert.equal((await ok('play', { revision: pin, ...winning })).ticks, 123)
+  const compared = await ok('compare_game', {
+    revision: pin,
+    changes: patch,
+    ...winning,
+    against: { backend: 'rapier' },
+  })
+  assert.equal(compared.against.ticks, 126)
+  assert.equal(compared.original.backend, 'native')
   assert.equal((await ok('inspect')).revision, dial.revision)
 })
 
