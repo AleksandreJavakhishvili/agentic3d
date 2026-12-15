@@ -120,6 +120,7 @@ export function freeSlider(
       const { samples, changes, impulseTicks, loadChanges } = drive.summary()
       return {
         ...watch,
+        massKg: mass,
         ...(assembly && { assembly: assembly.report() }),
         ...(schedule && { loadChanges, impulseTicks }),
         samples,

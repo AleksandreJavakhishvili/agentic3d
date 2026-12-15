@@ -5,7 +5,7 @@ import { SignalLog, maxSignalShift } from '../game/signals.js'
 import { recording } from '../game/inputs.js'
 import { traceGame } from '../game/trace.js'
 import { simulationOverrides, simulationScene, simulationTick } from '../motion.js'
-import { simulate, solverSettings, withSolver } from '../physics.js'
+import { bodyMasses, simulate, solverSettings, withMasses, withSolver } from '../physics.js'
 import { totalTicks } from '../recording.js'
 import { evaluate } from '../scene.js'
 import type { Frame, Scene } from '../types.js'
@@ -14,6 +14,7 @@ import { freeSliderSchema } from './free-slider.js'
 
 const loadCase = z.strictObject({
   steps: simulationTick.min(1),
+  massesKg: bodyMasses.optional(),
   forces: simulationOverrides.forces,
   impulses: simulationOverrides.impulses,
 })
@@ -37,7 +38,12 @@ const common = {
     .optional()
     .describe('Maximum fixed attachment rotation error in radians. Enables fixed attachments.'),
   cases: z
-    .array(z.union([loadCase, recording.extend({ actionRange: driveRange.optional() })]))
+    .array(
+      z.union([
+        loadCase,
+        recording.extend({ massesKg: bodyMasses.optional(), actionRange: driveRange.optional() }),
+      ]),
+    )
     .min(1)
     .max(8),
   alternatives: z.array(solverSettings).min(1).max(12).optional(),
@@ -143,10 +149,15 @@ function motionSweep<T>(watch: Watch, request: Request, assess: Assessment<T>) {
   }
 }
 
+function caseScene(scene: Scene, c: Request['cases'][number]) {
+  const variant = 'inputs' in c ? scene : simulationScene(scene, c)
+  return c.massesKg ? { ...variant, physics: withMasses(variant.physics, c.massesKg) } : variant
+}
+
 async function measure<T>(
   watch: Watch,
   assess: Assessment<T>,
-  scene: Scene,
+  frame: Frame,
   c: Request['cases'][number],
   request: Request,
   baseline?: Outcome,
@@ -160,7 +171,6 @@ async function measure<T>(
   let signalComparison: ReturnType<SignalLog['compare']> | undefined
   if ('inputs' in c) {
     const log = baseline && baselineSignals ? new SignalLog() : baselineSignals
-    const frame = evaluate(scene)
     const trace = await traceGame(
       frame,
       {
@@ -187,7 +197,7 @@ async function measure<T>(
         sweep,
       )
   } else {
-    reports = await simulate(evaluate(simulationScene(scene, c)), c.steps, c.steps, watch)
+    reports = await simulate(frame, c.steps, c.steps, watch)
   }
   const failures: string[] = []
   if (actionComparison && !actionComparison.matched) failures.push('actionRange')
@@ -204,10 +214,17 @@ async function measure<T>(
     failures.push('timing')
   return {
     ...motion,
+    ...(c.massesKg && { massesKg: c.massesKg }),
     ...(sweep && { motionSweep: sweep.report() }),
     outcome,
     ...(signalComparison && { signalComparison }),
-    ...(actionComparison && { actionComparison }),
+    ...(actionComparison && {
+      actionComparison: {
+        ...actionComparison,
+        ...(actionComparison.replay &&
+          c.massesKg && { replay: { ...actionComparison.replay, massesKg: c.massesKg } }),
+      },
+    }),
     failures,
   }
 }
@@ -230,7 +247,7 @@ export async function tuneSlider(scene: Scene, input: z.input<typeof sliderTunin
     const speedErrorMmS = r.peakSpeedMmS.absoluteError
     if (!(travelErrorMm <= request.maxTravelMm)) failures.push('travel')
     if (!(speedErrorMmS <= request.maxSpeedMmS)) failures.push('speed')
-    return { travelErrorMm, speedErrorMmS }
+    return { travelErrorMm, speedErrorMmS, massKg: r.massKg }
   })
 }
 
@@ -272,7 +289,10 @@ async function tune<T>(scene: Scene, request: Request, watch: Watch, assess: Ass
     return sum + count * (1 + alternatives.length + pairedRuns)
   }, 0)
   if (ticks > 240000) throw Error('Drive tuning exceeds 240000 ticks')
-  const original = ranges.some(Boolean) ? evaluate(scene) : undefined
+  // Keep every solver and retimed baseline on the same temporary payload.
+  const originals = ranges.map((range, i) =>
+    range ? evaluate(caseScene(scene, request.cases[i])) : undefined,
+  )
   type Measurement = ReturnType<typeof measure<T>> extends Promise<infer M> ? M : never
   const trials: {
     solver: z.input<typeof solverSettings>
@@ -305,11 +325,12 @@ async function tune<T>(scene: Scene, request: Request, watch: Watch, assess: Ass
       seen.add(key)
       for (const [i, c] of request.cases.entries()) {
         const range = ranges[i]
+        const original = originals[i]
         cases.push(
           await measure(
             watch,
             assess,
-            { ...scene, physics },
+            !trials.length && original ? original : evaluate(caseScene({ ...scene, physics }, c)),
             c,
             request,
             trials[0]?.cases[i].outcome,

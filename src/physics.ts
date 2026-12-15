@@ -198,6 +198,21 @@ export const physicsSchema = z.strictObject({
   medium: mediumSchema.optional(),
 })
 
+export const bodyMasses = z
+  .record(id, z.number().positive())
+  .describe('Replace total mass in kg on named top-level dynamic bodies, including compound roots.')
+export function withMasses(physics: Frame['scene']['physics'], massesKg: z.output<typeof bodyMasses>) {
+  if (!physics) throw Error('Scene has no physics')
+  const bodies = { ...physics.bodies }
+  for (const [id, mass] of Object.entries(massesKg)) {
+    const body = bodies[id]
+    if (!Object.hasOwn(bodies, id) || body.type !== 'dynamic')
+      throw Error('Mass override requires a dynamic body: ' + id)
+    bodies[id] = { ...body, mass }
+  }
+  return { ...physics, bodies }
+}
+
 export const solverSettings = z.strictObject({
   backend: physicsEngineSchema.optional(),
   substeps: physicsSchema.shape.substeps,

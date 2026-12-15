@@ -464,6 +464,14 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
     JSON.parse(readFileSync('examples/requests/tune-hinge.json', 'utf8')),
   )
   assert.deepEqual(hinge.edit.changes.solver, { predictTravel: { spindle: 'exponential' } })
+  const massesKg = { east: 5, west: 5 }
+  const heavy = await call('tune_hinge', {
+    freeHinge: { joint: 'spindle', direction: 'rising', at: 1, attachments: 'fixed' },
+    cases: [{ steps: 5, massesKg }],
+    alternatives: [{ predictTravel: { spindle: 'exponential' } }],
+  })
+  assert.deepEqual(heavy.trials[0].cases[0].massesKg, massesKg)
+  assert.equal(heavy.trials[0].cases[0].inertiaKgMm2, 1614.5)
   const sweep = await call(
     'tune_hinge',
     JSON.parse(readFileSync('examples/requests/rotor-sweep.json', 'utf8')),

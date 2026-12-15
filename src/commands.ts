@@ -356,7 +356,7 @@ export const commands = {
     },
   ),
   tune_slider: command(
-    'Select solver settings against scheduled free slider motion and replay outcomes. Returns a proposed patch without saving.',
+    'Select solver settings against temporary masses, scheduled free slider motion and replay outcomes. Returns a proposed patch without saving.',
     { ...read, ...sliderTuning.shape },
     (store, { revision, ...request }) =>
       driveProposal(store, revision, 'slider ' + request.freeSlider.joint, (scene) =>
@@ -364,7 +364,7 @@ export const commands = {
       ),
   ),
   tune_hinge: command(
-    'Select solver settings against scheduled hinge motion, fixed attachment errors and replay outcomes. Returns a proposed patch without saving.',
+    'Select solver settings against temporary masses, scheduled hinge motion, fixed attachment errors and replay outcomes. Returns a proposed patch without saving.',
     { ...read, ...hingeTuning.shape },
     (store, { revision, ...request }) =>
       driveProposal(store, revision, 'hinge ' + request.freeHinge.joint, (scene) =>

@@ -136,7 +136,7 @@ function conflicts(original: Scene, current: Scene, desired: Scene, changes: Pat
       }
     } else if (patchDepth(group) === 1) {
       for (const key of Object.keys(value ?? {})) check([group, key])
-    } else check([group === 'solver' ? 'physics' : group])
+    } else check([group === 'solver' || group === 'massesKg' ? 'physics' : group])
   }
   return [...paths].sort()
 }

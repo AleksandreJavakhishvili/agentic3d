@@ -5,7 +5,7 @@ import { droneSchema } from './drone/scenario.js'
 import { shapeSchema } from './modeling.js'
 import { gameSchema } from './game.js'
 import { animationSchema } from './animation.js'
-import { physicsSchema, solverSettings } from './physics.js'
+import { bodyMasses, physicsSchema, solverSettings } from './physics.js'
 import { assetSchema, referenceBounds } from './assets.js'
 import { z } from 'zod'
 import { id } from './id.js'
@@ -134,6 +134,7 @@ export const patchSchema = sceneSchema
       ),
     drone: droneSchema.nullable(),
     physics: physicsSchema.nullable(),
+    massesKg: bodyMasses,
     solver: solverSettings.describe(
       'Override backend, substeps or velocity motor integration on existing physics. Applied after any full physics replacement.',
     ),
