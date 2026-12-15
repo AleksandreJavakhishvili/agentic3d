@@ -68,7 +68,7 @@ b{font:italic 900 32px Arial;font-variant-numeric:tabular-nums}#mode{color:#ff94
 </style>
 <header><strong>RANGE <em>72</em></strong><nav><button data-lane="0">1 / Wall</button><button data-lane="1">2 / Blocks</button><button data-lane="2">3 / Post</button></nav><span id="mode">LOADING</span></header>
 <div id="hint">W / S &nbsp; Drive &nbsp; · &nbsp; A / D &nbsp; Steer &nbsp; · &nbsp; Space &nbsp; Brake &nbsp; · &nbsp; Drag to orbit</div>
-<aside><div><small>KM/H</small><b id="speed">0</b></div><div><small>IMPACT KM/H</small><b id="hit">—</b></div><div><small>CRUSH CM</small><b id="crush">0</b></div><div><small>WORK kJ</small><b id="work">0</b></div></aside>
+<aside><div><small>KM/H</small><b id="speed">0</b></div><div><small>IMPACT KM/H</small><b id="hit">—</b></div><div><small id="region">CRUSH CM</small><b id="crush">0</b></div><div><small>WORK kJ</small><b id="work">0</b></div></aside>
 <footer><button id="slow">T · Slow</button><button id="view">C · Camera</button><button id="watch">V · Replay</button><button id="reset">R · Reset</button></footer>
 <div id="pad"><button data-key="a">◀</button><button data-key="d">▶</button><button data-key="s">REV</button><button data-key=" ">Brake</button><button data-key="w">GO</button></div>
 <script id="data" type="application/json">${data}</script><script>${script}</script></html>`

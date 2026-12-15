@@ -24,15 +24,45 @@ Agents author a parametric assembly with shapes and materials. [Solara](../examp
 
 The [range packager](../examples/crash.ts) scales the visual assembly to a 2.6 m wheelbase and derives axle positions. Range uses SI units internally. The [range simulation](../examples/crash-sim.ts) uses Rapier WASM with four raycast wheels, two chassis boxes, continuous collision detection and a fixed 120 Hz clock. This standalone example has its own controller. Canal Sprint uses the shared Agentic3D vehicle kernel. Controls, reset and replay belong to the browser host. The recording lives in memory until reset.
 
-The game sums front contact impulses above a per-step noise threshold and uses an impulse-weighted point for deformation. The [Rust kernel](../portable/rigid/src/crush.rs) receives an impulse J and a mass approximation m. It allocates a fraction of J²/(2m) to plastic work. For current depth p, yield force F and hardening k it solves
+## Regional deformation
+
+Hold S from rest for a rear impact. Steer into either guardrail for a side impact. The HUD shows the depth of the most recently struck region and cumulative work across all regions. The offline check covers forward and reverse driving. The [simulation tests](../tests/crash.test.ts) also launch the vehicle sideways into each rail.
+
+The game groups chassis contacts by the dominant local normal, projects the impulses onto each face and ignores totals at or below 650 N·s per face per tick. It tracks a separate depth for the front, back and each side. Each face uses its impulse-weighted contact point. The [Rust solver](../portable/rigid/src/crush.rs) takes the pre-step linear and angular motion, local center of mass and principal inertia. For an inward normal n, moment arm r, impulse magnitude J and closing speed v at the contact, the available energy estimate is
+
+```text
+a = r × n
+inverse effective mass = 1/m + aᵀ I⁻¹ a
+available = max(0, J v − J² / (2 effective mass))
+```
+
+For simultaneous impacts Rust caps the sum using the chassis kinetic energy lost to the combined projected impulse and torque impulse. Each region allocates a fraction to plastic work. For current depth p, yield force F and hardening k, the solver finds a depth increment d up to the remaining travel.
 
 ```text
 work = (F + k p) d + k d²/2
 ```
 
-The increment d stops at the remaining depth limit. A distance-weighted displacement and folds deform the current vertices. The game shortens the collision box for subsequent ticks and shifts the front wheel graphics. Rapier solves rigid response independently. Work is a game estimate, using total vehicle mass and illustrative material values. A single front region cannot resolve structural load paths, side or rear damage, panel separation or independent suspension failure. The visual mesh can intersect the wheels under heavy crush. No crashworthiness or injury conclusions can be drawn.
+The collision box shrinks at the affected face and retains its mass. The graphics shift the affected axle after nose or tail impacts. Rapier solves the rigid response independently. The estimated work includes energy carried away by moving targets and uses illustrative material constants. The deformation model cannot resolve structural load paths, panel separation or suspension failure. The mesh can intersect wheels under heavy crush. No crashworthiness or injury conclusions can be drawn.
 
-The SDK exports `crushZone` for independent use. Pass a Float32Array of local XYZ positions in metres and a zone specification. Each impact takes impulse in N·s, mass in kg, a local contact point and a unit inward vector. Recreate the zone to reset. [Tests](../tests/crash.test.ts) exercise successive impacts, energy saturation, locality and native/WASM agreement. Verify new designs at rest and in motion before trusting fit.
+## Reusing the SDK
+
+Use `crushBody` with a Float32Array of local XYZ positions in metres and named regions. Call `impact` once per rigid step with all active regions. Give world velocities in m/s and rad/s, local center and contacts in metres, principal inertia in kg·m² and local inward unit vectors. Quaternions use XYZW order. Depth persists across impacts on the shared surface. Recreate the body to reset.
+
+```ts
+import { crushBody } from './src/sdk.js'
+const panel = crushBody(new Float32Array([0, 0, 0, 2, 0, 0]), {
+  edge: { inward: [0, -1, 0], yieldNewtons: 100, hardeningNPerM: 0,
+    limitM: 1, radiusM: 1, fraction: 1 },
+})
+const result = panel.impact({
+  massKg: 2, localCenter: [0, 0, 0], principalMoments: [1, 2, 4],
+  principalFrame: [0, 0, 0, 1], rotation: [0, 0, 0, 1],
+  velocity: [0, 3, 0], angularVelocity: [0, 0, 0],
+}, { edge: { impulseNs: 2, contact: [2, 0, 0] } })
+// 3 J of work and 0.03 m of deformation at the second vertex.
+```
+
+The original `crushZone` accepts a caller-supplied effective mass and estimates work from J²/(2m). Use it for isolated dents without a motion history.
 
 ## Another interactive assembly
 

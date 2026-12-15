@@ -10,6 +10,7 @@ type FixedKernel =
   | 'rolling_v3'
   | 'vehicle_v3'
   | 'crush_v1'
+  | 'crush_body_v1'
   | 'loft_v1'
   | 'pair_reference_v1'
   | 'rolling_reference_v1'

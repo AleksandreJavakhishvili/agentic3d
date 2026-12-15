@@ -4,7 +4,6 @@ import * as T from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import R from '@dimforge/rapier3d-compat'
 import { buildMeshes } from '../src/game/meshes.js'
-import { crushZone } from '../src/physics/crush.js'
 import { range, dt, type Axle } from './crash-sim.js'
 import { yard } from './crash-yard.js'
 import type { Frame } from '../src/types.js'
@@ -77,15 +76,6 @@ async function start() {
     ;(group ?? car).add(mesh)
   }
   const rest = Float32Array.from(shells.flatMap((g) => Array.from(g.attributes.position.array)))
-  const zone = (radiusM = 1.62) =>
-    crushZone(rest, {
-      yieldNewtons: 140000,
-      hardeningNPerM: 850000,
-      limitM: 0.89,
-      radiusM,
-      fraction: 0.48,
-    })
-  let damage: ReturnType<typeof zone> | undefined
   function deform(data: ArrayLike<number>) {
     let offset = 0
     for (const geo of shells) {
@@ -100,7 +90,7 @@ async function start() {
     }
   }
   let lane = 1,
-    sim = range(wheels, lane)
+    sim = range(wheels, lane, rest)
   const targets = sim.targets.map(({ kind, size }, i) => {
     const g = new T.BoxGeometry(...size)
     const mat = new T.MeshStandardMaterial({
@@ -127,6 +117,19 @@ async function start() {
     scene.add(mesh)
     return mesh
   })
+  // Preserve a line of sight to the chassis, including when reversing
+  // into a barrier. Only the view changes, never the collision geometry.
+  const blockers = targets.flatMap((mesh, i) => {
+    if (sim.targets[i].kind === 'brick') return []
+    const bounds = new T.Box3().setFromObject(mesh)
+    const materials: T.Material[] = []
+    mesh.traverse((child) => {
+      if (child instanceof T.Mesh || child instanceof T.LineSegments) materials.push(child.material)
+    })
+    return [{ mesh, bounds, materials }]
+  })
+  const sight = new T.Ray()
+  const intersection = new T.Vector3()
   const keys = new Set<string>()
   let recording: number[] = [],
     play = false,
@@ -145,12 +148,12 @@ async function start() {
     if (replay && recording.length === 0) return
     sim.world.free()
     lane = next
-    sim = range(wheels, lane)
+    sim = range(wheels, lane, rest)
     play = replay
     if (!play) recording = []
     tick = peak = work = depth = angle = elevation = 0
     hit = -1
-    damage = undefined
+    el('region').textContent = 'CRUSH CM'
     document.body.dataset.tick = '0'
     deform(rest)
     keys.clear()
@@ -214,18 +217,13 @@ async function start() {
       ((input >> 2) & 1) - ((input >> 3) & 1),
       !!(input & 16),
     )
-    if (result.impulse > 650 && depth < 0.89) {
+    if (result.damage && result.strongest && result.damage.work > 0) {
       if (hit < 0) hit = tick
       peak = Math.max(peak, result.speed)
-      damage ??= zone(result.post ? 1.15 : 1.62)
-      const crushed = damage.impact(result.impulse, sim.car.mass(), [result.x, result.y, 0], [0, -1, 0])
-      depth = crushed.depth
-      work += crushed.work
-      deform(crushed.positions)
-      // Shorten the nose while holding the rear plane and chassis mass fixed.
-      sim.nose.setHalfExtents({ x: 0.92, y: 2.22 - depth / 2, z: 0.32 })
-      sim.nose.setTranslationWrtParent({ x: 0, y: -depth / 2, z: 0 })
-      sim.nose.setMass(1380)
+      depth = sim.depths[result.strongest]
+      el('region').textContent = result.strongest.toUpperCase() + ' CM'
+      work += result.damage.work
+      deform(result.damage.positions)
     }
     tick++
   }
@@ -233,10 +231,10 @@ async function start() {
     car.position.copy(sim.car.translation())
     car.quaternion.copy(sim.car.rotation())
     hubs.forEach((hub, i) => {
-      const { x, y, steer } = wheels[i]
+      const { x, y } = wheels[i]
       hub.position.set(
         x,
-        y - (steer ? depth * 0.28 : 0),
+        y + 0.28 * (y > 0 ? -sim.depths.front : sim.depths.rear),
         tick ? -(sim.motor.wheelSuspensionLength(i) ?? 0.275) : -0.275,
       )
       hub.rotation.set(-(sim.motor.wheelRotation(i) ?? 0), 0, sim.motor.wheelSteering(i) ?? 0, 'ZXY')
@@ -257,6 +255,23 @@ async function start() {
     ).multiplyScalar(dist)
     camera.position.copy(car.position).add(offset)
     camera.lookAt(car.position.clone().add(new T.Vector3(0, view === 0 ? 1.1 - auto * 0.6 : 0, 0.18)))
+    sight.origin.copy(car.position)
+    sight.direction.copy(offset).normalize()
+    for (const { mesh, bounds, materials } of blockers) {
+      // Static obstacles have no rotation. Keep the original local bounds.
+      const localRay = sight.clone()
+      localRay.origin.sub(mesh.position)
+      const obstructs =
+        localRay.intersectBox(bounds, intersection) !== null &&
+        intersection.distanceTo(localRay.origin) < dist
+      for (const material of materials) {
+        if (material.transparent === obstructs) continue
+        material.transparent = obstructs
+        material.opacity = obstructs ? 0.13 : 1
+        material.depthWrite = !obstructs
+        material.needsUpdate = true
+      }
+    }
     sun.position.copy(car.position).add(new T.Vector3(-14, -16, 24))
     sun.target.position.copy(car.position)
     el('speed').textContent = String(Math.round(new T.Vector3().copy(sim.car.linvel()).length() * 3.6))

@@ -8,7 +8,7 @@ Keep heavy computation in Rust for native desktop and WebAssembly builds. Share 
 
 ## Vehicle and interactive scene progress
 
-The shared Rust wheel solver prepares contacts, predicts motion and reduces body loads. Agent-authored art can be attached with automatic wheel mounts and sag compensation. [Range 72](RANGE.md) exercises a separate SI vehicle controller and a reusable front crush kernel. Next compare contact impulse histories across vehicle controllers, validate off-center mass and angular response, and test multiple independent crush regions. Keep visual mesh fidelity and mechanical validation separate. Ringside demonstrates pointer-driven camera depth on another assembly.
+The shared Rust wheel solver prepares contacts, predicts motion and reduces body loads. Agent-authored art can be attached with automatic wheel mounts and sag compensation. [Range 72](RANGE.md) exercises a separate SI vehicle controller and a reusable Rust solver for multi-region deformation. Off-center impulse, angular response, simultaneous energy limits and all four chassis faces have regression tests. Next compare contact histories across vehicle controllers and account for energy transferred to moving targets. Keep visual mesh fidelity and mechanical validation separate. Ringside demonstrates pointer-driven camera depth on another assembly.
 
 ## Platform acceptance
 

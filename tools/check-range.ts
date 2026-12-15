@@ -37,6 +37,18 @@ try {
     }
   }
   assert.ok(depths[0] < depths[1] && depths[0] < depths[2])
+  await page.keyboard.press('r')
+  await page.waitForFunction(() => document.body.dataset.tick === '0', null, timeout)
+  await page.keyboard.down('s')
+  await page.waitForFunction(
+    () => document.querySelector('#region')?.textContent === 'REAR CM',
+    null,
+    timeout,
+  )
+  await page.keyboard.up('s')
+  const [impactKmh, crushCm, workKJ] = await stats()
+  assert.ok(impactKmh > 0 && crushCm > 0 && workKJ > 0)
+  console.log(JSON.stringify({ reverse: true, impactKmh, crushCm, workKJ }))
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()
