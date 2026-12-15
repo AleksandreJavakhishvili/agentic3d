@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
-import { withMcp, cwd } from './client.mjs'
+import { withMcp, cwd, recordCalls } from './client.mjs'
 
 const cases = {
   ring: 'examples/allegra.json',
@@ -11,14 +11,7 @@ const cases = {
 }
 async function run(scene, selected) {
   return withMcp([], async (client) => {
-    const messages = []
-    async function call(name, args) {
-      const request = { name, arguments: args }
-      const reply = await client.callTool(request)
-      if (reply.isError) throw Error(JSON.stringify(reply.content))
-      if (name !== 'replace') messages.push(JSON.stringify(request), JSON.stringify(reply))
-      return JSON.parse(reply.content[0].text)
-    }
+    const { messages, call } = recordCalls(client)
     const initial = await call('replace', { base: 1, label: 'Fixture', scene, select: [] })
     const selection = selected ? { select: ['/exposure'] } : {}
     const exposure = (result) => (selected ? result.fields['/exposure'].value : result.scene.exposure)

@@ -1,0 +1,25 @@
+{
+  "encoding": "o200k_base",
+  "full": {
+    "total": 131599,
+    "requests": [
+      9,
+      65588
+    ],
+    "responses": [
+      65927,
+      75
+    ]
+  },
+  "region": {
+    "total": 464,
+    "requests": [
+      29,
+      61
+    ],
+    "responses": [
+      299,
+      75
+    ]
+  }
+}

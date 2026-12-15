@@ -82,3 +82,14 @@ The timer starts with the scene loaded and ends after writing the PNG. Agentic3D
 The [previous run](timings-before-bvh.json) at 4e511a1 and [new run](timings.json) used the same frame hash. A 12-bin surface-area split replaced median splitting for larger CPU tree nodes. The Agentic3D CPU median fell from 33.694 to 10.480 seconds (3.2× speedup). Cycles also varied from 11.806 to 10.558 seconds between runs. Host load was uncontrolled.
 
 Comparing the old and new Agentic3D CPU PNGs with `pixelDifference` at zero tolerance found 58 changed pixels out of 1,048,576. Peak RGB difference was 2/255 and RMSE was 0.00495 on the 0–255 scale. Traversal order and rounding near coincident surfaces can affect output. Run `TEST_RENDER=1 node --import tsx --test tests/bvh.test.ts` to compare closest hits and bounded shadow rays with a linear scan on synthetic geometry.
+
+## Terrain region token counts
+
+Run `uv run benchmarks/cost/discovery.py terrain` to reproduce [the counters](terrain.json). The [MCP trial](terrain.mjs) generates a 128×128 tile. Each client knows the shape ID and the 8×8 region to level. One reads the full scene to preserve the other samples and replaces the named shape. The other reads the rectangle with `height_region` and supplies one `heightEdits` fill. Both edits request the digest of the resulting height grid. The script checks that the digests agree.
+
+| Workflow | Read request + reply | Edit request + reply | Total |
+| --- | ---: | ---: | ---: |
+| Full scene read and shape replacement | 9 + 65,927 | 65,588 + 75 | 131,599 |
+| Region read and fill | 29 + 299 | 61 + 75 | 464 |
+
+Counts use `o200k_base` on compact JSON for MCP SDK requests and results. They exclude setup, tool discovery, transport envelopes, reasoning and retries. An agent already holding the scene could skip the first read. The write still requires the full grid for shape replacement. This experiment measures one editing operation and makes no claim about end-to-end model cost.
