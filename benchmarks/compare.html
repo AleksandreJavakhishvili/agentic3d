@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agentic3D and Blender · Studio trials</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      padding: 3vw;
+      max-width: 1360px;
+      background: #121517;
+      color: #f5f3ee;
+      font: 16px/1.5 system-ui;
+    }
+    small {
+      color: #9ae4c6;
+      letter-spacing: 0.15em;
+      font-weight: 650;
+    }
+    h1 {
+      font-size: clamp(24px, 4vw, 44px);
+      letter-spacing: -0.045em;
+      margin: 0.25em 0;
+    }
+    nav {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin: 14px 0;
+    }
+    button {
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+      border: 1px solid #444b50;
+      color: inherit;
+      background: transparent;
+      padding: 7px 14px;
+      border-radius: 22px;
+    }
+    button[aria-pressed='true'] {
+      background: #aeecd4;
+      color: #12271e;
+      border-color: transparent;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 2vw;
+    }
+    article {
+      background: #202528;
+      padding: 12px;
+      border-radius: 12px;
+    }
+    strong {
+      font-size: clamp(16px, 2vw, 23px);
+    }
+    img {
+      display: block;
+      width: 100%;
+      max-height: 51vh;
+      object-fit: contain;
+      border-radius: 6px;
+      margin-top: 10px;
+    }
+    p,
+    footer,
+    div {
+      color: #c3cbce;
+    }
+    footer {
+      font-size: 13px;
+      border-top: 1px solid #343b3e;
+      padding-top: 12px;
+    }
+    p {
+      max-width: 85ch;
+    }
+    @media (max-width: 540px) {
+      article {
+        padding: 6px;
+      }
+      div {
+        font-size: 12px;
+      }
+      button {
+        padding: 5px 9px;
+      }
+    }
+  </style>
+  <small>STUDIO TRIALS / 01–04</small>
+  <h1>Agentic3D vs Blender</h1>
+  <nav aria-label="Project" id="projects"></nav>
+  <nav aria-label="Delivery" id="stages"></nav>
+  <main aria-live="polite"></main>
+  <p id="note"></p>
+  <footer>
+    Independent designs from the same brief. Select an image for full resolution. Totals include cached
+    input and output. Revised totals include creation plus one handoff. Both headphone revisions start
+    from the same originals. Times exclude independent judging and coordination. One trial per pairing.
+    Token counts alone cannot establish billed cost.
+  </footer>
+  <script>
+    const trials = {
+      Headphones: [
+        'headphones',
+        [
+          [
+            'Original',
+            'full',
+            'blender',
+            96191,
+            134734,
+            93.2,
+            134.5,
+            'All three blind agent reviewers preferred this Agentic3D design. They liked the dark padding and ground shadows. This shows the full-model exposure run.',
+          ],
+          [
+            'First revision',
+            'revision-full',
+            'revision-blender',
+            257003,
+            242919,
+            145.5,
+            185.4,
+            'The client asked for forest green padding, champagne accents and a 20 cm product GLB. Agentic3D finished sooner but used more total tokens.',
+          ],
+          [
+            'Repeat revision',
+            'repeat-full',
+            'repeat-blender',
+            195759,
+            222880,
+            133.8,
+            179.7,
+            'Both artists received export hints. Agentic3D used fewer tokens overall. Blender used fewer on the revision alone (88,146 vs 99,568). The revised images have no blind ranking.',
+          ],
+        ],
+      ],
+      Lamp: [
+        'lamp',
+        [
+          [
+            'Original',
+            'agentic3d',
+            'blender',
+            288283,
+            85175,
+            122.3,
+            93.8,
+            'Both blind reviewers preferred Blender for lighting, hardware and catalog readiness.',
+          ],
+          [
+            'Revised',
+            'agentic3d-edit',
+            'blender-edit',
+            402346,
+            209090,
+            170.1,
+            161.8,
+            'The revision alone took 47.8 seconds in Agentic3D and 68.1 in Blender. Blender still finished sooner overall. Reviewers split on revision fidelity.',
+          ],
+        ],
+      ],
+      Boxers: [
+        'faceoff',
+        [
+          [
+            'Original',
+            'agentic3d',
+            'blender',
+            1792534,
+            1166686,
+            625.2,
+            587.9,
+            'Both reviewers preferred Blender overall for anatomy, materials and lighting. Both favored Agentic3D for gloves, guard and composition.',
+          ],
+        ],
+      ],
+      Coupe: [
+        'coupe',
+        [
+          [
+            'Original',
+            'agentic3d',
+            'blender',
+            245946,
+            146321,
+            null,
+            null,
+            'Agentic3D shows distinct vents and trim. Blender has smoother fenders and shadows. Comparable authoring times were unavailable.',
+          ],
+        ],
+      ],
+    }
+    function buttons(id, labels, selected, choose) {
+      document.getElementById(id).replaceChildren(
+        ...labels.map((label, i) => {
+          const b = document.createElement('button')
+          b.textContent = label
+          b.setAttribute('aria-pressed', i === selected)
+          b.onclick = () => choose(i)
+          return b
+        }),
+      )
+    }
+    const names = Object.keys(trials)
+    function show(project, stage) {
+      const [folder, rows] = trials[names[project]]
+      buttons('projects', names, project, (i) => show(i, 0))
+      buttons('stages', rows.length > 1 ? rows.map((r) => r[0]) : [], stage, (i) => show(project, i))
+      const [label, a, b, x, y, t, u, notes] = rows[stage]
+      document.querySelector('main').innerHTML = [
+        [a, x, t, 'Agentic3D'],
+        [b, y, u, 'Blender'],
+      ]
+        .map(([path, tokens, time, name]) => {
+          const src = folder + '/' + path + '/' + (folder === 'faceoff' ? 'hero' : 'result') + '.png'
+          return (
+            '<article><strong>' +
+            name +
+            '</strong><div>' +
+            tokens.toLocaleString('en-US') +
+            ' tokens' +
+            (time ? ' · ' + time.toFixed(1) + ' s' : '') +
+            '</div><a href="' +
+            src +
+            '"><img alt="' +
+            name +
+            ' ' +
+            names[project] +
+            ' ' +
+            label +
+            '" src="' +
+            src +
+            '"></a></article>'
+          )
+        })
+        .join('')
+      document.getElementById('note').textContent = notes
+    }
+    show(0, 2)
+  </script>
+</html>
