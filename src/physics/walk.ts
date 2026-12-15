@@ -1,3 +1,4 @@
+import { contact, type ContactBody } from './pair-contact.js'
 import type { supportMonitor } from './support.js'
 import { Line3, Vector3 } from 'three'
 import { z } from 'zod'
@@ -365,6 +366,12 @@ function advance(
       state.ground = null
     }
   }
+  function displace(push: Vector3, owner: string) {
+    const stop = cast(position, push, owner)
+    if (stop && (1 - stop.fraction) * push.length() > skin * 0.1)
+      throw Error('Walking character trapped by ' + owner)
+    position.addScaledVector(push, stop?.fraction ?? 1)
+  }
   // In the obstacle's initial frame, a stationary walker travels in
   // reverse. Map only the normal correction back into world coordinates.
   function pushAlong(
@@ -395,10 +402,7 @@ function advance(
       push.applyQuaternion(midpoint)
       push.multiplyScalar(depth / push.dot(final))
     } else push.multiplyScalar(depth)
-    const stop = cast(position, push, owner)
-    if (stop && (1 - stop.fraction) * push.length() > skin * 0.1)
-      throw Error('Walking character trapped by ' + owner)
-    position.addScaledVector(push, stop?.fraction ?? 1)
+    displace(push, owner)
     if (verticalOnly) {
       const rising = push.z > 0
       state.blocked ||= !rising
@@ -421,16 +425,35 @@ function advance(
     if (turn(start) === turn(end)) {
       displaced = pushAlong(platform, position, initial.position.sub(drive(end).position))
     } else {
-      // Only yaw-invariant walker shapes remain fixed in this frame.
-      if (body.box || (!body.ball && Math.abs(vertical(1).applyQuaternion(body.rotation).z) < 1 - 1e-9))
+      if (!body.box && !body.ball && Math.abs(vertical(1).applyQuaternion(body.rotation).z) < 1 - 1e-9)
         continue
       const inverse = initial.rotation.clone().invert()
       type Pose = ReturnType<typeof drive>
+      const zero = new Vector3()
+      const box: ContactBody | undefined = body.box
+        ? {
+            instance: { half: body.half, config: { shape: 'box' } },
+            position,
+            orientation: body.rotation,
+            inverse: body.inverse,
+            radius: 0,
+            cylinder: false,
+            bound: body.half.length(),
+            velocity: zero,
+            spin: zero,
+          }
+        : undefined
       let budget = 4096
       const arc = (a: number, b: number, left: Pose, right: Pose, depth: number) => {
         if (--budget < 0 || depth > 24)
           throw Error('Rotating push exceeds walking sweep budget. Increase physics substeps.')
-        if (turn(b) - turn(a) > 0.5) {
+        const degrees = turn(b) - turn(a)
+        const travel = box
+          ? left.position.distanceTo(right.position) +
+            ((degrees * Math.PI) / 180) *
+              (platform.body.half.length() + platform.instance.center.length())
+          : 0
+        if (degrees > 0.5 || (box && travel > 0.5 * Math.min(body.half.x, body.half.y, body.half.z))) {
           const mid = (a + b) / 2
           const sample = drive(mid)
           arc(a, mid, left, sample, depth + 1)
@@ -440,6 +463,30 @@ function advance(
         const from = left.rotation.clone().multiply(inverse)
         const to = right.rotation.clone().multiply(inverse)
         if (Math.hypot(from.x, from.y, to.x, to.y) > 1e-9 || left.position.z !== right.position.z) return
+        if (box) {
+          // A fixed world box changes projected width in the gate frame.
+          // Resolve the actual overlap at the end of each short arc.
+          const { instance } = platform
+          const hit = contact(
+            box,
+            {
+              instance,
+              position: instance.center.clone().applyQuaternion(right.rotation).add(right.position),
+              orientation: right.rotation,
+              inverse: right.rotation.clone().invert(),
+              radius: platform.body.ball ?? 0,
+              cylinder: instance.config.shape === 'cylinder',
+              bound: instance.half.length(),
+              velocity: zero,
+              spin: zero,
+            },
+            false,
+          )
+          if (!hit || hit.overlap <= 0 || Math.abs(hit.n.z) > 1e-6) return
+          displace(hit.n.multiplyScalar(hit.overlap), owner)
+          state.blocked = displaced = true
+          return
+        }
         const origin = position
           .clone()
           .sub(left.position)

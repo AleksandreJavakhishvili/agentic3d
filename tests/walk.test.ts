@@ -996,3 +996,71 @@ for (const backend of ['native', 'rapier']) {
     if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, demo)
   })
 }
+
+function rectangularWalker(
+  backend: string,
+  angle: number,
+  facing: number,
+  n: number,
+  mesh: boolean,
+  wall = false,
+) {
+  const { scene: s } = swingGate(backend, angle, n, mesh, wall)
+  return evaluate({
+    ...s,
+    parts: {
+      ...s.parts,
+      floor: box([0, 0, -1], [100, 100, 2]),
+      player: box([-10, 0, 4], [6, 3, 8], [0, 0, facing]),
+    },
+    physics: {
+      ...s.physics,
+      bodies: { ...s.physics!.bodies, player: { ...s.physics!.bodies.player, shape: 'box' } },
+    },
+  })
+}
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' turning gates preserve rectangular walker clearance and facing', async (t) => {
+    for (const mesh of [false, true])
+      for (const facing of [0, 30, 90])
+        for (const degrees of [45, 75, -90, 180, 360])
+          for (const n of [1, 4]) {
+            const w = await openPhysics(rectangularWalker(backend, degrees, facing, n, mesh))
+            t.after(() => w.free())
+            const [x, y, z] = run(w, 1)
+            const angle = (degrees * Math.PI) / 180
+            const delta = ((degrees - facing) * Math.PI) / 180
+            const extent = 3 * Math.abs(Math.cos(delta)) + 1.5 * Math.abs(Math.sin(delta))
+            const info = JSON.stringify({ mesh, facing, degrees, n, x, y, extent })
+            assert.equal(w.characters()!.player.blocked, degrees !== 45, info)
+            if (degrees === 45) {
+              near(x, -10)
+              near(y, 0)
+            } else
+              assert.ok(Math.abs(x * Math.cos(angle) + y * Math.sin(angle) + 1 + extent) < 0.002, info)
+            near(z, 4)
+            near(w.transforms().player[0], 6 * Math.cos((facing * Math.PI) / 180))
+            assert.equal(w.characters()!.player.ground, 'floor', info)
+            const rest = run(w, 1)
+            near(rest[0], x)
+            near(rest[1], y)
+          }
+  })
+  test(backend + ' rectangular walker trapped by a rotating wall', async (t) => {
+    const w = await openPhysics(rectangularWalker(backend, 90, 30, 1, true, true))
+    t.after(() => w.free())
+    assert.throws(() => run(w, 1), /trapped by gate/)
+  })
+}
+
+test('a full gate turn can slide a rectangular walker off the edge of its floor', async (t) => {
+  const { scene: s } = rectangularWalker('native', 360, 0, 1, false)
+  const w = await openPhysics(
+    evaluate({ ...s, parts: { ...s.parts, floor: box([0, 0, -1], [100, 50, 2]) } }),
+  )
+  t.after(() => w.free())
+  const [, y, z] = run(w, 1)
+  assert.ok(y - 1.5 > 25)
+  assert.equal(w.characters()!.player.ground, null)
+  assert.ok(run(w, 1)[2] < z)
+})

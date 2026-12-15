@@ -1,3 +1,4 @@
+import type { ContactBody } from './pair-contact.js'
 import { terrainNearby } from './terrain.js'
 import { searchArc } from './arc-crossing.js'
 import { sphereEntry } from './sphere-entry.js'
@@ -19,7 +20,7 @@ const rim = Array.from({ length: 32 }, (_, i) => {
 const sides = [axes[2], ...rim]
 const edges = [axes[2], ...rim.map((v) => new Vector3(-v.y, v.x, 0))]
 
-function extent(body: Body, n: Vector3) {
+function extent(body: ContactBody, n: Vector3) {
   const half = body.instance.half
   const r = Math.max(half.x, half.y)
   if (!body.cylinder) return Math.abs(n.x) * half.x + Math.abs(n.y) * half.y + Math.abs(n.z) * half.z
@@ -31,7 +32,7 @@ function extent(body: Body, n: Vector3) {
 // The interval is the allowable displacement of the primitive center.
 function polyAxes(
   points: Vector3[],
-  body: Body,
+  body: ContactBody,
   visit: (n: Vector3, lo: number, hi: number) => boolean,
 ) {
   function test(n: Vector3) {
@@ -58,7 +59,7 @@ function polyAxes(
   return true
 }
 
-function polyContact(points: Vector3[], body: Body): Manifold | undefined {
+function polyContact(points: Vector3[], body: ContactBody): Manifold | undefined {
   let overlap = Infinity
   const normal = new Vector3()
   const intersects = polyAxes(points, body, (n, lo, hi) => {
@@ -87,7 +88,7 @@ function polyContact(points: Vector3[], body: Body): Manifold | undefined {
   }
 }
 
-function contactTree(mesh: Body) {
+function contactTree(mesh: ContactBody) {
   const geometry = mesh.instance.contactMesh!
   let tree = trees.get(geometry)
   if (!tree) {
@@ -99,7 +100,7 @@ function contactTree(mesh: Body) {
 
 // Keep traversal in mesh space. Push the right child first so equivalent
 // contacts retain the same deterministic order across all three queries.
-function* nearby(mesh: Body, center: Vector3, reach: number, closest: Vector3) {
+function* nearby(mesh: ContactBody, center: Vector3, reach: number, closest: Vector3) {
   const geometry = mesh.instance.contactMesh!
   if (geometry.grid) return yield* terrainNearby(geometry, geometry.grid, center, reach, closest)
   const pending = [contactTree(mesh)]
@@ -120,7 +121,7 @@ function* nearby(mesh: Body, center: Vector3, reach: number, closest: Vector3) {
 
 // A two-sided surface. Query in its scaled local frame and report
 // normals from the mesh toward the moving primitive.
-export function meshContact(body: Body, mesh: Body): Manifold | undefined {
+export function meshContact(body: ContactBody, mesh: ContactBody): Manifold | undefined {
   const center = body.position.clone().sub(mesh.position).applyQuaternion(mesh.inverse)
   const rotation = body.inverse.clone().multiply(mesh.orientation)
   const local = (v: Vector3) => v.clone().sub(center).applyQuaternion(rotation)

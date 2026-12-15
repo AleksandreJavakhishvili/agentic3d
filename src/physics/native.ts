@@ -1,4 +1,4 @@
-import { meshContact } from './mesh-contact.js'
+import { contact } from './pair-contact.js'
 import { solverTime } from './solver-time.js'
 import { projectionCounters } from './joint-residual.js'
 import { nativeJoints } from './native-joints.js'
@@ -12,9 +12,6 @@ import { impactAudit } from './impact-audit.js'
 import { clothSystem } from './native-cloth.js'
 import { canCollide } from './layers.js'
 import { makeSweep } from './broadphase.js'
-import { cylinderPair } from './cylinder-pair.js'
-import { boxContact } from './box-contact.js'
-import { boxCylinder } from './box-cylinder.js'
 import {
   constraint,
   impulseRow,
@@ -53,27 +50,6 @@ function makeBody(instance: Instance, aggregate = false) {
   }
 }
 export type Body = ReturnType<typeof makeBody>
-function contact(a: Body, b: Body, includePoints = true, supportGap = 0): Manifold | undefined {
-  if (b.instance.contactMesh) return meshContact(a, b)
-  if (a.instance.contactMesh) {
-    const hit = meshContact(b, a)
-    if (hit) hit.n.negate()
-    return hit
-  }
-  if (a.radius || b.radius) {
-    const [sphere, other] = a.radius ? [a, b] : [b, a]
-    const c = sphereContact(sphere.position, sphere.radius, other)
-    if (!c) return
-    const point = sphere.position.clone().addScaledVector(c.n, -sphere.radius)
-    return { n: a.radius ? c.n : c.n.negate(), overlap: c.overlap, points: [point] }
-  }
-  if (!a.cylinder) return b.cylinder ? boxCylinder(a, b) : boxContact(a, b, includePoints, supportGap)
-  if (b.cylinder) return cylinderPair(a, b)
-  const hit = boxCylinder(b, a)
-  if (hit) hit.n.negate()
-  return hit
-}
-
 // Refine a bracketed crossing on the same manifold tolerance as the solver.
 // A substep with separated endpoints does not provide a contact bracket.
 function locateContact(at: (fraction: number) => Manifold | undefined) {
