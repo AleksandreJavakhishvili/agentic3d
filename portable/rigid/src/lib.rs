@@ -155,3 +155,35 @@ mod tests {
         assert_eq!(s.run(&[0.; 400], 0, &mut [0; 6400]), -1);
     }
 }
+
+mod normal;
+thread_local! {static NORMAL:RefCell<normal::Solver>=RefCell::new(normal::Solver::default());}
+#[cfg(not(test))]
+fn solve(packet: &mut [f64], refine: bool) -> i32 {
+    NORMAL.with_borrow_mut(|s| s.run(packet, refine).map_or(-1, |peak| peak as i32))
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "normal_v1")]
+pub fn normal_v1(mut packet: napi::bindgen_prelude::Float64Array, refine: bool) -> i32 {
+    solve(&mut packet, refine)
+}
+
+#[cfg(target_arch = "wasm32")]
+mod normal_wasm {
+    use super::*;
+    thread_local! {static PACKET:RefCell<Vec<f64>>=const {RefCell::new(Vec::new())};}
+    #[no_mangle]
+    pub extern "C" fn packet_v1(len: usize) -> usize {
+        if len == 0 || len > 1 + 263 * LIMIT {
+            return 0;
+        }
+        PACKET.with_borrow_mut(|p| {
+            p.resize(len, 0.);
+            p.as_ptr() as usize
+        })
+    }
+    #[no_mangle]
+    pub extern "C" fn normal_v1(refine: i32) -> i32 {
+        PACKET.with_borrow_mut(|p| solve(p, refine != 0))
+    }
+}

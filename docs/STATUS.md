@@ -2,7 +2,7 @@
 
 The studio, native renderers, model exchange, animation, two physics backends and standalone game runtime are integrated. All run locally. The [objective](GOAL.md) includes the physics follow-up.
 
-The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase. Native and WebAssembly candidate lists are checked against brute force. The desktop package currently opens the review application.
+The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase and sparse normal solver. Native and WebAssembly candidate lists are checked against brute force. The desktop package currently opens the review application.
 
 ## Platform evidence
 

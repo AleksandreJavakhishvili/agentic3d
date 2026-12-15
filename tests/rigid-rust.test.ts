@@ -110,3 +110,65 @@ test('a 65-body contact win runs in the native addon and packaged WASM game', as
   assert.equal(result.ticks, 20)
   if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, demo)
 })
+
+import { solveNormal, wasmNormal } from '../src/physics/rigid-runtime.js'
+
+test('native and wasm normal solves agree on sparse chains, caps and redundant hard locks', () => {
+  const browser = wasmNormal(wasm)
+  function compare(packet: Float64Array, refine = false) {
+    const copy = packet.slice()
+    const peak = solveNormal(packet, refine)
+    assert.equal(browser(copy, refine), peak)
+    if (peak >= 0) assert.deepEqual(copy, packet)
+    return peak
+  }
+  for (const n of [2, 17, 511, 3]) {
+    const data = [n]
+    for (let i = 0; i < n; i++) {
+      data.push(-1, 0, 1 + Number(i > 0) + Number(i < n - 1), i, 2)
+      if (i > 0) data.push(i - 1, -1)
+      if (i < n - 1) data.push(i + 1, -1)
+    }
+    const packet = new Float64Array(data.length + 4 * n)
+    packet.set(data)
+    packet[data.length + n] = 1
+    assert.equal(compare(packet), 2 * n - 1)
+    for (let i = 0; i < n; i++)
+      assert.ok(Math.abs(packet[data.length + 2 * n + i] - (n - i) / (n + 1)) < 1e-10)
+    packet[data.length + n] = 1e-8
+    assert.equal(compare(packet, true), 2 * n - 1)
+  }
+  const lock = new Float64Array([
+    2,
+    Infinity,
+    1,
+    2,
+    0,
+    1,
+    1,
+    1,
+    Infinity,
+    1,
+    2,
+    1,
+    1,
+    0,
+    1,
+    0,
+    0,
+    1,
+    1,
+    0,
+    0,
+    0,
+    0,
+  ])
+  assert.equal(compare(lock), 3)
+  lock[18] = 2
+  assert.equal(compare(lock), -1)
+  lock[1] = 0.25
+  lock[2] = 0
+  lock[7] = lock[14] = 0
+  assert.equal(compare(lock), 3)
+  assert.deepEqual([...lock.slice(-4)], [0.25, 2, 0, 1])
+})

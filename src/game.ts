@@ -192,7 +192,7 @@ export function playGame(frame: Frame, inputs: z.input<typeof inputSchema>): unk
 
 export async function gameScript(frame: Frame, entry: string) {
   const rigid =
-    frame.scene.physics?.backend === 'native' && Object.keys(frame.model.objects).length >= 64
+    frame.scene.physics?.backend === 'native' || frame.scene.physics?.springs
       ? await readFile(rigidWasmFile, 'base64')
       : ''
 

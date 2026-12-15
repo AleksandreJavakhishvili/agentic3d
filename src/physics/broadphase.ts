@@ -1,3 +1,4 @@
+import { nativeRigid, embeddedRigid } from './rigid-runtime.js'
 import type { Vector3 } from 'three'
 
 type Collider = { enabled: boolean; position: Vector3; bound: number }
@@ -5,9 +6,6 @@ type Kernel = {
   input: () => Float64Array
   run: () => Uint32Array | undefined
 }
-type Native = { sweep_v1: (input: Float64Array, fixed: number, out: Uint32Array) => number }
-declare const __AGENTIC3D_RIGID_WASM__: string
-
 function checked(count: number, output: Uint32Array) {
   if (count === -1) return // Dense scene. Use the solver's direct traversal.
   if (count < 0) throw Error('Invalid Rust sweep input')
@@ -15,16 +13,7 @@ function checked(count: number, output: Uint32Array) {
 }
 
 function nativeKernel(n: number, fixed: number): Kernel {
-  const require = process.getBuiltinModule('node:module')!.createRequire(import.meta.url)
-  const file = process.versions.electron
-    ? process.resourcesPath + '/agentic3d_rigid.node'
-    : '../../portable/target/release/agentic3d_rigid.node'
-  let addon: Native
-  try {
-    addon = require(file)
-  } catch (cause) {
-    throw Error('Rust physics addon unavailable. Run npm run rigid:build for this host.', { cause })
-  }
+  const addon = nativeRigid()
   const input = new Float64Array(n * 4)
   const out = new Uint32Array(1 + 33 * (n - fixed))
   return { input: () => input, run: () => checked(addon.sweep_v1(input, fixed, out), out) }
@@ -49,16 +38,10 @@ export function wasmKernel(module: WebAssembly.Module, n: number, fixed: number)
   }
 }
 
-let embedded: WebAssembly.Module | undefined
 export function makeSweep(fixed: Collider[], moving: Collider[], module?: WebAssembly.Module) {
   const n = fixed.length + moving.length
   if (moving.length < 16 || n < 64) return
-  if (typeof __AGENTIC3D_RIGID_WASM__ !== 'undefined') {
-    embedded ??= new WebAssembly.Module(
-      Uint8Array.from(atob(__AGENTIC3D_RIGID_WASM__), (c) => c.charCodeAt(0)),
-    )
-    module = embedded
-  }
+  module ??= embeddedRigid()
   const kernel = module ? wasmKernel(module, n, fixed.length) : nativeKernel(n, fixed.length)
   const bodies = [...fixed, ...moving]
   function sweep() {
