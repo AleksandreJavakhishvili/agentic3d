@@ -1,4 +1,4 @@
-import { meshEntry } from './mesh-contact.js'
+import { meshEntry, meshArcEntry } from './mesh-contact.js'
 import { arcEntry, rotationBounds } from './arc-crossing.js'
 import { cylinderCrossing, changesOrientation } from './cylinder-crossing.js'
 import { boxPairEntry } from './box-contact.js'
@@ -87,8 +87,17 @@ export function rigidCrossings(
         const [mesh, moving] = x.body.instance.contactMesh ? [x, y] : [y, x]
         // Axial spin changes the orientation of the faceted mesh-contact prism.
         const b = moving.body
-        if (moving.arc || (b.cylinder && (b.spin.lengthSq() || b.moment?.lengthSq()))) return
-        const t = meshEntry(mesh.body, b, moving.v, moving.a)
+        const axial = !moving.arc && b.cylinder && b.spin.lengthSq()
+        const t =
+          moving.arc || axial
+            ? meshArcEntry(
+                mesh.body,
+                b,
+                moving.bound,
+                moving.curvature + (axial ? rotationBounds(moving.root, h).curvature * b.bound : 0),
+                poseAt,
+              )
+            : meshEntry(mesh.body, b, moving.v, moving.a)
         if (t !== undefined && t < first) {
           first = t
           counter = b.radius ? 'sphereSplits' : b.cylinder ? 'cylinderSplits' : 'boxSplits'

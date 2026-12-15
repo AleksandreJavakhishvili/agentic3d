@@ -79,18 +79,41 @@ export function arcEntry(
     const { n, gap } = rims ?? gapAt(a, b)
     return { t, a, b, n, gap, rims }
   }
-  type Sample = ReturnType<typeof sample>
   function separation({ a, b, rims }: Sample, n: Vector3, round = false) {
     if (rims && !round) return a.position.clone().sub(b.position).dot(n) - rims.support(n)
     return a.position.clone().sub(b.position).dot(n) - reach(a, n) - reach(b, n)
   }
+  const margin = (swap ? secondBody : firstBody).radius
+    ? 1e-8
+    : (swap ? firstBody : secondBody).cylinder && !pair
+      ? 1e-10 * Math.max(...firstBody.instance.half.toArray(), ...secondBody.instance.half.toArray())
+      : 2e-8
+  return searchArc(sample, separation, curvature, margin, entry, axisSpeed, axisCurvature)
+}
+
+type Sample = {
+  t: number
+  a: Body
+  b: Body
+  n: Vector3
+  gap: number
+  rims?: ReturnType<typeof cylinderGap>
+}
+
+// Both rigid pairs and individual mesh triangles supply a separating
+// direction at each pose and a support gap along any fixed direction.
+export function searchArc(
+  sample: (t: number) => Sample,
+  separation: (pose: Sample, n: Vector3, round?: boolean) => number,
+  curvature: number,
+  margin: number,
+  entry = false,
+  axisSpeed = 0,
+  axisCurvature = 0,
+) {
   const start = sample(0),
     end = sample(1)
-  const margin = start.a.radius
-    ? 1e-8
-    : start.b.cylinder && !pair
-      ? 1e-10 * Math.max(...start.a.instance.half.toArray(), ...start.b.instance.half.toArray())
-      : 2e-8
+  const pair = !!start.rims
   if (start.gap <= margin || (!entry && end.gap <= margin)) return
   // For any fixed direction the scalar chord error of each material
   // point is bounded by M h²/8. Endpoint supports bound all points,

@@ -126,3 +126,69 @@ test('mesh corner falls outside the cylinder footprint but inside the box', asyn
   assert.deepEqual(await atCorner('cylinder'), [0, 0, 10])
   assert.ok((await atCorner('box'))[2] > 10)
 })
+
+for (const shape of ['box', 'cylinder']) {
+  test('native spinning ' + shape + ' grazes a vertical mesh between clear endpoints', async () => {
+    const box = shape === 'box'
+    const radius = box ? Math.SQRT2 : 1
+    const angle = box ? 4 : 2
+    const spin = (2 * angle * Math.PI) / 180 / 0.01
+    const depth = box ? 0.001 : 0.0002
+    async function run(x: number, ccd = true) {
+      const { scene } = fixture(0, 0, { rotated: true, shape, speed: 0 })
+      const part = scene.parts!.ball
+      part.position = [x, 0, 0]
+      part.rotation = [0, 0, (box ? 45 : 0) - angle]
+      scene.parts!.panel.dimensions = [8, 8, 1]
+      const body = scene.physics!.bodies.ball
+      if (body.type !== 'dynamic') throw Error('Expected dynamic rotor')
+      body.angularVelocity = [0, 0, spin]
+      body.ccd = ccd
+      return simulate(evaluate(scene), 1, 1, {
+        profile: true,
+        impact: true,
+        observe: ['ball'],
+        stop: { kind: 'contact', phase: 'begin', pair: ['panel', 'ball'] },
+      })
+    }
+    const hit = await run(radius - depth)
+    assert.equal(hit.profile!.diagnostics![box ? 'boxSplits' : 'cylinderSplits'], 1)
+    const expected = 0.005 - Math.acos((radius - depth) / radius) / spin
+    assert.ok(Math.abs(hit.impact!.seconds - expected) < 1e-6)
+    assert.ok(hit.frames[1].motion!.ball.velocityMmS[0] > 0)
+    assert.equal((await run(radius - depth, false)).breakpoint, null)
+    assert.equal((await run(radius + depth)).breakpoint, null)
+  })
+}
+
+test('orbiting sphere strikes a mesh while the carrier center stays fixed before impact', async () => {
+  const { scene } = fixture(0, 0, { rotated: true, speed: 0, start: 0 })
+  const { ball, panel } = scene.parts!
+  ball.rotation = [0, 0, -1]
+  panel.position = [4.9997, 0, 0]
+  for (const sign of [-1, 1]) {
+    scene.parts![sign > 0 ? 'plus' : 'minus'] = {
+      ...ball,
+      parent: 'ball',
+      rotation: [0, 0, 0],
+      position: [4 * sign, 0, 0],
+    }
+  }
+  const root = scene.physics!.bodies.ball
+  if (root.type !== 'dynamic') throw Error('Expected dynamic carrier')
+  root.compound = { plus: 'sphere', minus: 'sphere' }
+  root.angularVelocity = [0, 0, Math.PI / 90 / 0.01]
+  const run = () =>
+    simulate(evaluate(scene), 1, 1, {
+      profile: true,
+      impact: true,
+      observe: ['ball'],
+      stop: { kind: 'contact', phase: 'begin', pair: ['panel', 'ball'] },
+    })
+  const hit = await run()
+  assert.equal(hit.profile!.diagnostics!.sphereSplits, 1)
+  const angle = Math.acos((4.9997 - 1 - 1e-8) / 4)
+  assert.ok(Math.abs(hit.impact!.fraction - (1 - (angle * 180) / Math.PI) / 2) < 1e-7)
+  assert.ok(hit.frames[1].motion!.ball.velocityMmS[0] < 0)
+  assert.deepEqual(hit.frames, (await run()).frames)
+})

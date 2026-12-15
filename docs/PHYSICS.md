@@ -323,11 +323,13 @@ Native finds the nearest triangle for a sphere and clips triangles against boxes
 
 Shape casts, walking, continuous `rayTransit`, fiber collisions and default rays still use the box proxy. Select `surface: "mesh"` for sampled rays. Primitive geometry certificates reject mesh impacts.
 
-With CCD enabled, native checks [hidden mesh crossings](#hidden-rigid-crossings) for spheres and for boxes and cylinders that keep a fixed orientation. Translation can include constant acceleration. The cylinder uses the same inscribed 64-sided prism for the sweep and the impact. Even axial spin changes that prism’s orientation.
+With CCD enabled, native checks [hidden mesh crossings](#hidden-rigid-crossings) for spheres, boxes and cylinders. Translation can include constant acceleration. Rotating boxes, spinning cylinder prisms and orbiting members of dynamic compounds use the [arc search](../src/physics/arc-crossing.ts). The cylinder uses the same inscribed 64-sided prism for the sweep and the impact. Even axial spin changes that prism’s orientation.
 
-The solver checks for hidden crossings when both endpoints of a subdivision are clear of the entire mesh. Endpoint contacts use the discrete solver, so a contact with one triangle can hide a separate crossing on another triangle in that mesh. Orbiting compound members, rotating boxes and spinning cylinders rely on travel subdivisions. Reduce the timestep and check convergence for these cases.
+The [mesh solver](../src/physics/mesh-contact.ts) checks each nearby triangle independently. It uses the predicted poses and a bound on how far a material point can depart from the straight line between poses. If a plane separates the body from the triangle throughout an interval, the solver skips that interval. Otherwise it checks the earlier half first. Each triangle has a search budget of 4,096 subdivisions. Reduce the timestep if the search reports a convergence error.
 
-The [mesh crossing tests](../tests/mesh-crossing.test.ts) compare sphere rebounds with reflected velocities and check the native low-speed restitution cutoff. In the box and cylinder edge tests, the bottom reaches the panel at 4 ms and the footprint clears the edge at 6 ms. Both endpoints of the 10 ms step are clear. Moving the body 0.06 mm farther out makes it clear the edge at 3 ms, avoiding the impact.
+The solver checks for hidden crossings when both endpoints of a subdivision are clear of the entire mesh. Endpoint contacts use the discrete solver, so a contact with one triangle can hide a separate crossing on another triangle in that mesh. The mesh itself must remain fixed.
+
+The [mesh crossing tests](../tests/mesh-crossing.test.ts) compare sphere rebounds with reflected velocities and check the native low-speed restitution cutoff. In the box and cylinder edge tests, the bottom reaches the panel at 4 ms and the footprint clears the edge at 6 ms. Both endpoints of the 10 ms step are clear. Moving the body 0.06 mm farther out makes it clear the edge at 3 ms, avoiding the impact. The rotation tests compare impact times with analytic predictions for a spinning box, a spinning cylinder prism and a sphere orbiting a shared center of mass. The Z3 mesh cases cover translation only.
 
 ### Mounted sensors and fan scans
 

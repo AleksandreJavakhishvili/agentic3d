@@ -1,3 +1,4 @@
+import { searchArc } from './arc-crossing.js'
 import { sphereEntry } from './sphere-entry.js'
 import { Triangle, Vector3 } from 'three'
 import { indexedSurface, split, type Tree } from '../triangle-tree.js'
@@ -95,47 +96,53 @@ function contactTree(fixed: Body) {
   return tree
 }
 
+// Keep traversal in mesh space. Push the right child first so equivalent
+// contacts retain the same deterministic order across all three queries.
+function* nearby(fixed: Body, center: Vector3, reach: number, closest: Vector3) {
+  const pending = [contactTree(fixed)]
+  while (pending.length) {
+    const node = pending.pop()!
+    if (node.bounds.distanceToPoint(center) > reach) continue
+    if (node.faces.length > 6) {
+      const [left, right] = split(node)
+      pending.push(right, left)
+      continue
+    }
+    for (const { triangle } of node.faces) {
+      triangle.closestPointToPoint(center, closest)
+      if (closest.distanceToSquared(center) <= reach * reach) yield triangle
+    }
+  }
+}
+
 // A fixed two-sided surface. Query in its scaled local frame and report
 // normals from the stationary mesh toward the moving primitive.
 export function meshContact(body: Body, fixed: Body): Manifold | undefined {
-  const tree = contactTree(fixed)
   const center = body.position.clone().sub(fixed.position).applyQuaternion(fixed.inverse)
   const rotation = body.inverse.clone().multiply(fixed.orientation)
   const local = (v: Vector3) => v.clone().sub(center).applyQuaternion(rotation)
   const closest = new Vector3()
   let best: Manifold | undefined
-  function visit(node: Tree) {
-    if (node.bounds.distanceToPoint(center) > body.bound + eps) return
-    if (node.faces.length > 6) {
-      const [a, b] = split(node)
-      visit(a)
-      visit(b)
-      return
-    }
-    for (const { triangle } of node.faces) {
-      triangle.closestPointToPoint(center, closest)
-      const distance = center.distanceTo(closest)
-      if (distance > body.bound + eps) continue
-      if (body.radius) {
-        const overlap = body.radius - distance
-        if (best && best.overlap >= overlap) continue
-        const n =
-          distance > 1e-12
-            ? center.clone().sub(closest).divideScalar(distance)
-            : triangle.getNormal(new Vector3())
-        n.applyQuaternion(fixed.orientation)
-        if (distance <= 1e-12 && n.dot(body.velocity) > 0) n.negate()
-        best = { n, overlap, points: [body.position.clone().addScaledVector(n, -body.radius)] }
-      } else {
-        const hit = polyContact([local(triangle.a), local(triangle.b), local(triangle.c)], body)
-        if (!hit) continue
-        if (!best || hit.overlap > best.overlap + eps) best = hit
-        else if (Math.abs(hit.overlap - best.overlap) <= eps && hit.n.dot(best.n) > 1 - 1e-10)
-          best.points.push(...hit.points)
-      }
+  for (const triangle of nearby(fixed, center, body.bound + eps, closest)) {
+    const distance = center.distanceTo(closest)
+    if (body.radius) {
+      const overlap = body.radius - distance
+      if (best && best.overlap >= overlap) continue
+      const n =
+        distance > 1e-12
+          ? center.clone().sub(closest).divideScalar(distance)
+          : triangle.getNormal(new Vector3())
+      n.applyQuaternion(fixed.orientation)
+      if (distance <= 1e-12 && n.dot(body.velocity) > 0) n.negate()
+      best = { n, overlap, points: [body.position.clone().addScaledVector(n, -body.radius)] }
+    } else {
+      const hit = polyContact([local(triangle.a), local(triangle.b), local(triangle.c)], body)
+      if (!hit) continue
+      if (!best || hit.overlap > best.overlap + eps) best = hit
+      else if (Math.abs(hit.overlap - best.overlap) <= eps && hit.n.dot(best.n) > 1 - 1e-10)
+        best.points.push(...hit.points)
     }
   }
-  visit(tree)
   if (best && best.points.length > 1) best.points = spread(best.points, eps)
   return best
 }
@@ -158,57 +165,46 @@ export function meshEntry(fixed: Body, body: Body, velocity: Vector3, accelerati
   let first = 1
   const touching = (face: Triangle, q: Vector3) =>
     face.closestPointToPoint(q, closest).distanceToSquared(q) <= (r + eps) ** 2
-  function visit(node: Tree): boolean {
-    if (node.bounds.distanceToPoint(p) > reach) return false
-    if (node.faces.length > 6) {
-      const [left, right] = split(node)
-      return visit(left) || visit(right)
+  for (const triangle of nearby(fixed, p, reach, closest)) {
+    if (!r) {
+      const points = [local(triangle.a), local(triangle.b), local(triangle.c)]
+      const t = sweptAxes(origin, motion, curve, eps, (test) =>
+        polyAxes(points, body, (axis, lo, hi) => test(axis, (hi - lo) / 2, (lo + hi) / 2)),
+      )
+      if (t !== undefined && t < first) first = t
+      continue
     }
-    for (const { triangle } of node.faces) {
-      if (!r) {
-        if (triangle.closestPointToPoint(p, closest).distanceTo(p) > reach) continue
-        const points = [local(triangle.a), local(triangle.b), local(triangle.c)]
-        const t = sweptAxes(origin, motion, curve, eps, (test) =>
-          polyAxes(points, body, (axis, lo, hi) => test(axis, (hi - lo) / 2, (lo + hi) / 2)),
-        )
-        if (t !== undefined && t < first) first = t
-        continue
-      }
-      // Existing contacts at either endpoint stay on the discrete path.
-      if (touching(triangle, p)) return true
-      if (closest.distanceTo(p) > reach) continue
-      if (touching(triangle, end)) return true
-      // The distance to the supporting plane, each line and each vertex is
-      // the length of a quadratic vector. At first touch one of these roots
-      // must also lie on the finite triangle. Reject extensions by measuring
-      // to the closest point on the actual surface at the candidate time.
-      function candidate(offset: Vector3, speed: Vector3, curve: Vector3) {
-        const t = sphereEntry(offset, speed, curve, r, 0, first)
-        if (t === undefined || t <= 0 || t >= first) return
-        point
-          .copy(p)
-          .addScaledVector(v, t)
-          .addScaledVector(a, t * t)
-        if (touching(triangle, point)) first = t
-      }
-      const n = triangle.getNormal(new Vector3())
-      const project = (q: Vector3) => n.clone().multiplyScalar(q.dot(n))
-      candidate(project(p.clone().sub(triangle.a)), project(v), project(a))
-      const vertices = [triangle.a, triangle.b, triangle.c]
-      for (let i = 0; i < 3; i++) {
-        const offset = p.clone().sub(vertices[i])
-        candidate(offset, v, a)
-        const edge = vertices[(i + 1) % 3].clone().sub(vertices[i]).normalize()
-        candidate(
-          offset.projectOnPlane(edge),
-          v.clone().projectOnPlane(edge),
-          a.clone().projectOnPlane(edge),
-        )
-      }
+    // Existing contacts at either endpoint stay on the discrete path.
+    if (closest.distanceToSquared(p) <= (r + eps) ** 2 || touching(triangle, end)) return
+    // The distance to the supporting plane, each line and each vertex is
+    // the length of a quadratic vector. At first touch one of these roots
+    // must also lie on the finite triangle. Reject extensions by measuring
+    // to the closest point on the actual surface at the candidate time.
+    function candidate(offset: Vector3, speed: Vector3, curve: Vector3) {
+      const t = sphereEntry(offset, speed, curve, r, 0, first)
+      if (t === undefined || t <= 0 || t >= first) return
+      point
+        .copy(p)
+        .addScaledVector(v, t)
+        .addScaledVector(a, t * t)
+      if (touching(triangle, point)) first = t
     }
-    return false
+    const n = triangle.getNormal(new Vector3())
+    const project = (q: Vector3) => n.clone().multiplyScalar(q.dot(n))
+    candidate(project(p.clone().sub(triangle.a)), project(v), project(a))
+    const vertices = [triangle.a, triangle.b, triangle.c]
+    for (let i = 0; i < 3; i++) {
+      const offset = p.clone().sub(vertices[i])
+      candidate(offset, v, a)
+      const edge = vertices[(i + 1) % 3].clone().sub(vertices[i]).normalize()
+      candidate(
+        offset.projectOnPlane(edge),
+        v.clone().projectOnPlane(edge),
+        a.clone().projectOnPlane(edge),
+      )
+    }
   }
-  if (visit(contactTree(fixed)) || first === 1) return
+  if (first === 1) return
   // A shared edge may yield a sweep on one face while the primitive
   // already touches another. Preserve discrete response in that case.
   if (
@@ -218,4 +214,66 @@ export function meshEntry(fixed: Body, body: Body, velocity: Vector3, accelerati
   )
     return
   return first
+}
+
+// Query each candidate face independently. A separating direction for
+// one triangle need not separate a nonconvex mesh from the moving body.
+export function meshArcEntry(
+  fixed: Body,
+  body: Body,
+  reach: number,
+  curvature: number,
+  at: (body: Body, t: number) => Body,
+) {
+  const center = body.position.clone().sub(fixed.position).applyQuaternion(fixed.inverse)
+  const closest = new Vector3()
+  const world = (p: Vector3) => p.clone().applyQuaternion(fixed.orientation).add(fixed.position)
+  const poses = new Map<number, Body>([[0, body]])
+  function pose(t: number) {
+    let a = poses.get(t)
+    if (!a) {
+      a = at(body, t)
+      // Share common dyadic samples without retaining every deep leaf.
+      if (poses.size < 256) poses.set(t, a)
+    }
+    return a
+  }
+  if (meshContact(body, fixed) || meshContact(pose(1), fixed)) return
+  let first = 1
+  for (const triangle of nearby(fixed, center, reach + eps, closest)) {
+    const vertices = [world(triangle.a), world(triangle.b), world(triangle.c)]
+    const face = new Triangle(...vertices)
+    const t = searchArc(
+      (time) => {
+        const a = pose(time)
+        const n = new Vector3()
+        let gap = -Infinity
+        if (a.radius) {
+          face.closestPointToPoint(a.position, n)
+          n.subVectors(a.position, n)
+          gap = n.length() - a.radius
+          n.normalize()
+        } else {
+          const points = vertices.map((v) => v.clone().sub(a.position).applyQuaternion(a.inverse))
+          polyAxes(points, a, (axis, lo, hi) => {
+            if (Math.max(lo, -hi) > gap) {
+              gap = Math.max(lo, -hi)
+              n.copy(axis).multiplyScalar(lo > -hi ? -1 : 1)
+            }
+            return true
+          })
+          n.applyQuaternion(a.orientation)
+        }
+        return { t: time, a, b: fixed, n, gap }
+      },
+      ({ a }, n) => {
+        const support = a.radius || extent(a, n.clone().applyQuaternion(a.inverse))
+        return a.position.dot(n) - support - Math.max(face.a.dot(n), face.b.dot(n), face.c.dot(n))
+      },
+      curvature,
+      eps,
+    )
+    if (t !== undefined && t < first) first = t
+  }
+  if (first < 1) return first
 }
