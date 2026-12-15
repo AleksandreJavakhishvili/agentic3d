@@ -10,7 +10,7 @@ import { deforms } from '../clip.js'
 import { createFollower } from './follow.js'
 import { inputTicks, type Input } from './inputs.js'
 import { openPhysics } from '../physics.js'
-import { validateSandbox, type GameEvent, type RuleDecision } from './rules.js'
+import { validateSandbox, type GameEvent, type ProbeResult, type RuleDecision } from './rules.js'
 import type { Frame } from '../types.js'
 import { poseSampler } from '../animated-pose.js'
 import { Vector3, Matrix4 } from 'three'
@@ -32,6 +32,7 @@ type Observer = {
     decision: RuleDecision,
     impact?: ImpactEvent,
     crossing?: Crossing,
+    probe?: ProbeResult,
   ): void
 }
 export function visibleObjects(
@@ -231,7 +232,10 @@ export async function createSession(frame: Frame, observer?: Observer) {
     }
     touching = contacts
     if (action) emit('action', game.player)
-    for (const [index, { on, actions, once, minScore, touching: required }] of game.rules.entries()) {
+    for (const [
+      index,
+      { on, actions, once, minScore, probe, touching: required },
+    ] of game.rules.entries()) {
       let crossing: Crossing | undefined
       switch (on.type) {
         case 'joint':
@@ -257,14 +261,29 @@ export async function createSession(frame: Frame, observer?: Observer) {
           break
         }
       }
-      const decision = spent.has(index)
+      let decision: RuleDecision = spent.has(index)
         ? 'once'
         : minScore !== undefined && score < minScore
           ? 'minScore'
           : required && !contacts.has(pairKey(...required))
             ? 'touching'
             : 'fired'
-      observer?.rule(ticks, index, decision, hits.get(index), crossing)
+      // Query after earlier actions, so a door opened in this tick immediately
+      // stops blocking later rules. A disabled source cannot establish clearance.
+      let result: ProbeResult | undefined
+      if (decision === 'fired' && probe) {
+        if (probe.query.from && hidden.has(probe.query.from)) {
+          result = { status: 'disabled' }
+          decision = 'probe'
+        } else {
+          const [hit] =
+            probe.kind === 'ray' ? world.castRays([probe.query]) : world.castShapes([probe.query])
+          result = hit ? { status: 'hit', hit } : { status: 'clear' }
+          if (result.status !== probe.expect || (probe.target && hit?.body !== probe.target))
+            decision = 'probe'
+        }
+      }
+      observer?.rule(ticks, index, decision, hits.get(index), crossing, result)
       if (decision !== 'fired') continue
       if (once) spent.add(index)
       const source = 'entity' in on ? on.entity : game.player

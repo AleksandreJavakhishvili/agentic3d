@@ -1,0 +1,618 @@
+{
+  "version": 1,
+  "name": "Light Relay",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "base": {
+      "kind": "matte",
+      "roughness": 0.32,
+      "color": "#0d2034"
+    },
+    "deck": {
+      "kind": "matte",
+      "roughness": 0.32,
+      "color": "#1d4259"
+    },
+    "track": {
+      "kind": "matte",
+      "roughness": 0.32,
+      "color": "#32718a"
+    },
+    "white": {
+      "kind": "matte",
+      "roughness": 0.32,
+      "color": "#fff2c8"
+    },
+    "gold": {
+      "kind": "matte",
+      "roughness": 0.32,
+      "color": "#ffbc38"
+    },
+    "mint": {
+      "kind": "matte",
+      "roughness": 0.32,
+      "color": "#45edcf"
+    },
+    "red": {
+      "kind": "matte",
+      "roughness": 0.32,
+      "color": "#ff5052"
+    }
+  },
+  "parts": {
+    "base": {
+      "shape": "procedural",
+      "material": "base",
+      "position": [0, 0, -4],
+      "dimensions": [136, 80, 6],
+      "asset": "baseShape"
+    },
+    "deck": {
+      "shape": "procedural",
+      "material": "deck",
+      "position": [0, 0, -1],
+      "dimensions": [132, 76, 2],
+      "asset": "deckShape"
+    },
+    "orb": {
+      "shape": "sphere",
+      "material": "white",
+      "position": [-52, -24, 4],
+      "dimensions": [8, 8, 8]
+    },
+    "end0": {
+      "shape": "box",
+      "material": "track",
+      "position": [-64, -24, 3],
+      "dimensions": [3, 16, 6]
+    },
+    "end1": {
+      "shape": "box",
+      "material": "track",
+      "position": [64, -24, 3],
+      "dimensions": [3, 16, 6]
+    },
+    "rail0": {
+      "shape": "box",
+      "material": "track",
+      "position": [0, -31, 1.5],
+      "dimensions": [130, 2, 3]
+    },
+    "rail1": {
+      "shape": "box",
+      "material": "track",
+      "position": [0, -17, 1.5],
+      "dimensions": [130, 2, 3]
+    },
+    "westSocket": {
+      "shape": "cylinder",
+      "material": "mint",
+      "position": [-36, 23, 1],
+      "dimensions": [23, 12, 2]
+    },
+    "west": {
+      "shape": "cylinder",
+      "material": "gold",
+      "position": [-36, 23, 6],
+      "dimensions": [20, 10, 9]
+    },
+    "westShield": {
+      "shape": "procedural",
+      "material": "red",
+      "position": [-29, 3, 4],
+      "dimensions": [9, 4, 8],
+      "asset": "shield"
+    },
+    "westGuide": {
+      "shape": "box",
+      "material": "mint",
+      "position": [-40, 0, 0.1],
+      "dimensions": [1, 29, 0.2]
+    },
+    "westMark": {
+      "shape": "box",
+      "material": "mint",
+      "position": [-40, -34, 0.2],
+      "dimensions": [9, 2, 0.4]
+    },
+    "centerSocket": {
+      "shape": "cylinder",
+      "material": "mint",
+      "position": [0, 23, 1],
+      "dimensions": [23, 12, 2]
+    },
+    "center": {
+      "shape": "cylinder",
+      "material": "gold",
+      "position": [0, 23, 6],
+      "dimensions": [20, 10, 9]
+    },
+    "centerShield": {
+      "shape": "procedural",
+      "material": "red",
+      "position": [-7, 3, 4],
+      "dimensions": [9, 4, 8],
+      "asset": "shield"
+    },
+    "centerGuide": {
+      "shape": "box",
+      "material": "mint",
+      "position": [4, 0, 0.1],
+      "dimensions": [1, 29, 0.2]
+    },
+    "centerMark": {
+      "shape": "box",
+      "material": "mint",
+      "position": [4, -34, 0.2],
+      "dimensions": [9, 2, 0.4]
+    },
+    "eastSocket": {
+      "shape": "cylinder",
+      "material": "mint",
+      "position": [36, 23, 1],
+      "dimensions": [23, 12, 2]
+    },
+    "east": {
+      "shape": "cylinder",
+      "material": "gold",
+      "position": [36, 23, 6],
+      "dimensions": [20, 10, 9]
+    },
+    "eastShield": {
+      "shape": "procedural",
+      "material": "red",
+      "position": [43, 3, 4],
+      "dimensions": [9, 4, 8],
+      "asset": "shield"
+    },
+    "eastGuide": {
+      "shape": "box",
+      "material": "mint",
+      "position": [32, 0, 0.1],
+      "dimensions": [1, 29, 0.2]
+    },
+    "eastMark": {
+      "shape": "box",
+      "material": "mint",
+      "position": [32, -34, 0.2],
+      "dimensions": [9, 2, 0.4]
+    },
+    "westGuideLeft": {
+      "shape": "box",
+      "position": [-41.1, 12, 0.12],
+      "rotation": [0, 0, -40],
+      "dimensions": [0.9, 4, 0.2],
+      "material": "mint"
+    },
+    "westGuideRight": {
+      "shape": "box",
+      "position": [-38.9, 12, 0.12],
+      "rotation": [0, 0, 40],
+      "dimensions": [0.9, 4, 0.2],
+      "material": "mint"
+    },
+    "centerGuideLeft": {
+      "shape": "box",
+      "position": [2.9, 12, 0.12],
+      "rotation": [0, 0, -40],
+      "dimensions": [0.9, 4, 0.2],
+      "material": "mint"
+    },
+    "centerGuideRight": {
+      "shape": "box",
+      "position": [5.1, 12, 0.12],
+      "rotation": [0, 0, 40],
+      "dimensions": [0.9, 4, 0.2],
+      "material": "mint"
+    },
+    "eastGuideLeft": {
+      "shape": "box",
+      "position": [30.9, 12, 0.12],
+      "rotation": [0, 0, -40],
+      "dimensions": [0.9, 4, 0.2],
+      "material": "mint"
+    },
+    "eastGuideRight": {
+      "shape": "box",
+      "position": [33.1, 12, 0.12],
+      "rotation": [0, 0, 40],
+      "dimensions": [0.9, 4, 0.2],
+      "material": "mint"
+    },
+    "tick0": {
+      "material": "track",
+      "position": [-60, -24, 0.01],
+      "dimensions": [0.45, 3, 0.02],
+      "shape": "box"
+    },
+    "tick1": {
+      "material": "track",
+      "position": [-55, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick2": {
+      "material": "track",
+      "position": [-50, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick3": {
+      "material": "track",
+      "position": [-45, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick4": {
+      "material": "track",
+      "position": [-40, -24, 0.01],
+      "dimensions": [0.45, 3, 0.02],
+      "shape": "box"
+    },
+    "tick5": {
+      "material": "track",
+      "position": [-35, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick6": {
+      "material": "track",
+      "position": [-30, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick7": {
+      "material": "track",
+      "position": [-25, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick8": {
+      "material": "track",
+      "position": [-20, -24, 0.01],
+      "dimensions": [0.45, 3, 0.02],
+      "shape": "box"
+    },
+    "tick9": {
+      "material": "track",
+      "position": [-15, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick10": {
+      "material": "track",
+      "position": [-10, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick11": {
+      "material": "track",
+      "position": [-5, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick12": {
+      "material": "track",
+      "position": [0, -24, 0.01],
+      "dimensions": [0.45, 3, 0.02],
+      "shape": "box"
+    },
+    "tick13": {
+      "material": "track",
+      "position": [5, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick14": {
+      "material": "track",
+      "position": [10, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick15": {
+      "material": "track",
+      "position": [15, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick16": {
+      "material": "track",
+      "position": [20, -24, 0.01],
+      "dimensions": [0.45, 3, 0.02],
+      "shape": "box"
+    },
+    "tick17": {
+      "material": "track",
+      "position": [25, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick18": {
+      "material": "track",
+      "position": [30, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick19": {
+      "material": "track",
+      "position": [35, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick20": {
+      "material": "track",
+      "position": [40, -24, 0.01],
+      "dimensions": [0.45, 3, 0.02],
+      "shape": "box"
+    },
+    "tick21": {
+      "material": "track",
+      "position": [45, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick22": {
+      "material": "track",
+      "position": [50, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick23": {
+      "material": "track",
+      "position": [55, -24, 0.01],
+      "dimensions": [0.45, 1.4, 0.02],
+      "shape": "box"
+    },
+    "tick24": {
+      "material": "track",
+      "position": [60, -24, 0.01],
+      "dimensions": [0.45, 3, 0.02],
+      "shape": "box"
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, -600],
+    "bodies": {
+      "deck": {
+        "type": "fixed",
+        "shape": "box",
+        "layer": "floor",
+        "friction": 0
+      },
+      "orb": {
+        "type": "dynamic",
+        "shape": "sphere",
+        "layer": "player",
+        "friction": 0
+      },
+      "end0": {
+        "type": "fixed",
+        "shape": "box",
+        "layer": "rail",
+        "friction": 0
+      },
+      "end1": {
+        "type": "fixed",
+        "shape": "box",
+        "layer": "rail",
+        "friction": 0
+      },
+      "rail0": {
+        "type": "fixed",
+        "shape": "box",
+        "layer": "rail",
+        "friction": 0
+      },
+      "rail1": {
+        "type": "fixed",
+        "shape": "box",
+        "layer": "rail",
+        "friction": 0
+      },
+      "west": {
+        "type": "fixed",
+        "shape": "cylinder",
+        "layer": "signal",
+        "friction": 0
+      },
+      "westShield": {
+        "type": "fixed",
+        "shape": "box",
+        "layer": "shield",
+        "friction": 0
+      },
+      "center": {
+        "type": "fixed",
+        "shape": "cylinder",
+        "layer": "signal",
+        "friction": 0
+      },
+      "centerShield": {
+        "type": "fixed",
+        "shape": "box",
+        "layer": "shield",
+        "friction": 0
+      },
+      "east": {
+        "type": "fixed",
+        "shape": "cylinder",
+        "layer": "signal",
+        "friction": 0
+      },
+      "eastShield": {
+        "type": "fixed",
+        "shape": "box",
+        "layer": "shield",
+        "friction": 0
+      }
+    }
+  },
+  "camera": {
+    "eye": [0, -70, 170],
+    "target": [0, 0, 0],
+    "span": 99
+  },
+  "exposure": 1.25,
+  "lights": {
+    "key": {
+      "position": [-55, -40, 130],
+      "size": 105,
+      "power": 176000,
+      "color": "#fff5de"
+    },
+    "fill": {
+      "position": [62, 30, 100],
+      "size": 80,
+      "power": 112000,
+      "color": "#cce9ff"
+    }
+  },
+  "game": {
+    "mode": "sandbox",
+    "player": "orb",
+    "instructions": "Move along the track with Left and Right. Tap Action at each mint mark to uncover the three relays. Avoid the red shields.",
+    "goal": 3,
+    "entities": {
+      "orb": {
+        "controller": {
+          "speed": 48,
+          "response": 30
+        }
+      }
+    },
+    "rules": [
+      {
+        "on": {
+          "type": "action"
+        },
+        "probe": {
+          "kind": "cast",
+          "query": {
+            "direction": [0, 1, 0],
+            "layers": ["shield"],
+            "maxDistance": 60,
+            "from": "orb",
+            "shape": {
+              "type": "sphere",
+              "radius": 1
+            }
+          },
+          "expect": "hit"
+        },
+        "actions": [
+          {
+            "type": "finish",
+            "status": "lost"
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "action"
+        },
+        "once": true,
+        "probe": {
+          "kind": "ray",
+          "query": {
+            "direction": [0, 1, 0],
+            "layers": ["shield", "signal"],
+            "maxDistance": 60,
+            "from": "orb"
+          },
+          "expect": "hit",
+          "target": "west"
+        },
+        "actions": [
+          {
+            "type": "enable",
+            "target": "west",
+            "value": false
+          },
+          {
+            "type": "score",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "action"
+        },
+        "once": true,
+        "probe": {
+          "kind": "ray",
+          "query": {
+            "direction": [0, 1, 0],
+            "layers": ["shield", "signal"],
+            "maxDistance": 60,
+            "from": "orb"
+          },
+          "expect": "hit",
+          "target": "center"
+        },
+        "actions": [
+          {
+            "type": "enable",
+            "target": "center",
+            "value": false
+          },
+          {
+            "type": "score",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "action"
+        },
+        "once": true,
+        "probe": {
+          "kind": "ray",
+          "query": {
+            "direction": [0, 1, 0],
+            "layers": ["shield", "signal"],
+            "maxDistance": 60,
+            "from": "orb"
+          },
+          "expect": "hit",
+          "target": "east"
+        },
+        "actions": [
+          {
+            "type": "enable",
+            "target": "east",
+            "value": false
+          },
+          {
+            "type": "score",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "lighting": "studio"
+  },
+  "shapes": {
+    "baseShape": {
+      "kind": "roundedBox",
+      "size": [136, 80, 6],
+      "radius": 1.4,
+      "segments": 4
+    },
+    "deckShape": {
+      "kind": "roundedBox",
+      "size": [132, 76, 2],
+      "radius": 0.8,
+      "segments": 4
+    },
+    "shield": {
+      "kind": "roundedBox",
+      "size": [9, 4, 8],
+      "radius": 1.4,
+      "segments": 4
+    }
+  }
+}

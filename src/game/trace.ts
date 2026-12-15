@@ -25,7 +25,7 @@ import { z } from 'zod'
 import { inputSchema } from './inputs.js'
 import { totalTicks } from '../recording.js'
 import type { Frame } from '../types.js'
-import { eventType, ruleDecision, type GameEvent, type RuleDecision } from './rules.js'
+import { eventType, ruleDecision, type GameEvent, type ProbeResult, type RuleDecision } from './rules.js'
 import { expandedPhysics } from './prefabs.js'
 import { createSession, runInputs } from './session.js'
 
@@ -73,6 +73,7 @@ type Entry =
       decision: RuleDecision
       impact?: ImpactEvent
       crossing?: Crossing
+      probe?: ProbeResult
     }
 
 export async function traceGame(
@@ -122,7 +123,14 @@ export async function traceGame(
   )
     throw Error('Too many watched poses, increase stride')
   const timeline: Entry[] = []
-  const rules = game.rules.map((_, index) => ({ index, fired: 0, once: 0, minScore: 0, touching: 0 }))
+  const rules = game.rules.map((_, index) => ({
+    index,
+    fired: 0,
+    once: 0,
+    minScore: 0,
+    touching: 0,
+    probe: 0,
+  }))
   let count = 0
   let breakpoint: Entry | SimulationHit | null = null
   function record(entry: Entry, match: boolean) {
@@ -147,7 +155,7 @@ export async function traceGame(
           (stop.entity === undefined || stop.entity === e.entity || stop.entity === e.other),
       )
     },
-    rule(tick, index, decision, impact, crossing) {
+    rule(tick, index, decision, impact, crossing, probe) {
       rules[index][decision]++
       record(
         {
@@ -157,6 +165,7 @@ export async function traceGame(
           decision,
           ...(impact && { impact }),
           ...(crossing && { crossing }),
+          ...(probe && { probe }),
         },
         stop?.kind === 'rule' && stop.index === index && stop.decision === decision,
       )

@@ -2,6 +2,24 @@
 
 Open the exported `index.html` in a WebGL 2 browser. The file contains the evaluated scene, Three.js and the game. It works offline and can be moved by itself.
 
+## Light Relay
+
+[Scene](../examples/light-relay.json) · [Winning input](../examples/replays/light-relay.json) · [Rule probes](SANDBOX.md#rule-probes)
+
+Select Take control, move along the track with Left and Right, and tap Space at each mint mark. The first rule sweeps a 1 mm sphere toward the shields. Clipping one ends the run. Each gold relay responds only when it is the nearest object on the forward ray. A successful tap uncovers its mint socket. Release Space between taps.
+
+The [offline tests](../tests/probe-rules.test.ts) play the same recording with both solvers. The three taps score at ticks 34, 144 and 214. To reproduce the native run and export a standalone HTML file with playback and takeover, run these commands from the studio directory.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/light-relay.json >/dev/null
+  npm run -s x play - < examples/replays/light-relay.json
+  node -p "JSON.stringify({replay:require('./examples/replays/light-relay.json')})" | npm run -s x package_game -
+)
+```
+
 ## Sun Arcade
 
 [Scene](../examples/sun-arcade.json) · [Winning input](../examples/replays/sun-arcade.json) · [Compound colliders](PHYSICS.md#compound-colliders)

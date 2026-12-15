@@ -1,3 +1,5 @@
+import { raysSchema, type RayHit } from '../physics/rays.js'
+import { castsSchema, type ShapeHit } from '../physics/shape-casts.js'
 import { crossingFields, validateCrossing } from '../physics/joint-crossing.js'
 import { impactBounds, validImpactBounds } from '../physics/impact-log.js'
 import { validateMotorTarget } from '../physics/joints.js'
@@ -10,6 +12,25 @@ import { z } from 'zod'
 import type { Frame } from '../types.js'
 
 import { id as name } from '../id.js'
+const match = {
+  expect: z.enum(['hit', 'clear']),
+  target: name.optional().describe('Require this body to be the nearest hit.'),
+}
+const probe = z
+  .discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('ray'), query: raysSchema.element, ...match }),
+    z.strictObject({
+      kind: z.literal('cast'),
+      query: castsSchema.element.refine(
+        (q) => q.verify === undefined,
+        'Use trace_game casts for verification',
+      ),
+      ...match,
+    }),
+  ])
+  .refine((p) => !p.target || p.expect === 'hit', 'A probe target requires a hit')
+export type ProbeResult = { status: 'disabled' | 'clear' } | { status: 'hit'; hit: RayHit | ShapeHit }
+
 const component = z.strictObject({
   sensor: z
     .strictObject({ radius: z.number().positive().max(10000), watch: name.optional() })
@@ -61,6 +82,11 @@ export const sandboxSchema = z.strictObject({
       z.strictObject({
         on: trigger,
         once: z.boolean().default(false),
+        probe: probe
+          .optional()
+          .describe(
+            'Test the nearest rigid surface or swept volume just before applying the rule actions.',
+          ),
         touching: z.tuple([name, name]).optional(),
         minScore: z.int().optional(),
         actions: z.array(action).min(1).max(32),
@@ -68,7 +94,7 @@ export const sandboxSchema = z.strictObject({
     )
     .max(256),
 })
-export const ruleDecision = z.enum(['fired', 'once', 'minScore', 'touching'])
+export const ruleDecision = z.enum(['fired', 'once', 'minScore', 'touching', 'probe'])
 export const eventType = z.enum([
   'enter',
   'exit',
@@ -119,7 +145,15 @@ export function validateSandbox(frame: Frame) {
     if (c.sensor && bodies[id]?.sensor) throw Error('Choose one sensor type for ' + id)
     if (c.sensor) mobile(c.sensor.watch ?? game.player)
   }
-  for (const { on, actions, touching } of game.rules) {
+  const layers = new Set(Object.values(bodies).map((body) => body.layer ?? 'default'))
+  for (const { on, actions, touching, probe } of game.rules) {
+    if (probe) {
+      const { from, exclude = [], layers: requested = [] } = probe.query
+      for (const id of [from, probe.target, ...exclude])
+        if (id !== undefined && !Object.hasOwn(bodies, id)) throw Error('Unknown probe body ' + id)
+      for (const layer of requested)
+        if (!layers.has(layer)) throw Error('Unknown collision layer ' + layer)
+    }
     if (on.type === 'joint') validateCrossing(on, physics.joints)
     if (touching) {
       check(touching[0], 'body')

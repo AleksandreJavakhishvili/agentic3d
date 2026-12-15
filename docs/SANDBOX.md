@@ -211,6 +211,32 @@ For example, this rule lets the moon jump only from the deck.
 }
 ```
 
+### Rule probes
+
+A rule can check a line of sight or an entire swept volume before applying actions. In [Light Relay](GAME.md#light-relay), this rule scores only if the west relay is the nearest eligible body.
+
+```json
+{
+  "on": { "type": "action" },
+  "once": true,
+  "probe": {
+    "kind": "ray",
+    "query": { "from": "orb", "direction": [0, 1, 0], "maxDistance": 60, "layers": ["shield", "signal"] },
+    "expect": "hit",
+    "target": "west"
+  },
+  "actions": [
+    { "type": "enable", "target": "west", "value": false },
+    { "type": "score", "amount": 1 }
+  ]
+}
+```
+
+- Use `kind: "ray"` with one [ray](PHYSICS.md#measure-surfaces-with-rays) or `kind: "cast"` with one [shape query](PHYSICS.md#sweep-a-shape). The latter supports margins, stationary volumes and constant-velocity forecasts. Omit `verify` in rules. Request verification separately through `trace_game.casts`.
+- Use `expect: "hit"` for any hit. An optional `target` checks the nearest body's name after filtering. Other eligible bodies can obstruct it. Use `expect: "clear"` without a target for an unobstructed path. A disabled source blocks either check.
+- The query runs when the trigger and earlier conditions pass. It sees the live world including resets, filter changes and disabled objects from earlier rules in the same tick. Keep directions in world coordinates. Distances are in millimetres.
+- Inspect the rule timeline entry's `probe.status` for `clear`, `disabled` or `hit`. A hit includes the SDK result under `probe.hit`. Stop on a failed check with `{"kind":"rule","index":0,"decision":"probe"}`. Each evaluated rule runs its own query, so prefer action or boundary triggers when a per-tick scan is unnecessary.
+
 ### Joint crossings
 
 React to a physical measurement on either backend. For example, [Return Trip](GAME.md#return-trip) turns the shuttle around as it passes the ivory line on its way home.
@@ -469,7 +495,7 @@ The native example reaches the unlock on tick 143. The last sample shows score 1
 
 - A [violation breakpoint](PHYSICS.md#stop-on-a-failed-contact-check) stops a native replay on the first failed rigid contact check. Use `capture: true` to inspect the completed game tick and read `impactAudit` for coverage.
 - Event breakpoints can match either participant. A rule breakpoint such as `{"kind":"rule","index":0,"decision":"touching"}` stops when the jump trigger occurs without the required contact. Indices start at zero. The default decision is `fired`.
-- Each rule reports how often it fired and how often a matching trigger was blocked. Only the first failed check counts, in order of once, minScore and touching. A finish skips remaining rules.
+- Each rule reports how often it fired and how often a matching trigger was blocked. Only the first failed check counts, in order of once, minScore, touching and probe. A finish skips remaining rules.
 - The timeline interleaves events and decisions in execution order. Follow nextOffset by repeating the same request with the returned revision and offset until nextOffset is null. Each page replays from spawn and includes the same totals and samples. The default page size is 256, with a maximum limit of 2048.
 - Watch defaults to the player. Watch accepts up to 16 names. The 4096 sample budget counts watched poses, observed bodies, character states, sensor pairs, joints, rays and [shape casts](PHYSICS.md#sweep-a-shape) together. Each sample includes world matrices and visibility at tick zero, stride intervals and the last tick. Stride defaults to 30 and leaves event collection unchanged.
 
