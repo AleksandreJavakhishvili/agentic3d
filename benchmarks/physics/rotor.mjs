@@ -44,6 +44,13 @@ for (const backend of ['native', 'rapier'])
       const idleLimitDeltaRadS = Math.max(
         ...trace.map(([speed], i) => Math.abs(speed - limited.trace[i][0])),
       )
-      console.log(JSON.stringify({ backend, massKg, substeps, ...peaks, idleLimitDeltaRadS }))
-      if (backend === 'native') assert.deepEqual(limited.trace, trace)
+      const result = { backend, massKg, substeps, ...peaks, idleLimitDeltaRadS }
+      if (backend === 'native') {
+        assert.deepEqual(limited.trace, trace)
+        delete joints.spindle.limits
+        joints.spindle.motor.predictTravel = 'exponential'
+        const { speedErrorRadS, angleErrorRad, gapMm } = await measure(scene)
+        result.exponential = { speedErrorRadS, angleErrorRad, gapMm }
+      }
+      console.log(JSON.stringify(result))
     }
