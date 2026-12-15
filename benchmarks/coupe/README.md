@@ -47,3 +47,18 @@ BLENDER=/Applications/Blender.app/Contents/MacOS/Blender sh benchmarks/cost/run.
 ```
 
 The script prints its temporary output folder. Open metal.html or cpu.html for full-resolution comparisons. The production runtime never calls Blender.
+
+## Drive the Agentic3D build
+
+Run these commands in studio to turn the saved [artist assembly](agentic3d/scene.json) into a playable offline game.
+
+```sh
+npm run rigid:build
+node --import tsx examples/package-solara.ts ../Coupe/Drive
+```
+
+Open `../Coupe/Drive/index.html` in Chrome. Watch the bundled replay or press R to restart under manual control. Use W and S for throttle and reverse, A and D for steering, Space to brake and P to pause. Cross both green gates in order. The adjacent scene.json is the editable project.
+
+The [rig](../../examples/solara.ts) replaces the Canal Sprint kart visuals with the generated coupe. It maps the original tire IDs and their rim assemblies to four wheel mounts, scales to the course wheelbase, rotates the nose toward +Y and uses a tracking camera. The physics model uses one box chassis and raycast suspension, including tire grip and braking. The decorative trim has no separate collision geometry. This is an arcade driving model. The independent Blender scene remains a static render asset.
+
+Run `TEST_CHROME=1 node --import tsx --test tests/vehicle.test.ts` for the replay and offline keyboard tests.

@@ -183,3 +183,48 @@ test('an airborne chassis shares the wheel batch with a single grounded wheel', 
   assert.equal(state.car.wheels[0].ground, 'road')
   assert.ok(state.car.wheels[0].normalN > 0)
 })
+
+test('Solara coupe drives through both gates with rotating wheel assemblies', async () => {
+  const { solara } = await import('../examples/solara.js')
+  const frame = evaluate(solara())
+  const result = await replay(frame, demo.inputs)
+  assert.equal(result.won, true)
+  assert.equal(result.score, 2)
+  for (const wheel of result.vehicles!.kart.wheels) {
+    assert.equal(wheel.ground, 'east')
+    assert.ok(Math.abs(wheel.rollRad) > 20)
+  }
+  // The rim is a child of a rolling tire. Both must finish on the far bank.
+  for (const id of [
+    'part31',
+    'part32',
+    'part56',
+    'part57',
+    'part105',
+    'part106',
+    'part130',
+    'part131',
+  ]) {
+    assert.ok(result.transforms[id][12] > 30, id)
+  }
+})
+
+test(
+  'offline Solara supports replay and keyboard driving',
+  { skip: !process.env.TEST_CHROME },
+  async (t) => {
+    const { solara } = await import('../examples/solara.js')
+    await verifyOfflineWin(t, evaluate(solara()), demo, async (page) => {
+      await page.getByRole('button', { name: 'Play again' }).click()
+      await page.waitForFunction(() => document.body.dataset.status === 'playing')
+      await page.keyboard.down('w')
+      await page.waitForFunction(() => document.querySelector('#score')?.textContent === '1', null, {
+        timeout: 12000,
+      })
+      await page.keyboard.up('w')
+      await page.keyboard.down('Space')
+      await page.keyboard.up('Space')
+      assert.equal(await page.locator('#action').textContent(), 'Brake')
+    })
+  },
+)

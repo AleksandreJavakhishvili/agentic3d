@@ -179,6 +179,11 @@ async function main() {
     !vehicle && !walking && !Object.values(game.entities).some((entry) => entry.controller)
   el('actionHint').hidden = el('action').hidden =
     !vehicle && !(walking && walking.jumpSpeed) && !game.rules.some((rule) => rule.on.type === 'action')
+  if (vehicle) {
+    el('actionLabel').textContent = el('action').textContent = 'Brake'
+    el('moveLabel').textContent = 'Drive'
+    el('stick').setAttribute('aria-label', 'Drive')
+  }
   el('instructions').textContent = instructions
   el('goal').textContent = '/ ' + goal
   const { draw } = sandboxViewport(frame),
