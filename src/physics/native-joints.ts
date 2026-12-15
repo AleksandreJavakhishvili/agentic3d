@@ -9,6 +9,24 @@ import { hingeAngle } from './joints.js'
 
 type Observer = Parameters<NonNullable<Solver['observeMotors']>>[0]
 type Mount = NonNullable<PhysicsInput['joints']>[number]
+type ContactRow = ReturnType<typeof constraint>['normal']
+type ContactIndex = Map<ContactRow['a'], ContactRow[]>
+
+function restingRows(contacts: ReturnType<typeof constraint>[]) {
+  const rows: ContactIndex = new Map()
+  for (const c of contacts) {
+    if (!c.sustained) continue
+    for (const endpoint of [c.normal.a, c.normal.b]) {
+      if (!endpoint.invMass) continue
+      let group = rows.get(endpoint)
+      if (!group) rows.set(endpoint, (group = []))
+      group.push(c.normal)
+      if (c.friction) group.push(c.u, c.v)
+    }
+  }
+  return rows
+}
+
 type Change = { linear: Vector3; first: Vector3; second: Vector3 }
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
@@ -130,7 +148,8 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
   const axial = 'axis' in config ? row(axes[0], config.type === 'hinge', 0) : undefined
   const limits = 'axis' in config ? config.limits : undefined
   const motor = 'axis' in config ? config.motor : undefined
-  const integrated = motor && 'velocity' in motor && motor.predictTravel === 'exponential'
+  const mode = motor && 'velocity' in motor && motor.predictTravel
+  const integrated = mode === 'exponential' || mode === 'sustained'
   // Project applied forces and moments through the locked rows. The
   // angular responses already include world inverse inertia. Loads are
   // live even when a cached joint block still matches the current pose.
@@ -290,7 +309,26 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       correct(b, change.linear, change.second, 1)
       return error
     },
-    velocity(h: number, target?: number) {
+    contactLoad(contacts?: ContactIndex) {
+      if (!axial || mode !== 'sustained' || !contacts) return
+      const { linear, first, second } = axial.response
+      const terms: { row: ContactRow; weight: number }[] = []
+      function collect(body: Body, angular: Vector3, sign: number) {
+        for (const row of contacts?.get(body) ?? []) {
+          const weight = row.project(body, linear, angular, sign)
+          if (weight) terms.push({ row, weight })
+        }
+      }
+      collect(a, first, -1)
+      collect(b, second, 1)
+      if (terms.length)
+        return () => {
+          let kick = 0
+          for (const { row, weight } of terms) kick += weight * row.total()
+          return kick
+        }
+    },
+    velocity(h: number, target?: number, contactKick = 0) {
       for (const r of locked) r.push(-r.speed() / r.diagonal)
       if (!axial || (!limits && target === undefined)) return
       // During preparation the motor has not acted yet. Applying a stop to
@@ -310,10 +348,10 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
             : k * (target - value)
           : 0
       const cap = motor && target !== undefined ? motor.maxEffort * h * axial.diagonal : 0
-      if (integrated && target !== undefined) {
-        const load = axialAcceleration(axial.response)
-        // Undo this row's previous impulse and the external kick. Keep
-        // impulses from contacts and other rows in the starting speed.
+      if (motor && integrated && target !== undefined) {
+        // Recompute using the current accumulated impulse on every
+        // pass. Impacts and other joints stay in the starting speed.
+        const load = axialAcceleration(axial.response) + contactKick / h
         const initial = speed - previous - h * load
         const proposal = velocityDrive(
           h,
@@ -430,6 +468,7 @@ export function nativeJoints(
     }
   })
   const predictors = pairs.filter((p) => p.predict)
+  const sustained = predictors.some((p) => p.predict === 'sustained')
   const predicted = [...new Set(predictors.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))].map(
     (body) => ({
       body,
@@ -468,6 +507,7 @@ export function nativeJoints(
   const start = new Map<Mount, ReturnType<typeof block>['locked']>()
   const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
   return {
+    sustained,
     travel: predictors.length ? { predictTravel, restoreTravel } : undefined,
     motorDivisions(dt: number, limit: number, minimum: number) {
       let requested = minimum,
@@ -561,18 +601,24 @@ export function nativeJoints(
             assembly,
           )
         : undefined
-      const blocks = active.map(({ j, acquire }) => ({
-        joint: j,
-        constraint: acquire(observer, !!sink),
-        target: targets.get(j.name),
-      }))
+      const resting = sustained && contacts.length ? restingRows(contacts) : undefined
+      const blocks = active.map(({ j, acquire }) => {
+        const constraint = acquire(observer, !!sink)
+        return {
+          joint: j,
+          constraint,
+          target: targets.get(j.name),
+          contactLoad: constraint.contactLoad(resting),
+        }
+      })
       // Reuse the same rows for every pass, including accumulated friction
       // and motor effort. A blocked motor must not drive through a stop.
       const passes = contacts.length ? 128 : blocks.length > 1 ? 16 : 1
       for (let i = 0; i < passes; i++) {
         let change = 0
         for (const contact of contacts) change = Math.max(change, contact(true, 1))
-        for (const { constraint, target } of blocks) constraint.velocity(h, target)
+        for (const { constraint, target, contactLoad } of blocks)
+          constraint.velocity(h, target, contactLoad?.())
         if (contacts.length) {
           stats.velocityPasses++
           if (i >= 15 && change < 1e-11) break

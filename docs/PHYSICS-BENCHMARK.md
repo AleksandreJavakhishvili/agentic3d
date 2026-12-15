@@ -245,13 +245,17 @@ The exponential drive had the lowest median in all three processes for each load
 
 ### Guided payload
 
-Run `TEST_LEAN=1 node --import tsx --test tests/exponential-joint.test.ts`. A 1 kg carriage pushes a guided 2 kg sphere along X from rest with zero restitution. The 32 mm/s drive has damping 60/s. The first tick lasts 1/120 s. For sustained contact the ideal combined mass reduces the acceleration to one third, giving a speed of 32 × (1 − exp(−20/120)) mm/s.
+Run `TEST_LEAN=1 node --import tsx --test tests/exponential-joint.test.ts` using the [Guided Payload scene](../examples/guided-payload.json). A 1 kg carriage pushes a guided 2 kg sphere along X from rest with zero restitution. The 32 mm/s drive has damping 60/s. The first tick lasts 1/120 s. For sustained contact the ideal combined mass reduces the acceleration to one third, giving a speed of 32 × (1 − exp(−20/120)) mm/s.
 
-| Substeps | Absolute speed error after one tick (mm/s) |
-| ---: | ---: |
-| 1 | 0.776828 |
-| 2 | 0.383222 |
-| 4 | 0.189965 |
-| 8 | 0.094531 |
+| Substeps | Exponential error (mm/s) | Sustained error (mm/s) |
+| ---: | ---: | ---: |
+| 1 | 0.776828 | 0.020736 |
+| 2 | 0.383222 | 0.005215 |
+| 4 | 0.189965 | 0.001306 |
+| 8 | 0.094531 | 0.000327 |
 
-The discrete solve applies the contact impulse as a change to the motor's starting speed. At one step, with q = exp(−60/120), the motor sees starting speed −2v and yields v = 32(1 − q) − 2qv. The measured common speed matches this fixed point within 10⁻⁹ mm/s. The difference from the continuous reference shrinks with refinement. A verified [joint packet](../verification/README.md#verify-exponential-joint-controls) checks the discrete equations. Use a separate convergence test to choose a timestep.
+The exponential mode applies the contact impulse as a change to the motor's starting speed. At one step, with q = exp(−60/120), the motor sees starting speed −2v and yields v = 32(1 − q) − 2qv. The measured common speed matches this fixed point within 10⁻⁹ mm/s. The difference from the continuous reference shrinks with refinement. A verified [joint packet](../verification/README.md#verify-exponential-joint-controls) checks the discrete equations. Use a separate convergence test to choose a timestep.
+
+The [sustained mode](PHYSICS.md#drive-a-body-against-a-sustained-contact) instead integrates the reaction as a load over h = 1/120 s. Its fixed point is v = (1 − q) × (32 − 2v/(60h)). The test also varies the payload mass from 0.25 to 4 kg with opposing and assisting forces, checks an off-center contact on a hinge and verifies that a reversing carriage releases its payload.
+
+Over 60 ticks with one substep, the peak speed error falls from 1.88585 to 0.05417 mm/s. Peak carriage travel error falls from 0.20660 to 0.02051 mm. These measurements compare two modes at the same step count. The sustained mode also performs contact projections during velocity iterations, so the accuracy gain does not establish a runtime improvement.

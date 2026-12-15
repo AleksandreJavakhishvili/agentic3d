@@ -420,6 +420,7 @@ export const backend: PhysicsBackend = {
               ? 2 * h * Math.max(a.acceleration.length(), b.acceleration.length())
               : gravityThreshold
             const { n, overlap } = c
+            const approach = b.travel.dot(n) - a.travel.dot(n)
             const elasticity = pairRestitution(a.instance.config, b.instance.config)
             const mu = (a.instance.config.friction + b.instance.config.friction) / 2
             if (first) {
@@ -448,14 +449,28 @@ export const backend: PhysicsBackend = {
                 if (a.invMass && !a.radius) supported.add(carrier(a))
                 if (b.invMass && !b.radius) supported.add(carrier(b))
               }
-              for (const point of c.points)
-                constraints.push(
-                  constraint(carrier(a), carrier(b), point, n, mu, elasticity, threshold, receipts),
+              for (const point of c.points) {
+                const row = constraint(
+                  carrier(a),
+                  carrier(b),
+                  point,
+                  n,
+                  mu,
+                  elasticity,
+                  threshold,
+                  receipts,
                 )
+                // Estimate the starting gap along the current normal. A newly
+                // closed gap or incoming impact must keep its impulse timing.
+                if (mounts?.sustained && overlap - approach >= -1e-7 && !row.target) {
+                  const kick = h * (a.acceleration.dot(n) - b.acceleration.dot(n))
+                  row.sustained = Math.abs(row.normal.speed() - kick) <= 1e-8
+                }
+                constraints.push(row)
+              }
               resolved.add(key)
             }
             const depth = Math.max(0, overlap)
-            const approach = b.travel.dot(n) - a.travel.dot(n)
             const bounce =
               first && approach >= depth - 1e-9 && approach > threshold * h
                 ? atSpeed(elasticity, approach / h)

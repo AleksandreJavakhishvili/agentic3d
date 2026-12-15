@@ -158,6 +158,15 @@ class ImpulseRow {
     const { axis, crossA, crossB } = this
     return a.velocity.dot(axis) - b.velocity.dot(axis) + a.spin.dot(crossA) - b.spin.dot(crossB)
   }
+  // Dot a unit contact impulse with the endpoint response to a joint
+  // impulse. Reciprocity gives the change in the joint's free speed.
+  project(body: Body, linear: Vector3, angular: Vector3, sign: number) {
+    if (!body.invMass || (body !== this.a && body !== this.b)) return 0
+    const first = body === this.a
+    const coupling =
+      sign * body.invMass * linear.dot(this.axis) + angular.dot(first ? this.crossA : this.crossB)
+    return first ? coupling : -coupling
+  }
   record(load: { linear: Vector3; angular: Vector3 }, first: boolean) {
     const impulse = first ? this.accumulated : -this.accumulated
     load.linear.addScaledVector(this.axis, impulse)
@@ -272,6 +281,7 @@ export function constraint(
   solve.v = v
   solve.normal = normal
   solve.target = target
+  solve.sustained = false
   solve.friction = mu
   return solve
 }

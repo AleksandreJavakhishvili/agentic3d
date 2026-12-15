@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "name": "Guided Payload",
+  "generator": "assembly",
+  "parameters": {},
+  "exposure": 0.5,
+  "materials": {
+    "base": { "kind": "matte", "color": "#173345", "roughness": 0.44 },
+    "steel": { "kind": "metal", "color": "#9bb6c4", "roughness": 0.28 },
+    "amber": { "kind": "matte", "color": "#f79737", "roughness": 0.3 },
+    "cargo": { "kind": "metal", "color": "#51daca", "roughness": 0.19 }
+  },
+  "parts": {
+    "rail": { "shape": "box", "material": "base", "position": [0, 0, -1], "dimensions": [48, 19, 2] },
+    "left": {
+      "shape": "box",
+      "material": "steel",
+      "position": [0, -6, 0.75],
+      "dimensions": [46, 1, 1.5]
+    },
+    "right": {
+      "shape": "box",
+      "material": "steel",
+      "position": [0, 6, 0.75],
+      "dimensions": [46, 1, 1.5]
+    },
+    "channel": {
+      "shape": "box",
+      "material": "steel",
+      "position": [0, 0, 0.75],
+      "dimensions": [46, 1.6, 1.5]
+    },
+    "stripe": {
+      "shape": "box",
+      "parent": "car",
+      "material": "base",
+      "position": [2.6, 0, 2.04],
+      "dimensions": [0.6, 14, 0.08]
+    },
+    "car": { "shape": "box", "material": "amber", "position": [-14, 0, 3.5], "dimensions": [8, 14, 4] },
+    "cargo": {
+      "shape": "sphere",
+      "material": "cargo",
+      "position": [-8, 0, 3.5],
+      "dimensions": [4, 4, 4]
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, 0],
+    "dt": 0.008333333333333333,
+    "substeps": 1,
+    "bodies": {
+      "rail": { "type": "fixed", "shape": "box" },
+      "car": { "type": "dynamic", "shape": "box", "mass": 1, "ccd": false },
+      "cargo": { "type": "dynamic", "shape": "sphere", "mass": 2 }
+    },
+    "joints": {
+      "shuttle": {
+        "type": "slider",
+        "a": "rail",
+        "b": "car",
+        "axis": [1, 0, 0],
+        "anchorA": [-14, 0, 4.5],
+        "limits": [0, 28],
+        "motor": { "velocity": 32, "damping": 60, "maxEffort": 8000, "predictTravel": "sustained" }
+      },
+      "guide": {
+        "type": "slider",
+        "a": "rail",
+        "b": "cargo",
+        "axis": [1, 0, 0],
+        "anchorA": [-8, 0, 4.5]
+      }
+    }
+  },
+  "camera": { "eye": [32, -65, 55], "target": [0, 0, 0], "span": 42 },
+  "lights": {
+    "key": { "position": [-35, -45, 70], "power": 1800, "size": 35, "color": "#fff1dc" },
+    "rim": { "position": [28, 34, 40], "power": 980, "size": 22, "color": "#e2faff" }
+  }
+}

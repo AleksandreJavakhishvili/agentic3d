@@ -44,10 +44,10 @@ const axial = {
         ...drive,
         velocity: component,
         predictTravel: z
-          .union([z.boolean(), z.literal('exponential')])
+          .union([z.boolean(), z.literal('exponential'), z.literal('sustained')])
           .optional()
           .describe(
-            'Native only. Use true for implicit travel prediction or exponential for integrated velocity and travel under constant axial load.',
+            'Native only. Use true for implicit travel prediction, exponential for integrated velocity and travel, or sustained to distribute resting contact impulses over the interval.',
           ),
       }),
       z.strictObject({ ...drive, position: component, stiffness: z.number().positive().max(1e8) }),

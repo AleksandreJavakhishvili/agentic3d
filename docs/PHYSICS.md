@@ -817,6 +817,25 @@ The closed form applies to this scalar equation. Changing joint geometry, simult
 
 See the [reference trajectories](PHYSICS-BENCHMARK.md#exponential-drive), [independent integration tests](../tests/velocity-drive.test.ts) and [Lean checks for isolated drives](../verification/README.md#exponential-motor-observations).
 
+### Drive a body against a sustained contact
+
+Set `predictTravel` to `"sustained"` on a native velocity motor when a slider or hinge pushes a load already touching it. The [guided payload](../examples/guided-payload.json) starts a carriage against a sphere on a parallel guide. Run this in a temporary workspace.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/guided-payload.json >/dev/null
+  npm run -s x simulate '{"steps":60,"stride":10,"jointCertificate":{"tick":1,"check":true}}'
+)
+```
+
+The check requires Lean. Omit `check` to record evidence without running the verifier. Compare the [two contact modes](PHYSICS-BENCHMARK.md#guided-payload) by changing the motor to `"exponential"`.
+
+The solver projects the accumulated normal and friction impulses at each dynamic endpoint onto the motor's free axis. Each velocity iteration treats the projected speed change divided by interval duration as an additional constant acceleration. The impulse is removed from the starting speed to avoid counting it twice. The pose predictor still runs before contacts are available. This approximation improves speed under sustained loading and can still leave travel error.
+
+The contact must have zero rebound target. Along the current normal, the solver estimates a starting gap of at most 10⁻⁷ mm and an initial relative speed within 10⁻⁸ mm/s after removing the translational acceleration kick. Other contacts keep the exponential mode's impulse timing. Rotation, changing normals, contact corrections and compound shapes can affect this estimate. Use substep refinement to measure sensitivity. Existing projects retain their selected mode.
+
 ## Springs and elastic cables
 
 The [pendulum wave](../examples/pendulum-wave.json) hangs seven colored spheres from a rotated rail. Each sphere has two elastic cables. Reduced gravity slows the swing for review. Try the [movie](../../Pendulum%20wave.mp4) or [animated GLB](../../Pendulum%20wave.glb). Reproduce from the studio directory in a fresh workspace.

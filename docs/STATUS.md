@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Guided Payload](../examples/guided-payload.json) demonstrates sustained contact loading on a velocity drive. The [60-tick comparison](PHYSICS-BENCHMARK.md#guided-payload) measures peak carriage travel error of 0.02051 mm with one substep, down from 0.20660 mm in exponential mode. Tests include hinge torque, separation on reversal and unchanged impulse timing for two impact cases.
+
 [Exponential velocity drives](PHYSICS.md#integrate-velocity-drives-under-constant-load) integrate slider and hinge motion with force or torque limits. Both [slider benchmarks](PHYSICS-BENCHMARK.md#exponential-drive) agree with the reference to within 1e-12 mm. Offline Return Trip completes with this mode. Lean checks [eight isolated drive observations](../verification/README.md#exponential-motor-observations) against a series calculation and rejects twelve altered observations. [Joint evidence version 7](../verification/README.md#verify-exponential-joint-controls) checks exponential proposals in coupled solves, including a guided payload and an active travel stop.
 
 [Loaded motor prediction](PHYSICS.md#predict-velocity-motor-travel) accounts for applied force and torque. The [balanced slider check](../verification/README.md#motor-work) verifies observed impulse balance, motion and work in Lean. With both prediction and a speed tolerance enabled, native motors can reduce subdivisions near the [loaded equilibrium](PHYSICS-BENCHMARK.md#opposing-load). Tests exercise reversals, effort limits, load cutoff and release from the travel stop.
