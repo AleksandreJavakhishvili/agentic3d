@@ -95,6 +95,10 @@ export const sandboxSchema = z.strictObject({
   lighting: z.enum(['default', 'studio']).optional(),
   player: name,
   follow: followSchema.optional(),
+  invisibleMeshes: z
+    .array(name)
+    .optional()
+    .describe('Hide only these meshes, preserving children and simulation.'),
   instructions: z.string().trim().min(1).max(180),
   goal: z.int().positive().max(1e6),
   entities: z.record(name, component),
@@ -157,6 +161,7 @@ export function validateSandbox(frame: Frame) {
     if (body?.type !== 'kinematic' || !body.walk) check(name, 'dynamic')
   }
   mobile(game.player)
+  for (const id of game.invisibleMeshes ?? []) check(id)
   if (game.follow?.entity) check(game.follow.entity)
   for (const [id, c] of Object.entries(game.entities)) {
     check(id, c.controller ? 'dynamic' : 'object')

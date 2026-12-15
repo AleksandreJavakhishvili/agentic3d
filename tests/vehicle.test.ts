@@ -190,6 +190,8 @@ test('Solara coupe drives through both gates with rotating wheel assemblies', as
   const result = await replay(frame, demo.inputs)
   assert.equal(result.won, true)
   assert.equal(result.score, 2)
+  assert.ok(result.hidden.includes('kart'))
+  assert.ok(!result.hidden.includes('part1'))
   for (const wheel of result.vehicles!.kart.wheels) {
     assert.equal(wheel.ground, 'east')
     assert.ok(Math.abs(wheel.rollRad) > 20)

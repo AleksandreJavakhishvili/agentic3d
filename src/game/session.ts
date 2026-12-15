@@ -212,7 +212,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       world.moveCharacter(game.player, { x: input.x, y: input.y, jump: action })
     hits.clear()
     const start = observer?.onJointMotion ? world.jointState() : undefined
-    const hiddenAtStep = beams.size ? hiddenObjects() : undefined
+    const hiddenAtStep = beams.size ? removedObjects() : undefined
     world.step()
     if (start) observer?.onJointMotion?.(ticks, start, world.jointState())
     const previous = poses
@@ -393,7 +393,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
             emit('collisions', a.target)
             break
           case 'enable':
-            hiddenCache = undefined
+            hiddenCache = renderCache = undefined
             if (a.value) hidden.delete(a.target)
             else hidden.add(a.target)
             if (Object.hasOwn(bodies, a.target)) world.enable(a.target, a.value)
@@ -409,7 +409,14 @@ export async function createSession(frame: Frame, observer?: Observer) {
     if (status !== 'playing') emit(status, game.player)
   }
   let hiddenCache: readonly string[] | undefined
+  let renderCache: readonly string[] | undefined
   function hiddenObjects(): readonly string[] {
+    if (!game.invisibleMeshes?.length) return removedObjects()
+    if (!hiddenCache || !renderCache)
+      renderCache = Object.freeze([...new Set([...removedObjects(), ...game.invisibleMeshes])])
+    return renderCache
+  }
+  function removedObjects(): readonly string[] {
     if (hiddenCache) return hiddenCache
     const invisible = new Set(hidden)
     for (const [id, root] of children) if (invisible.has(root)) invisible.add(id)
