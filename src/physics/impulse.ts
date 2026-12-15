@@ -169,8 +169,8 @@ class ImpulseRow {
   // Raw Jacobian and inverse inertia products for the Rust block solver.
   packAxis(packet: Float64Array, at: number, ids: Map<Body, number>) {
     const id = (body: Body) => {
-      if (!body.invMass) return 0
       let index = ids.get(body)
+      if (index === undefined && !body.invMass) return 0
       if (index === undefined) ids.set(body, (index = ids.size + 1))
       return index
     }

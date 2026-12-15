@@ -4,9 +4,7 @@
 use super::band::{eliminate, stride};
 
 const AXIS: usize = 22;
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
+use super::dot;
 fn response(a: &[f64], b: &[f64], shared: usize) -> f64 {
     let linear = dot(&a[4..], &b[4..]);
     let mut value = 0.;
@@ -271,7 +269,7 @@ impl Solver {
                     let cap = mu * load.max(0.);
                     let x = trial[a] - step * vel[a];
                     let y = trial[c] - step * vel[c];
-                    let length = x.hypot(y);
+                    let length = super::hypot(x, y);
                     let stick = length <= cap && (cap > 0. || (active && load == 0. && mu > 0.));
                     let radial = if cap > 0. && !stick { cap / length } else { 0. };
                     err[i] = if active { mass * vel[i] } else { load };
@@ -287,11 +285,11 @@ impl Solver {
                     };
                     norm = norm
                         .max(err[i].abs() / mass)
-                        .max(err[a].hypot(err[c]) / step);
-                    let slip = vel[a].hypot(vel[c]);
+                        .max(super::hypot(err[a], err[c]) / step);
+                    let slip = super::hypot(vel[a], vel[c]);
                     let work = cap * slip + trial[a] * vel[a] + trial[c] * vel[c];
                     valid &= load >= 0.
-                        && trial[a].hypot(trial[c]) <= cap + 1e-11
+                        && super::hypot(trial[a], trial[c]) <= cap + 1e-11
                         && (load <= 1e-11 || vel[i].abs() <= tolerance)
                         && work.abs() <= tolerance * 1f64.max(cap).max(cap * slip);
                     if correction.is_some() {

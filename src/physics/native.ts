@@ -1,3 +1,4 @@
+import { contactRelaxation } from './relax.js'
 import { contact } from './pair-contact.js'
 import { solverTime } from './solver-time.js'
 import { projectionCounters } from './joint-residual.js'
@@ -280,42 +281,25 @@ export const backend: PhysicsBackend = {
     const resting = new Map<number, [Body, Body]>()
     const pushed = new Set<Body>()
     type ContactRow = ReturnType<typeof constraint>
+    const relax = contactRelaxation()
     function solveContacts(constraints: ContactRow[], supported: Set<Body>) {
       if (!constraints.length) return
       const limit = hasAngularContacts ? 256 : 32
-      let pending: Set<ContactRow> | undefined
-      function relax(rows: ContactRow[], passes: number, friction: boolean, omega = 1) {
-        for (let i = 0; i < passes; i++) {
-          let change = 0
-          // Only allocate on the final main pass. Record which independent
-          // groups still need work without perturbing settled piles.
-          const track = friction && rows === constraints && i + 1 === passes
-          if (track) pending = new Set()
-          for (const solve of rows) {
-            const delta = solve(friction, omega)
-            if (track && !(delta < 1e-11)) pending!.add(solve)
-            change = Math.max(change, delta)
-          }
-          if (friction) stats.velocityPasses++
-          if (change < 1e-11) return true
-        }
-        return false
-      }
-      // Distribute the normal load before friction. Otherwise transient
-      // slip at the first corner can torque an entire resting stack.
-      if (supported.size) relax(constraints, Math.min(480, 18 * supported.size ** 2), false)
-      if (relax(constraints, limit, true)) return
+      // Preload normals before friction so transient corner slip cannot torque a stack.
+      const preload = Math.min(480, 18 * supported.size ** 2)
+      const pending = relax(constraints, limit, stats, preload)
+      if (!pending) return
       const extra = Math.min(512, Math.floor(12288 / constraints.length))
       let exhausted = false
       for (const group of normalGroups(constraints)) {
-        if (!group.some((row) => pending!.has(row))) continue
+        if (!group.some((row) => pending.has(row))) continue
         const friction = group.some((row) => row.friction > 0)
         if (refineNormals(group, stats)) {
           stats.normalBlocks++
           // New normal loads change the friction disks. At least one
           // projection must run even if the additional pass budget is zero.
           if (friction) {
-            if (!relax(group, Math.max(1, extra), true)) exhausted = true
+            if (relax(group, Math.max(1, extra), stats)) exhausted = true
             continue
           }
           if (
@@ -328,11 +312,11 @@ export const backend: PhysicsBackend = {
         }
         if (friction && refineFriction(group, stats)) {
           stats.frictionBlocks++
-          if (!relax(group, 4, true)) exhausted = true
+          if (relax(group, 4, stats)) exhausted = true
           continue
         }
         // Over-relaxation is only valid here for frictionless groups.
-        if (friction || !relax(group, extra, true, 1.7)) exhausted = true
+        if (friction || relax(group, extra, stats, 0, 1.7)) exhausted = true
       }
       if (exhausted) stats.velocityLimitHits++
     }

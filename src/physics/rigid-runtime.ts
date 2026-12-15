@@ -1,4 +1,5 @@
 type Native = {
+  relax_v1: (packet: Float64Array) => number
   friction_v1: (packet: Float64Array, refine: boolean) => number
   normal_v1: (packet: Float64Array, refine: boolean) => number
   sweep_v1: (input: Float64Array, fixed: number, out: Uint32Array) => number
@@ -29,7 +30,7 @@ export function embeddedRigid() {
     return embedded
   }
 }
-function wasmSolver(module: WebAssembly.Module, name: 'normal_v1' | 'friction_v1') {
+function wasmSolver(module: WebAssembly.Module, name: 'normal_v1' | 'friction_v1' | 'relax_v1') {
   const { memory, packet_v1, [name]: solve } = new WebAssembly.Instance(module).exports
   if (
     !(memory instanceof WebAssembly.Memory) ||
@@ -43,7 +44,10 @@ function wasmSolver(module: WebAssembly.Module, name: 'normal_v1' | 'friction_v1
     new Float64Array(memory.buffer, ptr, packet.length).set(packet)
     const result = solve(Number(refine))
     if (result >= 0) {
-      const start = packet.length - (name === 'normal_v1' ? 2 : 1) * packet[0]
+      const start =
+        name === 'relax_v1'
+          ? 5 + 66 * packet[0]
+          : packet.length - (name === 'normal_v1' ? 2 : 1) * packet[0]
       packet.set(new Float64Array(memory.buffer, ptr + start * 8, packet.length - start), start)
     }
     return result as number
@@ -62,4 +66,10 @@ export function solveNormal(packet: Float64Array, refine: boolean) {
   const module = embeddedRigid()
   solver ??= module ? wasmNormal(module) : nativeRigid().normal_v1
   return solver(packet, refine)
+}
+
+export function relaxationKernel(module = embeddedRigid()) {
+  if (!module) return nativeRigid().relax_v1
+  const run = wasmSolver(module, 'relax_v1')
+  return (packet: Float64Array) => run(packet, false)
 }

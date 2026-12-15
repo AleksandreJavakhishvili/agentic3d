@@ -6,7 +6,8 @@ import test from 'node:test'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { Vector3 } from 'three'
 import { sphere } from '../verification/central.js'
-import { impulseRow } from '../src/physics/impulse.js'
+import { contactRelaxation } from '../src/physics/relax.js'
+import { constraint, impulseRow } from '../src/physics/impulse.js'
 import { solveNormal, wasmNormal, solveFriction, wasmFriction } from '../src/physics/rigid-runtime.js'
 import { makeSweep } from '../src/physics/broadphase.js'
 import { makeSweep as reference } from './reference-sweep.js'
@@ -248,4 +249,82 @@ test('native and wasm Coulomb disks match analytic two-axis sliding and sticking
       }
     }
   }
+})
+
+test('batched native and wasm impulses match scalar rows with spin, moving supports and pass limits', () => {
+  const native = contactRelaxation(),
+    web = contactRelaxation(wasm)
+  for (const axis of [-1, 0, 1, 2])
+    for (const n of [1, 8, 128, 3]) {
+      for (const limit of [1, 7, 64]) {
+        for (const mu of [0, 0.45]) {
+          const make = () => {
+            const bodies = Array.from({ length: n + 1 }, (_, i) => {
+              const b = sphere((i % 4) + 1, i * 1.25)
+              b.velocity.y = Math.cos(i) * 2
+              b.velocity.z = Math.sin(i)
+              if (axis >= 0) b.velocity.setComponent(axis, i * 1.25)
+              b.spin.set(0.25, 0.1, -0.25)
+              if (i === n) {
+                b.invMass = 0
+                b.invInertia.set(0, 0, 0)
+              }
+              return b
+            })
+            const rows = bodies
+              .slice(0, -1)
+              .map((b, i) =>
+                constraint(
+                  b,
+                  bodies[i + 1],
+                  new Vector3(),
+                  axis < 0
+                    ? new Vector3(1, 0.1 * Math.sin(i), 0.05).normalize()
+                    : new Vector3().setComponent(axis, 1),
+                  mu,
+                  0.3,
+                  0,
+                ),
+              )
+            return { bodies, rows }
+          }
+          const collect = ({ rows, bodies }: ReturnType<typeof make>) => [
+            ...rows.flatMap((r) => [r.normal.total(), r.u.total(), r.v.total()]),
+            ...bodies.flatMap((b) => [...b.velocity.toArray(), ...b.spin.toArray()]),
+          ]
+          const reference = make()
+          const omega = mu ? 1 : 1.7
+          let passes = 0,
+            pending: number[] = []
+          for (const friction of [false, true]) {
+            for (let k = 0; k < (friction ? limit : 3); k++) {
+              if (friction) passes++
+              pending = []
+              reference.rows.forEach((row, i) => {
+                if (row(friction, friction ? omega : 1) >= 1e-11) pending.push(i)
+              })
+              if (!pending.length) break
+            }
+          }
+          const expected = collect(reference)
+          let previous: number[] | undefined
+          for (const solver of [native, web]) {
+            const scene = make()
+            const stats = { velocityPasses: 0 }
+            const result = solver(scene.rows, limit, stats, 3, omega)
+            assert.deepEqual(
+              [...(result ?? [])].map((r) => scene.rows.indexOf(r)),
+              pending,
+            )
+            assert.equal(stats.velocityPasses, passes)
+            const actual = collect(scene)
+            if (previous) assert.deepEqual(actual, previous)
+            previous = actual
+            actual.forEach((x, i) =>
+              assert.ok(Math.abs(x - expected[i]) < 1e-9 * Math.max(1, Math.abs(x))),
+            )
+          }
+        }
+      }
+    }
 })

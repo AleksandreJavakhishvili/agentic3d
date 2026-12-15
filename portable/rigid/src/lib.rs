@@ -169,7 +169,11 @@ pub fn normal_v1(mut packet: napi::bindgen_prelude::Float64Array, refine: bool) 
 }
 
 #[cfg(target_arch = "wasm32")]
-mod normal_wasm {
+mod solver_wasm {
+    #[no_mangle]
+    pub extern "C" fn relax_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| relax::run(p))
+    }
     #[no_mangle]
     pub extern "C" fn friction_v1(refine: i32) -> i32 {
         PACKET.with_borrow_mut(|p| friction_solve(p, refine != 0))
@@ -202,4 +206,26 @@ fn friction_solve(packet: &mut [f64], refine: bool) -> i32 {
 #[napi_derive::napi(js_name = "friction_v1")]
 pub fn friction_v1(mut packet: napi::bindgen_prelude::Float64Array, refine: bool) -> i32 {
     friction_solve(&mut packet, refine)
+}
+
+mod relax;
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "relax_v1")]
+pub fn relax_v1(mut packet: napi::bindgen_prelude::Float64Array) -> i32 {
+    relax::run(&mut packet)
+}
+
+// Identical scaled Euclidean norm on native and WASM, independent of libm.
+fn hypot(x: f64, y: f64) -> f64 {
+    let high = x.abs().max(y.abs());
+    if high == 0. {
+        return 0.;
+    }
+    let low = x.abs().min(y.abs()) / high;
+    high * (1. + low * low).sqrt()
+}
+
+#[inline(always)]
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
