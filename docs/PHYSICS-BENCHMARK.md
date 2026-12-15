@@ -280,3 +280,19 @@ The same nine-tick fixture ran at 120 Hz on the previous engine and the updated 
 The same benchmark code was bundled separately with each engine on an Apple M5 Max with Node 24.22.1. Three processes per version each ran three warmups and 31 timed simulations, alternating the version order between pairs. The pooled median was about 3.37 times faster for this fixture. The previous process medians ranged from 17.18 to 17.56 ms and the updated medians from 5.10 to 5.22 ms.
 
 The updated run also made 108 normal block corrections. The largest factor had 63 scalar entries. Pass counts omit factorization cost. The [regression tests](../tests/payload-chain.test.ts) independently check the discrete response, impulse balance and release. They compare payload speeds and displacements with the carriage, including a run with reversed input order. Lean checks the recorded joint equations at ticks 3 and 10 for four payloads. These checks assume the reported contacts and do not establish contact completeness.
+
+## Loaded rotor and inactive limits
+
+Run `node --import tsx benchmarks/physics/rotor.mjs` from `studio/`. The [benchmark](../benchmarks/physics/rotor.mjs) prints 24 JSON lines for two backends, three payload masses and 1, 2, 4 or 8 substeps. Each line compares two runs of 120 ticks. The second adds stops at ±2 rad, outside the expected trajectory. The native check requires identical speed and angle samples at every tick. `idleLimitDeltaRadS` reports the largest speed change across the two runs.
+
+Each weight has mass *m* kg. Multiplying the polar inertia (114.5 + 300*m* kg mm²) by 2 rad/s² sets the torque cap. The motor stays saturated during the one-second test, so the reference speed is 2*t* and angle is *t*². The script reports maximum absolute errors and maximum joint gap for the unrestricted run. Both backends use the example's default motor settings without braking or travel prediction.
+
+Measured locally at four substeps per tick, rounded to three significant digits.
+
+| kg per weight | Native speed error (rad/s) | Rapier speed error (rad/s) | Native angle error (rad) | Rapier angle error (rad) |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 1.37e-7 | 6.72e-5 | 0.00208 | 0.000289 |
+| 5 | 1.94e-5 | 6.77e-5 | 0.00208 | 0.000267 |
+| 20 | 3.27e-4 | 3.15e-4 | 0.00215 | 0.000270 |
+
+At 20 kg the native peak speed error fell to 1.64e-4 rad/s with eight substeps. Inactive limits caused no speed change in this run. Angular position still lagged on the default native motor. The [brake sweep](PHYSICS.md#check-motion-throughout-an-action-range) exercises the optional exponential travel predictor under a different load schedule.
