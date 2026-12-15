@@ -115,3 +115,18 @@ export function obliqueGap(p: Vector3, half: Vector3, edges: Vector3[]) {
   const gap = hit()!
   return { gap, n: new Vector3().fromArray(scratch!.packet, 4) }
 }
+
+export function triangleGap(points: Vector3[], half: Vector3, cylinder: boolean, n: Vector3) {
+  const row = prepare(cylinder ? 14 : 13, zero)
+  half.toArray(row, 10)
+  for (let i = 0; i < 3; i++) points[i].toArray(row, 13 + 3 * i)
+  const gap = hit()!
+  n.fromArray(scratch!.packet, 4)
+  return gap
+}
+
+export function triangleSupport(n: Vector3, half: Vector3, cylinder: boolean) {
+  const row = prepare(cylinder ? 16 : 15, n)
+  half.toArray(row, 10)
+  return hit()!
+}

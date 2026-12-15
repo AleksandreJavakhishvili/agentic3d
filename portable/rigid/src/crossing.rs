@@ -162,7 +162,8 @@ pub fn run(p: &mut [f64]) -> i32 {
     let end_input = match p[0] {
         0. => 13,
         1. | 2. | 3. => 16,
-        4. | 5. => 22,
+        4. | 5. | 13. | 14. => 22,
+        15. | 16. => 13,
         6. | 7. => 23,
         8. | 9. => 15,
         10. | 11. | 12. => 21,
@@ -192,6 +193,18 @@ pub fn run(p: &mut [f64]) -> i32 {
             sphere::box_path(path, radius, half, end)
         }
         4. | 5. if p[10..13].iter().all(|&x| x >= 0.) => poly::triangle(path, &p[10..], p[0] == 5.),
+        // Rotating mesh queries use the same separation axes and support as clipping.
+        13. | 14. | 15. | 16. if p[10..13].iter().all(|&x| x >= 0.) => {
+            let solid = poly::Solid::new(vec3(&p[10..]), matches!(p[0], 14. | 16.));
+            if p[0] >= 15. {
+                p[23] = solid.reach(path.p)
+            } else {
+                let (gap, n) = solid.gap([vec3(&p[13..]), vec3(&p[16..]), vec3(&p[19..])]);
+                p[4..7].copy_from_slice(&n);
+                p[23] = gap;
+            }
+            return if p[23].is_finite() { 1 } else { -1 };
+        }
         6. | 7. if [16, 17, 21, 22].iter().all(|&i| p[i] >= 0.) => {
             poly::skew(path, &p[10..], p[0] == 7.)
         }

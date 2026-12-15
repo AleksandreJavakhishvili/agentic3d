@@ -55,8 +55,6 @@ function sample(api, mode, [body, v, a]) {
   return hit && [hit.overlap, ...hit.n.toArray(), ...hit.points.flatMap((p) => p.toArray())]
 }
 for (const mode of ['nearest', 'sweep']) {
-  const inputs = cases.slice(0, 240)
-  const collect = (api) => inputs.map((c) => sample(api, mode, c))
   let hits = 0,
     maxError = 0
   for (const c of cases) {
@@ -74,24 +72,31 @@ for (const mode of ['nearest', 'sweep']) {
     })
   }
   assert.ok(maxError < 1e-10, String(maxError))
-  const hosts = reference ? { current, reference } : { current }
-  const samples = { current: [], reference: [] }
-  for (let trial = 0; trial < 10; trial++) {
-    const order = Object.entries(hosts)
-    for (const [name, api] of trial % 2 ? order.reverse() : order) {
-      const start = performance.now()
-      for (let i = 0; i < 4; i++) collect(api)
-      if (trial >= 3) samples[name].push((performance.now() - start) / 4)
+  for (const shape of ['sphere', 'box', 'cylinder']) {
+    const inputs = cases.filter(
+      ([body]) => (body.radius ? 'sphere' : body.cylinder ? 'cylinder' : 'box') === shape,
+    )
+    const collect = (api) => inputs.map((c) => sample(api, mode, c))
+    const hosts = reference ? { current, reference } : { current }
+    const samples = { current: [], reference: [] }
+    for (let trial = 0; trial < 10; trial++) {
+      const order = Object.entries(hosts)
+      for (const [name, api] of trial % 2 ? order.reverse() : order) {
+        const start = performance.now()
+        for (let i = 0; i < 4; i++) collect(api)
+        if (trial >= 3) samples[name].push((performance.now() - start) / 4)
+      }
     }
+    const median = (xs) => xs.sort((a, b) => a - b)[3]
+    console.log({
+      mode,
+      cases: cases.length,
+      hits,
+      maxError: reference ? maxError : undefined,
+      shape,
+      batchSize: inputs.length,
+      currentMs: median(samples.current),
+      previousMs: median(samples.reference),
+    })
   }
-  const median = (xs) => xs.sort((a, b) => a - b)[3]
-  console.log({
-    mode,
-    cases: cases.length,
-    hits,
-    maxError: reference ? maxError : undefined,
-    spheres: inputs.length,
-    currentMs: median(samples.current),
-    previousMs: median(samples.reference),
-  })
 }

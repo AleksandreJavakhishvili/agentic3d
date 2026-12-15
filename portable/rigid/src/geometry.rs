@@ -58,3 +58,31 @@ pub(super) fn multiply([x, y, z, w]: Q, [a, b, c, d]: Q) -> Q {
         w * d - x * a - y * b - z * c,
     ]
 }
+
+// Clip a cyclic polygon against a half-space. Callers supply either a
+// bounded stack buffer (box pairs) or reusable mesh scratch.
+pub(super) fn clip(
+    vertices: &[V],
+    axis: V,
+    limit: f64,
+    tolerance: f64,
+    mut push: impl FnMut(V) -> Option<()>,
+) -> Option<()> {
+    let Some(mut prev) = vertices.last().copied() else {
+        return Some(());
+    };
+
+    let mut a = crate::dot(&prev, &axis) - limit;
+    for &p in vertices {
+        let b = crate::dot(&p, &axis) - limit;
+        if (a > tolerance) != (b > tolerance) {
+            push(lerp(prev, p, (a / (a - b)).clamp(0., 1.)))?
+        }
+        if b <= tolerance {
+            push(p)?
+        }
+        prev = p;
+        a = b;
+    }
+    Some(())
+}

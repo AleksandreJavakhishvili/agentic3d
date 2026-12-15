@@ -1,6 +1,7 @@
 //! Local mesh contact queries. Each geometry owns a resident packet shared
 //! by nearest-sphere, primitive sweep and rotation candidate searches.
 mod index;
+mod patch;
 use super::{poly, sphere, Path};
 use crate::{
     dot,
@@ -83,7 +84,8 @@ impl Face {
 }
 
 // Header | positions | indices | candidate ids | face order and BVH bounds.
-// Modes: 0 build, 1 nearby, 2 nearest sphere contact, 3 translating sweep.
+// Modes: 0 build, 1 nearby, 2 nearest sphere contact, 3 translating sweep,
+// 4 polygon manifold (world pose at 9 and 24, up to four points at 6).
 fn query(p: &mut [f64]) -> Option<usize> {
     if p.len() < HEADER {
         return None;
@@ -121,7 +123,7 @@ fn query(p: &mut [f64]) -> Option<usize> {
         h[5] = index.init(tree)? as f64;
         return Some(0);
     }
-    if !matches!(h[0], 1. | 2. | 3.)
+    if !matches!(h[0], 1. | 2. | 3. | 4.)
         || !h[5..31].iter().all(|x| x.is_finite())
         || h[5] < 1.
         || h[5] > n as f64
@@ -148,6 +150,9 @@ fn query(p: &mut [f64]) -> Option<usize> {
         v: vec3(&h[24..]),
         a: vec3(&h[27..]),
     };
+    let mut patch = patch::Patch::default();
+    let shape = poly::Solid::new(vec3(&h[21..]), h[30] != 0.);
+    let orientation: Q = h[9..13].try_into().ok()?;
     index.visit(tree, h[5] as usize, path.p, h[15], |id, face, closest| {
         if h[0] == 1. {
             output[count] = id as f64;
@@ -164,6 +169,9 @@ fn query(p: &mut [f64]) -> Option<usize> {
                 };
                 count = if distance > 1e-12 { 1 } else { 2 };
             }
+        } else if h[0] == 4. {
+            let points = face.0.map(|q| rotate(rotation, sub(q, path.p)));
+            patch.include(&shape, points, orientation, vec3(&h[24..]));
         } else if r > 0. {
             let tolerance = (r + EPS).powi(2);
             if norm2(sub(closest, path.p)) <= tolerance
@@ -181,10 +189,29 @@ fn query(p: &mut [f64]) -> Option<usize> {
         }
         true
     })?;
+    if h[0] == 4. {
+        return Some(patch.write(h));
+    }
     if h[0] == 2. && count > 0 {
         h[31] = depth;
         h[32..35].copy_from_slice(&normal)
     } else if h[0] == 3. && !endpoint && first < 1. {
+        // A shared edge can yield a crossing on one face while a different
+        // face already touches the primitive. Leave either endpoint to the
+        // discrete solver. Only visit these small neighborhoods after a hit.
+        if r == 0. {
+            let reach = length(vec3(&h[21..])) + EPS;
+            for center in [path.p, end] {
+                index.visit(tree, h[5] as usize, center, reach, |_, face, _| {
+                    let points = face.0.map(|q| rotate(rotation, sub(q, center)));
+                    patch.include(&shape, points, [0., 0., 0., 1.], [0.; 3]);
+                    !patch.has_contact()
+                })?;
+                if patch.has_contact() {
+                    return Some(0);
+                }
+            }
+        }
         h[31] = first;
         count = 1;
     }

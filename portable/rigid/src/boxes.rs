@@ -80,19 +80,9 @@ impl Polygon {
             return Some(());
         }
         let mut result = Self::default();
-        let mut prev = self.vertices[self.len - 1];
-        let mut a = dot(&prev, &axis) - limit;
-        for &p in &self.vertices[..self.len] {
-            let b = dot(&p, &axis) - limit;
-            if (a > PAD) != (b > PAD) {
-                result.push(lerp(prev, p, (a / (a - b)).clamp(0., 1.)))?
-            }
-            if b <= PAD {
-                result.push(p)?
-            }
-            prev = p;
-            a = b;
-        }
+        crate::geometry::clip(&self.vertices[..self.len], axis, limit, PAD, |p| {
+            result.push(p)
+        })?;
         *self = result;
         Some(())
     }

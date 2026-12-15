@@ -87,11 +87,30 @@ export function sweepMesh(
   v.toArray(row, 9)
   a.toArray(row, 12)
   if (!body.radius) {
-    body.inverse.clone().multiply(mesh.orientation).toArray(row, 17)
-    body.instance.half.toArray(row, 21)
+    writeSolid(row, mesh, body)
     velocity.clone().applyQuaternion(body.inverse).toArray(row, 24)
     acceleration.clone().applyQuaternion(body.inverse).toArray(row, 27)
-    row[30] = body.cylinder ? 1 : 0
   }
   if (execute(batch)) return batch.packet[31]
+}
+
+function writeSolid(row: Float64Array, mesh: ContactBody, body: ContactBody) {
+  body.inverse.clone().multiply(mesh.orientation).toArray(row, 17)
+  body.instance.half.toArray(row, 21)
+  row[30] = body.cylinder ? 1 : 0
+}
+
+export function meshPatch(mesh: ContactBody, body: ContactBody, center: Vector3, reach: number) {
+  const batch = prepare(mesh.instance.contactMesh!, 4, center, reach)
+  writeSolid(batch.packet, mesh, body)
+  body.orientation.toArray(batch.packet, 9)
+  body.position.toArray(batch.packet, 24)
+  const count = execute(batch)
+  if (!count) return
+  const row = batch.packet
+  return {
+    n: new Vector3().fromArray(row, 32),
+    overlap: row[31],
+    points: Array.from({ length: count }, (_, i) => new Vector3().fromArray(row, 6 + 3 * i)),
+  }
 }

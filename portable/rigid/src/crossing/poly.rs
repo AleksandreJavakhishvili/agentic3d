@@ -99,44 +99,75 @@ pub(super) fn triangle(path: Path, p: &[f64], cylinder: bool) -> Option<f64> {
     triangle_points(path, half, points, cylinder)
 }
 pub(super) fn triangle_points(path: Path, half: V, points: [V; 3], cylinder: bool) -> Option<f64> {
-    let prism = Prism {
-        axis: Z,
-        u: X,
-        v: Y,
-        radius: half[0].max(half[1]),
-        height: half[2],
-    };
     let mut sweep = Sweep::new(path, 1e-8);
-    let mut test = |n: V| {
-        let h = if cylinder {
-            prism.reach(n)
-        } else {
-            dot(&n.map(f64::abs), &half)
-        };
-        let [a, b, c] = points.map(|q| dot(&q, &n));
-        let lo = a.min(b).min(c) - h;
-        let hi = a.max(b).max(c) + h;
+    let shape = Solid::new(half, cylinder);
+    if !shape.axes(points, |n, lo, hi| {
         sweep.test(n, (hi - lo) / 2., (lo + hi) / 2.)
-    };
-    let normal = normalized(cross(sub(points[2], points[1]), sub(points[0], points[1])));
-    if !test(normal) {
-        return None;
-    }
-    let edges: [V; 3] = std::array::from_fn(|i| normalized(sub(points[i], points[(i + 1) % 3])));
-    let possible = if cylinder {
-        let faces = prism.faces();
-        test(Z)
-            && faces.iter().all(|&n| test(n))
-            && edge_pairs(&edges, &prism.edges(&faces), 1e-24, test)
-    } else {
-        [X, Y, Z].into_iter().all(&mut test) && edge_pairs(&edges, &[X, Y, Z], 1e-24, test)
-    };
-    if !possible {
+    }) {
         return None;
     }
     sweep.hit(false)
 }
 
+pub(super) struct Solid {
+    half: V,
+    prism: Option<Prism>,
+}
+impl Solid {
+    pub fn new(half: V, cylinder: bool) -> Self {
+        Self {
+            half,
+            prism: cylinder.then_some(Prism {
+                axis: Z,
+                u: X,
+                v: Y,
+                radius: half[0].max(half[1]),
+                height: half[2],
+            }),
+        }
+    }
+    pub fn reach(&self, n: V) -> f64 {
+        match &self.prism {
+            Some(prism) => prism.reach(n),
+            None => dot(&n.map(f64::abs), &self.half),
+        }
+    }
+    pub fn planes(&self, mut test: impl FnMut(V) -> bool) -> bool {
+        match &self.prism {
+            Some(prism) => test(Z) && prism.faces().into_iter().all(test),
+            None => [X, Y, Z].into_iter().all(test),
+        }
+    }
+    pub fn axes(&self, points: [V; 3], mut visit: impl FnMut(V, f64, f64) -> bool) -> bool {
+        let mut test = |n: V| {
+            let h = self.reach(n);
+            let [a, b, c] = points.map(|q| dot(&q, &n));
+            visit(n, a.min(b).min(c) - h, a.max(b).max(c) + h)
+        };
+        let normal = normalized(cross(sub(points[2], points[1]), sub(points[0], points[1])));
+        if !test(normal) || !self.planes(&mut test) {
+            return false;
+        }
+        let edges: [V; 3] =
+            std::array::from_fn(|i| normalized(sub(points[i], points[(i + 1) % 3])));
+        match &self.prism {
+            Some(prism) => edge_pairs(&edges, &prism.edges(&prism.faces()), 1e-24, test),
+            None => edge_pairs(&edges, &[X, Y, Z], 1e-24, test),
+        }
+    }
+    pub fn gap(&self, points: [V; 3]) -> (f64, V) {
+        let mut gap = f64::NEG_INFINITY;
+        let mut normal = [0.; 3];
+        self.axes(points, |n, lo, hi| {
+            if lo.max(-hi) > gap {
+                gap = lo.max(-hi);
+                normal = if lo > -hi { scale(n, -1.) } else { n };
+            }
+            true
+        });
+        (gap, normal)
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
