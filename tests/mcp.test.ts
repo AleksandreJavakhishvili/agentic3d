@@ -463,7 +463,7 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
     'tune_hinge',
     JSON.parse(readFileSync('examples/requests/tune-hinge.json', 'utf8')),
   )
-  assert.deepEqual(hinge.edit.changes.solver, { backend: 'rapier', substeps: 8 })
+  assert.deepEqual(hinge.edit.changes.solver, { predictTravel: { spindle: 'exponential' } })
   const sweep = await call(
     'tune_hinge',
     JSON.parse(readFileSync('examples/requests/rotor-sweep.json', 'utf8')),
