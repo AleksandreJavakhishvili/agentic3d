@@ -426,3 +426,16 @@ node --import tsx benchmarks/physics/joint-refinement.mjs "$prior"
 All 200 seeded systems matched the previous solver in acceptance, velocities, spins, impulses and diagnostics. Of those, 115 succeeded, 29 exceeded budget and 56 otherwise rejected the candidate. The tests cover chains, stars, connected hubs, repeated endpoints, preloaded contacts and mixed joint rows. The two bindings also agree on a moving hub with 32 contacts, including the momentum check.
 
 Across 15 contact cases, all 633 steps matched. Return Trip, Dial Catch and Orbit Arcade matched over 1,480 replay ticks. On Apple M5 Max the ten-tick carriage medians moved from 3.224 to 2.898 ms with four payloads and from 22.139 to 20.670 ms with 32. Both retained 63 normal blocks. The reverse payload contact case took 38.51 ms versus 36.43 ms in one run. These scene measurements include work outside layout selection.
+
+## Normal and spring refinement
+
+Use a separate trusted checkout of fdd3111 with dependencies and its own compiled native addon. Set `prior` to that studio directory. Build the current native and WebAssembly kernels with `npm run rigid:build`, then run from the current studio directory.
+
+```sh
+node --import tsx --test tests/spring-kernel.test.ts
+node --import tsx benchmarks/physics/spring-parity.mjs "$prior"
+```
+
+Across the oscillator, pendulum wave, three parallel springs, 128 parallel springs and 128 cables on both native and Rapier adapters, all 130 recorded frames and 120 post-step observations of solver state and impulse transfers matched the baseline. Each adapter exercised 24 sparse groups and 25 matrix-free groups with zero unresolved groups. The spring solver retains the scalar result if refinement fails.
+
+The independent moving-support check expects impulse 27.5 / (1 + 10n) per spring for n = 1, 3 and 128 on both native and WebAssembly. These cases check numerical agreement for the selected inputs. They establish neither a general convergence guarantee nor a performance gain.

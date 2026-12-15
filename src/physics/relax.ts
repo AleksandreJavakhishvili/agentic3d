@@ -4,7 +4,7 @@ type Contact = ReturnType<typeof constraint>
 type Body = Contact['normal']['a']
 
 export type BodyIds = Map<Body, number>
-export function indexContacts(rows: Contact[], ids: BodyIds) {
+export function indexContacts(rows: Pick<Contact, 'normal'>[], ids: BodyIds) {
   for (const {
     normal: { a, b },
   } of rows) {

@@ -1,4 +1,5 @@
-import { solveNormal } from './rigid-runtime.js'
+import { indexContacts, packVelocities, readVelocities, type BodyIds } from './relax.js'
+import { variableBatch } from './rigid-runtime.js'
 import { contactGroups } from './contact-groups.js'
 import type { constraint } from './impulse.js'
 
@@ -17,71 +18,98 @@ export function normalGroups<T extends Row>(rows: T[], omit?: ReadonlySet<Body>)
   )
 }
 
-// Compliance adds a diagonal impulse cost to the velocity equation.
-// Contacts and cables cannot push past zero load. Bilateral links can.
-export function impulseResidual(row: Row) {
-  return row.target - row.normal.speed() - (row.compliance ?? 0) * row.normal.total()
+export type SpringAxis = Pick<Contact, 'normal'> & {
+  gain: number
+  bias: number
+  speed: number
+  bilateral: boolean
+}
+type Batch = ReturnType<typeof variableBatch>
+let shared: Batch | undefined
+
+function block(rows: (Row | SpringAxis)[], mode: 0 | 1 | 2) {
+  // A prepared block may be used after unrelated solves. Keep its geometry
+  // in its own buffer and refresh only live state on each invocation.
+  const batch = mode === 1 ? variableBatch('normal_v3') : (shared ??= variableBatch('normal_v3'))
+  const ids: BodyIds = new Map()
+  indexContacts(rows, ids)
+  let loads = 6 + 24 * rows.length
+  for (const r of rows) if ('friction' in r && r.friction > 0) loads += 38
+  const velocities = loads + rows.length
+  const p = batch.resize(velocities + 6 * ids.size)
+  p.set([rows.length, ids.size, mode, 0, 0, 0])
+  let at = 6
+  for (const r of rows) {
+    const a = ids.get(r.normal.a)!,
+      b = ids.get(r.normal.b)!
+    r.normal.packIndexedAxis(p, at, a, b)
+    if ('gain' in r) {
+      p.set([r.gain, r.bias, r.speed, Number(r.bilateral), r.normal.mass], at + 19)
+    } else {
+      const tangent = 'friction' in r && r.friction > 0
+      p.set(
+        [
+          r.bilateral ? (r.maxImpulse ?? -2) : -1,
+          Number(r.bilateral === true && r.compliance === 0 && r.maxImpulse === undefined),
+          r.compliance ?? 0,
+          Number(tangent),
+          r.target,
+        ],
+        at + 19,
+      )
+      if (tangent) {
+        r.u.packIndexedAxis(p, at + 24, a, b)
+        r.v.packIndexedAxis(p, at + 43, a, b)
+        at += 38
+      }
+    }
+    at += 24
+  }
+  if (mode === 1) {
+    p.fill(0, loads)
+    if (batch.run() !== 1) return
+    batch.packet[2] = 0
+  }
+  return () => {
+    const packet = batch.packet
+    for (let i = 0; i < rows.length; i++) packet[loads + i] = rows[i].normal.total()
+    packVelocities(ids, packet, velocities)
+    const result = batch.run()
+    if (result < 0) throw Error('Invalid normal or spring packet')
+    if (!result) return
+    const out = batch.packet
+    readVelocities(ids, out, velocities)
+    for (let i = 0; i < rows.length; i++) rows[i].normal.seedApplied(out[loads + i])
+    return out
+  }
 }
 
-// Correct existing impulses so loaded contacts reach the target speed
-// and unloaded ones can separate. Keep the live rows untouched until
-// the entire candidate satisfies unilateral contact.
+function normalBlock(rows: Row[], stats: { peakFactorEntries: number } | undefined, prepare: boolean) {
+  if (rows.length < 2) return
+  const run = block(rows, prepare ? 1 : 0)
+  if (!run) return
+  return () => {
+    const result = run()
+    if (!result) return false
+    if (stats) stats.peakFactorEntries = Math.max(stats.peakFactorEntries, result[3])
+    return true
+  }
+}
+
 export function refineNormals(rows: Row[], stats?: { peakFactorEntries: number }) {
   return normalBlock(rows, stats, false)?.() ?? false
 }
-
-// Joint iteration needs to know whether this group is eligible before
-// scheduling a refinement. One-shot calls can build and solve together.
 export function prepareNormalRefinement(rows: Row[], stats?: { peakFactorEntries: number }) {
   return normalBlock(rows, stats, true)
 }
-function normalBlock(rows: Row[], stats: { peakFactorEntries: number } | undefined, prepare: boolean) {
-  const n = rows.length
-  if (n < 2) return
-  let size = 2 + 27 * n
-  for (const row of rows) if ('friction' in row && row.friction > 0) size += 38
-  const packet = new Float64Array(size)
-  const ids = new Map<Body, number>()
-  packet[0] = n
-  let at = 2
-  for (const row of rows) {
-    row.normal.packAxis(packet, at, ids)
-    packet[at + 19] = row.bilateral ? (row.maxImpulse ?? Infinity) : -1
-    packet[at + 20] = Number(
-      row.bilateral === true && row.compliance === 0 && row.maxImpulse === undefined,
-    )
-    packet[at + 21] = row.compliance ?? 0
-    at += 23
-    if ('friction' in row && row.friction > 0) {
-      packet[at - 1] = 1
-      row.u.packAxis(packet, at, ids)
-      row.v.packAxis(packet, at + 19, ids)
-      at += 38
-    }
-  }
-  if (prepare) {
-    packet[1] = 1
-    if (solveNormal(packet, false) < 0) return
-    packet[1] = 0
-  }
-  return () => {
-    // Re-read velocities after applying each correction. Opposing impulses
-    // may cancel at different precision on bodies and in the matrix.
-    for (let pass = 0; pass < 3; pass++) {
-      let settled = true
-      for (let i = 0; i < n; i++) {
-        packet[at + i] = rows[i].normal.total()
-        const error = (packet[at + n + i] = impulseResidual(rows[i]))
-        if (packet[at + 3 * n + i] && Math.abs(error) > 1e-11) settled = false
-      }
-      if (pass && settled) break
-      const peak = solveNormal(packet, pass > 0)
-      if (peak < 0) return pass > 0
-      if (stats) stats.peakFactorEntries = Math.max(stats.peakFactorEntries, peak)
-      for (let i = 0; i < n; i++) {
-        if (!pass || packet[at + 3 * n + i]) rows[i].normal.correct(packet[at + 2 * n + i])
-      }
-    }
-    return true
-  }
+
+export function solveSpringAxes(
+  rows: SpringAxis[],
+  stats: { sparseGroups: number; matrixFreeGroups: number; unresolvedGroups: number },
+) {
+  if (!rows.length) return
+  const out = block(rows, 2)!()!
+  stats.sparseGroups += out[3]
+  stats.matrixFreeGroups += out[4]
+  stats.unresolvedGroups += out[5]
 }

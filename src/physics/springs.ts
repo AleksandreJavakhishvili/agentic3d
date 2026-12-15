@@ -1,5 +1,4 @@
-import { refineElastic } from './elastic-block.js'
-import { normalGroups, refineNormals, type ElasticRow } from './normal-block.js'
+import { solveSpringAxes, type SpringAxis } from './normal-block.js'
 import type { Loads } from './forces.js'
 import { expandedParts } from '../game/prefabs.js'
 import { Matrix4, Quaternion, Vector3 } from 'three'
@@ -149,6 +148,7 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
     )
     const loads: Record<string, number> = {}
     const rows = []
+    const equations: SpringAxis[] = []
     for (const { name, s, a, b, ra, rb } of links) {
       if (disabled.has(s.a) || disabled.has(s.b)) continue
       loads[name] = 0
@@ -197,27 +197,9 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
         const speed = driver.dot(axis)
         return { row, axis, bias, speed, separationMm }
       })
+      for (const { row, bias, speed } of components)
+        equations.push({ normal: row, bias, speed, gain, bilateral: !s.tensionOnly })
       rows.push({
-        solve() {
-          let change = 0
-          for (const { row, bias, speed } of components) {
-            const residual = bias - gain * (row.speed() + speed) - row.total()
-            const next = row.total() + residual / (1 + gain / row.mass)
-            change = Math.max(change, row.apply(s.tensionOnly ? Math.max(0, next) : next))
-          }
-          return change
-        },
-        append(block: ElasticRow[]) {
-          // An explicit undamped kick is already final and contributes to row.speed().
-          if (gain === 0) return
-          for (const { row, bias, speed } of components)
-            block.push({
-              normal: row,
-              target: bias / gain - speed,
-              compliance: 1 / gain,
-              bilateral: !s.tensionOnly,
-            })
-        },
         commit() {
           if (audit && samples)
             samples[name] = {
@@ -243,27 +225,7 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
         },
       })
     }
-    let converged = false
-    for (let pass = 0; pass < 12; pass++) {
-      let change = 0
-      for (const row of rows) change = Math.max(change, row.solve())
-      if (change < 1e-10) {
-        converged = true
-        break
-      }
-    }
-    if (!converged) {
-      // Shared anchors can converge slowly when k*dt² exceeds the
-      // effective mass. Solve only connected rows before committing.
-      const block: ElasticRow[] = []
-      for (const row of rows) row.append(block)
-      for (const group of normalGroups(block)) {
-        if (group.length < 2) continue
-        if (refineNormals(group)) stats.sparseGroups++
-        else if (refineElastic(group)) stats.matrixFreeGroups++
-        else stats.unresolvedGroups++
-      }
-    }
+    solveSpringAxes(equations, stats)
     for (const row of rows) row.commit()
     transfers =
       starts &&

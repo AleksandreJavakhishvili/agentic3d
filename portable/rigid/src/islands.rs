@@ -80,15 +80,34 @@ pub(super) fn permutation(
     order: &mut [usize],
     endpoints: impl Fn(usize) -> [usize; 2],
 ) -> Option<()> {
+    let mut at = 0;
+    visit(order.len(), endpoints, |group| {
+        order[at..at + group.len()].copy_from_slice(group);
+        at += group.len();
+    })
+}
+
+pub(super) fn visit(
+    n: usize,
+    endpoints: impl Fn(usize) -> [usize; 2],
+    mut visit: impl FnMut(&[usize]),
+) -> Option<()> {
+    if n > LIMIT {
+        return None;
+    }
     WORK.with_borrow_mut(|work| {
-        if work.group(order.len(), |i| {
+        if work.group(n, |i| {
             let [a, b] = endpoints(i);
             [a as f64, b as f64, 0.]
         }) < 0
         {
             return None;
         }
-        order.copy_from_slice(&work.order);
+        let mut at = 0;
+        for pair in work.groups.chunks_exact(2) {
+            visit(&work.order[at..at + pair[0]]);
+            at += pair[0];
+        }
         Some(())
     })
 }
