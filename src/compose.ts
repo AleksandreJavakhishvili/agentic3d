@@ -1,17 +1,9 @@
-import { writeAsset } from './product-review.js'
-import { encodeGlb } from './glb.js'
-import type { ProductOptions } from './product.js'
-import { groundAssembly, type GroundOptions } from './ground.js'
-import { writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { saveScene, type DeliveryOptions } from './delivery.js'
 import type { z } from 'zod'
 import { id, sceneSchema } from './schema.js'
 import { shapeSchema, sweepPlacement, type SweepCaps } from './modeling.js'
 import { assetPlacement } from './assets.js'
 import { blendGeometry } from './blend.js'
-import { evaluate } from './scene.js'
-import { traceMetered, type meterSchema } from './metering.js'
-import { traceImage, type TraceOptions } from './tracer.js'
 import type { Scene, Material } from './types.js'
 
 type XYZ = [number, number, number]
@@ -131,52 +123,11 @@ export function compose(name: string) {
     eye: XYZ,
     target: XYZ,
     span: number,
-    options: Partial<TraceOptions> & {
-      lens?: Lens
-      product?: ProductOptions
-      ground?: GroundOptions
-      exposure?: number
-      autoExposure?: boolean | z.input<typeof meterSchema>
-    } = {},
+    options: DeliveryOptions & { lens?: Lens } = {},
     dir = '.',
   ) {
-    const { product, ground, autoExposure, exposure: fixedExposure, lens, ...render } = options
-    if (autoExposure && fixedExposure !== undefined)
-      throw Error('Choose either fixed exposure in stops or autoExposure')
-    const project = scene(eye, target, span, lens)
-    if (fixedExposure !== undefined) project.exposure = sceneSchema.shape.exposure.parse(fixedExposure)
-    const initial = evaluate(project)
-    const placement = ground ? groundAssembly(initial, ground) : undefined
-    const frame = placement?.frame ?? initial
-    const asset = product ? await encodeGlb(frame, { product }) : undefined
-    const settings: TraceOptions = {
-      width: 1024,
-      height: 1024,
-      samples: 64,
-      backend: 'auto',
-      denoise: true,
-      toneMapping: 'filmic',
-      sampler: 'progressive',
-      ...render,
-    }
-    const shot = autoExposure
-      ? await traceMetered(frame, settings, autoExposure === true ? {} : autoExposure)
-      : { ...(await traceImage(frame, settings)), exposure: frame.scene.exposure }
-    const { exposure } = shot
-    const review = asset ? await writeAsset(join(dir, 'product.glb'), asset.bytes, product?.review) : {}
-    await writeFile(join(dir, 'scene.json'), JSON.stringify({ ...frame.scene, exposure }))
-    await writeFile(join(dir, 'result.png'), shot.png)
-    return {
-      ...review,
-      ...(asset && { product: asset.product }),
-      ...(placement && { ground: placement.report }),
-      backend: shot.backend,
-      elapsedMs: shot.elapsedMs,
-      exposure,
-      ...('baseline' in shot
-        ? { metrics: shot.metrics, baseline: shot.baseline, excludedBackdrop: shot.excludedBackdrop }
-        : {}),
-    }
+    const { lens, ...settings } = options
+    return saveScene(scene(eye, target, span, lens), settings, dir)
   }
   return { mat, add, box, tube, bandedTube, skin, light, scene, save }
 }

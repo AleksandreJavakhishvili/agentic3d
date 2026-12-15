@@ -665,3 +665,23 @@ await studio.call('edit', {
 - Each guide gets `count` strands. Width is the root disk radius. Clump controls convergence toward the tip. Wave is a radial displacement in mm. Turns sets its frequency. Preserve the seed and guide order when increasing density to retain existing roots.
 - Each strand uses `rings = steps × (points − 1)`. Allow at least four rings per wave turn. A strand uses `3 × rings + 1` vertices and `6 × rings − 2` triangles. Split into multiple bundles above 100,000 vertices. Native still rendering also limits total scene triangles to four million.
 - The scene stores guides and a fixed placement reference. Use `groomEdits` by shape ID to preview or commit a field change without sending all the curves. Replacing `guides` replaces the whole list. The SDK also exports `groomGeometry(settings, wasmModule?)` for raw local positions and indices.
+
+## Deliver a product revision
+
+Use `deliver_product` through CLI, MCP or the SDK for a static scene already in the workspace. Pin the revision and use ordinary edit fields in `changes`. The command leaves project history unchanged. Replace the example IDs with names from your project.
+
+```ts
+const delivery = await studio.call('deliver_product', {
+  revision,
+  changes: { materials: { trim: { color: '#e5c48f' } } },
+  ground: { floor: 'plinth', requireContacts: ['leftFoot', 'rightFoot'] },
+  product: { heightMm: 200, turntableSeconds: 4, review: true },
+})
+console.log(delivery.folder, delivery.ground?.verifiedContacts)
+```
+
+The folder contains editable `scene.json`, `result.png`, `product.glb`, optional offline `review.html` and `delivery.json`. The manifest records SHA-256 hashes for the scene, PNG and GLB. Replay its `request` field with the same command in the original workspace while the revision is available. Replay pins the resolved backend. Different hardware or engine versions may change the image. To retain a design as a new revision, use `replace` with the delivered scene and the current base.
+
+The PNG defaults to 1024 square, 64 samples, progressive sampling, filmic tone mapping, denoising and the saved exposure. Use `autoExposure: true` to meter again. The GLB alone uses the requested height and rotation. The command excludes the named floor object by default. For additional stage geometry, supply the complete `product.exclude` list including the floor or provide `product.include`. A GLB can contain a different selection from the rendered scene.
+
+Grounding is optional and requires a static assembly. `requireContacts` also works with `ground_assembly` and the assembly builder's `save`. It checks each evaluated ID against the world plane after moving the assembly. Every named object must belong to the grounding selection and touch within tolerance. Product export must retain these IDs. This checks the source geometry before export scaling or simplification. It makes no claim about balance under load.

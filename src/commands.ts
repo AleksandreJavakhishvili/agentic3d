@@ -1,3 +1,4 @@
+import { deliverProduct, deliveryShape } from './delivery.js'
 import { groundAssembly, groundShape } from './ground.js'
 import { auditSkin, skinAuditShape } from './characters/audit.js'
 import { bindArm, reachArm } from './characters/reach.js'
@@ -891,6 +892,15 @@ export const commands = {
       const { camera, lights, environment, exposure } = shot
       const { revision } = store.commit(base, label, { ...scene, camera, lights, environment, exposure })
       return { shot, revision }
+    },
+  ),
+  deliver_product: command(
+    'Render a static design and save editable JSON, product GLB and a replay request without committing. Defaults to 1024 square, 64 samples, filmic. A named grounding floor is automatically excluded unless you specify a selection.',
+    { ...variantRead, ...deliveryShape },
+    async (store, { revision, changes, ...options }) => {
+      const record = store.get(revision)
+      const scene = variant(record.scene, changes)
+      return deliverProduct(scene, record.revision, options, changes)
     },
   ),
   export: command(

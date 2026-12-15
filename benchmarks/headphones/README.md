@@ -131,3 +131,9 @@ This single path used 23% less summed agent time and 0.55% fewer tokens on Agent
 To replay, generate the revision products as above and copy each revision's product.glb to its corresponding spin directory. From spin-full run `AGENTIC3D_HOME=$(mktemp -d) node --import tsx spin.ts`. From spin-blender run `blender -b --factory-startup --python-exit-code 1 --python make.py`. From the studio root run `node benchmarks/headphones/project.mjs` to regenerate [the report](project.json). The independent Three.js loader compares materials, indices and attributes, and checks every visible mesh's world matrix against the bounds-centered rotation at 97 times including the seam. This audit assumes untextured single-primitive meshes in original traversal order.
 
 Use the timed usage reader in tools/agent-cost.mjs for each isolated session. Keep only numeric measurements and model ID. If a stage needs several attempts, supply an array in chronological order for that stage and artist, including rejected attempts with complete counters. Missing or aborted sessions need separate accounting before claiming a complete cost.
+
+### Replay the revision as one product delivery
+
+Run `node --import tsx benchmarks/headphones/deliver.mjs` from the studio root after building the native kernels. The script regenerates the original full model in a fresh temporary workspace, saves that design as a revision and calls [deliver_product](../../docs/MODELING.md#deliver-a-product-revision) once. It prints the output folder. Open its review.html to orbit the exported model.
+
+The forest and champagne example requires both trim rings to touch. It corrected 0.182513 mm of penetration. A separate glTF reader checked the 200 mm height, 107 mesh instances, omitted floor and one animation. This scripted example exercises the workflow without measuring agent tokens. Keep it separate from the historical artist comparison.

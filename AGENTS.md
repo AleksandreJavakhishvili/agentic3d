@@ -73,3 +73,5 @@ For jewelry studies, call diamond_search with a pinned revision and pass its cut
 For [Drone Park](docs/DRONES.md), run npm run core:build before drone_simulate, drone_sweep or package_drone. Replay exported JSON through stdin. The flight course uses metres and simulation ticks at 120 Hz.
 
 Before retrying a stale patch, call `review_edit` with the original base and inspect `diff`. See [revision review](docs/REVISIONS.md).
+
+For a static product colorway or client revision, use [deliver_product](docs/MODELING.md#deliver-a-product-revision) with a pinned revision and temporary changes. Pass ground.requireContacts for feet or rims that must all touch. Inspect the delivered PNG and keep delivery.json for replay.

@@ -8,6 +8,9 @@ import type { Frame, Scene } from './types.js'
 
 const selection = z.array(id).min(1).max(2048).optional()
 export const groundShape = {
+  requireContacts: supportShape.objects
+    .optional()
+    .describe('Evaluated objects that must each touch the plane after translation'),
   floor: id.optional().describe('Stationary unrotated root box supporting the entire selection'),
   planeZ: z.number().optional().describe('Infinite horizontal plane in world mm instead of a floor box'),
   parts: selection.describe('Selected top-level authored parts including descendants'),
@@ -116,6 +119,14 @@ export function groundAssembly(source: Frame, args: GroundOptions, module?: WebA
   const frame = deltaZ === 0 ? source : evaluate(patch(scene, changes))
   const { summary: verified, contacts } = deltaZ === 0 ? original : measure(frame)
   if (verified.state !== 'contact') throw Error('Could not verify assembly placement')
+  const required = args.requireContacts
+  if (required) {
+    const seated = new Set(contacts)
+    for (const name of required) {
+      if (!names.includes(name)) throw Error('Required contact outside grounding selection: ' + name)
+      if (!seated.has(name)) throw Error('Required contact still floating: ' + name)
+    }
+  }
   function footprint(loadXY: [number, number]) {
     const { areaMm2, vertices, marginMm, limitingEdgeXY } = measureSupport(
       frame,
@@ -135,6 +146,7 @@ export function groundAssembly(source: Frame, args: GroundOptions, module?: WebA
       deltaZ,
       before,
       verified,
+      ...(required && { verifiedContacts: required }),
       ...(loadXY && { footprint: footprint(loadXY) }),
     },
   }
