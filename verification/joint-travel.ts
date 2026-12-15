@@ -82,18 +82,33 @@ function reference(
   }
 }
 
-const peaks = { travel: 0, momentum: 0, speed: 0, drive: 0, limit: 0, locked: 0 }
+const peaks = {
+  duplicateTravel: 0,
+  duplicateSpeed: 0,
+  travel: 0,
+  momentum: 0,
+  speed: 0,
+  drive: 0,
+  limit: 0,
+  locked: 0,
+}
 let runs = 0,
   solves = 0
+type Trace = { positions: number[]; speeds: number[] }[]
 async function check(
   mass: number,
   effort: number,
   target: number,
   load: number,
   mode: 'motor' | 'predictive' | 'exponential' | 'sustained',
+  baseline?: Trace,
 ) {
   const scene = jointStress(mode)
   const physics = scene.physics!
+  // The extra mount constrains exactly the same relative motion in
+  // reverse. Its individual impulse need not match the original mount.
+  if (baseline) physics.joints!.parallel = { ...physics.joints!.second, a: 'right', b: 'middle' }
+  const trace: Trace = []
   const middle = physics.bodies.middle
   assert.ok(middle.type === 'dynamic')
   middle.mass = mass
@@ -122,6 +137,19 @@ async function check(
         solves++
       }
       const [a, b, c] = ['left', 'middle', 'right'].map((name) => world.motion(name))
+      const positions = [a, b, c].map((m) => m.centerMm[0])
+      const speeds = [a, b, c].map((m) => m.velocityMmS[0])
+      if (baseline) {
+        const expected = baseline[tick - 1]
+        for (let i = 0; i < 3; i++) {
+          peaks.duplicateTravel = Math.max(
+            peaks.duplicateTravel,
+            Math.abs(positions[i] - expected.positions[i]),
+          )
+          peaks.duplicateSpeed = Math.max(peaks.duplicateSpeed, Math.abs(speeds[i] - expected.speeds[i]))
+        }
+      }
+      trace.push({ positions, speeds })
       const travel = b.centerMm[0] - a.centerMm[0] - 5
       const total = a.velocityMmS[0] + mass * b.velocityMmS[0] + c.velocityMmS[0]
       peaks.travel = Math.max(peaks.travel, -travel, travel - 1)
@@ -137,6 +165,7 @@ async function check(
       JSON.stringify({ mass, effort, target, load, mode, peaks }),
     )
     runs++
+    return trace
   } finally {
     world.free()
   }
@@ -145,7 +174,9 @@ for (const mass of [0.0001, 0.001, 0.05, 1, 10])
   for (const effort of [0.3, 100, 1e6])
     for (const target of [-1000, -10, 0, 100, 3000])
       for (const load of [-3, 0, 3])
-        for (const mode of ['motor', 'predictive', 'exponential', 'sustained'] as const)
-          await check(mass, effort, target, load, mode)
-assert.equal(runs, 900)
+        for (const mode of ['motor', 'predictive', 'exponential', 'sustained'] as const) {
+          const trace = await check(mass, effort, target, load, mode)
+          await check(mass, effort, target, load, mode, trace)
+        }
+assert.equal(runs, 1800)
 console.log(JSON.stringify({ runs, solves, peaks }, null, 2))

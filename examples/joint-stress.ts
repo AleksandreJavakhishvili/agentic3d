@@ -61,3 +61,50 @@ export function jointStress(
     },
   })
 }
+
+// Two supports demand different velocities from the same body starting
+// at tick 3. Even a rank-aware solver cannot satisfy both prescriptions.
+export function conflictingMounts(kind: 'linear' | 'angular' | 'axial' = 'linear') {
+  const scene = jointStress()
+  const physics = scene.physics!
+  const angular = kind === 'angular'
+  const base = angular ? [0, 0, 0] : [-3, 0, 0]
+  return sceneSchema.parse({
+    ...scene,
+    name: 'Conflicting mounts',
+    game: {
+      ...scene.game,
+      player: 'middle',
+      instructions: 'Watch the center body when its left support starts moving.',
+    },
+    physics: {
+      ...physics,
+      forces: [],
+      bodies: {
+        left: { type: 'kinematic', shape: 'sphere' },
+        middle: physics.bodies.middle,
+        right: { type: 'fixed', shape: 'sphere' },
+      },
+      joints: {
+        ...physics.joints,
+        first:
+          kind === 'axial'
+            ? { type: 'slider', a: 'left', b: 'middle', axis: [1, 0, 0], limits: [0, 1] }
+            : physics.joints!.first,
+      },
+    },
+    animation: {
+      duration: 0.1,
+      tracks: [
+        {
+          target: angular ? 'parts.left.rotation' : 'parts.left.position',
+          keys: [
+            { time: 0, value: base },
+            { time: 2 / 120, value: base },
+            { time: 0.1, value: angular ? [45, 0, 0] : [-2, 0, 0] },
+          ],
+        },
+      ],
+    },
+  })
+}

@@ -1,7 +1,7 @@
 import './isolated.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { jointStress } from '../examples/joint-stress.js'
+import { conflictingMounts, jointStress } from '../examples/joint-stress.js'
 import { evaluate, openStudio, openPhysics, verifyJointSolves, type JointSolve } from '../src/sdk.js'
 import { simulate } from '../src/physics.js'
 
@@ -36,13 +36,13 @@ test('isolated locked chain shares the pulse without differential drift', async 
   }
 })
 
-test('simulation and game replay identify the same unresolved slider lock before the stride', async (t) => {
+test('simulation and game replay identify the same conflicting mounts before the stride', async (t) => {
   const studio = openStudio()
   t.after(() => studio.close())
   const { revision } = await studio.call('replace', {
     base: (await studio.call('inspect', {})).revision,
     label: 'Joint stress',
-    scene: jointStress('redundant'),
+    scene: conflictingMounts(),
   })
   const args = { revision, stride: 12, observe: ['middle'], stop }
   const run = await studio.call('simulate', { ...args, steps: 12, capture: true })
@@ -52,7 +52,7 @@ test('simulation and game replay identify the same unresolved slider lock before
     [hit.tick, hit.substep, hit.subdivision, hit.fraction, hit.joint],
     [3, 1, 1, 0.5, 'first'],
   )
-  assert.ok(hit.value > 3)
+  assert.ok(Math.abs(hit.value - 12) < 1e-9)
   assert.equal(run.capture!.simulation.tick, 3)
   assert.deepEqual(
     run.frames.map((f) => f.step),
@@ -62,7 +62,7 @@ test('simulation and game replay identify the same unresolved slider lock before
   assert.deepEqual(trace.breakpoint, hit)
   assert.deepEqual(trace.jointResiduals, run.jointResiduals)
   assert.deepEqual(trace.samples.at(-1)!.motion, run.frames.at(-1)!.motion)
-  assert.ok(run.jointResiduals!.linearMmS!.value > hit.value)
+  assert.ok(Math.abs(run.jointResiduals!.linearMmS!.value - 12) < 1e-9)
   await assert.rejects(
     studio.call('simulate', { ...args, steps: 1, stop: { ...stop, joint: 'missing' } }),
     /Unknown joint/,
@@ -75,16 +75,16 @@ test('integrated slider arrests spin about a locked axis', async () => {
 })
 
 test('angular breakpoints respect joint selection', async () => {
-  const frame = evaluate(jointStress('redundant', 5))
+  const frame = evaluate(conflictingMounts('angular'))
   const angular = { ...stop, metric: 'angularRadS' } as const
-  const run = await simulate(frame, 2, 1, { stop: angular })
+  const run = await simulate(frame, 4, 1, { stop: angular })
   assert.ok(run.breakpoint?.kind === 'jointResidual' && run.breakpoint.value > 4)
-  const other = await simulate(frame, 2, 1, { stop: { ...angular, joint: 'second' } })
+  const other = await simulate(frame, 4, 1, { stop: { ...angular, joint: 'second' } })
   assert.equal(other.breakpoint, null)
-  assert.equal(other.jointResiduals!.checked, 4)
+  assert.equal(other.jointResiduals!.checked, 8)
 })
 
-for (const mount of ['slider', 'boundary', 'exponential', 'sustained'] as const)
+for (const mount of ['slider', 'boundary', 'exponential', 'sustained', 'redundant'] as const)
   test(mount + ' keeps transverse motion locked', async () => {
     const run = await simulate(evaluate(jointStress(mount)), 4, 1, { profile: true, stop })
     assert.equal(run.breakpoint, null)
@@ -187,11 +187,8 @@ test('a hinge at a stop transfers spin only in the blocked direction', async (t)
   }
 })
 
-test('axial excess alone triggers the breakpoint with a powered slider at its stop', async () => {
-  const scene = jointStress('redundant')
-  const first = scene.physics!.joints!.first
-  assert.ok(first.type === 'slider')
-  first.axis = [1, 0, 0]
+test('axial excess alone triggers the breakpoint with a slider at its stop', async () => {
+  const scene = conflictingMounts('axial')
   const run = await simulate(evaluate(scene), 4, 1, { stop })
   assert.ok(run.breakpoint?.kind === 'jointResidual' && run.breakpoint.joint === 'first')
   assert.equal(run.breakpoint.tick, 3)
@@ -203,7 +200,7 @@ test('a joint breakpoint needs the native solver', async () => {
   await assert.rejects(simulate(evaluate(scene), 1, 1, { stop }), /require native joints/)
 })
 
-for (const mode of ['motor', 'predictive', 'exponential', 'sustained'] as const)
+for (const mode of ['motor', 'predictive', 'exponential', 'sustained', 'redundant'] as const)
   test(mode + ' slider stays on the stop under axial load', async (t) => {
     const scene = jointStress(mode)
     const first = scene.physics!.joints!.first
@@ -327,4 +324,50 @@ test('two integrated drives sharing a light link agree in either joint order', a
     const proof = await verifyJointSolves(samples)
     assert.equal(proof.status, 'verified', JSON.stringify(proof))
   }
+})
+
+test('redundant mounts preserve chain speed and spin across orientations and attachment points', async (t) => {
+  const samples: JointSolve[] = []
+  for (const variant of ['same', 'reverse', 'offset']) {
+    const scene = jointStress('redundant', 5)
+    const joint = scene.physics!.joints!.parallel
+    if (variant === 'reverse') [joint.a, joint.b] = [joint.b, joint.a]
+    if (variant === 'offset') joint.anchorA = [0.2, -0.3, 0.1]
+    const w = await openPhysics(evaluate(scene), {
+      jointResiduals: true,
+      onJointSolve: (s) => samples.push(s),
+    })
+    t.after(() => w.free())
+    for (let tick = 1; tick <= 3; tick++) {
+      w.step()
+      for (const name of ['left', 'middle', 'right']) {
+        const m = w.motion(name)
+        assert.ok(Math.abs(m.velocityMmS[0] - (tick === 3 ? (1000 * w.dt) / 2.001 : 0)) < 1e-9, variant)
+        assert.ok(Math.abs(m.spinRadS[0] - 5 / 2.001) < 1e-9, variant)
+      }
+    }
+    const summary = w.jointResiduals!.summary()
+    assert.equal(summary.checked, 18)
+    assert.ok(summary.linearMmS!.value < 1e-9 && summary.angularRadS!.value < 1e-9)
+  }
+  assert.ok(samples.every((s) => s.joints.length === 3))
+  if (process.env.TEST_LEAN) {
+    const proof = await verifyJointSolves(samples)
+    assert.equal(proof.status, 'verified', JSON.stringify(proof))
+  }
+})
+
+test('joint diagnostics keep the first breach and the larger end-of-tick peak', async () => {
+  const scene = conflictingMounts()
+  const keys = scene.animation!.tracks[0].keys
+  // Prescribe 6 mm/s in the first half of tick 3, then 18 mm/s.
+  keys.splice(2, 0, { time: 2.5 / 120, value: [-2.975, 0, 0] }, { time: 3 / 120, value: [-2.9, 0, 0] })
+  const run = await simulate(evaluate(scene), 12, 12, { stop })
+  const hit = run.breakpoint
+  assert.ok(hit?.kind === 'jointResidual')
+  assert.equal(hit.substep, 1)
+  assert.ok(Math.abs(hit.value - 6) < 1e-9)
+  const peak = run.jointResiduals!.linearMmS!
+  assert.equal(peak.substep, 2)
+  assert.ok(Math.abs(peak.value - 18) < 1e-9)
 })

@@ -44,7 +44,7 @@ Native plus the shared engine layers covers 18 of the 20 rows at the scopes belo
 
 ## How to interpret the result
 
-The joint tests cover individual mounts, [independent inertia checks](../verification/README.md#effective-joint-inertia) and [two motors sharing a light link](../tests/joint-residual.test.ts). The [900-case sweep](../verification/README.md#linked-slider-travel) checks four native drive settings on a collinear slider chain. It excludes external contacts and redundant constraints. Robot dynamics accuracy and actuator calibration remain open. For a bouncing or rolling product, collider fit, material evidence and accuracy at the intended timestep matter more. Fluid simulation, GPU training environments and domain-specific flight models are outside this checklist.
+The joint tests cover individual mounts, [independent inertia checks](../verification/README.md#effective-joint-inertia) and [two motors sharing a light link](../tests/joint-residual.test.ts). The [1,800-run sweep](../verification/README.md#linked-slider-travel) checks four native drive settings on a collinear slider chain. It compares single and redundant mounts and excludes external contacts. Robot dynamics accuracy and actuator calibration remain open. For a bouncing or rolling product, collider fit, material evidence and accuracy at the intended timestep matter more. Fluid simulation, GPU training environments and domain-specific flight models are outside this checklist.
 
 Use the [physics benchmark](PHYSICS-BENCHMARK.md) separately for speed and error. The 512-body tests measure step time and repeatability. Matching final hashes across repetitions of a backend says nothing about agreement between backends or physical validity.
 

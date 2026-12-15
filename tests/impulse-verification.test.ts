@@ -288,3 +288,31 @@ test('banded pivoting retains fill out to twice the upper bandwidth', () => {
     for (let i = 0; i < n; i++) assert.ok(Math.abs(rhs[i] - expected[i]) < 1e-12)
   }
 })
+
+test('dependent hard locks require consistent targets before motion changes', () => {
+  const a = sphere(1, -1),
+    b = sphere(1, 0),
+    c = sphere(1, 1)
+  function lock(x: typeof a, y: typeof a, target = 0) {
+    return {
+      normal: impulseRow(x, y, new Vector3(), new Vector3(), new Vector3(1, 0, 0)),
+      bilateral: true,
+      compliance: 0,
+      target,
+    }
+  }
+  const chain = [lock(a, b), lock(b, c), lock(c, a, 0.25)]
+  assert.equal(refineNormals(chain), false)
+  assert.deepEqual(
+    chain.map((r) => r.normal.total()),
+    [0, 0, 0],
+  )
+  assert.deepEqual(
+    [a, b, c].map((body) => body.velocity.x),
+    [-1, 0, 1],
+  )
+  chain[2].target = 0
+  assert.ok(refineNormals(chain))
+  for (const row of chain) assert.ok(Math.abs(row.normal.speed()) < 1e-12)
+  for (const body of [a, b, c]) assert.ok(Math.abs(body.velocity.x) < 1e-12)
+})

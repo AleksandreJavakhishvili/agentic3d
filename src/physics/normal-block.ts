@@ -60,10 +60,11 @@ function responses(rows: Row[]) {
 
 // Factor only the loaded principal submatrix, one sparse column at a
 // time. Keep the factor for refinement without forming a matrix inverse.
-function factor(matrix: Map<number, number>[], active: boolean[], indices: number[]) {
+function factor(rows: Row[], matrix: Map<number, number>[], active: boolean[], indices: number[]) {
   // Groups arrive in breadth-first order. Eliminate the outer layers
   // first to avoid connecting an entire frontier through its parents.
   const order = indices.slice().reverse()
+  const pivotTolerance = 1e-12
   const columns = matrix.map(() => new Map<number, number>())
   const diagonal = new Float64Array(matrix.length)
   let entries = indices.length
@@ -80,7 +81,27 @@ function factor(matrix: Map<number, number>[], active: boolean[], indices: numbe
   const maxEntries = Math.max(4096, 64 * matrix.length)
   if (entries > maxEntries) return
   for (const i of order) {
-    if (!(diagonal[i] > 1e-12 * matrix[i].get(i)!)) return
+    const scale = matrix[i].get(i)!
+    if (!(diagonal[i] > pivotTolerance * scale)) {
+      // A closed chain can constrain the same motion more than once.
+      // Set the redundant hard lock's impulse increment to zero only for
+      // a numerically null Schur column. The full residual check below
+      // still requires this equation to hold before any body is changed.
+      const row = rows[i]
+      if (
+        !row.bilateral ||
+        row.compliance !== 0 ||
+        row.maxImpulse !== undefined ||
+        !(scale > 0 && Number.isFinite(scale) && Math.abs(diagonal[i]) <= pivotTolerance * scale)
+      )
+        return
+      for (const [j, x] of columns[i]) {
+        const relative = Math.abs(x) / Math.sqrt(scale) / Math.sqrt(matrix[j].get(j)!)
+        if (!(relative <= pivotTolerance)) return
+      }
+      diagonal[i] = 0
+      continue
+    }
     const pivot = Math.sqrt(diagonal[i])
     diagonal[i] = pivot
     const col = columns[i]
@@ -100,11 +121,16 @@ function factor(matrix: Map<number, number>[], active: boolean[], indices: numbe
   function solve(rhs: Float64Array) {
     const solution = rhs.slice()
     for (const i of order) {
+      if (diagonal[i] === 0) {
+        solution[i] = 0
+        continue
+      }
       solution[i] /= diagonal[i]
       for (const [j, v] of columns[i]) solution[j] -= v * solution[i]
     }
     for (let k = indices.length - 1; k >= 0; k--) {
       const i = order[k]
+      if (diagonal[i] === 0) continue
       for (const [j, v] of columns[i]) solution[i] -= v * solution[j]
       solution[i] /= diagonal[i]
     }
@@ -171,8 +197,8 @@ function correctNormals(
     }
     const block =
       indices.length === n
-        ? (cache.full ??= factor(matrix, active, indices))
-        : factor(matrix, active, indices)
+        ? (cache.full ??= factor(rows, matrix, active, indices))
+        : factor(rows, matrix, active, indices)
     if (!block) return false
     if (stats) stats.peakFactorEntries = Math.max(stats.peakFactorEntries, block.entries)
     const correction = block.solve(rhs)
