@@ -10,9 +10,11 @@ export function solveTwoBone(
 ): P {
   const batch = fixedBatch('two_bone_v1', 14, module)
   batch.packet.set([...root, ...target, ...pole, ...lengths])
-  const code = batch.run()
+  checkChain(batch.run())
+  return [batch.packet[11], batch.packet[12], batch.packet[13]]
+}
+export function checkChain(code: number) {
   if (code === -2) throw Error('Target outside reachable range')
   if (code === -3) throw Error('Ambiguous bend. Move target off root and pole off the reach axis.')
   if (code !== 0) throw Error('Invalid two-bone lengths or points')
-  return [batch.packet[11], batch.packet[12], batch.packet[13]]
 }

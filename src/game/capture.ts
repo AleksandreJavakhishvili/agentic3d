@@ -1,4 +1,4 @@
-import { stageSampler } from '../animation.js'
+import { rigSampler, stageSampler } from '../animation.js'
 import { z } from 'zod'
 import { inputTicks, recording, type Recording } from './inputs.js'
 import { totalTicks } from '../recording.js'
@@ -63,6 +63,7 @@ export async function* gameFrames(
   observe?: ReplayObserver,
 ): AsyncGenerator<Frame> {
   const rest = evaluate(scene)
+  const rig = rigSampler(rest.scene)
   const stage = stageSampler(rest.scene)
   for await (const { state, dt } of replaySnapshots(rest, recorded, ticks, observe)) {
     const elapsed = state.ticks
@@ -75,7 +76,7 @@ export async function* gameFrames(
       meshes[key] = { ...meshes[key], positions }
     }
     yield {
-      scene: { ...rest.scene, ...shot },
+      scene: { ...rest.scene, ...shot, ...rig(elapsed * dt) },
       model: { meshes, objects },
     }
   }

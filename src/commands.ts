@@ -1,4 +1,4 @@
-import { reachArm } from './characters/reach.js'
+import { bindArm, reachArm } from './characters/reach.js'
 import { armShape, buildArm } from './characters/index.js'
 import { ballisticSchema } from './physics/ballistic.js'
 import { jumpRoute, jumpRouteSchema } from './game/jump-route.js'
@@ -262,6 +262,15 @@ export const commands = {
       const { changes, ...report } = buildArm(store.get(base).scene, pose)
       const { revision } = store.edit(base, label, changes)
       return { revision, ...report }
+    },
+  ),
+  bind_arm: command(
+    'Bind a character_arm for animation. Key rigs.NAME.target and rigs.NAME.pole in mesh-local mm. Returns the bind pose.',
+    { ...write, name: id },
+    (store, { base, label, name }) => {
+      const rig = bindArm(store.get(base).scene, name)
+      const { revision } = store.edit(base, label, { rigs: { [name]: rig } })
+      return { revision, rig }
     },
   ),
   character_reach: command(

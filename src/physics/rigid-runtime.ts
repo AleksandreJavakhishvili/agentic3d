@@ -14,6 +14,7 @@ type FixedKernel =
   | 'crush_body_v2'
   | 'lattice_v1'
   | 'two_bone_v1'
+  | 'skin_v1'
   | 'loft_v1'
   | 'groom_v1'
   | 'pair_reference_v1'

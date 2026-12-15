@@ -1,3 +1,5 @@
+import { rigSampler } from '../animation.js'
+import { rigMotion } from '../characters/skin.js'
 import { validateWalkPush, type WalkPushQuery, type WalkPush } from '../physics/walk-push.js'
 import type { LoadCommand } from '../physics/push.js'
 import type { SupportWatch, SupportHit } from '../physics/support.js'
@@ -75,6 +77,8 @@ export async function createSession(frame: Frame, observer?: Observer) {
     if (pose.root) children.set(id, pose.root)
     if (pose.root || pose.driven) animated.push({ id, pose, size: new Vector3(...part.dimensions) })
   }
+  const skin = rigMotion(frame),
+    rig = rigSampler(frame.scene)
   const deform = fiberMotion(frame)
   const movingSurfaces = Object.keys(frame.model.objects).filter((name) => deforms(frame.scene, name))
   // Match each manifold as it arrives. Keep only the first match per
@@ -452,8 +456,12 @@ export async function createSession(frame: Frame, observer?: Observer) {
     const state = snapshot()
     if (!movingSurfaces.length) return { ...state, positions: undefined }
     const objects = visibleObjects(frame, state)
-    const posed = { scene: frame.scene, model: { objects, meshes: frame.model.meshes } }
+    const posed = {
+      scene: { ...frame.scene, ...rig(ticks * dt) },
+      model: { objects, meshes: frame.model.meshes },
+    }
     if (world.hasCloth) applyCloth(posed, world.clothPositions)
+    skin(posed)
     deform(posed, world.strandGeometry)
     const positions: Record<string, number[]> = {}
     for (const id of movingSurfaces) {

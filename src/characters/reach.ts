@@ -7,12 +7,38 @@ import type { P } from './sculpt.js'
 
 const distance = (a: P, b: P) => Math.hypot(...a.map((x, i) => x - b[i]))
 
-export function reachArm(scene: Scene, name: string, target: P, pole: P) {
+function savedArm(scene: Scene, name: string) {
   const recipe = scene.fusions?.[name]
   const part = scene.parts?.[name]
   if (!recipe?.arm || part?.asset !== name || part.shape !== 'mesh')
     throw Error('Expected a saved character_arm with landmarks')
-  const { shoulder, elbow, wrist, girth } = recipe.arm
+  return { recipe, part, arm: recipe.arm }
+}
+
+export function bindArm(scene: Scene, name: string) {
+  if (scene.rigs?.[name]) throw Error('Arm already bound: ' + name)
+  const { recipe, part, arm } = savedArm(scene, name)
+  const bounds = recipe.reference
+  if (!bounds) throw Error('Missing arm reference bounds')
+  const local = (p: P) =>
+    p.map((x, i) => ((x - bounds.min[i]) / bounds.extent[i] - 0.5) * part.dimensions[i]) as P
+  const root = local(arm.shoulder),
+    joint = local(arm.elbow),
+    tip = local(arm.wrist)
+  return {
+    root,
+    joint,
+    tip,
+    target: tip,
+    pole: joint,
+    blend: 0.22 * Math.min(distance(root, joint), distance(joint, tip)),
+  }
+}
+
+export function reachArm(scene: Scene, name: string, target: P, pole: P) {
+  if (scene.rigs?.[name]) throw Error('Edit the rig target or remove the rig before rebuilding the arm')
+  const { recipe, part, arm } = savedArm(scene, name)
+  const { shoulder, elbow, wrist, girth } = arm
   const lengths: [number, number] = [distance(shoulder, elbow), distance(elbow, wrist)]
   const joint = solveTwoBone({ root: shoulder, target, pole, lengths })
   // Reconstruct on a scratch assembly so unrelated scene references stay valid.

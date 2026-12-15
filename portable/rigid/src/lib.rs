@@ -236,6 +236,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| ik::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn skin_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| skin::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn lattice_v1() -> i32 {
         PACKET.with_borrow_mut(|p| lattice::run(p))
     }
@@ -341,6 +345,7 @@ pub fn friction_v1(packet: Packet<'_>, refine: bool) -> i32 {
 
 mod crush;
 mod ik;
+mod skin;
 mod lattice;
 mod relax;
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
@@ -489,6 +494,11 @@ pub fn path_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "two_bone_v1")]
 pub fn two_bone_v1(packet: Packet<'_>) -> i32 {
     ik::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "skin_v1")]
+pub fn skin_v1(packet: Packet<'_>) -> i32 {
+    skin::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "lattice_v1")]

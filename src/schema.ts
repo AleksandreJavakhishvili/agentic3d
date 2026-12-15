@@ -79,6 +79,11 @@ const part = z.strictObject({
   dimensions: z.tuple([size, size, size]),
   rotation: vec.optional().describe('XYZ degrees'),
 })
+const rigSchema = z
+  .strictObject({ root: vec, joint: vec, tip: vec, target: vec, pole: vec, blend: size })
+  .describe(
+    'Two-bone skin. Points are in local mm relative to mesh center. Blend is the half-width around the joint.',
+  )
 export const armLandmarks = z.strictObject({
   shoulder: vec,
   elbow: vec,
@@ -114,6 +119,7 @@ export const sceneSchema = z.strictObject({
     .strictObject({ strength: z.number().min(0).max(20).optional(), yaw: coordinate.optional() })
     .optional(),
   assets: z.record(id, assetSchema).optional(),
+  rigs: z.record(id, rigSchema).optional(),
   fusions: z.record(id, fusionRecipe).optional(),
   fibers: z.record(id, fiberRecipe).optional(),
   subdivision: z
@@ -145,6 +151,7 @@ export const patchSchema = sceneSchema
   .omit({ version: true, generator: true })
   .extend({
     fibers: z.record(id, fiberPatch.nullable()),
+    rigs: z.record(id, rigSchema.partial().nullable()),
     fusions: z.record(id, fusionPatch.nullable()),
     subdivision: z.record(id, subdivisionSchema.nullable()),
     heightEdits,

@@ -194,7 +194,7 @@ export async function gameScript(frame: Frame, entry: string, desktop = false) {
   const physics = frame.scene.physics
   const nativeOnly = physics?.backend === 'native'
   // Both backends use the shared Rust kernels for sensors, rays and fibers.
-  const usesRigid = !!physics
+  const usesRigid = !!physics || !!frame.scene.rigs
   return offlineScript(new URL('./game/' + entry + '.ts', import.meta.url), {
     __AGENTIC3D_STUDIO_LIGHTS__: JSON.stringify(
       frame.scene.game && 'lighting' in frame.scene.game && frame.scene.game.lighting === 'studio',

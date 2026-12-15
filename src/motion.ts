@@ -239,6 +239,7 @@ export function freezeFrame(frame: Frame): Scene {
       }
       if (!Object.hasOwn(frame.model.objects, name)) {
         delete parts[name]
+        if (frozen.rigs) delete frozen.rigs[name]
         continue
       }
       if (frame.scene.physics.cloth?.[name]) {

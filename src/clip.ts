@@ -17,6 +17,7 @@ export function sampleTimes(duration: number, fps: number) {
 
 export function deforms(scene: Scene, name: string) {
   return !!(
+    scene.rigs?.[name] ||
     scene.physics?.cloth?.[name] ||
     scene.fibers?.[name]?.compressAgainst ||
     scene.fibers?.[name]?.dynamics

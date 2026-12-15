@@ -1,3 +1,4 @@
+import { rigMotion } from './characters/skin.js'
 import { writeHeights } from './heightfield.js'
 import { fusionAsset } from './fusion.js'
 import { solidReader } from './solid.js'
@@ -44,7 +45,7 @@ const generators = {
 // Keep review and application in agreement about the smallest independently
 // editable unit. Arrays and whole simulation configurations are atomic.
 export function patchDepth(key: string) {
-  if (['parts', 'instances', 'lights', 'materials', 'fibers', 'fusions'].includes(key)) return 2
+  if (['parts', 'instances', 'lights', 'materials', 'fibers', 'fusions', 'rigs'].includes(key)) return 2
   if (
     ['assets', 'subdivision', 'shapes', 'prefabs', 'environment', 'camera', 'parameters'].includes(key)
   )
@@ -128,6 +129,7 @@ export function evaluate(input: unknown) {
   }
   validateLights(scene.lights)
   const frame = { scene, model }
+  rigMotion(frame)(frame)
   validatePhysics(frame)
   validateGame(frame)
   validateAnimation(scene)
@@ -247,18 +249,21 @@ export function validateLights(lights: Scene['lights']) {
   }
 }
 
-// Animation targets are restricted to transforms, camera, lights and exposure.
+// Rig tracks affect vertex positions independently of part transforms.
 // Rebuild placements with the same parent rules as initial evaluation. Keep
 // generated objects that do not have an authored part, including ring stones.
 export function frameSampler(rest: Frame) {
   const sample = sceneSampler(rest.scene)
-  const moving = rest.scene.animation?.tracks.some((t) => !stageTrack(t.target))
+  const tracks = rest.scene.animation?.tracks ?? []
+  const skin = tracks.some((t) => t.target.startsWith('rigs.')) ? rigMotion(rest) : undefined
+  const moving = tracks.some((t) => !stageTrack(t.target) && !t.target.startsWith('rigs.'))
   return (time: number): Frame => {
     const scene = sample(time)
     const objects: Model['objects'] = {}
     for (const [name, obj] of Object.entries(rest.model.objects))
       objects[name] = { ...obj, matrix: obj.matrix.slice() }
     const frame = { scene, model: { meshes: rest.model.meshes, objects } }
+    skin?.(frame)
     if (scene.animation) validateLights(scene.lights)
     if (moving) {
       placeParts(scene, (name, _part, matrix) => {

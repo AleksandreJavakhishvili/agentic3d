@@ -34,6 +34,21 @@ The Rust solver preserves the two segment lengths and shoulder. A pole on the re
 
 For other two-link chains, call `solveTwoBone({root,target,pole,lengths:[upper,lower]}, wasmModule)` from the SDK to obtain only the joint point. Omit the WebAssembly module on a native host. The solver accepts any consistent linear unit.
 
+## Animate a connected mesh
+
+Run the [arm motion example](../examples/arm-motion.ts) from the studio directory with the native renderer, FFmpeg and Rust bindings installed.
+
+```sh
+npm run rigid:build
+AGENTIC3D_HOME=$(mktemp -d) node --import tsx examples/arm-motion.ts /tmp/flex
+```
+
+The example writes an editable project, a 24 fps MP4 and a GLB with sampled morph targets at 12 fps. To animate the arm above, call `bind_arm` with its current revision, name and a label. The returned rig records the root, joint and tip in local millimetres relative to the mesh center. Parent transforms apply after skinning. Use the returned tip as the first wrist target. Animate `rigs.reach.target` and optionally `rigs.reach.pole` with vector keys. Keep every sampled pose reachable, including between keys. An invalid sample raises an error. For a straight bind pose, set a pole off the reach axis before bending. To switch back to static rebuilding, remove the tracks and set `rigs.reach` to null in an edit.
+
+For other limbs or articulated objects, author a rig keyed by a top-level mesh part ID. The same asset can have several independent poses. Keep the mesh visual and attach it to a physics parent if needed. Sandbox replay, timeline sampling and GLB baking use the same positions. The SDK also offers `skinSampler(positions, dimensions, wasmModule)(rig)` for normalized mesh positions and dimensions in mm. The module argument is optional on desktop.
+
+The Rust kernel solves the joint and blends two rotations around it. The blend plane bisects the two directed segments. The `blend` value sets its half-width in mm. Each sample starts from the original vertices and preserves triangle indices. A tight bend can crease or overlap on the inside. This technique does not simulate tissue, joint limits, self-contact or collision shapes. It supports one two-segment chain per mesh and has no independent twist control.
+
 ## Assemble a torso and limbs
 
 Use the SDK for a continuous upper body. Start with empty parts, assets and shapes dictionaries. Pass them to `characterSculpt` with a unique prefix, an optional origin in mm, scale in mm per local unit and optional X mirroring. Use `space` for local frames with yaw, pitch and roll in radians.

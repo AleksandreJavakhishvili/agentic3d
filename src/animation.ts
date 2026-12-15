@@ -26,6 +26,7 @@ const interpolation = z.enum(['step', 'linear', 'smoothstep']).optional()
 const track = z.union([
   z.strictObject({
     target: z.union([
+      z.string().regex(/^rigs\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.(target|pole)$/),
       z.enum(['camera.eye', 'camera.target']),
       z
         .string()
@@ -103,6 +104,8 @@ function checkedAnimation(scene: Scene & { animation?: Animation }) {
   const animation = animationSchema.parse(scene.animation)
   for (const { target } of animation.tracks) {
     const [group, id, , local] = target.split('.')
+    if (group === 'rigs' && !Object.hasOwn(scene.rigs ?? {}, id))
+      throw Error('Missing rig for ' + target)
     if (group === 'parts' && !Object.hasOwn(scene.parts ?? {}, id))
       throw Error('Missing authored part for ' + target)
     if (group === 'instances' && !Object.hasOwn(scene.instances ?? {}, id))
@@ -229,20 +232,38 @@ export function stageSampler(scene: Scene) {
     return result
   }
 }
+export function rigSampler(scene: Scene) {
+  const animation = scene.animation
+  const tracks = animation?.tracks.filter((t) => t.target.startsWith('rigs.')) ?? []
+  return (seconds: number): Pick<Scene, 'rigs'> => {
+    if (!animation || !tracks.length) return {}
+    const rigs = structuredClone(scene.rigs!)
+    const time = animationTime(animation, seconds)
+    for (const track of tracks) {
+      const [, id, field] = track.target.split('.')
+      const value = sampleTrack(track, time)
+      if (typeof value === 'number') throw Error('Expected a rig vector')
+      rigs[id][field === 'pole' ? 'pole' : 'target'] = [...value]
+    }
+    return { rigs }
+  }
+}
+
 // Input has already passed scene validation. Geometry, definitions and key
 // buffers are read-only for the lifetime of one playback stream.
 export function sceneSampler(scene: Scene) {
+  const rig = rigSampler(scene)
   const stage = stageSampler(scene)
   const animation = scene.animation
   const tracks = (animation?.tracks ?? [])
-    .filter((t) => !stageTrack(t.target))
+    .filter((t) => !stageTrack(t.target) && !t.target.startsWith('rigs.'))
     .map((track) => {
       const [group, id, , local] = track.target.split('.')
       return { track, group, id, local }
     })
   return (seconds: number): Scene => {
     if (!Number.isFinite(seconds)) throw Error('Sample time must be finite')
-    const result = { ...scene, ...stage(seconds) }
+    const result = { ...scene, ...stage(seconds), ...rig(seconds) }
     if (!animation || !tracks.length) return result
     if (scene.parts) result.parts = structuredClone(scene.parts)
     if (scene.prefabs) result.prefabs = structuredClone(scene.prefabs)
