@@ -1,3 +1,4 @@
+import { ballisticSchema, watchBallistic } from '../physics/ballistic.js'
 import type { WalkPush } from '../physics/walk-push.js'
 import type { SignalLog } from './signals.js'
 import { motionReferences, referenceShape } from '../physics.js'
@@ -38,6 +39,7 @@ import { createSession, runInputs } from './session.js'
 export const traceShape = {
   inputs: inputSchema,
   ...referenceShape,
+  ballistic: ballisticSchema.optional(),
   impactLog: impactLogSchema.optional(),
   energy: energyOption,
   observe: z
@@ -195,6 +197,7 @@ export async function traceGame(
     },
   })
   try {
+    const ballistic = options.ballistic && watchBallistic(frame, session, options.ballistic)
     const fiberStop = isStrandStop(stop) ? monitorStrands(frame, session, stop) : undefined
     const verification = stop?.kind === 'violation' ? monitorViolations(session) : undefined
     const monitor = monitorMotion(session, observe, stop?.kind === 'physics' ? stop : undefined)
@@ -255,6 +258,7 @@ export async function traceGame(
     monitor.inspect(0)
     const samples = [sample()]
     runInputs(session, inputs, (tick) => {
+      ballistic?.inspect(tick)
       if (observe.length) breakpoint = monitor.inspect(tick) ?? breakpoint
       if (stop?.kind === 'energyGain') breakpoint = energyHit(stop, session)
       if (fiberStop) breakpoint = fiberStop(tick)
@@ -289,6 +293,7 @@ export async function traceGame(
       rules,
       timeline,
       ...reference?.report(),
+      ...(ballistic && { ballistic: ballistic.report() }),
       ...(log ? { impactLog: log.result() } : {}),
       count,
       nextOffset: offset + limit < count ? offset + limit : null,

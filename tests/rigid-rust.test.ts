@@ -1763,3 +1763,20 @@ test('rotation bounds agree across native and WASM for driven, free and loaded r
     assert.equal(batch.run(), -1)
   }
 })
+
+test('ballistic reference gives identical native and WASM positions through settling', () => {
+  const host = fixedBatch('ballistic_v1', 23)
+  const browser = fixedBatch('ballistic_v1', 23, wasm)
+  for (const t of [0, 1, 1.5, 2, 2.5, 3, 1e6]) {
+    // z starts 5 above contact. First flight lasts one second. With e=0.5
+    // the first rebound lasts one second and the sequence ends at t=3.
+    host.packet.set([t, 0, 0, 6, 2, 0, 0, 0, 0, -10, 1, 0, 0, 1, 1, 0.5, 2 * t, 0, 1])
+    browser.packet.set(host.packet)
+    assert.equal(host.run(), 0)
+    assert.equal(browser.run(), 0)
+    assert.deepEqual(browser.packet, host.packet)
+    const height = t === 0 ? 5 : t === 1.5 ? 1.25 : 0
+    assert.equal(host.packet[19], 2 * t)
+    assert.ok(Math.abs(host.packet[22] - height) < 1e-12)
+  }
+})

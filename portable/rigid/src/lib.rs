@@ -232,6 +232,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| motion::path::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn ballistic_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| ballistic::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn bounds_v1() -> i32 {
         PACKET.with_borrow_mut(|p| motion::bounds::run(p))
     }
@@ -382,6 +386,7 @@ pub fn sphere_v1(packet: Packet<'_>) -> i32 {
     sphere::run(packet)
 }
 
+mod ballistic;
 mod boxes;
 mod crossing;
 mod geometry;
@@ -433,6 +438,11 @@ pub fn path_v1(packet: Packet<'_>) -> i32 {
     motion::path::run(packet)
 }
 
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "ballistic_v1")]
+pub fn ballistic_v1(packet: Packet<'_>) -> i32 {
+    ballistic::run(packet)
+}
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "bounds_v1")]
 pub fn bounds_v1(packet: Packet<'_>) -> i32 {

@@ -80,6 +80,28 @@ The native contact audit checks angular impulse balance along the free axis. The
 
 Colliders use the center and scaled dimensions of the mesh's local bounding box. Boxes follow object rotation. Spheres use half the largest dimension as radius. Cylinders use half the larger XY dimension as radius and extend along local Z. These are solid approximations. A torus represented by a box will have no collision hole.
 
+## Check a trajectory against gravity and rebounds
+
+Use `ballistic` in `simulate` or `trace_game` for a dynamic body. Both commands check every completed tick, including ticks between saved frames. A stop or game end truncates the comparison. The watch leaves the simulation unchanged.
+
+Try the [rebound scene](../examples/rebound.json) after building the Rust bindings with `npm run rigid:build`.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/rebound.json >/dev/null
+  npm run -s x simulate '{"steps":240,"stride":240,"ballistic":{"body":"marble","toleranceMm":0.000001,"plane":{"normal":[0,0,1],"centerOffsetMm":6,"restitution":0.8}}}'
+  npm run -s x trace_game '{"inputs":[{"ticks":120,"x":0,"y":0}],"stride":120,"ballistic":{"body":"marble","toleranceMm":0.000001,"plane":{"normal":[0,0,1],"centerOffsetMm":6,"restitution":0.1}}}'
+)
+```
+
+The first run checks 241 positions including tick zero and should pass. The game ends at the first tray contact on tick 12. The second request intentionally predicts a weaker rebound. Expect `ballistic.passed` to be false and `ballistic.firstMismatch.tick` to be 12. Read `peak`, `final` and `firstMismatch` for expected and measured world positions. The error is Euclidean distance in millimetres. The tolerance is inclusive. `rmsMm` includes tick zero.
+
+Omit `plane` to predict free flight from the measured initial center and velocity under scene gravity. To include rebounds, point `normal` toward the body's side of a stationary infinite plane. The watch normalizes the vector. `centerOffsetMm` is the signed projection of the **center at contact** onto that unit normal. For a sphere on a horizontal floor, add the radius to the floor height. Set the effective normal speed ratio `restitution` from 0 to 1. The center must start on or above the specified plane and gravity must point into it.
+
+The [Rust reference](../portable/rigid/src/ballistic.rs) solves the first contact time from a quadratic. Each subsequent flight lasts the previous rebound duration multiplied by restitution. The reference inverts this geometric sum to locate a sample without stepping through every impact. At finite settling time the normal motion stops. Tangential motion follows gravity throughout. This idealization excludes friction, drag, additional loads, changing support height, resets and game commands. These can explain a mismatch. A disabled watched body ends the request with an error. A pass only establishes agreement at sampled ticks.
+
 ## Speed-dependent rebound
 
 For native rigid bodies, set `restitutionCurve` on a body to override its scalar restitution. Supply 2–32 strictly increasing speeds in mm/s and coefficients in [0, 1]. For example, a curve with these two knots gives 0.6 at 200 mm/s.

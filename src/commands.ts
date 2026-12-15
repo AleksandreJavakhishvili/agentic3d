@@ -1,3 +1,4 @@
+import { ballisticSchema } from './physics/ballistic.js'
 import { jumpRoute, jumpRouteSchema } from './game/jump-route.js'
 import { heightRead, readHeights } from './heightfield.js'
 import {
@@ -425,6 +426,7 @@ export const commands = {
       certificate: certificateSchema.optional(),
       jointCertificate: jointRequest.optional(),
       ...referenceShape,
+      ballistic: ballisticSchema.optional(),
       impactLog: impactLogSchema.optional(),
       capture: z
         .union([z.boolean(), z.literal('impact')])
@@ -489,6 +491,7 @@ export const commands = {
         impactLog: a.impactLog,
         freeSlider: a.freeSlider,
         freeHinge: a.freeHinge,
+        ballistic: a.ballistic,
       })
       const simulation =
         a.capture && (a.capture === true || result.impact)

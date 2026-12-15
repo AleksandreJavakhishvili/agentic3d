@@ -1,3 +1,4 @@
+import { ballisticSchema, watchBallistic } from './physics/ballistic.js'
 import { validateWalkPush, type WalkPushQuery } from './physics/walk-push.js'
 import type { TerrainGrid } from './physics/terrain.js'
 import { fixedAssembly } from './physics/reference-assembly.js'
@@ -1279,6 +1280,7 @@ export async function simulate(
   steps: number,
   stride: number,
   options: ReferenceOptions & {
+    ballistic?: z.input<typeof ballisticSchema>
     energy?: boolean
     profile?: boolean
     casts?: ShapeCast[]
@@ -1336,6 +1338,7 @@ export async function simulate(
     : undefined
   try {
     const { stop } = options
+    const ballistic = options.ballistic && watchBallistic(frame, world, options.ballistic)
     const fiberStop = isStrandStop(stop) ? monitorStrands(frame, world, stop) : undefined
     const verification = stop?.kind === 'violation' ? monitorViolations(world) : undefined
     if (options.impact && !world.supportsImpact)
@@ -1381,6 +1384,7 @@ export async function simulate(
         reference.onJointMotion(step, previousJoints!, current)
         previousJoints = current
       }
+      ballistic?.inspect(step)
       if (observe.length) breakpoint = monitor.inspect(step) ?? null
       if (stop?.kind === 'energyGain') breakpoint = energyHit(stop, world)
       if (stop?.kind === 'walkPush') {
@@ -1430,6 +1434,7 @@ export async function simulate(
       ...(world.jointResiduals ? { jointResiduals: world.jointResiduals.summary() } : {}),
       ...(verification ? { impactAudit: verification.summary() } : {}),
       ...reference?.report(),
+      ...(ballistic && { ballistic: ballistic.report() }),
       ...(log ? { impactLog: log.result() } : {}),
       ...(pair
         ? {
