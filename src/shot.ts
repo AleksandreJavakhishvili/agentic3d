@@ -2,6 +2,7 @@ import type { GLTF } from '@gltf-transform/core'
 import { Color, Quaternion, Matrix4, Box3, Vector3 } from 'three'
 import { z } from 'zod'
 import { basis, rotationOf } from './optics.js'
+import { focusDistance, aperture } from './animation.js'
 import { sceneSchema } from './schema.js'
 import type { Scene, Model } from './types.js'
 
@@ -102,6 +103,46 @@ export function readShot(bytes: Uint8Array) {
   return shotSchema.parse(shot)
 }
 
+function projectedBounds(model: Model, axes: Matrix4, names: string[]) {
+  const project = axes.clone().transpose()
+  const bounds = new Box3(),
+    point = new Vector3(),
+    matrix = new Matrix4()
+  for (const name of names) {
+    if (!Object.hasOwn(model.objects, name)) throw Error('Unknown object ' + name)
+    const instance = model.objects[name]
+    matrix.fromArray(instance.matrix).premultiply(project)
+    const { positions, indices } = model.meshes[instance.mesh]
+    for (const index of indices)
+      bounds.expandByPoint(point.fromArray(positions, 3 * index).applyMatrix4(matrix))
+  }
+
+  if (bounds.isEmpty()) throw Error('No focus geometry')
+  return bounds
+}
+
+// In orthographic projection, blur diameter grows linearly with axial
+// distance from focus. Centering the depth range minimizes the worst blur.
+export function focusCamera(
+  { scene, model }: { scene: Scene; model: Model },
+  subjects: string[],
+  diameter: number,
+  height = 800,
+) {
+  const { eye, target, span } = scene.camera
+  const { right, up, forward } = basis(eye, target)
+  const bounds = projectedBounds(model, new Matrix4().makeBasis(right, up, forward), subjects)
+  const origin = new Vector3(...eye).dot(forward)
+  const near = bounds.min.z - origin,
+    far = bounds.max.z - origin
+  if (near <= 0) throw Error('Focus subjects must lie in front of the camera')
+  const distance = focusDistance.parse((near + far) / 2)
+  const camera = { aperture: aperture.parse(diameter), focusDistance: distance }
+  const maxBlurPixels =
+    (((diameter * (far - near)) / (2 * distance)) * z.int().min(1).max(4096).parse(height)) / span
+  return { near, far, maxBlurPixels, changes: { camera } }
+}
+
 // Fit in the camera's coordinate system so a tall portrait and a wide
 // product shot share the same framing rule, including rotated children.
 export function fitShot(shot: z.infer<typeof shotSchema>, model: Model, fill: number) {
@@ -109,16 +150,7 @@ export function fitShot(shot: z.infer<typeof shotSchema>, model: Model, fill: nu
   const { camera, aspect } = shot
   const { right, up, forward } = basis(camera.eye, camera.target)
   const axes = new Matrix4().makeBasis(right, up, forward)
-  const project = axes.clone().transpose()
-  const bounds = new Box3(),
-    point = new Vector3(),
-    matrix = new Matrix4()
-  for (const instance of Object.values(model.objects)) {
-    matrix.fromArray(instance.matrix).premultiply(project)
-    const { positions } = model.meshes[instance.mesh]
-    for (let i = 0; i < positions.length; i += 3)
-      bounds.expandByPoint(point.fromArray(positions, i).applyMatrix4(matrix))
-  }
+  const bounds = projectedBounds(model, axes, Object.keys(model.objects))
   const size = bounds.getSize(new Vector3())
   const span = Math.max(size.y, size.x / aspect) / fill
   if (!(span > 0)) throw Error('Model has no projected extent')
@@ -128,7 +160,11 @@ export function fitShot(shot: z.infer<typeof shotSchema>, model: Model, fill: nu
   function move(position: number[]) {
     return new Vector3().fromArray(position).sub(origin).multiplyScalar(scale).add(target).toArray()
   }
-  const distance = Math.max(new Vector3(...camera.eye).distanceTo(origin) * scale, size.z / 2 + span)
+  const originalDistance = new Vector3(...camera.eye).distanceTo(origin)
+  const distance = Math.max(originalDistance * scale, size.z / 2 + span)
+  // Keep the focus plane relative to the subject and preserve the cone angle
+  // even if fit moves the eye back to clear a deep model.
+  const focus = distance + ((camera.focusDistance ?? originalDistance) - originalDistance) * scale
   const eye = target.clone().addScaledVector(forward, -distance)
   const lights = Object.fromEntries(
     Object.entries(shot.lights).map(([id, l]) => [
@@ -146,6 +182,14 @@ export function fitShot(shot: z.infer<typeof shotSchema>, model: Model, fill: nu
   return shotSchema.parse({
     ...shot,
     lights,
-    camera: { eye: eye.toArray(), target: target.toArray(), span },
+    camera: {
+      eye: eye.toArray(),
+      target: target.toArray(),
+      span,
+      ...(camera.focusDistance != null ? { focusDistance: focus } : {}),
+      ...(camera.aperture
+        ? { aperture: (camera.aperture * focus) / (camera.focusDistance ?? originalDistance) }
+        : {}),
+    },
   })
 }

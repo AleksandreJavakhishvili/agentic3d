@@ -120,8 +120,11 @@ export function encodeFrame(
   const lights = panels(scene)
   // Flag bit 29 adds a third float4 to every material only for textured frames.
   const textured = materials.some((name) => scene.materials[name].grain)
+  // Bit 28 adds a camera float4 with disk radius and focus distance.
+  const lens = (scene.camera.aperture ?? 0) > 0
+  const cameraFloats = lens ? 20 : 16
   const raw = new ArrayBuffer(
-    24 + 64 + 32 * n + (textured ? 48 : 32) * materials.length + 64 * lights.length,
+    24 + cameraFloats * 4 + 32 * n + (textured ? 48 : 32) * materials.length + 64 * lights.length,
   )
   new Uint32Array(raw, 0, 6).set([
     n / 3,
@@ -131,12 +134,13 @@ export function encodeFrame(
     height,
     samples +
       sampleSeed * 0x1000 +
+      (lens ? 0x10000000 : 0) +
       (textured ? 0x20000000 : 0) +
       (adaptive ? 0x80000000 : 0) +
       (sampler === 'progressive' ? 0x40000000 : 0),
   ])
   const data = new Float32Array(raw, 24)
-  let cursor = 16,
+  let cursor = cameraFloats,
     bottom = Infinity
   const v = new Vector3(),
     normal = new Vector3(),
@@ -203,6 +207,10 @@ export function encodeFrame(
     ...forward.toArray(),
     ((scene.environment?.yaw ?? 0) * Math.PI) / 180,
   ])
+  if (lens) {
+    data[16] = scene.camera.aperture! / 2
+    data[17] = scene.camera.focusDistance ?? Math.hypot(...eye.map((v, i) => v - target[i]))
+  }
   for (const name of materials) {
     const m = scene.materials[name]
     data.set(

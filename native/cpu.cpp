@@ -229,7 +229,7 @@ struct Scene {
     BVH bvh;
     std::vector<Material> materials;
     std::vector<Panel> lights;
-    F4 eye,right,up,forward;
+    F4 eye,right,up,forward,lens{};
     float floorHit(Ray r) const {
         if (!r.d.z) return inf;
         float t=(eye.w-r.o.z)/r.d.z;
@@ -380,6 +380,7 @@ Frame load(Input& in,Scene& scene) {
     if (!w || !h || !s || std::uint64_t(w)*h>std::vector<F4>().max_size())
         throw std::runtime_error("invalid frame dimensions or sample count");
     scene.eye=in.vec(); scene.right=in.vec(); scene.up=in.vec(); scene.forward=in.vec();
+    if (header[5]&0x10000000u) scene.lens=in.vec();
     scene.forward.v=unit(scene.forward.v);
     if (nt>4000000) throw std::runtime_error("too many triangles");
     auto& b=scene.bvh;
@@ -434,7 +435,14 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels) {
                     }
                     float dx=x+rng.next(), dy=y-rng.next();
                     V o=scene.eye.v+scene.right.v*(dx*scale)+scene.up.v*(dy*scale);
-                    V value=scene.trace({o,scene.forward.v},rng,s,samples,spectral);
+                    V direction=scene.forward.v;
+                    if (scene.lens.v.x>0) {
+                        float u=rng.next(), v=rng.next();
+                        V offset=lensOffset(scene.right.v,scene.up.v,scene.lens.v.x,u,v);
+                        o=o+offset;
+                        direction=unit(direction*scene.lens.v.y-offset);
+                    }
+                    V value=scene.trace({o,direction},rng,s,samples,spectral);
                     count=s+1;
                     sum=sum+value;
                     if (!adaptive) continue;

@@ -33,5 +33,5 @@ tube(gold,[[-.6,0,1.9],[.6,0,1.9]],.1,['round','round'])
 light([-4,-5,7],4,600)
 light([4,1,4],3,220)
 // scene(eye,target,span) returns JSON. save writes scene.json and result.png in cwd.
-// Orthographic, 1024 square, 64 samples denoised. Options include backend, width, height, samples.
+// Orthographic, 1024 square, 64 samples denoised. Options include backend, width, height, samples, lens:{aperture,focusDistance} in mm.
 await save([2,-9,4],[0,0,1],4,{autoExposure:true})`)

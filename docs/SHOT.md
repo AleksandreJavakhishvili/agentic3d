@@ -2,6 +2,22 @@
 
 Use **Scene → GLB** in the desktop or browser reviewer. Selecting a render exports its saved model, materials, camera, lights and aspect ratio, including temporary edits. Live preview uses the authored camera at 4:3. Orbiting changes only the viewport. The JSON button keeps the source construction parameters.
 
+## Focus and depth of field
+
+The CPU and Metal tracers sample a circular aperture for each camera ray. The camera stays orthographic. Set `camera.aperture` to the aperture diameter in mm. Zero or omission keeps the entire shot sharp. `camera.focusDistance` is the axial distance in mm from the eye to the sharp plane. Set it to null or omit it to follow the target. Both numbers support [animation tracks](ANIMATION.md). Increase samples for shallow focus.
+
+Use `focus_camera` in the CLI, MCP or SDK with object IDs from `inspect`. For example, load `examples/mesh.json` in a disposable workspace and run the following command.
+
+```sh
+npm run -s x focus_camera '{"subjects":["front"],"aperture":2,"height":800}'
+```
+
+The command returns a camera patch for a temporary render or a revisioned edit. It measures the near and far depths of the selected geometry along the viewing axis and focuses halfway between them. It includes hidden surfaces. Choose feature IDs such as eyes or gems for more precise placement. For moving scenes, supply the desired pose or time and sample the same time in the render. An active lens track overrides a static camera edit.
+
+The predicted geometric blur diameter in pixels at axial depth D is `aperture × |D − focusDistance| / focusDistance × height / span`. The reported `maxBlurPixels` is the maximum across the selection at the requested image height. Halve the aperture to halve this estimate. The estimate excludes noise, pixel filtering and denoising. Focus does not change the geometric visibility masks.
+
+GLB shot metadata retains lens settings. Standard GLB cameras and the WebGL preview display the all-sharp projection. Fitting a shot scales focus offset relative to the subject and preserves the aperture cone angle.
+
 ## Panel shadows in WebGL
 
 For a moving object over a tabletop, enable `previewShadow` on the key light first. An empty object selects the defaults. The setting works in Live 3D and packaged sandbox games with `game.lighting` set to `"studio"`. [Orbit Arcade](../examples/orbit-arcade.json) uses a 1024-pixel key map and a 512-pixel animated rim map.

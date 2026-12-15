@@ -25,7 +25,14 @@ function settingsFor(scene: Frame['scene'], options: BakeOptions, defaultDuratio
   const staticTracks =
     scene.animation?.tracks
       .map((t) => t.target)
-      .filter((t) => t === 'camera.span' || t === 'exposure' || t.endsWith('.power')) ?? []
+      .filter(
+        (t) =>
+          t === 'camera.span' ||
+          t === 'camera.aperture' ||
+          t === 'camera.focusDistance' ||
+          t === 'exposure' ||
+          t.endsWith('.power'),
+      ) ?? []
   return { fps, duration: duration!, interpolation, staticTracks }
 }
 

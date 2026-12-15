@@ -62,12 +62,12 @@ import { flightShape, runShape, sweepShape, fly, sweep, packageDrone } from './d
 import { searchShape, screenCuts } from './diamond/search.js'
 import { diamondShape, diamondLab, stoneIor } from './diamond/lab.js'
 import { expandedPhysics } from './game/prefabs.js'
-import { readShot, aspectSchema, fitShot, sceneShot } from './shot.js'
+import { readShot, aspectSchema, fitShot, focusCamera, sceneShot } from './shot.js'
 import { lightingShape, optimizeLighting } from './lighting.js'
 import { importOBJ } from './assets.js'
 import { id } from './schema.js'
 import { exportCad } from './cad.js'
-import { sampleScene } from './animation.js'
+import { aperture, sampleScene } from './animation.js'
 import { ballisticTuning, tuneBallistic } from './physics/tune-ballistic.js'
 import { sliderTuning, tuneSlider, hingeTuning, tuneHinge } from './physics/tune-drive.js'
 import { refinePhysics, refinementWatches, refinementOptions } from './physics/refinement.js'
@@ -179,7 +179,7 @@ const output = {
   motion: bakeSchema
     .optional()
     .describe(
-      'Bake animation, simulation or sandbox replay through the captured tick. Zoom, exposure and power remain static.',
+      'Bake animation, simulation or sandbox replay through the captured tick. Zoom, aperture, focus, exposure and power remain static.',
     ),
   shot: z.boolean().default(true),
   aspect: aspectSchema.optional(),
@@ -322,6 +322,20 @@ export const commands = {
     'Compare loose cuts or round eternity-band stones under rotating lights. Returns optical estimates, scene files and an offline report without editing history.',
     { ...read, ...diamondShape },
     (store, { revision, ...options }) => diamondLab(store.get(revision), options),
+  ),
+  focus_camera: command(
+    'Focus a native camera on named objects at a sampled pose. Returns a temporary camera patch and maximum blur diameter in pixels across the selected geometry.',
+    {
+      ...poseRead,
+      subjects: z.array(z.string().min(1)).min(1).max(256),
+      aperture,
+      height: z.int().min(1).max(4096).default(800),
+    },
+    async (store, { subjects, aperture, height, ...pose }) => {
+      const record = store.get(pose.revision)
+      const frame = await exportFrame(record.scene, pose)
+      return { revision: record.revision, ...focusCamera(frame, subjects, aperture, height) }
+    },
   ),
   optimize_lighting: command(
     'Compare temporary lighting edits. Set verify to select the winner at final render quality.',

@@ -1,6 +1,16 @@
 import { z } from 'zod'
 import type { Scene } from './types.js'
 
+export const aperture = z
+  .number()
+  .min(0)
+  .max(10000)
+  .describe('Native orthographic lens diameter in mm, zero disables depth of field')
+export const focusDistance = z
+  .number()
+  .min(0.001)
+  .max(40000)
+  .describe('Distance from eye to the sharp plane along the view axis in mm')
 const coordinate = z.number().min(-10000).max(10000)
 const vector = z.tuple([coordinate, coordinate, coordinate])
 type Vector = z.infer<typeof vector>
@@ -31,6 +41,16 @@ const track = z.union([
     target: z.string().regex(/^lights\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.power$/),
     interpolation,
     keys: keys(z.number().min(0).max(1e6)),
+  }),
+  z.strictObject({
+    target: z.literal('camera.aperture'),
+    interpolation,
+    keys: keys(aperture),
+  }),
+  z.strictObject({
+    target: z.literal('camera.focusDistance'),
+    interpolation,
+    keys: keys(focusDistance),
   }),
   z.strictObject({
     target: z.literal('camera.span'),
@@ -197,7 +217,8 @@ export function stageSampler(scene: Scene) {
       const value = sampleTrack(track, time)
       if (typeof value === 'number') {
         if (group === 'exposure') result.exposure = value
-        else if (group === 'camera') result.camera.span = value
+        else if (group === 'camera' && (id === 'span' || id === 'aperture' || id === 'focusDistance'))
+          result.camera[id] = value
         else result.lights[id].power = value
       } else if (group === 'camera') result.camera[id === 'eye' ? 'eye' : 'target'] = [...value]
       else if (group === 'lights') result.lights[id].position = [...value]

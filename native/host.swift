@@ -35,7 +35,8 @@ struct Scene {
         imageBytes = width * height * 16
         let vertexBytes = triangles * 3 * 16
         let materialBytes = materialCount * (header[5] & 0x20000000 != 0 ? 48 : 32)
-        let expected = headerBytes + 64 + vertexBytes * 2 + materialBytes + lightCount * 64
+        let cameraBytes = header[5] & 0x10000000 != 0 ? 80 : 64
+        let expected = headerBytes + cameraBytes + vertexBytes * 2 + materialBytes + lightCount * 64
         guard data.count == expected else {
             throw HostError("Expected \(expected) scene bytes, got \(data.count)")
         }
@@ -55,7 +56,7 @@ struct Scene {
             return buffer
         }
 
-        settings = try readBuffer(64)
+        settings = try readBuffer(cameraBytes)
         vertices = try readBuffer(vertexBytes)
         let points = vertices.contents().assumingMemoryBound(to: SIMD4<Float>.self)
         for index in 0..<(triangles * 3) {

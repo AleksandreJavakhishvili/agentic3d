@@ -5,7 +5,7 @@ import { subdivisionSchema } from './subdivision.js'
 import { droneSchema } from './drone/scenario.js'
 import { shapeSchema } from './modeling.js'
 import { gameSchema } from './game.js'
-import { animationSchema } from './animation.js'
+import { animationSchema, aperture, focusDistance } from './animation.js'
 import { bodyMasses, physicsSchema, solverSettings } from './physics.js'
 import { assetSchema, referenceBounds } from './assets.js'
 import { z } from 'zod'
@@ -14,7 +14,13 @@ export { id }
 const coordinate = z.number().min(-10000).max(10000)
 const vec = z.tuple([coordinate, coordinate, coordinate])
 const color = z.string().regex(/^#[a-fA-F0-9]{6}$/)
-const camera = z.strictObject({ eye: vec, target: vec, span: z.number().min(0.01).max(10000) })
+const camera = z.strictObject({
+  eye: vec,
+  target: vec,
+  span: z.number().min(0.01).max(10000),
+  aperture: aperture.optional(),
+  focusDistance: focusDistance.nullable().optional(),
+})
 const light = z.strictObject({
   previewShadow: z
     .strictObject({

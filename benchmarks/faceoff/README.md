@@ -47,3 +47,5 @@ Run in a disposable checkout from the studio root with native renderers built an
 ## Follow-up surface study
 
 After reproducing the Agentic3D scene, run `node --import tsx benchmarks/faceoff/grain.ts ../Ringside/grain` on a Metal host. The study renders a baseline and a second image with procedural grain on both skin materials. Open the generated `review.html` and reveal the labels to check image order. The original camera, lights, geometry, exposure and 256-sample settings are fixed. This is an engineering follow-up excluded from the artist scores and token counts. The highlights on the shoulders break up, while the proportions, hair and silhouettes remain unchanged.
+
+The same script also renders `focus.png` and `focus.html`. The SDK locates the two pupil meshes and calculates focus from their joint depth range at a 3.6 mm aperture. The study keeps the textured skin in both frames. At 800 pixels high the predicted maximum geometric blur on the pupil meshes was 0.59 pixels. The softened light banks and some foreground glove softness are effects of sampling the lens.

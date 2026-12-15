@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { focusCamera } from '../../src/shot.js'
 import { evaluate } from '../../src/scene.js'
 import { traceImage } from '../../src/tracer.js'
 import { reviewPair } from '../../src/render-review.js'
@@ -32,3 +33,20 @@ console.log({
   detailedMs: detailed.elapsedMs,
   hashes: review.hashes,
 })
+
+const pupils = Object.keys(frame.model.objects).filter(
+  (name) => frame.model.objects[name].material === 'pupil',
+)
+const {
+  changes: { camera: lens },
+  maxBlurPixels,
+} = focusCamera(frame, pupils, 3.6, settings.height)
+Object.assign(frame.scene.camera, lens)
+const focused = await traceImage(frame, settings)
+writeFileSync(join(out, 'focus.png'), focused.png)
+const focusReview = reviewPair(
+  { label: 'Grain', png: detailed.png },
+  { label: 'Grain + focus', png: focused.png },
+)
+writeFileSync(join(out, 'focus.html'), focusReview.html)
+console.log({ lens, maxBlurPixels, focusMs: focused.elapsedMs, hashes: focusReview.hashes })

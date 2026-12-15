@@ -14,6 +14,8 @@ folder, backend, count = sys.argv[sys.argv.index("--") + 1:]
 folder = Path(folder)
 raw = (folder / "frame.bin").read_bytes()
 triangles, materials, panels, width, height, flags = struct.unpack_from("<6I", raw)
+if flags & 0x10000000:
+    raise ValueError("Matched Cycles control requires aperture zero")
 if flags & 0x20000000:
     raise ValueError("Matched Cycles control requires untextured materials")
 data = np.frombuffer(raw, dtype="<f4", offset=24).reshape((-1, 4))

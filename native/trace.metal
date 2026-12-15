@@ -84,6 +84,12 @@ kernel void trace(
         ray r;
         r.origin=camera[0].xyz+(camera[1].xyz*pixel.x-camera[2].xyz*pixel.y)*camera[1].w/float(config.y);
         r.direction=camera[3].xyz;
+        if(config.z&0x10000000u){
+            float u=random01(seed), v=random01(seed);
+            float3 offset=lensOffset(camera[1].xyz,camera[2].xyz,camera[4].x,u,v);
+            r.origin+=offset;
+            r.direction=unit(r.direction*camera[4].y-offset);
+        }
         r.min_distance=eps;
         r.max_distance=1e8f;
         float3 throughput=1, sum=0;

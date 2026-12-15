@@ -128,3 +128,10 @@ inline GrainSurface surfaceGrain(V p,V n,V geometry,V view,V color,float roughne
     }
     return {n,V{saturate(tint.x),saturate(tint.y),saturate(tint.z)},finish};
 }
+
+// Sample a circular entrance pupil around the orthographic chief ray.
+// All samples for one image point meet on the plane perpendicular to forward.
+inline V lensOffset(V right,V up,float radius,float u,float v) {
+    float angle=6.28318530718f*v;
+    return (right*cos(angle)+up*sin(angle))*(radius*sqrt(u));
+}

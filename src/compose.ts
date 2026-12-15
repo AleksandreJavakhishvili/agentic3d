@@ -11,6 +11,7 @@ import { traceImage, type TraceOptions } from './tracer.js'
 import type { Scene, Material } from './types.js'
 
 type XYZ = [number, number, number]
+type Lens = Pick<Scene['camera'], 'aperture' | 'focusDistance'>
 type Shape = 'box' | 'sphere' | 'cone' | 'cylinder' | z.input<typeof shapeSchema>
 export function compose(name: string) {
   const materials: Scene['materials'] = Object.create(null)
@@ -105,7 +106,7 @@ export function compose(name: string) {
   function light(position: XYZ, size: number, power: number, color = '#ffffff', target?: XYZ) {
     panels.push({ position, size, power, color, target })
   }
-  function scene(eye: XYZ, target: XYZ, span: number) {
+  function scene(eye: XYZ, target: XYZ, span: number, lens?: Lens) {
     const lights = Object.fromEntries(
       panels.map((p, i) => ['light' + i, { ...p, target: p.target ?? target }]),
     )
@@ -117,7 +118,7 @@ export function compose(name: string) {
       materials,
       shapes,
       parts,
-      camera: { eye, target, span },
+      camera: { ...lens, eye, target, span },
       lights,
       exposure: 0,
     })
@@ -126,11 +127,14 @@ export function compose(name: string) {
     eye: XYZ,
     target: XYZ,
     span: number,
-    options: Partial<TraceOptions> & { autoExposure?: boolean | z.input<typeof meterSchema> } = {},
+    options: Partial<TraceOptions> & {
+      lens?: Lens
+      autoExposure?: boolean | z.input<typeof meterSchema>
+    } = {},
     dir = '.',
   ) {
-    const frame = evaluate(scene(eye, target, span))
-    const { autoExposure, ...render } = options
+    const { autoExposure, lens, ...render } = options
+    const frame = evaluate(scene(eye, target, span, lens))
     const settings: TraceOptions = {
       width: 1024,
       height: 1024,

@@ -75,7 +75,7 @@ export function openStudio() {
   }
 }
 export { glb } from './glb.js'
-export { readShot, fitShot, sceneShot } from './shot.js'
+export { readShot, fitShot, focusCamera, sceneShot } from './shot.js'
 export { createRecorder, type Recording } from './game/inputs.js'
 export { compareGame } from './game/compare.js'
 export { jumpRoute } from './game/jump-route.js'

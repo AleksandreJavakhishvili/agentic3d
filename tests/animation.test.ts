@@ -194,3 +194,12 @@ test('bounds the number of distinct tracks and total key count', () => {
   ] as const)
     assert.equal(animationSchema.safeParse({ duration: 1, tracks: tracks(count, length) }).success, ok)
 })
+
+test('a focus pull interpolates lens settings independently of composition', () => {
+  const input = animated([track('camera.aperture', 0, 4), track('camera.focusDistance', 8, 12)])
+  const { camera } = sampleScene(input, 1.5)
+  assert.deepEqual(camera, { ...scene.camera, aperture: 2, focusDistance: 10 })
+  assert.equal(input.camera.aperture, undefined)
+  assert.throws(() => animated([track('camera.focusDistance', 0, 1)]))
+  assert.throws(() => animated([track('camera.aperture', -1, 0)]))
+})

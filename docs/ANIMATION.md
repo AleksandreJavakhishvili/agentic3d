@@ -31,6 +31,8 @@ Replace `id` with an existing authored part or light name. For [prefabs](PREFABS
 | `parts.id.position`, `lights.id.position` | XYZ in mm, Z up             |
 | `parts.id.rotation`                       | XYZ Euler angles in degrees |
 | `camera.eye`, `camera.target`             | XYZ in mm, Z up             |
+| `camera.aperture`                         | 0 to 10,000 mm diameter     |
+| `camera.focusDistance`                    | 0.001 to 40,000 mm along the camera axis |
 | `camera.span`                             | 0.01 to 10,000 mm           |
 | `lights.id.power`                         | 0 to 1,000,000              |
 | `exposure`                                | −8 to +8 stops              |
