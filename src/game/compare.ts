@@ -1,3 +1,5 @@
+import { comparedRange, prepareRange, compareActions, maxTickShift } from './action-comparison.js'
+import { totalTicks } from '../recording.js'
 import { z } from 'zod'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { angle } from '../physics/rotation-sweep.js'
@@ -9,6 +11,7 @@ import { createSession } from './session.js'
 
 export const gameComparison = z.strictObject({
   inputs: inputSchema,
+  actionRange: comparedRange.extend({ maxTickShift }).optional(),
   maxSignalShift,
   ...referenceShape,
   against: solverSettings.describe('Override the second session only. Use {} to check repeatability.'),
@@ -190,6 +193,15 @@ export async function compareGame(frame: Frame, request: z.input<typeof gameComp
     if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown entity ' + name)
   const { frame: base, ...original } = gameVariant(frame, {})
   const { frame: variant, ...against } = gameVariant(frame, options.against)
+  const range = options.actionRange && prepareRange(options.inputs, options.actionRange)
+  if (range && 2 * totalTicks(options.inputs) * (1 + range.starts.length) > 240000)
+    throw Error('Action comparison exceeds 240000 replay ticks')
+  const actionComparison =
+    range &&
+    (await compareActions(base, variant, range, {
+      maxSignalShift: options.maxSignalShift,
+      maxTickShift: options.actionRange?.maxTickShift,
+    }))
   const logs =
     options.maxSignalShift === undefined
       ? undefined
@@ -201,6 +213,10 @@ export async function compareGame(frame: Frame, request: z.input<typeof gameComp
       const result = compare(left, right, names, options)
       return {
         ...result,
+        ...(actionComparison && {
+          actionComparison,
+          matched: result.matched && actionComparison.matched,
+        }),
         ...(logs && { signalComparison: logs.left.compare(logs.right, logs.tolerance) }),
         ...(left.reference?.slider &&
           right.reference?.slider && {

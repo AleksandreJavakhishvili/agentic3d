@@ -468,6 +468,29 @@ Both runs emit 21 signals. Rule zero fires at tick 644 in the original and 641 i
 
 To trace the second run in detail, use the same recording with `trace_game` and `"changes":{"solver":{"backend":"rapier"}}`. This patch also works with `play`, `package_game` and `edit`. It preserves body definitions and accepts a substep count. To test a native velocity motor, use `"solver":{"predictTravel":{"shuttle":"exponential"}}` or set the named motor to `false` to restore default integration. This setting applies to top-level joints. Use the [free slider reference](PHYSICS.md#check-a-slider-against-free-motion) to measure travel and speed errors through game-driven reversals. If the patch also replaces `physics`, solver settings apply to the replacement. Only `edit` saves the change.
 
+### Compare a range of press timings
+
+Add `actionRange` to `compare_game` to test how a solver change affects nearby inputs. The original recording still runs unchanged. Each extra pair starts at spawn with the same steering and one retimed press. Use `from` and `through` for the inclusive start ticks. Set `press` to select an existing press by its one-based index when there are several. With no recorded press, omit `press` to insert one. Set `hold` for the new duration (default one tick).
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/return-trip.json >/dev/null
+  node -e '
+    const replay = require("./examples/replays/return-trip.json")
+    const actionRange = {press:2, from:699, through:700}
+    console.log(JSON.stringify({...replay,actionRange,against:{backend:"rapier"}}))
+  ' | npm run -s x compare_game -
+)
+```
+
+The original recording won on both engines. At tick 699 both still won. At tick 700 only native won. In `actionComparison`, `lostWins` contains the interval 700–700. Reversing the engines gives the same interval in `gainedWins`.
+
+- Every extra pair checks final status and score, and whether only one session ended before the requested press. Set `actionRange.maxTickShift` to bound the difference between final ticks. Top-level `maxSignalShift` also checks the ordered events and decisions of each pair.
+- `different` groups failing start ticks. `firstMismatch` gives the earliest start, both outcomes and failure reasons. Set `actionRange.includeReplay` to true to return the first failing recording in `actionComparison.replay`. Pass its inputs to `trace_game` or use the recording as `package_game.replay`. Only the original replay receives pose and motor trajectory checks.
+- `conflicts` lists skipped starts that would merge with another press. `tested` counts the remaining starts. `unreached` lists pairs where both sessions ended before the press. An entirely conflicting range raises an error. A range in which no pair reached the press fails the comparison.
+- A range failure also makes the overall `matched` false. The maximum is 256 candidate starts and 240,000 total requested replay ticks, including both original runs and both sides of every tested start.
+
 ## Find an action window
 
 Give `time_action` the movement you want to keep and the range of ticks where a jump, switch press or brake might work. It starts each trial from spawn and runs the actual sandbox rules. The same command is available from the CLI, MCP and `studio.call`. Use `timeAction(evaluate(scene), options)` directly in the SDK for an in-memory scene.

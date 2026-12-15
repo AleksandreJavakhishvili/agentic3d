@@ -352,9 +352,11 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     revision: pin,
     changes: patch,
     ...winning,
+    actionRange: { from: 90, through: 92 },
     maxSignalShift: 0,
     against: { backend: 'rapier' },
   })
+  assert.equal(compared.actionComparison.tested, 3)
   assert.ok(compared.signalComparison.originalCount > 0)
   assert.equal(compared.against.ticks, 126)
   assert.equal(compared.original.backend, 'native')

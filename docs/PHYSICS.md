@@ -1399,6 +1399,23 @@ Before applying a proposed edit, include gameplay inputs near the edges of the w
 {"inputs":[{"x":0,"y":0,"ticks":47},{"x":0,"y":0,"ticks":1,"action":true},{"x":0,"y":0,"ticks":132}]}
 ```
 
+#### Check nearby inputs before accepting a solver
+
+For either tuner, add an [action range](SANDBOX.md#compare-a-range-of-press-timings) to a replay case. The tuner compares every candidate against the current solver on each retimed recording. It uses the request's `maxTickShift` and `maxSignalShift` when provided. Each pair counts toward the same 240,000-tick budget. The extra comparisons protect gameplay. Include a separate full case for each input that needs mechanical error bounds too.
+
+With Weighted Rotor open, this example tests the eight-substep candidate on the original cases and brake presses 47–49.
+
+```sh
+node -e '
+  const request = require("./examples/requests/tune-hinge.json")
+  request.alternatives = [{backend:"rapier",substeps:8}]
+  request.cases[1].actionRange = {from:47,through:49}
+  console.log(JSON.stringify(request))
+' | npm run -s x tune_hinge -
+```
+
+The candidate still wins the recorded game. Its second case reports `actionRange` in `failures` and `actionComparison.firstMismatch.start` equals 48. No edit is proposed. Reducing the upper bound to 47 removes this failing input, so the reported coverage matters when reviewing a proposal.
+
 ### Drive a body against a sustained contact
 
 Set `predictTravel` to `"sustained"` on a native velocity motor when a slider or hinge pushes a load already touching it. The [guided payload](../examples/guided-payload.json) starts a carriage against a sphere on a parallel guide. Run this in a temporary workspace.

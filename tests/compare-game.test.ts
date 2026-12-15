@@ -200,3 +200,66 @@ test('ordered signal matching catches missing, reordered and changed events beyo
   assert.equal(a.compare(b, 0).firstMismatch?.reason, 'timing')
   assert.equal(a.compare(b, 0).peakShift, null)
 })
+
+test('a retimed second press exposes a lost win and reversing the comparison exposes a gain', async () => {
+  const actionRange = { press: 2, from: 699, through: 700, includeReplay: true }
+  for (const backend of ['native', 'rapier'] as const) {
+    const frame = evaluate({ ...shuttle, physics: { ...shuttle.physics, backend } })
+    const result = await compareGame(frame, {
+      ...route,
+      actionRange,
+      against: { backend: backend === 'native' ? 'rapier' : 'native' },
+    })
+    assert.equal(result.original.status, 'won')
+    assert.equal(result.against.status, 'won')
+    const r = result.actionComparison!
+    assert.equal(r.tested, 2)
+    assert.equal(r.firstMismatch?.start, 700)
+    assert.ok(r.replay)
+    const replayed = await compareGame(frame, {
+      ...r.replay,
+      against: { backend: backend === 'native' ? 'rapier' : 'native' },
+    })
+    assert.equal(replayed.original.status, r.firstMismatch?.original.status)
+    assert.equal(replayed.against.status, r.firstMismatch?.against.status)
+    assert.deepEqual(r.different, [{ from: 700, through: 700 }])
+    assert.deepEqual(backend === 'native' ? r.lostWins : r.gainedWins, r.different)
+  }
+})
+
+test('action comparison validates conflicts and budgets before running and flags unreachable input', async () => {
+  const frame = evaluate(shuttle)
+  const query = { ...route, against: {} }
+  await assert.rejects(
+    compareGame(frame, { ...query, actionRange: { from: 3, through: 5 } }),
+    /Select which press/,
+  )
+  await assert.rejects(
+    compareGame(frame, { ...query, actionRange: { press: 1, from: 670, through: 672 } }),
+    /conflict/,
+  )
+  await assert.rejects(
+    compareGame(frame, { ...query, actionRange: { press: 1, from: 1, through: 150 } }),
+    /240000/,
+  )
+  const result = await compareGame(frame, {
+    ...query,
+    actionRange: { press: 1, from: 669, through: 673 },
+  })
+  assert.equal(result.actionComparison?.tested, 2)
+  assert.deepEqual(result.actionComparison?.conflicts, [{ from: 670, through: 672 }])
+  const early = evaluate({
+    ...beacon,
+    game: {
+      ...beacon.game,
+      rules: [{ on: { type: 'timer', ticks: 2 }, actions: [{ type: 'finish', status: 'won' }] }],
+    },
+  })
+  const r = await compareGame(early, {
+    inputs: [{ x: 0, y: 0, ticks: 6 }],
+    against: {},
+    actionRange: { from: 3, through: 6 },
+  })
+  assert.deepEqual(r.actionComparison?.unreached, [{ from: 3, through: 6 }])
+  assert.equal(r.matched, false)
+})

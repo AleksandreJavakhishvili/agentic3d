@@ -1,3 +1,4 @@
+import { comparedRange, prepareRange, compareActions, maxTickShift } from '../game/action-comparison.js'
 import { z } from 'zod'
 import { SignalLog, maxSignalShift } from '../game/signals.js'
 import { recording } from '../game/inputs.js'
@@ -6,7 +7,7 @@ import { simulationOverrides, simulationScene, simulationTick } from '../motion.
 import { simulate, solverSettings, withSolver } from '../physics.js'
 import { totalTicks } from '../recording.js'
 import { evaluate } from '../scene.js'
-import type { Scene } from '../types.js'
+import type { Frame, Scene } from '../types.js'
 import { freeHingeSchema } from './free-hinge.js'
 import { freeSliderSchema } from './free-slider.js'
 
@@ -27,16 +28,12 @@ const common = {
     .optional()
     .describe('Maximum fixed attachment rotation error in radians. Enables fixed attachments.'),
   cases: z
-    .array(z.union([loadCase, recording]))
+    .array(z.union([loadCase, recording.extend({ actionRange: comparedRange.optional() })]))
     .min(1)
     .max(8),
   alternatives: z.array(solverSettings).min(1).max(12).optional(),
   maxSignalShift,
-  maxTickShift: z
-    .int()
-    .nonnegative()
-    .optional()
-    .describe('Maximum absolute shift in the last replay tick relative to the current solver'),
+  maxTickShift,
   crossing: z.enum(['match', 'required', 'ignore']).default('match'),
 }
 
@@ -68,13 +65,16 @@ async function measure<T>(
   request: Request,
   baseline?: Outcome,
   baselineSignals?: SignalLog,
+  comparison?: { original: Frame; range: ReturnType<typeof prepareRange> },
 ) {
   let reports: Reports, outcome: Outcome | undefined
+  let actionComparison: Awaited<ReturnType<typeof compareActions>> | undefined
   let signalComparison: ReturnType<SignalLog['compare']> | undefined
   if ('inputs' in c) {
     const log = baseline && baselineSignals ? new SignalLog() : baselineSignals
+    const frame = evaluate(scene)
     const trace = await traceGame(
-      evaluate(scene),
+      frame,
       {
         inputs: c.inputs,
         stride: totalTicks(c.inputs),
@@ -90,6 +90,8 @@ async function measure<T>(
     const { tick, score, status } = trace.samples.at(-1)!
     outcome = { tick, score, status }
     reports = trace
+    if (comparison)
+      actionComparison = await compareActions(comparison.original, frame, comparison.range, request)
   } else {
     reports = await simulate(evaluate(simulationScene(scene, c)), c.steps, c.steps, watch)
   }
@@ -97,6 +99,7 @@ async function measure<T>(
   if (!reference?.samples) throw Error('No measured drive motion')
   const { samples, expectedTick, actualTick, firstCrossingMismatch, assembly } = reference
   const failures: string[] = []
+  if (actionComparison && !actionComparison.matched) failures.push('actionRange')
   if (signalComparison && !signalComparison.matched) failures.push('signals')
   const metrics = assess(reports, failures)
   if (request.maxGapMm !== undefined || request.maxRotationRad !== undefined) {
@@ -131,6 +134,7 @@ async function measure<T>(
     firstCrossingMismatchTick: firstCrossingMismatch?.tick ?? null,
     outcome,
     ...(signalComparison && { signalComparison }),
+    ...(actionComparison && { actionComparison }),
     failures,
   }
 }
@@ -184,12 +188,17 @@ async function tune<T>(scene: Scene, request: Request, watch: Watch, assess: Ass
     { backend: 'rapier', predictTravel: { [joint]: false } },
     { backend: 'native', predictTravel: { [joint]: false } },
   ]
-  const ticks = request.cases.reduce((sum, c) => {
+  const ranges = request.cases.map((c) =>
+    'inputs' in c && c.actionRange ? prepareRange(c.inputs, c.actionRange) : undefined,
+  )
+  const ticks = request.cases.reduce((sum, c, i) => {
     const count = 'inputs' in c ? totalTicks(c.inputs) : c.steps
     if (!count) throw Error('Empty drive replay')
-    return sum + count
+    const pairedRuns = 2 * (ranges[i]?.starts.length ?? 0) * alternatives.length
+    return sum + count * (1 + alternatives.length + pairedRuns)
   }, 0)
-  if (ticks * (1 + alternatives.length) > 240000) throw Error('Drive tuning exceeds 240000 ticks')
+  if (ticks > 240000) throw Error('Drive tuning exceeds 240000 ticks')
+  const original = ranges.some(Boolean) ? evaluate(scene) : undefined
   type Measurement = ReturnType<typeof measure<T>> extends Promise<infer M> ? M : never
   const trials: {
     solver: z.input<typeof solverSettings>
@@ -221,6 +230,7 @@ async function tune<T>(scene: Scene, request: Request, watch: Watch, assess: Ass
       if (seen.has(key)) continue
       seen.add(key)
       for (const [i, c] of request.cases.entries()) {
+        const range = ranges[i]
         cases.push(
           await measure(
             watch,
@@ -230,6 +240,7 @@ async function tune<T>(scene: Scene, request: Request, watch: Watch, assess: Ass
             request,
             trials[0]?.cases[i].outcome,
             logs[i],
+            trials.length && range && original ? { original, range } : undefined,
           ),
         )
       }

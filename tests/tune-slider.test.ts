@@ -99,3 +99,26 @@ test('one tick finish drift can hide larger shifts in intermediate signals', asy
   assert.equal(relaxed.selected, 1)
   assert.equal(relaxed.trials[1].cases[0].signalComparison?.matched, true)
 })
+
+test('retimed recordings use the same signal limits and count both worlds in the tuning budget', async () => {
+  const timing = { from: 670, through: 672, press: 2 }
+  const r = await tuneSlider(scene, {
+    ...request,
+    cases: [{ ...replay, actionRange: timing }],
+    alternatives: [exponential],
+    maxSignalShift: 0,
+  })
+  const range = r.trials[1].cases[0].actionComparison!
+  assert.equal(range.tested, 3)
+  assert.deepEqual(range.lostWins, [])
+  assert.deepEqual(range.firstMismatch?.failures, ['signals'])
+  assert.equal(r.selected, null)
+  await assert.rejects(
+    tuneSlider(scene, {
+      ...request,
+      cases: [{ ...replay, actionRange: { ...timing, through: 789 } }],
+      alternatives: [exponential],
+    }),
+    /240000/,
+  )
+})

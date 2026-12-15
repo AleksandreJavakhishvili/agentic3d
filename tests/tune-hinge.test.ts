@@ -119,3 +119,28 @@ test('a more accurate crossing can still invalidate a previously winning input',
   assert.equal(r.selected, null)
   assert.equal(r.changes, null)
 })
+
+test('solver tuning probes neighboring brake timings even if the primary recording still wins', async () => {
+  const inputs = example.cases[1].inputs!
+  const options = { ...request, alternatives: [{ backend: 'rapier' as const, substeps: 8 }] }
+  const r = await tuneHinge(scene, {
+    ...options,
+    cases: [{ inputs, actionRange: { from: 47, through: 49 } }],
+  })
+  const c = r.trials[1].cases[0]
+  assert.equal(c.outcome?.status, 'won')
+  assert.deepEqual(c.failures, ['actionRange'])
+  assert.equal(c.actionComparison?.tested, 3)
+  assert.deepEqual(c.actionComparison?.lostWins, [{ from: 48, through: 48 }])
+  assert.equal(c.actionComparison?.firstMismatch?.start, 48)
+  assert.equal(c.actionComparison?.firstMismatch?.against.status, 'lost')
+  assert.equal(c.actionComparison?.firstMismatch?.signalComparison?.matched, false)
+  assert.equal(r.selected, null)
+  assert.equal(r.changes, null)
+  const safe = await tuneHinge(scene, {
+    ...options,
+    cases: [{ inputs, actionRange: { from: 46, through: 47 } }],
+  })
+  assert.equal(safe.selected, 1)
+  assert.equal(safe.trials[1].cases[0].actionComparison?.matched, true)
+})
