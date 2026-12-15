@@ -18,6 +18,42 @@ export function packInertia(
     b.inverseTensor.toArray(p, at + 13)
   } else b.invInertia.toArray(p, at + 4)
 }
+// bounds_v1 packs only active rotations. A compound shares one root row.
+export function rotationBatch(capacity: number) {
+  const stride = properties + 12
+  const offsets = new Map<Body, number>()
+  let batch: ReturnType<typeof fixedBatch> | undefined
+  return {
+    include(b: Body) {
+      if (offsets.has(b)) return
+      const at = 2 + stride * offsets.size
+      const p = (batch ??= fixedBatch('bounds_v1', 2 + capacity * stride)).packet
+      offsets.set(b, at + properties + 10)
+      if (b.invMass) packInertia(b, p, at)
+      else p[at] = 4 // prescribed rotation
+      b.orientation.toArray(p, at + properties)
+      b.spin.toArray(p, at + properties + 4)
+      if (b.moment) b.moment.toArray(p, at + properties + 7)
+      else p.fill(0, at + properties + 7, at + properties + 10)
+    },
+    run(h: number) {
+      if (!batch || !offsets.size) return
+      batch.packet[0] = h
+      batch.packet[1] = offsets.size
+      if (batch.run() < 0) throw Error('Invalid rotation bounds')
+    },
+    speed(b: Body) {
+      return batch!.packet[offsets.get(b)!]
+    },
+    curvature(b: Body) {
+      return batch!.packet[offsets.get(b)! + 1]
+    },
+    reset() {
+      offsets.clear()
+    },
+  }
+}
+
 function write(b: Body, p: Float64Array, at: number) {
   p[at] = 1
   b.position.toArray(p, at + 1)

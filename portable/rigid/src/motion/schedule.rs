@@ -24,13 +24,7 @@ fn travel(row: &[f64], dt: f64) -> f64 {
     } else if vec3(&mass[1..]) != [0.; 3] {
         length(&torque(mass, s[5..9].try_into().unwrap(), moment))
     } else {
-        // Frobenius norm bounds the inverse inertia of an asymmetric assembly.
-        let inverse = if mass[0] == 2. {
-            mass[13..22].iter().fold(0_f64, |a, &b| libm::hypot(a, b))
-        } else {
-            mass[4].max(mass[5]).max(mass[6])
-        };
-        length(&moment) * inverse
+        length(&moment) * super::bounds::inverse_bound(mass)
     };
     let distance = |velocity: &[f64]| {
         let spin = length(&velocity[3..]) + angular * dt;

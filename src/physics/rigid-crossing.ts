@@ -1,6 +1,7 @@
 import { collisionOwners } from './collision-owners.js'
 import { meshEntry, meshArcEntry } from './mesh-contact.js'
-import { arcEntry, rotationBounds } from './arc-crossing.js'
+import { arcEntry } from './arc-crossing.js'
+import { rotationBatch } from './motion.js'
 import { changesOrientation } from './cylinder-crossing.js'
 import { fixedBatch } from './rigid-runtime.js'
 export { boxEntry, sphereEntry } from './crossing-path.js'
@@ -22,6 +23,9 @@ function path(body: Body, root: Body) {
       (body.instance.drive ? body.instance.center.length() : 0),
     stationary: !body.invMass && !body.instance.drive && !body.instance.assembly,
     bound: body.bound,
+    tilting: false,
+    rotating: false,
+    axial: false,
     arc: 0,
     axisSpeed: 0,
     axisCurvature: 0,
@@ -49,6 +53,8 @@ export function rigidCrossings(
   if (!movers.some((p) => p.ccd) || movers.length + supports.length < 2) return
   const paths = [...supports, ...movers]
   const n = paths.length
+  const rotations = rotationBatch(n)
+  const hasMesh = paths.some((p) => p.body.instance.contactMesh)
   const { owners, links } = collisionOwners(
     paths.map((p) => p.body),
     excluded,
@@ -73,6 +79,21 @@ export function rigidCrossings(
   const v = new Vector3(),
     a = new Vector3()
   return (h: number, poseAt: (body: Body, u: number) => Body, observe: boolean) => {
+    rotations.reset()
+    for (const row of paths) {
+      const b = row.body
+      if (row.stationary || !b.enabled) continue
+      row.tilting = changesOrientation(b)
+      row.rotating = row.tilting || !!(b.instance.drive && row.pivot && b.spin.lengthSq())
+      row.axial = !!(
+        hasMesh &&
+        b.cylinder &&
+        b.spin.lengthSq() &&
+        (!entry || b.spin.length() * h * b.bound >= 1e-10)
+      )
+      if (row.rotating || row.axial) rotations.include(row.root)
+    }
+    rotations.run(h)
     const packet = batch.packet
     for (let i = 0; i < n; i++) {
       const row = paths[i],
@@ -88,15 +109,14 @@ export function rigidCrossings(
         packet[at + 20] = b.bound
         continue
       }
-      const tilting = changesOrientation(b)
-      const rotating = tilting || !!(b.instance.drive && row.pivot && b.spin.lengthSq())
-      const bounds = rotating ? rotationBounds(row.root, h) : undefined
-      row.arc = bounds?.speed ?? 0
+      const { tilting, rotating } = row
+      const angularCurvature = rotating ? rotations.curvature(row.root) : 0
+      row.arc = rotating ? rotations.speed(row.root) : 0
       // Roundoff spin after a symmetric impact can otherwise force an arc
       // sweep even when the entire surface moves far less than contact slop.
       if (entry && row.arc * (b.bound + row.pivot) < 1e-10) row.arc = 0
       row.axisSpeed = tilting ? row.arc : 0
-      row.axisCurvature = tilting ? bounds!.curvature : 0
+      row.axisCurvature = tilting ? angularCurvature : 0
       if (b.invMass) {
         row.v.copy(row.root.velocity).multiplyScalar(h)
         row.a.copy(row.root.acceleration).multiplyScalar(0.5 * h * h)
@@ -104,8 +124,7 @@ export function rigidCrossings(
         row.v.subVectors(poseAt(b, 1).position, b.position)
       }
       row.bound = b.bound + row.v.length() + row.a.length() + Math.min(2, row.arc) * row.pivot
-      row.curvature =
-        2 * row.a.length() + (bounds?.curvature ?? 0) * (row.pivot + (b.radius ? 0 : b.bound))
+      row.curvature = 2 * row.a.length() + angularCurvature * (row.pivot + (b.radius ? 0 : b.bound))
       b.position.toArray(packet, at)
       b.orientation.toArray(packet, at + 3)
       row.v.toArray(packet, at + 10)
@@ -133,11 +152,7 @@ export function rigidCrossings(
         const [mesh, moving] = x.body.instance.contactMesh ? [x, y] : [y, x]
         // Axial spin changes the orientation of the faceted mesh-contact prism.
         const b = moving.body
-        const axial =
-          !moving.arc &&
-          b.cylinder &&
-          b.spin.lengthSq() &&
-          (!entry || b.spin.length() * h * b.bound >= 1e-10)
+        const axial = !moving.arc && moving.axial
         const t =
           moving.arc || axial || mesh.arc
             ? meshArcEntry(
@@ -148,7 +163,7 @@ export function rigidCrossings(
                 moving.bound + (mesh.bound - mesh.body.bound) + Math.min(2, mesh.arc) * mesh.body.bound,
                 moving.curvature +
                   mesh.curvature +
-                  (axial ? rotationBounds(moving.root, h).curvature * b.bound : 0),
+                  (axial ? rotations.curvature(moving.root) * b.bound : 0),
                 poseAt,
                 entry,
               )

@@ -1,6 +1,6 @@
 import type { ContactBody } from './pair-contact.js'
 import { meshPatch, nearby, nearestSphere, sweepMesh } from './mesh-query.js'
-import { searchArc } from './arc-crossing.js'
+import { arcDeparture, searchArc } from './arc-crossing.js'
 import { triangleGap, triangleSupport } from './crossing-path.js'
 import { Vector3 } from 'three'
 import { type Manifold } from './contact.js'
@@ -46,7 +46,13 @@ export function meshArcEntry(
     }
     return pair
   }
-  if (meshContact(body, mesh)) return
+  function gapAt(time: number) {
+    const { a, b } = pose(time)
+    const contact = meshContact(a, b)
+    return contact ? -contact.overlap : Infinity
+  }
+  const from = arcDeparture(entry, gapAt(0), eps, gapAt)
+  if (from === undefined) return
   if (!entry) {
     const end = pose(1)
     if (meshContact(end.a, end.b)) return
@@ -54,25 +60,26 @@ export function meshArcEntry(
   let first = 1
   for (const triangle of nearby(mesh.instance.contactMesh!, center, reach + eps)) {
     const vertices = [triangle.a, triangle.b, triangle.c]
+    const sample = (time: number) => {
+      const { a, b } = pose(time)
+      const center = a.position.clone().sub(b.position).applyQuaternion(b.inverse)
+      const n = new Vector3()
+      let gap: number
+      if (a.radius) {
+        triangle.closestPointToPoint(center, n)
+        n.subVectors(center, n)
+        gap = n.length() - a.radius
+        n.normalize().applyQuaternion(b.orientation)
+      } else {
+        const rotation = a.inverse.clone().multiply(b.orientation)
+        const points = vertices.map((v) => v.clone().sub(center).applyQuaternion(rotation))
+        gap = triangleGap(points, a.instance.half, !!a.cylinder, n)
+        n.applyQuaternion(a.orientation)
+      }
+      return { t: time, a, b, n, gap }
+    }
     const t = searchArc(
-      (time) => {
-        const { a, b } = pose(time)
-        const center = a.position.clone().sub(b.position).applyQuaternion(b.inverse)
-        const n = new Vector3()
-        let gap: number
-        if (a.radius) {
-          triangle.closestPointToPoint(center, n)
-          n.subVectors(center, n)
-          gap = n.length() - a.radius
-          n.normalize().applyQuaternion(b.orientation)
-        } else {
-          const rotation = a.inverse.clone().multiply(b.orientation)
-          const points = vertices.map((v) => v.clone().sub(center).applyQuaternion(rotation))
-          gap = triangleGap(points, a.instance.half, !!a.cylinder, n)
-          n.applyQuaternion(a.orientation)
-        }
-        return { t: time, a, b, n, gap }
-      },
+      sample,
       ({ a, b }, n) => {
         const support =
           a.radius ||
@@ -84,6 +91,9 @@ export function meshArcEntry(
       curvature,
       eps,
       entry,
+      0,
+      0,
+      sample(from),
     )
     if (t !== undefined && t < first) first = t
   }

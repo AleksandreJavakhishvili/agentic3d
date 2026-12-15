@@ -1730,3 +1730,36 @@ test('native and WASM distinguish slow impact from resting contact', () => {
     }
   }
 })
+
+test('rotation bounds agree across native and WASM for driven, free and loaded rotors', () => {
+  const stride = motionLayout.properties + 12
+  const host = fixedBatch('bounds_v1', 2 + 3 * stride)
+  const browser = fixedBatch('bounds_v1', host.packet.length, wasm)
+  const p = host.packet
+  p.set([0.125, 3])
+  for (let i = 0; i < 3; i++) {
+    const at = 2 + i * stride
+    p[at] = [4, 0, 2][i]
+    p.set([1, 1, 1], at + 4)
+    if (i === 2) {
+      p.set([2, 0, 0, 0, 1, 0, 0, 0, 4, 0.5, 0, 0, 0, 1, 0, 0, 0, 0.25], at + 4)
+    }
+    p.set([0, 0, 0, 1, 3, 4, 0, 0, 0, i === 2 ? 2 : 0], at + motionLayout.properties)
+  }
+  browser.packet.set(p)
+  assert.equal(host.run(), 0)
+  assert.equal(browser.run(), 0)
+  assert.deepEqual(browser.packet, p)
+  for (const i of [1, 2]) assert.deepEqual([...p.slice(i * stride, i * stride + 2)], [0.625, 0.625 ** 2])
+  assert.ok(p[3 * stride] > 0.625)
+  assert.ok(p[3 * stride + 1] > p[3 * stride] ** 2)
+  for (const batch of [host, browser]) {
+    batch.packet[1] = 4
+    assert.equal(batch.run(), -1)
+    batch.packet[1] = 1
+    batch.packet[2 + stride + 4] = NaN
+    assert.equal(batch.run(), 0)
+    batch.packet[1] = 2
+    assert.equal(batch.run(), -1)
+  }
+})

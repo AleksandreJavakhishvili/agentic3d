@@ -4,34 +4,6 @@ import { cylinderGap, parallelLimit, rimError } from './cylinder-pair.js'
 import { sphereContact } from './sphere-contact.js'
 import { boxPairGap } from './box-contact.js'
 import { boxCylinderGap } from './cylinder-crossing.js'
-import { spinMomentum, torque, inverseInertiaBound } from './impulse.js'
-
-// Bound derivatives of the native midpoint rotation over normalized
-// time u. For R=exp([q]×), orthogonality in the exponential derivative
-// gives ||R'|| ≤ |q'| and ||R''|| ≤ |q''| + |q'|².
-export function rotationBounds(b: Body, h: number) {
-  const angle = b.spin.length() * h
-  if (!b.invMass) return { speed: angle, curvature: angle ** 2 }
-  const spin = b.spin.clone().applyQuaternion(b.inverse)
-  const momentum = spinMomentum(b, spin.clone())
-  if (!b.moment && spin.cross(momentum).lengthSq() === 0) return { speed: angle, curvature: angle ** 2 }
-
-  // Half kick gives w(u)=w0+u d and L(u)=L0+u k. The midpoint
-  // orientation Q has rotation vector h u w(u)/2.
-  const kick = b.moment ? (torque(b, b.moment).length() * h * h) / 2 : 0
-  const k = ((b.moment?.length() ?? 0) * h) / 2
-  const m = momentum.length() + k
-  const q1 = angle / 2 + kick
-  const q2 = kick + q1 * q1
-  const inverse = inverseInertiaBound(b)
-  // W=h Q I⁻¹ Qᵀ L. Differentiate both occurrences of Q.
-  const w1 = h * inverse * (2 * q1 * m + k)
-  const w2 = h * inverse * ((2 * q2 + 2 * q1 * q1) * m + 4 * q1 * k)
-  // Final rotation vector is u W. Bound |W| from both the initial
-  // spin and the momentum, picking the tighter upper bound.
-  const speed = Math.min(angle + w1, h * inverse * m) + w1
-  return { speed, curvature: speed * speed + 2 * w1 + w2 }
-}
 
 function reach(body: Body, n: Vector3) {
   if (body.radius) return body.radius
@@ -88,7 +60,37 @@ export function arcEntry(
     : (swap ? firstBody : secondBody).cylinder && !pair
       ? 1e-10 * Math.max(...firstBody.instance.half.toArray(), ...secondBody.instance.half.toArray())
       : 2e-8
-  return searchArc(sample, separation, curvature, margin, entry, axisSpeed, axisCurvature)
+  const start = sample(0)
+  const from = arcDeparture(entry, start.gap, margin, (t) => sample(t).gap)
+  if (from === undefined) return
+  return searchArc(
+    sample,
+    separation,
+    curvature,
+    margin,
+    entry,
+    axisSpeed,
+    axisCurvature,
+    from ? sample(from) : start,
+  )
+}
+
+// Probe the whole collider pair before starting the separated arc search.
+// Early probes catch short departures. A deeply overlapping pair stays
+// with discrete resolution. Sampling cannot certify arbitrarily short gaps.
+export function arcDeparture(
+  entry: boolean,
+  initialGap: number,
+  margin: number,
+  gap: (t: number) => number,
+) {
+  if (initialGap > margin) return 0
+  if (!entry || initialGap < -margin) return
+  for (let t = 2 ** -20; t <= 0.5; t *= 2) {
+    const clearance = gap(t)
+    if (clearance > margin) return t
+    if (clearance < -margin) return
+  }
 }
 
 type Sample = {
@@ -110,9 +112,9 @@ export function searchArc(
   entry = false,
   axisSpeed = 0,
   axisCurvature = 0,
+  start = sample(0),
 ) {
-  const start = sample(0),
-    end = sample(1)
+  const end = sample(1)
   const pair = !!start.rims
   if (start.gap <= margin || (!entry && end.gap <= margin)) return
   // For any fixed direction the scalar chord error of each material
