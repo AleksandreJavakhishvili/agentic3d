@@ -144,3 +144,25 @@ test('missing the brake loses on both backends', async () => {
 test('weighted rotor wins offline', { skip: !process.env.TEST_CHROME }, async (t) =>
   verifyOfflineWin(t, evaluate(rotor), { inputs: request.inputs }),
 )
+
+test('reversing torque and mount order retains the coupled speed response', async () => {
+  const { spindle, redMount, greenMount } = joints
+  const frame = evaluate({
+    ...rotor,
+    physics: {
+      ...physics,
+      joints: {
+        greenMount,
+        redMount,
+        spindle: { ...spindle, motor: { ...spindle.motor, velocity: -12 } },
+      },
+    },
+  })
+  const ref = (
+    await simulate(frame, 120, 120, {
+      freeHinge: { ...freeHinge, direction: 'falling', at: -1 },
+    })
+  ).freeHinge!
+  near(ref.final!.expected.speedRadS, -2)
+  assert.ok(ref.peakSpeedRadS!.absoluteError < 1e-5)
+})

@@ -458,7 +458,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         return impulse
       }
       // The initial constraint directions supply the curvature impulse
-      // during free drift. Later projection passes only repair position.
+      // during free drift. Without a starting basis only repair position.
       for (const [i, r] of locked.entries()) {
         const basis = start?.[i] ?? r
         const impulse = solve(basis, r.error)
@@ -797,6 +797,13 @@ export function nativeJoints(
   }
   const motorStart = new Map<Mount, number>()
   const start = new Map<Mount, ReturnType<typeof block>['locked']>()
+  // A shared body can move again when the next mount is projected.
+  // Accumulate those curvature impulses until the pose-only refinement.
+  // Keep stops and inherited gap repairs out of the extra velocity passes.
+  const coupled = contactGroups(pairs, ({ a, b }) => [a, b].filter((body) => body.invMass)).filter(
+    (group) => group.length > 1 && group.every(({ j }) => !('axis' in j.config && j.config.limits)),
+  )
+  const repeat = new Set<Mount>()
   const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
   return {
     sustained,
@@ -865,6 +872,15 @@ export function nativeJoints(
         for (const constraint of constraints) constraint.velocity(h)
       refineLocked(h, constraints)
       kick(-h / 2)
+      repeat.clear()
+      for (const group of coupled) {
+        if (
+          group.every(
+            ({ j, a, b }) => start.has(j) && Math.max(a.spin.length(), b.spin.length()) * h < 0.25,
+          )
+        )
+          for (const { j } of group) repeat.add(j)
+      }
     },
     attached: (a: Body) => attached.has(a.instance.owner),
     excluded: (a: Body, b: Body) => excluded.get(a.instance.owner)?.has(b.instance.owner),
@@ -876,7 +892,13 @@ export function nativeJoints(
         let error = 0
         for (const { j, a, b, acquire } of pairs)
           if (a.enabled && b.enabled)
-            error = Math.max(error, acquire().project(pass === 0 && h ? start.get(j) : undefined, h))
+            error = Math.max(
+              error,
+              acquire().project(
+                h && (pass === 0 || (pass < 16 && repeat.has(j))) ? start.get(j) : undefined,
+                h,
+              ),
+            )
         if (error < 1e-10) break
         if (pass === 15 && pairs.length > 1)
           refinePose(pairs.filter(({ a, b }) => a.enabled && b.enabled).map(({ acquire }) => acquire()))

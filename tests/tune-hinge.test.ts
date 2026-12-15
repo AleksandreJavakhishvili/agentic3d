@@ -20,12 +20,14 @@ test('hinge proposal meets both trajectories, mechanical limits and exact replay
     base: (await studio.call('inspect', {})).revision,
   })
   const result = await studio.call('tune_hinge', request)
-  assert.equal(result.selected, 3)
+  assert.equal(result.selected, 1)
   const [baseline, exp, rapier, fine] = result.trials
   assert.ok(baseline.cases[1].angleErrorRad > request.maxAngleRad)
-  assert.deepEqual(exp.cases[0].failures, ['crossing'])
+  assert.deepEqual(baseline.cases[0].failures, ['angle', 'crossing'])
+  assert.equal(baseline.cases[0].actualTick, 121)
+  assert.deepEqual(exp.cases[0].failures, [])
   assert.equal(exp.cases[0].expectedTick, 120)
-  assert.equal(exp.cases[0].actualTick, 121)
+  assert.equal(exp.cases[0].actualTick, 120)
   assert.deepEqual(rapier.cases[1].failures, ['gap', 'rotation'])
   assert.equal(fine.cases[1].inertiaKgMm2, 414.5)
   assert.equal(fine.cases[1].signalComparison?.matched, true)
@@ -36,14 +38,14 @@ test('hinge proposal meets both trajectories, mechanical limits and exact replay
   await studio.call('edit', result.edit)
   const recheck = await studio.call('tune_hinge', {
     ...request,
-    alternatives: [{ backend: 'rapier', substeps: 8 }],
+    alternatives: [{ predictTravel: { spindle: 'exponential' } }],
   })
   assert.equal(recheck.selected, 0)
   assert.equal(recheck.edit, null)
   assert.equal(recheck.trials.length, 1)
   for (const [i, c] of recheck.trials[0].cases.entries()) {
-    assert.equal(c.angleErrorRad, fine.cases[i].angleErrorRad)
-    assert.deepEqual(c.outcome, fine.cases[i].outcome)
+    assert.equal(c.angleErrorRad, exp.cases[i].angleErrorRad)
+    assert.deepEqual(c.outcome, exp.cases[i].outcome)
   }
   await assert.rejects(studio.call('edit', result.edit), /conflict/)
 })
@@ -173,4 +175,21 @@ test('a retimed win can violate a motor speed bound without changing any gamepla
   const loose = await tuneHinge(scene, { ...config, maxSpeedRadS: 0.001 })
   assert.equal(loose.selected, 1)
   assert.deepEqual(loose.trials[1].cases[0].motionSweep?.failedStarts, {})
+})
+
+test('coupled native projection preserves rotor speed across the full brake sweep', async () => {
+  const result = await tuneHinge(scene, {
+    ...hingeTuning.parse(sweep),
+    alternatives: [{ predictTravel: { spindle: 'exponential' } }],
+  })
+  assert.equal(result.selected, 1)
+  for (const trial of result.trials) {
+    const c = trial.cases[0]
+    assert.ok(c.speedErrorRadS < 1e-5)
+    assert.ok(c.motionSweep!.peaks.speedErrorRadS.value < 1e-5)
+  }
+  const improved = result.trials[1].cases[0]
+  assert.ok(improved.motionSweep!.peaks.angleErrorRad.value < 1e-5)
+  assert.deepEqual(improved.motionSweep!.failedStarts, {})
+  assert.equal(improved.actionComparison?.matched, true)
 })
