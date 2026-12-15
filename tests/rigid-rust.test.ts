@@ -899,9 +899,9 @@ test('batched native and wasm impulses match scalar rows with spin, moving suppo
 })
 
 test('Rust tick grid combines predicted motion, spring error and motor limits identically on both hosts', () => {
-  const size = 7 + 46 + 12
-  const native = fixedBatch('schedule_v1', size)
-  const browser = fixedBatch('schedule_v1', size, wasm)
+  const size = 16 + 46 + 12
+  const native = fixedBatch('schedule_v2', size)
+  const browser = fixedBatch('schedule_v2', size, wasm)
   const p = native.packet
   function check(expected: number[], status = 0) {
     browser.packet.set(p)
@@ -911,8 +911,8 @@ test('Rust tick grid combines predicted motion, spring error and motor limits id
     if (!status) assert.deepEqual([...p.slice(4, 7)], expected)
   }
   p.set([1, 0, 1, 1])
-  const body = 7 + 22,
-    motor = 7 + 46
+  const body = 16 + 22,
+    motor = 16 + 46
   p[body] = 10
   p[body + 12] = 7
   p.set([1, 100, 0.1, 0, 1, 0], motor)
@@ -929,6 +929,42 @@ test('Rust tick grid combines predicted motion, spring error and motor limits id
   check([3, 10, 0])
   p[body + 18] = 2000
   check([], -2)
+})
+
+test('Rust scheduler consumes repeated hits inside a motor cell and reaches the exact tick boundary', () => {
+  const hosts = [fixedBatch('schedule_v2', 28), fixedBatch('schedule_v2', 28, wasm)]
+  for (const { packet } of hosts) {
+    packet.set([0.25, 0, 1, 0])
+    packet.set([16, 0, -1], 16)
+  }
+  function command(mode: number, fraction = 1, expected = 0) {
+    for (const host of hosts) {
+      host.packet.set([mode, fraction], 7)
+      assert.equal(host.run(), expected)
+    }
+    assert.deepEqual(hosts[0].packet, hosts[1].packet)
+  }
+  command(0)
+  let elapsed = 0
+  for (const [i, end] of [1, 1.25, 1.625, 2, 3, 3.75, 4].entries()) {
+    if (i) command(2)
+    if (i === 1) command(1, 0.25)
+    if (i === 2) command(1, 0.5)
+    if (i === 5) command(1, 0.75)
+    const p = hosts[0].packet
+    assert.equal(p[10], elapsed)
+    assert.equal(p[12], i + 1)
+    assert.equal(p[13], end)
+    assert.equal(p[14], (end - elapsed) / 16)
+    assert.equal(p[15], end / 4)
+    elapsed = end
+  }
+  command(2, 1, 1)
+  command(0)
+  command(1, 0, -2)
+  command(1, Number.NaN, -1)
+  command(1, 1)
+  assert.deepEqual([...hosts[0].packet.slice(10, 16)], [0, 1, 1, 1, 1 / 16, 0.25])
 })
 
 test('native and WebAssembly crossings share curved paths, cast distances and asymmetric triangle projections', () => {

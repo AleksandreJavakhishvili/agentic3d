@@ -224,7 +224,7 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| motion::path::run(p))
     }
     #[no_mangle]
-    pub extern "C" fn schedule_v1() -> i32 {
+    pub extern "C" fn schedule_v2() -> i32 {
         PACKET.with_borrow_mut(|p| motion::schedule::run(p))
     }
     #[no_mangle]
@@ -407,8 +407,8 @@ pub fn path_v1(packet: Packet<'_>) -> i32 {
 }
 
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
-#[napi_derive::napi(js_name = "schedule_v1")]
-pub fn schedule_v1(packet: Packet<'_>) -> i32 {
+#[napi_derive::napi(js_name = "schedule_v2")]
+pub fn schedule_v2(packet: Packet<'_>) -> i32 {
     motion::schedule::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]

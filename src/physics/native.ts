@@ -507,8 +507,8 @@ export const backend: PhysicsBackend = {
             if (load.moment.lengthSq()) b.moment = load.moment
           }
         const obstacleTravel = paths?.prepare(seconds) ?? 0
-        const count = schedule(obstacleTravel, stats)
-        const base = dt / count
+        const grid = schedule(obstacleTravel, stats)
+        const { count, base } = grid
         // Probe copies of the free trajectories before the contact solver applies
         // its impulses and position corrections. Never rewind the live bodies.
         function predict(body: Body, substep: number, fraction: number): Body {
@@ -529,24 +529,20 @@ export const backend: PhysicsBackend = {
           else paths!.probe(body, copy, (substep + fraction) / count)
           return copy
         }
-        let subdivision = 0
-        for (let i = 1; i <= count; i++) {
-          let elapsed = i - 1
-          while (elapsed < i) {
-            const preview = crossings || probe ? travelPredictor : undefined
-            preview?.predictTravel(base * (i - elapsed))
+        const preview = crossings || probe ? travelPredictor : undefined
+        do {
+          const { start: elapsed, boundary, subdivision } = grid
+          preview?.predictTravel(grid.duration)
+          let split: ReturnType<NonNullable<typeof crossings>>
+          try {
             sync()
-            const split = crossings?.(
-              base * (i - elapsed),
-              (b, u) => predict(b, elapsed, u * (i - elapsed)),
+            split = crossings?.(
+              grid.duration,
+              (b, u) => predict(b, elapsed, u * (boundary - elapsed)),
               !!onContact,
             )
-            const fraction = split?.fraction ?? 1
-            const end = fraction === 1 ? i : elapsed + (i - elapsed) * fraction
-            if (end <= elapsed || ++subdivision > 512)
-              throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
-            if (end < i && split) stats[split.counter]++
-            const h = base * (end - elapsed)
+            if (split && grid.split(split.fraction)) stats[split.counter]++
+            const { end } = grid
             if (probe && !probe.hit)
               for (const [ia, ib] of probe.pairs) {
                 const a = bodies[ia],
@@ -576,16 +572,17 @@ export const backend: PhysicsBackend = {
                   }
                 }
               }
+          } finally {
             preview?.restoreTravel(0)
-            mounts?.prepare(h)
-            paths?.apply(end / count)
-            if (audit) beginAudit(audit, subdivision, end / count, split?.witness)
-            integrate(h, !!external?.size, subdivision, end, count)
-            stepCloth(h, g, dt, end === count)
-            if (end < count) interior?.(end / count)
-            elapsed = end
           }
-        }
+          const { end, duration: h, within } = grid
+          mounts?.prepare(h)
+          paths?.apply(within)
+          if (audit) beginAudit(audit, subdivision, within, split?.witness)
+          integrate(h, !!external?.size, subdivision, end, count)
+          stepCloth(h, g, dt, end === count)
+          if (end < count) interior?.(within)
+        } while (grid.next())
       },
       firstViolation: audit?.firstViolation,
       diagnostics: () => ({

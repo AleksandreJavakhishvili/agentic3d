@@ -35,7 +35,7 @@ function lanes(n) {
     physics: { backend: 'native', gravity: [0, 0, -10], dt: 1 / 120, substeps: 1, bodies },
   }
 }
-async function compare(name, scene, steps, timed = false) {
+async function compare(name, scene, steps, timed = false, probe) {
   scene.physics.backend = 'native'
   const frame = evaluate(scene)
   const world = await openPhysics(frame)
@@ -43,8 +43,9 @@ async function compare(name, scene, steps, timed = false) {
   try {
     let contacts = 0
     for (let i = 0; i < steps; i++) {
-      world.step()
-      reference?.step()
+      const impact = world.step(probe)
+      if (reference) assert.deepEqual(impact, reference.step(probe), name + ' impact at ' + i)
+      if (probe && !i) assert.ok(impact)
       contacts += world.contacts().length
       if (reference) {
         assert.deepEqual(world.contacts(), reference.contacts(), name + ' contacts at ' + i)
@@ -57,6 +58,9 @@ async function compare(name, scene, steps, timed = false) {
       steps,
       contacts,
       normalBlocks: world.diagnostics().normalBlocks,
+      ...(probe && {
+        splits: ['sphereSplits', 'boxSplits', 'cylinderSplits'].map((k) => world.diagnostics()[k]),
+      }),
       compared: !!reference,
     }
     if (timed) {
@@ -121,3 +125,24 @@ for (const reverse of [false, true]) {
   const result = await compare(reverse ? 'payload-reverse' : 'payload-forward', scene, 9, true)
   assert.ok(result.normalBlocks > 0)
 }
+
+// Three independent grazes in a single cell. Probe the last one to check
+// reconstruction of the absolute impact time after two earlier splits.
+const grazes = load('glancing')
+for (const shape of ['box', 'cylinder']) {
+  const box = shape === 'box',
+    z = box ? 5 : 10
+  for (const key of ['left', 'right']) {
+    const moving = key === 'left',
+      id = shape + key
+    const position = moving ? (box ? [1.94, 2.04, z] : [-0.22, 1.999, z]) : [0, 0, z]
+    grazes.parts[id] = { ...grazes.parts[key], shape, position }
+    grazes.physics.bodies[id] = {
+      ...grazes.physics.bodies[key],
+      shape,
+      ...(moving && box ? { velocity: [12, -12, 0] } : {}),
+    }
+  }
+}
+const multi = await compare('three-grazes', grazes, 3, false, ['cylinderleft', 'cylinderright'])
+assert.deepEqual(multi.splits, [1, 1, 1])

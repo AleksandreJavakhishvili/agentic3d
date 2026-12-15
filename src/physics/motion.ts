@@ -147,7 +147,7 @@ export function kinematicPaths(bodies: Body[], dt: number) {
   }
 }
 
-// schedule_v1 owns the common CCD and motor time grid. Cache immutable mass
+// schedule_v2 owns the common CCD and motor time grid. Cache immutable mass
 // data once per world and sample both sides of a reversible drive prediction.
 export function tickSchedule(
   mobile: Body[],
@@ -161,23 +161,77 @@ export function tickSchedule(
 ) {
   const bodies = mobile.filter(({ instance: { config } }) => config.type === 'dynamic' && config.ccd)
   const motors = limit === undefined ? 0 : (mounts?.motorCount ?? 0)
-  if (!bodies.length && !motors) return () => 1
+  const header = 16
   const stride = properties + 24
-  const offset = 7 + stride * bodies.length
-  const { packet: p, run } = fixedBatch('schedule_v1', offset + 12 * motors)
+  const offset = header + stride * bodies.length
+  const { packet: p, run } = fixedBatch('schedule_v2', offset + 12 * motors)
   p[0] = dt
   p[2] = limit ?? 1
   p[3] = bodies.length
   bodies.forEach((b, i) => {
-    const at = 7 + i * stride
+    const at = header + i * stride
     packInertia(b, p, at)
     p[at + properties + 1] = b.radius ? 0 : b.bound
   })
+  function command(mode: 0 | 1 | 2, fraction = 1) {
+    p[7] = mode
+    p[8] = fraction
+    const result = run()
+    if (result === -2)
+      throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
+    if (result === -3)
+      throw Error(
+        'Native motor requires more than 512 subdivisions. Increase motorStepLimit or substeps, or reduce dt.',
+      )
+    if (result === 1 && mode === 2) return false
+    if (result !== 0) throw Error('Invalid rigid tick schedule')
+    return true
+  }
+  // A single world-owned cursor. A split clips the proposed interval,
+  // then the next proposal starts at the accepted time.
+  const cursor = {
+    get count() {
+      return p[5]
+    },
+    get base() {
+      return p[9]
+    },
+    get start() {
+      return p[10]
+    },
+    get boundary() {
+      return p[11]
+    },
+    get subdivision() {
+      return p[12]
+    },
+    get end() {
+      return p[13]
+    },
+    get duration() {
+      return p[14]
+    },
+    get within() {
+      return p[15]
+    },
+    split(fraction: number) {
+      command(1, fraction)
+      return p[13] < p[11]
+    },
+    next() {
+      return p[13] !== p[5] && command(2)
+    },
+  }
+  // With no CCD or motor rows, every tick uses the same single interval.
+  if (!bodies.length && !motors) {
+    command(0)
+    return () => cursor
+  }
   return (obstacle: number, stats: { motorExtraSteps?: number; motorRelaxedIntervals?: number }) => {
     p[1] = obstacle
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i],
-        at = 7 + i * stride + properties
+        at = header + i * stride + properties
       p[at] = b.enabled ? b.size : 0
       if (!b.enabled) continue
       b.acceleration.toArray(p, at + 2)
@@ -193,7 +247,7 @@ export function tickSchedule(
       try {
         for (let i = 0; i < bodies.length; i++) {
           const b = bodies[i],
-            at = 7 + i * stride + properties
+            at = header + i * stride + properties
           b.velocity.toArray(p, at + 18)
           b.spin.toArray(p, at + 21)
         }
@@ -202,18 +256,11 @@ export function tickSchedule(
       }
     }
     for (let i = 0; i < motors; i++) mounts!.sampleMotor(i, p, offset + 12 * i)
-    const result = run()
-    if (result === -2)
-      throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
-    if (result === -3)
-      throw Error(
-        'Native motor requires more than 512 subdivisions. Increase motorStepLimit or substeps, or reduce dt.',
-      )
-    if (result !== 0) throw Error('Invalid rigid tick schedule')
+    command(0)
     if (motors) {
       stats.motorExtraSteps! += p[5] - p[4]
       stats.motorRelaxedIntervals! += p[6]
     }
-    return p[5]
+    return cursor
   }
 }
