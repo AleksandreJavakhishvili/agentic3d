@@ -1,3 +1,4 @@
+import { bound, impulseResidual, type ElasticRow } from './normal-block.js'
 import type { constraint } from './impulse.js'
 
 type Contact = ReturnType<typeof constraint>
@@ -61,24 +62,34 @@ export function eliminateBand(matrix: Float64Array[], rhs: Float64Array, band: n
 export function refineFriction(
   rows: Contact[],
   stats?: { peakFrictionEntries: number; frictionBudgetHits: number },
+  joints: ElasticRow[] = [],
 ) {
   if (!rows.length) return false
-  const band = bandwidth(rows)
+  const offset = rows.length * 3
+  const n = offset + joints.length
+  // A joint can transmit a tangential update to a distant contact.
+  // Charge a full band for mixed components under the same work budget.
+  const band = joints.length ? n - 1 : bandwidth(rows)
   // Keep the original 72-axis dense work allowance. Narrow graphs
   // instead pay O(n * band²) and can span the full scene.
-  if (rows.length * 3 * (band + 1) ** 2 > Math.max(72 ** 3, rows.length * 3 * 32 ** 2)) {
+  if (n * (band + 1) ** 2 > Math.max(72 ** 3, n * 32 ** 2)) {
     if (stats) stats.frictionBudgetHits++
     return false
   }
   const axes = rows.flatMap((r) => [r.normal, r.u, r.v])
-  const n = axes.length
+  for (const row of joints) axes.push(row.normal)
   const current = Float64Array.from(axes, (r) => r.total())
-  const measured = (i: number) => axes[i].speed() - (i % 3 === 0 ? rows[i / 3].target : 0)
+  const measured = (i: number) =>
+    i >= offset
+      ? -impulseResidual(joints[i - offset])
+      : axes[i].speed() - (i % 3 === 0 ? rows[i / 3].target : 0)
   const initial = Float64Array.from(axes, (_, i) => measured(i))
-  const start = axes.map((_, i) => Math.max(0, i - (i % 3) + 2 - band))
+  const start = axes.map((_, i) => (joints.length ? 0 : Math.max(0, i - (i % 3) + 2 - band)))
   const response = axes.map((r, i) => {
-    const end = Math.min(n, i - (i % 3) + band + 1)
-    return Float64Array.from(axes.slice(start[i], end), (other) => r.response(other))
+    const end = joints.length ? n : Math.min(n, i - (i % 3) + band + 1)
+    const values = Float64Array.from(axes.slice(start[i], end), (other) => r.response(other))
+    if (i >= offset) values[i] += joints[i - offset].compliance
+    return values
   })
   const jac = axes.map(() => new Float64Array(3 * band + 1))
   if (stats)
@@ -105,7 +116,7 @@ export function refineFriction(
       velocity[i] = speed
     }
     const tolerance = 1e-10 + Math.min(1e-8, roundoff)
-    for (let i = 0; i < n; i += 3) {
+    for (let i = 0; i < offset; i += 3) {
       const { normal, friction: mu, step } = rows[i / 3]
       // At a touching, unloaded contact choose the active derivative.
       // A strike can then propagate past the last scalar update in either
@@ -154,6 +165,26 @@ export function refineFriction(
           jac[b][band + j - b] = db - v * dc - radial * u * cross
         }
       }
+    }
+    // Joint locks project onto the full line, stops onto a half-line
+    // and drives onto their signed effort interval.
+    for (let i = offset; i < n; i++) {
+      const row = joints[i - offset]
+      const step = 1 / response[i][i]
+      const predicted = trial[i] - step * velocity[i]
+      const projected = bound(row, predicted)
+      const free = predicted === projected
+      error[i] = free ? step * velocity[i] : trial[i] - projected
+      norm = Math.max(norm, Math.abs(error[i]) / step)
+      valid &&= Math.abs(trial[i] - bound(row, trial[i])) <= 1e-11
+      if (!derivative) continue
+      jac[i].fill(0)
+      if (free) for (let j = 0; j < n; j++) jac[i][band + j - i] = step * response[i][j]
+      else jac[i][band] = 1
+      // Redundant locks can leave the Newton direction underdetermined.
+      // Regularize only that direction. Acceptance still uses the original
+      // velocity equations and the unmodified friction cone.
+      if (row.bilateral && row.compliance === 0) jac[i][band] += 1e-9
     }
     return { norm, valid, tolerance }
   }

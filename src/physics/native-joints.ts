@@ -1,5 +1,6 @@
 import { contactGroups } from './contact-groups.js'
-import { prepareNormalRefinement, refineNormals } from './normal-block.js'
+import { refineFriction } from './friction-block.js'
+import { prepareNormalRefinement, refineNormals, type ElasticRow } from './normal-block.js'
 import { velocityDrive } from './velocity-drive.js'
 import { Quaternion, Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
@@ -11,7 +12,16 @@ import { hingeAngle } from './joints.js'
 
 type Observer = Parameters<NonNullable<Solver['observeMotors']>>[0]
 type Mount = NonNullable<PhysicsInput['joints']>[number]
-type ContactRow = ReturnType<typeof constraint>['normal']
+type Contact = ReturnType<typeof constraint>
+type ContactRow = Contact['normal']
+type JointBlock = ReturnType<typeof block>
+type RefinementStats = {
+  normalBlocks: number
+  peakFactorEntries: number
+  frictionBlocks: number
+  peakFrictionEntries: number
+  frictionBudgetHits: number
+}
 type ContactIndex = Map<ContactRow['a'], ContactRow[]>
 
 function restingRows(contacts: ReturnType<typeof constraint>[]) {
@@ -207,20 +217,21 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
   let driveGain = 0,
     driveTarget = 0,
     driveCap = 0
+  let restingKick: (() => number) | undefined
   let driveLoad = 0,
     driveSpeed = 0
-  function proposal(h: number, free: number) {
+  function proposal(h: number, free: number, load = driveLoad) {
     return velocityDrive(
       h,
-      driveSpeed - free + h * driveLoad,
+      driveSpeed - free + h * load,
       driveGain,
-      driveLoad,
+      load,
       motor!.maxEffort * axial!.diagonal,
     )
   }
   // With a time interval these are velocity rows. Without one, solve
   // displacements on proxy bodies, including any existing penetration.
-  function equations(left: Body, right: Body, h?: number, estimate?: number) {
+  function equations(left: Body, right: Body, h?: number, estimate?: { free: number; load: number }) {
     const rows = locked.map((r) => r.equation(left, right, h ? 0 : -r.error))
     if (h && axial && driveCap) {
       let target = driveTarget / driveGain
@@ -229,8 +240,8 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         // The derivative of final speed with respect to incoming speed is
         // exp(-damping * uncapped time). Constant-effort phases have unit
         // derivative. Keep a finite tangent even for an entirely capped step.
-        const free = estimate ?? axial.speed() - applied - stopped
-        const p = proposal(h, free)
+        const free = estimate?.free ?? axial.speed() - applied - stopped
+        const p = proposal(h, free, estimate?.load)
         const response = clamp(-Math.expm1(-driveGain * (h - p.leading - p.trailing)), 1e-8, 1 - 1e-10)
         target = free + p.impulse / response
         compliance = (axial.diagonal * (1 - response)) / response
@@ -269,7 +280,8 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       const total = (drive.normal.total() + stop) * axial!.diagonal
       const speed = axial!.speed()
       const free = speed - total
-      const p = proposal(h, free)
+      const load = restingKick ? axialAcceleration(axial!.response) + restingKick() / h : driveLoad
+      const p = proposal(h, free, load)
       const trial = free + p.impulse
       const safe = limits ? clamp(trial, lower(h), upper(h)) : trial
       const cap = driveCap * axial!.diagonal
@@ -282,8 +294,10 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         (trial === safe || (safe - trial) * limitImpulse >= 0)
       return {
         free,
+        load,
         accepted,
         commit() {
+          driveLoad = load
           applied = motorImpulse
           stopped = limitImpulse
         },
@@ -478,7 +492,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
           return kick
         }
     },
-    velocity(h: number, target?: number, contactKick = 0) {
+    velocity(h: number, target?: number, contactKick?: () => number) {
       for (const r of locked) r.push(-r.speed() / r.diagonal)
       if (!axial || (!limits && target === undefined)) return
       // During preparation the motor has not acted yet. Applying a stop to
@@ -505,7 +519,8 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         // Recompute using the current accumulated impulse on every
         // pass. Impacts and other joints stay in the starting speed.
         driveSpeed = target
-        driveLoad = axialAcceleration(axial.response) + contactKick / h
+        restingKick = contactKick
+        driveLoad = axialAcceleration(axial.response) + (contactKick?.() ?? 0) / h
         const p = proposal(h, speed - previous)
         applied = p.impulse
       } else
@@ -553,62 +568,98 @@ function refinePose(constraints: ReturnType<typeof block>[]) {
   }
 }
 
-// Scalar passes can leave substantial speed on locked axes when a light
-// body joins heavy neighbors. Correct each isolated component together.
-// A contact needs its own coupled response.
+function solveMixed(rows: ElasticRow[], hits: Contact[], stats?: RefinementStats) {
+  if (hits.some((c) => c.friction > 0)) return refineFriction(hits, stats, rows)
+  return refineNormals([...rows, ...hits], stats)
+}
+
+// Keep all constraints that share moving bodies in the same system.
+// Fixed supports do not couple otherwise independent mechanisms.
 function refineLocked(
   h: number,
-  constraints: ReturnType<typeof block>[],
-  contacts?: ReturnType<typeof constraint>[],
+  constraints: JointBlock[],
+  contacts: Contact[] = [],
+  stats?: RefinementStats,
 ) {
-  const unresolved = (c: ReturnType<typeof block>) => c.unresolved(h)
-  if (constraints.length < 2 || !constraints.some(unresolved)) return
-  const touching = new Set<object>()
-  for (const c of contacts ?? []) {
-    if (c.normal.a.invMass) touching.add(c.normal.a)
-    if (c.normal.b.invMass) touching.add(c.normal.b)
+  const unresolved = (c: JointBlock) => c.unresolved(h)
+  const unresolvedContact = (c: Contact) => {
+    const gap = c.normal.speed() - c.target
+    if (gap < -1e-9 || (c.normal.total() > 0 && gap > 1e-9)) return true
+    if (!c.friction) return false
+    // Coulomb friction can leave nonzero slip at the edge of the disk.
+    // Compare against the projected impulse rather than raw slip speed.
+    const x = c.u.total() - c.step * c.u.speed(),
+      y = c.v.total() - c.step * c.v.speed()
+    const length = Math.hypot(x, y)
+    const scale = length ? Math.min(1, (c.friction * c.normal.total()) / length) : 1
+    return Math.hypot(c.u.total() - scale * x, c.v.total() - scale * y) > c.step * 1e-9
   }
-  for (const group of jointGroups(constraints)) {
-    if (
-      group.length < 2 ||
-      !group.some(unresolved) ||
-      group.some((c) => touching.has(c.a) || touching.has(c.b))
-    )
-      continue
-    if (group.some((c) => c.nonlinear)) {
-      refineDrives(group, h)
-      continue
+  if (
+    constraints.length + contacts.length < 2 ||
+    (!constraints.some(unresolved) && !contacts.some(unresolvedContact))
+  )
+    return
+  const groups = contactGroups([...constraints, ...contacts], (item) => {
+    const { a, b } = 'normal' in item ? item.normal : item
+    return [a, b].filter((body) => body.invMass)
+  })
+  for (const component of groups) {
+    if (component.length < 2) continue
+    const group: JointBlock[] = [],
+      hits: Contact[] = []
+    for (const item of component) {
+      if ('normal' in item) hits.push(item)
+      else group.push(item)
     }
-    const rows = group.flatMap((c) => c.equations(c.a, c.b, h))
-    if (!refineNormals(rows)) continue
-    for (const row of rows) row.record()
+    if (!group.length || (!group.some(unresolved) && !hits.some(unresolvedContact))) continue
+    if (group.some((c) => c.nonlinear)) {
+      if (!refineDrives(group, h, hits, stats)) continue
+    } else {
+      const rows = group.flatMap((c) => c.equations(c.a, c.b, h))
+      if (!solveMixed(rows, hits, stats)) continue
+      for (const row of rows) row.record()
+    }
+    if (stats && hits.length) {
+      if (hits.some((c) => c.friction > 0)) stats.frictionBlocks++
+      else stats.normalBlocks++
+    }
   }
 }
 // Each tangent is solved from the same scalar result. A singular or
 // unconverged trial must leave both motion and reaction evidence intact.
-function refineDrives(group: ReturnType<typeof block>[], h: number) {
-  const saved = Array.from(new Set(group.flatMap((c) => [c.a, c.b])), (body) => ({
+function refineDrives(group: JointBlock[], h: number, contacts: Contact[], stats?: RefinementStats) {
+  const impulses = contacts
+    .flatMap((c) => [c.normal, c.u, c.v])
+    .map((row) => ({ row, value: row.total() }))
+  const bodies = new Set<ContactRow['a']>(group.flatMap((c) => [c.a, c.b]))
+  for (const { normal } of contacts) {
+    bodies.add(normal.a)
+    bodies.add(normal.b)
+  }
+  const saved = Array.from(bodies, (body) => ({
     body,
     velocity: body.velocity.clone(),
     spin: body.spin.clone(),
   }))
-  const estimates: (number | undefined)[] = []
+  const estimates: ({ free: number; load: number } | undefined)[] = []
   for (let i = 0; i < 12; i++) {
     const sets = group.map((c, j) => c.equations(c.a, c.b, h, estimates[j]))
     const rows = sets.flat()
-    if (!refineNormals(rows)) return
+    if (!solveMixed(rows, contacts, stats)) return false
     const results = group.map((c, j) => (c.nonlinear ? c.checkDrive(h, sets[j]) : undefined))
     if (results.every((r) => !r || r.accepted)) {
       for (const row of rows) row.record()
       for (const result of results) result?.commit()
-      return
+      return true
     }
     for (const { body, velocity, spin } of saved) {
       body.velocity.copy(velocity)
       body.spin.copy(spin)
     }
-    results.forEach((r, j) => (estimates[j] = r?.free))
+    for (const { row, value } of impulses) row.seedApplied(value)
+    results.forEach((r, j) => (estimates[j] = r))
   }
+  return false
 }
 
 function add(change: Change, response: Change, scale: number) {
@@ -831,11 +882,9 @@ export function nativeJoints(
     velocity(
       h: number,
       groups: ReturnType<typeof constraint>[][],
-      stats: {
+      stats: RefinementStats & {
         velocityPasses: number
         velocityLimitHits: number
-        normalBlocks: number
-        peakFactorEntries: number
       },
       index: number,
       subdivision: number,
@@ -890,18 +939,26 @@ export function nativeJoints(
               change = Infinity
             }
         for (const { constraint, target, contactLoad } of blocks)
-          constraint.velocity(h, target, contactLoad?.())
+          constraint.velocity(h, target, contactLoad)
         if (contacts.length) {
+          // Try one coupled correction after the scalar warmup. Retain
+          // the remaining passes for groups that exceed the work budget.
+          if (i === 15)
+            refineLocked(
+              h,
+              blocks.map((b) => b.constraint),
+              contacts,
+              stats,
+            )
           stats.velocityPasses++
           if (i >= 15 && change < 1e-11) break
           if (i + 1 === passes) stats.velocityLimitHits++
         }
       }
-      if (blocks.length > 1)
+      if (!contacts.length && blocks.length > 1)
         refineLocked(
           h,
           blocks.map((b) => b.constraint),
-          contacts,
         )
       if (record)
         for (const { joint, constraint } of blocks) {

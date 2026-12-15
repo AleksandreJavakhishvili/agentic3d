@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Impacts on linked bodies](PHYSICS.md#impacts-on-linked-bodies) now use a coupled correction in native physics. In the 1,000:1 link stress case the incoming sphere rebounded at 40.027 mm/s, up from 6.937 mm/s and consistent with the analytic result. A [405-case sweep](../verification/README.md#linked-body-impacts) covers sliding, sticking and frictionless impacts. Mixed friction systems exceeding the 72-axis work budget retain iterative fallback.
+
 [Joint stress](PHYSICS.md#check-locked-joint-axes) now tests a 1,000:1 mass ratio under axial and sideways loads. Native simulation and game replay can stop on unwanted linear or angular speed across locked axes or beyond travel limits. The passive slider and all four velocity drive settings pass the boundary case. The [travel sweep](../verification/README.md#linked-slider-travel) checks 900 combinations with and without a second fixed mount. Across the 1,800 runs, adding that mount changed sampled speed by at most 4.55e-13 mm/s. Conflicting support velocities still trigger the breakpoint.
 
 [Payload Chain](PHYSICS.md#push-several-payloads) extends the sustained motor test to connected contacts. With 32 payloads the [benchmark](PHYSICS-BENCHMARK.md#payload-chain) completes nine ticks in 234 velocity passes with no iteration limit hits. Tests cover reversed body ordering, force changes and release. Lean checks the loaded and release solves of the four-payload case.

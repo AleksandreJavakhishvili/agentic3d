@@ -645,13 +645,30 @@ npm run -s x trace_game '{"inputs":[{"x":0,"y":0,"ticks":12}],"stride":12,"stop"
 
 Both commands report `first` on tick 3 at fraction 0.5 with 12 mm/s of unwanted speed. Sampling and capture finish the tick. Set `joint` in the stop to restrict both the breakpoint and summary to one joint. Use `angularRadS` for angular speed. A null breakpoint means no observed residual reached the requested threshold. Check `checked` for coverage. Free motion, motor tracking and position drift require separate checks.
 
-The [stress fixture](../examples/joint-stress.ts) connects two 1 kg bodies through a 0.001 kg link. With fixed mounts a one-tick 1 N pulse at 120 Hz should give all three bodies 1000 / (120 × 2.001) mm/s. Sparse refinement solves the locked rows together after scalar passes. Passive sliders and hinges contribute opposing one-sided rows. An unloaded stop can release and a loaded stop can transfer impulse through the chain. Implicit motor rows include damping, the position spring where applicable and a signed impulse bound equal to effort times interval length. See the [drive and stop checks](../verification/README.md#linked-slider-travel). The final joint velocity correction skips groups touching contact constraints. The separate position correction uses temporary displacements. For an example with a redundant constraint, import `jointStress` in place of `conflictingMounts` and call `jointStress('redundant')`. Both should finish with a null breakpoint.
+The [stress fixture](../examples/joint-stress.ts) connects two 1 kg bodies through a 0.001 kg link. With fixed mounts a one-tick 1 N pulse at 120 Hz should give all three bodies 1000 / (120 × 2.001) mm/s. Sparse refinement solves the locked rows together after scalar passes. Passive sliders and hinges contribute opposing one-sided rows. An unloaded stop can release and a loaded stop can transfer impulse through the chain. Implicit motor rows include damping, the position spring where applicable and a signed impulse bound equal to effort times interval length. See the [drive and stop checks](../verification/README.md#linked-slider-travel). Contact constraints that share moving bodies with joints participate in the [coupled correction](#impacts-on-linked-bodies). The separate position correction uses temporary displacements. For an example with a redundant constraint, import `jointStress` in place of `conflictingMounts` and call `jointStress('redundant')`. Both should finish with a null breakpoint.
 
 A redundant hard lock can repeat an existing restriction on motion. If its remaining column in the sparse factorization is numerically zero, the solver keeps the current impulse on that row and solves the other rows. It checks the candidate against **every** original equation before applying it. Inconsistent targets fail this check. The iterative fallback remains available. Individual loads on redundant mounts can depend on solve order even when motion agrees. Avoid inferring a unique load distribution from a rigid model.
 
 For exponential and sustained drives, the solver uses the uncapped duration to linearize the motor response. It checks each candidate against the full capped motion and travel limits. Each retry starts from the original iterative velocities. If no candidate passes in 12 attempts, the iterative result remains in place. Reaction evidence uses the final endpoint velocities to reconstruct the proposed free motion. A joint residual reports unwanted speed only. Use Lean replay to check the recorded drive and stop impulses.
 
 The [tests](../tests/joint-residual.test.ts) check rigid spacing under sideways load, motion in both joint orders and optional Lean verification of recorded reactions. These checks cover the selected solves only.
+
+### Impacts on linked bodies
+
+An impact can couple two mechanisms through a single contact. Native groups contacts and joints by shared moving bodies. After 16 scalar passes, it checks for unresolved lock speeds, stop and drive errors, normal speeds and friction impulses. Frictionless components use the sparse solver. Components with friction use the friction solver with joint equations and signed motor limits included. If an integrated drive requires another trial, the solver restores velocities, spins and accumulated contact impulses before retrying.
+
+The mixed friction solve uses a full matrix under the existing work budget of 72 axes. A contact contributes three axes, plus the rows for each joint in the component. Larger systems fall back to scalar passes. For a difficult scene check `profile.diagnostics.frictionBudgetHits`, `velocityLimitHits` and `jointResiduals`. The contact and joint checks cover different constraints. A small joint residual alone cannot establish the correct rebound speed.
+
+To reproduce the [impact test](../tests/joint-impact.test.ts) in a fresh workspace, run the following commands.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+node --import tsx --input-type=module -e "import {jointImpact} from './examples/joint-stress.ts'; console.log(JSON.stringify(jointImpact({friction:0.5,sideSpeed:30})))" > "$AGENTIC3D_HOME/impact.json"
+npm run -s open -- "$AGENTIC3D_HOME/impact.json" >/dev/null
+npm run -s x simulate '{"steps":1,"stride":1,"observe":["ball","left","middle","right"],"profile":true}'
+```
+
+The 1 kg sphere approaches at −120 mm/s along X and 30 mm/s along Y. After impact its X and Y speeds are about 40.027 and 23.750 mm/s, with spin about Z of 15.626 rad/s. See the [reference calculation](../verification/README.md#linked-body-impacts).
 
 ### Stop on a failed contact check
 

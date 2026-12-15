@@ -15,6 +15,14 @@ For [strand contact](../src/physics/strand-contact.ts), the checks cover positiv
 
 For a [central rigid impact](../src/physics/impulse.ts), two finite positive masses approach along one normal without friction or spin coupling. The effective restitution is between zero and one, including zero for a resting contact. Checks cover momentum, separating speed, the kinetic energy identity, nonnegative impulse and nonpositive energy change. External work, multiple simultaneous contacts, rotation and friction need separate claims.
 
+## Linked body impacts
+
+Run `TEST_LEAN=1 node --import tsx --test tests/joint-impact.test.ts` after installing Lean. Omit the environment variable to run just the numerical tests. The [405-case sweep](../tests/joint-impact.test.ts) varies the link mass, incoming sphere mass, coefficient of restitution, friction and transverse speed. It compares the two in-plane velocity components and angular speed about Z for each sphere.
+
+The [reference](joint-impact.ts) replaces the three fixed spheres with a single rigid body of the same mass, center of mass and rotational inertia. The normal impulse follows from conservation of momentum and the prescribed restitution. For tangential motion, each body's contact response is its inverse mass plus the squared lever arm divided by inertia. Divide the incoming tangential speed by the combined response and clip the impulse to the Coulomb friction bound. The resulting translation and rotation give each sphere's velocity. This calculation assumes a single point impact and an initially stationary straight assembly.
+
+The tests also collide two equal-mass chains and exercise a drive transverse to the impact. Selected Lean checks verify recorded joint balances including contact impulses. The independent calculation checks whether the resulting motion matches this collision model.
+
 ## Linked slider travel
 
 Run `node --import tsx verification/joint-travel.ts` to sweep 900 [joint stress](../examples/joint-stress.ts) cases with five link masses, three effort caps, five motor targets, three force pulses and four drive settings. Each case runs twice, once with a single fixed mount and once with an additional reversed mount joining the same bodies. The two implicit settings differ in their travel predictor. The exponential and sustained settings share the same drive law here because the fixture excludes external contacts.

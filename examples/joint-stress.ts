@@ -108,3 +108,43 @@ export function conflictingMounts(kind: 'linear' | 'angular' | 'axial' = 'linear
     },
   })
 }
+
+// The incoming sphere touches the right end at the end of a single
+// integration interval. Its normal speed is independent of lateral speed.
+export function jointImpact({
+  mount = 'fixed',
+  friction = 0,
+  restitution = 1,
+  sideSpeed = 0,
+  ballMass = 1,
+  linkMass = 0.001,
+}: {
+  mount?: Parameters<typeof jointStress>[0]
+  friction?: number
+  restitution?: number
+  sideSpeed?: number
+  ballMass?: number
+  linkMass?: number
+} = {}) {
+  const scene = jointStress(mount)
+  const physics = scene.physics!
+  const dt = 1 / 240
+  const right = { ...physics.bodies.right, friction, restitution }
+  return sceneSchema.parse({
+    ...scene,
+    name: 'Joint impact',
+    parts: { ...scene.parts, ball: { ...scene.parts!.right, position: [6.5, -sideSpeed * dt, 0] } },
+    physics: {
+      ...physics,
+      dt,
+      substeps: 1,
+      forces: [],
+      bodies: {
+        ...physics.bodies,
+        middle: { ...physics.bodies.middle, mass: linkMass },
+        right,
+        ball: { ...right, mass: ballMass, velocity: [-120, sideSpeed, 0] },
+      },
+    },
+  })
+}
