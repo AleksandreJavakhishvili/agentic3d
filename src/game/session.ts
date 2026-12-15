@@ -401,11 +401,12 @@ export async function createSession(frame: Frame, observer?: Observer) {
     hiddenCache = Object.freeze([...invisible])
     return hiddenCache
   }
+  function outcome() {
+    return { ticks, status, score }
+  }
   function snapshot() {
     return {
-      ticks,
-      status,
-      score,
+      ...outcome(),
       ...(world.hasVehicles ? { vehicles: world.vehicleState() } : {}),
       ...(world.hasCharacters ? { characters: world.characters() } : {}),
       ...(world.hasSensors ? { sensors: world.sensorState() } : {}),
@@ -463,6 +464,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     get finished() {
       return status !== 'playing'
     },
+    outcome,
     snapshot,
     hiddenObjects,
     visualSnapshot,

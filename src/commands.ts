@@ -22,6 +22,7 @@ import { auditGaps, gapAuditShape } from './gap-audit.js'
 import { surfaceGap, fitGap } from './surface-gap.js'
 import { subdivide } from './subdivision.js'
 import { compareRenders } from './render-review.js'
+import { actionTiming, timeAction } from './game/time-action.js'
 import { navigationShape, navigateGame } from './game/navigate.js'
 import { castsSchema } from './physics/shape-casts.js'
 import { raysSchema, rayCount } from './physics/rays.js'
@@ -469,6 +470,18 @@ export const commands = {
     'Capture the sandbox WebGL camera at an exact replay tick in local Chrome. Return a PNG, object mask, pixel bounds, visibility fractions and blockers. Changes are temporary.',
     { ...read, ...observationShape },
     (store, { revision, ...options }) => observeGame(store.get(revision), options),
+  ),
+  time_action: command(
+    'Search a sandbox recording for action press ticks that win or fire a rule. Return a replay centered in the widest shared success window.',
+    { ...variantRead, ...actionTiming.shape },
+    async (store, { revision, changes, ...args }) => {
+      const r = store.get(revision)
+      return {
+        revision: r.revision,
+        ...(changes && { changes }),
+        ...(await timeAction(evaluate(variant(r.scene, changes)), args)),
+      }
+    },
   ),
   navigate_game: command(
     'Plan and drive a spherical sandbox player across a flat floor. Set timing to {} to search for safe pauses at moving gates. Returns measured status and replayable inputs.',

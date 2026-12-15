@@ -108,7 +108,7 @@ async function drive(
         }
       }
     }
-    const { status, ticks, score } = session.snapshot()
+    const { status, ticks, score } = session.outcome()
     return {
       impact,
       lead: options.timing?.lead ?? Math.ceil(4 / ((control?.response ?? 10) * session.dt)),

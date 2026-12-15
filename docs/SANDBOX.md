@@ -420,6 +420,34 @@ Build the standalone game with the commands below. Drive the white puck with the
 
 The [recording](../examples/replays/tempo.json) scores at ticks 136, 391 and 543 on native and 137, 392 and 544 on Rapier. The native breakpoint at the second pad reports about 23.58 mm/s closing speed and 27.24 kg·mm/s normal impulse. Open the packaged HTML offline to watch the replay or take control.
 
+## Find an action window
+
+Give `time_action` the movement you want to keep and the range of ticks where a jump, switch press or brake might work. It starts each trial from spawn and runs the actual sandbox rules. The same command is available from the CLI, MCP and `studio.call`. Use `timeAction(evaluate(scene), options)` directly in the SDK for an in-memory scene.
+
+Try [Beacon Steps](GAME.md#beacon-steps) with only rightward movement. This searches 24 possible jump ticks, then packages a verified replay.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/beacon-steps.json >/dev/null
+  npm run -s x time_action '{"inputs":[{"x":1,"y":0,"ticks":147}],"from":47,"through":70,"substeps":[2,4,8]}' > "$AGENTIC3D_HOME/search.json"
+  node -e '
+    const { revision, changes, shared, selected, replay } = require(process.env.AGENTIC3D_HOME + "/search.json")
+    console.error({ shared, selected })
+    if (!replay) throw Error("No shared window")
+    console.log(JSON.stringify({ revision, changes, replay }))
+  ' | npm run -s x package_game -
+)
+```
+
+The character wins on ticks 49–67 at all four resolutions, matching the [independent jump calculation](PHYSICS-COVERAGE.md#reproduce-the-jump-timing-check). The command chooses tick 58. In the exported HTML, select **Watch replay**. To inspect the same run with `trace_game`, pass `{ revision, changes, inputs: replay.inputs }`.
+
+- `from` and `through` are inclusive, one-based recording ticks. `hold` defaults to one tick and must fit the recording even at the last candidate. The movement axes and recording length stay fixed.
+- A recording with no press gains one. With one existing press the command replaces it. With multiple presses, set `press` to the one-based press number. A press lasts until release, even across changes of direction. Other presses keep their original ticks. Candidates overlapping or adjoining them appear in `conflicts` and do not count toward `tested`.
+- Each level tests the authored backend at a single substep count. The authored count is always included. Each `baseline` omits the chosen press. Check whether it already succeeds before concluding that the press mattered. By default `hit` is the win tick. An optional zero-based `rule` targets its first firing at or after the press, even if the game later loses. A null hit means the target was missed.
+- `shared` intersects the successful press ticks across levels. The command chooses the earlier midpoint of the widest interval, preferring the first interval on a tie. Both `selected` and `replay` are null if no candidate succeeds everywhere. These results apply only to the tested inputs and physics settings.
+- The limit is 256 candidate ticks and 240,000 total replay ticks including controls, calculated before early finishes or conflicts. Narrow the range or shorten the recording if needed.
+
 ## Plan and drive a route
 
 [Tide Gardens](../examples/tide-gardens.json) has three staggered barriers and round reefs. Steer the white pearl to the gold star using the arrow keys or the touch stick. For an autonomous run, use `navigate_game` from the CLI, MCP or `studio.call`. It plans on the current collider layout, steers the actual controller through the physics simulation and returns a replay. You can inspect a plan without driving by setting `maxTicks` to zero.
@@ -438,7 +466,7 @@ The [recording](../examples/replays/tempo.json) scores at ticks 136, 391 and 543
 - Optional `inputs` run before planning. The measured start tick appears as `startTick`. The returned `replay.inputs` include this prefix. Pass them to another call for a second destination. Allow up to 12,000 additional ticks per call, default 2,400. The whole recording must fit 72,000 ticks.
 - Check `plan.reason` first. A route with `found` has XY waypoints, total planned distance and clearance. A blocked start or target identifies the blocking body. A disconnected route has no waypoints and null distance. The command leaves the project unchanged.
 - Check the observed `status`, `reached`, final XYZ `position` and remaining XY distance separately. A game can end before reaching the target center. In Tide Gardens the pickup triggers about 8 mm from the star. A valid plan can also time out if the controller cannot follow a turn. The steering logic slows near corners and does not press Action.
-- The planner assumes a continuous flat deck. It accounts for enabled bodies and current collision filters at the moment of planning. Moving obstacles can invalidate the route. Replan from a recorded prefix when needed. Use the timing option below for moving gates. Supply jumps and switch inputs separately.
+- The planner assumes a continuous flat deck. It accounts for enabled bodies and current collision filters at the moment of planning. Moving obstacles can invalidate the route. Replan from a recorded prefix when needed. Use the timing option below for moving gates. Use [action timing](#find-an-action-window) to test a button press along the route.
 
 Use the [saved recording](../examples/replays/tide-gardens.json) to reproduce the example. Run `node --import tsx tools/navigation-benchmark.ts` to change wall rotation, wall position and player speed across 27 courses per backend. The script replays every generated route and records contacts with obstacles.
 

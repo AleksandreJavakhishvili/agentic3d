@@ -332,6 +332,23 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     assert.ok(meter.metrics.pixels > 0)
     assert.equal((await ok('inspect')).revision, crossing.revision)
   }
+  const dial = await ok('replace', {
+    base: crossing.revision,
+    label: 'Tilt timing',
+    scene: JSON.parse(readFileSync('examples/tide-dial.json', 'utf8')),
+  })
+  const timing = await ok('time_action', {
+    revision: dial.revision,
+    changes: JSON.parse(readFileSync('examples/patches/tide-dial-tilt.json', 'utf8')),
+    ...JSON.parse(readFileSync('examples/replays/tide-dial.json', 'utf8')),
+    from: 88,
+    through: 94,
+  })
+  assert.equal(timing.selected, 91)
+  const { revision: pin, changes: patch, replay: winning } = timing
+  assert.equal((await ok('play', { revision: pin, changes: patch, ...winning })).ticks, 126)
+  assert.equal((await ok('play', { revision: pin, ...winning })).ticks, 123)
+  assert.equal((await ok('inspect')).revision, dial.revision)
 })
 
 test('compact MCP reviews impacts and verifies game joints using only workspace handles and digests', async (t) => {
