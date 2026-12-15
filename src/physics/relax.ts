@@ -37,6 +37,9 @@ export function packContactState(rows: Contact[], ids: BodyIds, packet: Float64A
     packet[loads + 4 * i + 2] = v.total()
     packet[loads + 4 * i + 3] = 0
   }
+  packVelocities(ids, packet, velocities)
+}
+export function packVelocities(ids: BodyIds, packet: Float64Array, velocities: number) {
   for (const [body, id] of ids) {
     const at = velocities + 6 * (id - 1)
     body.velocity.toArray(packet, at)
@@ -60,6 +63,9 @@ export function readContacts(
     v.seedApplied(packet[at + 2])
     if (pending && packet[at + 3] >= 1e-11) pending.add(rows[i])
   }
+  readVelocities(ids, packet, velocities)
+}
+export function readVelocities(ids: BodyIds, packet: Float64Array, velocities: number) {
   for (const [body, id] of ids) {
     const at = velocities + 6 * (id - 1)
     body.velocity.fromArray(packet, at)

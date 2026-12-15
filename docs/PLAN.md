@@ -57,4 +57,6 @@ Reproduce each failure on an unchanged input. Record the baseline, propose a gen
 
 [Animated product delivery](../benchmarks/headphones/README.md#design-through-animated-delivery) now has a three-stage cost baseline and independent playback checks. The [product turntable](SHOT.md#product-turntable) and offline player shipped after measurement. Repeat on unseen designs with multiple revisions, blind quality review and complete retry accounting before drawing a cost conclusion.
 
-[Coupled correction scheduling](PHYSICS-BENCHMARK.md#coupled-correction-schedule) now runs in Rust for native and WebAssembly. The host still assembles equations, iterates nonlinear drives and commits or rolls back reaction evidence. Preserve the independent payload proofs and rejection semantics while moving these operations.
+[Coupled correction scheduling](PHYSICS-BENCHMARK.md#coupled-correction-schedule) now runs in Rust for native and WebAssembly. The same ordered components feed the coupled solver.
+
+[Coupled motor trials](PHYSICS-BENCHMARK.md#coupled-motor-trials) now run inside Rust on native and WebAssembly, including correction matrix assembly, friction fallback, sustained drive iteration and rejection without publishing state. The host still computes joint geometry, selects hub bodies for the bordered solver and records accepted reaction vectors. Move layout selection into the shared kernel with parity tests for over-budget systems and bridge bodies.

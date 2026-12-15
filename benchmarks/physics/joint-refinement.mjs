@@ -1,4 +1,4 @@
-// Supply a trusted studio checkout from 0fee437 with the same native addon.
+// Supply a trusted studio checkout with the native addon built for that revision.
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'

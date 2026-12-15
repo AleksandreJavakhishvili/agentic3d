@@ -73,33 +73,13 @@ export function refineFriction(
   joints: ElasticRow[] = [],
 ) {
   if (!rows.length && !joints.length) return false
-  const shared = new Set<Body>()
-  let plan = layout(rows, joints, shared)
-  const n = plan.axes.length
-  const budget = Math.max(72 ** 3, n * 32 ** 2)
-  // The reduction skips zero entries in the impulse response. Each
-  // axis has at most two endpoints, hence at most 12 active columns.
-  const work = (band: number, width: number, direct: number) =>
-    n * ((band + 1) ** 2 + width * (2 * (band + 1) + Math.min(width, 12))) + (width + direct) ** 3
-  let width = 0
-  let direct = 0
-  // Each shared body contributes six velocity components. Charge the
-  // local band, border columns and dense reduced solve before allocating.
-  while (true) {
-    const over = work(plan.band, width, direct) > budget
-    const hub = over ? busiestBody(plan.axes, shared) : bridgeBody(plan.axes, shared)
-    if (!over && !hub) break
-    if (!hub || work(0, width + 6, direct) > budget) {
-      if (stats) stats.frictionBudgetHits++
-      return false
-    }
-    shared.add(hub)
-    width += 6
-    plan = layout(rows, joints, shared)
-    direct = 0
-    for (const { a, b } of plan.axes)
-      if ((!a.invMass || shared.has(a)) && (!b.invMass || shared.has(b))) direct++
+  const plan = frictionLayout(rows, joints)
+  if (!plan) {
+    if (stats) stats.frictionBudgetHits++
+    return false
   }
+  const { shared } = plan
+  const n = plan.axes.length
   const { axes, contacts, locks, band } = plan
 
   // ABI v1: dimensions, 22 scalars per axis (19 geometry + 3 law),
@@ -139,4 +119,36 @@ export function refineFriction(
     for (let i = 0; i < n; i++) axes[i].correct(packet[state + 2 * n + i])
   }
   return true
+}
+
+// Both the contact-only solver and coupled velocity corrections must
+// use the same bandwidth, hub selection and allocation budget.
+export function frictionLayout(rows: Contact[], joints: ElasticRow[]) {
+  const shared = new Set<Body>()
+  let plan = layout(rows, joints, shared)
+  const n = plan.axes.length
+  const budget = Math.max(72 ** 3, n * 32 ** 2)
+  // The reduction skips zero entries in the impulse response. Each
+  // axis has at most two endpoints, hence at most 12 active columns.
+  const work = (band: number, width: number, direct: number) =>
+    n * ((band + 1) ** 2 + width * (2 * (band + 1) + Math.min(width, 12))) + (width + direct) ** 3
+  let width = 0
+  let direct = 0
+  // Each shared body contributes six velocity components. Charge the
+  // local band, border columns and dense reduced solve before allocating.
+  while (true) {
+    const over = work(plan.band, width, direct) > budget
+    const hub = over ? busiestBody(plan.axes, shared) : bridgeBody(plan.axes, shared)
+    if (!over && !hub) break
+    if (!hub || work(0, width + 6, direct) > budget) {
+      return undefined
+    }
+    shared.add(hub)
+    width += 6
+    plan = layout(rows, joints, shared)
+    direct = 0
+    for (const { a, b } of plan.axes)
+      if ((!a.invMass || shared.has(a)) && (!b.invMass || shared.has(b))) direct++
+  }
+  return { ...plan, shared }
 }

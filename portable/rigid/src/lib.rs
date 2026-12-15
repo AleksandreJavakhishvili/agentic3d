@@ -4,6 +4,11 @@ use std::cell::RefCell;
 mod packet;
 use packet::LIMIT;
 use geometry::dot;
+/// A finite integer in the inclusive range 0..=max.
+fn packet_index(x: f64, max: usize) -> Option<usize> {
+    (x >= 0. && x <= max as f64 && x.fract() == 0.).then_some(x as usize)
+}
+
 const PAD: f64 = 2e-8;
 #[derive(Default)]
 struct Sweep {
@@ -321,6 +326,10 @@ mod solver_wasm {
     #[no_mangle]
     pub extern "C" fn islands_v1() -> i32 {
         PACKET.with_borrow_mut(|p| islands::run(p))
+    }
+    #[no_mangle]
+    pub extern "C" fn coupled_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| relax::coupled::run(p))
     }
     #[no_mangle]
     pub extern "C" fn joint_v3() -> i32 {
@@ -644,6 +653,12 @@ pub fn islands_v1(packet: Packet<'_>) -> i32 {
 }
 
 mod joint;
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "coupled_v1")]
+pub fn coupled_v1(packet: Packet<'_>) -> i32 {
+    relax::coupled::run(packet)
+}
+
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "joint_v3")]
 pub fn joint_v3(packet: Packet<'_>) -> i32 {

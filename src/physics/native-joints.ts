@@ -1,9 +1,17 @@
 import type { projectionCounters } from './joint-residual.js'
 import { contactGroups, type jointContacts } from './contact-groups.js'
-import { refineFriction } from './friction-block.js'
-import { refineNormals, type ElasticRow } from './normal-block.js'
+import { frictionLayout } from './friction-block.js'
+import type { ElasticRow } from './normal-block.js'
 import { variableBatch } from './rigid-runtime.js'
-import { indexContacts, packContactAxes, packContactState, readContacts, type BodyIds } from './relax.js'
+import {
+  indexContacts,
+  packVelocities,
+  readVelocities,
+  packContactAxes,
+  packContactState,
+  readContacts,
+  type BodyIds,
+} from './relax.js'
 import { velocityDrive } from './velocity-drive.js'
 import { Quaternion, Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
@@ -247,23 +255,13 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
   }
   // With a time interval these are velocity rows. Without one, solve
   // displacements on proxy bodies, including any existing penetration.
-  function equations(left: Body, right: Body, h?: number, estimate?: { free: number; load: number }) {
+  function equations(left: Body, right: Body, h?: number) {
     const rows = locked.map((r) => r.equation(left, right, h ? 0 : -r.error))
     if (h && axial && driveCap) {
-      let target = driveTarget / driveGain
-      let compliance = axial.diagonal / (h * driveGain)
-      if (integrated) {
-        // The derivative of final speed with respect to incoming speed is
-        // exp(-damping * uncapped time). Constant-effort phases have unit
-        // derivative. Keep a finite tangent even for an entirely capped step.
-        const free = estimate?.free ?? axial.speed() - applied - stopped
-        const p = proposal(h, free, estimate?.load)
-        const response = clamp(-Math.expm1(-driveGain * (h - p.leading - p.trailing)), 1e-8, 1 - 1e-10)
-        target = free + p.impulse / response
-        compliance = (axial.diagonal * (1 - response)) / response
-      }
+      // Rust updates the nonlinear tangent on each trial.
+      const target = integrated ? 0 : driveTarget / driveGain
       const r = axial.equation(left, right, target, 0, applied / axial.diagonal, driveCap)
-      r.compliance = compliance
+      r.compliance = integrated ? 0 : axial.diagonal / (h * driveGain)
       rows.push(r)
     }
     if (axial && limits && !(h && mode && !driveCap)) {
@@ -283,42 +281,29 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     locked,
     a,
     b,
-    get nonlinear() {
-      return integrated && driveCap > 0
-    },
-    // Evaluate the original capped law at the corrected free speed. The
-    // velocity solve determines the net impulse. At an engaged stop the
-    // implicit drive law splits that impulse between motor and stop.
-    checkDrive(h: number, rows: ReturnType<typeof equations>) {
-      const drive = rows[locked.length]
-      const stop = limits
-        ? rows[locked.length + 1].normal.total() - rows[locked.length + 2].normal.total()
-        : 0
-      const total = (drive.normal.total() + stop) * axial!.diagonal
-      const speed = axial!.speed()
-      const free = speed - total
-      const load = restingKick
-        ? axialAcceleration(axial!.response) + contactKick(restingKick) / h
-        : driveLoad
-      const p = proposal(h, free, load)
-      const trial = free + p.impulse
-      const safe = limits ? clamp(trial, lower(h), upper(h)) : trial
-      const cap = driveCap * axial!.diagonal
-      const motorImpulse =
-        trial === safe ? total : clamp(h * (driveTarget - driveGain * safe), -cap, cap)
-      const limitImpulse = total - motorImpulse
-      const accepted =
-        Math.abs(safe - speed) < 5e-11 &&
-        Math.abs(motorImpulse) <= cap + 1e-9 &&
-        (trial === safe || (safe - trial) * limitImpulse >= 0)
+    coupledMotor(first: number) {
+      if (!integrated || !driveCap || !axial || !motor) return
+      const terms = restingKick ?? []
       return {
-        free,
-        load,
-        accepted,
-        commit() {
-          driveLoad = load
-          applied = motorImpulse
-          stopped = limitImpulse
+        values: [
+          first + locked.length,
+          axial.diagonal,
+          driveGain,
+          driveTarget,
+          driveSpeed,
+          axialAcceleration(axial.response),
+          motor.maxEffort * axial.diagonal,
+          applied,
+          stopped,
+          driveLoad,
+          Number(!!limits),
+          terms.length,
+        ],
+        terms,
+        commit(p: Float64Array, at: number) {
+          applied = p[at + 7]
+          stopped = p[at + 8]
+          driveLoad = p[at + 9]
         },
       }
     },
@@ -575,11 +560,6 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
 }
 
 type ContactTerms = { row: ContactRow; weight: number }[]
-function contactKick(terms: ContactTerms) {
-  let kick = 0
-  for (const { row, weight } of terms) kick += weight * row.total()
-  return kick
-}
 type VelocityBlock = ReturnType<JointBlock['velocityBlock']>
 
 // Batch a complete interval. Only the coupled block corrections interrupt
@@ -678,7 +658,8 @@ function solveDisplacements(
     }
     return copy
   }
-  if (!solveMixed(build(proxy), [], stats)) {
+  const rows = build(proxy)
+  if (!correctRows(rows, [], stats)) {
     stats.jointProjectionFallbacks++
     return
   }
@@ -715,14 +696,6 @@ function refinePose(constraints: JointBlock[], stats: ProjectionStats) {
   }
 }
 
-function solveMixed(rows: ElasticRow[], hits: Contact[], stats?: RefinementStats) {
-  // A high-degree joint can exhaust the sparse factor budget even when
-  // every contact is frictionless. Zero friction projects onto a disk of
-  // radius zero, so the same bordered solve handles that case.
-  if (!hits.some((c) => c.friction > 0) && refineNormals([...rows, ...hits], stats)) return true
-  return refineFriction(hits, stats, rows)
-}
-
 // Keep all constraints that share moving bodies in the same system.
 // Fixed supports do not couple otherwise independent mechanisms.
 function refineLocked(
@@ -743,54 +716,110 @@ function refineLocked(
       if (index < constraints.length) group.push(constraints[index])
       else hits.push(contacts[index - constraints.length])
     } while (at < plan.length && plan[at] > 0)
-    if (group.some((c) => c.nonlinear)) {
-      if (!refineDrives(group, h, hits, stats)) continue
-    } else {
-      const rows = group.flatMap((c) => c.equations(c.a, c.b, h))
-      if (!solveMixed(rows, hits, stats)) continue
-      for (const row of rows) row.record()
-    }
+    if (!correctIsland(group, h, hits, stats)) continue
     if (stats && hits.length) {
       if (hits.some((c) => c.friction > 0)) stats.frictionBlocks++
       else stats.normalBlocks++
     }
   }
 }
-// Each tangent is solved from the same scalar result. A singular or
-// unconverged trial must leave both motion and reaction evidence intact.
-function refineDrives(group: JointBlock[], h: number, contacts: Contact[], stats?: RefinementStats) {
-  const impulses = contacts
-    .flatMap((c) => [c.normal, c.u, c.v])
-    .map((row) => ({ row, value: row.total() }))
-  const bodies = new Set<ContactRow['a']>(group.flatMap((c) => [c.a, c.b]))
-  for (const { normal } of contacts) {
-    bodies.add(normal.a)
-    bodies.add(normal.b)
+type CoupledMotor = NonNullable<ReturnType<JointBlock['coupledMotor']>>
+let corrections: ReturnType<typeof variableBatch> | undefined
+// One packet per component. Keep the normal ordering and supply the
+// bordered solver's permutation separately for friction and fallback.
+function correctIsland(group: JointBlock[], h: number, contacts: Contact[], stats: RefinementStats) {
+  const rows: ReturnType<JointBlock['equations']> = []
+  const motors: CoupledMotor[] = []
+  for (const c of group) {
+    const motor = c.coupledMotor(rows.length)
+    if (motor) motors.push(motor)
+    rows.push(...c.equations(c.a, c.b, h))
   }
-  const saved = Array.from(bodies, (body) => ({
-    body,
-    velocity: body.velocity.clone(),
-    spin: body.spin.clone(),
-  }))
-  const estimates: ({ free: number; load: number } | undefined)[] = []
-  for (let i = 0; i < 12; i++) {
-    const sets = group.map((c, j) => c.equations(c.a, c.b, h, estimates[j]))
-    const rows = sets.flat()
-    if (!solveMixed(rows, contacts, stats)) return false
-    const results = group.map((c, j) => (c.nonlinear ? c.checkDrive(h, sets[j]) : undefined))
-    if (results.every((r) => !r || r.accepted)) {
-      for (const row of rows) row.record()
-      for (const result of results) result?.commit()
-      return true
-    }
-    for (const { body, velocity, spin } of saved) {
-      body.velocity.copy(velocity)
-      body.spin.copy(spin)
-    }
-    for (const { row, value } of impulses) row.seedApplied(value)
-    results.forEach((r, j) => (estimates[j] = r))
+  return correctRows(rows, contacts, stats, h, motors)
+}
+
+// Displacements use the same solver on proxy bodies without recording
+// live reactions. The interval only enters the nonlinear motor law.
+function correctRows(
+  rows: (ElasticRow & { record?: () => void })[],
+  contacts: Contact[],
+  stats: RefinementStats,
+  h?: number,
+  motors: CoupledMotor[] = [],
+) {
+  if (!rows.length && !contacts.length) return false
+  const extra = motors.reduce((n, m) => n + m.values.length + 2 * m.terms.length, 0)
+  const layout = frictionLayout(contacts, rows)
+  const axes = [...rows.map((r) => r.normal), ...contacts.flatMap((c) => [c.normal, c.u, c.v])]
+  const order = new Map((layout?.axes ?? axes).map((axis, i) => [axis, i]))
+  const ids: BodyIds = new Map()
+  const index = (body: ContactRow['a']) => {
+    if (!ids.has(body)) ids.set(body, ids.size + 1)
   }
-  return false
+  layout?.shared.forEach(index)
+  for (const axis of axes) {
+    index(axis.a)
+    index(axis.b)
+  }
+  const velocities = 10 + 24 * axes.length
+  const start = velocities + 6 * ids.size
+  const batch = (corrections ??= variableBatch('coupled_v1'))
+  let p = batch.resize(start + extra)
+  p.set([
+    rows.length,
+    contacts.length,
+    ids.size,
+    h ?? 1,
+    layout?.band ?? 0,
+    layout?.shared.size ?? 0,
+    0,
+    0,
+    0,
+    0,
+  ])
+  for (const [i, axis] of axes.entries()) {
+    const at = 10 + 24 * i
+    axis.packIndexedAxis(p, at, ids.get(axis.a)!, ids.get(axis.b)!)
+    if (i < rows.length) {
+      const r = rows[i]
+      p.set([r.target, r.bilateral ? (r.maxImpulse ?? -2) : -1, r.compliance], at + 19)
+    } else if ((i - rows.length) % 3 === 0) {
+      const c = contacts[(i - rows.length) / 3]
+      p.set([c.target, c.friction, c.step], at + 19)
+    } else p.fill(0, at + 19, at + 22)
+    p[at + 22] = axis.total()
+    p[at + 23] = order.get(axis)!
+  }
+  packVelocities(ids, p, velocities)
+  let at = start
+  if (motors.length) {
+    const slots = new Map(axes.map((axis, i) => [axis, i]))
+    for (const motor of motors) {
+      p.set(motor.values, at)
+      at += motor.values.length
+      for (const { row, weight } of motor.terms) {
+        p[at++] = slots.get(row)!
+        p[at++] = weight
+      }
+    }
+  }
+  const code = batch.run()
+  if (code < 0) throw Error('Invalid coupled correction packet')
+  p = batch.packet
+  stats.peakFactorEntries = Math.max(stats.peakFactorEntries, p[6])
+  stats.peakFrictionEntries = Math.max(stats.peakFrictionEntries, p[7])
+  stats.frictionBudgetHits += p[8]
+  if (!code) return false
+  readVelocities(ids, p, velocities)
+  if (h === undefined) return true
+  for (const [i, axis] of axes.entries()) axis.seedApplied(p[10 + 24 * i + 22])
+  for (const row of rows) row.record?.()
+  at = start
+  for (const motor of motors) {
+    motor.commit(p, at)
+    at += motor.values.length + 2 * motor.terms.length
+  }
+  return true
 }
 
 function add(change: Change, response: Change, scale: number) {

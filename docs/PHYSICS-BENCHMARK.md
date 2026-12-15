@@ -370,7 +370,7 @@ Native and WebAssembly group counts, permutations and classifications matched an
 
 ## Coupled correction schedule
 
-The native and WebAssembly bindings use `joint_v3`. After the first 16 passes the solver checks locked speeds, motor and active stop residuals, normal separation and the projected friction impulse. Predicted drives can send mode 3 to check a limit without applying the stop before drift. Fixed endpoints still affect relative speed but cannot connect components. A component needs at least two rows, a joint and an unresolved row. The original ordered island traversal supplies the schedule. The host builds and solves the selected coupled equations and records accepted reactions.
+The native and WebAssembly bindings use `joint_v3`. After the first 16 passes the solver checks locked speeds, motor and active stop residuals, normal separation and the projected friction impulse. Predicted drives can send mode 3 to check a limit without applying the stop before drift. Fixed endpoints still affect relative speed but cannot connect components. A component needs at least two rows, a joint and an unresolved row. The original ordered island traversal supplies the schedule. The host passes selected rows to the coupled solver and records accepted reactions.
 
 The packet appends one output count and one slot per joint and contact after the v2 trailer. The first count slots contain one-based row indices in joint then contact index space. A negative index starts a component. Unused slots are scratch. The remaining velocity passes return an empty schedule. The two older entry points retain their formats.
 
@@ -382,3 +382,27 @@ TEST_LEAN=1 node --import tsx --test tests/payload-chain.test.ts
 ```
 
 Against the saved previous addon and host, all 633 steps across 15 contact cases matched and all 1,480 replay ticks matched across the three games. Both carriage sizes retained 63 normal blocks. A ten-tick median on four payloads went from 3.973 to 4.100 ms and on 32 from 32.695 to 31.638 ms. These mixed timings support no general speed claim. The direct binding tests check interleaved components, a contact reopened by a joint, fixed supports, stale output counts and truncated packets. Lean checks selected observations on the four-payload example. It does not prove the scheduler.
+
+## Coupled motor trials
+
+The [Rust correction loop](../portable/rigid/src/relax/coupled.rs) receives one packet per selected island through `coupled_v1`. The host supplies joint and stop axes, contact frames, scalar loads, velocities, motor data and the friction solver's bandwidth ordering. Rust assembles sparse normal equations or a bordered friction system and remeasures residuals after applying increments. It also handles pose and drift corrections on proxy velocities. The host still constructs geometric axes, chooses shared bodies and records reaction vectors.
+
+For a nonlinear motor, the derivative depends on the part of the interval spent below the effort cap. Rust uses the same capped integrator for the tangent and the acceptance check, including the acceleration due to sustained contact. Each of up to twelve trials starts from the original scalar solution. Every motor must meet the speed tolerance, effort bound and stop direction test. Return codes are 1 for acceptance, 0 for rejection and −1 for malformed input. Only accepted trials publish body velocities, row impulses and the motor and stop split. Diagnostic counters can change on rejection.
+
+The direct [binding tests](../tests/coupled-correction.test.ts) press a unit mass against a fixed wall. At unit target speed and damping 0.1, the resting motor and wall impulses each have magnitude 0.1 over one second. With friction 0.4 and initial tangential speed 1, the final tangential speed is 0.96. With damping 1 the trial budget runs out. The tests compare the complete state after rejection with the input on native and WASM. Rust tests also cover free exponential travel, an engaged stop and malformed buffers. The Lean check covers selected payload observations, not every branch of this algorithm.
+
+To reproduce, use a separate checkout of `b44fb7b` with its own compiled addon as `prior` and build the current bindings. Run the three comparisons under [constraint island ordering](#constraint-island-ordering) and the following checks.
+
+```sh
+node --import tsx --test tests/coupled-correction.test.ts
+TEST_LEAN=1 node --import tsx --test tests/payload-chain.test.ts
+```
+
+On Apple M5 Max, the [ten-tick carriage test](../benchmarks/physics/joint-refinement.mjs) alternated the order of the builds, discarded six pairs and took the median over fourteen pairs. The motor reverses on the last tick. Both sizes matched motion, joint observations, diagnostic counts and 63 normal blocks.
+
+| Payloads | Previous | Current | Time reduction |
+| ---: | ---: | ---: | ---: |
+| 4 | 4.376 ms | 3.212 ms | 26.6% |
+| 32 | 33.536 ms | 21.350 ms | 36.3% |
+
+The 15 contact cases matched over 633 steps and the three game replays matched at all 1,480 ticks. Timing varies across scenes. In the separate contact run the reverse payload case took 42.37 ms versus 38.39 ms previously in one sample. The carriage medians do not establish a general runtime speedup.

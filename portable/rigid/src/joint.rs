@@ -1,6 +1,6 @@
 //! Velocity sweeps over coupled contacts and joints. The geometry is fixed for
 //! one interval. Reactions use the projected impulses, before inverse inertia.
-use super::{dot, drive, relax, LIMIT};
+use super::{dot, drive, packet_index as index, relax, LIMIT};
 const ROW: usize = 22;
 const META: usize = 15;
 const STATE: usize = 11;
@@ -153,9 +153,6 @@ fn measure_free(joints: &[Joint], bodies: &[f64], states: &mut [f64]) {
     }
 }
 
-fn index(x: f64, max: usize) -> Option<usize> {
-    (x >= 0. && x <= max as f64 && x.fract() == 0.).then_some(x as usize)
-}
 fn solve(p: &mut [f64], mut trailer: Option<&mut [f64]>, plan: Option<&mut [f64]>) -> Option<i32> {
     if p.len() < 9 || !p.iter().all(|v| v.is_finite()) {
         return None;

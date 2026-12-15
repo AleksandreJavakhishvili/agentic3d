@@ -1,6 +1,7 @@
 //! Sequential projected impulses for independent rigid contact groups.
 //! The caller submits all iterations together, including optional normal preload.
 use super::dot;
+pub mod coupled;
 pub(crate) mod refinement;
 pub mod vehicle;
 

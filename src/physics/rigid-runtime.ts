@@ -41,6 +41,7 @@ type FixedKernel =
 type Native = Record<FixedKernel, (packet: Float64Array) => number> & {
   islands_v1: (packet: Float64Array) => number
   joint_v2: (packet: Float64Array) => number
+  coupled_v1: (packet: Float64Array) => number
   joint_v3: (packet: Float64Array) => number
   joint_v1: (packet: Float64Array) => number
   drive_v1: (packet: Float64Array) => number
@@ -112,7 +113,7 @@ export function fixedBatch(name: FixedKernel, size: number, module = embeddedRig
   return batch
 }
 
-type VariableKernel = 'islands_v1' | 'relax_v1' | 'joint_v1' | 'joint_v2' | 'joint_v3'
+type VariableKernel = 'islands_v1' | 'relax_v1' | 'joint_v1' | 'joint_v2' | 'joint_v3' | 'coupled_v1'
 
 // Each caller owns a Rust Vec. Resize only between solves, and read from
 // batch.packet after run() since Rust scratch allocations can grow memory.
