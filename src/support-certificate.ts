@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { sha256 } from './digest.js'
 import { checkContactSource, specification, packetReference } from './physics/certificate.js'
-import { literals } from './physics/lean-values.js'
+import { motionWindows, supportMotionSchema, type SupportMotion } from './support-motion.js'
+import { literals, vectorSchema } from './physics/lean-values.js'
 import { exportDirectory } from './workspace.js'
 
 const xy = z.tuple([z.number(), z.number()])
@@ -37,13 +38,23 @@ const sampleSchema = z.strictObject({
   staticFriction: z.number().nonnegative(),
   evidence,
 })
+const observedSample = sampleSchema.extend({ spinTorqueNmm: vectorSchema })
 export type SupportObservation = z.input<typeof sampleSchema>
+export type MotionObservation = z.input<typeof observedSample>
 const schema = z.strictObject({
   version: z.literal(1),
   axis: z.enum(['seconds', 'tick']),
   unchecked: z.array(z.number().nonnegative()).max(64),
   samples: z.array(sampleSchema).min(1).max(64),
 })
+const versions = z.discriminatedUnion('version', [
+  schema,
+  schema.extend({
+    version: z.literal(2),
+    motion: supportMotionSchema,
+    samples: z.array(observedSample).min(1).max(64),
+  }),
+])
 export const frictionCheck = z.union([
   z.boolean(),
   z.strictObject({
@@ -56,14 +67,21 @@ export const frictionCheck = z.union([
 
 // Emit only validated numeric literals and fixed tags. The reported solver
 // residual plays no role in the decision. Lean sums the contacts again.
-function statement(sample: SupportObservation, index: number) {
+function statement(
+  sample: SupportObservation | MotionObservation,
+  index: number,
+  window?: ReturnType<typeof motionWindows>[number],
+) {
   const { polygonXY, loadXY, normalN, shearXYN, yawMomentNmm, staticFriction, evidence: f } = sample
   const values = [...polygonXY.flat(), ...loadXY, normalN, ...shearXYN, yawMomentNmm, staticFriction]
   if (f.status === 'feasible') {
     values.push(f.radiusMm)
     for (const c of f.contacts) values.push(...c.pointXY, ...c.forceN)
   } else if ('separator' in f) values.push(f.radiusMm, ...f.separator, f.gap, ...(f.edgeXY ?? []).flat())
-  const { scale, literal: n, vector: v } = literals(values)
+  const spin = 'spinTorqueNmm' in sample ? sample.spinTorqueNmm : []
+  if (window) values.push(...window.values, ...spin)
+  const encoded = literals(values)
+  const { scale, literal: n, vector: v } = encoded
   const points = (ps: number[][]) => '[' + ps.map(v).join(',') + ']'
   const demand =
     '⟨' +
@@ -94,6 +112,15 @@ function statement(sample: SupportObservation, index: number) {
     ].join(' ')
   } else predicate = 'excessive ' + demand
   return (
+    (window
+      ? 'theorem supportMotion' +
+        index +
+        ' : SupportMotion.accepts ' +
+        demand +
+        ' ' +
+        window.encode(encoded, spin) +
+        ' = true := by decide +kernel\n'
+      : '') +
     'theorem supportFriction' +
     index +
     ' : SupportEvidence.' +
@@ -102,23 +129,45 @@ function statement(sample: SupportObservation, index: number) {
   )
 }
 
-export async function supportFrictionSource(packet: unknown) {
-  const { samples } = schema.parse(packet)
+async function compile(packet: unknown) {
+  const parsed = versions.parse(packet)
+  const { samples, axis, unchecked } = parsed
   if (samples.reduce((n, s) => n + s.polygonXY.length, 0) > 2048)
     throw Error('Support proof exceeds 2048 vertices')
-  return [
-    await specification('SupportEvidence'),
+  const windows =
+    parsed.version === 2
+      ? motionWindows(
+          parsed.motion,
+          axis,
+          samples.map((s) => s.sample),
+          unchecked,
+        )
+      : undefined
+  const specs = [await specification('SupportEvidence')]
+  if (windows) {
+    for (const name of ['Contact', 'Balance', 'Carrier', 'SupportMotion'] as const)
+      specs.push((await specification(name)).replace(/^import Std\n/, ''))
+  }
+  const source = [
+    ...specs,
     'set_option maxRecDepth 4096',
-    ...samples.map(statement),
+    ...samples.map((s, i) => statement(s, i, windows?.[i])),
   ].join('\n')
+  return { source, version: parsed.version }
+}
+
+export async function supportFrictionSource(packet: unknown) {
+  return (await compile(packet)).source
 }
 
 export async function verifySupportFriction(packet: unknown) {
-  return checkContactSource(await supportFrictionSource(packet))
+  const { source, version } = await compile(packet)
+  return { ...(await checkContactSource(source)), version }
 }
 
 export async function exportSupportProof(
-  samples: SupportObservation[],
+  samples: MotionObservation[],
+  motion: SupportMotion,
   axis: string,
   unchecked: number[],
   check: z.output<typeof frictionCheck>,
@@ -127,7 +176,7 @@ export async function exportSupportProof(
     if (typeof check === 'object') throw Error('No support evidence for pinned replay')
     return { status: 'noEvidence' as const, unchecked, samples: [] }
   }
-  const packet = { version: 1, axis, unchecked, samples }
+  const packet = { version: 2, axis, unchecked, samples, motion }
   const data = JSON.stringify(packet)
   const digest = sha256(data)
   if (typeof check === 'object' && check.sha256 !== digest)
@@ -143,6 +192,7 @@ export async function exportSupportProof(
   const result = await checkContactSource(source)
   return {
     ...result,
+    version: packet.version,
     observations,
     proof,
     sha256: digest,

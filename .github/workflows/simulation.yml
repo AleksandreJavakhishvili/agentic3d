@@ -21,6 +21,8 @@ jobs:
       - run: node --import tsx --test tests/contact-geometry.test.ts tests/impulse-verification.test.ts tests/impact-calibration.test.ts tests/restitution-curve.test.ts tests/oblique-reference.test.ts tests/native-physics.test.ts tests/joints.test.ts tests/shape-casts.test.ts tests/sphere-crossing.test.ts tests/cylinder-crossing.test.ts tests/compound.test.ts tests/navigation.test.ts tests/sensors.test.ts tests/walk.test.ts tests/vehicle.test.ts tests/physics-rays.test.ts tests/violation.test.ts tests/strands.test.ts tests/strand-solid.test.ts tests/strand-sweep.test.ts tests/strand-friction.test.ts tests/strand-load.test.ts tests/strand-reaction.test.ts tests/energy.test.ts
       - if: runner.os == 'Linux'
         run: pipx run --spec uv==0.9.1 uv run verification/contact.py
+      - name: Check support geometry, load transfer and contact friction
+        run: node --import tsx --test tests/support.test.ts tests/support-audit.test.ts tests/support-friction.test.ts tests/support-certificate.test.ts
       - name: Check the walking jump window
         run: node --import tsx benchmarks/physics/jumps.mjs
       - name: Check pendulum period and amplitude
@@ -31,7 +33,7 @@ jobs:
         run: node --import tsx benchmarks/physics/vehicle.mjs
       - name: Verify swept bristle press
         run: node --import tsx benchmarks/fibers/press.ts --ccd
-      - name: Check impact and carrier certificates with Lean
+      - name: Check impact, carrier and support certificates with Lean
         if: runner.os == 'Linux'
         run: |
           version=$(sed 's/.*:v//' verification/lean/lean-toolchain)
@@ -41,6 +43,6 @@ jobs:
           tar --zstd -xf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
           node --import tsx verification/lean/generate.ts > "$RUNNER_TEMP/Observed.lean"
           "$RUNNER_TEMP/lean-$version-linux/bin/lean" -DwarningAsError=true "$RUNNER_TEMP/Observed.lean"
-          PATH="$RUNNER_TEMP/lean-$version-linux/bin:$PATH" TEST_LEAN=1 node --import tsx --test tests/joint-audit.test.ts tests/contact-geometry.test.ts tests/compound.test.ts tests/contact-certificate.test.ts tests/restitution-curve.test.ts tests/fiber-certificate.test.ts tests/strand-friction.test.ts
+          PATH="$RUNNER_TEMP/lean-$version-linux/bin:$PATH" TEST_LEAN=1 node --import tsx --test tests/support-certificate.test.ts tests/support-audit.test.ts tests/joint-audit.test.ts tests/contact-geometry.test.ts tests/compound.test.ts tests/contact-certificate.test.ts tests/restitution-curve.test.ts tests/fiber-certificate.test.ts tests/strand-friction.test.ts
       - run: npm run drone
       - run: npm run core:test

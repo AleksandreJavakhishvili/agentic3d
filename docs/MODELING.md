@@ -389,11 +389,11 @@ Add `"checkFriction":true` inside `inertial` in the carriage example above. Keep
 
 Read two results separately. `frictionProof.status` reports whether Lean accepted the supplied contact evidence. `passed` reports whether the design meets the audit requirements. The carriage at coefficient 0.5 returns `verified` and `passed: false` because the checker confirmed that the requested twist exceeds the contact capacity.
 
-- The audit writes `support.json` and a standalone Lean file. Use `frictionProof.observations` and `frictionProof.proof` to locate them. A compact timeline still checks all eligible samples.
+- The audit writes `support.json` and a standalone Lean file. New exports have `frictionProof.version` equal to 2. The SDK can still verify version 1 friction evidence on its own. Use a new export to pin a version 2 replay. Use `frictionProof.observations` and `frictionProof.proof` to locate them. A compact timeline still checks all eligible samples.
 - To reproduce the result, repeat the same request at the saved revision and replace `true` with an object containing the previous `sha256` and optionally `leanSha256` from `frictionProof`. The command compares the regenerated observations and, when supplied, proof source before running Lean. A mismatch stops the check.
 - `samples` lists submitted times or ticks. `unchecked` lists skipped rows such as loss of compression, an unsupported pressure center or an unresolved friction solve. If none can be submitted, the status is `noEvidence`. A requested check requires verified evidence at every interior sample for the overall audit to pass.
 - A proof request supports up to 64 interior samples, 256 footprint vertices per submitted sample and 2048 vertices in total. Split longer motions with one neighboring pose on either side of each interval.
-- The proof takes the footprint and loads as given. It does not verify the mesh, replay integration or acceleration estimates. See [verification scope and tolerances](../verification/README.md#checking-individual-support-observations).
+- Version 2 includes the sampled motion of each mass. Lean checks that the motion implies the reported forces, pressure center and yaw. It relies on the supplied footprint, mass properties and poses. The encoder converts times and derives angular rates from the recorded orientations. Scene evaluation, integration and the accuracy of sampling remain outside the proof. See [verification scope and tolerances](../verification/README.md#checking-individual-support-observations).
 
 ## Continuous material bands
 

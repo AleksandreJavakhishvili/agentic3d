@@ -119,6 +119,7 @@ for (const source of [
   'Mechanical',
   'Support',
   'SupportEvidence',
+  'SupportMotion',
   'Joint',
   'Control',
   'ExponentialControl',

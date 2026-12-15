@@ -9,6 +9,7 @@ import {
   type SupportObservation,
 } from '../src/sdk.js'
 import { checkFootprintFriction } from '../src/support-friction.js'
+import carriage from '../examples/carriage.json' with { type: 'json' }
 import orchard from '../examples/orchard.json' with { type: 'json' }
 
 const lean = { skip: !process.env.TEST_LEAN }
@@ -71,6 +72,7 @@ test(
     ]
     const good = await verifySupportFriction({ version: 1, axis: 'seconds', unchecked: [], samples })
     assert.equal(good.status, 'verified', JSON.stringify(good))
+    assert.equal(good.version, 1)
     async function reject(index: number, alter: (s: SupportObservation) => void) {
       const row = structuredClone(samples[index])
       alter(row)
@@ -133,6 +135,24 @@ test(
     assert.ok(result.timeline.length < proof.samples.length)
     const packet = JSON.parse(await readFile(proof.observations, 'utf8'))
     assert.equal(await readFile(proof.proof, 'utf8'), await supportFrictionSource(packet))
+    assert.equal(proof.version, 2)
+    assert.equal(packet.version, 2)
+    assert.deepEqual(
+      packet.motion.frames.map((f: { sample: number }) => f.sample),
+      args.replay.ticks,
+    )
+    const moved = structuredClone(packet)
+    moved.motion.frames.at(-1).points[0][1] += 0.01
+    const rejected = await verifySupportFriction(moved)
+    if (rejected.status !== 'rejected') assert.fail(JSON.stringify(rejected))
+    assert.equal(rejected.failedCheck, 'supportMotion')
+    assert.equal(rejected.failedSample, 4)
+    const missing = structuredClone(packet)
+    missing.motion.frames.splice(2, 1)
+    await assert.rejects(supportFrictionSource(missing), /support sample/)
+    const clock = structuredClone(packet)
+    clock.motion.dt *= 2
+    assert.equal((await verifySupportFriction(clock)).status, 'rejected')
     assert.equal(packet.samples[0].evidence.status, 'infeasible')
     assert.equal(packet.samples[4].evidence.status, 'feasible')
     const pinned = {
@@ -169,5 +189,54 @@ test(
       }),
       /requires staticFriction/,
     )
+  },
+)
+
+test(
+  'Lean reconstructs uneven rotor motion before checking unchanged friction evidence',
+  lean,
+  async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const times = [0, 0.125, 0.375]
+    const keys = times.map((time) => ({ time, value: [0, 0, 180 * time * time] }))
+    const scene = {
+      ...carriage,
+      animation: { duration: 1, loop: false, tracks: [{ target: 'parts.base.rotation', keys }] },
+    }
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      label: 'Rotor',
+      scene: JSON.parse(JSON.stringify(scene)),
+    })
+    const result = await studio.call('audit_support', {
+      revision,
+      objects: ['left', 'right'],
+      planeZ: 0,
+      times,
+      loads: [{ object: 'base', kg: 1, inertiaKgMm2: [1000, 0, 0, 0, 1000, 0, 0, 0, 2000] }],
+      inertial: { gravityMmS2: [0, 0, -1000], staticFriction: 1, checkFriction: true },
+    })
+    const proof = result.frictionProof
+    if (proof?.status !== 'verified') assert.fail(JSON.stringify(proof))
+    const packet = JSON.parse(await readFile(proof.observations, 'utf8'))
+    assert.ok(Math.abs(packet.samples[0].spinTorqueNmm[2] - 4 * Math.PI) < 1e-9)
+    for (const alter of [
+      (p: typeof packet) => (p.motion.loads[0].kg *= 2),
+      (p: typeof packet) => (p.motion.gravityMmS2[0] = 0.1),
+      (p: typeof packet) =>
+        p.motion.frames.forEach((f: { points: number[][] }) => (f.points[0][0] += 1)),
+      (p: typeof packet) => (p.motion.loads[0].inertiaKgMm2[8] = 1500),
+      (p: typeof packet) => (p.motion.frames[2].orientations[0] = [0, 0, 0, 1]),
+      (p: typeof packet) => (p.samples[0].spinTorqueNmm[2] = 0),
+    ]) {
+      const copy = structuredClone(packet)
+      alter(copy)
+      const bad = await verifySupportFriction(copy)
+      if (bad.status !== 'rejected') assert.fail(JSON.stringify(bad))
+      assert.equal(bad.failedCheck, 'supportMotion')
+    }
+    packet.motion.frames[1].orientations[0] = [0, 0, 0, 0]
+    await assert.rejects(supportFrictionSource(packet), /orientation/)
   },
 )

@@ -57,6 +57,22 @@ export function rigidOrientation(transform: Matrix4, scales: Map<string, Vector3
 
 export type LoadPose = { seconds: number; points: Vector3[]; orientations: (Quaternion | undefined)[] }
 
+export function intervalSpins(
+  before: Quaternion,
+  current: Quaternion,
+  after: Quaternion,
+  left: number,
+  right: number,
+) {
+  const a = new Vector3(),
+    b = new Vector3()
+  const first = shortArcSpin(before, current, left, a)
+  const second = shortArcSpin(current, after, right, b)
+  if (Math.max(first, second) >= Math.PI - 1e-7)
+    throw Error('Ambiguous half-turn. Sample rotation more frequently')
+  return { incoming: a, outgoing: b }
+}
+
 // Estimate world angular velocity at the central sample using the
 // opposite interval as weight. Euler's equation uses the central body axes.
 function spinTorque(
@@ -67,12 +83,7 @@ function spinTorque(
   right: number,
   inertia: number[],
 ) {
-  const a = new Vector3(),
-    b = new Vector3()
-  const first = shortArcSpin(before, current, left, a)
-  const second = shortArcSpin(current, after, right, b)
-  if (Math.max(first, second) >= Math.PI - 1e-7)
-    throw Error('Ambiguous half-turn. Sample rotation more frequently')
+  const { incoming: a, outgoing: b } = intervalSpins(before, current, after, left, right)
   const inverse = current.clone().invert()
   const omega = a
     .clone()

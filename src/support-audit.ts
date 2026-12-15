@@ -1,5 +1,6 @@
 import { checkFootprintFriction, proportionalContacts } from './support-friction.js'
-import { frictionCheck, exportSupportProof, type SupportObservation } from './support-certificate.js'
+import { frictionCheck, exportSupportProof, type MotionObservation } from './support-certificate.js'
+import { motionTimes, type SupportFrame } from './support-motion.js'
 import { inspectMass } from './physics.js'
 import { evaluate } from './scene.js'
 import { supportReview } from './support-review.js'
@@ -143,17 +144,14 @@ export async function auditSupport(scene: Scene, args: Options) {
   const equilibrium = args.equilibrium && equilibriumForces(totalKg, args.equilibrium)
   const { frames, axis, samples } = auditFrames(scene, args)
   const dt = scene.physics?.dt
-  if (args.inertial) {
-    if (samples.length < 3) throw Error('Inertial audit requires at least three samples')
-    if (axis === 'tick' && !dt) throw Error('Replay requires physics')
-    if (axis === 'seconds' && dt && samples.some((s) => Math.abs(s / dt - Math.round(s / dt)) > 1e-8))
-      throw Error('Inertial physics samples must align with the physics timestep')
-  }
+  if (args.inertial && samples.length < 3) throw Error('Inertial audit requires at least three samples')
+  const times = args.inertial ? motionTimes(axis, samples, dt) : samples
   const checking = args.inertial?.checkFriction
   if (checking && args.inertial?.staticFriction === undefined)
     throw Error('Checking friction requires staticFriction')
   if (checking && samples.length > 66) throw Error('Support proof exceeds 64 interior samples')
-  const observations: SupportObservation[] = []
+  const observations: MotionObservation[] = []
+  const recorded: SupportFrame[] = []
   const unchecked: number[] = []
   const bounds = boundsReader()
   const timeline = []
@@ -164,7 +162,7 @@ export async function auditSupport(scene: Scene, args: Options) {
   type Pose = LoadPose & { frame: Frame; sample: number; center: Vector3 }
   let previous: LoadPose | undefined, pending: Pose | undefined
   for await (const incoming of frames) {
-    const time: number = samples[index++]
+    const time = samples[index]
     const { model } = incoming
     function instance(name: string) {
       if (!Object.hasOwn(model.objects, name))
@@ -191,10 +189,16 @@ export async function auditSupport(scene: Scene, args: Options) {
       mean.addScaledVector(point, kg / totalKg)
       points.push(point)
     }
+    if (checking)
+      recorded.push({
+        sample: time,
+        points: points.map((p) => p.toArray()),
+        orientations: orientations.map((q) => q?.toArray() ?? null),
+      })
     const pose: Pose = {
       frame: incoming,
       sample: time,
-      seconds: dt && args.inertial ? (axis === 'tick' ? time : Math.round(time / dt)) * dt : time,
+      seconds: times[index++],
       points,
       orientations,
       center: mean,
@@ -269,7 +273,16 @@ export async function auditSupport(scene: Scene, args: Options) {
       if (checking) {
         if (!polygonXY || polygonXY.length > 256)
           throw Error('Support proof exceeds 256 vertices per sample')
-        const common = { sample, polygonXY, loadXY, normalN, shearXYN, yawMomentNmm, staticFriction }
+        const common = {
+          sample,
+          spinTorqueNmm: reaction.spinTorqueNmm ?? ([0, 0, 0] as [number, number, number]),
+          polygonXY,
+          loadXY,
+          normalN,
+          shearXYN,
+          yawMomentNmm,
+          staticFriction,
+        }
         const evidence = reaction.sliding
           ? { status: 'infeasible' as const }
           : (friction ?? proportionalContacts(polygonXY, loadXY, normalN, shearXYN))
@@ -295,7 +308,19 @@ export async function auditSupport(scene: Scene, args: Options) {
     })
   }
   const frictionProof = checking
-    ? await exportSupportProof(observations, axis, unchecked, checking)
+    ? await exportSupportProof(
+        observations,
+        {
+          planeZ: args.planeZ,
+          gravityMmS2: args.inertial!.gravityMmS2,
+          dt,
+          loads: masses.map(({ object, kg, inertiaKgMm2 }) => ({ object, kg, inertiaKgMm2 })),
+          frames: recorded,
+        },
+        axis,
+        unchecked,
+        checking,
+      )
     : undefined
   const failed = timeline.filter((s) => s.failures.length)
   const worst = timeline.filter((s) => s.marginMm !== null).sort((a, b) => a.marginMm! - b.marginMm!)[0]

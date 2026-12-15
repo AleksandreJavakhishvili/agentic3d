@@ -1047,7 +1047,7 @@ For positive μ and normal force N, the target is (0, 0, Fx/(μN), Fy/(μN), yaw
 
 ## Checking individual support observations
 
-Enable [friction evidence](../docs/MODELING.md#verify-friction-evidence-with-lean) in an inertial support audit. To check a saved version 1 packet independently in the SDK, read the JSON and call `await verifySupportFriction(packet)`. To inspect or archive the exact statements use `await supportFrictionSource(packet)`. Both regenerate the source from validated numeric inputs and the local [SupportEvidence.lean](lean/SupportEvidence.lean) specification. A reviewer can run the generated file with Lean 4.24.0 and `-DwarningAsError=true`.
+Enable [friction evidence](../docs/MODELING.md#verify-friction-evidence-with-lean) in an inertial support audit. To check a saved version 1 or version 2 packet independently in the SDK, read the JSON and call `await verifySupportFriction(packet)`. To inspect or archive the exact statements use `await supportFrictionSource(packet)`. Both regenerate the source from validated numeric inputs and the local [SupportEvidence.lean](lean/SupportEvidence.lean) specification. A reviewer can run the generated file with Lean 4.24.0 and `-DwarningAsError=true`.
 
 Each sample uses exact integer multiples of a shared power of two for all finite binary64 inputs. The proof ignores the solver’s reported residual. It compares the squared radius to the maximum squared vertex distance with relative tolerance 10⁻¹².
 
@@ -1056,3 +1056,17 @@ Each sample uses exact integer multiples of a shared power of two for all finite
 - The packet digest binds submitted demands, witnesses, sample labels, axis and unchecked labels. The proof digest binds the regenerated source. Neither replaces checking the scene and how the observations were acquired. The SDK checks submitted observations only. The audit separately requires full sample coverage.
 
 [Tests](../tests/support-certificate.test.ts) change forces, contact locations, friction, requested torque, separators and edge restrictions. They also replay a pinned five-sample game audit and reject mismatched digests.
+
+## Reconstructing support loads from motion
+
+Version 2 adds [SupportMotion.lean](lean/SupportMotion.lean) to the individual friction checks. Look for `version: 2` in the verifier result. An older version 1 packet checks friction against supplied force and moment demands only. Both versions retain their own source format and digest.
+
+Each version 2 packet includes gravity, support height, masses, optional local inertia tensors, sample labels and a shared table of world positions and orientations. The first and last frames provide the bounds for the first and last differences. The [encoder](../src/support-motion.ts) requires strictly increasing times and accounts for each interior frame exactly once, either as a submitted observation or as unchecked. It converts ticks to seconds with the recorded timestep and checks alignment of physics samples. All three poses used by each statement come from this table.
+
+For each submitted row the kernel independently computes the following quantities.
+
+1. For intervals L and R in seconds and displacements Δ₋ and Δ₊, acceleration is 2(LΔ₊ − RΔ₋)/(LR(L + R)). Each mass contributes m(a − g)/1000 N when coordinates are millimeters. The checker compares the sum with the recorded horizontal and vertical forces.
+2. For rotating loads, the encoder derives world angular velocities from consecutive orientations using the same shortest-arc rule as the simulator. Lean receives those velocities, the central orientation, the local tensor and sample times. It calculates the weighted central spin, angular acceleration and torque Iα + ω × (Iω) in body axes, rotates back to world axes and checks the summed intrinsic torque.
+3. Lean sums arm × force about the reported pressure center on the support plane and adds the checked intrinsic torque. The X and Y moments must vanish and the Z moment must agree with the reported yaw. This tests the pressure location without repeating the runtime division by normal force.
+
+The predicates clear denominators and compare components with tolerance 10⁻⁸ × (1 + |reported component|) in N or N mm. Angular conversion, object placement, load properties, footprint extraction and the ability of samples to resolve fast motion remain assumptions. The [regressions](../tests/support-certificate.test.ts) change the timestep, displace a single endpoint, translate a full trajectory, alter gravity, mass, inertia, orientation or torque and require rejection while the contact evidence stays unchanged.
