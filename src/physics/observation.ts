@@ -26,9 +26,45 @@ function between(b: Instance, from: number[], to: number[], u: number) {
   return matrix.compose(p, r, scale).toArray()
 }
 
-function animated(body: Instance, seconds: number) {
+export function animated(body: Instance, seconds: number) {
   const pose = body.drive!(seconds)
   return new Matrix4().compose(pose.position, pose.rotation, body.scale).toArray()
+}
+
+// Include loop seams and inherited transform keys. Build the schedule once
+// per world and enumerate only keys inside the current solver interval.
+export function animationIntervals(driven: Instance[], animation: NonNullable<Scene['animation']>) {
+  const keys = [...new Set([0, ...driven.flatMap((b) => b.keyTimes?.() ?? [])])].sort((a, b) => a - b)
+  const { duration, loop } = animation
+  return (start: number, end: number, visit: (a: number, b: number) => void) => {
+    let last = start
+    const first = loop ? Math.floor(start / duration) : 0
+    const final = loop ? Math.floor(end / duration) : 0
+    if (!Number.isSafeInteger(final) || final - first > 1024)
+      throw Error('Too many animation loops per physics substep')
+    for (let cycle = first; cycle <= final; cycle++) {
+      const base = cycle * duration
+      // Tick arithmetic and cycle arithmetic can place the same boundary
+      // a few ulps apart. Avoid a near-zero extra controller step.
+      const epsilon = 8 * Number.EPSILON * Math.max(Math.abs(start), Math.abs(end))
+      let low = 0,
+        high = keys.length
+      while (low < high) {
+        const mid = (low + high) >>> 1
+        if (base + keys[mid] <= last + epsilon) low = mid + 1
+        else high = mid
+      }
+      for (let j = low; j < keys.length; j++) {
+        const at = base + keys[j]
+        if (at >= end - epsilon) break
+        if (at > last + epsilon) {
+          visit(last, at)
+          last = at
+        }
+      }
+    }
+    visit(last, end)
+  }
 }
 
 // Extra observation times never advance the solver or change the authored
@@ -36,8 +72,7 @@ function animated(body: Instance, seconds: number) {
 export function observationTimes(instances: Instance[], animation: Scene['animation']) {
   const driven = instances.filter((b) => b.turn)
   if (!animation || !driven.length) return
-  const keys = [...new Set([0, ...driven.flatMap((b) => b.keyTimes?.() ?? [])])].sort((a, b) => a - b)
-  const { duration, loop } = animation
+  const intervals = animationIntervals(driven, animation)
   return (
     start: number,
     end: number,
@@ -81,22 +116,6 @@ export function observationTimes(instances: Instance[], animation: Scene['animat
       visit(poses, lo, hi)
       lo = hi
     }
-    let last = start
-    const first = loop ? Math.floor(start / duration) : 0
-    const final = loop ? Math.floor(end / duration) : 0
-    if (!Number.isSafeInteger(final) || final - first > 1024)
-      throw Error('Too many animation loops per physics substep')
-    for (let cycle = first; cycle <= final; cycle++) {
-      const base = cycle * duration
-      for (const time of keys) {
-        const at = base + time
-        if (at >= end) break
-        if (at > last) {
-          split(last, at, 0)
-          last = at
-        }
-      }
-    }
-    split(last, end, 0)
+    intervals(start, end, (a, b) => split(a, b, 0))
   }
 }

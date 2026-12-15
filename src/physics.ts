@@ -657,6 +657,7 @@ export async function openPhysics(
     disabled,
     integration.dt,
     input.gravity[2],
+    frame.scene.animation,
     support,
   )
   const sensors = sensorSystem(instances, activeGroups, disabled, members)

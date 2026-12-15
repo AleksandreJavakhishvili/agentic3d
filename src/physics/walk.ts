@@ -2,6 +2,8 @@ import type { supportMonitor } from './support.js'
 import { Line3, Vector3 } from 'three'
 import { z } from 'zod'
 import type { PhysicsInput } from '../physics.js'
+import type { Scene } from '../types.js'
+import { animated, animationIntervals } from './observation.js'
 import { collider } from './collider.js'
 import { sweepConvex, type CastContact, type Convex } from './convex-cast.js'
 import type { meshReader } from './mesh-reader.js'
@@ -425,6 +427,7 @@ export function walkingSystem(
   disabled: ReadonlySet<string>,
   dt: number,
   gravity: number,
+  animation: Scene['animation'],
   support?: ReturnType<typeof supportMonitor>,
 ) {
   const walkers = instances.flatMap((b, i) =>
@@ -433,6 +436,10 @@ export function walkingSystem(
       : [],
   )
   if (!walkers.length) return
+  const driven = instances.filter(
+    (b, j) => b.turn && !b.config.sensor && walkers.some(({ i }) => canCollide(groups[i], groups[j])),
+  )
+  const intervals = animation && driven.length ? animationIntervals(driven, animation) : undefined
   const pending = new Map<string, WalkInput>()
   return {
     move(name: string, input: WalkInput) {
@@ -458,41 +465,53 @@ export function walkingSystem(
       seconds: number,
     ) {
       const shapes = instances.map((b) => collider(b, poses[b.name]))
-      for (const { i, name, target, config, state } of walkers) {
-        const first = substep === 1
-        if (first) state.stepped = state.blocked = false
-        if (disabled.has(name)) continue
-        const obstacles = instances.flatMap((b, j) =>
-          i !== j && !b.config.sensor && !disabled.has(b.name) && canCollide(groups[i], groups[j])
-            ? [
-                {
-                  instance: b,
-                  body: shapes[j],
-                  reader,
-                  primitive: b.contactMesh ? undefined : fitted(shapes[j]),
-                },
-              ]
-            : [],
-        )
-        const input = pending.get(name) ?? { x: 0, y: 0 }
-        const previous = state.ground,
-          face = state.groundTriangle
-        const delta = advance(
-          shapes[i],
-          obstacles,
-          start,
-          seconds,
-          config,
-          state,
-          { ...input, jump: first && input.jump },
-          dt,
-          gravity,
-        )
-        support?.inspect(name, previous, face, state, substep)
-        target.position.fromArray(poses[name], 12).add(delta)
-        // Stable body order keeps later walkers out of positions already taken.
-        shapes[i].center.add(delta)
+      let budget = 1024
+      function segment(a: number, b: number) {
+        if (--budget < 0) throw Error('Walking animation budget exceeded. Increase physics substeps.')
+        if (a !== start) {
+          for (const [j, body] of instances.entries()) {
+            if (body.turn) shapes[j] = collider(body, animated(body, a))
+          }
+        }
+        for (const { i, name, target, config, state } of walkers) {
+          const first = substep === 1 && a === start
+          if (first) state.stepped = state.blocked = false
+          if (disabled.has(name)) continue
+          const obstacles = instances.flatMap((b, j) =>
+            i !== j && !b.config.sensor && !disabled.has(b.name) && canCollide(groups[i], groups[j])
+              ? [
+                  {
+                    instance: b,
+                    body: shapes[j],
+                    reader,
+                    primitive: b.contactMesh ? undefined : fitted(shapes[j]),
+                  },
+                ]
+              : [],
+          )
+          const input = pending.get(name) ?? { x: 0, y: 0 }
+          const previous = state.ground,
+            face = state.groundTriangle
+          const delta = advance(
+            shapes[i],
+            obstacles,
+            a,
+            b,
+            config,
+            state,
+            { ...input, jump: first && input.jump },
+            dt * ((b - a) / (seconds - start)),
+            gravity,
+          )
+          support?.inspect(name, previous, face, state, substep)
+          if (a === start) target.position.fromArray(poses[name], 12)
+          target.position.add(delta)
+          // Stable body order keeps later walkers out of positions already taken.
+          shapes[i].center.add(delta)
+        }
       }
+      if (intervals) intervals(start, seconds, segment)
+      else segment(start, seconds)
       if (last) pending.clear()
     },
   }

@@ -701,3 +701,136 @@ for (const backend of ['native', 'rapier']) {
     })
   }
 }
+
+function keyedGate(frame: ReturnType<typeof movingGate>, points: number[][], loop = false) {
+  const duration = 0.01
+  return evaluate({
+    ...frame.scene,
+    animation: {
+      duration,
+      loop,
+      tracks: [
+        {
+          target: 'parts.gate.position',
+          interpolation: 'linear',
+          keys: points.map((value, i) => ({ time: (duration * i) / (points.length - 1), value })),
+        },
+      ],
+    },
+  })
+}
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' follows a reversing gate through a full loop inside one step', async (t) => {
+    const path = [
+      [-20, 0, 5],
+      [-2, 0, 5],
+      [-20, 0, 5],
+    ]
+    for (const n of [1, 2, 4]) {
+      const w = await openPhysics(keyedGate(slidingGate(backend, n), path, true))
+      t.after(() => w.free())
+      near(run(w, 1)[0], 1)
+      assert.equal(w.characters()!.player.blocked, true)
+      w.reset('player')
+      near(run(w, 1)[0], 1)
+    }
+    const trapped = await openPhysics(keyedGate(slidingGate(backend, 1, true), path, true))
+    t.after(() => trapped.free())
+    assert.throws(() => run(trapped, 1), /trapped by gate/)
+  })
+  test(backend + ' a detour around the walker does not push along the endpoint chord', async (t) => {
+    const path = [
+      [-20, 0, 5],
+      [-20, 20, 5],
+      [-2, 20, 5],
+      [-2, 0, 5],
+    ]
+    const w = await openPhysics(keyedGate(slidingGate(backend, 1), path))
+    t.after(() => w.free())
+    near(run(w, 1)[0], -10)
+    assert.equal(w.characters()!.player.blocked, false)
+  })
+  test(backend + ' detects a midstep lift catch and carries the rider down on the return', async (t) => {
+    const path = [
+      [-10, 0, 2],
+      [-10, 0, 26],
+      [-10, 0, 2],
+    ]
+    const watch = { entity: 'player', phase: 'begin', ground: 'gate' } as const
+    const w = await openPhysics(keyedGate(verticalGate(backend, 1, 2, 26, true), path), {
+      supportWatches: [watch],
+    })
+    t.after(() => w.free())
+    near(run(w, 1)[2], 7)
+    assert.equal(w.characters()!.player.ground, 'gate')
+    assert.equal(w.supportChange(0)?.substep, 1)
+  })
+}
+
+test('a gate inherits its parent reversal and the walker spends only one tick of input', async (t) => {
+  const { scene: s } = slidingGate('native', 1)
+  const frame = evaluate({
+    ...s,
+    parts: {
+      ...s.parts,
+      carrier: box([-20, 0, 5], [1, 1, 1]),
+      gate: { ...s.parts!.gate, parent: 'carrier', position: [0, 0, 0] },
+    },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.carrier.position',
+          interpolation: 'linear',
+          keys: [
+            { time: 0, value: [-20, 0, 5] },
+            { time: 0.006, value: [-2, 0, 5] },
+            { time: 0.01, value: [-20, 0, 5] },
+          ],
+        },
+      ],
+    },
+  })
+  const w = await openPhysics(frame)
+  t.after(() => w.free())
+  const [x, y] = run(w, 1, { x: 0, y: 1 })
+  near(x, 1)
+  near(y, 1)
+  assert.equal(w.characters()!.player.blocked, true)
+  run(w, 1)
+  assert.equal(w.characters()!.player.blocked, false)
+})
+
+test('a landing at an internal key does not repeat a jump request', async (t) => {
+  const { scene: s } = slidingGate('native', 1)
+  const frame = evaluate({
+    ...s,
+    physics: {
+      ...s.physics,
+      bodies: {
+        ...s.physics!.bodies,
+        player: { type: 'kinematic', shape: 'cylinder', walk: { speed: 100, jumpSpeed: 2.5 } },
+      },
+    },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.gate.position',
+          keys: [
+            { time: 0, value: [-20, 0, 5] },
+            { time: 0.006, value: [-21, 0, 5] },
+            { time: 0.01, value: [-20, 0, 5] },
+          ],
+        },
+      ],
+    },
+  })
+  const w = await openPhysics(frame)
+  t.after(() => w.free())
+  const [x, , z] = run(w, 1, { ...right, jump: true })
+  near(x, -9)
+  near(z, 4)
+  assert.equal(w.characters()!.player.ground, 'floor')
+})
