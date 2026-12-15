@@ -440,3 +440,43 @@ test('moving and turning box sensors agree with independent planar separating ax
   }
   assert.ok(hits >= 5 && misses >= 5, JSON.stringify({ hits, misses }))
 })
+
+for (const backend of ['native', 'rapier']) {
+  test(
+    backend + ' a full turning trigger coalesces repeated crossings within an authored substep',
+    async (t) => {
+      const s = setup(backend, 0)
+      const w = await openPhysics(
+        evaluate({
+          ...s,
+          game: undefined,
+          parts: {
+            gate: { ...s.parts.gate, dimensions: [16, 1, 1] },
+            ball: { ...s.parts.ball, position: [0, 6, 0] },
+          },
+          physics: {
+            ...s.physics,
+            bodies: { ...s.physics.bodies, gate: { ...s.physics.bodies.gate, type: 'kinematic' } },
+          },
+          animation: {
+            duration: 1,
+            tracks: [
+              {
+                target: 'parts.gate.rotation',
+                keys: [
+                  { time: 0, value: [0, 0, 0] },
+                  { time: 0.01, value: [0, 0, 360] },
+                ],
+              },
+            ],
+          },
+        }),
+      )
+      t.after(() => w.free())
+      w.step()
+      assert.deepEqual(w.sensorState(), { overlaps: [], events: both })
+      w.step()
+      assert.deepEqual(w.sensorState(), { overlaps: [], events: [] })
+    },
+  )
+}

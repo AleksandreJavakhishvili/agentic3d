@@ -395,3 +395,89 @@ for (const backend of ['native', 'rapier']) {
     near(entry.hit.point[2], 5 * fraction)
   })
 }
+
+for (const backend of ['native', 'rapier']) {
+  for (const degrees of [360, -720]) {
+    test(
+      backend + ' tracks the first crossing of a ' + degrees + ' degree mounted scan inside one substep',
+      async (t) => {
+        const { scene, rays } = rotating(backend, 'sphere')
+        scene.animation.tracks[0].keys[1].value[2] = degrees
+        const w = await openPhysics(evaluate(scene), { rayTransit: { rays, index: 0 } })
+        t.after(() => w.free())
+        w.step()
+        const hit = w.rayTransit()!
+        assert.equal(hit?.substep, 1)
+        const angle = ((degrees > 0 ? 1 : 7) * Math.PI) / 4 - Math.asin(1 / Math.sqrt(50))
+        near(hit.fraction, angle / ((Math.abs(degrees) * Math.PI) / 180))
+        near(hit.hit.distance, 6)
+      },
+    )
+  }
+}
+
+test('a reversing mount reports entry in tick coordinates inside the second substep', async (t) => {
+  const { scene, rays } = rotating('native', 'sphere', 2)
+  scene.animation.tracks[0].keys = [
+    { time: 0, value: [0, 0, 0] },
+    { time: 0.005, value: [0, 0, 0] },
+    { time: 0.006, value: [0, 0, 80] },
+    { time: 0.01, value: [0, 0, 0] },
+  ]
+  const w = await openPhysics(evaluate(scene), { rayTransit: { rays, index: 0 } })
+  t.after(() => w.free())
+  w.step()
+  const hit = w.rayTransit()!
+  assert.equal(hit.substep, 2)
+  near(hit.fraction, 0.5 + (0.1 * (Math.PI / 4 - Math.asin(1 / Math.sqrt(50)))) / ((80 * Math.PI) / 180))
+})
+
+test('looping full turns retain the first entry in each tick', async (t) => {
+  const { scene, rays } = rotating('native', 'sphere')
+  scene.animation.tracks[0].keys[1] = { time: 0.005, value: [0, 0, 360] }
+  const w = await openPhysics(
+    evaluate({ ...scene, animation: { ...scene.animation, duration: 0.005, loop: true } }),
+    { rayTransit: { rays, index: 0 } },
+  )
+  t.after(() => w.free())
+  for (let tick = 1; tick <= 10; tick++) {
+    w.step()
+    const hit = w.rayTransit()!
+    assert.equal(hit.tick, tick)
+    near(hit.fraction, (Math.PI / 4 - Math.asin(1 / Math.sqrt(50))) / (4 * Math.PI))
+  }
+})
+
+test('a moving actor keeps its tick fraction across an unrelated full turn', async (t) => {
+  const s = setup('native')
+  const frame = evaluate({
+    ...s,
+    parts: {
+      ...s.parts,
+      spinner: { shape: 'box', dimensions: [1, 1, 1], position: [20, 20, 0], material: 'brass' },
+    },
+    physics: {
+      ...s.physics,
+      bodies: { ...s.physics.bodies, spinner: { type: 'kinematic', shape: 'box' } },
+    },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.spinner.rotation',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 0.01, value: [0, 0, 720] },
+          ],
+        },
+      ],
+    },
+  })
+  const w = await openPhysics(frame, { rayTransit: { rays: [beam], index: 0 } })
+  t.after(() => w.free())
+  w.step()
+  const hit = w.rayTransit()!
+  near(hit.fraction, 0.4)
+  assert.equal(hit.hit.body, 'runner')
+  near(w.motion('runner').centerMm[0], 5)
+})

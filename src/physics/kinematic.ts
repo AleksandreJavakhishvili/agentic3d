@@ -9,6 +9,7 @@ export function driver(scene: Scene, name: string, compile: ReturnType<typeof po
   if (!chain.driven) throw Error('Missing position or rotation track for kinematic body ' + name)
   return {
     turn: chain.turn,
+    keyTimes: chain.keyTimes,
     drive(seconds: number) {
       const pose = chain.at(seconds)
       return {

@@ -25,6 +25,7 @@ export function sensorSystem(
   const actors = instances.flatMap((b, i) => (b.config.sensor || b.owner !== b.name ? [] : [i]))
   const inside = new Map<number, Pair>()
   const events: SensorEvent[] = []
+  const crossed = new Set<number>()
   function read(poses: Poses) {
     return instances.map((b) => {
       const c = collider(b, poses[b.name], poses[b.owner])
@@ -35,9 +36,10 @@ export function sensorSystem(
   return {
     start(poses: Poses) {
       events.length = 0
+      crossed.clear()
       previous = read(poses)
     },
-    sample(poses: Poses, substep: number) {
+    sample(poses: Poses, substep: number, final = true) {
       const current = read(poses)
       for (const i of sensors)
         for (const j of actors) {
@@ -46,7 +48,7 @@ export function sensorSystem(
           const key = i * instances.length + j
           const was = inside.has(key)
           let hit = false,
-            transit = false
+            transit = crossed.has(key)
           if (!disabled.has(sensor) && !disabled.has(other) && canCollide(groups[i], groups[j])) {
             parts: for (const si of members.get(sensor)!)
               for (const aj of members.get(other)!) {
@@ -94,11 +96,16 @@ export function sensorSystem(
                 }
               }
           }
+          if (!final) {
+            if (hit || transit) crossed.add(key)
+            continue
+          }
           if (!was && (hit || transit)) events.push({ sensor, other, phase: 'begin', substep })
           if (!hit && (was || transit)) events.push({ sensor, other, phase: 'end', substep })
           if (hit && !was) inside.set(key, [sensor, other])
           if (!hit && was) inside.delete(key)
         }
+      if (final) crossed.clear()
       previous = current
     },
     state() {

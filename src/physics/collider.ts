@@ -2,6 +2,10 @@ import { Box3, Matrix4, Quaternion, Vector3 } from 'three'
 import type { PhysicsInput } from '../physics.js'
 
 type Instance = PhysicsInput['instances'][number]
+export function localArm(piece: NonNullable<Instance['assembly']>) {
+  return piece.offset.clone().applyQuaternion(piece.rotation.clone().invert())
+}
+
 export function collider(instance: Instance, matrix: number[], ownerMatrix?: number[]) {
   const center = new Vector3(),
     rotation = new Quaternion()
@@ -13,8 +17,7 @@ export function collider(instance: Instance, matrix: number[], ownerMatrix?: num
   // A driven child instead turns around its animated owner's origin.
   let arm: Vector3 | undefined
   if (instance.assembly) {
-    const piece = instance.assembly
-    arm = piece.offset.clone().applyQuaternion(piece.rotation.clone().invert()).applyQuaternion(rotation)
+    arm = localArm(instance.assembly).applyQuaternion(rotation)
   } else if (ownerMatrix && instance.config.type === 'kinematic') {
     arm = center.clone().sub(new Vector3().setFromMatrixPosition(new Matrix4().fromArray(ownerMatrix)))
   }

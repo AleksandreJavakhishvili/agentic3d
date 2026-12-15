@@ -49,7 +49,7 @@ export function rayTransit({ rays, index }: TransitOptions) {
       previous = world
       result = null
     },
-    sample(poses: QueryWorld['poses'], tick: number, substep: number, count: number) {
+    sample(poses: QueryWorld['poses'], tick: number, substep: number, count: number, lo = 0, hi = 1) {
       if (result) return
       const end = new Map(
         previous.instances.map((b) => [b.name, collider(b, poses[b.name], poses[b.owner])]),
@@ -122,7 +122,7 @@ export function rayTransit({ rays, index }: TransitOptions) {
       for (const [i, entry] of entries.entries()) {
         if (!entry) continue
         const { time, ...hit } = entry
-        const fraction = (substep - 1 + time) / count
+        const fraction = (substep - 1 + lo + (hi - lo) * time) / count
         if (!result || fraction < result.fraction)
           result = {
             kind: 'rayTransit',

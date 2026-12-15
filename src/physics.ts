@@ -1,3 +1,4 @@
+import { observationTimes } from './physics/observation.js'
 import { rayTransit, type TransitOptions } from './physics/ray-transit.js'
 import {
   monitorJointResiduals,
@@ -287,7 +288,7 @@ function prepare(frame: Frame) {
       config: bodies[name],
       groups: groups(bodies[name], bodies[name].collidesWith),
       drive,
-      ...(motion?.turn && { turn: motion.turn }),
+      ...(motion?.turn && { turn: motion.turn, keyTimes: motion.keyTimes }),
       ...(walkTarget ? { walkTarget } : {}),
       matrix: drive ? new Matrix4().compose(position, rotation, scale).toArray() : matrix.slice(),
       position,
@@ -532,6 +533,7 @@ export async function openPhysics(
   const activeGroups = [...instances, ...input.cloth].map((body) => body.groups)
   const walking = walkingSystem(instances, activeGroups, disabled, integration.dt, input.gravity[2])
   const sensors = sensorSystem(instances, activeGroups, disabled, members)
+  const observe = sensors || transit ? observationTimes(instances, frame.scene.animation) : undefined
   const selfContacts = new Set<string>()
   const clothByName = new Map(input.cloth.map((c, i) => [c.name, { ...c, index: i + instances.length }]))
   const groupOf = (name: string) => activeGroups[indices.get(name) ?? clothByName.get(name)!.index]
@@ -593,10 +595,10 @@ export async function openPhysics(
     for (const name of authored) matrices[name] = instances[indices.get(name)!].matrix.slice()
     return matrices
   }
-  function queryWorld() {
+  function queryWorld(poses = transforms()) {
     return {
       instances,
-      poses: transforms(),
+      poses,
       groups: activeGroups,
       disabled,
       index,
@@ -767,8 +769,11 @@ export async function openPhysics(
         const { target, vector, at } = input.impulses[nextImpulse++]
         apply(indices.get(target)!, vector, at)
       }
-      transit?.start(queryWorld())
-      sensors?.start(transforms())
+      let observed = sensors || transit ? transforms() : undefined
+      if (observed) {
+        transit?.start(queryWorld(observed))
+        sensors?.start(observed)
+      }
       selfContacts.clear()
       external = forces.step(ticks + 1, solver, disabled)
       // Inputs and world-space loads belong to the authored tick. Advance
@@ -835,10 +840,15 @@ export async function openPhysics(
             : undefined,
         )
         crossings?.sample(solver, disabled, i + 1, count)
-        if (sensors || transit) {
+        if (observed) {
           const poses = solver.transforms()
-          sensors?.sample(poses, i + 1)
-          transit?.sample(poses, ticks + 1, i + 1, count)
+          const visit = (sample: Transforms, lo: number, hi: number) => {
+            sensors?.sample(sample, i + 1, hi === 1)
+            transit?.sample(sample, ticks + 1, i + 1, count, lo, hi)
+          }
+          if (observe) observe((ticks * count + i) * integration.dt, seconds, observed, poses, visit)
+          else visit(poses, 0, 1)
+          observed = poses
         }
         energy?.sample(ticks + 1, i + 1, external)
         if (options.onEnergy) options.onEnergy(energy!.read())
