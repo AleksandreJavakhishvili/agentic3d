@@ -4,7 +4,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
-[Joint stress](PHYSICS.md#check-locked-joint-axes) now tests a 1,000:1 mass ratio under axial and sideways loads. Native simulation and game replay can stop on unwanted linear or angular speed across locked axes or beyond travel limits. The passive slider passes the boundary case. The powered slider still exposes a mismatch.
+[Joint stress](PHYSICS.md#check-locked-joint-axes) now tests a 1,000:1 mass ratio under axial and sideways loads. Native simulation and game replay can stop on unwanted linear or angular speed across locked axes or beyond travel limits. The passive slider and implicit motor pass the boundary case with and without travel prediction. The exponential drive still exposes a mismatch in this chain. The [travel sweep](../verification/README.md#linked-slider-travel) checks implicit drives against a closed-form reference.
 
 [Payload Chain](PHYSICS.md#push-several-payloads) extends the sustained motor test to connected contacts. With 32 payloads the [benchmark](PHYSICS-BENCHMARK.md#payload-chain) completes nine ticks in 234 velocity passes with no iteration limit hits. Tests cover reversed body ordering, force changes and release. Lean checks the loaded and release solves of the four-payload case.
 

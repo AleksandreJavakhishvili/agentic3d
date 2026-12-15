@@ -15,6 +15,14 @@ For [strand contact](../src/physics/strand-contact.ts), the checks cover positiv
 
 For a [central rigid impact](../src/physics/impulse.ts), two finite positive masses approach along one normal without friction or spin coupling. The effective restitution is between zero and one, including zero for a resting contact. Checks cover momentum, separating speed, the kinetic energy identity, nonnegative impulse and nonpositive energy change. External work, multiple simultaneous contacts, rotation and friction need separate claims.
 
+## Linked slider travel
+
+Run `node --import tsx verification/joint-travel.ts` to sweep 450 cases with five link masses, three effort caps, five motor targets, three force pulses and two settings for travel prediction. This exercises the native implicit velocity drive in [joint stress](../examples/joint-stress.ts). It excludes exponential drives and external contacts.
+
+The two bodies joined by the fixed mount can be treated as a single payload along X. For each captured solve, the [reference](joint-travel.ts) uses their combined momentum to find the incoming payload speed relative to the carriage. If this speed is u, the inverse mass sum of the carriage and payload is R, and g is damping times the interval divided by the inverse mass sum of the two motor endpoints, the unconstrained drive impulse is g(target − u)/(1 + gR). Clip that impulse to the effort budget, compute the resulting speed, then clamp speed to the available travel. Recompute drive from the clamped speed. The rest of the required impulse comes from the stop.
+
+The sweep checks this calculation against each recorded speed, drive and stop impulse. At tick boundaries it also checks travel and total momentum against the known external pulse. It fails if any absolute error reaches 1e-7 in the corresponding units of mm, mm/s or kg mm/s. The reference uses observed incoming velocities and mount positions, so it checks the local response. The [regression tests](../tests/joint-residual.test.ts) separately check end positions, release and selected Lean replay results.
+
 ## First contact between samples
 
 Write relative displacement as p + vu + au² over normalized time 0 ≤ u ≤ 1. Here v is relative velocity times the interval length, a is half the relative acceleration times its squared length, and r is the sum of radii for a sphere pair. Two spheres touch or overlap when squared displacement is at most r².

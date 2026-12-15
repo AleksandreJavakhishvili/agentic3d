@@ -10,5 +10,12 @@
     "noEmit": true,
     "resolveJsonModule": true
   },
-  "include": ["src", "tests", "examples", "tools", "verification/lean/generate.ts"]
+  "include": [
+    "src",
+    "tests",
+    "examples",
+    "tools",
+    "verification/lean/generate.ts",
+    "verification/joint-travel.ts"
+  ]
 }

@@ -5,8 +5,9 @@ type Contact = ReturnType<typeof constraint>
 export type ElasticRow = Pick<Contact, 'normal' | 'target'> & {
   compliance: number
   bilateral: boolean
+  maxImpulse?: number
 }
-type Row = (Contact & { compliance?: never; bilateral?: never }) | ElasticRow
+type Row = (Contact & { compliance?: never; bilateral?: never; maxImpulse?: never }) | ElasticRow
 type Body = Row['normal']['a']
 
 export function normalGroups<T extends Row>(rows: T[]) {
@@ -136,6 +137,14 @@ export function prepareNormalRefinement(rows: Row[], stats?: { peakFactorEntries
   return () => correctNormals(rows, matrix, cache, stats)
 }
 
+// Contacts can only push. A bounded motor can push or pull up to its
+// effort budget. An inactive row stays at the selected bound.
+function bound(row: Row, load: number) {
+  if (!row.bilateral) return Math.max(0, load)
+  const cap = row.maxImpulse
+  return cap === undefined ? load : Math.min(cap, Math.max(-cap, load))
+}
+
 function correctNormals(
   rows: Row[],
   matrix: Map<number, number>[],
@@ -148,6 +157,7 @@ function correctNormals(
   // Include touching rows even if the first scalar passes have not yet
   // propagated motion to them (for example, a long row of spheres).
   const active = rows.map((row, i) => row.bilateral || current[i] > 0 || residual[i] >= 0)
+  const fixed = new Float64Array(n)
   for (let pass = 0; pass < 8; pass++) {
     const indices: number[] = []
     const rhs = residual.slice()
@@ -155,8 +165,8 @@ function correctNormals(
     for (let i = 0; i < n; i++) {
       if (active[i]) indices.push(i)
       else {
-        delta[i] = -current[i]
-        for (const [j, v] of matrix[i]) rhs[j] += v * current[i]
+        delta[i] = fixed[i] - current[i]
+        for (const [j, v] of matrix[i]) rhs[j] -= v * delta[i]
       }
     }
     const block =
@@ -170,7 +180,9 @@ function correctNormals(
     for (const i of indices) {
       delta[i] = correction[i]
       if (!Number.isFinite(delta[i] + current[i])) return false
-      if (!rows[i].bilateral && delta[i] + current[i] < 0) drop = i
+      const load = delta[i] + current[i]
+      fixed[i] = bound(rows[i], load)
+      if (fixed[i] !== load) drop = i
     }
     if (drop >= 0) {
       active[drop] = false
@@ -191,7 +203,7 @@ function correctNormals(
       if (!Number.isFinite(gap)) return false
       if (active[i]) {
         if (Math.abs(gap) > 1e-10 + roundoff) return false
-      } else if (gap < -1e-10) add = i
+      } else if ((fixed[i] > 0 ? -gap : gap) < -1e-10) add = i
     }
     if (add >= 0) {
       active[add] = true
@@ -207,7 +219,7 @@ function correctNormals(
       if (
         indices.some((i) => {
           const load = rows[i].normal.total() + update[i]
-          return !Number.isFinite(load) || (!rows[i].bilateral && load < 0)
+          return !Number.isFinite(load) || bound(rows[i], load) !== load
         })
       )
         break

@@ -106,7 +106,14 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     }
     // Use the original mount Jacobian for a simultaneous correction.
     // ImpulseRow pushes its first body positively, hence the reversed order.
-    function equation(left: Body, right: Body, target: number, sign = 0, prior = 0) {
+    function equation(
+      left: Body,
+      right: Body,
+      target: number,
+      sign = 0,
+      prior = 0,
+      maxImpulse?: number,
+    ) {
       const direction = sign < 0 ? axis.clone().negate() : axis
       const normal = angular
         ? angularRow(right, left, direction)
@@ -116,10 +123,12 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         normal,
         target,
         compliance: 0,
+        maxImpulse,
         bilateral: sign === 0,
         record() {
           const change = normal.total() - prior
           if (reaction) (angular ? reaction.couple : reaction.linear).addScaledVector(direction, change)
+          if (maxImpulse !== undefined) applied = normal.total() * diagonal
           if (sign) stopped += sign * change * diagonal
         },
       }
@@ -193,11 +202,28 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     const speed = axial.speed()
     return speed - clamp(speed, lower(h), upper(h))
   }
+  // The scalar drive uses speed change. A coupled row uses physical
+  // impulse, so its compliance includes the projected inverse mass.
+  let driveGain = 0,
+    driveTarget = 0,
+    driveCap = 0
   // With a time interval these are velocity rows. Without one, solve
   // displacements on proxy bodies, including any existing penetration.
   function equations(left: Body, right: Body, h?: number) {
     const rows = locked.map((r) => r.equation(left, right, h ? 0 : -r.error))
-    if (axial && limits) {
+    if (h && axial && driveCap) {
+      const r = axial.equation(
+        left,
+        right,
+        driveTarget / driveGain,
+        0,
+        applied / axial.diagonal,
+        driveCap,
+      )
+      r.compliance = axial.diagonal / (h * driveGain)
+      rows.push(r)
+    }
+    if (axial && limits && !(h && mode && !driveCap)) {
       const load = h ? stopped / axial.diagonal : 0
       rows.push(
         axial.equation(left, right, h ? lower(h) : limits[0] - value, 1, Math.max(0, load)),
@@ -214,18 +240,23 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     locked,
     a,
     b,
-    passive: !motor,
+    coupled: !integrated,
     equations,
     excess,
     poseError: limits ? Math.abs(value - clamp(value, ...limits)) : 0,
     unresolved(h: number) {
       if (locked.some((row) => Math.abs(row.speed()) > 1e-9)) return true
+      if (axial && driveCap) {
+        const cap = driveCap * axial.diagonal
+        if (Math.abs(applied - clamp(h * (driveTarget - driveGain * axial.speed()), -cap, cap)) > 1e-9)
+          return true
+      }
       if (!limits || !axial) return false
       const error = stopped === 0 ? excess(h) : axial.speed() - (stopped > 0 ? lower(h) : upper(h))
       return Math.abs(error) > 1e-9
     },
     resetImpulses() {
-      applied = stopped = 0
+      applied = stopped = driveCap = 0
     },
     predictTravel(h: number, target: number) {
       if (!axial || !motor || !('velocity' in motor)) return
@@ -404,7 +435,10 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
             ? motor.damping * target
             : k * (target - value)
           : 0
-      const cap = motor && target !== undefined ? motor.maxEffort * h * axial.diagonal : 0
+      driveCap = motor && target !== undefined ? motor.maxEffort * h : 0
+      driveGain = gain
+      driveTarget = drive
+      const cap = driveCap * axial.diagonal
       if (motor && integrated && target !== undefined) {
         // Recompute using the current accumulated impulse on every
         // pass. Impacts and other joints stay in the starting speed.
@@ -444,7 +478,7 @@ function jointGroups(constraints: ReturnType<typeof block>[]) {
 // repair as a real velocity impulse would inject energy into the next tick.
 function refinePose(constraints: ReturnType<typeof block>[]) {
   for (const group of jointGroups(constraints)) {
-    if (group.length < 2 || group.some((c) => !c.passive)) continue
+    if (group.length < 2 || group.some((c) => !c.coupled)) continue
     if (!group.some((c) => c.poseError > 1e-10 || c.locked.some((row) => Math.abs(row.error) > 1e-10)))
       continue
     const copies = new Map<Body, Body>()
@@ -465,14 +499,14 @@ function refinePose(constraints: ReturnType<typeof block>[]) {
 }
 
 // Scalar passes can leave substantial speed on locked axes when a light
-// body joins heavy neighbors. Only correct isolated passive components.
-// A motor or contact needs its own coupled response.
+// body joins heavy neighbors. Correct each isolated component together.
+// An exponential drive or contact needs its own coupled response.
 function refineLocked(
   h: number,
   constraints: ReturnType<typeof block>[],
   contacts?: ReturnType<typeof constraint>[],
 ) {
-  const unresolved = (c: ReturnType<typeof block>) => c.passive && c.unresolved(h)
+  const unresolved = (c: ReturnType<typeof block>) => c.coupled && c.unresolved(h)
   if (constraints.length < 2 || !constraints.some(unresolved)) return
   const touching = new Set<object>()
   for (const c of contacts ?? []) {
@@ -483,7 +517,7 @@ function refineLocked(
     if (
       group.length < 2 ||
       !group.some(unresolved) ||
-      group.some((c) => !c.passive || touching.has(c.a) || touching.has(c.b))
+      group.some((c) => !c.coupled || touching.has(c.a) || touching.has(c.b))
     )
       continue
     const rows = group.flatMap((c) => c.equations(c.a, c.b, h))
