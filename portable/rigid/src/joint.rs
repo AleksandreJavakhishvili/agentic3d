@@ -41,6 +41,42 @@ impl Joint<'_> {
         }
         peak
     }
+    fn unresolved(&self, h: f64, state: &[f64], bodies: &[f64]) -> bool {
+        let m = self.meta;
+        let a = &bodies[6 * (m[0] as usize - 1)..];
+        let b = &bodies[6 * (m[1] as usize - 1)..];
+        if self
+            .locks
+            .chunks_exact(ROW)
+            .any(|row| speed(row, a, b).abs() > 1e-9)
+        {
+            return true;
+        }
+        let Some(axis) = self.axis else { return false };
+        let v = speed(axis, a, b);
+        let (applied, stopped) = (state[0], state[1]);
+        if m[10] > 0. {
+            if m[5] == 2. {
+                let free = v - applied - stopped;
+                let trial = free
+                    + drive::integrate(h, m[11] - free + h * state[2], m[8], state[2], m[13])
+                        .impulse;
+                if (trial.clamp(m[6], m[7]) - v).abs() > 5e-11 {
+                    return true;
+                }
+            } else if (applied - (h * (m[9] - m[8] * v)).clamp(-m[10], m[10])).abs() > 1e-9 {
+                return true;
+            }
+        }
+        let safe = if stopped == 0. {
+            v.clamp(m[6], m[7])
+        } else if stopped > 0. {
+            m[6]
+        } else {
+            m[7]
+        };
+        (v - safe).abs() > 1e-9
+    }
     fn step(&self, h: f64, state: &mut [f64], bodies: &mut [f64], loads: &[f64]) {
         self.lock(state, bodies);
         let m = self.meta;
@@ -49,6 +85,10 @@ impl Joint<'_> {
         let Some(axis) = self.axis else {
             return;
         };
+        // Mode 3 observes a predicted drive's limits before drift.
+        if m[5] == 3. {
+            return;
+        }
         let previous = state[0] + state[1];
         let v = speed(axis, &bodies[a..], &bodies[b..]);
         let (gain, target, cap) = (m[8], m[9], m[10]);
@@ -116,7 +156,7 @@ fn measure_free(joints: &[Joint], bodies: &[f64], states: &mut [f64]) {
 fn index(x: f64, max: usize) -> Option<usize> {
     (x >= 0. && x <= max as f64 && x.fract() == 0.).then_some(x as usize)
 }
-fn solve(p: &mut [f64], mut trailer: Option<&mut [f64]>) -> Option<i32> {
+fn solve(p: &mut [f64], mut trailer: Option<&mut [f64]>, plan: Option<&mut [f64]>) -> Option<i32> {
     if p.len() < 9 || !p.iter().all(|v| v.is_finite()) {
         return None;
     }
@@ -166,7 +206,7 @@ fn solve(p: &mut [f64], mut trailer: Option<&mut [f64]>) -> Option<i32> {
         let a = index(meta[0], m)?;
         let b = index(meta[1], m)?;
         let locked = index(meta[4], 6)?;
-        let axial = index(meta[5], 2)? != 0;
+        let axial = index(meta[5], if plan.is_some() { 3 } else { 2 })? != 0;
         let pairs = index(meta[14], 6 * n)?;
         if a == 0 || b == 0 || a == b || meta[6] > meta[7] || meta[10] < 0. || meta[13] < 0. {
             return None;
@@ -202,6 +242,7 @@ fn solve(p: &mut [f64], mut trailer: Option<&mut [f64]>) -> Option<i32> {
     if begin == 0 && !resume {
         measure_free(&joints, bodies, states);
     }
+    let mut result = 0;
     for pass in begin..end {
         // A sustained-contact refinement runs between the contact and
         // joint halves of this pass. Resume without applying contacts twice.
@@ -226,14 +267,40 @@ fn solve(p: &mut [f64], mut trailer: Option<&mut [f64]>) -> Option<i32> {
             j.step(h, s, bodies, loads);
         }
         if n > 0 && pass >= 15 && settled {
-            return Some(pass as i32 + 1);
+            result = pass as i32 + 1;
+            break;
         }
     }
-    Some(0)
+    if let Some(plan) = plan {
+        let (used, flags) = plan.split_first_mut()?;
+        *used = 0.;
+        if end == 16 && count > 0 && count + n >= 2 {
+            for (i, joint) in joints.iter().enumerate() {
+                flags[i] = joint.unresolved(h, &states[i * STATE..], bodies) as u8 as f64;
+            }
+            for (i, row) in axes.chunks_exact(66).enumerate() {
+                flags[count + i] = relax::unresolved(row, &loads[4 * i..], bodies) as u8 as f64;
+            }
+            if flags.iter().any(|&x| x != 0.) {
+                *used = super::islands::corrections(flags, count, |i| {
+                    let row = if i < count {
+                        joints[i].meta
+                    } else {
+                        &axes[66 * (i - count)..]
+                    };
+                    [
+                        if row[2] != 0. { row[0] } else { 0. },
+                        if row[3] != 0. { row[1] } else { 0. },
+                    ]
+                })? as f64;
+            }
+        }
+    }
+    Some(result)
 }
 
 pub fn run(p: &mut [f64]) -> i32 {
-    match solve(p, None) {
+    match solve(p, None, None) {
         Some(result) if p.iter().all(|x| x.is_finite()) => result,
         _ => -1,
     }
@@ -242,6 +309,25 @@ pub fn run(p: &mut [f64]) -> i32 {
 // v2 uses header[6] for the range count. The trailer holds the solved
 // block count, peak factor entries and sorted (first, length) pairs.
 pub fn run_v2(packet: &mut [f64]) -> i32 {
+    resident(packet, None)
+}
+
+// v3 appends a schedule length and one slot per joint and contact.
+pub fn run_v3(packet: &mut [f64]) -> i32 {
+    if packet.len() < 12 {
+        return -1;
+    }
+    let (Some(n), Some(j)) = (index(packet[0], LIMIT), index(packet[2], LIMIT)) else {
+        return -1;
+    };
+    let Some(end) = packet.len().checked_sub(1 + n + j) else {
+        return -1;
+    };
+    let (base, plan) = packet.split_at_mut(end);
+    resident(base, Some(plan))
+}
+
+fn resident(packet: &mut [f64], plan: Option<&mut [f64]>) -> i32 {
     if packet.len() < 11 || packet[8] != 0. {
         return -1;
     }
@@ -255,7 +341,7 @@ pub fn run_v2(packet: &mut [f64]) -> i32 {
         return -1;
     }
     let (p, extra) = packet.split_at_mut(offset);
-    match solve(p, Some(extra)) {
+    match solve(p, Some(extra), plan) {
         Some(code) if p.iter().all(|x| x.is_finite()) => code,
         _ => -1,
     }
@@ -287,6 +373,36 @@ mod tests {
         p[74] = 4.;
         p[79] = 2.;
         p
+    }
+    #[test]
+    fn residual_checks_locks_drives_and_active_stops() {
+        let mut p = fixture();
+        let mut state = [0.; STATE];
+        let mut bodies = [0.; 12];
+        let check = |p: &[f64], state: &[f64], bodies: &[f64]| {
+            Joint {
+                meta: &p[9..24],
+                locks: &p[24..46],
+                axis: Some(&p[46..68]),
+                terms: &[],
+            }
+            .unresolved(1., state, bodies)
+        };
+        assert!(check(&p, &state, &bodies));
+        state[0] = 0.25;
+        assert!(!check(&p, &state, &bodies));
+        bodies[6] = 1e-8;
+        assert!(check(&p, &state, &bodies));
+        bodies[6] = 0.;
+        state[1] = 0.1;
+        assert!(check(&p, &state, &bodies));
+        p[15] = 0.;
+        assert!(!check(&p, &state, &bodies));
+        state[1] = 0.;
+        p[14] = 2.;
+        assert!(!check(&p, &state, &bodies));
+        state[0] = 0.;
+        assert!(check(&p, &state, &bodies));
     }
     #[test]
     fn resident_packet_validates_ranges_before_solving() {

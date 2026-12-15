@@ -328,24 +328,6 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       return jointRotationError(relative, config.type)
     },
     poseError: limits ? Math.abs(value - clamp(value, ...limits)) : 0,
-    unresolved(h: number) {
-      if (locked.some((row) => Math.abs(row.speed()) > 1e-9)) return true
-      if (axial && driveCap) {
-        if (integrated) {
-          const free = axial.speed() - applied - stopped
-          const trial = free + proposal(h, free).impulse
-          const safe = limits ? clamp(trial, lower(h), upper(h)) : trial
-          if (Math.abs(safe - axial.speed()) > 5e-11) return true
-        } else {
-          const cap = driveCap * axial.diagonal
-          if (Math.abs(applied - clamp(h * (driveTarget - driveGain * axial.speed()), -cap, cap)) > 1e-9)
-            return true
-        }
-      }
-      if (!limits || !axial) return false
-      const error = stopped === 0 ? excess(h) : axial.speed() - (stopped > 0 ? lower(h) : upper(h))
-      return Math.abs(error) > 1e-9
-    },
     resetImpulses() {
       applied = stopped = driveCap = 0
     },
@@ -517,6 +499,8 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
             ? motor.damping * target
             : k * (target - value)
           : 0
+      // An inactive predicted drive still needs its limit checked after the sweep.
+      const observed = axis ?? (limits ? axial : undefined)
       const coupled = !!(axis && motor && integrated && target !== undefined)
       driveCap = axis && motor && target !== undefined ? motor.maxEffort * h : 0
       driveGain = gain
@@ -528,7 +512,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         a,
         b,
         needsSlots: load.length > 0,
-        size: 15 + 22 * (locked.length + Number(!!axis)) + 2 * load.length,
+        size: 15 + 22 * (locked.length + Number(!!observed)) + 2 * load.length,
         pack(p: Float64Array, at: number, ids: BodyIds, slots: Map<ContactRow, number>) {
           p.set(
             [
@@ -537,7 +521,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
               a.invMass,
               b.invMass,
               locked.length,
-              axis ? (coupled ? 2 : 1) : 0,
+              axis ? (coupled ? 2 : 1) : observed ? 3 : 0,
               limits ? lower(h) : -Number.MAX_VALUE,
               limits ? upper(h) : Number.MAX_VALUE,
               gain,
@@ -555,8 +539,8 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
             r.pack(p, at)
             at += 22
           }
-          if (axis) {
-            axis.pack(p, at)
+          if (observed) {
+            observed.pack(p, at)
             at += 22
           }
           for (const { row, weight } of load) {
@@ -609,10 +593,10 @@ function jointIterations() {
     contacts: Contact[],
     refinements: number[],
     stats: RefinementStats & { velocityPasses: number; velocityLimitHits: number },
-    correct: () => void,
+    correct: (plan: Float64Array) => void,
   ) => {
     if (!blocks.length && !contacts.length) return
-    batch ??= variableBatch('joint_v2')
+    batch ??= variableBatch('joint_v3')
     const ids: BodyIds = new Map()
     indexContacts(contacts, ids)
     if (contacts.length && blocks.some((block) => block.needsSlots)) {
@@ -632,7 +616,8 @@ function jointIterations() {
     }
     const jointState = loads + 4 * contacts.length + 6 * ids.size
     const trailer = jointState + 11 * blocks.length
-    let packet = batch.resize(trailer + 2 + refinements.length)
+    const plan = trailer + 2 + refinements.length
+    let packet = batch.resize(plan + 1 + blocks.length + contacts.length)
     packet.set(refinements, trailer + 2)
     const first = contacts.length || blocks.length > 1 ? 16 : 1
     packet.set([contacts.length, ids.size, blocks.length, h, 0, first, refinements.length / 2, loads, 0])
@@ -654,7 +639,7 @@ function jointIterations() {
       stats.normalBlocks += packet[trailer]
       stats.peakFactorEntries = Math.max(stats.peakFactorEntries, packet[trailer + 1])
       for (let i = 0; i < blocks.length; i++) blocks[i].read(packet, jointState + 11 * i)
-      if (packet[5] === 16) correct()
+      if (packet[plan]) correct(packet.subarray(plan + 1, plan + 1 + packet[plan]))
       if (!contacts.length) return
       if (result || packet[5] === 128) {
         stats.velocityPasses += result || 128
@@ -741,42 +726,23 @@ function solveMixed(rows: ElasticRow[], hits: Contact[], stats?: RefinementStats
 // Keep all constraints that share moving bodies in the same system.
 // Fixed supports do not couple otherwise independent mechanisms.
 function refineLocked(
+  plan: Float64Array,
   h: number,
   constraints: JointBlock[],
-  contacts: Contact[] = [],
-  stats?: RefinementStats,
+  contacts: Contact[],
+  stats: RefinementStats,
 ) {
-  const unresolved = (c: JointBlock) => c.unresolved(h)
-  const unresolvedContact = (c: Contact) => {
-    const gap = c.normal.speed() - c.target
-    if (gap < -1e-9 || (c.normal.total() > 0 && gap > 1e-9)) return true
-    if (!c.friction) return false
-    // Coulomb friction can leave nonzero slip at the edge of the disk.
-    // Compare against the projected impulse rather than raw slip speed.
-    const x = c.u.total() - c.step * c.u.speed(),
-      y = c.v.total() - c.step * c.v.speed()
-    const length = Math.hypot(x, y)
-    const scale = length ? Math.min(1, (c.friction * c.normal.total()) / length) : 1
-    return Math.hypot(c.u.total() - scale * x, c.v.total() - scale * y) > c.step * 1e-9
-  }
-  if (
-    constraints.length + contacts.length < 2 ||
-    (!constraints.some(unresolved) && !contacts.some(unresolvedContact))
-  )
-    return
-  const groups = contactGroups([...constraints, ...contacts], (item) => {
-    const { a, b } = 'normal' in item ? item.normal : item
-    return [a, b].filter((body) => body.invMass)
-  })
-  for (const component of groups) {
-    if (component.length < 2) continue
+  // Signed one-based indices into joints followed by contacts. Negative
+  // entries start a component in the solver's breadth-first order.
+  let at = 0
+  while (at < plan.length) {
     const group: JointBlock[] = [],
       hits: Contact[] = []
-    for (const item of component) {
-      if ('normal' in item) hits.push(item)
-      else group.push(item)
-    }
-    if (!group.length || (!group.some(unresolved) && !hits.some(unresolvedContact))) continue
+    do {
+      const index = Math.abs(plan[at++]) - 1
+      if (index < constraints.length) group.push(constraints[index])
+      else hits.push(contacts[index - constraints.length])
+    } while (at < plan.length && plan[at] > 0)
     if (group.some((c) => c.nonlinear)) {
       if (!refineDrives(group, h, hits, stats)) continue
     } else {
@@ -1067,7 +1033,7 @@ export function nativeJoints(
         [],
         [],
         stats,
-        () => refineLocked(h, constraints, [], stats),
+        (plan) => refineLocked(plan, h, constraints, [], stats),
       )
       kick(-h / 2)
       for (const group of coupled) {
@@ -1148,8 +1114,9 @@ export function nativeJoints(
         contacts,
         refinements,
         stats,
-        () =>
+        (plan) =>
           refineLocked(
+            plan,
             h,
             blocks.map((b) => b.constraint),
             contacts,

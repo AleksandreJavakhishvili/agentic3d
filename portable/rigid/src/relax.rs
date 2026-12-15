@@ -92,6 +92,30 @@ fn endpoints<'a>(row: &[f64], bodies: &'a mut [f64]) -> (&'a mut [f64], &'a mut 
         (&mut hi[..6], &mut lo[b..b + 6])
     }
 }
+// A sliding contact may have nonzero speed at the Coulomb disk edge.
+// Check the fixed point of the projected impulse, including possible lift-off.
+pub(super) fn unresolved(row: &[f64], loads: &[f64], bodies: &[f64]) -> bool {
+    let a = &bodies[6 * (row[0] as usize - 1)..];
+    let b = &bodies[6 * (row[1] as usize - 1)..];
+    let gap = speed(None, row, a, b) - row[21];
+    if gap < -1e-9 || (loads[0] > 0. && gap > 1e-9) {
+        return true;
+    }
+    if row[20] == 0. {
+        return false;
+    }
+    let step = row[41];
+    let x = loads[1] - step * speed(None, &row[22..], a, b);
+    let y = loads[2] - step * speed(None, &row[44..], a, b);
+    let length = super::hypot(x, y);
+    let scale = if length > 0. {
+        (row[20] * loads[0] / length).min(1.)
+    } else {
+        1.
+    };
+    super::hypot(loads[1] - scale * x, loads[2] - scale * y) > step * 1e-9
+}
+
 #[inline(always)]
 fn contact(
     pattern: Option<Pattern>,
@@ -266,6 +290,26 @@ pub(super) fn mixed_pass(axes: &[f64], loads: &mut [f64], bodies: &mut [f64]) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn friction_residual_accepts_saturated_slip_and_separating_unloaded_rows() {
+        let mut row = [0.; 66];
+        row[..5].copy_from_slice(&[1., 2., 1., 1., 1.]);
+        row[20] = 0.5;
+        row[22 + 5] = 1.;
+        row[44 + 6] = 1.;
+        row[41] = 0.5;
+        let mut bodies = [0.; 12];
+        bodies[1] = 3.;
+        bodies[2] = 4.;
+        assert!(!unresolved(&row, &[2., -0.6, -0.8], &bodies));
+        assert!(unresolved(&row, &[2., -0.3, -0.4], &bodies));
+        bodies[0] = 1.;
+        assert!(unresolved(&row, &[2., -0.6, -0.8], &bodies));
+        assert!(!unresolved(&row, &[0.; 3], &bodies));
+        bodies[0] = -1.;
+        assert!(unresolved(&row, &[0.; 3], &bodies));
+    }
+
     #[test]
     fn moving_support_and_release() {
         let mut p = [0.; 87];

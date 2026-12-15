@@ -28,11 +28,56 @@ pub fn run(packet: &mut [f64]) -> i32 {
     if n > LIMIT || n * 3 != packet.len() {
         return -1;
     }
-    WORK.with_borrow_mut(|work| work.group(n, packet))
+    WORK.with_borrow_mut(|work| {
+        let count = work.group(n, |i| [packet[3 * i], packet[3 * i + 1], packet[3 * i + 2]]);
+        if count >= 0 {
+            for (to, &from) in packet.iter_mut().zip(work.order.iter().chain(&work.groups)) {
+                *to = from as f64;
+            }
+        }
+        count
+    })
+}
+
+// Reuse the candidate rule with joint membership as LINKED and nonzero
+// residual as DRIVEN. Replace residual flags with signed one-based indices.
+// A negative index begins a new component. The return value is the used length.
+pub(super) fn corrections(
+    flags: &mut [f64],
+    joints: usize,
+    endpoints: impl Fn(usize) -> [f64; 2],
+) -> Option<usize> {
+    if flags.len() > LIMIT {
+        return None;
+    }
+    WORK.with_borrow_mut(|work| {
+        let count = work.group(flags.len(), |i| {
+            let [a, b] = endpoints(i);
+            let kind =
+                if i < joints { LINKED } else { 0 } | if flags[i] != 0. { DRIVEN } else { 0 };
+            [a, b, kind as f64]
+        });
+        if count < 0 {
+            return None;
+        }
+        let (mut start, mut used) = (0, 0);
+        for group in work.groups.chunks_exact(2) {
+            let end = start + group[0];
+            if group[1] == 2 {
+                for &index in &work.order[start..end] {
+                    flags[used] = (index + 1) as f64;
+                    used += 1;
+                }
+                flags[used - group[0]] *= -1.;
+            }
+            start = end;
+        }
+        Some(used)
+    })
 }
 
 impl Scratch {
-    fn group(&mut self, n: usize, p: &mut [f64]) -> i32 {
+    fn group(&mut self, n: usize, get: impl Fn(usize) -> [f64; 3]) -> i32 {
         self.heads.clear();
         self.heads.resize(2 * n + 1, END);
         self.next.resize(2 * n, END);
@@ -42,7 +87,7 @@ impl Scratch {
         // Prepend in reverse so each endpoint's adjacency list follows
         // original row order, including parallel contacts on the same pair.
         for i in (0..n).rev() {
-            let row = &p[3 * i..3 * i + 3];
+            let row = get(i);
             if !(0. ..=7.).contains(&row[2]) || row[2].fract() != 0. {
                 return -1;
             }
@@ -71,9 +116,10 @@ impl Scratch {
             let mut flags = 0;
             while cursor < self.order.len() {
                 let row = self.order[cursor];
-                flags |= p[row * 3 + 2] as u8;
+                let entry = get(row);
+                flags |= entry[2] as u8;
                 for side in 0..2 {
-                    let id = p[3 * row + side] as usize;
+                    let id = entry[side] as usize;
                     let mut slot = std::mem::replace(&mut self.heads[id], END);
                     while slot != END {
                         let neighbor = slot / 2;
@@ -96,9 +142,6 @@ impl Scratch {
             };
             // Defer overwriting input until all endpoints have been visited.
             self.groups.extend([len, kind]);
-        }
-        for (to, &from) in p.iter_mut().zip(self.order.iter().chain(&self.groups)) {
-            *to = from as f64;
         }
         (self.groups.len() / 2) as i32
     }

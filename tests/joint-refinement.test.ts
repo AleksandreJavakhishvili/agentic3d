@@ -108,3 +108,68 @@ test('a friction-coupled group falls back without dropping the eligible group', 
   for (const module of [undefined, wasm])
     assert.deepEqual(trial(true, module, 0.4, false, true), expected)
 })
+
+for (const module of [undefined, wasm]) {
+  test(
+    (module ? 'WASM' : 'native') +
+      ' schedules only connected out-of-limit drive components without applying predicted stops',
+    () => {
+      // Each observation-only joint connects to fixed body 1. The two moving
+      // pairs are interleaved. Body 4 violates a limit but has no partner.
+      const endpoints = [2, 3, 4, 3, 2]
+      const offset = 9 + 37 * endpoints.length
+      const plan = offset + 6 * 4 + 11 * endpoints.length + 2
+      const batch = variableBatch('joint_v3', module)
+      const p = batch.resize(plan + 1 + endpoints.length)
+      p.fill(0)
+      p.set([0, 4, endpoints.length, 1, 0, 16, 0, offset, 0])
+      for (const [i, b] of endpoints.entries()) {
+        const start = 9 + 37 * i
+        p.set([1, b, 0, 1, 0, 3, -1, 1], start)
+        p[start + 15] = p[start + 15 + 18] = 1
+      }
+      p[offset + 6] = 2
+      p[offset + 12] = -3
+      p[offset + 18] = 4
+      assert.equal(batch.run(), 0)
+      assert.deepEqual([...batch.packet.slice(plan, plan + 5)], [4, -1, 5, -2, 4])
+      assert.equal(batch.packet[offset + 6], 2)
+      batch.packet[offset + 6] = 1
+      batch.packet[offset + 12] = -1
+      assert.equal(batch.run(), 0)
+      assert.equal(batch.packet[plan], 0)
+      batch.packet[5] = 128
+      batch.packet[offset + 6] = 2
+      assert.equal(batch.run(), 0)
+      assert.equal(batch.packet[plan], 0)
+      const short = batch.packet.slice(0, -1)
+      batch.resize(short.length).set(short)
+      assert.equal(batch.run(), -1)
+    },
+  )
+}
+
+test('a contact reopened by a lock schedules the mixed pair and excludes a separate support', () => {
+  for (const module of [undefined, wasm]) {
+    const batch = variableBatch('joint_v3', module)
+    const joint = 9 + 2 * 66
+    const offset = joint + 15 + 22
+    const plan = offset + 2 * 4 + 3 * 6 + 11 + 2
+    const p = batch.resize(plan + 4)
+    p.fill(0)
+    p.set([2, 3, 1, 1, 0, 16, 0, offset, 0])
+    // A unit target fights the x lock every pass. The first contact shares
+    // only the fixed support, and must not enter the correction.
+    for (const [i, body] of [3, 2].entries()) {
+      const at = 9 + 66 * i
+      p.set([body, 1, 1, 0, 1], at)
+      p[at + 19] = p[at + 21] = 1
+    }
+    p.set([1, 2, 0, 1, 1, 0, -1, 1], joint)
+    p[joint + 15] = p[joint + 15 + 9] = p[joint + 15 + 18] = 1
+    assert.equal(batch.run(), 0)
+    assert.deepEqual([...batch.packet.slice(plan, plan + 3)], [2, -1, 3])
+    assert.equal(batch.packet[offset + 4], 16)
+    assert.equal(batch.packet[offset + 8 + 6], 0)
+  }
+})

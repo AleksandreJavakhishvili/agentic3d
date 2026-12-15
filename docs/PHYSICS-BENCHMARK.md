@@ -334,7 +334,7 @@ The [replay check](../benchmarks/physics/replay-parity.mjs) compares snapshots a
 
 ## Sustained contact refinement
 
-A motor pressing against several bodies can require repeated normal-load corrections within one joint solve. The previous host repacked velocities and dispatched each eligible group during a pause in the Rust loop. The current host passes ordered, disjoint contact ranges to `joint_v2`. Rust prepares each eligible sparse system once per call. Its local endpoint IDs exclude fixed supports from coupling, while their velocities still contribute to relative speed. Every second pass from pass index 2, a change of at least 10⁻¹¹ triggers refinement. The solver recomputes relative speeds after each correction, for up to three corrections per group. Groups rejected by the sparse solver continue through the ordinary iterative passes.
+A motor pressing against several bodies can require repeated normal-load corrections within one joint solve. The previous host repacked velocities and dispatched each eligible group during a pause in the Rust loop. The host passes ordered, disjoint contact ranges using the layout introduced in `joint_v2`. Rust prepares each eligible sparse system once per call. Its local endpoint IDs exclude fixed supports from coupling, while their velocities still contribute to relative speed. Every second pass from pass index 2, a change of at least 10⁻¹¹ triggers refinement. The solver recomputes relative speeds after each correction, for up to three corrections per group. Groups rejected by the sparse solver continue through the ordinary iterative passes.
 
 The [binding tests](../tests/joint-refinement.test.ts) compare both platforms with the previous interrupted loop, checking all returned body velocities, contact loads, solver pass counts, accepted block counts and peak factor entries. They cover two simultaneous groups, moving supports, reversed row order and friction coupling. The [carriage test](../tests/payload-chain.test.ts) separately checks motion and drive impulses against the predicted mass response. With Lean installed, the four-payload case checks selected loaded and release observations.
 
@@ -367,3 +367,18 @@ node --import tsx benchmarks/physics/joint-refinement.mjs "$prior"
 ```
 
 Native and WebAssembly group counts, permutations and classifications matched an independent scan on 400 seeded graphs. Rust tests also switched a single workspace between a 65,536-row hub, isolated rows and a chain. The previous host matched the current native solver for 633 steps across 15 contact cases and at every tick of Return Trip, Dial Catch and Orbit Arcade. The carriage benchmark retained 63 accepted normal blocks with both 4 and 32 payloads. Its ten-tick medians in one run were 4.49 → 4.14 ms and 33.73 → 30.98 ms respectively on Apple M5 Max. These measurements include other simulation work and cannot isolate the graph traversal cost.
+
+## Coupled correction schedule
+
+The native and WebAssembly bindings use `joint_v3`. After the first 16 passes the solver checks locked speeds, motor and active stop residuals, normal separation and the projected friction impulse. Predicted drives can send mode 3 to check a limit without applying the stop before drift. Fixed endpoints still affect relative speed but cannot connect components. A component needs at least two rows, a joint and an unresolved row. The original ordered island traversal supplies the schedule. The host builds and solves the selected coupled equations and records accepted reactions.
+
+The packet appends one output count and one slot per joint and contact after the v2 trailer. The first count slots contain one-based row indices in joint then contact index space. A negative index starts a component. Unused slots are scratch. The remaining velocity passes return an empty schedule. The two older entry points retain their formats.
+
+For a compiled baseline, build commit `834f4d7` in a separate studio checkout using the same dependencies and set `prior` to that directory. Build the current bindings with `npm run rigid:build`. Run the three comparisons in [constraint island ordering](#constraint-island-ordering), plus the following checks.
+
+```sh
+node --import tsx --test tests/joint-refinement.test.ts
+TEST_LEAN=1 node --import tsx --test tests/payload-chain.test.ts
+```
+
+Against the saved previous addon and host, all 633 steps across 15 contact cases matched and all 1,480 replay ticks matched across the three games. Both carriage sizes retained 63 normal blocks. A ten-tick median on four payloads went from 3.973 to 4.100 ms and on 32 from 32.695 to 31.638 ms. These mixed timings support no general speed claim. The direct binding tests check interleaved components, a contact reopened by a joint, fixed supports, stale output counts and truncated packets. Lean checks selected observations on the four-payload example. It does not prove the scheduler.
