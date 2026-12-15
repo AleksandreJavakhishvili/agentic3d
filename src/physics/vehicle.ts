@@ -112,9 +112,9 @@ export function vehicles(frame: Frame, { instances, dt, gravity }: PhysicsInput)
   const commands = new Map<string, Input>()
 
   // One reusable packet for all cars. At most two distinct endpoints per wheel.
-  const stride = 70
+  const stride = 85
   const capacity = cars.reduce((n, car) => n + car.wheels.length, 0)
-  const batch = fixedBatch('vehicle_v1', 2 + (stride + 12) * capacity)
+  const batch = fixedBatch('vehicle_v2', 2 + (stride + 12) * capacity)
   function step(solver: Solver, world: QueryWorld, external: Loads | undefined, last: boolean) {
     const packet = batch.packet
     const ids: BodyIds = new Map()
@@ -181,12 +181,6 @@ export function vehicles(frame: Frame, { instances, dt, gravity }: PhysicsInput)
         const rolling = impulseRow(a, b, ra, rb, forward)
         const sideways = impulseRow(a, b, ra, rb, right)
         state.ground = hit.body
-        state.compressionMm = Math.min(spec.restLength, spec.restLength + spec.radius - hit.distance)
-        const gain = (dt * (spec.damping + dt * spec.stiffness)) / cosine
-        const bias = dt * spec.stiffness * state.compressionMm
-        const grip = spec.grip * instances[j].config.friction
-        const drive = wheel.driven ? (input.throttle * spec.driveN * 1000 * dt) / powered : 0
-        const brake = (input.brake * spec.brakeN * 1000 * dt) / wheels.length
         const at: number = 2 + stride * contacts.length
         // Include moving platforms even when their inverse mass is zero.
         // Airborne cars have no constraints and need no velocity slots.
@@ -196,26 +190,30 @@ export function vehicles(frame: Frame, { instances, dt, gravity }: PhysicsInput)
         rolling.packAxis(packet, at + 22, ids)
         sideways.packAxis(packet, at + 44, ids)
         packet[at + 19] = suspension.mass
-        packet[at + 20] = gain
-        packet[at + 21] = bias
         packet[at + 41] = rolling.mass
-        packet[at + 42] = drive
-        packet[at + 43] = brake
         packet[at + 63] = sideways.mass
-        packet[at + 64] = grip
-        contacts.push({
-          at,
-          index,
-          j,
-          normal,
-          forward,
-          right,
-          ra,
-          rb,
-          state,
-          radius: spec.radius,
-          mobile: b.invMass,
-        })
+        packet.set(
+          [
+            state.rollRad,
+            dt,
+            spec.restLength,
+            spec.radius,
+            hit.distance,
+            cosine,
+            spec.damping,
+            spec.stiffness,
+            spec.grip,
+            instances[j].config.friction,
+            input.throttle,
+            spec.driveN,
+            wheel.driven ? powered : 0,
+            input.brake,
+            spec.brakeN,
+            wheels.length,
+          ],
+          at + 69,
+        )
+        contacts.push({ at, index, j, ra, rb, state, mobile: b.invMass })
       }
     }
     if (contacts.length) {
@@ -227,21 +225,18 @@ export function vehicles(frame: Frame, { instances, dt, gravity }: PhysicsInput)
         body.spin.toArray(packet, at + 3)
       }
       if (batch.run() !== contacts.length) throw Error('Invalid wheel solver packet')
-      for (const { at, index, j, normal, forward, right, ra, rb, state, radius, mobile } of contacts) {
-        const push = normal
-          .multiplyScalar(packet[at + 66])
-          .addScaledVector(forward, packet[at + 67])
-          .addScaledVector(right, packet[at + 68])
-        if (push.lengthSq()) {
-          // Spread the impulse across the substep to preserve static ride height.
-          const force = push.divideScalar(dt)
+      const force = new Vector3()
+      for (const { at, index, j, ra, rb, state, mobile } of contacts) {
+        force.fromArray(packet, at + 71)
+        if (force.lengthSq()) {
           addLoad(loads, index, force, ra)
           if (mobile) addLoad(loads, j, force.negate(), rb)
         }
-        state.normalN = packet[at + 66] / (1000 * dt)
-        state.driveN = packet[at + 67] / (1000 * dt)
-        state.lateralN = packet[at + 68] / (1000 * dt)
-        state.rollRad -= (packet[at + 69] * dt) / radius
+        state.normalN = packet[at + 66]
+        state.driveN = packet[at + 67]
+        state.lateralN = packet[at + 68]
+        state.rollRad = packet[at + 69]
+        state.compressionMm = packet[at + 70]
       }
     }
     if (last) commands.clear()

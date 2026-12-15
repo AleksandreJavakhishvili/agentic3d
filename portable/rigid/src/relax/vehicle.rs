@@ -5,8 +5,10 @@ use crate::{hypot, LIMIT};
 
 // Each wheel has three standard 22-word impulse axes. Slots 19..22 store
 // normal mass/gain/bias, rolling mass/drive/brake, lateral mass/grip/reserved.
-// Output is the three accumulated loads and final longitudinal speed.
-const ROW: usize = 70;
+// 66..70 accumulates impulses and returns loads in N and wheel angle in radians.
+// 70..85 carries suspension, surface, drive and control inputs. The first
+// four of these slots return compression and force in solver units.
+const ROW: usize = 85;
 
 pub fn run(p: &mut [f64]) -> i32 {
     let Some(([count, size], data)) = p.split_first_chunk_mut::<2>() else {
@@ -27,21 +29,46 @@ pub fn run(p: &mut [f64]) -> i32 {
         return -1;
     }
     for row in rows.chunks_exact_mut(ROW) {
-        if !row[..65].iter().all(|v| v.is_finite())
+        let [dt,rest,radius,distance,cosine,damping,stiffness,grip,friction,throttle,drive,powered,brake,brake_force,wheels]:[f64;15]=row[70..].try_into().unwrap();
+        if !row[..66].iter().chain(&row[70..]).all(|v| v.is_finite())
             || row[0] == row[1]
             || row[..2]
                 .iter()
                 .any(|&id| id < 1. || id > m as f64 || id.fract() != 0.)
             || row[19] <= 0.
-            || row[20] < 0.
             || row[41] <= 0.
-            || row[43] < 0.
             || row[63] <= 0.
-            || row[64] < 0.
+            || dt <= 0.
+            || rest <= 0.
+            || radius <= 0.
+            || distance < 0.
+            || cosine <= 1e-4
+            || damping < 0.
+            || stiffness <= 0.
+            || grip < 0.
+            || friction < 0.
+            || throttle.abs() > 1.
+            || drive < 0.
+            || powered < 0.
+            || powered > wheels
+            || !(0. ..=1.).contains(&brake)
+            || brake_force < 0.
+            || wheels < 1.
         {
             return -1;
         }
-        row[66..].fill(0.);
+        let compression = (rest + radius - distance).clamp(0., rest);
+        row[20] = dt * (damping + dt * stiffness) / cosine;
+        row[21] = dt * stiffness * compression;
+        row[42] = if powered > 0. {
+            throttle * drive * 1000. * dt / powered
+        } else {
+            0.
+        };
+        row[43] = brake * brake_force * 1000. * dt / wheels;
+        row[64] = grip * friction;
+        row[66..69].fill(0.);
+        row[71] = compression;
     }
     for _ in 0..16 {
         for row in rows.chunks_exact_mut(ROW) {
@@ -89,7 +116,17 @@ pub fn run(p: &mut [f64]) -> i32 {
     // Later wheels can change an earlier wheel's final surface speed.
     for row in rows.chunks_exact_mut(ROW) {
         let (a, b) = endpoints(row, bodies);
-        row[69] = speed(None, &row[22..], a, b);
+        let (dt, compression, radius) = (row[70], row[71], row[72]);
+        row[69] -= speed(None, &row[22..], a, b) * dt / radius;
+        // Spread each impulse over the substep, preserving static ride height.
+        for k in 0..3 {
+            row[71 + k] =
+                (row[4 + k] * row[66] + row[26 + k] * row[67] + row[48 + k] * row[68]) * (1. / dt);
+        }
+        for load in &mut row[66..69] {
+            *load /= 1000. * dt;
+        }
+        row[70] = compression;
         if !row[66..].iter().all(|x| x.is_finite()) {
             return -1;
         }
