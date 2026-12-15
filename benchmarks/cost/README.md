@@ -44,6 +44,10 @@ Run `node benchmarks/cost/compare.mjs` to read the [aggregate counters](usage.js
 | 5 | Blender | 5 | 16,239 | 63,255 | 4,399 | 83,893 | 0.04456 |
 | 6 | Agentic3D | 4 | 5,173 | 62,299 | 3,794 | 71,266 | 0.03037 |
 | 6 | Blender | 1 | 4,635 | 20,907 | 3,713 | 29,255 | 0.02529 |
+| 7 | Agentic3D | 3 | 16,508 | 38,542 | 4,668 | 59,718 | 0.04370 |
+| 7 | Blender | 1 | 14,423 | 10,663 | 3,825 | 28,911 | 0.03461 |
+
+[Round seven](../pip/round7/README.md) measured script authoring only. The coordinator ran both scripts after handoff. Both passed on first execution. With observed caches and example weights, Agentic3D cost 26.3% more. With all inputs priced as uncached the estimates are 0.07839 and 0.04421 respectively. Different task boundaries limit comparisons across rounds.
 
 Each row uses the last cumulative token counter from one completed, isolated artist task on the same model. Calls count outer tool invocations, including polls. Output already includes reasoning. Cached input is part of input. Total counts every token, including repeatedly cached context. These figures include tool and system context, instructions and error correction. They exclude orchestrator, reviewer, SDK development and benchmarking work. No dollar invoice was available. Cache state differed across agents. The example weights make Agentic3D 75.8% more expensive in round four and 24.2% less expensive in round five. Equal token weights make it 4.8% more expensive in round five.
 

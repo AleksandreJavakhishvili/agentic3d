@@ -211,3 +211,5 @@ With shared GGX shading and the [updated path survival rule](../../docs/BENCHMAR
 Run `node --import tsx benchmarks/pip/round4/stance.ts` on a Metal ray-tracing Mac to write `../Pip stance.html` and `../Pip stance.png`. The script uses an isolated workspace. Both views close the pedestal rims and attach the six toe spheres to the boots while preserving their initial world poses. It keeps the submission unchanged.
 
 The [support tool](../../docs/MODELING.md#check-and-seat-supports) found both boots 0.025 mm below the 0.29 mm pedestal plane. With a 0.001 mm tolerance and an assumed load at XY (0, 0), vertical seating alone gave a −0.0961 mm edge margin. A common horizontal shift of approximately (−0.02648, 0.11305) mm yielded the requested 0.02 mm margin with zero clearance. All eight boot-to-leg and boot-to-toe surface gaps were within 0.001 mm. The assumed load is illustrative. This test evaluates placement and leaves the sole geometry unchanged.
+
+[Round seven](round7/README.md) compares fresh scripts with blind reviews in both orders and separate artist usage counters.

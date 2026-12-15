@@ -8,6 +8,7 @@ const verdicts = {
   4: 'Both blind reviewers favored Agentic3D on face and grip, and Blender overall. The Agentic3D artist made seven API discovery calls.',
   5: 'Both blind reviewers favored Blender on all five criteria. Agentic3D used the compact API and needed two validation fixes.',
   6: 'Both blind reviewers preferred Agentic3D for grip and stance. Both preferred Blender for lighting, materials and overall finish. Agentic3D needed two validation fixes.',
+  7: 'Both blind reviewers chose Blender overall and Agentic3D for grip and stance. Both scripts ran on the first attempt. Counts cover authoring only.',
 }
 const pictures = Object.fromEntries(
   Object.keys(usage).map((round) => [
