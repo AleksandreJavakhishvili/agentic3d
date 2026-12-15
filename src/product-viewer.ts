@@ -12,7 +12,8 @@ async function start() {
     new Blob([bytes], { type: 'model/gltf-binary' }),
   )
   const scene = new T.Scene()
-  scene.add((await new GLTFLoader().parseAsync(bytes.buffer, '')).scene)
+  const asset = await new GLTFLoader().parseAsync(bytes.buffer, '')
+  scene.add(asset.scene)
   const canvas = document.querySelector('canvas')!
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
@@ -72,6 +73,28 @@ async function start() {
           material.wireframe = active
     })
     draw()
+  }
+  if (asset.animations.length) {
+    const mixer = new T.AnimationMixer(asset.scene)
+    const action = mixer.clipAction(asset.animations[0]).play()
+    const play = document.createElement('button')
+    document.querySelector('header')!.insertBefore(play, wire)
+    const toggle = (paused: boolean) => {
+      action.paused = paused
+      play.textContent = paused ? 'Play turntable' : 'Pause turntable'
+      let last = performance.now()
+      renderer.setAnimationLoop(
+        paused
+          ? null
+          : (now) => {
+              mixer.update(Math.max(0, now - last) / 1000)
+              last = now
+              draw()
+            },
+      )
+    }
+    play.onclick = () => toggle(!action.paused)
+    toggle(matchMedia('(prefers-reduced-motion: reduce)').matches)
   }
   const dims = bounds
     .getSize(new T.Vector3())

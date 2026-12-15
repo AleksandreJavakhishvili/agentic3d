@@ -56,7 +56,7 @@ export async function encodeGlb(
 ) {
   if (!motion && (replay || simulation)) throw Error('Animated capture requires motion settings')
   if (product && (shot || motion))
-    throw Error('Product export requires a static GLB without shot or motion')
+    throw Error('Product export uses a static source without shot or baked motion')
   const selection = product ? productSelection(model, product) : undefined
   const children: number[] = []
   const nodes: GLTF.INode[] = [{ name: scene.name, ...modelBasis, children }]
@@ -184,6 +184,32 @@ export async function encodeGlb(
   const shotNodes = shot ? addShot(doc, motion ? sampleScene(scene, 0) : scene, aspect) : undefined
   if (motion)
     await bakeMotion(doc, { scene, model }, motion, { replay, simulation }, shotNodes, add, addPosition)
+  if (selection && product?.turntableSeconds !== undefined) {
+    // Map the selected Z-up source center into scaled Y-up glTF metres.
+    const [x, y] = selection.centerMm
+    const unit = nodes[0].scale![0]
+    const pivot = [x * unit, 0, -y * unit]
+    nodes[0].translation = pivot.map((v) => -v)
+    const parent = nodes.push({ name: 'Turntable', translation: pivot, children: [0] }) - 1
+    doc.scenes![0].nodes = [parent]
+    // Quarter turns keep each shortest-path quaternion arc unambiguous.
+    const times = Float32Array.from([0, 1, 2, 3, 4], (i) => (i * product.turntableSeconds!) / 4)
+    const h = Math.SQRT1_2
+    const rotations = new Float32Array([0, 0, 0, 1, 0, h, 0, h, 0, 1, 0, 0, 0, h, 0, -h, 0, 0, 0, -1])
+    doc.animations = [
+      {
+        name: 'Turntable',
+        channels: [{ sampler: 0, target: { node: parent, path: 'rotation' } }],
+        samplers: [
+          {
+            input: add(times, { min: [0], max: [times[4]] }, 'SCALAR'),
+            output: add(rotations, undefined, 'VEC4'),
+            interpolation: 'LINEAR',
+          },
+        ],
+      },
+    ]
+  }
   doc.buffers = [{ byteLength: size }]
   return { bytes: pack(doc, arrays, size), product: selection?.report }
 }

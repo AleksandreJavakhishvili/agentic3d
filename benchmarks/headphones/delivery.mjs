@@ -5,7 +5,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import { readFileSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
-import { scenarios } from '../../tools/agent-cost.mjs'
+import { scenarios, totalUsage } from '../../tools/agent-cost.mjs'
 import { PNG } from 'pngjs'
 const path = (name) => fileURLToPath(new URL(name, import.meta.url))
 const read = (name) => JSON.parse(readFileSync(path(name + '.json'), 'utf8'))
@@ -59,12 +59,7 @@ for (const phase of ['revision', 'repeat']) {
     const a = original[id],
       b = revision[id]
     assert.equal(a.model, b.model)
-    const combined = Object.fromEntries(
-      ['elapsedMs', 'calls', 'input', 'cached', 'uncached', 'output', 'total'].map((k) => [
-        k,
-        a[k] + b[k],
-      ]),
-    )
+    const combined = totalUsage([a, b])
     rows.push({
       id,
       ...combined,

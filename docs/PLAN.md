@@ -54,3 +54,5 @@ Reproduce each failure on an unchanged input. Record the baseline, propose a gen
 [Joint refinement](PHYSICS-BENCHMARK.md#sustained-contact-refinement) runs inside the shared Rust velocity loop. The native and WebAssembly entry points use the same sparse solver. The host schedules the coupled correction between the first 16 and remaining 112 passes. Preserve the joint reactions and payload release tests as these responsibilities move.
 
 [Constraint islands](PHYSICS-BENCHMARK.md#constraint-island-ordering) now use a shared Rust traversal for contact, joint and spring groups. Rust classifies sustained motor candidates and preserves breadth-first order. The host still assigns endpoint IDs and flags and orchestrates coupled corrections.
+
+[Animated product delivery](../benchmarks/headphones/README.md#design-through-animated-delivery) now has a three-stage cost baseline and independent playback checks. The [product turntable](SHOT.md#product-turntable) and offline player shipped after measurement. Repeat on unseen designs with multiple revisions, blind quality review and complete retry accounting before drawing a cost conclusion.

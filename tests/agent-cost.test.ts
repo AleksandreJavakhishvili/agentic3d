@@ -52,3 +52,34 @@ test('matched cache pricing isolates token volume from different hit rates', asy
     cold: [110 / 1e6, 110 / 1e6],
   })
 })
+
+test('project accounting keeps every attempt and rejects incomplete measurements', async () => {
+  const { totalUsage } = await import(new URL('../tools/agent-cost.mjs', import.meta.url).href)
+  const row = {
+    model: 'artist',
+    elapsedMs: 100,
+    calls: 2,
+    input: 40,
+    cached: 10,
+    uncached: 30,
+    output: 7,
+    total: 47,
+  }
+  assert.deepEqual(totalUsage([row, row]), {
+    elapsedMs: 200,
+    calls: 4,
+    input: 80,
+    cached: 20,
+    uncached: 60,
+    output: 14,
+    total: 94,
+  })
+  for (const bad of [
+    { model: 'other' },
+    { elapsedMs: undefined },
+    { calls: -1 },
+    { total: 99 },
+    { cached: 21 },
+  ])
+    assert.throws(() => totalUsage([row, { ...row, ...bad }]))
+})

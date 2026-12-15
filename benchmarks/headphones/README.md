@@ -114,3 +114,20 @@ node benchmarks/headphones/redraw.mjs /tmp/headphone-detail
 ```
 
 Open the emitted `full-exact.html`, `full-light.html`, `subject-exact.html` and `subject-light.html` to review the exported assets. Use wireframe to see the retained geometry.
+
+## Design through animated delivery
+
+Two fresh agents received the [same turntable request](spin.txt) on copies of their own revised product. The Agentic3D side used the studio's glTF Transform dependency. The Blender side used Blender Python, patched binary data and checked the animation in Blender. These measurements predate the built-in product turntable option. They measure workflow time including verification by each artist. They exclude orchestration, independent auditing, human review and time between stages.
+
+| Stage | Agentic3D full model | Blender |
+| --- | ---: | ---: |
+| Initial design | 93.216 s · 96,191 tokens | 134.549 s · 134,734 tokens |
+| Client revision | 52.273 s · 160,812 tokens | 50.866 s · 108,185 tokens |
+| Animation | 39.528 s · 46,804 tokens | 55.314 s · 62,583 tokens |
+| Sum | 185.017 s · 303,807 tokens | 240.729 s · 305,502 tokens |
+
+This single path used 23% less summed agent time and 0.55% fewer tokens on Agentic3D. The example weights give 0.08222 vs 0.09264 units, driven mainly by fewer output tokens. Actual billing is unknown. This is one exploratory combination of the full model, first revision and animation. Neither the alternate subject nor the independent repeat revision is a sequential stage. Designs differ and no blind quality parity test was performed. Repeat with new briefs and equal acceptance criteria before generalizing.
+
+To replay, generate the revision products as above and copy each revision's product.glb to its corresponding spin directory. From spin-full run `AGENTIC3D_HOME=$(mktemp -d) node --import tsx spin.ts`. From spin-blender run `blender -b --factory-startup --python-exit-code 1 --python make.py`. From the studio root run `node benchmarks/headphones/project.mjs` to regenerate [the report](project.json). The independent Three.js loader compares materials, indices and attributes, and checks every visible mesh's world matrix against the bounds-centered rotation at 97 times including the seam. This audit assumes untextured single-primitive meshes in original traversal order.
+
+Use the timed usage reader in tools/agent-cost.mjs for each isolated session. Keep only numeric measurements and model ID. If a stage needs several attempts, supply an array in chronological order for that stage and artist, including rejected attempts with complete counters. Missing or aborted sessions need separate accounting before claiming a complete cost.

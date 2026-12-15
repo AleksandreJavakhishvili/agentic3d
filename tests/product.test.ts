@@ -102,12 +102,13 @@ test(
     t.after(() => studio.close())
     const { asset, review } = await studio.call('compile_glb', {
       source: JSON.stringify(frame.scene),
-      product: { ...product, review: true },
+      product: { ...product, review: true, turntableSeconds: 4 },
     })
     assert.ok(review)
     const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
     t.after(() => browser.close())
     const page = await browser.newPage({ viewport: { width: 600, height: 500 } })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.context().setOffline(true)
     const errors: string[] = []
     page.on('pageerror', (err) => errors.push(err.message))
@@ -119,7 +120,13 @@ test(
     )
     assert.match(await page.locator('output').innerText(), /120.00 × 200.00 × 80.00 mm/)
     const canvas = page.locator('canvas')
+    const still = await canvas.screenshot()
+    await page.getByText('Play turntable').click({ timeout: 3000 })
+    await page.waitForTimeout(350)
+    await page.getByText('Pause turntable').click({ timeout: 3000 })
     const original = await canvas.screenshot()
+    assert.notDeepEqual(original, still)
+    assert.deepEqual(await canvas.screenshot(), original)
     await page.locator('#wire').click()
     assert.notDeepEqual(await canvas.screenshot(), original)
     await page.locator('#wire').click()
@@ -133,3 +140,23 @@ test(
     assert.deepEqual(errors, [])
   },
 )
+
+test('turntable rotates around the scaled selection center and keeps the original geometry', async () => {
+  const { verifyTurntable } = await import(
+    new URL('../benchmarks/headphones/turntable.mjs', import.meta.url).href
+  )
+  const shifted = evaluate({
+    ...example,
+    parts: {
+      stage: box,
+      part: { ...box, position: [30, -57, 3] },
+      detail: { ...box, position: [28, -61, 7] },
+    },
+  })
+  const source = await glb(shifted, { product })
+  const output = await glb(shifted, { product: { ...product, turntableSeconds: 3.5 } })
+  await verifyTurntable(source, output, 3.5)
+  await assert.rejects(verifyTurntable(source, output, 4))
+  for (const turntableSeconds of [0, -1, Infinity, NaN, 3601])
+    await assert.rejects(glb(shifted, { product: { turntableSeconds } }))
+})

@@ -6,3 +6,4 @@ __pycache__/
 .DS_Store
 release/
 portable/target/
+/benchmarks/headphones/spin-*/spin.glb

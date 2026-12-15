@@ -1,0 +1,24 @@
+{
+  "full": {
+    "elapsedMs": 39528,
+    "model": "gpt-6.3-astra",
+    "calls": 3,
+    "records": 4,
+    "input": 45262,
+    "cached": 41074,
+    "uncached": 4188,
+    "output": 1542,
+    "total": 46804
+  },
+  "blender": {
+    "elapsedMs": 55314,
+    "model": "gpt-6.3-astra",
+    "calls": 4,
+    "records": 5,
+    "input": 60474,
+    "cached": 54920,
+    "uncached": 5554,
+    "output": 2109,
+    "total": 62583
+  }
+}

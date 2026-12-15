@@ -12,6 +12,12 @@ export const productSchema = z
       .describe(
         'Allow closed grids and open tubes to be simplified within this output-space displacement in mm. Preserves top and bottom meshes.',
       ),
+    turntableSeconds: z
+      .number()
+      .min(0.1)
+      .max(3600)
+      .optional()
+      .describe('Loop one revolution around the selected bounds center in this many seconds'),
     review: z.boolean().optional().describe('Also write a standalone HTML viewer for the exported GLB'),
     include: names.optional().describe('Only these evaluated object IDs'),
     exclude: names.optional().describe('Omit these evaluated object IDs, e.g. floor or backdrop'),
@@ -21,9 +27,7 @@ export const productSchema = z
       .optional()
       .describe('Uniformly scale the selection to this world height in mm'),
   })
-  .describe(
-    'Static product-only GLB without camera, lights or shot metadata. Choose include or exclude.',
-  )
+  .describe('Product-only GLB without camera, lights or shot metadata. Choose include or exclude.')
 export type ProductOptions = z.input<typeof productSchema>
 
 export function productSelection(model: Model, options: ProductOptions, module?: WebAssembly.Module) {
@@ -39,9 +43,17 @@ export function productSelection(model: Model, options: ProductOptions, module?:
   const batch = meshPacket(model, selected, { kernel: 'mesh_extents_v1', module })
   if (batch.run() !== 0) throw Error('Invalid product geometry')
   const data = batch.packet
+  let left = Infinity,
+    right = -Infinity,
+    front = Infinity,
+    back = -Infinity
   let low = Infinity,
     high = -Infinity
   for (let i = 0; i < selected.length; i++) {
+    left = Math.min(left, data[i * 8])
+    right = Math.max(right, data[i * 8 + 3])
+    front = Math.min(front, data[i * 8 + 1])
+    back = Math.max(back, data[i * 8 + 4])
     low = Math.min(low, data[i * 8 + 2])
     high = Math.max(high, data[i * 8 + 5])
   }
@@ -75,6 +87,7 @@ export function productSelection(model: Model, options: ProductOptions, module?:
     stats.reducedMeshes = reduced.size
   }
   return {
+    centerMm: [(left + right) / 2, (front + back) / 2],
     reduced,
     selected: new Set(selected),
     report: {

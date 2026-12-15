@@ -158,11 +158,19 @@ Specify either `include` or `exclude` using evaluated object IDs. Selection is e
 
 The product GLB contains the selected meshes and their materials. Cameras, lights and shot metadata are omitted. Explicit `shot:true` and motion baking conflict with this option. The editable JSON and source mesh hashes still describe the complete source. The manifest records the selection, original height, scale and selected instance and distinct geometry counts. Standard GLB materials approximate the rendered surfaces.
 
+### Product turntable
+
+Set `product.turntableSeconds` to a duration from 0.1 to 3600 seconds for a single constant-speed revolution. The optional clip rotates all selected meshes together around a vertical axis through the original selection's horizontal bounds center. It preserves initial placement, scale and height. The standalone viewer loops this clip with play and pause controls. Reduced-motion users start paused. Other players choose their own loop settings.
+
+```sh
+npm run -s x export '{"product":{"exclude":["plinth"],"heightMm":200,"turntableSeconds":4,"review":true}}'
+```
+
 ### Standalone review
 
 Set `product.review` to true in `export`, `compile_glb` or Compose `save` to write `review.html` beside the GLB. The response includes the review path. The HTML contains the exported bytes and viewer code. It works from disk with WebGL 2 and needs no server. Drag to orbit, scroll to zoom, adjust studio rotation, switch to wireframe or save a byte-identical copy of the GLB. Preview lighting uses the shared studio panorama. The displayed dimensions are the glTF viewer's world bounds in millimetres, in X, Y, Z order with Y up. This preview does not simulate production ray tracing or reproduce the original light rig.
 
-For in-memory SDK use, `await productReview(await glb(frame, {product: {exclude: ['plinth']}}))` returns the HTML string. Use static self-contained product GLBs. The binary-only `glb` function writes no files.
+For in-memory SDK use, `await productReview(await glb(frame, {product: {exclude: ['plinth']}}))` returns the HTML string. Use self-contained product GLBs with optional turntable motion. The binary-only `glb` function writes no files.
 
 The exporter shares byte-identical geometry accessors across meshes, even when only triangle indices match. It compares the final encoded bytes after hashing and keeps index widths and attribute roles separate. This reduces transfer size without changing triangle count or material assignment. See [the headphone measurements](../benchmarks/headphones/README.md#lossless-geometry-packing).
 

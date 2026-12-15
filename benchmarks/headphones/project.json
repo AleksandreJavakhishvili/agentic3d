@@ -1,0 +1,56 @@
+{
+  "rates": [
+    1,
+    0.1,
+    5
+  ],
+  "rows": [
+    {
+      "id": "full",
+      "elapsedMs": 185017,
+      "calls": 17,
+      "input": 298103,
+      "cached": 271563,
+      "uncached": 26540,
+      "output": 5704,
+      "total": 303807,
+      "audit": {
+        "instances": 107,
+        "samples": 97,
+        "seconds": 4,
+        "maxMatrixError": 5.598805006746389e-9
+      }
+    },
+    {
+      "id": "blender",
+      "elapsedMs": 240729,
+      "calls": 18,
+      "input": 297567,
+      "cached": 271782,
+      "uncached": 25785,
+      "output": 7935,
+      "total": 305502,
+      "audit": {
+        "instances": 76,
+        "samples": 97,
+        "seconds": 4,
+        "maxMatrixError": 4.113584892162514e-8
+      }
+    }
+  ],
+  "costs": {
+    "observed": [
+      0.0822163,
+      0.0926382
+    ],
+    "share": 0.9121577383450569,
+    "matched": [
+      0.08189773755351117,
+      0.09295676244648882
+    ],
+    "cold": [
+      0.326623,
+      0.337242
+    ]
+  }
+}

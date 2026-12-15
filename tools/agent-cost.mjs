@@ -59,6 +59,25 @@ export async function usage(file, { timing = false } = {}) {
     total: tokens,
   }
 }
+// Sum isolated calls, including rejected deliveries and retries. A task's
+// elapsed time includes its own tools. The sum is agent time, not wall time.
+export function totalUsage(rows) {
+  if (!rows.length || !rows[0].model || rows.some((row) => row.model !== rows[0].model))
+    throw Error('Expected a single artist model')
+  const fields = ['elapsedMs', 'calls', 'input', 'cached', 'uncached', 'output', 'total']
+  const totals = Object.fromEntries(fields.map((key) => [key, 0]))
+  for (const row of rows) {
+    if (row.input !== row.uncached + row.cached || row.total !== row.input + row.output)
+      throw Error('Inconsistent token counters')
+    for (const k of fields) {
+      if (!Number.isSafeInteger(row[k]) || row[k] < 0 || !Number.isSafeInteger(totals[k] + row[k]))
+        throw Error('Invalid counter ' + k)
+      totals[k] += row[k]
+    }
+  }
+  return totals
+}
+
 export function estimate({ uncached, cached, output }, rates) {
   if (rates.length !== 3 || !rates.every((n) => Number.isFinite(n) && n >= 0))
     throw Error('Expected three nonnegative rates per million tokens')
