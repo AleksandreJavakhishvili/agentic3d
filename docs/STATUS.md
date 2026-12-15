@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Joint pose certificates](../verification/README.md#joint-pose-limits) optionally check recorded mount separation and rotation in Lean. The tests cover permitted travel, conflicting supports, slider and hinge stop violations, and digest-pinned game replay.
+
 [Native joint diagnostics](PHYSICS.md#check-locked-joint-axes) measure position and velocity after every solver subdivision. A test with incompatible supports reports 0.05 mm separation at the first breach and 0.1 mm at the end of the tick. The profile distinguishes declined simultaneous corrections from exhausted position passes. These measurements are numerical diagnostics.
 
 [Payload tuning](PHYSICS.md#tune-one-solver-for-several-payloads) checks one solver edit against different masses. The [action search](SANDBOX.md#find-a-winning-input-across-payloads) found a shared winning window on ticks 28–36 for three payloads. These checks cover the sampled inputs and masses.
