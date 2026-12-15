@@ -4,7 +4,7 @@ Run these from the studio directory after installing Node dependencies. The firs
 
 ```sh
 uv run verification/contact.py
-node --import tsx --test tests/sphere-crossing.test.ts tests/impulse-verification.test.ts tests/native-physics.test.ts tests/violation.test.ts tests/strands.test.ts tests/strand-reaction.test.ts tests/strand-load.test.ts
+node --import tsx --test tests/sphere-crossing.test.ts tests/mesh-crossing.test.ts tests/impulse-verification.test.ts tests/native-physics.test.ts tests/violation.test.ts tests/strands.test.ts tests/strand-reaction.test.ts tests/strand-load.test.ts
 ```
 
 ## What the results mean
@@ -131,6 +131,22 @@ In a centered elastic impact, equal masses exchange velocities. Subtracting 2 mm
 The reference predicted 604 crossings across 441 unique pairs counted per scene. Each scene runs once with the [ordered impulse log](../docs/PHYSICS.md#ordered-impulse-log). For every crossing, including repeated encounters, the script checks pair order, solver time and normal impulse. With unit masses the expected impulse magnitude equals the incoming relative speed. It also checks the split count, complete frame pair set, final centers, velocities and spins. Across these fixtures the maximum solver time error was below 4 × 10⁻¹⁴ s and the maximum impulse error below 1.6 × 10⁻¹² kg·mm/s. The fixtures exclude simultaneous impacts and assume straight paths between collisions. This measures solver times under entry timing. The separate impact pose probe uses a contact tolerance and can report a slightly earlier time.
 
 Run `TEST_LEAN=1 node --import tsx --test tests/contact-timing.test.ts` with Lean installed. The [tests](../tests/contact-timing.test.ts) also check a deflection off the original travel line into a rotated box. Lean validates the sphere entry bracket. The second collision and resulting velocities are numerical comparisons against analytic predictions.
+
+## Fixed triangle mesh crossings
+
+Run `uv run verification/contact.py`. The [fixture](crossings.mjs) calls the native [mesh entry solver](../src/physics/mesh-contact.ts) directly. The [independent checker](contact.py) uses 64 paths per primitive, each clear of the surface at both endpoints. It includes a reversed stack of panels, a gap between panels, tangency, a turnaround under acceleration, edge passes and seeded paths against sloping triangles.
+
+| Moving shape | First contacts | Clear paths |
+| --- | ---: | ---: |
+| Sphere | 18 | 46 |
+| Box | 31 | 33 |
+| Inscribed 64-sided cylinder prism | 37 | 27 |
+
+For a sphere, the checker minimizes squared distance over the closed triangle by testing vertices, bounded edge minima and the interior solution of two normal equations. For a box or prism it asks whether a point with nonnegative triangle weights summing to one satisfies every half-space of the moving solid. Integer quaternion coefficients encode the fixed orientation. The prism uses rationalized trigonometric coefficients.
+
+Z3 must rule out any contact earlier than the reported fraction minus 10⁻⁷ and find one by the fraction plus 10⁻⁷ within the step. For a miss it must exclude the entire step. Each shape also has four negative controls. The checker must reject a missing entry, an early entry, a late entry and an invented hit in the gap. An undecided query fails the run.
+
+These checks cover 192 specific translating paths. They do not establish correctness for arbitrary meshes, rotations during a step, smooth cylinders, the broad phase or the impulse solver. [World tests](../tests/mesh-crossing.test.ts) separately exercise split counters, timing probes and rebound velocity.
 
 ## Attachment loads
 

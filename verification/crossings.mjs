@@ -1,5 +1,6 @@
 import { cylinderCrossing, cylinderEntry } from '../src/physics/cylinder-crossing.ts'
 import { readFileSync } from 'node:fs'
+import { meshEntry } from '../src/physics/mesh-contact.ts'
 import { boxPairEntry } from '../src/physics/box-contact.ts'
 import { Quaternion, Vector3 } from 'three'
 import { boxEntry, sphereEntry } from '../src/physics/rigid-crossing.ts'
@@ -18,6 +19,24 @@ function entry([p, v, a, ...geometry]) {
   const start = new Vector3(...p),
     velocity = new Vector3(...v),
     curve = new Vector3(...a)
+  if (shape.startsWith('mesh-')) {
+    const [triangles, solid] = geometry
+    const fixed = box(new Vector3(), [
+      [0, 0, 0],
+      [0, 0, 0, 1],
+    ])
+    const positions = triangles.flat(2)
+    fixed.instance.contactMesh = {
+      positions,
+      indices: Array.from({ length: positions.length / 3 }, (_, i) => i),
+    }
+    const moving = box(start, solid)
+    const half = moving.instance.half
+    moving.cylinder = shape === 'mesh-cylinder'
+    moving.radius = shape === 'mesh-sphere' ? half.x : 0
+    moving.bound = moving.radius || (moving.cylinder ? Math.hypot(half.x, half.z) : half.length())
+    return meshEntry(fixed, moving, velocity, curve)
+  }
   if (shape === 'box-box') {
     const [first, second] = geometry
     return boxPairEntry(box(start, first), box(new Vector3(), second), velocity, curve)

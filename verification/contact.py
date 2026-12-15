@@ -333,12 +333,113 @@ def possible_until(contact, limit):
     return result == sat
 
 
-def check_entries(shape, cases):
+def sphere_triangle(coords, triangle, radius):
+    # Minimize squared distance on the closed barycentric simplex. Eliminate
+    # both weights analytically to keep the nonlinear query univariate.
+    def dot(x, y):
+        return sum(i*j for i, j in zip(x, y))
+
+    def delta(x, y):
+        return [i-j for i, j in zip(x, y)]
+
+    vertices = [list(map(RealVal, point)) for point in triangle]
+    residuals = [delta(coords, point) for point in vertices]
+    gaps = [dot(d, d) - RealVal(radius)**2 for d in residuals]
+    tests = [gap <= 0 for gap in gaps]
+    for i, j in combinations(range(3), 2):
+        side = delta(vertices[j], vertices[i])
+        length2 = dot(side, side)
+        weight = dot(side, residuals[i])
+        tests.append(And(weight >= 0, weight <= length2, gaps[i]*length2 <= weight*weight))
+
+    # Solve the two normal equations for the interior minimum, clearing
+    # the positive Gram determinant of each nondegenerate test triangle.
+    ab, ac = [delta(p, vertices[0]) for p in vertices[1:]]
+    aa, bb, cross = dot(ab, ab), dot(ac, ac), dot(ab, ac)
+    det = aa*bb - cross*cross
+    d, e = dot(ab, residuals[0]), dot(ac, residuals[0])
+    b, c = bb*d - cross*e, aa*e - cross*d
+    tests.append(And(det > 0, b >= 0, c >= 0, b+c <= det, gaps[0]*det <= b*d+c*e))
+    return Or(*tests)
+
+
+def mesh_contact(shape, coords, triangles, solid):
+    # Ask for a witness on a finite triangle independently of the engine's
+    # time intervals, root searches and spatial index.
+    b, c = Reals("mesh_b mesh_c")
+    half, quaternion = solid
+    if shape == "mesh-sphere":
+        return Or(*[sphere_triangle(coords, face, half[0]) for face in triangles])
+    norm2 = sum(k*k for k in quaternion)
+    def intersects(triangle):
+        relative = [RealVal(x) + b*RealVal(y-x) + c*RealVal(z-x) - center
+                    for (x, y, z), center in zip(zip(*triangle), coords)]
+        if shape == "mesh-box":
+            return inside_box(relative, solid)
+        # Independently describe the 64-gon by its side half-spaces.
+        x, y, z = [sum(k*q for k, q in zip(row, relative))
+                   for row, _ in box_planes(solid)]
+        h = RealVal(half[2])*norm2
+        apothem = RealVal(cos(pi/64))*RealVal(half[0])*norm2
+        return And(z >= -h, z <= h, *[
+            x*RealVal(cos(angle)) + y*RealVal(sin(angle)) <= apothem
+            for i in range(64) for angle in [(2*i+1)*pi/64]
+        ])
+
+    return And(b >= 0, c >= 0, b+c <= 1, Or(*map(intersects, triangles)))
+
+
+def compare_mesh_crossings():
+    rng = Random(8127)
+    zero = [0, 0, 0]
+    unit = ([1, 1, 1], [0, 0, 0, 1])
+    panel = [[[-1,-1,0], [1,-1,0], [1,1,0]], [[-1,-1,0], [1,1,0], [-1,1,0]]]
+    # Two distant surfaces in reverse travel order force a tree split.
+    layers = [[[x+i, y, z] for x, y, _ in face]
+              for z in [-1, 1] for i in [-4, 0, 4] for face in panel]
+    for shape in ("mesh-sphere", "mesh-box", "mesh-cylinder"):
+        cases = [
+            ([0,0,4], [0,0,-8], zero, layers, unit),
+            ([2.5,0,4], [0,0,-8], zero, layers, unit),
+            ([0,0,1.25], [0,0,-1], [0,0,1], panel, unit),
+            ([0,0,1.125], [0,0,-1], [0,0,1], panel, unit),
+            ([1.875,0,1.0625], [0.25,0,-0.25], zero, panel, unit),
+            ([1.96875,0,1.0625], [0.25,0,-0.25], zero, panel, unit),
+        ]
+        while len(cases) < 64:
+            # Dyadic coordinates, with both endpoints clear along Z
+            # even for the largest rotated body and steepest triangle.
+            def offset():
+                return rng.randrange(-16, 17)/8
+            face = [[-1,-1,offset()], [1,-1,offset()], [offset(),1,offset()]]
+            p = [offset(), offset(), 4]
+            a = [offset(), offset(), offset()] if len(cases) % 2 else zero
+            v = [offset()-a[0], offset()-a[1], -8-a[2]]
+            r, h = rng.randrange(2,9)/8, rng.randrange(2,9)/8
+            half = [r, r, r if shape == "mesh-sphere" else h]
+            rotation = [rng.randrange(-3,4) for _ in range(3)] + [2]
+            cases.append((p, v, a, [face], (half, rotation)))
+        # The first path enters at 1/4. The second passes through a gap.
+        check_entries(shape, cases, controls={0: [None, 0.15, 0.65], 1: [0.5]})
+
+
+def matches_entry(contact, time):
+    if time is None:
+        return not possible_until(contact, 1)
+    eps = RealVal("0.0000001")
+    return (0 < time < 1
+            and not possible_until(contact, RealVal(time) - eps)
+            and possible_until(And(contact, u <= 1), RealVal(time) + eps))
+
+
+def check_entries(shape, cases, controls=None):
     results = production("crossings", dict(shape=shape, cases=cases))
-    for case, time in zip(cases, results, strict=True):
+    for index, (case, time) in enumerate(zip(cases, results, strict=True)):
         p, v, a, *geometry = case
         coords = [RealVal(x) + u*RealVal(y) + u*u*RealVal(z) for x, y, z in zip(p, v, a)]
-        if shape == "oblique":
+        if shape.startswith("mesh-"):
+            contact = mesh_contact(shape, coords, *geometry)
+        elif shape == "oblique":
             contact = oblique_contact(coords, *geometry)
         elif shape == "skew-prisms":
             contact = perpendicular_prisms(coords, *geometry)
@@ -355,18 +456,17 @@ def check_entries(shape, cases):
             contact = (sphere_box_contact(coords, bounds[0], radius) if bounds
                        else sum(x*x for x in coords) <= RealVal(radius)**2)
 
-        if time is None:
-            if possible_until(contact, 1):
-                raise AssertionError(("missed crossing", case))
-        else:
-            eps = RealVal("0.0000001")
-            if not 0 < time < 1 or possible_until(contact, RealVal(time) - eps) or not possible_until(And(contact, u <= 1), RealVal(time) + eps):
-                raise AssertionError(("wrong first crossing", case, time))
+        if not matches_entry(contact, time):
+            raise AssertionError(("missed crossing" if time is None else "wrong first crossing", case, time))
+        for wrong in (controls or {}).get(index, []):
+            if matches_entry(contact, wrong):
+                raise AssertionError(("accepted incorrect crossing", shape, case, wrong))
     hits = sum(t is not None for t in results)
     print(f"TypeScript matched {len(results)} exact {shape} swept decisions ({hits} entries within 1e-7)")
 
 
 compare_crossings()
+compare_mesh_crossings()
 
 
 def compare_cast_order():
