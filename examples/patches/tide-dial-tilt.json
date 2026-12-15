@@ -1,0 +1,18 @@
+{
+  "animation": {
+    "duration": 6,
+    "loop": true,
+    "tracks": [
+      {
+        "target": "parts.dial.rotation",
+        "keys": [
+          { "time": 0, "value": [0, 0, 0] },
+          { "time": 1.5, "value": [16, 0, -90] },
+          { "time": 3, "value": [0, 0, -180] },
+          { "time": 4.5, "value": [-16, 0, -270] },
+          { "time": 6, "value": [0, 0, -360] }
+        ]
+      }
+    ]
+  }
+}

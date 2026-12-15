@@ -1,9 +1,10 @@
 import './isolated.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { evaluate, openPhysics, openStudio, type WalkInput } from '../src/sdk.js'
-import { verifyOfflineWin } from './offline-win.js'
+import { evaluate, openPhysics, openStudio, patchSchema, type WalkInput } from '../src/sdk.js'
+import { verifyOfflinePlayback, verifyOfflineWin } from './offline-win.js'
 import { replay } from '../src/game/session.js'
+import tilt from '../examples/patches/tide-dial-tilt.json' with { type: 'json' }
 import tide from '../examples/tide-dial.json' with { type: 'json' }
 import ride from '../examples/replays/tide-dial.json' with { type: 'json' }
 import game from '../examples/beacon-steps.json' with { type: 'json' }
@@ -462,5 +463,41 @@ for (const backend of ['native', 'rapier']) {
     near(x, -10 * Math.cos(angle) + Math.sin(angle))
     near(z, 3 + Math.cos(angle) + 10 * Math.sin(angle) + 2 * Math.tan(angle))
     assert.equal(w.characters()!.player.ground, 'floor')
+  })
+}
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' temporary edits survive trace capture without changing the saved game', async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      label: 'Tide Dial',
+      scene: evaluate({ ...tide, physics: { ...tide.physics, backend } }).scene,
+    })
+    const changes = patchSchema.parse(tilt)
+    const args = { revision, changes, ...ride }
+    assert.partialDeepStrictEqual(await studio.call('play', args), { status: 'won', ticks: 125 })
+    const trace = await studio.call('trace_game', {
+      ...args,
+      capture: true,
+      stride: 1,
+      observe: ['rider'],
+    })
+    assert.equal(trace.capture?.replay.tick, 125)
+    assert.equal(trace.samples.at(-1)?.status, 'won')
+    assert.equal(trace.samples[90].characters!.rider.ground, 'dial')
+    assert.ok(trace.capture)
+    const pose = await studio.call('sample', {
+      ...trace.capture,
+      replay: { ...trace.capture.replay, tick: 90 },
+    })
+    near(pose.parts!.rider.position[2], 6.8229823)
+    assert.partialDeepStrictEqual(await studio.call('play', ride), { status: 'won', ticks: 122 })
+    assert.equal((await studio.call('inspect', {})).revision, revision)
+    if (process.env.TEST_CHROME && backend === 'native') {
+      const { html } = await studio.call('package_game', { revision, changes, replay: ride })
+      await verifyOfflinePlayback(t, html)
+    }
   })
 }

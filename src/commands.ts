@@ -125,6 +125,13 @@ const revisionPage = {
   limit: z.int().min(1).max(100).default(30),
 }
 const read = { revision: revision.optional() }
+const variantRead = {
+  ...read,
+  changes: patchSchema.optional().describe('Temporary scene edits for this call only'),
+}
+function variant(scene: Scene, changes?: z.output<typeof patchSchema>) {
+  return changes ? patch(scene, changes) : scene
+}
 const revisionWrite = { ...write, select: selectFields }
 const output = {
   motion: bakeSchema
@@ -264,8 +271,8 @@ export const commands = {
   ),
   sample: command(
     'Sample animation in seconds or freeze an editable simulation or sandbox replay at an exact tick.',
-    { ...read, ...playback },
-    (store, a) => still(store.get(a.revision).scene, a),
+    { ...variantRead, ...playback },
+    (store, a) => still(variant(store.get(a.revision).scene, a.changes), a),
   ),
   movie: command(
     'Render animation, physics or a sandbox input replay to MP4.',
@@ -434,18 +441,18 @@ export const commands = {
   ),
   navigate_game: command(
     'Plan and drive a spherical sandbox player across a flat floor. Set timing to {} to search for safe pauses at moving gates. Returns measured status and replayable inputs.',
-    { ...read, ...navigationShape },
+    { ...variantRead, ...navigationShape },
     async (store, a) => {
       const r = store.get(a.revision)
-      return { revision: r.revision, ...(await navigateGame(evaluate(r.scene), a)) }
+      return { revision: r.revision, ...(await navigateGame(evaluate(variant(r.scene, a.changes)), a)) }
     },
   ),
   trace_game: command(
     'Debug a sandbox replay with rules, trigger events, ray and shape hits, poses, peak speeds and loads. Stop at events or physical thresholds.',
-    { ...read, ...traceShape, jointCertificate: jointRequest.optional(), capture },
+    { ...variantRead, ...traceShape, jointCertificate: jointRequest.optional(), capture },
     async (store, a) => {
       const r = store.get(a.revision)
-      const frame = evaluate(r.scene)
+      const frame = evaluate(variant(r.scene, a.changes))
       const joints = a.jointCertificate && jointRecording(frame, a.jointCertificate, a.inputs)
       const trace = await traceGame(frame, a, joints?.observer)
       return {
@@ -458,6 +465,7 @@ export const commands = {
           ? {
               capture: {
                 revision: r.revision,
+                ...(a.changes && { changes: a.changes }),
                 replay: { inputs: a.inputs, tick: trace.samples.at(-1)!.tick },
               },
             }
@@ -467,15 +475,15 @@ export const commands = {
   ),
   play: command(
     'Replay fixed ticks from spawn. Sandbox returns body transforms, hidden entities and the latest 128 events.',
-    { ...read, inputs: inputSchema },
-    (store, a) => playGame(evaluate(store.get(a.revision).scene), a.inputs),
+    { ...variantRead, inputs: inputSchema },
+    (store, a) => playGame(evaluate(variant(store.get(a.revision).scene, a.changes)), a.inputs),
   ),
   package_game: command(
     'Build a standalone offline HTML game. Optionally include a sandbox recording to watch or take over.',
-    { ...read, replay: recording.optional() },
+    { ...variantRead, replay: recording.optional() },
     (store, a) => {
       const r = store.get(a.revision)
-      return packageGame(evaluate(r.scene), r.revision, a.replay)
+      return packageGame(evaluate(variant(r.scene, a.changes)), r.revision, a.replay)
     },
   ),
   compare_renders: command(
@@ -531,7 +539,7 @@ export const commands = {
     (store, { revision, asset, offset, limit, changes, planRepairs, evaluated, boundaries }) => {
       const record = store.get(revision)
       if (evaluated && planRepairs) throw Error('Normal repair plans require source assets')
-      const scene = changes ? patch(record.scene, changes) : record.scene
+      const scene = variant(record.scene, changes)
       const assets = scene.assets ?? {}
       if (asset && !Object.hasOwn(assets, asset)) throw Error('Unknown mesh asset ' + asset)
       const names = asset ? [asset] : Object.keys(assets).sort()
@@ -554,28 +562,28 @@ export const commands = {
   ),
   mass_properties: command(
     'Inspect fitted dynamic bodies before simulation. Returns total and per-part kg, local and world centers in mm, and the inertia tensor about the center in root axes (kg mm², column-major).',
-    { ...read, changes: patchSchema.optional(), bodies: z.array(id).min(1).max(64) },
+    { ...variantRead, bodies: z.array(id).min(1).max(64) },
     (store, a) => {
       const record = store.get(a.revision)
-      const scene = a.changes ? patch(record.scene, a.changes) : record.scene
+      const scene = variant(record.scene, a.changes)
       return { revision: record.revision, bodies: inspectMass(evaluate(scene), a.bodies) }
     },
   ),
   audit_support: command(
     'Check support margins over motion or replay. Use equilibrium for prescribed acceleration or inertial to estimate reactions from sampled motion. Enable inertial.checkFriction for Lean evidence.',
-    { ...read, changes: patchSchema.optional(), ...supportAuditShape },
+    { ...variantRead, ...supportAuditShape },
     async (store, a) => {
       const record = store.get(a.revision)
-      const scene = a.changes ? patch(record.scene, a.changes) : record.scene
+      const scene = variant(record.scene, a.changes)
       return { revision: record.revision, ...(await auditSupport(scene, a)) }
     },
   ),
   audit_gaps: command(
     'Test named mesh pairs against inclusive unsigned distance limits in mm at specified motion times or replay ticks. Zero includes intersections.',
-    { ...read, changes: patchSchema.optional(), ...gapAuditShape },
+    { ...variantRead, ...gapAuditShape },
     async (store, a) => {
       const record = store.get(a.revision)
-      const scene = a.changes ? patch(record.scene, a.changes) : record.scene
+      const scene = variant(record.scene, a.changes)
       return { revision: record.revision, ...(await auditGaps(scene, a)) }
     },
   ),
@@ -584,7 +592,7 @@ export const commands = {
     { ...read, ...playback, changes: patchSchema.optional(), ...supportShape },
     async (store, a) => {
       const record = store.get(a.revision)
-      const scene = a.changes ? patch(record.scene, a.changes) : record.scene
+      const scene = variant(record.scene, a.changes)
       if (a.seat && (a.freeze || a.replay || a.simulation || scene.animation || scene.physics))
         throw Error('Seating requires a static scene')
       const frame = evaluate(await still(scene, a, 0))
@@ -609,7 +617,7 @@ export const commands = {
     },
     async (store, a) => {
       const record = store.get(a.revision)
-      const scene = a.changes ? patch(record.scene, a.changes) : record.scene
+      const scene = variant(record.scene, a.changes)
       if (
         a.targetGap !== undefined &&
         (a.freeze || a.replay || a.simulation || scene.animation || scene.physics)
@@ -752,7 +760,7 @@ export const commands = {
     },
     async (store, a) => {
       const record = store.get(a.revision)
-      const scene = a.changes ? patch(record.scene, a.changes) : record.scene
+      const scene = variant(record.scene, a.changes)
       const snapshot = await still(scene, a, 0)
       // Subdivision generates normals from the refined surface. Splitting the
       // control cage for shading would change its connectivity.

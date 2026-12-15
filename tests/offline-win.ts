@@ -10,6 +10,9 @@ export async function verifyOfflineWin(
   demo: Parameters<typeof packageGame>[2],
 ) {
   const { html } = await packageGame(frame, 1, demo)
+  return verifyOfflinePlayback(t, html)
+}
+export async function verifyOfflinePlayback(t: TestContext, html: string) {
   const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
   t.after(() => browser.close())
   const page = await browser.newPage({ offline: true })

@@ -54,6 +54,21 @@ The deck and hand share one animated transform. A cylinder collider supports the
 )
 ```
 
+### Try a tilted deck without saving
+
+Pass a scene patch as `changes` to `play`, `trace_game`, `sample`, `navigate_game` or `package_game`. The revision stays unchanged. With `capture: true`, the trace includes the patch in its capture so you can pass the capture directly to `sample` or `render`. When reusing inputs alone, supply the same patch again.
+
+The [tilt patch](../examples/patches/tide-dial-tilt.json) adds up to 16° of roll while the dial turns. The same jump wins at tick 125 on both backends. The exported file includes the edited scene.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/tide-dial.json >/dev/null
+  node -p 'JSON.stringify({changes:require("./examples/patches/tide-dial-tilt.json"),replay:require("./examples/replays/tide-dial.json")})' | npm run -s x package_game -
+)
+```
+
 ## Beacon Steps
 
 [Scene](../examples/beacon-steps.json) · [Winning input](../examples/replays/beacon-steps.json) · [Walking controller](PHYSICS.md#walking-characters)

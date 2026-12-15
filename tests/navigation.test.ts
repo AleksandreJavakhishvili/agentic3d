@@ -91,6 +91,10 @@ for (const backend of ['native', 'rapier']) {
     assert.equal(plan.ticks, 0)
     assert.equal(plan.plan.reason, 'found')
     assert.ok(plan.plan.waypoints.length > 6)
+    await assert.rejects(
+      studio.call('navigate_game', { ...options, changes: { game: null } }),
+      /sandbox|game/i,
+    )
     const run = await studio.call('navigate_game', options)
     assert.deepEqual(run.plan, plan.plan)
     assert.equal(run.status, 'won')
