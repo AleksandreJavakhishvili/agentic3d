@@ -6,8 +6,9 @@ import type { Body } from './native.js'
 import type { Manifold } from './contact.js'
 
 const header = 12,
-  stride = 22,
-  record = 56
+  stride = 23,
+  material = 8 + 3 * 16,
+  record = material + 3
 function readPoints(row: Float64Array, start: number, count: number) {
   const points: Vector3[] = []
   for (let i = 0; i < count; i++) points.push(new Vector3().fromArray(row, start + 3 * i))
@@ -23,6 +24,7 @@ type Visit = (
   threshold: number,
   correction: number,
   elastic: boolean,
+  friction: number,
 ) => void
 
 // The kernel predicts translations in order. Replay each record before
@@ -93,7 +95,7 @@ export function contactPass(
     if (pending.length === pageSize) flush()
   }
   function allocate(cap: number) {
-    const batch = fixedBatch('contacts_v2', resolvedAt + cap + record * pageSize, module)
+    const batch = fixedBatch('contacts_v3', resolvedAt + cap + record * pageSize, module)
     const row = batch.packet
     row.set([fixed.length, n, links.length])
     row[10] = materials.length
@@ -109,6 +111,7 @@ export function contactPass(
       row[at + 18] = laws[i]
       row[at + 19] = b.radius
       row[at + 20] = siblings[i]
+      row[at + 21] = b.instance.config.friction
     })
     return batch
   }
@@ -159,7 +162,7 @@ export function contactPass(
       p[at + 12] = b.groups
       b.travel.toArray(p, at + 14)
       p[at + 17] = externalLoads ? 2 * h * b.acceleration.length() : gravityThreshold
-      p[at + 21] = b.enabled ? b.bound : -1
+      p[at + 22] = b.enabled ? b.bound : -1
     }
     let start = true
     for (;;) {
@@ -191,7 +194,6 @@ export function contactPass(
                 points: readPoints(row, at + 8, points),
               }
         if (!hit) continue
-        const threshold = Math.max(row[header + i * stride + 17], row[header + j * stride + 17])
         if (points < 0) {
           hit.n.toArray(row, at + 4)
           row[at + 7] = hit.overlap
@@ -199,7 +201,18 @@ export function contactPass(
           if (kernel.run() !== 1) throw Error('Invalid mesh projection')
           row = kernel.packet
         }
-        visit(a, b, key, hit, first, threshold, row[at + 3], !!(laws[i] || laws[j]))
+        const properties = at + material
+        visit(
+          a,
+          b,
+          key,
+          hit,
+          first,
+          row[properties + 1],
+          row[at + 3],
+          !!row[properties + 2],
+          row[properties],
+        )
         if (first) resolved.add(key)
       }
       if (row[5] < 0) break

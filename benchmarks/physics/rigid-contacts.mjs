@@ -146,3 +146,14 @@ for (const shape of ['box', 'cylinder']) {
 }
 const multi = await compare('three-grazes', grazes, 3, false, ['cylinderleft', 'cylinderright'])
 assert.deepEqual(multi.splits, [1, 1, 1])
+
+// Different surface pairs in the same page, with tangential slip. The probe
+// compares the per-point impact receipt as well as the final body motion.
+const sliding = lanes(90)
+for (let i = 0; i < 90; i++) {
+  const { bodies } = sliding.physics
+  bodies['fixed' + i].friction = [0, 0.25, 1.25][i % 3]
+  bodies['moving' + i].friction = [0.125, 0.75, 1.5][Math.floor(i / 3) % 3]
+  bodies['moving' + i].velocity = [0, 0.5, -1]
+}
+assert.ok((await compare('mixed-friction', sliding, 20, false, ['moving4', 'fixed4'])).contacts)

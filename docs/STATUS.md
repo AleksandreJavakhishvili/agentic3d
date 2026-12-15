@@ -6,6 +6,8 @@ The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase,
 
 ## Platform evidence
 
+Rust now combines friction for discrete rigid contacts. In the [glancing replay](../tests/rigid-rust.test.ts), a sphere with friction 0 and a bank with friction 0.2 produce a mean of 0.1. The sphere reached a narrow target on tick 40 in native replay and won within the same input in offline Chrome. Bank coefficients 0 and 0.4 both missed in native controls. The [15-case benchmark](PHYSICS-COVERAGE.md) matched e508c3d across 633 ticks.
+
 Rust handles speed-dependent velocity restitution on native and WebAssembly. A ball moving at 100 mm/s rebounded at 50 mm/s and reached the return wall on tick 40 in native replay. The offline Chrome package won within the same 40-tick input. The [contact comparison](PHYSICS-COVERAGE.md) matched all 613 checked ticks against 3e17019. Timings were mixed.
 
 [First Touch](SANDBOX.md#fiber-contact) won on tick 44 with continuous detection, self collision, node mass and friction enabled in both backend replays. Both reported an opposing impulse on the plate and sticking contact with no friction fallback. The grouped Rust solver matches WebAssembly for a 1,026-strand pass across memory growth. A separate test compares the complete resident layer buffer through reset, 32 steps, post-contact projection, energy accumulation and mesh deformation. Offline Chrome playback passed with both backends. The packaged Apple Silicon desktop game loaded the native Rust addon and won offline.

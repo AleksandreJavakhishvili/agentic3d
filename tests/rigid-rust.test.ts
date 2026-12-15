@@ -1325,13 +1325,13 @@ test('discrete pass preserves fixed-first contacts on native and WASM across pag
   for (const dense of [false, true]) {
     const fixed = 90,
       n = 180,
-      stride = 22,
+      stride = 23,
       header = 12,
-      record = 56
+      record = 59
     const output = header + stride * n + 1 + 32 * (n - fixed)
     const hosts = [
-      fixedBatch('contacts_v2', output + 3 * record),
-      fixedBatch('contacts_v2', output + 3 * record, wasm),
+      fixedBatch('contacts_v3', output + 3 * record),
+      fixedBatch('contacts_v3', output + 3 * record, wasm),
     ]
     for (const host of hosts) {
       const row = host.packet
@@ -1366,6 +1366,7 @@ test('discrete pass preserves fixed-first contacts on native and WASM across pag
             0.5,
             Number(kind === 1),
             i,
+            moving ? 1.5 : 0.25,
             i === fixed + 1 ? -1 : dense ? 2000 : 2,
           ],
           at,
@@ -1389,6 +1390,7 @@ test('discrete pass preserves fixed-first contacts on native and WASM across pag
         assert.equal(row[at], fixed + j)
         assert.ok(row[at + 2] > 0)
         assert.equal(row[at + 3], 0.375)
+        assert.deepEqual([...row.slice(at + 56, at + 59)], [0.875, 0, 1])
         assert.equal(row[header + (fixed + j) * stride + 2], 2.125)
       }
       if (row[5] === -2) break
@@ -1404,10 +1406,10 @@ test('discrete pass preserves fixed-first contacts on native and WASM across pag
 
 test('deferred mesh resumes with inline speed-dependent corrections', () => {
   for (const module of [undefined, wasm]) {
-    const mover = 12 + 3 * 22,
-      materials = mover + 22,
+    const mover = 12 + 3 * 23,
+      materials = mover + 23,
       event = materials + 5
-    const batch = fixedBatch('contacts_v2', event + 4 * 56, module)
+    const batch = fixedBatch('contacts_v3', event + 4 * 59, module)
     batch.packet.set([3, 4, 0, 0, 0.01, -1, 0, 0, 0, 0, 5])
     batch.packet.set([2, 0, 0, 100, 1], materials)
     for (let i = 0; i < 4; i++) {
@@ -1435,9 +1437,10 @@ test('deferred mesh resumes with inline speed-dependent corrections', () => {
           i === 1 ? -1 : m,
           1,
           i,
+          i * 0.5,
           1,
         ],
-        12 + 22 * i,
+        12 + 23 * i,
       )
     }
     assert.equal(batch.run(), 1)
@@ -1448,12 +1451,13 @@ test('deferred mesh resumes with inline speed-dependent corrections', () => {
     assert.equal(batch.run(), 1)
     assert.equal(batch.packet[5], cursor)
     assert.equal(batch.packet[mover], 2)
+    assert.deepEqual([...batch.packet.slice(event + 56, event + 59)], [0.75, 0, 1])
     assert.equal(batch.packet[event + 3], 0.5)
     assert.equal(batch.run(), 2)
     assert.equal(batch.packet[event + 1], 1)
     assert.equal(batch.packet[event + 3], 0.5)
     assert.equal(batch.packet[event + 7], 0.25)
-    assert.equal(batch.packet[event + 56 + 1], 2)
+    assert.equal(batch.packet[event + 59 + 1], 2)
     assert.ok(Math.abs(batch.packet[mover] - 1.6) < 1e-12)
     assert.equal(batch.packet[5], -2)
   }
@@ -1462,8 +1466,8 @@ test('deferred mesh resumes with inline speed-dependent corrections', () => {
 test('a compound hit moves the other collider into contact across page boundaries', () => {
   for (const module of [undefined, wasm])
     for (const slots of [1, 2]) {
-      const event = 12 + 4 * 22
-      const batch = fixedBatch('contacts_v2', event + slots * 56, module)
+      const event = 12 + 4 * 23
+      const batch = fixedBatch('contacts_v3', event + slots * 59, module)
       batch.packet.set([2, 4, 0, 0, 0.01, -1])
       for (let i = 0; i < 4; i++) {
         batch.packet.set(
@@ -1489,17 +1493,20 @@ test('a compound hit moves the other collider into contact across page boundarie
             0,
             1,
             [0, 1, 3, 2][i],
+            i,
             1,
           ],
-          12 + 22 * i,
+          12 + 23 * i,
         )
       }
       assert.equal(batch.run(), slots)
       assert.equal(batch.packet[event + 3], 0.5)
+      assert.equal(batch.packet[event + 56], 1)
       if (slots === 1) assert.equal(batch.run(), 1)
-      assert.equal(batch.packet[event + (slots - 1) * 56 + 3], 0.25)
-      assert.equal(batch.packet[12 + 2 * 22], 1.75)
-      assert.equal(batch.packet[12 + 3 * 22], 6.75)
+      assert.equal(batch.packet[event + (slots - 1) * 59 + 3], 0.25)
+      assert.equal(batch.packet[event + (slots - 1) * 59 + 56], 2)
+      assert.equal(batch.packet[12 + 2 * 23], 1.75)
+      assert.equal(batch.packet[12 + 3 * 23], 6.75)
     }
 })
 
@@ -1592,5 +1599,56 @@ test('offline rebound reaches a second wall only after interpolated velocity res
   const result = await replay(frame, demo.inputs)
   assert.equal(result.status, 'won')
   assert.equal(result.ticks, 40)
+  if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, demo)
+})
+
+test('a glancing rebound hits the narrow target only with mixed surface friction', async (t) => {
+  // 100 mm/s normal approach and e=0.5 gives a 150 mm/s normal change.
+  // With mu=0.1, slip slows by 15 mm/s, placing y at 10 + 0.3 * 85.
+  const shot = (friction: number) =>
+    evaluate({
+      ...example,
+      parts: {
+        ball: { shape: 'sphere', material: 'brass', dimensions: [4, 4, 4], position: [0, 0, 0] },
+        bank: { shape: 'box', material: 'slate', dimensions: [2, 40, 10], position: [13, 10, 0] },
+        target: { shape: 'box', material: 'rim', dimensions: [2, 1, 10], position: [-8, 35.5, 0] },
+      },
+      physics: {
+        backend: 'native',
+        gravity: [0, 0, 0],
+        dt: 0.01,
+        substeps: 1,
+        bodies: {
+          ball: {
+            type: 'dynamic',
+            shape: 'sphere',
+            friction: 0,
+            velocity: [100, 100, 0],
+            restitution: 0.5,
+          },
+          bank: { type: 'fixed', shape: 'box', friction, restitution: 0.5 },
+          target: { type: 'fixed', shape: 'box', friction: 0 },
+        },
+      },
+      game: {
+        mode: 'sandbox',
+        player: 'ball',
+        instructions: 'Bank off the right wall.',
+        entities: {},
+        goal: 1,
+        rules: [
+          {
+            on: { type: 'contact', entity: 'ball', other: 'target' },
+            actions: [{ type: 'score', amount: 1 }],
+          },
+        ],
+      },
+    })
+  const demo = { inputs: [{ ticks: 40, x: 0, y: 0 }] }
+  const frame = shot(0.2)
+  const result = await replay(frame, demo.inputs)
+  assert.equal(result.status, 'won')
+  assert.equal(result.ticks, 40)
+  for (const friction of [0, 0.4]) assert.equal((await replay(shot(friction), demo.inputs)).won, false)
   if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, demo)
 })

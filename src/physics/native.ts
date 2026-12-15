@@ -206,7 +206,7 @@ export const backend: PhysicsBackend = {
     // step. A CCD split on an unrelated body must not change this bound.
     const supportGap = 0.5 * g.length() * dt * dt
     const contacts = new Map<number, [string, string]>()
-    const resting = new Map<number, [Body, Body]>()
+    const resting = new Map<number, [Body, Body, number]>()
     const pushed = new Set<Body>()
     type ContactRow = ReturnType<typeof constraint>
     const relax = contactRelaxation()
@@ -255,7 +255,7 @@ export const backend: PhysicsBackend = {
       // Spring and scripted impulses act at the start of the tick. Transfer
       // them across existing inelastic face contacts before ballistic drift.
       // A velocity solve after drift alone loses a little distance every tick.
-      for (const [key, [a, b]] of resting) {
+      for (const [key, [a, b, mu]] of resting) {
         if (!pushed.has(carrier(a)) && !pushed.has(carrier(b))) continue
         if (!a.enabled || !b.enabled || mounts?.excluded(a, b) || !canCollide(a.groups, b.groups))
           continue
@@ -264,7 +264,6 @@ export const backend: PhysicsBackend = {
         const c = contact(a, b, true, supportGap)
         if (!c || c.points.length < 3) continue
         contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
-        const mu = (a.instance.config.friction + b.instance.config.friction) / 2
         const receipts = pushLog?.record(carrier(a), carrier(b), c, mu, 0, Infinity, a, b)
         for (const point of c.points)
           constraints.push(constraint(carrier(a), carrier(b), point, c.n, mu, 0, Infinity, receipts))
@@ -336,14 +335,13 @@ export const backend: PhysicsBackend = {
           supportGap,
           resolved,
           stats,
-          (a, b, key, c, first, threshold, correction, elastic) => {
+          (a, b, key, c, first, threshold, correction, elastic, mu) => {
             if (!contacts.has(key))
               contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
             if (c.overlap > 1e-7) penetrations = true
             const { n, overlap } = c
             if (first) {
               const approach = b.travel.dot(n) - a.travel.dot(n)
-              const mu = (a.instance.config.friction + b.instance.config.friction) / 2
               const receipts = audit?.record(
                 carrier(a),
                 carrier(b),
@@ -375,7 +373,7 @@ export const backend: PhysicsBackend = {
                 )
               }
               if (c.points.length >= 3) {
-                if (b.invMass && !elastic) resting.set(key, [a, b])
+                if (b.invMass && !elastic) resting.set(key, [a, b, mu])
                 if (a.invMass && !a.radius) supported.add(carrier(a))
                 if (b.invMass && !b.radius) supported.add(carrier(b))
               }
@@ -478,7 +476,8 @@ export const backend: PhysicsBackend = {
       reset(i) {
         const b = carrier(bodies[i])
         pushed.delete(b)
-        for (const [key, pair] of resting) if (pair.some((p) => carrier(p) === b)) resting.delete(key)
+        for (const [key, [first, second]] of resting)
+          if (carrier(first) === b || carrier(second) === b) resting.delete(key)
         Object.assign(b, makeBody(b.instance, !!b.instance.assembly), {
           enabled: b.enabled,
           groups: b.groups,

@@ -8,13 +8,16 @@ use crate::{
     sphere, LIMIT, PAD, SCRATCH,
 };
 const HEADER: usize = 12;
-const STRIDE: usize = 22;
-const RECORD: usize = 56;
+const STRIDE: usize = 23;
+// Eight manifold fields, sixteen XYZ points, then friction, threshold and
+// eligibility for the velocity response batch. Keep the sweep bound last in STRIDE.
+const MATERIAL: usize = 8 + 3 * 16;
+const RECORD: usize = MATERIAL + 3;
 const MESH: f64 = 3.;
 
 // Collider rows start with position, rotation and half-size, followed by
 // kind, owner, layers, inverse mass, travel, speed threshold, restitution,
-// sphere radius, next sibling index and broadphase bound. Negative bounds disable a row.
+// sphere radius, next sibling index, friction and broadphase bound. Negative bounds disable a row.
 fn axis(b: &[f64]) -> V {
     rotate([b[3], b[4], b[5], b[6]], [0., 0., 1.])
 }
@@ -216,7 +219,19 @@ fn project(
     let normal = vec3(&out[4..]);
     let depth = out[7].max(0.);
     let approach = dot(&b[14..17], &normal) - dot(&a[14..17], &normal);
-    let bounce = if first && approach >= depth - 1e-9 && approach > a[17].max(b[17]) * h[4] {
+    let threshold = a[17].max(b[17]);
+    // Scale before adding only on overflow, preserving the existing rounding
+    // for subnormal inputs. Friction is nonnegative and can exceed one.
+    let sum = a[21] + b[21];
+    out[MATERIAL] = if sum.is_finite() {
+        sum * 0.5
+    } else {
+        a[21] * 0.5 + b[21] * 0.5
+    };
+    out[MATERIAL + 1] = threshold;
+    // The host encodes all-zero curves as zero, all other curves as negative offsets.
+    out[MATERIAL + 2] = if a[18] != 0. || b[18] != 0. { 1. } else { 0. };
+    let bounce = if first && approach >= depth - 1e-9 && approach > threshold * h[4] {
         let speed = approach / h[4];
         pair_bounce(a[18], b[18], materials, speed)?
     } else {
@@ -287,6 +302,8 @@ fn pass(p: &mut [f64]) -> Result<usize, ()> {
                 !r.iter().all(|x| x.is_finite())
                     || !matches!(r[10], 0. | 1. | 2. | 3.)
                     || r[13] < 0.
+                    || r[17] < 0.
+                    || r[21] < 0.
                     || coefficient(r[18], materials, 0.).is_err()
             })
         {
@@ -341,7 +358,7 @@ fn pass(p: &mut [f64]) -> Result<usize, ()> {
         }
         let a = &rows[i * STRIDE..][..STRIDE];
         let b = &rows[j * STRIDE..][..STRIDE];
-        if a[21] < 0. || b[21] < 0. || a[11] == b[11] {
+        if a[22] < 0. || b[22] < 0. || a[11] == b[11] {
             continue;
         }
         let (x, y) = (a[12] as u32, b[12] as u32);
@@ -353,7 +370,7 @@ fn pass(p: &mut [f64]) -> Result<usize, ()> {
             continue;
         }
         h[7] += 1.;
-        if norm2(sub(vec3(a), vec3(b))) > (a[21] + b[21] + PAD).powi(2) {
+        if norm2(sub(vec3(a), vec3(b))) > (a[22] + b[22] + PAD).powi(2) {
             continue;
         }
         h[8] += 1.;
@@ -369,7 +386,7 @@ fn pass(p: &mut [f64]) -> Result<usize, ()> {
             count += 1;
             break;
         }
-        let points = primitive(a, b, first, h[3], &mut out[4..])?;
+        let points = primitive(a, b, first, h[3], &mut out[4..MATERIAL])?;
         if points < 0 {
             continue;
         }
@@ -412,7 +429,7 @@ mod tests {
             b[13] = if i < fixed { 0. } else { 1. };
             b[19] = 1.;
             b[20] = i as f64;
-            b[21] = 1.;
+            b[22] = 1.;
         }
         p
     }
@@ -431,6 +448,24 @@ mod tests {
         assert_eq!(p[HEADER + 2 * STRIDE], 1.75);
         assert_eq!(run(&mut p), 0);
         assert_eq!(p[5], -2.);
+    }
+
+    #[test]
+    fn mixes_materials_without_clamping_and_rejects_negative_friction() {
+        for (a, b, expected) in [(0.25, 2.25, 1.25), (f64::MAX, f64::MAX, f64::MAX)] {
+            let mut p = spheres(1, 2, 1);
+            let moving = HEADER + STRIDE;
+            p[moving] = 1.5;
+            p[HEADER + 21] = a;
+            p[moving + 21] = b;
+            p[HEADER + 17] = 0.125;
+            p[moving + 17] = 0.5;
+            assert_eq!(run(&mut p), 1);
+            assert_eq!(&p[moving + STRIDE + MATERIAL..], &[expected, 0.5, 0.]);
+        }
+        let mut p = spheres(1, 2, 1);
+        p[HEADER + 21] = -0.1;
+        assert_eq!(run(&mut p), -1);
     }
 
     #[test]
@@ -458,7 +493,7 @@ mod tests {
         let mut p = spheres(48, 64, 3);
         for i in 0..64 {
             let b = &mut p[HEADER + i * STRIDE..];
-            b[21] = 10000.;
+            b[22] = 10000.;
             b[0] = (i % 48) as f64 * 5.;
         }
         let mut hits = vec![];
