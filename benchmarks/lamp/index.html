@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agentic3D · Desk lamp study</title>
+  <style>
+    body {
+      max-width: 1120px;
+      margin: auto;
+      background: #f6f4ee;
+      color: #222722;
+      font: 16px/1.45 system-ui;
+      padding: 2vw;
+    }
+    h1 {
+      font: 500 clamp(30px, 5vw, 60px)/1 Georgia;
+      margin: 18px 0;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    small {
+      letter-spacing: 0.14em;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2vw;
+    }
+    button {
+      font: inherit;
+      border: 1px solid #777;
+      border-radius: 30px;
+      padding: 7px 16px;
+      cursor: pointer;
+      background: none;
+    }
+    button[aria-pressed='true'] {
+      background: #144845;
+      color: white;
+    }
+    img {
+      width: 100%;
+      display: block;
+    }
+    h2 {
+      font-size: 19px;
+      margin: 12px 0 6px;
+    }
+    p {
+      max-width: 85ch;
+    }
+    output {
+      display: block;
+      margin: 8px 0;
+      font-variant-numeric: tabular-nums;
+    }
+    footer {
+      border-top: 1px solid #999;
+      margin-top: 18px;
+    }
+  </style>
+  <small>AGENTIC3D &nbsp; / &nbsp; WORKFLOW STUDIES</small>
+  <header>
+    <h1>The desk lamp</h1>
+    <nav>
+      <button aria-pressed="true">Original</button> <button aria-pressed="false">Client revision</button>
+    </nav>
+  </header>
+  <main></main>
+  <footer>
+    <p>
+      Both blind reviewers preferred Blender for catalog use. They split on the revision. Agentic3D’s red
+      was closer to oxblood and Blender’s dial markings were clearer.
+    </p>
+    <p>
+      Totals across both tasks include cached input. Agentic3D used 402,346 tokens in 170 s. Blender used
+      209,090 in 162 s. One paired trial with fresh agents for each stage. Select an image for full
+      resolution.
+    </p>
+  </footer>
+  <script type="module">
+    const data = await (await fetch('usage.json')).json()
+    const buttons = document.querySelectorAll('button')
+    function show(edit) {
+      buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === edit)))
+      const rows = edit ? data.revision : data.first
+      document.querySelector('main').innerHTML = ['agentic3d', 'blender']
+        .map((id, i) => {
+          const label = i ? 'Blender' : 'Agentic3D',
+            url = id + (edit ? '-edit' : '') + '/result.png',
+            row = rows[id]
+          return (
+            '<section><h2>' +
+            label +
+            '</h2><a href="' +
+            url +
+            '"><img alt="' +
+            label +
+            (edit ? ' red' : ' teal') +
+            ' articulated lamp" src="' +
+            url +
+            '"></a><output>' +
+            (row.elapsedMs / 1000).toFixed(1) +
+            ' s · ' +
+            row.total.toLocaleString('en-US') +
+            ' tokens · ' +
+            row.calls +
+            ' calls</output></section>'
+          )
+        })
+        .join('')
+    }
+    buttons.forEach((button, i) => (button.onclick = () => show(i)))
+    show(0)
+  </script>
+</html>

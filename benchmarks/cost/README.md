@@ -1,5 +1,7 @@
 # Pip cost study
 
+The [desk lamp study](../lamp/README.md) measures both initial delivery and a client revision by fresh agents.
+
 Two different questions need separate measurements. The artist comparison measures complete Codex tasks. The renderer comparison uses the same geometry in both engines and removes agent work from the timing.
 
 Run `node benchmarks/cost/dashboard.mjs` for `../Agent cost.html` with the image pairs, editable token rates and renderer timings. The report works offline.
