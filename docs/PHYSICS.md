@@ -1140,6 +1140,8 @@ Change a running target with `world.setMotorTarget('slide', 20)` or a [sandbox m
 
 The [native solver](../src/physics/native-joints.ts) projects the locked directions using inverse mass and world inertia. It splits the external load around motion, corrects curved motion using the starting constraint directions and solves motor and contact impulses together. Iterations share one effort cap per integration step. When a motor reaches a travel limit, its effort uses the speed allowed by the stop. The solver applies the net impulse to the bodies and records motor and stop contributions separately. When projecting away the locked directions reduces the response norm by more than a factor of ten, native repeats the projection to recover precision on long lever arms. The [effective inertia check](../verification/README.md#effective-joint-inertia) derives the expected response from kinetic energy. The [control verifier](../verification/README.md#motor-commands-and-travel-stops) checks both contributions against final body motion. Watch the reported gaps and axis errors on closed loops, conflicting stops and large mass ratios. Smaller steps can improve convergence. Continuous collision prediction uses free trajectories and can miss a curved path. See the [pendulum comparison](PHYSICS-COVERAGE.md#reproduce-the-hinge-check).
 
+When multiple joints share a mobile body, projecting a later joint can disturb an earlier one. Native carries the starting constraint directions through up to 16 passes to account for the resulting velocity changes. This applies to connected groups with no travel limits, initial locked errors below 10⁻⁶ and estimated rotation below 0.25 rad per body per substep. Other groups use the initial directions only on the first pass for aligned joints. The final pose refinement adds no velocity.
+
 Native reuses a joint’s constraint equations while both endpoints retain the same positions, orientations and inverse rotations. Each solve reads current velocities and starts with fresh motor and stop impulse totals. Audited velocity solves and motor work observations build fresh equations to record their own initial state. Joints with a rotation restriction also rebuild because the solver checks spin compatibility. See the [joint benchmark](PHYSICS-BENCHMARK.md#joint-equation-reuse).
 
 When both endpoints restrict rotation, the native solver builds angular equations only for independent directions. For example, a fixed support and a body restricted to Z can use a hinge around Z. An X hinge on the same pair would require motion the body cannot perform. The solver reports a blocked hinge for incompatible axes. A moving support or a changing mount can also conflict with a world rotation constraint during playback. Choose a compatible mount or remove the additional world constraint. Ball joints leave relative rotation free.
@@ -1288,7 +1290,7 @@ The [rotor](../examples/weighted-rotor.json) has a 1.5 kg beam and two 1 kg weig
 
 The reference and both backends crossed 1 rad on tick 130. With the rotor open, run `npm run -s x time_action '{"inputs":[{"x":0,"y":0,"ticks":180}],"from":1,"through":90,"backends":["native","rapier"]}'` to scan brake timing. Native won for presses on ticks 16–48 and Rapier on ticks 15–47. Both lost without braking.
 
-The baseline native run had a peak angle error of 0.00233 rad and Rapier 0.000285 rad. Replacing `against` with `{"predictTravel":{"spindle":"exponential"}}` reduced the native angle error to 0.0000762 rad. Peak speed error increased slightly from 0.000354 to 0.000359 rad/s. These results describe this recording at four substeps per tick.
+At four substeps per tick the baseline native peak angle error was 0.00225 rad and Rapier's was 0.000285 rad. Replacing `against` with `{"predictTravel":{"spindle":"exponential"}}` reduced the native angle error to 0.00000222 rad. Native speed errors were 0.00000277 and 0.00000272 rad/s respectively.
 
 ### Check a slider against free motion
 
@@ -1388,8 +1390,8 @@ The [rotor request](../examples/requests/tune-hinge.json) checks an unbraked run
 
 | Trial | Result on the supplied cases |
 | --- | --- |
-| Native, four substeps | Angle error exceeded 0.001 rad |
-| Native exponential, four substeps | Unbraked crossing on tick 121, one tick late |
+| Native, four substeps | Angle error exceeded 0.001 rad and the unbraked crossing was one tick late |
+| Native exponential, four substeps | Both cases passed, with crossings on ticks 120 and 130 |
 | Rapier, four substeps | Attachment gap and rotation exceeded their limits |
 | Rapier, eight substeps | Both cases passed |
 
@@ -1429,6 +1431,8 @@ A solver can preserve the win, score and event timing while exceeding a speed li
 ```
 
 The eight-substep Rapier candidate passed the original speed error limit of 0.0003 rad/s. Every retimed run won with matching game signals. The candidate exceeded the speed error limit for presses on ticks 39 and 40, so the command returned no edit. The largest error was 0.000321 rad/s on simulation tick 129 after the press on tick 40.
+
+For a native comparison replace `alternatives` in the same sweep with `[{"predictTravel":{"spindle":"exponential"}}]`. At four substeps all four inputs passed. Across the three retimed runs peak speed error fell from 0.000361 to 0.00000380 rad/s after correcting the coupled projection in the native solver. This measures accuracy on this assembly. It does not measure runtime speed or establish a general backend ranking.
 
 Both `tune_hinge` and `tune_slider` accept this option. They apply the same trajectory, crossing and fixed attachment checks to the baseline and every alternative. Each valid press adds one baseline run to the budget in addition to the paired comparisons. The tuner samples every physics tick, including ticks before the press.
 
