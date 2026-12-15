@@ -2,7 +2,7 @@
 
 [Original objective and follow-up](GOAL.md) · [Evidence and limits](STATUS.md)
 
-[Character authoring](CHARACTERS.md) supports static upper bodies, saved arm landmarks and two-link inverse kinematics. Next, validate changes across different body proportions and add deformation tests before using the meshes in animated characters.
+[Character authoring](CHARACTERS.md) supports static upper bodies, saved arm landmarks, two-link inverse kinematics, mesh skinning and sampled deformation audits. Next, validate motion across different body proportions and check self-contact.
 
 ## Runtime migration
 

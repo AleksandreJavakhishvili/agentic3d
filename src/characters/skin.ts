@@ -5,6 +5,25 @@ import { checkChain } from './ik.js'
 type Rig = NonNullable<Scene['rigs']>[string]
 type MeshPart = NonNullable<Scene['parts']>[string]
 
+function header({ root, joint, tip, target, pole, blend }: Rig, dimensions: MeshPart['dimensions']) {
+  return [...root, ...joint, ...tip, ...target, ...pole, blend, ...dimensions]
+}
+
+export function skinAuditSampler(
+  positions: number[],
+  dimensions: MeshPart['dimensions'],
+  module?: WebAssembly.Module,
+) {
+  const batch = fixedBatch('skin_audit_v1', 19 + positions.length, module)
+  batch.packet.set(positions, 19)
+  return (rig: Rig) => {
+    batch.packet.set(header(rig, dimensions))
+    checkChain(batch.run())
+    const [minimum, vertex, nonpositive, maximum] = batch.packet
+    return { minimum, vertex, nonpositive, maximum }
+  }
+}
+
 // The input asset stays immutable, even when two actors share a bind mesh.
 export function skinSampler(
   positions: number[],
@@ -12,8 +31,8 @@ export function skinSampler(
   module?: WebAssembly.Module,
 ) {
   const batch = fixedBatch('skin_v1', 19 + positions.length, module)
-  return ({ root, joint, tip, target, pole, blend }: Rig) => {
-    batch.packet.set([...root, ...joint, ...tip, ...target, ...pole, blend, ...dimensions])
+  return (rig: Rig) => {
+    batch.packet.set(header(rig, dimensions))
     batch.packet.set(positions, 19)
     checkChain(batch.run())
     return Array.from(batch.packet.subarray(19))

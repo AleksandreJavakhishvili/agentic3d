@@ -49,6 +49,23 @@ For other limbs or articulated objects, author a rig keyed by a top-level mesh p
 
 The Rust kernel solves the joint and blends two rotations around it. The blend plane bisects the two directed segments. The `blend` value sets its half-width in mm. Each sample starts from the original vertices and preserves triangle indices. A tight bend can crease or overlap on the inside. This technique does not simulate tissue, joint limits, self-contact or collision shapes. It supports one two-segment chain per mesh and has no independent twist control.
 
+## Check local folding before export
+
+Call `audit_skin` with a rig name and sample times in seconds. The first result uses the current blend width. Optional candidates are in local mm. Supply temporary changes to test a proposed animation without saving it.
+
+```ts
+const report = await studio.call('audit_skin', {
+  name: 'arm', times: Array.from({ length: 49 }, (_, i) => i / 24),
+  blends: [80, 100, 120, 140, 160, 180],
+})
+```
+
+The Rust kernel evaluates the determinant of the deformation Jacobian at each bind vertex. One means locally preserved volume, zero means collapse and a negative value means orientation reversal. Each result includes the minimum, maximum, worst time, zero-based vertex at the minimum and total number of nonpositive vertex samples across times. The command checks only the named rig in local space. It skips physics and game playback. It accepts up to 600 times and 16 alternative widths within 50 million vertex samples.
+
+The returned `changes` can be passed to `edit` at the reported revision. Among candidates with positive minima, the command minimizes the worst absolute deviation from one. Ties favor the current width, then input order. A null patch means the current width won or no width passed. Larger widths can spread bending farther along a limb. Inspect the silhouette before accepting. Positive samples cannot rule out intersections, folds inside triangles or failures between frames.
+
+The example saves `audit.json` before applying the suggested edit. At 12,702 vertices and 49 poses the original 59.56 mm width had 5,380 nonpositive samples. At 180 mm the count fell to zero with a minimum of about 0.451. The command measures local deformation of the continuous skinning map. It does not measure anatomical accuracy.
+
 ## Assemble a torso and limbs
 
 Use the SDK for a continuous upper body. Start with empty parts, assets and shapes dictionaries. Pass them to `characterSculpt` with a unique prefix, an optional origin in mm, scale in mm per local unit and optional X mirroring. Use `space` for local frames with yaw, pitch and roll in radians.

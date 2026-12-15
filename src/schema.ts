@@ -79,7 +79,7 @@ const part = z.strictObject({
   dimensions: z.tuple([size, size, size]),
   rotation: vec.optional().describe('XYZ degrees'),
 })
-const rigSchema = z
+export const rigSchema = z
   .strictObject({ root: vec, joint: vec, tip: vec, target: vec, pole: vec, blend: size })
   .describe(
     'Two-bone skin. Points are in local mm relative to mesh center. Blend is the half-width around the joint.',

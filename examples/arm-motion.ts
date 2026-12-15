@@ -87,10 +87,24 @@ try {
       },
     },
   })
-  writeFileSync(join(dir, 'arm.json'), JSON.stringify(result.scene))
-  writeFileSync(join(dir, 'arm.glb'), await glb(evaluate(result.scene), { motion: { fps: 12 } }))
-  const movie = await studio.call('movie', {
+  const audit = await studio.call('audit_skin', {
     revision: result.revision,
+    name: 'arm',
+    times: Array.from({ length: 49 }, (_, i) => i / 24),
+    blends: [80, 100, 120, 140, 160, 180],
+  })
+  writeFileSync(join(dir, 'audit.json'), JSON.stringify(audit, null, 2))
+  const final = audit.changes
+    ? await studio.call('edit', {
+        base: result.revision,
+        label: 'Reduce local folding',
+        changes: audit.changes,
+      })
+    : result
+  writeFileSync(join(dir, 'arm.json'), JSON.stringify(final.scene))
+  writeFileSync(join(dir, 'arm.glb'), await glb(evaluate(final.scene), { motion: { fps: 12 } }))
+  const movie = await studio.call('movie', {
+    revision: final.revision,
     width: 640,
     height: 480,
     fps: 24,

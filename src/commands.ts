@@ -1,3 +1,4 @@
+import { auditSkin, skinAuditShape } from './characters/audit.js'
 import { bindArm, reachArm } from './characters/reach.js'
 import { armShape, buildArm } from './characters/index.js'
 import { ballisticSchema } from './physics/ballistic.js'
@@ -757,6 +758,14 @@ export const commands = {
       const record = store.get(a.revision)
       const scene = variant(record.scene, a.changes)
       return { revision: record.revision, ...(await auditSupport(scene, a)) }
+    },
+  ),
+  audit_skin: command(
+    'Measure local volume change and folds at rig vertices over animation times in seconds. Compare optional blend widths in mm without committing.',
+    { ...variantRead, ...skinAuditShape },
+    (store, a) => {
+      const record = store.get(a.revision)
+      return { revision: record.revision, ...auditSkin(evaluate(variant(record.scene, a.changes)), a) }
     },
   ),
   audit_gaps: command(

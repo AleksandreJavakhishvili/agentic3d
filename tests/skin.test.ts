@@ -1,4 +1,5 @@
 import './isolated.js'
+import { skinAuditSampler } from '../src/characters/skin.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
@@ -113,6 +114,32 @@ test('saved arm binds without changing the rest shape and accepts target-only ed
     name: 'arm',
     label: 'Bind',
   })
+  const [x, y, z] = rig.tip
+  const audit = await studio.call('audit_skin', {
+    revision,
+    name: 'arm',
+    times: [0, 1],
+    blends: [180],
+    changes: {
+      animation: {
+        duration: 1,
+        tracks: [
+          {
+            target: 'rigs.arm.target',
+            keys: [
+              { time: 0, value: rig.tip },
+              { time: 1, value: [x - 65, y - 40, z + 240] },
+            ],
+          },
+        ],
+      },
+    },
+  })
+  assert.ok(audit.results[0].nonpositive > 0)
+  assert.equal(audit.results[0].worstTime, 1)
+  assert.equal(audit.results[1].nonpositive, 0)
+  assert.deepEqual(audit.changes, { rigs: { arm: { blend: 180 } } })
+  assert.equal((await studio.call('inspect', {})).revision, revision)
   const read = async () => evaluate((await studio.call('inspect', {})).scene).model.meshes
   const original = await read()
   assert.deepEqual(original['rig-arm'].positions, original['asset-arm'].positions)
@@ -122,4 +149,26 @@ test('saved arm binds without changing the rest shape and accepts target-only ed
     changes: { rigs: { arm: { target: [rig.tip[0], rig.tip[1], rig.tip[2] + 80] } } },
   })
   assert.notDeepEqual((await read())['rig-arm'].positions, original['rig-arm'].positions)
+})
+
+test('skin audit agrees across bindings and retains source points across samples', () => {
+  const module = new WebAssembly.Module(readFileSync(rigidWasmFile))
+  const readings = [undefined, module].map((binding) => {
+    const sample = skinAuditSampler([0, 0.5, 0, -0.5, 0, 0], [4, 2, 1], binding)
+    const pose: Parameters<typeof sample>[0] = {
+      root: [-2, 0, 0],
+      joint: [0, 0, 0],
+      tip: [2, 0, 0],
+      target: [0, 2, 0],
+      pole: [0, 0, 0],
+      blend: 0.6,
+    }
+    const folded = sample(pose)
+    assert.equal(sample({ ...pose, target: pose.tip }).minimum, 1)
+    assert.deepEqual(sample(pose), folded)
+    assert.equal(folded.nonpositive, 1)
+    assert.equal(folded.vertex, 0)
+    return folded
+  })
+  assert.deepEqual(readings[0], readings[1])
 })
