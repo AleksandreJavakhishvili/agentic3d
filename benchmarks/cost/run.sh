@@ -7,6 +7,10 @@ export AGENTIC3D_HOME="$out"
 echo "Comparison files in $out" >&2
 if [ "${1:-}" = "coupe" ]; then
   node --import tsx examples/loft-coupe.ts "$out" 64
+elif [ "${1:-}" = "ringside" ]; then
+  node --import tsx benchmarks/cost/ringside.ts "$out"
+fi
+if [ -f "$out/scene.json" ]; then
   export COMPARISON_SCENE="$out/scene.json"
 fi
 node --import tsx benchmarks/cost/native.ts "$out"

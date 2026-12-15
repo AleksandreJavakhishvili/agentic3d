@@ -110,3 +110,9 @@ Run `uv run benchmarks/cost/discovery.py lighting` for the [recorded counts](lig
 | Winner only | 58 | 427 | 485 |
 
 In this run, `winnerOnly` reduced the exchange by 87.1%. These are serialized MCP messages counted with `o200k_base`. Generated paths vary. Model work, discovery and image inspection are excluded. Both modes spend the same rendering effort.
+
+## Ringside renderer control
+
+Run `BLENDER=/Applications/Blender.app/Contents/MacOS/Blender sh benchmarks/cost/run.sh ringside` on a supported Metal host. This control generates the existing two-character example with four area lights and an orthographic camera. The two renderers receive the same triangles, normals, material parameters, camera and panel geometry. Each uses its own shading, denoising and color pipeline. This does not measure character authoring.
+
+The [recorded run](ringside-timings.json) used 265,676 triangles at 960 × 600 and 64 samples per pixel on an Apple M5 Max. Medians of three warm trials were 0.222 s for Agentic3D and 2.010 s for Cycles on Metal, and 8.485 s for Agentic3D and 4.652 s for Cycles on CPU. The comparison times the two harness paths, including PNG output. Scene translation and process startup are excluded. System load was uncontrolled. These numbers do not establish equivalent visual quality or general speed.
