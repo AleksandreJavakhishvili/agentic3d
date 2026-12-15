@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { instanceGroups } from './instances.js'
 import { fixedBatch } from '../physics/rigid-runtime.js'
 import { reduceGrid } from '../mesh-packet.js'
 import type { Frame, Geometry } from '../types.js'
@@ -100,5 +101,13 @@ export function buildMeshes(
     }
     if (canvas.dataset.reducedMeshes !== String(reduced)) canvas.dataset.reducedMeshes = String(reduced)
   }
-  return { meshes, selectDetail, source }
+  function setupInstances(individual: string[] = []) {
+    if (!scene.game?.instancing) return
+    const excluded = new Set([...individual, ...pickups])
+    if (floor) excluded.add(floor)
+    for (const [name, obj] of Object.entries(model.objects))
+      if (choices.has(obj.mesh)) excluded.add(name)
+    return instanceGroups(world, model, meshes, excluded)
+  }
+  return { meshes, selectDetail, source, setupInstances }
 }

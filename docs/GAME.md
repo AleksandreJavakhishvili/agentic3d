@@ -21,16 +21,26 @@ The renderer retains full detail for unsupported geometry, meshes crossing the n
 
 The game packager embeds the full Rust WASM module for browser physics or rigs. Otherwise adaptive detail uses a 32,914-byte module with just packet allocation, grid reduction and screen selection. Desktop sandbox simulation stays native. Both WASM builds share the same Rust implementations. Games without browser simulation, rigs or adaptive detail omit both modules.
 
-Run `node --import tsx benchmarks/game-detail.mjs` after building the Rust modules to compare the same Sunskip geometry with and without adaptive detail. The [recorded trial](../benchmarks/game-detail.json) used offline Chrome at 900 × 640 on an Apple M5 Max. One warm-up per mode preceded six alternating pairs. Startup measures navigation through the first synchronized pixel readback, including browser automation overhead. Each timed flight advances 180 frames at fixed 60 Hz input timestamps after ten additional warm-up frames. The script checks the first gate hit and the change in mesh selection. Frame times include one pixel readback each and exclude display pacing.
-
-| Mode | HTML bytes | Median startup | Median of per-run mean frame times |
-| --- | ---: | ---: | ---: |
-| Full geometry | 1,439,158 | 69.2 ms | 1.01 ms |
-| Adaptive | 1,483,065 | 72.9 ms | 1.02 ms |
-
-The earlier adaptive package embedded the entire solver and occupied 2,070,453 bytes. The smaller build saves 587,388 bytes. The two timing distributions overlap and this course showed no frame-time advantage.
-
 Inspect `document.querySelector('canvas').dataset.reducedMeshes` for the count selected among visible candidates before frustum culling. With adaptive detail enabled, sandbox `observe_game` and the selected frame of `audit_game` include `detail[objectId].sourceTriangles` and `selectedTriangles` for watched objects. The ID mask and beauty pass use the same selected geometry.
+
+## GPU instancing
+
+Set `game.instancing` to `true` to draw groups of three or more copies of the same geometry and material together. This setting is independent of `detailPixels`. The Sunskip variant above enables both. Flight and collection games group static scenery at load time. The aircraft, gates, collection player, floor, doors, switches, checkpoints and pickups remain independent. Sandbox games update the instance matrices, visibility and bounding spheres on each pose. Physics and agent observation still address individual object IDs. The [observer regression](../tests/game-instances.test.ts) checks the segmentation hash and color error in Orbit Arcade.
+
+Meshes with adaptive alternatives stay independent so copies can select different levels. Reflected, degenerate and sheared matrices fall back to individual draws. A group shares a culling volume, so a single visible member can cause distant copies to be submitted too. Measure scenes with widely spaced objects or many moving bodies before opting in.
+
+### Offline flight measurements
+
+Run `node --import tsx benchmarks/game-detail.mjs` after building the Rust modules. The [recorded trial](../benchmarks/game-detail.json) used offline Chrome at 900 × 640 on an Apple M5 Max. Each mode had one warm-up and six timed runs with the mode order reversed between runs. Startup measures navigation through the first synchronized pixel readback, including browser automation overhead. Each flight advances 180 timed frames at fixed 60 Hz timestamps after ten additional warm-up frames. Frame times include one pixel readback each and exclude display pacing. The script checks the first gate hit and adaptive transitions. It counts WebGL draws separately at frame 181.
+
+| Mode | HTML bytes | Median startup | Median of per-run mean frame times | Draws |
+| --- | ---: | ---: | ---: | ---: |
+| Full geometry | 1,440,375 | 68.25 ms | 1.03 ms | 193 |
+| Adaptive | 1,484,282 | 71.10 ms | 1.03 ms | 193 |
+| Instanced | 1,440,393 | 71.00 ms | 0.76 ms | 47 |
+| Both | 1,484,300 | 73.10 ms | 0.76 ms | 47 |
+
+Instancing reduced the median frame time by 26% on this course. Adaptive detail alone showed no measurable gain. At frame 181, enabling instancing changed RGBA channel values by an average of 0.00146 on a scale of 0 to 255, with or without adaptive detail. This single-frame check leaves other views and hardware untested.
 
 ## Cinder Pass
 

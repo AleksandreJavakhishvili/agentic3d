@@ -1,7 +1,7 @@
 import { rigidDefines } from './portable/files.js'
 import { inputSchema, recording, type Recording } from './game/inputs.js'
 export { inputSchema } from './game/inputs.js'
-import { detailPixels, sandboxSchema, validateSandbox } from './game/rules.js'
+import { detailPixels, instancing, sandboxSchema, validateSandbox } from './game/rules.js'
 import { replay } from './game/session.js'
 import { corridor, flight, type Course } from './game/flight.js'
 import { z } from 'zod'
@@ -16,6 +16,7 @@ import { hz, inside, start, type Level } from './game/simulation.js'
 const object = z.string().min(1).max(64)
 const collectionSchema = z.strictObject({
   detailPixels,
+  instancing,
   floor: object,
   player: object,
   pickups: z.array(object).min(1).max(128),
@@ -35,6 +36,7 @@ const collectionSchema = z.strictObject({
 })
 const flightSchema = z.strictObject({
   detailPixels,
+  instancing,
   mode: z.literal('flight'),
   player: object,
   gates: z.array(object).min(1).max(96),

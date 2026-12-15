@@ -90,6 +90,10 @@ const trigger = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('action') }),
   z.strictObject({ type: z.literal('timer'), ticks: z.int().min(1).max(1e7) }),
 ])
+export const instancing = z
+  .boolean()
+  .optional()
+  .describe('Batch repeated meshes with matching materials into GPU instance draws')
 export const detailPixels = z
   .number()
   .positive()
@@ -98,6 +102,7 @@ export const detailPixels = z
   .describe('Maximum projected mesh displacement in drawing-buffer pixels for adaptive visual detail')
 export const sandboxSchema = z.strictObject({
   detailPixels,
+  instancing,
   mode: z.literal('sandbox'),
   lighting: z.enum(['default', 'studio']).optional(),
   player: name,

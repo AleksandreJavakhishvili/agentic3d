@@ -14,7 +14,7 @@ export function sandboxViewport(frame: Frame) {
   renderer.shadowMap.type = T.PCFShadowMap
   stage.prepend(renderer.domElement)
   const world = new T.Scene()
-  const { meshes, source, selectDetail } = buildMeshes(world, frame)
+  const { meshes, source, selectDetail, setupInstances } = buildMeshes(world, frame)
   for (const mesh of meshes.values()) mesh.matrixAutoUpdate = false
 
   const { eye, target, span } = frame.scene.camera
@@ -60,6 +60,7 @@ export function sandboxViewport(frame: Frame) {
   const shadows = __AGENTIC3D_STUDIO_LIGHTS__
     ? panelShadows(renderer, world, frame.scene, meshes.values())
     : undefined
+  const syncInstances = setupInstances()
   const render = () => renderer.render(world, camera)
   let viewSpan = span
   function project() {
@@ -129,6 +130,7 @@ export function sandboxViewport(frame: Frame) {
       mesh.matrixWorldNeedsUpdate = true
     }
     selectDetail(camera, renderer.domElement)
+    syncInstances?.()
   }
   function draw(state: Parameters<typeof pose>[0]) {
     pose(state)

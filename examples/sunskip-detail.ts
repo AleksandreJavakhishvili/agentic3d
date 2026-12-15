@@ -24,7 +24,7 @@ export function detailFlight() {
     assets,
     parts,
     shapes: { hoop: { kind: 'sweep', path: [...path, path[0]], radius: 0.18, segments: 32 } },
-    game: { ...source.game, detailPixels: 1.5 },
+    game: { ...source.game, detailPixels: 1.5, instancing: true },
   })
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

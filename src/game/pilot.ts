@@ -23,7 +23,7 @@ function resize() {
 resize()
 addEventListener('resize', resize)
 const sky = coast(world)
-const { meshes: objects, selectDetail } = buildMeshes(world, frame)
+const { meshes: objects, selectDetail, setupInstances } = buildMeshes(world, frame)
 const aircraft = new T.Group()
 aircraft.position.fromArray(level.spawn)
 world.add(aircraft)
@@ -33,6 +33,7 @@ function belongs(id: string): boolean {
   return !!parent && belongs(parent)
 }
 for (const [name, mesh] of objects) if (belongs(name)) aircraft.attach(mesh)
+setupInstances(level.gates.map((g) => g.id))
 const trails = [-1, 1].map((side) => {
   const positions = new T.BufferAttribute(new Float32Array(3 * 21), 3).setUsage(T.DynamicDrawUsage)
   const geo = new T.BufferGeometry()

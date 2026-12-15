@@ -2,36 +2,68 @@
   "browser": "159.0.8154.59",
   "samples": {
     "adaptive": [
-      1.049,
-      1.013,
-      1.073,
-      0.984,
-      0.985,
-      1.021
+      1.02,
+      1.012,
+      1.036,
+      1.039,
+      1.038,
+      1.01
     ],
     "adaptiveStartup": [
+      75.1,
+      71.9,
+      70,
       70.9,
-      69.9,
-      74.9,
-      70.6,
-      74.9,
-      78
+      70.2,
+      71.3
     ],
     "exact": [
-      1.006,
-      0.995,
-      1.069,
-      1.027,
-      0.976,
-      1.011
+      1.028,
+      1.034,
+      1.039,
+      1.091,
+      1.004,
+      1.012
     ],
     "exactStartup": [
-      68.7,
+      67.1,
+      69.3,
+      69.1,
+      76.4,
       67.3,
-      76.9,
-      72.1,
-      68.7,
-      69.7
+      67.4
+    ],
+    "instanced": [
+      0.759,
+      0.779,
+      0.761,
+      0.683,
+      0.764,
+      0.744
+    ],
+    "instancedStartup": [
+      68.8,
+      70.7,
+      70.6,
+      81.6,
+      71.3,
+      72
+    ],
+    "combined": [
+      0.772,
+      0.798,
+      0.754,
+      0.722,
+      0.762,
+      0.761
+    ],
+    "combinedStartup": [
+      75.2,
+      73.5,
+      72.4,
+      73.7,
+      72.7,
+      71.8
     ]
   },
   "viewport": {
@@ -39,14 +71,30 @@
     "height": 640
   },
   "bytes": {
-    "adaptive": 1483065,
-    "exact": 1439158
+    "adaptive": 1484282,
+    "exact": 1440375,
+    "instanced": 1440393,
+    "combined": 1484300
+  },
+  "calls": {
+    "adaptive": 193,
+    "exact": 193,
+    "instanced": 47,
+    "combined": 47
+  },
+  "meanAbsoluteByteError": {
+    "instanced": 0.0014561631944444444,
+    "combined": 0.0014561631944444444
   },
   "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
   "medianMs": {
-    "adaptive": 1.02,
-    "adaptiveStartup": 72.9,
-    "exact": 1.01,
-    "exactStartup": 69.2
+    "adaptive": 1.03,
+    "adaptiveStartup": 71.1,
+    "exact": 1.03,
+    "exactStartup": 68.25,
+    "instanced": 0.76,
+    "instancedStartup": 71,
+    "combined": 0.76,
+    "combinedStartup": 73.1
   }
 }
