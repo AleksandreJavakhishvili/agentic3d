@@ -4,6 +4,19 @@ import { expandedParts } from './game/prefabs.js'
 import { id, sceneSchema } from './schema.js'
 import type { Scene } from './types.js'
 
+// Equal load per spring on level ground. Gravity in mm/s², stiffness in N/m.
+export function staticSag(massKg: number, gravityZ: number, springs: number, stiffness: number) {
+  if (
+    ![massKg, gravityZ, springs, stiffness].every(Number.isFinite) ||
+    massKg <= 0 ||
+    stiffness <= 0 ||
+    !Number.isInteger(springs) ||
+    springs < 1
+  )
+    throw Error('Invalid suspension parameters')
+  return (massKg * Math.abs(gravityZ)) / (springs * stiffness)
+}
+
 export type VehicleArtOptions = {
   chassis: string
   wheels: readonly { root: string; members: readonly string[] }[]
@@ -55,7 +68,7 @@ export function attachVehicleArt(course: unknown, assembly: unknown, options: Ve
   const bodyLift =
     typeof lift === 'number'
       ? lift
-      : (body.mass * Math.abs(physics.gravity[2])) / (wheels.length * vehicle.stiffness) + lift.sagMargin
+      : staticSag(body.mass, physics.gravity[2], wheels.length, vehicle.stiffness) + lift.sagMargin
   if (!(scale > 0 && rest > 0) || ![scale, rest, yawDeg, bodyLift].every(Number.isFinite))
     throw Error('Invalid vehicle scale, rest length, yaw or lift')
 

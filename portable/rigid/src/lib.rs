@@ -232,6 +232,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| motion::path::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn crush_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| crush::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn vehicle_v3() -> i32 {
         PACKET.with_borrow_mut(|p| relax::vehicle::run(p))
     }
@@ -315,6 +319,7 @@ pub fn friction_v1(packet: Packet<'_>, refine: bool) -> i32 {
     friction_solve(packet, refine)
 }
 
+mod crush;
 mod relax;
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "relax_v1")]
@@ -457,6 +462,11 @@ pub fn path_v1(packet: Packet<'_>) -> i32 {
     motion::path::run(packet)
 }
 
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "crush_v1")]
+pub fn crush_v1(packet: Packet<'_>) -> i32 {
+    crush::run(packet)
+}
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "vehicle_v3")]
 pub fn vehicle_v3(packet: Packet<'_>) -> i32 {

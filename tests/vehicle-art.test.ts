@@ -89,7 +89,7 @@ test('invalid groups, IDs and collisions fail without changing the course', () =
 test('Solara keeps its original wheel layout and lifts the coupe shell by 1.14 mm', () => {
   const scene = solara()
   const parts = scene.parts!
-  assert.equal(Object.keys(parts).length, 269)
+  assert.equal(Object.keys(parts).length, 290)
   assert.ok(!parts.rearLCap && !parts.part179)
   assert.partialDeepStrictEqual(scene.game, { invisibleMeshes: ['kart'] })
   assert.equal(parts.part1.material, 'auto_copper')

@@ -1,5 +1,7 @@
 # Agentic3D Studio
 
+[Drive the coupe, run the crash range and explore Ringside](docs/RANGE.md) · [Rig vehicle models from the SDK](docs/VEHICLE-ART.md)
+
 [Project page and playable demos](https://aleksandrejavakhishvili.github.io/agentic3d/) · [Download the preview](https://github.com/AleksandreJavakhishvili/agentic3d/releases/tag/v0.2.0-alpha.1) · [Release notes](docs/RELEASE.md)
 
 Agentic3D is a local 3D creation environment operated by external agents. The CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or [desktop viewer](docs/DESKTOP.md). Two native renderers run independently of third-party 3D applications.

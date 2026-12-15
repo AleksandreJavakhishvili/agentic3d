@@ -1,3 +1,5 @@
+export { attachVehicleArt, staticSag, type VehicleArtOptions } from './vehicle-art.js'
+export { crushZone, type CrushZone } from './physics/crush.js'
 export type { SupportWatch, SupportHit } from './physics/support.js'
 export type { SolverStop, SolverHit } from './physics/monitor.js'
 export type { JointResidualStop, JointResidualHit } from './physics/joint-residual.js'
