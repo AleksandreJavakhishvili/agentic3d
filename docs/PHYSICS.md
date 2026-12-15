@@ -966,7 +966,7 @@ The main native velocity solve starts with up to 256 passes when dynamic nonsphe
 
 ### Check locked joint axes
 
-A contact audit can pass even when two connected bodies move apart. In native scenes with joints, `simulate` with `profile: true` includes a top-level `jointResiduals` summary. The SDK equivalent is `openPhysics(frame, { jointResiduals: true })` followed by `world.jointResiduals?.summary()`. Each enabled joint contributes one check per completed velocity solve, including internal subdivisions. The two peaks are Euclidean norms of the relative anchor velocity and relative angular velocity projected onto locked axes. For limited sliders and hinges the norm also includes the excess axial speed beyond the permitted travel in this interval. Each peak keeps its earliest occurrence.
+A contact audit can pass even when two connected bodies move apart. In native scenes with joints, `simulate` with `profile: true` includes a top-level `jointResiduals` summary. The SDK equivalent is `openPhysics(frame, { jointResiduals: true })` followed by `world.jointResiduals?.summary()`. Each enabled joint contributes one check per completed velocity solve, including internal subdivisions. The two speed peaks are Euclidean norms of the relative anchor velocity and relative angular velocity projected onto locked axes. For limited sliders and hinges the norm also includes the excess axial speed beyond the permitted travel in this interval. Each peak keeps its earliest occurrence.
 
 Use a fresh workspace for this diagnostic. The left support starts moving at tick 3 while the right support stays fixed. Both impose a different velocity on the center body. This deliberately incompatible scene tests the breakpoint even when the sampling stride exceeds the time to failure.
 
@@ -978,7 +978,25 @@ npm run -s x simulate '{"steps":12,"stride":12,"stop":{"kind":"jointResidual","m
 npm run -s x trace_game '{"inputs":[{"x":0,"y":0,"ticks":12}],"stride":12,"stop":{"kind":"jointResidual","metric":"linearMmS","atLeast":0.01}}'
 ```
 
-Both commands report `first` on tick 3 at fraction 0.5 with 12 mm/s of unwanted speed. Sampling and capture finish the tick. Set `joint` in the stop to restrict both the breakpoint and summary to one joint. Use `angularRadS` for angular speed. A null breakpoint means no observed residual reached the requested threshold. Check `checked` for coverage. Free motion, motor tracking and position drift require separate checks.
+Both commands report `first` on tick 3 at fraction 0.5 with 12 mm/s of unwanted speed. Sampling and capture finish the tick. Set `joint` in the stop to restrict both the breakpoint and summary to one joint. Use `angularRadS` for angular speed. A null breakpoint means no observed residual reached the requested threshold. Check `checked` for coverage. Free motion and motor tracking require separate checks.
+
+For position drift, use `linearMm` or `angularRad`. These metrics are measured at the same solver subdivisions as the velocity checks, including between output samples.
+
+| Metric | Error included | Motion excluded |
+| --- | --- | --- |
+| `linearMm` | Anchor separation along locked directions and any slider travel beyond a stop | Legal travel along a slider |
+| `angularRad` | Shortest relative rotation for fixed joints and sliders, or hinge axis misalignment combined with any angle beyond a stop | Free ball rotation and permitted hinge twist |
+
+Independent error components combine by root sum of squares. For hinges with a stop, this is a diagnostic norm of swing and excess twist. The angle calculation uses quaternion half-angle ratios to retain small errors. The summary retains the earliest peak per metric. A breakpoint records the first crossing even if the error changes again before capture.
+
+Run these checks on the incompatible scene above.
+
+```sh
+npm run -s x simulate '{"steps":12,"stride":12,"profile":true,"stop":{"kind":"jointResidual","metric":"linearMm","atLeast":0.02}}'
+npm run -s x trace_game '{"inputs":[{"x":0,"y":0,"ticks":12}],"stride":12,"stop":{"kind":"solver","metric":"jointProjectionLimitHits","atLeast":1}}'
+```
+
+The first gap is 0.05 mm at tick 3, substep 1. The summary peaks at 0.1 mm on substep 2. Both substeps exhausted the 24 position passes. This is an incompatible pair of supports. Increasing the pass count cannot make their prescribed positions coincide.
 
 The [stress fixture](../examples/joint-stress.ts) connects two 1 kg bodies through a 0.001 kg link. With fixed mounts a one-tick 1 N pulse at 120 Hz should give all three bodies 1000 / (120 × 2.001) mm/s. Sparse refinement solves the locked rows together after scalar passes. Passive sliders and hinges contribute opposing one-sided rows. An unloaded stop can release and a loaded stop can transfer impulse through the chain. Implicit motor rows include damping, the position spring where applicable and a signed impulse bound equal to effort times interval length. See the [drive and stop checks](../verification/README.md#linked-slider-travel). Contact constraints that share moving bodies with joints participate in the [coupled correction](#impacts-on-linked-bodies). The separate position correction uses temporary displacements. For an example with a redundant constraint, import `jointStress` in place of `conflictingMounts` and call `jointStress('redundant')`. Both should finish with a null breakpoint.
 
@@ -1056,10 +1074,15 @@ In this example both commands report tick 4, substep 1. The counter rises from `
 | --- | --- |
 | Did the solver exhaust velocity passes or decline a friction matrix? | `velocityLimitHits`, `frictionBudgetHits` |
 | How much velocity work has accumulated? | `velocityPasses`, `normalBlocks`, `frictionBlocks` |
+| How many joint position passes ran, and how often did they leave unresolved constraints at the cap? | `jointProjectionPasses`, `jointProjectionLimitHits` |
+| How many connected joint groups received a simultaneous correction during drift or later pose repair? | `jointDriftBlocks`, `jointPoseBlocks` |
+| How often did a simultaneous projection fail or exceed the rotation correction bound? | `jointProjectionFallbacks` |
 | How large was the largest matrix? | `peakFactorEntries`, `peakFrictionEntries` |
 | How many collision checks ran? | `pairChecks`, `narrowPhaseTests` |
 | How many collision splits occurred? | `sphereSplits`, `boxSplits`, `cylinderSplits` |
 | How often did motor refinement add steps or relax its limit? | `motorExtraSteps`, `motorRelaxedIntervals` require `motorStepLimit` |
+
+Projection passes count sweeps over the joint set, including corrections after contacts. A limit hit counts one projection call with residual error above the solver tolerance after its final pass. A fallback counts a declined simultaneous correction even if later sequential passes converge. Peak matrix counters include joint preparation and displacement solves. For the actual geometric error and affected joint use [joint residuals](#check-locked-joint-axes).
 
 In the SDK, pass the same object as `solverStop` to `openPhysics(frame, { solverStop })`. Read `world.solverHit()` after each `world.step()`. Live worlds continue until the caller stops stepping. The first hit remains available as a snapshot.
 

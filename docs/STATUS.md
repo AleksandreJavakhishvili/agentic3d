@@ -4,6 +4,10 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Native joint diagnostics](PHYSICS.md#check-locked-joint-axes) measure position and velocity after every solver subdivision. A test with incompatible supports reports 0.05 mm separation at the first breach and 0.1 mm at the end of the tick. The profile distinguishes declined simultaneous corrections from exhausted position passes. These measurements are numerical diagnostics.
+
+[Payload tuning](PHYSICS.md#tune-one-solver-for-several-payloads) checks one solver edit against different masses. The [action search](SANDBOX.md#find-a-winning-input-across-payloads) found a shared winning window on ticks 28–36 for three payloads. These checks cover the sampled inputs and masses.
+
 Walking tests cover upright riders on pitching and rolling platforms, steep slope release and offset compound supports on both backends.
 
 [Tide Dial](GAME.md#tide-dial) uses the shared walking controller to carry a rider on an animated rotating deck. The winning replay reaches the procedural diamond at tick 123 with native physics and Rapier. The standalone package also runs offline in Chrome.
