@@ -1,4 +1,4 @@
-import type { meshReader } from './mesh-ray.js'
+import type { meshReader } from './mesh-reader.js'
 import { collider } from './collider.js'
 import { Vector3 } from 'three'
 import { z } from 'zod'
@@ -13,6 +13,12 @@ export function unitDirection([x, y, z]: z.output<typeof xyz>) {
   return new Vector3(x / scale, y / scale, z / scale).normalize()
 }
 const bodyName = z.string().min(1)
+export const targetSurface = z
+  .enum(['collider', 'mesh'])
+  .optional()
+  .describe(
+    'Use fitted colliders by default or intersect the triangles of rigid scene parts at the sampled pose.',
+  )
 export const castFields = {
   from: bodyName
     .optional()
@@ -47,7 +53,7 @@ export const sourceSpace = {
 export type Collider = ReturnType<typeof collider>
 export type HitIdentity = { body: string; layer: string; part?: string; sourcePart?: string }
 export type QueryWorld = {
-  meshRay?: ReturnType<typeof meshReader>
+  meshQueries?: ReturnType<typeof meshReader>
   instances: PhysicsInput['instances']
   poses: Record<string, number[]>
   groups: number[]

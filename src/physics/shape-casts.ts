@@ -1,8 +1,10 @@
-import { Quaternion, Vector3 } from 'three'
+import { split } from '../triangle-tree.js'
+import { Box3, Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
 import { localPose } from '../pose.js'
 import {
   castFields,
+  targetSurface,
   sourceSpace,
   queryBatch,
   candidateDistance,
@@ -36,6 +38,7 @@ export const castsSchema = z
     z
       .strictObject({
         ...castFields,
+        surface: targetSurface,
         direction: castFields.direction
           .optional()
           .describe('Direction in the selected axes. Omit for a stationary probe.'),
@@ -82,19 +85,21 @@ export const castsSchema = z
 export type ShapeCast = z.input<typeof castsSchema>[number]
 type ReportBounds = CastBounds & { lowerSeconds?: number; upperSeconds?: number }
 type ShapeHitWithoutIdentity = CastContact & {
+  triangle?: number
   timeSeconds?: number
   bounds?: ReportBounds
   overlap?: OverlapCheck
 }
 export type ShapeHit = ShapeHitWithoutIdentity & HitIdentity & { order?: CastOrder }
 type Separation = NonNullable<ReturnType<typeof sweepSeparation>>
+type TargetIdentity = HitIdentity & { triangle?: number }
 export type CastOrder =
-  | { status: 'first'; others: number; limiting?: HitIdentity & Separation }
+  | { status: 'first'; others: number; limiting?: TargetIdentity & Separation }
   | { status: 'unresolved'; reason: 'unbounded hit' | 'range boundary' }
   | {
       status: 'earlier' | 'ambiguous' | 'unresolved'
       others: number
-      competitor: HitIdentity & { bounds: ReportBounds; overlap?: OverlapCheck }
+      competitor: TargetIdentity & { bounds: ReportBounds; overlap?: OverlapCheck }
     }
 
 function ball(radius: number): Convex {
@@ -141,7 +146,9 @@ function probe(s: z.output<typeof shape>, mount?: Quaternion): Convex {
       support: (n) => axis.clone().multiplyScalar(Math.sign(n.dot(axis))),
     }
   }
-  const points = s.points.map((p) => new Vector3(...p).applyQuaternion(rotation))
+  return hull(s.points.map((p) => new Vector3(...p).applyQuaternion(rotation)))
+}
+function hull(points: Vector3[]): Convex {
   return {
     radius: 0,
     bound: Math.max(...points.map((p) => p.length())),
@@ -225,6 +232,63 @@ function worldBounds(q: Query, bounds: CastBounds, path: ReturnType<typeof targe
   }
 }
 
+// Mesh targets are unions of finite triangles. The verification pass
+// deliberately visits every face, including branches culled for the hit.
+function* targets(
+  q: Query,
+  world: CastWorld,
+  target: Collider,
+  name: string,
+  path?: { origin: Vector3; axis: Vector3; travel: number; radius: number },
+): Generator<{ fixed: Convex; center: Vector3; triangle?: number }> {
+  if (q.surface !== 'mesh') {
+    yield { fixed: fitted(target), center: target.center }
+    return
+  }
+  if (!world.meshQueries) throw Error('Mesh casts need a scene model')
+  const { scale, center } = world.instances[world.index(name)]
+  const root = world.meshQueries.index(name).root
+  let bounds: Box3 | undefined
+  if (path) {
+    const start = path.origin.clone().sub(target.center).applyQuaternion(target.inverse).add(center)
+    const end = start
+      .clone()
+      .addScaledVector(path.axis.clone().applyQuaternion(target.inverse), path.travel)
+    const pad =
+      1e-9 * Math.max(1, target.half.length() + path.radius) +
+      128 * Number.EPSILON * (path.travel + start.length())
+    bounds = new Box3()
+      .expandByPoint(start)
+      .expandByPoint(end)
+      .expandByScalar(path.radius + pad)
+    bounds.min.divide(scale)
+    bounds.max.divide(scale)
+  }
+  const pending = [root]
+  while (pending.length) {
+    const node = pending.pop()!
+    if (bounds && !bounds.intersectsBox(node.bounds)) continue
+    if (bounds && node.faces.length > 6) {
+      const [a, b] = split(node)
+      pending.push(b, a)
+      continue
+    }
+    for (const face of node.faces) {
+      const { a, b, c } = face.triangle
+      const pivot = face.center
+        .clone()
+        .multiply(scale)
+        .sub(center)
+        .applyQuaternion(target.rotation)
+        .add(target.center)
+      const offsets = [a, b, c].map((p) =>
+        p.clone().sub(face.center).multiply(scale).applyQuaternion(target.rotation),
+      )
+      yield { fixed: hull(offsets), center: pivot, triangle: face.number }
+    }
+  }
+}
+
 function hits(queries: Query[], world: CastWorld): (ShapeHit | null)[] {
   return queryBatch(
     queries,
@@ -237,30 +301,53 @@ function hits(queries: Query[], world: CastWorld): (ShapeHit | null)[] {
         const travel = path?.range(range) ?? range
         const closest = candidateDistance(origin, axis, travel, target, moving.bound)
         if (closest === null) return null
-        const fixed = fitted(target)
-        const hit = sweepConvex(moving, origin, axis, fixed, target.center, travel, closest)
-        if (!hit) return null
-        const result: ShapeHitWithoutIdentity = hit
-        if (query.durationSeconds !== undefined)
-          result.timeSeconds =
-            query.durationSeconds *
-            (path ? path.fraction(hit.distance) : hit.distance / query.maxDistance)
-        if (path) {
-          if (hit.point) result.point = path.point(hit.point, hit.distance)
-          result.distance = query.maxDistance * path.fraction(hit.distance)
-          result.center = origin.clone().addScaledVector(direction, result.distance).toArray()
+        let best: ShapeHitWithoutIdentity | null = null
+        for (const { fixed, center, triangle } of targets(query, world, target, name, {
+          origin,
+          axis,
+          travel,
+          radius: moving.bound,
+        })) {
+          const hit = sweepConvex(
+            moving,
+            origin,
+            axis,
+            fixed,
+            center,
+            travel,
+            triangle === undefined ? closest : undefined,
+          )
+          if (!hit) continue
+          const result: ShapeHitWithoutIdentity = hit
+          if (triangle !== undefined) result.triangle = triangle
+          if (query.durationSeconds !== undefined)
+            result.timeSeconds =
+              query.durationSeconds *
+              (path ? path.fraction(hit.distance) : hit.distance / query.maxDistance)
+          if (path) {
+            if (hit.point) result.point = path.point(hit.point, hit.distance)
+            result.distance = query.maxDistance * path.fraction(hit.distance)
+            result.center = origin.clone().addScaledVector(direction, result.distance).toArray()
+          }
+          if (
+            best &&
+            (limitOf(query, best) < limitOf(query, result) ||
+              (limitOf(query, best) === limitOf(query, result) && best.triangle! <= triangle!))
+          )
+            continue
+          if (query.verify && hit.initialContact)
+            result.overlap = checkOverlap(moving, origin, fixed, center)
+          if (query.verify)
+            result.bounds = hit.initialContact
+              ? { ...initialBounds }
+              : worldBounds(
+                  query,
+                  castBounds(moving, origin, axis, fixed, center, path?.relativeScale),
+                  path,
+                )
+          best = result
         }
-        if (query.verify && hit.initialContact)
-          result.overlap = checkOverlap(moving, origin, fixed, target.center)
-        if (query.verify)
-          result.bounds = hit.initialContact
-            ? { ...initialBounds }
-            : worldBounds(
-                query,
-                castBounds(moving, origin, axis, fixed, target.center, path?.relativeScale),
-                path,
-              )
-        return result
+        return best
       }
     },
     (q) => !q.shape,
@@ -274,7 +361,7 @@ export function prepareShapes(queries: ShapeCast[]) {
 }
 
 export type MissCheck = { pairs: number } & (
-  { status: 'empty' | 'disabled' } | (HitIdentity & ({ status: 'unresolved' } | Separation))
+  { status: 'empty' | 'disabled' } | (TargetIdentity & ({ status: 'unresolved' } | Separation))
 )
 
 export function castReport(queries: ShapeCast[], world: CastWorld) {
@@ -305,36 +392,56 @@ export function castReport(queries: ShapeCast[], world: CastWorld) {
         const moving = movingShape(q, source)
         return (target, _range, name, sourcePart) => {
           const hit = q.hit
-          if (hit && (hit.part ?? hit.body) === name && hit.sourcePart === sourcePart) return null
-          q.pairs++
-          const fixed = fitted(target)
           const path = targetPath(q, direction, world, name, target.center)
           const axis = path?.axis ?? direction
-          const s = sweepSeparation(
-            moving,
-            origin,
-            axis,
-            fixed,
-            target.center,
-            path?.range(q.limit) ?? q.limit,
-          )
-          // Rank by gap. An unseparated pair takes precedence over any positive gap.
-          if (s) return { distance: s.gapMm, check: s }
-          if (hit?.initialContact) {
-            const overlap = checkOverlap(moving, origin, fixed, target.center)
-            return {
-              distance: 0,
-              check: { status: 'unresolved' as const, bounds: { ...initialBounds }, overlap },
+          function checkFace(fixed: Convex, center: Vector3) {
+            const s = sweepSeparation(
+              moving,
+              origin,
+              axis,
+              fixed,
+              center,
+              path?.range(q.limit) ?? q.limit,
+            )
+            // Rank by gap. An unseparated pair takes precedence over any positive gap.
+            if (s) return { distance: s.gapMm, check: s }
+            if (hit?.initialContact) {
+              const overlap = checkOverlap(moving, origin, fixed, center)
+              return {
+                distance: 0,
+                check: { status: 'unresolved' as const, bounds: { ...initialBounds }, overlap },
+              }
             }
+            const bounds = hit
+              ? worldBounds(
+                  q,
+                  castBounds(moving, origin, axis, fixed, center, path?.relativeScale),
+                  path,
+                )
+              : undefined
+            return { distance: 0, check: { status: 'unresolved' as const, bounds } }
           }
-          const bounds = hit
-            ? worldBounds(
-                q,
-                castBounds(moving, origin, axis, fixed, target.center, path?.relativeScale),
-                path,
-              )
-            : undefined
-          return { distance: 0, check: { status: 'unresolved' as const, bounds } }
+          let weakest: (ReturnType<typeof checkFace> & { triangle?: number }) | null = null
+          for (const { fixed, center, triangle } of targets(q, world, target, name)) {
+            if (
+              hit &&
+              (hit.part ?? hit.body) === name &&
+              hit.sourcePart === sourcePart &&
+              hit.triangle === triangle
+            )
+              continue
+            q.pairs++
+            const result = checkFace(fixed, center)
+            if (
+              !weakest ||
+              result.distance < weakest.distance ||
+              (result.distance === weakest.distance &&
+                triangle !== undefined &&
+                triangle < weakest.triangle!)
+            )
+              weakest = triangle === undefined ? result : { ...result, triangle }
+          }
+          return weakest
         }
       },
       (q) => !q.shape,

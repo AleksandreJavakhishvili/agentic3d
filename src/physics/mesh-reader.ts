@@ -12,14 +12,18 @@ export function meshReader(
   indices: ReadonlyMap<string, number>,
 ) {
   const trees = new WeakMap<Geometry, ReturnType<typeof triangleTree>>()
-  return (name: string, ray: Ray, normal: Vector3) => {
-    const { center, scale } = instances[indices.get(name)!]
+  function index(name: string) {
     const geometry = model.meshes[model.objects[name].mesh]
     let tree = trees.get(geometry)
     if (!tree) {
       tree = triangleTree(geometry)
       trees.set(geometry, tree)
     }
+    return tree
+  }
+  function rayHit(name: string, ray: Ray, normal: Vector3) {
+    const { center, scale } = instances[indices.get(name)!]
+    const tree = index(name)
     ray.origin.add(center).divide(scale)
     const units = ray.direction.divide(scale).length()
     ray.direction.divideScalar(units)
@@ -28,4 +32,5 @@ export function meshReader(
     normal.copy(hit.normal).divide(scale).normalize()
     return { index: hit.index, distance: hit.distance / units }
   }
+  return { index, rayHit }
 }

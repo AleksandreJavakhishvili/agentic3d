@@ -26,7 +26,7 @@ Native plus the shared engine layers covers 18 of the 20 rows at the scopes belo
 | Drive a walking character | Steps, slope limits, ground snap, wall slides, lifts, [rotating and tilting platforms](GAME.md#tide-dial) and jumps. [Walking tests](../tests/walk.test.ts) |
 | Drive a wheeled vehicle | Raycast suspension, steering, braking, grip and dynamic ground reaction. [Vehicle tests](../tests/vehicle.test.ts) |
 | Cast rays | Query [primitive surfaces](../tests/physics-rays.test.ts) and [rigid triangle meshes](../tests/mesh-rays.test.ts), including openings. |
-| Sweep convex probes | Linear casts against all rigid collider types at sampled poses or with [constant target velocities](PHYSICS.md#predict-a-moving-obstacle). [Shape tests](../tests/shape-casts.test.ts) |
+| Sweep convex probes | Linear casts against fitted colliders and [rigid mesh triangles](PHYSICS.md#sweep-against-triangles) at sampled poses or with [constant target velocities](PHYSICS.md#predict-a-moving-obstacle). [Shape tests](../tests/shape-casts.test.ts) and [mesh cases](../tests/mesh-casts.test.ts) |
 | Connect bodies with springs or cables | Compliant connections with mounted endpoints. [Spring tests](../tests/springs.test.ts) |
 | Connect rigid bodies | Fixed, ball, hinge and slider constraints. [Joint tests](../tests/joints.test.ts) |
 | Drive mechanisms | Hinge and slider motors, limits and live target changes. Native joint residuals can [stop simulation and game replay](PHYSICS.md#check-locked-joint-axes). [Dial Catch](../examples/dial-catch.json) |

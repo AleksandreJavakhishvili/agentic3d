@@ -73,6 +73,10 @@ for (const backend of ['native', 'rapier']) {
     const w = await openPhysics(frame)
     t.after(() => w.free())
     const read = w.prepareRays([{ ...mesh, origin: [1, 1, 10] }])
+    const sweep = w.prepareShapes([
+      { ...mesh, origin: [1, 1, 10], shape: { type: 'sphere', radius: 0.5 } },
+    ])
+    near(sweep()[0]!.distance, 9.5 - Math.sqrt(5) / 4)
     const hit = read()[0]!
     near(hit.distance, 9.5)
     near(hit.normal[0], 0)
@@ -80,6 +84,7 @@ for (const backend of ['native', 'rapier']) {
     near(hit.normal[2], 2 / Math.sqrt(5))
     w.step()
     near(read()[0]!.distance, 8.5)
+    near(sweep()[0]!.distance, 8.5 - Math.sqrt(5) / 4)
   })
 }
 test('simulate exposes triangle hits and rejects continuous mesh sweeps', async (t) => {
@@ -98,7 +103,8 @@ test('simulate exposes triangle hits and rejects continuous mesh sweeps', async 
 const inputs = [{ x: 0, y: 0, action: true, ticks: 1 }]
 const [x, y, z] = switchline.parts.orb.position
 const orbRay: RayQuery = { ...mesh, origin: [x, y, z + 8] }
-function meshGame() {
+const orbCast = { ...orbRay, shape: { type: 'sphere' as const, radius: 0.25 } }
+function meshGame(cast = false) {
   return evaluate({
     ...switchline,
     game: {
@@ -108,8 +114,8 @@ function meshGame() {
         {
           on: { type: 'action' },
           probe: {
-            kind: 'ray',
-            query: orbRay,
+            kind: cast ? 'cast' : 'ray',
+            query: cast ? orbCast : orbRay,
             target: 'orb',
             expect: 'hit',
           },
@@ -137,4 +143,22 @@ test('game rule probes and replay rays report the same triangle', async () => {
 })
 test('mesh probe rules run in a disconnected browser', { skip: !process.env.TEST_CHROME }, async (t) =>
   verifyOfflineWin(t, meshGame(), { inputs }),
+)
+
+test('game mesh casts agree with replay samples', async () => {
+  const result = await traceGame(meshGame(true), {
+    inputs,
+    offset: 0,
+    limit: 10,
+    stride: 1,
+    casts: [orbCast],
+  })
+  const rule = result.timeline.find((e) => e.kind === 'rule')
+  assert.ok(rule?.probe?.status === 'hit')
+  assert.equal(rule.decision, 'fired')
+  assert.ok(Number.isInteger(rule.probe.hit.triangle))
+  assert.deepEqual(rule.probe.hit, result.samples.at(-1)?.castHits?.[0])
+})
+test('mesh cast rules run in a disconnected browser', { skip: !process.env.TEST_CHROME }, async (t) =>
+  verifyOfflineWin(t, meshGame(true), { inputs }),
 )

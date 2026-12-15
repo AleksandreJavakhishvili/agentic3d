@@ -98,5 +98,5 @@ export function triangleTree(geometry: Geometry) {
       nearest && { distance, index: nearest.number, normal: nearest.triangle.getNormal(new Vector3()) }
     )
   }
-  return { bounds: root.bounds, hit }
+  return { bounds: root.bounds, hit, root }
 }

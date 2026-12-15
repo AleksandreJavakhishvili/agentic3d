@@ -1,4 +1,4 @@
-import { meshReader } from './physics/mesh-ray.js'
+import { meshReader } from './physics/mesh-reader.js'
 import { observationTimes } from './physics/observation.js'
 import {
   rayTransit,
@@ -636,12 +636,12 @@ export async function openPhysics(
     for (const name of authored) matrices[name] = instances[indices.get(name)!].matrix.slice()
     return matrices
   }
-  const meshRay = meshReader(frame.model, instances, indices)
+  const meshQueries = meshReader(frame.model, instances, indices)
   function queryWorld(poses = transforms()) {
     return {
       instances,
       poses,
-      meshRay,
+      meshQueries,
       groups: activeGroups,
       disabled,
       index,

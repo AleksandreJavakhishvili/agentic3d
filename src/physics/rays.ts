@@ -4,6 +4,7 @@ import {
   sphereDistance,
   candidateDistance,
   castFields,
+  targetSurface,
   sourceSpace,
   directionField,
   unitDirection,
@@ -18,12 +19,7 @@ export const beamSchema = z
   .refine(sourceSpace.check, sourceSpace.message)
 const rayFields = {
   ...castFields,
-  surface: z
-    .enum(['collider', 'mesh'])
-    .optional()
-    .describe(
-      'Use fitted colliders by default or intersect the triangles of rigid scene parts at the sampled pose.',
-    ),
+  surface: targetSurface,
 }
 export const raySchema = z.strictObject(rayFields).refine(sourceSpace.check, sourceSpace.message)
 const fanSchema = z
@@ -153,8 +149,8 @@ export function prepareRays(queries: RayBatch) {
       local.direction.copy(direction).applyQuaternion(shape.inverse).normalize()
       let t: number, triangle: number | undefined
       if (q.surface === 'mesh') {
-        if (!world.meshRay) throw Error('Mesh rays need a scene model')
-        const hit = world.meshRay(name, local, normal)
+        if (!world.meshQueries) throw Error('Mesh rays need a scene model')
+        const hit = world.meshQueries.rayHit(name, local, normal)
         if (!hit) return null
         t = hit.distance
         triangle = hit.index

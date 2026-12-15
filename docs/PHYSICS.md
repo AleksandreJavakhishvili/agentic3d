@@ -300,7 +300,7 @@ Use `"surface":"mesh"` on an individual ray or a whole fan to measure rigid part
 
 Mesh hits add `triangle`, a zero-based face number in the evaluated mesh of `hit.part ?? hit.body`. Read the three vertex indices starting at `3 * triangle`. The query checks both sides. Its world normal follows triangle winding, so an open or inconsistently wound asset can have inward normals. Material transparency and smooth shading do not change the hit.
 
-The [mesh reader](../src/physics/mesh-ray.ts) indexes each mesh on first use and shares the index across instances and frames within a world. A prepared query reads current rigid poses, disabled bodies and filters. Only rigid bodies and their compound members participate. Visual children without colliders, cloth and fibers are excluded.
+The [mesh reader](../src/physics/mesh-reader.ts) indexes each mesh on first use and shares the index across instances and frames within a world. A prepared query reads current rigid poses, disabled bodies and filters. Only rigid bodies and their compound members participate. Visual children without colliders, cloth and fibers are excluded.
 
 Use mesh mode with `castRays`, `prepareRays`, sampled `ray` breakpoints and [rule probes](SANDBOX.md#rule-probes). Rigid contact response uses fitted primitives by default. Enable the mesh separately for physical contact.
 
@@ -336,7 +336,7 @@ Native uses relative translation for a sliding mesh. When either surface rotates
 
 Native finds the nearest triangle for a sphere and clips triangles against boxes or inscribed 64-sided cylinder prisms. It retains the deepest contact patch and merges aligned ties. Rapier uses its triangle collider with two-sided internal edge correction. Expect differences at corners and seams. In the [rim tests](../tests/mesh-contact.test.ts), a Rapier box moving at 50 mm/s rebounded at about 53 mm/s at unit restitution. Avoid using this setup for energy measurements.
 
-Shape casts, walking, continuous `rayTransit`, fiber collisions and default rays still use the box proxy. Select `surface: "mesh"` for sampled rays. Primitive geometry certificates reject mesh impacts.
+Walking, continuous `rayTransit`, fiber collisions and default queries still use the box proxy. Select `surface: "mesh"` for sampled rays and [shape casts](#sweep-against-triangles). Primitive geometry certificates reject mesh impacts.
 
 With CCD enabled, native checks [hidden mesh crossings](#hidden-rigid-crossings) for spheres, boxes and cylinders. Translation can include constant acceleration. Rotating boxes, spinning cylinder prisms and orbiting members of dynamic compounds use the [arc search](../src/physics/arc-crossing.ts). The cylinder uses the same inscribed 64-sided prism for the sweep and the impact. Even axial spin changes that prism’s orientation.
 
@@ -448,6 +448,28 @@ For two unrotated boxes with zero margin, the query intersects the travel interv
 For rotated boxes with zero margin, the [sweep](../src/physics/oriented-cast.ts) intersects travel intervals along up to 15 separating axes. These cover both sets of face normals and every pair of edges across the boxes. Near a boundary the solver compares integer ratios derived from the fitted binary64 edge directions, centers, half widths and travel. It clips the incident face against the target to locate a contact point. The point and unit normal remain floating-point estimates. If the usual support-plane search cannot confirm a miss, the verifier also checks the swept volume using exact projections along face normals and axes perpendicular to travel.
 
 For two unrotated boxes with a positive margin, the query measures distance to the combined box core. The margin creates rounded edges and corners. Sphere–box sweeps solve the path separately across faces, edges and corners in either body order. General convex sweeps, including rotated box pairs with positive margin, use a 96-iteration support query that tightens its gap tolerance for grazing angles. Nonconvergence raises an error. Near grazing contact, floating-point tolerance can affect the reported distance. The sweep holds orientations fixed and covers rigid spheres, boxes and cylinders. It reports contacts without applying impulses. Capsule and hull probes are query geometry only.
+
+#### Sweep against triangles
+
+Set `surface: "mesh"` to test the probe against the evaluated triangles of each rigid target. This works with all five probe shapes. An implicit probe from `from` keeps its fitted collider or compound members. Only the target surface changes. The option is independent of the body’s `contactSurface` setting. Open surfaces are two-sided. A probe entirely inside a closed hollow object can move freely until it touches a triangle.
+
+Compare the two paths through the [ring](../examples/mesh-clearance.json) using a sphere with a 1 mm radius.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/mesh-clearance.json >/dev/null
+  npm run -s x simulate '{"steps":0,"casts":[
+    {"origin":[0,0,10],"direction":[0,0,-1],"maxDistance":20,"shape":{"type":"sphere","radius":1}},
+    {"origin":[0,0,10],"direction":[0,0,-1],"maxDistance":20,"shape":{"type":"sphere","radius":1},"surface":"mesh","verify":true}
+  ]}'
+)
+```
+
+The fitted box blocks travel after 7 mm. The mesh query passes through the opening and reaches the tray after 15 mm. Read `triangle` as a zero-based face number in the target part’s evaluated mesh. The query shares a spatial index with mesh rays. Timed casts use the target’s current center velocity and keep its orientation constant.
+
+With `verify: true`, the order or miss check in `castReport` visits every eligible triangle, including those on the winning part. The pair count can grow quickly on detailed models. The tray example lands on a shared edge, so two triangles have overlapping time bounds. The report gives `order.status: "ambiguous"` and identifies the competing triangle even though both hits belong to the same body. These numerical checks use the same convex support functions as the cast.
 
 #### Predict a moving obstacle
 
