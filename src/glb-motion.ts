@@ -2,7 +2,7 @@ import { deforms, sampleTimes } from './clip.js'
 import type { GLTF } from '@gltf-transform/core'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
-import { motionFrames } from './motion.js'
+import { timeline, type CaptureSource } from './timeline.js'
 import { pose, type addShot } from './shot.js'
 import type { Frame } from './types.js'
 
@@ -12,10 +12,15 @@ export const bakeSchema = z.strictObject({
   interpolation: z.enum(['LINEAR', 'STEP']).default('LINEAR'),
 })
 export type BakeOptions = z.input<typeof bakeSchema>
-export function bakeSettings(scene: Frame['scene'], options: BakeOptions) {
+export function bakeSettings(scene: Frame['scene'], options: BakeOptions, capture: CaptureSource = {}) {
+  return settingsFor(scene, options, timeline(scene, capture).duration)
+}
+function settingsFor(scene: Frame['scene'], options: BakeOptions, defaultDuration: number) {
+  if (!defaultDuration && options.duration === undefined)
+    throw Error('A tick-zero capture has no duration. Export a single pose without motion.')
   const { fps, duration, interpolation } = bakeSchema.parse({
     ...options,
-    duration: options.duration ?? scene.animation?.duration ?? 1,
+    duration: options.duration ?? defaultDuration,
   })
   const staticTracks =
     scene.animation?.tracks
@@ -35,11 +40,13 @@ export async function bakeMotion(
   doc: GLTF.IGLTF,
   frame: Frame,
   options: BakeOptions,
+  capture: CaptureSource,
   shot: ReturnType<typeof addShot> | undefined,
   add: Add,
   addPosition: (data: Float32Array) => number,
 ) {
-  const settings = bakeSettings(frame.scene, options)
+  const source = timeline(frame.scene, capture)
+  const settings = settingsFor(frame.scene, options, source.duration)
   const { duration, fps, interpolation } = settings
   const times = sampleTimes(duration, fps)
   const nodes = doc.nodes!
@@ -75,13 +82,41 @@ export async function bakeMotion(
     q = new Quaternion(),
     s = new Vector3(),
     check = new Matrix4()
-  for await (const { model, scene } of motionFrames(frame.scene, times)) {
+  // Rule transitions can occur entirely between two sampled transforms.
+  const switches = new Map<string, number[]>()
+  let previousHidden: readonly string[] = []
+  let hidden = new Set<string>()
+  let count = 0
+  function visibility(tick: number, session: { dt: number; hiddenObjects(): readonly string[] }) {
+    const ids = session.hiddenObjects()
+    if (ids === previousHidden) return
+    previousHidden = ids
+    const next = new Set(ids)
+    const time = Math.min(duration, tick * session.dt)
+    for (const name of new Set([...next, ...hidden])) {
+      if (next.has(name) === hidden.has(name)) continue
+      if (++count > 1_000_000) throw Error('Motion exceeds one million visibility changes.')
+      const keys = switches.get(name) ?? [0]
+      keys.push(time)
+      switches.set(name, keys)
+    }
+    hidden = next
+  }
+  const lastPose = new Map<number, number[]>()
+  for await (const { model, scene } of source.frames(times, visibility)) {
     for (const child of nodes[0].children!) {
       const name = nodes[child].name!
+      const object = model.objects[name]
+      // Keep hidden nodes in the fixed GLB hierarchy. Hold their last transform
+      // so a collected object never interpolates back to its spawn point.
+      if (object) lastPose.set(child, object.matrix)
       if (deforms(scene, name)) {
-        const key = model.objects[name].mesh
+        const key = frame.model.objects[name].mesh
         const rest = frame.model.meshes[key].positions
-        const delta = Float32Array.from(model.meshes[key].positions, (v, i) => v - rest[i])
+        const delta = Float32Array.from(
+          object ? model.meshes[key].positions : rest,
+          (v, i) => v - rest[i],
+        )
         const morph = morphs.get(child) ?? { poses: [], indices: [] }
         morphs.set(child, morph)
         let target = -1
@@ -98,7 +133,7 @@ export async function bakeMotion(
         }
         morph.indices.push(target)
       }
-      m.fromArray(model.objects[name].matrix).decompose(p, q, s)
+      m.fromArray(lastPose.get(child) ?? frame.model.objects[name].matrix).decompose(p, q, s)
       q.normalize()
       check.compose(p, q, s)
       if (m.elements.some((v, i) => Math.abs(v - check.elements[i]) > 1e-6 * Math.max(1, Math.abs(v))))
@@ -122,6 +157,24 @@ export async function bakeMotion(
     samplers: [],
     extras: { agentic3dMotion: settings },
   }
+  // A separate parent keeps authored scale interpolation independent of hiding.
+  nodes[0].children = nodes[0].children!.map((child) => {
+    const name = nodes[child].name!
+    const keys = switches.get(name)
+    if (!keys) return child
+    const node = nodes.push({ name: name + ' visibility', children: [child] }) - 1
+    const scales = keys.flatMap((_, i) => (i % 2 ? [0, 0, 0] : [1, 1, 1]))
+    // A visibility-only clip must last through the requested end time.
+    if (Math.fround(keys.at(-1)!) < Math.fround(duration)) {
+      keys.push(duration)
+      scales.push(...scales.slice(-3))
+    }
+    const input = add(new Float32Array(keys), { min: [0], max: [Math.fround(duration)] }, 'SCALAR')
+    const output = add(new Float32Array(scales), undefined, 'VEC3')
+    const sampler = animation.samplers.push({ input, output, interpolation: 'STEP' }) - 1
+    animation.channels.push({ sampler, target: { node, path: 'scale' } })
+    return node
+  })
   let input: number | undefined
   for (const [node, channels] of tracks) {
     delete nodes[node].matrix

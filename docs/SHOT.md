@@ -96,6 +96,25 @@ Each bake includes time zero and the exact end time, rounded to float32 for GLB.
 
 With shot enabled, the camera and spotlight proxies can move. Zoom, exposure and light power stay at their initial values. The export manifest, compile_glb result and animation extras list these source tracks under `staticTracks`. The editable scene.json retains all original curves and simulation parameters.
 
+### Bake a recorded game or simulation
+
+Add `motion` to an `export` request containing a [game replay](SANDBOX.md#debug-a-replay) or [simulation capture](PHYSICS.md#export-a-captured-simulation). Without `motion` the capture exports a single pose. For inline scenes, pass the same recording and motion settings to `compile_glb` or the SDK function `glb`. For example, this exports Moon Orchard with its recorded player path and pickups.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/orchard.json >/dev/null
+  node -p 'JSON.stringify({motion:{fps:24},replay:require("./examples/replays/orchard.json")})' | npm run -s x export -
+)
+```
+
+The default duration runs from spawn through the requested tick, or through all recorded inputs when the replay omits the tick. An explicit duration trims the clip or holds its final pose. Tick zero alone has no motion. Use a still for that case. For native fractional impacts, the last pose shows the contact estimate at the capture tick on the animation clock. Use the physics report for precise contact time.
+
+Game visibility changes use separate parent nodes with stepped zero or unit scale at the simulation tick. Even a brief disappearance between two transform samples is preserved. Transforms, camera tracking and mesh deformation remain sampled at the requested fps. The file contains baked animation. Use `package_game` for interactive play.
+
+The project export keeps the patched live scene in `scene.json` and records the replay inputs or simulation overrides in `manifest.json`. These files can reproduce the bake without the original revision history. Review the manifest before sharing it if player inputs are private.
+
 ## Reviewing motion
 
 Open **Live 3D** on a revision with animation or physics. Play or drag the slider to request sampled poses once. Pause holds the current frame. Orbit or Fit all takes manual control of the camera. Reset view resumes camera tracking. Stop returns to the authored pose. The Lighting panel follows the sampled light positions, power and exposure. Its command uses the sampled time and authored camera, even after manual orbit. A saved PNG or revision change ends playback.

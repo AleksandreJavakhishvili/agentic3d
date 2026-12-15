@@ -7,6 +7,11 @@ import { evaluate } from '../scene.js'
 import type { Scene, Frame } from '../types.js'
 import { createSession, visibleObjects } from './session.js'
 
+export type ReplayObserver = (
+  tick: number,
+  session: Parameters<TickObserver>[1] & { hiddenObjects(): readonly string[] },
+) => void
+
 export const stillReplay = recording.extend({
   tick: z
     .int()
@@ -18,7 +23,7 @@ export async function* replaySnapshots(
   rest: Frame,
   recorded: Recording,
   ticks: Iterable<number>,
-  observe?: TickObserver,
+  observe?: ReplayObserver,
 ) {
   const data = recording.parse(recorded)
   const end = totalTicks(data.inputs)
@@ -55,7 +60,7 @@ export async function* gameFrames(
   scene: Scene,
   recorded: Recording,
   ticks: Iterable<number>,
-  observe?: TickObserver,
+  observe?: ReplayObserver,
 ): AsyncGenerator<Frame> {
   const rest = evaluate(scene)
   const stage = stageSampler(rest.scene)

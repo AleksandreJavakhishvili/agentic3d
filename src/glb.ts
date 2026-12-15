@@ -5,7 +5,8 @@ import { Color } from 'three'
 import { addShot, modelBasis } from './shot.js'
 import type { Frame } from './types.js'
 
-export type ExportOptions = { shot?: boolean; aspect?: number; motion?: BakeOptions }
+import type { CaptureSource } from './timeline.js'
+export type ExportOptions = CaptureSource & { shot?: boolean; aspect?: number; motion?: BakeOptions }
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 const aligned = (n: number) => Math.ceil(n / 4) * 4
 
@@ -33,8 +34,9 @@ function pack(doc: GLTF.IGLTF, arrays: ArrayBufferView[], size: number) {
 
 export async function glb(
   { scene, model }: Frame,
-  { motion, shot = true, aspect = 4 / 3 }: ExportOptions = {},
+  { motion, replay, simulation, shot = true, aspect = 4 / 3 }: ExportOptions = {},
 ) {
+  if (!motion && (replay || simulation)) throw Error('Animated capture requires motion settings')
   const children: number[] = []
   const nodes: GLTF.INode[] = [{ name: scene.name, ...modelBasis, children }]
   const accessors: GLTF.IAccessor[] = [],
@@ -141,7 +143,8 @@ export async function glb(
     )
   }
   const shotNodes = shot ? addShot(doc, motion ? sampleScene(scene, 0) : scene, aspect) : undefined
-  if (motion) await bakeMotion(doc, { scene, model }, motion, shotNodes, add, addPosition)
+  if (motion)
+    await bakeMotion(doc, { scene, model }, motion, { replay, simulation }, shotNodes, add, addPosition)
   doc.buffers = [{ byteLength: size }]
   return pack(doc, arrays, size)
 }

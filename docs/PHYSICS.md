@@ -1075,7 +1075,7 @@ For a known tick call `sample` with `{"simulation":{"tick":12,"backend":"native"
 
 Both `simulate` and `refine_physics` accept temporary scene `changes`. Run-specific solver, medium, force and impulse options apply after the patch. A simulation capture includes any patch, so the saved revision can stay unchanged.
 
-Pass the capture to `export` for a static editable project and GLB, or add `format` for `cad`. With no playback fields, `export` preserves the live project. Keep a saved render ID separate from scene edits and playback. Choose either a single captured pose or a motion bake.
+Pass the capture to `export` for a static editable project and GLB, or add `format` for `cad`. With no playback fields, `export` preserves the live project. Keep a saved render ID separate from scene edits and playback. Add [motion settings](SHOT.md#bake-a-recorded-game-or-simulation) to bake the simulation through the capture tick. Omit single-time selectors `time` and `freeze` for a motion bake.
 
 ```sh
 (

@@ -11,6 +11,14 @@ import { glb } from '../src/glb.js'
 import { simulate } from '../src/physics.js'
 import { evaluate } from '../src/scene.js'
 
+import lantern from '../examples/lantern-run.json' with { type: 'json' }
+import run from '../examples/replays/lantern-run.json' with { type: 'json' }
+import orchard from '../examples/orchard.json' with { type: 'json' }
+import route from '../examples/replays/orchard.json' with { type: 'json' }
+import { freezeGame } from '../src/game/capture.js'
+import { skyChimes } from '../examples/sky-chimes.js'
+import chimes from '../examples/replays/sky-chimes-native.json' with { type: 'json' }
+
 const validator = createRequire(import.meta.url)('gltf-validator')
 const io = new NodeIO().registerExtensions([KHRLightsPunctual])
 const times = Array.from({ length: 13 }, (_, i) => i / 12)
@@ -136,4 +144,96 @@ test('camera and punctual light translations are baked in Y-up metres', async ()
     assert.ok(new Vector3().fromArray(eyes[i]).distanceTo(eye) < 1e-7)
     assert.ok(new Vector3().fromArray(lights[i]).distanceTo(light) < 1e-7)
   }
+})
+
+test('a replay keeps objects visible until the pickup tick and holds the requested final pose', async () => {
+  const scene = evaluate(orchard)
+  const replay = { ...route, tick: 150 }
+  const bytes = await glb(scene, { motion: { fps: 24, duration: 1.5 }, replay })
+  const { issues } = await validator.validateBytes(bytes)
+  assert.equal(issues.numErrors, 0, JSON.stringify(issues.messages.slice(0, 3)))
+  const root = (await io.readBinary(bytes)).getRoot()
+  const clip = root.listAnimations()[0]
+  function sampler(name: string, path: string) {
+    const result = clip
+      .listChannels()
+      .find((c) => c.getTargetNode()?.getName() === name && c.getTargetPath() === path)
+      ?.getSampler()
+    assert.ok(result, name + ' ' + path)
+    return result
+  }
+  const visibility = sampler('door visibility', 'scale')
+  assert.equal(visibility.getInterpolation(), 'STEP')
+  const scale = visibility.getOutput()!
+  assert.deepEqual(Array.from(visibility.getInput()!.getArray()!), [0, Math.fround(143 / 120), 1.5])
+  assert.deepEqual(scale.getElement(0, []), [1, 1, 1])
+  assert.deepEqual(scale.getElement(1, []), [0, 0, 0])
+  const door = root.listNodes().find((n) => n.getName() === 'door')!
+  assert.equal(door.getParentNode()?.getName(), 'door visibility')
+  assert.deepEqual(door.getScale(), orchard.parts.door.dimensions)
+  const player = sampler('moon', 'translation')
+  assert.equal(player.getInterpolation(), 'LINEAR')
+  const final = await freezeGame(scene.scene, replay)
+  for (const i of [30, 36])
+    assert.deepEqual(player.getOutput()!.getElement(i, []), final.parts!.moon.position.map(Math.fround))
+  await assert.rejects(
+    glb(scene, { motion: {}, replay, simulation: { tick: 5 } }),
+    /simulation or replay/,
+  )
+  await assert.rejects(glb(scene, { motion: {}, replay: { ...route, tick: 651 } }), /exceeds recording/)
+})
+
+test('replay GLB carries cloth deformation through sampled game poses', async () => {
+  const scene = skyChimes()
+  scene.physics!.backend = 'native'
+  const bytes = await glb(evaluate(scene), { motion: { fps: 20 }, replay: { ...chimes, tick: 24 } })
+  const { issues } = await validator.validateBytes(bytes)
+  assert.equal(issues.numErrors, 0, JSON.stringify(issues.messages.slice(0, 3)))
+  const root = (await io.readBinary(bytes)).getRoot()
+  const weights = root
+    .listAnimations()[0]
+    .listChannels()
+    .find((c) => c.getTargetPath() === 'weights' && c.getTargetNode()?.getName() === 'net')
+  assert.ok(weights)
+  assert.ok(weights.getSampler()!.getOutput()!.getArray()!.includes(1))
+})
+
+test('a two-tick hide and reveal survives between sparse motion samples', async () => {
+  const rules = [2, 4].map((ticks) => ({
+    once: true,
+    on: { type: 'timer', ticks },
+    actions: [{ type: 'enable', target: 'door', value: ticks === 4 }],
+  }))
+  const scene = evaluate({ ...orchard, game: { ...orchard.game, rules } })
+  const bytes = await glb(scene, { motion: { fps: 1 }, replay: { inputs: [{ x: 0, y: 0, ticks: 12 }] } })
+  const root = (await io.readBinary(bytes)).getRoot()
+  const track = root
+    .listAnimations()[0]
+    .listChannels()
+    .find((c) => c.getTargetNode()?.getName() === 'door visibility')!
+    .getSampler()!
+  assert.deepEqual(
+    Array.from(track.getInput()!.getArray()!),
+    [0, 2 / 120, 4 / 120, 12 / 120].map(Math.fround),
+  )
+  assert.deepEqual(Array.from(track.getOutput()!.getArray()!), [1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1])
+})
+
+test('sandbox follow camera bakes the tracked eye in metres', async () => {
+  const scene = evaluate(lantern)
+  const replay = { ...run, tick: 120 }
+  const expected = await freezeGame(scene.scene, replay)
+  const root = (await io.readBinary(await glb(scene, { motion: { fps: 15 }, replay }))).getRoot()
+  const eye = root
+    .listAnimations()[0]
+    .listChannels()
+    .find((c) => c.getTargetPath() === 'translation' && c.getTargetNode()?.getCamera())!
+    .getSampler()!
+    .getOutput()!
+  const [x, y, z] = expected.camera.eye
+  assert.deepEqual(
+    eye.getElement(eye.getCount() - 1, []),
+    [x / 1000, z / 1000, -y / 1000].map(Math.fround),
+  )
+  await assert.rejects(glb(scene, { motion: {}, replay: { ...run, tick: 0 } }), /tick-zero/)
 })

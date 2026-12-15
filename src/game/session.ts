@@ -309,6 +309,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
             emit('collisions', a.target)
             break
           case 'enable':
+            hiddenCache = undefined
             if (a.value) hidden.delete(a.target)
             else hidden.add(a.target)
             if (Object.hasOwn(bodies, a.target)) world.enable(a.target, a.value)
@@ -323,13 +324,19 @@ export async function createSession(frame: Frame, observer?: Observer) {
     if (status === 'playing' && score >= game.goal) status = 'won'
     if (status !== 'playing') emit(status, game.player)
   }
-  function snapshot() {
+  let hiddenCache: readonly string[] | undefined
+  function hiddenObjects(): readonly string[] {
+    if (hiddenCache) return hiddenCache
     const invisible = new Set(hidden)
     for (const [id, root] of children) if (invisible.has(root)) invisible.add(id)
     for (const [name, layer] of Object.entries(frame.scene.fibers ?? {}))
       if (invisible.has(layer.source)) invisible.add(name)
     for (const { a, b, visual } of connectors)
       if (visual && (hidden.has(a) || hidden.has(b))) invisible.add(visual)
+    hiddenCache = Object.freeze([...invisible])
+    return hiddenCache
+  }
+  function snapshot() {
     return {
       ticks,
       status,
@@ -344,7 +351,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       ...(follow ? { camera: follow.camera(ticks * dt) } : {}),
       ...(overrides.size ? { collisionOverrides: structuredClone(Object.fromEntries(overrides)) } : {}),
       transforms: structuredClone(poses),
-      hidden: [...invisible],
+      hidden: [...hiddenObjects()],
       events: events.map((e) => ({ ...e })),
     }
   }
@@ -387,6 +394,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       return status !== 'playing'
     },
     snapshot,
+    hiddenObjects,
     visualSnapshot,
     free() {
       if (!closed) {

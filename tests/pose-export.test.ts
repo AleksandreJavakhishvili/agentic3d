@@ -60,12 +60,30 @@ test('one temporary replay pose produces matching scene, GLB, CAD and movie expo
     studio.call('movie', { ...pose, ...tiny, replay: { ...ride, tick: 137 } }),
     /exceeds recording/,
   )
-  await assert.rejects(studio.call('export', { ...pose, motion: {} }), /single pose/)
+  const animated = await studio.call('export', { ...pose, motion: { fps: 12 }, shot: false })
+  const manifest = JSON.parse(await readFile(animated.manifest, 'utf8'))
+  assert.deepEqual(manifest.replay, pose.replay)
+  assert.equal(manifest.motion.duration, 1.5)
+  assert.deepEqual(JSON.parse(await readFile(animated.project, 'utf8')).animation, changes.animation)
+  const end = await lastTranslation(animated.asset, 'rider')
+  assert.ok(Math.abs(end[2] - z) < 1e-5)
+  await assert.rejects(studio.call('export', { revision, time: 0, motion: {} }), /single pose/)
   await assert.rejects(studio.call('export', { ...pose, renderId: 'example' }), /saved render/)
   const live = await studio.call('export', { revision, changes })
   assert.deepEqual(JSON.parse(await readFile(live.project, 'utf8')).animation, changes.animation)
   assert.equal((await studio.call('inspect', {})).revision, revision)
 })
+
+async function lastTranslation(path: string, name: string) {
+  const root = (await new NodeIO().read(path)).getRoot()
+  const channel = root
+    .listAnimations()[0]
+    .listChannels()
+    .find((c) => c.getTargetNode()?.getName() === name && c.getTargetPath() === 'translation')
+  assert.ok(channel)
+  const output = channel.getSampler()!.getOutput()!
+  return output.getElement(output.getCount() - 1, [])
+}
 
 function pixels(path: string) {
   return execFileSync('ffmpeg', [
@@ -119,6 +137,10 @@ test('a temporary drop ends at the native impact pose and holds it past the fina
       /simulation ticks|motion times/,
     )
   }
+  const animated = await studio.call('export', { ...run.capture, motion: { fps: 60 }, shot: false })
+  assert.deepEqual(JSON.parse(await readFile(animated.manifest, 'utf8')).simulation, simulation)
+  const end = await lastTranslation(animated.asset, 'marble')
+  assert.ok(Math.abs(end[2] - 6) < 1e-5)
   const exported = await studio.call('export', run.capture)
   assert.deepEqual(JSON.parse(await readFile(exported.project, 'utf8')), expected)
   const tiny = { width: 160, height: 96, samples: 2, backend: 'cpu', fps: 60 } as const

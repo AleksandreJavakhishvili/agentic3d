@@ -24,7 +24,9 @@ export async function exportProject(
     revision,
     generator: frame.scene.generator,
     renderId: options.renderId,
-    motion: options.motion ? bakeSettings(frame.scene, options.motion) : undefined,
+    replay: options.replay,
+    simulation: options.simulation,
+    motion: options.motion ? bakeSettings(frame.scene, options.motion, options) : undefined,
     shot:
       options.shot === false
         ? false
@@ -51,7 +53,7 @@ export async function compileGlb(frame: Frame, options: ExportOptions = {}) {
   const asset = join(await exportDirectory(), 'model.glb')
   await writeFile(asset, bytes)
   return {
-    ...(options.motion ? { motion: bakeSettings(frame.scene, options.motion) } : {}),
+    ...(options.motion ? { motion: bakeSettings(frame.scene, options.motion, options) } : {}),
     asset,
     bytes: bytes.length,
     instances: Object.keys(frame.model.objects).length,

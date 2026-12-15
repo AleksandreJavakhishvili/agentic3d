@@ -27,7 +27,7 @@ import { castsSchema } from './physics/shape-casts.js'
 import { raysSchema } from './physics/rays.js'
 import { observeGame, observationShape, auditShape } from './game/observe.js'
 import { recording } from './game/inputs.js'
-import { stillReplay, freezeGame } from './game/capture.js'
+import { freezeGame } from './game/capture.js'
 import type { Scene } from './types.js'
 import { jointRecording, jointRequest } from './physics/joint-packet.js'
 import { traceShape, traceGame } from './game/trace.js'
@@ -39,6 +39,7 @@ import {
   stillSimulation,
   simulationOverrides,
 } from './motion.js'
+import { captureShape } from './timeline.js'
 import { bakeSchema } from './glb-motion.js'
 import { compareRevisions, reviewEdit, revisionResponse, selectFields } from './revisions.js'
 import { qualityShape } from './tracer.js'
@@ -81,10 +82,9 @@ const capture = z
     'Return a revision-pinned request for sample, render, export, cad, support or surface_gap at the final tick.',
   )
 const playback = {
-  simulation: stillSimulation.optional(),
+  ...captureShape,
   time: z.number().min(0).optional(),
   freeze,
-  replay: stillReplay.optional(),
 }
 async function still(scene: Scene, a: z.output<z.ZodObject<typeof playback>>, defaultTime?: number) {
   if (a.simulation) {
@@ -151,7 +151,9 @@ const revisionWrite = { ...write, select: selectFields }
 const output = {
   motion: bakeSchema
     .optional()
-    .describe('Bake transform animation and physics. Zoom, exposure and power remain static.'),
+    .describe(
+      'Bake animation, simulation or sandbox replay through the captured tick. Zoom, exposure and power remain static.',
+    ),
   shot: z.boolean().default(true),
   aspect: aspectSchema.optional(),
 }
@@ -194,7 +196,7 @@ export const commands = {
 
   compile_glb: command(
     'Evaluate inline scene JSON and write a single GLB without modifying the project or history.',
-    { source: z.string().max(32000000).describe('Agentic3D scene JSON'), ...output },
+    { source: z.string().max(32000000).describe('Agentic3D scene JSON'), ...captureShape, ...output },
     (_, { source, ...options }) => compileGlb(evaluate(JSON.parse(source)), options),
   ),
   grow_fibers: command(
@@ -713,9 +715,14 @@ export const commands = {
       const record = store.get(args.revision)
       if (args.renderId && (hasPose(args) || args.changes))
         throw Error('A saved render already specifies the scene. Omit changes and playback.')
-      if (args.motion && hasPose(args)) throw Error('Choose a single pose or motion export.')
+      if (args.motion && (args.time !== undefined || args.freeze !== undefined))
+        throw Error('Choose a single pose or motion export.')
       const saved = await snapshot(record, args.renderId)
-      return exportProject(await exportFrame(saved.scene, args), record.revision, {
+      const frame = args.motion
+        ? evaluate(variant(saved.scene, args.changes))
+        : await exportFrame(saved.scene, args)
+      return exportProject(frame, record.revision, {
+        ...(args.motion && { replay: args.replay, simulation: args.simulation }),
         shot: args.shot,
         motion: args.motion,
         aspect: args.aspect ?? saved.aspect,
