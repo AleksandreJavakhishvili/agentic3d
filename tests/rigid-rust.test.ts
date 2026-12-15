@@ -1681,10 +1681,10 @@ test('a glancing rebound hits the narrow target only with mixed surface friction
 
 test('rolling pose batch preserves sliding motion and matches the no-slip midpoint on both hosts', () => {
   const run = (module?: WebAssembly.Module) => {
-    const batch = fixedBatch('rolling_v1', 2 + 26 * 3, module)
+    const batch = fixedBatch('rolling_v2', 2 + 27 * 3, module)
     batch.packet.set([0.01, 3])
     for (let i = 0; i < 3; i++) {
-      const row = 2 + 26 * i
+      const row = 2 + 27 * i
       // Start from rest. A 7 mm/s free velocity becomes 5 mm/s after friction.
       batch.packet.set(
         [i === 2 ? 0 : 10, 0, 0, 1, 7, 0, -1, 0, 0, 0, 5, 0, 0, 0, 0.5, 0, 700, 0, -100, 0.035, 0, 10],
@@ -1698,9 +1698,9 @@ test('rolling pose batch preserves sliding motion and matches the no-slip midpoi
     const p = batch.packet
     assert.ok(Math.abs(p[21] - 0.025) < 1e-15)
     assert.ok(Math.abs(p[25] - Math.sin(0.00125)) < 1e-15)
-    assert.equal(p[21 + 26], 0.035)
-    assert.equal(p[25 + 26], 0)
-    assert.ok(Math.abs(p[21 + 52] - 0.025) < 1e-15)
+    assert.equal(p[21 + 27], 0.035)
+    assert.equal(p[25 + 27], 0)
+    assert.ok(Math.abs(p[21 + 54] - 0.025) < 1e-15)
     const snapshot = p.slice()
     p[1] = 4
     assert.equal(batch.run(), -1)
@@ -1778,5 +1778,25 @@ test('ballistic reference gives identical native and WASM positions through sett
     const height = t === 0 ? 5 : t === 1.5 ? 1.25 : 0
     assert.equal(host.packet[19], 2 * t)
     assert.ok(Math.abs(host.packet[22] - height) < 1e-12)
+  }
+})
+
+test('slip reference and sustained slide correction match across native and WASM', () => {
+  for (const module of [undefined, wasm]) {
+    const check = fixedBatch('rolling_reference_v1', 45, module)
+    const p = check.packet
+    p.set([0.5, 0, 0, 2, 7, 0, 0, 0, 0, -10, 0, 0, 1, 2, 0.2, 1, 3.25, 0, 2])
+    p[29] = 1
+    p.set([6, 0, 0, 0, 1.25, 0], 30)
+    assert.equal(check.run(), 0)
+    assert.equal(p[22], 0)
+    assert.deepEqual([...p.slice(42)], [0, 0, 1])
+    const pose = fixedBatch('rolling_v2', 29, module)
+    pose.packet.set([
+      0.5, 1, 2, 0, 0, 1, 7, 0, -5, 0, 0, 0, 6, 0, 0, 0, 1.25, 0, 0, 0, -10, 3.5, 0, 2, 0, 0, 0, 1, 0.2,
+    ])
+    assert.equal(pose.run(), 1)
+    assert.equal(pose.packet[21], 3.25)
+    assert.ok(Math.abs(pose.packet[25] - Math.sin(0.15625)) < 1e-12)
   }
 })

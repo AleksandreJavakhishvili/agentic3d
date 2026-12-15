@@ -98,9 +98,32 @@ Try the [rebound scene](../examples/rebound.json) after building the Rust bindin
 
 The first run checks 241 positions including tick zero and should pass. The game ends at the first tray contact on tick 12. The second request intentionally predicts a weaker rebound. Expect `ballistic.passed` to be false and `ballistic.firstMismatch.tick` to be 12. Read `peak`, `final` and `firstMismatch` for expected and measured world positions. The error is Euclidean distance in millimetres. The tolerance is inclusive. `rmsMm` includes tick zero.
 
-Omit `plane` to predict free flight from the measured initial center and velocity under scene gravity. To include rebounds, point `normal` toward the body's side of a stationary infinite plane. The watch normalizes the vector. `centerOffsetMm` is the signed projection of the **center at contact** onto that unit normal. For a sphere on a horizontal floor, add the radius to the floor height. Set the effective normal speed ratio `restitution` from 0 to 1. The center must start on or above the specified plane and gravity must point into it.
+Omit both `plane` and `rolling` to predict free flight from the measured initial center and velocity under scene gravity. To include rebounds, point `normal` toward the body's side of a stationary infinite plane. The watch normalizes the vector. `centerOffsetMm` is the signed projection of the **center at contact** onto that unit normal. For a sphere on a horizontal floor, add the radius to the floor height. Set the effective normal speed ratio `restitution` from 0 to 1. The center must start on or above the specified plane and gravity must point into it.
 
 The [Rust reference](../portable/rigid/src/ballistic.rs) solves the first contact time from a quadratic. Each subsequent flight lasts the previous rebound duration multiplied by restitution. The reference inverts this geometric sum to locate a sample without stepping through every impact. At finite settling time the normal motion stops. Tangential motion follows gravity throughout. This idealization excludes friction, drag, additional loads, changing support height, resets and game commands. These can explain a mismatch. A disabled watched body ends the request with an error. A pass only establishes agreement at sampled ticks.
+
+### Verify sliding and rolling
+
+For sustained contact replace the `plane` option with `rolling`. The [drum request](../examples/requests/check-drum.json) checks the first 100 ticks on a 12° incline before the drum reaches the blocks.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/rolling.json >/dev/null
+  npm run -s x simulate - < examples/requests/check-drum.json
+)
+```
+
+The verifier works with either backend. For native spheres, `physics.contactTiming: "entry"` also corrects the simulated distance and rotation through straight sliding and a transition to rolling inside a step. This requires a single stationary box face, sustained contact and no external torque. If the measured impulses disagree with straight Coulomb sliding, the solver leaves the pose correction out. Default sphere timing retains the original sliding behavior for replay compatibility.
+
+The watch starts from the measured center, velocity and spin. Specify the expected radius in millimetres and the effective contact coefficient. The normal points from the stationary support toward the body. The infinite plane passes one radius below the initial center. The checker assumes continuous support and constant gravity. It cannot verify the location or extent of the actual supporting geometry.
+
+The [Rust reference](../portable/rigid/src/rolling_reference.rs) uses inertia k m R² with k = 2/5 for a solid sphere and 1/2 for a solid cylinder. The velocity of the point touching the plane is v − R (ω × n). During sliding, friction opposes that slip and changes its speed by 1 + 1/k times the corresponding change in center speed. When slip reaches zero, rolling requires a friction acceleration equal to k/(1+k) times the tangential gravity magnitude. If that exceeds the available friction, the object slips downhill.
+
+- Use a standalone sphere or a cylinder on its side with free rotation. The cylinder must roll perpendicular to its axis. The initial center velocity must be tangential. On slopes the initial slip must point along the slope or be zero. The checker rejects unsupported initial conditions.
+- `rolling.initialSlipEndSeconds` is zero for initial zero slip and null for initial slip that never stops. Slip can restart downhill.
+- `peak` tracks position error. `rolling.peakVelocity` and `rolling.peakSpin` track velocity and angular velocity vector errors. A watch fails when any of `toleranceMm`, `rolling.toleranceMmS` or `rolling.toleranceRadS` is exceeded. The first such sample appears in `firstMismatch`. This also applies to solver tuning. Orientation, external torques and later impacts are outside this reference model.
 
 ### Compare and tune solver settings
 

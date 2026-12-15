@@ -304,7 +304,7 @@ export function tickSchedule(
 // Cache the pre-solve state for isolated contacts only. A second contact
 // invalidates the first even if the second is not a rolling support.
 export function rollingBatch(capacity: number) {
-  const stride = 26
+  const stride = 27
   let batch: ReturnType<typeof fixedBatch> | undefined
   const slots = new Map<Body, number>()
   const active: Body[] = []
@@ -313,17 +313,18 @@ export function rollingBatch(capacity: number) {
       slots.clear()
       active.length = 0
     },
-    observe(b: Body, normal?: Body['position']) {
+    observe(b: Body, normal?: Body['position'], friction = 0) {
       if (slots.has(b) || !normal) {
         slots.set(b, -1)
         return
       }
-      batch ??= fixedBatch('rolling_v1', 2 + stride * capacity)
+      batch ??= fixedBatch('rolling_v2', 2 + stride * capacity)
       const at = 2 + stride * active.length
       const p = batch.packet
       slots.set(b, at)
       active.push(b)
       p[at] = b.radius || 0
+      p[at + 26] = friction
       normal.toArray(p, at + 1)
       b.velocity.toArray(p, at + 4)
       b.spin.toArray(p, at + 7)
@@ -336,7 +337,10 @@ export function rollingBatch(capacity: number) {
         const source = slots.get(b)!
         if (source < 0) continue
         const at = 2 + stride * count
-        if (at !== source) p.copyWithin(at, source, source + 10)
+        if (at !== source) {
+          p.copyWithin(at, source, source + 10)
+          p[at + 26] = p[source + 26]
+        }
         active[count++] = b
         b.velocity.toArray(p, at + 10)
         b.spin.toArray(p, at + 13)

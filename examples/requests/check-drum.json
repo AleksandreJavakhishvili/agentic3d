@@ -1,0 +1,15 @@
+{
+  "steps": 100,
+  "stride": 100,
+  "ballistic": {
+    "body": "drum",
+    "toleranceMm": 0.00001,
+    "rolling": {
+      "normal": [0.20791169081775931, 0, 0.9781476007338057],
+      "radiusMm": 10.5,
+      "friction": 0.72,
+      "toleranceMmS": 0.00001,
+      "toleranceRadS": 0.00001
+    }
+  }
+}

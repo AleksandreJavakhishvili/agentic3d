@@ -372,7 +372,9 @@ export const backend: PhysicsBackend = {
                   Math.abs(overlap + a.travel.dot(n)) < 1e-7 &&
                   Math.abs(a.velocity.dot(n)) <= threshold &&
                   (a.radius ? mu > 0 && !a.moment?.lengthSq() && onFace(n, b) : c.points.length === 2)
-                rolling.observe(a, steady ? n : undefined)
+                // Keep existing sliding replays on endpoint timing unless the scene
+                // opts into resolving transitions within a step.
+                rolling.observe(a, steady ? n : undefined, contactTiming === 'entry' ? mu : 0)
               }
               if (c.points.length >= 3) {
                 if (b.invMass && !elastic) resting.set(key, [a, b, mu])
