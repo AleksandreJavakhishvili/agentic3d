@@ -52,7 +52,18 @@ Use the [physics benchmark](PHYSICS-BENCHMARK.md) separately for speed and error
 
 Run `node --import tsx benchmarks/physics/casts.mjs` after `npm ci`. This compares the shared Agentic3D query directly with Rapier's WebAssembly shape cast. Switching the scene backend alone would exercise the same query twice.
 
-The fixed seed generates 30,000 straight paths for each of six probe and target combinations. For disagreements, a separate check projects both shapes onto directions perpendicular to travel. Any positive gap proves separation throughout the path. The script flags unresolved hit decisions and reports distance differences for shared hits. In the local run, 16 of 180,000 decisions differed. All 16 were separated and Agentic3D returned a miss. Distances differed by up to 0.231 mm on shared hits. Those differences need their own reference solution. This experiment covers two target orientations, one travel direction and a limited range of sizes.
+The fixed seed generates 30,000 straight paths for each of six probe and target combinations. For disagreements, a separate check projects both shapes onto directions perpendicular to travel. Any positive gap proves separation throughout the path. The script flags unresolved hit decisions and reports distance differences for shared hits. In the local run, 16 of 180,000 decisions differed. All 16 were separated and Agentic3D returned a miss. Distances differed by up to 0.231 mm on shared hits.
+
+The benchmark emits one JSON line per pairing. On this run the [second distance calculation](PHYSICS.md#check-a-sweep-distance) bracketed all 96,286 shared hits within intervals at most 10⁻⁸ mm wide. A query wins a comparison only if its largest possible error across the interval is smaller than the other query’s smallest possible error.
+
+| Result on shared hits | Count |
+| --- | ---: |
+| Agentic3D closer | 96,252 |
+| Rapier closer | 3 |
+| Intervals inconclusive | 31 |
+| Checker unresolved | 0 |
+
+Agentic3D was closer in all 444 cases differing by more than 0.005 mm. The largest upper estimates of distance error were 0.00000170 mm for Agentic3D and 0.230975 mm for Rapier. These are numerical results for the specified queries, including differences in arithmetic precision. The checker shares Agentic3D’s fitted geometry. The [tests](../tests/shape-casts.test.ts) separately compare 1,000 box paths against continuous separating axes and 9,000 sphere paths against point-to-solid distance, checking interval containment for hits. This experiment covers two target orientations, one travel direction and a limited range of sizes. It does not measure dynamics, solver speed or library-wide accuracy.
 
 ## Reproduce the jump timing check
 

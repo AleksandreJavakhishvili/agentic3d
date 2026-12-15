@@ -2,7 +2,7 @@ import './isolated.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
-import { evaluate, openPhysics, openStudio, type ShapeCast } from '../src/sdk.js'
+import { evaluate, openPhysics, openStudio, type ShapeCast, type ShapeHit } from '../src/sdk.js'
 import { localPose } from '../src/pose.js'
 import example from '../examples/physics.json' with { type: 'json' }
 import level from '../examples/prism-lock.json' with { type: 'json' }
@@ -32,6 +32,14 @@ function scene(shape: string, rotation: XYZ = [0, 0, 0], backend = 'native') {
 }
 function near(actual: number, expected: number) {
   assert.ok(Math.abs(actual - expected) < 1e-6, actual + ' vs ' + expected)
+}
+function checkBounds(hit: ShapeHit | null, expected: number) {
+  const b = hit?.bounds
+  assert.ok(b?.status === 'bounded', JSON.stringify({ hit, expected }))
+  assert.ok(b.lowerMm <= expected && expected <= b.upperMm, JSON.stringify({ b, expected }))
+  assert.ok(b.upperMm - b.lowerMm <= 1e-8)
+  near(new Vector3(...b.separatingAxis).length(), 1)
+  return b
 }
 const forward: ShapeCast = { from: 'pearl', direction: [1, 0, 0], maxDistance: 200, exclude: ['deck'] }
 const path: ShapeCast = {
@@ -66,10 +74,14 @@ for (const backend of ['native', 'rapier']) {
       },
       { ...path, origin: [-10, 4, 0] },
     ]
+    const expected = [5, 4, 5, 3.75, 5, 7 - Math.sqrt(3)]
+    const verified = w.castShapes(probes.map((q) => ({ ...q, verify: true })))
     const hits = w.castShapes(probes)
     hits.forEach((hit, i) => {
       assert.ok(hit?.point && hit.normal)
-      near(hit.distance, [5, 4, 5, 3.75, 5, 7 - Math.sqrt(3)][i])
+      assert.equal(hit.bounds, undefined)
+      checkBounds(verified[i], expected[i])
+      near(hit.distance, expected[i])
       near(hit.center[0], hit.distance - 10)
       near(hit.point[0], -3)
       near(hit.normal[0], i === 5 ? -Math.sqrt(3) / 2 : -1)
@@ -82,6 +94,12 @@ for (const backend of ['native', 'rapier']) {
       assert.equal(hit.normal, null)
       assert.equal(hit.point, null)
     }
+    const [overlap, miss] = w.castShapes([
+      { ...path, origin: [0, 0, 0], verify: true },
+      { ...path, maxDistance: 1, verify: true },
+    ])
+    assert.deepEqual(overlap?.bounds, { status: 'unresolved', reason: 'initial contact', iterations: 0 })
+    assert.equal(miss, null)
     assert.throws(() => w.castShapes([{ ...path, shape: undefined }]), /Specify/)
     assert.throws(() => w.castShapes([{ ...path, margin: -1 }]))
     assert.throws(() => w.castShapes(Array(33).fill(path)))
@@ -124,17 +142,24 @@ test('casts in simulation and traces see the filter at each sample', async (t) =
     base: 1,
     label: 'sweep',
   })
-  const sim = await studio.call('simulate', { revision, steps: 3, stride: 2, casts: [forward] })
+  const sim = await studio.call('simulate', {
+    revision,
+    steps: 3,
+    stride: 2,
+    casts: [{ ...forward, verify: true }],
+  })
   assert.deepEqual(
     sim.frames.map((f) => f.castHits?.[0]?.distance),
     [29, 29, 29],
   )
+  checkBounds(sim.frames[0].castHits![0], 29)
   const trace = await studio.call('trace_game', {
     revision,
     ...route,
-    casts: [forward],
+    casts: [{ ...forward, verify: true }],
     stop: { kind: 'event', type: 'collisions' },
   })
+  checkBounds(trace.samples[0].castHits![0], 29)
   assert.equal(trace.samples.at(-2)?.castHits?.[0]?.body, 'coral_field')
   assert.equal(trace.samples.at(-1)?.castHits?.[0]?.body, 'foam_field')
 })
@@ -278,6 +303,7 @@ test('oriented box sweeps match continuous separating axes', async (t) => {
     const expected = interval(a, axes(rot), p, d)
     const [hit] = w.castShapes([
       {
+        verify: true,
         origin: p.toArray(),
         direction: d.toArray(),
         maxDistance: 30,
@@ -285,7 +311,10 @@ test('oriented box sweeps match continuous separating axes', async (t) => {
       },
     ])
     if (expected === null) assert.equal(hit, null)
-    else near(hit!.distance, expected)
+    else {
+      near(hit!.distance, expected)
+      checkBounds(hit, expected)
+    }
   }
 })
 
@@ -319,7 +348,7 @@ test('9,000 sphere casts match distances to rotated primitive solids', async (t)
         if (gap(l) < gap(r)) b = r
         else a = l
       }
-      const [hit] = w.castShapes([{ ...path, origin, shape: { type: 'sphere', radius } }])
+      const [hit] = w.castShapes([{ ...path, verify: true, origin, shape: { type: 'sphere', radius } }])
       if (gap(b) > 0) {
         assert.equal(hit, null)
         continue
@@ -331,6 +360,31 @@ test('9,000 sphere casts match distances to rotated primitive solids', async (t)
         else b = c
       }
       near(hit!.distance, b)
+      const bounds = checkBounds(hit, b)
+      const witness = new Vector3(...bounds.witnessPoint)
+      const center = new Vector3(...origin).addScaledVector(axis, bounds.upperMm)
+      assert.ok(witness.distanceTo(center) <= radius + 1e-9)
+      const local = witness.applyMatrix4(inverse)
+      if (type === 'sphere') assert.ok(local.length() <= 3 + 1e-9)
+      else {
+        assert.ok(Math.abs(local.z) <= 5 + 1e-9)
+        const extent =
+          type === 'cylinder'
+            ? Math.hypot(local.x, local.y)
+            : Math.max(Math.abs(local.x), Math.abs(local.y))
+        assert.ok(extent <= 3 + 1e-9)
+      }
+      const normal = new Vector3(...bounds.separatingAxis)
+      const along = normal.dot(axis)
+      assert.ok(along < 0)
+      const n = normal.clone().transformDirection(inverse)
+      const support =
+        type === 'sphere'
+          ? 3
+          : 5 * Math.abs(n.z) +
+            3 * (type === 'cylinder' ? Math.hypot(n.x, n.y) : Math.abs(n.x) + Math.abs(n.y))
+      const separation = new Vector3(...origin).dot(normal) + along * bounds.lowerMm - support - radius
+      assert.ok(separation >= -1e-10 && separation < 1e-9)
     }
   }
 })

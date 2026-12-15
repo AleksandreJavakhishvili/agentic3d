@@ -59,6 +59,14 @@ for (const type of ['box', 'cylinder']) {
   const world = await openPhysics(frame)
   const collider = geom(type, 3, 5)
   for (const t of ['box', 'cylinder', 'capsule']) {
+    let largeOursCloser = 0,
+      bounded = 0,
+      unresolved = 0,
+      maxWidth = 0,
+      maxOurs = 0,
+      maxRapier = 0,
+      oursCloser = 0,
+      rapierCloser = 0
     let disagreements = 0,
       confirmedMisses = 0,
       peak = 0,
@@ -77,7 +85,7 @@ for (const type of ['box', 'cylinder']) {
             ? { radius, halfHeight: h }
             : { radius, halfSegment: h }),
       }
-      const query = { origin: p.toArray(), direction: [1, 0, 0], maxDistance: 30, shape }
+      const query = { origin: p.toArray(), direction: [1, 0, 0], maxDistance: 30, shape, verify: true }
       const expected = geom(t, radius, h).castShape(
         p,
         quat(rot, t),
@@ -104,17 +112,45 @@ for (const type of ['box', 'cylinder']) {
         const diff = Math.abs(got.distance - expected.time_of_impact)
         peak = Math.max(peak, diff)
         if (diff > 0.005) large++
+        const b = got.bounds
+        if (b.status !== 'bounded') {
+          unresolved++
+          if (unresolved === 1) console.error(JSON.stringify({ b, query, type, rotation }))
+          continue
+        }
+        bounded++
+        const error = (x) => Math.max(Math.abs(x - b.lowerMm), Math.abs(x - b.upperMm))
+        const minError = (x) => Math.max(0, b.lowerMm - x, x - b.upperMm)
+        maxWidth = Math.max(maxWidth, b.upperMm - b.lowerMm)
+        maxOurs = Math.max(maxOurs, error(got.distance))
+        maxRapier = Math.max(maxRapier, error(expected.time_of_impact))
+        if (error(got.distance) < minError(expected.time_of_impact)) {
+          oursCloser++
+          if (diff > 0.005) largeOursCloser++
+        }
+        if (error(expected.time_of_impact) < minError(got.distance)) rapierCloser++
       }
     }
-    console.log({
-      target: type,
-      probe: t,
-      trials: 30000,
-      disagreements,
-      confirmedMisses,
-      maxDistanceDifferenceMm: peak,
-      overFiveMicrons: large,
-    })
+    console.log(
+      JSON.stringify({
+        target: type,
+        probe: t,
+        trials: 30000,
+        disagreements,
+        confirmedMisses,
+        maxDistanceDifferenceMm: peak,
+        overFiveMicrons: large,
+        bounded,
+        unresolved,
+        maxWidthMm: maxWidth,
+        maxAgenticErrorMm: maxOurs,
+        maxRapierErrorMm: maxRapier,
+        agenticCloser: oursCloser,
+        rapierCloser,
+        inconclusive: bounded - oursCloser - rapierCloser,
+        agenticCloserOverFiveMicrons: largeOursCloser,
+      }),
+    )
   }
   world.free()
 }

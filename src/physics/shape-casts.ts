@@ -9,6 +9,7 @@ import {
   type HitIdentity,
   type QueryWorld,
 } from './query.js'
+import { castBounds, type CastBounds } from './cast-bounds.js'
 import { sweepConvex, type Convex, type CastContact } from './convex-cast.js'
 
 const size = z.number().positive().max(1e6)
@@ -27,6 +28,10 @@ export const castsSchema = z
     z
       .strictObject({
         ...castFields,
+        verify: z
+          .boolean()
+          .optional()
+          .describe('Independently bracket first contact distance for returned hits.'),
         shape: shape
           .optional()
           .describe(
@@ -47,7 +52,7 @@ export const castsSchema = z
     'Sweep convex shapes against rigid bodies at the current pose. Returns nearest hits in order or null for misses.',
   )
 export type ShapeCast = z.input<typeof castsSchema>[number]
-export type ShapeHit = CastContact & HitIdentity
+export type ShapeHit = CastContact & HitIdentity & { bounds?: CastBounds }
 
 function ball(radius: number): Convex {
   return { ball: true, radius, bound: radius, support: () => new Vector3() }
@@ -110,8 +115,15 @@ export function castShapes(queries: ShapeCast[], world: QueryWorld): (ShapeHit |
       const moving = query.shape ? probe(query.shape) : fitted(source!)
       moving.radius += query.margin ?? 0
       moving.bound += query.margin ?? 0
-      return (target, range) =>
-        sweepConvex(moving, origin, direction, fitted(target), target.center, range)
+      return (target, range) => {
+        const fixed = fitted(target)
+        const hit = sweepConvex(moving, origin, direction, fixed, target.center, range)
+        if (!hit || !query.verify) return hit
+        const bounds: CastBounds = hit.initialContact
+          ? { status: 'unresolved', reason: 'initial contact', iterations: 0 }
+          : castBounds(moving, origin, direction, fixed, target.center)
+        return { ...hit, bounds }
+      }
     },
     (q) => !q.shape,
   )

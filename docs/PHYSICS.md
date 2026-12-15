@@ -283,7 +283,7 @@ Use `world.castShapes(queries)` or `session.castShapes(queries)` to check cleara
 (
   export AGENTIC3D_HOME="$(mktemp -d)"
   npm run -s open -- examples/prism-lock.json
-  npm run -s x simulate '{"steps":0,"casts":[{"from":"pearl","direction":[1,0,0],"maxDistance":200,"exclude":["deck"]},{"from":"pearl","shape":{"type":"capsule","halfSegment":2,"radius":2},"direction":[1,0,0],"maxDistance":200,"exclude":["deck"],"margin":1}]}'
+  npm run -s x simulate '{"steps":0,"casts":[{"verify":true,"from":"pearl","direction":[1,0,0],"maxDistance":200,"exclude":["deck"]},{"from":"pearl","shape":{"type":"capsule","halfSegment":2,"radius":2},"direction":[1,0,0],"maxDistance":200,"exclude":["deck"],"margin":1}]}'
 )
 ```
 
@@ -304,6 +304,16 @@ Explicit nonspherical probes accept a world `rotation` in XYZ degrees, default z
 A miss returns null. A hit gives the nearest body and layer, translation distance, translated probe origin (`center`), a target surface `point` and outward `normal`. Starting in contact or overlap returns `initialContact: true`, zero distance and null point and normal. Otherwise `initialContact` is false.
 
 Both backends share a linear scan and a convex support query with a 96-iteration limit. Nonconvergence raises an error. Near grazing contact, floating-point tolerance can affect the reported distance. The sweep holds orientation and target poses fixed. It covers rigid spheres, boxes and cylinders. It does not predict simultaneous target motion or provide continuous collision response. Capsule and hull probes are query geometry only.
+
+#### Check a sweep distance
+
+Set `verify: true` on an individual cast to request a second calculation. The example above brackets the first hit at 29 mm. The ordinary query result stays unchanged except for the optional `bounds` field.
+
+- With `status: "bounded"`, compare the ordinary distance with `lowerMm` and `upperMm`. The larger absolute difference from either endpoint estimates the worst distance error. A bounded interval can expose a discrepancy with the ordinary query.
+- `separatingAxis` is the unit world direction of the supporting plane used for the lower bound. At the lower distance, project the target and moving probe onto this direction to check separation. At the upper distance, check that the world-space `witnessPoint` lies in both shapes within numerical tolerance.
+- `status: "unresolved"` reports initial contact, a degenerate basis, roundoff or the 128-iteration limit. A miss still returns null. The check concerns only the reported collider pair. It cannot rule out a missed earlier body.
+
+The second calculation shares fitted geometry and support functions with the fast query. It works in a basis aligned with travel. Each support point of target minus probe gives a feasible displacement. A triangle spanning the travel axis gives a feasible contact by convex combination. Its parallel supporting plane bounds the earliest possible entry. Iteratively replacing one vertex tightens the interval without reading the original distance, normal or simplex. The stopping width is 10⁻⁸ mm or a larger scale-dependent floating-point tolerance. This is a numerical check, outside the Lean proofs. See [reference tests and comparison](PHYSICS-COVERAGE.md#reproduce-the-shape-query-comparison).
 
 ## Walking characters
 
