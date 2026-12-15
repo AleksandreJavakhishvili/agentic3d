@@ -42,7 +42,7 @@ test('simulation and game replay identify the same unresolved slider lock before
   const { revision } = await studio.call('replace', {
     base: (await studio.call('inspect', {})).revision,
     label: 'Joint stress',
-    scene: jointStress('exponential'),
+    scene: jointStress('redundant'),
   })
   const args = { revision, stride: 12, observe: ['middle'], stop }
   const run = await studio.call('simulate', { ...args, steps: 12, capture: true })
@@ -69,8 +69,13 @@ test('simulation and game replay identify the same unresolved slider lock before
   )
 })
 
+test('integrated slider arrests spin about a locked axis', async () => {
+  const run = await simulate(evaluate(jointStress('exponential', 5)), 2, 1, { profile: true })
+  assert.ok(run.jointResiduals!.angularRadS!.value < 1e-9)
+})
+
 test('angular breakpoints respect joint selection', async () => {
-  const frame = evaluate(jointStress('exponential', 5))
+  const frame = evaluate(jointStress('redundant', 5))
   const angular = { ...stop, metric: 'angularRadS' } as const
   const run = await simulate(frame, 2, 1, { stop: angular })
   assert.ok(run.breakpoint?.kind === 'jointResidual' && run.breakpoint.value > 4)
@@ -79,8 +84,8 @@ test('angular breakpoints respect joint selection', async () => {
   assert.equal(other.jointResiduals!.checked, 4)
 })
 
-for (const mount of ['slider', 'boundary'] as const)
-  test('transverse load stays locked on a passive ' + mount, async () => {
+for (const mount of ['slider', 'boundary', 'exponential', 'sustained'] as const)
+  test(mount + ' keeps transverse motion locked', async () => {
     const run = await simulate(evaluate(jointStress(mount)), 4, 1, { profile: true, stop })
     assert.equal(run.breakpoint, null)
     assert.ok(run.jointResiduals!.linearMmS!.value < 1e-9)
@@ -183,7 +188,7 @@ test('a hinge at a stop transfers spin only in the blocked direction', async (t)
 })
 
 test('axial excess alone triggers the breakpoint with a powered slider at its stop', async () => {
-  const scene = jointStress('exponential')
+  const scene = jointStress('redundant')
   const first = scene.physics!.joints!.first
   assert.ok(first.type === 'slider')
   first.axis = [1, 0, 0]
@@ -198,8 +203,8 @@ test('a joint breakpoint needs the native solver', async () => {
   await assert.rejects(simulate(evaluate(scene), 1, 1, { stop }), /require native joints/)
 })
 
-for (const mode of ['motor', 'predictive'] as const)
-  test('a ' + mode + ' slider stays on the stop under axial load', async (t) => {
+for (const mode of ['motor', 'predictive', 'exponential', 'sustained'] as const)
+  test(mode + ' slider stays on the stop under axial load', async (t) => {
     const scene = jointStress(mode)
     const first = scene.physics!.joints!.first
     assert.ok(first.type === 'slider')
@@ -240,6 +245,84 @@ test('linked motor follows the implicit drive law and both effort caps', async (
     for (const n of ['middle', 'right'])
       assert.ok(Math.abs(w.motion(n).velocityMmS[0] - impulse / 1.001) < 1e-10)
   }
+  if (process.env.TEST_LEAN) {
+    const proof = await verifyJointSolves(samples)
+    assert.equal(proof.status, 'verified', JSON.stringify(proof))
+  }
+})
+
+test('linked integrated drives certify the final cap transition and stop response', async (t) => {
+  const samples: JointSolve[] = []
+  for (const [mode, velocity, force, maxEffort] of [
+    ['exponential', 0, 1, 100],
+    ['sustained', 15, 3, 1],
+    ['exponential', 17, -3, 1],
+    ['exponential', -20, 0, 1],
+  ] as const) {
+    const scene = jointStress(mode)
+    const first = scene.physics!.joints!.first
+    assert.ok(first.type === 'slider' && first.motor && 'velocity' in first.motor)
+    first.axis = [1, 0, 0]
+    first.motor.velocity = velocity
+    first.motor.maxEffort = maxEffort
+    if (velocity) first.limits = [-1, 1]
+    scene.physics!.forces![0].newtons = [force, 0, 0]
+    const w = await openPhysics(evaluate(scene), {
+      onJointSolve: (s) => samples.push(s),
+      jointResiduals: true,
+    })
+    t.after(() => w.free())
+    for (let i = 0; i < 3; i++) w.step()
+    assert.ok(w.jointResiduals!.summary().linearMmS!.value < 1e-9)
+  }
+  const transition = samples.find((s) => {
+    const p = s.joints[0].control!.exponential!
+    return p.leading > 0 && p.leading < s.seconds
+  })
+  assert.ok(transition)
+  assert.ok(samples.some((s) => s.joints[0].limit > 0))
+  if (process.env.TEST_LEAN) {
+    const proof = await verifyJointSolves(samples)
+    assert.equal(proof.status, 'verified', JSON.stringify(proof))
+    const altered = structuredClone(transition)
+    altered.joints[0].control!.exponential!.leading *= 0.9
+    const rejection = await verifyJointSolves([altered])
+    assert.equal(rejection.status, 'rejected')
+  }
+})
+
+test('two integrated drives sharing a light link agree in either joint order', async (t) => {
+  const samples: JointSolve[] = []
+  const scene = jointStress('exponential')
+  const physics = scene.physics!
+  const first = physics.joints!.first
+  assert.ok(first.type === 'slider' && first.motor && 'velocity' in first.motor)
+  first.axis = [1, 0, 0]
+  first.limits = [-1, 1]
+  first.motor.velocity = 17
+  first.motor.maxEffort = 1
+  const second = {
+    ...first,
+    a: 'middle',
+    b: 'right',
+    motor: { ...first.motor, velocity: -9, predictTravel: 'sustained' as const },
+  }
+  physics.forces![0].newtons = [-3, 0, 0]
+  const results: number[][] = []
+  for (const joints of [
+    { first, second },
+    { second, first },
+  ]) {
+    const world = await openPhysics(evaluate({ ...scene, physics: { ...physics, joints } }), {
+      onJointSolve: (s) => samples.push(s),
+    })
+    t.after(() => world.free())
+    for (let i = 0; i < 3; i++) world.step()
+    const speeds = ['left', 'middle', 'right'].map((n) => world.motion(n).velocityMmS[0])
+    assert.ok(Math.abs(speeds[0] + 0.001 * speeds[1] + speeds[2] + 3000 * world.dt) < 1e-9)
+    results.push(speeds)
+  }
+  for (const [i, value] of results[0].entries()) assert.ok(Math.abs(value - results[1][i]) < 1e-9)
   if (process.env.TEST_LEAN) {
     const proof = await verifyJointSolves(samples)
     assert.equal(proof.status, 'verified', JSON.stringify(proof))

@@ -3,9 +3,19 @@ import stress from './contact-stress.json' with { type: 'json' }
 
 // A one-tick force pulse must accelerate both heavy bodies through a light link.
 export function jointStress(
-  mount: 'fixed' | 'slider' | 'boundary' | 'motor' | 'predictive' | 'exponential' = 'fixed',
+  mount:
+    | 'fixed'
+    | 'slider'
+    | 'boundary'
+    | 'motor'
+    | 'predictive'
+    | 'exponential'
+    | 'sustained'
+    | 'redundant' = 'fixed',
   spin = 0,
 ) {
+  const drive = mount === 'redundant' ? 'exponential' : mount
+  const second = { type: 'fixed', a: 'middle', b: 'right' }
   const first = { a: 'left', b: 'middle' }
   return sceneSchema.parse({
     ...stress,
@@ -25,19 +35,27 @@ export function jointStress(
                 type: 'slider',
                 axis: [0, 1, 0],
                 limits: [mount === 'slider' ? -1 : 0, 1],
-                ...(mount === 'motor' || mount === 'predictive' || mount === 'exponential'
+                ...(drive === 'motor' ||
+                drive === 'predictive' ||
+                drive === 'exponential' ||
+                drive === 'sustained'
                   ? {
                       motor: {
                         velocity: 0,
                         damping: 60,
                         maxEffort: 100,
-                        predictTravel: mount === 'exponential' ? 'exponential' : mount === 'predictive',
+                        predictTravel:
+                          drive === 'exponential' || drive === 'sustained'
+                            ? drive
+                            : drive === 'predictive',
                       },
                     }
                   : {}),
               }
             : { ...first, type: 'fixed' },
-        second: { type: 'fixed', a: 'middle', b: 'right' },
+        // Duplicate constraints intentionally exercise the singular fallback.
+        ...(mount === 'redundant' ? { parallel: second } : {}),
+        second,
       },
       forces: [{ target: 'left', start: 3, end: 3, newtons: [1, 0, 0] }],
     },

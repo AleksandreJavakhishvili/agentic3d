@@ -207,20 +207,36 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
   let driveGain = 0,
     driveTarget = 0,
     driveCap = 0
+  let driveLoad = 0,
+    driveSpeed = 0
+  function proposal(h: number, free: number) {
+    return velocityDrive(
+      h,
+      driveSpeed - free + h * driveLoad,
+      driveGain,
+      driveLoad,
+      motor!.maxEffort * axial!.diagonal,
+    )
+  }
   // With a time interval these are velocity rows. Without one, solve
   // displacements on proxy bodies, including any existing penetration.
-  function equations(left: Body, right: Body, h?: number) {
+  function equations(left: Body, right: Body, h?: number, estimate?: number) {
     const rows = locked.map((r) => r.equation(left, right, h ? 0 : -r.error))
     if (h && axial && driveCap) {
-      const r = axial.equation(
-        left,
-        right,
-        driveTarget / driveGain,
-        0,
-        applied / axial.diagonal,
-        driveCap,
-      )
-      r.compliance = axial.diagonal / (h * driveGain)
+      let target = driveTarget / driveGain
+      let compliance = axial.diagonal / (h * driveGain)
+      if (integrated) {
+        // The derivative of final speed with respect to incoming speed is
+        // exp(-damping * uncapped time). Constant-effort phases have unit
+        // derivative. Keep a finite tangent even for an entirely capped step.
+        const free = estimate ?? axial.speed() - applied - stopped
+        const p = proposal(h, free)
+        const response = clamp(-Math.expm1(-driveGain * (h - p.leading - p.trailing)), 1e-8, 1 - 1e-10)
+        target = free + p.impulse / response
+        compliance = (axial.diagonal * (1 - response)) / response
+      }
+      const r = axial.equation(left, right, target, 0, applied / axial.diagonal, driveCap)
+      r.compliance = compliance
       rows.push(r)
     }
     if (axial && limits && !(h && mode && !driveCap)) {
@@ -233,23 +249,62 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     return rows
   }
   const speedBefore = observe && motor && axial ? axial.speed() : 0
-  let exponential: NonNullable<Reaction['control']>['exponential']
   let applied = 0,
     stopped = 0
   return {
     locked,
     a,
     b,
-    coupled: !integrated,
+    get nonlinear() {
+      return integrated && driveCap > 0
+    },
+    // Evaluate the original capped law at the corrected free speed. The
+    // velocity solve determines the net impulse. At an engaged stop the
+    // implicit drive law splits that impulse between motor and stop.
+    checkDrive(h: number, rows: ReturnType<typeof equations>) {
+      const drive = rows[locked.length]
+      const stop = limits
+        ? rows[locked.length + 1].normal.total() - rows[locked.length + 2].normal.total()
+        : 0
+      const total = (drive.normal.total() + stop) * axial!.diagonal
+      const speed = axial!.speed()
+      const free = speed - total
+      const p = proposal(h, free)
+      const trial = free + p.impulse
+      const safe = limits ? clamp(trial, lower(h), upper(h)) : trial
+      const cap = driveCap * axial!.diagonal
+      const motorImpulse =
+        trial === safe ? total : clamp(h * (driveTarget - driveGain * safe), -cap, cap)
+      const limitImpulse = total - motorImpulse
+      const accepted =
+        Math.abs(safe - speed) < 5e-11 &&
+        Math.abs(motorImpulse) <= cap + 1e-9 &&
+        (trial === safe || (safe - trial) * limitImpulse >= 0)
+      return {
+        free,
+        accepted,
+        commit() {
+          applied = motorImpulse
+          stopped = limitImpulse
+        },
+      }
+    },
     equations,
     excess,
     poseError: limits ? Math.abs(value - clamp(value, ...limits)) : 0,
     unresolved(h: number) {
       if (locked.some((row) => Math.abs(row.speed()) > 1e-9)) return true
       if (axial && driveCap) {
-        const cap = driveCap * axial.diagonal
-        if (Math.abs(applied - clamp(h * (driveTarget - driveGain * axial.speed()), -cap, cap)) > 1e-9)
-          return true
+        if (integrated) {
+          const free = axial.speed() - applied - stopped
+          const trial = free + proposal(h, free).impulse
+          const safe = limits ? clamp(trial, lower(h), upper(h)) : trial
+          if (Math.abs(safe - axial.speed()) > 5e-11) return true
+        } else {
+          const cap = driveCap * axial.diagonal
+          if (Math.abs(applied - clamp(h * (driveTarget - driveGain * axial.speed()), -cap, cap)) > 1e-9)
+            return true
+        }
       }
       if (!limits || !axial) return false
       const error = stopped === 0 ? excess(h) : axial.speed() - (stopped > 0 ? lower(h) : upper(h))
@@ -306,7 +361,14 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       if (config.type === 'hinge' && travel > 0.75) return false
       return !limits || (value - travel > limits[0] && value + travel < limits[1])
     },
-    reaction(target?: number): Reaction {
+    reaction(h: number, target?: number): Reaction {
+      // A neighboring constraint can still change the endpoint speed
+      // after the last scalar pass. Certify the free drive at that final
+      // speed, leaving the actual applied and stopped impulses unchanged.
+      const exponential =
+        integrated && axial && driveCap
+          ? { load: driveLoad, ...proposal(h, axial.speed() - applied - stopped) }
+          : undefined
       return {
         name: j.name,
         type: config.type,
@@ -442,17 +504,10 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       if (motor && integrated && target !== undefined) {
         // Recompute using the current accumulated impulse on every
         // pass. Impacts and other joints stay in the starting speed.
-        const load = axialAcceleration(axial.response) + contactKick / h
-        const initial = speed - previous - h * load
-        const proposal = velocityDrive(
-          h,
-          target - initial,
-          motor.damping,
-          load,
-          motor.maxEffort * axial.diagonal,
-        )
-        applied = proposal.impulse
-        if (audited) exponential = { load, ...proposal }
+        driveSpeed = target
+        driveLoad = axialAcceleration(axial.response) + contactKick / h
+        const p = proposal(h, speed - previous)
+        applied = p.impulse
       } else
         applied = clamp((previous * (h * gain) + h * (drive - gain * speed)) / (1 + h * gain), -cap, cap)
       stopped = 0
@@ -478,7 +533,7 @@ function jointGroups(constraints: ReturnType<typeof block>[]) {
 // repair as a real velocity impulse would inject energy into the next tick.
 function refinePose(constraints: ReturnType<typeof block>[]) {
   for (const group of jointGroups(constraints)) {
-    if (group.length < 2 || group.some((c) => !c.coupled)) continue
+    if (group.length < 2) continue
     if (!group.some((c) => c.poseError > 1e-10 || c.locked.some((row) => Math.abs(row.error) > 1e-10)))
       continue
     const copies = new Map<Body, Body>()
@@ -500,13 +555,13 @@ function refinePose(constraints: ReturnType<typeof block>[]) {
 
 // Scalar passes can leave substantial speed on locked axes when a light
 // body joins heavy neighbors. Correct each isolated component together.
-// An exponential drive or contact needs its own coupled response.
+// A contact needs its own coupled response.
 function refineLocked(
   h: number,
   constraints: ReturnType<typeof block>[],
   contacts?: ReturnType<typeof constraint>[],
 ) {
-  const unresolved = (c: ReturnType<typeof block>) => c.coupled && c.unresolved(h)
+  const unresolved = (c: ReturnType<typeof block>) => c.unresolved(h)
   if (constraints.length < 2 || !constraints.some(unresolved)) return
   const touching = new Set<object>()
   for (const c of contacts ?? []) {
@@ -517,14 +572,45 @@ function refineLocked(
     if (
       group.length < 2 ||
       !group.some(unresolved) ||
-      group.some((c) => !c.coupled || touching.has(c.a) || touching.has(c.b))
+      group.some((c) => touching.has(c.a) || touching.has(c.b))
     )
       continue
+    if (group.some((c) => c.nonlinear)) {
+      refineDrives(group, h)
+      continue
+    }
     const rows = group.flatMap((c) => c.equations(c.a, c.b, h))
     if (!refineNormals(rows)) continue
     for (const row of rows) row.record()
   }
 }
+// Each tangent is solved from the same scalar result. A singular or
+// unconverged trial must leave both motion and reaction evidence intact.
+function refineDrives(group: ReturnType<typeof block>[], h: number) {
+  const saved = Array.from(new Set(group.flatMap((c) => [c.a, c.b])), (body) => ({
+    body,
+    velocity: body.velocity.clone(),
+    spin: body.spin.clone(),
+  }))
+  const estimates: (number | undefined)[] = []
+  for (let i = 0; i < 12; i++) {
+    const sets = group.map((c, j) => c.equations(c.a, c.b, h, estimates[j]))
+    const rows = sets.flat()
+    if (!refineNormals(rows)) return
+    const results = group.map((c, j) => (c.nonlinear ? c.checkDrive(h, sets[j]) : undefined))
+    if (results.every((r) => !r || r.accepted)) {
+      for (const row of rows) row.record()
+      for (const result of results) result?.commit()
+      return
+    }
+    for (const { body, velocity, spin } of saved) {
+      body.velocity.copy(velocity)
+      body.spin.copy(spin)
+    }
+    results.forEach((r, j) => (estimates[j] = r?.free))
+  }
+}
+
 function add(change: Change, response: Change, scale: number) {
   change.linear.addScaledVector(response.linear, scale)
   change.first.addScaledVector(response.first, scale)
@@ -832,7 +918,7 @@ export function nativeJoints(
           record(index, subdivision, within, joint.name, Math.sqrt(linear), Math.sqrt(angular))
         }
       if (sink && capture && blocks.length) {
-        const joints = blocks.map((b) => b.constraint.reaction(b.target))
+        const joints = blocks.map((b) => b.constraint.reaction(h, b.target))
         sink({ seconds: h, bodies: capture(joints), joints })
       }
       if (observer)
