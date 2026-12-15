@@ -4,6 +4,7 @@ import { localPose } from '../pose.js'
 import {
   castFields,
   queryBatch,
+  candidateDistance,
   xyz,
   type Collider,
   type HitIdentity,
@@ -226,10 +227,13 @@ function hits(queries: Query[], world: CastWorld): (ShapeHit | null)[] {
     (query, origin, direction, source) => {
       const moving = movingShape(query, source)
       return (target, range, name) => {
-        const fixed = fitted(target)
         const path = targetPath(query, direction, world, name, target.center)
         const axis = path?.axis ?? direction
-        const hit = sweepConvex(moving, origin, axis, fixed, target.center, path?.range(range) ?? range)
+        const travel = path?.range(range) ?? range
+        const closest = candidateDistance(origin, axis, travel, target, moving.bound)
+        if (closest === null) return null
+        const fixed = fitted(target)
+        const hit = sweepConvex(moving, origin, axis, fixed, target.center, travel, closest)
         if (!hit) return null
         const result: ShapeHitWithoutIdentity = hit
         if (query.durationSeconds !== undefined)

@@ -48,6 +48,17 @@ The joint tests cover individual mounts, [independent inertia checks](../verific
 
 Use the [physics benchmark](PHYSICS-BENCHMARK.md) separately for speed and error. The 512-body tests measure step time and repeatability. Matching final hashes across repetitions of a backend says nothing about agreement between backends or physical validity.
 
+## Reproduce the query grid timing
+
+Run `node --import tsx benchmarks/physics/query-grid.mjs`. The SDK opens a native world with 512 fixed boxes, spheres and cylinders in a grid. Half the vertical paths hit. The script checks body names, hashes complete sample results, then times 40 batches per round. The median excludes one warmup round and includes seven measured rounds. To compare with commit `b2fbb52`, copy the same benchmark into that checkout.
+
+| Work per round | Before | With early rejection |
+| --- | ---: | ---: |
+| 5,120 rays | 122.8 ms | 57.5 ms |
+| 1,280 tilted box sweeps | 67.5 ms | 24.7 ms |
+
+Both sample hashes matched on one Mac with Node v24.22.1. This measures sparse queries, including parsing and collider sampling. Dense scenes, single queries and the optional independent verification pass have different costs. The [boundary tests](../tests/shape-casts.test.ts) cover a hit at the last point of travel, stationary clearance and targets crossing a stationary probe.
+
 ## Reproduce the aligned box timing
 
 Run `node --import tsx benchmarks/physics/aligned-boxes.mjs` in the studio. Each round submits 2,000 batches of 32 queries to the SDK against a single fixed box. The benchmark checks 50,000 hits across 64,000 casts, discards one warmup round and reports the median of seven rounds. This includes schema validation and pose sampling. Optional verification is off.

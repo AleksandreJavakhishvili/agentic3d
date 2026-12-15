@@ -1308,3 +1308,33 @@ test('a clearance radius below the coordinate spacing keeps an exterior normal',
     assert.deepEqual(hit.point, [-3, 0, 0])
   }
 })
+
+test('batch pruning keeps terminal corner hits and accounts for the entire probe and margin', async (t) => {
+  const w = await openPhysics(scene('box'))
+  t.after(() => w.free())
+  const corner = { origin: [3, 3, 15] as XYZ, direction: [0, 0, -1] as XYZ, maxDistance: 10 }
+  const rays = w.castRays([corner, { ...corner, origin: [0, 0, 0] }])
+  near(rays[0]!.distance, 10)
+  near(rays[1]!.distance, 5)
+  const wide: ShapeCast = {
+    ...corner,
+    origin: [5, 5, 17],
+    shape: { type: 'box', halfExtents: [2, 2, 2] },
+  }
+  const rounded: ShapeCast = {
+    ...corner,
+    origin: [10, 0, 0],
+    maxDistance: 0,
+    shape: { type: 'sphere', radius: 1 },
+    margin: 6,
+  }
+  const { castHits, castMisses } = w.castReport([
+    wide,
+    rounded,
+    { ...rounded, origin: [10.01, 0, 0], verify: true },
+  ])
+  near(castHits[0]!.distance, 10)
+  assert.equal(castHits[1]?.initialContact, true)
+  assert.equal(castHits[2], null)
+  assert.equal(castMisses?.[2]?.status, 'separated')
+})

@@ -4,7 +4,7 @@ import { castBoxes, alignedBoxes } from './box-cast.js'
 import { exactContact, exactSphereEntry } from './exact-contact.js'
 import { Vector3, type Quaternion } from 'three'
 import { boxPathEntry } from './sphere-entry.js'
-import { sphereDistance } from './query.js'
+import { segmentDistance, sphereDistance } from './query.js'
 
 // A support function returns the extreme offset along a unit world direction.
 // Keep spherical radii separate so a ball and a capsule have point and segment cores.
@@ -92,6 +92,7 @@ export function sweepConvex(
   target: Convex,
   center: Vector3,
   range: number,
+  closestRadius = segmentDistance(origin, direction, range, center),
 ): CastContact | null {
   const start = origin.clone().sub(center)
   const extent = probe.bound + target.bound
@@ -99,8 +100,6 @@ export function sweepConvex(
   const roundoff = 64 * Number.EPSILON * (initial + extent)
   const eps = 1e-9 * Math.max(1, extent) + roundoff
   // Reject targets outside the bounding sphere of the closest path point.
-  const projection = Math.max(0, Math.min(range, -start.dot(direction)))
-  const closestRadius = start.clone().addScaledVector(direction, projection).length()
   if (closestRadius > extent + eps) return null
 
   const boxes = alignedBoxes(probe, target)

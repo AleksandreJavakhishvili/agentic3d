@@ -2,6 +2,7 @@ import { Ray, Vector3 } from 'three'
 import { z } from 'zod'
 import {
   sphereDistance,
+  candidateDistance,
   castFields,
   queryBatch,
   type HitIdentity,
@@ -73,6 +74,7 @@ export function castRays(queries: RayQuery[], world: QueryWorld): (RayHit | null
   const local = new Ray(),
     normal = new Vector3()
   return queryBatch(raysSchema.parse(queries), world, (_, origin, direction) => (shape, range) => {
+    if (candidateDistance(origin, direction, range, shape) === null) return null
     local.origin.copy(origin).sub(shape.center).applyQuaternion(shape.inverse)
     local.direction.copy(direction).applyQuaternion(shape.inverse).normalize()
     const t = distance(local, shape, normal)

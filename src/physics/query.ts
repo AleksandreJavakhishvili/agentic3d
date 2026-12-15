@@ -112,6 +112,31 @@ export function queryBatch<Query extends z.output<typeof base>, Hit extends { di
   })
 }
 
+// Work in relative coordinates before rotating a ray or constructing a
+// support function. Direction is unit length, including for relative paths.
+export function segmentDistance(origin: Vector3, direction: Vector3, range: number, center: Vector3) {
+  const x = center.x - origin.x,
+    y = center.y - origin.y,
+    z = center.z - origin.z
+  const t = Math.max(0, Math.min(range, x * direction.x + y * direction.y + z * direction.z))
+  return Math.sqrt((x - t * direction.x) ** 2 + (y - t * direction.y) ** 2 + (z - t * direction.z) ** 2)
+}
+
+// The fitted half diagonal encloses every primitive, including round shapes.
+// Keep the convex solver's grazing allowance plus padding for long rays.
+export function candidateDistance(
+  origin: Vector3,
+  direction: Vector3,
+  range: number,
+  target: Collider,
+  bound = 0,
+) {
+  const extent = target.half.length() + bound
+  const pad = 1e-9 * Math.max(1, extent) + 128 * Number.EPSILON * (range + extent)
+  const distance = segmentDistance(origin, direction, range, target.center)
+  return distance > extent + pad ? null : distance
+}
+
 export function sphereDistance(origin: Vector3, direction: Vector3, radius: number) {
   // Project before squaring to retain small offsets on long rays.
   const center = -origin.dot(direction)
