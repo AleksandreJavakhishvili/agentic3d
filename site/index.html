@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Agentic3D — A local 3D studio for AI agents</title>
+    <meta
+      name="description"
+      content="Build models, test physics and publish playable scenes with your own AI agent. Explore Agentic3D renders, fly a drone and try a motor-driven game."
+    />
+    <meta name="theme-color" content="#121415" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <a class="logo" href="./"
+        ><svg
+          viewBox="0 0 32 32"
+          width="31"
+          height="31"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M16 2 30 26H2Z M16 2v16L2 26m14-8 14 8" /></svg
+        >Agentic3D</a
+      >
+      <nav>
+        <a href="#play">Demos</a><a href="#start">Setup</a
+        ><a href="https://github.com/AleksandreJavakhishvili/agentic3d">GitHub ↗</a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <div>
+          <span class="label">Studio preview &nbsp; / &nbsp; v0.2.0-alpha.1</span>
+          <h1>A 3D studio<br />for your <em>agent.</em></h1>
+          <p>
+            Ask your agent to model a pendant, test a mechanism or build a game. Review the result on
+            your machine and return to any saved revision.
+          </p>
+          <div class="actions">
+            <a class="button" href="#start">Get started <span>↓</span></a
+            ><a href="#play">Try a demo ↘</a>
+          </div>
+        </div>
+        <figure>
+          <img id="render" src="pendant.webp" alt="Gold openwork pendant with a faceted teal gemstone" />
+          <figcaption>
+            <div aria-live="polite">
+              <small id="count">01 / 03</small><b id="caption">Openwork pendant</b>
+            </div>
+            <div class="controls">
+              <button aria-label="Previous render">←</button><button aria-label="Next render">→</button>
+            </div>
+          </figcaption>
+        </figure>
+      </section>
+      <section class="features">
+        <article>
+          <small>01 / CREATE</small>
+          <h3>Author a scene</h3>
+          <p>
+            Connect your agent via MCP, CLI or SDK. Define geometry in millimetres, assign materials and
+            export GLB or STEP for supported solids.
+          </p>
+          <a href="https://github.com/AleksandreJavakhishvili/agentic3d/blob/main/docs/COMPOSE.md"
+            >Assembly guide ↗</a
+          >
+        </article>
+        <article>
+          <small>02 / RENDER</small>
+          <h3>Compare lighting</h3>
+          <p>
+            Change exposure, light positions or gemstone cuts. Compare previews before saving a revision.
+            Render locally on CPU or supported Apple GPUs.
+          </p>
+          <a href="https://github.com/AleksandreJavakhishvili/agentic3d/blob/main/docs/PORTABLE.md"
+            >Diamond Lab ↗</a
+          >
+        </article>
+        <article>
+          <small>03 / SIMULATE</small>
+          <h3>Test motion</h3>
+          <p>
+            Run fixed steps with Rapier or the experimental Agentic3D solver. Inspect contacts and motor
+            loads, then replay the same inputs offline.
+          </p>
+          <a
+            href="https://github.com/AleksandreJavakhishvili/agentic3d/blob/main/docs/PHYSICS-COVERAGE.md"
+            >Physics coverage ↗</a
+          >
+        </article>
+      </section>
+      <section id="play">
+        <small>PLAY / WEBGL 2 + WEBASSEMBLY</small>
+        <h2>Run it in your browser.</h2>
+        <div class="games">
+          <article>
+            <a href="drone-park.html"
+              ><img src="flight.webp" alt="Quadcopter approaching a gate in Drone Park" />
+              <h3>Fly Drone Park ↗</h3></a
+            >
+            <p>
+              Steer a quadcopter through the gates. Press P to replay a recorded flight and T to inspect
+              the graphics adapter.
+            </p>
+          </article>
+          <article>
+            <a href="return-trip.html"
+              ><img src="trip.webp" alt="Motorized shuttle and timing marks in Return Trip" />
+              <h3>Play Return Trip ↗</h3></a
+            >
+            <p>
+              Tap Space when the stripe enters mint. Reverse the shuttle twice before time runs out, or
+              choose Watch replay to see a winning run.
+            </p>
+          </article>
+        </div>
+        <p>
+          Use a desktop keyboard. Both demos also run offline from the
+          <a href="https://github.com/AleksandreJavakhishvili/agentic3d/releases/tag/v0.2.0-alpha.1"
+            >prerelease downloads ↗</a
+          >.
+        </p>
+      </section>
+      <section id="start">
+        <div>
+          <small>SETUP / FROM SOURCE</small>
+          <h2>Run locally.</h2>
+          <p>
+            Start with Node 24, npm, Git and stable Rust via rustup. CPU rendering needs a C++20
+            compiler. CAD and video exports have additional dependencies.
+          </p>
+          <a href="https://github.com/AleksandreJavakhishvili/agentic3d#agent-access"
+            >Connect your agent ↗</a
+          >
+        </div>
+        <div class="shell">
+          <button id="copy" hidden>Copy</button>
+          <pre><code>git clone --branch v0.2.0-alpha.1 https://github.com/AleksandreJavakhishvili/agentic3d.git
+cd agentic3d
+npm ci
+rustup target add wasm32-unknown-unknown
+npm run core:build
+npm run -s x -- --compact inspect
+npm run dev</code></pre>
+        </div>
+      </section>
+    </main>
+    <footer>
+      Agentic3D · Early preview
+      <a href="https://github.com/AleksandreJavakhishvili/agentic3d/issues">Report an issue ↗</a>
+    </footer>
+    <script src="gallery.js"></script>
+  </body>
+</html>

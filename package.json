@@ -9,6 +9,7 @@
     "x": "tsx src/cli.ts",
     "mcp": "tsx src/mcp.ts",
     "build": "tsc --noEmit && vite build",
+    "site": "npm run core:build && node --import tsx tools/site.mjs",
     "study": "tsx examples/study.ts",
     "open": "tsx tools/example.ts",
     "review": "node tools/review.mjs",

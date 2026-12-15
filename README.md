@@ -1,5 +1,7 @@
 # Agentic3D Studio
 
+[Project page and playable demos](https://aleksandrejavakhishvili.github.io/agentic3d/) · [Download the preview](https://github.com/AleksandreJavakhishvili/agentic3d/releases/tag/v0.2.0-alpha.1) · [Release notes](docs/RELEASE.md)
+
 Agentic3D is a local 3D creation environment operated by external agents. The CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or [desktop viewer](docs/DESKTOP.md). Two native renderers run independently of third-party 3D applications.
 
 For a short working script, see [Author an assembly](docs/COMPOSE.md) or call `authoring_guide` via CLI, SDK or MCP. [Agent and renderer measurements](benchmarks/cost/README.md) include the comparison scripts.
@@ -131,3 +133,7 @@ Run `npm run showcase` to produce five standalone HTML games, a modeled tea set,
 [One-shot character comparison](benchmarks/pip/README.md) pairs independent Codex builds from one red panda courier brief.
 
 Add `"select":["/exposure","/lights/key/power"]` to `inspect`, `edit`, `replace` or `restore` to receive just those values and revision metadata. See [revision review](docs/REVISIONS.md) for selection, field diffs, conflict detection and the read-only history panel.
+
+## Project website
+
+Run `npm run site` to compile the shared core and package Drone Park and Return Trip with the static page in `release/site`. Run `node tools/site-test.mjs` with Chrome installed to check the local page offline, including the gallery and winning replay. Pass a deployed URL to the same command to check the public copy.
