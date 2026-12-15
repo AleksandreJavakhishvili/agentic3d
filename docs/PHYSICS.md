@@ -360,13 +360,25 @@ The returned frames include tick zero and the first overlapping tick. The query 
 
 #### Check a sweep distance
 
-Set `verify: true` on an individual cast to request a second calculation. The Prism Lock example brackets the first hit at 29 mm. The ordinary query result stays unchanged except for the optional `bounds` field.
+Set `verify: true` on an individual cast to request a second calculation. The Prism Lock example brackets the first hit at 29 mm. Read `bounds` for the distance interval and `overlap` for a separate check of an initial contact.
 
 - With `status: "bounded"`, compare the ordinary distance with `lowerMm` and `upperMm`. The larger absolute difference from either endpoint estimates the worst distance error. A bounded interval can expose a discrepancy with the ordinary query.
 - `separatingAxis` is the unit world direction of the supporting plane used for the lower bound. At the lower distance, project the target and moving probe onto this direction to check separation. At the upper distance, check that the world-space `witnessPoint` lies in both shapes within numerical tolerance.
 - `status: "unresolved"` reports initial contact, a degenerate basis, roundoff or the 128-iteration limit. These hit bounds concern only the reported collider pair. Read the separate order check to compare other bodies.
 
 The second calculation shares fitted geometry and support functions with the fast query. It works in a basis aligned with travel. Each support point of target minus probe gives a feasible displacement. A triangle spanning the travel axis gives a feasible contact by convex combination. Its parallel supporting plane bounds the earliest possible entry. Iteratively replacing one vertex tightens the interval without reading the original distance, normal or simplex. The requested width is 10⁻⁸ mm of relative travel, tightened to target 10⁻⁸ mm of probe travel for moving probes or 10⁻⁸ seconds for stationary probes. Floating-point precision can impose a larger scale-dependent tolerance. This is a numerical check, outside the Lean proofs. See [reference tests and comparison](PHYSICS-COVERAGE.md#reproduce-the-shape-query-comparison).
+
+#### Check an initial overlap
+
+A hit at zero travel has no preceding separated pose. Its entry distance and ordering checks stay unresolved. With `verify: true`, the engine separately checks whether the selected shapes share a point at the sampled pose. For the marble breakpoint above, read `frames.at(-1).castHits[0].overlap`.
+
+| Status | Evidence |
+| --- | --- |
+| `overlap` | `witnessPoint` is a world-space point shared by the target and the probe including any margin, to numerical precision. |
+| `separated` | A supporting plane gives positive `gapMm` along `separatingAxis`. The fast hit and second calculation disagree. |
+| `unresolved` | Neither result could be established. Exact touching can fall here. |
+
+The second calculation intersects a line with the convex set of translations that produce contact. It searches from both directions and requires feasible translations on opposite sides of zero after roundoff allowances. Interpolating their target points with the same weights that yield zero translation gives a point in both shapes by convexity. This checks the selected pair only. The point can lie inside a solid and should not be used as a surface normal or an impulse location.
 
 #### Check the first obstacle
 

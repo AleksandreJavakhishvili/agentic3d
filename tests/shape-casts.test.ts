@@ -871,3 +871,67 @@ for (const backend of ['native', 'rapier']) {
     )
   })
 }
+
+test('overlap witnesses lie in both oriented boxes for a static volume', async (t) => {
+  const rotation: XYZ = [33, 59, -12],
+    a = axes(rotation)
+  const w = await openPhysics(scene('box', rotation))
+  t.after(() => w.free())
+  const random = sequence(879)
+  let overlaps = 0
+  for (let i = 0; i < 1000; i++) {
+    const p = new Vector3(...[0, 1, 2].map(() => 14 * random() - 7))
+    const rot: XYZ = [360 * random(), 360 * random(), 360 * random()],
+      b = axes(rot)
+    const {
+      castHits: [hit],
+      castMisses,
+    } = w.castReport([
+      {
+        origin: p.toArray(),
+        maxDistance: 0,
+        verify: true,
+        shape: { type: 'box', rotation: rot, halfExtents: [1, 2, 3] },
+      },
+    ])
+    if (interval(a, b, p, new Vector3()) === null) {
+      assert.equal(hit, null)
+      assert.equal(castMisses![0]?.status, 'separated')
+    } else {
+      overlaps++
+      assert.equal(hit?.initialContact, true)
+      const proof = hit.overlap
+      assert.ok(proof?.status === 'overlap', JSON.stringify({ p, rot, proof }))
+      const point = new Vector3(...proof.witnessPoint)
+      a.forEach((axis, j) => assert.ok(Math.abs(point.dot(axis)) <= [3, 3, 5][j] + 1e-9))
+      point.sub(p)
+      b.forEach((axis, j) => assert.ok(Math.abs(point.dot(axis)) <= [1, 2, 3][j] + 1e-9))
+    }
+  }
+  assert.ok(overlaps > 200 && overlaps < 800)
+})
+
+test('coincident centers, strict overlap, tangency and tiny gaps remain distinct', async (t) => {
+  const w = await openPhysics(scene('sphere'))
+  t.after(() => w.free())
+  const [same, shallow, touch, miss] = w.castShapes(
+    [0, 5 - 1e-6, 5, 5 + 1e-6].map((x) => ({
+      ...path,
+      maxDistance: 0,
+      origin: [x, 0, 0],
+      verify: true,
+    })),
+  )
+  for (const [hit, x] of [
+    [same, 0],
+    [shallow, 5 - 1e-6],
+  ] as const) {
+    const proof = hit?.overlap
+    assert.ok(proof?.status === 'overlap')
+    const p = new Vector3(...proof.witnessPoint)
+    assert.ok(p.length() <= 3 + 1e-9)
+    assert.ok(p.distanceTo(new Vector3(x, 0, 0)) <= 2 + 1e-9)
+  }
+  assert.equal(touch?.overlap?.status, 'unresolved')
+  assert.equal(miss, null)
+})

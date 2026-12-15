@@ -9,7 +9,13 @@ import {
   type HitIdentity,
   type QueryWorld,
 } from './query.js'
-import { castBounds, sweepSeparation, type CastBounds } from './cast-bounds.js'
+import {
+  castBounds,
+  sweepSeparation,
+  checkOverlap,
+  type OverlapCheck,
+  type CastBounds,
+} from './cast-bounds.js'
 import { sweepConvex, type Convex, type CastContact } from './convex-cast.js'
 
 const size = z.number().positive().max(1e6)
@@ -72,7 +78,11 @@ export const castsSchema = z
   )
 export type ShapeCast = z.input<typeof castsSchema>[number]
 type ReportBounds = CastBounds & { lowerSeconds?: number; upperSeconds?: number }
-type ShapeHitWithoutIdentity = CastContact & { timeSeconds?: number; bounds?: ReportBounds }
+type ShapeHitWithoutIdentity = CastContact & {
+  timeSeconds?: number
+  bounds?: ReportBounds
+  overlap?: OverlapCheck
+}
 export type ShapeHit = ShapeHitWithoutIdentity & HitIdentity & { order?: CastOrder }
 type Separation = NonNullable<ReturnType<typeof sweepSeparation>>
 export type CastOrder =
@@ -225,6 +235,8 @@ function hits(queries: Query[], world: CastWorld): (ShapeHit | null)[] {
           result.distance = query.maxDistance * path.fraction(hit.distance)
           result.center = origin.clone().addScaledVector(direction, result.distance).toArray()
         }
+        if (query.verify && hit.initialContact)
+          result.overlap = checkOverlap(moving, origin, fixed, target.center)
         if (query.verify)
           result.bounds = hit.initialContact
             ? { status: 'unresolved', reason: 'initial contact', iterations: 0 }

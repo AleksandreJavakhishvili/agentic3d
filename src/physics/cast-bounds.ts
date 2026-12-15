@@ -96,7 +96,45 @@ export function castBounds(
   center: Vector3,
   relativeScale = 1,
 ): CastBounds {
-  return search(probe, origin, d, target, center, undefined, relativeScale)
+  const result = search(probe, origin, d, target, center, undefined, relativeScale)
+  if (result.status !== 'bounded') return result
+  if (result.upperMm < 0)
+    return { status: 'unresolved', reason: 'roundoff', iterations: result.iterations }
+  const { witnessMm, ...bounds } = result
+  return { ...bounds, lowerMm: Math.max(0, bounds.lowerMm) }
+}
+
+type LineBounds =
+  | Extract<CastBounds, { status: 'unresolved' }>
+  | (Extract<CastBounds, { status: 'bounded' }> & { witnessMm: number })
+
+export type OverlapCheck =
+  | { status: 'overlap'; witnessPoint: [number, number, number]; iterations: number }
+  | { status: 'unresolved'; iterations: number }
+  | Separation
+
+// Intersect the full line with target minus probe from opposite directions.
+// Negative entries on both sides bracket zero displacement. Interpolating the
+// corresponding target points gives a common point by convexity. Use the
+// actual feasible coordinates for interpolation, before roundoff padding.
+export function checkOverlap(
+  probe: Convex,
+  origin: Vector3,
+  target: Convex,
+  center: Vector3,
+): OverlapCheck {
+  const axis = center.clone().sub(origin)
+  if (axis.lengthSq() === 0) axis.set(1, 0, 0)
+  else axis.normalize()
+  const left = search(probe, origin, axis, target, center)
+  const right = search(probe, origin, axis.clone().negate(), target, center)
+  const iterations = left.iterations + right.iterations
+  if (left.status === 'bounded' && right.status === 'bounded' && left.upperMm < 0 && right.upperMm < 0) {
+    const t = left.witnessMm / (left.witnessMm + right.witnessMm)
+    const common = new Vector3(...left.witnessPoint).lerp(new Vector3(...right.witnessPoint), t)
+    return { status: 'overlap', witnessPoint: common.toArray(), iterations }
+  }
+  return sweepSeparation(probe, origin, axis, target, center, 0) ?? { status: 'unresolved', iterations }
 }
 
 function search<T = never>(
@@ -107,7 +145,7 @@ function search<T = never>(
   center: Vector3,
   visit?: (n: Vector3, point: Vector3) => T | null,
   relativeScale = 1,
-): CastBounds | T {
+): LineBounds | T {
   const offset = center.clone().sub(origin)
   const u = new Vector3()
     .crossVectors(d, Math.abs(d.z) < 0.8 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0))
@@ -144,7 +182,8 @@ function search<T = never>(
       lower = plane
       separatingAxis.copy(dir)
     }
-    const upper = (weights[0] * a.z + weights[1] * b.z + weights[2] * c.z) / det + eps
+    const witnessMm = (weights[0] * a.z + weights[1] * b.z + weights[2] * c.z) / det
+    const upper = witnessMm + eps
     if (targets.every((r, i) => r || weights[i] === 0) && upper - lower <= tolerance) {
       // Reject an ill-conditioned barycentric reconstruction even if the two
       // scalar bounds happen to agree.
@@ -153,7 +192,7 @@ function search<T = never>(
           weights[0] * a.x + weights[1] * b.x + weights[2] * c.x,
           weights[0] * a.y + weights[1] * b.y + weights[2] * c.y,
         ) / det
-      if (!(lower <= upper) || upper < 0 || !(residual <= eps))
+      if (!(lower <= upper) || !(residual <= eps))
         return { status: 'unresolved', reason: 'roundoff', iterations }
       const witness = center.clone()
       targets.forEach((p, i) => {
@@ -161,7 +200,8 @@ function search<T = never>(
       })
       return {
         status: 'bounded',
-        lowerMm: Math.max(0, lower),
+        lowerMm: lower,
+        witnessMm,
         upperMm: upper,
         iterations,
         separatingAxis: separatingAxis.toArray(),

@@ -50,7 +50,7 @@ Use the [physics benchmark](PHYSICS-BENCHMARK.md) separately for speed and error
 
 ## Reproduce the shape query comparison
 
-For moving targets, run `node --import tsx --test tests/shape-casts.test.ts tests/compound.test.ts`. The native seeded test checks 1,000 moving probes and 1,000 stationary probes against eight moving spheres by solving for contact directly in seconds. Both backends exercise crossing, overtaking, equal velocities, tied arrival times and spinning compound members. These tests check linear extrapolation. The benchmark below uses stationary targets.
+For moving targets, run `node --import tsx --test tests/shape-casts.test.ts tests/compound.test.ts`. The native seeded test checks 1,000 moving probes and 1,000 stationary probes against eight moving spheres by solving for contact directly in seconds. Both backends exercise crossing, overtaking, equal velocities, tied arrival times and spinning compound members. These tests check linear extrapolation. For 1,000 additional static box placements, independently computed separating axes check the overlap decision. The test projects each reported [shared point](PHYSICS.md#check-an-initial-overlap) onto both boxes’ local axes to verify containment. The benchmark below uses stationary targets.
 
 Run `node --import tsx benchmarks/physics/casts.mjs` after `npm ci`. This compares the shared Agentic3D query directly with Rapier's WebAssembly shape cast. Switching the scene backend alone would exercise the same query twice.
 
