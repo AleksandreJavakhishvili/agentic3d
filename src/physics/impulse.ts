@@ -154,8 +154,11 @@ class ImpulseRow {
       if (index === undefined) ids.set(body, (index = ids.size + 1))
       return index
     }
-    packet[at] = id(this.a)
-    packet[at + 1] = id(this.b)
+    this.packIndexedAxis(packet, at, id(this.a), id(this.b))
+  }
+  packIndexedAxis(packet: Float64Array, at: number, a: number, b: number) {
+    packet[at] = a
+    packet[at + 1] = b
     packet[at + 2] = this.a.invMass
     packet[at + 3] = this.b.invMass
     this.axis.toArray(packet, at + 4)

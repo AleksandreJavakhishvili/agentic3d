@@ -18,7 +18,9 @@ type FixedKernel =
   | 'visibility_v1'
   | 'screen_lod_v1'
   | 'grid_lod_v1'
-  | 'mesh_extents_v1' | 'support_v1' | 'support_balance_v1'
+  | 'mesh_extents_v1'
+  | 'support_v1'
+  | 'support_balance_v1'
   | 'skin_audit_v1'
   | 'loft_v1'
   | 'groom_v1'
@@ -74,13 +76,15 @@ export const motionLayout = { properties: 22, state: 26 } as const
 const outputStart = {
   normal_v2: (p: Float64Array) => p.length - 2 * p[0],
   friction_v1: (p: Float64Array) => p.length - p[0],
-  relax_v1: (p: Float64Array) => 5 + 66 * p[0],
   drive_v1: () => 5,
   motion_v1: (p: Float64Array) =>
     1 + ((p.length - 1) / (motionLayout.properties + motionLayout.state)) * motionLayout.properties,
   joint_v1: (p: Float64Array) => p[7],
 }
-function wasmBinding(module: WebAssembly.Module, name: keyof typeof outputStart | FixedKernel) {
+function wasmBinding(
+  module: WebAssembly.Module,
+  name: keyof typeof outputStart | FixedKernel | VariableKernel,
+) {
   const { memory, packet_v1, [name]: solve } = new WebAssembly.Instance(module).exports
   if (
     !(memory instanceof WebAssembly.Memory) ||
@@ -100,21 +104,61 @@ export function fixedBatch(name: FixedKernel, size: number, module = embeddedRig
     const solve = nativeRigid()[name]
     return { packet, run: () => solve(packet) }
   }
+  const batch = wasmBatch(name, module)
+  batch.resize(size)
+  return batch
+}
+
+type VariableKernel = 'relax_v1' | 'joint_v1'
+
+// Each caller owns a Rust Vec. Resize only between solves, and read from
+// batch.packet after run() since Rust scratch allocations can grow memory.
+function wasmBatch(name: FixedKernel | VariableKernel, module: WebAssembly.Module) {
   const { memory, packet_v1, solve } = wasmBinding(module, name)
-  const ptr = packet_v1(size)
-  if (!ptr) throw Error('Invalid fixed solver dimensions')
-  let packet = new Float64Array(memory.buffer, ptr, size)
-  // Sorting scratch space can grow WASM memory. Reacquire the view
-  // after the call before consuming results or reusing the buffer.
+  let packet: Float64Array = new Float64Array(0)
+  let ptr = 0
   return {
+    resize(size: number) {
+      if (!Number.isSafeInteger(size) || size <= 0 || size > 0xffffffff)
+        throw Error('Invalid solver dimensions')
+      if (size !== packet.length) {
+        const next = packet_v1(size)
+        if (!next) throw Error('Invalid solver dimensions')
+        ptr = next
+        packet = new Float64Array(memory.buffer, ptr, size)
+      }
+      return packet
+    },
     get packet() {
       return packet
     },
     run() {
+      const size = packet.length
       const code = solve() as number
       if (packet.buffer !== memory.buffer) packet = new Float64Array(memory.buffer, ptr, size)
       return code
     },
+  }
+}
+
+export function variableBatch(name: VariableKernel, module = embeddedRigid()) {
+  if (module) return wasmBatch(name, module)
+  const solve = nativeRigid()[name]
+  let scratch = new Float64Array(0)
+  let packet = scratch
+  return {
+    resize(size: number) {
+      if (!Number.isSafeInteger(size) || size <= 0) throw Error('Invalid solver dimensions')
+      if (size !== packet.length) {
+        if (scratch.length < size) scratch = new Float64Array(Math.max(size, 2 * scratch.length))
+        packet = scratch.length === size ? scratch : scratch.subarray(0, size)
+      }
+      return packet
+    },
+    get packet() {
+      return packet
+    },
+    run: () => solve(packet),
   }
 }
 function wasmSolver(module: WebAssembly.Module, name: keyof typeof outputStart) {
@@ -146,15 +190,11 @@ export function solveNormal(packet: Float64Array, refine: boolean) {
   return solver(packet, refine)
 }
 
-function singleKernel(
-  name: 'motion_v1' | 'relax_v1' | 'drive_v1' | 'joint_v1',
-  module = embeddedRigid(),
-) {
+function singleKernel(name: 'motion_v1' | 'drive_v1' | 'joint_v1', module = embeddedRigid()) {
   if (!module) return nativeRigid()[name]
   const run = wasmSolver(module, name)
   return (packet: Float64Array) => run(packet, false)
 }
-export const relaxationKernel = (module?: WebAssembly.Module) => singleKernel('relax_v1', module)
 export const driveKernel = (module?: WebAssembly.Module) => singleKernel('drive_v1', module)
 export const jointKernel = (module?: WebAssembly.Module) => singleKernel('joint_v1', module)
 export const motionKernel = (module?: WebAssembly.Module) => singleKernel('motion_v1', module)

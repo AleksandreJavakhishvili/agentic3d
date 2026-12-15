@@ -1,5 +1,5 @@
 import type { constraint } from './impulse.js'
-import { relaxationKernel } from './rigid-runtime.js'
+import { variableBatch } from './rigid-runtime.js'
 type Contact = ReturnType<typeof constraint>
 type Body = Contact['normal']['a']
 
@@ -12,25 +12,26 @@ export function indexContacts(rows: Contact[], ids: BodyIds) {
     if (!ids.has(b)) ids.set(b, ids.size + 1)
   }
 }
-export function packContacts(
-  rows: Contact[],
-  ids: BodyIds,
-  packet: Float64Array,
-  offset: number,
-  loads: number,
-) {
-  const n = rows.length,
-    velocities = loads + 4 * n
-  for (let i = 0; i < n; i++) {
+export function packContactAxes(rows: Contact[], ids: BodyIds, packet: Float64Array, offset: number) {
+  for (let i = 0; i < rows.length; i++) {
     const { normal, u, v, target, friction, step } = rows[i]
     const at = offset + 66 * i
-    normal.packAxis(packet, at, ids)
-    u.packAxis(packet, at + 22, ids)
-    v.packAxis(packet, at + 44, ids)
+    const a = ids.get(normal.a)!,
+      b = ids.get(normal.b)!
+    normal.packIndexedAxis(packet, at, a, b)
+    u.packIndexedAxis(packet, at + 22, a, b)
+    v.packIndexedAxis(packet, at + 44, a, b)
     packet[at + 19] = normal.mass
     packet[at + 20] = friction
     packet[at + 21] = target
     packet[at + 41] = step
+  }
+}
+
+export function packContactState(rows: Contact[], ids: BodyIds, packet: Float64Array, loads: number) {
+  const velocities = loads + 4 * rows.length
+  for (let i = 0; i < rows.length; i++) {
+    const { normal, u, v } = rows[i]
     packet[loads + 4 * i] = normal.total()
     packet[loads + 4 * i + 1] = u.total()
     packet[loads + 4 * i + 2] = v.total()
@@ -68,28 +69,27 @@ export function readContacts(
 // One dispatch per group, independent of iteration count. Keep fixed endpoint
 // velocities too, since moving platforms and drives contribute relative speed.
 export function contactRelaxation(module?: WebAssembly.Module) {
-  let run: ReturnType<typeof relaxationKernel> | undefined
-  let scratch = new Float64Array(0)
+  let batch: ReturnType<typeof variableBatch> | undefined
   const ids = new Map<Body, number>()
   return (rows: Contact[], limit: number, stats: { velocityPasses: number }, preload = 0, omega = 1) => {
     const n = rows.length
     if (!n) return
     if (!limit) return new Set(rows)
-    run ??= relaxationKernel(module)
+    batch ??= variableBatch('relax_v1', module)
     ids.clear()
     indexContacts(rows, ids)
     const loads = 5 + 66 * n,
       velocities = loads + 4 * n,
       size = velocities + 6 * ids.size
-    if (scratch.length < size) scratch = new Float64Array(Math.max(size, 2 * scratch.length))
-    const packet = scratch.subarray(0, size)
+    const packet = batch.resize(size)
     packet.set([n, ids.size, preload, limit, omega])
-    packContacts(rows, ids, packet, 5, loads)
-    const passes = run(packet)
+    packContactAxes(rows, ids, packet, 5)
+    packContactState(rows, ids, packet, loads)
+    const passes = batch.run()
     if (passes < 0) throw Error('Invalid rigid contact relaxation packet')
     stats.velocityPasses += passes || limit
     const pending = passes ? undefined : new Set<Contact>()
-    readContacts(rows, ids, packet, loads, pending)
+    readContacts(rows, ids, batch.packet, loads, pending)
     ids.clear()
     return pending
   }

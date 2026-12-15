@@ -2,8 +2,8 @@ import type { projectionCounters } from './joint-residual.js'
 import { contactGroups } from './contact-groups.js'
 import { refineFriction } from './friction-block.js'
 import { prepareNormalRefinement, refineNormals, type ElasticRow } from './normal-block.js'
-import { jointKernel } from './rigid-runtime.js'
-import { indexContacts, packContacts, readContacts, type BodyIds } from './relax.js'
+import { variableBatch } from './rigid-runtime.js'
+import { indexContacts, packContactAxes, packContactState, readContacts, type BodyIds } from './relax.js'
 import { velocityDrive } from './velocity-drive.js'
 import { Quaternion, Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
@@ -601,8 +601,7 @@ type VelocityBlock = ReturnType<JointBlock['velocityBlock']>
 // Batch a complete interval. Only the coupled block corrections interrupt
 // the Rust iteration loop. Write their corrected velocities back on resume.
 function jointIterations() {
-  let scratch = new Float64Array(0)
-  let run: ReturnType<typeof jointKernel> | undefined
+  let batch: ReturnType<typeof variableBatch> | undefined
   const slots = new Map<ContactRow, number>()
   return (
     h: number,
@@ -613,7 +612,7 @@ function jointIterations() {
     correct: () => void,
   ) => {
     if (!blocks.length && !contacts.length) return
-    run ??= jointKernel()
+    batch ??= variableBatch('joint_v1')
     const ids: BodyIds = new Map()
     indexContacts(contacts, ids)
     if (contacts.length && blocks.some((block) => block.needsSlots)) {
@@ -633,8 +632,7 @@ function jointIterations() {
     }
     const jointState = loads + 4 * contacts.length + 6 * ids.size
     const size = jointState + 11 * blocks.length
-    if (scratch.length < size) scratch = new Float64Array(Math.max(size, scratch.length * 2))
-    const packet = scratch.length === size ? scratch : scratch.subarray(0, size)
+    let packet = batch.resize(size)
     const first = contacts.length || blocks.length > 1 ? 16 : 1
     packet.set([
       contacts.length,
@@ -653,19 +651,24 @@ function jointIterations() {
       offset += block.size
     }
     if (slots.size) slots.clear()
+    // Refinements change impulses and velocities but preserve contact axes.
+    packContactAxes(contacts, ids, packet, 9)
+    for (let i = 0; i < blocks.length; i++) blocks[i].write(packet, jointState + 11 * i)
     for (;;) {
-      packContacts(contacts, ids, packet, 9, loads)
-      for (let i = 0; i < blocks.length; i++) blocks[i].write(packet, jointState + 11 * i)
-      const result = run(packet)
+      packContactState(contacts, ids, packet, loads)
+      const result = batch.run()
+      packet = batch.packet
       if (result < 0) throw Error('Invalid rigid joint iteration packet')
       readContacts(contacts, ids, packet, loads)
-      for (let i = 0; i < blocks.length; i++) blocks[i].read(packet, jointState + 11 * i)
       if (result >= 256) {
         for (const refine of refinements) if (refine()) stats.normalBlocks++
         packet[4] = result - 256
         packet[8] = 1
         continue
       }
+      // Normal refinements above only touch contacts and body velocities.
+      // Publish joint loads before the coupled correction and reload its changes.
+      for (let i = 0; i < blocks.length; i++) blocks[i].read(packet, jointState + 11 * i)
       if (packet[5] === 16) correct()
       if (!contacts.length) return
       if (result || packet[5] === 128) {
@@ -673,6 +676,7 @@ function jointIterations() {
         if (!result) stats.velocityLimitHits++
         return
       }
+      for (let i = 0; i < blocks.length; i++) blocks[i].write(packet, jointState + 11 * i)
       packet[4] = 16
       packet[5] = 128
       packet[8] = 0

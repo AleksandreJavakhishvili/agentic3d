@@ -12,6 +12,7 @@ import { minimumRise } from '../src/physics/strand-solid.js'
 import { contactRelaxation } from '../src/physics/relax.js'
 import { constraint, impulseRow } from '../src/physics/impulse.js'
 import {
+  variableBatch,
   driveKernel,
   fixedBatch,
   motionLayout,
@@ -496,6 +497,7 @@ test('native and WASM motor integration match a unit-mass driven joint', () => {
   const bindings = [undefined, wasm].map((module) => ({
     drive: driveKernel(module),
     joint: jointKernel(module),
+    resident: variableBatch('joint_v1', module),
   }))
   for (const [h, target, damping, external, cap] of [
     [1e-10, 2, 0.001, 0, 10],
@@ -503,7 +505,7 @@ test('native and WASM motor integration match a unit-mass driven joint', () => {
     [0.5, -3, 5, 2, 1],
     [0.75, 0.1, 12, 5, 2],
   ]) {
-    const [native, browser] = bindings.map(({ drive, joint }) => {
+    const [native, browser] = bindings.map(({ drive, joint, resident }) => {
       const motor = new Float64Array(9)
       motor.set([h, target, damping, external, cap])
       assert.equal(drive(motor), 0)
@@ -537,7 +539,10 @@ test('native and WASM motor integration match a unit-mass driven joint', () => {
       ])
       packet[24] = packet[33] = packet[42] = 1
       packet[52] = external * h
+      resident.resize(packet.length).set(packet)
       assert.equal(joint(packet), 0)
+      assert.equal(resident.run(), 0)
+      assert.deepEqual(resident.packet, packet)
       assert.equal(packet[58], motor[7])
       assert.equal(packet[52], external * h + motor[7])
       assert.ok(Math.abs(motor[7]) <= cap * h)
@@ -1877,4 +1882,25 @@ test('loft tessellation matches across host and WASM with irregular stations', (
     return result
   })
   assert.deepEqual(outputs[0], outputs[1])
+})
+
+test('solver-owned packets survive size changes and stay isolated across nested worlds', () => {
+  for (const module of [undefined, wasm]) {
+    const outer = variableBatch('joint_v1', module)
+    const inner = variableBatch('joint_v1', module)
+    const original = outer.resize(9)
+    original.set([0, 0, 0, 0.01, 0, 1, 0, 9, 0])
+    assert.equal(outer.run(), 0)
+    for (const size of [9, 300000, 8, 18, 9]) {
+      const view = inner.resize(size)
+      assert.equal(view.length, size)
+      assert.equal(inner.resize(size), view)
+      view.fill(0)
+      assert.equal(inner.run(), -1)
+      assert.equal(outer.packet, original)
+      assert.equal(outer.run(), 0)
+    }
+    for (const n of [0, -1, 1.5, NaN]) assert.throws(() => outer.resize(n), /dimensions/)
+    assert.equal(outer.run(), 0)
+  }
 })

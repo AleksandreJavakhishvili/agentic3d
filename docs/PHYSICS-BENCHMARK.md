@@ -298,3 +298,36 @@ Measured locally at four substeps per tick, rounded to three significant digits.
 | 20 | 4.57e-10 | 3.15e-4 | 0.00208 | 0.000270 | 3.88e-7 | 1.27e-6 |
 
 At 20 kg, the native speed error at four substeps fell from 3.27e-4 rad/s at commit `c38df00` to 4.57e-10 after solving the residual motion of linked bodies together. The primary native run still lags in angle. Exponential prediction reduced angular error while increasing speed error in this case. Inactive limits caused no speed change across the 24 pairs. These results measure accuracy over one second. The [brake sweep](PHYSICS.md#check-motion-throughout-an-action-range) exercises the predictor under a different load schedule.
+
+## Contact packet transfer
+
+The native host lends Rust a typed array. The WebAssembly host writes contact and joint batches directly into the Rust packet allocation. Each solver instance owns its own memory. A change in packet length requests a new view and solver calls refresh views after memory growth. A contact resolves its two endpoint indices once for all three axes. During a joint interval, normal refinement updates velocities and impulses while contact geometry and joint state remain in the packet. The host still builds constraints, reads results and coordinates coupled corrections.
+
+Run the following from the studio directory with the dependencies installed. The temporary directory contains the earlier host code and links to the current dependencies and compiled Rust solver. These commands use a POSIX shell.
+
+```sh
+npm run rigid:build
+prior=$(mktemp -d)
+git archive 9bcffce src package.json | tar -x -C "$prior"
+ln -s "$PWD/node_modules" "$prior/node_modules"
+ln -s "$PWD/portable" "$prior/portable"
+node --import tsx benchmarks/physics/contact-transfer.mjs "$prior"
+node --import tsx benchmarks/physics/replay-parity.mjs "$prior"
+```
+
+The [transfer benchmark](../benchmarks/physics/contact-transfer.mjs) alternates four pairs of fresh Node processes per platform. This isolates runtime optimization of each host revision. Each process runs 24 batches per case, discards five warm-ups and hashes the final impulse, velocity, spin and pass count data from every batch. The two hosts must produce identical hashes within each platform. Each batch repeats a fixed oblique chain of contacting spheres. Timing includes resetting loads and body velocities, packing, solving and reading back results. It excludes constraint construction, collision detection and startup.
+
+Median microseconds per solve on Apple M5 Max with Node 24.22.1. Each cell shows the earlier and current hosts using the same Rust kernels.
+
+| Contacts | Pass limit | Native µs | WebAssembly µs | WASM copy bytes removed per solve |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | 1 | 9.91 → 3.25 | 10.32 → 3.76 | 11,144 |
+| 16 | 32 | 23.54 → 16.87 | 24.66 → 17.46 | 11,144 |
+| 128 | 1 | 80.70 → 29.63 | 83.74 → 31.31 | 88,200 |
+| 128 | 32 | 190.69 → 140.12 | 196.44 → 140.08 | 88,200 |
+| 512 | 1 | 326.51 → 121.57 | 342.44 → 123.09 | 352,392 |
+| 512 | 32 | 775.32 → 577.10 | 806.53 → 578.10 | 352,392 |
+
+The byte counts cover the previous explicit input and output copies. Timing changes include endpoint indexing and buffer reuse. These results describe the contact loop under Node. Browser speed and whole-game speed require separate measurement.
+
+The [replay check](../benchmarks/physics/replay-parity.mjs) compares snapshots at spawn and after every native tick. Return Trip, Dial Catch and Orbit Arcade matched through victories at ticks 892, 170 and 418 respectively. This tests the state exposed by the game session. It does not compare every internal solver variable.
