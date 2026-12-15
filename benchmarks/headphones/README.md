@@ -137,3 +137,5 @@ Use the timed usage reader in tools/agent-cost.mjs for each isolated session. Ke
 Run `node --import tsx benchmarks/headphones/deliver.mjs` from the studio root after building the native kernels. The script regenerates the original full model in a fresh temporary workspace, saves that design as a revision and calls [deliver_product](../../docs/MODELING.md#deliver-a-product-revision) once. It prints the output folder. Open its review.html to orbit the exported model.
 
 The forest and champagne example requires both trim rings to touch. It corrected 0.182513 mm of penetration. A separate glTF reader checked the 200 mm height, 107 mesh instances, omitted floor and one animation. This scripted example exercises the workflow without measuring agent tokens. Keep it separate from the historical artist comparison.
+
+The delivery audit measured 460,800 indexed triangles across 107 instances, zero clearance at both required contacts and a four-second loop. The example also checks height with glTF Transform's bounds routine against the Rust result. Both paths use the same GLB decoder.

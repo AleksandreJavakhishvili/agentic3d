@@ -4,8 +4,14 @@ import { Matrix4 } from 'three'
 import { fixedBatch } from './physics/rigid-runtime.js'
 import type { Model } from './types.js'
 
+// Decoded GLB accessors can stay in typed arrays until the packet copy.
+export type IndexedModel = {
+  objects: Model['objects']
+  meshes: Record<string, { positions: ArrayLike<number>; indices: ArrayLike<number> }>
+}
+
 export function meshPacket(
-  model: Model,
+  model: IndexedModel,
   names: string[],
   options: {
     kernel: 'grid_lod_v1' | 'mesh_extents_v1' | 'support_v1' | 'visibility_v1'

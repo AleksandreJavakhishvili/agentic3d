@@ -47,6 +47,13 @@ try {
   const { min, max } = getBounds(root.listScenes()[0])
   const heightMm = (max[1] - min[1]) * 1000
   assert.ok(Math.abs(heightMm - 200) < 0.001)
+  assert.ok(Math.abs(heightMm - result.audit.heightMm) < 1e-6)
+  assert.equal(result.audit.turntableSeconds, 4)
+  assert.deepEqual(
+    result.audit.contacts.map((c) => c.name),
+    ['part6', 'part43'],
+  )
+  assert.ok(result.audit.contacts.every((c) => Math.abs(c.clearanceMm) < 0.001))
   assert.equal((await studio.call('inspect', {})).revision, revision)
   console.log(
     JSON.stringify({
@@ -54,7 +61,7 @@ try {
       backend: result.backend,
       elapsedMs: result.elapsedMs,
       heightMm,
-      contacts: result.ground.verifiedContacts,
+      audit: result.audit,
       deltaZ: result.ground.deltaZ,
     }),
   )

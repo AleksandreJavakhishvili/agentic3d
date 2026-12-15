@@ -66,3 +66,5 @@ Reproduce each failure on an unchanged input. Record the baseline, propose a gen
 [Normal and spring refinement](PHYSICS-BENCHMARK.md#normal-and-spring-refinement) now runs in shared Rust on native and WebAssembly. Spring geometry, adapter integration and world orchestration remain in TypeScript.
 
 [Product revision delivery](MODELING.md#deliver-a-product-revision) shares the assembly builder's output path with CLI, MCP and SDK. The [headphone replay](../benchmarks/headphones/README.md#replay-the-revision-as-one-product-delivery) checks a complete static revision and turntable. Measure fresh agents on unseen briefs with common acceptance checks before claiming cost savings.
+
+[Product readback](MODELING.md#read-the-delivered-geometry-checks) checks delivered height, named contacts, material assignments and turntable keys before rendering. Tests alter decoded supports and animation keys, re-encode the GLB and require rejection. The check covers studio product deliveries only.

@@ -684,4 +684,14 @@ The folder contains editable `scene.json`, `result.png`, `product.glb`, optional
 
 The PNG defaults to 1024 square, 64 samples, progressive sampling, filmic tone mapping, denoising and the saved exposure. Use `autoExposure: true` to meter again. The GLB alone uses the requested height and rotation. The command excludes the named floor object by default. For additional stage geometry, supply the complete `product.exclude` list including the floor or provide `product.include`. A GLB can contain a different selection from the rendered scene.
 
-Grounding is optional and requires a static assembly. `requireContacts` also works with `ground_assembly` and the assembly builder's `save`. It checks each evaluated ID against the world plane after moving the assembly. Every named object must belong to the grounding selection and touch within tolerance. Product export must retain these IDs. This checks the source geometry before export scaling or simplification. It makes no claim about balance under load.
+Grounding is optional and requires a static assembly. `requireContacts` also works with `ground_assembly` and the assembly builder's `save`. It checks each evaluated ID against the world plane after moving the assembly. Every named object must belong to the grounding selection and touch within tolerance. Product export must retain these IDs. Grounding checks the source geometry. For product deliveries, the exported GLB is checked again after scaling and simplification. Neither test estimates balance under load.
+
+### Read the delivered geometry checks
+
+With `deliver_product` or a product in Compose `save`, inspect `audit` in the result. The delivery manifest also records this field. Before rendering or writing output, the studio decodes its own GLB and checks the default scene's mesh names, material assignments by name, and triangle counts when simplification was requested. The Rust kernel measures referenced vertices using the decoded world transforms. It ignores unused vertices and accessor bounds.
+
+- `heightMm` and signed `heightErrorMm` describe the delivered product. The height check allows the larger of 0.001 mm and one part per million of measured height to accommodate floating point storage.
+- `contacts` lists clearance in delivered mm for each required object. The plane and source tolerance scale with the product. A failed contact stops delivery and identifies the object. Omit simplification or correct the source if a support moves.
+- `turntableSeconds` is the decoded duration when requested. The check requires a single root rotation and the expected five quarter-turn key poses and times with linear quaternion interpolation. It does not test pivot centering, shading or playback in every viewer.
+
+This check targets the studio's product layout. The lower-level `export`, `compile_glb` and SDK `glb` paths do not perform this readback.

@@ -1,3 +1,4 @@
+import { verifyProduct } from './product-audit.js'
 import { exportDirectory } from './workspace.js'
 import { z } from 'zod'
 import { sha256 } from './digest.js'
@@ -47,6 +48,8 @@ async function writeScene(source: Scene, options: z.output<typeof schema>, dir: 
   const placement = ground ? groundAssembly(initial, ground) : undefined
   const frame = placement?.frame ?? initial
   const asset = product ? await encodeGlb(frame, { product }) : undefined
+  const audit =
+    asset?.product && (await verifyProduct(asset.bytes, frame.model, asset.product, placement?.report))
   const shot = autoExposure
     ? await traceMetered(frame, render, autoExposure === true ? {} : autoExposure)
     : { ...(await traceImage(frame, render)), exposure: frame.scene.exposure }
@@ -62,7 +65,7 @@ async function writeScene(source: Scene, options: z.output<typeof schema>, dir: 
       'result.png': sha256(shot.png),
       ...(asset && { 'product.glb': sha256(asset.bytes) }),
     },
-    ...(asset && { product: asset.product }),
+    ...(asset && { product: asset.product, audit }),
     ...(placement && { ground: placement.report }),
     backend: shot.backend,
     elapsedMs: shot.elapsedMs,

@@ -6,6 +6,9 @@ import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { NodeIO, getBounds } from '@gltf-transform/core'
 import { PNG } from 'pngjs'
+import { verifyProduct } from '../src/product-audit.js'
+import { encodeGlb } from '../src/glb.js'
+import { rigidWasmFile } from '../src/portable/files.js'
 import { evaluate, openStudio } from '../src/sdk.js'
 import example from '../examples/mesh.json' with { type: 'json' }
 
@@ -83,6 +86,9 @@ test(
     assert.deepEqual(edited.camera, scene.camera)
     assert.deepEqual(edited.parts!.left.position, [-2, 0, 2])
     assert.deepEqual(result.ground?.verifiedContacts, ground.requireContacts)
+    assert.deepEqual(result.audit, manifest.audit)
+    assert.equal(result.audit?.turntableSeconds, 4)
+    assert.equal(result.audit?.contacts.length, 2)
     const root = (await new NodeIO().readBinary(read('product.glb'))).getRoot()
     assert.equal(root.listAnimations().length, 1)
     assert.deepEqual(
@@ -107,3 +113,38 @@ test(
     assert.equal((await studio.call('inspect', {})).revision, next.revision)
   },
 )
+
+test('decoded GLB audit measures scaled support on a raised plane and rejects damaged deliveries', async () => {
+  const frame = evaluate(scene)
+  const placement = { planeZ: 2, tolerance: 0.001, verifiedContacts: ground.requireContacts }
+  const asset = await encodeGlb(frame, {
+    product: { heightMm: 200, exclude: ['stage'], turntableSeconds: 3.7 },
+  })
+  const check = (bytes: Uint8Array, module?: WebAssembly.Module) =>
+    verifyProduct(bytes, frame.model, asset.product!, placement, module)
+  const audit = await check(asset.bytes)
+  assert.deepEqual(audit, await check(asset.bytes, new WebAssembly.Module(readFileSync(rigidWasmFile))))
+  assert.equal(audit.instances, 2)
+  assert.ok(Math.abs(audit.heightMm - 200) < 1e-9)
+  assert.ok(audit.contacts.every((c) => Math.abs(c.clearanceMm) < 1e-9))
+  const io = new NodeIO()
+  const doc = await io.readBinary(asset.bytes)
+  const root = doc.getRoot()
+  const right = root.listNodes().find((n) => n.getName() === 'right')!
+  const [x, y, z] = right.getTranslation()
+  right.setTranslation([x, y, z + 0.002])
+  await assert.rejects(check(await io.writeBinary(doc)), /contact floating: right/)
+  right.setTranslation([x, y, z - 0.002])
+  await assert.rejects(check(await io.writeBinary(doc)), /contact embedded: right/)
+  right.setTranslation([x, y, z])
+  right.setName('extra')
+  await assert.rejects(check(await io.writeBinary(doc)), /Unexpected product instance/)
+  right.setName('right')
+  const rotation = root.listAnimations()[0].listSamplers()[0].getOutput()!
+  rotation.setElement(1, [Math.SQRT1_2, 0, 0, Math.SQRT1_2])
+  await assert.rejects(check(await io.writeBinary(doc)), /Invalid turntable key 1/)
+  await assert.rejects(
+    verifyProduct(asset.bytes, frame.model, { ...asset.product!, heightMm: 201 }),
+    /height mismatch/,
+  )
+})

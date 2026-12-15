@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { NodeIO } from '@gltf-transform/core'
 import { compose, evaluate, glb } from '../src/sdk.js'
+import { verifyProduct } from '../src/product-audit.js'
 import { productSelection } from '../src/product.js'
 import { rigidWasmFile } from '../src/portable/files.js'
 import { Matrix4, Vector3 } from 'three'
@@ -46,6 +47,9 @@ test('closed grid reduction bounds all fine vertices in output units including b
   assert.ok(worst > 0 && worst <= options.maxDeviationMm)
   assert.ok(Math.abs(result.report.detail!.worstDeviationMm - worst) < 1e-10)
   const bytes = await glb(frame, { product: options })
+  const audit = await verifyProduct(bytes, model, result.report)
+  assert.equal(audit.triangles, result.report.detail!.triangles)
+  assert.ok(Math.abs(audit.heightMm - 40) < 1e-6)
   const root = (await new NodeIO().readBinary(bytes)).getRoot()
   assert.equal(
     root

@@ -30,8 +30,7 @@ export const productSchema = z
   .describe('Product-only GLB without camera, lights or shot metadata. Choose include or exclude.')
 export type ProductOptions = z.input<typeof productSchema>
 
-export function productSelection(model: Model, options: ProductOptions, module?: WebAssembly.Module) {
-  const { include, exclude, heightMm, maxDeviationMm } = productSchema.parse(options)
+export function productNames(model: Model, { include, exclude }: ProductOptions) {
   if (include && exclude) throw Error('Choose include or exclude')
   const ids = new Set(include ?? exclude)
   for (const name of ids)
@@ -40,6 +39,13 @@ export function productSelection(model: Model, options: ProductOptions, module?:
     include ? ids.has(name) : !ids.has(name),
   )
   if (!selected.length) throw Error('Empty product selection')
+  return selected
+}
+
+export function productSelection(model: Model, options: ProductOptions, module?: WebAssembly.Module) {
+  const parsed = productSchema.parse(options)
+  const { heightMm, maxDeviationMm } = parsed
+  const selected = productNames(model, parsed)
   const batch = meshPacket(model, selected, { kernel: 'mesh_extents_v1', module })
   if (batch.run() !== 0) throw Error('Invalid product geometry')
   const data = batch.packet
