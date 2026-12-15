@@ -3,7 +3,7 @@ import { Line3, Vector3 } from 'three'
 import { z } from 'zod'
 import type { PhysicsInput } from '../physics.js'
 import type { Scene } from '../types.js'
-import { animated, animationIntervals } from './observation.js'
+import { animated, animationIntervals, beforeBoundary } from './observation.js'
 import { collider } from './collider.js'
 import { sweepConvex, type CastContact, type Convex } from './convex-cast.js'
 import type { meshReader } from './mesh-reader.js'
@@ -365,33 +365,41 @@ function advance(
       state.ground = null
     }
   }
-  // Resolve platform motion after the walk and carry sweeps. In
-  // the translating platform's frame the walker travels in reverse.
-  for (const platform of obstacles) {
-    const { drive, turn, owner } = platform.instance
-    if (!drive || !turn || owner === state.ground || turn(start) !== turn(end)) continue
-    const motion = drive(end).position.sub(drive(start).position)
-    const range = motion.length()
-    if (range < 1e-9) continue
-    const verticalOnly = motion.x === 0 && motion.y === 0
-    if (!verticalOnly && motion.z !== 0) continue
-    const axis = motion.clone().multiplyScalar(-1 / range)
-    const hit = sweepPlatform(platform, platform.body, shape, position, axis, range)
-    if (!hit?.normal) continue
+  // In the obstacle's initial frame, a stationary walker travels in
+  // reverse. Map only the normal correction back into world coordinates.
+  function pushAlong(
+    platform: Platform,
+    origin: Vector3,
+    relative: Vector3,
+    yaw?: { from: Footprint['rotation']; to: Footprint['rotation'] },
+  ) {
+    const owner = platform.instance.owner
+    const range = relative.length()
+    if (range < 1e-9) return false
+    const verticalOnly = relative.x === 0 && relative.y === 0
+    if (!verticalOnly && relative.z !== 0) return false
+    const axis = relative.divideScalar(range)
+    const hit = sweepPlatform(platform, platform.body, shape, origin, axis, range)
+    if (!hit?.normal) return false
     const normal = new Vector3(...hit.normal)
     const closing = -normal.dot(axis)
-    if (closing <= 1e-7) continue
-    if (verticalOnly ? closing < 1 - 1e-7 : Math.abs(normal.z) > 1e-6) continue
-    // Preserve tangential freedom. Only the portion beyond contact pushes.
+    if (closing <= 1e-7) return false
+    if (verticalOnly ? closing < 1 - 1e-7 : Math.abs(normal.z) > 1e-6) return false
     const depth = (range - hit.distance) * closing + skin
-    const push = verticalOnly ? vertical(Math.sign(motion.z) * depth) : normal.multiplyScalar(depth)
+    const push = verticalOnly ? vertical(-Math.sign(axis.z)) : normal.clone()
+    if (yaw) {
+      // Integrate the changing world normal at the midpoint of contact.
+      // Preserve the required separation along the final face normal.
+      const final = normal.applyQuaternion(yaw.to)
+      const midpoint = yaw.from.slerp(yaw.to, 0.5 * (1 + hit.distance / range))
+      push.applyQuaternion(midpoint)
+      push.multiplyScalar(depth / push.dot(final))
+    } else push.multiplyScalar(depth)
     const stop = cast(position, push, owner)
     if (stop && (1 - stop.fraction) * push.length() > skin * 0.1)
       throw Error('Walking character trapped by ' + owner)
     position.addScaledVector(push, stop?.fraction ?? 1)
     if (verticalOnly) {
-      // A rising surface becomes the support. A descending ceiling stops
-      // upward velocity but preserves a fall unless a floor catches it.
       const rising = push.z > 0
       state.blocked ||= !rising
       const floor = rising ? undefined : cast(position, vertical(-tolerance), owner)
@@ -399,9 +407,57 @@ function advance(
       state.ground = rising ? owner : floor?.walkable ? floor.name : null
       groundTriangle = rising ? hit.triangle : floor?.triangle
       state.verticalSpeed = state.grounded ? 0 : Math.min(0, state.verticalSpeed)
-      continue
+      return false
     }
     state.blocked = true
+    return true
+  }
+
+  for (const platform of obstacles) {
+    const { drive, turn, owner } = platform.instance
+    if (!drive || !turn || owner === state.ground) continue
+    const initial = drive(start)
+    let displaced = false
+    if (turn(start) === turn(end)) {
+      displaced = pushAlong(platform, position, initial.position.sub(drive(end).position))
+    } else {
+      // Only yaw-invariant walker shapes remain fixed in this frame.
+      if (body.box || (!body.ball && Math.abs(vertical(1).applyQuaternion(body.rotation).z) < 1 - 1e-9))
+        continue
+      const inverse = initial.rotation.clone().invert()
+      type Pose = ReturnType<typeof drive>
+      let budget = 4096
+      const arc = (a: number, b: number, left: Pose, right: Pose, depth: number) => {
+        if (--budget < 0 || depth > 24)
+          throw Error('Rotating push exceeds walking sweep budget. Increase physics substeps.')
+        if (turn(b) - turn(a) > 0.5) {
+          const mid = (a + b) / 2
+          const sample = drive(mid)
+          arc(a, mid, left, sample, depth + 1)
+          arc(mid, b, sample, right, depth + 1)
+          return
+        }
+        const from = left.rotation.clone().multiply(inverse)
+        const to = right.rotation.clone().multiply(inverse)
+        if (Math.hypot(from.x, from.y, to.x, to.y) > 1e-9 || left.position.z !== right.position.z) return
+        const origin = position
+          .clone()
+          .sub(left.position)
+          .applyQuaternion(from.clone().invert())
+          .add(initial.position)
+        const relative = position
+          .clone()
+          .sub(right.position)
+          .applyQuaternion(to.clone().invert())
+          .add(initial.position)
+          .sub(origin)
+          .setZ(0)
+        if (pushAlong(platform, origin, relative, { from, to })) displaced = true
+      }
+      const until = beforeBoundary(start, end)
+      if (turn(until) > turn(start)) arc(start, until, initial, drive(until), 0)
+    }
+    if (!displaced) continue
     if (state.grounded && support) {
       const floor = support.platform
       const pose = floor.instance.drive?.(end)

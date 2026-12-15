@@ -67,6 +67,12 @@ export function animationIntervals(driven: Instance[], animation: NonNullable<Sc
   }
 }
 
+// Exclude the jump at a step key or discontinuous loop boundary when
+// measuring continuous angular travel inside an animation interval.
+export function beforeBoundary(a: number, b: number) {
+  return Math.max(a, b - Math.max((b - a) * 1e-10, Number.EPSILON * Math.abs(b) * 4))
+}
+
 // Extra observation times never advance the solver or change the authored
 // substep index. Split at key reversals before bounding cumulative turns.
 export function observationTimes(instances: Instance[], animation: Scene['animation']) {
@@ -90,9 +96,7 @@ export function observationTimes(instances: Instance[], animation: Scene['animat
       if (b <= a) return
       if (--budget < 0 || depth > 32)
         throw Error('Animation observation budget exceeded. Increase physics substeps.')
-      // A step key or a discontinuous loop seam jumps at b. Its jump
-      // is not angular travel through the interior of this interval.
-      const before = b - Math.max((b - a) * 1e-10, Number.EPSILON * Math.abs(b) * 4)
+      const before = beforeBoundary(a, b)
       if (driven.some((body) => body.turn!(before) - body.turn!(a) > 90)) {
         const mid = (a + b) / 2
         split(a, mid, depth + 1)

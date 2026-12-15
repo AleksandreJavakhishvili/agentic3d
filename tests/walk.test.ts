@@ -834,3 +834,165 @@ test('a landing at an internal key does not repeat a jump request', async (t) =>
   near(z, 4)
   assert.equal(w.characters()!.player.ground, 'floor')
 })
+
+function swingGate(backend: string, degrees: number, substeps: number, mesh = false, wall = false) {
+  const s = scene(
+    backend,
+    { gate: box([0, 0, 5], [2, 80, 10]), ...(wall ? { stop: box([0, -5, 5], [40, 1, 10]) } : {}) },
+    {},
+    substeps,
+  )
+  return evaluate({
+    ...s,
+    physics: {
+      ...s.physics,
+      bodies: {
+        ...s.physics.bodies,
+        gate: { type: 'kinematic', shape: 'box', ...(mesh && { contactSurface: 'mesh' }) },
+      },
+    },
+    animation: {
+      duration: 0.01,
+      loop: false,
+      tracks: [
+        {
+          target: 'parts.gate.rotation',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 0.01, value: [0, 0, degrees] },
+          ],
+        },
+      ],
+    },
+  })
+}
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' rotating gate sweeps through a walker in either direction', async (t) => {
+    for (const mesh of [false, true])
+      for (const degrees of [60, 90, -90, 360])
+        for (const n of [1, 4]) {
+          const w = await openPhysics(swingGate(backend, degrees, n, mesh))
+          t.after(() => w.free())
+          const [x, y, z] = run(w, 1)
+          near(z, 4)
+          const state = w.characters()!.player
+          assert.equal(state.ground, 'floor')
+          if (degrees === 60) {
+            assert.equal(state.blocked, false)
+            near(x, -10)
+            near(y, 0)
+            continue
+          }
+          assert.equal(state.blocked, true)
+          // In the gate frame, the center stays one radius beyond the face.
+          // Frictionless sliding gives dy/dθ = -x = 3 mm/radian after contact.
+          const angle = (degrees * Math.PI) / 180
+          near(x * Math.cos(angle) + y * Math.sin(angle), -3)
+          const slide = Math.sqrt(100 - 9) + 3 * (Math.abs(angle) - Math.acos(0.3))
+          const actual = Math.abs(-x * Math.sin(angle) + y * Math.cos(angle))
+          assert.ok(
+            Math.abs(actual - slide) < 0.002,
+            JSON.stringify({ actual, slide, degrees, n, mesh }),
+          )
+          const rest = run(w, 1)
+          near(rest[0], x)
+          near(rest[1], y)
+        }
+  })
+  test(backend + ' rotating gate detects trapping against a stationary wall', async (t) => {
+    const w = await openPhysics(swingGate(backend, 90, 1, false, true))
+    t.after(() => w.free())
+    assert.throws(() => run(w, 1), /trapped by gate/)
+  })
+}
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' a step key does not sweep through intervening gate angles', async (t) => {
+    const { scene: s } = swingGate(backend, 180, 1)
+    const frame = evaluate({
+      ...s,
+      animation: {
+        ...s.animation,
+        tracks: s.animation!.tracks.map((track) => ({ ...track, interpolation: 'step' })),
+      },
+    })
+    const w = await openPhysics(frame)
+    t.after(() => w.free())
+    near(run(w, 1)[0], -10)
+    assert.equal(w.characters()!.player.blocked, false)
+  })
+  test(backend + ' an offset gate turning with its parent pushes a spherical walker', async (t) => {
+    const { scene: s } = swingGate(backend, 90, 1)
+    const frame = evaluate({
+      ...s,
+      parts: {
+        ...s.parts,
+        pivot: box([0, 0, 5], [1, 1, 1]),
+        gate: { ...s.parts!.gate, parent: 'pivot', position: [0, 15, 0], dimensions: [2, 30, 10] },
+        player: { ...s.parts!.player, shape: 'sphere', position: [-10, 0, 2], dimensions: [4, 4, 4] },
+      },
+      physics: {
+        ...s.physics,
+        bodies: { ...s.physics!.bodies, player: { ...s.physics!.bodies.player, shape: 'sphere' } },
+      },
+      animation: {
+        ...s.animation,
+        tracks: s.animation!.tracks.map((track) => ({
+          ...track,
+          target: 'parts.pivot.rotation',
+          interpolation: 'smoothstep',
+        })),
+      },
+    })
+    const w = await openPhysics(frame)
+    t.after(() => w.free())
+    const [x, y, z] = run(w, 1)
+    near(y, -3)
+    near(z, 2)
+    near(x, -Math.sqrt(91) - 3 * Math.asin(0.3))
+    assert.equal(w.characters()!.player.blocked, true)
+  })
+}
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' a rotating push takes the walker into a scoring zone', async (t) => {
+    const { scene: s } = swingGate(backend, 90, 1)
+    const frame = evaluate({
+      ...s,
+      parts: { ...s.parts, zone: box([-10, -3.5, 4], [3, 1, 3]) },
+      physics: {
+        ...s.physics,
+        bodies: { ...s.physics!.bodies, zone: { type: 'fixed', shape: 'box', sensor: true } },
+      },
+      animation: {
+        duration: 1,
+        tracks: [
+          {
+            target: 'parts.gate.rotation',
+            keys: [
+              { time: 0, value: [0, 0, 0] },
+              { time: 0.39, value: [0, 0, 0] },
+              { time: 0.4, value: [0, 0, 90] },
+            ],
+          },
+        ],
+      },
+      game: {
+        ...game.game,
+        player: 'player',
+        rules: [
+          {
+            on: { type: 'enter', entity: 'zone', other: 'player' },
+            actions: [{ type: 'score', amount: 1 }],
+          },
+        ],
+      },
+    })
+    const demo = { inputs: [{ ticks: 40, x: 0, y: 0 }] }
+    const result = await replay(frame, demo.inputs)
+    assert.equal(result.ticks, 40)
+    assert.equal(result.status, 'won')
+    near(result.transforms.player[13], -3)
+    if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, demo)
+  })
+}
