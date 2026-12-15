@@ -1,4 +1,5 @@
-import { solveSpringAxes, type SpringAxis } from './normal-block.js'
+import { fixedBatch, motionLayout } from './rigid-runtime.js'
+import { packInertia } from './motion.js'
 import type { Loads } from './forces.js'
 import { expandedParts } from '../game/prefabs.js'
 import { Matrix4, Quaternion, Vector3 } from 'three'
@@ -6,7 +7,7 @@ import { z } from 'zod'
 import { id } from '../id.js'
 import type { PhysicsInput, Solver } from '../physics.js'
 import type { Frame } from '../types.js'
-import { carrierMotion, impulseRow, bodyProperties, torque } from './impulse.js'
+import { carrierMotion, bodyProperties } from './impulse.js'
 
 export const minimumSpringLength = 1e-10
 type SpringSolve = {
@@ -85,8 +86,49 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
       }
       return { name, s, a, b, width, ra: new Vector3(...s.anchorA), rb: new Vector3(...s.anchorB) }
     })
-  const properties = instances.map(bodyProperties)
-  const g = new Vector3(...gravity)
+  // Keep static mass properties and link definitions in the world's buffer.
+  const stride = motionLayout.properties + 31
+  const bodyIndices = [...involved]
+  const ids = new Map(bodyIndices.map((i, slot) => [i, slot]))
+  const linkStart = 11 + stride * bodyIndices.length
+  const batch = fixedBatch('spring_v1', linkStart + 37 * links.length)
+  batch.packet.set([bodyIndices.length, links.length, dt, ...gravity, minimumSpringLength])
+  const bodies = bodyIndices.map((i, slot) => {
+    const at = 11 + stride * slot
+    const instance = instances[i]
+    const prop = bodyProperties(instance)
+    packInertia(prop, batch.packet, at)
+    batch.packet[at + 22] = prop.invMass
+    batch.packet[at + 42] = Number(!!instance.drive)
+    const center = instance.assembly?.center ?? instance.center
+    center.toArray(batch.packet, at + 43)
+    return { i, at, instance }
+  })
+  for (const [slot, { s, a, b }] of links.entries()) {
+    const mode = Number(s.mode === 'point') + 2 * Number(s.integrator === 'symplectic')
+    batch.packet.set(
+      [
+        ids.get(a)!,
+        ids.get(b)!,
+        ...s.anchorA,
+        ...s.anchorB,
+        s.restLength,
+        s.stiffness,
+        s.damping,
+        mode,
+        Number(s.tensionOnly),
+      ],
+      linkStart + slot * 37,
+    )
+  }
+  function solve(disabled: ReadonlySet<string>, energy: boolean) {
+    const p = batch.packet
+    p[10] = Number(energy)
+    for (const [slot, { s }] of links.entries())
+      p[linkStart + slot * 37 + 13] = Number(!disabled.has(s.a) && !disabled.has(s.b))
+    if (batch.run() !== 0) throw Error('Invalid spring geometry or nonfinite spring response')
+    return batch.packet
+  }
   type State = ReturnType<typeof carrierMotion>
   let transfers:
     | {
@@ -122,124 +164,79 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
     const samples: Record<string, SpringSolve> | undefined = audit ? {} : undefined
     observations = samples
     const starts = audit ? new Map<number, State>() : undefined
-    // Work on snapshots so coupled springs see one another's predicted
-    // velocities without applying intermediate impulses to either backend.
-    const bodies = new Map(
-      [...involved].map((i) => {
-        const state = solver.motion(i)
-        const prop = properties[i]
-        if (starts && prop.invMass && !disabled.has(instances[i].name))
-          starts.set(i, carrierMotion(state))
-        const body = { ...state, ...prop, inverse: state.orientation.clone().invert() }
-        // Predict mean drift including gravity and the current tick's load.
-        if (prop.invMass) {
-          state.velocity.addScaledVector(g, dt * 0.5)
-          const load = external?.get(i)
-          if (load) {
-            state.velocity.addScaledVector(load.force, dt * prop.invMass * 0.5)
-            state.spin.addScaledVector(torque(body, load.moment), dt * 0.5)
-          }
-        } else {
-          state.velocity.setScalar(0)
-          state.spin.setScalar(0)
-        }
-        return [i, body]
-      }),
-    )
-    const loads: Record<string, number> = {}
-    const rows = []
-    const equations: SpringAxis[] = []
-    for (const { name, s, a, b, ra, rb } of links) {
-      if (disabled.has(s.a) || disabled.has(s.b)) continue
-      loads[name] = 0
-      const A = bodies.get(a)!,
-        B = bodies.get(b)!
-      const u = ra.clone().applyQuaternion(A.orientation),
-        v = rb.clone().applyQuaternion(B.orientation)
-      const p = A.position.clone().add(u),
-        q = B.position.clone().add(v)
-      const separation = q.clone().sub(p)
-      const length = separation.length()
-      const point = s.mode === 'point'
-      if (!point && (length < minimumSpringLength || (s.tensionOnly && length < s.restLength))) {
-        if (samples)
-          samples[name] = {
-            mode: 'axial',
-            damping: s.damping,
-            axes: [{ separationMm: length, closingMmS: 0, impulseKgMmS: 0 }],
-          }
-        continue
+    const p = batch.packet
+    for (const { i, at, instance } of bodies) {
+      const state = solver.motion(i)
+      if (starts && p[at + 22] && !disabled.has(instance.name)) starts.set(i, carrierMotion(state))
+      state.orientation.toArray(p, at + 23)
+      state.position.toArray(p, at + 27)
+      state.velocity.toArray(p, at + 30)
+      state.spin.toArray(p, at + 33)
+      const load = external?.get(i)
+      if (load) {
+        load.force.toArray(p, at + 36)
+        load.moment.toArray(p, at + 39)
+      } else p.fill(0, at + 36, at + 42)
+      const target = instance.drive?.(seconds)
+      if (target) {
+        target.rotation.toArray(p, at + 46)
+        target.position.toArray(p, at + 50)
       }
-      function drivenVelocity(i: number, r: Vector3, anchor: Vector3) {
-        const target = instances[i].drive?.(seconds)
-        if (!target) return new Vector3()
-        return r
-          .clone()
-          .add(instances[i].assembly?.center ?? instances[i].center)
-          .applyQuaternion(target.rotation)
-          .add(target.position)
-          .sub(anchor)
-          .divideScalar(dt)
-      }
-      const driver = drivenVelocity(a, ra, p).sub(drivenVelocity(b, rb, q))
-      // Point mounts remain well defined even at coincident anchors.
-      // Solve the coupled axes on the same predicted bodies as axial links.
-      const axes = point
-        ? [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)]
-        : [separation.clone().divideScalar(length)]
-      // Symplectic Euler kicks from the current extension, then the backend drifts
-      // with the updated velocity. Damping still sees the coupled prediction.
-      const gain = dt * (s.damping + (s.integrator === 'symplectic' ? 0 : dt * s.stiffness))
-      const components = axes.map((axis) => {
-        const row = impulseRow(A, B, u, v, axis)
-        const separationMm = point ? separation.dot(axis) : length
-        const bias = dt * s.stiffness * (separationMm - s.restLength)
-        const speed = driver.dot(axis)
-        return { row, axis, bias, speed, separationMm }
-      })
-      for (const { row, bias, speed } of components)
-        equations.push({ normal: row, bias, speed, gain, bilateral: !s.tensionOnly })
-      rows.push({
-        commit() {
-          if (audit && samples)
-            samples[name] = {
-              mode: s.mode ?? 'axial',
-              damping: s.damping,
-              axes: components.map(({ separationMm, row, speed, bias }, axis) => {
-                const closingMmS = row.speed() + speed
-                const trial = bias - gain * closingMmS
-                const impulseKgMmS = row.total()
-                const errorKgMmS = Math.abs(impulseKgMmS - (s.tensionOnly ? Math.max(0, trial) : trial))
-                stats.axes++
-                if (!stats.worst || errorKgMmS > stats.worst.errorKgMmS)
-                  stats.worst = { ...audit, name, axis, errorKgMmS }
-                return { separationMm, closingMmS, impulseKgMmS }
-              }),
-            }
-          const delta = new Vector3()
-          for (const { axis, row } of components) delta.addScaledVector(axis, row.total())
-          if (!delta.lengthSq()) return
-          loads[name] = (point ? delta.length() : components[0].row.total()) / dt
-          if (A.invMass) solver.impulse(a, delta.toArray(), p)
-          if (B.invMass) solver.impulse(b, delta.negate().toArray(), q)
-        },
-      })
     }
-    solveSpringAxes(equations, stats)
-    for (const row of rows) row.commit()
+    const out = solve(disabled, false)
+    stats.sparseGroups += out[7]
+    stats.matrixFreeGroups += out[8]
+    stats.unresolvedGroups += out[9]
+    const loads: Record<string, number> = {}
+    for (const [slot, { name, s, a, b }] of links.entries()) {
+      const at = linkStart + slot * 37 + 14
+      if (!out[at - 1]) continue
+      loads[name] = out[at + 9]
+      if (audit && samples) {
+        const axes: SpringSolve['axes'] = []
+        const count = out[at + 10]
+        for (let axis = 0; axis < Math.max(1, count); axis++) {
+          const start = at + 11 + axis * 4
+          axes.push({
+            separationMm: out[start],
+            closingMmS: out[start + 1],
+            impulseKgMmS: out[start + 2],
+          })
+          if (!count) continue
+          const errorKgMmS = out[start + 3]
+          stats.axes++
+          if (!stats.worst || errorKgMmS > stats.worst.errorKgMmS)
+            stats.worst = { ...audit, name, axis, errorKgMmS }
+        }
+        samples[name] = { mode: s.mode ?? 'axial', damping: s.damping, axes }
+      }
+      const x = out[at + 6],
+        y = out[at + 7],
+        z = out[at + 8]
+      if (!x && !y && !z) continue
+      if (instances[a].config.type === 'dynamic')
+        solver.impulse(a, [x, y, z], new Vector3().fromArray(out, at))
+      if (instances[b].config.type === 'dynamic')
+        solver.impulse(b, [-x, -y, -z], new Vector3().fromArray(out, at + 3))
+    }
     transfers =
       starts &&
       Array.from(starts, ([i, before]) => {
+        const at = 11 + stride * ids.get(i)!
         const after = solver.motion(i)
-        const predicted = bodies.get(i)!
-        if (!after.position.equals(predicted.position))
+        const position = new Vector3().fromArray(out, at + 27)
+        if (!after.position.equals(position))
           throw Error('Spring impulse changed body position before integration: ' + instances[i].name)
         return {
           name: instances[i].name,
-          centerMm: predicted.position.toArray(),
+          centerMm: position.toArray(),
           before,
           after: carrierMotion(after),
-          predicted: carrierMotion(predicted),
+          predicted: {
+            velocityMmS: new Vector3().fromArray(out, at + 30).toArray(),
+            spinRadS: new Vector3().fromArray(out, at + 33).toArray(),
+            orientation: before.orientation,
+          },
         }
       })
     return loads
@@ -264,15 +261,11 @@ export function springSystem(frame: Frame, { springs, instances, dt, gravity }: 
     }
   }
   function potential(motions: ReturnType<Solver['motion']>[], disabled: ReadonlySet<string>) {
-    let energy = 0
-    for (const { s, a, b, ra, rb } of links) {
-      if (disabled.has(s.a) || disabled.has(s.b)) continue
-      const p = ra.clone().applyQuaternion(motions[a].orientation).add(motions[a].position)
-      const q = rb.clone().applyQuaternion(motions[b].orientation).add(motions[b].position)
-      const stretch = p.distanceTo(q) - s.restLength
-      if (!s.tensionOnly || stretch > 0) energy += 0.5 * s.stiffness * stretch * stretch
+    for (const { i, at } of bodies) {
+      motions[i].orientation.toArray(batch.packet, at + 23)
+      motions[i].position.toArray(batch.packet, at + 27)
     }
-    return energy
+    return solve(disabled, true)[7]
   }
   return {
     step,

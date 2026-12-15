@@ -439,3 +439,28 @@ node --import tsx benchmarks/physics/spring-parity.mjs "$prior"
 Across the oscillator, pendulum wave, three parallel springs, 128 parallel springs and 128 cables on both native and Rapier adapters, all 130 recorded frames and 120 post-step observations of solver state and impulse transfers matched the baseline. Each adapter exercised 24 sparse groups and 25 matrix-free groups with zero unresolved groups. The spring solver retains the scalar result if refinement fails.
 
 The independent moving-support check expects impulse 27.5 / (1 + 10n) per spring for n = 1, 3 and 128 on both native and WebAssembly. These cases check numerical agreement for the selected inputs. They establish neither a general convergence guarantee nor a performance gain.
+
+## Spring assembly
+
+Build the current kernels with `npm run rigid:build`. Set `prior` to a trusted studio checkout of df30eca with its own built native addon and dependencies. Run from the current studio directory.
+
+```sh
+node --import tsx benchmarks/physics/spring-parity.mjs "$prior" --time
+node --import tsx --test tests/{spring-kernel,springs,runtime-physics}.test.ts
+```
+
+Both adapters matched the previous build on seven scenes each. The comparison checks 182 frames, solver profiles and 168 post-tick sets of axis observations and impulse transfers. The moving support cases include offset anchors and a force active for four ticks. They omit energy accounting because the prescribed support can do work. The five undriven scenes per adapter include energy. The Vite game test also compares an offset damped oscillator using the embedded WebAssembly module against the host addon.
+
+The direct check starts with a 2 kg body, a 2 mm lever and inverse inertia 0.25 about Z. Gravity and external force predict +0.2 mm/s at the center. The applied torque predicts +0.1 rad/s, canceling that speed at the anchor. The support moves at +1 mm/s. The equation J = 3 − 0.5(−1 + 1.5J) gives 2 kg mm/s. Native and WebAssembly agree on the impulse, final predicted velocities and 45 kg mm²/s² stored energy before the step.
+
+Local medians in milliseconds for 40 ordinary world steps on Apple M5 Max, Node 24.22.1. Each path warms up three times and runs nine measured trials with alternating order. World creation and cleanup are outside the timer. These short timings include the backend and host and can vary with scheduling and JIT compilation.
+
+| Scene | Native before | Native after | Rapier before | Rapier after |
+| --- | ---: | ---: | ---: | ---: |
+| Oscillator | 0.442 | 0.304 | 0.638 | 0.405 |
+| Pendulum wave | 1.418 | 0.868 | 1.818 | 1.097 |
+| Moving axial | 0.647 | 0.568 | 0.920 | 0.818 |
+| Moving point | 0.736 | 0.541 | 0.892 | 0.730 |
+| Three parallel | 0.699 | 0.483 | 1.148 | 0.802 |
+| 128 parallel | 19.175 | 11.889 | 21.460 | 14.344 |
+| 128 cables | 3.903 | 2.054 | 3.633 | 1.916 |

@@ -18,16 +18,10 @@ export function normalGroups<T extends Row>(rows: T[], omit?: ReadonlySet<Body>)
   )
 }
 
-export type SpringAxis = Pick<Contact, 'normal'> & {
-  gain: number
-  bias: number
-  speed: number
-  bilateral: boolean
-}
 type Batch = ReturnType<typeof variableBatch>
 let shared: Batch | undefined
 
-function block(rows: (Row | SpringAxis)[], mode: 0 | 1 | 2) {
+function block(rows: Row[], mode: 0 | 1) {
   // A prepared block may be used after unrelated solves. Keep its geometry
   // in its own buffer and refresh only live state on each invocation.
   const batch = mode === 1 ? variableBatch('normal_v3') : (shared ??= variableBatch('normal_v3'))
@@ -43,25 +37,21 @@ function block(rows: (Row | SpringAxis)[], mode: 0 | 1 | 2) {
     const a = ids.get(r.normal.a)!,
       b = ids.get(r.normal.b)!
     r.normal.packIndexedAxis(p, at, a, b)
-    if ('gain' in r) {
-      p.set([r.gain, r.bias, r.speed, Number(r.bilateral), r.normal.mass], at + 19)
-    } else {
-      const tangent = 'friction' in r && r.friction > 0
-      p.set(
-        [
-          r.bilateral ? (r.maxImpulse ?? -2) : -1,
-          Number(r.bilateral === true && r.compliance === 0 && r.maxImpulse === undefined),
-          r.compliance ?? 0,
-          Number(tangent),
-          r.target,
-        ],
-        at + 19,
-      )
-      if (tangent) {
-        r.u.packIndexedAxis(p, at + 24, a, b)
-        r.v.packIndexedAxis(p, at + 43, a, b)
-        at += 38
-      }
+    const tangent = 'friction' in r && r.friction > 0
+    p.set(
+      [
+        r.bilateral ? (r.maxImpulse ?? -2) : -1,
+        Number(r.bilateral === true && r.compliance === 0 && r.maxImpulse === undefined),
+        r.compliance ?? 0,
+        Number(tangent),
+        r.target,
+      ],
+      at + 19,
+    )
+    if (tangent) {
+      r.u.packIndexedAxis(p, at + 24, a, b)
+      r.v.packIndexedAxis(p, at + 43, a, b)
+      at += 38
     }
     at += 24
   }
@@ -75,7 +65,7 @@ function block(rows: (Row | SpringAxis)[], mode: 0 | 1 | 2) {
     for (let i = 0; i < rows.length; i++) packet[loads + i] = rows[i].normal.total()
     packVelocities(ids, packet, velocities)
     const result = batch.run()
-    if (result < 0) throw Error('Invalid normal or spring packet')
+    if (result < 0) throw Error('Invalid normal packet')
     if (!result) return
     const out = batch.packet
     readVelocities(ids, out, velocities)
@@ -101,15 +91,4 @@ export function refineNormals(rows: Row[], stats?: { peakFactorEntries: number }
 }
 export function prepareNormalRefinement(rows: Row[], stats?: { peakFactorEntries: number }) {
   return normalBlock(rows, stats, true)
-}
-
-export function solveSpringAxes(
-  rows: SpringAxis[],
-  stats: { sparseGroups: number; matrixFreeGroups: number; unresolvedGroups: number },
-) {
-  if (!rows.length) return
-  const out = block(rows, 2)!()!
-  stats.sparseGroups += out[3]
-  stats.matrixFreeGroups += out[4]
-  stats.unresolvedGroups += out[5]
 }

@@ -2,6 +2,7 @@ import { rigidDefines } from '../src/portable/files.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import oscillator from '../examples/oscillator.json' with { type: 'json' }
 import example from '../examples/physics.json' with { type: 'json' }
 import { openPhysics, simulate } from '../src/physics.js'
 import { evaluate } from '../src/scene.js'
@@ -186,5 +187,20 @@ test('native-only Vite game can run without bundling Rapier', async (t) => {
   t.after(() => w.free())
   w.step()
   close(w.transforms().marble.slice(12, 15), [-39, 0, 50])
+  const spring = evaluate({
+    ...oscillator,
+    physics: {
+      ...oscillator.physics,
+      backend: 'native',
+      gravity: [0, 0, -300],
+      substeps: 2,
+      springs: { s: { ...oscillator.physics.springs.s, anchorB: [0.8, 0, 0], damping: 5 } },
+    },
+  })
+  const options = { energy: true, profile: true }
+  const expected = await simulate(spring, 12, 1, options)
+  const offline = await api.simulate(spring, 12, 1, options)
+  assert.deepEqual(offline.frames, expected.frames)
+  assert.deepEqual(offline.profile!.springs, expected.profile!.springs)
   await assert.rejects(api.openPhysics(fixture('rapier')), /native physics only/)
 })

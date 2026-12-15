@@ -63,8 +63,10 @@ Reproduce each failure on an unchanged input. Record the baseline, propose a gen
 
 [Automatic friction layout](PHYSICS-BENCHMARK.md#automatic-friction-layout) now shares one Rust planner and correction loop across contact-only and joint friction refinements. The host still computes joint geometry and reaction vectors.
 
-[Normal and spring refinement](PHYSICS-BENCHMARK.md#normal-and-spring-refinement) now runs in shared Rust on native and WebAssembly. Spring geometry, adapter integration and world orchestration remain in TypeScript.
+[Normal and spring refinement](PHYSICS-BENCHMARK.md#normal-and-spring-refinement) now runs in shared Rust on native and WebAssembly. The next step moved the spring geometry and prediction into the same kernel.
 
 [Product revision delivery](MODELING.md#deliver-a-product-revision) shares the assembly builder's output path with CLI, MCP and SDK. The [headphone replay](../benchmarks/headphones/README.md#replay-the-revision-as-one-product-delivery) checks a complete static revision and turntable. Measure fresh agents on unseen briefs with common acceptance checks before claiming cost savings.
 
 [Product readback](MODELING.md#read-the-delivered-geometry-checks) checks delivered height, named contacts, material assignments and turntable keys before rendering. Tests alter decoded supports and animation keys, re-encode the GLB and require rejection. The check covers studio product deliveries only.
+
+[Spring assembly](PHYSICS-BENCHMARK.md#spring-assembly) now runs in shared Rust on native and WebAssembly. TypeScript still samples motion targets, passes loads and poses, applies kicks through the backend, updates connector visuals and collects observations. Joint geometry, reaction vectors and world orchestration remain migration work.

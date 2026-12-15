@@ -167,6 +167,11 @@ fn solve(packet: &mut [f64], refine: bool) -> i32 {
     NORMAL.with_borrow_mut(|s| s.run(packet, refine).map_or(-1, |peak| peak as i32))
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "spring_v1")]
+pub fn spring_v1(packet: Packet<'_>) -> i32 {
+    relax::refinement::links::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "normal_v3")]
 pub fn normal_v3(packet: Packet<'_>) -> i32 {
     relax::refinement::run(packet)
@@ -366,6 +371,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| friction_solve(p, refine != 0))
     }
     use super::*;
+    #[no_mangle]
+    pub extern "C" fn spring_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| relax::refinement::links::run(p))
+    }
     #[no_mangle]
     pub extern "C" fn normal_v3() -> i32 {
         PACKET.with_borrow_mut(|p| relax::refinement::run(p))

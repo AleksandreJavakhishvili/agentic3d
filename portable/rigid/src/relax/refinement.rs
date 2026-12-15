@@ -4,6 +4,7 @@
 use super::{apply, endpoints, speed};
 use crate::{normal::Solver, packet_index as index, LIMIT};
 use std::collections::HashMap;
+pub(crate) mod links;
 mod springs;
 
 #[derive(Clone, Copy)]
@@ -17,7 +18,18 @@ struct Equation<'a> {
     compliance: f64,
 }
 
-impl Equation<'_> {
+impl<'a> Equation<'a> {
+    fn spring(axis: &'a [f64], slot: usize, bilateral: bool) -> Self {
+        Self {
+            axis,
+            tangents: None,
+            slot,
+            target: 0.,
+            cap: if bilateral { f64::INFINITY } else { -1. },
+            hard: false,
+            compliance: 0.,
+        }
+    }
     fn speed(&self, bodies: &[f64]) -> f64 {
         let r = self.axis;
         speed(
@@ -192,15 +204,7 @@ fn solve(p: &mut [f64], solver: &mut Solver) -> Option<i32> {
                 return None;
             }
             let bilateral = index(axis[22], 1)? == 1;
-            rows.push(Equation {
-                axis,
-                tangents: None,
-                slot,
-                target: 0.,
-                cap: if bilateral { f64::INFINITY } else { -1. },
-                hard: false,
-                compliance: 0.,
-            });
+            rows.push(Equation::spring(axis, slot, bilateral));
         } else {
             let tangents = if index(axis[22], 1)? == 1 {
                 let (pair, tail) = data.split_at_checked(38)?;
