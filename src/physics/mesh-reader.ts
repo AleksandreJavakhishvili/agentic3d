@@ -32,5 +32,9 @@ export function meshReader(
     normal.copy(hit.normal).divide(scale).normalize()
     return { index: hit.index, distance: hit.distance / units }
   }
-  return { index, rayHit }
+  function surface(name: string) {
+    const { scale, center } = instances[indices.get(name)!]
+    return { root: index(name).root, scale, center }
+  }
+  return { surface, rayHit }
 }

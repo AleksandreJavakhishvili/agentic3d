@@ -3,7 +3,8 @@ import { z } from 'zod'
 import type { PhysicsInput } from '../physics.js'
 import { collider } from './collider.js'
 import { sweepConvex, type Convex } from './convex-cast.js'
-import { fitted } from './shape-casts.js'
+import type { meshReader } from './mesh-reader.js'
+import { fitted, meshTargets } from './shape-casts.js'
 import { canCollide } from './layers.js'
 
 const distance = z.number().nonnegative().max(1e6)
@@ -40,7 +41,44 @@ type Instance = PhysicsInput['instances'][number]
 type Footprint = ReturnType<typeof collider>
 const vertical = (z: number) => new Vector3(0, 0, z)
 
-type Platform = { instance: Instance; body: Footprint }
+type Reader = ReturnType<typeof meshReader>
+type Platform = { instance: Instance; body: Footprint; reader: Reader; primitive?: Convex }
+
+// Walking follows the same surface selected for rigid contacts. Use the
+// current or predicted platform transform even when the deck is pitching.
+function sweepPlatform(
+  platform: Platform,
+  body: Footprint,
+  rider: Convex,
+  origin: Vector3,
+  axis: Vector3,
+  travel: number,
+) {
+  if (platform.primitive) {
+    const target = body === platform.body ? platform.primitive : fitted(body)
+    return sweepConvex(rider, origin, axis, target, body.center, travel)
+  }
+  let best: ReturnType<typeof sweepConvex> = null
+  let index = Infinity
+  for (const face of meshTargets(platform.reader, body, platform.instance.name, {
+    origin,
+    axis,
+    travel,
+    radius: rider.bound,
+  })) {
+    const hit = sweepConvex(rider, origin, axis, face.fixed, face.center, travel)
+    if (!hit || (hit.normal && new Vector3(...hit.normal).dot(axis) >= -1e-7)) continue
+    if (
+      !best ||
+      hit.distance < best.distance ||
+      (hit.distance === best.distance && face.triangle < index)
+    ) {
+      best = hit
+      index = face.triangle
+    }
+  }
+  return best
+}
 
 // Find the first contact from above the moving piece at a fixed world XY.
 // The probe stays upright, including when the deck pitches beneath it.
@@ -54,10 +92,16 @@ function seat(
   const { instance, body } = platform
   const { rotation } = pose
   const center = instance.center.clone().applyQuaternion(rotation).add(pose.position)
-  const surface = fitted({ ...body, rotation })
-  const range = rider.bound + surface.bound + skin * 5
+  const range = rider.bound + body.half.length() + skin * 5
   const top = position.clone().setZ(center.z + range)
-  const hit = sweepConvex(rider, top, vertical(-1), surface, center, 2 * range)
+  const hit = sweepPlatform(
+    platform,
+    { ...body, center, rotation, inverse: rotation.clone().invert() },
+    rider,
+    top,
+    vertical(-1),
+    2 * range,
+  )
   if (!hit?.normal || hit.normal[2] <= 1e-7) return
   return { height: top.z - hit.distance + skin / hit.normal[2], up: hit.normal[2] }
 }
@@ -129,32 +173,26 @@ function advance(
     ball: body.ball ? body.ball - skin : undefined,
   })
   const slope = Math.cos((config.maxSlope * Math.PI) / 180)
-  const targets = obstacles.map((platform) => ({
-    name: platform.instance.owner,
-    platform,
-    center: platform.body.center,
-    shape: fitted(platform.body),
-  }))
   function cast(start: Vector3, travel: Vector3, skip?: string) {
     const range = travel.length()
     if (!range) return
     const direction = travel.clone().divideScalar(range)
     let best: { distance: number; normal: Vector3; name: string; platform: Platform } | undefined
-    for (const target of targets) {
-      if (target.name === skip) continue
-      const hit = sweepConvex(
+    for (const platform of obstacles) {
+      const name = platform.instance.owner
+      if (name === skip) continue
+      const hit = sweepPlatform(
+        platform,
+        platform.body,
         shape,
         start,
         direction,
-        target.shape,
-        target.center,
         best?.distance ?? range,
       )
       if (!hit || (best && hit.distance >= best.distance)) continue
-      if (!hit.normal) throw Error('Walking collider overlaps ' + target.name)
+      if (!hit.normal) throw Error('Walking collider overlaps ' + name)
       const normal = new Vector3(...hit.normal)
-      if (normal.dot(direction) < -1e-7)
-        best = { distance: hit.distance, normal, name: target.name, platform: target.platform }
+      if (normal.dot(direction) < -1e-7) best = { distance: hit.distance, normal, name, platform }
     }
     if (!best) return
     const fraction = Math.max(0, (best.distance - skin / -best.normal.dot(direction)) / range)
@@ -273,6 +311,7 @@ function advance(
 }
 
 export function walkingSystem(
+  reader: Reader,
   instances: Instance[],
   groups: number[],
   disabled: ReadonlySet<string>,
@@ -315,7 +354,14 @@ export function walkingSystem(
         if (disabled.has(name)) continue
         const obstacles = instances.flatMap((b, j) =>
           i !== j && !b.config.sensor && !disabled.has(b.name) && canCollide(groups[i], groups[j])
-            ? [{ instance: b, body: shapes[j] }]
+            ? [
+                {
+                  instance: b,
+                  body: shapes[j],
+                  reader,
+                  primitive: b.contactMesh ? undefined : fitted(shapes[j]),
+                },
+              ]
             : [],
         )
         const input = pending.get(name) ?? { x: 0, y: 0 }

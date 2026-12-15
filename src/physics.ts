@@ -572,7 +572,15 @@ export async function openPhysics(
   // Rigid indices stay stable for ray and path queries. Sheets have
   // their own handles but share the same collision-layer table.
   const activeGroups = [...instances, ...input.cloth].map((body) => body.groups)
-  const walking = walkingSystem(instances, activeGroups, disabled, integration.dt, input.gravity[2])
+  const meshQueries = meshReader(frame.model, instances, indices)
+  const walking = walkingSystem(
+    meshQueries,
+    instances,
+    activeGroups,
+    disabled,
+    integration.dt,
+    input.gravity[2],
+  )
   const sensors = sensorSystem(instances, activeGroups, disabled, members)
   const observe = sensors || transit ? observationTimes(instances, frame.scene.animation) : undefined
   const selfContacts = new Set<string>()
@@ -636,7 +644,6 @@ export async function openPhysics(
     for (const name of authored) matrices[name] = instances[indices.get(name)!].matrix.slice()
     return matrices
   }
-  const meshQueries = meshReader(frame.model, instances, indices)
   function queryWorld(poses = transforms()) {
     return {
       instances,

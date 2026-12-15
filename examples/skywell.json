@@ -1,0 +1,296 @@
+{
+  "version": 1,
+  "generator": "assembly",
+  "name": "Skywell",
+  "parameters": {},
+  "materials": {
+    "ink": { "kind": "matte", "roughness": 0.4, "color": "#122137" },
+    "sea": { "kind": "matte", "roughness": 0.4, "color": "#25506a" },
+    "gold": { "kind": "matte", "roughness": 0.35, "color": "#ffbe44" },
+    "coral": { "kind": "matte", "roughness": 0.32, "color": "#ff6547" },
+    "mint": { "kind": "matte", "roughness": 0.31, "color": "#51f5c1" },
+    "ivory": { "kind": "matte", "roughness": 0.3, "color": "#fff7e2" },
+    "plum": { "color": "#645384", "kind": "matte", "roughness": 0.48 },
+    "sky": { "color": "#81b5cb", "kind": "matte", "roughness": 0.48 },
+    "lemon": { "color": "#ffe692", "kind": "matte", "roughness": 0.48 },
+    "dark": { "color": "#202341", "kind": "matte", "roughness": 0.48 },
+    "berry": { "color": "#e45668", "kind": "matte", "roughness": 0.48 },
+    "glint": { "kind": "matte", "color": "#4a91a2", "roughness": 0.4 }
+  },
+  "parts": {
+    "pip": { "shape": "box", "position": [-50, 0, 5], "dimensions": [6, 6, 10], "material": "ivory" },
+    "hood": {
+      "shape": "sphere",
+      "position": [0, 0, 3],
+      "dimensions": [9, 9, 9],
+      "material": "coral",
+      "parent": "pip"
+    },
+    "visor": {
+      "shape": "sphere",
+      "position": [1, -3, 3],
+      "dimensions": [7, 3.7, 5.5],
+      "material": "dark",
+      "parent": "pip"
+    },
+    "eyeL": {
+      "shape": "sphere",
+      "position": [0, -4.8, 3],
+      "dimensions": [0.9, 0.5, 1.9],
+      "material": "mint",
+      "parent": "pip"
+    },
+    "eyeR": {
+      "shape": "sphere",
+      "position": [2.4, -4.6, 3],
+      "dimensions": [0.9, 0.5, 1.9],
+      "material": "mint",
+      "parent": "pip"
+    },
+    "belt": {
+      "shape": "cylinder",
+      "position": [0, 0, -1],
+      "dimensions": [6.7, 6.7, 1.9],
+      "material": "berry",
+      "parent": "pip"
+    },
+    "pack": {
+      "shape": "box",
+      "position": [-3, 0, 0],
+      "dimensions": [3, 4, 5],
+      "material": "lemon",
+      "parent": "pip"
+    },
+    "star": {
+      "shape": "box",
+      "position": [48, 0, 15],
+      "dimensions": [9, 9, 9],
+      "material": "lemon",
+      "rotation": [0, 45, 0]
+    },
+    "water": { "shape": "box", "position": [0, 0, -14], "dimensions": [650, 650, 2], "material": "sea" },
+    "deck": {
+      "shape": "mesh",
+      "material": "sky",
+      "position": [0, 0, 4],
+      "dimensions": [120, 28, 8],
+      "asset": "bridge"
+    },
+    "stripe0": {
+      "shape": "box",
+      "material": "gold",
+      "position": [-16, 0, 8.06],
+      "dimensions": [1.3, 19, 0.1]
+    },
+    "stripe1": {
+      "shape": "box",
+      "material": "gold",
+      "position": [-13, 0, 8.06],
+      "dimensions": [1.3, 19, 0.1]
+    },
+    "stripe2": {
+      "shape": "box",
+      "material": "gold",
+      "position": [-10, 0, 8.06],
+      "dimensions": [1.3, 19, 0.1]
+    },
+    "pier0": {
+      "shape": "box",
+      "material": "plum",
+      "position": [-53, 0, -7.1],
+      "dimensions": [10, 23, 14]
+    },
+    "band0": {
+      "shape": "box",
+      "material": "mint",
+      "position": [-53, 0, -2],
+      "dimensions": [10.3, 23.3, 1]
+    },
+    "pier1": {
+      "shape": "box",
+      "material": "plum",
+      "position": [-17, 0, -3.1],
+      "dimensions": [5, 23, 22]
+    },
+    "band1": {
+      "shape": "box",
+      "material": "mint",
+      "position": [-17, 0, 6],
+      "dimensions": [5.3, 23.3, 1]
+    },
+    "pier2": {
+      "shape": "box",
+      "material": "plum",
+      "position": [18, 0, -3.1],
+      "dimensions": [10, 23, 22]
+    },
+    "band2": {
+      "shape": "box",
+      "material": "mint",
+      "position": [18, 0, 6],
+      "dimensions": [10.3, 23.3, 1]
+    },
+    "pier3": {
+      "shape": "box",
+      "material": "plum",
+      "position": [50, 0, -3.1],
+      "dimensions": [10, 23, 22]
+    },
+    "band3": {
+      "shape": "box",
+      "material": "mint",
+      "position": [50, 0, 6],
+      "dimensions": [10.3, 23.3, 1]
+    },
+    "rim0": {
+      "shape": "box",
+      "material": "coral",
+      "position": [1, -12, 7.65],
+      "dimensions": [18, 4, 0.8]
+    },
+    "rim1": {
+      "shape": "box",
+      "material": "coral",
+      "position": [1, 12, 7.65],
+      "dimensions": [18, 4, 0.8]
+    },
+    "guide0": {
+      "shape": "box",
+      "material": "ivory",
+      "position": [23, 0, 8.08],
+      "dimensions": [2, 2, 0.1],
+      "rotation": [0, 0, 45]
+    },
+    "guide1": {
+      "shape": "box",
+      "material": "ivory",
+      "position": [30, 0, 8.08],
+      "dimensions": [2, 2, 0.1],
+      "rotation": [0, 0, 45]
+    },
+    "guide2": {
+      "shape": "box",
+      "material": "ivory",
+      "position": [37, 0, 8.08],
+      "dimensions": [2, 2, 0.1],
+      "rotation": [0, 0, 45]
+    },
+    "pad": {
+      "shape": "cylinder",
+      "material": "ink",
+      "position": [48, 0, 8.2],
+      "dimensions": [13, 13, 0.4]
+    },
+    "glint0": {
+      "shape": "box",
+      "position": [-42, -27, -12.94],
+      "dimensions": [11, 0.65, 0.08],
+      "material": "glint"
+    },
+    "glint1": {
+      "shape": "box",
+      "position": [-34, -31, -12.94],
+      "dimensions": [4, 0.65, 0.08],
+      "material": "glint"
+    },
+    "glint2": {
+      "shape": "box",
+      "position": [-23, 34, -12.94],
+      "dimensions": [9, 0.65, 0.08],
+      "material": "glint"
+    },
+    "glint3": {
+      "shape": "box",
+      "position": [20, 29, -12.94],
+      "dimensions": [13, 0.65, 0.08],
+      "material": "glint"
+    },
+    "glint4": {
+      "shape": "box",
+      "position": [40, -28, -12.94],
+      "dimensions": [7, 0.65, 0.08],
+      "material": "glint"
+    },
+    "glint5": {
+      "shape": "box",
+      "position": [45, -31, -12.94],
+      "dimensions": [4, 0.65, 0.08],
+      "material": "glint"
+    },
+    "glint6": {
+      "shape": "box",
+      "position": [-57, 24, -12.94],
+      "dimensions": [6, 0.65, 0.08],
+      "material": "glint"
+    },
+    "glint7": {
+      "shape": "box",
+      "position": [-8, -22, -12.94],
+      "dimensions": [6, 0.65, 0.08],
+      "material": "glint"
+    },
+    "glint8": {
+      "shape": "box",
+      "position": [2, 27, -12.94],
+      "dimensions": [5, 0.65, 0.08],
+      "material": "glint"
+    },
+    "glint9": {
+      "shape": "box",
+      "position": [58, 21, -12.94],
+      "dimensions": [9, 0.65, 0.08],
+      "material": "glint"
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, -450],
+    "dt": 0.016666666666666666,
+    "bodies": {
+      "pip": {
+        "type": "kinematic",
+        "shape": "box",
+        "layer": "actor",
+        "walk": { "speed": 60, "jumpSpeed": 118, "snapDistance": 1, "maxSlope": 30 }
+      },
+      "star": { "type": "fixed", "shape": "box", "sensor": true, "collidesWith": ["actor"] },
+      "water": { "type": "fixed", "shape": "box", "sensor": true, "collidesWith": ["actor"] },
+      "deck": { "type": "fixed", "shape": "box", "contactSurface": "mesh" }
+    }
+  },
+  "camera": { "eye": [35, -210, 122], "target": [0, 0, 5], "span": 76 },
+  "lights": {
+    "key": { "position": [-65, -80, 150], "power": 5500, "size": 85, "color": "#fff1dc" },
+    "fill": { "position": [80, 42, 115], "power": 3500, "size": 70, "color": "#e2faff" }
+  },
+  "exposure": 0,
+  "game": {
+    "mode": "sandbox",
+    "player": "pip",
+    "goal": 1,
+    "instructions": "Move right up the incline. Jump from the amber stripes to cross the opening and collect the crystal.",
+    "entities": {},
+    "rules": [
+      {
+        "on": { "type": "enter", "entity": "star", "other": "pip" },
+        "actions": [{ "type": "score", "amount": 1 }]
+      },
+      {
+        "on": { "type": "enter", "entity": "water", "other": "pip" },
+        "actions": [{ "type": "finish", "status": "lost" }]
+      }
+    ]
+  },
+  "assets": {
+    "bridge": {
+      "positions": [
+        -60, -14, 0, -44, -14, 0, -44, 14, 0, -60, 14, 0, -20, -14, 8, -20, 14, 8, -8, -14, 8, -8, 14, 8,
+        10, -14, 8, 10, -10, 8, -8, -10, 8, -8, 10, 8, 10, 10, 8, 10, 14, 8, 60, -14, 8, 60, 14, 8
+      ],
+      "indices": [
+        0, 1, 2, 0, 2, 3, 1, 4, 5, 1, 5, 2, 4, 6, 7, 4, 7, 5, 6, 8, 9, 6, 9, 10, 11, 12, 13, 11, 13, 7,
+        8, 14, 15, 8, 15, 13
+      ]
+    }
+  }
+}

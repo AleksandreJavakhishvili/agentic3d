@@ -107,6 +107,24 @@ The [tilt patch](../examples/patches/tide-dial-tilt.json) adds up to 16° of rol
 )
 ```
 
+## Skywell
+
+[Scene](../examples/skywell.json) · [Winning input](../examples/replays/skywell.json) · [Controller tests](../tests/mesh-walk.test.ts)
+
+Move right up the incline. Press Space on the amber stripes and keep moving toward the crystal. The deck is a single triangle mesh with a rectangular opening. The replay jumps on tick 37 and wins on tick 89. Holding right on the center line without jumping drops the character into the water.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/skywell.json >/dev/null
+  npm run -s x play - < examples/replays/skywell.json
+  node -e 'console.log(JSON.stringify({replay:require("./examples/replays/skywell.json")}))' | npm run -s x package_game -
+)
+```
+
+Open the printed HTML path to watch the saved run or take control. The browser can play the file offline.
+
 ## Beacon Steps
 
 [Scene](../examples/beacon-steps.json) · [Winning input](../examples/replays/beacon-steps.json) · [Walking controller](PHYSICS.md#walking-characters)

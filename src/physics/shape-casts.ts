@@ -232,6 +232,8 @@ function worldBounds(q: Query, bounds: CastBounds, path: ReturnType<typeof targe
   }
 }
 
+type CastPath = { origin: Vector3; axis: Vector3; travel: number; radius: number }
+
 // Mesh targets are unions of finite triangles. The verification pass
 // deliberately visits every face, including branches culled for the hit.
 function* targets(
@@ -239,15 +241,23 @@ function* targets(
   world: CastWorld,
   target: Collider,
   name: string,
-  path?: { origin: Vector3; axis: Vector3; travel: number; radius: number },
+  path?: CastPath,
 ): Generator<{ fixed: Convex; center: Vector3; triangle?: number }> {
   if (q.surface !== 'mesh') {
     yield { fixed: fitted(target), center: target.center }
     return
   }
   if (!world.meshQueries) throw Error('Mesh casts need a scene model')
-  const { scale, center } = world.instances[world.index(name)]
-  const root = world.meshQueries.index(name).root
+  yield* meshTargets(world.meshQueries, target, name, path)
+}
+
+export function* meshTargets(
+  reader: NonNullable<QueryWorld['meshQueries']>,
+  target: Collider,
+  name: string,
+  path?: CastPath,
+): Generator<{ fixed: Convex; center: Vector3; triangle: number }> {
+  const { root, scale, center } = reader.surface(name)
   let bounds: Box3 | undefined
   if (path) {
     const start = path.origin.clone().sub(target.center).applyQuaternion(target.inverse).add(center)

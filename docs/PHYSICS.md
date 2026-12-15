@@ -336,7 +336,7 @@ Native uses relative translation for a sliding mesh. When either surface rotates
 
 Native finds the nearest triangle for a sphere and clips triangles against boxes or inscribed 64-sided cylinder prisms. It retains the deepest contact patch and merges aligned ties. Rapier uses its triangle collider with two-sided internal edge correction. Expect differences at corners and seams. In the [rim tests](../tests/mesh-contact.test.ts), a Rapier box moving at 50 mm/s rebounded at about 53 mm/s at unit restitution. Avoid using this setup for energy measurements.
 
-Walking, continuous `rayTransit`, fiber collisions and default queries still use the box proxy. Select `surface: "mesh"` for sampled rays and [shape casts](#sweep-against-triangles). Primitive geometry certificates reject mesh impacts.
+Walking characters follow the selected contact surface. Continuous `rayTransit`, fiber collisions and default queries still use the box proxy. Select `surface: "mesh"` for sampled rays and [shape casts](#sweep-against-triangles). Primitive geometry certificates reject mesh impacts.
 
 With CCD enabled, native checks [hidden mesh crossings](#hidden-rigid-crossings) for spheres, boxes and cylinders. Translation can include constant acceleration. Rotating boxes, spinning cylinder prisms and orbiting members of dynamic compounds use the [arc search](../src/physics/arc-crossing.ts). The cylinder uses the same inscribed 64-sided prism for the sweep and the impact. Even axial spin changes that prism’s orientation.
 
@@ -637,6 +637,10 @@ try {
 ```
 
 The last command for each character sets the next tick's input. Each axis ranges from −1 to 1. Diagonal commands have a combined magnitude cap of one. No input leaves gravity and platform motion active. A jump request applies once on the first substep if supported. Reset clears queued input and vertical speed. Disabling a character pauses it.
+
+Set `contactSurface` to `"mesh"` on a fixed or animated box proxy to let characters stand on its triangles. Keep the walker itself a fitted primitive. The controller uses the [mesh cast index](#sweep-against-triangles) for horizontal travel, ground checks, step clearance and riding a platform. In [Skywell](GAME.md#skywell), one mesh defines both the incline and the opening. A walker can cross the seams between the triangles, climb the incline and fall through the opening.
+
+Platform support uses a downward sweep from above the platform when checking the destination. For a multi-level structure, model stacked moving decks as separate parts so an overhead deck cannot be mistaken for the rider’s support.
 
 Both solvers use the same shape sweep against enabled rigid solids with matching filters. Each substep checks support, resolves up to four horizontal slides or ramp adjustments, then checks vertical travel. A step requires head clearance, a clear raised traverse and a walkable landing. Ground snap follows short drops while supported. A fall onto a steeper face slides downhill until another surface blocks it. A moving platform carries its rider while the surface remains walkable. Multiple characters resolve in body name order.
 
