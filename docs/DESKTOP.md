@@ -2,7 +2,7 @@
 
 ## Package a standalone game
 
-Install Node 24, npm dependencies, Electron and stable Rust on the target host. Run `rustup target add wasm32-unknown-unknown` once. A sandbox scene and optional input recording produce an offline app. For a reproducible example, run
+Install Node 24 and stable Rust on the target host. Run `npm ci` and `node node_modules/electron/install.js` to install dependencies and the matching Electron binary. Run `rustup target add wasm32-unknown-unknown` once. A sandbox scene and optional input recording produce an offline app. For a reproducible example, run
 
 ```sh
 npm run desktop:game -- examples/return-trip.json examples/replays/return-trip.json
@@ -13,7 +13,7 @@ The builder replaces `release/Agentic3D Game-<platform>-<arch>` and prints the p
 
 The app embeds an evaluated scene. The main process owns a game session and accepts only start, validated controls, snapshot and free requests from the local main frame. The sandboxed game window draws frames, handles audio and collects input. It has no Node integration or workspace access. No viewer server is started. The synchronous bridge incurs one round trip per tick and another per displayed snapshot. Large deformable scenes still need performance testing.
 
-The [physics backend](PHYSICS-COVERAGE.md) follows the scene. Eligible Rust kernels load from the app resources on demand. Return Trip exercises the Rust joint solver. Add the output directory and `--native` to the test command to require the native addon. Run `TEST_DESKTOP=1 TEST_CHROME=1 node --import tsx --test tests/rigid-rust.test.ts` after building to verify the 65-body fixture in a temporary package. This checks the host process loaded the native addon and compares the winning outcome with Node and Chrome. The Chrome game embeds WebAssembly.
+The [physics backend](PHYSICS-COVERAGE.md) follows the scene. Eligible Rust kernels load from the app resources on demand. Return Trip exercises the Rust joint solver. Add the output directory and `--native` to the test command to require the native addon. Run `TEST_DESKTOP=1 TEST_CHROME=1 node --import tsx --test tests/rigid-rust.test.ts` after building to verify the 65-body fixture in a temporary package. This checks the host process loaded the native addon and compares the winning outcome with Node and Chrome. The Chrome game embeds WebAssembly. The desktop job in [Simulation](../.github/workflows/simulation.yml) runs the packaged replay on macOS, Windows and Ubuntu with Xvfb on Linux. Check each job result before claiming platform support.
 
 ## Build and verify the viewer
 

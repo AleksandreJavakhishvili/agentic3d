@@ -54,3 +54,31 @@ jobs:
           PATH="$RUNNER_TEMP/lean-$version-linux/bin:$PATH" TEST_LEAN=1 node --import tsx --test tests/support-certificate.test.ts tests/support-audit.test.ts tests/joint-audit.test.ts tests/contact-geometry.test.ts tests/compound.test.ts tests/contact-certificate.test.ts tests/restitution-curve.test.ts tests/fiber-certificate.test.ts tests/strand-friction.test.ts
       - run: npm run drone
       - run: npm run core:test
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: rustup target add wasm32-unknown-unknown
+      - run: npm run rigid:build
+      - name: Package and play a native game under Xvfb
+        if: runner.os == 'Linux'
+        env:
+          TEST_DESKTOP: '1'
+        run: xvfb-run -a node --import tsx --test tests/rigid-rust.test.ts
+      - name: Package and play a native game
+        if: runner.os != 'Linux'
+        env:
+          TEST_DESKTOP: '1'
+        run: node --import tsx --test tests/rigid-rust.test.ts
