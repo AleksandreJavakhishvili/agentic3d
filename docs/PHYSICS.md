@@ -374,11 +374,16 @@ A hit at zero travel has no preceding separated pose. Its entry distance and ord
 
 | Status | Evidence |
 | --- | --- |
+| `touching` | The exact comparison is zero. The returned `witnessPoint` approximates the point of contact. |
 | `overlap` | `witnessPoint` is a world-space point shared by the target and the probe including any margin, to numerical precision. |
 | `separated` | A supporting plane gives positive `gapMm` along `separatingAxis`. The fast hit and second calculation disagree. |
-| `unresolved` | Neither result could be established. Exact touching can fall here. |
+| `unresolved` | The check could not decide. Tangency outside the exact cases can fall here. |
 
-The second calculation intersects a line with the convex set of translations that produce contact. It searches from both directions and requires feasible translations on opposite sides of zero after roundoff allowances. Interpolating their target points with the same weights that yield zero translation gives a point in both shapes by convexity. This checks the selected pair only. The point can lie inside a solid and should not be used as a surface normal or an impulse location.
+For spheres and unrotated boxes, zero-travel queries near the boundary compare scaled integers before deciding whether to return a hit. This includes combinations of the two shapes and the probe margin. The comparison uses the fitted binary64 centers, half widths and effective radii. The result can differ from a calculation on the original decimal design values. Initial-contact verification also uses this comparison. A nonzero sweep still uses the numerical entry solver.
+
+When present, `exact` gives the signed residual as `numerator` (a decimal integer string) divided by two to the power `denominatorPower`. A negative value indicates overlap, zero indicates touching and a positive value indicates separation. For two sharp boxes, the residual is the largest signed interval gap in mm. With a positive combined rounding radius, it is the squared distance between the cores minus the square of that radius in mm². Read `gapMm` for a conservative distance on a separated result. Witness coordinates and normalized axes remain floating-point estimates. See [the rational proof and boundary tests](../verification/README.md#static-contact-at-a-boundary).
+
+For other pairs, the second calculation intersects a line with the convex set of translations that produce contact. It searches from both directions and requires feasible translations on opposite sides of zero after roundoff allowances. Interpolating their target points with the same weights that yield zero translation gives a point in both shapes by convexity. This checks the selected pair only. The point can lie inside a solid and should not be used as a surface normal or an impulse location.
 
 #### Check the first obstacle
 

@@ -1,5 +1,7 @@
 import './isolated.js'
 import { test } from 'node:test'
+import { readFile } from 'node:fs/promises'
+import { checkContactSource } from '../src/physics/certificate.js'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { evaluate, openPhysics, openStudio, type ShapeCast, type ShapeHit } from '../src/sdk.js'
@@ -932,6 +934,113 @@ test('coincident centers, strict overlap, tangency and tiny gaps remain distinct
     assert.ok(p.length() <= 3 + 1e-9)
     assert.ok(p.distanceTo(new Vector3(x, 0, 0)) <= 2 + 1e-9)
   }
-  assert.equal(touch?.overlap?.status, 'unresolved')
+  assert.equal(touch?.overlap?.status, 'touching')
   assert.equal(miss, null)
 })
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' zero-travel casts resolve both sides of exact face and edge contact', async (t) => {
+    const w = await openPhysics(scene('box', undefined, backend))
+    t.after(() => w.free())
+    const probes: NonNullable<ShapeCast['shape']>[] = [
+      { type: 'sphere', radius: 2 },
+      { type: 'box', halfExtents: [2, 2, 2] },
+    ]
+    for (const shape of probes) {
+      const query: ShapeCast = {
+        shape,
+        maxDistance: 0,
+        verify: true,
+      }
+      const ulp = 2 ** -50
+      const {
+        castHits: [inside, touch, outside],
+        castMisses,
+      } = w.castReport([5 - ulp, 5, 5 + ulp].map((x) => ({ ...query, origin: [x, 0, 0] })))
+      assert.equal(inside?.overlap?.status, 'overlap')
+      const proof = touch?.overlap
+      assert.ok(proof?.status === 'touching')
+      assert.equal(proof.exact.numerator, '0')
+      assert.deepEqual(proof.witnessPoint, [3, 0, 0])
+      assert.equal(outside, null)
+      const separation = castMisses![2]
+      assert.ok(separation?.status === 'separated')
+      assert.ok(separation.gapMm > 0 && separation.gapMm <= ulp)
+      assert.equal(separation.exact?.unit, shape.type === 'sphere' ? 'mm²' : 'mm')
+    }
+    const edge: ShapeCast = {
+      maxDistance: 0,
+      verify: true,
+      origin: [6, 7, 0],
+      shape: { type: 'sphere', radius: 5 },
+    }
+    const [sphere, rounded] = w.castShapes([
+      edge,
+      { ...edge, origin: [7, 8, 0], shape: { type: 'box', halfExtents: [1, 1, 1] }, margin: 5 },
+    ])
+    for (const hit of [sphere, rounded]) {
+      assert.ok(hit?.overlap?.status === 'touching')
+      assert.deepEqual(hit.overlap.witnessPoint, [3, 3, 0])
+    }
+  })
+}
+
+test('static sphere gap smaller than floating-point distance resolution stays positive', async (t) => {
+  const w = await openPhysics(scene('sphere'))
+  t.after(() => w.free())
+  const y = 2 ** -30
+  assert.equal(Math.hypot(5, y), 5)
+  const q: ShapeCast = { maxDistance: 0, origin: [5, y, 0], shape: { type: 'sphere', radius: 2 } }
+  const { castHits, castMisses } = w.castReport([q, { ...q, verify: true }])
+  assert.deepEqual(castHits, [null, null])
+  const gap = castMisses![1]
+  assert.ok(gap?.status === 'separated' && gap.exact)
+  assert.equal(BigInt(gap.exact.numerator), 1n << BigInt(gap.exact.denominatorPower - 60))
+  assert.ok(gap.gapMm > 0 && gap.gapMm <= (y * y) / 10)
+})
+
+test(
+  'Lean recomputes static contact residuals from independently scaled coordinates',
+  { skip: !process.env.TEST_LEAN },
+  async (t) => {
+    const w = await openPhysics(scene('box'))
+    t.after(() => w.free())
+    const source = await readFile('verification/lean/BoxGap.lean', 'utf8')
+    const checks: string[] = []
+    for (const offset of [-1, 0, 1]) {
+      for (const round of [true, false]) {
+        const [x, y] = round ? [6, 7] : [5, 0]
+        const {
+          castHits: [hit],
+          castMisses,
+        } = w.castReport([
+          {
+            shape: round ? { type: 'sphere', radius: 5 } : { type: 'box', halfExtents: [2, 2, 2] },
+            maxDistance: 0,
+            origin: [x + offset * 2 ** -50, y, 0],
+            verify: true,
+          },
+        ])
+        const evidence = hit?.overlap ?? castMisses?.[0]
+        assert.ok(evidence && 'exact' in evidence && evidence.exact)
+        assert.equal(evidence.status, offset < 0 ? 'overlap' : offset > 0 ? 'separated' : 'touching')
+        const { numerator, denominatorPower } = evidence.exact
+        const coordinate = '(' + x + ' + (' + offset + ' : Rat)/2^50)'
+        const residual = round
+          ? 'sq (dist ⟨' + coordinate + ',0,0,3⟩) + sq (dist ⟨7,0,0,3⟩) - sq 5'
+          : 'gap ⟨' + coordinate + ',0,2,3⟩'
+        checks.push(
+          'example : ' +
+            residual +
+            ' = (' +
+            numerator +
+            ' : Rat)/2^' +
+            denominatorPower +
+            ' := by decide +kernel',
+        )
+      }
+    }
+    const result = await checkContactSource(source + '\nopen BoxGap\n' + checks.join('\n'))
+    assert.equal(result.status, 'verified', JSON.stringify(result))
+  },
+)

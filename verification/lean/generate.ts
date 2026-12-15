@@ -101,6 +101,7 @@ for (const source of [
   'Chain',
   'Bent',
   'Band',
+  'BoxGap',
   'Sweep',
   'Motor',
   'VelocityDrive',
@@ -264,6 +265,8 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms Band.pivot
 #print axioms Band.fill
 #print axioms Band.offset
+#print axioms BoxGap.contact
+#print axioms BoxGap.interval
 #print axioms Sweep.certified
 #print axioms Sweep.separation
 #print axioms Sweep.strandChord

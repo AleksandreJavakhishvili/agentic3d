@@ -59,6 +59,14 @@ Run `uv run verification/contact.py` from the studio directory. The [cast order 
 
 The 144 checks vary travel axis, direction, probe type, offset from the grazing edge and which obstacle leads. For each of the 96 unique first contacts, neither collider can be reached through the lower bound and only the selected collider can be reached through the upper bound. For the 48 coincident pairs, both must be reachable through the upper bound and the engine must report ambiguity. The checker rejects unknown solver results. These cases test the returned intervals and ordering for the stated geometry. They do not prove the floating-point implementation correct for all scenes.
 
+## Static contact at a boundary
+
+Run `TEST_LEAN=1 node --import tsx --test tests/shape-casts.test.ts` from the studio directory. The [shape tests](../tests/shape-casts.test.ts) compare the solver’s signed residual against six Lean computations at a box face and a rounded edge. Each triple includes contact and a shift of one binary64 spacing in either direction. A separate test offsets two spheres by 2⁻³⁰ mm perpendicular to a 5 mm center distance. The computed floating-point length remains 5 mm, while the exact squared residual is positive at 2⁻⁶⁰ mm².
+
+[BoxGap.interval](lean/BoxGap.lean) proves that two closed rational intervals have a common point exactly when their signed gap is nonpositive. Applying it to all three axes covers unrotated boxes. For a sphere the core is a point. For a rounded box it is the box before adding the margin. On each axis, `attained` constructs a pair of closest coordinates and `lower` bounds the squared distance for every other pair. `BoxGap.contact` combines the three results. With a combined radius r, a pair of core points at squared distance at most r² exists exactly when the sum of squared positive gaps minus r² is nonpositive.
+
+The proof concerns rational coordinates and the distance formula. The [runtime predicate](../src/physics/exact-contact.ts) uses [binary64 decoding](../src/physics/dyadic.ts) shared with the certificate generators. The six comparisons test that implementation on selected inputs. They do not prove the decoder, shape fitting, witness rounding, detection between ticks or the numerical solver for rotated shapes.
+
 ## First contact between samples
 
 Write relative displacement as p + vu + au² over normalized time 0 ≤ u ≤ 1. Here v is relative velocity times the interval length, a is half the relative acceleration times its squared length, and r is the sum of radii for a sphere pair. Two spheres touch or overlap when squared displacement is at most r².

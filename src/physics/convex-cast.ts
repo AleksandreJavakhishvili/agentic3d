@@ -1,3 +1,4 @@
+import { exactContact } from './exact-contact.js'
 import { Vector3, type Quaternion } from 'three'
 import { boxPathEntry } from './sphere-entry.js'
 import { sphereDistance } from './query.js'
@@ -97,6 +98,13 @@ export function sweepConvex(
   const projection = Math.max(0, Math.min(range, -start.dot(direction)))
   if (start.clone().addScaledVector(direction, projection).length() > extent + eps) return null
 
+  if (!range) {
+    const check = exactContact(probe, origin, target, center, eps * 4)
+    if (check)
+      return check.status === 'separated'
+        ? null
+        : { distance: 0, initialContact: true, center: origin.toArray(), normal: null, point: null }
+  }
   const radius = probe.radius + target.radius
   if (probe.ball && target.ball && start.length() > radius) {
     const distance = sphereDistance(start, direction, radius)

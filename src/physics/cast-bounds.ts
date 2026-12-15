@@ -1,3 +1,4 @@
+import { exactContact } from './exact-contact.js'
 import { Vector3 } from 'three'
 import type { Convex } from './convex-cast.js'
 
@@ -33,7 +34,13 @@ function cross(a: Vector3, b: Vector3) {
   return x - y + (productError(a.x, b.y, x) - productError(a.y, b.x, y))
 }
 
-type Separation = { status: 'separated'; gapMm: number; separatingAxis: [number, number, number] }
+type ExactContact = NonNullable<ReturnType<typeof exactContact>>
+type Separation = {
+  exact?: ExactContact['exact']
+  status: 'separated'
+  gapMm: number
+  separatingAxis: [number, number, number]
+}
 
 // The minimum projection of a translated convex body onto a fixed axis
 // occurs at one of the endpoints. A positive gap separates the full sweep.
@@ -59,6 +66,10 @@ export function sweepSeparation(
   if (closest.lengthSq() > 0) {
     const direct = check(closest.normalize())
     if (direct) return direct
+  }
+  if (!range) {
+    const exact = exactContact(probe, origin, target, center)
+    if (exact) return exact.status === 'separated' && exact.gapMm > 0 ? exact : null
   }
   // The entry solver visits only planes facing against travel. Search both
   // hemispheres, always checking gaps against the original finite segment.
@@ -109,6 +120,7 @@ type LineBounds =
   | (Extract<CastBounds, { status: 'bounded' }> & { witnessMm: number })
 
 export type OverlapCheck =
+  | ExactContact
   | { status: 'overlap'; witnessPoint: [number, number, number]; iterations: number }
   | { status: 'unresolved'; iterations: number }
   | Separation
@@ -123,6 +135,8 @@ export function checkOverlap(
   target: Convex,
   center: Vector3,
 ): OverlapCheck {
+  const exact = exactContact(probe, origin, target, center)
+  if (exact) return exact
   const axis = center.clone().sub(origin)
   if (axis.lengthSq() === 0) axis.set(1, 0, 0)
   else axis.normalize()
