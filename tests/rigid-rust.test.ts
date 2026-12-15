@@ -1502,3 +1502,95 @@ test('a compound hit moves the other collider into contact across page boundarie
       assert.equal(batch.packet[12 + 3 * 22], 6.75)
     }
 })
+
+test('Rust velocity targets agree on knots, spin speeds, separation and threshold equality', () => {
+  const speeds = [-300, -100, 0, 20, 100, 200, 300, 500]
+  const materials = [2, 100, 0.8, 300, 0.4, 2, 0, 0.1, 200, 0.9]
+  for (const module of [undefined, wasm]) {
+    const offset = 2 + materials.length
+    const batch = fixedBatch('targets_v1', offset + 5 * (speeds.length + 1), module)
+    const p = batch.packet
+    p.set([materials.length, speeds.length, ...materials])
+    speeds.forEach((speed, i) => p.set([-1, -6, -speed, 20, -1], offset + 5 * i))
+    p[p.length - 1] = 42
+    assert.equal(batch.run(), speeds.length)
+    const expected = [0, 0, 0, 0, 65, 150, 195, 325]
+    expected.forEach((v, i) => assert.ok(Math.abs(batch.packet[offset + 5 * i + 4] - v) < 1e-10))
+    assert.equal(batch.packet.at(-1), 42)
+    p.set([0.25, 0.75, -60, 0, -1], offset)
+    p[1] = 1
+    assert.equal(batch.run(), 1)
+    assert.equal(batch.packet[offset + 4], 30)
+    for (const [index, value] of [
+      [0, -1],
+      [1, 20],
+      [1, 1.1],
+      [offset, -100],
+      [offset + 1, 2],
+      [offset + 2, NaN],
+      [offset + 3, -1],
+    ]) {
+      const prev = p[index]
+      p[index] = value
+      assert.equal(batch.run(), -1)
+      p[index] = prev
+    }
+  }
+})
+
+test('offline rebound reaches a second wall only after interpolated velocity response', async (t) => {
+  const wall = (x: number) => ({
+    shape: 'box',
+    material: 'slate',
+    dimensions: [2, 20, 20],
+    position: [x, 0, 0],
+  })
+  const stop = { type: 'fixed', shape: 'box', friction: 0, restitution: 0.5 }
+  const frame = evaluate({
+    ...example,
+    parts: {
+      ball: { shape: 'sphere', material: 'brass', dimensions: [4, 4, 4], position: [0, 0, 0] },
+      right: wall(13),
+      left: wall(-8),
+    },
+    physics: {
+      backend: 'native',
+      gravity: [0, 0, 0],
+      dt: 0.01,
+      substeps: 1,
+      bodies: {
+        ball: {
+          type: 'dynamic',
+          shape: 'sphere',
+          friction: 0,
+          velocity: [100, 0, 0],
+          restitution: 0,
+          restitutionCurve: [
+            { speedMmS: 50, restitution: 0.75 },
+            { speedMmS: 150, restitution: 0.25 },
+          ],
+        },
+        right: stop,
+        left: stop,
+      },
+    },
+    game: {
+      mode: 'sandbox',
+      player: 'ball',
+      instructions: 'Bounce back.',
+      entities: {},
+      goal: 1,
+      rules: [
+        {
+          on: { type: 'contact', entity: 'ball', other: 'left' },
+          actions: [{ type: 'score', amount: 1 }],
+        },
+      ],
+    },
+  })
+  const demo = { inputs: [{ ticks: 40, x: 0, y: 0 }] }
+  const result = await replay(frame, demo.inputs)
+  assert.equal(result.status, 'won')
+  assert.equal(result.ticks, 40)
+  if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, demo)
+})

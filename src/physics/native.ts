@@ -324,7 +324,7 @@ export const backend: PhysicsBackend = {
       const constraints: ReturnType<typeof constraint>[] = []
       const supported = new Set<Body>()
       const resolved = new Set<number>()
-      const gaps: Gap[] = []
+      const gaps: (Gap & { row: ContactRow })[] = []
       const rolling = new Map<Body, { normal: Vector3; velocity: Vector3; spin: Vector3 } | null>()
       const gravityThreshold = 2 * g.length() * h
       for (let pass = 0; pass < (hasAngularContacts ? 24 : 6); pass++) {
@@ -336,16 +336,24 @@ export const backend: PhysicsBackend = {
           supportGap,
           resolved,
           stats,
-          (a, b, key, c, first, threshold, correction) => {
+          (a, b, key, c, first, threshold, correction, elastic) => {
             if (!contacts.has(key))
               contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
             if (c.overlap > 1e-7) penetrations = true
             const { n, overlap } = c
             if (first) {
               const approach = b.travel.dot(n) - a.travel.dot(n)
-              const elasticity = pairRestitution(a.instance.config, b.instance.config)
               const mu = (a.instance.config.friction + b.instance.config.friction) / 2
-              const receipts = audit?.record(carrier(a), carrier(b), c, mu, elasticity, threshold, a, b)
+              const receipts = audit?.record(
+                carrier(a),
+                carrier(b),
+                c,
+                mu,
+                pairRestitution(a.instance.config, b.instance.config),
+                threshold,
+                a,
+                b,
+              )
               // A line contact with a stationary plane can roll continuously.
               // Exclude impacts, rim contacts and bodies in another collision.
               if (b.cylinder && b.invMass) rolling.set(b, null)
@@ -367,37 +375,30 @@ export const backend: PhysicsBackend = {
                 )
               }
               if (c.points.length >= 3) {
-                if (b.invMass && !elasticity) resting.set(key, [a, b])
+                if (b.invMass && !elastic) resting.set(key, [a, b])
                 if (a.invMass && !a.radius) supported.add(carrier(a))
                 if (b.invMass && !b.radius) supported.add(carrier(b))
               }
               for (const point of c.points) {
-                const row = constraint(
-                  carrier(a),
-                  carrier(b),
-                  point,
-                  n,
-                  mu,
-                  elasticity,
-                  threshold,
-                  receipts,
-                )
+                const row = constraint(carrier(a), carrier(b), point, n, mu, null, threshold, receipts)
                 // Estimate the starting gap along the current normal. A newly
                 // closed gap or incoming impact must keep its impulse timing.
-                if (mounts?.sustained && overlap - approach >= -1e-7 && !row.target) {
+                if (mounts?.sustained && overlap - approach >= -1e-7) {
                   const kick = h * (a.acceleration.dot(n) - b.acceleration.dot(n))
-                  row.sustained = Math.abs(row.normal.speed() - kick) <= 1e-8
+                  row.sustained = Math.abs(row.approach - kick) <= 1e-8
                 }
                 if (row.sustained && pass === 0 && point === c.points[0]) {
                   const first = carrier(a),
                     second = carrier(b)
                   gaps.push({
+                    row,
                     a: first,
                     b: second,
                     n,
                     plane: overlap + (first.position.dot(n) - second.position.dot(n)),
                   })
                 }
+                if (elastic) collisions.queueTarget(key, threshold, row)
                 constraints.push(row)
               }
             }
@@ -407,7 +408,10 @@ export const backend: PhysicsBackend = {
         )
         if (!penetrations) break
         if (mounts) {
-          if (pass === 0 && gaps.length > 1) closeGaps(gaps, mounts.drivingBodies())
+          if (pass === 0 && gaps.length > 1) {
+            const sustained = gaps.filter((gap) => gap.row.sustained)
+            if (sustained.length > 1) closeGaps(sustained, mounts.drivingBodies())
+          }
           mounts.project()
           sync()
         }

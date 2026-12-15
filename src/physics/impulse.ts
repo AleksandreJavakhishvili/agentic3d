@@ -259,7 +259,7 @@ export function constraint(
   point: Vector3,
   n: Vector3,
   mu: number,
-  law: Restitution,
+  law: Restitution | null,
   threshold: number,
   receipts?: Array<() => Vector3>,
 ) {
@@ -268,8 +268,8 @@ export function constraint(
   const row = (axis: Vector3) => impulseRow(a, b, ra, rb, axis)
   const normal = row(n)
   const approach = normal.speed()
-  const restitution = atSpeed(law, -approach)
-  const target = approach < -threshold ? -restitution * approach : 0
+  // Native worlds fill deferred targets in one batch before solving.
+  const target = law !== null && approach < -threshold ? -atSpeed(law, -approach) * approach : 0
   const { tangent, bitangent } = contactBasis(n)
   const u = row(tangent),
     v = row(bitangent)
@@ -287,7 +287,7 @@ export function constraint(
   )
   // Accumulated impulses can decrease when another contact takes the load.
   const solve = (friction = true, omega = 1) => {
-    const trial = normal.predict(target)
+    const trial = normal.predict(solve.target)
     const load = Math.max(0, omega === 1 ? trial : normal.total() + omega * (trial - normal.total()))
     const delta = normal.apply(load)
     if (!mu || !friction) return delta
@@ -307,6 +307,7 @@ export function constraint(
   solve.u = u
   solve.v = v
   solve.normal = normal
+  solve.approach = approach
   solve.target = target
   solve.sustained = false
   solve.friction = mu

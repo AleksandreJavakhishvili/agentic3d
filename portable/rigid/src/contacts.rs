@@ -137,6 +137,41 @@ fn coefficient(code: f64, data: &[f64], speed: f64) -> Result<f64, ()> {
     Ok(result.unwrap_or(value))
 }
 
+fn pair_bounce(a: f64, b: f64, data: &[f64], speed: f64) -> Result<f64, ()> {
+    Ok((coefficient(a, data, speed)? + coefficient(b, data, speed)?) / 2.)
+}
+
+// Velocity rows use the actual pre-impulse point speed, including spin.
+// [material words, active rows, materials..., (a, b, signed speed, threshold, target)...]
+// Retain spare row capacity between passes. A failed packet has no usable output.
+pub fn targets(packet: &mut [f64]) -> i32 {
+    let Some((header, body)) = packet.split_first_chunk_mut::<2>() else {
+        return -1;
+    };
+    let [words, count] = *header;
+    if !(0. ..=body.len() as f64).contains(&words) || words.fract() != 0. {
+        return -1;
+    }
+    let (materials, rows) = body.split_at_mut(words as usize);
+    if rows.len() % 5 != 0
+        || !(0. ..=(rows.len() / 5) as f64).contains(&count)
+        || count.fract() != 0.
+    {
+        return -1;
+    }
+    for row in rows.chunks_exact_mut(5).take(count as usize) {
+        let speed = -row[2];
+        if !speed.is_finite() || !row[3].is_finite() || row[3] < 0. {
+            return -1;
+        }
+        let Ok(bounce) = pair_bounce(row[0], row[1], materials, speed.max(0.)) else {
+            return -1;
+        };
+        row[4] = if speed > row[3] { bounce * speed } else { 0. };
+    }
+    count as i32
+}
+
 // Siblings form a ring, so even a hit on the last part moves the whole body.
 fn translate(rows: &mut [f64], start: usize, n: V, amount: f64) -> Result<(), ()> {
     let owner = rows[start * STRIDE + 11];
@@ -183,7 +218,7 @@ fn project(
     let approach = dot(&b[14..17], &normal) - dot(&a[14..17], &normal);
     let bounce = if first && approach >= depth - 1e-9 && approach > a[17].max(b[17]) * h[4] {
         let speed = approach / h[4];
-        (coefficient(a[18], materials, speed)? + coefficient(b[18], materials, speed)?) / 2.
+        pair_bounce(a[18], b[18], materials, speed)?
     } else {
         0.
     };
@@ -458,6 +493,21 @@ mod tests {
         }
         assert!(coefficient(-1., &[2., 1., 0., 1., 1.], 0.).is_err());
         assert!(coefficient(-1., &data[..6], 0.).is_err());
+    }
+
+    #[test]
+    fn velocity_page_uses_each_point_speed_and_rejects_damaged_materials() {
+        let mut p = [
+            5., 2., 2., 0., 1., 100., 0., -1., 0.5, -25., 0., 0., -1., 0.5, -75., 0., 0.,
+        ];
+        assert_eq!(targets(&mut p), 2);
+        assert_eq!(p[11], 25. * 0.625);
+        assert_eq!(p[16], 75. * 0.375);
+        for len in 0..p.len() {
+            assert_eq!(targets(&mut p[..len]), -1);
+        }
+        p[5] = 0.;
+        assert_eq!(targets(&mut p), -1);
     }
 
     #[test]

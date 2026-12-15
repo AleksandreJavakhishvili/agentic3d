@@ -22,6 +22,7 @@ type Visit = (
   first: boolean,
   threshold: number,
   correction: number,
+  elastic: boolean,
 ) => void
 
 // The kernel predicts translations in order. Replay each record before
@@ -50,6 +51,7 @@ export function contactPass(
       }
     }
     if (!config.restitutionCurve) return config.restitution
+    if (config.restitutionCurve.every((p) => p.restitution === 0)) return 0
     const code = -1 - materials.length
     materials.push(config.restitutionCurve.length)
     for (const point of config.restitutionCurve) materials.push(point.speedMmS, point.restitution)
@@ -57,6 +59,39 @@ export function contactPass(
   })
   const resolvedAt = materialAt + materials.length + (sweep ? 32 * moving.length : 0)
   const pageSize = Math.max(1, Math.min(64, moving.length * 4))
+  // Collect point velocities before relaxation. The material lookup table is
+  // immutable for this world, including when the collision page grows.
+  type Target = { approach: number; target: number; sustained: boolean }
+  const pending: Target[] = []
+  const offset = 2 + materials.length
+  let targets: ReturnType<typeof fixedBatch> | undefined
+  function flush() {
+    if (!pending.length) return
+    const kernel = targets!
+    kernel.packet[1] = pending.length
+    if (kernel.run() !== pending.length) throw Error('Invalid velocity material batch')
+    for (let i = 0; i < pending.length; i++) {
+      const row = pending[i]
+      row.target = kernel.packet[offset + i * 5 + 4]
+      if (row.target) row.sustained = false
+    }
+    pending.length = 0
+  }
+  run.queueTarget = (key: number, threshold: number, row: Target) => {
+    if (!targets) {
+      targets = fixedBatch('targets_v1', offset + 5 * pageSize, module)
+      targets.packet[0] = materials.length
+      targets.packet.set(materials, 2)
+    }
+    const p = targets.packet,
+      at = offset + pending.length * 5
+    p[at] = laws[Math.floor(key / n)]
+    p[at + 1] = laws[key % n]
+    p[at + 2] = row.approach
+    p[at + 3] = threshold
+    pending.push(row)
+    if (pending.length === pageSize) flush()
+  }
   function allocate(cap: number) {
     const batch = fixedBatch('contacts_v2', resolvedAt + cap + record * pageSize, module)
     const row = batch.packet
@@ -92,6 +127,7 @@ export function contactPass(
       stats.directPasses++
       return
     }
+    pending.length = 0
     const fresh = resolved.size === 0 || resolved.size > capacity
     if (resolved.size > capacity) {
       capacity = resolved.size * 2
@@ -163,11 +199,12 @@ export function contactPass(
           if (kernel.run() !== 1) throw Error('Invalid mesh projection')
           row = kernel.packet
         }
-        visit(a, b, key, hit, first, threshold, row[at + 3])
+        visit(a, b, key, hit, first, threshold, row[at + 3], !!(laws[i] || laws[j]))
         if (first) resolved.add(key)
       }
       if (row[5] < 0) break
     }
+    flush()
   }
   run.execution = sweep ? (module ? ('rust-wasm' as const) : ('rust-node' as const)) : undefined
   return run
