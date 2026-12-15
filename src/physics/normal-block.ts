@@ -10,9 +10,9 @@ export type ElasticRow = Pick<Contact, 'normal' | 'target'> & {
 type Row = (Contact & { compliance?: never; bilateral?: never; maxImpulse?: never }) | ElasticRow
 type Body = Row['normal']['a']
 
-export function normalGroups<T extends Row>(rows: T[], omit?: Body) {
+export function normalGroups<T extends Row>(rows: T[], omit?: ReadonlySet<Body>) {
   return contactGroups(rows, ({ normal }) =>
-    [normal.a, normal.b].filter((body) => body.invMass && body !== omit),
+    [normal.a, normal.b].filter((body) => body.invMass && !omit?.has(body)),
   )
 }
 

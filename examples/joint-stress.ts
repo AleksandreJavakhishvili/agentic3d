@@ -149,11 +149,13 @@ export function jointImpact({
   })
 }
 
+type Hub = 'middle' | 'right' | 'left' | `extra${number}`
+
 // Keep geometry and mass distribution identical while varying connectivity.
 export function extendAssembly(
   scene: ReturnType<typeof jointStress>,
   length: number,
-  hub?: 'middle' | 'right' | 'left',
+  hub?: Hub | readonly [Hub, ...Hub[]],
 ) {
   const physics = scene.physics!
   const positions = Array.from({ length }, (_, i) => -6 - 3 * i)
@@ -162,7 +164,9 @@ export function extendAssembly(
     const name = 'extra' + i
     scene.parts![name] = { ...scene.parts!.left, position: [x, 0, 0] }
     physics.bodies[name] = { ...physics.bodies.left }
-    physics.joints![name] = { ...physics.joints!.second, a: hub ?? previous, b: name }
+    const a = typeof hub === 'string' ? hub : (hub?.[i % hub.length] ?? previous)
+    if (a === name || !physics.bodies[a]) throw Error('Expected an earlier attachment body: ' + a)
+    physics.joints![name] = { ...physics.joints!.second, a, b: name }
     previous = name
     return name
   })

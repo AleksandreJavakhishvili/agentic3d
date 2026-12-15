@@ -148,16 +148,16 @@ class ImpulseRow {
   }
   // Relative speed induced here by one unit of impulse on another row.
   // Both linear and angular responses change sign at the second endpoint.
-  response(other: ImpulseRow, omit?: Body) {
+  response(other: ImpulseRow, omit?: ReadonlySet<Body>) {
     const dot = this.axis.dot(other.axis)
     let value = 0
-    if (this.a !== omit && this.a === other.a)
+    if (this.a === other.a && !omit?.has(this.a))
       value += this.a.invMass * dot + this.crossA.dot(other.spinA)
-    if (this.a !== omit && this.a === other.b)
+    if (this.a === other.b && !omit?.has(this.a))
       value -= this.a.invMass * dot + this.crossA.dot(other.spinB)
-    if (this.b !== omit && this.b === other.a)
+    if (this.b === other.a && !omit?.has(this.b))
       value -= this.b.invMass * dot + this.crossB.dot(other.spinA)
-    if (this.b !== omit && this.b === other.b)
+    if (this.b === other.b && !omit?.has(this.b))
       value += this.b.invMass * dot + this.crossB.dot(other.spinB)
     return value
   }

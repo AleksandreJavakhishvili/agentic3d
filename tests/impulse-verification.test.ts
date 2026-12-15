@@ -406,6 +406,35 @@ test('the shared response reconstructs off-axis linear and angular coupling for 
         const { project } = left.bodyFactors(hub),
           { change } = right.bodyFactors(hub)
         const shared = project.reduce((sum, x, i) => sum + x * change[i], 0)
-        assert.ok(Math.abs(left.response(right, hub) + shared - left.response(right)) < 1e-12)
+        assert.ok(Math.abs(left.response(right, new Set([hub])) + shared - left.response(right)) < 1e-12)
       }
+})
+
+test('a contact between two shared bodies transmits normal and tangential impulses across both groups', () => {
+  for (const slope of [0.25, 2]) {
+    const body = (speed: number) => {
+      const b = { ...sphere(1, speed), radius: 0 }
+      b.velocity.y = slope * speed
+      return b
+    }
+    const left = body(2),
+      right = body(1)
+    const connect = (a: typeof left, b: typeof left) =>
+      constraint(a, b, new Vector3(), new Vector3(1, 0, 0), 0.5, 0, 0)
+    const links = [connect(right, left)]
+    const bodies = [left, right]
+    for (let i = 0; i < 16; i++) {
+      const fast = body(3),
+        slow = body(0)
+      links.push(connect(left, fast), connect(slow, right))
+      bodies.push(fast, slow)
+    }
+    const before = bodies.map((b) => b.velocity.x)
+    assert.ok(refineFriction(links))
+    for (const [i, b] of bodies.entries()) {
+      const tangent = slope * before[i] + Math.min(slope, 0.5) * (1.5 - before[i])
+      assert.ok(Math.abs(b.velocity.x - 1.5) < 1e-9)
+      assert.ok(Math.abs(b.velocity.y - tangent) < 1e-9)
+    }
+  }
 })

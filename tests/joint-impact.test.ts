@@ -110,17 +110,28 @@ test('an impact couples two otherwise separate mechanisms', async () => {
   }
 })
 
-for (const hub of [undefined, 'middle', 'right'] as const)
+const chain = { lengths: [9, 10, 32, 128], masses: [0.001, 1e-6, 1e-7], entries: 60 }
+const star = { ...chain, lengths: [13, 32, 128], entries: 77 }
+const network = { lengths: [32, 64, 128], masses: [0.001, 1e-7], entries: 96 }
+for (const [hub, grid] of [
+  [undefined, chain],
+  ['middle', star],
+  ['right', star],
+  [['middle', 'right'], network],
+  [['left', 'right'], network],
+  [['middle', 'left', 'right'], network],
+  [['middle', 'left', 'right', 'extra0'], { ...network, lengths: [40, 80, 160], entries: 120 }],
+] as const)
   test(
     'fixed assembly impacts with ' + (hub ? 'branches on ' + hub : 'a long fixed chain'),
     async () => {
       const samples: JointSolve[] = []
-      for (const linkMass of [0.001, 1e-6, 1e-7])
-        for (const length of hub ? [13, 32, 128] : [9, 10, 32, 128])
+      for (const linkMass of grid.masses)
+        for (const length of grid.lengths)
           for (const friction of [0, 0.01, 0.5]) {
             const scene = jointImpact({ linkMass, friction, sideSpeed: -30 })
             const { positions, names } = extendAssembly(scene, length, hub)
-            const observe = length === 13 && linkMass === 0.001 && friction === 0.5
+            const observe = !!hub && length === grid.lengths[0] && linkMass === 0.001 && friction === 0.5
             const world = await openPhysics(evaluate(scene), {
               jointResiduals: true,
               onJointSolve: observe
@@ -137,7 +148,7 @@ for (const hub of [undefined, 'middle', 'right'] as const)
               assert.equal(stats.frictionBudgetHits, 0)
               assert.equal(stats.velocityLimitHits, 0)
               const axes = 3 + 6 * (length + 2)
-              assert.ok(stats.peakFrictionEntries! <= (hub ? 77 : 60) * axes)
+              assert.ok(stats.peakFrictionEntries! <= grid.entries * axes)
               assert.ok(world.jointResiduals!.summary().linearMmS!.value < 1e-9)
             } finally {
               world.free()
@@ -168,6 +179,46 @@ test('an isolated force pulse moves every branch with the same velocity', async 
       }
       assert.ok(world.jointResiduals!.summary().linearMmS!.value < 1e-9)
       assert.ok(world.diagnostics()!.peakFrictionEntries > 0)
+    } finally {
+      world.free()
+    }
+  }
+})
+
+test('a planar branched assembly conserves momentum about the origin through an oblique strike', async () => {
+  for (const friction of [0.01, 0.5]) {
+    const scene = jointImpact({ friction, sideSpeed: -30 })
+    const { names } = extendAssembly(scene, 80, ['middle', 'left', 'right', 'extra0'])
+    for (const [i, name] of names.entries())
+      scene.parts![name].position = [-6 - 3 * (i % 10), 3 * (Math.floor(i / 10) - 3), 0]
+    const world = await openPhysics(evaluate(scene))
+    try {
+      world.step()
+      const ref = world.motion('right')
+      let px = 0,
+        py = 0,
+        angular = 0
+      for (const [name, body] of Object.entries(scene.physics!.bodies)) {
+        assert.ok(body.type === 'dynamic')
+        const {
+          centerMm: [x, y],
+          velocityMmS: [vx, vy],
+          spinRadS: [, , spin],
+        } = world.motion(name)
+        px += body.mass * vx
+        py += body.mass * vy
+        angular += body.mass * (x * vy - y * vx + 0.4 * spin)
+        if (name === 'ball') continue
+        // Rigid motion relative to the struck sphere at (4, 0).
+        assert.ok(Math.abs(spin - ref.spinRadS[2]) < 1e-9)
+        assert.ok(Math.abs(vx - ref.velocityMmS[0] + y * spin) < 1e-9)
+        assert.ok(Math.abs(vy - ref.velocityMmS[1] - (x - 4) * spin) < 1e-9)
+      }
+      // Only the unit-mass incoming sphere moves before contact at (6, 0).
+      assert.ok(Math.abs(px + 120) < 1e-9)
+      assert.ok(Math.abs(py + 30) < 1e-9)
+      assert.ok(Math.abs(angular + 180) < 1e-9)
+      assert.equal(world.diagnostics()!.velocityLimitHits, 0)
     } finally {
       world.free()
     }

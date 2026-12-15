@@ -5,13 +5,13 @@ import type { constraint } from './impulse.js'
 type Contact = ReturnType<typeof constraint>
 type Body = Contact['normal']['a']
 
-function busiestBody(axes: Contact['normal'][]) {
+function busiestBody(axes: Contact['normal'][], shared: ReadonlySet<Body>) {
   const counts = new Map<Body, number>()
   let hub: Body | undefined,
     max = 0
   for (const axis of axes)
     for (const body of [axis.a, axis.b]) {
-      if (!body.invMass) continue
+      if (!body.invMass || shared.has(body)) continue
       const count = (counts.get(body) ?? 0) + 1
       counts.set(body, count)
       if (count > max) {
@@ -22,11 +22,26 @@ function busiestBody(axes: Contact['normal'][]) {
   return hub
 }
 
+// A body constrained from two shared neighbors can leave a singular
+// local block when both neighbors are removed from the band.
+function bridgeBody(axes: Contact['normal'][], shared: ReadonlySet<Body>) {
+  if (shared.size < 2) return
+  const first = new Map<Body, Body>()
+  for (const { a, b } of axes) {
+    if (shared.has(a) === shared.has(b)) continue
+    const [hub, local] = shared.has(a) ? [a, b] : [b, a]
+    if (!local.invMass) continue
+    const prior = first.get(local)
+    if (prior && prior !== hub) return local
+    first.set(local, hub)
+  }
+}
+
 // Interleave joints with contacts in breadth-first order. Only axes
 // sharing a moving endpoint can have a nonzero response. Keep a common
 // column range for all three axes of a contact for the disk derivative.
-function layout(rows: Contact[], joints: ElasticRow[], hub?: Body) {
-  const ordered = joints.length || hub ? normalGroups([...rows, ...joints], hub).flat() : rows
+function layout(rows: Contact[], joints: ElasticRow[], shared: ReadonlySet<Body>) {
+  const ordered = joints.length || shared.size ? normalGroups([...rows, ...joints], shared).flat() : rows
   const first = new Map<Body, number>()
   const axes: Contact['normal'][] = []
   const contacts: { row: Contact; i: number }[] = []
@@ -47,7 +62,7 @@ function layout(rows: Contact[], joints: ElasticRow[], hub?: Body) {
       upper.push(last)
     }
     for (const body of [row.normal.a, row.normal.b]) {
-      if (!body.invMass || body === hub) continue
+      if (!body.invMass || shared.has(body)) continue
       const start = first.get(body)
       if (start === undefined) first.set(body, i)
       else band = Math.max(band, last - start)
@@ -64,22 +79,35 @@ export function refineFriction(
   joints: ElasticRow[] = [],
 ) {
   if (!rows.length && !joints.length) return false
-  let plan = layout(rows, joints)
+  const shared = new Set<Body>()
+  let plan = layout(rows, joints, shared)
   const n = plan.axes.length
-  const exceeds = (span: number) => n * (span + 1) ** 2 > Math.max(72 ** 3, n * 32 ** 2)
-  let hub: Body | undefined
-  // A body with many neighbors induces a dense block of rank at most
-  // six. Keep its translation and spin as a border on the local band.
-  if (exceeds(plan.band)) {
-    hub = busiestBody(plan.axes)
-    if (hub) plan = layout(rows, joints, hub)
+  const budget = Math.max(72 ** 3, n * 32 ** 2)
+  // The reduction skips zero entries in the impulse response. Each
+  // axis has at most two endpoints, hence at most 12 active columns.
+  const work = (band: number, width: number, direct: number) =>
+    n * ((band + 1) ** 2 + width * (2 * (band + 1) + Math.min(width, 12))) + (width + direct) ** 3
+  let width = 0
+  const direct: number[] = []
+  // Each shared body contributes six velocity components. Charge the
+  // local band, border columns and dense reduced solve before allocating.
+  while (true) {
+    const over = work(plan.band, width, direct.length) > budget
+    const hub = over ? busiestBody(plan.axes, shared) : bridgeBody(plan.axes, shared)
+    if (!over && !hub) break
+    if (!hub || work(0, width + 6, direct.length) > budget) {
+      if (stats) stats.frictionBudgetHits++
+      return false
+    }
+    shared.add(hub)
+    width += 6
+    plan = layout(rows, joints, shared)
+    direct.length = 0
+    for (const [i, { a, b }] of plan.axes.entries())
+      if ((!a.invMass || shared.has(a)) && (!b.invMass || shared.has(b))) direct.push(i)
   }
   const { axes, contacts, locks, lower, upper, band } = plan
-  const width = hub ? 6 : 0
-  if (exceeds(band + width)) {
-    if (stats) stats.frictionBudgetHits++
-    return false
-  }
+  const size = width + direct.length
   const current = Float64Array.from(axes, (r) => r.total())
   const baseSpeed = new Float64Array(n)
   function measure() {
@@ -92,15 +120,22 @@ export function refineFriction(
   }
   measure()
   const start = upper.map((last) => Math.max(0, last - band))
-  const changes: number[][] | undefined = hub ? [] : undefined
+  const changes = width ? axes.map(() => new Array<number>(width).fill(0)) : undefined
   const response = axes.map((r, i) => {
     const end = Math.min(n, lower[i] + band + 1)
     const values = new Float64Array(end - start[i] + width)
-    for (let j = start[i]; j < end; j++) values[j - start[i]] = r.response(axes[j], hub)
-    if (hub) {
-      const f = r.bodyFactors(hub)
-      changes!.push(f.change)
-      values.set(f.project, end - start[i])
+    for (let j = start[i]; j < end; j++)
+      values[j - start[i]] = r.response(axes[j], width ? shared : undefined)
+    if (changes) {
+      let offset = 0
+      for (const body of shared) {
+        if (body === r.a || body === r.b) {
+          const f = r.bodyFactors(body)
+          for (let k = 0; k < 6; k++) changes[i][offset + k] = f.change[k]
+          values.set(f.project, end - start[i] + offset)
+        }
+        offset += 6
+      }
     }
     return values
   })
@@ -111,7 +146,7 @@ export function refineFriction(
     stats.peakFrictionEntries = Math.max(
       stats.peakFrictionEntries,
       n * (tail + 2 * width) +
-        (width ? width * bandStride(width - 1) : 0) +
+        (size ? size * bandStride(size - 1) : 0) +
         response.reduce((sum, row) => sum + row.length, 0),
     )
   const error = new Float64Array(n)
@@ -199,7 +234,7 @@ export function refineFriction(
     // and drives onto their signed effort interval.
     for (const { row, i } of locks) {
       const step =
-        1 / (hub ? row.normal.response(row.normal) + row.compliance : response[i][i - start[i]])
+        1 / (width ? row.normal.response(row.normal) + row.compliance : response[i][i - start[i]])
       const predicted = trial[i] - step * velocity[i]
       const projected = bound(row, predicted)
       const free = predicted === projected
@@ -218,13 +253,13 @@ export function refineFriction(
     return { norm, valid, tolerance }
   }
   function solveDirection(trial: Float64Array) {
-    if (eliminateBand(jac, error, band, changes)) return true
+    if (eliminateBand(jac, error, band, changes, direct)) return true
     if (!locks.some(({ row }) => row.bilateral && row.compliance === 0)) return false
     // Only regularize after a singular pivot. Redundant hard locks may
     // admit several impulses for the same motion.
     evaluate(trial, true)
     for (const { row, i } of locks) if (row.bilateral && row.compliance === 0) jac[i][band] += 1e-9
-    return eliminateBand(jac, error, band, changes)
+    return eliminateBand(jac, error, band, changes, direct)
   }
   let trial = current
   for (let pass = 0; pass < 12; pass++) {
