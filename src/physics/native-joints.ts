@@ -448,7 +448,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
           speedAfter: axial.speed(),
         })
     },
-    project(start?: typeof locked, h = 0) {
+    project(start?: typeof locked, h = 0, projection?: { repeat: boolean }) {
       const change = { linear: new Vector3(), first: new Vector3(), second: new Vector3() }
       let error = 0
       function solve(r: ReturnType<typeof row>, e: number) {
@@ -466,8 +466,11 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       }
       if (axial && limits) {
         const predicted = value + axial.dot(change)
-        if (predicted < limits[0] || predicted > limits[1])
+        if (predicted < limits[0] || predicted > limits[1]) {
           solve(axial, value - clamp(predicted, ...limits))
+          // A stop repair must not propagate into later curvature impulses.
+          if (projection) projection.repeat = false
+        }
       }
       correct(a, change.linear, change.first, -a.invMass)
       correct(b, change.linear, change.second, b.invMass)
@@ -747,6 +750,7 @@ export function nativeJoints(
       predict: motor && 'velocity' in motor && motor.predictTravel,
       tolerance: motor?.settleSpeed,
       acquire: reusableBlock(j, a, b),
+      projection: { repeat: false },
     }
   })
   const predictors = pairs.filter((p) => p.predict)
@@ -801,9 +805,9 @@ export function nativeJoints(
   // Accumulate those curvature impulses until the pose-only refinement.
   // Keep stops and inherited gap repairs out of the extra velocity passes.
   const coupled = contactGroups(pairs, ({ a, b }) => [a, b].filter((body) => body.invMass)).filter(
-    (group) => group.length > 1 && group.every(({ j }) => !('axis' in j.config && j.config.limits)),
+    (group) => group.length > 1,
   )
-  const repeat = new Set<Mount>()
+  for (const group of coupled) for (const pair of group) pair.projection = group[0].projection
   const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
   return {
     sustained,
@@ -872,14 +876,10 @@ export function nativeJoints(
         for (const constraint of constraints) constraint.velocity(h)
       refineLocked(h, constraints)
       kick(-h / 2)
-      repeat.clear()
       for (const group of coupled) {
-        if (
-          group.every(
-            ({ j, a, b }) => start.has(j) && Math.max(a.spin.length(), b.spin.length()) * h < 0.25,
-          )
+        group[0].projection.repeat = group.every(
+          ({ j, a, b }) => start.has(j) && Math.max(a.spin.length(), b.spin.length()) * h < 0.25,
         )
-          for (const { j } of group) repeat.add(j)
       }
     },
     attached: (a: Body) => attached.has(a.instance.owner),
@@ -890,13 +890,14 @@ export function nativeJoints(
     project(h = 0) {
       for (let pass = 0; pass < 24; pass++) {
         let error = 0
-        for (const { j, a, b, acquire } of pairs)
+        for (const { j, a, b, acquire, projection } of pairs)
           if (a.enabled && b.enabled)
             error = Math.max(
               error,
               acquire().project(
-                h && (pass === 0 || (pass < 16 && repeat.has(j))) ? start.get(j) : undefined,
+                h && (pass === 0 || (pass < 16 && projection.repeat)) ? start.get(j) : undefined,
                 h,
+                projection,
               ),
             )
         if (error < 1e-10) break

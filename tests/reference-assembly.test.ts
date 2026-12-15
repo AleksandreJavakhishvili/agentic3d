@@ -2,7 +2,7 @@ import './isolated.js'
 import { verifyOfflineWin } from './offline-win.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { evaluate, compareGame } from '../src/sdk.js'
+import { evaluate, compareGame, openPhysics } from '../src/sdk.js'
 import { simulate } from '../src/physics.js'
 import { gameComparison } from '../src/game/compare.js'
 import rotor from '../examples/weighted-rotor.json' with { type: 'json' }
@@ -165,4 +165,81 @@ test('reversing torque and mount order retains the coupled speed response', asyn
   ).freeHinge!
   near(ref.final!.expected.speedRadS, -2)
   assert.ok(ref.peakSpeedRadS!.absoluteError < 1e-5)
+})
+
+test('idle travel stops preserve coupled motion and engaged stops arrest the assembly', async () => {
+  for (const [sign, mass] of [
+    [1, 1],
+    [-1, 5],
+  ]) {
+    async function run(range?: number) {
+      const model = structuredClone(rotor)
+      const { bodies, joints } = model.physics
+      bodies.east.mass = bodies.west.mass = mass
+      const motor = joints.spindle.motor
+      motor.velocity *= sign
+      motor.maxEffort = 2 * (114.5 + 300 * mass)
+      if (range) Object.assign(joints.spindle, { limits: [-range, range] })
+      const result = await simulate(evaluate(model), 120, 10)
+      return result.frames.map((f) => f.joints!.spindle)
+    }
+    const free = await run()
+    const idle = await run(2)
+    assert.deepEqual(idle, free)
+    assert.ok(Math.abs(idle.at(-1)!.speedRadS! - sign * 2) < 3e-5)
+    const constrained = await run(0.4)
+    for (const sample of constrained) {
+      assert.ok(Math.abs(sample.angleRad!) <= 0.4 + 1e-9)
+      if (Math.abs(sample.angleRad!) < 0.4 - 1e-9) continue
+      near(sample.angleRad!, sign * 0.4)
+      near(sample.speedRadS!, 0)
+    }
+    near(constrained.at(-1)!.angleRad!, sign * 0.4)
+  }
+})
+
+test('a loaded slider holds without motor work and retraces its travel after reversal', async (t) => {
+  const { parts, physics } = trip
+  const frame = evaluate({
+    ...trip,
+    game: undefined,
+    parts: { ...parts, box: { ...parts.car, position: [-40, 0, 10] } },
+    physics: {
+      ...physics,
+      backend: 'native',
+      bodies: { ...physics.bodies, box: { ...physics.bodies.car, mass: 2 } },
+      joints: {
+        shuttle: { ...physics.joints.shuttle, limits: [0, 5] },
+        link: { type: 'fixed', a: 'car', b: 'box' },
+      },
+    },
+  })
+  const world = await openPhysics(frame, { energy: true })
+  t.after(() => world.free())
+  function traverse() {
+    const trace = []
+    for (let tick = 1; tick <= 60; tick++) {
+      world.step()
+      const { shuttle, link } = world.jointState()
+      near(link.gapMm, 0)
+      trace.push({
+        travel: shuttle.travelMm!,
+        speed: shuttle.speedMmS!,
+        work: world.energy()!.motorWorkJ,
+      })
+    }
+    return trace
+  }
+  const out = traverse()
+  near(out[29].travel, 5)
+  assert.ok(out[29].work > 0)
+  assert.equal(out[59].work, out[29].work)
+  world.setMotorTarget('shuttle', -32)
+  const back = traverse()
+  assert.ok(back[0].speed < 0)
+  for (const [tick, state] of back.entries()) {
+    near(state.travel, 5 - out[tick].travel)
+    near(state.speed, -out[tick].speed)
+  }
+  assert.equal(back[59].work, back[29].work)
 })
