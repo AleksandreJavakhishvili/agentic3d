@@ -236,7 +236,7 @@ To debug the original scene without changing its rules, run this from `studio/`.
 )
 ```
 
-The replay stops at tick 67 on triangle 11 even though the sample stride is 100. Rule timeline entries include `support` with the same event fields as the [physics breakpoint](PHYSICS.md#walking-characters).
+The replay stops at tick 68 on triangle 11 even though the sample stride is 100. Rule timeline entries include `support` with the same event fields as the [physics breakpoint](PHYSICS.md#walking-characters).
 
 ### Beam triggers
 

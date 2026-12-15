@@ -19,6 +19,10 @@ export const walkSchema = z.strictObject({
     .max(89)
     .default(45)
     .describe('Steepest walkable surface in degrees from horizontal.'),
+  flight: z
+    .enum(['ballistic', 'semiImplicit'])
+    .default('ballistic')
+    .describe('Use semiImplicit to reproduce older walking recordings.'),
   jumpSpeed: distance.default(0).describe('Upward takeoff velocity in mm/s. Zero disables jumping.'),
 })
 const axis = z.number().min(-1).max(1)
@@ -264,11 +268,25 @@ function advance(
     remaining.addScaledVector(wall, -remaining.dot(wall))
     if (wall.lengthSq() === 0) break
   }
-  // Semi-implicit vertical motion. Only a grounded walker follows a drop.
+  // Integrate uniform gravity from the initial speed. Split at the apex
+  // so a ceiling above both endpoints still blocks a short jump.
   state.ground = null
   state.grounded = false
-  if (!grounded || jump) state.verticalSpeed += gravity * dt
-  const dz = state.verticalSpeed * dt
+  const initialSpeed = state.verticalSpeed
+  const acceleration = grounded && !jump ? 0 : gravity
+  state.verticalSpeed += acceleration * dt
+  const ballistic = config.flight === 'ballistic'
+  let dz = ballistic ? (initialSpeed + state.verticalSpeed) * 0.5 * dt : state.verticalSpeed * dt
+  if (ballistic && initialSpeed > 0 && state.verticalSpeed < 0) {
+    const rise = vertical((-initialSpeed * initialSpeed) / (2 * acceleration))
+    const ceiling = cast(position, rise)
+    position.addScaledVector(rise, ceiling?.fraction ?? 1)
+    if (ceiling) {
+      state.blocked = true
+      state.verticalSpeed = 0
+      dz = 0
+    } else dz = (state.verticalSpeed * state.verticalSpeed) / (2 * acceleration)
+  }
   const travel = vertical(
     dz > 0 ? dz : Math.min(dz, -tolerance - (grounded && !jump ? config.snapDistance : 0)),
   )

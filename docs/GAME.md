@@ -77,7 +77,7 @@ Hold W to accelerate. Turn right with D after the first mint gate, straighten ac
 
 [Scene](../examples/tide-dial.json) · [Winning input](../examples/replays/tide-dial.json) · [Walking controller](PHYSICS.md#walking-characters)
 
-Wait for the gold hand to point at the mint diamond. Hold Up and press Space to jump. On touch, use the stick and Action. The six-second dial carries the character a quarter turn in 90 ticks. Jumping immediately misses the dock and hits water at tick 45. The bundled replay jumps on tick 91 and reaches the gem at tick 122 on both backends.
+Wait for the gold hand to point at the mint diamond. Hold Up and press Space to jump. On touch, use the stick and Action. The six-second dial carries the character a quarter turn in 90 ticks. Jumping immediately misses the dock and hits water at tick 46. The bundled replay jumps on tick 91 and reaches the gem at tick 123 on both backends.
 
 The deck and hand share one animated transform. A cylinder collider supports the rider. The collectible uses the same procedural round cut available to the jewelry tools, with a spherical trigger. The replay uses ordinary walking inputs. Inspect the rider’s ground state and position before takeoff with the following commands.
 
@@ -96,7 +96,7 @@ The deck and hand share one animated transform. A cylinder collider supports the
 
 Pass a scene patch as `changes` to `play`, `trace_game`, `sample`, `navigate_game`, `package_game`, `movie`, `export` or `cad`. The revision stays unchanged. With `capture: true`, the trace includes the patch in its capture so you can pass the capture directly to `sample`, `render`, `export` or `movie`. A movie plays through the captured tick. By default the GLB and editable JSON contain the final pose. Add [motion settings](SHOT.md#bake-a-recorded-game-or-simulation) to export an animated GLB and the live project. For CAD, add `format` as described in [simulation export](PHYSICS.md#export-a-captured-simulation). When reusing inputs alone, supply the same patch again.
 
-The [tilt patch](../examples/patches/tide-dial-tilt.json) adds up to 16° of roll while the dial turns. The same jump wins at tick 125 on both backends. The exported file includes the edited scene.
+The [tilt patch](../examples/patches/tide-dial-tilt.json) adds up to 16° of roll while the dial turns. The same jump wins at tick 126 on both backends. The exported file includes the edited scene.
 
 ```sh
 (
@@ -129,7 +129,7 @@ Open the printed HTML path to watch the saved run or take control. The browser c
 
 [Scene](../examples/beacon-steps.json) · [Winning input](../examples/replays/beacon-steps.json) · [Walking controller](PHYSICS.md#walking-characters)
 
-Hold Right to climb the stairs. Press Space or Action on the yellow stripes and keep moving toward the beacon. The recorded jump begins at tick 58 and reaches the beacon at tick 117 on both backends. Skipping the jump loses on tick 89.
+Hold Right to climb the stairs. Press Space or Action on the yellow stripes and keep moving toward the beacon. The recorded jump begins at tick 58 and reaches the beacon at tick 117 on both backends. Skipping the jump loses on tick 90.
 
 ```sh
 (

@@ -1,3 +1,6 @@
+import { inputSchema, inputTicks } from '../game/inputs.js'
+import { id } from '../id.js'
+import { supportFields } from './support.js'
 import { z } from 'zod'
 import { crossingFields, type JointThreshold, type Crossing } from './joint-crossing.js'
 import { Quaternion } from 'three'
@@ -11,8 +14,25 @@ function comparison(coarse: number, fine: number) {
     coarse,
     fine,
     peaks: {} as Partial<
-      Record<'centerMm' | 'orientationRad' | 'velocityMmS' | 'spinRadS' | 'fiberMm' | 'clothMm', Peak>
+      Record<
+        | 'centerMm'
+        | 'orientationRad'
+        | 'velocityMmS'
+        | 'spinRadS'
+        | 'fiberMm'
+        | 'clothMm'
+        | 'walkerMm'
+        | 'verticalSpeedMmS',
+        Peak
+      >
     >,
+    supportMismatchTicks: 0,
+    firstSupportMismatch: null as null | {
+      tick: number
+      name: string
+      coarse: string | null
+      fine: string | null
+    },
     contactMismatchTicks: 0,
     firstContactMismatch: null as null | { tick: number; pair: string[]; presentAt: number },
   }
@@ -26,7 +46,11 @@ type Window = { substeps: number; start: number; end: number }
 
 // Work in tick units until the final conversion so adjacent sample windows
 // keep a shared boundary. The first tick starts at time zero.
-function crossingWindow(hit: Crossing, tick: number, substeps: number): Window {
+function crossingWindow(
+  hit: Pick<Crossing, 'substep' | 'fromFraction' | 'fraction'>,
+  tick: number,
+  substeps: number,
+): Window {
   const offset = tick - 1
   return {
     substeps,
@@ -67,26 +91,26 @@ export const refinementWatches = z
     'Bound first crossing time differences and flag disjoint windows even on matching ticks. Use substep or solver sampling for brief motion.',
   )
 
-// Keep event timing fixed. Only the integration interval within a tick changes.
-export async function refinePhysics(frame: Frame, steps: number, watches?: readonly JointThreshold[]) {
-  if (!Number.isSafeInteger(steps) || steps < 1) throw Error('Expected positive integer steps')
-  const config = expandedPhysics(frame.scene)
-  if (!config || !frame.scene.physics) throw Error('Scene has no physics')
-  const dynamic = Object.keys(config.bodies).filter((name) => config.bodies[name].type === 'dynamic')
-  const cloth = Object.keys(config.cloth ?? {})
-  const fibers = Object.entries(frame.scene.fibers ?? {})
-    .filter(([, f]) => f.dynamics)
-    .map(([name]) => name)
-  if (!dynamic.length && !cloth.length && !fibers.length) throw Error('No dynamic motion to compare')
-  const levels = [1, 2, 4, 8]
-  const comparisons = levels.slice(1).map((fine, i) => comparison(levels[i], fine))
-  const jointWatches = watches && refinementWatches.parse(watches)
-  const jointResults = jointWatches?.map((watch) => ({
+export const walkingRefinement = z.strictObject({
+  walk: z
+    .strictObject({ entity: id, inputs: inputSchema })
+    .optional()
+    .describe(
+      'Drive a walker with recorded axes and jump on action press. Remaining ticks are idle. Game rules do not run.',
+    ),
+  supportWatches: z.array(z.strictObject(supportFields)).min(1).max(16).optional(),
+})
+const levels = [1, 2, 4, 8]
+function eventReport<W, H extends Pick<Crossing, 'substep' | 'fromFraction' | 'fraction'>>(
+  watches: readonly W[],
+  read: (world: PhysicsWorld, index: number) => H | undefined,
+) {
+  const results = watches.map((watch) => ({
     watch,
     levels: levels.map((substeps) => ({
       substeps,
       matchedTicks: 0,
-      first: null as null | (Crossing & { tick: number }),
+      first: null as null | (H & { tick: number }),
     })),
     mismatchTicks: 0,
     comparedTicks: 0,
@@ -94,21 +118,12 @@ export async function refinePhysics(frame: Frame, steps: number, watches?: reado
     peakSeparation: null as null | (NonNullable<ReturnType<typeof timing>> & { tick: number }),
     firstMismatch: null as null | { tick: number; presentAt: number[] },
   }))
-  const worlds: PhysicsWorld[] = []
-  const relative = new Quaternion(),
-    other = new Quaternion()
-  try {
-    for (const substeps of levels) {
-      const scene = { ...frame.scene, physics: { ...frame.scene.physics, substeps } }
-      worlds.push(await openPhysics({ ...frame, scene }, { jointWatches }))
-    }
-    const buffers = new Map(fibers.map((name) => [name, worlds.map((w) => w.strandPositions(name))]))
-    for (let tick = 1; tick <= steps; tick++) {
-      for (const world of worlds) world.step()
-      jointResults?.forEach((result, index) => {
+  return {
+    inspect(worlds: PhysicsWorld[], tick: number) {
+      results.forEach((result, index) => {
         const windows: Window[] = []
         worlds.forEach((world, i) => {
-          const hit = world.jointCrossing(index)
+          const hit = read(world, index)
           if (!hit) return
           const level = result.levels[i]
           level.matchedTicks++
@@ -129,6 +144,75 @@ export async function refinePhysics(frame: Frame, steps: number, watches?: reado
             result.peakSeparation = { tick, ...bounds }
         }
       })
+    },
+    finish(dt: number) {
+      return results.map((result) => ({
+        ...result,
+        firstTiming: timing(
+          result.levels.flatMap(({ first, substeps }) =>
+            first ? [crossingWindow(first, first.tick, substeps)] : [],
+          ),
+          dt,
+        ),
+      }))
+    },
+  }
+}
+
+// Keep event timing fixed. Only the integration interval within a tick changes.
+export async function refinePhysics(
+  frame: Frame,
+  steps: number,
+  watches?: readonly JointThreshold[],
+  options: z.input<typeof walkingRefinement> = {},
+) {
+  if (!Number.isSafeInteger(steps) || steps < 1) throw Error('Expected positive integer steps')
+  const config = expandedPhysics(frame.scene)
+  if (!config || !frame.scene.physics) throw Error('Scene has no physics')
+  const dynamic = Object.keys(config.bodies).filter((name) => config.bodies[name].type === 'dynamic')
+  const cloth = Object.keys(config.cloth ?? {})
+  const fibers = Object.entries(frame.scene.fibers ?? {})
+    .filter(([, f]) => f.dynamics)
+    .map(([name]) => name)
+  const { walk, supportWatches } = walkingRefinement.parse(options)
+  const walkers = Object.keys(config.bodies).filter((name) => {
+    const body = config.bodies[name]
+    return body.type === 'kinematic' && body.walk
+  })
+  if (walk && !walkers.includes(walk.entity)) throw Error('Expected walking character ' + walk.entity)
+  const inputs = walk && inputTicks(walk.inputs)
+  let pressed = false
+  if (!walkers.length && !dynamic.length && !cloth.length && !fibers.length)
+    throw Error('No dynamic motion to compare')
+
+  const comparisons = levels.slice(1).map((fine, i) => comparison(levels[i], fine))
+  const jointWatches = watches && refinementWatches.parse(watches)
+
+  const joints = jointWatches && eventReport(jointWatches, (w, i) => w.jointCrossing(i))
+  const supports = supportWatches && eventReport(supportWatches, (w, i) => w.supportChange(i))
+  const worlds: PhysicsWorld[] = []
+  const relative = new Quaternion(),
+    other = new Quaternion()
+  try {
+    for (const substeps of levels) {
+      const scene = { ...frame.scene, physics: { ...frame.scene.physics, substeps } }
+      worlds.push(await openPhysics({ ...frame, scene }, { jointWatches, supportWatches }))
+    }
+    const buffers = new Map(fibers.map((name) => [name, worlds.map((w) => w.strandPositions(name))]))
+    for (let tick = 1; tick <= steps; tick++) {
+      const axes = inputs?.next().value
+      for (const world of worlds) {
+        if (walk && axes)
+          world.moveCharacter(walk.entity, { x: axes.x, y: axes.y, jump: !!axes.action && !pressed })
+        world.step()
+      }
+      pressed = !!axes && !!axes.action
+      joints?.inspect(worlds, tick)
+      supports?.inspect(worlds, tick)
+      const states = walkers.length
+        ? worlds.map((w) => ({ poses: w.transforms(), characters: w.characters()! }))
+        : []
+
       for (const [name, positions] of buffers)
         worlds.forEach((w, i) => w.strandPositions(name, positions[i]))
       const contacts = worlds.map(
@@ -172,6 +256,20 @@ export async function refinePhysics(frame: Frame, steps: number, watches?: reado
             presentAt: missing === undefined ? row.fine : row.coarse,
           }
         }
+        let supportMismatch = false
+        for (const name of walkers) {
+          const x = states[i],
+            y = states[i + 1]
+          const l = x.characters[name],
+            r = y.characters[name]
+          update('walkerMm', distance(x.poses[name], y.poses[name], 12), name)
+          update('verticalSpeedMmS', Math.abs(l.verticalSpeed - r.verticalSpeed), name)
+          if (l.ground !== r.ground) {
+            supportMismatch = true
+            row.firstSupportMismatch ??= { tick, name, coarse: l.ground, fine: r.ground }
+          }
+        }
+        if (supportMismatch) row.supportMismatchTicks++
         for (const name of dynamic) {
           const x = a.motion(name),
             y = b.motion(name)
@@ -206,17 +304,8 @@ export async function refinePhysics(frame: Frame, steps: number, watches?: reado
       steps,
       configuredSubsteps: config.substeps ?? 1,
       comparisons,
-      ...(jointResults && {
-        jointResults: jointResults.map((result) => ({
-          ...result,
-          firstTiming: timing(
-            result.levels.flatMap(({ first, substeps }) =>
-              first ? [crossingWindow(first, first.tick, substeps)] : [],
-            ),
-            worlds[0].dt,
-          ),
-        })),
-      }),
+      ...(joints && { jointResults: joints.finish(worlds[0].dt) }),
+      ...(supports && { supportResults: supports.finish(worlds[0].dt) }),
     }
   } finally {
     for (const world of worlds) world.free()

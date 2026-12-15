@@ -638,6 +638,10 @@ try {
 
 The last command for each character sets the next tick's input. Each axis ranges from −1 to 1. Diagonal commands have a combined magnitude cap of one. No input leaves gravity and platform motion active. A jump request applies once on the first substep if supported. Reset clears queued input and vertical speed. Disabling a character pauses it.
 
+The default `walk.flight` mode is `ballistic`. During free flight the controller advances height by `v₀ Δt + g Δt² / 2` and speed by `g Δt`. When the vertical speed changes from positive to negative within a substep, the controller checks the path up to the apex and back down. A ceiling cancels upward motion and gravity resumes on the next substep. Horizontal travel still precedes vertical travel. Steps, slopes, platform motion and contact tolerances can affect landing times.
+
+Older scenes without a mode also use the new default. For recordings that depend on previous event timing, set `"flight":"semiImplicit"` inside each affected `walk`. That mode uses the final speed for the entire substep. For example, the original Tide Dial replay wins on tick 122 with that setting and tick 123 with ballistic flight.
+
 Set `contactSurface` to `"mesh"` on a fixed or animated box proxy to let characters stand on its triangles. Keep the walker itself a fitted primitive. The controller uses the [mesh cast index](#sweep-against-triangles) for horizontal travel, ground checks, step clearance and riding a platform. In [Skywell](GAME.md#skywell), one mesh defines both the incline and the opening. A walker can cross the seams between the triangles, climb the incline and fall through the opening.
 
 Multiple levels can share one animated mesh. When carrying an upright rider, the controller looks for support below the predicted center and checks that the mesh leaves room at the resulting pose. If the rider no longer fits as the deck tilts, the step reports a trapped character. These are sampled checks. Use smaller substeps for rapid motion. The [stacked deck tests](../tests/mesh-walk.test.ts) exercise translation, pitching, jumping and loss of headroom on both backends.
@@ -1507,6 +1511,20 @@ Four independent worlds replay the same ticks with 1, 2, 4 and 8 substeps. The c
 Each comparison reports the largest absolute difference per metric, earliest tick reaching it and object name. Rigid metrics cover dynamic centers, linear velocity, shortest rotation angle and spin. For cloth, `node` is the zero-based vertex. For fibers it is the zero-based strand with `point` selecting joint or tip. `world.strandPositions(name, buffer?)` returns packed joint XYZ then tip XYZ per strand in world mm, optionally reusing a Float64Array. A missing metric means there were no samples for that category.
 
 `contactMismatchTicks` counts ticks whose reported contact pair sets differ. `firstContactMismatch` identifies a differing pair, tick and which substep count reported it. Cloth self-contact uses the cloth name twice. Fiber positions are compared separately from contact pairs. Differences can include changed contact timing or changed driving forces. A small difference cannot rule out a shared modeling error or an event missed by every resolution.
+
+To compare walkers, pass `walk` and up to 16 [support watches](SANDBOX.md#walking-support) in the command or in the fourth SDK argument, e.g. `refinePhysics(frame, 90, undefined, { walk, supportWatches })`. The input drives one walker for at most `steps` ticks. Pressing action requests a jump once until released. Remaining ticks after the recording are idle. Game rules, scores and other player controllers do not run.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/skywell.json >/dev/null
+  node -e 'console.log(JSON.stringify({steps:90,walk:{entity:"pip",...require("./examples/replays/skywell.json")},supportWatches:[{entity:"pip",phase:"begin",ground:"deck",triangles:[10,11]}]}))' | npm run -s x refine_physics -
+)
+```
+
+All four resolutions reach the landing at tick 68. The jump starts at the beginning of tick 37. At equal elevations the predicted flight time is `2 × 118 / 450` seconds, or 31.47 ticks. With `semiImplicit`, the two coarser runs land at tick 67 and the finer runs at tick 68.
+
+Each adjacent comparison measures peak position distance (`walkerMm`) and controller speed difference (`verticalSpeedMmS`) across all walkers. `supportMismatchTicks` counts ticks ending with different supporting bodies for at least one walker. `firstSupportMismatch` identifies the first such walker and each body's name or null for air. Use `supportResults` for individual face regions and transitions within a tick. It reports the same event windows and mismatch counts as `jointResults` below.
 
 Pass one to 16 [joint watches](SANDBOX.md#joint-crossings) in `jointWatches`, or as the third argument of `refinePhysics` in the SDK. For example, load Return Trip and compare the first scoring mark.
 

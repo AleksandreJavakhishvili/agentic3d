@@ -56,7 +56,7 @@ import { importOBJ } from './assets.js'
 import { id } from './schema.js'
 import { exportCad } from './cad.js'
 import { sampleScene } from './animation.js'
-import { refinePhysics, refinementWatches } from './physics/refinement.js'
+import { refinePhysics, refinementWatches, walkingRefinement } from './physics/refinement.js'
 import { inspectMass, simulate } from './physics.js'
 import { inputSchema, playGame, packageGame } from './game.js'
 import { movieShape, makeMovie } from './movie.js'
@@ -340,12 +340,13 @@ export const commands = {
     },
   ),
   refine_physics: command(
-    'Compare rigid motion, joint crossings, fibers, cloth and contact timing at 1, 2, 4 and 8 substeps per tick. Peak differences measure timestep sensitivity.',
+    'Compare rigid motion, walking support, joint crossings, fibers, cloth and contact timing at 1, 2, 4 and 8 substeps per tick. Peak differences measure timestep sensitivity.',
     {
       ...variantRead,
       ...simulationOverrides,
       steps: simulationTick.min(1),
       jointWatches: refinementWatches.optional(),
+      ...walkingRefinement.shape,
     },
     async (store, a) => {
       const record = store.get(a.revision)
@@ -355,6 +356,7 @@ export const commands = {
           evaluate(simulationScene(variant(record.scene, a.changes), a)),
           a.steps,
           a.jointWatches,
+          { walk: a.walk, supportWatches: a.supportWatches },
         )),
       }
     },

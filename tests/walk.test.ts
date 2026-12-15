@@ -123,7 +123,7 @@ for (const backend of ['native', 'rapier']) {
     t.after(() => w.free())
     run(w, 10, right)
     const end = run(w, 3, left)
-    near(end[2], 5.9)
+    near(end[2], 6 - 0.5 * 1000 * 0.01 ** 2)
     assert.equal(w.characters()!.player.grounded, false)
     near(run(w, 10)[2], 4)
     const low = await openPhysics(evaluate(scene(backend, { ceiling })))
@@ -143,7 +143,7 @@ for (const backend of ['native', 'rapier']) {
     assert.equal(win.characters!.pip.ground, 'ramp')
     const loss = await replay(frame, [{ x: 1, y: 0, ticks: 150 }])
     assert.equal(loss.status, 'lost')
-    assert.equal(loss.ticks, 89)
+    assert.equal(loss.ticks, 90)
     const studio = openStudio()
     t.after(() => studio.close())
     const { revision } = await studio.call('replace', {
@@ -370,10 +370,10 @@ for (const backend of ['native', 'rapier']) {
       near(afterLoop.transforms.rider[13], 12)
       const early = await replay(frame, [{ x: 0, y: 1, ticks: 150, action: true }])
       assert.equal(early.status, 'lost')
-      assert.equal(early.ticks, 45)
+      assert.equal(early.ticks, 46)
       const win = await replay(frame, ride.inputs)
       assert.equal(win.status, 'won')
-      assert.equal(win.ticks, 122)
+      assert.equal(win.ticks, 123)
       assert.equal(win.characters!.rider.ground, null)
     },
   )
@@ -477,14 +477,14 @@ for (const backend of ['native', 'rapier']) {
     })
     const changes = patchSchema.parse(tilt)
     const args = { revision, changes, ...ride }
-    assert.partialDeepStrictEqual(await studio.call('play', args), { status: 'won', ticks: 125 })
+    assert.partialDeepStrictEqual(await studio.call('play', args), { status: 'won', ticks: 126 })
     const trace = await studio.call('trace_game', {
       ...args,
       capture: true,
       stride: 1,
       observe: ['rider'],
     })
-    assert.equal(trace.capture?.replay.tick, 125)
+    assert.equal(trace.capture?.replay.tick, 126)
     assert.equal(trace.samples.at(-1)?.status, 'won')
     assert.equal(trace.samples[90].characters!.rider.ground, 'dial')
     assert.ok(trace.capture)
@@ -493,11 +493,58 @@ for (const backend of ['native', 'rapier']) {
       replay: { ...trace.capture.replay, tick: 90 },
     })
     near(pose.parts!.rider.position[2], 6.8229823)
-    assert.partialDeepStrictEqual(await studio.call('play', ride), { status: 'won', ticks: 122 })
+    assert.partialDeepStrictEqual(await studio.call('play', ride), { status: 'won', ticks: 123 })
     assert.equal((await studio.call('inspect', {})).revision, revision)
     if (process.env.TEST_CHROME && backend === 'native') {
       const { html } = await studio.call('package_game', { revision, changes, replay: ride })
       await verifyOfflinePlayback(t, html)
     }
+  })
+}
+
+for (const backend of ['native', 'rapier']) {
+  test(
+    backend + ' free flight agrees with uniform acceleration before and after the apex',
+    async (t) => {
+      for (const substeps of [1, 2, 4, 8]) {
+        const w = await openPhysics(evaluate(scene(backend, {}, { jumpSpeed: 103 }, substeps)))
+        t.after(() => w.free())
+        w.moveCharacter('player', { x: 0, y: 0, jump: true })
+        for (let i = 1; i <= 20; i++) {
+          const seconds = i * 0.01
+          near(run(w, 1)[2], 4 + 103 * seconds - 500 * seconds ** 2)
+          near(w.characters()!.player.verticalSpeed, 103 - 1000 * seconds)
+        }
+        near(run(w, 1)[2], 4)
+        assert.equal(w.characters()!.player.ground, 'floor')
+      }
+    },
+  )
+  test(
+    backend + ' checks the interior apex even when a short jump ends at its start height',
+    async (t) => {
+      const w = await openPhysics(
+        evaluate(scene(backend, { roof: box([0, 0, 9.008], [40, 20, 2]) }, { jumpSpeed: 5 })),
+      )
+      t.after(() => w.free())
+      near(run(w, 1, { x: 0, y: 0, jump: true })[2], 4.008)
+      assert.equal(w.characters()!.player.blocked, true)
+      near(run(w, 1)[2], 4)
+    },
+  )
+  test(backend + ' semiImplicit reproduces the previous Tide Dial recording', async () => {
+    const rider = tide.physics.bodies.rider
+    const frame = evaluate({
+      ...tide,
+      physics: {
+        ...tide.physics,
+        backend,
+        bodies: {
+          ...tide.physics.bodies,
+          rider: { ...rider, walk: { ...rider.walk, flight: 'semiImplicit' } },
+        },
+      },
+    })
+    assert.partialDeepStrictEqual(await replay(frame, ride.inputs), { status: 'won', ticks: 122 })
   })
 }
