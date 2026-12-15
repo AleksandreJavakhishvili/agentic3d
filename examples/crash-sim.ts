@@ -1,4 +1,4 @@
-import { crushBody, type RegionHit } from '../src/physics/crush.js'
+import { crushBody, type ImpactContact } from '../src/physics/crush.js'
 import R from '@dimforge/rapier3d-compat'
 export const dt = 1 / 120
 export const lanes = [-8, 0, 8]
@@ -75,6 +75,17 @@ export function range(wheels: Axle[], lane: number, rest = new Float32Array(0)) 
   })
   let center = { x: 0, y: 0, z: 0 }
   const depths = { front: 0, rear: 0, left: 0, right: 0 }
+  const moving = new Map(
+    targets
+      .filter((t) => t.collider.parent()!.isDynamic())
+      .map(({ collider }) => {
+        const body = collider.parent()!
+        return [collider.handle, { body, v: body.linvel(), w: body.angvel(), q: body.rotation() }]
+      }),
+  )
+  function velocity(body: R.RigidBody) {
+    return { velocity: xyz(body.linvel()), angularVelocity: xyz(body.angvel()) }
+  }
   let steering = 0
   function step(gas: number, turn: number, brake: boolean) {
     steering += (turn * 0.28 - steering) * 0.09
@@ -87,8 +98,14 @@ export function range(wheels: Axle[], lane: number, rest = new Float32Array(0)) 
     const before = car.linvel(),
       spin = car.angvel(),
       rotation = car.rotation()
+    for (const { body, v, w, q } of moving.values()) {
+      body.linvel(v)
+      body.angvel(w)
+      body.rotation(q)
+    }
     world.step()
-    const hits: Partial<Record<Face, RegionHit>> = {}
+    const contacts: ImpactContact<Face>[] = []
+    let total = 0
     let post = false
     world.contactPairsWith(nose, (other) => {
       if (other.handle === floor.handle) return
@@ -103,11 +120,25 @@ export function range(wheels: Axle[], lane: number, rest = new Float32Array(0)) 
           const pt = flip ? m.localContactPoint2(i) : m.localContactPoint1(i)
           const j = m.contactImpulse(i) * component
           if (!pt || j <= 0) continue
-          const hit = (hits[face] ??= { impulseNs: 0, contact: [0, 0, 0] })
-          hit.impulseNs += j
-          hit.contact[0] += (pt.x + center.x) * j
-          hit.contact[1] += (pt.y + center.y) * j
-          hit.contact[2] += pt.z * j
+          const hit: ImpactContact<Face> = {
+            region: face,
+            impulseNs: j,
+            contact: [pt.x + center.x, pt.y + center.y, pt.z],
+          }
+          const block = moving.get(other.handle)
+          if (block) {
+            const otherPt = flip ? m.localContactPoint1(i) : m.localContactPoint2(i)
+            if (!otherPt) continue
+            // Each movable block has a single centered collider.
+            hit.target = {
+              localArm: xyz(otherPt),
+              rotation: quat(block.q),
+              before: { velocity: xyz(block.v), angularVelocity: xyz(block.w) },
+              after: velocity(block.body),
+            }
+          }
+          contacts.push(hit)
+          total += j
           if (target?.kind === 'post') {
             post = true
             hit.radiusM = 1.15
@@ -117,32 +148,32 @@ export function range(wheels: Axle[], lane: number, rest = new Float32Array(0)) 
     })
     let strongest: Face | undefined,
       impulse = 0
-    for (const face of Object.keys(hits) as Face[]) {
-      const hit = hits[face]!
-      if (hit.impulseNs <= 650) {
-        delete hits[face]
-        continue
+    const threshold = 650
+    const damage =
+      total > threshold
+        ? shell.impactContacts(
+            {
+              massKg: car.mass(),
+              localCenter: xyz(car.localCom()),
+              principalMoments: xyz(car.principalInertia()),
+              principalFrame: quat(car.principalInertiaLocalFrame()),
+              rotation: quat(rotation),
+              velocity: xyz(before),
+              angularVelocity: xyz(spin),
+            },
+            velocity(car),
+            contacts,
+            threshold,
+          )
+        : undefined
+    if (damage)
+      for (const face of Object.keys(depths) as Face[]) {
+        const j = damage.regions[face].impulseNs
+        if (j > impulse) {
+          strongest = face
+          impulse = j
+        }
       }
-      for (let i = 0; i < 3; i++) hit.contact[i] /= hit.impulseNs
-      if (hit.impulseNs > impulse) {
-        strongest = face
-        impulse = hit.impulseNs
-      }
-    }
-    const damage = strongest
-      ? shell.impact(
-          {
-            massKg: car.mass(),
-            localCenter: xyz(car.localCom()),
-            principalMoments: xyz(car.principalInertia()),
-            principalFrame: quat(car.principalInertiaLocalFrame()),
-            rotation: quat(rotation),
-            velocity: xyz(before),
-            angularVelocity: xyz(spin),
-          },
-          hits,
-        )
-      : undefined
     if (damage && damage.work > 0) {
       for (const face of Object.keys(depths) as Face[]) depths[face] = damage.regions[face].depth
       const { left, right, front, rear } = depths
@@ -151,7 +182,7 @@ export function range(wheels: Axle[], lane: number, rest = new Float32Array(0)) 
       nose.setTranslationWrtParent(center)
       nose.setMass(1380)
     }
-    const [x, y] = strongest ? hits[strongest]!.contact : [0, 0]
+    const [x, y] = strongest && damage ? damage.regions[strongest].contact : [0, 0]
     return { impulse, post, x, y, speed: Math.hypot(before.x, before.y), strongest, damage }
   }
   return { world, motor, car, nose, targets, step, depths }

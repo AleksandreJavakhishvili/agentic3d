@@ -4,6 +4,8 @@ export {
   crushBody,
   type CrushZone,
   type ImpactMotion,
+  type ImpactContact,
+  type ImpactVelocity,
   type ImpactRegion,
   type RegionHit,
 } from './physics/crush.js'

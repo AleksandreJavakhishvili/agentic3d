@@ -2,7 +2,7 @@
 //! SI units. Never apply these impulses to the rigid body again.
 use crate::{
     dot,
-    geometry::{add, cross, local, norm2, sub, vec3, Q, V},
+    geometry::{add, cross, local, norm2, rotate, sub, vec3, Q, V},
 };
 
 // Shared by the single-zone ABI and the coupled body ABI.
@@ -72,7 +72,106 @@ pub fn run(p: &mut [f64]) -> i32 {
 // body orientation, world linear/angular velocity. Each 18-value row holds
 // the 15-value indent header, effective kg, closing speed, energy.
 const ROW: usize = 18;
+// Version 2 prepends post-step world velocities, region threshold and
+// active/capacity counts followed by fixed-size contact records. A zero
+// capacity selects the original single-body estimate.
+const CONTACT: usize = 24;
+pub fn paired(packet: &mut [f64]) -> i32 {
+    let Some((input, tail)) = packet.split_first_chunk_mut::<9>() else {
+        return -1;
+    };
+    let (count, capacity) = (input[7] as usize, input[8] as usize);
+    if !input.iter().all(|x| x.is_finite())
+        || input[6] < 0.
+        || count > capacity
+        || capacity > 65536
+        || count as f64 != input[7]
+        || capacity as f64 != input[8]
+        || tail.len() < CONTACT * capacity
+    {
+        return -1;
+    }
+    let (storage, data) = tail.split_at_mut(CONTACT * capacity);
+    if capacity == 0 {
+        return body(data);
+    }
+    solve(data, Some((input, &storage[..CONTACT * count])))
+}
+
+fn unit(q: Q) -> bool {
+    (dot(&q, &q) + q[3] * q[3] - 1.).abs() <= 1e-5
+}
+
+// Hold contact geometry fixed during the impulse. Dotting impulse with
+// midpoint relative velocity recovers the signed kinetic loss of a pair.
+// Each record holds region, projected impulse, body-local point, target
+// local arm from COM, target orientation and pre/post world velocities.
+fn contacts(rows: &mut [f64], input: &[f64], records: &[f64], h: &[f64], q: Q) -> Option<f64> {
+    let center = vec3(&h[2..]);
+    for r in rows.chunks_exact_mut(ROW) {
+        r[0] = 0.;
+        r[8..11].fill(0.);
+        r[16..18].fill(0.);
+    }
+    for c in records.chunks_exact(CONTACT) {
+        let i = c[0] as usize;
+        let j = c[1];
+        let target: Q = c[8..12].try_into().unwrap();
+        if !c.iter().all(|x| x.is_finite())
+            || i >= rows.len() / ROW
+            || i as f64 != c[0]
+            || j < 0.
+            || !unit(target)
+        {
+            return None;
+        }
+        let row = &mut rows[i * ROW..];
+        let point = vec3(&c[2..]);
+        let arm = rotate(q, sub(point, center));
+        let other_arm = rotate(target, vec3(&c[5..]));
+        let normal = rotate(q, vec3(&row[11..]));
+        let closing = |body: &[f64], other: &[f64]| {
+            let relative = sub(vec3(other), vec3(body));
+            let angular = sub(
+                cross(vec3(&other[3..]), other_arm),
+                cross(vec3(&body[3..]), arm),
+            );
+            dot(&normal, &add(relative, angular, 1.))
+        };
+        let before = closing(&h[16..], &c[12..]);
+        let after = closing(input, &c[18..]);
+        row[0] += j;
+        for k in 0..3 {
+            row[8 + k] += point[k] * j;
+        }
+        row[16] += j * before;
+        row[17] += 0.5 * j * (before + after);
+    }
+    let mut net = 0.;
+    for row in rows.chunks_exact_mut(ROW) {
+        let j = row[0];
+        if !row.iter().all(|x| x.is_finite()) {
+            return None;
+        }
+        if j <= input[6] {
+            row[0] = 0.;
+            row[8..11].fill(0.);
+            row[16..18].fill(0.);
+            continue;
+        }
+        for x in &mut row[8..11] {
+            *x /= j;
+        }
+        row[16] /= j;
+        net += row[17];
+        row[17] = row[17].max(0.);
+    }
+    Some(net)
+}
 pub fn body(packet: &mut [f64]) -> i32 {
+    solve(packet, None)
+}
+fn solve(packet: &mut [f64], measured: Option<(&[f64], &[f64])>) -> i32 {
     let Some((h, data)) = packet.split_first_chunk_mut::<22>() else {
         return -1;
     };
@@ -92,12 +191,17 @@ pub fn body(packet: &mut [f64]) -> i32 {
     let center = vec3(&h[2..]);
     let axes: Q = h[8..12].try_into().unwrap();
     let q: Q = h[12..16].try_into().unwrap();
-    if [axes, q]
-        .iter()
-        .any(|v| (dot(v, v) + v[3] * v[3] - 1.).abs() > 1e-5)
-    {
+    if !unit(q) || !unit(axes) {
         return -1;
     }
+    let paired_loss = if let Some((input, records)) = measured {
+        let Some(loss) = contacts(rows, input, records, h, q) else {
+            return -1;
+        };
+        Some(loss)
+    } else {
+        None
+    };
     let v = local(q, vec3(&h[16..]));
     let spin = local(axes, local(q, vec3(&h[19..])));
     let rotational = |r: V| (0..3).map(|i| r[i] * r[i] / h[5 + i]).sum::<f64>();
@@ -109,20 +213,24 @@ pub fn body(packet: &mut [f64]) -> i32 {
         let axis = vec3(&row[11..]);
         let arm = local(axes, cross(sub(vec3(&row[8..]), center), axis));
         let inverse = 1. / h[1] + rotational(arm);
-        let closing = -dot(&axis, &v) - dot(&arm, &spin);
         row[1] = 1. / inverse;
         row[15] = row[1];
-        row[16] = closing;
-        row[17] = (j * (closing - 0.5 * j * inverse)).max(0.);
+        if paired_loss.is_none() {
+            let closing = -dot(&axis, &v) - dot(&arm, &spin);
+            row[16] = closing;
+            row[17] = (j * (closing - 0.5 * j * inverse)).max(0.);
+            linear = add(linear, axis, j);
+            angular = add(angular, arm, j);
+        }
         allocated += row[17];
-        linear = add(linear, axis, j);
-        angular = add(angular, arm, j);
     }
     // Simultaneous impulses share kinetic energy. Include cross terms in
     // the cap so independent zones cannot spend the same energy twice.
-    let loss = -dot(&linear, &v)
-        - dot(&angular, &spin)
-        - 0.5 * (norm2(linear) / h[1] + rotational(angular));
+    let loss = paired_loss.unwrap_or_else(|| {
+        -dot(&linear, &v)
+            - dot(&angular, &spin)
+            - 0.5 * (norm2(linear) / h[1] + rotational(angular))
+    });
     if !loss.is_finite() || !allocated.is_finite() {
         return -1;
     }
@@ -132,7 +240,8 @@ pub fn body(packet: &mut [f64]) -> i32 {
         0.
     };
     for row in rows.chunks_exact_mut(ROW) {
-        let budget = row[2] * row[17] * factor;
+        row[17] *= factor;
+        let budget = row[2] * row[17];
         if indent(&mut row[..15], points, budget) < 0 {
             return -1;
         }
@@ -177,5 +286,45 @@ mod tests {
         p[5] = 0.;
         assert_eq!(body(&mut p), -1);
         assert_eq!(body(&mut p[..12]), -1);
+    }
+
+    #[test]
+    fn paired_energy_matches_reduced_mass_for_restitution_sweep() {
+        // Independent two-body energy-loss formula. Use unequal masses,
+        // separating and stationary targets, and a common velocity offset.
+        for a in [0.25, 2., 1400.] {
+            for b in [1., 75., 3000.] {
+                for e in [0., 0.2, 0.7, 1.] {
+                    for drift in [-50., 0., 20.] {
+                        let mu = a * b / (a + b);
+                        let j = mu * (1. + e) * 10.;
+                        let expected = 0.5 * mu * 100. * (1. - e * e);
+                        let mut packet = [0.; 9 + CONTACT + 22 + ROW];
+                        packet[1] = drift + 10. - j / a;
+                        packet[7..9].fill(1.);
+                        let (record, tail) = packet[9..].split_at_mut(CONTACT);
+                        record[1] = j;
+                        record[11] = 1.;
+                        record[13] = drift;
+                        record[19] = drift + j / b;
+                        let (h, row) = tail.split_at_mut(22);
+                        h[0] = 1.;
+                        h[1] = a;
+                        h[5..8].fill(1.);
+                        h[11] = 1.;
+                        h[15] = 1.;
+                        h[17] = drift + 10.;
+                        row[2] = 1.;
+                        row[3] = 1e6;
+                        row[5] = 1.;
+                        row[7] = 1.;
+                        row[12] = -1.;
+                        assert_eq!(paired(&mut packet), 1);
+                        let work = packet[9 + CONTACT + 22 + 14];
+                        assert!((work - expected).abs() < 1e-8);
+                    }
+                }
+            }
+        }
     }
 }

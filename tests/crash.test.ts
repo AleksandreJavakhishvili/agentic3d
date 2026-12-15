@@ -8,6 +8,8 @@ import {
   crushZone,
   crushBody,
   type ImpactMotion,
+  type ImpactVelocity,
+  type ImpactContact,
   type ImpactRegion,
   type RegionHit,
 } from '../src/physics/crush.js'
@@ -145,4 +147,78 @@ test('each barrier deforms the corresponding face and preserves mass and the opp
       sim.world.free()
     }
   }
+})
+
+test('contact work follows pair kinetic loss, including moving and spinning targets', () => {
+  const region: ImpactRegion = {
+    inward: [0, -1, 0],
+    fraction: 1,
+    yieldNewtons: 100,
+    hardeningNPerM: 0,
+    limitM: 1,
+    radiusM: 1,
+  }
+  const velocity = (y: number, spin = 0): ImpactVelocity => ({
+    velocity: [0, y, 0],
+    angularVelocity: [0, 0, spin],
+  })
+  const motion = (y: number): ImpactMotion => ({
+    massKg: 2,
+    principalMoments: [1, 1, 1],
+    localCenter: [0, 0, 0],
+    principalFrame: [0, 0, 0, 1],
+    rotation: [0, 0, 0, 1],
+    ...velocity(y),
+  })
+  function run(module?: WebAssembly.Module) {
+    const create = () => crushBody(new Float32Array([0, 0, 0]), { nose: region, other: region }, module)
+    const hit = (j: number, from: number, to: number, spin = 0): ImpactContact<'nose'> => ({
+      region: 'nose',
+      impulseNs: j,
+      contact: [0, 0, 0],
+      target: {
+        localArm: [spin ? 1 : 0, 0, 0],
+        rotation: [0, 0, 0, 1],
+        before: velocity(from),
+        after: velocity(to, spin),
+      },
+    })
+    // 2 kg at 3 m/s captures 1 kg at rest. Kinetic energy falls from 9 to 6 J.
+    const capture = (boost: number) =>
+      create().impactContacts(motion(3 + boost), velocity(2 + boost), [hit(2, boost, boost + 2)])
+    const result = capture(0)
+    assert.equal(result.work, 3)
+    assert.equal(result.regions.nose.closingMps, 3)
+    assert.deepEqual(result, capture(37))
+    assert.deepEqual(result, capture(-15))
+    // Elastic solution conserves all 9 J.
+    const elastic = create().impactContacts(motion(3), velocity(1), [hit(4, 0, 4)])
+    assert.equal(elastic.work, 0)
+    // Target gains 2 J of translation and 2 J of rotation, car loses 9 J.
+    const spinning = create().impactContacts(motion(5), velocity(4), [hit(2, 0, 2, 2)])
+    assert.equal(spinning.work, 5)
+    const shell = create()
+    assert.throws(() => shell.impactContacts(motion(3), velocity(2), [hit(-1, 0, 2)]))
+    assert.throws(() => shell.impactContacts(motion(3), velocity(2), [hit(2, 0, 2)], -1))
+    assert.equal(shell.impactContacts(motion(3), velocity(2), [hit(2, 0, 2)], 2).work, 0)
+    // A split manifold gives the same work and point, even across buffer growth.
+    const split = shell.impactContacts(
+      motion(3),
+      velocity(2),
+      Array.from({ length: 32 }, (_, i) => ({
+        ...hit(2 / 32, 0, 2),
+        contact: [i % 2 ? 1 : -1, 0, 0] as [number, number, number],
+      })),
+    )
+    assert.deepEqual(split, result)
+    // Equal and opposite relative work cancels before charging any region.
+    const simultaneous = shell.impactContacts(motion(3), velocity(2), [
+      hit(2, 0, 2),
+      { ...hit(2, 3, 5), region: 'other' },
+    ])
+    assert.equal(simultaneous.work, 0)
+    assert.deepEqual(simultaneous.positions, result.positions)
+    return [result, elastic, spinning, split, simultaneous]
+  }
+  assert.deepEqual(run(), run(new WebAssembly.Module(readFileSync(rigidWasmFile))))
 })
