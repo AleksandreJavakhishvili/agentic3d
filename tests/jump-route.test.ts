@@ -232,3 +232,92 @@ test('a deadline under a low ceiling requires revisiting the first of two takeof
     assert.ok(Math.abs(snapshot.transforms.pip[12] - 85) <= options.tolerance)
   }
 })
+
+function ferry() {
+  const { scene } = crossing()
+  return evaluate({
+    ...scene,
+    parts: { ...scene.parts, two: { ...scene.parts!.two, position: [54, 32, -1] } },
+    physics: {
+      ...scene.physics,
+      bodies: { ...scene.physics!.bodies, two: { type: 'kinematic', shape: 'box' } },
+    },
+    animation: {
+      duration: 2,
+      loop: false,
+      tracks: [
+        {
+          target: 'parts.two.position',
+          interpolation: 'linear',
+          keys: [
+            { time: 0, value: [54, 32, -1] },
+            { time: 1.5, value: [54, 0, -1] },
+          ],
+        },
+      ],
+    },
+  })
+}
+test('walkers can wait at takeoff for a ferry and replay the same crossing', async () => {
+  const frame = ferry()
+  const options = {
+    target: [54, 0] as [number, number],
+    maxTicks: 100,
+    maxJumps: 1,
+    substeps: [4],
+    backends: ['native', 'rapier'] as ('native' | 'rapier')[],
+  }
+  const early = await jumpRoute(frame, options)
+  assert.equal(early.search.verified, false)
+  const capped = await jumpRoute(frame, { ...options, timing: {}, attempts: early.search.attempts })
+  assert.equal(capped.search.reason, 'attempt-limit')
+  const run = await jumpRoute(frame, { ...options, timing: {} })
+  assert.equal(run.search.verified, true)
+  const [round] = run.search.rounds
+  assert.equal(round.wait, 6)
+  assert.deepEqual(round.successful, [{ from: 24, through: 27 }])
+  assert.equal(round.selected, 25)
+  assert.deepEqual(run.replay.inputs.slice(0, 3), [
+    { x: 1, y: 0, ticks: 18 },
+    { x: 0, y: 0, ticks: 6 },
+    { x: 1, y: 0, ticks: 1, action: true },
+  ])
+  for (const { backend, substeps } of run.search.levels) {
+    const snapshot = await replay(gameVariant(frame, { backend, substeps }).frame, run.replay.inputs)
+    assert.equal(snapshot.characters?.pip.ground, 'two')
+    const [x, y] = snapshot.transforms.pip.slice(12, 14)
+    assert.ok(Math.hypot(x - 54, y) <= 0.5)
+  }
+})
+
+test(
+  'a timed landing on a moving platform wins offline',
+  { skip: !process.env.TEST_CHROME },
+  async (t) => {
+    const { scene } = ferry()
+    const frame = evaluate({
+      ...scene,
+      game: {
+        ...scene.game,
+        rules: [
+          {
+            on: { type: 'support', entity: 'pip', phase: 'begin', ground: 'two' },
+            actions: [{ type: 'score', amount: 1 }],
+          },
+        ],
+      },
+    })
+    const run = await jumpRoute(frame, {
+      target: [54, 0],
+      timing: {},
+      maxJumps: 1,
+      maxTicks: 100,
+      backends: ['rapier'],
+      substeps: [4],
+    })
+    assert.equal(run.status, 'won')
+    assert.equal(run.search.verified, true)
+    assert.ok(run.search.rounds[0].wait > 0)
+    await verifyOfflineWin(t, frame, run.replay)
+  },
+)

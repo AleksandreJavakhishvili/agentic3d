@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Walking controllers](PHYSICS.md#walking-characters) respond to side pushes from horizontally translating obstacles. A fast gate pushes a stationary walker 11 mm in one tick on both engines at 1 and 4 substeps. A wall blocking that displacement produces a trapped-character error. The same solver combinations replay a [timed ferry crossing](SANDBOX.md#search-for-jumps-along-a-route) after the planner inserts a six-tick pause.
+
 [Jump routing](SANDBOX.md#search-for-jumps-along-a-route) generates controls from XY targets for walkers. A single Beacon Steps recording with a three-tick prefix wins on Native and Rapier at 1, 2, 4 and 8 substeps. In a [gap test](../tests/jump-route.test.ts) with platforms 71.5 mm apart center to center, testing four substeps alongside one narrows the successful presses from ticks 20–21 to tick 21. At 72.5 mm the planner reports a mismatch. On a two-gap course with a low ceiling the planner revisits the first takeoff and selects ticks 11 and 43. The same recording reaches the target by tick 85 on both engines at 1 and 4 substeps. [Cinder Pass](GAME.md#cinder-pass) uses slope-aware walking navigation. [Terrain edits](MODELING.md#shape-definitions) support per-sample revision review with [MCP token measurements](../benchmarks/cost/README.md#terrain-region-token-counts).
 
 [Free drift checks](../verification/README.md#joint-free-drift) catch a full revolution and a slider reversal hidden between sampled poses. Lean bounds speed at rational time fractions of a constant-acceleration interval. Constraint corrections and impacts remain separate.

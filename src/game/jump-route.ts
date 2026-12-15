@@ -12,6 +12,18 @@ import { navigationShape, steering } from './navigate.js'
 export const jumpRouteSchema = z.strictObject({
   ...solverChoices.shape,
   target: pathShape.target,
+  timing: z
+    .strictObject({
+      stride: navigationShape.timing.unwrap().shape.stride,
+      maxWait: z
+        .int()
+        .min(1)
+        .max(600)
+        .default(60)
+        .describe('Maximum idle ticks before each jump, within maxTicks.'),
+    })
+    .optional()
+    .describe('Retry takeoffs after a pause, for example to meet a moving platform.'),
   via: z
     .array(pathShape.target)
     .max(64)
@@ -39,6 +51,7 @@ export const jumpRouteSchema = z.strictObject({
     ),
 })
 type Options = z.output<typeof jumpRouteSchema>
+type Takeoff = { press: number; wait: number }
 type Jump = {
   press: number
   rise: number
@@ -46,7 +59,7 @@ type Jump = {
 }
 type Walker = { speed: number; jumpSpeed: number }
 
-async function trial(frame: Frame, o: Options, walker: Walker, presses: number[], tape?: Recording) {
+async function trial(frame: Frame, o: Options, walker: Walker, presses: Takeoff[], tape?: Recording) {
   const playback = tape && inputTicks(tape.inputs)
   const session = await createSession(frame)
   const record = createRecorder()
@@ -86,10 +99,14 @@ async function trial(frame: Frame, o: Options, walker: Walker, presses: number[]
       const fixed = playback?.next()
       if (fixed?.done) break
       if (!pressed && (state.grounded || tick === 1)) available.push(tick)
-      const axes = atTarget
-        ? { x: 0, y: 0 }
-        : steer(points[next][0] - center.x, points[next][1] - center.y)
-      const input = fixed ? fixed.value : { ...axes, action: presses.includes(tick) }
+      const waiting = presses.some(({ press, wait }) => tick >= press - wait && tick < press)
+      const axes =
+        atTarget || waiting
+          ? { x: 0, y: 0 }
+          : steer(points[next][0] - center.x, points[next][1] - center.y)
+      const input = fixed
+        ? fixed.value
+        : { ...axes, action: presses.some(({ press }) => press === tick) }
       const action = !!input.action
       const previous = center
       session.step(input)
@@ -124,7 +141,7 @@ async function trial(frame: Frame, o: Options, walker: Walker, presses: number[]
         state.blocked && Math.hypot(center.x - previous.x, center.y - previous.y) < 1e-6
           ? stalled + 1
           : 0
-      if (!playback && stalled >= 3) break
+      if (!playback && !waiting && stalled >= 3) break
     }
     const { ticks, status, score } = session.outcome()
     const remaining = Math.hypot(o.target[0] - center.x, o.target[1] - center.y)
@@ -177,7 +194,7 @@ export async function jumpRoute(frame: Frame, request: z.input<typeof jumpRouteS
   if (reserve > 240000) throw Error('Jump route exceeds 240000 replay ticks')
   let simulated = 0,
     attempts = 0
-  async function evaluatePresses(schedule: number[]) {
+  async function evaluatePresses(schedule: Takeoff[]) {
     attempts++
     const primary = await trial(frame, o, walker, schedule)
     const levels = []
@@ -210,6 +227,7 @@ export async function jumpRoute(frame: Frame, request: z.input<typeof jumpRouteS
     remaining: control.result.remaining,
   }
   type Round = {
+    wait: number
     tested: ReturnType<typeof windows>
     successful: ReturnType<typeof windows>
     levels: { backend: string; substeps: number; successful: ReturnType<typeof windows> }[]
@@ -225,12 +243,29 @@ export async function jumpRoute(frame: Frame, request: z.input<typeof jumpRouteS
   let backtracks = 0
   // Keep alternative landed prefixes. Every expansion uses the same global
   // budgets, even when a later obstacle forces a different first takeoff.
-  async function explore(branch: Branch, presses: number[]): Promise<void> {
-    const { run, rounds } = branch
+  async function explore(branch: Branch, presses: Takeoff[]): Promise<void> {
+    const { run } = branch
     if (run.verified || presses.length >= o.maxJumps) return
     const starts = run.available.filter((t) => t <= run.failure && t > run.failure - lookback)
+    if (!starts.length) return
+    const stride = o.timing?.stride ?? 1
+    const maxWait = Math.min(o.timing?.maxWait ?? 0, run.result.startTick + o.maxTicks - starts[0])
+    for (let wait = 0; wait <= maxWait; wait += stride) {
+      await probe(branch, presses, starts, wait)
+      if (best.run.verified || limit) return
+    }
+  }
+  async function probe(
+    branch: Branch,
+    presses: Takeoff[],
+    starts: number[],
+    wait: number,
+  ): Promise<void> {
+    const { run, rounds } = branch
     const candidates = new Map<number, typeof run>()
-    for (const press of starts.reverse()) {
+    for (const start of starts.toReversed()) {
+      const press = start + wait
+      if (press > run.result.startTick + o.maxTicks) continue
       if (attempts >= o.attempts) {
         limit = 'attempt-limit'
         break
@@ -239,7 +274,7 @@ export async function jumpRoute(frame: Frame, request: z.input<typeof jumpRouteS
         limit = 'simulation-limit'
         break
       }
-      const candidate = await evaluatePresses([...presses, press])
+      const candidate = await evaluatePresses([...presses, { press, wait }])
       candidates.set(press, candidate)
     }
     const tested = [...candidates.keys()].reverse()
@@ -250,7 +285,7 @@ export async function jumpRoute(frame: Frame, request: z.input<typeof jumpRouteS
     }))
     const successful = windows(tested.filter((t) => candidates.get(t)!.verified))
 
-    const round = { tested: windows(tested), successful, levels }
+    const round = { wait, tested: windows(tested), successful, levels }
     const extend = (selected: number): Branch => ({
       run: candidates.get(selected)!,
       rounds: [...rounds, { ...round, selected }],
@@ -275,7 +310,7 @@ export async function jumpRoute(frame: Frame, request: z.input<typeof jumpRouteS
       if (!best.run.success && advances(child.run, best.run)) best = child
       if (limit || presses.length + 1 >= o.maxJumps) break
       if (index > 0) backtracks++
-      await explore(child, [...presses, press])
+      await explore(child, [...presses, { press, wait }])
       if (best.run.verified || limit) return
     }
   }
