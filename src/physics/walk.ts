@@ -66,6 +66,9 @@ function sweepPlatform(
     return sweepConvex(rider, origin, axis, target, body.center, travel)
   }
   let best: ReturnType<typeof sweepConvex> = null
+  // Coplanar triangles can differ by roundoff between a long sweep and
+  // a short support probe. Keep their region id stable across substeps.
+  const tie = 1e-9 * rider.bound
   let index = Infinity
   for (const face of meshTargets(platform.reader, body, platform.instance.name, {
     origin,
@@ -78,11 +81,14 @@ function sweepPlatform(
     // deck is a ceiling, even when its top is the first face along that ray.
     if (supportBelow !== undefined && hit?.point && hit.point[2] > supportBelow) continue
     if (!hit || (hit.normal && new Vector3(...hit.normal).dot(axis) >= -1e-7)) continue
-    if (
-      !best ||
-      hit.distance < best.distance ||
-      (hit.distance === best.distance && face.triangle < index)
-    ) {
+    const tied =
+      best &&
+      (hit.distance === best.distance ||
+        (hit.normal &&
+          best.normal &&
+          Math.abs(hit.distance - best.distance) <= tie &&
+          new Vector3(...hit.normal).dot(new Vector3(...best.normal)) > 1 - 1e-9))
+    if (!best || (tied ? face.triangle < index : hit.distance < best.distance)) {
       best = hit
       index = face.triangle
     }
@@ -357,25 +363,42 @@ function advance(
       state.ground = null
     }
   }
-  // Resolve lateral platform motion after the walk and carry sweeps. In
+  // Resolve platform motion after the walk and carry sweeps. In
   // the translating platform's frame the walker travels in reverse.
   for (const platform of obstacles) {
     const { drive, turn, owner } = platform.instance
     if (!drive || !turn || owner === state.ground || turn(start) !== turn(end)) continue
     const motion = drive(end).position.sub(drive(start).position)
     const range = motion.length()
-    if (motion.z !== 0 || range < 1e-9) continue
-    const axis = motion.multiplyScalar(-1 / range)
+    if (range < 1e-9) continue
+    const verticalOnly = motion.x === 0 && motion.y === 0
+    if (!verticalOnly && motion.z !== 0) continue
+    const axis = motion.clone().multiplyScalar(-1 / range)
     const hit = sweepPlatform(platform, platform.body, shape, position, axis, range)
     if (!hit?.normal) continue
     const normal = new Vector3(...hit.normal)
     const closing = -normal.dot(axis)
-    if (closing <= 1e-7 || Math.abs(normal.z) > 1e-6) continue
+    if (closing <= 1e-7) continue
+    if (verticalOnly ? closing < 1 - 1e-7 : Math.abs(normal.z) > 1e-6) continue
     // Preserve tangential freedom. Only the portion beyond contact pushes.
-    const push = normal.multiplyScalar((range - hit.distance) * closing + skin)
+    const depth = (range - hit.distance) * closing + skin
+    const push = verticalOnly ? vertical(Math.sign(motion.z) * depth) : normal.multiplyScalar(depth)
     const stop = cast(position, push, owner)
-    if (stop && stop.fraction < 1 - 1e-6) throw Error('Walking character trapped by ' + owner)
-    position.add(push)
+    if (stop && (1 - stop.fraction) * push.length() > skin * 0.1)
+      throw Error('Walking character trapped by ' + owner)
+    position.addScaledVector(push, stop?.fraction ?? 1)
+    if (verticalOnly) {
+      // A rising surface becomes the support. A descending ceiling stops
+      // upward velocity but preserves a fall unless a floor catches it.
+      const rising = push.z > 0
+      state.blocked ||= !rising
+      const floor = rising ? undefined : cast(position, vertical(-tolerance), owner)
+      state.grounded = rising || !!floor?.walkable
+      state.ground = rising ? owner : floor?.walkable ? floor.name : null
+      groundTriangle = rising ? hit.triangle : floor?.triangle
+      state.verticalSpeed = state.grounded ? 0 : Math.min(0, state.verticalSpeed)
+      continue
+    }
     state.blocked = true
     if (state.grounded && support) {
       const floor = support.platform

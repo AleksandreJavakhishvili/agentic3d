@@ -572,18 +572,31 @@ for (const backend of ['native', 'rapier']) {
   })
 }
 
-function slidingGate(backend: string, substeps: number, wall = false) {
+function movingGate(
+  backend: string,
+  substeps: number,
+  from: number[],
+  to: number[],
+  dimensions: number[],
+  walkerZ: number,
+  wall = false,
+  mesh = false,
+) {
   const s = scene(
     backend,
-    { gate: box([-20, 0, 5], [2, 20, 10]), ...(wall ? { wall: box([0, 0, 5], [2, 20, 10]) } : {}) },
+    { gate: box(from, dimensions), ...(wall ? { wall: box([0, 0, 5], [2, 20, 10]) } : {}) },
     {},
     substeps,
   )
   return evaluate({
     ...s,
+    parts: { ...s.parts, player: { ...s.parts.player, position: [-10, 0, walkerZ] } },
     physics: {
       ...s.physics,
-      bodies: { ...s.physics.bodies, gate: { type: 'kinematic', shape: 'box' } },
+      bodies: {
+        ...s.physics.bodies,
+        gate: { type: 'kinematic', shape: 'box', ...(mesh && { contactSurface: 'mesh' }) },
+      },
     },
     animation: {
       duration: 1,
@@ -593,14 +606,20 @@ function slidingGate(backend: string, substeps: number, wall = false) {
           target: 'parts.gate.position',
           interpolation: 'linear',
           keys: [
-            { time: 0, value: [-20, 0, 5] },
-            { time: 0.01, value: [-2, 0, 5] },
-            { time: 1, value: [-2, 0, 5] },
+            { time: 0, value: from },
+            { time: 0.01, value: to },
+            { time: 1, value: to },
           ],
         },
       ],
     },
   })
+}
+function slidingGate(backend: string, substeps: number, wall = false) {
+  return movingGate(backend, substeps, [-20, 0, 5], [-2, 0, 5], [2, 20, 10], 4, wall)
+}
+function verticalGate(backend: string, substeps: number, from: number, to: number, mesh = false) {
+  return movingGate(backend, substeps, [-10, 0, from], [-10, 0, to], [20, 20, 2], 12, false, mesh)
 }
 for (const backend of ['native', 'rapier']) {
   test(backend + ' sweeps a fast translating gate past a stationary walker', async (t) => {
@@ -621,4 +640,64 @@ for (const backend of ['native', 'rapier']) {
     t.after(() => w.free())
     assert.throws(() => run(w, 1), /trapped by gate/)
   })
+}
+
+for (const backend of ['native', 'rapier']) {
+  for (const mesh of [false, true]) {
+    const label = backend + (mesh ? ' mesh' : ' primitive')
+    test(label + ' fast lift catches an airborne walker and reports support', async (t) => {
+      // The lift closes a 5 mm gap at 2400 mm/s while the walker
+      // accelerates down at 1000 mm/s². Solve 5 = 2400t + 500t².
+      const contactTime = 10 / (2400 + Math.sqrt(2400 ** 2 + 2 * 1000 * 5))
+      const watch = { entity: 'player', phase: 'begin', ground: 'gate' } as const
+      for (const n of [1, 2, 4, 8]) {
+        const frame = verticalGate(backend, n, 2, 26, mesh)
+        const w = await openPhysics(frame, { supportWatches: [watch] })
+        t.after(() => w.free())
+        near(run(w, 1)[2], 31)
+        const player = w.characters()!.player
+        assert.equal(player.ground, 'gate')
+        assert.equal(player.verticalSpeed, 0)
+        // This box top is split along the center diagonal into faces 8 and 9.
+        assert.equal(player.groundTriangle, mesh ? 8 : undefined)
+        const hit = w.supportChange(0)
+        assert.equal(hit?.substep, Math.ceil((contactTime * n) / 0.01))
+        assert.equal(hit?.triangle, player.groundTriangle)
+        near(run(w, 1)[2], 31)
+        assert.equal(w.supportChange(0), undefined)
+        const level = evaluate({
+          ...frame.scene,
+          game: {
+            ...game.game,
+            player: 'player',
+            rules: [
+              {
+                on: { type: 'support', ...watch, ...(mesh && { triangles: [8] }) },
+                actions: [{ type: 'score', amount: 1 }],
+              },
+            ],
+          },
+        })
+        const result = await replay(level, [{ ticks: 2, x: 0, y: 0 }])
+        assert.equal(result.status, 'won')
+        assert.equal(result.ticks, 1)
+      }
+    })
+    test(label + ' descending ceiling displaces a walker and permits an exact fit', async (t) => {
+      for (const n of [1, 4]) {
+        for (const end of [11, 9]) {
+          const w = await openPhysics(verticalGate(backend, n, 24, end, mesh))
+          t.after(() => w.free())
+          near(run(w, 1)[2], end - 5)
+          const player = w.characters()!.player
+          assert.equal(player.blocked, true)
+          assert.equal(player.ground, end === 9 ? 'floor' : null)
+          assert.ok(run(w, 1)[2] <= end - 5 + 0.001)
+        }
+        const trapped = await openPhysics(verticalGate(backend, n, 24, 8, mesh))
+        t.after(() => trapped.free())
+        assert.throws(() => run(trapped, 1), /trapped by gate/)
+      }
+    })
+  }
 }

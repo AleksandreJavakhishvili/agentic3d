@@ -610,7 +610,13 @@ The second pass uses the same pose, filters and compound members. It first tries
 
 ## Walking characters
 
-After each walk and carry step, a horizontally translating animated obstacle can push the character along a vertical face. A reverse sweep checks the obstacle displacement even when it crosses the entire walker in one substep. The controller rechecks ground support after the push and raises a trapped-character error if another solid prevents escape. This sequential approximation uses the displacement between substep endpoints. It excludes rotating pushers, vertical motion and simultaneous multi-body constraint solving.
+After each walk and carry step, a reverse sweep checks the displacement of each translating animated obstacle. It detects obstacles that cross the entire walker in one substep.
+
+- A horizontal translation can push the walker along the normal of a vertical face. The controller then rechecks ground support.
+- A vertical translation can catch an airborne walker on a rising flat deck or push it down under a flat ceiling. Landing resets vertical speed and reports support. A descending ceiling cancels upward speed and preserves a fall until landing. A gap exactly as tall as the character permits contact on both sides. A narrower gap raises a trapped-character error.
+- This sequential approximation uses substep endpoints. It excludes rotating pushers, combined horizontal and vertical pushes, and simultaneous multi-body constraint solving. A reversal within a substep can go undetected.
+
+For a numerical check, the [fast lift test](../tests/walk.test.ts) starts with a 5 mm gap, a deck moving up at 2400 mm/s and a stationary walker accelerating down at 1000 mm/s². The first positive solution of `2400t + 500t² = 5` predicts the support event at substep `ceil(t × substeps / 0.01)`. The test also checks the landing rule and the final center height of 31 mm. At a mesh seam, hits with matching normals and distances within one billionth of the probe bounding radius favor the lower triangle index. This keeps the region stable between the initial sweep and subsequent support probes.
 
 Add `walk` to a solid kinematic assembly part. The character keeps its initial orientation and uses its fitted collider. Attach visual parts to it as children. Provide downward Z gravity and a starting pose clear of solid overlaps. Do not add a transform track or parent the character to another body.
 
