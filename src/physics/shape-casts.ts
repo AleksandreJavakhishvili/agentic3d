@@ -91,7 +91,7 @@ export type CastOrder =
   | {
       status: 'earlier' | 'ambiguous' | 'unresolved'
       others: number
-      competitor: HitIdentity & { bounds: ReportBounds }
+      competitor: HitIdentity & { bounds: ReportBounds; overlap?: OverlapCheck }
     }
 
 function ball(radius: number): Convex {
@@ -173,7 +173,13 @@ function limitOf(q: Query, hit?: ShapeHitWithoutIdentity) {
     : (hit?.distance ?? q.maxDistance)
 }
 
-function intervalOf(q: Query, bounds: ReportBounds & { status: 'bounded' }) {
+const initialBounds = { status: 'unresolved', reason: 'initial contact', iterations: 0 } as const
+
+function intervalOf(q: Query, bounds?: ReportBounds, overlap?: OverlapCheck) {
+  // Initial contact has no preceding separated pose. A shared point still
+  // establishes contact at the earliest allowed time.
+  if (overlap?.status === 'touching' || overlap?.status === 'overlap') return { lower: 0, upper: 0 }
+  if (bounds?.status !== 'bounded') return
   return q.maxDistance
     ? { lower: bounds.lowerMm, upper: bounds.upperMm }
     : { lower: bounds.lowerSeconds!, upper: bounds.upperSeconds! }
@@ -239,7 +245,7 @@ function hits(queries: Query[], world: CastWorld): (ShapeHit | null)[] {
           result.overlap = checkOverlap(moving, origin, fixed, target.center)
         if (query.verify)
           result.bounds = hit.initialContact
-            ? { status: 'unresolved', reason: 'initial contact', iterations: 0 }
+            ? { ...initialBounds }
             : worldBounds(
                 query,
                 castBounds(moving, origin, axis, fixed, target.center, path?.relativeScale),
@@ -267,16 +273,16 @@ export function castReport(queries: ShapeCast[], world: CastWorld) {
   const checks = parsed.flatMap((q, i) => {
     if (!q.verify) return []
     const hit = castHits[i]
-    const bounds = hit?.bounds
-    const limit = bounds?.status === 'bounded' ? intervalOf(q, bounds).upper : limitOf(q)
-    if (hit && (bounds?.status !== 'bounded' || limit > limitOf(q))) {
+    const chosen = intervalOf(q, hit?.bounds, hit?.overlap)
+    const limit = chosen?.upper ?? limitOf(q)
+    if (hit && (!chosen || limit > limitOf(q))) {
       hit.order = {
         status: 'unresolved',
-        reason: bounds?.status === 'bounded' ? 'range boundary' : 'unbounded hit',
+        reason: chosen ? 'range boundary' : 'unbounded hit',
       }
       return []
     }
-    return [{ ...q, i, pairs: 0, hit, limit }]
+    return [{ ...q, i, pairs: 0, hit, limit, chosen }]
   })
   const castMisses: (MissCheck | null)[] = parsed.map(() => null)
   if (checks.length) {
@@ -304,6 +310,13 @@ export function castReport(queries: ShapeCast[], world: CastWorld) {
           )
           // Rank by gap. An unseparated pair takes precedence over any positive gap.
           if (s) return { distance: s.gapMm, check: s }
+          if (hit?.initialContact) {
+            const overlap = checkOverlap(moving, origin, fixed, target.center)
+            return {
+              distance: 0,
+              check: { status: 'unresolved' as const, bounds: { ...initialBounds }, overlap },
+            }
+          }
           const bounds = hit
             ? worldBounds(
                 q,
@@ -316,7 +329,7 @@ export function castReport(queries: ShapeCast[], world: CastWorld) {
       },
       (q) => !q.shape,
     )
-    checks.forEach(({ i, pairs, from, hit }, j) => {
+    checks.forEach(({ i, pairs, from, hit, chosen }, j) => {
       const result = weakest[j]
       if (!result) {
         if (hit) hit.order = { status: 'first', others: 0 }
@@ -330,15 +343,18 @@ export function castReport(queries: ShapeCast[], world: CastWorld) {
         hit.order = { status: 'first', others: pairs, limiting: { ...identity, ...check } }
       } else {
         const bounds = check.bounds!
-        const selected = hit.bounds!
+        const overlap = check.overlap
+        const other = intervalOf(parsed[i], bounds, overlap)
         let status: 'earlier' | 'ambiguous' | 'unresolved' = 'unresolved'
-        if (selected.status === 'bounded' && bounds.status === 'bounded') {
-          const other = intervalOf(parsed[i], bounds)
-          const chosen = intervalOf(parsed[i], selected)
+        if (chosen && other) {
           if (other.upper < chosen.lower) status = 'earlier'
           else if (other.lower <= chosen.upper) status = 'ambiguous'
         }
-        hit.order = { status, others: pairs, competitor: { ...identity, bounds } }
+        hit.order = {
+          status,
+          others: pairs,
+          competitor: { ...identity, bounds, ...(overlap ? { overlap } : {}) },
+        }
       }
     })
   }

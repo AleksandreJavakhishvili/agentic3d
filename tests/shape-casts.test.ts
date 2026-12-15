@@ -544,7 +544,16 @@ test('verified ordering distinguishes ties, range boundaries and spawn overlaps'
   assert.ok(tie.order?.status === 'ambiguous')
   assert.equal(tie.order.competitor.body, 'b')
   assert.deepEqual(endpoint?.order, { status: 'unresolved', reason: 'range boundary' })
-  assert.deepEqual(initial?.order, { status: 'unresolved', reason: 'unbounded hit' })
+  assert.ok(initial?.order?.status === 'ambiguous')
+  assert.equal(initial.order.competitor.body, 'b')
+  assert.equal(initial.order.competitor.overlap?.status, 'overlap')
+  const [alone, touchBoth] = w.castReport([
+    { ...q, origin: [0, 0, 0], exclude: ['b'] },
+    { ...q, origin: [-5, 0, 0], maxDistance: 0 },
+  ]).castHits
+  assert.deepEqual(alone?.order, { status: 'first', others: 0 })
+  assert.ok(touchBoth?.order?.status === 'ambiguous')
+  assert.equal(touchBoth.order.competitor.overlap?.status, 'touching')
 })
 
 test('reversing a sphere and box sweep preserves the edge distance and target witness', async (t) => {
@@ -1044,3 +1053,28 @@ test(
     assert.equal(result.status, 'verified', JSON.stringify(result))
   },
 )
+
+test('initial contact ordering checks competitor clearance at time zero even for a long forecast', async (t) => {
+  const part = (x: number) => ({ ...example.parts.marble, dimensions: [6, 6, 6], position: [x, 0, 0] })
+  const moving = { ...example.physics.bodies.marble, velocity: [-100, 0, 0] }
+  const ulp = 2 ** -50
+  const w = await openPhysics(
+    evaluate({
+      ...example,
+      parts: { a: part(5 + ulp), b: part(5) },
+      physics: { backend: 'native', bodies: { a: moving, b: moving } },
+    }),
+  )
+  t.after(() => w.free())
+  const volume: ShapeCast = { shape: path.shape, origin: [0, 0, 0], verify: true, maxDistance: 0 }
+  const [held, forecast] = w.castReport([volume, { ...volume, durationSeconds: 1 }]).castHits
+  for (const hit of [held, forecast]) {
+    assert.equal(hit?.body, 'b')
+    assert.equal(hit.overlap?.status, 'touching')
+    assert.ok(hit.order?.status === 'first')
+    const other = hit.order.limiting
+    assert.equal(other?.body, 'a')
+    assert.ok(other.gapMm > 0 && other.gapMm <= ulp)
+  }
+  assert.equal(forecast?.timeSeconds, 0)
+})

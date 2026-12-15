@@ -370,7 +370,7 @@ The second calculation shares fitted geometry and support functions with the fas
 
 #### Check an initial overlap
 
-A hit at zero travel has no preceding separated pose. Its entry distance and ordering checks stay unresolved. With `verify: true`, the engine separately checks whether the selected shapes share a point at the sampled pose. For the marble breakpoint above, read `frames.at(-1).castHits[0].overlap`.
+A hit at zero travel has no preceding separated pose, so `bounds` remains unresolved. A confirmed overlap or touch establishes the earliest possible contact at time zero. The order check can still determine whether another eligible pair shares that time. With `verify: true`, the engine separately checks whether the selected shapes share a point at the sampled pose. For the marble breakpoint above, read `frames.at(-1).castHits[0].overlap`.
 
 | Status | Evidence |
 | --- | --- |
@@ -394,9 +394,9 @@ For a verified hit in `simulate`, `trace_game` or the SDK method `castReport`, r
 | `first` | The selected contact interval lies within range. All other eligible pairs remain separated through its upper endpoint. |
 | `ambiguous` | Another pair's interval overlaps the selected interval. Exact ties retain the ordinary query's deterministic selection. |
 | `earlier` | A competing interval ends before the selected one begins. The ordinary hit is left intact so an agent can diagnose the disagreement. |
-| `unresolved` | The selected hit starts in contact, its interval cannot be bounded within range, or a competing pair cannot be resolved. |
+| `unresolved` | The initial contact lacks a shared point or exact confirmation, the interval cannot be bounded within range, or a competing pair cannot be resolved. |
 
-The check excludes only the exact source and target members that produced the hit. The count `others` includes sibling colliders. On success, `limiting` describes the smallest separation bound among competitors if any exist. If separation fails, `competitor` identifies the first pair without a positive gap and gives its own distance check. A conflict report need not enumerate every tie or locate the earliest competing body. Treat only `first` as confirmation of a unique first obstacle. The status checks the collider identity independently of the fast distance estimate. Use `bounds` for the distance interval.
+The check excludes only the exact source and target members that produced the hit. The count `others` includes sibling colliders. On success, `limiting` describes the smallest separation bound among competitors if any exist. If separation fails, `competitor` identifies the first pair without a positive gap and gives its own distance check. For simultaneous initial contacts, read `competitor.overlap` for the second geometric check. A conflict report need not enumerate every tie or locate the earliest competing body. Treat only `first` as confirmation of a unique first obstacle. The status checks the collider identity independently of the fast distance estimate. Use `bounds` for the distance interval.
 
 #### Check a clear path
 
