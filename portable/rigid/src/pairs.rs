@@ -3,18 +3,17 @@
 //! ordered witnesses before length constraints run, using fixed roots.
 mod bounds;
 mod contact;
-use crate::geometry::{add, scale, sub, vec3, V};
-use contact::{unit, Links};
+use crate::geometry::{add, normalized, scale, sub, vec3, V};
+use contact::Links;
 use std::cell::RefCell;
 
-const STRIDE: usize = 26;
-const JOINT: usize = 14;
+use crate::fibers::{JOINT, ROOT, STRIDE, TIP};
 const HEADER: usize = 20;
 fn end(i: usize) -> usize {
     if i & 1 == 0 {
-        2
+        ROOT
     } else {
-        20
+        TIP
     }
 }
 fn point(data: &[f64], i: usize, k: usize) -> V {
@@ -30,7 +29,7 @@ fn speed(data: &[f64], old: &[f64], vel: &[f64], i: usize, t: f64, n: V) -> f64 
     let v = if i & 1 == 1 {
         vec3(&vel[k + 3..])
     } else {
-        sub(point(data, i, 2), point(old, i, 2))
+        sub(point(data, i, ROOT), point(old, i, ROOT))
     };
     crate::dot(&vel[k..], &n) * (1. - t) + crate::dot(&v, &n) * t
 }
@@ -210,21 +209,21 @@ impl Scratch {
                     return Err(-2);
                 }
                 if hit.fraction.is_none() {
-                    normal = unit(normal)
+                    normal = normalized(normal)
                 }
                 events[used..used + 8].copy_from_slice(&[
                     i as f64, j as f64, s, t, normal[0], normal[1], normal[2], mass,
                 ]);
                 used += 8;
             }
-            let push = scale(unit(normal), hit.correction / mass);
+            let push = scale(normalized(normal), hit.correction / mass);
             displace(data, i, JOINT, push, left * p);
             displace(data, j, JOINT, push, -right * q);
             if x != 0. {
-                displace(data, i, 20, push, left * x)
+                displace(data, i, TIP, push, left * x)
             }
             if y != 0. {
-                displace(data, j, 20, push, -right * y)
+                displace(data, j, TIP, push, -right * y)
             }
             for (id, owner) in [(i / 2, l), (j / 2, r)] {
                 if touched[id] == 0. {

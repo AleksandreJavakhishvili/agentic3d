@@ -1,13 +1,13 @@
 type FixedKernel =
-  'pairs_v1' | 'link_sweep_v1' | 'strand_v1' | 'sphere_v1' | 'motion_v1' | 'path_v1' | 'boxes_v1'
-type Native = {
-  pairs_v1: (packet: Float64Array) => number
-  link_sweep_v1: (packet: Float64Array) => number
-  strand_v1: (packet: Float64Array) => number
-  sphere_v1: (packet: Float64Array) => number
-  boxes_v1: (packet: Float64Array) => number
-  path_v1: (packet: Float64Array) => number
-  motion_v1: (packet: Float64Array) => number
+  | 'fibers_v1'
+  | 'pairs_v1'
+  | 'link_sweep_v1'
+  | 'strand_v1'
+  | 'sphere_v1'
+  | 'motion_v1'
+  | 'path_v1'
+  | 'boxes_v1'
+type Native = Record<FixedKernel, (packet: Float64Array) => number> & {
   joint_v1: (packet: Float64Array) => number
   drive_v1: (packet: Float64Array) => number
   relax_v1: (packet: Float64Array) => number

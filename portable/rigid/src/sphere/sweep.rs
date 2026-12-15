@@ -1,12 +1,8 @@
 //! Continuous contact for a tapered link and a moving convex solid.
 //! Look left first and preserve unresolved intervals in the returned bracket.
 use super::{add, dot, local, rotate, sub, vec3, Shape, Solid, Q, V};
-use crate::geometry::lerp;
-
 use crate::entry::PRECISION;
-fn length(v: V) -> f64 {
-    dot(&v, &v).sqrt()
-}
+use crate::geometry::{length, lerp};
 
 struct Rotation {
     a: Q,

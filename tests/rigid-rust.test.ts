@@ -29,6 +29,52 @@ import { replay } from '../src/game/session.js'
 import example from '../examples/physics.json' with { type: 'json' }
 
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+test('resident two-link state stays identical through native and WebAssembly integration', () => {
+  const nodes = 52,
+    mesh = nodes + layout.stride + 6
+  const native = fixedBatch('fibers_v1', mesh + 21)
+  const browser = fixedBatch('fibers_v1', native.packet.length, wasm)
+  const p = native.packet
+  const geometry = [1, 0, 0, 0, 1, 0, -1, -1, 0, 1, 0, 1, 0, 1, 1, -1, -1, 1, 0, 0, 2]
+  p.set([0, 1, minimumRise, 1 / 120, 0.92, 0.15, 0.35])
+  p[36] = 1
+  for (const i of [8, 13, 18, 23]) p[i] = 1
+  p.set(geometry, mesh)
+  function compare(mode: number) {
+    p[0] = mode
+    browser.packet.set(p)
+    const result = native.run()
+    assert.equal(browser.run(), result)
+    assert.deepEqual(browser.packet, p)
+    return result
+  }
+  assert.equal(compare(5), 0)
+  assert.deepEqual([...p.slice(nodes, nodes + 2)], [1, 1])
+  assert.equal(compare(0), 0)
+  const resident = browser.packet
+  for (let i = 0; i < 32; i++) {
+    p[7] = 1
+    p[20] = i * 0.05
+    p[26] = -0.02
+    if (i === 16) p[6] = 0
+    assert.equal(compare(1), 0)
+    p[nodes + layout.tip + 1] += 0.01
+    assert.equal(compare(2), 0)
+    assert.equal(compare(3), 0)
+  }
+  assert.equal(browser.packet, resident)
+  p.set([0, 0, -10, 0.1, 1, 0], 24)
+  p.fill(0, 37, 40)
+  assert.equal(compare(4), 0)
+  assert.ok(p[37] > 0 && p[38] > 0)
+  p[20] *= -1
+  assert.equal(compare(6), 0)
+  assert.deepEqual([...p.slice(mesh, mesh + 9)], geometry.slice(0, 9))
+  assert.notEqual(p[mesh + 19], 0)
+  p[1]++
+  assert.equal(compare(0), -1)
+})
+
 test('grouped fiber passes match in native and WASM across memory growth and masked blocks', () => {
   const count = 1026,
     nodes = 45,

@@ -2,11 +2,8 @@
 //! tip before testing the second link. Emit both pre-correction witnesses
 //! in strand order so the host can resolve the corresponding impulses.
 use super::{add, dot, scale, sub, vec3, Solid, V};
-use crate::geometry::{cross, lerp};
+use crate::geometry::{cross, length, lerp};
 
-fn length(v: V) -> f64 {
-    dot(&v, &v).sqrt()
-}
 fn resized(v: V, size: f64) -> V {
     let d = length(v);
     if d == 0. {

@@ -1,3 +1,4 @@
+import { fixedBatch } from './rigid-runtime.js'
 import type { FiberProbe } from './fiber-certificate.js'
 import { strandSolids, minimumRise } from './strand-solid.js'
 import type { CarrierProbe } from './carrier-certificate.js'
@@ -12,14 +13,17 @@ import { fiberGeometry } from '../fibers.js'
 import type { Frame, Geometry, Scene } from '../types.js'
 import type { PhysicsInput, Solver } from '../physics.js'
 
-type Recipe = NonNullable<Scene['fibers']>[string]
-const center = (xyz: number[], i: number) =>
-  new Vector3(
-    (xyz[i] + xyz[i + 3] + xyz[i + 6]) / 3,
-    (xyz[i + 1] + xyz[i + 4] + xyz[i + 7]) / 3,
-    (xyz[i + 2] + xyz[i + 5] + xyz[i + 8]) / 3,
-  )
+const fiberMode = {
+  reset: 0,
+  integrate: 1,
+  correct: 2,
+  restore: 3,
+  energy: 4,
+  initialize: 5,
+  deform: 6,
+} as const
 
+type Recipe = NonNullable<Scene['fibers']>[string]
 // Location of the joint along the rest arc, independent of the tessellation.
 function jointFraction(data: Float64Array, j: number) {
   const length = data[j] + data[j + 1]
@@ -35,279 +39,92 @@ function strands(
   dt: number,
   gravity: Vector3,
 ) {
-  function store(data: Float64Array, i: number, v: Vector3) {
-    data[i] = v.x
-    data[i + 1] = v.y
-    data[i + 2] = v.z
-  }
   const xyz = asset.positions
   const drag = Math.exp(-settings.damping * dt)
   const spring = (2 * Math.PI * settings.frequencyHz * dt) ** 2
   const bend = (2 * Math.PI * (settings.bendHz ?? 0) * dt) ** 2
   const gravityStep = gravity.clone().multiplyScalar(dt * dt)
   const acceleration = gravityStep.clone()
-  const edge = new Vector3(),
-    other = new Vector3(),
-    normal = new Vector3()
-  const { stride, baseIndex, normalIndex, jointTarget, tipTarget, joint, tip } = layout
+  const { stride } = layout
   const count = xyz.length / 21
-  const data = new Float64Array(count * stride)
-  const rest = new Float64Array(count * 12)
-  const base = new Vector3(),
-    mid = new Vector3(),
-    end = new Vector3()
-  const travel = new Vector3(),
-    target = new Vector3()
-  for (let i = 0; i < count; i++) {
-    const k = i * 21,
-      r = i * 12,
-      j = i * stride
-    const root = center(xyz, k),
-      middle = center(xyz, k + 9)
-    normal
-      .crossVectors(edge.fromArray(xyz, k).sub(root), other.fromArray(xyz, k + 3).sub(root))
-      .normalize()
-    end.fromArray(xyz, k + 18)
-    store(rest, r, root)
-    store(rest, r + 3, normal)
-    store(rest, r + 6, middle)
-    store(rest, r + 9, end)
-    data[j] = root.distanceTo(middle)
-    data[j + 1] = middle.distanceTo(end)
-  }
+  // The allocation-free integrator owns the backing store. All contact
+  // passes read these same views until the world is released.
+  const velocities = !!(settings.selfCollision || settings.collisionGroup || settings.solidContacts)
+  const header = 40
+  const nodes = header + count * 12
+  const speeds = nodes + count * stride
+  const mesh = speeds + (velocities ? 6 * count : 0)
+  const { packet, run } = fixedBatch('fibers_v1', mesh + xyz.length)
+  packet.set([0, count, minimumRise, dt, drag, spring, bend])
+  packet[36] = +velocities
+  const data = packet.subarray(nodes, speeds)
+  const velocity = velocities ? packet.subarray(speeds, mesh) : undefined
+  packet.set(xyz, mesh)
+  solve('initialize')
   const previousPose = initial.clone(),
     inverse = initial.clone().invert()
-  function transform(i: number, j: number, pose: Matrix4) {
-    const r = 12 * i
-    store(data, j + baseIndex, base.fromArray(rest, r).applyMatrix4(pose))
-    store(data, j + normalIndex, normal.fromArray(rest, r + 3).transformDirection(pose))
-    store(data, j + jointTarget, mid.fromArray(rest, r + 6).applyMatrix4(pose))
-    store(data, j + tipTarget, end.fromArray(rest, r + 9).applyMatrix4(pose))
-  }
-  const inv = 1 / (1 + spring)
-  // Implicit spring and drag relative to the moving groom. Use the two
-  // previous world positions for inertia, even when the carrier is still.
-  function component(i: number, goal: number, shift: number, gravityStep: number) {
-    const x = data[i],
-      previous = data[i + 3]
-    data[i + 3] = x
-    return ((x - previous + shift) * drag - shift + x + gravityStep + goal * spring) * inv
-  }
-  function predict(index: number, restIndex: number, oldTarget: Vector3 | undefined, out: Vector3) {
-    target.fromArray(data, restIndex)
-    if (oldTarget) travel.subVectors(oldTarget, target)
-    out.set(
-      component(index, target.x, travel.x, acceleration.x),
-      component(index + 1, target.y, travel.y, acceleration.y),
-      component(index + 2, target.z, travel.z, acceleration.z),
-    )
-  }
-  // Keep parallel rings ordered along the surface normal. Most links
-  // need only a length projection. Retain normalization then scaling so
-  // rounding agrees with Vector3.setLength.
-  function constrain(origin: Vector3, p: Vector3, length: number) {
-    const x = p.x - origin.x,
-      y = p.y - origin.y,
-      z = p.z - origin.z
-    const d = Math.sqrt(x * x + y * y + z * z)
-    const height = x * normal.x + y * normal.y + z * normal.z
-    if (d && height >= minimumRise * d) {
-      const reciprocal = 1 / d
-      p.set(
-        origin.x + x * reciprocal * length,
-        origin.y + y * reciprocal * length,
-        origin.z + z * reciprocal * length,
-      )
-      return
-    }
-    clampDirection(x, y, z, height, length)
-    p.copy(origin).add(edge)
-  }
-  function clampDirection(x: number, y: number, z: number, height: number, length: number) {
-    const min = minimumRise * length
-    edge.set(x, y, z).addScaledVector(normal, -height)
-    if (edge.lengthSq() < 1e-20) edge.copy(normal).multiplyScalar(length)
-    else edge.setLength(Math.sqrt(length * length - min * min)).addScaledVector(normal, min)
-  }
-  // Equal mobile masses. Solve J Jᵀ λ = length error on both links
-  // together. The shared joint contributes -cos(angle) off diagonal.
-  function projectLengths(j: number) {
-    base.fromArray(data, j + baseIndex)
-    edge.subVectors(mid, base)
-    other.subVectors(end, mid)
-    const u = edge.length(),
-      v = other.length()
-    if (!u || !v) return
-    edge.multiplyScalar(1 / u)
-    other.multiplyScalar(1 / v)
-    const c = edge.dot(other)
-    const first = u - data[j],
-      second = v - data[j + 1]
-    const tipCorrection = (second + c * first) / (2 - c * c)
-    mid.addScaledVector(edge, -first - c * tipCorrection).addScaledVector(other, tipCorrection)
-    end.addScaledVector(other, -tipCorrection)
-  }
-  const velocity =
-    settings.selfCollision || settings.collisionGroup || settings.solidContacts
-      ? new Float64Array(count * 6)
-      : undefined
   let corrected = false
   let maxTipDisplacementMm = 0
+  function solve(mode: keyof typeof fiberMode) {
+    packet[0] = fiberMode[mode]
+    if (run() !== 0) throw Error('Invalid or nonfinite strand integration')
+  }
   function reset(pose: Matrix4, motion?: ReturnType<Solver['motion']>) {
     corrected = false
     previousPose.copy(pose)
     inverse.copy(pose).invert()
     maxTipDisplacementMm = 0
-    for (let i = 0, j = 0; i < count; i++, j += stride) {
-      transform(i, j, pose)
-      for (const index of [j + joint, j + tip]) {
-        const point = index === j + joint ? mid : end
-        store(data, index, point)
-        if (motion) {
-          travel.subVectors(point, motion.position)
-          edge.crossVectors(motion.spin, travel).add(motion.velocity)
-          point.addScaledVector(edge, -dt)
-        }
-        store(data, index + 3, point)
-      }
+    packet.set(pose.elements, 8)
+    packet.fill(0, 27, 36)
+    if (motion) {
+      motion.position.toArray(packet, 27)
+      motion.velocity.toArray(packet, 30)
+      motion.spin.toArray(packet, 33)
     }
+    solve('reset')
   }
   reset(initial)
-  const oldMid = new Vector3(),
-    oldTip = new Vector3()
-  const batchSize = 32
-  const collapsed = new Uint8Array(batchSize)
   function step(pose: Matrix4, drift?: Vector3) {
-    let peak = 0
     const moved = !pose.equals(previousPose)
-    if (!moved) travel.set(0, 0, 0)
-    // Relative drag compares end velocities. Remove the difference
-    // between end velocity times dt and the sampled carrier travel.
-    acceleration.copy(gravityStep)
-    if (drift) acceleration.sub(drift).multiplyScalar(drag)
-    // Solve one pass across a small block before returning to the
-    // same strand. This keeps independent roots and divisions in flight.
-    for (let first = 0; first < count; first += batchSize) {
-      const stop = Math.min(first + batchSize, count)
-      for (let i = first; i < stop; i++) {
-        const j = i * stride
-        if (moved) {
-          oldMid.fromArray(data, j + jointTarget)
-          oldTip.fromArray(data, j + tipTarget)
-          transform(i, j, pose)
-        }
-        predict(j + joint, j + jointTarget, moved ? oldMid : undefined, mid)
-        predict(j + tip, j + tipTarget, moved ? oldTip : undefined, end)
-        if (bend) {
-          // Rank-one implicit solve for the extra potential proportional to
-          // |joint displacement - r * tip displacement|². Apply both
-          // increments before link projection, using the same residual.
-          const r = jointFraction(data, j)
-          const gain = bend / (1 + spring + bend * (1 + r * r))
-          edge.fromArray(data, j + jointTarget).sub(mid)
-          other.fromArray(data, j + tipTarget).sub(end)
-          edge.addScaledVector(other, -r)
-          mid.addScaledVector(edge, gain)
-          end.addScaledVector(edge, -r * gain)
-          // Two Newton updates replace the four sequential projections.
-          for (let iteration = 0; iteration < 2; iteration++) projectLengths(j)
-        }
-        store(data, j + joint, mid)
-        store(data, j + tip, end)
-      }
-      collapsed.fill(0)
-      // Both paths finish with the same exact length and tilt limits.
-      for (let pass = bend ? 4 : 0; pass <= 4; pass++) {
-        for (let i = first; i < stop; i++) {
-          if (pass !== 4 && collapsed[i - first]) continue
-          const offset = i * stride
-          base.fromArray(data, offset + baseIndex)
-          normal.fromArray(data, offset + normalIndex)
-          mid.fromArray(data, offset + joint)
-          end.fromArray(data, offset + tip)
-          const a = data[offset],
-            b = data[offset + 1]
-          constrain(base, mid, a)
-          if (pass === 4) {
-            constrain(mid, end, b)
-            target.fromArray(data, offset + tipTarget)
-            peak = Math.max(peak, end.distanceToSquared(target))
-          } else {
-            const x = end.x - mid.x,
-              y = end.y - mid.y,
-              z = end.z - mid.z
-            const distance = Math.sqrt(x * x + y * y + z * z)
-            if (distance) {
-              const scale = (0.5 * (distance - b)) / distance
-              mid.x += x * scale
-              mid.y += y * scale
-              mid.z += z * scale
-              end.x -= x * scale
-              end.y -= y * scale
-              end.z -= z * scale
-            } else collapsed[i - first] = 1
-          }
-          store(data, offset + joint, mid)
-          store(data, offset + tip, end)
-        }
-      }
-    }
-    corrected = false
-    if (velocity) {
-      // Split positional correction from the velocity estimate. Dense
-      // overlapping grooms would otherwise launch their neighbors.
-      for (let j = 0, k = 0; j < data.length; j += stride) {
-        for (let p = j + joint; p <= j + tip; p += 6)
-          for (let axis = p; axis < p + 3; axis++) velocity[k++] = data[axis] - data[axis + 3]
-      }
-    }
-    updatePeak(peak)
+    packet[7] = +moved
     if (moved) {
+      packet.set(pose.elements, 8)
       previousPose.copy(pose)
       inverse.copy(pose).invert()
     }
+    acceleration.copy(gravityStep)
+    if (drift) acceleration.sub(drift).multiplyScalar(drag)
+    acceleration.toArray(packet, 24)
+    solve('integrate')
+    corrected = false
+    maxTipDisplacementMm = Math.sqrt(packet[37])
   }
   function correct() {
+    solve('correct')
     corrected = true
-    let peak = 0
-    for (let j = 0; j < data.length; j += stride) {
-      base.fromArray(data, j + baseIndex)
-      normal.fromArray(data, j + normalIndex)
-      mid.fromArray(data, j + joint)
-      end.fromArray(data, j + tip)
-      constrain(base, mid, data[j])
-      constrain(mid, end, data[j + 1])
-      store(data, j + joint, mid)
-      store(data, j + tip, end)
-      peak = Math.max(peak, end.distanceToSquared(target.fromArray(data, j + tipTarget)))
-    }
-    updatePeak(peak)
+    maxTipDisplacementMm = Math.sqrt(packet[37])
   }
   function restoreVelocity() {
-    if (corrected && velocity)
-      for (let j = 0, k = 0; j < data.length; j += stride) {
-        for (let p = j + joint; p <= j + tip; p += 6)
-          for (let axis = p; axis < p + 3; axis++) data[axis + 3] = data[axis] - velocity[k++]
-      }
+    if (corrected && velocity) solve('restore')
   }
-  function updatePeak(peak: number) {
-    if (!Number.isFinite(peak)) throw Error('Nonfinite strand displacement')
-    maxTipDisplacementMm = Math.sqrt(peak)
+  function addEnergy(mass: number, total: { kinetic: number; elastic: number; potential: number }) {
+    gravity.toArray(packet, 24)
+    packet[27] = mass
+    packet[28] = mass * (2 * Math.PI * settings.frequencyHz) ** 2
+    packet[29] = mass * (2 * Math.PI * (settings.bendHz ?? 0)) ** 2
+    packet[37] = total.kinetic
+    packet[38] = total.elastic
+    packet[39] = total.potential
+    solve('energy')
+    total.kinetic = packet[37]
+    total.elastic = packet[38]
+    total.potential = packet[39]
   }
   function geometry() {
-    const positions = xyz.slice()
-    for (let i = 0, j = 0; i < count; i++, j += stride) {
-      const k = i * 21
-      mid
-        .fromArray(data, j + joint)
-        .applyMatrix4(inverse)
-        .sub(other.fromArray(rest, i * 12 + 6))
-      for (let v = k + 9; v < k + 18; v += 3) edge.fromArray(xyz, v).add(mid).toArray(positions, v)
-      end
-        .fromArray(data, j + tip)
-        .applyMatrix4(inverse)
-        .toArray(positions, k + 18)
-    }
+    packet.set(inverse.elements, 8)
+    packet.set(xyz, mesh)
+    solve('deform')
+    const positions = Array.from(packet.subarray(mesh))
     return { positions, indices: asset.indices.slice() }
   }
   return {
@@ -318,6 +135,7 @@ function strands(
     velocity,
     correct,
     restoreVelocity,
+    addEnergy,
     summary: () => ({ count, maxTipDisplacementMm }),
   }
 }
@@ -442,45 +260,12 @@ export function strandSystem(
     driven: layers.some((l) => l.animated),
     massKg: kg,
     energy() {
-      let kinetic = 0,
-        elastic = 0,
-        potential = 0
-      const { stride, joint, tip, jointTarget, tipTarget } = layout
-      const pos = new Vector3(),
-        other = new Vector3()
-      for (const {
-        body,
-        settings,
-        system: { data },
-      } of layers) {
+      const total = { kinetic: 0, elastic: 0, potential: 0 }
+      for (const { body, settings, system } of layers) {
         if (body !== undefined && disabled.has(input.instances[body].name)) continue
-        const m = kg! * (settings.relativeMass ?? 1)
-        const k = m * (2 * Math.PI * settings.frequencyHz) ** 2
-        const kb = m * (2 * Math.PI * (settings.bendHz ?? 0)) ** 2
-        for (let j = 0; j < data.length; j += stride) {
-          if (kb) {
-            let squared = 0
-            const r = jointFraction(data, j)
-            for (let ax = j; ax < j + 3; ax++) {
-              const d =
-                data[ax + joint] - data[ax + jointTarget] - r * (data[ax + tip] - data[ax + tipTarget])
-              squared += d * d
-            }
-            elastic += 0.5 * kb * squared
-          }
-          for (let i = joint; i <= tip; i += 6) {
-            pos.fromArray(data, j + i)
-            potential -= m * pos.dot(gravity)
-            kinetic +=
-              (0.5 * m * pos.distanceToSquared(other.fromArray(data, j + i + 3))) / input.dt ** 2
-            elastic +=
-              0.5 *
-              k *
-              pos.distanceToSquared(other.fromArray(data, j + (i === joint ? jointTarget : tipTarget)))
-          }
-        }
+        system.addEnergy(kg! * (settings.relativeMass ?? 1), total)
       }
-      return { kinetic, elastic, potential }
+      return total
     },
     reset(index: number, seconds: number) {
       loads?.reset(index)

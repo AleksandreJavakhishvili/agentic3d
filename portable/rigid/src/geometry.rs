@@ -34,3 +34,18 @@ pub(super) fn lerp(a: V, b: V, t: f64) -> V {
 pub(super) fn local([x, y, z, w]: Q, v: V) -> V {
     rotate([-x, -y, -z, w], v)
 }
+
+pub(super) fn norm2(v: V) -> f64 {
+    crate::dot(&v, &v)
+}
+pub(super) fn length(v: V) -> f64 {
+    norm2(v).sqrt()
+}
+pub(super) fn normalized(v: V) -> V {
+    let d = length(v);
+    if d == 0. {
+        v
+    } else {
+        scale(v, 1. / d)
+    }
+}

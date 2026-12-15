@@ -153,6 +153,10 @@ pub fn normal_v1(packet: Packet<'_>, refine: bool) -> i32 {
 #[cfg(target_arch = "wasm32")]
 mod solver_wasm {
     #[no_mangle]
+    pub extern "C" fn fibers_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| fibers::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn pairs_v1() -> i32 {
         PACKET.with_borrow_mut(|p| pairs::run(p))
     }
@@ -249,8 +253,15 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
 }
 
 mod entry;
+mod fibers;
 mod pairs;
 mod sphere;
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "fibers_v1")]
+pub fn fibers_v1(packet: Packet<'_>) -> i32 {
+    fibers::run(packet)
+}
+
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "pairs_v1")]
 pub fn pairs_v1(packet: Packet<'_>) -> i32 {

@@ -2,7 +2,7 @@
 //! On the unit square only the interior minimum and four edges are needed.
 use crate::{
     dot, entry,
-    geometry::{add, cross, scale, sub, V},
+    geometry::{add, cross, norm2, normalized, sub, V},
 };
 #[derive(Clone, Copy)]
 pub struct Links {
@@ -20,9 +20,6 @@ pub struct Witness {
     pub normal: V,
     pub fraction: Option<f64>,
     pub limited: bool,
-}
-fn norm2(a: V) -> f64 {
-    dot(&a, &a)
 }
 fn boundary(k: f64, d: f64) -> f64 {
     if k <= 0. {
@@ -151,7 +148,7 @@ impl Links {
             }
         }
         if let (Some(f), Some(delta)) = (result.fraction, change) {
-            n = unit(n);
+            n = normalized(n);
             distance +=
                 (1. - f) * (dot(&n, &delta.w) + s * dot(&n, &delta.u) - t * dot(&n, &delta.v));
             if distance >= width(r, b, s, t) {
@@ -173,7 +170,4 @@ impl Links {
             ..result
         }
     }
-}
-pub fn unit(n: V) -> V {
-    scale(n, 1. / norm2(n).sqrt())
 }
