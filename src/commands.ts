@@ -562,7 +562,7 @@ export const commands = {
     },
   ),
   audit_support: command(
-    'Check support margins over motion or replay. Use equilibrium for prescribed acceleration or inertial to estimate point-mass reactions from sampled motion.',
+    'Check support margins over motion or replay. Use equilibrium for prescribed acceleration or inertial to estimate reactions from sampled motion. Enable inertial.checkFriction for Lean evidence.',
     { ...read, changes: patchSchema.optional(), ...supportAuditShape },
     async (store, a) => {
       const record = store.get(a.revision)

@@ -323,6 +323,25 @@ test('free fall has no compressive reaction or defined pressure center', async (
   assert.equal(row.marginMm, null)
   assert.equal(row.loadXY, null)
   assert.equal(row.edgeMomentNmm, null)
+  const checked = await studio.call('audit_support', {
+    ...pairAudit,
+    times,
+    inertial: { ...pairAudit.inertial, checkFriction: true },
+  })
+  assert.equal(checked.passed, false)
+  assert.deepEqual(checked.frictionProof, {
+    status: 'noEvidence',
+    unchecked: times.slice(1, -1),
+    samples: [],
+  })
+  await assert.rejects(
+    studio.call('audit_support', {
+      ...pairAudit,
+      times,
+      inertial: { ...pairAudit.inertial, checkFriction: { sha256: '0'.repeat(64) } },
+    }),
+    /No support evidence/,
+  )
 })
 
 const spinningAudit = {
@@ -438,6 +457,17 @@ test('opposed weights on different planes transfer a rotating couple to the base
     const phase = row.sample * 42
     assert.ok(Math.abs(row.loadXY![0] - radius * Math.cos(phase)) < 1e-8)
     assert.ok(Math.abs(row.loadXY![1] - radius * Math.sin(phase)) < 1e-8)
+  }
+  if (process.env.TEST_LEAN) {
+    const checked = await studio.call('audit_support', {
+      ...options,
+      summaryOnly: true,
+      inertial: { ...options.inertial, staticFriction: 1, checkFriction: true },
+    })
+    assert.equal(checked.passed, false)
+    assert.equal(checked.frictionProof?.status, 'verified')
+    assert.deepEqual(checked.frictionProof?.samples, [0.075])
+    assert.deepEqual(checked.frictionProof?.unchecked, [0.025, 0.05, 0.1, 0.125])
   }
   const balanced = await studio.call('audit_support', {
     ...options,

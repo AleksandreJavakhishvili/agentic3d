@@ -1,4 +1,5 @@
-import { checkFootprintFriction } from './support-friction.js'
+import { checkFootprintFriction, proportionalContacts } from './support-friction.js'
+import { frictionCheck, exportSupportProof, type SupportObservation } from './support-certificate.js'
 import { inspectMass } from './physics.js'
 import { evaluate } from './scene.js'
 import { supportReview } from './support-review.js'
@@ -57,6 +58,11 @@ export const supportAuditShape = {
         .tuple([z.number(), z.number(), z.number()])
         .describe('Actual world gravity in mm/s². Acceleration is estimated separately per load.'),
       staticFriction,
+      checkFriction: frictionCheck
+        .optional()
+        .describe(
+          'Check with Lean. Use true to export or supply prior hashes to pin replay. Requires staticFriction. At most 64 interior samples and 2048 total hull vertices.',
+        ),
     })
     .optional()
     .describe(
@@ -143,6 +149,12 @@ export async function auditSupport(scene: Scene, args: Options) {
     if (axis === 'seconds' && dt && samples.some((s) => Math.abs(s / dt - Math.round(s / dt)) > 1e-8))
       throw Error('Inertial physics samples must align with the physics timestep')
   }
+  const checking = args.inertial?.checkFriction
+  if (checking && args.inertial?.staticFriction === undefined)
+    throw Error('Checking friction requires staticFriction')
+  if (checking && samples.length > 66) throw Error('Support proof exceeds 64 interior samples')
+  const observations: SupportObservation[] = []
+  const unchecked: number[] = []
   const bounds = boundsReader()
   const timeline = []
   const polygons: number[][][] = []
@@ -241,26 +253,33 @@ export async function auditSupport(scene: Scene, args: Options) {
     if (
       reaction &&
       reaction.staticFriction !== undefined &&
-      !reaction.sliding &&
       reaction.yawMomentNmm !== null &&
-      reaction.yawMomentNmm !== 0 &&
       loadXY &&
       marginMm !== null &&
       marginMm >= 0
     ) {
-      friction = polygonXY
-        ? checkFootprintFriction(
-            polygonXY,
-            loadXY,
-            reaction.normalN,
-            reaction.shearXYN,
-            reaction.yawMomentNmm,
-            reaction.staticFriction,
-          )
-        : { status: 'unresolved' }
-      if (friction.status === 'infeasible') failures.push('twist')
-      if (friction.status === 'unresolved') failures.push('frictionUnresolved')
-    }
+      const { normalN, shearXYN, yawMomentNmm, staticFriction } = reaction
+      if (!reaction.sliding && yawMomentNmm !== 0) {
+        friction = polygonXY
+          ? checkFootprintFriction(polygonXY, loadXY, normalN, shearXYN, yawMomentNmm, staticFriction)
+          : { status: 'unresolved' }
+        if (friction.status === 'infeasible') failures.push('twist')
+        if (friction.status === 'unresolved') failures.push('frictionUnresolved')
+      }
+      if (checking) {
+        if (!polygonXY || polygonXY.length > 256)
+          throw Error('Support proof exceeds 256 vertices per sample')
+        const common = { sample, polygonXY, loadXY, normalN, shearXYN, yawMomentNmm, staticFriction }
+        const evidence = reaction.sliding
+          ? { status: 'infeasible' as const }
+          : (friction ?? proportionalContacts(polygonXY, loadXY, normalN, shearXYN))
+        if (evidence.status === 'unresolved') unchecked.push(sample)
+        else if (evidence.status === 'feasible') {
+          const { status, contacts, radiusMm } = evidence
+          observations.push({ ...common, evidence: { status, contacts, radiusMm } })
+        } else observations.push({ ...common, evidence })
+      }
+    } else if (checking) unchecked.push(sample)
     timeline.push({
       ...(friction && { friction }),
       ...(forces && { loadXY, edgeMomentNmm }),
@@ -275,6 +294,9 @@ export async function auditSupport(scene: Scene, args: Options) {
       failures,
     })
   }
+  const frictionProof = checking
+    ? await exportSupportProof(observations, axis, unchecked, checking)
+    : undefined
   const failed = timeline.filter((s) => s.failures.length)
   const worst = timeline.filter((s) => s.marginMm !== null).sort((a, b) => a.marginMm! - b.marginMm!)[0]
   return {
@@ -287,7 +309,9 @@ export async function auditSupport(scene: Scene, args: Options) {
     ...(args.inertial && { inertial: args.inertial, inputSampleCount: samples.length }),
     minContacts,
     minMargin,
-    passed: !failed.length,
+    ...(frictionProof && { frictionProof }),
+    passed:
+      !failed.length && (!frictionProof || (frictionProof.status === 'verified' && !unchecked.length)),
     failures: failed.length,
     firstFailure: failed[0]?.sample ?? null,
     lowestMarginSample: worst?.sample ?? null,

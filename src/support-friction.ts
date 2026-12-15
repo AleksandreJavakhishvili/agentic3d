@@ -158,3 +158,14 @@ export function checkFootprintFriction(
   }
   return unresolved
 }
+
+// At zero yaw proportional traction suffices even at the shear limit.
+// Solve only for the normal loads to avoid ill-conditioning at saturation.
+export function proportionalContacts(polygon: XY[], pressure: XY, normalN: number, shearXYN: XY) {
+  const result = checkFootprintFriction(polygon, pressure, normalN, [0, 0], 0, 0)
+  if (result.status !== 'feasible') return { status: 'unresolved' as const }
+  for (const c of result.contacts) {
+    for (const k of [0, 1]) c.forceN[k] = shearXYN[k] * (c.forceN[2] / normalN)
+  }
+  return { status: result.status, contacts: result.contacts, radiusMm: result.radiusMm }
+}

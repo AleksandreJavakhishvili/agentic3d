@@ -5,6 +5,11 @@ import { commands, execute } from './commands.js'
 import { Store } from './store.js'
 export type { Frame, Model, Scene, Geometry } from './types.js'
 export { editableFusion, fuseParts } from './fusion.js'
+export {
+  verifySupportFriction,
+  supportFrictionSource,
+  type SupportObservation,
+} from './support-certificate.js'
 export { inspectMass } from './physics.js'
 export { evaluate } from './scene.js'
 export { sceneSchema, patchSchema } from './schema.js'

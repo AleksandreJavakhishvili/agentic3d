@@ -383,6 +383,18 @@ With 1 N of normal force and friction coefficient 0.5, the corners can supply at
 - A feasible row supplies `friction.contacts` with world `pointXY` in mm and `forceN` in XYZ. This is one possible distribution. Infeasibility adds `twist` to failures. A numerical limit or a hull larger than 4096 vertices produces `frictionUnresolved` and fails the audit without claiming physical impossibility. Offline reviews retain their 256-vertex limit.
 - The check assumes rigid coplanar contacts, identical isotropic Coulomb friction and unrestricted redistribution of normal force. It excludes adhesion, local spin resistance and pressure limits. See the [solver and verification notes](../verification/README.md#combined-contact-friction).
 
+### Verify friction evidence with Lean
+
+Add `"checkFriction":true` inside `inertial` in the carriage example above. Keep `staticFriction` set. The [Lean setup](../verification/README.md#combined-contact-friction) is optional for ordinary audits.
+
+Read two results separately. `frictionProof.status` reports whether Lean accepted the supplied contact evidence. `passed` reports whether the design meets the audit requirements. The carriage at coefficient 0.5 returns `verified` and `passed: false` because the checker confirmed that the requested twist exceeds the contact capacity.
+
+- The audit writes `support.json` and a standalone Lean file. Use `frictionProof.observations` and `frictionProof.proof` to locate them. A compact timeline still checks all eligible samples.
+- To reproduce the result, repeat the same request at the saved revision and replace `true` with an object containing the previous `sha256` and optionally `leanSha256` from `frictionProof`. The command compares the regenerated observations and, when supplied, proof source before running Lean. A mismatch stops the check.
+- `samples` lists submitted times or ticks. `unchecked` lists skipped rows such as loss of compression, an unsupported pressure center or an unresolved friction solve. If none can be submitted, the status is `noEvidence`. A requested check requires verified evidence at every interior sample for the overall audit to pass.
+- A proof request supports up to 64 interior samples, 256 footprint vertices per submitted sample and 2048 vertices in total. Split longer motions with one neighboring pose on either side of each interval.
+- The proof takes the footprint and loads as given. It does not verify the mesh, replay integration or acceleration estimates. See [verification scope and tolerances](../verification/README.md#checking-individual-support-observations).
+
 ## Continuous material bands
 
 Use one sweep for a curved part with multiple finishes. `bandedTube(materials, path, radius)` in [compose](COMPOSE.md) creates one definition and returns the part IDs of consecutive material runs. The array of material IDs has one fewer element than the path. To close a loop, repeat the starting point and radius at the end. Run `node --import tsx examples/coil.ts` from studio to create the Signal cable scene, PNG and GLB beside the repository.

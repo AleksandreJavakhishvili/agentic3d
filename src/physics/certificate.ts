@@ -236,6 +236,7 @@ function matches(sample: ContactSample, { pair, tick, substep, subdivision, poin
 export async function specification(
   name:
     | 'Joint'
+    | 'SupportEvidence'
     | 'Control'
     | 'VelocityDrive'
     | 'ExponentialControl'
@@ -533,7 +534,7 @@ export async function checkContactSource(source: string, formulas?: { name: stri
       )
     const index =
       hit &&
-      /^theorem (jointSetup|jointGeometry|jointInertia|jointControl|jointBody|joint|contact|geometry|material|relative|body|reaction|inertia|arm|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage|normalClosure|coulomb|passivity|formula|rigidFormula)(\d+)(?:_(\d+))? :/.exec(
+      /^theorem (supportFriction|jointSetup|jointGeometry|jointInertia|jointControl|jointBody|joint|contact|geometry|material|relative|body|reaction|inertia|arm|energy|sweep|carrier|mechanical|spring|transfer|closing|fiber|coverage|normalClosure|coulomb|passivity|formula|rigidFormula)(\d+)(?:_(\d+))? :/.exec(
         source.split('\n')[Number(hit[1]) - 1] ?? '',
       )
     if (index?.[1] === 'coverage')
