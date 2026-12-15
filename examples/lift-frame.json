@@ -1,0 +1,210 @@
+{
+  "version": 1,
+  "name": "Lift frame",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "surface": {
+      "kind": "metal",
+      "color": "#e5a447",
+      "roughness": 0.22
+    },
+    "slate": {
+      "kind": "matte",
+      "color": "#224455",
+      "roughness": 0.5
+    },
+    "pearl": {
+      "kind": "matte",
+      "color": "#ffede1",
+      "roughness": 0.32
+    }
+  },
+  "parts": {
+    "lift": {
+      "shape": "mesh",
+      "asset": "frame",
+      "dimensions": [
+        12,
+        12,
+        1
+      ],
+      "position": [
+        0,
+        0,
+        -3
+      ],
+      "material": "surface"
+    },
+    "center": {
+      "shape": "sphere",
+      "dimensions": [
+        2,
+        2,
+        2
+      ],
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "material": "slate"
+    },
+    "rider": {
+      "shape": "sphere",
+      "dimensions": [
+        2,
+        2,
+        2
+      ],
+      "position": [
+        4,
+        0,
+        0
+      ],
+      "material": "pearl"
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "bodies": {
+      "lift": {
+        "type": "kinematic",
+        "shape": "box",
+        "contactSurface": "mesh"
+      },
+      "center": {
+        "type": "dynamic",
+        "shape": "sphere"
+      },
+      "rider": {
+        "type": "dynamic",
+        "shape": "sphere"
+      }
+    },
+    "gravity": [
+      0,
+      0,
+      0
+    ],
+    "dt": 0.005
+  },
+  "camera": {
+    "eye": [
+      0,
+      -50,
+      26
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "span": 21
+  },
+  "lights": {
+    "key": {
+      "position": [
+        -50,
+        -80,
+        145
+      ],
+      "power": 4000,
+      "size": 75,
+      "color": "#fff1db"
+    },
+    "fill": {
+      "position": [
+        80,
+        45,
+        80
+      ],
+      "power": 1800,
+      "size": 55,
+      "color": "#dcfaff"
+    }
+  },
+  "exposure": 0,
+  "assets": {
+    "frame": {
+      "positions": [
+        -6,
+        -6,
+        0,
+        6,
+        -6,
+        0,
+        6,
+        6,
+        0,
+        -6,
+        6,
+        0,
+        -2,
+        -2,
+        0,
+        2,
+        -2,
+        0,
+        2,
+        2,
+        0,
+        -2,
+        2,
+        0
+      ],
+      "indices": [
+        0,
+        1,
+        5,
+        0,
+        5,
+        4,
+        1,
+        2,
+        6,
+        1,
+        6,
+        5,
+        2,
+        3,
+        7,
+        2,
+        7,
+        6,
+        3,
+        0,
+        4,
+        3,
+        4,
+        7
+      ]
+    }
+  },
+  "animation": {
+    "duration": 1,
+    "tracks": [
+      {
+        "target": "parts.lift.position",
+        "keys": [
+          {
+            "time": 0,
+            "value": [
+              0,
+              0,
+              -3
+            ]
+          },
+          {
+            "time": 1,
+            "value": [
+              0,
+              0,
+              3
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -304,9 +304,9 @@ The [mesh reader](../src/physics/mesh-ray.ts) indexes each mesh on first use and
 
 Use mesh mode with `castRays`, `prepareRays`, sampled `ray` breakpoints and [rule probes](SANDBOX.md#rule-probes). Rigid contact response uses fitted primitives by default. Enable the mesh separately for physical contact.
 
-### Fixed mesh contacts
+### Fixed and animated mesh contacts
 
-Set `{"type":"fixed","shape":"box","contactSurface":"mesh"}` on a standalone body. Both backends collide moving rigid bodies with the evaluated triangles on either side, including open planes. A triangle surface has no solid interior. Sensors, compound mesh bodies and `contactTiming: "entry"` are unsupported.
+Set `{"type":"fixed","shape":"box","contactSurface":"mesh"}` on a standalone body. Both backends collide moving rigid bodies with the evaluated triangles on either side, including open planes. A triangle surface has no solid interior. Sensors, walking controllers on the mesh, compound mesh bodies and `contactTiming: "entry"` are unsupported.
 
 In [Ring drop](../examples/ring-drop.json), two spheres start at the same height. One passes through the opening while the other rebounds from the rim. Stop at the first rim impact on tick 12.
 
@@ -319,6 +319,21 @@ In [Ring drop](../examples/ring-drop.json), two spheres start at the same height
 )
 ```
 
+For a moving platform, set `{"type":"kinematic","shape":"box","contactSurface":"mesh"}` and animate the part’s position or rotation. Its motion follows the authored track even when a rigid body pushes against it. Both native and Rapier support this configuration.
+
+In [Lift frame](../examples/lift-frame.json), a square frame rises at 6 mm/s. After 180 ticks the center sphere remains at the origin inside the opening and the rider’s center reaches Z = 3.4 mm.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/lift-frame.json >/dev/null
+  npm run -s x simulate '{"steps":180,"stride":180,"observe":["center","rider"]}'
+)
+```
+
+Native uses relative translation for a sliding mesh. When either surface rotates, it predicts both poses and evaluates each candidate triangle at that time. The [moving mesh tests](../tests/mesh-kinematic.test.ts) check transfer of normal velocity from the moving edge, first contact times and nearby misses. These between-sample timing checks apply to native physics.
+
 Native finds the nearest triangle for a sphere and clips triangles against boxes or inscribed 64-sided cylinder prisms. It retains the deepest contact patch and merges aligned ties. Rapier uses its triangle collider with two-sided internal edge correction. Expect differences at corners and seams. In the [rim tests](../tests/mesh-contact.test.ts), a Rapier box moving at 50 mm/s rebounded at about 53 mm/s at unit restitution. Avoid using this setup for energy measurements.
 
 Shape casts, walking, continuous `rayTransit`, fiber collisions and default rays still use the box proxy. Select `surface: "mesh"` for sampled rays. Primitive geometry certificates reject mesh impacts.
@@ -327,7 +342,7 @@ With CCD enabled, native checks [hidden mesh crossings](#hidden-rigid-crossings)
 
 The [mesh solver](../src/physics/mesh-contact.ts) checks each nearby triangle independently. It uses the predicted poses and a bound on how far a material point can depart from the straight line between poses. If a plane separates the body from the triangle throughout an interval, the solver skips that interval. Otherwise it checks the earlier half first. Each triangle has a search budget of 4,096 subdivisions. Reduce the timestep if the search reports a convergence error.
 
-The solver checks for hidden crossings when both endpoints of a subdivision are clear of the entire mesh. Endpoint contacts use the discrete solver, so a contact with one triangle can hide a separate crossing on another triangle in that mesh. The mesh itself must remain fixed.
+The solver checks for hidden crossings when both endpoints of a subdivision are clear of the entire mesh. Endpoint contacts use the discrete solver, so a contact with one triangle can hide a separate crossing on another triangle in that mesh. The mesh can follow animation. Free dynamics and vertex deformation of the mesh collider are unsupported.
 
 The [mesh crossing tests](../tests/mesh-crossing.test.ts) compare sphere rebounds with reflected velocities and check the native low-speed restitution cutoff. In the box and cylinder edge tests, the bottom reaches the panel at 4 ms and the footprint clears the edge at 6 ms. Both endpoints of the 10 ms step are clear. Moving the body 0.06 mm farther out makes it clear the edge at 3 ms, avoiding the impact. The rotation tests compare impact times with analytic predictions for a spinning box, a spinning cylinder prism and a sphere orbiting a shared center of mass. The Z3 mesh cases cover translation only.
 
@@ -690,8 +705,8 @@ By default, if a dynamic member of the pair has CCD enabled and both endpoints a
 | Pair | Between-sample test |
 | --- | --- |
 | Sphere and sphere | Closest approach for linear paths and stationary points of squared distance for constant acceleration |
-| Sphere and fixed mesh | Search the triangle tree within the sphere’s travel bound. Solve distance to each face plane, edge line and vertex, then check each candidate against the finite triangle |
-| Box or cylinder and fixed mesh | Intersect the times when the body overlaps each triangle projection. Use the face normals and edge cross products from the discrete contact solver |
+| Sphere and fixed or translating mesh | Search the triangle tree within the sphere’s travel bound. Solve distance to each face plane, edge line and vertex, then check each candidate against the finite triangle |
+| Box or cylinder and fixed or translating mesh | Intersect the times when the body overlaps each triangle projection. Use the face normals and edge cross products from the discrete contact solver |
 | Sphere and box | Split the relative center path at face planes in box space. Test distance to the nearest face, edge or corner on each interval |
 | Box and box | Find times when projected extents meet on each separating axis. Accept the earliest candidate with overlap on every axis |
 | Sphere and cylinder | Follow the center relative to a cylinder expanded by the sphere radius, including the rounded rim |
@@ -705,7 +720,7 @@ For round cylinders paired with spheres, aligned boxes or parallel cylinders, th
 
 The continuous tests support translation under constant acceleration. A cylinder can spin about its own axis. Straight translation includes driven colliders with an offset from the pivot. The [arc solver](../src/physics/arc-crossing.ts) checks both driven and dynamic rotations for all six primitive pair types. Either or both bodies may rotate, including under torque. Dynamic compound members follow the aggregate pose and use the distance from their own center to the aggregate center in the motion bound. For cylinders with changing axes or orbiting centers, the search follows the same round parallel and faceted skew models as the contact solver. It [bounds rim motion](../verification/README.md#rotation-bounds) and subdivides where the model can switch. The switch can introduce a brief contact near parallel alignment. Pairs already touching at the start use the ordinary solver. Floating-point rounding can affect near tangencies.
 
-In `profile.diagnostics`, `sphereSplits` counts extra subdivisions involving a sphere, `boxSplits` counts two boxes and `cylinderSplits` counts cylinder pairs and box–cylinder pairs. For fixed mesh impacts the moving primitive selects the split counter. The ordinary pair counters cover discrete passes. The Lean sweep certificate currently applies to sphere pairs. The [Z3 checks](../verification/README.md#first-contact-between-samples) exercise the six primitive pair paths. A separate [Z3 comparison](../verification/README.md#fixed-triangle-mesh-crossings) checks 192 translating paths against fixed triangles. Mesh impacts still lack Lean geometry certificates.
+In `profile.diagnostics`, `sphereSplits` counts extra subdivisions involving a sphere, `boxSplits` counts two boxes and `cylinderSplits` counts cylinder pairs and box–cylinder pairs. For mesh impacts the moving primitive selects the split counter. The ordinary pair counters cover discrete passes. The Lean sweep certificate currently applies to sphere pairs. The [Z3 checks](../verification/README.md#first-contact-between-samples) exercise the six primitive pair paths. A separate [Z3 comparison](../verification/README.md#fixed-triangle-mesh-crossings) checks 192 translating paths against fixed triangles. Mesh impacts still lack Lean geometry certificates.
 
 #### Resolve at first entry
 

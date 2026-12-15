@@ -89,15 +89,19 @@ export function rigidCrossings(
         const b = moving.body
         const axial = !moving.arc && b.cylinder && b.spin.lengthSq()
         const t =
-          moving.arc || axial
+          moving.arc || axial || mesh.arc
             ? meshArcEntry(
                 mesh.body,
                 b,
-                moving.bound,
-                moving.curvature + (axial ? rotationBounds(moving.root, h).curvature * b.bound : 0),
+                // The local triangle index is at the initial mesh pose.
+                // Enlarge the query for center motion and vertex rotation.
+                moving.bound + (mesh.bound - mesh.body.bound) + Math.min(2, mesh.arc) * mesh.body.bound,
+                moving.curvature +
+                  mesh.curvature +
+                  (axial ? rotationBounds(moving.root, h).curvature * b.bound : 0),
                 poseAt,
               )
-            : meshEntry(mesh.body, b, moving.v, moving.a)
+            : meshEntry(mesh.body, b, v.subVectors(moving.v, mesh.v), moving.a)
         if (t !== undefined && t < first) {
           first = t
           counter = b.radius ? 'sphereSplits' : b.cylinder ? 'cylinderSplits' : 'boxSplits'

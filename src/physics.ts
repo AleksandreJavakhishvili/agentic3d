@@ -108,19 +108,21 @@ const contact = {
   restitution: restitutionValue.default(0),
   restitutionCurve: restitutionCurve.optional(),
 }
+const contactSurface = z
+  .literal('mesh')
+  .optional()
+  .describe(
+    'Use a fixed or animated triangle surface for rigid contacts. Requires a standalone box proxy without a sensor or walking controller.',
+  )
 const body = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('fixed'), compound, ...contact, contactSurface }),
   z.strictObject({
-    type: z.literal('fixed'),
+    type: z.literal('kinematic'),
     compound,
+    walk: walkSchema.optional(),
     ...contact,
-    contactSurface: z
-      .literal('mesh')
-      .optional()
-      .describe(
-        'Use the fixed triangle surface for rigid contacts. Requires a box proxy and no sensor or compound.',
-      ),
+    contactSurface,
   }),
-  z.strictObject({ type: z.literal('kinematic'), compound, walk: walkSchema.optional(), ...contact }),
   z.strictObject({
     type: z.literal('dynamic'),
     compound: dynamicCompound,
@@ -295,7 +297,7 @@ function prepare(frame: Frame) {
     const box = bounds(frame.model.meshes[mesh])
     const center = box.getCenter(new Vector3()).multiply(scale)
     const half = box.getSize(new Vector3()).multiply(scale).multiplyScalar(0.5)
-    const meshSurface = config.type === 'fixed' && config.contactSurface === 'mesh'
+    const meshSurface = config.type !== 'dynamic' && config.contactSurface === 'mesh'
     if (
       !half.toArray().every((v) => Number.isFinite(v) && (v > 0 || (meshSurface && v === 0))) ||
       half.toArray().filter((x) => x > 0).length < 2
@@ -303,8 +305,10 @@ function prepare(frame: Frame) {
       throw Error('Invalid physics dimensions for ' + name)
     let contactMesh: { positions: number[]; indices: number[] } | undefined
     if (meshSurface) {
-      if (config.shape !== 'box' || config.sensor || config.compound || owners.has(name))
-        throw Error('Mesh contacts require a standalone fixed box proxy without sensor: ' + name)
+      if (config.shape !== 'box' || config.sensor || config.compound || owners.has(name) || walkTarget)
+        throw Error(
+          'Mesh contacts require a standalone box proxy without sensor or walking controller: ' + name,
+        )
       if (parsed.contactTiming) throw Error('Mesh contacts do not support contactTiming entry')
       const geometry = frame.model.meshes[mesh]
       contactMesh = {

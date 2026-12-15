@@ -86,20 +86,20 @@ function polyContact(points: Vector3[], body: Body): Manifold | undefined {
   }
 }
 
-function contactTree(fixed: Body) {
-  const mesh = fixed.instance.contactMesh!
-  let tree = trees.get(mesh)
+function contactTree(mesh: Body) {
+  const geometry = mesh.instance.contactMesh!
+  let tree = trees.get(geometry)
   if (!tree) {
-    tree = indexedSurface(mesh)
-    trees.set(mesh, tree)
+    tree = indexedSurface(geometry)
+    trees.set(geometry, tree)
   }
   return tree
 }
 
 // Keep traversal in mesh space. Push the right child first so equivalent
 // contacts retain the same deterministic order across all three queries.
-function* nearby(fixed: Body, center: Vector3, reach: number, closest: Vector3) {
-  const pending = [contactTree(fixed)]
+function* nearby(mesh: Body, center: Vector3, reach: number, closest: Vector3) {
+  const pending = [contactTree(mesh)]
   while (pending.length) {
     const node = pending.pop()!
     if (node.bounds.distanceToPoint(center) > reach) continue
@@ -115,15 +115,15 @@ function* nearby(fixed: Body, center: Vector3, reach: number, closest: Vector3) 
   }
 }
 
-// A fixed two-sided surface. Query in its scaled local frame and report
-// normals from the stationary mesh toward the moving primitive.
-export function meshContact(body: Body, fixed: Body): Manifold | undefined {
-  const center = body.position.clone().sub(fixed.position).applyQuaternion(fixed.inverse)
-  const rotation = body.inverse.clone().multiply(fixed.orientation)
+// A two-sided surface. Query in its scaled local frame and report
+// normals from the mesh toward the moving primitive.
+export function meshContact(body: Body, mesh: Body): Manifold | undefined {
+  const center = body.position.clone().sub(mesh.position).applyQuaternion(mesh.inverse)
+  const rotation = body.inverse.clone().multiply(mesh.orientation)
   const local = (v: Vector3) => v.clone().sub(center).applyQuaternion(rotation)
   const closest = new Vector3()
   let best: Manifold | undefined
-  for (const triangle of nearby(fixed, center, body.bound + eps, closest)) {
+  for (const triangle of nearby(mesh, center, body.bound + eps, closest)) {
     const distance = center.distanceTo(closest)
     if (body.radius) {
       const overlap = body.radius - distance
@@ -132,8 +132,12 @@ export function meshContact(body: Body, fixed: Body): Manifold | undefined {
         distance > 1e-12
           ? center.clone().sub(closest).divideScalar(distance)
           : triangle.getNormal(new Vector3())
-      n.applyQuaternion(fixed.orientation)
-      if (distance <= 1e-12 && n.dot(body.velocity) > 0) n.negate()
+      n.applyQuaternion(mesh.orientation)
+      if (distance <= 1e-12) {
+        const arm = body.position.clone().sub(mesh.position)
+        const surfaceVelocity = arm.crossVectors(mesh.spin, arm).add(mesh.velocity)
+        if (n.dot(body.velocity) > n.dot(surfaceVelocity)) n.negate()
+      }
       best = { n, overlap, points: [body.position.clone().addScaledVector(n, -body.radius)] }
     } else {
       const hit = polyContact([local(triangle.a), local(triangle.b), local(triangle.c)], body)
@@ -147,15 +151,15 @@ export function meshContact(body: Body, fixed: Body): Manifold | undefined {
   return best
 }
 
-export function meshEntry(fixed: Body, body: Body, velocity: Vector3, acceleration: Vector3) {
+export function meshEntry(mesh: Body, body: Body, velocity: Vector3, acceleration: Vector3) {
   if (!velocity.lengthSq() && !acceleration.lengthSq()) return
   const r = body.radius
-  const p = body.position.clone().sub(fixed.position).applyQuaternion(fixed.inverse)
-  const v = velocity.clone().applyQuaternion(fixed.inverse)
-  const a = acceleration.clone().applyQuaternion(fixed.inverse)
+  const p = body.position.clone().sub(mesh.position).applyQuaternion(mesh.inverse)
+  const v = velocity.clone().applyQuaternion(mesh.inverse)
+  const a = acceleration.clone().applyQuaternion(mesh.inverse)
   const end = p.clone().add(v).add(a)
   const reach = body.bound + eps + v.length() + a.length()
-  const rotation = body.inverse.clone().multiply(fixed.orientation)
+  const rotation = body.inverse.clone().multiply(mesh.orientation)
   const local = (q: Vector3) => q.clone().sub(p).applyQuaternion(rotation)
   const motion = velocity.clone().applyQuaternion(body.inverse)
   const curve = acceleration.clone().applyQuaternion(body.inverse)
@@ -165,7 +169,7 @@ export function meshEntry(fixed: Body, body: Body, velocity: Vector3, accelerati
   let first = 1
   const touching = (face: Triangle, q: Vector3) =>
     face.closestPointToPoint(q, closest).distanceToSquared(q) <= (r + eps) ** 2
-  for (const triangle of nearby(fixed, p, reach, closest)) {
+  for (const triangle of nearby(mesh, p, reach, closest)) {
     if (!r) {
       const points = [local(triangle.a), local(triangle.b), local(triangle.c)]
       const t = sweptAxes(origin, motion, curve, eps, (test) =>
@@ -209,8 +213,8 @@ export function meshEntry(fixed: Body, body: Body, velocity: Vector3, accelerati
   // already touches another. Preserve discrete response in that case.
   if (
     !r &&
-    (meshContact(body, fixed) ||
-      meshContact({ ...body, position: body.position.clone().add(velocity).add(acceleration) }, fixed))
+    (meshContact(body, mesh) ||
+      meshContact({ ...body, position: body.position.clone().add(velocity).add(acceleration) }, mesh))
   )
     return
   return first
@@ -219,42 +223,43 @@ export function meshEntry(fixed: Body, body: Body, velocity: Vector3, accelerati
 // Query each candidate face independently. A separating direction for
 // one triangle need not separate a nonconvex mesh from the moving body.
 export function meshArcEntry(
-  fixed: Body,
+  mesh: Body,
   body: Body,
   reach: number,
   curvature: number,
   at: (body: Body, t: number) => Body,
 ) {
-  const center = body.position.clone().sub(fixed.position).applyQuaternion(fixed.inverse)
+  const center = body.position.clone().sub(mesh.position).applyQuaternion(mesh.inverse)
   const closest = new Vector3()
-  const world = (p: Vector3) => p.clone().applyQuaternion(fixed.orientation).add(fixed.position)
-  const poses = new Map<number, Body>([[0, body]])
+  const poses = new Map<number, { a: Body; b: Body }>([[0, { a: body, b: mesh }]])
   function pose(t: number) {
-    let a = poses.get(t)
-    if (!a) {
-      a = at(body, t)
-      // Share common dyadic samples without retaining every deep leaf.
-      if (poses.size < 256) poses.set(t, a)
+    let pair = poses.get(t)
+    if (!pair) {
+      pair = { a: at(body, t), b: at(mesh, t) }
+      if (poses.size < 256) poses.set(t, pair)
     }
-    return a
+    return pair
   }
-  if (meshContact(body, fixed) || meshContact(pose(1), fixed)) return
+  if (meshContact(body, mesh)) return
+  const end = pose(1)
+  if (meshContact(end.a, end.b)) return
   let first = 1
-  for (const triangle of nearby(fixed, center, reach + eps, closest)) {
-    const vertices = [world(triangle.a), world(triangle.b), world(triangle.c)]
-    const face = new Triangle(...vertices)
+  for (const triangle of nearby(mesh, center, reach + eps, closest)) {
+    const vertices = [triangle.a, triangle.b, triangle.c]
     const t = searchArc(
       (time) => {
-        const a = pose(time)
+        const { a, b } = pose(time)
+        const center = a.position.clone().sub(b.position).applyQuaternion(b.inverse)
         const n = new Vector3()
         let gap = -Infinity
         if (a.radius) {
-          face.closestPointToPoint(a.position, n)
-          n.subVectors(a.position, n)
+          triangle.closestPointToPoint(center, n)
+          n.subVectors(center, n)
           gap = n.length() - a.radius
-          n.normalize()
+          n.normalize().applyQuaternion(b.orientation)
         } else {
-          const points = vertices.map((v) => v.clone().sub(a.position).applyQuaternion(a.inverse))
+          const rotation = a.inverse.clone().multiply(b.orientation)
+          const points = vertices.map((v) => v.clone().sub(center).applyQuaternion(rotation))
           polyAxes(points, a, (axis, lo, hi) => {
             if (Math.max(lo, -hi) > gap) {
               gap = Math.max(lo, -hi)
@@ -264,11 +269,13 @@ export function meshArcEntry(
           })
           n.applyQuaternion(a.orientation)
         }
-        return { t: time, a, b: fixed, n, gap }
+        return { t: time, a, b, n, gap }
       },
-      ({ a }, n) => {
+      ({ a, b }, n) => {
         const support = a.radius || extent(a, n.clone().applyQuaternion(a.inverse))
-        return a.position.dot(n) - support - Math.max(face.a.dot(n), face.b.dot(n), face.c.dot(n))
+        const local = n.clone().applyQuaternion(b.inverse)
+        const far = Math.max(triangle.a.dot(local), triangle.b.dot(local), triangle.c.dot(local))
+        return a.position.clone().sub(b.position).dot(n) - support - far
       },
       curvature,
       eps,
