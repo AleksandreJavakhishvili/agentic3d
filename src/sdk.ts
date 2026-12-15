@@ -106,7 +106,7 @@ export { motionFrames, simulationFrames, freezeMotion, freezeSimulation } from '
 export { gameFrames, freezeGame } from './game/capture.js'
 export { compose } from './compose.js'
 
-export { traceMetered } from './metering.js'
+export { traceMetered, traceExposureStudy } from './metering.js'
 
 export { describeInput } from './discovery.js'
 export { growFibers } from './fibers.js'

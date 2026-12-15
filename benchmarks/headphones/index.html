@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Headphones · Agentic3D studies</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #f7f6f3;
+      margin: 0 auto;
+      padding: 3vw;
+      color: #182331;
+      max-width: 1500px;
+      font: 16px/1.45 system-ui;
+    }
+    header,
+    nav,
+    footer,
+    aside {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    header,
+    footer,
+    aside {
+      justify-content: space-between;
+    }
+    h1 {
+      font: 500 clamp(36px, 4vw, 66px)/1 Georgia;
+      letter-spacing: -0.04em;
+      margin: 10px 0;
+    }
+    small {
+      font-size: 12px;
+      letter-spacing: 0.15em;
+      color: #586778;
+    }
+    button {
+      border: 1px solid #c4c7c8;
+      font: inherit;
+      background: transparent;
+      border-radius: 22px;
+      padding: 8px 16px;
+      color: inherit;
+      cursor: pointer;
+    }
+    button[aria-pressed='true'] {
+      background: #1b3448;
+      color: white;
+    }
+    p {
+      max-width: 85ch;
+    }
+    main {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
+      gap: 18px;
+      margin: 24px 0;
+    }
+    figure {
+      margin: 0;
+    }
+    img {
+      width: 100%;
+      display: block;
+      aspect-ratio: 1;
+    }
+    h2 {
+      font-size: 18px;
+      margin: 12px 0 4px;
+    }
+    output {
+      font-variant-numeric: tabular-nums;
+      color: #425364;
+    }
+    footer {
+      border-top: 1px solid #ccc;
+    }
+    a {
+      color: inherit;
+    }
+  </style>
+  <small>AGENTIC3D &nbsp; / &nbsp; PRODUCT STUDIES</small>
+  <header>
+    <h1>Over-ear headphones</h1>
+    <nav><button>Artist renders</button><button>Design 1</button><button>Design 2</button></nav>
+  </header>
+  <p id="intro"></p>
+  <main></main>
+  <footer>
+    <p id="notes"></p>
+    <a href="brief.txt">Read the brief</a>
+  </footer>
+  <script type="module">
+    const [usage, metrics] = await Promise.all(
+      ['usage', 'metrics'].map(async (key) => (await fetch(key + '.json')).json()),
+    )
+    const modes = ['full', 'subject', 'blender'],
+      titles = ['Agentic3D · Full model', 'Agentic3D · Automatic subject', 'Blender · Cycles']
+    const buttons = document.querySelectorAll('button')
+    function show(i) {
+      buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)))
+      document.querySelector('#intro').textContent = i
+        ? 'One Agentic3D design, two exposure choices. Both images use the same light paths, camera, materials and geometry.'
+        : 'Three fresh agents worked from one brief at 1024 × 1024 and 64 samples. Select a design to isolate the effect of exposure.'
+      const control = metrics[i - 1]
+      document.querySelector('main').innerHTML = modes
+        .slice(0, i ? 2 : 3)
+        .map((id, j) => {
+          const url =
+            i && id !== control.artist ? control.artist + '-' + id + '.png' : id + '/result.png'
+          const row = usage[id],
+            meter = control?.paired[j]
+          const label = i
+            ? titles[j].split(' · ')[1] + (id === control.artist ? ' · Original' : '')
+            : titles[j]
+          const caption = i
+            ? meter.exposure + ' EV · Subject luma ' + meter.subject.meanLuma.toFixed(1)
+            : (row.elapsedMs / 1000).toFixed(1) +
+              ' s · ' +
+              row.total.toLocaleString('en-US') +
+              ' tokens · ' +
+              row.calls +
+              ' calls'
+          return (
+            '<figure><a href="' +
+            url +
+            '"><img alt="' +
+            label +
+            ' headphones" src="' +
+            url +
+            '"></a><figcaption><h2>' +
+            label +
+            '</h2><output>' +
+            caption +
+            '</output></figcaption></figure>'
+          )
+        })
+        .join('')
+      document.querySelector('#notes').textContent = i
+        ? 'Brightness is measured over the same subject pixels on a 0–255 scale. The target was 145. Select any image for full resolution.'
+        : 'One trial per workflow. Timings cover the full artist tasks. Tokens include cached inputs. Controlled comparisons and reviews are excluded.'
+    }
+    buttons.forEach((b, i) => (b.onclick = () => show(i)))
+    show(0)
+  </script>
+</html>

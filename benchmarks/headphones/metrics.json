@@ -1,0 +1,108 @@
+[
+  {
+    "artist": "full",
+    "nativeTraces": 1,
+    "excludedBackdrop": "part1",
+    "paired": [
+      {
+        "mode": "full",
+        "exposure": 0.75,
+        "subject": {
+          "pixels": 355620,
+          "meanLuma": 99.04792864690602,
+          "contrast": 53.77148375489056,
+          "clipping": 0
+        },
+        "imageMetrics": {
+          "width": 1024,
+          "height": 1024,
+          "meanLuma": 146.0090717515015,
+          "highlightFraction": 0,
+          "shadowFraction": 0
+        },
+        "reproduction": {
+          "width": 1024,
+          "height": 1024,
+          "mse": 0,
+          "rmse": 0,
+          "psnrDb": "Infinity",
+          "peak": 0,
+          "tolerance": 0,
+          "changed": 0,
+          "changedFraction": 0,
+          "bounds": null
+        }
+      },
+      {
+        "mode": "subject",
+        "exposure": 2.1875,
+        "subject": {
+          "pixels": 355620,
+          "meanLuma": 145.6028384896085,
+          "contrast": 54.90340832305152,
+          "clipping": 0
+        },
+        "imageMetrics": {
+          "width": 1024,
+          "height": 1024,
+          "meanLuma": 193.61128674955714,
+          "highlightFraction": 0,
+          "shadowFraction": 0
+        }
+      }
+    ]
+  },
+  {
+    "artist": "subject",
+    "nativeTraces": 1,
+    "excludedBackdrop": "part219",
+    "paired": [
+      {
+        "mode": "full",
+        "exposure": 0.6875,
+        "subject": {
+          "pixels": 330383,
+          "meanLuma": 84.83827811553824,
+          "contrast": 53.6482641764006,
+          "clipping": 0
+        },
+        "imageMetrics": {
+          "width": 1024,
+          "height": 1024,
+          "meanLuma": 146.41313973234358,
+          "highlightFraction": 0,
+          "shadowFraction": 0
+        }
+      },
+      {
+        "mode": "subject",
+        "exposure": 2.625,
+        "subject": {
+          "pixels": 330383,
+          "meanLuma": 144.49963622740987,
+          "contrast": 60.676960735716406,
+          "clipping": 0.00006356259250627302
+        },
+        "imageMetrics": {
+          "width": 1024,
+          "height": 1024,
+          "meanLuma": 203.37999915634597,
+          "highlightFraction": 0.00002002716064453125,
+          "shadowFraction": 0
+        },
+        "reproduction": {
+          "width": 1024,
+          "height": 1024,
+          "mse": 0,
+          "rmse": 0,
+          "psnrDb": "Infinity",
+          "peak": 0,
+          "tolerance": 0,
+          "changed": 0,
+          "changedFraction": 0,
+          "bounds": null
+        }
+      }
+    ]
+  }
+]

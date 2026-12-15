@@ -1,0 +1,49 @@
+# Headphones · artist cost and exposure controls
+
+| Agentic3D · full model | Agentic3D · automatic subject | Blender Cycles |
+| --- | --- | --- |
+| [![Full model](full/result.png)](full/result.png) | [![Subject](subject/result.png)](subject/result.png) | [![Blender](blender/result.png)](blender/result.png) |
+
+Three fresh agents received the same [product brief](brief.txt) and tool-specific setup. All used the same inherited model and reasoning setting. Both Agentic3D artists received the same starter from `npm run -s brief -- benchmarks/headphones/full/make.ts` at f0afdfb. One was instructed to use `autoExposure:true`, one `autoExposure:{objects:'auto'}`. The Blender artist received the background launch command. Each artist chose their own shapes, lighting and camera, with a 1024 square output, 64 samples and one refinement allowed by instruction. Blender used a perspective camera and Agentic3D used orthographic views. The generators and images capture the actual outputs, including flaws.
+
+| Artist | Seconds | Calls | Uncached input | Cached input | Output | Total tokens | Weighted units |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full model | 93.216 | 6 | 8,615 | 84,748 | 2,828 | 96,191 | 0.03123 |
+| Automatic subject | 95.336 | 6 | 8,810 | 85,259 | 2,882 | 96,951 | 0.03175 |
+| Blender | 134.549 | 8 | 10,433 | 119,802 | 4,499 | 134,734 | 0.04491 |
+
+The tasks overlapped on one host. Timings include authoring, rendering and review by the artist. [Counters](usage.json) include repeated cached context. Coordination, independent judging and control renders are excluded. The example weights per million tokens are 1 uncached, 0.1 cached and 5 output. These units illustrate relative cost. Neither the runs nor their timings establish typical savings or a general renderer ranking.
+
+## Blind review
+
+Three fresh reviewers saw unlabeled images in the orders below, with each entry appearing once in each position. All ranked the full-model artist first, the automatic-subject artist second and Blender third. Reviewers cited deep navy padding, connected hardware and contact shadows in the first design, along with grain and a relatively flat metal face. They liked the brighter design's mechanical detail but found its finish washed out. Blender's metallic reflections stood out, while the visible floor boundary and apparent gap under one cup hurt catalog readiness. No physical gap measurement was taken.
+
+| Reviewer | A | B | C | Preference | D | E | Matched preferences |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Full | Blender | Subject | A, C, B | Full design relit | Subject design relit | A over D, E over C |
+| 2 | Blender | Subject | Full | C, B, A | Subject design relit | Full design relit | D over B, C over E |
+| 3 | Subject | Full | Blender | B, A, C | Full design relit | Subject design relit | B over D, E over A |
+
+## Same-scene control
+
+The same reviewers were asked to rank the artist trio first and then inspect two additional images, identify the matching designs and choose the more marketable exposure for each. The reviewers were agents, with related model preferences possible. All three preferred full-model metering on both designs. This does not establish that a darker image wins for other products.
+
+| Design | Full model | Automatic subject | Subject luma, full → auto |
+| --- | --- | --- | --- |
+| 1 | [Original](full/result.png) | [Alternate](full-subject.png) | 99.05 → 145.60 |
+| 2 | [Alternate](subject-full.png) | [Original](subject/result.png) | 84.84 → 144.50 |
+
+The [control script](control.ts) resets starting exposure to zero as in Compose. It runs one native Metal trace per design and develops both options from identical radiance using the [exposure study API](../../docs/LIGHTING.md#compare-meters-in-one-trace). Each original was reproduced with zero different pixels. The [measurements](metrics.json) use the same visible subject pixels within each pair. Automatic metering moved both subjects close to the default target of 145. The reviewers preferred the richer dark upholstery at lower brightness. Automatic backdrop exclusion remains optional.
+
+## Reproduction
+
+Use a disposable checkout with the native renderer and Blender available. The generators overwrite their own result PNGs and write editable scenes locally. From the studio directory run the following.
+
+```sh
+npm run rigid:build
+for d in full subject; do (cd benchmarks/headphones/"$d" && node --import tsx make.ts); done
+(cd benchmarks/headphones/blender && blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python make.py)
+node --import tsx benchmarks/headphones/control.ts /tmp/headphones-review
+```
+
+Serve this benchmark folder over HTTP to open index.html. The control output folder contains separate wipe reviews and fresh metrics. For new artist tasks, run `node benchmarks/headphones/usage.mjs FULL_LOG SUBJECT_LOG BLENDER_LOG 1 0.1 5` with isolated single-task logs. Publish only aggregates.

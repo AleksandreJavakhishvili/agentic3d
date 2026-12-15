@@ -84,7 +84,8 @@ import { compileGlb, exportProject } from './export.js'
 import { patchSchema, sceneSchema } from './schema.js'
 import { z } from 'zod'
 import { compileFusion, evaluate, patch, describeGenerators } from './scene.js'
-import { render } from './render.js'
+import { render, exposureStudy } from './render.js'
+import { studyMeters } from './metering.js'
 import type { Store } from './store.js'
 
 const freeze = z
@@ -355,6 +356,22 @@ export const commands = {
       const record = store.get(pose.revision)
       const frame = await exportFrame(record.scene, pose)
       return { revision: record.revision, ...focusCamera(frame, subjects, aperture, height) }
+    },
+  ),
+  exposure_study: command(
+    'Compare up to eight exposure meters on one native trace. Returns gallery shots in input order and exposure patches. Use [{},{"objects":"auto"}] for full model and automatic subject.',
+    {
+      ...poseRead,
+      ...qualityShape,
+      width: renderDimensions.width.default(800),
+      height: renderDimensions.height.default(600),
+      samples: renderDimensions.samples.default(16),
+      meters: studyMeters,
+    },
+    async (store, { revision, changes, time, freeze, simulation, replay, meters, ...options }) => {
+      const record = store.get(revision)
+      const scene = await still(variant(record.scene, changes), { time, freeze, simulation, replay }, 0)
+      return exposureStudy(evaluate(scene), record.revision, options, meters)
     },
   ),
   optimize_lighting: command(

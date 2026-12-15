@@ -34,5 +34,5 @@ light([-4,-5,7],4,600)
 light([4,1,4],3,220)
 // scene(eye,target,span) returns JSON. save writes scene.json and result.png in cwd.
 // Orthographic, 1024 square, 64 samples denoised. Options include backend, width, height, samples, lens:{aperture,focusDistance} in mm.
-// Choose exposure:-8..8 stops OR autoExposure:true. For a large floor use autoExposure:{objects:'auto',targetLuma:145} (0..255). Reuse returned exposure across variants.
+// Choose exposure:-8..8 stops OR autoExposure:true. For a dominant floor try autoExposure:{objects:'auto',targetLuma:145} (0..255). Lower the target for dark products. Reuse returned exposure across variants.
 console.log(await save([2,-9,4],[0,0,1],4,{autoExposure:true}))`)

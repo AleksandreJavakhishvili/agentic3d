@@ -3,7 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { compose, evaluate, traceMetered } from '../src/sdk.js'
+import { compose, evaluate, traceMetered, traceExposureStudy, openStudio } from '../src/sdk.js'
+import { shots } from '../src/gallery.js'
 import { traceImage } from '../src/tracer.js'
 import { rigidWasmFile } from '../src/portable/files.js'
 import { meterMask, silhouette } from '../src/metering.js'
@@ -134,5 +135,55 @@ test(
     assert.deepEqual(auto.changes, explicit.changes)
     assert.deepEqual(auto.metrics, explicit.metrics)
     assert.deepEqual(readFileSync(auto.png), readFileSync(explicit.png))
+  },
+)
+
+test('multi-meter validation rejects an unknown selection and empty or excessive batches before tracing', async () => {
+  const { frame } = stage()
+  const options = { width: 96, height: 96, samples: 1 }
+  await assert.rejects(
+    traceExposureStudy(frame, options, [{}, { objects: ['missing'] }]),
+    /Unknown metering object/,
+  )
+  await assert.rejects(traceExposureStudy(frame, options, []), /Too small/)
+  await assert.rejects(traceExposureStudy(frame, options, Array(9).fill({})), /Too big/)
+})
+
+test(
+  'one linear trace supports independent gallery exposure choices and temporary edits',
+  { skip: !process.env.TEST_RENDER },
+  async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const { frame, wall, subject } = stage()
+    const original = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      label: 'Stage',
+      scene: frame.scene,
+    })
+    const options = { width: 96, height: 96, samples: 2, backend: 'cpu', toneMapping: 'filmic' } as const
+    const meters = [{}, { objects: 'auto' as const }, { objects: [subject], targetLuma: 80 }]
+    const result = await studio.call('exposure_study', { ...options, meters, changes: { exposure: -2 } })
+    assert.equal(result.nativeTraces, 1)
+    assert.equal(result.shots.length, 3)
+    assert.equal(result.shots[1].excludedBackdrop, wall)
+    assert.notEqual(result.shots[1].changes.exposure, result.shots[2].changes.exposure)
+    const history = await shots(original.revision)
+    for (const [i, shot] of result.shots.entries()) {
+      const saved = history.find((entry) => entry.id === shot.renderId)!
+      assert.equal(!!saved.reusedRadiance, i > 0)
+      assert.equal(saved.scene.exposure, shot.changes.exposure)
+      assert.deepEqual(saved.metrics, shot.metrics)
+      const reference = await traceMetered(
+        evaluate({ ...frame.scene, exposure: -2 }),
+        options,
+        meters[i],
+      )
+      assert.deepEqual(shot.subject, reference.metrics)
+      assert.deepEqual(readFileSync(shot.png), reference.png)
+    }
+    const current = await studio.call('inspect', {})
+    assert.equal(current.revision, original.revision)
+    assert.equal(current.scene.exposure, frame.scene.exposure)
   },
 )

@@ -1,5 +1,7 @@
 # Pip cost study
 
+The [headphones study](../headphones/README.md) compares three independent artists and tests two exposure options on each fixed Agentic3D design.
+
 The [desk lamp study](../lamp/README.md) measures both initial delivery and a client revision by fresh agents.
 
 Two different questions need separate measurements. The artist comparison measures complete Codex tasks. The renderer comparison uses the same geometry in both engines and removes agent work from the timing.

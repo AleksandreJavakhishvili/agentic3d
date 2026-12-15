@@ -203,9 +203,23 @@ npm run -s x optimize_lighting '{"strategy":"exposure","budget":2,"targetLuma":1
 
 This CLI and MCP strategy uses one native trace. It tests the starting exposure and whole stops from −8 to +8, then refines the best score down to 1/16 stop. The trial set uses up to 8,192 evenly spaced samples in raster order across the mask. The final decision uses every masked pixel and the same score as the default search. A tie keeps the starting exposure. A budget of one disables the search and larger budgets produce at most two gallery images. Only exposure changes. Changing brightness cannot create missing detail or move shadows.
 
-All strategies accept `objects`, a list of evaluated object IDs. The optional `region` further restricts these pixels. The meter tracks the nearest modeled triangle at each pixel center, including objects outside the list as occluders. Glass counts as a front surface. Unknown IDs, empty selections and entirely hidden subjects are errors. The default without IDs includes every modeled surface. The score targets a midtone subject. Set a different target for high-key or low-key art direction.
+All strategies accept `objects` as a list of evaluated object IDs or `"auto"` for automatic subject metering. The optional `region` further restricts these pixels. The meter tracks the nearest modeled triangle at each pixel center, including objects outside the list as occluders. Glass counts as a front surface. Unknown IDs, empty selections and entirely hidden subjects are errors. The default without IDs includes every modeled surface. The score targets a midtone subject. Set a different target for high-key or low-key art direction.
 
 For a standalone SDK render, call `traceMetered(evaluate(scene), renderOptions, { objects, targetLuma: 145 })`. The result includes PNG bytes, exposure, baseline metrics and selected metrics. The SDK function leaves the input scene and history untouched. Use the returned exposure when saving the scene or use [compose](COMPOSE.md#automatic-exposure). See the [four-scene study](../benchmarks/exposure/README.md).
+
+## Compare meters in one trace
+
+When a dark product sits on a light floor, setting its mean brightness to a midtone can wash out the intended finish. The [headphones trial](../benchmarks/headphones/README.md) shows examples. To review options in one call, ask for the full model, the automatic subject and a darker subject target.
+
+```sh
+npm run -s x exposure_study '{"meters":[{},{"objects":"auto"},{"objects":"auto","targetLuma":100}],"width":1024,"height":1024,"samples":64,"toneMapping":"filmic","denoise":true,"sampler":"progressive"}'
+```
+
+The CLI, MCP and SDK command accepts one to eight meter settings. Each can specify objects, region, targetLuma, minContrast and maxClipping. Geometry, camera, light paths and sampling noise are identical across the set. Temporary changes and pose options apply to every shot. An empty or invalid selection fails before tracing. The gallery stores the chosen images in separate entries and leaves the project revision unchanged.
+
+Read `shots` in request order. Each entry has the gallery reference, PNG path, whole-image `metrics`, selected `subject` metrics, selected `baseline` at the starting exposure, `excludedBackdrop` and an exposure-only `changes` patch. Each meter checks its own goal. Compare images visually before applying a patch. The first entry includes trace time. Later entries reuse radiance.
+
+Use `traceExposureStudy(evaluate(scene), renderOptions, meters)` in the standalone SDK to receive `results` in memory with PNG buffers. Each result follows `traceMetered` conventions, with measured foreground under `metrics` and whole-frame statistics under `imageMetrics`. Both APIs report `nativeTraces` on the study. No gallery writes occur in this standalone form.
 
 ## Request just the winner
 

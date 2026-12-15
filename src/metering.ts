@@ -2,7 +2,7 @@ import { fixedBatch } from './physics/rigid-runtime.js'
 import { Matrix4 } from 'three'
 import { z } from 'zod'
 import { basis } from './optics.js'
-import { measureForeground } from './metrics.js'
+import { measureForeground, measurePixels } from './metrics.js'
 import type { Frame } from './types.js'
 import { encodeImage, traceRadiance, type Radiance, type TraceOptions } from './tracer.js'
 
@@ -169,30 +169,74 @@ export function exposureChoice(
   return best
 }
 
-// No gallery writes. Always validate the sampled decision at final resolution.
+// Verify the sampled decision using the complete mask before exporting.
+function meteredImage(
+  radiance: Radiance,
+  initial: number,
+  settings: Meter,
+  mask: Uint8Array,
+  baselineImage: ReturnType<Radiance['develop']>,
+) {
+  const candidate = exposureChoice(mask, radiance, initial, settings)
+  const baseline = scoreLight(mask, baselineImage.data, settings)
+  const original = {
+    image: baselineImage,
+    exposure: initial,
+    metrics: baseline.metrics,
+    baseline: baseline.metrics,
+  }
+  if (candidate === initial) return original
+  const image = radiance.develop(candidate)
+  const proposed = scoreLight(mask, image.data, settings)
+  return proposed.score > baseline.score
+    ? { image, exposure: candidate, metrics: proposed.metrics, baseline: baseline.metrics }
+    : original
+}
+
+export const studyMeters = z.array(meterSchema).min(1).max(8)
+
+// Share the linear trace and baseline across all requested meters. Materialize
+// every mask before tracing so invalid subjects never start an expensive job.
+export async function traceExposureStudy(
+  frame: Frame,
+  options: TraceOptions,
+  meters: z.input<typeof studyMeters>,
+) {
+  const start = performance.now()
+  const selections = new Map<string, ReturnType<typeof meterMask>>()
+  const requests = studyMeters.parse(meters).map((settings) => {
+    const key = JSON.stringify([settings.region, settings.objects])
+    const selection = selections.get(key) ?? meterMask(frame, options.width, options.height, settings)
+    selections.set(key, selection)
+    return { settings, ...selection }
+  })
+  const radiance = await traceRadiance(frame, options)
+  const initial = frame.scene.exposure
+  const baseline = radiance.develop(initial)
+  const results = requests.map(({ settings, mask, excludedBackdrop }, i) => {
+    const since = i === 0 ? start : performance.now()
+    const {
+      image,
+      exposure,
+      metrics,
+      baseline: original,
+    } = meteredImage(radiance, initial, settings, mask, baseline)
+    return {
+      ...encodeImage(radiance, exposure, since, image).result,
+      imageMetrics: measurePixels(image),
+      exposure,
+      metrics,
+      baseline: original,
+      excludedBackdrop,
+    }
+  })
+  return { nativeTraces: 1 as const, results }
+}
+
 export async function traceMetered(
   frame: Frame,
   options: TraceOptions,
   meter: z.input<typeof meterSchema> = {},
 ) {
-  const start = performance.now()
-  const settings = meterSchema.parse(meter)
-  const { mask, excludedBackdrop } = meterMask(frame, options.width, options.height, settings)
-  const radiance = await traceRadiance(frame, options)
-  const initial = frame.scene.exposure
-  const candidate = exposureChoice(mask, radiance, initial, settings)
-  function trial(exposure: number) {
-    const image = radiance.develop(exposure)
-    return { image, exposure, ...scoreLight(mask, image.data, settings) }
-  }
-  const baseline = trial(initial)
-  const proposed = candidate === initial ? baseline : trial(candidate)
-  const best = proposed.score > baseline.score ? proposed : baseline
-  return {
-    ...encodeImage(radiance, best.exposure, start, best.image).result,
-    exposure: best.exposure,
-    metrics: best.metrics,
-    baseline: baseline.metrics,
-    excludedBackdrop,
-  }
+  return (await traceExposureStudy(frame, options, [meter])).results[0]
 }
