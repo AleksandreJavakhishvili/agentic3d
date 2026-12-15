@@ -80,9 +80,10 @@ for (const [feature, dx, dy] of [
 test('native accelerated sphere returns above a mesh face within the same tick', async () => {
   // z(t) = 1.02 - 10t + 1000t². At z=1 the incident speed is sqrt(20).
   const v = await drop(0.25, 0, { ...turnaround, start: 1.02 })
-  // The native resting cutoff suppresses restitution below 2*g*impactTime.
-  assert.ok(Math.abs(v[2] - (10 + Math.sqrt(20))) < 1e-6, JSON.stringify(v))
-  // Earlier impact at a higher speed clears that cutoff and reflects fully.
+  // The sphere starts clear. Reflection adds twice the incident speed to
+  // the unimpeded final velocity, even below the resting cutoff.
+  assert.ok(Math.abs(v[2] - (10 + 2 * Math.sqrt(20))) < 1e-6, JSON.stringify(v))
+  // Earlier impact at a higher speed follows the same elastic law.
   const fast = await drop(0.25, 0, { ...turnaround, start: 1.005 })
   assert.ok(Math.abs(fast[2] - (10 + 2 * Math.sqrt(80))) < 1e-6, JSON.stringify(fast))
   assert.deepEqual(await drop(0.25, 0, { ...turnaround, start: 1.026 }), [0, 0, 10])

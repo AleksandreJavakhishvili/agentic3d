@@ -1682,3 +1682,25 @@ test('rolling pose batch preserves sliding motion and matches the no-slip midpoi
   }
   assert.deepEqual(run(), run(wasm))
 })
+
+test('native and WASM distinguish slow impact from resting contact', () => {
+  const mover = 12 + 23,
+    event = mover + 23
+  for (const module of [undefined, wasm]) {
+    const batch = fixedBatch('contacts_v3', event + 59, module)
+    for (const [travel, cutoff] of [
+      [-0.001, 0],
+      [0, 2],
+    ]) {
+      batch.packet.fill(0)
+      batch.packet.set([1, 2, 0, 0, 0.01, -1])
+      for (const i of [0, 1]) {
+        const at = 12 + 23 * i
+        batch.packet[at] = 2 * i
+        batch.packet.set([1, 1, 1, 1, 1, i, 65537, i, travel * i, 0, 0, 2, 0.8, 1, i, 0, 1], at + 6)
+      }
+      assert.equal(batch.run(), 1)
+      assert.equal(batch.packet[event + 57], cutoff)
+    }
+  }
+})

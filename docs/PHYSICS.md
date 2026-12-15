@@ -91,7 +91,7 @@ For native rigid bodies, set `restitutionCurve` on a body to override its scalar
 ]
 ```
 
-At each point the native impulse solver evaluates both materials at the incoming relative normal speed, including angular velocity. It interpolates linearly between knots, holds the nearest endpoint outside the range, and averages the two results. A scalar material contributes the same value at all speeds. The existing low-speed resting cutoff still applies. Penetration correction uses the normal component of relative center travel per second. Rapier rejects curve scenes, including backend overrides. Omit the field to use scalar restitution again.
+At each point the native impulse solver evaluates both materials at the incoming relative normal speed, including angular velocity. It interpolates linearly between knots, holds the nearest endpoint outside the range, and averages the two results. A scalar material contributes the same value at all speeds. The low-speed cutoff applies to resting and penetrating contacts. For both scalar and curve materials, the first contact bypasses this cutoff when penetration is at most 1e−7 mm and the estimated initial gap along the contact normal exceeds 1e−7 mm. The estimate subtracts penetration from relative center travel toward the surface. This can change slow rebounds in existing native replays. Rotation can make the gap estimate less accurate. Penetration correction uses the normal component of relative center travel per second. Rapier rejects curve scenes, including backend overrides. Omit the field to use scalar restitution again.
 
 The contact audit and certificate report the effective pair coefficient at each point. For speed curves, Lean independently computes the effective coefficient from the recorded body properties and incoming velocity. Set `certificate.materials:true` to check constant materials too. See [contact material checks and scene replay](../verification/README.md#verify-contact-materials-and-replay-a-scene). Measurement provenance remains a separate question.
 
@@ -780,6 +780,8 @@ In `profile.diagnostics`, `sphereSplits` counts extra subdivisions involving a s
 #### Resolve at first entry
 
 Set `physics.contactTiming` to `"entry"` with `physics.backend` set to `"native"` when an impact can trigger another impact within one tick. For a separated pair with CCD enabled on at least one dynamic body, the solver also checks for entry when the predicted endpoint overlaps. At the earliest detected entry it advances the whole scene, resolves impulses and searches the remaining interval using the new velocities. Omit the field to preserve existing endpoint behavior. Rapier rejects this option.
+
+For repeated drops, entry timing can resolve an impact before the resting cutoff suppresses a small bounce. The [five-second rebound tests](../tests/repeated-rebound.test.ts) compare the vertical motion of spheres, boxes and cylinders with a geometric series of flight times. Each outgoing normal speed equals the incident speed multiplied by the restitution coefficient. Very short flights that start and finish within a single step can still merge into a resting contact. Increase the step rate when those flights matter.
 
 Try the [oblique transfer](../examples/oblique-transfer.json) in an isolated workspace.
 

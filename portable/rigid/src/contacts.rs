@@ -230,11 +230,19 @@ fn project(
     let normal = vec3(&out[4..]);
     let depth = out[7].max(0.);
     let approach = dot(&b[14..17], &normal) - dot(&a[14..17], &normal);
-    let threshold = a[17].max(b[17]);
+    // The host encodes all-zero curves as zero, all other curves as negative offsets.
+    let elastic = a[18] != 0. || b[18] != 0.;
+    // A separated pair arriving at the contact boundary has a real impact
+    // even below the resting speed cutoff. A support accelerating into the
+    // surface starts with no gap and still needs the anti-jitter threshold.
+    let threshold = if elastic && first && depth <= 1e-7 && approach - depth > 1e-7 {
+        0.
+    } else {
+        a[17].max(b[17])
+    };
     out[MATERIAL] = mix_friction(a[21], b[21]);
     out[MATERIAL + 1] = threshold;
-    // The host encodes all-zero curves as zero, all other curves as negative offsets.
-    out[MATERIAL + 2] = if a[18] != 0. || b[18] != 0. { 1. } else { 0. };
+    out[MATERIAL + 2] = if elastic { 1. } else { 0. };
     let bounce = if first && approach >= depth - 1e-9 && approach > threshold * h[4] {
         let speed = approach / h[4];
         pair_bounce(a[18], b[18], materials, speed)?
@@ -470,6 +478,25 @@ mod tests {
         let mut p = spheres(1, 2, 1);
         p[HEADER + 21] = -0.1;
         assert_eq!(run(&mut p), -1);
+    }
+
+    #[test]
+    fn only_fresh_boundary_impacts_bypass_resting_cutoff() {
+        for (depth, travel, expected) in [
+            (0., 0.001, 0.),
+            (0., 1e-9, 2.),
+            (0.001, 0.001, 2.),
+            (0.001, 0.002, 2.),
+        ] {
+            let mut p = spheres(1, 2, 1);
+            let at = HEADER + STRIDE;
+            p[at] = 2. - depth;
+            p[at + 14] = -travel;
+            p[at + 17] = 2.;
+            p[at + 18] = 0.8;
+            assert_eq!(run(&mut p), 1);
+            assert_eq!(p[at + STRIDE + MATERIAL + 1], expected);
+        }
     }
 
     #[test]
