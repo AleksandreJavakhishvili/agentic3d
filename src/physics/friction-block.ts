@@ -1,154 +1,94 @@
-import { solveFriction } from './rigid-runtime.js'
-import { impulseResidual, normalGroups, type ElasticRow } from './normal-block.js'
+import { variableBatch } from './rigid-runtime.js'
+import type { ElasticRow } from './normal-block.js'
 import type { constraint } from './impulse.js'
+import { packVelocities, readVelocities, type BodyIds } from './relax.js'
 
 type Contact = ReturnType<typeof constraint>
-type Body = Contact['normal']['a']
+type ContactRow = Contact['normal']
+type Stats = { peakFactorEntries?: number; peakFrictionEntries: number; frictionBudgetHits: number }
+export type CoupledMotor = {
+  values: number[]
+  terms: { row: ContactRow; weight: number }[]
+  commit: (p: Float64Array, at: number) => void
+}
+let corrections: ReturnType<typeof variableBatch> | undefined
 
-function busiestBody(axes: Contact['normal'][], shared: ReadonlySet<Body>) {
-  const counts = new Map<Body, number>()
-  let hub: Body | undefined,
-    max = 0
-  for (const axis of axes)
-    for (const body of [axis.a, axis.b]) {
-      if (!body.invMass || shared.has(body)) continue
-      const count = (counts.get(body) ?? 0) + 1
-      counts.set(body, count)
-      if (count > max) {
-        hub = body
-        max = count
+// Contact-only callers have already chosen the bordered solve, even
+// if the coefficient of friction happens to be zero.
+export function refineFriction(contacts: Contact[], stats?: Stats, joints: ElasticRow[] = []) {
+  return correctRows(joints, contacts, stats, undefined, [], true)
+}
+
+// Displacements use the same solver on proxy bodies without recording
+// live reactions. The interval only enters the nonlinear motor law.
+export function correctRows(
+  rows: (ElasticRow & { record?: () => void })[],
+  contacts: Contact[],
+  stats: Stats | undefined,
+  h?: number,
+  motors: CoupledMotor[] = [],
+  forceFriction = false,
+) {
+  if (!rows.length && !contacts.length) return false
+  const extra = motors.reduce((n, m) => n + m.values.length + 2 * m.terms.length, 0)
+  const axes = [...rows.map((r) => r.normal), ...contacts.flatMap((c) => [c.normal, c.u, c.v])]
+  const ids: BodyIds = new Map()
+  const index = (body: ContactRow['a']) => {
+    if (!ids.has(body)) ids.set(body, ids.size + 1)
+  }
+  for (const axis of axes) {
+    index(axis.a)
+    index(axis.b)
+  }
+  const velocities = 10 + 24 * axes.length
+  const start = velocities + 6 * ids.size
+  const batch = (corrections ??= variableBatch('coupled_v2'))
+  let p = batch.resize(start + extra)
+  p.set([rows.length, contacts.length, ids.size, h ?? 1, Number(forceFriction), 0, 0, 0, 0, 0])
+  for (const [i, axis] of axes.entries()) {
+    const at = 10 + 24 * i
+    axis.packIndexedAxis(p, at, ids.get(axis.a)!, ids.get(axis.b)!)
+    if (i < rows.length) {
+      const r = rows[i]
+      p.set([r.target, r.bilateral ? (r.maxImpulse ?? -2) : -1, r.compliance], at + 19)
+    } else if ((i - rows.length) % 3 === 0) {
+      const c = contacts[(i - rows.length) / 3]
+      p.set([c.target, c.friction, c.step], at + 19)
+    } else p.fill(0, at + 19, at + 22)
+    p[at + 22] = axis.total()
+    p[at + 23] = 0
+  }
+  packVelocities(ids, p, velocities)
+  let at = start
+  if (motors.length) {
+    const slots = new Map(axes.map((axis, i) => [axis, i]))
+    for (const motor of motors) {
+      p.set(motor.values, at)
+      at += motor.values.length
+      for (const { row, weight } of motor.terms) {
+        p[at++] = slots.get(row)!
+        p[at++] = weight
       }
     }
-  return hub
-}
-
-// A body constrained from two shared neighbors can leave a singular
-// local block when both neighbors are removed from the band.
-function bridgeBody(axes: Contact['normal'][], shared: ReadonlySet<Body>) {
-  if (shared.size < 2) return
-  const first = new Map<Body, Body>()
-  for (const { a, b } of axes) {
-    if (shared.has(a) === shared.has(b)) continue
-    const [hub, local] = shared.has(a) ? [a, b] : [b, a]
-    if (!local.invMass) continue
-    const prior = first.get(local)
-    if (prior && prior !== hub) return local
-    first.set(local, hub)
   }
-}
-
-// Interleave joints with contacts in breadth-first order. Only axes
-// sharing a moving endpoint can have a nonzero response. Keep a common
-// column range for all three axes of a contact for the disk derivative.
-function layout(rows: Contact[], joints: ElasticRow[], shared: ReadonlySet<Body>) {
-  const ordered = joints.length || shared.size ? normalGroups([...rows, ...joints], shared).flat() : rows
-  const first = new Map<Body, number>()
-  const axes: Contact['normal'][] = []
-  const contacts: { row: Contact; i: number }[] = []
-  const locks: { row: ElasticRow; i: number }[] = []
-  let band = 2
-  for (const row of ordered) {
-    const i = axes.length
-    axes.push(row.normal)
-    if ('friction' in row) {
-      contacts.push({ row, i })
-      axes.push(row.u, row.v)
-    } else locks.push({ row, i })
-    const last = axes.length - 1
-    for (const body of [row.normal.a, row.normal.b]) {
-      if (!body.invMass || shared.has(body)) continue
-      const start = first.get(body)
-      if (start === undefined) first.set(body, i)
-      else band = Math.max(band, last - start)
-    }
+  const code = batch.run()
+  if (code < 0) throw Error('Invalid coupled correction packet')
+  p = batch.packet
+  if (stats) {
+    if (stats.peakFactorEntries !== undefined)
+      stats.peakFactorEntries = Math.max(stats.peakFactorEntries, p[6])
+    stats.peakFrictionEntries = Math.max(stats.peakFrictionEntries, p[7])
+    stats.frictionBudgetHits += p[8]
   }
-  return { axes, contacts, locks, band }
-}
-
-// Semismooth Newton solve of the normal half-line and tangential disk
-// projections. Work on trial totals until the entire group passes.
-export function refineFriction(
-  rows: Contact[],
-  stats?: { peakFrictionEntries: number; frictionBudgetHits: number },
-  joints: ElasticRow[] = [],
-) {
-  if (!rows.length && !joints.length) return false
-  const plan = frictionLayout(rows, joints)
-  if (!plan) {
-    if (stats) stats.frictionBudgetHits++
-    return false
-  }
-  const { shared } = plan
-  const n = plan.axes.length
-  const { axes, contacts, locks, band } = plan
-
-  // ABI v1: dimensions, 22 scalars per axis (19 geometry + 3 law),
-  // accumulated impulses, measured speeds, then output increments.
-  const ids = new Map<Body, number>()
-  for (const body of shared) ids.set(body, ids.size + 1)
-  const packet = new Float64Array(4 + 25 * n)
-  packet.set([n, band, shared.size, 1])
-  const state = 4 + 22 * n
-  for (let i = 0; i < n; i++) axes[i].packAxis(packet, 4 + 22 * i, ids)
-  for (const { row, i } of contacts) {
-    const at = 4 + 22 * i + 19
-    packet[at] = 1
-    packet[at + 1] = row.friction
-    packet[at + 2] = row.step
-  }
-  for (const { row, i } of locks) {
-    const at = 4 + 22 * i + 19
-    packet[at + 1] = row.bilateral ? (row.maxImpulse ?? Infinity) : -1
-    packet[at + 2] = row.compliance
-  }
-  // Re-measure from bodies between refinements. Tiny corrections can
-  // survive on light bodies even when rounded away in accumulated loads.
-  for (let pass = 0; pass < 3; pass++) {
-    for (let i = 0; i < n; i++) packet[state + i] = axes[i].total()
-    for (const { row, i } of contacts) {
-      const offset = state + n + i
-      packet[offset] = row.normal.speed() - row.target
-      packet[offset + 1] = row.u.speed()
-      packet[offset + 2] = row.v.speed()
-    }
-    for (const { row, i } of locks) packet[state + n + i] = -impulseResidual(row)
-    const result = solveFriction(packet, pass !== 0)
-    if (stats)
-      stats.peakFrictionEntries = Math.max(stats.peakFrictionEntries, result < -2 ? -result - 3 : result)
-    if (result < 0) return pass !== 0
-    for (let i = 0; i < n; i++) axes[i].correct(packet[state + 2 * n + i])
+  if (!code) return false
+  readVelocities(ids, p, velocities)
+  if (h === undefined && !forceFriction) return true
+  for (const [i, axis] of axes.entries()) axis.seedApplied(p[10 + 24 * i + 22])
+  for (const row of rows) row.record?.()
+  at = start
+  for (const motor of motors) {
+    motor.commit(p, at)
+    at += motor.values.length + 2 * motor.terms.length
   }
   return true
-}
-
-// Both the contact-only solver and coupled velocity corrections must
-// use the same bandwidth, hub selection and allocation budget.
-export function frictionLayout(rows: Contact[], joints: ElasticRow[]) {
-  const shared = new Set<Body>()
-  let plan = layout(rows, joints, shared)
-  const n = plan.axes.length
-  const budget = Math.max(72 ** 3, n * 32 ** 2)
-  // The reduction skips zero entries in the impulse response. Each
-  // axis has at most two endpoints, hence at most 12 active columns.
-  const work = (band: number, width: number, direct: number) =>
-    n * ((band + 1) ** 2 + width * (2 * (band + 1) + Math.min(width, 12))) + (width + direct) ** 3
-  let width = 0
-  let direct = 0
-  // Each shared body contributes six velocity components. Charge the
-  // local band, border columns and dense reduced solve before allocating.
-  while (true) {
-    const over = work(plan.band, width, direct) > budget
-    const hub = over ? busiestBody(plan.axes, shared) : bridgeBody(plan.axes, shared)
-    if (!over && !hub) break
-    if (!hub || work(0, width + 6, direct) > budget) {
-      return undefined
-    }
-    shared.add(hub)
-    width += 6
-    plan = layout(rows, joints, shared)
-    direct = 0
-    for (const { a, b } of plan.axes)
-      if ((!a.invMass || shared.has(a)) && (!b.invMass || shared.has(b))) direct++
-  }
-  return { ...plan, shared }
 }

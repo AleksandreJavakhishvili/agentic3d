@@ -76,6 +76,23 @@ pub(super) fn corrections(
     })
 }
 
+pub(super) fn permutation(
+    order: &mut [usize],
+    endpoints: impl Fn(usize) -> [usize; 2],
+) -> Option<()> {
+    WORK.with_borrow_mut(|work| {
+        if work.group(order.len(), |i| {
+            let [a, b] = endpoints(i);
+            [a as f64, b as f64, 0.]
+        }) < 0
+        {
+            return None;
+        }
+        order.copy_from_slice(&work.order);
+        Some(())
+    })
+}
+
 impl Scratch {
     fn group(&mut self, n: usize, get: impl Fn(usize) -> [f64; 3]) -> i32 {
         self.heads.clear();

@@ -385,7 +385,7 @@ Against the saved previous addon and host, all 633 steps across 15 contact cases
 
 ## Coupled motor trials
 
-The [Rust correction loop](../portable/rigid/src/relax/coupled.rs) receives one packet per selected island through `coupled_v1`. The host supplies joint and stop axes, contact frames, scalar loads, velocities, motor data and the friction solver's bandwidth ordering. Rust assembles sparse normal equations or a bordered friction system and remeasures residuals after applying increments. It also handles pose and drift corrections on proxy velocities. The host still constructs geometric axes, chooses shared bodies and records reaction vectors.
+The [Rust correction loop](../portable/rigid/src/relax/coupled.rs) receives one packet per selected island. The original `coupled_v1` interface includes joint and stop axes, contact frames, scalar loads, velocities, motor data and the friction solver's bandwidth ordering. The current host uses [automatic layout](#automatic-friction-layout). Rust assembles sparse normal equations or a bordered friction system and remeasures residuals after applying increments. It also handles pose and drift corrections on proxy velocities. The host still constructs geometric axes, chooses shared bodies and records reaction vectors.
 
 For a nonlinear motor, the derivative depends on the part of the interval spent below the effort cap. Rust uses the same capped integrator for the tangent and the acceptance check, including the acceleration due to sustained contact. Each of up to twelve trials starts from the original scalar solution. Every motor must meet the speed tolerance, effort bound and stop direction test. Return codes are 1 for acceptance, 0 for rejection and −1 for malformed input. Only accepted trials publish body velocities, row impulses and the motor and stop split. Diagnostic counters can change on rejection.
 
@@ -406,3 +406,23 @@ On Apple M5 Max, the [ten-tick carriage test](../benchmarks/physics/joint-refine
 | 32 | 33.536 ms | 21.350 ms | 36.3% |
 
 The 15 contact cases matched over 633 steps and the three game replays matched at all 1,480 ticks. Timing varies across scenes. In the separate contact run the reverse payload case took 42.37 ms versus 38.39 ms previously in one sample. The carriage medians do not establish a general runtime speedup.
+
+## Automatic friction layout
+
+The native and WebAssembly `coupled_v2` entry points handle contact-only friction refinement and coupled joint correction. They share the same [layout planner](../portable/rigid/src/friction/layout.rs), solver and rejection rules. The host packs joint axes followed by contact triples. Header slot 4 selects the bordered solve directly when requested. Slot 5 and axis slot 23 are reserved zeros. The original `coupled_v1` accepts an explicit permutation for comparison.
+
+The automatic path waits until friction or a failed sparse correction requires a bordered solve. It keeps the three axes of each contact contiguous and traverses the remaining local connections in breadth-first order after each hub selection. Fixed supports contribute velocity without linking islands. A local body between two hubs also moves into the border to avoid a singular local block. The planner and matrix allocator use the same work limit. Rejection leaves velocities, load estimates and reaction impulses intact.
+
+For reproduction build the current native and WebAssembly modules with `npm run rigid:build`. Set `prior` to a trusted checkout of `fb9c0d6` built with its own native module. From the current studio directory run
+
+```sh
+node --import tsx benchmarks/physics/friction-layout.mjs "$prior"
+node --import tsx --test tests/coupled-correction.test.ts tests/impulse-verification.test.ts
+node --import tsx benchmarks/physics/rigid-contacts.mjs "$prior"
+node --import tsx benchmarks/physics/replay-parity.mjs "$prior"
+node --import tsx benchmarks/physics/joint-refinement.mjs "$prior"
+```
+
+All 200 seeded systems matched the previous solver in acceptance, velocities, spins, impulses and diagnostics. Of those, 115 succeeded, 29 exceeded budget and 56 otherwise rejected the candidate. The tests cover chains, stars, connected hubs, repeated endpoints, preloaded contacts and mixed joint rows. The two bindings also agree on a moving hub with 32 contacts, including the momentum check.
+
+Across 15 contact cases, all 633 steps matched. Return Trip, Dial Catch and Orbit Arcade matched over 1,480 replay ticks. On Apple M5 Max the ten-tick carriage medians moved from 3.224 to 2.898 ms with four payloads and from 22.139 to 20.670 ms with 32. Both retained 63 normal blocks. The reverse payload contact case took 38.51 ms versus 36.43 ms in one run. These scene measurements include work outside layout selection.

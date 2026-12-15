@@ -59,4 +59,6 @@ Reproduce each failure on an unchanged input. Record the baseline, propose a gen
 
 [Coupled correction scheduling](PHYSICS-BENCHMARK.md#coupled-correction-schedule) now runs in Rust for native and WebAssembly. The same ordered components feed the coupled solver.
 
-[Coupled motor trials](PHYSICS-BENCHMARK.md#coupled-motor-trials) now run inside Rust on native and WebAssembly, including correction matrix assembly, friction fallback, sustained drive iteration and rejection without publishing state. The host still computes joint geometry, selects hub bodies for the bordered solver and records accepted reaction vectors. Move layout selection into the shared kernel with parity tests for over-budget systems and bridge bodies.
+[Coupled motor trials](PHYSICS-BENCHMARK.md#coupled-motor-trials) now run inside Rust on native and WebAssembly, including correction matrix assembly, friction fallback, sustained drive iteration and rejection without publishing state.
+
+[Automatic friction layout](PHYSICS-BENCHMARK.md#automatic-friction-layout) now shares one Rust planner and correction loop across contact-only and joint friction refinements. The host still computes joint geometry and reaction vectors. Independent normal refinements for contacts and springs still read velocities and apply corrections in the host. Preserve active-set masks, rejection semantics and shared geometry reuse when migrating those paths.

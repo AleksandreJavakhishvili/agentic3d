@@ -3,7 +3,8 @@
 use super::{apply, endpoints, speed};
 use crate::{dot, drive, friction, normal, packet_index as index, LIMIT};
 
-// Header: joint axis, contact and body counts, dt, band, hub count,
+// Header: joint axis, contact and body counts, dt, band and hub count
+// (v2 replaces these two fields with a force-friction flag and zero),
 // two factor peaks, budget rejection and number of tangent trials.
 // Axis: 19 geometry scalars, target, cap (-2 lock, -1 stop) or friction,
 // compliance or friction step, accumulated load and bordered ordering.
@@ -75,6 +76,8 @@ fn joint_speed(r: &[f64], bodies: &[f64]) -> f64 {
 
 #[derive(Default)]
 struct Workspace {
+    automatic: bool,
+    layout: Option<friction::layout::Layout>,
     normal: normal::Solver,
     friction: friction::Solver,
     packet: Vec<f64>,
@@ -82,7 +85,7 @@ struct Workspace {
 }
 
 // Joint rows precede triples of contact axes. The sparse solver needs
-// only normals. The bordered solver uses the supplied bandwidth ordering.
+// only normals. Compute the bordered layout lazily and reuse it across trials.
 impl Workspace {
     fn correct(
         &mut self,
@@ -97,7 +100,32 @@ impl Workspace {
         order.clear();
         let packet = &mut self.packet;
         packet.clear();
-        if mixed {
+        if mixed && self.automatic {
+            if self.layout.is_none() {
+                let contacts = header[1] as usize;
+                let pairs: Vec<_> = (joints..count)
+                    .step_by(3)
+                    .chain(0..joints)
+                    .map(|i| {
+                        let row = &rows[i * ROW..];
+                        [0, 1].map(|side| {
+                            if row[side + 2] == 0. {
+                                0
+                            } else {
+                                row[side] as usize
+                            }
+                        })
+                    })
+                    .collect();
+                self.layout = friction::layout::plan(&pairs, contacts, bodies.len() / 6);
+            }
+            let Some(layout) = &self.layout else {
+                header[8] = 1.;
+                return false;
+            };
+            order.extend_from_slice(&layout.axes);
+            packet.extend([count as f64, layout.band as f64, layout.hubs as f64, 1.]);
+        } else if mixed {
             if header[4] == 0. {
                 header[8] = 1.;
                 return false;
@@ -120,6 +148,10 @@ impl Workspace {
             for side in 0..2 {
                 if r[side + 2] == 0. {
                     packet[at + side] = 0.;
+                } else if mixed {
+                    if let Some(layout) = &self.layout {
+                        packet[at + side] = layout.ids[r[side] as usize] as f64;
+                    }
                 }
             }
             let cap = if r[20] == -2. { f64::INFINITY } else { r[20] };
@@ -191,7 +223,7 @@ impl Workspace {
     }
 }
 
-fn solve(p: &mut [f64]) -> Option<bool> {
+fn solve(p: &mut [f64], automatic: bool) -> Option<bool> {
     if !p.iter().all(|x| x.is_finite()) {
         return None;
     }
@@ -200,15 +232,25 @@ fn solve(p: &mut [f64]) -> Option<bool> {
     let count = joints + 3 * index(header[1], LIMIT)?;
     let size = index(header[2], 2 * count)?;
     let h = header[3];
-    let band = index(header[4], count.max(2))?;
+    let band = if automatic {
+        index(header[4], 1)?;
+        0
+    } else {
+        index(header[4], count.max(2))?
+    };
     let hubs = index(header[5], size)?;
-    if count == 0 || h <= 0. || (band != 0 && band < 2) || hubs > count {
+    if count == 0 || h <= 0. || (band != 0 && band < 2) || hubs > count || (automatic && hubs != 0)
+    {
         return None;
     }
     let (original, rest) = rest.split_at_mut_checked(count * ROW)?;
     let (saved, terms) = rest.split_at_mut_checked(6 * size)?;
-    let mut seen = vec![false; count];
-    let mut friction = false;
+    let mut seen = if automatic {
+        vec![]
+    } else {
+        vec![false; count]
+    };
+    let mut friction = automatic && header[4] == 1.;
     for (i, r) in original.chunks_exact(ROW).enumerate() {
         if r[0] == r[1] {
             return None;
@@ -218,9 +260,21 @@ fn solve(p: &mut [f64]) -> Option<bool> {
                 return None;
             }
         }
-        let slot = index(r[23], count - 1)?;
-        if std::mem::replace(&mut seen[slot], true) {
-            return None;
+        if automatic {
+            if r[23] != 0. {
+                return None;
+            }
+            if i >= joints && (i - joints) % 3 != 0 {
+                let base = (i - (i - joints) % 3) * ROW;
+                if r[..4] != original[base..base + 4] {
+                    return None;
+                }
+            }
+        } else {
+            let slot = index(r[23], count - 1)?;
+            if std::mem::replace(&mut seen[slot], true) {
+                return None;
+            }
         }
         if i < joints && (r[21] < 0. || (r[20] < 0. && !matches!(r[20], -1. | -2.))) {
             return None;
@@ -274,7 +328,10 @@ fn solve(p: &mut [f64]) -> Option<bool> {
         at = end;
     }
     header[6..].fill(0.);
-    let mut work = Workspace::default();
+    let mut work = Workspace {
+        automatic,
+        ..Default::default()
+    };
     let mut rows = original.to_vec();
     let mut bodies = saved.to_vec();
     for pass in 1..=12 {
@@ -321,7 +378,13 @@ fn solve(p: &mut [f64]) -> Option<bool> {
 }
 
 pub fn run(p: &mut [f64]) -> i32 {
-    solve(p).map_or(-1, i32::from)
+    solve(p, false).map_or(-1, i32::from)
+}
+
+// v2 header[4] forces the bordered path for contact-only refinements.
+// Header[5] and row[23] are reserved. Layout is computed only on demand.
+pub fn run_v2(p: &mut [f64]) -> i32 {
+    solve(p, true).map_or(-1, i32::from)
 }
 
 #[cfg(test)]

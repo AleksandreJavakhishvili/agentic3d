@@ -1,6 +1,7 @@
 //! Semismooth Newton solve for Coulomb disks, locks, stops and bounded drives.
 //! Input is a fixed layout of impulse axes followed by live loads and speeds.
 //! Publish corrections only after the complete group satisfies the checks.
+pub(crate) mod layout;
 use super::band::{eliminate, stride};
 
 const AXIS: usize = 22;
@@ -74,10 +75,7 @@ impl Solver {
         }
         let size = w + self.direct.len();
         // Recheck the layout budget at the ABI boundary before allocating.
-        let work = n as u64
-            * ((b as u64 + 1).pow(2) + w as u64 * (2 * (b as u64 + 1) + w.min(12) as u64))
-            + (size as u64).pow(3);
-        if work > 72u64.pow(3).max(n as u64 * 1024) {
+        if !layout::fits(n, b, w, self.direct.len()) {
             return None;
         }
         self.changes.resize(w * n, 0.);

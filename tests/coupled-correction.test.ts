@@ -56,3 +56,78 @@ for (const module of [undefined, wasm]) {
     assert.deepEqual(batch.packet.slice(10), input.slice(10))
   })
 }
+
+test('automatic friction layout agrees with the supplied layout for accepted and rejected drives', () => {
+  for (const module of [undefined, wasm]) {
+    const old = variableBatch('coupled_v1', module)
+    const current = variableBatch('coupled_v2', module)
+    for (const gain of [0.1, 1])
+      for (const mu of [0, 0.4]) {
+        const p = carriage(gain, mu)
+        p[velocities + 1] = 1
+        old.resize(p.length).set(p)
+        p[4] = 0
+        for (let i = 0; i < 4; i++) p[10 + 24 * i + 23] = 0
+        current.resize(p.length).set(p)
+        assert.equal(current.run(), old.run())
+        const expected = old.packet.slice()
+        expected[4] = 0
+        for (let i = 0; i < 4; i++) expected[10 + 24 * i + 23] = 0
+        assert.deepEqual(current.packet, expected)
+      }
+  }
+})
+
+test('automatic layout rejects mismatched tangent bodies and reports budget exhaustion atomically', () => {
+  for (const module of [undefined, wasm]) {
+    const batch = variableBatch('coupled_v2', module)
+    const count = 25
+    const p = new Float64Array(10 + count * 72 + 12)
+    p.set([0, count, 2, 1, 1])
+    for (let i = 0; i < count * 3; i++) {
+      const at = 10 + 24 * i
+      p.set([1, 2, 1, 1], at)
+      p[at + 4 + (i % 3)] = 1
+      if (i % 3 === 0) p.set([0, 0.5, 1, 0.1], at + 19)
+    }
+    p[p.length - 12] = -1
+    batch.resize(p.length).set(p)
+    assert.equal(batch.run(), 0)
+    assert.equal(batch.packet[8], 1)
+    assert.deepEqual(batch.packet.slice(10), p.slice(10))
+    p[10 + 24 + 2] = 0
+    batch.packet.set(p)
+    assert.equal(batch.run(), -1)
+    assert.deepEqual(batch.packet, p)
+  }
+})
+
+test('both bindings remap the last moving body into the shared border and conserve momentum', () => {
+  const leaves = 32
+  const state = 10 + 72 * leaves
+  const initial = new Float64Array(state + 6 * (leaves + 1))
+  initial.set([0, leaves, leaves + 1, 1, 1])
+  for (let i = 0; i < leaves; i++) {
+    for (let j = 0; j < 3; j++) {
+      const at = 10 + 72 * i + 24 * j
+      initial.set([i + 1, leaves + 1, 1, 1], at)
+      initial[at + 4 + j] = 1
+      if (!j) initial.set([0, 0.5, 0.5], at + 19)
+    }
+    initial.set([-33, 1], state + 6 * i)
+  }
+  const results = [undefined, wasm].map((module) => {
+    const batch = variableBatch('coupled_v2', module)
+    batch.resize(initial.length).set(initial)
+    assert.equal(batch.run(), 1)
+    const out = batch.packet
+    assert.ok(out[7] > 0 && out[7] < 40 * 3 * leaves)
+    assert.equal(out[8], 0)
+    for (let i = 0; i <= leaves; i++) {
+      assert.ok(Math.abs(out[state + 6 * i] + 32) < 1e-10)
+      assert.ok(Math.abs(out[state + 6 * i + 1] - 32 / 33) < 1e-10)
+    }
+    return out
+  })
+  assert.deepEqual(results[0], results[1])
+})
