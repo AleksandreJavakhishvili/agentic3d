@@ -135,7 +135,7 @@ for (const shape of ['box', 'cylinder']) {
     const angle = box ? 4 : 2
     const spin = (2 * angle * Math.PI) / 180 / 0.01
     const depth = box ? 0.001 : 0.0002
-    async function run(x: number, ccd = true) {
+    async function run(x: number, ccd = true, entry = false) {
       const { scene } = fixture(0, 0, { rotated: true, shape, speed: 0 })
       const part = scene.parts!.ball
       part.position = [x, 0, 0]
@@ -143,7 +143,8 @@ for (const shape of ['box', 'cylinder']) {
       scene.parts!.panel.dimensions = [8, 8, 1]
       const body = scene.physics!.bodies.ball
       if (body.type !== 'dynamic') throw Error('Expected dynamic rotor')
-      body.angularVelocity = [0, 0, spin]
+      if (entry) scene.physics!.contactTiming = 'entry'
+      body.angularVelocity = [0, 0, entry ? spin / 2 : spin]
       body.ccd = ccd
       return simulate(evaluate(scene), 1, 1, {
         profile: true,
@@ -156,6 +157,10 @@ for (const shape of ['box', 'cylinder']) {
     assert.equal(hit.profile!.diagnostics![box ? 'boxSplits' : 'cylinderSplits'], 1)
     const expected = 0.005 - Math.acos((radius - depth) / radius) / spin
     assert.ok(Math.abs(hit.impact!.seconds - expected) < 1e-6)
+    // Half the angular speed leaves the rotor overlapping at the endpoint.
+    const partial = await run(radius - depth, true, true)
+    assert.equal(partial.profile!.diagnostics![box ? 'boxSplits' : 'cylinderSplits'], 1)
+    assert.ok(Math.abs(partial.impact!.seconds - 2 * expected) < 1e-6)
     assert.ok(hit.frames[1].motion!.ball.velocityMmS[0] > 0)
     assert.equal((await run(radius - depth, false)).breakpoint, null)
     assert.equal((await run(radius + depth)).breakpoint, null)
@@ -192,4 +197,16 @@ test('orbiting sphere strikes a mesh while the carrier center stays fixed before
   assert.ok(Math.abs(hit.impact!.fraction - (1 - (angle * 180) / Math.PI) / 2) < 1e-7)
   assert.ok(hit.frames[1].motion!.ball.velocityMmS[0] < 0)
   assert.deepEqual(hit.frames, (await run()).frames)
+})
+
+test('leaving a finite panel preserves free flight across the support plane', async (t) => {
+  const { scene } = fixture(1, 0, { start: 1, speed: 4, lateral: 30, gravity: -1600 })
+  scene.physics!.contactTiming = 'entry'
+  const world = await openPhysics(evaluate(scene))
+  t.after(() => world.free())
+  world.step()
+  const { centerMm, velocityMmS } = world.motion('ball')
+  assert.deepEqual(world.contacts(), [])
+  assert.ok(Math.abs(centerMm[2] - 0.96) < 1e-9)
+  assert.ok(Math.abs(velocityMmS[2] + 12) < 1e-9)
 })

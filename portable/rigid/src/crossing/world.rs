@@ -2,7 +2,7 @@
 //! for simultaneous impacts, including ties with deferred mesh/rotation work.
 use super::{cylinder, poly, sphere, Path};
 use crate::{
-    boxes, contacts, dot,
+    boxes, contacts,
     geometry::{add, cross, local, multiply, norm2, normalized, rotate, scale, sub, vec3, Q, V},
     hypot, LIMIT, PAD, SCRATCH,
 };
@@ -145,17 +145,9 @@ fn departure(path: Path, x: Body, y: Body) -> Result<Option<f64>, ()> {
     if contacts::primitive(&left, &right, false, 0., &mut patch)? < 0 {
         return Ok(None);
     }
-    let normal = &patch[..3];
-    let speed = dot(&path.v, normal);
-    let curvature = dot(&path.a, normal);
-    if speed <= 0. || curvature >= 0. || speed + curvature > SLOP || patch[3].abs() > contacts::GAP
-    {
+    let Some(peak) = path.departure_peak(&patch[..3], patch[3]) else {
         return Ok(None);
-    }
-    let peak = -0.5 * speed / curvature;
-    if peak >= 1. || 0.5 * speed * peak <= contacts::GAP + patch[3].abs() {
-        return Ok(None);
-    }
+    };
     let tail = 1. - peak;
     let remaining = Path {
         p: add(path.p, add(path.v, path.a, peak), peak),

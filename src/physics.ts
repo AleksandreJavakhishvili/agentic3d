@@ -381,7 +381,6 @@ function prepare(frame: Frame) {
         throw Error(
           'Mesh contacts require a standalone box proxy without sensor or walking controller: ' + name,
         )
-      if (parsed.contactTiming) throw Error('Mesh contacts do not support contactTiming entry')
       const geometry = frame.model.meshes[mesh]
       contactMesh = {
         ...(grid && { grid }),

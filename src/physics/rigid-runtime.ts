@@ -11,7 +11,7 @@ type FixedKernel =
   | 'schedule_v2'
   | 'path_v1'
   | 'cylinders_v1'
-  | 'mesh_v1'
+  | 'mesh_v2'
   | 'contacts_v3'
   | 'sheet_v1'
   | 'targets_v1'

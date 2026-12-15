@@ -129,9 +129,15 @@ fn pair_axes(a: &Prism, b: &Prism, mut test: impl FnMut(V) -> bool) -> bool {
 pub(super) fn triangle(path: Path, p: &[f64], cylinder: bool) -> Option<f64> {
     let half = vec3(p);
     let points = [vec3(&p[3..]), vec3(&p[6..]), vec3(&p[9..])];
-    triangle_points(path, half, points, cylinder)
+    triangle_points(path, half, points, cylinder, false)
 }
-pub(super) fn triangle_points(path: Path, half: V, points: [V; 3], cylinder: bool) -> Option<f64> {
+pub(super) fn triangle_points(
+    path: Path,
+    half: V,
+    points: [V; 3],
+    cylinder: bool,
+    entry: bool,
+) -> Option<f64> {
     let mut sweep = Sweep::new(path, 1e-8);
     let shape = Solid::new(half, cylinder);
     if !shape.axes(points, |n, lo, hi| {
@@ -139,7 +145,7 @@ pub(super) fn triangle_points(path: Path, half: V, points: [V; 3], cylinder: boo
     }) {
         return None;
     }
-    sweep.hit(false)
+    sweep.hit(entry)
 }
 
 pub(super) struct Solid {

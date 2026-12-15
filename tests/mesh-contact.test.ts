@@ -124,14 +124,13 @@ for (const backend of ['native', 'rapier']) {
     },
   )
 }
-test('mesh contacts reject sensor, wrong proxy and primitive entry timing', () => {
+test('mesh contacts reject sensors and wrong proxies', () => {
   const { bodies } = ring.physics
-  for (const change of [{ sensor: true }, { shape: 'sphere' }, {}]) {
+  for (const change of [{ sensor: true }, { shape: 'sphere' }]) {
     const s = {
       ...ring,
       physics: {
         ...ring.physics,
-        ...(!Object.keys(change).length ? { contactTiming: 'entry' } : {}),
         bodies: { ...bodies, form: { ...bodies.form, ...change } },
       },
     }

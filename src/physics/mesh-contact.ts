@@ -15,9 +15,15 @@ export function meshContact(body: ContactBody, mesh: ContactBody): Manifold | un
   return meshPatch(mesh, body, center, body.bound + eps)
 }
 
-export function meshEntry(mesh: Body, body: Body, velocity: Vector3, acceleration: Vector3) {
+export function meshEntry(
+  mesh: Body,
+  body: Body,
+  velocity: Vector3,
+  acceleration: Vector3,
+  entry: boolean,
+) {
   if (!velocity.lengthSq() && !acceleration.lengthSq()) return
-  return sweepMesh(mesh, body, velocity, acceleration, eps)
+  return sweepMesh(mesh, body, velocity, acceleration, eps, entry)
 }
 
 // Query each candidate face independently. A separating direction for
@@ -28,6 +34,7 @@ export function meshArcEntry(
   reach: number,
   curvature: number,
   at: (body: Body, t: number) => Body,
+  entry: boolean,
 ) {
   const center = body.position.clone().sub(mesh.position).applyQuaternion(mesh.inverse)
   const poses = new Map<number, { a: Body; b: Body }>([[0, { a: body, b: mesh }]])
@@ -40,8 +47,10 @@ export function meshArcEntry(
     return pair
   }
   if (meshContact(body, mesh)) return
-  const end = pose(1)
-  if (meshContact(end.a, end.b)) return
+  if (!entry) {
+    const end = pose(1)
+    if (meshContact(end.a, end.b)) return
+  }
   let first = 1
   for (const triangle of nearby(mesh.instance.contactMesh!, center, reach + eps)) {
     const vertices = [triangle.a, triangle.b, triangle.c]
@@ -74,6 +83,7 @@ export function meshArcEntry(
       },
       curvature,
       eps,
+      entry,
     )
     if (t !== undefined && t < first) first = t
   }

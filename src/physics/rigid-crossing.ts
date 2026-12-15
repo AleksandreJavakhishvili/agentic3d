@@ -133,7 +133,11 @@ export function rigidCrossings(
         const [mesh, moving] = x.body.instance.contactMesh ? [x, y] : [y, x]
         // Axial spin changes the orientation of the faceted mesh-contact prism.
         const b = moving.body
-        const axial = !moving.arc && b.cylinder && b.spin.lengthSq()
+        const axial =
+          !moving.arc &&
+          b.cylinder &&
+          b.spin.lengthSq() &&
+          (!entry || b.spin.length() * h * b.bound >= 1e-10)
         const t =
           moving.arc || axial || mesh.arc
             ? meshArcEntry(
@@ -146,8 +150,9 @@ export function rigidCrossings(
                   mesh.curvature +
                   (axial ? rotationBounds(moving.root, h).curvature * b.bound : 0),
                 poseAt,
+                entry,
               )
-            : meshEntry(mesh.body, b, v.subVectors(moving.v, mesh.v), moving.a)
+            : meshEntry(mesh.body, b, v.subVectors(moving.v, mesh.v), moving.a, entry)
         select(key, t, b.radius ? 'sphereSplits' : b.cylinder ? 'cylinderSplits' : 'boxSplits')
         return
       }

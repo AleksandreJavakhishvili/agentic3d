@@ -1178,7 +1178,7 @@ test('deferred mesh ties use the same fixed-first ordering as primitive witnesse
 
 test('mesh index retains tied face order and skips degenerate faces on both hosts', () => {
   for (const module of [undefined, wasm]) {
-    const batch = fixedBatch('mesh_v1', 36 + 9 + 11 * 9, module)
+    const batch = fixedBatch('mesh_v2', 36 + 9 + 11 * 9, module)
     batch.packet.set([0, 9, 9, 0, 0])
     batch.packet.set([0, 0, 0, 1, 0, 0, 0, 1, 0], 36)
     for (let i = 0; i < 9; i++) batch.packet.set(i === 3 ? [1, 1, 1] : [0, 1, 2], 45 + i * 3)
@@ -1208,7 +1208,7 @@ test('mesh index retains tied face order and skips degenerate faces on both host
 test('mesh patches span both sides of a seam with identical world supports on both targets', () => {
   for (const cylinder of [0, 1]) {
     const results = [undefined, wasm].map((module) => {
-      const batch = fixedBatch('mesh_v1', 36 + 12 + 22, module)
+      const batch = fixedBatch('mesh_v2', 36 + 12 + 22, module)
       batch.packet.set([0, 12, 2, 0, 0])
       batch.packet.set([-3, -3, 0, 3, -3, 0, 3, 3, 0, -3, 3, 0, 0, 1, 2, 0, 2, 3], 36)
       assert.equal(batch.run(), 0)
@@ -1242,7 +1242,7 @@ test('mesh patches span both sides of a seam with identical world supports on bo
 
 test('sweep across one face defers to a separate endpoint contact for both solids', () => {
   for (const module of [undefined, wasm]) {
-    const batch = fixedBatch('mesh_v1', 36 + 18 + 22, module)
+    const batch = fixedBatch('mesh_v2', 36 + 18 + 22, module)
     batch.packet.set([0, 18, 2, 0, 0])
     batch.packet.set(
       [-3, -3, 0, 3, -3, 0, 0, 3, 0, -3, -3, -2, 3, -3, -2, 0, 3, -2, 0, 1, 2, 3, 4, 5],
@@ -1259,9 +1259,23 @@ test('sweep across one face defers to a separate endpoint contact for both solid
       row[30] = cylinder
       row[11] = row[26] = -4
       assert.equal(batch.run(), 0)
+      row[0] = 5
+      assert.equal(batch.run(), 1)
+      assert.ok(Math.abs(batch.packet[31] - 0.375) < 1e-7)
+      row[0] = 3
       row[11] = row[26] = -3
       assert.equal(batch.run(), 1)
       assert.ok(Math.abs(batch.packet[31] - 0.5) < 1e-7)
+      row[0] = 5
+      row[8] = 0.5
+      row[11] = row[26] = 1
+      row[14] = row[29] = -2
+      for (const radius of [0, 0.5]) {
+        row[16] = radius
+        assert.equal(batch.run(), 1)
+        assert.equal(batch.packet[31], 0.25)
+      }
+      row[16] = row[14] = row[29] = 0
     }
   }
 })

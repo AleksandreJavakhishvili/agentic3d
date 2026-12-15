@@ -85,7 +85,8 @@ impl Face {
 
 // Header | positions | indices | candidate ids | face order and BVH bounds.
 // Modes: 0 build, 1 nearby, 2 nearest sphere contact, 3 translating sweep,
-// 4 polygon manifold (world pose at 9 and 24, up to four points at 6).
+// 4 polygon manifold (world pose at 9 and 24, up to four points at 6),
+// 5 first entry including endpoint overlaps and support departures.
 fn query(p: &mut [f64]) -> Option<usize> {
     if p.len() < HEADER {
         return None;
@@ -123,7 +124,7 @@ fn query(p: &mut [f64]) -> Option<usize> {
         h[5] = index.init(tree)? as f64;
         return Some(0);
     }
-    if !matches!(h[0], 1. | 2. | 3. | 4.)
+    if !matches!(h[0], 1. | 2. | 3. | 4. | 5.)
         || !h[5..31].iter().all(|x| x.is_finite())
         || h[5] < 1.
         || h[5] > n as f64
@@ -152,30 +153,71 @@ fn query(p: &mut [f64]) -> Option<usize> {
     };
     let mut patch = patch::Patch::default();
     let shape = poly::Solid::new(vec3(&h[21..]), h[30] != 0.);
+    let entry = h[0] == 5.;
+    if entry || h[0] == 2. {
+        // A mesh may have several nearby faces. Test initial contact over
+        // the whole local patch before accepting any new face crossing.
+        let reach = if !entry {
+            h[15]
+        } else if r > 0. {
+            r + EPS
+        } else {
+            length(vec3(&h[21..])) + EPS
+        };
+        index.visit(tree, h[5] as usize, path.p, reach, |_, face, closest| {
+            if !entry || r > 0. {
+                let d = sub(path.p, closest);
+                let distance = length(d);
+                if r - distance > depth {
+                    depth = r - distance;
+                    count = if distance > 1e-12 { 1 } else { 2 };
+                    normal = if distance > 1e-12 {
+                        scale(d, 1. / distance)
+                    } else {
+                        normalized(face.cross())
+                    };
+                }
+            } else {
+                let points = face.0.map(|q| rotate(rotation, sub(q, path.p)));
+                patch.include(&shape, points, [0., 0., 0., 1.], [0.; 3]);
+            }
+            true
+        })?;
+        if !entry {
+            if count > 0 {
+                h[31] = depth;
+                h[32..35].copy_from_slice(&normal)
+            }
+            return Some(count);
+        }
+        count = 0;
+        let initial = if r > 0. {
+            (depth >= -EPS).then_some((path, normal, depth))
+        } else {
+            patch.contact().map(|(n, d)| (local, n, d))
+        };
+        if let Some((motion, n, d)) = initial {
+            // A peak only schedules another sweep. Leaving a finite edge
+            // does not itself create a contact or apply an impulse.
+            if let Some(peak) = motion.departure_peak(&n, d) {
+                h[31] = peak;
+                return Some(1);
+            }
+            return Some(0);
+        }
+    }
     let orientation: Q = h[9..13].try_into().ok()?;
     index.visit(tree, h[5] as usize, path.p, h[15], |id, face, closest| {
         if h[0] == 1. {
             output[count] = id as f64;
             count += 1;
-        } else if h[0] == 2. {
-            let d = sub(path.p, closest);
-            let distance = length(d);
-            if r - distance > depth {
-                depth = r - distance;
-                normal = if distance > 1e-12 {
-                    scale(d, 1. / distance)
-                } else {
-                    normalized(face.cross())
-                };
-                count = if distance > 1e-12 { 1 } else { 2 };
-            }
         } else if h[0] == 4. {
             let points = face.0.map(|q| rotate(rotation, sub(q, path.p)));
             patch.include(&shape, points, orientation, vec3(&h[24..]));
         } else if r > 0. {
             let tolerance = (r + EPS).powi(2);
             if norm2(sub(closest, path.p)) <= tolerance
-                || norm2(sub(face.closest(end), end)) <= tolerance
+                || (!entry && norm2(sub(face.closest(end), end)) <= tolerance)
             {
                 endpoint = true;
                 return false;
@@ -183,7 +225,9 @@ fn query(p: &mut [f64]) -> Option<usize> {
             face.sphere_time(path, r, &mut first)
         } else {
             let points = face.0.map(|q| rotate(rotation, sub(q, path.p)));
-            if let Some(t) = poly::triangle_points(local, vec3(&h[21..]), points, h[30] != 0.) {
+            if let Some(t) =
+                poly::triangle_points(local, vec3(&h[21..]), points, h[30] != 0., entry)
+            {
                 first = first.min(t)
             }
         }
@@ -192,14 +236,11 @@ fn query(p: &mut [f64]) -> Option<usize> {
     if h[0] == 4. {
         return Some(patch.write(h));
     }
-    if h[0] == 2. && count > 0 {
-        h[31] = depth;
-        h[32..35].copy_from_slice(&normal)
-    } else if h[0] == 3. && !endpoint && first < 1. {
+    if (entry || h[0] == 3.) && !endpoint && first < 1. {
         // A shared edge can yield a crossing on one face while a different
         // face already touches the primitive. Leave either endpoint to the
         // discrete solver. Only visit these small neighborhoods after a hit.
-        if r == 0. {
+        if !entry && r == 0. {
             let reach = length(vec3(&h[21..])) + EPS;
             for center in [path.p, end] {
                 index.visit(tree, h[5] as usize, center, reach, |_, face, _| {

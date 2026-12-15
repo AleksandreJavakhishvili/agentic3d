@@ -18,6 +18,9 @@ impl Patch {
     fn cut(&mut self, n: V, h: f64) -> bool {
         cut(&mut self.polygon, &mut self.scratch, n, h, EPS)
     }
+    pub fn contact(&self) -> Option<(V, f64)> {
+        self.has_contact().then_some((self.normal, self.depth))
+    }
     pub fn has_contact(&self) -> bool {
         !self.points.is_empty()
     }

@@ -2,7 +2,7 @@ import { Triangle, Vector3 } from 'three'
 import type { ContactBody } from './pair-contact.js'
 import { fixedBatch } from './rigid-runtime.js'
 
-// mesh_v1 keeps the immutable coordinates and index beside query scratch.
+// mesh_v2 keeps the immutable coordinates and index beside query scratch.
 // A WASM build may grow memory, so read the packet again after every run.
 type Geometry = NonNullable<ContactBody['instance']['contactMesh']>
 const cache = new WeakMap<Geometry, ReturnType<typeof fixedBatch>>()
@@ -13,7 +13,7 @@ function prepare(geometry: Geometry, mode: number, center: Vector3, reach: numbe
   if (!batch) {
     const { positions, indices, grid } = geometry
     const faces = indices.length / 3
-    batch = fixedBatch('mesh_v1', header + positions.length + faces * (grid ? 4 : 11))
+    batch = fixedBatch('mesh_v2', header + positions.length + faces * (grid ? 4 : 11))
     batch.packet.set([0, positions.length, faces, grid?.rows ?? 0, grid?.cols ?? 0])
     batch.packet.set(positions, header)
     batch.packet.set(indices, header + positions.length)
@@ -72,13 +72,14 @@ export function sweepMesh(
   velocity: Vector3,
   acceleration: Vector3,
   margin: number,
+  entry: boolean,
 ) {
   const p = body.position.clone().sub(mesh.position).applyQuaternion(mesh.inverse)
   const v = velocity.clone().applyQuaternion(mesh.inverse)
   const a = acceleration.clone().applyQuaternion(mesh.inverse)
   const batch = prepare(
     mesh.instance.contactMesh!,
-    3,
+    entry ? 5 : 3,
     p,
     body.bound + margin + v.length() + a.length(),
     body.radius,
