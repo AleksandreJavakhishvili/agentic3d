@@ -47,6 +47,7 @@ export function queryBatch<Query extends z.output<typeof base>, Hit extends { di
     source?: Collider,
   ) => (shape: Collider, range: number, targetName: string, sourcePart?: string) => Hit | null,
   sweepSource?: (q: Query) => boolean,
+  measure: (q: Query, hit?: Hit) => number = (q, hit) => hit?.distance ?? q.maxDistance,
 ) {
   const layers = new Set(instances.map((b) => b.config.layer ?? 'default'))
   const shapes = instances.map((b) => collider(b, poses[b.name]))
@@ -76,6 +77,7 @@ export function queryBatch<Query extends z.output<typeof base>, Hit extends { di
       }
     })
     let hit: (Hit & HitIdentity) | null = null
+    let limit = measure(q)
     // Instances are sorted by name, so exact ties keep the first body.
     for (let i = 0; i < instances.length; i++) {
       const { name, config, owner } = instances[i]
@@ -91,8 +93,11 @@ export function queryBatch<Query extends z.output<typeof base>, Hit extends { di
       if (source !== undefined && !canCollide(groups[source], groups[i])) continue
 
       for (const { test, sourcePart } of tests) {
-        const candidate = test(shapes[i], hit?.distance ?? q.maxDistance, name, sourcePart)
-        if (candidate && (!hit || candidate.distance < hit.distance))
+        const candidate = test(shapes[i], limit, name, sourcePart)
+        if (!candidate) continue
+        const value = measure(q, candidate)
+        if (!hit || value < limit) {
+          limit = value
           hit = {
             body: owner,
             ...(owner !== name ? { part: name } : {}),
@@ -100,6 +105,7 @@ export function queryBatch<Query extends z.output<typeof base>, Hit extends { di
             layer,
             ...candidate,
           }
+        }
       }
     }
     return hit

@@ -28,6 +28,14 @@ export const castsSchema = z
     z
       .strictObject({
         ...castFields,
+        direction: castFields.direction
+          .optional()
+          .describe('World direction. Omit for a stationary probe.'),
+        maxDistance: z
+          .number()
+          .nonnegative()
+          .max(1e9)
+          .describe('Travel in mm. Use zero with durationSeconds to hold position.'),
         durationSeconds: z
           .number()
           .positive()
@@ -52,6 +60,11 @@ export const castsSchema = z
           .optional()
           .describe('Extra clearance around the probe in mm.'),
       })
+      .refine(
+        (q) => q.maxDistance > 0 || q.durationSeconds !== undefined,
+        'Stationary probes require durationSeconds',
+      )
+      .refine((q) => q.maxDistance === 0 || q.direction !== undefined, 'Moving probes require direction')
       .refine((q) => q.from !== undefined || q.shape !== undefined, 'Specify from or shape'),
   )
   .min(1)
@@ -60,7 +73,8 @@ export const castsSchema = z
     'Sweep convex shapes against rigid bodies. Returns nearest hits in order or null for misses.',
   )
 export type ShapeCast = z.input<typeof castsSchema>[number]
-type ShapeHitWithoutIdentity = CastContact & { timeSeconds?: number; bounds?: CastBounds }
+type ReportBounds = CastBounds & { lowerSeconds?: number; upperSeconds?: number }
+type ShapeHitWithoutIdentity = CastContact & { timeSeconds?: number; bounds?: ReportBounds }
 export type ShapeHit = ShapeHitWithoutIdentity & HitIdentity & { order?: CastOrder }
 type Separation = NonNullable<ReturnType<typeof sweepSeparation>>
 export type CastOrder =
@@ -69,7 +83,7 @@ export type CastOrder =
   | {
       status: 'earlier' | 'ambiguous' | 'unresolved'
       others: number
-      competitor: HitIdentity & { bounds: CastBounds }
+      competitor: HitIdentity & { bounds: ReportBounds }
     }
 
 function ball(radius: number): Convex {
@@ -126,7 +140,14 @@ function probe(s: z.output<typeof shape>): Convex {
     },
   }
 }
-type Query = z.output<typeof castsSchema>[number]
+function parseCasts(queries: ShapeCast[]) {
+  return castsSchema.parse(queries).map((q) => ({
+    ...q,
+    // A stationary pair still needs a unit axis for the separation search.
+    direction: q.direction ?? ([1, 0, 0] as [number, number, number]),
+  }))
+}
+type Query = ReturnType<typeof parseCasts>[number]
 function movingShape(query: Query, source?: Collider) {
   const moving = query.shape ? probe(query.shape) : fitted(source!)
   moving.radius += query.margin ?? 0
@@ -136,33 +157,49 @@ function movingShape(query: Query, source?: Collider) {
 
 type CastWorld = QueryWorld & { velocityAt(name: string, center: Vector3): Vector3 }
 
-// Solve in the translating target frame. Keep the time scale tied to the
-// full query even when an earlier candidate shortens the remaining search.
+// A stationary probe travels zero mm for every candidate. Use elapsed seconds
+// for both the nearest-hit search and its independent ordering check in that case.
+function limitOf(q: Query, hit?: ShapeHitWithoutIdentity) {
+  return q.maxDistance ? (hit?.distance ?? q.maxDistance) : (hit?.timeSeconds ?? q.durationSeconds!)
+}
+
+function intervalOf(q: Query, bounds: ReportBounds & { status: 'bounded' }) {
+  return q.maxDistance
+    ? { lower: bounds.lowerMm, upper: bounds.upperMm }
+    : { lower: bounds.lowerSeconds!, upper: bounds.upperSeconds! }
+}
+
 function targetPath(q: Query, direction: Vector3, world: CastWorld, name: string, center: Vector3) {
   if (q.durationSeconds === undefined) return
   const travel = world.velocityAt(name, center).multiplyScalar(q.durationSeconds)
-  if (travel.x === 0 && travel.y === 0 && travel.z === 0) return
+  if (q.maxDistance && travel.x === 0 && travel.y === 0 && travel.z === 0) return
   const delta = direction.clone().multiplyScalar(q.maxDistance).sub(travel)
   const length = Math.hypot(delta.x, delta.y, delta.z)
   if (!Number.isFinite(length)) throw Error('Nonfinite relative cast path')
   const fraction = (mm: number) => (length ? mm / length : 0)
+  const limit = limitOf(q)
   return {
-    relativeScale: length / q.maxDistance,
+    relativeScale: length / limit,
     axis: length ? delta.set(delta.x / length, delta.y / length, delta.z / length) : direction,
-    range: (mm: number) => length * (mm / q.maxDistance),
-    distance: (mm: number) => q.maxDistance * fraction(mm),
+    range: (value: number) => length * (value / limit),
+    fraction,
     point: (p: [number, number, number], mm: number) =>
       new Vector3(...p).addScaledVector(travel, fraction(mm)).toArray(),
   }
 }
 
-function worldBounds(bounds: CastBounds, path: ReturnType<typeof targetPath>): CastBounds {
-  if (!path || bounds.status !== 'bounded') return bounds
+function worldBounds(q: Query, bounds: CastBounds, path: ReturnType<typeof targetPath>): ReportBounds {
+  if (bounds.status !== 'bounded' || q.durationSeconds === undefined) return bounds
+  const fraction = path?.fraction ?? ((mm: number) => mm / q.maxDistance)
+  const lower = fraction(bounds.lowerMm),
+    upper = fraction(bounds.upperMm)
   return {
     ...bounds,
-    lowerMm: path.distance(bounds.lowerMm),
-    upperMm: path.distance(bounds.upperMm),
-    witnessPoint: path.point(bounds.witnessPoint, bounds.upperMm),
+    lowerMm: path ? q.maxDistance * lower : bounds.lowerMm,
+    upperMm: path ? q.maxDistance * upper : bounds.upperMm,
+    lowerSeconds: q.durationSeconds * lower,
+    upperSeconds: q.durationSeconds * upper,
+    witnessPoint: path ? path.point(bounds.witnessPoint, bounds.upperMm) : bounds.witnessPoint,
   }
 }
 
@@ -179,17 +216,20 @@ function hits(queries: Query[], world: CastWorld): (ShapeHit | null)[] {
         const hit = sweepConvex(moving, origin, axis, fixed, target.center, path?.range(range) ?? range)
         if (!hit) return null
         const result: ShapeHitWithoutIdentity = hit
+        if (query.durationSeconds !== undefined)
+          result.timeSeconds =
+            query.durationSeconds *
+            (path ? path.fraction(hit.distance) : hit.distance / query.maxDistance)
         if (path) {
           if (hit.point) result.point = path.point(hit.point, hit.distance)
-          result.distance = path.distance(hit.distance)
+          result.distance = query.maxDistance * path.fraction(hit.distance)
           result.center = origin.clone().addScaledVector(direction, result.distance).toArray()
         }
-        if (query.durationSeconds !== undefined)
-          result.timeSeconds = query.durationSeconds * (result.distance / query.maxDistance)
         if (query.verify)
           result.bounds = hit.initialContact
             ? { status: 'unresolved', reason: 'initial contact', iterations: 0 }
             : worldBounds(
+                query,
                 castBounds(moving, origin, axis, fixed, target.center, path?.relativeScale),
                 path,
               )
@@ -197,11 +237,12 @@ function hits(queries: Query[], world: CastWorld): (ShapeHit | null)[] {
       }
     },
     (q) => !q.shape,
+    limitOf,
   )
 }
 
 export function castShapes(queries: ShapeCast[], world: CastWorld) {
-  return hits(castsSchema.parse(queries), world)
+  return hits(parseCasts(queries), world)
 }
 
 export type MissCheck = { pairs: number } & (
@@ -209,22 +250,21 @@ export type MissCheck = { pairs: number } & (
 )
 
 export function castReport(queries: ShapeCast[], world: CastWorld) {
-  const parsed = castsSchema.parse(queries)
+  const parsed = parseCasts(queries)
   const castHits = hits(parsed, world)
   const checks = parsed.flatMap((q, i) => {
     if (!q.verify) return []
     const hit = castHits[i]
     const bounds = hit?.bounds
-    if (hit && (bounds?.status !== 'bounded' || bounds.upperMm > q.maxDistance)) {
+    const limit = bounds?.status === 'bounded' ? intervalOf(q, bounds).upper : limitOf(q)
+    if (hit && (bounds?.status !== 'bounded' || limit > limitOf(q))) {
       hit.order = {
         status: 'unresolved',
         reason: bounds?.status === 'bounded' ? 'range boundary' : 'unbounded hit',
       }
       return []
     }
-    return [
-      { ...q, i, pairs: 0, hit, limit: bounds?.status === 'bounded' ? bounds.upperMm : q.maxDistance },
-    ]
+    return [{ ...q, i, pairs: 0, hit, limit }]
   })
   const castMisses: (MissCheck | null)[] = parsed.map(() => null)
   if (checks.length) {
@@ -254,6 +294,7 @@ export function castReport(queries: ShapeCast[], world: CastWorld) {
           if (s) return { distance: s.gapMm, check: s }
           const bounds = hit
             ? worldBounds(
+                q,
                 castBounds(moving, origin, axis, fixed, target.center, path?.relativeScale),
                 path,
               )
@@ -280,8 +321,10 @@ export function castReport(queries: ShapeCast[], world: CastWorld) {
         const selected = hit.bounds!
         let status: 'earlier' | 'ambiguous' | 'unresolved' = 'unresolved'
         if (selected.status === 'bounded' && bounds.status === 'bounded') {
-          if (bounds.upperMm < selected.lowerMm) status = 'earlier'
-          else if (bounds.lowerMm <= selected.upperMm) status = 'ambiguous'
+          const other = intervalOf(parsed[i], bounds)
+          const chosen = intervalOf(parsed[i], selected)
+          if (other.upper < chosen.lower) status = 'earlier'
+          else if (other.lower <= chosen.upper) status = 'ambiguous'
         }
         hit.order = { status, others: pairs, competitor: { ...identity, bounds } }
       }

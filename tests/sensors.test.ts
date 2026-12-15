@@ -58,7 +58,7 @@ for (const backend of ['native', 'rapier']) {
     const frame = evaluate(setup(backend))
     const w = await openPhysics(frame)
     t.after(() => w.free())
-    const q: ShapeCast = { from: 'ball', direction: [1, 0, 0], maxDistance: 20 }
+    const q = { from: 'ball', direction: [1, 0, 0], maxDistance: 20 } satisfies ShapeCast
     assert.equal(w.castShapes([q])[0], null)
     assert.equal(w.castShapes([{ ...q, includeSensors: true }])[0]?.distance, 3.5)
     assert.equal(w.castRays([{ ...q, includeSensors: true }])[0]?.distance, 4.5)

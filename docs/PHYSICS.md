@@ -321,17 +321,29 @@ The probe heads north as the marble moves east. Their starting paths cross after
 
 The probe follows the requested path even with `from`. Each compound target member follows its own tangent, including the contribution from the carrier's spin. The estimate ignores future rotation, acceleration, gravity, impacts and changes to animation or controls. Use short horizons and resample during turns. A driven body with zero sampled velocity stays still in this prediction.
 
-The solver subtracts each target's travel from the probe's travel and compares results in probe millimeters. The hit center and surface point are world coordinates at contact. The verification witness uses the time at the upper bound. To convert either distance bound to seconds, divide by `maxDistance` and multiply by `durationSeconds`. A separation gap stays in physical millimeters. Nearly equal velocities can magnify floating-point uncertainty when converting relative travel to probe distance.
+To check whether a volume stays clear, use `maxDistance: 0` with a duration and omit `direction`. The probe stays at its origin. The engine ranks target arrivals by time, including when several targets reach the same point. Every hit has zero probe travel. An initial overlap also has zero elapsed time. Moving casts still require a direction and rays still require positive range.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/physics.json >/dev/null
+  npm run -s x simulate '{"steps":0,"casts":[{"origin":[-6,0,50],"maxDistance":0,"durationSeconds":0.2,"verify":true,"shape":{"type":"sphere","radius":2}}]}'
+)
+```
+
+The marble must move 26 mm at 260 mm/s to reach the stationary probe. The report gives `distance: 0`, `timeSeconds: 0.1` and `order.status: "first"`. Shorten the duration to 0.09 seconds and the report gives a verified miss.
+
+The solver subtracts each target's travel from the probe's travel. The hit center and surface point are world coordinates at contact. The verification witness uses the time at the upper bound. For timed casts, a bounded result includes `lowerSeconds` and `upperSeconds`. Use these values to check arrival times even when both distance bounds are zero. A separation gap stays in physical millimeters. Nearly equal velocities can magnify floating-point uncertainty when converting relative travel to probe distance.
 
 #### Check a sweep distance
 
-Set `verify: true` on an individual cast to request a second calculation. The example above brackets the first hit at 29 mm. The ordinary query result stays unchanged except for the optional `bounds` field.
+Set `verify: true` on an individual cast to request a second calculation. The Prism Lock example brackets the first hit at 29 mm. The ordinary query result stays unchanged except for the optional `bounds` field.
 
 - With `status: "bounded"`, compare the ordinary distance with `lowerMm` and `upperMm`. The larger absolute difference from either endpoint estimates the worst distance error. A bounded interval can expose a discrepancy with the ordinary query.
 - `separatingAxis` is the unit world direction of the supporting plane used for the lower bound. At the lower distance, project the target and moving probe onto this direction to check separation. At the upper distance, check that the world-space `witnessPoint` lies in both shapes within numerical tolerance.
 - `status: "unresolved"` reports initial contact, a degenerate basis, roundoff or the 128-iteration limit. These hit bounds concern only the reported collider pair. Read the separate order check to compare other bodies.
 
-The second calculation shares fitted geometry and support functions with the fast query. It works in a basis aligned with travel. Each support point of target minus probe gives a feasible displacement. A triangle spanning the travel axis gives a feasible contact by convex combination. Its parallel supporting plane bounds the earliest possible entry. Iteratively replacing one vertex tightens the interval without reading the original distance, normal or simplex. The stopping width is 10⁻⁸ mm or a larger scale-dependent floating-point tolerance. This is a numerical check, outside the Lean proofs. See [reference tests and comparison](PHYSICS-COVERAGE.md#reproduce-the-shape-query-comparison).
+The second calculation shares fitted geometry and support functions with the fast query. It works in a basis aligned with travel. Each support point of target minus probe gives a feasible displacement. A triangle spanning the travel axis gives a feasible contact by convex combination. Its parallel supporting plane bounds the earliest possible entry. Iteratively replacing one vertex tightens the interval without reading the original distance, normal or simplex. The requested width is 10⁻⁸ mm of relative travel, tightened to target 10⁻⁸ mm of probe travel for moving probes or 10⁻⁸ seconds for stationary probes. Floating-point precision can impose a larger scale-dependent tolerance. This is a numerical check, outside the Lean proofs. See [reference tests and comparison](PHYSICS-COVERAGE.md#reproduce-the-shape-query-comparison).
 
 #### Check the first obstacle
 

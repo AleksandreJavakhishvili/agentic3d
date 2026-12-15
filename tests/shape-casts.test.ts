@@ -654,6 +654,24 @@ for (const backend of ['native', 'rapier']) {
       { ...parallel, origin: [-25, 0, 50], maxDistance: 26 },
       { ...parallel, maxDistance: 26 },
     ])
+    const watch: ShapeCast = {
+      shape: q.shape,
+      origin: [-6, 0, 50],
+      durationSeconds: 0.2,
+      maxDistance: 0,
+      verify: true,
+    }
+    const {
+      castHits: [held, inside],
+      castMisses: misses,
+    } = w.castReport([watch, { ...watch, origin: [0, 0, 0] }, { ...watch, origin: [0, 0, 70] }])
+    assert.equal(held?.body, 'marble')
+    assert.equal(held.order?.status, 'first')
+    near(held.timeSeconds!, 0.1)
+    near(held.point![0], -8)
+    assert.equal(inside?.body, 'tray')
+    assert.equal(inside.timeSeconds, 0)
+    assert.equal(misses![2]?.status, 'separated')
     assert.equal(snapshot, null)
     assert.equal(crossing?.order?.status, 'first')
     const d = 26 - 8 / Math.SQRT2
@@ -696,6 +714,38 @@ for (const backend of ['native', 'rapier']) {
         castHits: [first, tie],
         castMisses,
       } = w.castReport([{ ...q, exclude: ['c'] }, q, { ...q, exclude: ['b', 'c'], maxDistance: 19 }])
+      const watch: ShapeCast = { shape: path.shape, maxDistance: 0, durationSeconds: 1, verify: true }
+      const {
+        castHits: [arrival, onlyB, none],
+        castMisses: clear,
+      } = w.castReport([watch, { ...watch, exclude: ['c'] }, { ...watch, durationSeconds: 0.4 }])
+      assert.equal(arrival?.body, 'c')
+      assert.equal(arrival.order?.status, 'first')
+      assert.equal(arrival.distance, 0)
+      near(arrival.timeSeconds!, 70 / 155)
+      assert.deepEqual(arrival.center, [0, 0, 0])
+      near(arrival.point![0], 2)
+      const interval = arrival.bounds
+      assert.ok(interval?.status === 'bounded')
+      assert.equal(interval.lowerMm, 0)
+      assert.equal(interval.upperMm, 0)
+      assert.ok(interval.lowerSeconds! <= 70 / 155 && interval.upperSeconds! >= 70 / 155)
+      near(interval.witnessPoint[0], 2)
+      const simultaneous = w.castReport([{ ...watch, origin: [8, 0, 0] }]).castHits[0]
+      assert.equal(simultaneous?.body, 'b')
+      near(simultaneous.timeSeconds!, 0.4)
+      assert.equal(simultaneous.order?.status, 'ambiguous')
+      if (simultaneous.order?.status === 'ambiguous') {
+        const competitor = simultaneous.order.competitor
+        assert.equal(competitor.body, 'c')
+        assert.ok(competitor.bounds.lowerSeconds! <= 0.4 && competitor.bounds.upperSeconds! >= 0.4)
+      }
+      near(onlyB!.timeSeconds!, 0.5)
+      assert.equal(none, null)
+      assert.equal(clear![2]?.status, 'separated')
+      assert.throws(() => w.castShapes([{ ...watch, durationSeconds: undefined }]), /durationSeconds/)
+      assert.throws(() => w.castShapes([{ ...watch, maxDistance: 1 }]), /direction/)
+      assert.throws(() => w.castRays([{ direction: [1, 0, 0], maxDistance: 0 }]))
       assert.equal(first?.body, 'b')
       near(first.timeSeconds!, 0.4)
       checkBounds(first, 8)
@@ -735,11 +785,12 @@ test('timed sweeps against multiple moving spheres match quadratic roots in seco
   )
   t.after(() => w.free())
   let hits = 0
-  for (let i = 0; i < 1000; i++) {
+  for (let i = 0; i < 2000; i++) {
     const origin = vector(80),
       direction = vector(1),
       durationSeconds = 0.1 + random()
-    const velocity = new Vector3(...direction).setLength(60 / durationSeconds)
+    const maxDistance = i >= 1000 ? 0 : 60
+    const velocity = new Vector3(...direction).setLength(maxDistance / durationSeconds)
     let earliest = Infinity,
       name
     for (const b of targets) {
@@ -757,16 +808,17 @@ test('timed sweeps against multiple moving spheres match quadratic roots in seco
     const {
       castHits: [hit],
       castMisses,
-    } = w.castReport([{ ...path, origin, direction, durationSeconds, maxDistance: 60, verify: true }])
+    } = w.castReport([{ ...path, origin, direction, durationSeconds, maxDistance, verify: true }])
     assert.equal(hit?.body, name)
     if (hit) {
       hits++
       near(hit.timeSeconds!, earliest)
       if (earliest > 0) {
-        checkBounds(hit, (60 * earliest) / durationSeconds)
+        const interval = checkBounds(hit, (maxDistance * earliest) / durationSeconds)
+        assert.ok(interval.lowerSeconds! <= earliest && earliest <= interval.upperSeconds!)
         assert.equal(hit.order?.status, 'first')
       }
     } else assert.equal(castMisses![0]?.status, 'separated')
   }
-  assert.ok(hits > 50 && hits < 950)
+  assert.ok(hits > 50 && hits < 1950)
 })
