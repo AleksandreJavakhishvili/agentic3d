@@ -1,0 +1,146 @@
+[
+  {
+    "design": "full",
+    "floor": "part1",
+    "planeZ": 0,
+    "tolerance": 0.001,
+    "objects": 107,
+    "deltaZ": 0.18251310449615943,
+    "before": {
+      "clearance": -0.18251310449615943,
+      "state": "embedded",
+      "embedded": 2,
+      "lowestCount": 2,
+      "lowest": [
+        {
+          "name": "part6",
+          "clearance": -0.18251310449615943,
+          "point": [
+            -51.44668022964339,
+            -5.2291703937362e-15,
+            -0.18251310449615943
+          ]
+        },
+        {
+          "name": "part43",
+          "clearance": -0.18251310449615943,
+          "point": [
+            51.44668022964339,
+            -5.2291703937362e-15,
+            -0.18251310449615943
+          ]
+        }
+      ]
+    },
+    "verified": {
+      "clearance": 0,
+      "state": "contact",
+      "embedded": 0,
+      "lowestCount": 2,
+      "lowest": [
+        {
+          "name": "part6",
+          "clearance": 0,
+          "point": [
+            -51.44668022964339,
+            -5.2291703937362e-15,
+            0
+          ]
+        },
+        {
+          "name": "part43",
+          "clearance": 0,
+          "point": [
+            51.44668022964339,
+            -5.2291703937362e-15,
+            0
+          ]
+        }
+      ]
+    },
+    "independentCheck": [
+      {
+        "name": "part6",
+        "clearance": 0,
+        "state": "contact"
+      },
+      {
+        "name": "part43",
+        "clearance": 0,
+        "state": "contact"
+      }
+    ]
+  },
+  {
+    "design": "subject",
+    "floor": "part219",
+    "planeZ": 0,
+    "tolerance": 0.001,
+    "objects": 218,
+    "deltaZ": 0,
+    "before": {
+      "clearance": 0.000029635063150124097,
+      "state": "contact",
+      "embedded": 0,
+      "lowestCount": 2,
+      "lowest": [
+        {
+          "name": "part6",
+          "clearance": 0.000029635063150124097,
+          "point": [
+            -61.585542904153726,
+            -5.506765201462811e-15,
+            0.000029635063150124097
+          ]
+        },
+        {
+          "name": "part107",
+          "clearance": 0.000029635063150124097,
+          "point": [
+            61.585542904153726,
+            -5.506765201462811e-15,
+            0.000029635063150124097
+          ]
+        }
+      ]
+    },
+    "verified": {
+      "clearance": 0.000029635063150124097,
+      "state": "contact",
+      "embedded": 0,
+      "lowestCount": 2,
+      "lowest": [
+        {
+          "name": "part6",
+          "clearance": 0.000029635063150124097,
+          "point": [
+            -61.585542904153726,
+            -5.506765201462811e-15,
+            0.000029635063150124097
+          ]
+        },
+        {
+          "name": "part107",
+          "clearance": 0.000029635063150124097,
+          "point": [
+            61.585542904153726,
+            -5.506765201462811e-15,
+            0.000029635063150124097
+          ]
+        }
+      ]
+    },
+    "independentCheck": [
+      {
+        "name": "part6",
+        "clearance": 0.000029635063150124097,
+        "state": "contact"
+      },
+      {
+        "name": "part107",
+        "clearance": 0.000029635063150124097,
+        "state": "contact"
+      }
+    ]
+  }
+]

@@ -1,0 +1,54 @@
+// Indexed mesh records are shared by every instance in this call. Matrices
+// map normalized local positions to world mm or the metering camera frame.
+import { Matrix4 } from 'three'
+import { fixedBatch } from './physics/rigid-runtime.js'
+import type { Model } from './types.js'
+
+export function meshPacket(
+  model: Model,
+  names: string[],
+  options: {
+    kernel: 'mesh_extents_v1' | 'visibility_v1'
+    prefix?: number[]
+    suffix?: number[]
+    minSize?: number
+    view?: Matrix4
+    selected?: Set<string>
+    module?: WebAssembly.Module
+  },
+) {
+  const { prefix = [], suffix = [], minSize = 0, view, selected } = options
+  const meshIds = new Map<string, number>()
+  const header = prefix.length + 2 + suffix.length
+  let size = header + 18 * names.length
+  for (const name of names) {
+    const { mesh } = model.objects[name]
+    if (meshIds.has(mesh)) continue
+    meshIds.set(mesh, meshIds.size)
+    const { positions, indices } = model.meshes[mesh]
+    size += 2 + positions.length + indices.length
+  }
+  const batch = fixedBatch(options.kernel, Math.max(size, minSize), options.module)
+  const input = batch.packet
+  input.set([...prefix, meshIds.size, names.length, ...suffix])
+  let offset = header
+  for (const mesh of meshIds.keys()) {
+    const { positions, indices } = model.meshes[mesh]
+    input.set([positions.length, indices.length], offset)
+    input.set(positions, offset + 2)
+    input.set(indices, offset + 2 + positions.length)
+    offset += 2 + positions.length + indices.length
+  }
+  const matrix = new Matrix4()
+  for (const name of names) {
+    const instance = model.objects[name]
+    input[offset] = meshIds.get(instance.mesh)!
+    input[offset + 1] = Number(!selected || selected.has(name))
+    input.set(
+      view ? matrix.fromArray(instance.matrix).premultiply(view).elements : instance.matrix,
+      offset + 2,
+    )
+    offset += 18
+  }
+  return batch
+}

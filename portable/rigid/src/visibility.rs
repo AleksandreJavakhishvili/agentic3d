@@ -2,14 +2,7 @@
 //! heuristic. Geometry is shared across instances. All indices are zero based.
 use crate::geometry::V;
 
-fn integer(x: f64) -> Option<usize> {
-    (x >= 0. && x <= u32::MAX as f64 && x.fract() == 0.).then_some(x as usize)
-}
-fn take<'a>(p: &mut &'a [f64], n: usize) -> Option<&'a [f64]> {
-    let (first, rest) = p.split_at_checked(n)?;
-    *p = rest;
-    Some(first)
-}
+use crate::mesh_packet::{integer, meshes, take, transform};
 struct Image {
     w: usize,
     h: usize,
@@ -107,21 +100,7 @@ fn raster(mut input: &[f64]) -> Option<(u32, Vec<u8>)> {
     {
         return None;
     }
-    let mut meshes = Vec::new();
-    for _ in 0..mesh_count {
-        let sizes = take(&mut input, 2)?;
-        let xyz = take(&mut input, integer(sizes[0])?)?;
-        let indices = take(&mut input, integer(sizes[1])?)?;
-        if xyz.len() % 3 != 0 || indices.len() % 3 != 0 || xyz.iter().any(|v| !v.is_finite()) {
-            return None;
-        }
-        for &v in indices {
-            if integer(v)? >= xyz.len() / 3 {
-                return None;
-            }
-        }
-        meshes.push((xyz, indices));
-    }
+    let meshes = meshes(&mut input, mesh_count)?;
     let mut image = Image {
         w,
         h,
@@ -140,12 +119,8 @@ fn raster(mut input: &[f64]) -> Option<(u32, Vec<u8>)> {
         }
         points.clear();
         for p in xyz.chunks_exact(3) {
-            let project = |i: usize| m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i];
-            points.push([
-                w as f64 / 2. + project(0) * scale,
-                h as f64 / 2. - project(1) * scale,
-                project(2),
-            ]);
+            let [x, y, z] = transform(m, p);
+            points.push([w as f64 / 2. + x * scale, h as f64 / 2. - y * scale, z]);
         }
         for tri in indices.chunks_exact(3) {
             image.draw(

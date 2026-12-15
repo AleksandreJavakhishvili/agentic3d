@@ -314,6 +314,28 @@ const baked = await studio.call('bake_fusion', {
 
 See the [editable grip comparison](../benchmarks/fibers/README.md#editable-grip) for measured storage, geometry and timing.
 
+## Place an assembly on a floor
+
+Use `ground_assembly` from CLI, SDK or MCP to move a static product vertically as a unit. Build the native bindings with `npm run rigid:build`. Preview using the current base revision, then repeat with `preview: false` to apply the verified translation. An assembly already within tolerance keeps its original revision.
+
+```ts
+const { revision: base } = await studio.call('inspect', { select: [] })
+const request = { base, label: 'Seat product', floor: 'plinth' }
+const preview = await studio.call('ground_assembly', { ...request, preview: true })
+console.log(preview.before, preview.deltaZ, preview.verified)
+```
+
+Choose exactly one of the following.
+
+- `floor` names an authored, unrotated, top-level box. Its top face sets the plane. The selected geometry must fit within the box in XY. The floor and its children remain fixed.
+- `planeZ` sets an infinite horizontal plane in world millimetres. No modeled floor is automatically excluded in this mode.
+
+Omit both selection arrays to move all eligible roots and prefab instances. Supply `parts` or `instances` to move only named roots and their descendants. The lowest referenced mesh vertex determines the translation. Child coordinates and prefab definitions stay unchanged. The operation requires an assembly without animation, physics or a game. It preserves orientation, so additional feet may remain above the plane. It does not check stability, compression, or collisions with other objects.
+
+In each measurement, `clearance` is signed in mm, positive above the plane. The default tolerance is 0.001 mm. `embedded` counts objects extending below the tolerance band. `lowestCount` counts objects within tolerance of the assembly minimum. The first 16 appear in `lowest`, with one world point each. To check particular feet or measure a support polygon, use [support](#check-and-seat-supports).
+
+For an in-memory project, `groundAssembly(evaluate(scene), { floor: 'plinth' })` returns the evaluated frame, position patch and report without writing a revision. An optional third argument accepts the compiled rigid WebAssembly module. See [the two headphone designs](../benchmarks/headphones/README.md#floor-contact).
+
 ## Check and seat supports
 
 Use `support` through the CLI, SDK or MCP for feet, stands or mounting pads on an infinite horizontal plane. Pick 1–64 visible object IDs and supply the world height in millimetres. For example, with the round four Pip scene loaded, test a hypothetical vertical load at the world origin.

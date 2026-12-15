@@ -32,6 +32,7 @@ tube(gold,[[-.6,0,1.9],[.6,0,1.9]],.1,['round','round'])
 // light(position,size,power,hex?,target?) power 0..1e6, white aimed at camera target by default.
 light([-4,-5,7],4,600)
 light([4,1,4],3,220)
+// For a separate flat floor from add('box',...), pass ground:{floor:floorId} to save to move the product together.
 // scene(eye,target,span) returns JSON. save writes scene.json and result.png in cwd.
 // Orthographic, 1024 square, 64 samples denoised. Options include backend, width, height, samples, lens:{aperture,focusDistance} in mm.
 // Choose exposure:-8..8 stops OR autoExposure:true. For a dominant floor try autoExposure:{objects:'auto',targetLuma:145} (0..255). Lower the target for dark products. Reuse returned exposure across variants.

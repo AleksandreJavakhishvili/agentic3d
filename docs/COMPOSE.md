@@ -44,6 +44,18 @@ Use at most 32 segments total. Each radius must cover at least 1.5 grid cells. I
 
 Use the ID returned by `mat` when referring to a label with spaces. For example, `mat('Dark oak', '#422200')` returns `Dark_oak`. The helper trims whitespace and converts internal whitespace runs to underscores. Duplicate IDs are rejected. A zero fillet in `box` produces a sharp primitive.
 
+## Floor placement
+
+Use a box ID to seat a static product before saving and rendering. Keep the floor flat and large enough for the whole selection. Run `npm run rigid:build` first.
+
+```ts
+const floor = add('box', mat('floor', '#d3d1cb'), [0, 0, -2], [100, 100, 4])
+const shot = await save([3, -15, 6], [0, 0, 1.5], 5, { ground: { floor } })
+console.log(shot.ground)
+```
+
+The saved scene and PNG use the same corrected placement. The builder keeps the authored coordinates. By default every other part moves together, including any backdrop. Set `ground: { floor, parts: [body, lid] }` to limit the selection. See [assembly grounding](MODELING.md#place-an-assembly-on-a-floor) for limits.
+
 ## Automatic exposure
 
 Build the Rust bindings with `npm run rigid:build` before metering. Pass `autoExposure: true` to meter the full model. For a product against a large studio floor or wall, try `autoExposure: { objects: 'auto' }`. The returned `excludedBackdrop` reports the object ID that the meter ignored, or null if it used the whole model. For exact control, select the subject with IDs returned by the builder. This example ignores the backdrop when choosing exposure. Lighting and reflections still include it.

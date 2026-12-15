@@ -16,6 +16,7 @@ type FixedKernel =
   | 'two_bone_v1'
   | 'skin_v1'
   | 'visibility_v1'
+  | 'mesh_extents_v1'
   | 'skin_audit_v1'
   | 'loft_v1'
   | 'groom_v1'

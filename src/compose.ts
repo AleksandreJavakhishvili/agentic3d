@@ -1,3 +1,4 @@
+import { groundAssembly, type GroundOptions } from './ground.js'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { z } from 'zod'
@@ -129,17 +130,20 @@ export function compose(name: string) {
     span: number,
     options: Partial<TraceOptions> & {
       lens?: Lens
+      ground?: GroundOptions
       exposure?: number
       autoExposure?: boolean | z.input<typeof meterSchema>
     } = {},
     dir = '.',
   ) {
-    const { autoExposure, exposure: fixedExposure, lens, ...render } = options
+    const { ground, autoExposure, exposure: fixedExposure, lens, ...render } = options
     if (autoExposure && fixedExposure !== undefined)
       throw Error('Choose either fixed exposure in stops or autoExposure')
     const project = scene(eye, target, span, lens)
     if (fixedExposure !== undefined) project.exposure = sceneSchema.shape.exposure.parse(fixedExposure)
-    const frame = evaluate(project)
+    const initial = evaluate(project)
+    const placement = ground ? groundAssembly(initial, ground) : undefined
+    const frame = placement?.frame ?? initial
     const settings: TraceOptions = {
       width: 1024,
       height: 1024,
@@ -157,6 +161,7 @@ export function compose(name: string) {
     await writeFile(join(dir, 'scene.json'), JSON.stringify({ ...frame.scene, exposure }))
     await writeFile(join(dir, 'result.png'), shot.png)
     return {
+      ...(placement && { ground: placement.report }),
       backend: shot.backend,
       elapsedMs: shot.elapsedMs,
       exposure,

@@ -99,6 +99,12 @@ function edgeDistance(a: XY, b: XY, p: XY) {
   return cross(a, b, p) / Math.hypot(a[0] - b[0], a[1] - b[1])
 }
 
+// Allow for roundoff when a transformed mesh lies exactly on the plane.
+export function supportState(clearance: number, tolerance: number) {
+  const band = tolerance + 1e-9
+  return clearance > band ? 'floating' : clearance < -band ? 'embedded' : 'contact'
+}
+
 export function measureSupport(
   { model }: Frame,
   { objects, planeZ, tolerance, loadXY }: Omit<Options, 'seat' | 'minMargin'>,
@@ -115,9 +121,7 @@ export function measureSupport(
     let bottom = Infinity
     for (const i of indices) bottom = Math.min(bottom, points[i].z)
     const clearance = bottom - planeZ
-    // Allow for roundoff when a transformed mesh lies exactly on the plane.
-    const band = tolerance + 1e-9
-    const state = clearance > band ? 'floating' : clearance < -band ? 'embedded' : 'contact'
+    const state = supportState(clearance, tolerance)
     if (state === 'contact') {
       // Clip to the upper edge of the tolerance band. The lower edge is
       // already below the entire part. Include cuts through triangle edges.

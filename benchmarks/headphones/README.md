@@ -47,3 +47,11 @@ node --import tsx benchmarks/headphones/control.ts /tmp/headphones-review
 ```
 
 Serve this benchmark folder over HTTP to open index.html. The control output folder contains separate wipe reviews and fresh metrics. For new artist tasks, run `node benchmarks/headphones/usage.mjs FULL_LOG SUBJECT_LOG BLENDER_LOG 1 0.1 5` with isolated single-task logs. Publish only aggregates.
+
+## Floor contact
+
+A geometry check after judging found that the first design's trim rings passed 0.182513 mm through the floor. Moving all 107 product objects together by that distance brought both rings to zero clearance. The other design's two lowest surfaces were 0.000030 mm above the floor, within the default 0.001 mm tolerance. No edit was needed there.
+
+The [measurements](clearance.json) cover both Agentic3D designs. The script checks native and WebAssembly agreement, independently clips the named contact meshes to the tolerance band and repeats the operation to check for drift. These are static placement checks. The Blender contact was not measured. The original artist renders and scores remain unchanged.
+
+After generating both scenes, run `node --import tsx benchmarks/headphones/ground.ts /tmp/headphones-ground` from the studio root on a Metal host. Open `full.html` in the output folder to compare the original with the corrected render. The change is smaller than a pixel at the original camera scale.

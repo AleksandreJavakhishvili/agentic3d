@@ -1,3 +1,4 @@
+import { groundAssembly, groundShape } from './ground.js'
 import { auditSkin, skinAuditShape } from './characters/audit.js'
 import { bindArm, reachArm } from './characters/reach.js'
 import { armShape, buildArm } from './characters/index.js'
@@ -792,6 +793,18 @@ export const commands = {
       const record = store.get(a.revision)
       const scene = variant(record.scene, a.changes)
       return { revision: record.revision, ...(await auditGaps(scene, a)) }
+    },
+  ),
+  ground_assembly: command(
+    'Place static parts and instances together on one horizontal floor. Defaults to all roots except the floor. Preview leaves history unchanged. Reports lowest points in world mm.',
+    { ...write, ...groundShape, preview: z.boolean().default(false) },
+    (store, { base, label, preview, ...args }) => {
+      const { frame, report } = groundAssembly(evaluate(store.get(base).scene), args)
+      if (!preview && report.deltaZ === 0 && store.get().revision !== base)
+        throw Error('Revision conflict. Inspect the latest revision before editing.')
+      const applied = !preview && report.deltaZ !== 0
+      const revision = applied ? store.commit(base, label, frame.scene).revision : base
+      return { revision, applied, ...report }
     },
   ),
   support: command(

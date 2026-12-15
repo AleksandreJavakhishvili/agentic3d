@@ -1,4 +1,4 @@
-import { fixedBatch } from './physics/rigid-runtime.js'
+import { meshPacket } from './mesh-packet.js'
 import { Matrix4 } from 'three'
 import { z } from 'zod'
 import { basis } from './optics.js'
@@ -59,7 +59,7 @@ export function meterMask(
     .makeBasis(right, up, forward.negate())
     .setPosition(...camera.eye)
     .invert()
-  const selected = objects && objects !== 'auto' && new Set(objects)
+  const selected = objects && objects !== 'auto' ? new Set(objects) : undefined
   if (selected)
     for (const key of selected)
       if (!Object.hasOwn(model.objects, key)) throw Error('Unknown metering object ' + key)
@@ -68,48 +68,20 @@ export function meterMask(
   const y0 = region ? Math.ceil(region.y * height - 0.5) : 0
   const x1 = region ? Math.ceil((region.x + region.width) * width - 0.5) : width
   const y1 = region ? Math.ceil((region.y + region.height) * height - 0.5) : height
-  const instances = Object.entries(model.objects)
-  const meshIds = new Map<string, number>()
-  let size = 10 + 18 * instances.length
-  for (const [, instance] of instances) {
-    if (meshIds.has(instance.mesh)) continue
-    meshIds.set(instance.mesh, meshIds.size)
-    const { positions, indices } = model.meshes[instance.mesh]
-    size += 2 + positions.length + indices.length
-  }
-  const batch = fixedBatch('visibility_v1', Math.max(size, 1 + Math.ceil((width * height) / 8)), module)
-  const input = batch.packet
-  input.set([
-    width,
-    height,
-    height / camera.span,
-    Number(objects === 'auto'),
-    meshIds.size,
-    instances.length,
-    x0,
-    y0,
-    x1,
-    y1,
-  ])
-  let offset = 10
-  for (const mesh of meshIds.keys()) {
-    const { positions, indices } = model.meshes[mesh]
-    input.set([positions.length, indices.length], offset)
-    input.set(positions, offset + 2)
-    input.set(indices, offset + 2 + positions.length)
-    offset += 2 + positions.length + indices.length
-  }
-  const matrix = new Matrix4()
-  for (const [key, instance] of instances) {
-    input[offset] = meshIds.get(instance.mesh)!
-    input[offset + 1] = Number(!selected || selected.has(key))
-    input.set(matrix.fromArray(instance.matrix).premultiply(view).elements, offset + 2)
-    offset += 18
-  }
+  const names = Object.keys(model.objects)
+  const batch = meshPacket(model, names, {
+    kernel: 'visibility_v1',
+    prefix: [width, height, height / camera.span, Number(objects === 'auto')],
+    suffix: [x0, y0, x1, y1],
+    minSize: 1 + Math.ceil((width * height) / 8),
+    view,
+    selected,
+    module,
+  })
   if (batch.run() !== 0) throw Error('Invalid visibility geometry or crop')
   const output = batch.packet
   const mask = new Uint8Array(output.buffer, output.byteOffset + 8, width * height).slice()
-  const excludedBackdrop = output[0] ? instances[output[0] - 1][0] : null
+  const excludedBackdrop = output[0] ? names[output[0] - 1] : null
   if (!mask.includes(1))
     throw Error('No foreground pixels. Check camera framing or increase resolution.')
   return { mask, excludedBackdrop }
