@@ -7,6 +7,7 @@ const { values } = parseArgs({
     start: { type: 'string', default: '0' },
     count: { type: 'string', default: '60' },
     case: { type: 'string' },
+    pairs: { type: 'boolean' },
     rapier: { type: 'boolean' },
     strict: { type: 'boolean' },
   },
@@ -21,12 +22,12 @@ const seed = integer(values.seed)
 const compare = !!values.rapier
 if (values.case !== undefined) {
   const index = integer(values.case)
-  const fixture = trajectoryCase(seed, index, compare)
+  const fixture = trajectoryCase(seed, index, compare, values.pairs)
   console.log(JSON.stringify({ seed, index, ...fixture }, null, 2))
 } else {
   const start = integer(values.start)
   const count = integer(values.count, 1, Math.min(10000, 2 ** 32 - start))
-  const report = await sweep(seed, start, count, compare)
+  const report = await sweep(seed, start, count, compare, values.pairs)
   console.log(JSON.stringify(report, null, 2))
   if (report.failures.some((f) => values.strict || f.error)) process.exitCode = 1
 }

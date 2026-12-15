@@ -14,7 +14,7 @@ const families = [
 ] as const
 
 // Address cases independently so a shard or replay uses exactly the same inputs.
-export function trajectoryCase(seed: number, index: number, compare = false) {
+export function trajectoryCase(seed: number, index: number, compare = false, pairs = false) {
   const family = families[index % families.length]
   const random = seededRandom((seed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0)
   const between = (lo: number, hi: number) => lo + (hi - lo) * random()
@@ -27,6 +27,63 @@ export function trajectoryCase(seed: number, index: number, compare = false) {
   const duration = steps * dt
   const radiusMm = between(2, 15)
   const g = between(100, 1200)
+  const alternatives = [
+    { backend: 'native' as const, contactTiming: 'entry' as const, substeps: 4 },
+    ...(compare
+      ? [1, 4].map((substeps) => ({ backend: 'rapier' as const, contactTiming: null, substeps }))
+      : []),
+  ]
+  if (pairs) {
+    const family = ['central', 'oblique', 'miss', 'fast'][index % 4]
+    const peerRadius = between(2, 15)
+    const contactDistanceMm = radiusMm + peerRadius
+    const offset =
+      contactDistanceMm *
+      (family === 'miss' ? between(1.05, 1.5) : family === 'central' ? 0 : between(0.1, 0.92))
+    const phi = between(0, 2 * Math.PI)
+    const restitution = between(0.2, 1)
+    const speed = family === 'fast' ? (3 * contactDistanceMm) / dt : between(100, 600)
+    const separation = contactDistanceMm + duration * speed * between(0.2, 0.55)
+    const drift = [between(-30, 30), between(-30, 30), between(-30, 30)]
+    const names = ['left', 'right']
+    const parts = Object.fromEntries(
+      names.map((name, i) => [
+        name,
+        {
+          ...base.parts.marble,
+          dimensions: Array(3).fill(2 * (i ? peerRadius : radiusMm)),
+          position: i
+            ? [separation / 2, offset * Math.cos(phi), offset * Math.sin(phi)]
+            : [-separation / 2, 0, 0],
+        },
+      ]),
+    )
+    const bodies = Object.fromEntries(
+      names.map((name, i) => [
+        name,
+        {
+          ...base.physics.bodies.marble,
+          restitution,
+          mass: between(0.05, 5),
+          velocity: [drift[0] + ((i ? -1 : 1) * speed) / 2, ...drift.slice(1)],
+        },
+      ]),
+    )
+    const scene = sceneSchema.parse({
+      ...base,
+      game: undefined,
+      parts,
+      physics: { ...base.physics, dt, gravity: [0, 0, -g], bodies },
+    })
+    const watches = names.map((body, i) =>
+      ballisticSchema.parse({
+        body,
+        toleranceMm: 1e-5,
+        pair: { other: names[1 - i], contactDistanceMm, restitution, toleranceMmS: 1e-5 },
+      }),
+    )
+    return { family, scene, request: { steps, watches, alternatives } }
+  }
   const tilted = slope || family === 'rebound'
   const degrees = tilted ? between(-24, 24) : 0
   const angle = (degrees * Math.PI) / 180
@@ -87,16 +144,16 @@ export function trajectoryCase(seed: number, index: number, compare = false) {
         ? { plane: { normal, centerOffsetMm: radiusMm, restitution } }
         : {}),
   })
-  const alternatives = [
-    { backend: 'native' as const, contactTiming: 'entry' as const, substeps: 4 },
-    ...(compare
-      ? [1, 4].map((substeps) => ({ backend: 'rapier' as const, contactTiming: null, substeps }))
-      : []),
-  ]
   return { family, scene, request: { steps, watches: [watch], alternatives } }
 }
 
-export async function sweep(seed: number, start: number, count: number, compare: boolean) {
+export async function sweep(
+  seed: number,
+  start: number,
+  count: number,
+  compare: boolean,
+  pairs = false,
+) {
   const groups: Record<
     string,
     {
@@ -115,7 +172,7 @@ export async function sweep(seed: number, start: number, count: number, compare:
   const failures = []
   const distances: Record<string, number[]> = {}
   for (let index = start; index < start + count; index++) {
-    const { family, scene, request } = trajectoryCase(seed, index, compare)
+    const { family, scene, request } = trajectoryCase(seed, index, compare, pairs)
     try {
       const { trials, selected } = await tuneBallistic(scene, request)
       for (const trial of trials) {
@@ -133,16 +190,27 @@ export async function sweep(seed: number, start: number, count: number, compare:
           worstRatio: 0,
         })
         group.runs++
-        const [check] = trial.checks
         if (!trial.passed) {
           group.failed++
           if (trial.error) group.errors++
-          failures.push({ index, key, selected, first: check?.firstMismatch, error: trial.error })
+          const check = trial.checks
+            .filter((c) => c.firstMismatch)
+            .sort((a, b) => a.firstMismatch!.tick - b.firstMismatch!.tick)[0]
+          failures.push({
+            index,
+            key,
+            selected,
+            body: check?.body,
+            first: check?.firstMismatch,
+            error: trial.error,
+          })
         }
-        if (!check) continue
-        const mm = check.peak.errorMm
-        const speed = check.rolling?.peakVelocity.velocity?.errorMmS ?? 0
-        const spin = check.rolling?.peakSpin.spin?.errorRadS ?? 0
+        if (!trial.checks.length) continue
+        const mm = Math.max(...trial.checks.map((c) => c.peak.errorMm))
+        const speed = Math.max(
+          ...trial.checks.map((c) => (c.rolling ?? c.pair)?.peakVelocity.velocity?.errorMmS ?? 0),
+        )
+        const spin = Math.max(...trial.checks.map((c) => c.rolling?.peakSpin.spin?.errorRadS ?? 0))
         ;(distances[key] ??= []).push(mm)
         group.maxMm = Math.max(group.maxMm, mm)
         group.maxMmS = Math.max(group.maxMmS, speed)
@@ -150,7 +218,7 @@ export async function sweep(seed: number, start: number, count: number, compare:
         const [watch] = request.watches
         const ratio = Math.max(
           mm / watch.toleranceMm,
-          speed / (watch.rolling?.toleranceMmS ?? 1),
+          speed / ((watch.rolling ?? watch.pair)?.toleranceMmS ?? 1),
           spin / (watch.rolling?.toleranceRadS ?? 1),
         )
         if (group.worstIndex === null || ratio > group.worstRatio) {
@@ -168,5 +236,5 @@ export async function sweep(seed: number, start: number, count: number, compare:
     group.medianMm = values[Math.ceil(values.length * 0.5) - 1]
     group.p95Mm = values[Math.ceil(values.length * 0.95) - 1]
   }
-  return { seed, start, count, compare, groups, failures }
+  return { seed, start, count, compare, pairs, groups, failures }
 }

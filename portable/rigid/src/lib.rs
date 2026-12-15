@@ -232,6 +232,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| motion::path::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn pair_reference_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| pair_reference::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn rolling_reference_v1() -> i32 {
         PACKET.with_borrow_mut(|p| rolling_reference::run(p))
     }
@@ -394,6 +398,7 @@ mod ballistic;
 mod boxes;
 mod crossing;
 mod geometry;
+mod pair_reference;
 mod rolling_reference;
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "cylinders_v1")]
@@ -443,6 +448,11 @@ pub fn path_v1(packet: Packet<'_>) -> i32 {
     motion::path::run(packet)
 }
 
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "pair_reference_v1")]
+pub fn pair_reference_v1(packet: Packet<'_>) -> i32 {
+    pair_reference::run(packet)
+}
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "rolling_reference_v1")]
 pub fn rolling_reference_v1(packet: Packet<'_>) -> i32 {

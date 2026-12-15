@@ -1836,3 +1836,24 @@ test('slip reference and sustained slide correction match across native and WASM
     assert.ok(Math.abs(pose.packet[25] - c * Math.sin(0.09375)) < 1e-12)
   }
 })
+
+test('two-sphere analytic impact agrees on desktop and WebAssembly at the contact tick', () => {
+  for (const module of [undefined, wasm]) {
+    const check = fixedBatch('pair_reference_v1', 45, module)
+    const p = check.packet
+    // Equal masses swap normal velocities. Both accelerate downwards.
+    p.set([1, 0, 0, 0, 3, 0, 0, 0, 0, -10, 2, 1, 1, 1])
+    p.set([6, 0, 0, -1, 0, 0], 23)
+    p.set([3, 0, -5], 16)
+    p.set([-1, 0, -10], 30)
+    assert.equal(check.run(), 0)
+    assert.equal(p[44], 1)
+    assert.equal(p[22], 0)
+    assert.equal(p[42], 0)
+    p[0] = 2
+    assert.equal(check.run(), 0)
+    assert.deepEqual([...p.slice(19, 22)], [2, 0, -20])
+    p[23] = 1
+    assert.equal(check.run(), -1)
+  }
+})

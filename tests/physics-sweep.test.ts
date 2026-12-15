@@ -31,3 +31,39 @@ test('a sweep mismatch reproduces from the extracted portable scene and agent re
     assert.deepEqual(failure.first, trial.checks[0].firstMismatch)
   }
 })
+
+test('reciprocal pair watches cover collisions, high-speed crossings and misses', async () => {
+  const report = await sweep(42, 0, 32, false, true)
+  assert.deepEqual(report.failures, [])
+  assert.equal(Object.keys(report.groups).length, 8)
+  for (let i = 0; i < 4; i++) {
+    const { scene, request } = trajectoryCase(42, i, false, true)
+    const result = await tuneBallistic(scene, request)
+    const [a, b] = result.trials[0].checks
+    assert.deepEqual([a.body, b.body], ['left', 'right'])
+    assert.equal(a.pair!.impactSeconds, b.pair!.impactSeconds)
+    if (i === 2) assert.equal(a.pair!.impactSeconds, null)
+    else {
+      assert.ok(a.pair!.impactSeconds! > 0)
+      assert.ok(a.pair!.impactSeconds! < request.steps * scene.physics!.dt)
+    }
+  }
+})
+
+test('pair watch can reject velocity alone, and rejects invalid reference states', async () => {
+  const { scene, request } = trajectoryCase(42, 1, false, true)
+  const [watch] = request.watches
+  watch.pair!.restitution = 0
+  watch.toleranceMm = 1e6
+  const { trials, selected } = await tuneBallistic(scene, request)
+  assert.equal(selected, null)
+  const [a, b] = trials[0].checks
+  assert.ok(a.firstMismatch!.velocity!.errorMmS > 1)
+  assert.ok(a.peak.errorMm < watch.toleranceMm)
+  assert.ok(b.passed)
+  watch.pair!.other = watch.body
+  await assert.rejects(tuneBallistic(scene, request), /distinct/)
+  watch.pair!.other = 'right'
+  watch.pair!.contactDistanceMm = 1e6
+  await assert.rejects(tuneBallistic(scene, request), /initial sphere separation/)
+})

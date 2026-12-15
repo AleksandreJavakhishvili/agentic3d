@@ -8,6 +8,7 @@ type FixedKernel =
   | 'sphere_v1'
   | 'motion_v1'
   | 'rolling_v3'
+  | 'pair_reference_v1'
   | 'rolling_reference_v1'
   | 'ballistic_v1'
   | 'bounds_v1'

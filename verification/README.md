@@ -1294,3 +1294,24 @@ The table gives nearest-rank 95th percentiles of each run's largest center error
 | Cylinder slope | 5.03e-12 | 7.51e-12 | 0.578 | 0.974 |
 
 `worstIndex` maximizes the ratio of measured error to tolerance across the checked quantities. Distance percentiles use completed trials only. Check error counts before comparing groups. The native engine explicitly integrates these motion regimes. This sweep measures agreement with ideal single-body formulas. It cannot establish general solver superiority, performance, fidelity to real materials, or accuracy in interacting stacks, vehicles or flight controllers.
+
+## Moving sphere pairs
+
+```sh
+npm run -s physics:sweep -- --pairs --count 1200 --strict > pairs.json
+npm run -s physics:sweep -- --pairs --rapier --count 1200 > both.json
+npm run -s physics:sweep -- --pairs --rapier --case 3 > case.json
+```
+
+Use the same replay steps as above with `--pairs` on the extraction command. The index space is separate from the single-body sweep. Each trial evaluates both reciprocal [pair watches](../docs/PHYSICS.md#verify-two-moving-spheres) and records the larger peak error across the two bodies. Failures identify the earliest mismatching body and tick. Tolerances are 0.00001 mm and 0.00001 mm/s.
+
+Seed 42 gave 300 scenes per family. The table reports 95th-percentile peak center error in mm over 48 ticks. The fast group travels three combined radii per tick in relative motion. The offset for misses exceeds the sum of radii by 5–50 percent.
+
+| Encounter | Native 1 | Native 4 | Rapier 1 | Rapier 4 |
+| --- | ---: | ---: | ---: | ---: |
+| Central | 4.94e-13 | 6.56e-13 | 8.46 | 2.30 |
+| Oblique | 6.27e-13 | 8.81e-13 | 54.5 | 11.9 |
+| Miss | 4.03e-13 | 5.41e-13 | 0.821 | 0.206 |
+| Fast | 3.14e-11 | 2.92e-11 | 2380 | 1290 |
+
+Every native trial passed these idealized checks. Every Rapier trial exceeded at least one tolerance. Gravity integration alone can cause a mismatch even in the miss group. A mismatch does not establish a missed collision. Velocity samples near impact are especially sensitive to differences in collision timing. The comparison covers the two adapters as configured here and excludes friction, stacks and simultaneous impacts.

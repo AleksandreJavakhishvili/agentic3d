@@ -98,9 +98,23 @@ Try the [rebound scene](../examples/rebound.json) after building the Rust bindin
 
 The first run checks 241 positions including tick zero and should pass. The game ends at the first tray contact on tick 12. The second request intentionally predicts a weaker rebound. Expect `ballistic.passed` to be false and `ballistic.firstMismatch.tick` to be 12. Read `peak`, `final` and `firstMismatch` for expected and measured world positions. The error is Euclidean distance in millimetres. The tolerance is inclusive. `rmsMm` includes tick zero.
 
-Omit both `plane` and `rolling` to predict free flight from the measured initial center and velocity under scene gravity. To include rebounds, point `normal` toward the body's side of a stationary infinite plane. The watch normalizes the vector. `centerOffsetMm` is the signed projection of the **center at contact** onto that unit normal. For a sphere on a horizontal floor, add the radius to the floor height. Set the effective normal speed ratio `restitution` from 0 to 1. The center must start on or above the specified plane and gravity must point into it.
+Omit `plane`, `rolling` and `pair` to predict free flight from the measured initial center and velocity under scene gravity. To include rebounds, point `normal` toward the body's side of a stationary infinite plane. The watch normalizes the vector. `centerOffsetMm` is the signed projection of the **center at contact** onto that unit normal. For a sphere on a horizontal floor, add the radius to the floor height. Set the effective normal speed ratio `restitution` from 0 to 1. The center must start on or above the specified plane and gravity must point into it.
 
 The [Rust reference](../portable/rigid/src/ballistic.rs) solves the first contact time from a quadratic. Each subsequent flight lasts the previous rebound duration multiplied by restitution. The reference inverts this geometric sum to locate a sample without stepping through every impact. At finite settling time the normal motion stops. Tangential motion follows gravity throughout. This idealization excludes friction, drag, additional loads, changing support height, resets and game commands. These can explain a mismatch. A disabled watched body ends the request with an error. A pass only establishes agreement at sampled ticks.
+
+### Verify two moving spheres
+
+Use a `pair` watch for one isolated frictionless encounter. For example, this watch expects two spheres with a combined radius of 12 mm and effective restitution of 0.8.
+
+```json
+{"body":"left","toleranceMm":0.00001,"pair":{"other":"right","contactDistanceMm":12,"restitution":0.8,"toleranceMmS":0.00001}}
+```
+
+Set `ballistic` to that object in `simulate` or `trace_game`. For `tune_ballistic`, pass both that watch and its reciprocal in `watches` to require both trajectories to pass. The [generated pair sweep](../verification/README.md#moving-sphere-pairs) builds complete scenes and requests. Use native entry timing and CCD for fast impacts.
+
+The [Rust reference](../portable/rigid/src/pair_reference.rs) takes the two initial centers and velocities from the backend and masses from the scene. Shared gravity cancels in relative motion. The first approaching root of the separation equation determines the normal. Conservation of momentum and the requested restitution set the changes in normal velocity. Tangential motion stays unchanged. At the impact instant the watch expects outgoing velocity. The report includes `pair.impactSeconds` measured from tick zero, even if beyond the sampled interval, or null for no approaching impact. `pair.peakVelocity` gives the worst velocity sample. Either velocity or center error can trigger `firstMismatch`.
+
+Both bodies must start enabled, dynamic, standalone and non-overlapping. The initial reference ignores later collisions with other objects, friction, constraints, actuation and changes in gravity. Those effects can produce legitimate deviations. The requested distance and restitution are independent reference inputs. Supply them explicitly, including when testing a scene with a different material response.
 
 ### Verify sliding and rolling
 
