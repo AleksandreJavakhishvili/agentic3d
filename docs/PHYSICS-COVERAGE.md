@@ -25,7 +25,7 @@ Native plus the shared engine layers covers 18 of the 20 rows at the scopes belo
 | Detect nonblocking trigger volumes | Both backends check relative translation and shortest-arc rotation for every box, cylinder and sphere pairing, including [offset compound members](../tests/compound.test.ts). Checks use animation keys, native CCD subdivisions and Rapier adapter angular subdivisions. Events report the substep, with at most one begin and end per pair. [Sensor tests](../tests/sensors.test.ts) |
 | Drive a walking character | Steps, slope limits, ground snap, wall slides, lifts, [rotating and tilting platforms](GAME.md#tide-dial) and jumps. [Walking tests](../tests/walk.test.ts) |
 | Drive a wheeled vehicle | Raycast suspension, steering, braking, grip and dynamic ground reaction. [Vehicle tests](../tests/vehicle.test.ts) |
-| Cast rays | Query primitive surfaces. [Ray tests](../tests/physics-rays.test.ts) |
+| Cast rays | Query [primitive surfaces](../tests/physics-rays.test.ts) and [rigid triangle meshes](../tests/mesh-rays.test.ts), including openings. |
 | Sweep convex probes | Linear casts against all rigid collider types at sampled poses or with [constant target velocities](PHYSICS.md#predict-a-moving-obstacle). [Shape tests](../tests/shape-casts.test.ts) |
 | Connect bodies with springs or cables | Compliant connections with mounted endpoints. [Spring tests](../tests/springs.test.ts) |
 | Connect rigid bodies | Fixed, ball, hinge and slider constraints. [Joint tests](../tests/joints.test.ts) |
@@ -40,7 +40,7 @@ Native plus the shared engine layers covers 18 of the 20 rows at the scopes belo
 | Workflow | Boundary |
 | --- | --- |
 | Detect collisions between timesteps | Native checks [all six primitive pair types](PHYSICS.md#hidden-rigid-crossings) under specific orientation and motion conditions. Skew cylinder sweeps use the discrete solver’s inscribed prisms. The arc solver covers driven, tumbling and compound rotations, including cylinder pairs with changing axes or orbiting centers. The round parallel and faceted skew models can disagree near alignment. |
-| Attach complex colliders | [Compound colliders](PHYSICS.md#compound-colliders) support fixed, animated and freely moving assemblies on both backends. Dynamic parts support [relative densities and mass inspection](PHYSICS.md#dynamic-compound-mass). Rigid capsules, convex hulls, triangle meshes and terrain remain open. [Tests](../tests/compound.test.ts) |
+| Attach complex colliders | [Compound colliders](PHYSICS.md#compound-colliders) support fixed, animated and freely moving assemblies on both backends. Dynamic parts support [relative densities and mass inspection](PHYSICS.md#dynamic-compound-mass). Rigid contact response for capsules, convex hulls, triangle meshes and terrain remains open. [Tests](../tests/compound.test.ts) |
 
 ## How to interpret the result
 

@@ -4,7 +4,7 @@ import { id } from '../id.js'
 import { poseSampler } from '../animated-pose.js'
 import { boundsReader } from '../world-geometry.js'
 import { castFields } from '../physics/query.js'
-import { raySchema, type RayQuery } from '../physics/rays.js'
+import { beamSchema, type RayQuery } from '../physics/rays.js'
 import { wheelVisuals } from '../physics/vehicle.js'
 import type { Frame, Scene } from '../types.js'
 import type { expandedParts } from './prefabs.js'
@@ -16,7 +16,7 @@ const partBeam = z.strictObject({
   exclude: castFields.exclude,
   includeSensors: castFields.includeSensors,
 })
-export const beamQuery = z.union([raySchema, partBeam])
+export const beamQuery = z.union([beamSchema, partBeam])
 
 export function beamResolver(
   frame: Frame,
@@ -56,7 +56,7 @@ export function beamResolver(
     // Mounted queries start at the fitted collider center. Child transforms
     // are authored relative to the parent origin in unscaled millimeters.
     if (from) origin.sub(box(from).getCenter(new Vector3()))
-    return raySchema.parse({
+    return beamSchema.parse({
       ...filters,
       ...(from ? { from, space: 'local' } : {}),
       origin: origin.toArray(),

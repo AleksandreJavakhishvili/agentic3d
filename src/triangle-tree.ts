@@ -1,4 +1,5 @@
-import { Box3, Triangle, Vector3 } from 'three'
+import type { Geometry } from './types.js'
+import { Box3, type Ray, Triangle, Vector3 } from 'three'
 export type Face = { number: number; triangle: Triangle; center: Vector3 }
 export type Tree = { bounds: Box3; faces: Face[]; children?: [Tree, Tree] }
 
@@ -56,4 +57,42 @@ export function refit(node: Tree) {
     refit(b)
     node.bounds.copy(a.bounds).union(b.bounds)
   }
+}
+
+// Mesh-space queries share vertex storage, splitting only branches a ray
+// visits. Use the same traversal order as the diamond reference tracer for
+// exact edge ties. An exclusive epsilon skips self hits during reflection.
+export function triangleTree({ positions, indices }: Geometry) {
+  const points: Vector3[] = []
+  for (let i = 0; i < positions.length; i += 3) points.push(new Vector3().fromArray(positions, i))
+  const root = surface({ points, indices }, 'mesh rays')
+  const point = new Vector3()
+  function hit(ray: Ray, epsilon = -1) {
+    let nearest: Face | undefined
+    let distance = Infinity
+    function visit(node: Tree) {
+      if (!ray.intersectBox(node.bounds, point)) return
+      if (!node.bounds.containsPoint(ray.origin) && point.distanceTo(ray.origin) > distance) return
+      if (node.faces.length > 6) {
+        const [left, right] = split(node)
+        visit(left)
+        visit(right)
+        return
+      }
+      for (const face of node.faces) {
+        const { a, b, c } = face.triangle
+        if (!ray.intersectTriangle(a, b, c, false, point)) continue
+        const t = point.distanceTo(ray.origin)
+        if (t > epsilon && t < distance) {
+          distance = t
+          nearest = face
+        }
+      }
+    }
+    visit(root)
+    return (
+      nearest && { distance, index: nearest.number, normal: nearest.triangle.getNormal(new Vector3()) }
+    )
+  }
+  return { bounds: root.bounds, hit }
 }

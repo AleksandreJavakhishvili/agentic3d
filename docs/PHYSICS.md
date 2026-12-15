@@ -271,9 +271,38 @@ At spawn, the first hit is the coral barrier 33 mm ahead and the second is the d
 
 - Each ray requires a nonzero `direction` and positive inclusive `maxDistance` in mm. The engine normalizes directions. Set `origin` to a world point, defaulting to zero. With `from`, the origin becomes a world-axis offset from a named collider center. By default directions and offsets stay aligned to world axes as a ball rolls. Set `space: "local"` to follow the rotation of `from`.
 - A body-relative ray skips itself and respects both bodies' current collision filters. A disabled source returns null. A world ray sees all enabled bodies regardless of contact filters. Narrow either query with an optional `layers` allow list or an `exclude` list of body names. Unknown references fail validation.
-- Each result is null on a miss or contains `body`, `layer`, `distance`, world `point` and outward unit `normal`. A ray starting strictly inside a body reports the exit surface. Equal distances resolve in ascending body name order. Queries leave solver state untouched.
-- Both solvers use the same box, sphere and capped cylinder queries against their current poses. These measure fitted colliders. To check rendered pixels and visual occlusion use [game observation](SANDBOX.md#inspect-the-game-camera).
+- Each result is null on a miss or contains `body`, `layer`, `distance`, world `point` and unit `normal`. A ray starting strictly inside a body reports the exit surface. Equal distances resolve in ascending body name order. Queries leave solver state untouched.
+- By default both solvers use the same box, sphere and capped cylinder queries against their current poses. These measure fitted colliders. To check rendered pixels and visual occlusion use [game observation](SANDBOX.md#inspect-the-game-camera).
 - Batch 1 to 128 rays at a time. Each ray counts toward the command's per-sample output budget. The implementation scans bodies linearly and shares transformed collider geometry across a batch. See the [feedback example](SANDBOX.md#steer-from-live-measurements).
+
+### Measure triangle meshes
+
+Use `"surface":"mesh"` on an individual ray or a whole fan to measure rigid parts with holes, bevels or other detail missing from their fitted colliders. The [clearance example](../examples/mesh-clearance.json) has a torus above a tray. Compare two rays through the center and one aimed at the rim.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/mesh-clearance.json >/dev/null
+  npm run -s x simulate '{"steps":0,"rays":[
+    {"origin":[0,0,10],"direction":[0,0,-1],"maxDistance":20},
+    {"origin":[0,0,10],"direction":[0,0,-1],"maxDistance":20,"surface":"mesh"},
+    {"origin":[10,0,10],"direction":[0,0,-1],"maxDistance":20,"surface":"mesh"}
+  ]}'
+)
+```
+
+| Ray | First hit | Distance |
+| --- | --- | ---: |
+| Center, default collider | Top of the torus bounding box | 8 mm |
+| Center, mesh | Tray through the opening | 16 mm |
+| Rim, mesh | Torus surface | 8 mm |
+
+Mesh hits add `triangle`, a zero-based face number in the evaluated mesh of `hit.part ?? hit.body`. Read the three vertex indices starting at `3 * triangle`. The query checks both sides. Its world normal follows triangle winding, so an open or inconsistently wound asset can have inward normals. Material transparency and smooth shading do not change the hit.
+
+The [mesh reader](../src/physics/mesh-ray.ts) indexes each mesh on first use and shares the index across instances and frames within a world. A prepared query reads current rigid poses, disabled bodies and filters. Only rigid bodies and their compound members participate. Visual children without colliders, cloth and fibers are excluded.
+
+Use mesh mode with `castRays`, `prepareRays`, sampled `ray` breakpoints and [rule probes](SANDBOX.md#rule-probes). Contact response, shape casts and continuous `rayTransit` detection still use fitted primitives. A mesh clearance reading alone cannot establish that a simulated object will fit through the opening.
 
 ### Mounted sensors and fan scans
 

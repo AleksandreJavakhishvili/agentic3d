@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from 'three'
 import { collider, sameOrientation } from './collider.js'
 import { sweepConvex, type Convex } from './convex-cast.js'
 import { queryBatch, type QueryWorld } from './query.js'
-import { expandRays, raySchema, type RayQuery, type RayBatch, type RayHit } from './rays.js'
+import { expandRays, beamSchema, type RayQuery, type RayBatch, type RayHit } from './rays.js'
 import { fitted } from './shape-casts.js'
 
 export type TransitOptions = { rays: RayBatch; index: number | 'any' }
@@ -50,6 +50,8 @@ export function rayTransit(options?: TransitOptions, watches: readonly TransitWa
   const all = options ? expandRays(options.rays) : []
   if (index !== 'any' && (!Number.isInteger(index) || !all[index]))
     throw Error('Missing rays entry at index ' + index)
+  if (all.some((q, i) => (index === 'any' || index === i) && q.surface === 'mesh'))
+    throw Error('rayTransit requires collider surfaces. Use a ray stop for mesh samples.')
   // Slot zero is the debugger's earliest hit across its whole batch.
   // Independent game rules retain a first hit each, even in the same tick.
   const batch: (RayQuery & { slot: number; beam: number; target?: string })[] = (
@@ -60,7 +62,7 @@ export function rayTransit(options?: TransitOptions, watches: readonly TransitWa
     beam: index === 'any' ? i : index,
   }))
   watches.forEach(({ query, target }, i) =>
-    batch.push({ ...raySchema.parse(query), slot: i + 1, beam: 0, target }),
+    batch.push({ ...beamSchema.parse(query), slot: i + 1, beam: 0, target }),
   )
   const results = new Map<number, RayTransit>()
   const done = () => results.size === watches.length + Number(!!options)

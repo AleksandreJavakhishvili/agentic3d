@@ -262,6 +262,7 @@ A rule can check a line of sight or an entire swept volume before applying actio
 }
 ```
 
+- To check a sight line through openings in rigid geometry, add `"surface":"mesh"` to the ray probe query. [Mesh measurements](PHYSICS.md#measure-triangle-meshes) report the intersected triangle.
 - Use `kind: "ray"` with one [ray](PHYSICS.md#measure-surfaces-with-rays) or `kind: "cast"` with one [shape query](PHYSICS.md#sweep-a-shape). The latter supports margins, stationary volumes and constant-velocity forecasts. Omit `verify` in rules. Request verification separately through `trace_game.casts`.
 - Use `expect: "hit"` for any hit. An optional `target` checks the nearest body's name after filtering. Other eligible bodies can obstruct it. Use `expect: "clear"` without a target for an unobstructed path. A disabled source blocks either check.
 - The query runs when the trigger and earlier conditions pass. It sees the live world including resets, filter changes and disabled objects from earlier rules in the same tick. Directions use world axes by default. Set `space: "local"` with `from` to follow a rotating body. Distances are in millimetres. For a [fan scan](PHYSICS.md#mounted-sensors-and-fan-scans), use the session or replay trace. A rule checks one ray or shape.

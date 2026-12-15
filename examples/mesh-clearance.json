@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "name": "Mesh ray clearance",
+  "generator": "torus",
+  "parameters": {
+    "radius": 10,
+    "tube": 2
+  },
+  "materials": {
+    "surface": {
+      "kind": "metal",
+      "color": "#e5a447",
+      "roughness": 0.22
+    },
+    "slate": {
+      "kind": "matte",
+      "color": "#224455",
+      "roughness": 0.5
+    }
+  },
+  "parts": {
+    "tray": {
+      "shape": "box",
+      "material": "slate",
+      "dimensions": [
+        36,
+        36,
+        6
+      ],
+      "position": [
+        0,
+        0,
+        -9
+      ]
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "bodies": {
+      "form": {
+        "type": "fixed",
+        "shape": "box"
+      },
+      "tray": {
+        "type": "fixed",
+        "shape": "box"
+      }
+    }
+  },
+  "camera": {
+    "eye": [
+      0,
+      -18,
+      58
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "span": 32
+  },
+  "lights": {
+    "key": {
+      "position": [
+        -50,
+        -80,
+        145
+      ],
+      "power": 4000,
+      "size": 75,
+      "color": "#fff1db"
+    },
+    "fill": {
+      "position": [
+        80,
+        45,
+        80
+      ],
+      "power": 1800,
+      "size": 55,
+      "color": "#dcfaff"
+    }
+  },
+  "exposure": 0
+}

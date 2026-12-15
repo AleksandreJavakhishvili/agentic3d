@@ -13,10 +13,22 @@ import {
   type Collider,
 } from './query.js'
 
-export const raySchema = z.strictObject(castFields).refine(sourceSpace.check, sourceSpace.message)
+export const beamSchema = z
+  .strictObject({ ...castFields, surface: z.literal('collider').optional() })
+  .refine(sourceSpace.check, sourceSpace.message)
+const rayFields = {
+  ...castFields,
+  surface: z
+    .enum(['collider', 'mesh'])
+    .optional()
+    .describe(
+      'Use fitted colliders by default or intersect the triangles of rigid scene parts at the sampled pose.',
+    ),
+}
+export const raySchema = z.strictObject(rayFields).refine(sourceSpace.check, sourceSpace.message)
 const fanSchema = z
   .strictObject({
-    ...castFields,
+    ...rayFields,
     count: z
       .int()
       .min(2)
@@ -73,7 +85,7 @@ export function expandRays(queries: RayBatch): RayQuery[] {
   })
 }
 type XYZ = [number, number, number]
-export type RayHit = HitIdentity & { distance: number; point: XYZ; normal: XYZ }
+export type RayHit = HitIdentity & { triangle?: number; distance: number; point: XYZ; normal: XYZ }
 
 // The closest forward surface can be a cap or either wall root, including
 // the far root when the origin lies inside the finite cylinder.
@@ -135,13 +147,21 @@ export function prepareRays(queries: RayBatch) {
   const local = new Ray(),
     normal = new Vector3()
   return (world: QueryWorld): (RayHit | null)[] =>
-    queryBatch(batch, world, (_, origin, direction) => (shape, range) => {
+    queryBatch(batch, world, (q, origin, direction) => (shape, range, name) => {
       if (candidateDistance(origin, direction, range, shape) === null) return null
       local.origin.copy(origin).sub(shape.center).applyQuaternion(shape.inverse)
       local.direction.copy(direction).applyQuaternion(shape.inverse).normalize()
-      const t = distance(local, shape, normal)
+      let t: number, triangle: number | undefined
+      if (q.surface === 'mesh') {
+        if (!world.meshRay) throw Error('Mesh rays need a scene model')
+        const hit = world.meshRay(name, local, normal)
+        if (!hit) return null
+        t = hit.distance
+        triangle = hit.index
+      } else t = distance(local, shape, normal)
       if (!Number.isFinite(t) || t > range) return null
       return {
+        ...(triangle !== undefined ? { triangle } : {}),
         distance: Math.max(0, t),
         point: origin.clone().addScaledVector(direction, t).toArray(),
         normal: normal.applyQuaternion(shape.rotation).normalize().toArray(),
