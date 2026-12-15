@@ -1,14 +1,33 @@
+import { bandStride, eliminateBand } from './band.js'
 import { bound, impulseResidual, normalGroups, type ElasticRow } from './normal-block.js'
 import type { constraint } from './impulse.js'
 
 type Contact = ReturnType<typeof constraint>
+type Body = Contact['normal']['a']
+
+function busiestBody(axes: Contact['normal'][]) {
+  const counts = new Map<Body, number>()
+  let hub: Body | undefined,
+    max = 0
+  for (const axis of axes)
+    for (const body of [axis.a, axis.b]) {
+      if (!body.invMass) continue
+      const count = (counts.get(body) ?? 0) + 1
+      counts.set(body, count)
+      if (count > max) {
+        hub = body
+        max = count
+      }
+    }
+  return hub
+}
 
 // Interleave joints with contacts in breadth-first order. Only axes
 // sharing a moving endpoint can have a nonzero response. Keep a common
 // column range for all three axes of a contact for the disk derivative.
-function layout(rows: Contact[], joints: ElasticRow[]) {
-  const ordered = joints.length ? normalGroups([...rows, ...joints]).flat() : rows
-  const first = new Map<Contact['normal']['a'], number>()
+function layout(rows: Contact[], joints: ElasticRow[], hub?: Body) {
+  const ordered = joints.length || hub ? normalGroups([...rows, ...joints], hub).flat() : rows
+  const first = new Map<Body, number>()
   const axes: Contact['normal'][] = []
   const contacts: { row: Contact; i: number }[] = []
   const locks: { row: ElasticRow; i: number }[] = []
@@ -28,51 +47,13 @@ function layout(rows: Contact[], joints: ElasticRow[]) {
       upper.push(last)
     }
     for (const body of [row.normal.a, row.normal.b]) {
-      if (!body.invMass) continue
+      if (!body.invMass || body === hub) continue
       const start = first.get(body)
       if (start === undefined) first.set(body, i)
       else band = Math.max(band, last - start)
     }
   }
   return { axes, contacts, locks, lower, upper, band }
-}
-
-// Store column j of row i at band + j - i. Row pivoting can double
-// the upper bandwidth. Swap only the still-live portion of each row.
-export function eliminateBand(matrix: Float64Array[], rhs: Float64Array, band: number) {
-  const n = rhs.length
-  for (let i = 0; i < n; i++) {
-    const below = Math.min(band, n - 1 - i),
-      right = Math.min(2 * band, n - 1 - i)
-    const row = matrix[i]
-    let pivot = 0
-    for (let d = 1; d <= below; d++)
-      if (Math.abs(matrix[i + d][band - d]) > Math.abs(matrix[i + pivot][band - pivot])) pivot = d
-    if (!(Math.abs(matrix[i + pivot][band - pivot]) > 1e-13)) return false
-    if (pivot) {
-      const other = matrix[i + pivot]
-      for (let k = band; k <= band + right; k++) {
-        const value = row[k]
-        row[k] = other[k - pivot]
-        other[k - pivot] = value
-      }
-      ;[rhs[i], rhs[i + pivot]] = [rhs[i + pivot], rhs[i]]
-    }
-    for (let d = 1; d <= below; d++) {
-      const other = matrix[i + d]
-      const ratio = other[band - d] / row[band]
-      if (ratio === 0) continue
-      rhs[i + d] -= ratio * rhs[i]
-      for (let k = band + 1; k <= band + right; k++) other[k - d] -= ratio * row[k]
-    }
-  }
-  for (let i = n - 1; i >= 0; i--) {
-    const right = Math.min(2 * band, n - 1 - i)
-    for (let d = 1; d <= right; d++) rhs[i] -= matrix[i][band + d] * rhs[i + d]
-    rhs[i] /= matrix[i][band]
-    if (!Number.isFinite(rhs[i])) return false
-  }
-  return true
 }
 
 // Semismooth Newton solve of the normal half-line and tangential disk
@@ -82,12 +63,20 @@ export function refineFriction(
   stats?: { peakFrictionEntries: number; frictionBudgetHits: number },
   joints: ElasticRow[] = [],
 ) {
-  if (!rows.length) return false
-  const { axes, contacts, locks, lower, upper, band } = layout(rows, joints)
-  const n = axes.length
-  // Keep the original 72-axis dense work allowance. Narrow graphs
-  // instead pay O(n * band²) and can span the full scene.
-  if (n * (band + 1) ** 2 > Math.max(72 ** 3, n * 32 ** 2)) {
+  if (!rows.length && !joints.length) return false
+  let plan = layout(rows, joints)
+  const n = plan.axes.length
+  const exceeds = (span: number) => n * (span + 1) ** 2 > Math.max(72 ** 3, n * 32 ** 2)
+  let hub: Body | undefined
+  // A body with many neighbors induces a dense block of rank at most
+  // six. Keep its translation and spin as a border on the local band.
+  if (exceeds(plan.band)) {
+    hub = busiestBody(plan.axes)
+    if (hub) plan = layout(rows, joints, hub)
+  }
+  const { axes, contacts, locks, lower, upper, band } = plan
+  const width = hub ? 6 : 0
+  if (exceeds(band + width)) {
     if (stats) stats.frictionBudgetHits++
     return false
   }
@@ -103,20 +92,38 @@ export function refineFriction(
   }
   measure()
   const start = upper.map((last) => Math.max(0, last - band))
+  const changes: number[][] | undefined = hub ? [] : undefined
   const response = axes.map((r, i) => {
     const end = Math.min(n, lower[i] + band + 1)
-    return Float64Array.from(axes.slice(start[i], end), (other) => r.response(other))
+    const values = new Float64Array(end - start[i] + width)
+    for (let j = start[i]; j < end; j++) values[j - start[i]] = r.response(axes[j], hub)
+    if (hub) {
+      const f = r.bodyFactors(hub)
+      changes!.push(f.change)
+      values.set(f.project, end - start[i])
+    }
+    return values
   })
   for (const { row, i } of locks) response[i][i - start[i]] += row.compliance
-  const jac = axes.map(() => new Float64Array(3 * band + 1))
+  const tail = bandStride(band)
+  const jac = axes.map(() => new Float64Array(tail + width))
   if (stats)
     stats.peakFrictionEntries = Math.max(
       stats.peakFrictionEntries,
-      n * (3 * band + 1) + response.reduce((sum, row) => sum + row.length, 0),
+      n * (tail + 2 * width) +
+        (width ? width * bandStride(width - 1) : 0) +
+        response.reduce((sum, row) => sum + row.length, 0),
     )
   const error = new Float64Array(n)
   const velocity = new Float64Array(n)
+  // Local columns shift with the row. Shared velocity columns have
+  // the same offset across the entire matrix, including contact triples.
+  const delta = new Float64Array(width)
   function evaluate(trial: Float64Array, derivative: boolean, correction?: Float64Array) {
+    delta.fill(0)
+    if (correction && changes)
+      for (let j = 0; j < n; j++)
+        for (let k = 0; k < width; k++) delta[k] += changes[j][k] * correction[j]
     let roundoff = 0,
       norm = 0,
       valid = true
@@ -125,7 +132,8 @@ export function refineFriction(
       let magnitude = Math.abs(speed)
       if (correction)
         for (let k = 0; k < response[i].length; k++) {
-          const term = -response[i][k] * correction[start[i] + k]
+          const edge = k - response[i].length + width
+          const term = -response[i][k] * (edge < 0 ? correction[start[i] + k] : delta[edge])
           speed += term
           magnitude += Math.abs(term)
         }
@@ -166,27 +174,32 @@ export function refineFriction(
       const u = length ? x / length : 0,
         v = length ? y / length : 0
       for (let k = 0; k < response[i].length; k++) {
-        const j = start[i] + k
+        const edge = k - response[i].length + width
+        const j = edge < 0 ? start[i] + k : n
+        const normalCol = edge < 0 ? band + j - i : tail + edge
+        const uCol = edge < 0 ? normalCol - 1 : normalCol
+        const vCol = edge < 0 ? normalCol - 2 : normalCol
         const dn = Number(i === j),
           da = Number(a === j),
           db = Number(b === j)
-        jac[i][band + j - i] = active ? normal.mass * response[i][k] : dn
+        jac[i][normalCol] = active ? normal.mass * response[i][k] : dn
         if (stick) {
-          jac[a][band + j - a] = step * response[a][k]
-          jac[b][band + j - b] = step * response[b][k]
+          jac[a][uCol] = step * response[a][k]
+          jac[b][vCol] = step * response[b][k]
         } else {
           // Derivative of cap * normalize(x,y) along column j.
           const cross = u * (db - step * response[b][k]) - v * (da - step * response[a][k])
           const dc = load > 0 ? mu * dn : 0
-          jac[a][band + j - a] = da - u * dc + radial * v * cross
-          jac[b][band + j - b] = db - v * dc - radial * u * cross
+          jac[a][uCol] = da - u * dc + radial * v * cross
+          jac[b][vCol] = db - v * dc - radial * u * cross
         }
       }
     }
     // Joint locks project onto the full line, stops onto a half-line
     // and drives onto their signed effort interval.
     for (const { row, i } of locks) {
-      const step = 1 / response[i][i - start[i]]
+      const step =
+        1 / (hub ? row.normal.response(row.normal) + row.compliance : response[i][i - start[i]])
       const predicted = trial[i] - step * velocity[i]
       const projected = bound(row, predicted)
       const free = predicted === projected
@@ -196,20 +209,22 @@ export function refineFriction(
       if (!derivative) continue
       jac[i].fill(0)
       if (free)
-        for (let j = 0; j < response[i].length; j++)
-          jac[i][band + start[i] + j - i] = step * response[i][j]
+        for (let j = 0; j < response[i].length; j++) {
+          const edge = j - response[i].length + width
+          jac[i][edge < 0 ? band + start[i] + j - i : tail + edge] = step * response[i][j]
+        }
       else jac[i][band] = 1
     }
     return { norm, valid, tolerance }
   }
   function solveDirection(trial: Float64Array) {
-    if (eliminateBand(jac, error, band)) return true
+    if (eliminateBand(jac, error, band, changes)) return true
     if (!locks.some(({ row }) => row.bilateral && row.compliance === 0)) return false
     // Only regularize after a singular pivot. Redundant hard locks may
     // admit several impulses for the same motion.
     evaluate(trial, true)
     for (const { row, i } of locks) if (row.bilateral && row.compliance === 0) jac[i][band] += 1e-9
-    return eliminateBand(jac, error, band)
+    return eliminateBand(jac, error, band, changes)
   }
   let trial = current
   for (let pass = 0; pass < 12; pass++) {

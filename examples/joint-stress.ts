@@ -148,3 +148,24 @@ export function jointImpact({
     },
   })
 }
+
+// Keep geometry and mass distribution identical while varying connectivity.
+export function extendAssembly(
+  scene: ReturnType<typeof jointStress>,
+  length: number,
+  hub?: 'middle' | 'right' | 'left',
+) {
+  const physics = scene.physics!
+  const positions = Array.from({ length }, (_, i) => -6 - 3 * i)
+  let previous = 'left'
+  const names = positions.map((x, i) => {
+    const name = 'extra' + i
+    scene.parts![name] = { ...scene.parts!.left, position: [x, 0, 0] }
+    physics.bodies[name] = { ...physics.bodies.left }
+    physics.joints![name] = { ...physics.joints!.second, a: hub ?? previous, b: name }
+    previous = name
+    return name
+  })
+
+  return { positions, names }
+}

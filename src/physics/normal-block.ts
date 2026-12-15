@@ -10,8 +10,10 @@ export type ElasticRow = Pick<Contact, 'normal' | 'target'> & {
 type Row = (Contact & { compliance?: never; bilateral?: never; maxImpulse?: never }) | ElasticRow
 type Body = Row['normal']['a']
 
-export function normalGroups<T extends Row>(rows: T[]) {
-  return contactGroups(rows, ({ normal }) => [normal.a, normal.b].filter((body) => body.invMass))
+export function normalGroups<T extends Row>(rows: T[], omit?: Body) {
+  return contactGroups(rows, ({ normal }) =>
+    [normal.a, normal.b].filter((body) => body.invMass && body !== omit),
+  )
 }
 
 // A tangential update must leave every normal speed unchanged, including

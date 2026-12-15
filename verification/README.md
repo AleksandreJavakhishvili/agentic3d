@@ -23,6 +23,20 @@ The [reference](joint-impact.ts) replaces the three fixed spheres with a single 
 
 The long-chain test extends the stationary assembly with 9, 10, 32 or 128 unit-mass spheres at 3 mm intervals to the left. For each length it recomputes the center and inertia at link masses of 0.001, 1e-6 and 1e-7. Before incremental velocity updates, the 10-sphere extension at 1e-6 link mass and friction 0.5 missed the rebound by 101.53 mm/s even with enough matrix storage. With a transverse speed of −30 mm/s and friction 0.5, the old dense fallback missed the rebound by 94.23 mm/s at 75 axes. The test requires velocity and spin errors below 1e-8 in mm/s and rad/s, respectively, with no budget or iteration limit hits. It also checks sliding at friction 0.01 and bounds matrix storage at 60 entries per axis for this geometry. These are numerical checks. The storage bound depends on the connection pattern.
 
+The same test connects 13, 32 or 128 additional spheres directly to the middle or struck sphere. The mass distribution stays unchanged, so the same analytic result applies. These 54 branched cases cover zero friction, sliding and sticking. A separate pulse test removes the incoming sphere and checks all 35 bodies against the applied force integrated over one tick divided by their combined mass. Lean checks one recorded balance for each attachment choice with 13 extra bodies. On the middle attachment at link mass 0.001 and friction 0.5, the former fallback gave 7.378 mm/s after 128 passes. The coupled solver gives 105.001 mm/s after 17 passes, matching the reference to the precision shown.
+
+To reproduce the 15-joint case through the agent commands, run from the repository root.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+node --import tsx --input-type=module -e "import {jointImpact, extendAssembly} from './examples/joint-stress.ts'; const scene=jointImpact({friction:0.5,sideSpeed:-30}); extendAssembly(scene,13,'middle'); console.log(JSON.stringify(scene))" > "$AGENTIC3D_HOME/hub.json"
+npm run -s open -- "$AGENTIC3D_HOME/hub.json" >/dev/null
+npm run -s x simulate '{"steps":1,"stride":1,"observe":["ball","middle","extra12"],"stop":{"kind":"solver","metric":"frictionBudgetHits","atLeast":1},"profile":true}'
+npm run -s x trace_game '{"inputs":[{"x":0,"y":0,"ticks":1}],"stride":1,"observe":["ball","middle","extra12"],"stop":{"kind":"solver","metric":"frictionBudgetHits","atLeast":1}}'
+```
+
+The [band solver](../src/physics/band.ts) rewrites the Newton equation as `(A + U Vᵀ)x = r`. The local band A excludes one moving body. Each row of V gives that body's change in velocity and spin per unit impulse. U maps that motion back to the projected residuals. Eliminate A against r and the six columns of U to obtain y and W. Solve `(I + Vᵀ W)z = Vᵀ y`, then recover `x = y − Wz`. This requires invertible local and reduced systems. The [matrix tests](../tests/impulse-verification.test.ts) exercise row exchanges, singular reduction, rotated inertia, reversed endpoints and 32 contacts sharing one body.
+
 The tests also collide two equal-mass chains and exercise a drive transverse to the impact. Selected Lean checks verify recorded joint balances including contact impulses. The independent calculation checks whether the resulting motion matches this collision model.
 
 ## Linked slider travel

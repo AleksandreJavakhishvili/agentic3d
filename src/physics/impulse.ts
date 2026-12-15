@@ -148,14 +148,30 @@ class ImpulseRow {
   }
   // Relative speed induced here by one unit of impulse on another row.
   // Both linear and angular responses change sign at the second endpoint.
-  response(other: ImpulseRow) {
+  response(other: ImpulseRow, omit?: Body) {
     const dot = this.axis.dot(other.axis)
     let value = 0
-    if (this.a === other.a) value += this.a.invMass * dot + this.crossA.dot(other.spinA)
-    if (this.a === other.b) value -= this.a.invMass * dot + this.crossA.dot(other.spinB)
-    if (this.b === other.a) value -= this.b.invMass * dot + this.crossB.dot(other.spinA)
-    if (this.b === other.b) value += this.b.invMass * dot + this.crossB.dot(other.spinB)
+    if (this.a !== omit && this.a === other.a)
+      value += this.a.invMass * dot + this.crossA.dot(other.spinA)
+    if (this.a !== omit && this.a === other.b)
+      value -= this.a.invMass * dot + this.crossA.dot(other.spinB)
+    if (this.b !== omit && this.b === other.a)
+      value -= this.b.invMass * dot + this.crossB.dot(other.spinA)
+    if (this.b !== omit && this.b === other.b)
+      value += this.b.invMass * dot + this.crossB.dot(other.spinB)
     return value
+  }
+  // A shared body contributes J_i M^-1 J_j^T to each pair of rows.
+  // Split this product into a speed projection and an impulse response.
+  bodyFactors(body: Body) {
+    const sign = body === this.a ? 1 : body === this.b ? -1 : 0
+    const arm = sign === 1 ? this.crossA : this.crossB
+    const spin = sign === 1 ? this.spinA : this.spinB
+    const linear = this.axis.toArray().map((x) => sign * x)
+    return {
+      project: [...linear, ...arm.toArray().map((x) => sign * x)],
+      change: [...linear.map((x) => body.invMass * x), ...spin.toArray().map((x) => sign * x)],
+    }
   }
   speed(a = this.a, b = this.b) {
     const { axis, crossA, crossB } = this

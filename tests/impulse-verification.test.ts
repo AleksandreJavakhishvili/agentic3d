@@ -1,4 +1,5 @@
-import { eliminateBand, refineFriction } from '../src/physics/friction-block.js'
+import { eliminateBand } from '../src/physics/band.js'
+import { refineFriction } from '../src/physics/friction-block.js'
 import { frictionImpacts, oblique } from '../verification/friction.js'
 import { normalGroups, refineNormals } from '../src/physics/normal-block.js'
 import { impactAudit } from '../src/physics/impact-audit.js'
@@ -343,4 +344,68 @@ test('a compliant link between two contacts preserves the response in either ord
       assert.ok(Math.abs(body.velocity.y - transverse[i]) < 1e-9)
     }
   }
+})
+
+test('a moving hub couples many independent contacts without a dense matrix', () => {
+  const center = { ...sphere(1, 0), radius: 0 }
+  const leaves = Array.from({ length: 32 }, () => ({ ...sphere(1, -33), radius: 0 }))
+  const contacts = leaves.map((body) => {
+    body.velocity.y = 1
+    return constraint(body, center, new Vector3(), new Vector3(1, 0, 0), 0.5, 0, 0)
+  })
+  const stats = { peakFrictionEntries: 0, frictionBudgetHits: 0 }
+  assert.ok(refineFriction(contacts, stats))
+  assert.equal(stats.frictionBudgetHits, 0)
+  assert.ok(stats.peakFrictionEntries < 40 * 3 * leaves.length)
+  for (const body of [center, ...leaves]) {
+    assert.ok(Math.abs(body.velocity.x + 32) < 1e-10)
+    assert.ok(Math.abs(body.velocity.y - 32 / 33) < 1e-10)
+  }
+})
+
+test('border columns follow local pivots and singular shared responses are rejected', () => {
+  // The first two equations exchange rows. All six shared columns
+  // contribute to the independently constructed full matrix product.
+  const n = 25
+  const v = Array.from({ length: n }, (_, i) =>
+    Array.from({ length: 6 }, (_, k) => Math.sin(2 * i + k) / 7),
+  )
+  const expected = Float64Array.from({ length: n }, (_, i) => Math.cos(i))
+  const rhs = new Float64Array(n)
+  const matrix = v.map((_, i) => {
+    const row = new Float64Array(10)
+    const j = i === 0 ? 1 : i === 1 ? 0 : i
+    row[1 + j - i] = 2
+    rhs[i] = 2 * expected[j]
+    for (let k = 0; k < 6; k++) {
+      row[4 + k] = Math.cos(i + 3 * k) / 9
+      for (let m = 0; m < n; m++) rhs[i] += row[4 + k] * v[m][k] * expected[m]
+    }
+    return row
+  })
+  assert.ok(eliminateBand(matrix, rhs, 1, v))
+  for (let i = 0; i < n; i++) assert.ok(Math.abs(rhs[i] - expected[i]) < 1e-12)
+  assert.equal(eliminateBand([Float64Array.of(1, -1)], Float64Array.of(2), 0, [[1]]), false)
+})
+
+test('the shared response reconstructs off-axis linear and angular coupling for either endpoint', () => {
+  const a = sphere(2, 0),
+    b = sphere(3, 0)
+  a.invInertia.set(0.2, 0.4, 0.7)
+  a.orientation.setFromAxisAngle(new Vector3(1, 2, -3).normalize(), 1.3)
+  a.inverse.copy(a.orientation).invert()
+  const ra = new Vector3(-4, 0.5, 2),
+    rb = new Vector3(1, 5, -1)
+  const rows = [
+    impulseRow(a, b, ra, rb, new Vector3(1, 2, 3).normalize()),
+    impulseRow(b, a, rb, ra, new Vector3(3, -1, 1).normalize()),
+  ]
+  for (const hub of [a, b])
+    for (const left of rows)
+      for (const right of rows) {
+        const { project } = left.bodyFactors(hub),
+          { change } = right.bodyFactors(hub)
+        const shared = project.reduce((sum, x, i) => sum + x * change[i], 0)
+        assert.ok(Math.abs(left.response(right, hub) + shared - left.response(right)) < 1e-12)
+      }
 })

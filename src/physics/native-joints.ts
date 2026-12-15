@@ -561,7 +561,7 @@ function refinePose(constraints: ReturnType<typeof block>[]) {
       return copy
     }
     const rows = group.flatMap((c) => c.equations(proxy(c.a), proxy(c.b)))
-    if (!refineNormals(rows)) continue
+    if (!solveMixed(rows, [])) continue
     for (const [body, copy] of copies) {
       correct(body, copy.velocity, copy.spin, 1)
     }
@@ -569,8 +569,11 @@ function refinePose(constraints: ReturnType<typeof block>[]) {
 }
 
 function solveMixed(rows: ElasticRow[], hits: Contact[], stats?: RefinementStats) {
-  if (hits.some((c) => c.friction > 0)) return refineFriction(hits, stats, rows)
-  return refineNormals([...rows, ...hits], stats)
+  // A high-degree joint can exhaust the sparse factor budget even when
+  // every contact is frictionless. Zero friction projects onto a disk of
+  // radius zero, so the same bordered solve handles that case.
+  if (!hits.some((c) => c.friction > 0) && refineNormals([...rows, ...hits], stats)) return true
+  return refineFriction(hits, stats, rows)
 }
 
 // Keep all constraints that share moving bodies in the same system.
@@ -959,6 +962,8 @@ export function nativeJoints(
         refineLocked(
           h,
           blocks.map((b) => b.constraint),
+          contacts,
+          stats,
         )
       if (record)
         for (const { joint, constraint } of blocks) {
