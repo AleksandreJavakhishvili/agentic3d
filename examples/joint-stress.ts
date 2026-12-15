@@ -2,7 +2,7 @@ import { sceneSchema } from '../src/schema.js'
 import stress from './contact-stress.json' with { type: 'json' }
 
 // A one-tick force pulse must accelerate both heavy bodies through a light link.
-export function jointStress(mount: 'fixed' | 'slider' | 'boundary' = 'fixed', spin = 0) {
+export function jointStress(mount: 'fixed' | 'slider' | 'boundary' | 'motor' = 'fixed', spin = 0) {
   const first = { a: 'left', b: 'middle' }
   return sceneSchema.parse({
     ...stress,
@@ -17,7 +17,13 @@ export function jointStress(mount: 'fixed' | 'slider' | 'boundary' = 'fixed', sp
       joints: {
         first:
           mount !== 'fixed'
-            ? { ...first, type: 'slider', axis: [0, 1, 0], limits: [mount === 'boundary' ? 0 : -1, 1] }
+            ? {
+                ...first,
+                type: 'slider',
+                axis: [0, 1, 0],
+                limits: [mount === 'slider' ? -1 : 0, 1],
+                ...(mount === 'motor' ? { motor: { velocity: 0, damping: 60, maxEffort: 100 } } : {}),
+              }
             : { ...first, type: 'fixed' },
         second: { type: 'fixed', a: 'middle', b: 'right' },
       },

@@ -42,7 +42,7 @@ test('simulation and game replay identify the same unresolved slider lock before
   const { revision } = await studio.call('replace', {
     base: (await studio.call('inspect', {})).revision,
     label: 'Joint stress',
-    scene: jointStress('boundary'),
+    scene: jointStress('motor'),
   })
   const args = { revision, stride: 12, observe: ['middle'], stop }
   const run = await studio.call('simulate', { ...args, steps: 12, capture: true })
@@ -74,7 +74,7 @@ test('simulation and game replay identify the same unresolved slider lock before
 })
 
 test('angular breakpoints respect joint selection', async () => {
-  const frame = evaluate(jointStress('boundary', 5))
+  const frame = evaluate(jointStress('motor', 5))
   const angular = { ...stop, metric: 'angularRadS' } as const
   const run = await simulate(frame, 2, 1, { stop: angular })
   assert.ok(run.breakpoint?.kind === 'jointResidual' && run.breakpoint.value > 4)
@@ -83,10 +83,12 @@ test('angular breakpoints respect joint selection', async () => {
   assert.equal(other.jointResiduals!.checked, 4)
 })
 
-test('a slider inside its travel permits a locked-axis correction', async () => {
-  const run = await simulate(evaluate(jointStress('slider')), 4, 1, { profile: true })
-  assert.ok(run.jointResiduals!.linearMmS!.value < 1e-9)
-})
+for (const mount of ['slider', 'boundary'] as const)
+  test('transverse load stays locked on a passive ' + mount, async () => {
+    const run = await simulate(evaluate(jointStress(mount)), 4, 1, { profile: true, stop })
+    assert.equal(run.breakpoint, null)
+    assert.ok(run.jointResiduals!.linearMmS!.value < 1e-9)
+  })
 
 test('transverse load produces rigid rotation independently of joint order', async (t) => {
   const scene = jointStress()
@@ -118,4 +120,78 @@ test('transverse load produces rigid rotation independently of joint order', asy
       assert.ok(Math.abs(other.velocityMmS[1] - a.velocityMmS[1] - omega * dx) < 1e-9)
     }
   }
+})
+
+for (const sign of [1, -1]) {
+  test(
+    'slider reaches, holds and leaves the ' + (sign === 1 ? 'lower' : 'upper') + ' stop',
+    async (t) => {
+      const scene = jointStress('slider')
+      const physics = scene.physics!
+      const joint = physics.joints!.first
+      assert.ok(joint.type === 'slider')
+      joint.axis = [1, 0, 0]
+      joint.limits = sign === 1 ? [-0.01, 1] : [-1, 0.01]
+      const force = physics.forces![0]
+      force.newtons = [sign, 0, 0]
+      physics.forces!.push({ ...force, start: 5, end: 5, newtons: [-sign, 0, 0] })
+      const samples: JointSolve[] = []
+      const w = await openPhysics(evaluate(scene), {
+        jointResiduals: true,
+        onJointSolve: (s) => samples.push(s),
+      })
+      t.after(() => w.free())
+      const v = (sign * 1000 * w.dt) / 2.001
+      for (let tick = 1; tick <= 5; tick++) {
+        w.step()
+        if (tick < 3) continue
+        const [a, b, c] = ['left', 'middle', 'right'].map((name) => w.motion(name))
+        const travel = b.centerMm[0] - a.centerMm[0] - 5
+        const release = tick === 5 ? sign * 1000 * w.dt : 0
+        assert.ok(Math.abs(travel + sign * 0.01 - (release * w.dt) / 2) < 1e-9)
+        assert.ok(Math.abs(a.velocityMmS[0] - v + release) < 1e-9)
+        for (const other of [b, c]) assert.ok(Math.abs(other.velocityMmS[0] - v) < 1e-9)
+      }
+      assert.ok(w.jointResiduals!.summary().linearMmS!.value < 1e-9)
+      assert.ok(samples.some((s) => sign * s.joints[0].limit > 0))
+      assert.equal(samples.at(-1)!.joints[0].limit, 0)
+      if (process.env.TEST_LEAN) {
+        const proof = await verifyJointSolves(samples)
+        assert.equal(proof.status, 'verified', JSON.stringify(proof))
+      }
+    },
+  )
+}
+
+test('a hinge at a stop transfers spin only in the blocked direction', async (t) => {
+  for (const blocked of [true, false]) {
+    const scene = jointStress('boundary', 5)
+    const physics = scene.physics!
+    const first = physics.joints!.first
+    assert.ok(first.type === 'slider')
+    physics.joints!.first = {
+      ...first,
+      type: 'hinge',
+      axis: [1, 0, 0],
+      limits: blocked ? [0, 1] : [-1, 0],
+    }
+    const w = await openPhysics(evaluate(scene), { jointResiduals: true })
+    t.after(() => w.free())
+    w.step()
+    for (const n of ['left', 'middle', 'right']) {
+      const expected = blocked ? 5 / 2.001 : n === 'left' ? 5 : 0
+      assert.ok(Math.abs(w.motion(n).spinRadS[0] - expected) < 1e-9)
+    }
+    assert.ok(w.jointResiduals!.summary().angularRadS!.value < 1e-9)
+  }
+})
+
+test('axial excess alone triggers the breakpoint with a powered slider at its stop', async () => {
+  const scene = jointStress('motor')
+  const first = scene.physics!.joints!.first
+  assert.ok(first.type === 'slider')
+  first.axis = [1, 0, 0]
+  const run = await simulate(evaluate(scene), 4, 1, { stop })
+  assert.ok(run.breakpoint?.kind === 'jointResidual' && run.breakpoint.joint === 'first')
+  assert.equal(run.breakpoint.tick, 3)
 })

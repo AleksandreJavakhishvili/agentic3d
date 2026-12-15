@@ -175,6 +175,10 @@ class ImpulseRow {
     load.linear.addScaledVector(this.axis, impulse)
     load.angular.addScaledVector(first ? this.crossA : this.crossB, impulse)
   }
+  // Resume a row whose impulse is already present in the body velocities.
+  seedApplied(impulse: number) {
+    this.accumulated = impulse
+  }
   total() {
     return this.accumulated
   }

@@ -106,20 +106,25 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     }
     // Use the original mount Jacobian for a simultaneous correction.
     // ImpulseRow pushes its first body positively, hence the reversed order.
-    function bilateral(left = a, right = b, target = 0) {
-      const normal = angular ? angularRow(right, left, axis) : impulseRow(right, left, rb, armA, axis)
+    function equation(left: Body, right: Body, target: number, sign = 0, prior = 0) {
+      const direction = sign < 0 ? axis.clone().negate() : axis
+      const normal = angular
+        ? angularRow(right, left, direction)
+        : impulseRow(right, left, rb, armA, direction)
+      normal.seedApplied(prior)
       return {
         normal,
         target,
         compliance: 0,
-        bilateral: true,
+        bilateral: sign === 0,
         record() {
-          if (reaction)
-            (angular ? reaction.couple : reaction.linear).addScaledVector(axis, normal.total())
+          const change = normal.total() - prior
+          if (reaction) (angular ? reaction.couple : reaction.linear).addScaledVector(direction, change)
+          if (sign) stopped += sign * change * diagonal
         },
       }
     }
-    return { response, diagonal, dot, speed, push, error, couple, angular, bilateral }
+    return { response, diagonal, dot, speed, push, error, couple, angular, equation }
   }
   for (let i = config.type === 'slider' ? 1 : 0; i < 3; i++)
     locked.push(row(axes[i], false, delta.dot(axes[i])))
@@ -177,8 +182,30 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       (b.moment ? second.dot(b.moment) : 0)
     )
   }
-  // Avoid switching solver paths on roundoff at the stop.
-  const interior = (x: number) => !limits || (x > limits[0] + 1e-10 && x < limits[1] - 1e-10)
+  function lower(h: number) {
+    return Math.min(0, (limits![0] - value) / h)
+  }
+  function upper(h: number) {
+    return Math.max(0, (limits![1] - value) / h)
+  }
+  function excess(h: number) {
+    if (!limits || !axial) return 0
+    const speed = axial.speed()
+    return speed - clamp(speed, lower(h), upper(h))
+  }
+  // With a time interval these are velocity rows. Without one, solve
+  // displacements on proxy bodies, including any existing penetration.
+  function equations(left: Body, right: Body, h?: number) {
+    const rows = locked.map((r) => r.equation(left, right, h ? 0 : -r.error))
+    if (axial && limits) {
+      const load = h ? stopped / axial.diagonal : 0
+      rows.push(
+        axial.equation(left, right, h ? lower(h) : limits[0] - value, 1, Math.max(0, load)),
+        axial.equation(left, right, h ? -upper(h) : value - limits[1], -1, Math.max(0, -load)),
+      )
+    }
+    return rows
+  }
   const speedBefore = observe && motor && axial ? axial.speed() : 0
   let exponential: NonNullable<Reaction['control']>['exponential']
   let applied = 0,
@@ -187,14 +214,16 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     locked,
     a,
     b,
-    passive: !motor && interior(value),
-    insideTravel:
-      limits && axial
-        ? (h: number) => {
-            const next = value + h * axial.speed()
-            return stopped === 0 && interior(next)
-          }
-        : undefined,
+    passive: !motor,
+    equations,
+    excess,
+    poseError: limits ? Math.abs(value - clamp(value, ...limits)) : 0,
+    unresolved(h: number) {
+      if (locked.some((row) => Math.abs(row.speed()) > 1e-9)) return true
+      if (!limits || !axial) return false
+      const error = stopped === 0 ? excess(h) : axial.speed() - (stopped > 0 ? lower(h) : upper(h))
+      return Math.abs(error) > 1e-9
+    },
     resetImpulses() {
       applied = stopped = 0
     },
@@ -396,11 +425,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       let change = applied - previous
       if (limits) {
         const trial = speed + change
-        const safe = clamp(
-          trial,
-          Math.min(0, (limits[0] - value) / h),
-          Math.max(0, (limits[1] - value) / h),
-        )
+        const safe = clamp(trial, lower(h), upper(h))
         if (safe !== trial) {
           change = safe - speed
           applied = clamp(h * (drive - gain * safe), -cap, cap)
@@ -419,8 +444,9 @@ function jointGroups(constraints: ReturnType<typeof block>[]) {
 // repair as a real velocity impulse would inject energy into the next tick.
 function refinePose(constraints: ReturnType<typeof block>[]) {
   for (const group of jointGroups(constraints)) {
-    if (group.length < 2 || group.some((c) => !c.passive || c.insideTravel)) continue
-    if (!group.some((c) => c.locked.some((row) => Math.abs(row.error) > 1e-10))) continue
+    if (group.length < 2 || group.some((c) => !c.passive)) continue
+    if (!group.some((c) => c.poseError > 1e-10 || c.locked.some((row) => Math.abs(row.error) > 1e-10)))
+      continue
     const copies = new Map<Body, Body>()
     function proxy(body: Body) {
       let copy = copies.get(body)
@@ -430,9 +456,7 @@ function refinePose(constraints: ReturnType<typeof block>[]) {
       }
       return copy
     }
-    const rows = group.flatMap((c) =>
-      c.locked.map((row) => row.bilateral(proxy(c.a), proxy(c.b), -row.error)),
-    )
+    const rows = group.flatMap((c) => c.equations(proxy(c.a), proxy(c.b)))
     if (!refineNormals(rows)) continue
     for (const [body, copy] of copies) {
       correct(body, copy.velocity, copy.spin, 1)
@@ -442,14 +466,13 @@ function refinePose(constraints: ReturnType<typeof block>[]) {
 
 // Scalar passes can leave substantial speed on locked axes when a light
 // body joins heavy neighbors. Only correct isolated passive components.
-// A motor, travel limit or contact needs its own coupled response.
+// A motor or contact needs its own coupled response.
 function refineLocked(
   h: number,
   constraints: ReturnType<typeof block>[],
   contacts?: ReturnType<typeof constraint>[],
 ) {
-  const unresolved = (c: ReturnType<typeof block>) =>
-    c.passive && c.locked.some((row) => Math.abs(row.speed()) > 1e-9)
+  const unresolved = (c: ReturnType<typeof block>) => c.passive && c.unresolved(h)
   if (constraints.length < 2 || !constraints.some(unresolved)) return
   const touching = new Set<object>()
   for (const c of contacts ?? []) {
@@ -460,31 +483,11 @@ function refineLocked(
     if (
       group.length < 2 ||
       !group.some(unresolved) ||
-      group.some(
-        (c) =>
-          !c.passive || (c.insideTravel && !c.insideTravel(h)) || touching.has(c.a) || touching.has(c.b),
-      )
+      group.some((c) => !c.passive || touching.has(c.a) || touching.has(c.b))
     )
       continue
-    const rows = group.flatMap((c) => c.locked.map((row) => row.bilateral()))
-    // A neighboring correction may engage an initially idle stop. In that
-    // case keep the entire scalar solution, including its recorded reactions.
-    const guarded = group.filter((c) => c.insideTravel)
-    const saved = guarded.length
-      ? Array.from(new Set(group.flatMap((c) => [c.a, c.b])), (body) => ({
-          body,
-          velocity: body.velocity.clone(),
-          spin: body.spin.clone(),
-        }))
-      : []
+    const rows = group.flatMap((c) => c.equations(c.a, c.b, h))
     if (!refineNormals(rows)) continue
-    if (guarded.some((c) => !c.insideTravel!(h))) {
-      for (const { body, velocity, spin } of saved) {
-        body.velocity.copy(velocity)
-        body.spin.copy(spin)
-      }
-      continue
-    }
     for (const row of rows) row.record()
   }
 }
@@ -789,6 +792,9 @@ export function nativeJoints(
             if (row.angular) angular += speed * speed
             else linear += speed * speed
           }
+          const excess = constraint.excess(h)
+          if (joint.config.type === 'hinge') angular += excess * excess
+          else linear += excess * excess
           record(index, subdivision, within, joint.name, Math.sqrt(linear), Math.sqrt(angular))
         }
       if (sink && capture && blocks.length) {

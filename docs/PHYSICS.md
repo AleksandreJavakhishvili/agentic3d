@@ -631,21 +631,21 @@ The main native velocity solve starts with up to 256 passes when dynamic nonsphe
 
 ### Check locked joint axes
 
-A contact audit can pass even when two connected bodies move apart. In native scenes with joints, `simulate` with `profile: true` includes a top-level `jointResiduals` summary. The SDK equivalent is `openPhysics(frame, { jointResiduals: true })` followed by `world.jointResiduals?.summary()`. Each enabled joint contributes one check per completed velocity solve, including internal subdivisions. The two peaks are Euclidean norms of the relative anchor velocity and relative angular velocity projected onto locked axes. Each peak keeps its earliest occurrence.
+A contact audit can pass even when two connected bodies move apart. In native scenes with joints, `simulate` with `profile: true` includes a top-level `jointResiduals` summary. The SDK equivalent is `openPhysics(frame, { jointResiduals: true })` followed by `world.jointResiduals?.summary()`. Each enabled joint contributes one check per completed velocity solve, including internal subdivisions. The two peaks are Euclidean norms of the relative anchor velocity and relative angular velocity projected onto locked axes. For limited sliders and hinges the norm also includes the excess axial speed beyond the permitted travel in this interval. Each peak keeps its earliest occurrence.
 
-Use the following example in a fresh workspace to exercise the breakpoint at a slider boundary.
+Use the following example in a fresh workspace to exercise the breakpoint at a powered slider boundary. Use `jointStress('boundary')` to repeat the same load without a motor. Its original 7.68 mm/s mismatch is now below 1e-9 mm/s.
 
 ```sh
 export AGENTIC3D_HOME="$(mktemp -d)"
-node --import tsx --input-type=module -e "import {jointStress} from './examples/joint-stress.ts'; console.log(JSON.stringify(jointStress('boundary')))" > "$AGENTIC3D_HOME/joint.json"
+node --import tsx --input-type=module -e "import {jointStress} from './examples/joint-stress.ts'; console.log(JSON.stringify(jointStress('motor')))" > "$AGENTIC3D_HOME/joint.json"
 npm run -s open -- "$AGENTIC3D_HOME/joint.json" >/dev/null
 npm run -s x simulate '{"steps":12,"stride":12,"stop":{"kind":"jointResidual","metric":"linearMmS","atLeast":0.01}}'
 npm run -s x trace_game '{"inputs":[{"x":0,"y":0,"ticks":12}],"stride":12,"stop":{"kind":"jointResidual","metric":"linearMmS","atLeast":0.01}}'
 ```
 
-Both commands currently report `first` on tick 3 at fraction 0.5 with about 3.97 mm/s of unwanted speed. Sampling and capture finish the tick, so the summary includes the later peak of 7.68 mm/s. Set `joint` in the stop to restrict both the breakpoint and summary to one joint. Use `angularRadS` for angular speed. A null breakpoint means no observed residual reached the requested threshold. Check `checked` for coverage. Free motion, motor tracking, travel enforcement and position drift require separate checks.
+Both commands currently report `first` on tick 3 at fraction 0.5 with about 3.97 mm/s of unwanted speed. Sampling and capture finish the tick, so the summary includes the later peak of 7.68 mm/s. Set `joint` in the stop to restrict both the breakpoint and summary to one joint. Use `angularRadS` for angular speed. A null breakpoint means no observed residual reached the requested threshold. Check `checked` for coverage. Free motion, motor tracking and position drift require separate checks.
 
-The [stress fixture](../examples/joint-stress.ts) connects two 1 kg bodies through a 0.001 kg link. With fixed mounts a one-tick 1 N pulse at 120 Hz should give all three bodies 1000 / (120 × 2.001) mm/s. Sparse refinement solves the locked rows together after scalar passes. The final velocity correction skips groups with contacts, motors or engaged stops and discards a correction if it would cross a travel limit. The separate position correction uses temporary displacements for passive groups without limits. Both retain the iterative fallback for singular systems. The [tests](../tests/joint-residual.test.ts) check rigid spacing under sideways load, motion in both joint orders and optional Lean verification of recorded reactions. These checks cover the selected solves only.
+The [stress fixture](../examples/joint-stress.ts) connects two 1 kg bodies through a 0.001 kg link. With fixed mounts a one-tick 1 N pulse at 120 Hz should give all three bodies 1000 / (120 × 2.001) mm/s. Sparse refinement solves the locked rows together after scalar passes. Passive sliders and hinges contribute opposing one-sided rows. An unloaded stop can release and a loaded stop can transfer impulse through the chain. The final velocity correction skips groups with contacts or motors. The separate position correction uses temporary displacements for passive groups. Both retain the iterative fallback for singular systems. The [tests](../tests/joint-residual.test.ts) check rigid spacing under sideways load, motion in both joint orders and optional Lean verification of recorded reactions. These checks cover the selected solves only.
 
 ### Stop on a failed contact check
 

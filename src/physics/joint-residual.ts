@@ -9,7 +9,9 @@ export const jointResidualStop = z.strictObject({
   atLeast: z
     .number()
     .positive()
-    .describe('Stop after the first tick with this much relative speed on locked joint axes.'),
+    .describe(
+      'Stop after the first tick with this much unwanted speed on locked axes or beyond joint travel limits.',
+    ),
 })
 export type JointResidualStop = z.infer<typeof jointResidualStop>
 type Sample = ReturnType<typeof solverTime> & { subdivision: number; joint: string; value: number }
