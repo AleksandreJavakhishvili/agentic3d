@@ -1,4 +1,5 @@
 import './isolated.js'
+import { SignalLog } from '../src/game/signals.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { compareGame, evaluate, openStudio, timeAction } from '../src/sdk.js'
@@ -41,7 +42,10 @@ test('same victory hides different scoring ticks and motion', async (t) => {
     ...route,
     against: { backend: 'rapier' },
     positionMm: 1,
+    maxSignalShift: 3,
   })
+  assert.equal(tolerant.signalComparison?.matched, true)
+  assert.equal(tolerant.signalComparison?.peakShift, 3)
   assert.equal(tolerant.firstPose, null)
   assert.equal(tolerant.matched, false)
   assert.equal((await studio.call('inspect', {})).revision, revision)
@@ -99,7 +103,9 @@ test('reports a missed jump across step sizes and tracks the longer replay to co
     { x: 1, y: 0, ticks: 48 },
     { x: 1, y: 0, ticks: 99, action: true },
   ]
-  const result = await compareGame(frame, { inputs, against: { substeps: 4 } })
+  const result = await compareGame(frame, { inputs, against: { substeps: 4 }, maxSignalShift: 1000 })
+  assert.equal(result.signalComparison?.firstMismatch?.reason, 'sequence')
+  assert.equal(result.signalComparison?.peakShift, null)
   assert.equal(result.original.status, 'lost')
   assert.equal(result.against.status, 'won')
   assert.equal(result.comparedTicks, Math.min(result.original.ticks, result.against.ticks))
@@ -172,4 +178,25 @@ test('native-only settings cannot silently drop the requested comparison', async
     timeAction(frame, { inputs, from: 1, through: 2, backends: ['rapier'] }),
     /contactTiming requires native/,
   )
+})
+
+test('ordered signal matching catches missing, reordered and changed events beyond a trace page', () => {
+  const a = new SignalLog(),
+    b = new SignalLog()
+  for (let i = 1; i <= 2050; i++) {
+    a.record(i, { rule: 1, decision: 'once' })
+    b.record(i + 1, { rule: 1, decision: 'once' })
+  }
+  const hit = { tick: 2051, type: 'contact', entity: 'ball', other: 'floor' } as const
+  a.record(hit.tick, hit)
+  const missing = a.compare(b, 1)
+  assert.equal(missing.firstMismatch?.index, 2050)
+  assert.equal(missing.firstMismatch?.against, null)
+  b.record(hit.tick, { ...hit, other: 'wall' })
+  assert.equal(a.compare(b, 1).matched, false)
+  a.record(hit.tick, { ...hit, other: 'wall' })
+  b.record(hit.tick, hit)
+  assert.equal(a.compare(b, 1).firstMismatch?.reason, 'sequence')
+  assert.equal(a.compare(b, 0).firstMismatch?.reason, 'timing')
+  assert.equal(a.compare(b, 0).peakShift, null)
 })

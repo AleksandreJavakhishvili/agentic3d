@@ -1,3 +1,4 @@
+import type { SignalLog } from './signals.js'
 import { freeSlider, freeSliderSchema } from '../physics/free-slider.js'
 import type { SupportHit } from '../physics/support.js'
 import type { RayTransit } from '../physics/ray-transit.js'
@@ -87,6 +88,7 @@ export async function traceGame(
   frame: Frame,
   options: z.output<z.ZodObject<typeof traceShape>>,
   onJointSolve?: JointObserver,
+  signals?: SignalLog,
 ) {
   const game = frame.scene.game
   if (!game || !('mode' in game) || game.mode !== 'sandbox') throw Error('Expected sandbox game')
@@ -161,6 +163,7 @@ export async function traceGame(
     energy,
     auditImpacts: stop?.kind === 'violation',
     event(e) {
+      signals?.record(e.tick, e)
       record(
         { kind: 'event', ...e },
         stop?.kind === 'event' &&
@@ -169,6 +172,7 @@ export async function traceGame(
       )
     },
     rule(tick, index, decision, impact, crossing, probe, transit, support) {
+      signals?.record(tick, { rule: index, decision })
       rules[index][decision]++
       record(
         {

@@ -352,8 +352,10 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     revision: pin,
     changes: patch,
     ...winning,
+    maxSignalShift: 0,
     against: { backend: 'rapier' },
   })
+  assert.ok(compared.signalComparison.originalCount > 0)
   assert.equal(compared.against.ticks, 126)
   assert.equal(compared.original.backend, 'native')
   assert.equal((await ok('inspect')).revision, dial.revision)

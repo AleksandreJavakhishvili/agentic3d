@@ -6,11 +6,12 @@ import { angle } from '../physics/rotation-sweep.js'
 import { solverSettings, withSolver } from '../physics.js'
 import type { Frame } from '../types.js'
 import { inputSchema, inputTicks } from './inputs.js'
-import type { GameEvent, RuleDecision } from './rules.js'
+import { SignalLog, maxSignalShift, equalSignal, type Signal } from './signals.js'
 import { createSession } from './session.js'
 
 export const gameComparison = z.strictObject({
   inputs: inputSchema,
+  maxSignalShift,
   freeSlider: freeSliderSchema.optional(),
   against: solverSettings.describe('Override the second session only. Use {} to check repeatability.'),
   watch: z
@@ -40,13 +41,11 @@ export function gameVariant(frame: Frame, overrides: z.input<typeof solverSettin
   }
 }
 
-type Signal = GameEvent | { rule: number; decision: RuleDecision }
-function equalSignal(a: Signal | null, b: Signal | null) {
-  if (!a || !b) return a === b
-  if ('rule' in a) return 'rule' in b && a.rule === b.rule && a.decision === b.decision
-  return !('rule' in b) && a.type === b.type && a.entity === b.entity && a.other === b.other
-}
-async function observe(frame: Frame, watch?: z.output<typeof freeSliderSchema>) {
+async function observe(
+  frame: Frame,
+  log: SignalLog | undefined,
+  watch?: z.output<typeof freeSliderSchema>,
+) {
   const reference = watch && freeSlider(expandedPhysics(frame.scene), watch, frame.model)
   const signals: Signal[] = []
   const session = await createSession(frame, {
@@ -54,10 +53,13 @@ async function observe(frame: Frame, watch?: z.output<typeof freeSliderSchema>) 
     onMotorTarget: reference?.onMotorTarget,
     onJointMotion: reference?.onJointMotion,
     event(e) {
+      log?.record(e.tick, e)
       signals.push(e)
     },
-    rule(_tick, rule, decision) {
-      signals.push({ rule, decision })
+    rule(tick, rule, decision) {
+      const signal = { rule, decision }
+      log?.record(tick, signal)
+      signals.push(signal)
     },
   })
   return { session, signals, reference }
@@ -190,13 +192,18 @@ export async function compareGame(frame: Frame, request: z.input<typeof gameComp
     if (!Object.hasOwn(frame.model.objects, name)) throw Error('Unknown entity ' + name)
   const { frame: base, ...original } = gameVariant(frame, {})
   const { frame: variant, ...against } = gameVariant(frame, options.against)
-  const left = await observe(base, options.freeSlider)
+  const logs =
+    options.maxSignalShift === undefined
+      ? undefined
+      : { left: new SignalLog(), right: new SignalLog(), tolerance: options.maxSignalShift }
+  const left = await observe(base, logs?.left, options.freeSlider)
   try {
-    const right = await observe(variant, options.freeSlider)
+    const right = await observe(variant, logs?.right, options.freeSlider)
     try {
       const result = compare(left, right, names, options)
       return {
         ...result,
+        ...(logs && { signalComparison: logs.left.compare(logs.right, logs.tolerance) }),
         ...(left.reference &&
           right.reference && {
             freeSlider: { original: left.reference.report(), against: right.reference.report() },

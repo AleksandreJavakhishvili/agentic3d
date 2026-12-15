@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SignalLog, maxSignalShift } from '../game/signals.js'
 import { recording } from '../game/inputs.js'
 import { traceGame } from '../game/trace.js'
 import { simulationOverrides, simulationScene, simulationTick } from '../motion.js'
@@ -22,6 +23,7 @@ export const sliderTuning = z.strictObject({
   alternatives: z.array(solverSettings).min(1).max(12).optional(),
   maxTravelMm: z.number().nonnegative().default(0.001),
   maxSpeedMmS: z.number().nonnegative().default(0.01),
+  maxSignalShift,
   maxTickShift: z
     .int()
     .nonnegative()
@@ -33,17 +35,32 @@ export const sliderTuning = z.strictObject({
 type Request = z.output<typeof sliderTuning>
 type Outcome = { tick: number; score: number; status: string }
 
-async function measure(scene: Scene, c: Request['cases'][number], request: Request, baseline?: Outcome) {
+async function measure(
+  scene: Scene,
+  c: Request['cases'][number],
+  request: Request,
+  baseline?: Outcome,
+  baselineSignals?: SignalLog,
+) {
   const freeSlider = { ...request.freeSlider, loads: 'scheduled' as const }
   let reference, outcome: Outcome | undefined
+  let signalComparison: ReturnType<SignalLog['compare']> | undefined
   if ('inputs' in c) {
-    const trace = await traceGame(evaluate(scene), {
-      inputs: c.inputs,
-      stride: totalTicks(c.inputs),
-      offset: 0,
-      limit: 1,
-      freeSlider,
-    })
+    const log = baseline && baselineSignals ? new SignalLog() : baselineSignals
+    const trace = await traceGame(
+      evaluate(scene),
+      {
+        inputs: c.inputs,
+        stride: totalTicks(c.inputs),
+        offset: 0,
+        limit: 1,
+        freeSlider,
+      },
+      undefined,
+      log,
+    )
+    if (baseline && baselineSignals && log && request.maxSignalShift !== undefined)
+      signalComparison = baselineSignals.compare(log, request.maxSignalShift)
     const { tick, score, status } = trace.samples.at(-1)!
     outcome = { tick, score, status }
     reference = trace.freeSlider
@@ -57,6 +74,7 @@ async function measure(scene: Scene, c: Request['cases'][number], request: Reque
   const travelErrorMm = peakTravelMm.absoluteError
   const speedErrorMmS = peakSpeedMmS.absoluteError
   const failures: string[] = []
+  if (signalComparison && !signalComparison.matched) failures.push('signals')
   if (!(travelErrorMm <= request.maxTravelMm)) failures.push('travel')
   if (!(speedErrorMmS <= request.maxSpeedMmS)) failures.push('speed')
   if (request.crossing !== 'ignore' && firstCrossingMismatch) failures.push('crossing')
@@ -78,6 +96,7 @@ async function measure(scene: Scene, c: Request['cases'][number], request: Reque
     actualTick,
     firstCrossingMismatchTick: firstCrossingMismatch?.tick ?? null,
     outcome,
+    ...(signalComparison && { signalComparison }),
     failures,
   }
 }
@@ -105,6 +124,9 @@ export async function tuneSlider(scene: Scene, input: z.input<typeof sliderTunin
     cases: Measurement[]
     error?: string
   }[] = []
+  const logs = request.cases.map((c) =>
+    'inputs' in c && request.maxSignalShift !== undefined ? new SignalLog() : undefined,
+  )
   const seen = new Set<string>()
   let selected: number | null = null
   for (const solver of [{}, ...alternatives]) {
@@ -124,7 +146,9 @@ export async function tuneSlider(scene: Scene, input: z.input<typeof sliderTunin
       if (seen.has(key)) continue
       seen.add(key)
       for (const [i, c] of request.cases.entries()) {
-        cases.push(await measure({ ...scene, physics }, c, request, trials[0]?.cases[i].outcome))
+        cases.push(
+          await measure({ ...scene, physics }, c, request, trials[0]?.cases[i].outcome, logs[i]),
+        )
       }
       const passed = cases.every((c) => !c.failures.length)
       if (passed && (selected === null || substeps < trials[selected].substeps)) selected = trials.length

@@ -84,3 +84,18 @@ test('agents can bound replay timing independently of score and status', async (
   assert.deepEqual(strict.trials[1].cases[0].failures, ['timing'])
   assert.equal((await tuneSlider(scene, { ...config, maxTickShift: 1 })).selected, 1)
 })
+
+test('one tick finish drift can hide larger shifts in intermediate signals', async () => {
+  const config = { ...request, cases: [replay], alternatives: [exponential], maxTickShift: 1 }
+  const strict = await tuneSlider(scene, { ...config, maxSignalShift: 2 })
+  assert.equal(strict.selected, null)
+  const c = strict.trials[1].cases[0]
+  assert.deepEqual(c.failures, ['signals'])
+  assert.equal(c.signalComparison?.originalCount, 21)
+  assert.equal(c.signalComparison?.peakShift, 3)
+  assert.equal(c.signalComparison?.firstMismatch?.reason, 'timing')
+  assert.ok(c.signalComparison?.peak)
+  const relaxed = await tuneSlider(scene, { ...config, maxSignalShift: 3 })
+  assert.equal(relaxed.selected, 1)
+  assert.equal(relaxed.trials[1].cases[0].signalComparison?.matched, true)
+})

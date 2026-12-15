@@ -448,6 +448,24 @@ In this search both engines won for second presses from ticks 643 through 699. T
 - Poses are compared at spawn and every common tick through `comparedTicks`. If one game ends first, the other continues to completion or input exhaustion. Read both final statuses. A matched pair can include two losses or two unfinished games.
 - `matched` covers these observations only. It does not compare every solver variable, vertex, contact or rendered pixel. An unsupported configuration fails the request.
 
+### Check event order and timing
+
+Set `maxSignalShift` in `compare_game` to compare ordered rule decisions and events across tick boundaries. The optional `signalComparison.matched` checks that the same signals occur in the same order and each moves by at most that many ticks. The top-level `matched` still uses strict per-tick comparisons. A value of zero requires identical signal timing.
+
+The comparison matches rule index and decision, or event type and both entities. It includes decisions that skipped actions. It compares the whole recording up to each session's end, independent of trace pagination. `firstMismatch.index` starts at zero across the entire run. `peakShift` gives the maximum absolute shift and `peak` locates the first such change. A changed sequence makes both peak fields null because later signals may no longer correspond. This check allows up to 100,000 signals per session and fails explicitly above that limit.
+
+With Return Trip open, compare the default and exponential drives.
+
+```sh
+node -e '
+  const replay = require("./examples/replays/return-trip.json")
+  const against = { predictTravel: { shuttle: "exponential" } }
+  console.log(JSON.stringify({ ...replay, against, maxSignalShift: 2 }))
+' | npm run -s x compare_game -
+```
+
+Both runs emit 21 signals. Rule zero fires at tick 644 in the original and 641 in the variant at index 10. The comparison rejects this three-tick shift even though the victory moves by only one tick.
+
 To trace the second run in detail, use the same recording with `trace_game` and `"changes":{"solver":{"backend":"rapier"}}`. This patch also works with `play`, `package_game` and `edit`. It preserves body definitions and accepts a substep count. To test a native velocity motor, use `"solver":{"predictTravel":{"shuttle":"exponential"}}` or set the named motor to `false` to restore default integration. This setting applies to top-level joints. Use the [free slider reference](PHYSICS.md#check-a-slider-against-free-motion) to measure travel and speed errors through game-driven reversals. If the patch also replaces `physics`, solver settings apply to the replacement. Only `edit` saves the change.
 
 ## Find an action window
