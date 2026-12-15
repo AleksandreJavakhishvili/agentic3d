@@ -184,3 +184,51 @@ test('one prefixed recording wins on both engines at four resolutions', async ()
     /240000/,
   )
 })
+
+test('a deadline under a low ceiling requires revisiting the first of two takeoffs', async () => {
+  const { scene } = crossing()
+  const frame = evaluate({
+    ...scene,
+    parts: {
+      ...scene.parts,
+      two: { ...scene.parts!.two, position: [45, 0, -1], dimensions: [5, 20, 2] },
+      three: { ...scene.parts!.three, position: [85, 0, -1] },
+      roof: { ...scene.parts!.one, position: [93, 0, 14] },
+    },
+    physics: {
+      ...scene.physics,
+      bodies: { ...scene.physics!.bodies, roof: steps.physics.bodies.pier0 },
+    },
+  })
+  const options = {
+    target: [85, 0] as [number, number],
+    maxTicks: 85,
+    maxJumps: 2,
+    tolerance: 0.1,
+    substeps: [4],
+  }
+  const limited = await jumpRoute(frame, { ...options, attempts: 25 })
+  assert.equal(limited.search.reason, 'attempt-limit')
+  assert.equal(limited.search.attempts, 25)
+  assert.equal(limited.search.verified, false)
+  assert.deepEqual(
+    limited.jumps.map((j) => j.landing?.ground),
+    ['two', 'three'],
+  )
+  assert.ok(limited.remaining > options.tolerance)
+  const run = await jumpRoute(frame, { ...options, backends: ['native', 'rapier'] })
+  assert.ok(run.search.backtracks > 0)
+  assert.ok(run.jumps[0].press < limited.jumps[0].press)
+  assert.deepEqual(
+    run.search.rounds.map((r) => r.selected),
+    run.jumps.map((j) => j.press),
+  )
+  assert.equal(run.search.verified, true)
+  assert.equal(run.search.levels.length, 4)
+  for (const { backend, substeps } of run.search.levels) {
+    const snapshot = await replay(gameVariant(frame, { backend, substeps }).frame, run.replay.inputs)
+    assert.equal(snapshot.ticks, 85)
+    assert.equal(snapshot.characters?.pip.ground, 'three')
+    assert.ok(Math.abs(snapshot.transforms.pip[12] - 85) <= options.tolerance)
+  }
+})

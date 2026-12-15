@@ -172,7 +172,6 @@ export async function jumpRoute(frame: Frame, request: z.input<typeof jumpRouteS
     Math.min(128, Math.max(1, Math.ceil((2 * walker.jumpSpeed) / (-physics.gravity[2] * physics.dt))))
   // Recreate each world from the same prefix. A successful window applies
   // only to that round's already selected presses.
-  const presses: number[] = []
   const grid = solverGrid(physics, o).map((settings) => gameVariant(frame, settings))
   const reserve = length * grid.length
   if (reserve > 240000) throw Error('Jump route exceeds 240000 replay ticks')
@@ -204,35 +203,33 @@ export async function jumpRoute(frame: Frame, request: z.input<typeof jumpRouteS
     }
     return { ...primary, levels, verified: levels.every((level) => level.success) }
   }
-  let run = await evaluatePresses(presses)
+  const control = await evaluatePresses([])
   const baseline = {
-    ticks: run.result.ticks,
-    status: run.result.status,
-    remaining: run.result.remaining,
+    ticks: control.result.ticks,
+    status: control.result.status,
+    remaining: control.result.remaining,
   }
-  const rounds: {
+  type Round = {
     tested: ReturnType<typeof windows>
     successful: ReturnType<typeof windows>
     levels: { backend: string; substeps: number; successful: ReturnType<typeof windows> }[]
     selected: number | null
-  }[] = []
-  const finish = (reason: string) => ({
-    ...run.result,
-    search: {
-      reason,
-      verified: run.verified,
-      levels: run.levels,
-      attempts,
-      simulated,
-      lookback,
-      baseline,
-      rounds,
-    },
-  })
-  while (!run.verified && presses.length < o.maxJumps) {
+  }
+  type Branch = { run: typeof control; rounds: Round[] }
+  function advances(a: typeof control, b: typeof control) {
+    return a.next > b.next || (a.next === b.next && a.best < b.best - 1e-6)
+  }
+
+  let best: Branch = { run: control, rounds: [] }
+  let limit: string | undefined
+  let backtracks = 0
+  // Keep alternative landed prefixes. Every expansion uses the same global
+  // budgets, even when a later obstacle forces a different first takeoff.
+  async function explore(branch: Branch, presses: number[]): Promise<void> {
+    const { run, rounds } = branch
+    if (run.verified || presses.length >= o.maxJumps) return
     const starts = run.available.filter((t) => t <= run.failure && t > run.failure - lookback)
     const candidates = new Map<number, typeof run>()
-    let limit: string | undefined
     for (const press of starts.reverse()) {
       if (attempts >= o.attempts) {
         limit = 'attempt-limit'
@@ -252,27 +249,58 @@ export async function jumpRoute(frame: Frame, request: z.input<typeof jumpRouteS
       successful: windows(tested.filter((t) => candidates.get(t)!.levels[i].success)),
     }))
     const successful = windows(tested.filter((t) => candidates.get(t)!.verified))
-    let selected = middleOfWidest(successful) ?? middleOfWidest(levels[0].successful)
-    if (selected === null) {
-      // Prefer the furthest grounded progress after landing. Keep this
-      // press fixed while probing the next obstacle.
-      let best = run
-      for (const [t, c] of candidates) {
-        if (
-          c.result.jumps.at(-1)?.landing &&
-          (c.next > best.next || (c.next === best.next && c.best < best.best - 1e-6))
-        ) {
-          best = c
-          selected = t
-        }
-      }
+
+    const round = { tested: windows(tested), successful, levels }
+    const extend = (selected: number): Branch => ({
+      run: candidates.get(selected)!,
+      rounds: [...rounds, { ...round, selected }],
+    })
+    const winner = middleOfWidest(successful)
+    if (winner !== null) {
+      best = extend(winner)
+      return
     }
-    rounds.push({ tested: windows(tested), successful, levels, selected })
-    if (selected === null) return finish(limit ?? (run.success ? 'variant-mismatch' : 'no-progress'))
-    presses.push(selected)
-    run = candidates.get(selected)!
-    if (limit && !run.verified) return finish(limit)
-    if (run.success && !run.verified) return finish('variant-mismatch')
+    const mismatch = middleOfWidest(levels[0].successful)
+    if (mismatch !== null && !best.run.success) best = extend(mismatch)
+    const options = [...candidates]
+      .filter(
+        ([, candidate]) =>
+          !candidate.success && candidate.result.jumps.at(-1)?.landing && advances(candidate, run),
+      )
+      .sort(([, a], [, b]) => b.next - a.next || a.best - b.best)
+    if (!options.length && best === branch)
+      best = { run, rounds: [...rounds, { ...round, selected: null }] }
+    for (const [index, [press]] of options.entries()) {
+      const child = extend(press)
+      if (!best.run.success && advances(child.run, best.run)) best = child
+      if (limit || presses.length + 1 >= o.maxJumps) break
+      if (index > 0) backtracks++
+      await explore(child, [...presses, press])
+      if (best.run.verified || limit) return
+    }
   }
-  return finish(run.verified ? 'verified' : run.success ? 'variant-mismatch' : 'jump-limit')
+  await explore(best, [])
+  const { run, rounds } = best
+  const reason = run.verified
+    ? 'verified'
+    : (limit ??
+      (run.success
+        ? 'variant-mismatch'
+        : run.result.jumps.length >= o.maxJumps
+          ? 'jump-limit'
+          : 'no-progress'))
+  return {
+    ...run.result,
+    search: {
+      reason,
+      verified: run.verified,
+      levels: run.levels,
+      attempts,
+      simulated,
+      backtracks,
+      lookback,
+      baseline,
+      rounds,
+    },
+  }
 }
