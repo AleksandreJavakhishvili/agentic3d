@@ -57,7 +57,7 @@ export function rigidCrossings(
   const stride = 21,
     header = 7,
     output = header + n * stride + links.length
-  const batch = fixedBatch('earliest_v1', output + 32 * moving.length)
+  const batch = fixedBatch('earliest_v2', output + 32 * moving.length)
   batch.packet.set([fixed.length, n, Number(entry), links.length])
   batch.packet.set(links, output - links.length)
   paths.forEach(({ body, ccd }, i) => {
@@ -92,6 +92,9 @@ export function rigidCrossings(
       const rotating = tilting || !!(b.instance.drive && row.pivot && b.spin.lengthSq())
       const bounds = rotating ? rotationBounds(row.root, h) : undefined
       row.arc = bounds?.speed ?? 0
+      // Roundoff spin after a symmetric impact can otherwise force an arc
+      // sweep even when the entire surface moves far less than contact slop.
+      if (entry && row.arc * (b.bound + row.pivot) < 1e-10) row.arc = 0
       row.axisSpeed = tilting ? row.arc : 0
       row.axisCurvature = tilting ? bounds!.curvature : 0
       if (b.invMass) {
@@ -110,16 +113,18 @@ export function rigidCrossings(
       packet[at + 19] = (packet[at + 19] & ~ARC) | (row.arc ? ARC : 0)
       packet[at + 20] = row.bound
     }
+    let departure = false
     let first = 1,
       best = -1
     let counter: 'sphereSplits' | 'boxSplits' | 'cylinderSplits' = 'sphereSplits'
     // Rust returns the best translating pair on each page. Restore global
     // fixed-first ordering on ties with deferred or earlier-page hits.
-    function select(key: number, t: number | undefined, kind: typeof counter) {
+    function select(key: number, t: number | undefined, kind: typeof counter, leaving = false) {
       if (t !== undefined && (t < first || (t === first && key < best))) {
         first = t
         best = key
         counter = kind
+        departure = leaving
       }
     }
     function deferred(key: number, x: Path, y: Path) {
@@ -174,8 +179,9 @@ export function rigidCrossings(
       // Rust can grow its scratch space on the first large WebAssembly pass.
       const result = batch.packet
       next = result[4]
-      const key = result[6]
-      if (key >= 0) select(key, result[5], kind(paths[Math.floor(key / n)], paths[key % n]))
+      const leaving = result[6] <= -2
+      const key = leaving ? -2 - result[6] : result[6]
+      if (key >= 0) select(key, result[5], kind(paths[Math.floor(key / n)], paths[key % n]), leaving)
       for (let k = 0; k < count; k++) {
         const pair = result[output + k]
         deferred(pair, paths[Math.floor(pair / n)], paths[pair % n])
@@ -183,7 +189,7 @@ export function rigidCrossings(
     } while (next)
     if (best < 0) return
     let witness: SweepHit | undefined
-    if (observe) {
+    if (observe && !departure) {
       const x = paths[Math.floor(best / n)],
         y = paths[best % n]
       if (

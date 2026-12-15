@@ -2,7 +2,7 @@
 //! for simultaneous impacts, including ties with deferred mesh/rotation work.
 use super::{cylinder, poly, sphere, Path};
 use crate::{
-    boxes,
+    boxes, contacts, dot,
     geometry::{add, cross, local, multiply, norm2, normalized, rotate, scale, sub, vec3, Q, V},
     hypot, LIMIT, PAD, SCRATCH,
 };
@@ -120,6 +120,58 @@ fn primitive(path: Path, x: Body, y: Body, entry: bool) -> Result<Option<f64>, (
     Ok(sphere::entry(path, r, 0., 1.))
 }
 
+// A translating pair can start in contact and return before the endpoint.
+// Split at maximum separation along the initial support normal. The next
+// sweep then starts in free space and can determine the actual return feature.
+fn departure(path: Path, x: Body, y: Body) -> Result<Option<f64>, ()> {
+    if norm2(path.a) == 0. || norm2(path.v) == 0. {
+        return Ok(None);
+    }
+    let collider = |body: Body| {
+        let mut row = [0.; 20];
+        row[..10].copy_from_slice(&body.0[..10]);
+        row[10] = if body.radius() > 0. {
+            1.
+        } else if body.flags() & CYLINDER != 0 {
+            2.
+        } else {
+            0.
+        };
+        row[19] = body.radius();
+        row
+    };
+    let mut patch = [0.; 52];
+    let (mut left, right) = (collider(x), collider(y));
+    if contacts::primitive(&left, &right, false, 0., &mut patch)? < 0 {
+        return Ok(None);
+    }
+    let normal = &patch[..3];
+    let speed = dot(&path.v, normal);
+    let curvature = dot(&path.a, normal);
+    if speed <= 0. || curvature >= 0. || speed + curvature > SLOP || patch[3].abs() > contacts::GAP
+    {
+        return Ok(None);
+    }
+    let peak = -0.5 * speed / curvature;
+    if peak >= 1. || 0.5 * speed * peak <= contacts::GAP + patch[3].abs() {
+        return Ok(None);
+    }
+    let tail = 1. - peak;
+    let remaining = Path {
+        p: add(path.p, add(path.v, path.a, peak), peak),
+        v: scale(add(path.v, path.a, 2. * peak), tail),
+        a: scale(path.a, tail * tail),
+    };
+    if primitive(remaining, x, y, true)?.is_some() {
+        return Ok(Some(peak));
+    }
+    // Some sweeps deliberately leave exact endpoint hits to the discrete
+    // manifold. Check it here too, including finite face boundaries.
+    let end = add(vec3(&left), add(path.v, path.a, 1.), 1.);
+    left[..3].copy_from_slice(&end);
+    Ok((contacts::primitive(&left, &right, false, 0., &mut patch)? >= 0).then_some(peak))
+}
+
 struct Pass<'a> {
     rows: &'a [f64],
     excluded: &'a [f64],
@@ -156,7 +208,8 @@ impl Pass<'_> {
                 return Ok(true);
             }
         }
-        if flags & MESH == 0 && d <= (x.radius() + y.radius() + SLOP).powi(2) {
+        let touching = flags & MESH == 0 && d <= (x.radius() + y.radius() + SLOP).powi(2);
+        if touching && (!self.entry || flags & ARC != 0) {
             return Ok(true);
         }
         let key = i as f64 * n + j as f64;
@@ -173,10 +226,23 @@ impl Pass<'_> {
                 v: relative(10),
                 a: relative(13),
             };
-            if let Some(t) = primitive(path, x, y, self.entry)? {
+            let hit = if touching {
+                None
+            } else {
+                primitive(path, x, y, self.entry)?
+            };
+            if let Some(t) = hit {
                 if t < self.first {
                     self.key = key;
                     self.first = t
+                }
+            } else if self.entry {
+                if let Some(t) = departure(path, x, y)? {
+                    if t < self.first {
+                        // -1 means no event. Encode a split without an impact witness.
+                        self.key = -2. - key;
+                        self.first = t;
+                    }
                 }
             }
         }
@@ -282,6 +348,29 @@ mod tests {
         }
         p[7 + n * STRIDE..7 + n * STRIDE + links.len()].copy_from_slice(links);
         p
+    }
+
+    #[test]
+    fn departure_requires_resolvable_clearance_and_a_return_to_the_finite_face() {
+        let mut p = world(1, 1, &[]);
+        p[2] = 1.;
+        p[7 + 16] = 0.; // Fixed box.
+        let at = 7 + STRIDE;
+        p[at] = 2.;
+        for (speed, side, curvature, key) in [
+            (4., 0., -8., -4.),
+            (4., 0., -4., -4.),
+            (4., 0., -2., -1.),
+            (4., 9., -8., -1.),
+            (1e-5, 0., -8., -1.),
+            (0., 0., -8., -1.),
+        ] {
+            p[at + 10] = speed;
+            p[at + 11] = side;
+            p[at + 13] = curvature;
+            assert_eq!(run(&mut p), 0);
+            assert_eq!(p[6], key);
+        }
     }
 
     #[test]

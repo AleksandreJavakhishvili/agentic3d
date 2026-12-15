@@ -1024,8 +1024,8 @@ test('Rust world selects the first primitive while paging deferred pairs identic
     fixed = 64
   const start = 7 + n * 21
   const size = start + 32 * (n - fixed)
-  const host = fixedBatch('earliest_v1', size)
-  const browser = fixedBatch('earliest_v1', size, wasm)
+  const host = fixedBatch('earliest_v2', size)
+  const browser = fixedBatch('earliest_v2', size, wasm)
   const p = host.packet
   p.set([fixed, n, 0])
   for (let i = 0; i < n; i++) {
@@ -1065,8 +1065,8 @@ test('Rust world selects the first primitive while paging deferred pairs identic
 })
 
 test('world dispatch matches on native and WebAssembly for all primitive orderings and both endpoint policies', () => {
-  const host = fixedBatch('earliest_v1', 7 + 42 + 32)
-  const browser = fixedBatch('earliest_v1', host.packet.length, wasm)
+  const host = fixedBatch('earliest_v2', 7 + 42 + 32)
+  const browser = fixedBatch('earliest_v2', host.packet.length, wasm)
   const p = host.packet
   for (const a of ['sphere', 'box', 'cylinder']) {
     for (const b of ['sphere', 'box', 'cylinder']) {
@@ -1111,6 +1111,18 @@ test('world dispatch matches on native and WebAssembly for all primitive orderin
         assert.deepEqual(browser.packet, p)
         assert.equal(p[6], 2, a + '/' + b)
         assert.ok(p[5] > 0 && p[5] < 1)
+        // Start in contact. Relative travel 4t - 8t² reaches maximum
+        // separation at 1/4 and the original contact at 1/2.
+        const at = 7 + 21
+        p.set([2, 0, 0, 0, 0, 0, 1], at)
+        p[at + 10] = 4
+        p[at + 13] = -8
+        browser.packet.set(p)
+        assert.equal(host.run(), 0)
+        assert.equal(browser.run(), 0)
+        assert.deepEqual(browser.packet, p)
+        assert.equal(p[6], entry ? -4 : -1, a + '/' + b)
+        assert.equal(p[5], entry ? 0.25 : 1)
       }
     }
   }

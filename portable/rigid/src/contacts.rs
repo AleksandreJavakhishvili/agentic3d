@@ -7,6 +7,7 @@ use crate::{
     geometry::{add, norm2, rotate, scale, sub, vec3, V},
     sphere, LIMIT, PAD, SCRATCH,
 };
+pub(crate) const GAP: f64 = 1e-7;
 const HEADER: usize = 12;
 const STRIDE: usize = 23;
 // Eight manifold fields, sixteen XYZ points, then friction, threshold and
@@ -23,7 +24,13 @@ fn axis(b: &[f64]) -> V {
 }
 
 // Output is normal, depth and up to sixteen points. Return -1 for a miss.
-fn primitive(a: &[f64], b: &[f64], first: bool, gap: f64, out: &mut [f64]) -> Result<i32, ()> {
+pub(crate) fn primitive(
+    a: &[f64],
+    b: &[f64],
+    first: bool,
+    gap: f64,
+    out: &mut [f64],
+) -> Result<i32, ()> {
     if a[10] == 1. || b[10] == 1. {
         let swap = a[10] != 1.;
         let (s, t) = if swap { (b, a) } else { (a, b) };
@@ -235,7 +242,7 @@ fn project(
     // A separated pair arriving at the contact boundary has a real impact
     // even below the resting speed cutoff. A support accelerating into the
     // surface starts with no gap and still needs the anti-jitter threshold.
-    let threshold = if elastic && first && depth <= 1e-7 && approach - depth > 1e-7 {
+    let threshold = if elastic && first && depth <= GAP && approach - depth > GAP {
         0.
     } else {
         a[17].max(b[17])

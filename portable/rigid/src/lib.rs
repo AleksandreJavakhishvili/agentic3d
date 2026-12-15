@@ -216,7 +216,7 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| contacts::run(p))
     }
     #[no_mangle]
-    pub extern "C" fn earliest_v1() -> i32 {
+    pub extern "C" fn earliest_v2() -> i32 {
         PACKET.with_borrow_mut(|p| crossing::world::run(p))
     }
     #[no_mangle]
@@ -407,8 +407,8 @@ pub fn contacts_v3(packet: Packet<'_>) -> i32 {
     contacts::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
-#[napi_derive::napi(js_name = "earliest_v1")]
-pub fn earliest_v1(packet: Packet<'_>) -> i32 {
+#[napi_derive::napi(js_name = "earliest_v2")]
+pub fn earliest_v2(packet: Packet<'_>) -> i32 {
     crossing::world::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
