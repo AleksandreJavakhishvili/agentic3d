@@ -425,4 +425,12 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
   })
   assert.equal(drive.freeSlider.expectedTick, 205)
   assert.equal(drive.freeSlider.actualTick, 205)
+  const release = await call(
+    'simulate',
+    JSON.parse(readFileSync('examples/requests/slider-release.json', 'utf8')),
+  )
+  assert.equal(release.freeSlider.loadChanges, 2)
+  assert.equal(release.freeSlider.impulseTicks, 1)
+  assert.equal(release.freeSlider.actualTick, 63)
+  assert.ok(release.freeSlider.peakTravelMm.absoluteError < 1e-9)
 })

@@ -1171,7 +1171,7 @@ export async function simulate(
   const start = options.profile ? performance.now() : 0
   const reference =
     options.freeSlider &&
-    freeSlider(expandedPhysics(frame.scene), freeSliderSchema.parse(options.freeSlider))
+    freeSlider(expandedPhysics(frame.scene), freeSliderSchema.parse(options.freeSlider), frame.model)
   const probe = options.mechanicalProbe
   const count = frame.scene.physics?.substeps ?? 1
   if (probe?.substep && probe.substep > count) throw Error('Mechanical substep exceeds scene substeps')

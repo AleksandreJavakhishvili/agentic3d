@@ -47,9 +47,10 @@ function equalSignal(a: Signal | null, b: Signal | null) {
   return !('rule' in b) && a.type === b.type && a.entity === b.entity && a.other === b.other
 }
 async function observe(frame: Frame, watch?: z.output<typeof freeSliderSchema>) {
-  const reference = watch && freeSlider(expandedPhysics(frame.scene), watch)
+  const reference = watch && freeSlider(expandedPhysics(frame.scene), watch, frame.model)
   const signals: Signal[] = []
   const session = await createSession(frame, {
+    onLoadCommand: reference?.onLoadCommand,
     onMotorTarget: reference?.onMotorTarget,
     onJointMotion: reference?.onJointMotion,
     event(e) {

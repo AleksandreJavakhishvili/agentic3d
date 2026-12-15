@@ -29,6 +29,10 @@ export const forceFields = {
   at: applicationPoint.optional(),
 }
 export const forceDuration = z.strictObject({ ...forceFields, ticks: z.int().min(1).max(12000) })
+export type LoadCommand =
+  | ({ type: 'force' } & z.output<typeof forceDuration>)
+  | ({ type: 'impulse' } & Omit<z.output<typeof schedule>[number], 'step'>)
+
 export const forceSchedule = z
   .array(
     z

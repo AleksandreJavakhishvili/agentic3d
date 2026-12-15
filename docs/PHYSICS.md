@@ -1253,9 +1253,37 @@ The reference predicts tick 205. The default native drive applies its final spee
 
 The [reference implementation](../src/physics/free-slider.ts) starts from measured travel and speed at spawn. It evaluates elapsed time since the last target change, carrying forward the predicted state at every reversal. If starting speed error is e, damping d and maximum acceleration C (maximum effort divided by body mass), the initial constant-acceleration phase lasts `max(0, |e| / C − 1 / d)` seconds. During the remaining time t, the motor closes the fraction `1 − exp(−dt)` of the remaining speed error. The displacement equals target speed times t minus the speed change divided by d.
 
-The report measures tick endpoints before game rules, independent of trace stride. A plain `simulate` run keeps the initial command and stops collecting observations at any requested breakpoint. `expectedTick` and `actualTick` are null if the respective trajectory never crosses the mark. `peakTravelMm` and `peakSpeedMmS` include the tick, expected value, observation and absolute error. The reference ignores gravity, other loads, contacts, stops and resets. Those can legitimately move a slider away from free motion. Disabled joints are rejected. Comparison `matched` still describes agreement between replays, independently of the reference.
+The report measures tick endpoints before game rules, independent of trace stride. A plain `simulate` run keeps the initial command and stops collecting observations at any requested breakpoint. `expectedTick` and `actualTick` are null if the respective trajectory never crosses the mark. `peakTravelMm` and `peakSpeedMmS` include the tick, expected value, observation and absolute error. By default the reference ignores gravity, other loads, contacts, stops and resets. See [changing loads](#check-a-slider-under-changing-loads) to include commanded inputs. Those can legitimately move a slider away from free motion. Disabled joints are rejected. Comparison `matched` still describes agreement between replays, independently of the reference.
 
 The [example patch](../examples/patches/return-trip-exponential.json) also works as `changes` for tracing or packaging. For a separate Lean check of four native solves at the first reversal, use `trace_game` with that patch, the recording and `"jointCertificate":{"tick":231,"throughTick":232,"check":true}`. The [certificate](../verification/README.md#verify-exponential-joint-controls) checks recorded joint equations for those ticks. It does not certify the free-motion calculation or the full game.
+
+### Check a slider under changing loads
+
+Set `"loads":"scheduled"` inside `freeSlider` in `simulate`, `trace_game` or `compare_game`. The [release example](../examples/requests/slider-release.json) uses Return Trip's 1 kg carriage. It applies −1.2 N along the rail for one second and then a positive impulse of 12 kg mm/s on tick 121.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/return-trip.json >/dev/null
+  npm run -s x simulate - < examples/requests/slider-release.json
+)
+```
+
+The drive targets 32 mm/s with damping 60 per second. The opposing force contributes −1200 mm/s², so the loaded terminal speed is 12 mm/s. The impulse raises speed to approximately 24 mm/s at release. After another half second the predicted travel is 27.66667 mm. The reference checks every tick even though the example saves only the first and last poses.
+
+| Solver | First rising crossing of 6.02 mm | Peak absolute travel error (mm) |
+| --- | ---: | ---: |
+| Native default | 79 | 2.53125 |
+| Rapier | 63 | 0.00153 |
+| Native exponential | 63 | Below 1.4 × 10⁻¹³ |
+
+To reproduce the first two rows, omit `changes` in the request and set `backend` to `native` or `rapier`. The sample includes the exponential patch. To check the native equations at release with Lean, add `"jointCertificate":{"tick":120,"throughTick":121,"check":true}`. That checks four recorded solves in this example. The reference trajectory is a separate numerical comparison.
+
+The reference projects gravity and inputs onto the rail using the initial transforms. It sums overlapping world and local forces, includes their final scheduled tick and applies impulses before motion. A force or impulse issued by a game rule first affects the next motion sample. Local axes remain fixed in this ideal slider model. The calculation uses the commanded inputs independently of backend force reporting. It excludes drag, springs, other joints, controller impulses, contacts, travel stops and resets. Off-center loads contribute their translational component only.
+
+For constant projected acceleration a, the uncapped terminal speed is `target + a / damping`. If the required effort exceeds the limit, the reference integrates constant acceleration until the drive can regulate speed again. A load stronger than the motor can push it through both effort limits. The [tests](../tests/loaded-slider.test.ts) cover that transition in both directions.
+
+`loadChanges` counts changes in net projected acceleration from an initial value of zero. `impulseTicks` counts nonzero net axial kicks. `final` compares the last expected and measured states. `firstCrossingMismatch` preserves both before and after positions at the first tick where the crossing decisions differ. Inspect these values for rounding close to a threshold. For example, changing the mark to exactly 6 mm produced a one-tick difference in the exponential run despite less than 10⁻¹² mm of travel error. The comparison keeps the game's strict crossing rule.
 
 ### Drive a body against a sustained contact
 

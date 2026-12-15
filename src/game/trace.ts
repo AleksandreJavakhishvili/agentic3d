@@ -146,8 +146,9 @@ export async function traceGame(
   }
   const energy = options.energy || stop?.kind === 'energyGain'
   const log = options.impactLog && impactLog(frame.scene, options.impactLog)
-  const reference = options.freeSlider && freeSlider(physics, options.freeSlider)
+  const reference = options.freeSlider && freeSlider(physics, options.freeSlider, frame.model)
   const session = await createSession(frame, {
+    onLoadCommand: reference?.onLoadCommand,
     onMotorTarget: reference?.onMotorTarget,
     onJointMotion: reference?.onJointMotion,
     onJointSolve,

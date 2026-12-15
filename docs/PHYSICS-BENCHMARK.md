@@ -156,6 +156,8 @@ The [refinement command](PHYSICS.md#check-timestep-sensitivity) measures differe
 
 ## Motor response
 
+For a [changing-load check](PHYSICS.md#check-a-slider-under-changing-loads), compare the same carriage at 120 Hz with a force cutoff and impulse on the next tick.
+
 Run `npm run -s physics:bench -- --repeats 21` and read `results.native.motorResponse` and `results.rapier.motorResponse`. This additional fixture uses [Return Trip](../examples/return-trip.json) at 30 Hz with one configured substep, no game actions and 60 ticks. The slider stays inside its travel limits. The reference is [unloaded exponential velocity response](PHYSICS.md#resolve-fast-native-motors). Peak error covers the travel at every tick endpoint. Replay compares two complete runs. Timings use only the start and end frames, include world construction and exclude the separate profiling run.
 
 The original run at commit `336a7f5` on Apple M5 Max, macOS arm64, Node v24.22.1 used three warmups and 21 timed repeats per row. Every row replayed identically on this machine.

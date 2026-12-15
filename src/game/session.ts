@@ -1,3 +1,4 @@
+import type { LoadCommand } from '../physics/push.js'
 import type { SupportWatch, SupportHit } from '../physics/support.js'
 import type { TransitOptions, TransitWatch, RayTransit } from '../physics/ray-transit.js'
 import type { SolverStop } from '../physics/monitor.js'
@@ -26,6 +27,7 @@ type Observer = {
   onJointSolve?: JointObserver
   supportStop?: SupportWatch
   jointStop?: JointThreshold
+  onLoadCommand?(command: LoadCommand): void
   onMotorTarget?(joint: string, target: number): void
   onJointMotion?(tick: number, before: JointReadings, after: JointReadings): void
   onImpact?: ImpactSink
@@ -360,12 +362,14 @@ export async function createSession(frame: Frame, observer?: Observer) {
             if (!hidden.has(a.target)) {
               const { type, ...request } = a
               world.force(request)
+              observer?.onLoadCommand?.(a)
               emit(type, a.target)
             }
             break
           case 'impulse':
             if (!hidden.has(a.target)) {
               world.impulse(a.target, a.vector, a.at)
+              observer?.onLoadCommand?.(a)
               emit('impulse', a.target)
             }
             break

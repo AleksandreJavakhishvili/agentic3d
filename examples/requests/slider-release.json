@@ -1,0 +1,8 @@
+{
+  "steps": 180,
+  "stride": 180,
+  "changes": { "solver": { "predictTravel": { "shuttle": "exponential" } } },
+  "freeSlider": { "joint": "shuttle", "at": 6.02, "direction": "rising", "loads": "scheduled" },
+  "forces": [{ "target": "car", "newtons": [-1.2, 0, 0], "start": 1, "end": 120 }],
+  "impulses": [{ "target": "car", "vector": [12, 0, 0], "step": 121 }]
+}
