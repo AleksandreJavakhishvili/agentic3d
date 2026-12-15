@@ -57,3 +57,20 @@ The [measurements](clearance.json) cover both Agentic3D designs. The script chec
 At 0.001 mm tolerance, a vertical load at world XY [0, 0] has 0.0384 and 0.0376 mm of margin respectively. Moving that load 0.1 mm along Y puts it outside both polygons. With 0.01 mm tolerance the wider slices of the curved rims contain both load positions. The Floor contact tab shows four tolerances. This sensitivity limits any inference about actual balance, which also depends on mass distribution and how the rims deform.
 
 After generating both scenes, run `node --import tsx benchmarks/headphones/ground.ts /tmp/headphones-ground` from the studio root on a Metal host. Open `full.html` in the output folder to compare the original with the corrected render. The change is smaller than a pixel at the original camera scale.
+
+## Revision and delivery
+
+Three fresh agents received the same [revision brief](revision.txt) and their own copy of the corresponding original generator. Three further agents repeated that handoff from the same original sources after adding the product export API. Both tools got export hints on the repeat. Each row sums the original artist and **one** revision, with cached input included. The repeated rows share the original creation measurements.
+
+| Workflow | Revision tokens | Combined tokens | Combined seconds | Weighted units | GLB MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Full model](revision-full/result.png) | 160,812 | 257,003 | 145.5 | 0.06621 | 8.0 |
+| [Automatic subject](revision-subject/result.png) | 158,344 | 255,295 | 157.5 | 0.06786 | 22.8 |
+| [Cycles](revision-blender/result.png) | 108,185 | 242,919 | 185.4 | 0.07105 | 4.9 |
+| [Full model repeat](repeat-full/result.png) | 99,568 | 195,759 | 133.8 | 0.05465 | 8.0 |
+| [Automatic subject repeat](repeat-subject/result.png) | 95,398 | 192,349 | 135.2 | 0.05367 | 22.8 |
+| [Cycles repeat](repeat-blender/result.png) | 88,146 | 222,880 | 179.7 | 0.06828 | 4.9 |
+
+Blender used fewer tokens on both revisions alone. Agentic3D used fewer combined tokens only in the repeat. The two repeat generators use the shared product option in place of custom GLB editing. Changes in prompts, model sampling, context and host contention prevent attributing the difference solely to the API. These are different models of headphones and different mesh densities. The earlier blind review covers only the original blue designs. The figures exclude coordination, review and engine development.
+
+Run each generator in its own folder as above. From the studio root run `node benchmarks/headphones/delivery.mjs` to reproduce the [delivery summary](delivery.json) from the outputs and recorded [first](revision.json) and [repeat](repeat.json) counters. Rebuild either counter file with usage.mjs in full, subject, Blender order. The check reads each GLB with glTF Transform and checks height, material references, absence of camera and light definitions, studio material names and approximate contact on both sides using mesh bounds. It also checks editable file presence and PNG resolution. This does not verify material realism, mechanical assembly or balance. Generated editable scenes and GLBs are local build artifacts.

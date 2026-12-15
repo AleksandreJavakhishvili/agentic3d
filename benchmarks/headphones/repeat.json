@@ -1,0 +1,58 @@
+{
+  "full": {
+    "elapsedMs": 40556,
+    "model": "gpt-6.3-astra",
+    "calls": 6,
+    "records": 7,
+    "input": 98427,
+    "cached": 89681,
+    "uncached": 8746,
+    "output": 1141,
+    "total": 99568
+  },
+  "subject": {
+    "elapsedMs": 39895,
+    "model": "gpt-6.3-astra",
+    "calls": 6,
+    "records": 7,
+    "input": 94304,
+    "cached": 86495,
+    "uncached": 7809,
+    "output": 1094,
+    "total": 95398
+  },
+  "blender": {
+    "elapsedMs": 45192,
+    "model": "gpt-6.3-astra",
+    "calls": 5,
+    "records": 6,
+    "input": 86756,
+    "cached": 78146,
+    "uncached": 8610,
+    "output": 1390,
+    "total": 88146
+  },
+  "rates": [
+    1,
+    0.1,
+    5
+  ],
+  "costs": {
+    "observed": [
+      0.023419099999999998,
+      0.0219285,
+      0.0233746
+    ],
+    "share": 0.9099600339192878,
+    "matched": [
+      0.023523827367283628,
+      0.022542416065147935,
+      0.02265595656756844
+    ],
+    "cold": [
+      0.104132,
+      0.099774,
+      0.093706
+    ]
+  }
+}

@@ -1,0 +1,202 @@
+{
+  "revision": {
+    "rows": [
+      {
+        "id": "full",
+        "elapsedMs": 145489,
+        "calls": 14,
+        "input": 252841,
+        "cached": 230489,
+        "uncached": 22352,
+        "output": 4162,
+        "total": 257003,
+        "revisionTokens": 160812,
+        "revisionMs": 52273,
+        "asset": {
+          "dimensionsMm": [
+            166.9864635950316,
+            200,
+            98.00938947443295
+          ],
+          "gaps": [
+            0,
+            0
+          ],
+          "instances": 107,
+          "materials": 9,
+          "bytes": 8004536
+        }
+      },
+      {
+        "id": "subject",
+        "elapsedMs": 157491,
+        "calls": 14,
+        "input": 250951,
+        "cached": 227569,
+        "uncached": 23382,
+        "output": 4344,
+        "total": 255295,
+        "revisionTokens": 158344,
+        "revisionMs": 62155,
+        "asset": {
+          "dimensionsMm": [
+            155.39266183735108,
+            200,
+            106.30737562550897
+          ],
+          "gaps": [
+            0.000027051569553848687,
+            0.000027051569553848687
+          ],
+          "instances": 218,
+          "materials": 11,
+          "bytes": 22796408
+        }
+      },
+      {
+        "id": "blender",
+        "elapsedMs": 185415,
+        "calls": 14,
+        "input": 237093,
+        "cached": 216862,
+        "uncached": 20231,
+        "output": 5826,
+        "total": 242919,
+        "revisionTokens": 108185,
+        "revisionMs": 50866,
+        "asset": {
+          "dimensionsMm": [
+            162.76265803381662,
+            200.00001633477143,
+            93.25232638320615
+          ],
+          "gaps": [
+            -0.000004352747870473017,
+            -0.000004352747870473017
+          ],
+          "instances": 76,
+          "materials": 9,
+          "bytes": 4908732
+        }
+      }
+    ],
+    "costs": {
+      "observed": [
+        0.06621089999999999,
+        0.0678589,
+        0.07104719999999999
+      ],
+      "share": 0.9109645896461664,
+      "matched": [
+        0.06635472197034627,
+        0.0669242727373344,
+        0.07183800529231932
+      ],
+      "cold": [
+        0.273651,
+        0.272671,
+        0.266223
+      ]
+    }
+  },
+  "repeat": {
+    "rows": [
+      {
+        "id": "full",
+        "elapsedMs": 133772,
+        "calls": 12,
+        "input": 191790,
+        "cached": 174429,
+        "uncached": 17361,
+        "output": 3969,
+        "total": 195759,
+        "revisionTokens": 99568,
+        "revisionMs": 40556,
+        "asset": {
+          "dimensionsMm": [
+            166.98646359503167,
+            200.00000000000006,
+            98.00938947443296
+          ],
+          "gaps": [
+            0,
+            0
+          ],
+          "instances": 107,
+          "materials": 9,
+          "bytes": 8009432
+        }
+      },
+      {
+        "id": "subject",
+        "elapsedMs": 135231,
+        "calls": 12,
+        "input": 188373,
+        "cached": 171754,
+        "uncached": 16619,
+        "output": 3976,
+        "total": 192349,
+        "revisionTokens": 95398,
+        "revisionMs": 39895,
+        "asset": {
+          "dimensionsMm": [
+            155.3926618373511,
+            200,
+            106.30737562550898
+          ],
+          "gaps": [
+            0.000027051569553848687,
+            0.000027051569553848687
+          ],
+          "instances": 218,
+          "materials": 11,
+          "bytes": 22808152
+        }
+      },
+      {
+        "id": "blender",
+        "elapsedMs": 179741,
+        "calls": 13,
+        "input": 216991,
+        "cached": 197948,
+        "uncached": 19043,
+        "output": 5889,
+        "total": 222880,
+        "revisionTokens": 88146,
+        "revisionMs": 45192,
+        "asset": {
+          "dimensionsMm": [
+            162.76265803381662,
+            200.00001633477143,
+            93.25232638320615
+          ],
+          "gaps": [
+            -0.000004352747870473017,
+            -0.000004352747870473017
+          ],
+          "instances": 76,
+          "materials": 9,
+          "bytes": 4908732
+        }
+      }
+    ],
+    "costs": {
+      "observed": [
+        0.0546489,
+        0.053674400000000004,
+        0.0682828
+      ],
+      "share": 0.9112071592922428,
+      "matched": [
+        0.05435062102740667,
+        0.053770856404378106,
+        0.06848462256821525
+      ],
+      "cold": [
+        0.211635,
+        0.208253,
+        0.246436
+      ]
+    }
+  }
+}

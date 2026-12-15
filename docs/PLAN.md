@@ -33,3 +33,7 @@ Measure large-scene costs before replacing the binary triangle format or adding 
 ## Continuous evaluation
 
 Reproduce each failure on an unchanged input. Record the baseline, propose a general fix, test it across unrelated scenes, then evaluate a fresh case. Keep failures visible. Use the [renderer check](BENCHMARK.md#check-a-renderer-change) for speed and convergence, [blind comparisons and task counters](../benchmarks/cost/README.md) for authoring, and [physics benchmarks](PHYSICS-BENCHMARK.md) for simulation. Require fresh agent trials to claim lower token use. Do not infer preferences from pixel error.
+
+## Product delivery benchmark
+
+[Revision and delivery](../benchmarks/headphones/README.md#revision-and-delivery) measures a second artist taking over a generator, changing finishes and delivering a scaled asset. Static GLB selection and sizing now use the existing Rust extent kernel. The repeat reduced total tokens for this example, while Blender still used fewer revision tokens and produced a smaller file. Next measure fresh projects with matched delivery constraints and track geometric complexity alongside file size.

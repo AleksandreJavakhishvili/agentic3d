@@ -106,7 +106,7 @@
     <h1>Over-ear headphones</h1>
     <nav>
       <button>Artist renders</button><button>Design 1</button><button>Design 2</button
-      ><button>Floor contact</button>
+      ><button>Floor contact</button> <button>First revision</button><button>Export API retest</button>
     </nav>
   </header>
   <p id="intro"></p>
@@ -116,14 +116,65 @@
     <a href="brief.txt">Read the brief</a>
   </footer>
   <script type="module">
-    const [usage, metrics, clearance] = await Promise.all(
-      ['usage', 'metrics', 'clearance'].map(async (key) => (await fetch(key + '.json')).json()),
+    const [usage, metrics, clearance, delivery] = await Promise.all(
+      ['usage', 'metrics', 'clearance', 'delivery'].map(async (key) =>
+        (await fetch(key + '.json')).json(),
+      ),
     )
     const modes = ['full', 'subject', 'blender'],
       titles = ['Agentic3D · Full model', 'Agentic3D · Automatic subject', 'Blender · Cycles']
     const buttons = document.querySelectorAll('button')
+    const tabs = ['', 'design1', 'design2', 'contact', 'revision', 'repeat']
     function show(i) {
       buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)))
+      const tab = tabs[i]
+      history.replaceState(null, '', location.pathname + location.search + (tab ? '#' + tab : ''))
+      document.querySelector('footer a').href = i >= 4 ? 'revision.txt' : 'brief.txt'
+      if (i >= 4) {
+        const { rows, costs } = delivery[tab]
+        document.querySelector('#intro').textContent =
+          (i === 4
+            ? 'First handoff. '
+            : 'Fresh handoff with product export enabled and export hints for both tools. ') +
+          'Each path starts with the original blue design. A new agent recolored it and delivered a 200 mm GLB.'
+        document.querySelector('main').innerHTML = rows
+          .map(({ id, revisionMs, revisionTokens, total, elapsedMs, asset }, j) => {
+            const url = tab + '-' + id + '/result.png'
+            const row = (label, ms, tokens) =>
+              '<tr><th>' +
+              label +
+              '</th><td>' +
+              (ms / 1000).toFixed(1) +
+              ' s</td><td>' +
+              tokens.toLocaleString('en-US') +
+              '</td></tr>'
+            return (
+              '<figure><a href="' +
+              url +
+              '"><img alt="' +
+              titles[j] +
+              ' green headphones" src="' +
+              url +
+              '"></a><figcaption><h2>' +
+              titles[j] +
+              '</h2><table><thead><tr><th>Stage</th><th>Time</th><th>Tokens</th></tr></thead><tbody>' +
+              row('Creation', usage[id].elapsedMs, usage[id].total) +
+              row('Revision', revisionMs, revisionTokens) +
+              row('Combined', elapsedMs, total) +
+              '</tbody></table><p>' +
+              asset.dimensionsMm[1].toFixed(2) +
+              ' mm tall · ' +
+              (asset.bytes / 1e6).toFixed(1) +
+              ' MB · ' +
+              costs.observed[j].toFixed(4) +
+              ' weighted units</p></figcaption></figure>'
+            )
+          })
+          .join('')
+        document.querySelector('#notes').textContent =
+          'One agent per cell per stage. Times sum artist tasks. Tokens include cached context. Example weights per million are 1 for uncached input, 0.1 for cached input and 5 for output. Excludes coordination and external review.'
+        return
+      }
       if (i === 3) {
         document.querySelector('#intro').textContent =
           'Margins in mm for a vertical load at the origin and shifted 0.1 mm along Y. Negative values fall outside the support polygon. Green marks the default contact tolerance.'
@@ -204,6 +255,6 @@
         : 'One trial per workflow. Timings cover the full artist tasks. Tokens include cached inputs. Controlled comparisons and reviews are excluded.'
     }
     buttons.forEach((b, i) => (b.onclick = () => show(i)))
-    show(location.hash === '#contact' ? 3 : 0)
+    show(Math.max(0, tabs.indexOf(location.hash.slice(1))))
   </script>
 </html>
