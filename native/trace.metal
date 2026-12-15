@@ -62,6 +62,7 @@ kernel void trace(
     if(gid.x>=config.x || gid.y>=config.y) return;
     uint idx=gid.y*config.x+gid.x;
     bool adaptive=(config.z>>31)!=0;
+    bool textured=(config.z&0x20000000u)!=0;
     bool progressive=(config.z&0x40000000u)!=0;
     uint samples=config.z&0xfffu;
     uint pixelKey=idx^sampleHash((config.z>>12)&0xffffu);
@@ -120,7 +121,7 @@ kernel void trace(
                 n=normalize(normals[i].xyz*(1-uv.x-uv.y)+normals[i+1].xyz*uv.x+normals[i+2].xyz*uv.y);
                 entering=dot(n,r.direction)<0;
                 if(!entering)n=-n;
-                uint m=2*uint(vertices[i].w);
+                uint m=(textured?3u:2u)*uint(vertices[i].w);
                 material=materials[m];
                 properties=materials[m+1];
                 if(material.w<1.5f){
@@ -128,6 +129,13 @@ kernel void trace(
                     geometric=normalize(cross(vertices[i+1].xyz-a,vertices[i+2].xyz-a));
                     if(dot(geometric,r.direction)>0) geometric=-geometric;
                     if(dot(n,geometric)<0) n=geometric;
+                } else geometric=n;
+                if(textured && materials[m+2].x>0){
+                    float4 grain=materials[m+2];
+                    auto detail=surfaceGrain(p,n,geometric,-r.direction,material.xyz,properties.x,grain.xyz,grain.w);
+                    n=detail.normal;
+                    material.xyz=detail.color;
+                    properties.x=detail.roughness;
                 }
             }
             bool conductor=material.w==1.f;

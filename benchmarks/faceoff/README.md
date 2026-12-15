@@ -43,3 +43,7 @@ Run in a disposable checkout from the studio root with native renderers built an
 (cd benchmarks/faceoff/agentic3d && AGENTIC3D_HOME=$(mktemp -d) node --import tsx make.ts)
 (cd benchmarks/faceoff/blender && blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python portrait.py)
 ```
+
+## Follow-up surface study
+
+After reproducing the Agentic3D scene, run `node --import tsx benchmarks/faceoff/grain.ts ../Ringside/grain` on a Metal host. The study renders a baseline and a second image with procedural grain on both skin materials. Open the generated `review.html` and reveal the labels to check image order. The original camera, lights, geometry, exposure and 256-sample settings are fixed. This is an engineering follow-up excluded from the artist scores and token counts. The highlights on the shoulders break up, while the proportions, hair and silhouettes remain unchanged.

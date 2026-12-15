@@ -201,7 +201,7 @@ struct Panel {
         return sq(distance)/(4*w*h*dot(n,d));
     }
 };
-struct Material { V color; int kind; float roughness,ior,dispersion; };
+struct Material { V color; int kind; float roughness,ior,dispersion; F4 grain{}; };
 constexpr Material ground{{.95f,.94f,.92f},0,1,1.5f,0};
 
 #include "surface.h"
@@ -272,6 +272,12 @@ struct Scene {
             if (dot(n,r.d)>=0) n=g;
             V p=r.o+r.d*hit.t;
             float eps=std::max(.0001f,1e-6f*std::max(peak(p),peak(-p)));
+            if (m.grain.v.x>0) {
+                auto detail=surfaceGrain(p,n,g,-r.d,m.color,m.roughness,m.grain.v,m.grain.w);
+                n=detail.normal;
+                m.color=detail.color;
+                m.roughness=detail.roughness;
+            }
             V origin=p+g*eps;
             prevPdf=0;
             if (m.kind==2) {
@@ -367,6 +373,7 @@ Frame load(Input& in,Scene& scene) {
     in.words(header,6);
     auto [nt,nm,nl,w,h,s]=header;
     bool adaptive=s>>31;
+    bool textured=(s & 0x20000000u)!=0;
     bool progressive=(s & 0x40000000u)!=0;
     U scramble=sampleHash((s>>12)&0xffffu);
     s &= 0xfffu;
@@ -390,7 +397,7 @@ Frame load(Input& in,Scene& scene) {
         F4 a=in.vec(), b=in.vec();
         if (a.w!=0 && a.w!=1 && a.w!=2) throw std::runtime_error("unknown material kind");
         scene.materials.push_back({a.v,int(a.w),std::clamp(b.v.x,0.f,1.f),
-                                   std::max(1.f,b.v.y),b.v.z});
+                                   std::max(1.f,b.v.y),b.v.z,textured ? in.vec() : F4{}});
     }
     for (U i=0;i<nl;++i) {
         F4 p=in.vec(), r=in.vec(), u=in.vec(), color=in.vec();

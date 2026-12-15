@@ -1,0 +1,34 @@
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { evaluate } from '../../src/scene.js'
+import { traceImage } from '../../src/tracer.js'
+import { reviewPair } from '../../src/render-review.js'
+
+const out = process.argv[2]
+if (!out) throw Error('Pass output folder')
+mkdirSync(out, { recursive: true })
+const source = new URL('./agentic3d/scene.json', import.meta.url)
+const frame = evaluate(JSON.parse(readFileSync(source, 'utf8')))
+const settings = {
+  width: 1280,
+  height: 800,
+  samples: 256,
+  backend: 'metal',
+  sampler: 'progressive',
+  toneMapping: 'filmic',
+  denoise: true,
+} as const
+const original = await traceImage(frame, settings)
+writeFileSync(join(out, 'plain.png'), original.png)
+const grain = { scale: 0.095, pigment: 0.2, roughness: 0.11, bump: 0.055 }
+for (const name of ['CrimsonSkin', 'AzureSkin']) frame.scene.materials[name].grain = grain
+const detailed = await traceImage(frame, settings)
+writeFileSync(join(out, 'grain.png'), detailed.png)
+const review = reviewPair({ label: 'Plain', png: original.png }, { label: 'Grain', png: detailed.png })
+writeFileSync(join(out, 'review.html'), review.html)
+console.log({
+  grain,
+  originalMs: original.elapsedMs,
+  detailedMs: detailed.elapsedMs,
+  hashes: review.hashes,
+})

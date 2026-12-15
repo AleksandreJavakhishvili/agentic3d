@@ -202,3 +202,23 @@ Pass `winnerOnly: true` to `optimize_lighting` through the CLI, MCP or SDK when 
 ```sh
 npm run -s x optimize_lighting '{"strategy":"studio","budget":5,"width":192,"height":128,"verify":{"width":768,"height":512,"samples":64},"winnerOnly":true}'
 ```
+
+## Procedural surface grain
+
+Add `grain` to a scene material for the native CPU and Metal tracers. Use a temporary material patch in `render` to compare a finish at the same seed and exposure.
+
+```json
+{
+  "changes": {
+    "materials": {
+      "clay": {
+        "grain": { "scale": 0.15, "pigment": 0.2, "roughness": 0.11, "bump": 0.055 }
+      }
+    }
+  }
+}
+```
+
+Scale sets fine noise spacing in world millimetres (0.001 to 10000). Start around two pixels at the intended framing, using twice the camera span divided by image height. The optional channels range from zero to one and default to zero. Pigment modulates linear base color, roughness adds local variation to the base finish, and bump changes the shading normal using the noise gradient. The native tracers combine two noise scales without UV seams. Geometry, silhouette and collision shapes stay fixed. Set `grain` to null to remove it.
+
+Use this for still images. The field is anchored to world coordinates, so moving surfaces slide through the texture. WebGL previews and GLB viewers retain the base finish only. The effect approximates fine relief and does not model light scattering beneath skin.

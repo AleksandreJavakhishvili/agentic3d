@@ -145,3 +145,66 @@ for (const backend of ['cpu', 'metal'] as const) {
     },
   )
 }
+
+test('grain extends all material records only when requested and can be cleared', () => {
+  const frame = evaluate(wedges)
+  const options = {
+    width: 96,
+    height: 72,
+    samples: 9,
+    sampleSeed: 65535,
+    adaptive: true,
+    sampler: 'progressive',
+  } as const
+  const before = encodeFrame(frame, options)
+  const mat = frame.scene.materials.clay
+  mat.grain = { scale: 0.5, pigment: 0.25, roughness: 0.125, bump: 0.0625 }
+  const packet = encodeFrame(frame, options)
+  assert.equal(packet.readUInt32LE(20) - before.readUInt32LE(20), 0x20000000)
+  assert.equal(packet.length - before.length, 16 * Object.keys(frame.scene.materials).length)
+  const offset = 24 + 64 + 96 * packet.readUInt32LE(0)
+  assert.deepEqual(
+    [...new Float32Array(packet.buffer, packet.byteOffset + offset + 32, 4)],
+    [0.5, 0.25, 0.125, 0.0625],
+  )
+  assert.deepEqual(
+    [...new Float32Array(packet.buffer, packet.byteOffset + offset + 80, 4)],
+    [0, 0, 0, 0],
+  )
+  assert.deepEqual(packet.subarray(offset + 96), before.subarray(offset + 64))
+  mat.grain.scale = 0
+  assert.throws(() => evaluate(frame.scene))
+  mat.grain = null
+  assert.deepEqual(encodeFrame(frame, options), before)
+})
+for (const backend of ['cpu', 'metal'] as const) {
+  test(
+    backend + ' grain is deterministic and each channel changes the rendered surface',
+    {
+      skip: !process.env.TEST_RENDER || (backend === 'metal' && process.platform !== 'darwin'),
+    },
+    async () => {
+      const frame = evaluate(wedges)
+      const render = async () =>
+        (
+          await traceImage(frame, {
+            width: 96,
+            height: 72,
+            samples: 12,
+            backend,
+            sampler: 'progressive',
+          })
+        ).png
+      const plain = await render()
+      const mat = frame.scene.materials.clay
+      mat.grain = { scale: 0.6 }
+      assert.deepEqual(await render(), plain)
+      for (const channel of ['pigment', 'roughness', 'bump']) {
+        mat.grain = { scale: 0.6, [channel]: 0.45 }
+        const first = await render()
+        assert.notDeepEqual(first, plain, channel)
+        assert.deepEqual(await render(), first, channel)
+      }
+    },
+  )
+}

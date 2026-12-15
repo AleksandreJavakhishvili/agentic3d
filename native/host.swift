@@ -34,7 +34,8 @@ struct Scene {
         }
         imageBytes = width * height * 16
         let vertexBytes = triangles * 3 * 16
-        let expected = headerBytes + 64 + vertexBytes * 2 + materialCount * 32 + lightCount * 64
+        let materialBytes = materialCount * (header[5] & 0x20000000 != 0 ? 48 : 32)
+        let expected = headerBytes + 64 + vertexBytes * 2 + materialBytes + lightCount * 64
         guard data.count == expected else {
             throw HostError("Expected \(expected) scene bytes, got \(data.count)")
         }
@@ -65,7 +66,7 @@ struct Scene {
             }
         }
         normals = try readBuffer(vertexBytes)
-        materials = try readBuffer(materialCount * 32)
+        materials = try readBuffer(materialBytes)
         lights = try readBuffer(lightCount * 64)
     }
 }

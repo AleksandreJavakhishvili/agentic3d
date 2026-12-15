@@ -118,7 +118,11 @@ export function encodeFrame(
   const materials = Object.keys(scene.materials)
   const indices = new Map(materials.map((name, i) => [name, i]))
   const lights = panels(scene)
-  const raw = new ArrayBuffer(24 + 64 + 32 * n + 32 * materials.length + 64 * lights.length)
+  // Flag bit 29 adds a third float4 to every material only for textured frames.
+  const textured = materials.some((name) => scene.materials[name].grain)
+  const raw = new ArrayBuffer(
+    24 + 64 + 32 * n + (textured ? 48 : 32) * materials.length + 64 * lights.length,
+  )
   new Uint32Array(raw, 0, 6).set([
     n / 3,
     materials.length,
@@ -127,6 +131,7 @@ export function encodeFrame(
     height,
     samples +
       sampleSeed * 0x1000 +
+      (textured ? 0x20000000 : 0) +
       (adaptive ? 0x80000000 : 0) +
       (sampler === 'progressive' ? 0x40000000 : 0),
   ])
@@ -212,6 +217,11 @@ export function encodeFrame(
       cursor,
     )
     cursor += 8
+    if (textured) {
+      const g = m.grain
+      if (g) data.set([g.scale, g.pigment ?? 0, g.roughness ?? 0, g.bump ?? 0], cursor)
+      cursor += 4
+    }
   }
   for (const l of lights) {
     data.set(

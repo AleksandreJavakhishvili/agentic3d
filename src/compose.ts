@@ -18,10 +18,16 @@ export function compose(name: string) {
   const shapes: NonNullable<Scene['shapes']> = Object.create(null)
   const panels: Scene['lights'][string][] = []
   let next = 0
-  function mat(key: string, color: string, roughness = 0.4, kind: Material['kind'] = 'matte') {
+  function mat(
+    key: string,
+    color: string,
+    roughness = 0.4,
+    kind: Material['kind'] = 'matte',
+    grain?: Material['grain'],
+  ) {
     key = id.parse(key.trim().replace(/\s+/g, '_'))
     if (materials[key]) throw Error('Duplicate material ' + key)
-    materials[key] = { color, roughness, kind }
+    materials[key] = { color, roughness, kind, ...(grain ? { grain } : {}) }
     return key
   }
   function add(shape: Shape, material: string, position: XYZ, dimensions: XYZ, rotation?: XYZ) {

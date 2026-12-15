@@ -37,6 +37,16 @@ const material = z.strictObject({
   kind: z.enum(['metal', 'matte', 'glass']),
   color,
   roughness: z.number().min(0).max(1),
+  grain: z
+    .strictObject({
+      scale: z.number().min(0.001).max(10000).describe('Fine grain spacing in world mm'),
+      pigment: z.number().min(0).max(1).optional(),
+      roughness: z.number().min(0).max(1).optional(),
+      bump: z.number().min(0).max(1).optional(),
+    })
+    .nullable()
+    .optional()
+    .describe('World-space procedural texture for native still renders. Null clears it.'),
   dispersion: z.number().min(0).max(0.2).optional(),
   ior: z.number().min(1).max(5).optional(),
 })

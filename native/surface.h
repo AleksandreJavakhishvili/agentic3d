@@ -87,3 +87,44 @@ inline V tent(V d,float yaw) {
     float sky=smoothstep(.71f,.88f,d.z);
     return V{.98f,1.f,1.04f}*(wall*(1-sky))+V{.48f,.48f,.48f}*sky;
 }
+
+// Cubic value noise and its analytic gradient in lattice coordinates.
+// The shader never consumes path RNG dimensions or changes the geometric normal.
+#ifndef __METAL_VERSION__
+using std::floor;
+#endif
+struct GrainField { float value; V gradient; };
+inline float grainCorner(U key) {
+    return float(sampleHash(key)>>8)*(2.f/16777216.f)-1.f;
+}
+inline GrainField grainField(V p) {
+    V cell={floor(p.x),floor(p.y),floor(p.z)};
+    V t=p-cell;
+    V u=t*t*(V{3,3,3}-t*2.f);
+    V du=t*(V{1,1,1}-t)*6.f;
+    const U X=0x8da6b343u,Y=0xd8163841u,Z=0xcb1ab31fu;
+    U k=U(int(cell.x))*X+U(int(cell.y))*Y+U(int(cell.z))*Z;
+    float a=grainCorner(k), b=grainCorner(k+X), c=grainCorner(k+Y), d=grainCorner(k+X+Y);
+    float e=grainCorner(k+Z), f=grainCorner(k+Z+X), g=grainCorner(k+Z+Y), h=grainCorner(k+Z+X+Y);
+    float ab=a+(b-a)*u.x, cd=c+(d-c)*u.x, ef=e+(f-e)*u.x, gh=g+(h-g)*u.x;
+    float bottom=ab+(cd-ab)*u.y, top=ef+(gh-ef)*u.y;
+    float dx=(b-a)*(1-u.y)+(d-c)*u.y, dx1=(f-e)*(1-u.y)+(h-g)*u.y;
+    V slope={dx+(dx1-dx)*u.z,(cd-ab)*(1-u.z)+(gh-ef)*u.z,top-bottom};
+    return {bottom+(top-bottom)*u.z,slope*du};
+}
+
+struct GrainSurface { V normal,color; float roughness; };
+inline GrainSurface surfaceGrain(V p,V n,V geometry,V view,V color,float roughness,V settings,float bump) {
+    V q=p*(1.f/settings.x);
+    GrainField fine=grainField(q);
+    float broad=grainField(q*.18f+V{12,33,7}).value;
+    float gain=1.f+settings.y*(.65f*fine.value+.35f*broad);
+    V tint=color*gain;
+    float finish=saturate(roughness+settings.z*(.5f*broad-.5f*fine.value));
+    if(bump>0){
+        V tangent=fine.gradient-n*dot(n,fine.gradient);
+        V candidate=unit(n-tangent*bump);
+        if(dot(candidate,geometry)>0 && dot(candidate,view)>0) n=candidate;
+    }
+    return {n,V{saturate(tint.x),saturate(tint.y),saturate(tint.z)},finish};
+}

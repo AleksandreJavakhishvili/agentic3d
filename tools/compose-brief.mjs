@@ -18,7 +18,7 @@ console.log(`// Agentic3D starter. Run node --import tsx ${target.split('/').at(
 // Millimetres, Z up, front -Y, vectors [x,y,z]. Rotations XYZ degrees.
 import { compose } from '${source}'
 const { mat, add, box, tube, bandedTube, skin, light, scene, save } = compose('Study')
-// mat(uniqueId,hex,roughness=0.4,kind='matte'|'metal'|'glass') returns material ID.
+// mat(uniqueId,hex,roughness=0.4,kind='matte'|'metal'|'glass',grain?) returns material ID. Native still grain: {scale:mm,pigment?,roughness?,bump?}, strengths 0..1.
 const ink = mat('ink','#155467')
 const gold = mat('gold','#efb35c',.22,'metal')
 // Max 512 parts plus extra root primitives up to 2048 total in static assemblies.
