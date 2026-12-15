@@ -6,6 +6,8 @@ The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase,
 
 ## Platform evidence
 
+The [sphere comparison](../benchmarks/physics/blender/README.md) found a 2.028 mm peak position error on the 10° incline at 120 Hz. Rust now integrates the isolated rolling friction contribution for spheres and cylinders. The corrected sphere stayed within 0.000001 mm of the analytical trajectory across three sample rates. The discrete elastic rebound still reached 28.373 mm peak error at 120 Hz.
+
 [Cloth contact response](PHYSICS-COVERAGE.md) now shares a Rust kernel for self-contact and distinct sheets. Fold and Layers matched the previous solver over 480 ticks. The [native and WASM tests](../tests/sheet-contact.test.ts) exercise page boundaries, buffer reuse and momentum balance. The offline two-layer contact game won in Chrome.
 
 Rust now combines friction for discrete rigid contacts. In the [glancing replay](../tests/rigid-rust.test.ts), a sphere with friction 0 and a bank with friction 0.2 produce a mean of 0.1. The sphere reached a narrow target on tick 40 in native replay and won within the same input in offline Chrome. Bank coefficients 0 and 0.4 both missed in native controls. The [15-case benchmark](PHYSICS-COVERAGE.md) matched e508c3d across 633 ticks.

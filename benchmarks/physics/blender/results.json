@@ -1,0 +1,236 @@
+{
+  "blender": "4.5.3 LTS",
+  "platform": "darwin",
+  "arch": "arm64",
+  "node": "v24.22.1",
+  "results": [
+    {
+      "name": "fall",
+      "hz": 60,
+      "native": {
+        "peakMm": 1.8189894035458565e-12,
+        "rmsMm": 3.477059471196972e-13,
+        "identical": true
+      },
+      "rapier": {
+        "peakMm": 10.21875,
+        "rmsMm": 5.924328737909314,
+        "identical": true
+      },
+      "bullet": {
+        "peakMm": 81.75069808959961,
+        "rmsMm": 47.394939898631584,
+        "identical": true
+      }
+    },
+    {
+      "name": "rest",
+      "hz": 60,
+      "native": {
+        "peakMm": 1.4210854715202004e-14,
+        "rmsMm": 9.965885870404302e-15,
+        "identical": true
+      },
+      "rapier": {
+        "peakMm": 0.0689239501953125,
+        "rmsMm": 0.06567736803477613,
+        "identical": true
+      },
+      "bullet": {
+        "peakMm": 0.0000014901161193847656,
+        "rmsMm": 0.0000014901161193847656,
+        "identical": true
+      }
+    },
+    {
+      "name": "bounce",
+      "hz": 60,
+      "native": {
+        "peakMm": 43.22838608218149,
+        "rmsMm": 18.7158265874284,
+        "identical": true
+      },
+      "rapier": {
+        "peakMm": 136.38817568790125,
+        "rmsMm": 52.96377153812504,
+        "identical": true
+      },
+      "bullet": {
+        "peakMm": 203.56198966562374,
+        "rmsMm": 85.23848196561303,
+        "identical": true
+      }
+    },
+    {
+      "name": "roll",
+      "hz": 60,
+      "native": {
+        "peakMm": 2.2925500607478546e-13,
+        "rmsMm": 7.198702077682709e-14,
+        "identical": true
+      },
+      "rapier": {
+        "peakMm": 1.4679325170035502,
+        "rmsMm": 0.8432355972812675,
+        "identical": true
+      },
+      "bullet": {
+        "peakMm": 10.653264592605852,
+        "rmsMm": 6.170658466799669,
+        "identical": true
+      }
+    },
+    {
+      "name": "fall",
+      "hz": 120,
+      "native": {
+        "peakMm": 6.821210263296962e-13,
+        "rmsMm": 2.0172251996692335e-13,
+        "identical": true
+      },
+      "rapier": {
+        "peakMm": 5.109375,
+        "rmsMm": 2.9560748122101543,
+        "identical": true
+      },
+      "bullet": {
+        "peakMm": 40.87574005126953,
+        "rmsMm": 23.648597371020703,
+        "identical": true
+      }
+    },
+    {
+      "name": "rest",
+      "hz": 120,
+      "native": {
+        "peakMm": 1.4210854715202004e-14,
+        "rmsMm": 1.0006982481336455e-14,
+        "identical": true
+      },
+      "rapier": {
+        "peakMm": 0.06880950927734375,
+        "rmsMm": 0.06557233553620384,
+        "identical": true
+      },
+      "bullet": {
+        "peakMm": 0.0000014901161193847656,
+        "rmsMm": 0.0000014901161193847656,
+        "identical": true
+      }
+    },
+    {
+      "name": "bounce",
+      "hz": 120,
+      "native": {
+        "peakMm": 28.373351359959543,
+        "rmsMm": 12.204857942324686,
+        "identical": true
+      },
+      "rapier": {
+        "peakMm": 96.989786394161,
+        "rmsMm": 38.902306648404,
+        "identical": true
+      },
+      "bullet": {
+        "peakMm": 155.00780761301144,
+        "rmsMm": 66.23032599127555,
+        "identical": true
+      }
+    },
+    {
+      "name": "roll",
+      "hz": 120,
+      "native": {
+        "peakMm": 4.655004020764636e-13,
+        "rmsMm": 2.534094368218903e-13,
+        "identical": true
+      },
+      "rapier": {
+        "peakMm": 0.5804723948173218,
+        "rmsMm": 0.3557712297083352,
+        "identical": true
+      },
+      "bullet": {
+        "peakMm": 5.034324094790301,
+        "rmsMm": 2.920555925045306,
+        "identical": true
+      }
+    },
+    {
+      "name": "fall",
+      "hz": 240,
+      "native": {
+        "peakMm": 9.094947017729282e-13,
+        "rmsMm": 3.1243126427682847e-13,
+        "identical": true
+      },
+      "rapier": {
+        "peakMm": 2.559326171875,
+        "rmsMm": 1.4772791695830052,
+        "identical": true
+      },
+      "bullet": {
+        "peakMm": 20.438261032104492,
+        "rmsMm": 11.812177612187927,
+        "identical": true
+      }
+    },
+    {
+      "name": "rest",
+      "hz": 240,
+      "native": {
+        "peakMm": 1.4210854715202004e-14,
+        "rmsMm": 1.0027722363649983e-14,
+        "identical": true
+      },
+      "rapier": {
+        "peakMm": 0.06853485107421875,
+        "rmsMm": 0.06509983618254503,
+        "identical": true
+      },
+      "bullet": {
+        "peakMm": 0.0000014901161193847656,
+        "rmsMm": 0.0000014901161193847656,
+        "identical": true
+      }
+    },
+    {
+      "name": "bounce",
+      "hz": 240,
+      "native": {
+        "peakMm": 28.373351359959543,
+        "rmsMm": 12.161154574767117,
+        "identical": true
+      },
+      "rapier": {
+        "peakMm": 42.50414460373588,
+        "rmsMm": 17.0339308722085,
+        "identical": true
+      },
+      "bullet": {
+        "peakMm": 64.03073489725216,
+        "rmsMm": 28.696490750768152,
+        "identical": true
+      }
+    },
+    {
+      "name": "roll",
+      "hz": 240,
+      "native": {
+        "peakMm": 2.0757700675146045e-12,
+        "rmsMm": 8.513381492386689e-13,
+        "identical": true
+      },
+      "rapier": {
+        "peakMm": 0.23147355354615387,
+        "rmsMm": 0.1566537706346896,
+        "identical": true
+      },
+      "bullet": {
+        "peakMm": 2.5349787491848947,
+        "rmsMm": 1.4650810445975007,
+        "identical": true
+      }
+    }
+  ]
+}

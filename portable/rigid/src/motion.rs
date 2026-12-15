@@ -2,6 +2,7 @@
 //! Matrices are column-major, orientations are unit quaternions (x,y,z,w).
 use super::{dot, LIMIT};
 pub(super) mod path;
+pub(super) mod rolling;
 pub(super) mod schedule;
 use super::geometry::{add, local, multiply, rotate, vec3, Q, V};
 pub(super) const PROPS: usize = 22;

@@ -1,4 +1,4 @@
-import { advance, tickSchedule, motionBatch, kinematicPaths } from './motion.js'
+import { advance, tickSchedule, motionBatch, rollingBatch, kinematicPaths } from './motion.js'
 import { contactRelaxation } from './relax.js'
 import { contact } from './pair-contact.js'
 import { solverTime } from './solver-time.js'
@@ -124,6 +124,12 @@ export const backend: PhysicsBackend = {
     }
     const mobile = moving.filter((b) => b.instance.owner === b.instance.name).map(carrier)
     const advanceMobile = motionBatch(mobile)
+    const rolling = rollingBatch(mobile.length)
+    const localNormal = new Vector3()
+    function onFace(n: Vector3, support: Body) {
+      const { x, y, z } = localNormal.copy(n).applyQuaternion(support.inverse)
+      return Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) > 1 - 1e-12
+    }
     const pieces = new Map<Body, Body[]>()
     for (const b of moving)
       if (b.instance.assembly) {
@@ -324,7 +330,7 @@ export const backend: PhysicsBackend = {
       const supported = new Set<Body>()
       const resolved = new Set<number>()
       const gaps: (Gap & { row: ContactRow })[] = []
-      const rolling = new Map<Body, { normal: Vector3; velocity: Vector3; spin: Vector3 } | null>()
+      rolling.reset()
       const gravityThreshold = 2 * g.length() * h
       for (let pass = 0; pass < (hasAngularContacts ? 24 : 6); pass++) {
         let penetrations = false
@@ -352,25 +358,21 @@ export const backend: PhysicsBackend = {
                 a,
                 b,
               )
-              // A line contact with a stationary plane can roll continuously.
-              // Exclude impacts, rim contacts and bodies in another collision.
-              if (b.cylinder && b.invMass) rolling.set(b, null)
-              if (a.cylinder && !a.instance.assembly) {
+              // Isolated rolling contact against a stationary plane. A sphere
+              // touching an edge has no fixed supporting plane over the step.
+              if ((b.radius || b.cylinder) && b.invMass) rolling.observe(b)
+              if ((a.radius || a.cylinder) && !a.instance.assembly) {
                 const steady =
                   !a.spinAxis &&
                   !mounts?.attached(a) &&
-                  !rolling.has(a) &&
                   !b.instance.contactMesh &&
                   b.instance.config.shape === 'box' &&
                   !b.invMass &&
                   !b.instance.drive &&
-                  c.points.length === 2 &&
                   Math.abs(overlap + a.travel.dot(n)) < 1e-7 &&
-                  Math.abs(a.velocity.dot(n)) <= threshold
-                rolling.set(
-                  a,
-                  steady ? { normal: n, velocity: a.velocity.clone(), spin: a.spin.clone() } : null,
-                )
+                  Math.abs(a.velocity.dot(n)) <= threshold &&
+                  (a.radius ? mu > 0 && !a.moment?.lengthSq() && onFace(n, b) : c.points.length === 2)
+                rolling.observe(a, steady ? n : undefined)
               }
               if (c.points.length >= 3) {
                 if (b.invMass && !elastic) resting.set(key, [a, b, mu])
@@ -428,17 +430,7 @@ export const backend: PhysicsBackend = {
         mounts.velocity(h, linked, integrationStep - 1, subdivision, end, divisions, onJointResidual)
       } else solveContacts(constraints, supported)
       audit?.finish()
-      // The ballistic prediction includes gravity over h but no friction.
-      // Integrate the isolated contact's tangential impulse at mid-step.
-      for (const [body, start] of rolling) {
-        if (!start) continue
-        const dv = body.velocity.clone().sub(start.velocity).projectOnPlane(start.normal)
-        body.position.addScaledVector(dv, h / 2)
-        const axis = new Vector3(0, 0, 1).applyQuaternion(body.orientation)
-        const angle = (body.spin.clone().sub(start.spin).dot(axis) * h) / 2
-        body.orientation.premultiply(new Quaternion().setFromAxisAngle(axis, angle)).normalize()
-        body.inverse.copy(body.orientation).invert()
-      }
+      rolling.apply(h)
       for (const b of supported) {
         // Remove roundoff at rest, measured as maximum surface speed in mm/s.
         if (b.velocity.length() + b.spin.length() * b.instance.half.length() < 1e-8) {

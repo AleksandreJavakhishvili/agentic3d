@@ -195,3 +195,48 @@ test('box separation passes retain the full contact axis and signed depth', () =
       assert.deepEqual(depth, { ...full, points: [] })
     }
 })
+
+test('isolated spheres roll without accumulated slip at different sizes and inclines', async () => {
+  for (const [angle, radius] of [
+    [6, 30],
+    [-18, 70],
+    [30, 140],
+  ]) {
+    const a = (angle * Math.PI) / 180,
+      s = Math.sin(a),
+      c = Math.cos(a)
+    const frame = setup(
+      {
+        ball: {
+          shape: 'sphere',
+          material: 'brass',
+          dimensions: [2 * radius, 2 * radius, 2 * radius],
+          position: [radius * s, 0, radius * c],
+        },
+        support: {
+          shape: 'box',
+          material: 'slate',
+          dimensions: [8000, 1000, 100],
+          position: [-50 * s, 0, -50 * c],
+          rotation: [0, angle, 0],
+        },
+      },
+      {
+        ball: { ...dynamic, friction: 1, restitution: 0 },
+        support: { ...fixed, friction: 1, restitution: 0 },
+      },
+      [0, 0, -9810],
+    )
+    const result = await simulate(frame, 120, 1)
+    for (const {
+      step,
+      transforms: { ball },
+    } of result.frames) {
+      const expected = (5 / 14) * 9810 * s * (step / 120) ** 2
+      assert.ok(Math.abs(ball[12] * c - ball[14] * s - expected) < 1e-7)
+      assert.ok(Math.abs(ball[12] * s + ball[14] * c - radius) < 1e-7)
+      const rotation = Math.atan2(-ball[2], ball[0])
+      assert.ok(Math.abs(Math.sin((rotation - expected / radius) / 2)) < 1e-8)
+    }
+  }
+})

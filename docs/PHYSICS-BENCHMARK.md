@@ -1,5 +1,7 @@
 # Physics comparison benchmark
 
+For an external solver comparison, see [sphere motion in Agentic3D, Rapier and Blender/Bullet](../benchmarks/physics/blender/README.md). The separate benchmark starts each fixture from rest, uses metre conversion for Blender and samples one second at three rates.
+
 Run from `studio/`. The default runs both backends and prints one JSON document to stdout.
 
 ```sh

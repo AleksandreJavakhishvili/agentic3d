@@ -1652,3 +1652,33 @@ test('a glancing rebound hits the narrow target only with mixed surface friction
   for (const friction of [0, 0.4]) assert.equal((await replay(shot(friction), demo.inputs)).won, false)
   if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, demo)
 })
+
+test('rolling pose batch preserves sliding motion and matches the no-slip midpoint on both hosts', () => {
+  const run = (module?: WebAssembly.Module) => {
+    const batch = fixedBatch('rolling_v1', 2 + 26 * 3, module)
+    batch.packet.set([0.01, 3])
+    for (let i = 0; i < 3; i++) {
+      const row = 2 + 26 * i
+      // Start from rest. A 7 mm/s free velocity becomes 5 mm/s after friction.
+      batch.packet.set(
+        [i === 2 ? 0 : 10, 0, 0, 1, 7, 0, -1, 0, 0, 0, 5, 0, 0, 0, 0.5, 0, 700, 0, -100, 0.035, 0, 10],
+        row,
+      )
+      if (i === 1) batch.packet[row + 4] = 9
+      const a = i === 2 ? -Math.PI / 4 : 0
+      batch.packet.set([Math.sin(a), 0, 0, Math.cos(a)], row + 22)
+    }
+    assert.equal(batch.run(), 3)
+    const p = batch.packet
+    assert.ok(Math.abs(p[21] - 0.025) < 1e-15)
+    assert.ok(Math.abs(p[25] - Math.sin(0.00125)) < 1e-15)
+    assert.equal(p[21 + 26], 0.035)
+    assert.equal(p[25 + 26], 0)
+    assert.ok(Math.abs(p[21 + 52] - 0.025) < 1e-15)
+    const snapshot = p.slice()
+    p[1] = 4
+    assert.equal(batch.run(), -1)
+    return snapshot
+  }
+  assert.deepEqual(run(), run(wasm))
+})
