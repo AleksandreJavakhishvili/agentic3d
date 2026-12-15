@@ -24,7 +24,7 @@ try {
   await page.evaluate(() => Promise.all([...document.images].map((el) => el.decode())))
   await page.screenshot({ path: 'release/site-preview.png', fullPage: true })
   await page.locator('a[href="drone-park.html"]').click()
-  await page.waitForFunction(() => document.querySelector('canvas')?.width > 0)
+  await page.waitForFunction(() => document.querySelector('#status')?.dataset.mode === 'live')
   await page.keyboard.press('p')
   await page.waitForFunction(() => document.querySelector('#replay span')?.textContent === 'Exit replay')
   await page.goto(url)
