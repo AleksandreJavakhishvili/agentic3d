@@ -5,6 +5,7 @@ import type { Model } from './types.js'
 const names = z.array(z.string().min(1)).min(1).max(100000)
 export const productSchema = z
   .strictObject({
+    review: z.boolean().optional().describe('Also write a standalone HTML viewer for the exported GLB'),
     include: names.optional().describe('Only these evaluated object IDs'),
     exclude: names.optional().describe('Omit these evaluated object IDs, e.g. floor or backdrop'),
     heightMm: z

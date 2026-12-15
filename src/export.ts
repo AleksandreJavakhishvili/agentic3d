@@ -1,3 +1,4 @@
+import { writeAsset } from './product-review.js'
 import { bakeSettings } from './glb-motion.js'
 import { encodeGlb, glb, type ExportOptions } from './glb.js'
 export { glb }
@@ -41,21 +42,22 @@ export async function exportProject(
       Object.entries(frame.model.meshes).map(([key, g]) => [key, hash(JSON.stringify(g))]),
     ),
   }
-  await Promise.all([
-    writeFile(asset, binary),
+  const [review] = await Promise.all([
+    writeAsset(asset, binary, product?.review),
     writeFile(project, source),
     writeFile(manifest, JSON.stringify(inventory, null, 2)),
   ])
-  return { revision, asset, project, manifest }
+  return { revision, asset, project, manifest, ...review }
 }
 
 export async function compileGlb(frame: Frame, options: ExportOptions = {}) {
   const { bytes, product } = await encodeGlb(frame, options)
   const asset = join(await exportDirectory(), 'model.glb')
-  await writeFile(asset, bytes)
+  const review = await writeAsset(asset, bytes, product?.review)
   return {
     ...(options.motion ? { motion: bakeSettings(frame.scene, options.motion, options) } : {}),
     asset,
+    ...review,
     bytes: bytes.length,
     ...(product && { product }),
     instances: product?.instances ?? Object.keys(frame.model.objects).length,

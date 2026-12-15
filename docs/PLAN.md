@@ -37,3 +37,5 @@ Reproduce each failure on an unchanged input. Record the baseline, propose a gen
 ## Product delivery benchmark
 
 [Revision and delivery](../benchmarks/headphones/README.md#revision-and-delivery) measures a second artist taking over a generator, changing finishes and delivering a scaled asset. Static GLB selection and sizing now use the existing Rust extent kernel. The repeat reduced total tokens for this example, while Blender still used fewer revision tokens and produced a smaller file. Next measure fresh projects with matched delivery constraints and track geometric complexity alongside file size.
+
+[Lossless geometry packing](../benchmarks/headphones/README.md#lossless-geometry-packing) reduced the two measured GLBs by 41.3% and 34.9% with identical geometry and materials. Standalone reviews now load the delivered bytes and report drawn triangles. Rendering cost for dense procedural parts remains a separate optimization target.

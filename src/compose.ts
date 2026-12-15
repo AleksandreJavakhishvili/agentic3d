@@ -1,3 +1,4 @@
+import { writeAsset } from './product-review.js'
 import { encodeGlb } from './glb.js'
 import type { ProductOptions } from './product.js'
 import { groundAssembly, type GroundOptions } from './ground.js'
@@ -162,10 +163,11 @@ export function compose(name: string) {
       ? await traceMetered(frame, settings, autoExposure === true ? {} : autoExposure)
       : { ...(await traceImage(frame, settings)), exposure: frame.scene.exposure }
     const { exposure } = shot
-    if (asset) await writeFile(join(dir, 'product.glb'), asset.bytes)
+    const review = asset ? await writeAsset(join(dir, 'product.glb'), asset.bytes, product?.review) : {}
     await writeFile(join(dir, 'scene.json'), JSON.stringify({ ...frame.scene, exposure }))
     await writeFile(join(dir, 'result.png'), shot.png)
     return {
+      ...review,
       ...(asset && { product: asset.product }),
       ...(placement && { ground: placement.report }),
       backend: shot.backend,

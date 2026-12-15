@@ -157,3 +157,11 @@ npm run -s x export '{"product":{"exclude":["plinth"],"heightMm":200}}'
 Specify either `include` or `exclude` using evaluated object IDs. Selection is exact and does not expand descendants. An empty options object selects all objects. The optional height uses indexed world geometry in the evaluated pose, along world Z. The GLB root converts to meters and Y up, multiplying all dimensions and offsets about the world origin by the same factor. Ground at world Z zero first if the asset should sit at zero. Flat selections cannot be resized to a positive height. Omitting height preserves physical dimensions.
 
 The product GLB contains the selected meshes and their materials. Cameras, lights and shot metadata are omitted. Explicit `shot:true` and motion baking conflict with this option. The editable JSON and source mesh hashes still describe the complete source. The manifest records the selection, original height, scale and selected instance and distinct geometry counts. Standard GLB materials approximate the rendered surfaces.
+
+### Standalone review
+
+Set `product.review` to true in `export`, `compile_glb` or Compose `save` to write `review.html` beside the GLB. The response includes the review path. The HTML contains the exported bytes and viewer code. It works from disk with WebGL 2 and needs no server. Drag to orbit, scroll to zoom, adjust studio rotation, switch to wireframe or save a byte-identical copy of the GLB. Preview lighting uses the shared studio panorama. The displayed dimensions are the glTF viewer's world bounds in millimetres, in X, Y, Z order with Y up. This preview does not simulate production ray tracing or reproduce the original light rig.
+
+For in-memory SDK use, `await productReview(await glb(frame, {product: {exclude: ['plinth']}}))` returns the HTML string. Use static self-contained product GLBs. The binary-only `glb` function writes no files.
+
+The exporter shares byte-identical geometry accessors across meshes, even when only triangle indices match. It compares the final encoded bytes after hashing and keeps index widths and attribute roles separate. This reduces transfer size without changing triangle count or material assignment. See [the headphone measurements](../benchmarks/headphones/README.md#lossless-geometry-packing).

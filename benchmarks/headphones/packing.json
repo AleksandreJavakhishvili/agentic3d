@@ -1,0 +1,18 @@
+[
+  {
+    "design": "full",
+    "beforeBytes": 8009432,
+    "afterBytes": 4699324,
+    "beforeStreams": 216,
+    "afterStreams": 127,
+    "sha256": "92f01e6565f4c5955115a17f703cdaf638d3fb96c8352152774074720fdaaa98"
+  },
+  {
+    "design": "subject",
+    "beforeBytes": 22808152,
+    "afterBytes": 14848608,
+    "beforeStreams": 534,
+    "afterStreams": 342,
+    "sha256": "6a13f9c878e603a00d6e08b542dd7fae24823e030ef58f313919ed94e2c20d77"
+  }
+]

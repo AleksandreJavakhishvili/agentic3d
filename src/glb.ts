@@ -1,3 +1,4 @@
+import { sha256 } from './digest.js'
 import { productSelection, type ProductOptions } from './product.js'
 import { bakeMotion, type BakeOptions } from './glb-motion.js'
 import { sampleScene } from './animation.js'
@@ -76,12 +77,28 @@ export async function encodeGlb(
   }
   const arrays: ArrayBufferView[] = []
   let size = 0
+  // Different procedural meshes often have identical topology. Intern the
+  // final encoded streams by attribute role and width. Keep animation tracks
+  // separate because their interpretation and bounds depend on the channel.
+  const streams = new Map<string, number>()
   function add(
     data: Float32Array | Uint16Array | Uint32Array,
     bounds?: { min: number[]; max: number[] },
     kind?: 'SCALAR' | 'VEC3' | 'VEC4',
   ) {
     const vertex = data instanceof Float32Array
+    const bytes = Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+    const role = vertex ? (bounds ? 'position' : 'normal') : 'index' + data.BYTES_PER_ELEMENT
+    const key = kind ? undefined : role + ':' + sha256(bytes)
+    if (key) {
+      const existing = streams.get(key)
+      if (existing !== undefined) {
+        const previous = arrays[accessors[existing].bufferView!]
+        if (bytes.equals(Buffer.from(previous.buffer, previous.byteOffset, previous.byteLength)))
+          return existing
+      }
+      streams.set(key, accessors.length)
+    }
     const bufferView = arrays.length
     arrays.push(data)
     bufferViews.push({

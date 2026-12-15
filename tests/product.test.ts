@@ -64,3 +64,72 @@ test('command exports keep full source and record product selection in the manif
   assert.equal(manifest.shot, false)
   assert.deepEqual(manifest.product, compiled.product)
 })
+
+test('GLB shares exact attribute streams across separate meshes while keeping distinct data', async () => {
+  const { model, scene } = frame
+  const positions = [0, 0, 0, 1, 0, 0, 0, 1, 0]
+  const normals = [0, 0, 1, 0, 0, 1, 0, 0, 1]
+  const first = { positions, normals, indices: [0, 1, 2] }
+  const meshes = {
+    first,
+    second: { ...first, positions: [0, 0, 0, 2, 0, 0, 0, 1, 0] },
+    third: { ...first, indices: [0, 2, 1], normals: normals.map((n) => -n) },
+    fourth: { ...first, positions: [...positions], indices: [...first.indices], normals: [...normals] },
+  }
+  const objects = Object.fromEntries(
+    Object.keys(meshes).map((mesh) => [mesh, { ...model.objects.base, mesh }]),
+  )
+  const bytes = await glb({ scene, model: { objects, meshes } }, { shot: false })
+  const root = (await new NodeIO().readBinary(bytes)).getRoot()
+  const [a, b, c, d] = root.listMeshes().map((m) => m.listPrimitives()[0])
+  assert.equal(root.listAccessors().length, 6)
+  assert.equal(a.getIndices(), b.getIndices())
+  assert.equal(a.getAttribute('NORMAL'), b.getAttribute('NORMAL'))
+  assert.equal(a.getAttribute('POSITION'), c.getAttribute('POSITION'))
+  assert.equal(a.getAttribute('POSITION'), d.getAttribute('POSITION'))
+  assert.deepEqual(Array.from(b.getAttribute('POSITION')!.getArray()!), meshes.second.positions)
+  assert.deepEqual(Array.from(c.getIndices()!.getArray()!), meshes.third.indices)
+  assert.deepEqual(Array.from(c.getAttribute('NORMAL')!.getArray()!), meshes.third.normals)
+})
+
+test(
+  'standalone product review opens offline, responds to controls and downloads exact GLB',
+  { skip: !process.env.TEST_CHROME },
+  async (t) => {
+    const { chromium } = await import('playwright-core')
+    const { pathToFileURL } = await import('node:url')
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const { asset, review } = await studio.call('compile_glb', {
+      source: JSON.stringify(frame.scene),
+      product: { ...product, review: true },
+    })
+    assert.ok(review)
+    const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
+    t.after(() => browser.close())
+    const page = await browser.newPage({ viewport: { width: 600, height: 500 } })
+    await page.context().setOffline(true)
+    const errors: string[] = []
+    page.on('pageerror', (err) => errors.push(err.message))
+    await page.goto(pathToFileURL(review).href)
+    await page.waitForFunction(
+      () => document.querySelector('output')!.textContent!.includes('triangles'),
+      null,
+      { timeout: 10000 },
+    )
+    assert.match(await page.locator('output').innerText(), /120.00 × 200.00 × 80.00 mm/)
+    const canvas = page.locator('canvas')
+    const original = await canvas.screenshot()
+    await page.locator('#wire').click()
+    assert.notDeepEqual(await canvas.screenshot(), original)
+    await page.locator('#wire').click()
+    await page.locator('input').press('End')
+    assert.notDeepEqual(await canvas.screenshot(), original)
+    await page.locator('#reset').click()
+    assert.equal(await page.locator('input').inputValue(), '0')
+    const download = page.waitForEvent('download')
+    await page.locator('a').click()
+    assert.deepEqual(readFileSync(await (await download).path()), readFileSync(asset))
+    assert.deepEqual(errors, [])
+  },
+)

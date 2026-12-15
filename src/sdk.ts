@@ -116,3 +116,4 @@ export { refinePhysics } from './physics/refinement.js'
 
 export { tuneBallistic } from './physics/tune-ballistic.js'
 export type { ProductOptions } from './product.js'
+export { productReview } from './product-review.js'

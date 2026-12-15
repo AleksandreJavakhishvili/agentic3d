@@ -74,3 +74,18 @@ Three fresh agents received the same [revision brief](revision.txt) and their ow
 Blender used fewer tokens on both revisions alone. Agentic3D used fewer combined tokens only in the repeat. The two repeat generators use the shared product option in place of custom GLB editing. Changes in prompts, model sampling, context and host contention prevent attributing the difference solely to the API. These are different models of headphones and different mesh densities. The earlier blind review covers only the original blue designs. The figures exclude coordination, review and engine development.
 
 Run each generator in its own folder as above. From the studio root run `node benchmarks/headphones/delivery.mjs` to reproduce the [delivery summary](delivery.json) from the outputs and recorded [first](revision.json) and [repeat](repeat.json) counters. Rebuild either counter file with usage.mjs in full, subject, Blender order. The check reads each GLB with glTF Transform and checks height, material references, absence of camera and light definitions, studio material names and approximate contact on both sides using mesh bounds. It also checks editable file presence and PNG resolution. This does not verify material realism, mechanical assembly or balance. Generated editable scenes and GLBs are local build artifacts.
+
+## Lossless geometry packing
+
+The original handoff numbers above remain unchanged. A subsequent engine change shares identical encoded geometry streams. These are measurements from re-exporting the same two repeat scenes, outside the agent timing experiment.
+
+| Source | Before | After | Reduction | Unique streams before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Full model | 8,009,432 B | 4,699,324 B | 41.3% | 216 → 127 |
+| Automatic subject | 22,808,152 B | 14,848,608 B | 34.9% | 534 → 342 |
+
+The Blender repeat GLB was 4,908,732 B. The three designs have different geometry. The viewer reported 460,800, 1,271,592 and 311,144 drawn triangles for full model, automatic subject and Blender respectively. This comparison does not isolate renderer efficiency.
+
+To reproduce the historical baseline, run the three repeat generators with the engine at commit `1fd67db` in a separate checkout. Preserve the resulting scene JSON and GLBs in their corresponding repeat directories when running the current engine. From the studio root run `node --import tsx benchmarks/headphones/packing.ts /tmp/packed-headphones`. The script re-exports the two Agentic3D scenes and compares primitive attribute and index bytes, accessor metadata, meshes, nodes and materials to the inputs. It requires zero glTF validation errors and warnings. See [the recorded results](packing.json). Using newly generated inputs with the current engine tests repeatability and will show no further reduction.
+
+Open `full-3d.html`, `subject-3d.html` or `blender-3d.html` in the output directory for standalone reviews in the same lighting. The Blender review embeds the existing file without conversion.
