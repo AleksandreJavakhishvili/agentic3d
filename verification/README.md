@@ -53,6 +53,12 @@ For integrated drives the reference uses bisection over the reachable endpoint s
 
 The sweep checks each recorded speed, drive and stop impulse. It compares all three bodies’ axial positions and speeds across the paired runs after every tick. Redundant mount impulses can have several valid distributions, so the comparison uses motion. At tick boundaries it also checks travel and total momentum against the known external pulse. It fails if any absolute error reaches 1e-7 in the corresponding units of mm, mm/s or kg mm/s. The reference uses observed incoming velocities and mount positions, so it checks the local response. The [regression tests](../tests/joint-residual.test.ts) separately check end positions, release and selected Lean replay results.
 
+## First obstacle in a sweep
+
+Run `uv run verification/contact.py` from the studio directory. The [cast order fixture](cast-order.mjs) passes each query through the live world API with verification enabled. The reference solves squared distance to each closed box using exact real arithmetic on the decimal inputs. A capsule's segment is parallel to the unused box axis and completely within its slab, so its minimum distance equals that of its center in these fixtures.
+
+The 144 checks vary travel axis, direction, probe type, offset from the grazing edge and which obstacle leads. For each of the 96 unique first contacts, neither collider can be reached through the lower bound and only the selected collider can be reached through the upper bound. For the 48 coincident pairs, both must be reachable through the upper bound and the engine must report ambiguity. The checker rejects unknown solver results. These cases test the returned intervals and ordering for the stated geometry. They do not prove the floating-point implementation correct for all scenes.
+
 ## First contact between samples
 
 Write relative displacement as p + vu + au² over normalized time 0 ≤ u ≤ 1. Here v is relative velocity times the interval length, a is half the relative acceleration times its squared length, and r is the sum of radii for a sphere pair. Two spheres touch or overlap when squared displacement is at most r².

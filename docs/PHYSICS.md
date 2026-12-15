@@ -303,7 +303,7 @@ Explicit nonspherical probes accept a world `rotation` in XYZ degrees, default z
 
 A miss returns null. A hit gives the nearest body and layer, translation distance, translated probe origin (`center`), a target surface `point` and outward `normal`. Starting in contact or overlap returns `initialContact: true`, zero distance and null point and normal. Otherwise `initialContact` is false.
 
-Both backends share a linear scan and a convex support query with a 96-iteration limit. Nonconvergence raises an error. Near grazing contact, floating-point tolerance can affect the reported distance. The sweep holds orientation and target poses fixed. It covers rigid spheres, boxes and cylinders. It does not predict simultaneous target motion or provide continuous collision response. Capsule and hull probes are query geometry only.
+Both backends share a linear scan. Sphere–box sweeps solve the path separately across faces, edges and corners in either body order. General convex sweeps use a 96-iteration support query that tightens its gap tolerance for grazing angles. Nonconvergence raises an error. Near grazing contact, floating-point tolerance can affect the reported distance. The sweep holds orientation and target poses fixed. It covers rigid spheres, boxes and cylinders. It does not predict simultaneous target motion or provide continuous collision response. Capsule and hull probes are query geometry only.
 
 #### Check a sweep distance
 
@@ -311,9 +311,22 @@ Set `verify: true` on an individual cast to request a second calculation. The ex
 
 - With `status: "bounded"`, compare the ordinary distance with `lowerMm` and `upperMm`. The larger absolute difference from either endpoint estimates the worst distance error. A bounded interval can expose a discrepancy with the ordinary query.
 - `separatingAxis` is the unit world direction of the supporting plane used for the lower bound. At the lower distance, project the target and moving probe onto this direction to check separation. At the upper distance, check that the world-space `witnessPoint` lies in both shapes within numerical tolerance.
-- `status: "unresolved"` reports initial contact, a degenerate basis, roundoff or the 128-iteration limit. These hit bounds concern only the reported collider pair. They cannot rule out a missed earlier body.
+- `status: "unresolved"` reports initial contact, a degenerate basis, roundoff or the 128-iteration limit. These hit bounds concern only the reported collider pair. Read the separate order check to compare other bodies.
 
 The second calculation shares fitted geometry and support functions with the fast query. It works in a basis aligned with travel. Each support point of target minus probe gives a feasible displacement. A triangle spanning the travel axis gives a feasible contact by convex combination. Its parallel supporting plane bounds the earliest possible entry. Iteratively replacing one vertex tightens the interval without reading the original distance, normal or simplex. The stopping width is 10⁻⁸ mm or a larger scale-dependent floating-point tolerance. This is a numerical check, outside the Lean proofs. See [reference tests and comparison](PHYSICS-COVERAGE.md#reproduce-the-shape-query-comparison).
+
+#### Check the first obstacle
+
+For a verified hit in `simulate`, `trace_game` or the SDK method `castReport`, read `castHits[i].order`. The lower-cost `castShapes` method only checks the selected pair. The first Prism Lock query above finds the coral barrier at 29 mm. The order check separately tests the other five eligible collider pairs.
+
+| Status | Meaning |
+| --- | --- |
+| `first` | The selected contact interval lies within range. All other eligible pairs remain separated through its upper endpoint. |
+| `ambiguous` | Another pair's interval overlaps the selected interval. Exact ties retain the ordinary query's deterministic selection. |
+| `earlier` | A competing interval ends before the selected one begins. The ordinary hit is left intact so an agent can diagnose the disagreement. |
+| `unresolved` | The selected hit starts in contact, its interval cannot be bounded within range, or a competing pair cannot be resolved. |
+
+The check excludes only the exact source and target members that produced the hit. The count `others` includes sibling colliders. On success, `limiting` describes the smallest separation bound among competitors if any exist. If separation fails, `competitor` identifies the first pair without a positive gap and gives its own distance check. A conflict report need not enumerate every tie or locate the earliest competing body. Treat only `first` as confirmation of a unique first obstacle. The status checks the collider identity independently of the fast distance estimate. Use `bounds` for the distance interval.
 
 #### Check a clear path
 

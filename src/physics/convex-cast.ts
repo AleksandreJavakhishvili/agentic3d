@@ -1,4 +1,5 @@
-import { Vector3 } from 'three'
+import { Vector3, type Quaternion } from 'three'
+import { boxPathEntry } from './sphere-entry.js'
 import { sphereDistance } from './query.js'
 
 // A support function returns the extreme offset along a unit world direction.
@@ -8,6 +9,7 @@ export type Convex = {
   radius: number
   bound: number
   ball?: boolean
+  box?: { half: Vector3; rotation: Quaternion; inverse: Quaternion }
 }
 type Vertex = { delta: Vector3; target: Vector3 }
 type Closest = { delta: Vector3; target: Vector3; simplex: Vertex[] }
@@ -89,7 +91,8 @@ export function sweepConvex(
 ): CastContact | null {
   const start = origin.clone().sub(center)
   const extent = probe.bound + target.bound
-  const eps = 1e-9 * Math.max(1, extent) + 64 * Number.EPSILON * (start.length() + extent)
+  const roundoff = 64 * Number.EPSILON * (start.length() + extent)
+  const eps = 1e-9 * Math.max(1, extent) + roundoff
   // Reject targets outside the bounding sphere of the closest path point.
   const projection = Math.max(0, Math.min(range, -start.dot(direction)))
   if (start.clone().addScaledVector(direction, projection).length() > extent + eps) return null
@@ -107,6 +110,33 @@ export function sweepConvex(
       point: center.clone().addScaledVector(normal, target.radius).toArray(),
     }
   }
+  // A tiny separation error near a grazing edge can reverse the order of
+  // two hits. Solve the sphere path per box feature in either body order.
+  const box = probe.ball ? target.box : target.ball ? probe.box : undefined
+  if (box) {
+    const p = start.clone().applyQuaternion(box.inverse)
+    const delta = p.clone().clamp(box.half.clone().negate(), box.half).sub(p)
+    if (delta.lengthSq() <= radius * radius)
+      return { distance: 0, initialContact: true, center: origin.toArray(), normal: null, point: null }
+    if (!range) return null
+    const v = direction.clone().applyQuaternion(box.inverse)
+    const distance = boxPathEntry(p, v, new Vector3(), radius, box.half, range)
+    if (distance === undefined) return null
+    const at = origin.clone().addScaledVector(direction, distance)
+    p.addScaledVector(v, distance)
+    const nearest = p.clone().clamp(box.half.clone().negate(), box.half)
+    const normal = p.sub(nearest).normalize().applyQuaternion(box.rotation)
+    const point = target.ball
+      ? center.clone().addScaledVector(normal, target.radius)
+      : at.clone().addScaledVector(normal, -probe.radius)
+    return {
+      distance,
+      initialContact: false,
+      center: at.toArray(),
+      normal: normal.toArray(),
+      point: point.toArray(),
+    }
+  }
   let distance = 0
   let simplex: Vertex[] = []
   const n = start.lengthSq() ? start.clone().normalize() : direction.clone().negate()
@@ -117,9 +147,12 @@ export function sweepConvex(
     const delta = probe.support(n.clone().negate()).sub(point).add(offset)
     // The support plane bounds how far we can advance without passing first contact.
     const gap = n.dot(delta) - radius
-    if (gap > eps / 4) {
-      const closing = -n.dot(direction)
-      if (closing <= 0 || gap > closing * (range - distance) + eps) return null
+    // A normal gap of g corresponds to g/closing along the path. Tighten
+    // the stopping tolerance at grazing angles, down to the roundoff floor.
+    const closing = -n.dot(direction)
+    const tolerance = distance ? Math.max(roundoff * 4, eps * Math.abs(closing)) : eps
+    if (gap > tolerance / 4) {
+      if (closing <= 0 || gap > closing * (range - distance) + tolerance) return null
       const next = Math.min(range, distance + gap / closing)
       const advance = next - distance
       distance = next
@@ -131,7 +164,12 @@ export function sweepConvex(
     const vertex = { delta, target: point }
     simplex.push(vertex)
     const near = closest(simplex)
-    if (!near || near.delta.length() <= radius + eps) {
+    const separation = near?.delta.length() ?? 0
+    const slope =
+      near && separation > eps
+        ? Math.abs(near.delta.dot(direction) / separation)
+        : Math.abs(plane.dot(direction))
+    if (!near || separation <= radius + (distance ? Math.max(roundoff * 4, eps * slope) : eps)) {
       if (!distance)
         return { distance: 0, initialContact: true, center: origin.toArray(), normal: null, point: null }
       const normal = near && near.delta.length() > eps ? near.delta.normalize() : plane

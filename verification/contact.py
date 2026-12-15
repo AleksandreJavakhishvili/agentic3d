@@ -307,6 +307,23 @@ def oblique_contact(coords, cylinder, box):
     return And(*tests)
 
 
+def sphere_box_contact(coords, half, radius):
+    # Exact distance to the closed box, independent of root finding and feature intervals.
+    offsets = [If(x > h, x-h, If(x < -h, x+h, 0))
+               for x, h in zip(coords, map(RealVal, half))]
+    return sum(x*x for x in offsets) <= RealVal(radius)**2
+
+
+def possible_until(contact, limit):
+    solver = SolverFor("QF_NRA")
+    solver.set(timeout=3000)
+    solver.add(0 <= u, u <= limit, contact)
+    result = solver.check()
+    if result not in (sat, unsat):
+        raise RuntimeError(solver.reason_unknown())
+    return result == sat
+
+
 def check_entries(shape, cases):
     results = production("crossings", dict(shape=shape, cases=cases))
     for case, time in zip(cases, results, strict=True):
@@ -326,34 +343,70 @@ def check_entries(shape, cases):
             contact = And(inside_box(relative, geometry[0]), inside_box(point, geometry[1]))
         else:
             radius, *bounds = geometry
-            if bounds:
-                # Exact squared distance to the closed box, independent
-                # of root finding and feature intervals.
-                coords = [If(x > h, x-h, If(x < -h, x+h, 0))
-                          for x, h in zip(coords, map(RealVal, bounds[0]))]
-            contact = sum(x*x for x in coords) <= RealVal(radius)**2
-
-        def possible_until(limit):
-            solver = SolverFor("QF_NRA")
-            solver.set(timeout=3000)
-            solver.add(0 <= u, u <= 1, u <= limit, contact)
-            result = solver.check()
-            if result not in (sat, unsat):
-                raise RuntimeError(solver.reason_unknown())
-            return result == sat
+            contact = (sphere_box_contact(coords, bounds[0], radius) if bounds
+                       else sum(x*x for x in coords) <= RealVal(radius)**2)
 
         if time is None:
-            if possible_until(1):
+            if possible_until(contact, 1):
                 raise AssertionError(("missed crossing", case))
         else:
             eps = RealVal("0.0000001")
-            if not 0 < time < 1 or possible_until(RealVal(time) - eps) or not possible_until(RealVal(time) + eps):
+            if not 0 < time < 1 or possible_until(contact, RealVal(time) - eps) or not possible_until(And(contact, u <= 1), RealVal(time) + eps):
                 raise AssertionError(("wrong first crossing", case, time))
     hits = sum(t is not None for t in results)
     print(f"TypeScript matched {len(results)} exact {shape} swept decisions ({hits} entries within 1e-7)")
 
 
 compare_crossings()
+
+
+def compare_cast_order():
+    # Place the competing face on either side of a grazing edge. Only the
+    # fixture generator uses a square root. Z3 sees the actual decimal inputs.
+    cases = []
+    for axis in range(3):
+        for sign in (-1, 1):
+            def xyz(x, y):
+                point = [sign*x, y, 0]
+                return point[axis:] + point[:axis]
+
+            for y in (4.99, 4.999, 4.99999, 4.9999999):
+                edge = 7 - sqrt(4-(y-3)**2)
+                for lead in (-1e-7, 0, 1e-7):
+                    boxes = dict(edge=xyz(0, 0), face=xyz(edge-5-lead, y))
+                    if not lead:
+                        boxes["face"] = boxes["edge"]
+                    query = dict(origin=xyz(-10, y), direction=xyz(1, 0),
+                                 maxDistance=20, shape=dict(type="sphere", radius=2))
+                    cases.append(dict(boxes=boxes, query=query))
+                    # The capsule segment lies along the unused box axis, entirely
+                    # inside that slab. Its closest distance equals the center's.
+                    rotation = [[0, 0, 0], [-90, 0, 0], [0, 90, 0]][axis]
+                    capsule = dict(type="capsule", radius=2, halfSegment=1, rotation=rotation)
+                    cases.append(dict(boxes=boxes, query=dict(query, shape=capsule)))
+    hits = production("cast-order", cases)
+    ties = 0
+    for case, hit in zip(cases, hits, strict=True):
+        boxes, query = case["boxes"], case["query"]
+        bounds, order = hit["bounds"], hit["order"]
+        lower, upper = RealVal(bounds["lowerMm"]), RealVal(bounds["upperMm"])
+        if not 0 < bounds["lowerMm"] <= bounds["upperMm"] <= query["maxDistance"]:
+            raise AssertionError(("invalid interval", case, hit))
+        tied = boxes["edge"] == boxes["face"]
+        ties += tied
+        if order["status"] != ("ambiguous" if tied else "first") or order["others"] != 1:
+            raise AssertionError(("unexpected ordering", case, hit))
+        for name, center in boxes.items():
+            coords = [RealVal(p) - RealVal(c) + u*d for p, c, d in
+                      zip(query["origin"], center, query["direction"])]
+            contact = sphere_box_contact(coords, [3]*3, query["shape"]["radius"])
+            expected = tied or name == hit["body"]
+            if possible_until(contact, lower) or possible_until(contact, upper) != expected:
+                raise AssertionError(("wrong first collider", case, hit))
+    print(f"TypeScript matched {len(hits)} exact cast orders including {ties} ties")
+
+
+compare_cast_order()
 
 
 def compare_pairs():

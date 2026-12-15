@@ -226,6 +226,7 @@ test('casts in simulation and traces see the filter at each sample', async (t) =
   )
   assert.equal(sim.frames[0].castMisses?.[1]?.status, 'separated')
   checkBounds(sim.frames[0].castHits![0], 29)
+  assert.equal(sim.frames[0].castHits![0]?.order?.status, 'first')
   const trace = await studio.call('trace_game', {
     revision,
     ...route,
@@ -237,6 +238,7 @@ test('casts in simulation and traces see the filter at each sample', async (t) =
   })
   assert.equal(trace.samples[0].castMisses?.[1]?.status, 'separated')
   checkBounds(trace.samples[0].castHits![0], 29)
+  assert.equal(trace.samples[0].castHits![0]?.order?.status, 'first')
   assert.equal(trace.samples.at(-2)?.castHits?.[0]?.body, 'coral_field')
   assert.equal(trace.samples.at(-1)?.castHits?.[0]?.body, 'foam_field')
 })
@@ -483,4 +485,142 @@ test('9,000 sphere casts match distances to rotated primitive solids', async (t)
       assert.ok(separation >= -1e-10 && separation < 1e-9)
     }
   }
+})
+
+test('a grazing edge cannot hide a slightly earlier flat face', async (t) => {
+  const part = (position: number[]) => ({
+    shape: 'box',
+    material: 'brass',
+    position,
+    dimensions: [6, 6, 6],
+  })
+  const body = { type: 'fixed', shape: 'box' }
+  const y = 4.9999999
+  const edge = 7 - Math.sqrt(4 - (y - 3) ** 2)
+  const face = edge - 1e-7
+  const w = await openPhysics(
+    evaluate({
+      ...example,
+      parts: { edge: part([0, 0, 0]), face: part([face - 5, y, 0]) },
+      physics: { backend: 'native', bodies: { edge: body, face: body } },
+    }),
+  )
+  t.after(() => w.free())
+  for (const shape of [path.shape, { type: 'capsule' as const, radius: 2, halfSegment: 1 }]) {
+    const q: ShapeCast = { ...path, shape, origin: [-10, y, 0], verify: true }
+    const {
+      castHits: [winner, alone],
+    } = w.castReport([q, { ...q, exclude: ['face'] }])
+    assert.equal(winner?.body, 'face')
+    assert.ok(Math.abs(winner.distance - face) < 1e-12)
+    assert.ok(winner.order?.status === 'first')
+    assert.equal(winner.order.others, 1)
+    assert.equal(winner.order.limiting?.body, 'edge')
+    assert.ok(winner.order.limiting!.gapMm > 0)
+    assert.ok(Math.abs(alone!.distance - edge) < 1e-9)
+    assert.deepEqual(alone!.order, { status: 'first', others: 0 })
+    assert.equal(w.castShapes([{ ...q, verify: false }])[0]?.body, 'face')
+  }
+})
+
+test('verified ordering distinguishes ties, range boundaries and spawn overlaps', async (t) => {
+  const part = { shape: 'box', material: 'brass', position: [0, 0, 0], dimensions: [6, 6, 6] }
+  const body = { type: 'fixed', shape: 'box' }
+  const w = await openPhysics(
+    evaluate({
+      ...example,
+      parts: { a: part, b: part },
+      physics: { backend: 'native', bodies: { a: body, b: body } },
+    }),
+  )
+  t.after(() => w.free())
+  const q = { ...path, verify: true }
+  const {
+    castHits: [tie, endpoint, initial],
+  } = w.castReport([q, { ...q, maxDistance: 5 }, { ...q, origin: [0, 0, 0] }])
+  assert.equal(tie?.body, 'a')
+  assert.ok(tie.order?.status === 'ambiguous')
+  assert.equal(tie.order.competitor.body, 'b')
+  assert.deepEqual(endpoint?.order, { status: 'unresolved', reason: 'range boundary' })
+  assert.deepEqual(initial?.order, { status: 'unresolved', reason: 'unbounded hit' })
+})
+
+test('reversing a sphere and box sweep preserves the edge distance and target witness', async (t) => {
+  const w = await openPhysics(scene('sphere'))
+  t.after(() => w.free())
+  const [h] = w.castShapes([
+    { ...path, shape: { type: 'box', halfExtents: [1, 2, 1] }, origin: [-10, 4, 0], margin: 0.5 },
+  ])
+  assert.ok(h?.point && h.normal)
+  near(h.distance, 9 - Math.sqrt(3.5 ** 2 - 4))
+  near(new Vector3(...h.point).length(), 3)
+  near(h.normal[1], 2 / 3.5)
+})
+
+test('mixed obstacles match analytic first entries from both sides', async (t) => {
+  const random = sequence(937)
+  const targets = Array.from({ length: 12 }, (_, i) => ({
+    name: 'solid' + i,
+    shape: ['box', 'sphere', 'cylinder'][i % 3],
+    x: random() * 20 - 10,
+    y: random() * 16 - 8,
+    z: random() * 10 - 5,
+  }))
+  const parts = Object.fromEntries(
+    targets.map(({ name, shape, x, y, z }) => [
+      name,
+      { shape, position: [x, y, z], material: 'brass', dimensions: [4, 4, 4] },
+    ]),
+  )
+  const bodies = Object.fromEntries(targets.map(({ name, shape }) => [name, { type: 'fixed', shape }]))
+  const world = await openPhysics(
+    evaluate({ ...example, parts, physics: { backend: 'native', bodies } }),
+  )
+  t.after(() => world.free())
+  const seen = new Set()
+  for (let i = 0; i < 500; i++) {
+    const sign = i % 2 ? 1 : -1,
+      y = random() * 24 - 12,
+      z = random() * 16 - 8
+    const radius = 0.5 + random()
+    const results = targets
+      .flatMap((target) => {
+        const dy = Math.abs(y - target.y),
+          dz = Math.abs(z - target.z)
+        // Slice the target expanded by the probe radius at this fixed Y and Z.
+        const reach =
+          target.shape === 'sphere'
+            ? Math.sqrt((2 + radius) ** 2 - dy ** 2 - dz ** 2)
+            : target.shape === 'box'
+              ? 2 + Math.sqrt(radius ** 2 - Math.max(0, dy - 2) ** 2 - Math.max(0, dz - 2) ** 2)
+              : Math.sqrt((2 + Math.sqrt(radius ** 2 - Math.max(0, dz - 2) ** 2)) ** 2 - dy ** 2)
+        return Number.isFinite(reach) ? [{ target, distance: 20 + sign * target.x - reach }] : []
+      })
+      .sort((a, b) => a.distance - b.distance)
+    const {
+      castHits: [hit],
+      castMisses,
+    } = world.castReport([
+      {
+        shape: { type: 'sphere', radius },
+        origin: [-20 * sign, y, z],
+        direction: [sign, 0, 0],
+        maxDistance: 40,
+        verify: true,
+      },
+    ])
+    if (!results.length) {
+      assert.equal(hit, null)
+      assert.equal(castMisses?.[0]?.status, 'separated')
+      continue
+    }
+    const first = results[0]
+    seen.add(first.target.shape)
+    assert.equal(hit?.body, first.target.name)
+    checkBounds(hit, first.distance)
+    assert.ok(hit?.order?.status === 'first')
+    assert.equal(hit.order.others, 11)
+    near(hit.distance, first.distance)
+  }
+  assert.equal(seen.size, 3)
 })

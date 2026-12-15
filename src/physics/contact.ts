@@ -76,9 +76,9 @@ export function prismSupport(
 }
 
 // Append the interior times at which p + vt + at² crosses zero.
-export function planeCuts(cuts: number[], p: number, v: number, a: number) {
+export function planeCuts(cuts: number[], p: number, v: number, a: number, limit = 1) {
   function add(t: number) {
-    if (t > 0 && t < 1) cuts.push(t)
+    if (t > 0 && t < limit) cuts.push(t)
   }
   if (!a) {
     if (v) add(-p / v)

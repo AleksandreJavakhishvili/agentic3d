@@ -60,12 +60,18 @@ The benchmark emits one JSON line per pairing. On this run the [second distance 
 
 | Result on shared hits | Count |
 | --- | ---: |
-| Agentic3D closer | 96,252 |
-| Rapier closer | 3 |
-| Intervals inconclusive | 31 |
+| Agentic3D closer | 96,256 |
+| Rapier closer | 1 |
+| Intervals inconclusive | 29 |
 | Checker unresolved | 0 |
 
-Agentic3D was closer in all 444 cases differing by more than 0.005 mm. The largest upper estimates of distance error were 0.00000170 mm for Agentic3D and 0.230975 mm for Rapier. These are numerical results for the specified queries, including differences in arithmetic precision. The checker shares Agentic3D’s fitted geometry. The [tests](../tests/shape-casts.test.ts) separately compare 1,000 box paths against continuous separating axes and 9,000 sphere paths against point-to-solid distance, checking interval containment for hits. This experiment covers two target orientations, one travel direction and a limited range of sizes. It does not measure dynamics, solver speed or library-wide accuracy.
+Agentic3D was closer in all 444 cases differing by more than 0.005 mm. The largest upper estimates of distance error were 0.0000000196 mm for Agentic3D and 0.230975 mm for Rapier. These are numerical results for the specified queries, including differences in arithmetic precision. The checker shares Agentic3D’s fitted geometry. The [tests](../tests/shape-casts.test.ts) separately compare 1,000 box paths against continuous separating axes and 9,000 sphere paths against point-to-solid distance, checking interval containment for hits. This experiment covers two target orientations, one travel direction and a limited range of sizes. It does not measure dynamics, solver speed or library-wide accuracy.
+
+### First obstacle checks
+
+Near a grazing edge, a small normal gap can correspond to a larger distance along the path. A sphere and a capsule each selected the wrong box when a face led an edge by 0.0000001 mm. Splitting sphere paths by box feature and scaling the general convex tolerance with the closing direction fixed both reproductions. On the same 180,000-path workload the largest estimated distance error decreased from 1.70 × 10⁻⁶ to 1.96 × 10⁻⁸ mm, rounded upward.
+
+Run `uv run verification/contact.py` for the [exact order fixtures](../verification/README.md#first-obstacle-in-a-sweep). The [shape tests](../tests/shape-casts.test.ts) also compare 500 paths through twelve boxes, cylinders and spheres against first distances computed from cross sections in both directions. The [compound tests](../tests/compound.test.ts) check that both source and target siblings participate in the comparison.
 
 ## Reproduce the jump timing check
 

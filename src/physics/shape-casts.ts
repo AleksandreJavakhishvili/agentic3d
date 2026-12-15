@@ -31,7 +31,7 @@ export const castsSchema = z
         verify: z
           .boolean()
           .optional()
-          .describe('Bracket returned hits and check missed paths for separation in cast reports.'),
+          .describe('Bracket hits and check first contact or full path separation in cast reports.'),
         shape: shape
           .optional()
           .describe(
@@ -52,7 +52,16 @@ export const castsSchema = z
     'Sweep convex shapes against rigid bodies at the current pose. Returns nearest hits in order or null for misses.',
   )
 export type ShapeCast = z.input<typeof castsSchema>[number]
-export type ShapeHit = CastContact & HitIdentity & { bounds?: CastBounds }
+export type ShapeHit = CastContact & HitIdentity & { bounds?: CastBounds; order?: CastOrder }
+type Separation = NonNullable<ReturnType<typeof sweepSeparation>>
+export type CastOrder =
+  | { status: 'first'; others: number; limiting?: HitIdentity & Separation }
+  | { status: 'unresolved'; reason: 'unbounded hit' | 'range boundary' }
+  | {
+      status: 'earlier' | 'ambiguous' | 'unresolved'
+      others: number
+      competitor: HitIdentity & { bounds: CastBounds }
+    }
 
 function ball(radius: number): Convex {
   return { ball: true, radius, bound: radius, support: () => new Vector3() }
@@ -61,6 +70,7 @@ function solid(half: Vector3, rotation: Quaternion, box: boolean): Convex {
   const inverse = rotation.clone().invert()
   const radius = Math.max(half.x, half.y)
   return {
+    box: box ? { half, rotation, inverse } : undefined,
     radius: 0,
     bound: box ? half.length() : Math.hypot(radius, half.z),
     support(n) {
@@ -140,47 +150,73 @@ export function castShapes(queries: ShapeCast[], world: QueryWorld) {
 }
 
 export type MissCheck = { pairs: number } & (
-  | { status: 'empty' | 'disabled' }
-  | (HitIdentity & ({ status: 'unresolved' } | NonNullable<ReturnType<typeof sweepSeparation>>))
+  { status: 'empty' | 'disabled' } | (HitIdentity & ({ status: 'unresolved' } | Separation))
 )
 
 export function castReport(queries: ShapeCast[], world: QueryWorld) {
   const parsed = castsSchema.parse(queries)
   const castHits = hits(parsed, world)
-  const misses = parsed.flatMap((q, i) => (q.verify && !castHits[i] ? [{ ...q, i, pairs: 0 }] : []))
+  const checks = parsed.flatMap((q, i) => {
+    if (!q.verify) return []
+    const hit = castHits[i]
+    const bounds = hit?.bounds
+    if (hit && (bounds?.status !== 'bounded' || bounds.upperMm > q.maxDistance)) {
+      hit.order = {
+        status: 'unresolved',
+        reason: bounds?.status === 'bounded' ? 'range boundary' : 'unbounded hit',
+      }
+      return []
+    }
+    return [
+      { ...q, i, pairs: 0, hit, limit: bounds?.status === 'bounded' ? bounds.upperMm : q.maxDistance },
+    ]
+  })
   const castMisses: (MissCheck | null)[] = parsed.map(() => null)
-  if (misses.length) {
-    // Reuse exactly the same filters and compound expansion. Rank pairs by
-    // certified gap instead of time, with unresolved pairs always first.
+  if (checks.length) {
+    // Exclude only the selected pair, including the source and target members.
+    // The other pairs must be clear through the upper end of the hit interval.
     const weakest = queryBatch(
-      misses,
+      checks,
       world,
       (q, origin, direction, source) => {
         const moving = movingShape(q, source)
-        return (target) => {
+        return (target, _range, name, sourcePart) => {
+          const hit = q.hit
+          if (hit && (hit.part ?? hit.body) === name && hit.sourcePart === sourcePart) return null
           q.pairs++
-          const s = sweepSeparation(
-            moving,
-            origin,
-            direction,
-            fitted(target),
-            target.center,
-            q.maxDistance,
-          )
-          return { distance: s?.gapMm ?? 0, check: s ?? { status: 'unresolved' as const } }
+          const fixed = fitted(target)
+          const s = sweepSeparation(moving, origin, direction, fixed, target.center, q.limit)
+          // Rank by gap. An unseparated pair takes precedence over any positive gap.
+          if (s) return { distance: s.gapMm, check: s }
+          const bounds = hit ? castBounds(moving, origin, direction, fixed, target.center) : undefined
+          return { distance: 0, check: { status: 'unresolved' as const, bounds } }
         }
       },
       (q) => !q.shape,
     )
-    misses.forEach(({ i, pairs, from }, j) => {
+    checks.forEach(({ i, pairs, from, hit }, j) => {
       const result = weakest[j]
       if (!result) {
-        castMisses[i] = { pairs, status: from && world.disabled.has(from) ? 'disabled' : 'empty' }
-      } else {
-        const { distance, check, ...identity } = result
+        if (hit) hit.order = { status: 'first', others: 0 }
+        else castMisses[i] = { pairs, status: from && world.disabled.has(from) ? 'disabled' : 'empty' }
+        return
+      }
+      const { distance, check, ...identity } = result
+      if (!hit) {
         castMisses[i] = { pairs, ...identity, ...check }
+      } else if (check.status === 'separated') {
+        hit.order = { status: 'first', others: pairs, limiting: { ...identity, ...check } }
+      } else {
+        const bounds = check.bounds!
+        const selected = hit.bounds!
+        let status: 'earlier' | 'ambiguous' | 'unresolved' = 'unresolved'
+        if (selected.status === 'bounded' && bounds.status === 'bounded') {
+          if (bounds.upperMm < selected.lowerMm) status = 'earlier'
+          else if (bounds.lowerMm <= selected.upperMm) status = 'ambiguous'
+        }
+        hit.order = { status, others: pairs, competitor: { ...identity, bounds } }
       }
     })
   }
-  return { castHits, ...(misses.length ? { castMisses } : {}) }
+  return { castHits, ...(checks.some((q) => !q.hit) ? { castMisses } : {}) }
 }

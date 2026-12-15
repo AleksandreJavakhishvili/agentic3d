@@ -45,7 +45,7 @@ export function queryBatch<Query extends z.output<typeof base>, Hit extends { di
     origin: Vector3,
     direction: Vector3,
     source?: Collider,
-  ) => (shape: Collider, range: number) => Hit | null,
+  ) => (shape: Collider, range: number, targetName: string, sourcePart?: string) => Hit | null,
   sweepSource?: (q: Query) => boolean,
 ) {
   const layers = new Set(instances.map((b) => b.config.layer ?? 'default'))
@@ -91,7 +91,7 @@ export function queryBatch<Query extends z.output<typeof base>, Hit extends { di
       if (source !== undefined && !canCollide(groups[source], groups[i])) continue
 
       for (const { test, sourcePart } of tests) {
-        const candidate = test(shapes[i], hit?.distance ?? q.maxDistance)
+        const candidate = test(shapes[i], hit?.distance ?? q.maxDistance, name, sourcePart)
         if (candidate && (!hit || candidate.distance < hit.distance))
           hit = {
             body: owner,

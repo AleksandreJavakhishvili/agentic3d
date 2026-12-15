@@ -80,6 +80,16 @@ for (const backend of ['native', 'rapier']) {
     assert.equal(reverse?.sourcePart, 'west')
     assert.equal(reverse?.body, 'ball')
     for (const from of ['arch', 'ball']) {
+      const {
+        castHits: [hit],
+      } = w.castReport([
+        { from, verify: true, direction: [0, from === 'arch' ? -1 : 1, 0], maxDistance: 20 },
+      ])
+      assert.ok(hit?.order?.status === 'first')
+      assert.equal(hit.order.others, 2)
+      assert.equal(from === 'arch' ? hit.sourcePart : hit.part, 'west')
+    }
+    for (const from of ['arch', 'ball']) {
       const [check] = w.castReport([
         { from, verify: true, direction: [0, from === 'arch' ? -1 : 1, 0], maxDistance: 3.9 },
       ]).castMisses!
