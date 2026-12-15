@@ -7,7 +7,8 @@ import type { Frame } from '../types.js'
 import { inputSchema, type Recording } from '../game/inputs.js'
 import { maxTicks, totalTicks } from '../recording.js'
 import { motionLimits, motionSource } from './joint-motion.js'
-import { literals } from './lean-values.js'
+import { id } from '../id.js'
+import { literals, orientationSchema, vectorSchema } from './lean-values.js'
 import { checkContactSource, specification } from './certificate.js'
 import {
   jointSource,
@@ -16,7 +17,7 @@ import {
   latestJointVersion,
   poseLimits,
 } from './joint-certificate.js'
-import type { JointSolve, JointSink } from './joint-audit.js'
+import type { JointSolve, JointSink, JointStart } from './joint-audit.js'
 
 const tick = z.int().positive().max(maxTicks)
 export const jointRequest = z
@@ -32,11 +33,21 @@ export const jointRequest = z
 const timed = 11
 export const timedPose = 12
 export const timedMotion = 13
+const windowVersion = 14
+export function timedVersion(
+  hasStart: boolean,
+  limits: Pick<z.infer<typeof jointRequest>, 'motionLimits' | 'poseLimits'>,
+) {
+  if (hasStart) return windowVersion
+  if (limits.motionLimits) return timedMotion
+  return limits.poseLimits ? timedPose : timed
+}
 const packetVersion = z.union([
   jointVersion,
   z.literal(timed),
   z.literal(timedPose),
   z.literal(timedMotion),
+  z.literal(windowVersion),
 ])
 const division = z.int().min(1).max(512)
 const stamp = z.strictObject({
@@ -48,6 +59,11 @@ const stamp = z.strictObject({
 })
 const schema = z.strictObject({
   version: packetVersion,
+  startPoses: z
+    .array(z.strictObject({ name: id, center: vectorSchema, orientation: orientationSchema }))
+    .min(1)
+    .max(1024)
+    .optional(),
   tickSeconds: z.number().positive().optional(),
   poseLimits: poseLimits.optional(),
   motionLimits: motionLimits.optional(),
@@ -139,18 +155,30 @@ export async function jointPacket(data: string) {
   validateClock(packet)
   const { samples, version, clock } = packet
   // jointSource validates every solve before we inspect or compile its fields.
-  if ((version === timedMotion) !== !!packet.motionLimits)
-    throw Error('Joint motion limits require packet version 13 and vice versa')
-  const withPose = version === timedPose || (version === timedMotion && !!packet.poseLimits)
+  if ((version === windowVersion) !== !!packet.startPoses || (packet.startPoses && packet.tick === 1))
+    throw Error('Invalid joint window start')
+  if (version !== windowVersion && (version === timedMotion) !== !!packet.motionLimits)
+    throw Error('Joint motion limits require packet version 13 or 14')
+  const withPose = version === timedPose || (version >= timedMotion && !!packet.poseLimits)
   const equations =
-    version === timed || version === timedPose || version === timedMotion
+    version === timed || version === timedPose || version === timedMotion || version === windowVersion
       ? withPose
         ? latestJointVersion
         : defaultJointVersion
       : version
   const base =
     (await jointSource(samples, equations, packet.poseLimits)) + (await intervalSource(packet))
-  const motion = packet.motionLimits && (await motionSource(samples, packet.tick, packet.motionLimits))
+  if (packet.startPoses) {
+    const expected = new Set(samples[0].joints.flatMap((j) => [j.a, j.b]))
+    if (
+      packet.startPoses.length !== expected.size ||
+      packet.startPoses.some((b) => !expected.delete(b.name))
+    )
+      throw Error('Joint window start must cover each endpoint once')
+  }
+  const motion =
+    packet.motionLimits &&
+    (await motionSource(samples, packet.tick, packet.motionLimits, packet.startPoses))
   const source = base + (motion?.source ?? '')
   const mounts = samples.flatMap((s) => s.joints)
   const controlChecks = mounts.filter((j) => j.control).length
@@ -176,7 +204,9 @@ export async function jointPacket(data: string) {
       ...(motion &&
         'failedEndpoint' in result &&
         result.failedEndpoint !== undefined &&
-        (result.failedCheck === 'jointDisplacement' || result.failedCheck === 'jointTurn') && {
+        (result.failedCheck === 'jointStart' ||
+          result.failedCheck === 'jointDisplacement' ||
+          result.failedCheck === 'jointTurn') && {
           failedBody: motion.names[result.failedEndpoint],
         }),
       ...(packet.poseLimits && { poseLimits: packet.poseLimits, poseChecks: mounts.length }),
@@ -206,11 +236,7 @@ export function jointRecording(
   frame: Frame,
   request: z.infer<typeof jointRequest>,
   runs?: Recording['inputs'],
-  version: z.infer<typeof packetVersion> = request.motionLimits
-    ? timedMotion
-    : request.poseLimits
-      ? timedPose
-      : timed,
+  version: z.infer<typeof packetVersion> = timedVersion(request.tick > 1, request),
 ) {
   const { tick, throughTick = tick } = request
   if (throughTick < tick || throughTick - tick >= 512)
@@ -219,7 +245,17 @@ export function jointRecording(
   const samples: JointSolve[] = []
   const clock: z.infer<typeof stamp>[] = []
   let bytes = 0
+  let startPoses: JointStart[] | undefined
   const observer = {
+    start:
+      version === windowVersion
+        ? {
+            index: (tick - 1) * substeps,
+            record(poses: JointStart[]) {
+              startPoses = poses
+            },
+          }
+        : undefined,
     atStep(index: number, subdivision: number, end: number, divisions: number): JointSink | undefined {
       const current = Math.floor(index / substeps) + 1
       if (current < tick || current > throughTick) return
@@ -258,6 +294,7 @@ export function jointRecording(
       version,
       poseLimits: request.poseLimits,
       motionLimits: request.motionLimits,
+      startPoses,
       tick,
       ...(version >= timed && { tickSeconds: frame.scene.physics!.dt }),
       backend: 'native',

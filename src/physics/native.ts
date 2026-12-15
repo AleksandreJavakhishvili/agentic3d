@@ -634,6 +634,7 @@ export const backend: PhysicsBackend = {
         carrier(bodies[i]).enabled = enabled
       },
       step(seconds, external, probe, interior) {
+        mounts?.captureStart(integrationStep)
         integrationStep++
         contacts.clear()
         clothContacts.clear()

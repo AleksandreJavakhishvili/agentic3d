@@ -3,6 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { evaluate, openStudio, type JointSolve } from '../src/sdk.js'
+import { replayJointData } from '../src/physics/joint-replay.js'
 import { jointPacket } from '../src/physics/joint-packet.js'
 import trip from '../examples/return-trip.json' with { type: 'json' }
 import rotor from '../examples/weighted-rotor.json' with { type: 'json' }
@@ -67,8 +68,8 @@ test('motion review retains pose bounds and checks the shortest turn', async (t)
     check,
   })
   assert.equal(c.status, check ? 'verified' : 'unchecked', JSON.stringify(c))
-  assert.equal(c.firstMotionSolve, 1)
-  assert.equal(c.motionChecks, 12)
+  assert.equal(c.firstMotionSolve, 0)
+  assert.equal(c.motionChecks, 16)
   assert.deepEqual(c.poseLimits, poseLimits)
   const { certificate: tight } = await s.call('review_joints', {
     packetId: c.packetId,
@@ -81,7 +82,7 @@ test('motion review retains pose bounds and checks the shortest turn', async (t)
     assert.equal(tight.status, 'rejected')
     assert.equal(tight.failedCheck, 'jointTurn')
     assert.equal(tight.failedTick, 5)
-    assert.equal(tight.failedSubstep, 2)
+    assert.equal(tight.failedSubstep, 1)
   }
   const single = evaluate({ ...rotor, physics: { ...rotor.physics, substeps: 1 } }).scene
   await s.call('replace', {
@@ -89,8 +90,50 @@ test('motion review retains pose bounds and checks the shortest turn', async (t)
     scene: single,
     label: 'single solve',
   })
+  const { jointCertificate: one } = await s.call('simulate', {
+    steps: 2,
+    jointCertificate: { tick: 2, motionLimits },
+  })
+  assert.ok(one)
+  const { packetId, sha256, leanSha256 } = one
+  const verified = await s.call('verify_joints', { packetId, sha256, leanSha256, check })
+  assert.equal(verified.status, check ? 'verified' : 'unchecked', JSON.stringify(verified))
+  assert.equal(verified.solves, 1)
+  assert.equal(verified.motionChecks, 4)
+  assert.equal(verified.firstMotionSolve, 0)
+  const raw = JSON.parse(await readFile(one.observations, 'utf8'))
+  const edit = (fields: object) => jointPacket(JSON.stringify({ ...raw, ...fields }))
+  await assert.rejects(edit({ startPoses: undefined }), /window start/)
+  await assert.rejects(edit({ startPoses: raw.startPoses.slice(1) }), /each endpoint/)
+  const repeated = structuredClone(raw.startPoses)
+  repeated[1] = repeated[0]
+  await assert.rejects(edit({ startPoses: repeated }), /each endpoint/)
+  await assert.rejects(edit({ version: 13, startPoses: undefined }), /at least two solves/)
+  const shifted = structuredClone(raw.startPoses)
+  shifted[0].center[0] += 100
+  const altered = await edit({ startPoses: shifted })
+  assert.notEqual((await altered.report(false)).leanSha256, leanSha256)
+  const saved = JSON.parse(await readFile(one.scene, 'utf8'))
   await assert.rejects(
-    s.call('simulate', { steps: 2, jointCertificate: { tick: 2, motionLimits } }),
-    /at least two solves/,
+    replayJointData(JSON.stringify({ ...raw, startPoses: shifted }), saved, false),
+    /window start at tick 2/,
   )
+  if (check) {
+    const failure = await altered.report(true)
+    assert.equal(failure.status, 'rejected')
+    assert.equal(failure.failedCheck, 'jointDisplacement')
+    assert.equal(failure.failedBody, shifted[0].name)
+    assert.equal(failure.failedSample, 0)
+    const invalid = structuredClone(raw.startPoses)
+    invalid[0].orientation = [0, 0, 0, 0]
+    const bad = await (await edit({ startPoses: invalid })).report(true)
+    assert.equal(bad.status, 'rejected')
+    assert.equal(bad.failedCheck, 'jointStart')
+  }
+  const legacy = JSON.parse(await readFile(c.observations, 'utf8'))
+  delete legacy.startPoses
+  legacy.version = 13
+  const report = await (await jointPacket(JSON.stringify(legacy))).report(false)
+  assert.equal(report.firstMotionSolve, 1)
+  assert.equal(report.motionChecks, 12)
 })

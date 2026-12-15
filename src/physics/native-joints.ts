@@ -868,9 +868,26 @@ export function nativeJoints(
       { initial, h },
     )
   }
+  const snapshot = typeof observations === 'object' ? observations.start : undefined
   const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
   return {
     sustained,
+    captureStart(index: number) {
+      if (snapshot?.index !== index) return
+      const active = new Map<string, Body>()
+      for (const { a, b, j } of pairs) {
+        if (!a.enabled || !b.enabled) continue
+        active.set(j.config.a, a)
+        active.set(j.config.b, b)
+      }
+      snapshot.record(
+        [...active].map(([name, b]) => ({
+          name,
+          center: b.position.toArray(),
+          orientation: b.orientation.toArray(),
+        })),
+      )
+    },
     drivingBodies,
     travel: predictors.length ? { predictTravel, restoreTravel } : undefined,
     motorDivisions(dt: number, limit: number, minimum: number) {

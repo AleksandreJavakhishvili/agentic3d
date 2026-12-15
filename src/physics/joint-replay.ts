@@ -8,13 +8,7 @@ import { createSession, runInputs } from '../game/session.js'
 import { packetReference, readWorkspacePacket } from './certificate.js'
 import { latestJointVersion, poseLimits } from './joint-certificate.js'
 import { motionLimits } from './joint-motion.js'
-import {
-  exportJointPacket,
-  jointRecording,
-  jointPacket,
-  timedPose,
-  timedMotion,
-} from './joint-packet.js'
+import { exportJointPacket, jointRecording, jointPacket, timedVersion } from './joint-packet.js'
 
 export async function captureJointData(
   scene: Record<string, unknown>,
@@ -55,6 +49,8 @@ export async function replayJointData(
   if (actual !== data) {
     const replay = JSON.parse(actual)
     if (replay.sceneSha256 !== packet.sceneSha256) throw Error('Joint scene digest mismatch')
+    if (JSON.stringify(packet.startPoses) !== JSON.stringify(replay.startPoses))
+      throw Error('Scene replay did not reproduce joint window start at tick ' + packet.tick)
     const first = packet.samples.findIndex(
       (sample, i) =>
         JSON.stringify(sample) !== JSON.stringify(replay.samples[i]) ||
@@ -133,12 +129,13 @@ export async function reviewJoints(input: z.output<z.ZodObject<typeof reviewJoin
     motionLimits: priorMotion,
     ...observations
   } = JSON.parse(data) as typeof packet
-  const motion = input.motionLimits ?? priorMotion
-  const pose = input.poseLimits ?? previous
+  const limits = {
+    poseLimits: input.poseLimits ?? previous,
+    motionLimits: input.motionLimits ?? priorMotion,
+  }
   const candidate = JSON.stringify({
-    version: motion ? timedMotion : packet.tickSeconds ? timedPose : latestJointVersion,
-    poseLimits: pose,
-    motionLimits: motion,
+    version: packet.tickSeconds ? timedVersion(!!packet.startPoses, limits) : latestJointVersion,
+    ...limits,
     ...observations,
   })
   const revision = Number(input.packetId.slice(1, input.packetId.indexOf('-')))
@@ -156,8 +153,8 @@ export async function reviewJoints(input: z.output<z.ZodObject<typeof reviewJoin
       packetId: certificate.packetId,
       sha256: certificate.sha256,
       version: certificate.version,
-      ...(pose && { poseLimits: pose }),
-      ...(motion && { motionLimits: motion }),
+      ...(limits.poseLimits && { poseLimits: limits.poseLimits }),
+      ...(limits.motionLimits && { motionLimits: limits.motionLimits }),
     },
   }
   const manifest = join(dirname(certificate.observations), 'review.json')

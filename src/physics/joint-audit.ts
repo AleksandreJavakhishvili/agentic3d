@@ -79,9 +79,13 @@ export type JointSolve = {
   }[]
 }
 // Select before allocating evidence. Index counts integration substeps from zero.
+export type JointStart = { name: string; center: number[]; orientation: number[] }
 export type JointObserver =
   | JointSink
-  | { atStep(index: number, subdivision: number, end: number, divisions: number): JointSink | undefined }
+  | {
+      start?: { index: number; record: (poses: JointStart[]) => void }
+      atStep(index: number, subdivision: number, end: number, divisions: number): JointSink | undefined
+    }
 export type JointSink = (solve: JointSolve) => void
 
 export function jointAudit(

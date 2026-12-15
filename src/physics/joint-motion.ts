@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { specification } from './certificate.js'
-import type { JointSolve, placement } from './joint-audit.js'
+import type { JointSolve, JointStart, placement } from './joint-audit.js'
 import { literals } from './lean-values.js'
 
 export const motionLimits = z
@@ -36,13 +36,15 @@ export async function motionSource(
   samples: JointSolve[],
   tick: number,
   limits: z.output<typeof motionLimits>,
+  startPoses?: JointStart[],
 ) {
   const { maxLinearMmS: linear, maxAngularRadS: angular } = limits
   const lines = [await specification('JointMotion')]
-  const first = tick === 1 ? 0 : 1
+  const first = tick === 1 || startPoses ? 0 : 1
   if (first >= samples.length) throw Error('Joint motion after tick 1 requires at least two solves')
   let previous = poses(samples[0])
   const names = [...previous.keys()]
+  const baseline = new Map(startPoses?.map((p) => [p.name, p]))
   for (let i = first; i < samples.length; i++) {
     const h = samples[i].seconds
     const current = i === 0 ? previous : poses(samples[i])
@@ -50,10 +52,10 @@ export async function motionSource(
     names.forEach((name, j) => {
       const finish = current.get(name)
       if (!finish) throw Error('Missing joint motion endpoint ' + name + ' at solve ' + i)
-      const prior = previous.get(name)!
+      const prior = i === 0 && startPoses ? baseline.get(name)! : previous.get(name)!
       const { origin, rotation, center } =
-        i === 0
-          ? prior.initial
+        i === 0 && !startPoses
+          ? previous.get(name)!.initial
           : { origin: prior.center, rotation: prior.orientation, center: [0, 0, 0] }
       const {
         literal: n,
@@ -70,6 +72,10 @@ export async function motionSource(
         ...finish.center,
         ...finish.orientation,
       ])
+      if (i === 0 && startPoses)
+        lines.push(
+          `theorem jointStart0_${j} : Carrier.unitRotation ${s} ${v(rotation.slice(0, 3))} ${n(rotation[3])} = true := by decide +kernel`,
+        )
       const start = '⟨' + [v(origin), q(rotation), v(center)].join(',') + '⟩'
       lines.push(
         `theorem jointDisplacement${i}_${j} : Joint.displacement ${s} ${n(h)} ${n(linear)} ${start} ${v(finish.center)} = true := by decide +kernel`,

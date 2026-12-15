@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Joint motion certificates](../verification/README.md#joint-body-motion-limits) include the first interval in later recordings. A Weighted Rotor recording at tick 5 covers 16 body intervals. Earlier recordings without a starting snapshot cover 12 for the same window.
+
 [Joint pose certificates](../verification/README.md#joint-pose-limits) optionally check recorded mount separation and rotation in Lean. The tests cover permitted travel, conflicting supports, slider and hinge stop violations, and digest-pinned game replay.
 
 [Native joint diagnostics](PHYSICS.md#check-locked-joint-axes) measure position and velocity after every solver subdivision. A test with incompatible supports reports 0.05 mm separation at the first breach and 0.1 mm at the end of the tick. The profile distinguishes declined simultaneous corrections from exhausted position passes. These measurements are numerical diagnostics.
