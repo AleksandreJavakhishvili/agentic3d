@@ -1285,6 +1285,26 @@ For constant projected acceleration a, the uncapped terminal speed is `target + 
 
 `loadChanges` counts changes in net projected acceleration from an initial value of zero. `impulseTicks` counts nonzero net axial kicks. `final` compares the last expected and measured states. `firstCrossingMismatch` preserves both before and after positions at the first tick where the crossing decisions differ. Inspect these values for rounding close to a threshold. For example, changing the mark to exactly 6 mm produced a one-tick difference in the exponential run despite less than 10⁻¹² mm of travel error. The comparison keeps the game's strict crossing rule.
 
+### Tune a velocity slider
+
+Use `tune_slider` through the CLI, MCP or `studio.call`, or call `tuneSlider(scene, request)` directly. The [example](../examples/requests/tune-slider.json) tests the release above and a recorded round trip in separate worlds.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/return-trip.json >/dev/null
+  npm run -s x tune_slider - < examples/requests/tune-slider.json
+)
+```
+
+Trial zero uses the current solver. By default the tuner also tests native exponential integration, Rapier and native default integration at the current substep count, skipping duplicates. Supply `alternatives` to choose up to 12 solver patches instead. Each starts from the saved scene. A case contains either `steps` with optional temporary force and impulse schedules, or recorded `inputs`. The limit is eight cases and 240,000 requested ticks across all trials before deduplication.
+
+Every case must pass both peak error bounds (`maxTravelMm` defaults to 0.001 and `maxSpeedMmS` to 0.01). The free slider reference always includes scheduled loads and has the exclusions described above. Use it for unconstrained motion between stops. By default every crossing decision must match. Set `crossing` to `required` to demand at least one crossing in each case too, or `ignore` to evaluate motion without checking crossing ticks.
+
+Replays must retain the baseline score and status. In the example native exponential wins with four points on tick 893, one tick after the baseline. Set `maxTickShift` to zero to reject that shift. Intermediate rule decisions may still change. Inspect them with `compare_game`.
+
+`selected` is the zero-based index of the passing trial with fewest configured substeps, breaking ties in trial order. Substeps are a work heuristic. The tuner does no wall-clock benchmarking. A null index means no trial passed. For a new selection, review the returned `edit` and pass it to the `edit` command to commit against the tested revision. Tuning itself leaves history untouched. The direct SDK function returns `changes` without a revision.
+
 ### Drive a body against a sustained contact
 
 Set `predictTravel` to `"sustained"` on a native velocity motor when a slider or hinge pushes a load already touching it. The [guided payload](../examples/guided-payload.json) starts a carriage against a sphere on a parallel guide. Run this in a temporary workspace.

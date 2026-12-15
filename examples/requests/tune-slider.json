@@ -1,0 +1,19 @@
+{
+  "freeSlider": { "joint": "shuttle", "at": 6.02, "direction": "rising", "loads": "scheduled" },
+  "cases": [
+    {
+      "steps": 180,
+      "forces": [{ "target": "car", "newtons": [-1.2, 0, 0], "start": 1, "end": 120 }],
+      "impulses": [{ "target": "car", "vector": [12, 0, 0], "step": 121 }]
+    },
+    {
+      "inputs": [
+        { "x": 0, "y": 0, "ticks": 230 },
+        { "x": 0, "y": 0, "action": true, "ticks": 1 },
+        { "x": 0, "y": 0, "ticks": 439 },
+        { "x": 0, "y": 0, "action": true, "ticks": 1 },
+        { "x": 0, "y": 0, "ticks": 400 }
+      ]
+    }
+  ]
+}

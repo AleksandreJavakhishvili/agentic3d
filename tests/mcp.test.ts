@@ -364,7 +364,7 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
     t,
     '--compact',
     '--tools',
-    'replace,mass_properties,simulate,review_impact,trace_game,verify_joints',
+    'replace,mass_properties,simulate,review_impact,trace_game,verify_joints,tune_slider',
   )
   const call = async (name: string, args: Record<string, unknown>) => {
     const result = await client.callTool({ name, arguments: args })
@@ -433,4 +433,9 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
   assert.equal(release.freeSlider.impulseTicks, 1)
   assert.equal(release.freeSlider.actualTick, 63)
   assert.ok(release.freeSlider.peakTravelMm.absoluteError < 1e-9)
+  const tuned = await call(
+    'tune_slider',
+    JSON.parse(readFileSync('examples/requests/tune-slider.json', 'utf8')),
+  )
+  assert.equal(tuned.edit.changes.solver.predictTravel.shuttle, 'exponential')
 })

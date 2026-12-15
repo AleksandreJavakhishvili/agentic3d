@@ -18,7 +18,7 @@ Run `npm run diamond` to compare loose cuts and mounted stones under rotating li
 
 ## Play a physics game
 
-[Compare game replays](docs/SANDBOX.md#compare-game-replays) on native physics and Rapier. Check the first differing rule decision, scoring tick and peak position error with `compare_game`.
+[Compare game replays](docs/SANDBOX.md#compare-game-replays) on native physics and Rapier. Check the first differing rule decision, scoring tick and peak position error with `compare_game`. [Tune a velocity slider](docs/PHYSICS.md#tune-a-velocity-slider) against motion equations and replay outcomes.
 
 [Find a jump window](docs/SANDBOX.md#find-an-action-window) with `time_action`. Give the agent a movement recording and a range of ticks to try, then replay the selected press offline.
 

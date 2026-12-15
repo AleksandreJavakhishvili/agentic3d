@@ -59,6 +59,7 @@ import { importOBJ } from './assets.js'
 import { id } from './schema.js'
 import { exportCad } from './cad.js'
 import { sampleScene } from './animation.js'
+import { sliderTuning, tuneSlider } from './physics/tune-slider.js'
 import { refinePhysics, refinementWatches, walkingRefinement } from './physics/refinement.js'
 import { inspectMass, simulate } from './physics.js'
 import { inputSchema, playGame, packageGame } from './game.js'
@@ -340,6 +341,22 @@ export const commands = {
           )
         : null
       return { ...report, edit }
+    },
+  ),
+  tune_slider: command(
+    'Select solver settings against scheduled free slider motion and replay outcomes. Returns a proposed patch without saving.',
+    { ...read, ...sliderTuning.shape },
+    async (store, { revision, ...request }) => {
+      const record = store.get(revision)
+      const report = await tuneSlider(record.scene, request)
+      const edit = report.changes
+        ? {
+            base: record.revision,
+            label: 'Tune slider ' + request.freeSlider.joint,
+            changes: report.changes,
+          }
+        : null
+      return { revision: record.revision, ...report, edit }
     },
   ),
   refine_physics: command(
