@@ -10,6 +10,7 @@ type Sample = {
   edgeMomentNmm?: number | null
   marginMm: number | null
   contacts: number
+  friction?: { status: string }
   failures: string[]
   embedded: string[]
   floating: string[]
@@ -68,6 +69,9 @@ function show(i){
  if(row.reaction?.yawMomentNmm!=null)details.push(row.reaction.yawMomentNmm.toFixed(3)+' N mm yaw demand')
  if(row.failures.includes('noCompression'))details.push('No compressive reaction')
  if(row.edgeMomentNmm!=null)details.push(row.edgeMomentNmm.toFixed(3)+' N mm about limiting edge')
+ if(row.friction?.status==='feasible')details.push('Combined friction check passed')
+ if(row.failures.includes('twist'))details.push('Insufficient friction for shear and twist together')
+ if(row.failures.includes('frictionUnresolved'))details.push('Friction check unresolved')
  if(row.failures.includes('sliding'))details.push('Insufficient static friction')
  if(row.failures.includes('margin'))details.push('Below required margin')
  if(row.failures.includes('contacts'))details.push('Too few contacts')

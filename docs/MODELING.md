@@ -334,7 +334,7 @@ At 2 s the center is at (18, 0, 14.3) mm. The load intersects the plane at (10.8
 
 ### Estimate reactions from moving masses
 
-Use `inertial` when the selected loads accelerate independently. Supply actual world gravity in mm/s². The audit measures the acceleration of each load center using three consecutive samples, then sums the forces and moments required from a horizontal support plane. The optional `staticFriction` tests the net horizontal force. Choose either `inertial` or `equilibrium`.
+Use `inertial` when the selected loads accelerate independently. Supply actual world gravity in mm/s². The audit measures the acceleration of each load center using three consecutive samples, then sums the forces and moments required from a horizontal support plane. The optional `staticFriction` tests the net horizontal force and yaw demand. Choose either `inertial` or `equilibrium`.
 
 Try a recorded movement in [Orchard](../examples/orchard.json) in a temporary project.
 
@@ -347,7 +347,7 @@ npm run -s x audit_support '{"objects":["deck"],"planeZ":-2,"loads":[{"object":"
 The seven input ticks produce five interior rows. At tick 10 the point-mass estimate needs about 0.204 N of shear and 0.240 N of normal force. The load is inside the deck footprint but the required coefficient is about 0.851. This is a what-if calculation assuming the deck transmits all the driving force. Game controls can also apply force directly.
 
 - Provide at least three increasing times or replay ticks. Unequal intervals are allowed. For physics scenes, align times to distinct simulation ticks. `inputSampleCount` counts input poses. `sampleCount` counts interior samples. The endpoint poses provide context only.
-- Each row reports the required `reaction` and the pressure center in `loadXY`. The signed `yawMomentNmm` is the residual torque about world Z at that center. The audit does not test torsional friction. A zero or negative normal demand fails with `noCompression` and leaves the pressure center, margin, edge moment and friction ratio null.
+- Each row reports the required `reaction` and the pressure center in `loadXY`. The signed `yawMomentNmm` is the residual torque about world Z at that center. With `staticFriction` the audit also checks [combined shear and twist](#check-combined-shear-and-twist). A zero or negative normal demand fails with `noCompression` and leaves the pressure center, margin, edge moment and friction ratio null.
 - By default the model treats each selected center as a point mass. Include the base and every moving mass that contributes to the load. Supply inertia as described below to include spin. Separate actuator forces and impact impulses are omitted. A replay holds the terminal pose after the game ends. Stop sampling there to avoid an artificial braking signal.
 - Compare multiple sample spacings. Differentiation amplifies position noise and keyframe corners can produce large estimated forces. A failed row identifies a demand to investigate. The audit does not integrate a fall or guarantee stability. See the [algebra and tests](../verification/README.md#sampled-support-reactions).
 
@@ -366,6 +366,22 @@ npm run -s x audit_support '{"objects":["base"],"planeZ":0,"loads":[{"object":"b
 The two weights keep the mass center on the axis but their centripetal forces act at different heights. The required pressure center moves around a circle of radius 12.07 mm. The base extends 9 mm in each Y direction. Four of the five interior samples fail. [The regression test](../tests/support-audit.test.ts) moves both arms and weights to the same height in a temporary edit and recovers a 9 mm margin at all five samples.
 
 The row’s `reaction.spinTorqueNmm` gives the sum of the intrinsic torques in world XYZ. These torques contribute to the pressure center and yaw demand. The estimate uses the shortest arc between sampled orientations. Avoid turns approaching or exceeding 180° between samples. The audit rejects ambiguous half-turns but cannot detect hidden full turns. Check convergence at finer sampling, especially for changes of rotation axis. The [spin proof](../verification/README.md#rotating-loads) covers the torque identity.
+
+### Check combined shear and twist
+
+An object can twist even when its load stays centered and its net horizontal force is zero. This temporary carriage study applies a prescribed angular acceleration to a 1 kg load. Its horizontal footprint extends 12 mm by 9 mm from the center, so the farthest corners have radius 15 mm.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+npm run -s open -- examples/carriage.json >/dev/null
+npm run -s x audit_support '{"objects":["left","right"],"planeZ":0,"times":[0,0.25,0.5],"loads":[{"object":"base","kg":1,"inertiaKgMm2":[1000,0,0,0,1000,0,0,0,2000]}],"inertial":{"gravityMmS2":[0,0,-1000],"staticFriction":0.5},"changes":{"animation":{"duration":1,"loop":false,"tracks":[{"target":"parts.base.rotation","keys":[{"time":0,"value":[0,0,0]},{"time":0.25,"value":[0,0,11.25]},{"time":0.5,"value":[0,0,45]}]}]}}}'
+```
+
+With 1 N of normal force and friction coefficient 0.5, the corners can supply at most 7.5 N mm. The requested yaw moment is 4π N mm. The row fails with `twist` despite a 9 mm edge margin. Set the coefficient to 1 to see a feasible contact distribution.
+
+- `reaction.shearXYN` gives the horizontal reaction in world axes. `requiredFriction` and `sliding` address net shear alone. The combined check runs for a nonzero yaw demand when the pressure center is supported, the normal force is positive, and the specified coefficient covers net shear. With zero yaw, proportional traction at every loaded point suffices.
+- A feasible row supplies `friction.contacts` with world `pointXY` in mm and `forceN` in XYZ. This is one possible distribution. Infeasibility adds `twist` to failures. A numerical limit or a hull larger than 4096 vertices produces `frictionUnresolved` and fails the audit without claiming physical impossibility. Offline reviews retain their 256-vertex limit.
+- The check assumes rigid coplanar contacts, identical isotropic Coulomb friction and unrestricted redistribution of normal force. It excludes adhesion, local spin resistance and pressure limits. See the [solver and verification notes](../verification/README.md#combined-contact-friction).
 
 ## Continuous material bands
 

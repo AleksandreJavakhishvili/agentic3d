@@ -102,6 +102,7 @@ function edgeDistance(a: XY, b: XY, p: XY) {
 export function measureSupport(
   { model }: Frame,
   { objects, planeZ, tolerance, loadXY }: Omit<Options, 'seat' | 'minMargin'>,
+  polygonLimit = 256,
 ) {
   const footprint: XY[] = []
   let corners = 0
@@ -152,7 +153,7 @@ export function measureSupport(
     allSeated: parts.every((p) => p.state === 'contact'),
     areaMm2: twiceArea / 2,
     vertices: polygon.length,
-    polygonXY: polygon.length <= 256 ? polygon : undefined,
+    polygonXY: polygon.length <= polygonLimit ? polygon : undefined,
     marginMm: Number.isFinite(margin) ? margin : null,
   }
 }

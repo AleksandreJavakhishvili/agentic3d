@@ -65,4 +65,35 @@ theorem spinBalance (parts : List (Int × Vec)) (w a : Vec) :
     simp only
     congr 1 <;> grind
 
+-- One vertex at (x,y) contributes its position, horizontal traction
+-- and yaw. A linear score on these five coordinates reduces to a disk
+-- minimization with the last coefficient folded into the two directions.
+def tractionScore (a b c d e x y u v : Int) :=
+  a*x + b*y + c*u + d*v + e*(x*v-y*u)
+
+theorem minimumTraction (a b c d e x y u v p q budget : Int)
+    (disk : p*p + q*q ≤ budget*budget)
+    (opposes : u*(c-e*y) + v*(d+e*x) ≤ 0)
+    (sat : (u*(c-e*y)+v*(d+e*x))*(u*(c-e*y)+v*(d+e*x)) =
+      budget*budget*((c-e*y)*(c-e*y)+(d+e*x)*(d+e*x))) :
+    tractionScore a b c d e x y u v ≤ tractionScore a b c d e x y p q := by
+  have h := Friction.minimumWork (c-e*y) (d+e*x) u v p q budget disk opposes sat
+  have rewriteScore (s t : Int) : tractionScore a b c d e x y s t =
+      a*x + b*y + (s*(c-e*y)+t*(d+e*x)) := by unfold tractionScore; grind
+  rw [rewriteScore, rewriteScore]
+  exact Int.add_le_add_left h _
+
+-- A strict gap at every vertex survives all nonnegative load shares.
+theorem separated (points : List (Int × Int)) (target gap : Int)
+    (valid : ∀ p ∈ points, 0 ≤ p.1 ∧ target + gap ≤ p.2) :
+    (points.map Prod.fst).sum * (target + gap) ≤
+      (points.map (fun p => p.1 * p.2)).sum := by
+  induction points with
+  | nil => simp
+  | cons p tail ih =>
+    have head := valid p (by simp)
+    have rest := ih (fun q h => valid q (by simp [h]))
+    simp only [List.map_cons, List.sum_cons, Int.add_mul]
+    exact Int.add_le_add (Int.mul_le_mul_of_nonneg_left head.2 head.1) rest
+
 end Support

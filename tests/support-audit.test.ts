@@ -143,6 +143,12 @@ test(
     await page.goto(pathToFileURL(braking.review!).href)
     assert.match(await page.locator('#detail').innerText(), /57.500 N mm.*Insufficient static friction/)
     assert.match(await page.locator('#margin').innerText(), /1.150 mm/)
+    const twist = await studio.call('audit_support', { ...twistingLoad(0.5), review: true })
+    await page.goto(pathToFileURL(twist.review!).href)
+    assert.match(await page.locator('#detail').innerText(), /Insufficient friction for shear and twist/)
+    const grip = await studio.call('audit_support', { ...twistingLoad(1), review: true })
+    await page.goto(pathToFileURL(grip.review!).href)
+    assert.match(await page.locator('#detail').innerText(), /Combined friction check passed/)
     const { scene, times } = acceleratingPair(true)
     const falling = await load(t, scene)
     const result = await falling.studio.call('audit_support', { ...pairAudit, times, review: true })
@@ -446,5 +452,51 @@ test('opposed weights on different planes transfer a rotating couple to the base
   })
   assert.equal(balanced.passed, true)
   for (const row of balanced.timeline) assert.ok(Math.abs(row.marginMm! - 9) < 1e-9)
+  assert.equal((await studio.call('inspect', {})).revision, revision)
+})
+
+function twistingLoad(staticFriction?: number) {
+  return {
+    objects: ['left', 'right'],
+    planeZ: 0,
+    times: [0, 0.25, 0.5],
+    loads: [{ object: 'base', kg: 1, inertiaKgMm2: [1000, 0, 0, 0, 1000, 0, 0, 0, 2000] }],
+    inertial: { gravityMmS2: [0, 0, -1000] as [number, number, number], staticFriction },
+    changes: {
+      animation: {
+        duration: 1,
+        loop: false,
+        tracks: [
+          {
+            target: 'parts.base.rotation',
+            keys: [0, 0.25, 0.5].map((time) => ({
+              time,
+              value: [0, 0, 180 * time * time] as [number, number, number],
+            })),
+          },
+        ],
+      },
+    },
+  }
+}
+
+test('yaw can exhaust grip with zero shear and a centered load', async (t) => {
+  const { studio, revision } = await load(t, carriage)
+  const unchecked = await studio.call('audit_support', twistingLoad())
+  assert.equal(unchecked.passed, true)
+  assert.equal(unchecked.timeline[0].friction, undefined)
+  const failed = await studio.call('audit_support', twistingLoad(0.5))
+  assert.equal(failed.passed, false)
+  const row = failed.timeline[0]
+  assert.deepEqual(row.failures, ['twist'])
+  assert.equal(row.marginMm, 9)
+  assert.equal(row.reaction!.shearN, 0)
+  assert.equal(row.reaction!.sliding, false)
+  assert.ok(Math.abs(row.reaction!.yawMomentNmm! - 4 * Math.PI) < 1e-10)
+  assert.equal(row.friction?.status, 'infeasible')
+  // At radius 15 and normal load 1 the minimum coefficient is 4π/15.
+  const limit = await studio.call('audit_support', twistingLoad((4 * Math.PI) / 15))
+  assert.equal(limit.passed, true)
+  assert.equal(limit.timeline[0].friction?.status, 'feasible')
   assert.equal((await studio.call('inspect', {})).revision, revision)
 })

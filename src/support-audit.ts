@@ -1,3 +1,4 @@
+import { checkFootprintFriction } from './support-friction.js'
 import { inspectMass } from './physics.js'
 import { evaluate } from './scene.js'
 import { supportReview } from './support-review.js'
@@ -44,7 +45,7 @@ const staticFriction = z
   .nonnegative()
   .optional()
   .describe(
-    'Shared coefficient at the support plane. Omit to report required friction without testing slip.',
+    'Shared coefficient at the support plane. Inertial audits check shear and yaw together. Omit to report demand only.',
   )
 export const supportAuditShape = {
   ...footprintShape,
@@ -210,10 +211,14 @@ export async function auditSupport(scene: Scene, args: Options) {
       if (!loadXY.every(Number.isFinite)) throw Error('Invalid equilibrium projection')
     }
     const forces = dynamic?.reaction ?? equilibrium
-    const { parts, areaMm2, marginMm, polygonXY } = measureSupport(frame, {
-      ...args,
-      loadXY: loadXY ?? undefined,
-    })
+    const { parts, areaMm2, marginMm, polygonXY } = measureSupport(
+      frame,
+      {
+        ...args,
+        loadXY: loadXY ?? undefined,
+      },
+      args.review ? 256 : 4096,
+    )
     const edgeMomentNmm = forces && marginMm !== null ? marginMm * forces.normalN : null
     if (edgeMomentNmm !== null && !Number.isFinite(edgeMomentNmm)) throw Error('Invalid edge moment')
     if (args.review) {
@@ -231,7 +236,33 @@ export async function auditSupport(scene: Scene, args: Options) {
     else if (marginMm === null && loadXY !== null) throw Error('Invalid support margin')
     else if (marginMm !== null && marginMm + 1e-9 < minMargin) failures.push('margin')
     if (forces?.sliding) failures.push('sliding')
+    const reaction = dynamic?.reaction
+    let friction: ReturnType<typeof checkFootprintFriction> | undefined
+    if (
+      reaction &&
+      reaction.staticFriction !== undefined &&
+      !reaction.sliding &&
+      reaction.yawMomentNmm !== null &&
+      reaction.yawMomentNmm !== 0 &&
+      loadXY &&
+      marginMm !== null &&
+      marginMm >= 0
+    ) {
+      friction = polygonXY
+        ? checkFootprintFriction(
+            polygonXY,
+            loadXY,
+            reaction.normalN,
+            reaction.shearXYN,
+            reaction.yawMomentNmm,
+            reaction.staticFriction,
+          )
+        : { status: 'unresolved' }
+      if (friction.status === 'infeasible') failures.push('twist')
+      if (friction.status === 'unresolved') failures.push('frictionUnresolved')
+    }
     timeline.push({
+      ...(friction && { friction }),
       ...(forces && { loadXY, edgeMomentNmm }),
       ...(dynamic && { reaction: dynamic.reaction }),
       sample,
