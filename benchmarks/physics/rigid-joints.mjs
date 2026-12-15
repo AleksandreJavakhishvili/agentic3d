@@ -4,8 +4,11 @@ import { evaluate, openPhysics } from '../../src/sdk.ts'
 import dial from '../../examples/dial-catch.json' with { type: 'json' }
 import trip from '../../examples/return-trip.json' with { type: 'json' }
 
+import arcade from '../../examples/sun-arcade.json' with { type: 'json' }
+import crossing from '../../examples/crossing.json' with { type: 'json' }
+
 const ticks = 200
-for (const scene of [trip, dial]) {
+for (const scene of process.argv.includes('--paths') ? [arcade, crossing] : [trip, dial]) {
   const frame = evaluate({ ...scene, physics: { ...scene.physics, backend: 'native' } })
   const samples = []
   for (let trial = 0; trial < 15; trial++) {

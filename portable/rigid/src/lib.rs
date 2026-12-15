@@ -153,6 +153,10 @@ pub fn normal_v1(packet: Packet<'_>, refine: bool) -> i32 {
 #[cfg(target_arch = "wasm32")]
 mod solver_wasm {
     #[no_mangle]
+    pub extern "C" fn path_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| motion::path::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn motion_v1() -> i32 {
         PACKET.with_borrow_mut(|p| motion::run(p))
     }
@@ -225,6 +229,12 @@ fn dot(a: &[f64], b: &[f64]) -> f64 {
 }
 
 mod motion;
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "path_v1")]
+pub fn path_v1(packet: Packet<'_>) -> i32 {
+    motion::path::run(packet)
+}
+
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "motion_v1")]
 pub fn motion_v1(packet: Packet<'_>) -> i32 {

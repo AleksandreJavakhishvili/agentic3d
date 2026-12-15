@@ -1,4 +1,5 @@
 type Native = {
+  path_v1: (packet: Float64Array) => number
   motion_v1: (packet: Float64Array) => number
   joint_v1: (packet: Float64Array) => number
   drive_v1: (packet: Float64Array) => number
@@ -43,7 +44,7 @@ const outputStart = {
     1 + ((p.length - 1) / (motionLayout.properties + motionLayout.state)) * motionLayout.properties,
   joint_v1: (p: Float64Array) => p[7],
 }
-function wasmSolver(module: WebAssembly.Module, name: keyof typeof outputStart) {
+function wasmBinding(module: WebAssembly.Module, name: keyof typeof outputStart | 'path_v1') {
   const { memory, packet_v1, [name]: solve } = new WebAssembly.Instance(module).exports
   if (
     !(memory instanceof WebAssembly.Memory) ||
@@ -51,6 +52,26 @@ function wasmSolver(module: WebAssembly.Module, name: keyof typeof outputStart) 
     typeof solve !== 'function'
   )
     throw Error('Missing Rust solver ABI ' + name)
+  return { memory, packet_v1, solve }
+}
+
+// A world owns one fixed buffer per allocation-free kernel. Giving each
+// WebAssembly buffer a private instance prevents another solver from
+// resizing its Rust Vec or detaching its memory during a nested preview.
+export function fixedBatch(name: 'motion_v1' | 'path_v1', size: number, module = embeddedRigid()) {
+  if (!module) {
+    const packet = new Float64Array(size)
+    const solve = nativeRigid()[name]
+    return { packet, run: () => solve(packet) }
+  }
+  const { memory, packet_v1, solve } = wasmBinding(module, name)
+  const ptr = packet_v1(size)
+  if (!ptr) throw Error('Invalid fixed solver dimensions')
+  const packet = new Float64Array(memory.buffer, ptr, size)
+  return { packet, run: () => solve() as number }
+}
+function wasmSolver(module: WebAssembly.Module, name: keyof typeof outputStart) {
+  const { memory, packet_v1, solve } = wasmBinding(module, name)
   return (packet: Float64Array, refine: boolean) => {
     const ptr = packet_v1(packet.length)
     if (!ptr) throw Error('Invalid constraint dimensions')

@@ -10,6 +10,7 @@ import { contactRelaxation } from '../src/physics/relax.js'
 import { constraint, impulseRow } from '../src/physics/impulse.js'
 import {
   driveKernel,
+  fixedBatch,
   jointKernel,
   motionKernel,
   solveNormal,
@@ -26,6 +27,47 @@ import { replay } from '../src/game/session.js'
 import example from '../examples/physics.json' with { type: 'json' }
 
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+test('kinematic path buffers isolate interleaved worlds and preserve shortest-arc probes', () => {
+  const size = 3 + 38 * 2
+  const batches = [fixedBatch('path_v1', size), fixedBatch('path_v1', size, wasm)]
+  const independent = fixedBatch('path_v1', size, wasm)
+  assert.notEqual(independent.packet.buffer, batches[1].packet.buffer)
+  const angle = 0.71
+  const target = [0, 0, -Math.sin(angle / 2), -Math.cos(angle / 2)]
+  for (const { packet: p } of batches) {
+    p.set([0.5, -1, -1])
+    for (const at of [3, 41]) {
+      p.set([2, 0, 0, 4, 2, 0, 0, 0, 0, 0, 1, 3, 1, 0, ...target], at)
+    }
+  }
+  function step(u: number, index = -1) {
+    for (const { packet, run } of batches) {
+      packet[1] = u
+      packet[2] = index
+      assert.equal(run(), 0)
+    }
+    assert.deepEqual(batches[0].packet, batches[1].packet)
+    return batches[0].packet
+  }
+  const p = step(-1)
+  const untouched = p.slice(41)
+  for (let i = 0; i < 128; i++) {
+    const u = i / 128
+    step(u, 0)
+    assert.ok(Math.abs(p[3 + 25] - (3 * u + 2 * Math.cos(angle * u))) < 1e-14)
+    assert.ok(Math.abs(p[3 + 33] - (2 + 4 * angle * Math.cos(angle * u))) < 1e-14)
+  }
+  assert.deepEqual(p.slice(41), untouched)
+  assert.deepEqual(independent.packet, new Float64Array(size))
+  step(0.25)
+  const y = p[3 + 26]
+  step(0.95, 0)
+  step(1)
+  assert.deepEqual([...p.slice(3 + 28, 3 + 32)], target)
+  assert.equal(p[3 + 36], p[3 + 26] - y)
+  assert.deepEqual(p.slice(3, 41), p.slice(41))
+})
+
 test('Rust motion preserves free angular momentum and matches WASM over repeated steps', () => {
   // A compound body with a non-diagonal inertia, a locked sphere and a disabled body.
   const start = 1 + 3 * 22
@@ -44,14 +86,18 @@ test('Rust motion preserves free angular momentum and matches WASM over repeated
   p[start + 26 + 14] = 6
   p[start + 26 + 17] = 20
   p[start + 52 + 4] = 10
+  const resident = fixedBatch('motion_v1', p.length, wasm)
+  resident.packet.set(p)
   const browser = p.slice()
   const nativeStep = motionKernel(),
     webStep = motionKernel(wasm)
   for (let i = 0; i < 120; i++) {
     assert.equal(nativeStep(p), 0)
     assert.equal(webStep(browser), 0)
+    assert.equal(resident.run(), 0)
   }
   assert.deepEqual(p, browser)
+  assert.deepEqual(p, resident.packet)
   assert.equal(p[start + 52 + 1], 0)
   assert.equal(p[start + 26 + 7], 0)
   assert.ok(Math.abs(p[start + 26 + 1] - 3) < 1e-12)

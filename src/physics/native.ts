@@ -1,4 +1,4 @@
-import { advance, motionBatch } from './motion.js'
+import { advance, motionBatch, kinematicPaths } from './motion.js'
 import { contactRelaxation } from './relax.js'
 import { contact } from './pair-contact.js'
 import { solverTime } from './solver-time.js'
@@ -21,7 +21,6 @@ import {
   inverseInertiaBound,
   torque,
   bodyProperties,
-  shortArcSpin,
 } from './impulse.js'
 import type { Manifold } from './contact.js'
 import { type Matrix3, Matrix4, Quaternion, Vector3 } from 'three'
@@ -70,33 +69,6 @@ function locateContact(at: (fraction: number) => Manifold | undefined) {
     } else low = mid
   }
   return { u: high, manifold }
-}
-
-function drive(
-  b: Body,
-  start: Quaternion,
-  origin: Vector3,
-  target: { rotation: Quaternion; position: Vector3 },
-  u: number,
-  dt: number,
-) {
-  // Evaluate the same constant angular speed used by the contact
-  // velocity and arc bound, including rotations below the nlerp cutoff.
-  if (u === 1) b.orientation.copy(target.rotation)
-  else if (b.spin.lengthSq())
-    b.orientation
-      .setFromAxisAngle(b.spin.clone().normalize(), b.spin.length() * dt * u)
-      .multiply(start)
-      .normalize()
-  else b.orientation.copy(start)
-  b.inverse.copy(b.orientation).invert()
-  b.travel.copy(b.position).negate()
-  const offset = b.instance.center.clone().applyQuaternion(b.orientation)
-  b.position.copy(origin).lerp(target.position, u).add(offset)
-  b.travel.add(b.position)
-  // Instantaneous velocity at the collider center is v + ω × r.
-  b.velocity.subVectors(target.position, origin).divideScalar(dt)
-  if (offset.lengthSq()) b.velocity.add(offset.crossVectors(b.spin, offset))
 }
 
 function transform(body: Body) {
@@ -225,7 +197,10 @@ export const backend: PhysicsBackend = {
       : undefined
     const travelPredictor = mounts?.travel
     const crossings = rigidCrossings(fixed, moving, carrier, mounts?.excluded, contactTiming === 'entry')
-    const driven = fixed.filter((b) => b.instance.drive)
+    const paths = kinematicPaths(
+      fixed.filter((b) => b.instance.drive),
+      dt,
+    )
     const g = new Vector3(...gravity)
     // Bound speculative support by free fall from rest over one integration
     // step. A CCD split on an unrelated body must not change this bound.
@@ -566,18 +541,7 @@ export const backend: PhysicsBackend = {
             b.acceleration.addScaledVector(load.force, b.invMass)
             if (load.moment.lengthSq()) b.moment = load.moment
           }
-        const paths = driven.map((b) => {
-          const target = b.instance.drive!(seconds)
-          const start = b.orientation.clone()
-          const angle = shortArcSpin(start, target.rotation, dt, b.spin)
-          const distance = b.position.distanceTo(
-            target.position.clone().add(b.instance.center.clone().applyQuaternion(target.rotation)),
-          )
-          const sweep = distance + angle * (b.instance.half.length() + b.instance.center.length())
-          const origin = b.position.clone().sub(b.instance.center.clone().applyQuaternion(start))
-          return { b, target, start, origin, sweep }
-        })
-        const obstacleTravel = paths.reduce((d, p) => (p.b.enabled ? Math.max(d, p.sweep) : d), 0)
+        const obstacleTravel = paths?.prepare(seconds) ?? 0
         let count = 1
         function boundMotion() {
           for (const b of mobile) {
@@ -634,10 +598,7 @@ export const backend: PhysicsBackend = {
           if (body.instance.assembly && pieces.has(body) === false)
             place(copy, predict(carrier(body), substep, fraction))
           else if (copy.invMass) advance(copy, base * fraction)
-          else {
-            const path = paths.find((p) => p.b === body)!
-            drive(copy, path.start, path.origin, path.target, (substep + fraction) / count, dt)
-          }
+          else paths!.probe(body, copy, (substep + fraction) / count)
           return copy
         }
         let subdivision = 0
@@ -689,8 +650,7 @@ export const backend: PhysicsBackend = {
               }
             preview?.restoreTravel(0)
             mounts?.prepare(h)
-            for (const { b, target, start, origin } of paths)
-              drive(b, start, origin, target, end / count, dt)
+            paths?.apply(end / count)
             if (audit) beginAudit(audit, subdivision, end / count, split?.witness)
             integrate(h, !!external?.size, subdivision, end, count)
             stepCloth(h, g, dt, end === count)

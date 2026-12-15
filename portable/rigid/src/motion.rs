@@ -1,6 +1,7 @@
 //! Free rigid motion. Static properties precede per-step state in the batch.
 //! Matrices are column-major, orientations are unit quaternions (x,y,z,w).
 use super::{dot, LIMIT};
+pub(super) mod path;
 type V = [f64; 3];
 type Q = [f64; 4];
 const PROPS: usize = 22;
@@ -27,15 +28,22 @@ fn rotate([x, y, z, w]: Q, [a, b, c]: V) -> V {
 fn local([x, y, z, w]: Q, v: V) -> V {
     rotate([-x, -y, -z, w], v)
 }
-fn turn([a, b, c, d]: Q, spin: V, h: f64) -> Q {
+fn turn(q: Q, spin: V, h: f64) -> Q {
     let speed = dot(&spin, &spin).sqrt();
     if speed == 0. {
-        return [a, b, c, d];
+        return q;
     }
     let angle = speed * h * 0.5;
     let (s, w) = libm::sincos(angle);
     let inv = 1. / speed;
     let [x, y, z] = spin.map(|k| k * inv * s);
+    multiply([x, y, z, w], q)
+}
+fn normalize(q: Q) -> Q {
+    let inv = 1. / (dot(&q, &q) + q[3] * q[3]).sqrt();
+    q.map(|x| x * inv)
+}
+fn multiply([x, y, z, w]: Q, [a, b, c, d]: Q) -> Q {
     [
         x * d + w * a + y * c - z * b,
         y * d + w * b + z * a - x * c,
@@ -101,9 +109,7 @@ fn step(p: &[f64], s: &mut [f64], h: f64) {
             applied = rotate(mid, tensor(p, local(mid, l), true));
             Some(l)
         };
-        q = turn(q, applied, h);
-        let inv = 1. / (dot(&q, &q) + q[3] * q[3]).sqrt();
-        q = q.map(|x| x * inv);
+        q = normalize(turn(q, applied, h));
         if let Some(l) = momentum {
             spin = rotate(q, tensor(p, local(q, l), true))
         }
