@@ -63,6 +63,21 @@ const sweep = z.strictObject({
     .describe('Constant circular radius or one pair of ellipse radii per path point'),
   segments: z.int().min(6).max(96).default(32),
 })
+const heightfield = z.strictObject({
+  kind: z.literal('heightfield'),
+  heights: z
+    .array(z.array(z.number().min(0.0001).max(1)).min(2).max(128))
+    .min(2)
+    .max(128)
+    .describe(
+      'Rectangular grid of fractions of part height above the base. Columns increase along X and rows along Y.',
+    ),
+  diagonal: z
+    .enum(['rising', 'falling'])
+    .default('rising')
+    .describe('Cell diagonal in XY from low X to high X, rising toward +Y or falling toward -Y.'),
+  creaseAngle: z.number().min(0).max(180).optional(),
+})
 const roundedBox = z.strictObject({
   kind: z.literal('roundedBox'),
   size: z.tuple([size, size, size]).default([1, 1, 1]),
@@ -375,6 +390,7 @@ export const shapeSchema = z
     lathe,
     extrude,
     sweep,
+    heightfield,
     roundedBox,
     cutSchema.extend({ kind: z.literal('diamond') }),
   ])
@@ -392,6 +408,12 @@ export const shapeSchema = z
           break
         case 'sweep':
           sections(s)
+          break
+        case 'heightfield':
+          requireShape(
+            s.heights.every((row) => row.length === s.heights[0].length),
+            'Heightfield rows must have equal lengths',
+          )
           break
         case 'roundedBox':
           requireShape(2 * s.radius < Math.min(...s.size), 'Radius must be below half the shortest side')
@@ -431,6 +453,37 @@ export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
     })
   }
   switch (shape.kind) {
+    case 'heightfield': {
+      const rows = shape.heights.length,
+        cols = shape.heights[0].length
+      const point = (x: number, y: number, z: number) =>
+        vertex(new Vector3(x / (cols - 1), y / (rows - 1), z))
+      shape.heights.forEach((row, y) =>
+        row.forEach((z, x) => {
+          const d = point(x, y, z)
+          if (!x || !y) return
+          const a = d - cols - 1,
+            b = d - cols,
+            c = d - 1
+          if (shape.diagonal === 'rising') indices.push(a, b, d, a, d, c)
+          else indices.push(a, b, c, b, d, c)
+        }),
+      )
+      // Walk the top perimeter counterclockwise. Reuse each boundary
+      // edge for the walls and fan the bottom to avoid T-junctions.
+      const rim: number[] = []
+      for (let x = 0; x < cols; x++) rim.push(x)
+      for (let y = 1; y < rows; y++) rim.push((y + 1) * cols - 1)
+      for (let x = cols - 2; x >= 0; x--) rim.push((rows - 1) * cols + x)
+      for (let y = rows - 2; y > 0; y--) rim.push(y * cols)
+      const base = rim.map((i) => point(i % cols, Math.floor(i / cols), 0))
+      const center = vertex(new Vector3(0.5, 0.5, 0))
+      rim.forEach((a, i) => {
+        const j = (i + 1) % rim.length
+        indices.push(a, base[i], base[j], a, base[j], rim[j], center, base[j], base[i])
+      })
+      break
+    }
     case 'lathe': {
       const p = profile(shape)
       let prev: number[] = []
@@ -488,10 +541,13 @@ export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
       break
     }
   }
+  const mesh: Geometry = { positions, indices, normals: normals.length ? normals : undefined }
+  // Keep the height scale stable even when edits change the highest sample.
+  if (shape.kind === 'heightfield') mesh.reference = { min: [0, 0, 0], extent: [1, 1, 1] }
   const result = assetGeometry(
-    shape.kind === 'extrude' && shape.creaseAngle !== undefined
-      ? recomputeNormals({ positions, indices }, shape.creaseAngle)
-      : { positions, indices, normals: normals.length ? normals : undefined },
+    'creaseAngle' in shape && shape.creaseAngle !== undefined
+      ? recomputeNormals(mesh, shape.creaseAngle)
+      : mesh,
   )
   const points = new Float32Array(result.positions)
   const a = new Vector3(),

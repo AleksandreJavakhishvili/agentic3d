@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "name": "Terraced basin",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "stone": { "kind": "matte", "color": "#468888", "roughness": 0.75 },
+    "brass": { "kind": "metal", "color": "#e5a447", "roughness": 0.18 }
+  },
+  "shapes": {
+    "basin": {
+      "kind": "heightfield",
+      "heights": [
+        [1, 0.8, 0.65, 0.55, 0.65, 0.8, 1],
+        [0.85, 0.6, 0.25, 0.25, 0.25, 0.6, 0.85],
+        [0.75, 0.5, 0.25, 0.25, 0.25, 0.5, 0.75],
+        [0.85, 0.6, 0.25, 0.25, 0.25, 0.6, 0.85],
+        [1, 0.8, 0.65, 0.55, 0.65, 0.8, 1]
+      ],
+      "creaseAngle": 0
+    }
+  },
+  "parts": {
+    "terrain": {
+      "shape": "procedural",
+      "asset": "basin",
+      "material": "stone",
+      "dimensions": [60, 40, 12],
+      "position": [0, 0, 6]
+    },
+    "ball": { "shape": "sphere", "material": "brass", "dimensions": [4, 4, 4], "position": [0, 0, 18] }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.005,
+    "gravity": [0, 0, -100],
+    "bodies": {
+      "terrain": { "type": "fixed", "shape": "box", "contactSurface": "mesh", "restitution": 0 },
+      "ball": { "type": "dynamic", "shape": "sphere", "restitution": 0 }
+    }
+  },
+  "camera": { "eye": [55, -95, 80], "target": [0, 0, 6], "span": 83 },
+  "lights": {
+    "key": { "position": [-62, 30, 55], "power": 27000, "size": 32, "color": "#fff1db" },
+    "fill": { "position": [40, -70, 65], "power": 6500, "size": 55, "color": "#dcfaff" }
+  },
+  "exposure": 0
+}
