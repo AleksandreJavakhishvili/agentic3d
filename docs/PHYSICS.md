@@ -1370,6 +1370,35 @@ Replays must retain the baseline score and status. In the example native exponen
 
 `selected` is the zero-based index of the passing trial with fewest configured substeps, breaking ties in trial order. Substeps are a work heuristic. The tuner does no wall-clock benchmarking. A null index means no trial passed. For a new selection, review the returned `edit` and pass it to the `edit` command to commit against the tested revision. Tuning itself leaves history untouched. The direct SDK function returns `changes` without a revision.
 
+### Tune a velocity hinge
+
+Use `tune_hinge` through the CLI, MCP or `studio.call`, or call `tuneHinge(scene, request)`. It uses the same case format, trial selection, replay checks and revision handling as [slider tuning](#tune-a-velocity-slider). Supply a `freeHinge` watch and peak error limits in radians (`maxAngleRad`, default 0.001) and radians per second (`maxSpeedRadS`, default 0.01). Scheduled loads are always included. A prediction spanning at least half a turn during one tick fails with `ambiguous`, even if crossing checks are disabled. Reduce the scene timestep to resolve the motion.
+
+Both tuning commands accept `maxGapMm` and `maxRotationRad`. Either limit enables [fixed attachments](#include-fixed-attachments) and requires at least one fixed link. The case exposes the worst attachment errors with tick and link names and lists unmodeled joints in `excludedJoints`. Treat these as model limitations even on passing trials.
+
+The [rotor request](../examples/requests/tune-hinge.json) checks an unbraked run and a recorded brake input against four configurations. It requires exact crossing and replay timing, including intermediate decisions.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/weighted-rotor.json >/dev/null
+  npm run -s x tune_hinge - < examples/requests/tune-hinge.json
+)
+```
+
+| Trial | Result on the supplied cases |
+| --- | --- |
+| Native, four substeps | Angle error exceeded 0.001 rad |
+| Native exponential, four substeps | Unbraked crossing on tick 121, one tick late |
+| Rapier, four substeps | Attachment gap and rotation exceeded their limits |
+| Rapier, eight substeps | Both cases passed |
+
+Before applying a proposed edit, include gameplay inputs near the edges of the winning window. In this fixture the eight-substep candidate also preserved wins on ticks 16, 31 and 47. On a brake press at tick 48 it reached the mark on tick 127 as predicted, before scoring opened on tick 128. The baseline won and the candidate lost. To reproduce the rejection, append this case to the request.
+
+```json
+{"inputs":[{"x":0,"y":0,"ticks":47},{"x":0,"y":0,"ticks":1,"action":true},{"x":0,"y":0,"ticks":132}]}
+```
+
 ### Drive a body against a sustained contact
 
 Set `predictTravel` to `"sustained"` on a native velocity motor when a slider or hinge pushes a load already touching it. The [guided payload](../examples/guided-payload.json) starts a carriage against a sphere on a parallel guide. Run this in a temporary workspace.

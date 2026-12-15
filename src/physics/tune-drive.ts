@@ -7,6 +7,7 @@ import { simulate, solverSettings, withSolver } from '../physics.js'
 import { totalTicks } from '../recording.js'
 import { evaluate } from '../scene.js'
 import type { Scene } from '../types.js'
+import { freeHingeSchema } from './free-hinge.js'
 import { freeSliderSchema } from './free-slider.js'
 
 const loadCase = z.strictObject({
@@ -14,15 +15,22 @@ const loadCase = z.strictObject({
   forces: simulationOverrides.forces,
   impulses: simulationOverrides.impulses,
 })
-export const sliderTuning = z.strictObject({
-  freeSlider: freeSliderSchema,
+const common = {
+  maxGapMm: z
+    .number()
+    .nonnegative()
+    .optional()
+    .describe('Maximum fixed attachment gap in mm. Enables fixed attachments.'),
+  maxRotationRad: z
+    .number()
+    .nonnegative()
+    .optional()
+    .describe('Maximum fixed attachment rotation error in radians. Enables fixed attachments.'),
   cases: z
     .array(z.union([loadCase, recording]))
     .min(1)
     .max(8),
   alternatives: z.array(solverSettings).min(1).max(12).optional(),
-  maxTravelMm: z.number().nonnegative().default(0.001),
-  maxSpeedMmS: z.number().nonnegative().default(0.01),
   maxSignalShift,
   maxTickShift: z
     .int()
@@ -30,20 +38,38 @@ export const sliderTuning = z.strictObject({
     .optional()
     .describe('Maximum absolute shift in the last replay tick relative to the current solver'),
   crossing: z.enum(['match', 'required', 'ignore']).default('match'),
+}
+
+export const sliderTuning = z.strictObject({
+  ...common,
+  freeSlider: freeSliderSchema,
+  maxTravelMm: z.number().nonnegative().default(0.001),
+  maxSpeedMmS: z.number().nonnegative().default(0.01),
+})
+export const hingeTuning = z.strictObject({
+  ...common,
+  freeHinge: freeHingeSchema,
+  maxAngleRad: z.number().nonnegative().default(0.001),
+  maxSpeedRadS: z.number().nonnegative().default(0.01),
 })
 
-type Request = z.output<typeof sliderTuning>
+type Request = z.output<z.ZodObject<typeof common>>
+type Reports = Pick<Awaited<ReturnType<typeof simulate>>, 'freeSlider' | 'freeHinge'>
+type Watch =
+  { freeSlider: z.output<typeof freeSliderSchema> } | { freeHinge: z.output<typeof freeHingeSchema> }
+type Assessment<T> = (reports: Reports, failures: string[]) => T
 type Outcome = { tick: number; score: number; status: string }
 
-async function measure(
+async function measure<T>(
+  watch: Watch,
+  assess: Assessment<T>,
   scene: Scene,
   c: Request['cases'][number],
   request: Request,
   baseline?: Outcome,
   baselineSignals?: SignalLog,
 ) {
-  const freeSlider = { ...request.freeSlider, loads: 'scheduled' as const }
-  let reference, outcome: Outcome | undefined
+  let reports: Reports, outcome: Outcome | undefined
   let signalComparison: ReturnType<SignalLog['compare']> | undefined
   if ('inputs' in c) {
     const log = baseline && baselineSignals ? new SignalLog() : baselineSignals
@@ -54,7 +80,7 @@ async function measure(
         stride: totalTicks(c.inputs),
         offset: 0,
         limit: 1,
-        freeSlider,
+        ...watch,
       },
       undefined,
       log,
@@ -63,20 +89,24 @@ async function measure(
       signalComparison = baselineSignals.compare(log, request.maxSignalShift)
     const { tick, score, status } = trace.samples.at(-1)!
     outcome = { tick, score, status }
-    reference = trace.freeSlider
+    reports = trace
   } else {
-    const result = await simulate(evaluate(simulationScene(scene, c)), c.steps, c.steps, { freeSlider })
-    reference = result.freeSlider
+    reports = await simulate(evaluate(simulationScene(scene, c)), c.steps, c.steps, watch)
   }
-  if (!reference?.peakTravelMm || !reference.peakSpeedMmS) throw Error('No measured slider motion')
-  const { samples, expectedTick, actualTick, firstCrossingMismatch, peakTravelMm, peakSpeedMmS } =
-    reference
-  const travelErrorMm = peakTravelMm.absoluteError
-  const speedErrorMmS = peakSpeedMmS.absoluteError
+  const reference = reports.freeSlider ?? reports.freeHinge
+  if (!reference?.samples) throw Error('No measured drive motion')
+  const { samples, expectedTick, actualTick, firstCrossingMismatch, assembly } = reference
   const failures: string[] = []
   if (signalComparison && !signalComparison.matched) failures.push('signals')
-  if (!(travelErrorMm <= request.maxTravelMm)) failures.push('travel')
-  if (!(speedErrorMmS <= request.maxSpeedMmS)) failures.push('speed')
+  const metrics = assess(reports, failures)
+  if (request.maxGapMm !== undefined || request.maxRotationRad !== undefined) {
+    if (!assembly?.peakGapMm || !assembly.peakRotationRad)
+      throw Error('Attachment limits require at least one fixed link')
+    if (request.maxGapMm !== undefined && assembly.peakGapMm.value > request.maxGapMm)
+      failures.push('gap')
+    if (request.maxRotationRad !== undefined && assembly.peakRotationRad.value > request.maxRotationRad)
+      failures.push('rotation')
+  }
   if (request.crossing !== 'ignore' && firstCrossingMismatch) failures.push('crossing')
   if (request.crossing === 'required' && expectedTick === null) failures.push('unreached')
   if (baseline && (baseline.status !== outcome?.status || baseline.score !== outcome.score))
@@ -90,8 +120,12 @@ async function measure(
     failures.push('timing')
   return {
     samples,
-    travelErrorMm,
-    speedErrorMmS,
+    ...metrics,
+    ...(assembly && {
+      peakGapMm: assembly.peakGapMm,
+      peakRotationRad: assembly.peakRotationRad,
+      excludedJoints: assembly.excludedJoints,
+    }),
     expectedTick,
     actualTick,
     firstCrossingMismatchTick: firstCrossingMismatch?.tick ?? null,
@@ -101,9 +135,50 @@ async function measure(
   }
 }
 
+function loadOptions(request: Request) {
+  return {
+    loads: 'scheduled' as const,
+    ...((request.maxGapMm !== undefined || request.maxRotationRad !== undefined) && {
+      attachments: 'fixed' as const,
+    }),
+  }
+}
+
 export async function tuneSlider(scene: Scene, input: z.input<typeof sliderTuning>) {
   const request = sliderTuning.parse(input)
-  const joint = request.freeSlider.joint
+  const freeSlider = { ...request.freeSlider, ...loadOptions(request) }
+  return tune(scene, request, { freeSlider }, ({ freeSlider: r }, failures) => {
+    if (!r?.peakTravelMm || !r.peakSpeedMmS) throw Error('No measured slider motion')
+    const travelErrorMm = r.peakTravelMm.absoluteError
+    const speedErrorMmS = r.peakSpeedMmS.absoluteError
+    if (!(travelErrorMm <= request.maxTravelMm)) failures.push('travel')
+    if (!(speedErrorMmS <= request.maxSpeedMmS)) failures.push('speed')
+    return { travelErrorMm, speedErrorMmS }
+  })
+}
+
+export async function tuneHinge(scene: Scene, input: z.input<typeof hingeTuning>) {
+  const request = hingeTuning.parse(input)
+  const freeHinge = { ...request.freeHinge, ...loadOptions(request) }
+  return tune(scene, request, { freeHinge }, ({ freeHinge: r }, failures) => {
+    if (!r?.peakAngleRad || !r.peakSpeedRadS) throw Error('No measured hinge motion')
+    const angleErrorRad = r.peakAngleRad.absoluteError
+    const speedErrorRadS = r.peakSpeedRadS.absoluteError
+    if (!(angleErrorRad <= request.maxAngleRad)) failures.push('angle')
+    if (!(speedErrorRadS <= request.maxSpeedRadS)) failures.push('speed')
+    if (r.firstAmbiguousTick !== null) failures.push('ambiguous')
+    return {
+      angleErrorRad,
+      speedErrorRadS,
+      firstAmbiguousTick: r.firstAmbiguousTick,
+      inertiaKgMm2: r.inertiaKgMm2,
+      numericalTicks: r.numericalTicks,
+    }
+  })
+}
+
+async function tune<T>(scene: Scene, request: Request, watch: Watch, assess: Assessment<T>) {
+  const joint = 'freeHinge' in watch ? watch.freeHinge.joint : watch.freeSlider.joint
   const alternatives: z.input<typeof solverSettings>[] = request.alternatives ?? [
     { backend: 'native', predictTravel: { [joint]: 'exponential' } },
     { backend: 'rapier', predictTravel: { [joint]: false } },
@@ -111,11 +186,11 @@ export async function tuneSlider(scene: Scene, input: z.input<typeof sliderTunin
   ]
   const ticks = request.cases.reduce((sum, c) => {
     const count = 'inputs' in c ? totalTicks(c.inputs) : c.steps
-    if (!count) throw Error('Empty slider replay')
+    if (!count) throw Error('Empty drive replay')
     return sum + count
   }, 0)
-  if (ticks * (1 + alternatives.length) > 240000) throw Error('Slider tuning exceeds 240000 ticks')
-  type Measurement = Awaited<ReturnType<typeof measure>>
+  if (ticks * (1 + alternatives.length) > 240000) throw Error('Drive tuning exceeds 240000 ticks')
+  type Measurement = ReturnType<typeof measure<T>> extends Promise<infer M> ? M : never
   const trials: {
     solver: z.input<typeof solverSettings>
     backend: string
@@ -147,7 +222,15 @@ export async function tuneSlider(scene: Scene, input: z.input<typeof sliderTunin
       seen.add(key)
       for (const [i, c] of request.cases.entries()) {
         cases.push(
-          await measure({ ...scene, physics }, c, request, trials[0]?.cases[i].outcome, logs[i]),
+          await measure(
+            watch,
+            assess,
+            { ...scene, physics },
+            c,
+            request,
+            trials[0]?.cases[i].outcome,
+            logs[i],
+          ),
         )
       }
       const passed = cases.every((c) => !c.failures.length)

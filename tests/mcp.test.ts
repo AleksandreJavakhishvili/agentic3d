@@ -366,7 +366,7 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
     t,
     '--compact',
     '--tools',
-    'replace,mass_properties,simulate,review_impact,trace_game,verify_joints,tune_slider',
+    'replace,mass_properties,simulate,review_impact,trace_game,verify_joints,tune_slider,tune_hinge',
   )
   const call = async (name: string, args: Record<string, unknown>) => {
     const result = await client.callTool({ name, arguments: args })
@@ -452,4 +452,14 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
     JSON.parse(readFileSync('examples/requests/tune-slider.json', 'utf8')),
   )
   assert.equal(tuned.edit.changes.solver.predictTravel.shuttle, 'exponential')
+  await call('replace', {
+    base: 4,
+    label: 'Rotor',
+    scene: JSON.parse(readFileSync('examples/weighted-rotor.json', 'utf8')),
+  })
+  const hinge = await call(
+    'tune_hinge',
+    JSON.parse(readFileSync('examples/requests/tune-hinge.json', 'utf8')),
+  )
+  assert.deepEqual(hinge.edit.changes.solver, { backend: 'rapier', substeps: 8 })
 })

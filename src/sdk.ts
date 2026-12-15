@@ -80,5 +80,5 @@ export { traceMetered } from './metering.js'
 
 export { describeInput } from './discovery.js'
 export { growFibers } from './fibers.js'
-export { tuneSlider } from './physics/tune-slider.js'
+export { tuneSlider, tuneHinge } from './physics/tune-drive.js'
 export { refinePhysics } from './physics/refinement.js'

@@ -58,7 +58,7 @@ import { importOBJ } from './assets.js'
 import { id } from './schema.js'
 import { exportCad } from './cad.js'
 import { sampleScene } from './animation.js'
-import { sliderTuning, tuneSlider } from './physics/tune-slider.js'
+import { sliderTuning, tuneSlider, hingeTuning, tuneHinge } from './physics/tune-drive.js'
 import { refinePhysics, refinementWatches, walkingRefinement } from './physics/refinement.js'
 import { inspectMass, simulate, referenceShape } from './physics.js'
 import { inputSchema, playGame, packageGame } from './game.js'
@@ -121,6 +121,19 @@ function command<S extends z.ZodRawShape, R>(
     schema,
     run: async (store: Store, args: unknown) => fn(store, schema.parse(args)),
   }
+}
+async function driveProposal<T extends { changes: Awaited<ReturnType<typeof tuneSlider>>['changes'] }>(
+  store: Store,
+  revision: number | undefined,
+  name: string,
+  run: (scene: Scene) => Promise<T>,
+) {
+  const record = store.get(revision)
+  const report = await run(record.scene)
+  const edit = report.changes
+    ? { base: record.revision, label: 'Tune ' + name, changes: report.changes }
+    : null
+  return { revision: record.revision, ...report, edit }
 }
 const revisionPage = {
   base: revision.describe('Saved revision to compare from'),
@@ -345,18 +358,18 @@ export const commands = {
   tune_slider: command(
     'Select solver settings against scheduled free slider motion and replay outcomes. Returns a proposed patch without saving.',
     { ...read, ...sliderTuning.shape },
-    async (store, { revision, ...request }) => {
-      const record = store.get(revision)
-      const report = await tuneSlider(record.scene, request)
-      const edit = report.changes
-        ? {
-            base: record.revision,
-            label: 'Tune slider ' + request.freeSlider.joint,
-            changes: report.changes,
-          }
-        : null
-      return { revision: record.revision, ...report, edit }
-    },
+    (store, { revision, ...request }) =>
+      driveProposal(store, revision, 'slider ' + request.freeSlider.joint, (scene) =>
+        tuneSlider(scene, request),
+      ),
+  ),
+  tune_hinge: command(
+    'Select solver settings against scheduled hinge motion, fixed attachment errors and replay outcomes. Returns a proposed patch without saving.',
+    { ...read, ...hingeTuning.shape },
+    (store, { revision, ...request }) =>
+      driveProposal(store, revision, 'hinge ' + request.freeHinge.joint, (scene) =>
+        tuneHinge(scene, request),
+      ),
   ),
   refine_physics: command(
     'Compare rigid motion, walking support, joint crossings, fibers, cloth and contact timing at 1, 2, 4 and 8 substeps per tick. Peak differences measure timestep sensitivity.',

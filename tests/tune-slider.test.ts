@@ -2,7 +2,7 @@ import './isolated.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { evaluate, openStudio, tuneSlider } from '../src/sdk.js'
-import { sliderTuning } from '../src/physics/tune-slider.js'
+import { sliderTuning } from '../src/physics/tune-drive.js'
 import trip from '../examples/return-trip.json' with { type: 'json' }
 import example from '../examples/requests/tune-slider.json' with { type: 'json' }
 import replay from '../examples/replays/return-trip.json' with { type: 'json' }
