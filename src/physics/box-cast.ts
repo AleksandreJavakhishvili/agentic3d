@@ -37,13 +37,18 @@ export function boxGeometry(
 // Compare the original coordinates before subtracting centers or adding
 // extents in binary64. This also preserves a single instant of tangency.
 function exactInterval(p: Vector3, h: Vector3, v: Vector3, q: Vector3, k: Vector3, range: number) {
-  const g = boxGeometry(p, h, v, q, k, range)
+  return exactSlabs(boxGeometry(p, h, v, q, k, range))
+}
+
+export function exactSlabs(
+  g: Pick<ReturnType<typeof boxGeometry>, 'delta' | 'rate' | 'radius' | 'limit' | 'shift'>,
+) {
   let enter = 0n,
     speed = 1n,
     exit = g.limit,
     exitSpeed = 1n << BigInt(g.shift),
     face = -1
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < g.delta.length; i++) {
     const delta = g.delta[i]
     const radius = g.radius[i]
     const rate = g.rate[i]
@@ -184,17 +189,7 @@ export function boxSeparation(
     const sign = start < 0n ? -1n : 1n
     const gap = (sign * start - span) * scale + (sign * travel < 0n ? sign * travel * limit : 0n)
     if (gap <= 0n) return
-    // The L1 norm bounds Euclidean length from above, so rounding down
-    // after division gives a conservative physical separation.
-    const gapMm = 2 ** (ratioPower(gap, norm) - 2 * shift)
-    if (!gapMm) return
-    const drop = BigInt(Math.max(0, norm.toString(2).length - 53))
-    const axis = n.map((x) => Number(sign * (x < 0n ? -(-x >> drop) : x >> drop)))
-    return {
-      status: 'separated' as const,
-      gapMm,
-      separatingAxis: new Vector3(...axis).normalize().toArray(),
-    }
+    return planeGap(n, sign, gap, norm, 2 * shift)
   }
   const [x, y, z] = rate
   return (
@@ -206,4 +201,22 @@ export function boxSeparation(
     check([y, -x, 0n]) ??
     null
   )
+}
+
+export function planeGap(n: bigint[], sign: bigint, gap: bigint, norm: bigint, shift: number) {
+  // The L1 norm bounds Euclidean length from above, so rounding down
+  // after division gives a conservative physical separation.
+  const gapMm = 2 ** (ratioPower(gap, norm) - shift)
+  if (!gapMm) return
+  return {
+    status: 'separated' as const,
+    gapMm,
+    separatingAxis: integerNormal(n, sign).toArray(),
+  }
+}
+
+export function integerNormal(n: bigint[], sign: bigint) {
+  const drop = BigInt(Math.max(0, ...n.map((x) => (x < 0n ? -x : x).toString(2).length - 53)))
+  const axis = n.map((x) => Number(sign * (x < 0n ? -(-x >> drop) : x >> drop)))
+  return new Vector3(...axis).normalize()
 }

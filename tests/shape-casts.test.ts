@@ -345,7 +345,43 @@ test('a discarded support point recovers without stalling', async (t) => {
     15.59744183,
   )
 })
-// Independent continuous separating-axis test. Each axis bounds the interval
+test('rotated boxes distinguish a one-step clearance from tangency', async (t) => {
+  const w = await openPhysics(scene('box', [0, 0, 30]))
+  t.after(() => w.free())
+  const step = 2 ** -50
+  function cast(x: number, z: number, maxDistance: number) {
+    return w.castReport([
+      {
+        origin: [x, 0, z],
+        direction: [1, 0, 0],
+        maxDistance,
+        verify: true,
+        shape: { type: 'box', rotation: [0, 0, -15], halfExtents: [2, 2, 2] },
+      },
+    ])
+  }
+  for (const [x, range] of [
+    [0, 0],
+    [0, 20],
+    [-10, 20],
+  ]) {
+    const miss = cast(x, 7 + step, range)
+    assert.equal(miss.castHits[0], null)
+    const check = miss.castMisses?.[0]
+    assert.ok(check?.status === 'separated' && check.gapMm > 0 && check.gapMm <= step)
+    near(check.separatingAxis[2], 1)
+    const touch = cast(x, 7, range).castHits[0]
+    assert.ok(touch)
+    if (x === 0) assert.equal(touch.distance, 0)
+    else {
+      near(touch.distance, 10 - (2 + 3 * Math.SQRT2) / Math.cos(Math.PI / 12))
+      near(touch.point![2], 5)
+    }
+    near(cast(x, 7 - step, range).castHits[0]!.distance, touch.distance)
+  }
+})
+
+// Reference projection using matrix columns for face normals. Each axis bounds the interval
 // during which the two projected boxes overlap.
 function axes(rotation: XYZ) {
   const matrix = localPose({ position: [0, 0, 0], rotation })
@@ -406,6 +442,15 @@ test('oriented box sweeps match continuous separating axes', async (t) => {
       const gap = p.dot(n) + Math.min(0, 30 * d.dot(n)) - span
       assert.ok(gap >= check.gapMm && check.gapMm > 0)
     } else {
+      const point = new Vector3(...hit!.point!)
+      const relative = point.clone().sub(p).addScaledVector(d, -hit!.distance)
+      for (const [frame, offset, widths] of [
+        [a, point, [3, 3, 5]],
+        [axes(rot), relative, [1, 2, 3]],
+      ] as const) {
+        near(Math.max(...frame.map((n, i) => Math.abs(n.dot(offset)) - widths[i])), 0)
+      }
+      assert.ok(new Vector3(...hit!.normal!).dot(d) < 0)
       near(hit!.distance, expected)
       checkBounds(hit, expected)
     }

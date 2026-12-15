@@ -1,3 +1,4 @@
+import { castOriented } from './oriented-cast.js'
 import { castRounded } from './rounded-cast.js'
 import { castBoxes, alignedBoxes } from './box-cast.js'
 import { exactContact, exactSphereEntry } from './exact-contact.js'
@@ -118,6 +119,8 @@ export function sweepConvex(
       )
     return castBoxes(origin, boxes.h, direction, center, boxes.k, range, roundoff)
   }
+  if (probe.box && target.box && !probe.radius && !target.radius)
+    return castOriented(origin, probe.box, direction, center, target.box, range, roundoff)
   if (!range) {
     const check = exactContact(probe, origin, target, center, eps * 4)
     if (check)

@@ -1,3 +1,4 @@
+import { orientedSeparation } from './oriented-cast.js'
 import { roundedSeparation } from './rounded-cast.js'
 import { alignedBoxes, boxSeparation, boxGeometry } from './box-cast.js'
 import { exactContact } from './exact-contact.js'
@@ -98,6 +99,8 @@ export function sweepSeparation(
     })
     if (result.status === 'separated') return result
   }
+  if (probe.box && target.box && !probe.radius && !target.radius)
+    return orientedSeparation(origin, probe.box, d, center, target.box, range)
   return null
 }
 
