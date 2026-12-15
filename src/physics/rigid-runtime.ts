@@ -9,6 +9,7 @@ type FixedKernel =
   | 'motion_v1'
   | 'rolling_v3'
   | 'vehicle_v1'
+  | 'loft_v1'
   | 'pair_reference_v1'
   | 'rolling_reference_v1'
   | 'ballistic_v1'

@@ -1,3 +1,4 @@
+import { fixedBatch } from './physics/rigid-runtime.js'
 import { heightfield } from './heightfield.js'
 import { blendGeometry, blendGrid } from './blend.js'
 import { cutGeometry, cutSchema } from './diamond/cuts.js'
@@ -70,6 +71,70 @@ const sweep = z.strictObject({
     .describe('Constant circular radius or one pair of ellipse radii per path point'),
   segments: z.int().min(6).max(96).default(32),
 })
+const loft = z.strictObject({
+  kind: z.literal('loft'),
+  sections: z
+    .array(
+      z.strictObject({
+        z: coord,
+        profile: z.array(xy).min(3).max(32),
+      }),
+    )
+    .min(2)
+    .max(64)
+    .describe(
+      'Increasing Z stations with corresponding convex XY control loops in counterclockwise order. Omit the repeated closing vertex.',
+    ),
+  steps: z
+    .int()
+    .min(1)
+    .max(16)
+    .default(4)
+    .describe('Intervals between stations. One connects stations directly.'),
+  rounding: z
+    .int()
+    .min(1)
+    .max(12)
+    .default(4)
+    .describe('Samples per periodic cubic spline span. One preserves polygon corners.'),
+  creaseAngle: z.number().min(0).max(180).optional(),
+})
+
+function loftSize(s: z.output<typeof loft>) {
+  const m = s.sections[0].profile.length
+  const count = ((s.sections.length - 1) * s.steps + 1) * m * s.rounding
+  requireShape(count <= 65534, 'Loft exceeds 65536 vertices')
+  requireShape(
+    s.sections.every(
+      (section, i) => section.profile.length === m && (!i || section.z > s.sections[i - 1].z),
+    ),
+    'Loft requires matching profile counts and increasing Z',
+  )
+  return { count, m }
+}
+
+function loftMesh(s: z.output<typeof loft>) {
+  const { count, m } = loftSize(s)
+  const start = 4 + s.sections.length * (1 + 2 * m)
+  const batch = fixedBatch('loft_v1', start + 3 * (count + 2) + 6 * count)
+  const p = batch.packet
+  p.set([s.sections.length, m, s.steps, s.rounding])
+  let at = 4
+  for (const { z, profile } of s.sections) {
+    p[at++] = z
+    for (const [x, y] of profile) {
+      p[at++] = x
+      p[at++] = y
+    }
+  }
+  requireShape(
+    batch.run() === count + 2,
+    'Loft profiles and intermediate sections must be convex and counterclockwise with aligned edges',
+  )
+  const end = start + 3 * (count + 2)
+  return { positions: Array.from(p.subarray(start, end)), indices: Array.from(p.subarray(end)) }
+}
+
 const roundedBox = z.strictObject({
   kind: z.literal('roundedBox'),
   size: z.tuple([size, size, size]).default([1, 1, 1]),
@@ -420,6 +485,7 @@ export const shapeSchema = z
     sweep,
     heightfield,
     roundedBox,
+    loft,
     cutSchema.extend({ kind: z.literal('diamond') }),
   ])
   .superRefine((s, ctx) => {
@@ -437,6 +503,9 @@ export const shapeSchema = z
         case 'sweep':
           sections(s)
           break
+        case 'loft':
+          loftSize(s)
+          break
         case 'roundedBox':
           requireShape(2 * s.radius < Math.min(...s.size), 'Radius must be below half the shortest side')
       }
@@ -452,9 +521,9 @@ export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
     const { kind, ...cut } = shape
     return assetGeometry(cutGeometry(cut))
   }
-  const positions: number[] = [],
-    indices: number[] = [],
-    normals: number[] = []
+  const { positions, indices }: Geometry =
+    shape.kind === 'loft' ? loftMesh(shape) : { positions: [], indices: [] }
+  const normals: number[] = []
   function vertex(p: Vector3, n?: Vector3) {
     if (n) normals.push(...n.toArray())
     positions.push(...p.toArray())

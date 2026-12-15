@@ -462,3 +462,54 @@ test('round caps approach analytic capsule volume and seal elliptical tapers', (
     ],
   })
 })
+
+test('loft connects corresponding profiles with closed caps and positive winding', () => {
+  const profile = [
+    [-2, -1],
+    [2, -1],
+    [2, 1],
+    [-2, 1],
+  ]
+  const sections = [
+    { z: 0, profile },
+    { z: 1, profile },
+    { z: 4, profile },
+  ]
+  const shape = { kind: 'loft', sections, steps: 3 }
+  assert.ok(Math.abs(solid({ ...shape, rounding: 1 }) - 1) < 1e-10)
+  const rounded = solid(shape)
+  assert.ok(rounded > 0.7 && rounded < 1)
+  assert.throws(
+    () => shapeSchema.parse({ ...shape, sections: sections.slice().reverse() }),
+    /increasing Z/,
+  )
+  assert.throws(
+    () =>
+      solid({ ...shape, sections: sections.map((s) => ({ ...s, profile: profile.slice().reverse() })) }),
+    /convex/,
+  )
+  assert.throws(
+    () => solid({ ...shape, sections: [sections[0], { z: 2, profile: profile.slice(1) }] }),
+    /matching/,
+  )
+})
+
+test('loft rejects a folded strip or a loop traversed twice', () => {
+  const profile = [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ]
+  const make = (a: number[][], b: number[][]) =>
+    solid({
+      kind: 'loft',
+      steps: 1,
+      sections: [
+        { z: 0, profile: a },
+        { z: 1, profile: b },
+      ],
+    })
+  assert.throws(() => make(profile, [...profile.slice(2), ...profile.slice(0, 2)]), /aligned/)
+  assert.throws(() => make(profile.concat(profile), profile.concat(profile)), /convex/)
+})

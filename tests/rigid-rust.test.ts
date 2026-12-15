@@ -1857,3 +1857,24 @@ test('two-sphere analytic impact agrees on desktop and WebAssembly at the contac
     assert.equal(check.run(), -1)
   }
 })
+
+test('loft tessellation matches across host and WASM with irregular stations', () => {
+  const stations = [0, 1, 5]
+  const count = 4 * 3 * (2 * 4 + 1)
+  const start = 4 + 9 * stations.length
+  const outputs = [undefined, wasm].map((module) => {
+    const batch = fixedBatch('loft_v1', start + 9 * count + 6, module)
+    batch.packet.set([3, 4, 4, 3])
+    for (const [i, z] of stations.entries()) {
+      const w = i === 1 ? 3 : 1
+      batch.packet.set([z, -w, -1, w, -1, w, 1, -w, 1], 4 + i * 9)
+    }
+    assert.equal(batch.run(), count + 2)
+    const result = Array.from(batch.packet.slice(start))
+    assert.equal(result[4 * 12 * 3 + 2], 1)
+    batch.packet[0] = 1e10
+    assert.equal(batch.run(), -1)
+    return result
+  })
+  assert.deepEqual(outputs[0], outputs[1])
+})

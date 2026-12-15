@@ -587,3 +587,28 @@ const coat=await studio.call('grow_fibers',{
 - These are ordinary mesh surfaces with the assigned material. Dense coverage increases rendering cost and baked asset size. Use selected field reads to avoid transferring the entire asset when checking edits.
 
 Run `node --import tsx examples/meadow.ts` to generate the [miniature meadow](../examples/meadow.ts) with editable JSON, a CPU render and GLB. The [character study](../benchmarks/fibers/README.md) shows the same process on curved geometry.
+
+## Loft between profiles
+
+A `loft` connects parallel XY profiles along local Z and closes both ends. Use it for a hull, a canopy or a changing product silhouette. A part's dimensions scale the completed solid to its bounding box. Rotate the part to change the axis.
+
+```json
+{
+  "kind": "loft",
+  "steps": 4,
+  "rounding": 5,
+  "sections": [
+    {"z": 0, "profile": [[-2,-1],[2,-1],[2,1],[-2,1]]},
+    {"z": 3, "profile": [[-3,-1],[3,-1],[2,2],[-2,2]]},
+    {"z": 8, "profile": [[-1,-1],[1,-1],[1,1],[-1,1]]}
+  ]
+}
+```
+
+- Use 2–64 sections at strictly increasing Z. Supply 3–32 convex counterclockwise XY controls per section. Keep the count and starting feature consistent. Leave the loop open in the input.
+- `steps` (1–16) subdivides each axial interval. The Rust kernel interpolates corresponding coordinates with monotone cubic Hermite curves. One step directly joins input stations.
+- `rounding` (1–12) sets samples per span of a periodic cubic B-spline. Rounded contours stay inside the control polygon and generally miss its corners. One preserves the polygon. Both options default to 4.
+- Use `creaseAngle` to separate cap normals from the sides. The base mesh budget is 65,536 vertices including two cap centers. Shading splits can increase the final vertex count.
+- The kernel rejects nonconvex sampled sections and corresponding edges that turn 90° or more between successive sampled loops. These checks cannot certify manufacturing quality or rule out all self-intersections. STEP output uses triangulated geometry.
+
+Build both bindings with `npm run rigid:build`. Run `node --import tsx examples/loft-coupe.ts ../Coupe` for a [procedural car](../examples/loft-coupe.ts) with a lofted body, canopy and roof. Its wheels are visual parts. The [driving example](../examples/canal-sprint.json) is separate.

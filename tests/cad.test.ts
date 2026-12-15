@@ -296,3 +296,34 @@ for (const rounded of [false, true])
       assert.equal(sleeve.surfaces, 1)
     },
   )
+
+test('STEP loft preserves a tapered solid and split cap normals', async () => {
+  const profile = [
+    [-2, -2],
+    [2, -2],
+    [2, 2],
+    [-2, 2],
+  ]
+  const frame = evaluate({
+    ...terrain,
+    shapes: {
+      basin: {
+        kind: 'loft',
+        steps: 2,
+        rounding: 1,
+        creaseAngle: 30,
+        sections: [
+          { z: 0, profile },
+          { z: 1, profile: profile.map((p) => p.map((x) => x / 2)) },
+        ],
+      },
+    },
+  })
+  const file = await exportCad(frame, 9, 'step', 'stone')
+  const imported = readStep(file.path)
+  assert.equal(imported.solids, 1)
+  const expected = bounds(frame, 'stone')
+  close(imported.bounds, expected)
+  const box = expected.slice(3).reduce((v, max, i) => v * (max - expected[i]), 1)
+  assert.ok(Math.abs(imported.volume - (box * 7) / 12) < 1e-5)
+})
