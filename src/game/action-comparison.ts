@@ -17,7 +17,7 @@ export const comparedRange = actionRange.extend({
     .optional()
     .describe('Include the first mismatching input recording for trace_game or package_game.'),
 })
-type Limits = { maxTickShift?: number; maxSignalShift?: number }
+type Limits = { requireWin?: boolean; maxTickShift?: number; maxSignalShift?: number }
 
 export function prepareRange(inputs: Recording['inputs'], range: z.output<typeof comparedRange>) {
   const variants = actionVariants(inputs, range)
@@ -69,6 +69,7 @@ export async function compareActions(
   motion?: MotionCheck,
 ) {
   const lost: number[] = [],
+    missedWins: number[] = [],
     gained: number[] = [],
     different: number[] = [],
     unreached: number[] = []
@@ -84,6 +85,10 @@ export async function compareActions(
     if (a.status === 'won' && b.status !== 'won') lost.push(start)
     if (a.status !== 'won' && b.status === 'won') gained.push(start)
     const failures: string[] = []
+    if (limits.requireWin && (b.status !== 'won' || b.ticks < start)) {
+      missedWins.push(start)
+      failures.push(b.ticks < start ? 'unreached' : 'win')
+    }
     if (a.ticks < start !== b.ticks < start) failures.push('delivery')
     if (a.status !== b.status || a.score !== b.score) failures.push('outcome')
     if (maxTickShift !== undefined && Math.abs(a.ticks - b.ticks) > maxTickShift) failures.push('timing')
@@ -113,6 +118,7 @@ export async function compareActions(
     firstMismatch,
     ...(firstMismatch && range.includeReplay && { replay: range.at(firstMismatch.start) }),
     different: windows(different),
+    ...(limits.requireWin && { missedWins: windows(missedWins) }),
     lostWins: windows(lost),
     gainedWins: windows(gained),
   }

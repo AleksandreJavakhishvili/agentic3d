@@ -41,7 +41,16 @@ const common = {
     .array(
       z.union([
         loadCase,
-        recording.extend({ massesKg: bodyMasses.optional(), actionRange: driveRange.optional() }),
+        recording.extend({
+          requireWin: z
+            .boolean()
+            .optional()
+            .describe(
+              'Require a win on this replay and every tested retiming, after the retimed action is delivered.',
+            ),
+          massesKg: bodyMasses.optional(),
+          actionRange: driveRange.optional(),
+        }),
       ]),
     )
     .min(1)
@@ -149,6 +158,10 @@ function motionSweep<T>(watch: Watch, request: Request, assess: Assessment<T>) {
   }
 }
 
+function auditRange(c: Request['cases'][number]) {
+  return 'inputs' in c && !!(c.requireWin || c.actionRange?.checkMotion)
+}
+
 function caseScene(scene: Scene, c: Request['cases'][number]) {
   const variant = 'inputs' in c ? scene : simulationScene(scene, c)
   return c.massesKg ? { ...variant, physics: withMasses(variant.physics, c.massesKg) } : variant
@@ -164,6 +177,7 @@ async function measure<T>(
   baselineSignals?: SignalLog,
   comparison?: { original: Frame; range: ReturnType<typeof prepareRange> },
 ) {
+  const requireWin = 'inputs' in c && c.requireWin
   const sweep =
     'inputs' in c && c.actionRange?.checkMotion ? motionSweep(watch, request, assess) : undefined
   let reports: Reports, outcome: Outcome | undefined
@@ -193,13 +207,14 @@ async function measure<T>(
         baseline ? comparison.original : undefined,
         frame,
         comparison.range,
-        request,
+        { ...request, requireWin },
         sweep,
       )
   } else {
     reports = await simulate(frame, c.steps, c.steps, watch)
   }
   const failures: string[] = []
+  if (requireWin && outcome?.status !== 'won') failures.push('win')
   if (actionComparison && !actionComparison.matched) failures.push('actionRange')
   if (signalComparison && !signalComparison.matched) failures.push('signals')
   const motion = checkMotion(reports, request, assess, failures)
@@ -212,6 +227,7 @@ async function measure<T>(
     Math.abs(baseline.tick - outcome.tick) > request.maxTickShift
   )
     failures.push('timing')
+  const replay = actionComparison?.replay
   return {
     ...motion,
     ...(c.massesKg && { massesKg: c.massesKg }),
@@ -221,8 +237,11 @@ async function measure<T>(
     ...(actionComparison && {
       actionComparison: {
         ...actionComparison,
-        ...(actionComparison.replay &&
-          c.massesKg && { replay: { ...actionComparison.replay, massesKg: c.massesKg } }),
+        replay: replay && {
+          ...replay,
+          ...(c.massesKg && { massesKg: c.massesKg }),
+          ...(requireWin && { requireWin }),
+        },
       },
     }),
     failures,
@@ -284,7 +303,7 @@ async function tune<T>(scene: Scene, request: Request, watch: Watch, assess: Ass
   const ticks = request.cases.reduce((sum, c, i) => {
     const count = 'inputs' in c ? totalTicks(c.inputs) : c.steps
     if (!count) throw Error('Empty drive replay')
-    const audit = 'inputs' in c && c.actionRange?.checkMotion ? 1 : 0
+    const audit = auditRange(c) ? 1 : 0
     const pairedRuns = (ranges[i]?.starts.length ?? 0) * (2 * alternatives.length + audit)
     return sum + count * (1 + alternatives.length + pairedRuns)
   }, 0)
@@ -335,9 +354,7 @@ async function tune<T>(scene: Scene, request: Request, watch: Watch, assess: Ass
             request,
             trials[0]?.cases[i].outcome,
             logs[i],
-            range && original && (trials.length || ('inputs' in c && c.actionRange?.checkMotion))
-              ? { original, range }
-              : undefined,
+            range && original && (trials.length || auditRange(c)) ? { original, range } : undefined,
           ),
         )
       }

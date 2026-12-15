@@ -514,7 +514,7 @@ export const commands = {
     },
   ),
   time_action: command(
-    'Search a sandbox recording for action press ticks that win or fire a rule. Return a replay centered in the widest shared success window.',
+    'Search a sandbox recording for action press ticks that win or fire a rule. Find the widest shared window across payloads, backends and substeps and return its midpoint replay.',
     { ...variantRead, ...actionTiming.shape },
     async (store, { revision, changes, ...args }) => {
       const r = store.get(revision)

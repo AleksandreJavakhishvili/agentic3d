@@ -9,6 +9,7 @@
   "crossing": "required",
   "cases": [
     {
+      "requireWin": true,
       "inputs": [
         { "x": 0, "y": 0, "ticks": 29 },
         { "x": 0, "y": 0, "ticks": 1, "action": true },
@@ -17,6 +18,7 @@
     },
     {
       "massesKg": { "east": 1.04, "west": 1.04 },
+      "requireWin": true,
       "inputs": [
         { "x": 0, "y": 0, "ticks": 29 },
         { "x": 0, "y": 0, "ticks": 1, "action": true },

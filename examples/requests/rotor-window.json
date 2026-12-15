@@ -1,0 +1,9 @@
+{
+  "inputs": [{ "x": 0, "y": 0, "ticks": 150 }],
+  "from": 22,
+  "through": 39,
+  "payloads": [
+    { "east": 0.96, "west": 0.96 },
+    { "east": 1.04, "west": 1.04 }
+  ]
+}
