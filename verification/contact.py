@@ -497,6 +497,38 @@ def compare_box_boundary():
 compare_box_boundary()
 
 
+def compare_rotated_boundary():
+    cases = []
+    for axis in range(3):
+        for angle in (15, -30, 45, 78):
+            for sign in (-1, 1):
+                for step in (-1, 0, 1):
+                    origin, direction, rotation = [0]*3, [0]*3, [0]*3
+                    rotation[axis] = angle
+                    origin[axis] = 5 + step*2.0**-50
+                    origin[(axis+1)%3] = -10*sign
+                    direction[(axis+1)%3] = sign
+                    query = dict(origin=origin, direction=direction, maxDistance=20,
+                                 shape=dict(type="box", halfExtents=[2]*3, rotation=rotation))
+                    cases.append(dict(centers=dict(body=[0]*3), query=query, includeBasis=True))
+    results = production("cast-order", cases)
+    # A point inside the probe has three bounded local coordinates.
+    # Test target membership directly, without projecting any separating axes.
+    local = Reals("localX localY localZ")
+    for case, result in zip(cases, results, strict=True):
+        query = case["query"]
+        constraints = [And(-2 <= x, x <= 2) for x in local]
+        for i in range(3):
+            point = exact_binary(query["origin"][i]) + u*query["direction"][i]
+            point += sum(x*exact_binary(row[i]) for x, row in zip(local, result["basis"]))
+            constraints.append(And(-3 <= point, point <= 3))
+        check_boundary(case, result["hit"], And(*constraints))
+    print(f"TypeScript matched {len(results)} rotated box grazing boundaries at binary64 resolution")
+
+
+compare_rotated_boundary()
+
+
 def compare_rounded_boundary():
     # Three representations of a radius-three offset from an aligned box.
     # The last one reverses the roles of sphere and box.

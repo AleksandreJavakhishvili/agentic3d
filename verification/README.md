@@ -79,7 +79,11 @@ Run `uv run verification/contact.py`. The [production query](../src/physics/box-
 
 For verified misses, an independent check projects the segment onto the three face normals and the cross products of the travel direction with the three edges. A strictly positive minimum gap on one axis separates the full path. Dividing by the sum of the absolute axis components and rounding down to a power of two gives a conservative distance. The returned unit vector is approximate. If a positive bound cannot be represented, the check can remain unresolved.
 
-The [132 Z3 cases](contact.py) vary axis order, signs, starting gaps, parallel passes, corner tangency and the inclusive range endpoint. Z3 searches for a shared point in both boxes at any allowed time. For a hit, it checks the returned distance and its immediate binary64 predecessor. The fixture uses the runtime’s normalized direction. These checks cover boxes with identity rotations and zero margin. Rotated box pairs still use the general convex query.
+The [132 Z3 cases](contact.py) vary axis order, signs, starting gaps, parallel passes, corner tangency and the inclusive range endpoint. Z3 searches for a shared point in both boxes at any allowed time. For a hit, it checks the returned distance and its immediate binary64 predecessor. The fixture uses the runtime’s normalized direction. These checks cover boxes with identity rotations and zero margin.
+
+### Rotated box grazing boundaries
+
+The [72 additional Z3 cases](contact.py) rotate the probe about each principal axis, reverse travel and move the path one binary64 step to either side of tangency. Z3 searches for bounded probe coordinates whose world point lies inside the target at some allowed time. This uses the same fitted basis as the runtime and tests membership independently of its projection and interval calculations. Each hit must be feasible by the reported distance and impossible at or before its predecessor. Each miss must be infeasible over the entire path. These fixtures cover fixed orientations and zero margin. They do not prove the numerical fast path or the construction of the basis from angles.
 
 ## Rounded box entry
 
