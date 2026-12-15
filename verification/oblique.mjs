@@ -5,7 +5,7 @@ import { arcEntry } from '../src/physics/arc-crossing.ts'
 import { cylinderPair } from '../src/physics/cylinder-pair.ts'
 import { boxContact } from '../src/physics/box-contact.ts'
 import { Vector3, Quaternion } from 'three'
-import { cylinderCrossing } from '../src/physics/cylinder-crossing.ts'
+import { pairSweep } from './pair-sweep.mjs'
 import { boxCylinder } from '../src/physics/box-cylinder.ts'
 
 let seed = 54321
@@ -29,7 +29,7 @@ for (let i = 0; i < paths; i++) {
   const p = vector().multiplyScalar(5).setX(-4),
     a = vector().multiplyScalar(6),
     v = vector().setX(8).sub(a)
-  const t = cylinderCrossing(cylinder, box, p.clone(), v.clone(), a.clone())
+  const t = pairSweep({ ...cylinder, cylinder: true }, box, p.clone(), v.clone(), a.clone())
   if (t === undefined) continue
   entries++
   assert.ok(t > 0 && t < 1, 'Invalid fraction on path ' + i)

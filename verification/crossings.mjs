@@ -1,4 +1,5 @@
-import { cylinderCrossing, cylinderEntry } from '../src/physics/cylinder-crossing.ts'
+import { pairSweep } from './pair-sweep.mjs'
+import { cylinderEntry } from '../src/physics/cylinder-crossing.ts'
 import { readFileSync } from 'node:fs'
 import { meshEntry } from '../src/physics/mesh-contact.ts'
 import { boxPairEntry } from '../src/physics/box-contact.ts'
@@ -47,26 +48,19 @@ function entry([p, v, a, ...geometry]) {
       [r, r, h],
       [0, 0, 0, 1],
     ])
-    return cylinderCrossing(cylinder, box(start, other), start, velocity, curve)
+    return pairSweep({ ...cylinder, cylinder: true }, box(start, other), start, velocity, curve)
   }
   if (shape === 'skew-prisms') {
     const [[r, h], [s, k]] = geometry
-    return cylinderCrossing(
-      box(start, [
-        [r, r, h],
-        [1, 0, 0, 1],
-      ]),
-      {
-        ...box(new Vector3(), [
-          [s, s, k],
-          [0, 0, 0, 1],
-        ]),
-        cylinder: true,
-      },
-      start,
-      velocity,
-      curve,
-    )
+    const fixed = box(new Vector3(), [
+      [s, s, k],
+      [0, 0, 0, 1],
+    ])
+    const moving = box(start, [
+      [r, r, h],
+      [1, 0, 0, 1],
+    ])
+    return pairSweep({ ...fixed, cylinder: true }, { ...moving, cylinder: true }, start, velocity, curve)
   }
   if (shape.endsWith('-cylinder')) {
     const [[r, h], other] = geometry
