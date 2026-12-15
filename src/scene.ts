@@ -1,3 +1,4 @@
+import { writeHeights } from './heightfield.js'
 import { fusionAsset } from './fusion.js'
 import { solidReader } from './solid.js'
 import { fiberGeometry } from './fibers.js'
@@ -52,7 +53,14 @@ export function patchDepth(key: string) {
 }
 export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
   const next = structuredClone(scene)
-  const { capBoundaries: caps, recomputeNormals: angles, solver, massesKg, ...fields } = changes
+  const {
+    heightEdits,
+    capBoundaries: caps,
+    recomputeNormals: angles,
+    solver,
+    massesKg,
+    ...fields
+  } = changes
   for (const [key, value] of Object.entries(fields)) {
     const depth = patchDepth(key)
     if (depth === 0) {
@@ -68,6 +76,11 @@ export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
       else entries[name] = { ...(entries[name] as object), ...item }
     }
     Object.assign(next, { [key]: entries })
+  }
+  for (const [name, blocks] of Object.entries(heightEdits ?? {})) {
+    if (fields.shapes && Object.hasOwn(fields.shapes, name))
+      throw Error('Cannot replace and patch the same heightfield: ' + name)
+    writeHeights(next, name, blocks)
   }
   if (massesKg) next.physics = withMasses(next.physics, massesKg)
   if (solver) next.physics = withSolver(next.physics, solver)

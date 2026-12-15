@@ -1,3 +1,4 @@
+import { samples } from './heightfield.js'
 import { isDeepStrictEqual as equal } from 'node:util'
 import { z } from 'zod'
 import type { patchSchema } from './schema.js'
@@ -69,6 +70,10 @@ export function revisionResponse(record: { revision: number; scene: Scene }, sel
   return { revision: record.revision, fields }
 }
 
+function sameGrid(a: number[][], b: number[][]) {
+  return a.length === b.length && a[0].length === b[0].length
+}
+
 // Keep vectors, tracks and buffers atomic. Do not hash values outside this page.
 function diff(before: Scene, after: Scene, { offset, limit }: Page) {
   const changes: Change[] = []
@@ -77,6 +82,16 @@ function diff(before: Scene, after: Scene, { offset, limit }: Page) {
     if (a === b) return
     if (object(a) && object(b)) {
       for (const key of [...new Set([...Object.keys(a), ...Object.keys(b)])].sort()) {
+        if (key === 'heights' && a.kind === 'heightfield' && b.kind === 'heightfield') {
+          const from = a.heights as number[][],
+            to = b.heights as number[][]
+          if (sameGrid(from, to)) {
+            for (const [y, row] of from.entries())
+              for (const [x, value] of row.entries())
+                if (value !== to[y][x]) visit(value, to[y][x], path + '/heights/' + y + '/' + x)
+            continue
+          }
+        }
         visit(
           Object.hasOwn(a, key) ? a[key] : undefined,
           Object.hasOwn(b, key) ? b[key] : undefined,
@@ -117,7 +132,17 @@ function conflicts(original: Scene, current: Scene, desired: Scene, changes: Pat
   }
   if (original.generator !== current.generator) paths.add('/generator')
   for (const [group, value] of Object.entries(changes)) {
-    if (
+    if (group === 'heightEdits') {
+      for (const [name, blocks] of Object.entries(changes.heightEdits ?? {})) {
+        const a = original.shapes?.[name],
+          b = current.shapes?.[name]
+        if (a?.kind !== 'heightfield' || b?.kind !== 'heightfield' || !sameGrid(a.heights, b.heights)) {
+          check(['shapes', name])
+          continue
+        }
+        for (const { x, y } of samples(blocks)) check(['shapes', name, 'heights', String(y), String(x)])
+      }
+    } else if (
       group === 'subdivision' ||
       group === 'assets' ||
       group === 'recomputeNormals' ||

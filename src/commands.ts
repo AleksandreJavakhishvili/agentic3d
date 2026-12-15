@@ -1,3 +1,4 @@
+import { heightRead, readHeights } from './heightfield.js'
 import {
   reviewJoints,
   reviewJointsShape,
@@ -795,6 +796,15 @@ export const commands = {
         aspect: args.aspect ?? saved.aspect,
         renderId: args.renderId,
       })
+    },
+  ),
+  height_region: command(
+    'Read a rectangle of samples from a named heightfield shape, including grid dimensions. Coordinates start at column and row zero.',
+    { ...variantRead, ...heightRead },
+    (store, { revision, changes, name, x, y, width, height }) => {
+      const record = store.get(revision)
+      const scene = changes ? evaluate(variant(record.scene, changes)).scene : record.scene
+      return { revision: record.revision, ...readHeights(scene, { name, x, y, width, height }) }
     },
   ),
   inspect: command(

@@ -1,3 +1,4 @@
+import { heightEdits } from './heightfield.js'
 import { fusionSettings, fusionShape } from './fusion.js'
 import { fiberRecipe, fiberPatch } from './fibers.js'
 import { subdivisionSchema } from './subdivision.js'
@@ -122,6 +123,7 @@ export const patchSchema = sceneSchema
     fibers: z.record(id, fiberPatch.nullable()),
     fusions: z.record(id, fusionPatch.nullable()),
     subdivision: z.record(id, subdivisionSchema.nullable()),
+    heightEdits,
     capBoundaries: z
       .record(id, z.array(z.int().nonnegative()).min(1).max(64))
       .describe(

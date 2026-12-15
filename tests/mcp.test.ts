@@ -505,3 +505,19 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
   assert.equal(measured.motionSweep.peaks.speedErrorRadS.start, 40)
   assert.deepEqual(measured.actionComparison.firstMismatch.failures, ['speed'])
 })
+
+test('compact MCP reads and edits one region of a shared terrain shape', async (t) => {
+  const client = await connect(t, '--compact', '--tools', 'height_region,edit,replace')
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const reply = await client.callTool({ name, arguments: args })
+    assert.ok(!reply.isError, JSON.stringify(reply.content))
+    return JSON.parse((reply.content as { text: string }[])[0].text)
+  }
+  const scene = JSON.parse(readFileSync('examples/terrain.json', 'utf8'))
+  const { revision: base } = await call('replace', { base: 1, scene, label: 'tile', select: [] })
+  const changes = { heightEdits: { basin: [{ x: 1, y: 2, values: [[0.45, 0.55]] }] } }
+  const saved = await call('edit', { base, label: 'rim', changes, select: [] })
+  assert.deepEqual(saved, { revision: 3, fields: {} })
+  const region = await call('height_region', { name: 'basin', x: 1, y: 2, width: 2, height: 1 })
+  assert.deepEqual(region.values, [[0.45, 0.55]])
+})

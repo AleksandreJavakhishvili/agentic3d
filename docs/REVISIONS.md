@@ -36,7 +36,7 @@ npm run -s x diff '{"base":1,"revision":2}'
 
 Omit `revision` to compare with the current head. Pin both numbers when paging. The response includes `base`, `revision`, `total`, `offset` and `changes`. Defaults are offset zero and limit 30, with up to 100 entries per page.
 
-Each entry has a JSON Pointer path, kind and the relevant before or after values. For example, a panel power change appears under `/lights/key/power`. Object keys sort lexically. Added or removed subtrees and arrays each count as one change. A value whose compact JSON representation exceeds 512 UTF-8 bytes is represented by its byte count and SHA-256 digest. Use `inspect` on the pinned revision for full geometry.
+Each entry has a JSON Pointer path, kind and the relevant before or after values. For example, a panel power change appears under `/lights/key/power`. Object keys sort lexically. Added or removed subtrees and arrays each count as one change, except for equal-sized heightfield grids. Their changed samples appear in row order as individual paths such as `/shapes/basin/heights/1/3` for column 3, row 1. A value whose compact JSON representation exceeds 512 UTF-8 bytes is represented by its byte count and SHA-256 digest. Use `inspect` on the pinned revision for full geometry.
 
 ## Review a patch before retrying
 
@@ -50,7 +50,8 @@ npm run -s x review_edit '{"base":1,"changes":{"lights":{"key":{"power":2000}}}}
 
 - On existing parts, instances, lights and materials, separate fields can change independently. Adding or deleting an entire item checks ownership of the whole item.
 - Named assets, shapes and prefabs are compared as units. Recomputing normals checks the source asset. Camera fields, environment fields and generator parameters are checked individually.
-- Arrays and replacement configurations such as physics, animation, game and drone are atomic. A `solver` patch updates only the requested backend, substep count or velocity motor integration settings but still checks the entire `/physics` path for conflicts. A generator change requires fresh review.
+- [Height edits](MODELING.md#shape-definitions) check only the samples explicitly written, even in overlapping rectangles. A resize or change of shape kind conflicts at the shape path. A full shape replacement retains the whole-shape check. Review changes to part dimensions, pose and triangle diagonals separately because they affect how unchanged samples appear in world space.
+- Other arrays and replacement configurations such as physics, animation, game and drone are atomic. A `solver` patch updates only the requested backend, substep count or velocity motor integration settings but still checks the entire `/physics` path for conflicts. A generator change requires fresh review.
 - A field already set to the requested value is compatible. A patch explicitly writing the original value can conflict with a newer value.
 
 Review the proposed effects even when `canApply` is true. Compatible edits to different fields can interact visually or physically. The following SDK pattern assumes the patch has been reviewed and authorized.

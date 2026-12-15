@@ -1,3 +1,4 @@
+import { heightfield } from './heightfield.js'
 import { blendGeometry, blendGrid } from './blend.js'
 import { cutGeometry, cutSchema } from './diamond/cuts.js'
 import { BufferGeometry, Float32BufferAttribute, Quaternion, ShapeUtils, Vector2, Vector3 } from 'three'
@@ -62,21 +63,6 @@ const sweep = z.strictObject({
     ])
     .describe('Constant circular radius or one pair of ellipse radii per path point'),
   segments: z.int().min(6).max(96).default(32),
-})
-const heightfield = z.strictObject({
-  kind: z.literal('heightfield'),
-  heights: z
-    .array(z.array(z.number().min(0.0001).max(1)).min(2).max(128))
-    .min(2)
-    .max(128)
-    .describe(
-      'Rectangular grid of fractions of part height above the base. Columns increase along X and rows along Y.',
-    ),
-  diagonal: z
-    .enum(['rising', 'falling'])
-    .default('rising')
-    .describe('Cell diagonal in XY from low X to high X, rising toward +Y or falling toward -Y.'),
-  creaseAngle: z.number().min(0).max(180).optional(),
 })
 const roundedBox = z.strictObject({
   kind: z.literal('roundedBox'),
@@ -408,12 +394,6 @@ export const shapeSchema = z
           break
         case 'sweep':
           sections(s)
-          break
-        case 'heightfield':
-          requireShape(
-            s.heights.every((row) => row.length === s.heights[0].length),
-            'Heightfield rows must have equal lengths',
-          )
           break
         case 'roundedBox':
           requireShape(2 * s.radius < Math.min(...s.size), 'Radius must be below half the shortest side')

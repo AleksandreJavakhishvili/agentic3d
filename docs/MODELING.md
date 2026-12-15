@@ -53,6 +53,18 @@ npm run -s open -- examples/terrain.json
 npm run -s x simulate '{"steps":240,"rays":[{"origin":[0,0,30],"direction":[0,0,-1],"maxDistance":40,"surface":"mesh","exclude":["ball"]}]}'
 ```
 
+**Editing terrain**. Use `height_region` to read just the needed samples. Both coordinates are zero-based. The shape name identifies the shared definition, so the change affects all parts using it. Pass `revision` to read a saved snapshot. The following commands assume a fresh workspace with [the basin](../examples/terrain.json) loaded at revision 2.
+
+```sh
+npm run -s x height_region '{"name":"basin","x":2,"y":1,"width":3,"height":3}'
+npm run -s x review_edit '{"base":2,"changes":{"heightEdits":{"basin":[{"x":2,"y":1,"width":3,"height":3,"fill":0.5}]}}}'
+npm run -s x edit '{"base":2,"label":"Raise plateau","changes":{"heightEdits":{"basin":[{"x":2,"y":1,"width":3,"height":3,"fill":0.5}]}},"select":["/shapes/basin/heights/2/3"]}'
+```
+
+This raises the center floor from 3 to 6 mm. At step 240 the sphere rests near Z = 8 mm. To test a change before saving, supply the same `changes` to `height_region`, `simulate` or `render`.
+
+For an uneven patch use `{"x":2,"y":1,"values":[[0.4,0.45],[0.5,0.55]]}` in place of the fill. Each shape accepts 1–128 rectangles in order. Later writes override earlier ones. Invalid heights, ragged rows, rectangles outside the grid, and simultaneous replacement and patching of the same shape reject the whole edit. See [revision review](REVISIONS.md#review-a-patch-before-retrying) for concurrent edits and the [MCP benchmark](../benchmarks/cost/README.md#terrain-region-token-counts) for token measurements.
+
 **Lathe** revolves a continuous outline around Z through one full turn. The ends connect horizontally to the axis automatically. Only the ends may have zero radius. For a vessel, follow the exterior up to the lip and return along the interior to the floor. Include both wall thickness and base thickness.
 
 **Extrude** fills a simple XY polygon and extends it along Z. Concave outlines work. A positive bevel cuts a 45° chamfer into both caps in source coordinates. Keep it below half the depth and small enough for every inset edge to survive. The optional `holes` array cuts up to 32 through openings. Each loop takes 3–128 XY pairs, with a total limit of 1,024 points including the outer polygon. Openings must stay strictly inside the perimeter and clear of each other, including after the bevel expands them. Nested holes are invalid. Set `creaseAngle` in degrees from 0 to 180 to split shading at sharp edges before scaling. Omitting it keeps the original smooth shading.
