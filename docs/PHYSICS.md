@@ -321,7 +321,11 @@ In [Ring drop](../examples/ring-drop.json), two spheres start at the same height
 
 Native finds the nearest triangle for a sphere and clips triangles against boxes or inscribed 64-sided cylinder prisms. It retains the deepest contact patch and merges aligned ties. Rapier uses its triangle collider with two-sided internal edge correction. Expect differences at corners and seams. In the [rim tests](../tests/mesh-contact.test.ts), a Rapier box moving at 50 mm/s rebounded at about 53 mm/s at unit restitution. Avoid using this setup for energy measurements.
 
-Shape casts, walking, continuous `rayTransit`, fiber collisions and default rays still use the box proxy. Select `surface: "mesh"` for sampled rays. Native CCD can subdivide travel but lacks exact mesh crossing times and can miss fast or grazing hits. Reduce the timestep and check convergence. Primitive geometry certificates reject mesh impacts.
+Shape casts, walking, continuous `rayTransit`, fiber collisions and default rays still use the box proxy. Select `surface: "mesh"` for sampled rays. Primitive geometry certificates reject mesh impacts.
+
+Native sphere CCD checks [hidden mesh crossings](#hidden-rigid-crossings) when the sphere starts and ends a subdivision clear of the entire mesh. The center can translate under constant acceleration. The solver counts extra splits in `profile.diagnostics.sphereSplits`. It leaves endpoint contacts on the ordinary discrete path. A contact with one triangle at an endpoint can hide a separate crossing on another triangle in the same mesh. Orbiting compound members, boxes and cylinders still rely on travel subdivisions for mesh contacts. Reduce the timestep and check convergence for these cases.
+
+The [mesh crossing tests](../tests/mesh-crossing.test.ts) compare frictionless edge and corner rebounds with the reflected velocity. They also cover a sphere that turns around above a rotated panel within one tick, including impacts on both sides of the native low-speed restitution cutoff.
 
 ### Mounted sensors and fan scans
 
@@ -682,6 +686,7 @@ By default, if a dynamic member of the pair has CCD enabled and both endpoints a
 | Pair | Between-sample test |
 | --- | --- |
 | Sphere and sphere | Closest approach for linear paths and stationary points of squared distance for constant acceleration |
+| Sphere and fixed mesh | Search the triangle tree within the sphere’s travel bound. Solve distance to each face plane, edge line and vertex, then check each candidate against the finite triangle |
 | Sphere and box | Split the relative center path at face planes in box space. Test distance to the nearest face, edge or corner on each interval |
 | Box and box | Find times when projected extents meet on each separating axis. Accept the earliest candidate with overlap on every axis |
 | Sphere and cylinder | Follow the center relative to a cylinder expanded by the sphere radius, including the rounded rim |

@@ -1,3 +1,4 @@
+import { meshSphereEntry } from './mesh-contact.js'
 import { arcEntry, rotationBounds } from './arc-crossing.js'
 import { cylinderCrossing, changesOrientation } from './cylinder-crossing.js'
 import { boxPairEntry } from './box-contact.js'
@@ -77,12 +78,23 @@ export function rigidCrossings(
     let witness: SweepHit | undefined
     function check(x: Path, y: Path) {
       if (x.body.instance.owner === y.body.instance.owner || !y.enabled || (!x.ccd && !y.ccd)) return
-      // A mesh proxy only bounds the surface. Its box entry is not an impact.
-      if (x.body.instance.contactMesh || y.body.instance.contactMesh) return
       const distance = x.position.distanceToSquared(y.position)
       const radius = x.body.radius + y.body.radius
-      if (distance <= (radius + 1e-8) ** 2 || distance > (x.bound + y.bound + 1e-8) ** 2) return
+      if (distance > (x.bound + y.bound + 1e-8) ** 2) return
       if (excluded?.(x.body, y.body) || !canCollide(x.body.groups, y.body.groups)) return
+      // A mesh proxy bounds the surface but cannot establish initial overlap.
+      if (x.body.instance.contactMesh || y.body.instance.contactMesh) {
+        const [mesh, ball] = x.body.instance.contactMesh ? [x, y] : [y, x]
+        if (!ball.body.radius || ball.arc) return
+        const t = meshSphereEntry(mesh.body, ball.body, ball.v, ball.a)
+        if (t !== undefined && t < first) {
+          first = t
+          counter = 'sphereSplits'
+          witness = undefined
+        }
+        return
+      }
+      if (distance <= (radius + 1e-8) ** 2) return
       p.subVectors(x.position, y.position)
       v.subVectors(x.v, y.v)
       a.subVectors(x.a, y.a)

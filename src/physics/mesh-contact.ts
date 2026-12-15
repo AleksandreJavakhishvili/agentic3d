@@ -1,3 +1,4 @@
+import { sphereEntry } from './sphere-entry.js'
 import { Triangle, Vector3 } from 'three'
 import { indexedSurface, split, type Tree } from '../triangle-tree.js'
 import { clip, spread, type Manifold } from './contact.js'
@@ -72,15 +73,20 @@ function polyContact(points: Vector3[], body: Body): Manifold | undefined {
   }
 }
 
-// A fixed two-sided surface. Query in its scaled local frame and report
-// normals from the stationary mesh toward the moving primitive.
-export function meshContact(body: Body, fixed: Body): Manifold | undefined {
+function contactTree(fixed: Body) {
   const mesh = fixed.instance.contactMesh!
   let tree = trees.get(mesh)
   if (!tree) {
     tree = indexedSurface(mesh)
     trees.set(mesh, tree)
   }
+  return tree
+}
+
+// A fixed two-sided surface. Query in its scaled local frame and report
+// normals from the stationary mesh toward the moving primitive.
+export function meshContact(body: Body, fixed: Body): Manifold | undefined {
+  const tree = contactTree(fixed)
   const center = body.position.clone().sub(fixed.position).applyQuaternion(fixed.inverse)
   const rotation = body.inverse.clone().multiply(fixed.orientation)
   const local = (v: Vector3) => v.clone().sub(center).applyQuaternion(rotation)
@@ -120,4 +126,61 @@ export function meshContact(body: Body, fixed: Body): Manifold | undefined {
   visit(tree)
   if (best && best.points.length > 1) best.points = spread(best.points, eps)
   return best
+}
+
+// The distance to the supporting plane, each line and each vertex is
+// the length of a quadratic vector. At first touch one of these roots
+// must also lie on the finite triangle. Reject extensions by measuring
+// to the closest point on the actual surface at the candidate time.
+export function meshSphereEntry(fixed: Body, ball: Body, velocity: Vector3, acceleration: Vector3) {
+  if (!velocity.lengthSq() && !acceleration.lengthSq()) return
+  const r = ball.radius
+  const p = ball.position.clone().sub(fixed.position).applyQuaternion(fixed.inverse)
+  const v = velocity.clone().applyQuaternion(fixed.inverse)
+  const a = acceleration.clone().applyQuaternion(fixed.inverse)
+  const end = p.clone().add(v).add(a)
+  const reach = r + eps + v.length() + a.length()
+  const point = new Vector3(),
+    closest = new Vector3()
+  let first = 1
+  const touching = (face: Triangle, q: Vector3) =>
+    face.closestPointToPoint(q, closest).distanceToSquared(q) <= (r + eps) ** 2
+  function visit(node: Tree): boolean {
+    if (node.bounds.distanceToPoint(p) > reach) return false
+    if (node.faces.length > 6) {
+      const [left, right] = split(node)
+      return visit(left) || visit(right)
+    }
+    for (const { triangle } of node.faces) {
+      // Existing contacts at either endpoint stay on the discrete path.
+      if (touching(triangle, p)) return true
+      if (closest.distanceTo(p) > reach) continue
+      if (touching(triangle, end)) return true
+      function candidate(offset: Vector3, speed: Vector3, curve: Vector3) {
+        const t = sphereEntry(offset, speed, curve, r, 0, first)
+        if (t === undefined || t <= 0 || t >= first) return
+        point
+          .copy(p)
+          .addScaledVector(v, t)
+          .addScaledVector(a, t * t)
+        if (touching(triangle, point)) first = t
+      }
+      const n = triangle.getNormal(new Vector3())
+      const project = (q: Vector3) => n.clone().multiplyScalar(q.dot(n))
+      candidate(project(p.clone().sub(triangle.a)), project(v), project(a))
+      const vertices = [triangle.a, triangle.b, triangle.c]
+      for (let i = 0; i < 3; i++) {
+        const offset = p.clone().sub(vertices[i])
+        candidate(offset, v, a)
+        const edge = vertices[(i + 1) % 3].clone().sub(vertices[i]).normalize()
+        candidate(
+          offset.projectOnPlane(edge),
+          v.clone().projectOnPlane(edge),
+          a.clone().projectOnPlane(edge),
+        )
+      }
+    }
+    return false
+  }
+  if (!visit(contactTree(fixed)) && first < 1) return first
 }
