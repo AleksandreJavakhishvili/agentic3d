@@ -26,7 +26,15 @@ export type Result<K extends Command, A = {}> = K extends 'inspect' | 'edit' | '
     : 'select' extends keyof A
       ? Response<K>
       : Extract<Response<K>, { scene: unknown }>
-  : Response<K>
+  : K extends 'optimize_lighting'
+    ? A extends { winnerOnly: true }
+      ? Extract<Response<K>, { previews: number }>
+      : A extends { winnerOnly?: false }
+        ? Extract<Response<K>, { candidates: unknown }>
+        : 'winnerOnly' extends keyof A
+          ? Response<K>
+          : Extract<Response<K>, { candidates: unknown }>
+    : Response<K>
 
 /** Opens the same workspace as the CLI, MCP server and viewer. */
 export function openStudio() {

@@ -363,3 +363,43 @@ test(
     assert.deepEqual(result.changes, {})
   },
 )
+
+test(
+  'winner-only lighting keeps the complete winning edit and gallery references',
+  { skip: !process.env.TEST_RENDER },
+  async (t) => {
+    const { openStudio } = await import('../src/sdk.js')
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const opts = {
+      strategy: 'studio',
+      width: 96,
+      height: 64,
+      samples: 4,
+      backend: 'cpu',
+      budget: 5,
+      verify: { width: 192, height: 128, samples: 8 },
+    } as const
+    const full = await studio.call('optimize_lighting', opts)
+    const compact = await studio.call('optimize_lighting', { ...opts, winnerOnly: true })
+    assert.equal(compact.verified, full.verification!.candidates.length)
+    assert.equal(compact.previews, full.candidates.length)
+    assert.equal('candidates' in compact, false)
+    assert.equal('settings' in compact, false)
+    assert.equal('verification' in compact, false)
+    assert.deepEqual(compact.changes, full.changes)
+    assert.equal(compact.score, full.score)
+    assert.deepEqual(readFileSync(compact.png), readFileSync(full.png))
+    assert.ok((await shots(compact.revision)).some((s) => s.id === compact.renderId))
+    const preview = await studio.call('optimize_lighting', {
+      width: 64,
+      height: 64,
+      samples: 1,
+      budget: 1,
+      winnerOnly: true,
+    })
+    assert.equal(preview.verified, 0)
+    assert.equal(preview.previews, 1)
+    assert.deepEqual(preview.changes, {})
+  },
+)

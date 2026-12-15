@@ -303,10 +303,22 @@ export const commands = {
   ),
   optimize_lighting: command(
     'Compare temporary lighting edits. Set verify to select the winner at final render quality.',
-    { ...read, ...lightingShape },
-    (store, { revision, ...options }) => {
+    {
+      ...read,
+      ...lightingShape,
+      winnerOnly: z
+        .boolean()
+        .optional()
+        .describe(
+          'Return only the recommended edit, render and measurements. All trials remain in the gallery.',
+        ),
+    },
+    async (store, { revision, winnerOnly, ...options }) => {
       const r = store.get(revision)
-      return optimizeLighting(r.scene, r.revision, options)
+      const result = await optimizeLighting(r.scene, r.revision, options)
+      if (!winnerOnly) return result
+      const { candidates, settings, verification, ...winner } = result
+      return { ...winner, previews: candidates.length, verified: verification?.candidates.length ?? 0 }
     },
   ),
   sample: command(

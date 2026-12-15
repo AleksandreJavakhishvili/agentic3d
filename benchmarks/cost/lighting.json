@@ -1,0 +1,13 @@
+{
+  "encoding": "o200k_base",
+  "full": {
+    "total": 3765,
+    "requests": [54],
+    "responses": [3711]
+  },
+  "winner": {
+    "total": 485,
+    "requests": [58],
+    "responses": [427]
+  }
+}

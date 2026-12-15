@@ -93,3 +93,14 @@ Run `uv run benchmarks/cost/discovery.py terrain` to reproduce [the counters](te
 | Region read and fill | 29 + 299 | 61 + 75 | 464 |
 
 Counts use `o200k_base` on compact JSON for MCP SDK requests and results. They exclude setup, tool discovery, transport envelopes, reasoning and retries. An agent already holding the scene could skip the first read. The write still requires the full grid for shape replacement. This experiment measures one editing operation and makes no claim about end-to-end model cost.
+
+## Lighting recommendation messages
+
+Run `uv run benchmarks/cost/discovery.py lighting` for the [recorded counts](lighting.json). The [trial](lighting.mjs) calls the local compact MCP server twice on the initial ring revision. Each search uses eight 96×64 CPU previews and checks up to two alternative lighting rigs at 192×128. The script verifies identical winning PNG bytes, score, metrics, patch, revision, backend and trace count. The response still points to a saved shot.
+
+| Mode | Request | Response | Total |
+| --- | ---: | ---: | ---: |
+| Full | 54 | 3,711 | 3,765 |
+| Winner only | 58 | 427 | 485 |
+
+In this run, `winnerOnly` reduced the exchange by 87.1%. These are serialized MCP messages counted with `o200k_base`. Generated paths vary. Model work, discovery and image inspection are excluded. Both modes spend the same rendering effort.

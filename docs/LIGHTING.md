@@ -194,3 +194,11 @@ This CLI and MCP strategy uses one native trace. It tests the starting exposure 
 All strategies accept `objects`, a list of evaluated object IDs. The optional `region` further restricts these pixels. The meter tracks the nearest modeled triangle at each pixel center, including objects outside the list as occluders. Glass counts as a front surface. Unknown IDs, empty selections and entirely hidden subjects are errors. The default without IDs includes every modeled surface. The score targets a midtone subject. Set a different target for high-key or low-key art direction.
 
 For a standalone SDK render, call `traceMetered(evaluate(scene), renderOptions, { objects, targetLuma: 145 })`. The result includes PNG bytes, exposure, baseline metrics and selected metrics. The SDK function leaves the input scene and history untouched. Use the returned exposure when saving the scene or use [compose](COMPOSE.md#automatic-exposure). See the [four-scene study](../benchmarks/exposure/README.md).
+
+## Request just the winner
+
+Pass `winnerOnly: true` to `optimize_lighting` through the CLI, MCP or SDK when the agent only needs the winning render and patch. The response includes `changes`, `revision`, `renderId`, `png`, score, metrics, backend, trace count and the numbers of previews and verified candidates. A zero `verified` means the recommendation came from previews alone. This option omits settings and candidate lists. It leaves the search, verification, gallery and revision history unchanged.
+
+```sh
+npm run -s x optimize_lighting '{"strategy":"studio","budget":5,"width":192,"height":128,"verify":{"width":768,"height":512,"samples":64},"winnerOnly":true}'
+```

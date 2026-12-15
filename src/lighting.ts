@@ -156,7 +156,7 @@ export async function optimizeLighting(
       rgba,
       radiance,
       exposure,
-      result: { png },
+      result: { png, renderId },
     } = await renderTrial(
       candidate,
       revision,
@@ -185,6 +185,7 @@ export async function optimizeLighting(
     return {
       changes: exposure === candidate.scene.exposure ? changes : { ...changes, exposure },
       png,
+      renderId,
       metrics,
       backend: radiance.backend,
       reusedRadiance: !!cached,
