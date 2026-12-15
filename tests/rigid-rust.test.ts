@@ -29,6 +29,47 @@ import { replay } from '../src/game/session.js'
 import example from '../examples/physics.json' with { type: 'json' }
 
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+test('two layers share carrier recoil and preserve the same history in Rust and WASM', () => {
+  const row = 52,
+    vel = row + layout.stride,
+    tail = vel + 6 + 21
+  const layers = [1, 2].map((flag) => {
+    const native = fixedBatch('fibers_v1', tail + 45)
+    const browser = fixedBatch('fibers_v1', native.packet.length, wasm)
+    const p = native.packet
+    p.set([0, 1, minimumRise, 0.25])
+    p[36] = 1
+    p.set([1, 4, -1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, -1, flag], tail)
+    function run(mode: number, expected = 0) {
+      p[0] = mode
+      browser.packet.set(p)
+      assert.equal(native.run(), expected)
+      assert.equal(browser.run(), expected)
+      assert.deepEqual(browser.packet, p)
+    }
+    run(7)
+    return { run, p, balance: p.subarray(tail + 20, tail + 39) }
+  })
+  // Four 1 kg nodes would each move -1 mm freely. Sharing the
+  // correction with a 4 kg body moves every history by half a mm.
+  const [first, last] = layers
+  first.run(8)
+  last.balance.set(first.balance)
+  last.run(8)
+  assert.equal(last.balance[0], 8)
+  assert.equal(last.balance[6], -0.5)
+  first.balance.set(last.balance)
+  for (const { run, p } of layers) {
+    run(9)
+    assert.equal(p[tail + 41], -4)
+    for (const k of [layout.joint, layout.tip]) assert.equal(p[row + k + 5], 0.5)
+    assert.equal(p[vel + 2], -0.5)
+    assert.equal(p[vel + 5], -0.5)
+    p[tail + 2] = 4
+    run(8, -1)
+  }
+})
+
 test('resident two-link state stays identical through native and WebAssembly integration', () => {
   const nodes = 52,
     mesh = nodes + layout.stride + 6

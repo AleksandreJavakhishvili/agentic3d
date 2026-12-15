@@ -1,15 +1,16 @@
-import { Matrix3, Matrix4, Vector3 } from 'three'
+import { Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
-import { layout } from './strand-contact.js'
 import { massProperties } from './impulse.js'
 import { readLoad } from './forces.js'
 
-const { stride, joint, tip } = layout
+// Tail of the resident fiber packet. Only the 19-value balance is
+// shared across layers. The node displacements stay in each layer.
+export const attachmentSize = 45
 type Layer = {
   name: string
   body?: number
   settings: { relativeMass?: number }
-  system: { data: Float64Array; velocity?: Float64Array }
+  system: { attachment?: { state: Float64Array; solve(mode: 'capture' | 'balance' | 'apply'): void } }
 }
 
 function vectors() {
@@ -78,20 +79,6 @@ function measurement(body: string, center: Vector3, dt: number) {
 }
 type Measurement = ReturnType<typeof measurement>
 
-// Parallel-axis contribution m (|r|² I - r rᵀ), in world coordinates.
-function addPoint(tensor: Matrix3, { x, y, z }: Vector3, mass: number) {
-  const e = tensor.elements
-  e[0] += mass * (y * y + z * z)
-  e[4] += mass * (x * x + z * z)
-  e[8] += mass * (x * x + y * y)
-  e[1] -= mass * x * y
-  e[2] -= mass * x * z
-  e[5] -= mass * y * z
-  e[3] = e[1]
-  e[6] = e[2]
-  e[7] = e[5]
-}
-
 // Treat the strand predictor as a proposed change of relative velocities.
 // Recoil is the minimum kinetic correction shared by the carrier and all
 // its nodes. Solve about the combined center to decouple spin and drift.
@@ -120,21 +107,20 @@ export function strandLoads(
     const drift = new Vector3()
     const members = list
       .sort((a, b) => (a.name < b.name ? -1 : 1))
-      .map((layer) => {
-        const { data, velocity } = layer.system
+      .map((layer, i) => {
+        const { state, solve } = layer.system.attachment!
         const load = measurement(name, previous, dt)
         records.set(layer.name, load)
-        return {
-          data,
-          velocity,
-          load,
-          free: new Float64Array((6 * data.length) / stride),
-          mass: kg * (layer.settings.relativeMass ?? 1),
-        }
+        state[0] = kg * (layer.settings.relativeMass ?? 1)
+        state[1] = dynamic ? config.mass : 0
+        state[2] = !spinAxis ? -1 : spinAxis.x ? 1 : spinAxis.y ? 2 : spinAxis.z ? 3 : 0
+        invInertia.toArray(state, 3)
+        gravity.toArray(state, 16)
+        state[19] = (i === 0 ? 1 : 0) | (i === list.length - 1 ? 2 : 0)
+        return { state, solve, load, balance: state.subarray(20, 39) }
       })
-    const arm = new Vector3(),
-      delta = new Vector3(),
-      cross = new Vector3()
+    const push = new Vector3(),
+      torque = new Vector3()
     function clear() {
       for (const { load } of members) load.reset()
     }
@@ -156,89 +142,29 @@ export function strandLoads(
           drift.setScalar(0)
           return
         }
-        for (const { data, free } of members) {
-          for (let j = 0, k = 0; j < data.length; j += stride)
-            for (let i = j + joint; i <= j + tip; i += 6) {
-              delta
-                .fromArray(data, i)
-                .sub(arm.fromArray(data, i + 3))
-                .add(gravity)
-                .toArray(free, k)
-              k += 3
-            }
-        }
+        for (const member of members) member.solve('capture')
       },
       solve(count: number) {
         if (disabled.has(name)) return
         const { position, orientation } = solver.motion(body)
-        const center = new Vector3(),
-          linear = new Vector3(),
-          angular = new Vector3()
-        let total = dynamic ? config.mass : 0
-        const rotation = new Matrix3().setFromMatrix4(
-          new Matrix4().makeRotationFromQuaternion(orientation),
-        )
-        const tensor = new Matrix3()
-        if (dynamic) {
-          tensor.set(1 / invInertia.x, 0, 0, 0, 1 / invInertia.y, 0, 0, 0, 1 / invInertia.z)
-          tensor.premultiply(rotation).multiply(rotation.transpose())
+        let balance: Float64Array | undefined
+        for (const member of members) {
+          const { state } = member
+          position.toArray(state, 6)
+          orientation.toArray(state, 9)
+          drift.toArray(state, 13)
+          if (balance) member.balance.set(balance)
+          member.solve('balance')
+          balance = member.balance
         }
-        for (const { data, free, mass } of members) {
-          total += (mass * free.length) / 3
-          for (let j = 0, k = 0; j < data.length; j += stride)
-            for (let i = j + joint; i <= j + tip; i += 6) {
-              arm.fromArray(data, i).sub(position)
-              delta
-                .fromArray(data, i)
-                .sub(cross.fromArray(data, i + 3))
-                .add(drift)
-                .sub(cross.fromArray(free, k))
-              delta.toArray(free, k)
-              k += 3
-              if (!dynamic) continue
-              center.addScaledVector(arm, mass)
-              addPoint(tensor, arm, mass)
-              linear.addScaledVector(delta, -mass)
-              angular.addScaledVector(cross.crossVectors(arm, delta), -mass)
-            }
-        }
-        if (dynamic) {
-          center.divideScalar(total)
-          addPoint(tensor, center, -total)
-          angular.sub(cross.crossVectors(center, linear))
-          // The combined center eliminates translation. Solve only for the
-          // permitted spin before correcting either the carrier or its nodes.
-          if (!spinAxis) angular.applyMatrix3(tensor.invert())
-          else if (!spinAxis.lengthSq()) angular.setScalar(0)
-          else {
-            const inertia = spinAxis.dot(cross.copy(spinAxis).applyMatrix3(tensor))
-            const speed = spinAxis.dot(angular) / inertia
-            angular.copy(spinAxis).multiplyScalar(speed)
-          }
-          linear.divideScalar(total).sub(cross.crossVectors(angular, center))
-        }
-        const push = new Vector3(),
-          torque = new Vector3()
-        const correction = new Vector3()
-        for (const { data, free, mass, velocity, load } of members) {
-          for (let j = 0, k = 0; j < data.length; j += stride)
-            for (let i = j + joint; i <= j + tip; i += 6) {
-              arm.fromArray(data, i).sub(position)
-              correction.crossVectors(angular, arm).add(linear)
-              delta
-                .fromArray(free, k)
-                .add(correction)
-                .multiplyScalar(-mass / dt)
-              load.step.force.add(delta)
-              load.step.moment.add(cross.crossVectors(arm, delta))
-              correction.add(drift)
-              delta
-                .fromArray(data, i + 3)
-                .sub(correction)
-                .toArray(data, i + 3)
-              if (velocity) cross.fromArray(data, i).sub(delta).toArray(velocity, k)
-              k += 3
-            }
+        push.setScalar(0)
+        torque.setScalar(0)
+        for (const member of members) {
+          const { state, load } = member
+          if (member.balance !== balance) member.balance.set(balance!)
+          member.solve('apply')
+          load.step.force.fromArray(state, 39)
+          load.step.moment.fromArray(state, 42)
           push.add(load.step.force)
           torque.add(load.step.moment)
           load.attached(count)

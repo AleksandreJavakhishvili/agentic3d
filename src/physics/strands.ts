@@ -4,7 +4,7 @@ import { strandSolids, minimumRise } from './strand-solid.js'
 import type { CarrierProbe } from './carrier-certificate.js'
 import { reactionImpulse } from './rotation-axis.js'
 import { carrierMotion, massProperties, angularChange } from './impulse.js'
-import { strandLoads } from './strand-load.js'
+import { strandLoads, attachmentSize } from './strand-load.js'
 import { strandReaction } from './strand-reaction.js'
 import { layout, strandContacts } from './strand-contact.js'
 import { Matrix4, Vector3 } from 'three'
@@ -21,6 +21,9 @@ const fiberMode = {
   energy: 4,
   initialize: 5,
   deform: 6,
+  capture: 7,
+  balance: 8,
+  apply: 9,
 } as const
 
 type Recipe = NonNullable<Scene['fibers']>[string]
@@ -38,6 +41,7 @@ function strands(
   initial: Matrix4,
   dt: number,
   gravity: Vector3,
+  attached: boolean,
 ) {
   const xyz = asset.positions
   const drag = Math.exp(-settings.damping * dt)
@@ -54,7 +58,8 @@ function strands(
   const nodes = header + count * 12
   const speeds = nodes + count * stride
   const mesh = speeds + (velocities ? 6 * count : 0)
-  const { packet, run } = fixedBatch('fibers_v1', mesh + xyz.length)
+  const tail = mesh + xyz.length
+  const { packet, run } = fixedBatch('fibers_v1', tail + (attached ? attachmentSize : 0))
   packet.set([0, count, minimumRise, dt, drag, spring, bend])
   packet[36] = +velocities
   const data = packet.subarray(nodes, speeds)
@@ -124,7 +129,7 @@ function strands(
     packet.set(inverse.elements, 8)
     packet.set(xyz, mesh)
     solve('deform')
-    const positions = Array.from(packet.subarray(mesh))
+    const positions = Array.from(packet.subarray(mesh, tail))
     return { positions, indices: asset.indices.slice() }
   }
   return {
@@ -136,6 +141,7 @@ function strands(
     correct,
     restoreVelocity,
     addEnergy,
+    attachment: attached ? { state: packet.subarray(tail), solve } : undefined,
     summary: () => ({ count, maxTipDisplacementMm }),
   }
 }
@@ -179,7 +185,14 @@ export function strandSystem(
     const asset = recipe.compressAgainst
       ? fiberGeometry(frame, { ...recipe, compressAgainst: null }).asset
       : frame.model.meshes[frame.model.objects[name].mesh]
-    const system = strands(asset, recipe.dynamics!, pose(0), input.dt, gravity)
+    const system = strands(
+      asset,
+      recipe.dynamics!,
+      pose(0),
+      input.dt,
+      gravity,
+      kg !== undefined && body !== undefined,
+    )
     function reset(seconds: number) {
       system.reset(pose(seconds), body === undefined ? undefined : solver.motion(body))
     }

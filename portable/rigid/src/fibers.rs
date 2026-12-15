@@ -4,6 +4,7 @@ use crate::{
     dot,
     geometry::{add, cross, length, norm2, normalized, scale, sub, vec3, V},
 };
+mod attachment;
 pub const STRIDE: usize = 26;
 pub const ROOT: usize = 2;
 pub const JOINT: usize = 14;
@@ -172,10 +173,16 @@ pub fn run(p: &mut [f64]) -> i32 {
     let (h, rows) = p.split_at_mut(HEADER);
     let count = h[1] as usize;
     let velocities = h[36] != 0.;
-    if count > rows.len() / STRIDE
-        || count as f64 != h[1]
-        || rows.len() != count * (12 + STRIDE + 6 * velocities as usize + 21)
-        || !matches!(h[0], 0. | 1. | 2. | 3. | 4. | 5. | 6.)
+    if count > rows.len() / STRIDE {
+        return -1;
+    }
+    let size = count * (12 + STRIDE + 6 * velocities as usize + 21);
+    if rows.len() != size && rows.len() != size + attachment::SIZE {
+        return -1;
+    }
+    let (rows, load) = rows.split_at_mut(size);
+    if count as f64 != h[1]
+        || !matches!(h[0], 0. | 1. | 2. | 3. | 4. | 5. | 6. | 7. | 8. | 9.)
         || !matches!(h[36], 0. | 1.)
         || !(0.0..=1.).contains(&h[2])
         || h[3] <= 0.
@@ -187,6 +194,9 @@ pub fn run(p: &mut [f64]) -> i32 {
     let (rest, rows) = rows.split_at_mut(12 * count);
     let (data, tail) = rows.split_at_mut(STRIDE * count);
     let (velocity, mesh) = tail.split_at_mut(6 * count * velocities as usize);
+    if mode >= 7 {
+        return attachment::run(mode, h[3], load, data, velocity, mesh);
+    }
     let mut peak: f64 = 0.;
     for (i, row) in data.chunks_exact_mut(STRIDE).enumerate() {
         let rest = &mut rest[12 * i..];
