@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { evaluate, openStudio, openPhysics, type SolverStop } from '../src/sdk.js'
 import { simulate } from '../src/physics.js'
 import { incompatibleSupports } from '../examples/incompatible-supports.js'
-import { jointImpact } from '../examples/joint-stress.js'
+import { conflictingMounts, jointImpact } from '../examples/joint-stress.js'
 
 const stop = { kind: 'solver', metric: 'velocityLimitHits', atLeast: 1 } as const satisfies SolverStop
 
@@ -89,4 +89,20 @@ test('a rejected friction matrix is distinct from an allocated peak', async () =
   })
   assert.ok(sparse.breakpoint?.kind === 'solver')
   assert.equal(sparse.breakpoint.value, sparse.profile!.diagnostics!.peakFrictionEntries)
+})
+
+test('projection limits identify overconstrained mounts at the first unresolved substep', async () => {
+  const run = await simulate(evaluate(conflictingMounts()), 12, 12, {
+    stop: { kind: 'solver', metric: 'jointProjectionLimitHits', atLeast: 1 },
+  })
+  assert.deepEqual(run.breakpoint, {
+    kind: 'solver',
+    metric: 'jointProjectionLimitHits',
+    atLeast: 1,
+    previous: 0,
+    value: 1,
+    tick: 3,
+    substep: 1,
+  })
+  assert.equal(run.solverCounter?.value, 2)
 })

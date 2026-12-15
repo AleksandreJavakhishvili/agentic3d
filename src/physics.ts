@@ -15,6 +15,7 @@ import {
   monitorJointResiduals,
   type JointResidualStop,
   type JointResidualSink,
+  type projectionCounters,
 } from './physics/joint-residual.js'
 import { jointMonitor, type JointReadings, type JointThreshold } from './physics/joint-crossing.js'
 import { rotationAxis } from './physics/rotation-axis.js'
@@ -484,7 +485,7 @@ export type Solver = {
   motion(index: number): { position: Vector3; orientation: Quaternion; velocity: Vector3; spin: Vector3 }
   firstViolation?(): ImpactReport['firstViolation']
   angularProfile?(): { extraSteps: number; splitIntervals: number; maxDivisions: number }
-  diagnostics?(): {
+  diagnostics?(): Partial<typeof projectionCounters> & {
     substeps: number
     motorExtraSteps?: number
     motorRelaxedIntervals?: number

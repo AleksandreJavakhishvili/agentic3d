@@ -2,15 +2,23 @@ import { solverTime } from './solver-time.js'
 import { z } from 'zod'
 import { id } from '../id.js'
 
+export const projectionCounters = {
+  jointProjectionPasses: 0,
+  jointProjectionLimitHits: 0,
+  jointDriftBlocks: 0,
+  jointPoseBlocks: 0,
+  jointProjectionFallbacks: 0,
+}
+
 export const jointResidualStop = z.strictObject({
   kind: z.literal('jointResidual'),
   joint: id.optional(),
-  metric: z.enum(['linearMmS', 'angularRadS']),
+  metric: z.enum(['linearMmS', 'angularRadS', 'linearMm', 'angularRad']),
   atLeast: z
     .number()
     .positive()
     .describe(
-      'Stop after the first tick with this much unwanted speed on locked axes or beyond joint travel limits.',
+      'Stop after the first tick with this much displacement or unwanted speed on locked axes or beyond joint travel limits.',
     ),
 })
 export type JointResidualStop = z.infer<typeof jointResidualStop>
@@ -29,6 +37,8 @@ export function monitorJointResiduals(dt: number, count: number, stop?: JointRes
       joint: string,
       linearMmS: number,
       angularRadS: number,
+      linearMm: number,
+      angularRad: number,
     ) {
       if (stop?.joint !== undefined && stop.joint !== joint) return
       checked++
@@ -42,9 +52,11 @@ export function monitorJointResiduals(dt: number, count: number, stop?: JointRes
       }
       check('linearMmS', linearMmS)
       check('angularRadS', angularRadS)
+      check('linearMm', linearMm)
+      check('angularRad', angularRad)
     },
-    hit: () => first,
-    summary: () => ({ checked, ...peaks }),
+    hit: () => first && { ...first },
+    summary: () => ({ checked, ...structuredClone(peaks) }),
   }
 }
 export type JointResidualSink = ReturnType<typeof monitorJointResiduals>['record']

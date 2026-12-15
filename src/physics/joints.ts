@@ -154,6 +154,16 @@ export function hingeAngle(relative: Quaternion) {
   return Math.atan2(Math.sin(angle), Math.cos(angle))
 }
 
+// Half-angle ratios retain small rotations even if a dot product rounds
+// to one. A hinge/direction lock ignores twist around frame-local X.
+export function jointRotationError(relative: Quaternion, type: Joint['type']) {
+  if (type === 'ball') return 0
+  const { x, y, z, w } = relative
+  return type === 'hinge'
+    ? 2 * Math.atan2(Math.hypot(y, z), Math.hypot(w, x))
+    : 2 * Math.atan2(Math.hypot(x, y, z), Math.abs(w))
+}
+
 export function jointReadings(
   joints: ReturnType<typeof prepareJoints>,
   solver: Solver,
@@ -176,14 +186,14 @@ export function jointReadings(
         config.type === 'slider' ? delta.addScaledVector(axis, -value).length() : delta.length()
       const base = { active, gapMm }
       if (config.type === 'ball') return [name, base]
-      if (config.type === 'fixed') return [name, { ...base, rotationErrorRad: qa.angleTo(qb) }]
-      const axisErrorRad = axis.angleTo(new Vector3(1, 0, 0).applyQuaternion(qb))
+      if (config.type === 'fixed')
+        return [name, { ...base, rotationErrorRad: jointRotationError(relative, config.type) }]
       if (config.type === 'hinge') {
         return [
           name,
           {
             ...base,
-            axisErrorRad,
+            axisErrorRad: jointRotationError(relative, config.type),
             angleRad: hingeAngle(relative),
             speedRadS: second.spin.clone().sub(first.spin).dot(axis),
           },
@@ -201,7 +211,7 @@ export function jointReadings(
         name,
         {
           ...base,
-          rotationErrorRad: qa.angleTo(qb),
+          rotationErrorRad: jointRotationError(relative, config.type),
           travelMm: value,
           speedMmS: velocity.dot(axis) + delta.dot(axisRate),
         },

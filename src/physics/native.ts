@@ -1,5 +1,6 @@
 import { meshContact } from './mesh-contact.js'
 import { solverTime } from './solver-time.js'
+import { projectionCounters } from './joint-residual.js'
 import { nativeJoints } from './native-joints.js'
 import { colliderGroups, compoundMass } from './compound.js'
 import { pairRestitution, atSpeed } from './restitution.js'
@@ -263,6 +264,7 @@ export const backend: PhysicsBackend = {
     const hasAngularContacts = mobile.some((b) => !b.radius)
     const fixed = bodies.filter((b) => !b.invMass)
     const stats = {
+      ...projectionCounters,
       normalBlocks: 0,
       frictionBlocks: 0,
       peakFrictionEntries: 0,
@@ -282,7 +284,7 @@ export const backend: PhysicsBackend = {
     }
     const sweep = makeSweep(fixed, moving)
     const mounts = joints?.length
-      ? nativeJoints(joints, roots, onJointSolve, (b) =>
+      ? nativeJoints(joints, roots, onJointSolve, stats, (b) =>
           b.instance.assembly
             ? (compoundMass(instances, b.instance.assembly.root, groups!.get(b.instance.name)!) ??
               undefined)
@@ -560,7 +562,7 @@ export const backend: PhysicsBackend = {
           else for (const row of group) independent.push(row)
         }
         solveContacts(independent, supported)
-        mounts.velocity(h, linked, stats, integrationStep - 1, subdivision, within, onJointResidual)
+        mounts.velocity(h, linked, integrationStep - 1, subdivision, within, onJointResidual)
       } else solveContacts(constraints, supported)
       audit?.finish()
       // The ballistic prediction includes gravity over h but no friction.

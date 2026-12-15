@@ -53,6 +53,11 @@ const solverStop = z.strictObject({
   kind: z.literal('solver'),
   metric: z.enum([
     'velocityLimitHits',
+    'jointProjectionPasses',
+    'jointProjectionLimitHits',
+    'jointDriftBlocks',
+    'jointPoseBlocks',
+    'jointProjectionFallbacks',
     'frictionBudgetHits',
     'velocityPasses',
     'normalBlocks',

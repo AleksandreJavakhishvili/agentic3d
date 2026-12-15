@@ -4,6 +4,9 @@ import assert from 'node:assert/strict'
 import { conflictingMounts, jointStress } from '../examples/joint-stress.js'
 import { evaluate, openStudio, openPhysics, verifyJointSolves, type JointSolve } from '../src/sdk.js'
 import { simulate } from '../src/physics.js'
+import { Quaternion, Vector3 } from 'three'
+import { jointRotationError } from '../src/physics/joints.js'
+import rotor from '../examples/weighted-rotor.json' with { type: 'json' }
 
 const stop = { kind: 'jointResidual', metric: 'linearMmS', atLeast: 0.01 } as const
 
@@ -370,4 +373,116 @@ test('joint diagnostics keep the first breach and the larger end-of-tick peak', 
   const peak = run.jointResiduals!.linearMmS!
   assert.equal(peak.substep, 2)
   assert.ok(Math.abs(peak.value - 18) < 1e-9)
+})
+
+for (const kind of ['linear', 'angular', 'axial'] as const)
+  test(kind + ' pose errors survive sparse sampling and match game replay', async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const { revision } = await studio.call('replace', {
+      scene: conflictingMounts(kind),
+      base: (await studio.call('inspect', {})).revision,
+      label: kind,
+    })
+    const metric = kind === 'angular' ? 'angularRad' : 'linearMm'
+    const options = {
+      revision,
+      stride: 12,
+      stop: { ...stop, metric, joint: 'first', atLeast: 0.02 },
+      capture: true,
+    } as const
+    const run = await studio.call('simulate', { ...options, steps: 12, profile: true })
+    const trace = await studio.call('trace_game', { ...options, inputs: [{ x: 0, y: 0, ticks: 12 }] })
+    const hit = run.breakpoint
+    assert.ok(hit?.kind === 'jointResidual')
+    assert.deepEqual(
+      [hit.tick, hit.substep, hit.fraction, hit.subdivision, hit.joint],
+      [3, 1, 0.5, 1, 'first'],
+    )
+    assert.deepEqual(trace.breakpoint, hit)
+    assert.deepEqual(trace.jointResiduals, run.jointResiduals)
+    assert.equal(trace.capture?.replay.tick, 3)
+    assert.equal(run.capture?.simulation.tick, 3)
+    const peak = run.jointResiduals![metric]!
+    assert.ok(peak.value > hit.value)
+    const first = run.frames.at(-1)!.joints!.first
+    const expected =
+      kind === 'angular' ? first.rotationErrorRad! : kind === 'axial' ? -first.travelMm! : first.gapMm
+    assert.ok(Math.abs(peak.value - expected) < 1e-12)
+    if (kind !== 'angular') assert.ok(Math.abs(hit.value - 0.05) < 1e-12)
+    const stats = run.profile!.diagnostics!
+    assert.equal(stats.jointProjectionLimitHits, 2)
+    assert.ok(stats.jointProjectionFallbacks! >= 2)
+    assert.equal(stats.jointProjectionPasses, 4 + 2 * 24)
+  })
+
+test('angular error resolves tiny swings, free twist and antiparallel axes', () => {
+  const twist = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 1.4)
+  const swing = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), 1e-10)
+  assert.ok(Math.abs(jointRotationError(swing, 'slider') - 1e-10) < 1e-22)
+  assert.equal(jointRotationError(twist, 'hinge'), 0)
+  assert.equal(jointRotationError(twist, 'ball'), 0)
+  assert.ok(Math.abs(jointRotationError(swing.multiply(twist), 'hinge') - 1e-10) < 1e-22)
+  const flipped = new Quaternion(0, 0, -1, 0)
+  assert.equal(jointRotationError(flipped, 'hinge'), Math.PI)
+  assert.equal(jointRotationError(flipped, 'fixed'), Math.PI)
+})
+
+test('fast free hinge motion stays under pose limits while drift correction is active', async () => {
+  const frame = evaluate(rotor)
+  const run = await simulate(frame, 120, 120, {
+    profile: true,
+    stop: { kind: 'jointResidual', metric: 'angularRad', atLeast: 1e-9 },
+  })
+  assert.equal(run.breakpoint, null)
+  assert.ok(run.frames.at(-1)!.joints!.spindle.angleRad! > 0.9)
+  assert.ok(run.jointResiduals!.linearMm!.value < 1e-8)
+  const stats = run.profile!.diagnostics!
+  assert.ok(stats.jointDriftBlocks! > 0)
+  assert.equal(stats.jointProjectionFallbacks, 0)
+  assert.equal(stats.jointProjectionLimitHits, 0)
+  const stopped = await simulate(frame, 120, 120, {
+    stop: { kind: 'solver', metric: 'jointDriftBlocks', atLeast: 1 },
+  })
+  assert.ok(stopped.breakpoint?.kind === 'solver')
+  assert.equal(stopped.breakpoint.tick, 1)
+})
+
+test('live joint snapshots retain their own first failure and peak', async (t) => {
+  const world = await openPhysics(evaluate(conflictingMounts()), {
+    jointResiduals: { ...stop, metric: 'linearMm' },
+  })
+  t.after(() => world.free())
+  for (let i = 0; i < 3; i++) world.step()
+  const monitor = world.jointResiduals!
+  monitor.hit()!.value = 99
+  monitor.summary().linearMm!.value = 99
+  assert.ok(Math.abs(monitor.hit()!.value - 0.05) < 1e-12)
+  assert.ok(Math.abs(monitor.summary().linearMm!.value - 0.1) < 1e-12)
+})
+
+test('a held hinge beyond its stop remains detectable after angular speed returns to zero', async () => {
+  const scene = conflictingMounts('angular')
+  const joints = scene.physics!.joints!
+  const frame = evaluate({
+    ...scene,
+    physics: {
+      ...scene.physics!,
+      joints: {
+        ...joints,
+        first: { type: 'hinge', a: 'left', b: 'middle', axis: [1, 0, 0], limits: [-0.2, 1] },
+      },
+    },
+  })
+  const run = await simulate(frame, 14, 1, { profile: true })
+  const sample = run.frames.at(-1)!.joints!.first
+  assert.ok(Math.abs(sample.speedRadS!) < 1e-10)
+  assert.ok(sample.axisErrorRad! < 1e-10)
+  // The incompatible supports split the imposed angle between two joints.
+  const other = run.frames.at(-1)!.joints!.second.rotationErrorRad!
+  assert.ok(Math.abs(other - sample.angleRad! - Math.PI / 4) < 1e-10)
+  assert.ok(sample.angleRad! < -0.2)
+  const peak = run.jointResiduals!.angularRad!
+  assert.equal(peak.joint, 'first')
+  assert.ok(Math.abs(peak.value + sample.angleRad! + 0.2) < 1e-10)
 })

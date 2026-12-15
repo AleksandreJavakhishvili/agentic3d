@@ -1,3 +1,4 @@
+import type { projectionCounters } from './joint-residual.js'
 import { contactGroups } from './contact-groups.js'
 import { refineFriction } from './friction-block.js'
 import { prepareNormalRefinement, refineNormals, type ElasticRow } from './normal-block.js'
@@ -8,7 +9,7 @@ import type { Body } from './native.js'
 import { motion, placement, jointAudit, type JointObserver, type Reaction } from './joint-audit.js'
 import type { Assembly } from './assembly-certificate.js'
 import { torque, spinMomentum, type constraint, impulseRow, angularRow } from './impulse.js'
-import { hingeAngle } from './joints.js'
+import { hingeAngle, jointRotationError } from './joints.js'
 
 type Observer = Parameters<NonNullable<Solver['observeMotors']>>[0]
 type Mount = NonNullable<PhysicsInput['joints']>[number]
@@ -22,6 +23,8 @@ type RefinementStats = {
   peakFrictionEntries: number
   frictionBudgetHits: number
 }
+type ProjectionStats = RefinementStats & typeof projectionCounters
+
 type ContactIndex = Map<ContactRow['a'], ContactRow[]>
 
 function restingRows(contacts: ReturnType<typeof constraint>[]) {
@@ -305,6 +308,9 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     },
     equations,
     excess,
+    get rotationError() {
+      return jointRotationError(relative, config.type)
+    },
     poseError: limits ? Math.abs(value - clamp(value, ...limits)) : 0,
     unresolved(h: number) {
       if (locked.some((row) => Math.abs(row.speed()) > 1e-9)) return true
@@ -550,6 +556,7 @@ function jointGroups(constraints: ReturnType<typeof block>[]) {
 // Solve J dq = -error on temporary bodies. Only a curvature solve has
 // a starting inertia and a corresponding physical velocity correction.
 function solveDisplacements(
+  stats: ProjectionStats,
   build: (proxy: (body: Body) => Body) => ElasticRow[],
   drift?: { initial: Map<Body, Quaternion>; h: number },
 ) {
@@ -566,7 +573,10 @@ function solveDisplacements(
     }
     return copy
   }
-  if (!solveMixed(build(proxy), [])) return
+  if (!solveMixed(build(proxy), [], stats)) {
+    stats.jointProjectionFallbacks++
+    return
+  }
   // Large corrections would be clipped by correct(). Leave these to
   // the bounded sequential passes instead of applying a partial impulse.
   if (drift)
@@ -574,8 +584,12 @@ function solveDisplacements(
       if (
         copy.spin.lengthSq() > 0.25 ||
         !Number.isFinite(copy.velocity.lengthSq() + copy.spin.lengthSq())
-      )
+      ) {
+        stats.jointProjectionFallbacks++
         return
+      }
+  if (drift) stats.jointDriftBlocks++
+  else stats.jointPoseBlocks++
   for (const [body, copy] of copies) {
     if (drift && body.invMass) {
       body.velocity.addScaledVector(copy.velocity, 1 / drift.h)
@@ -589,10 +603,10 @@ function needsCorrection(c: JointBlock) {
   return c.poseError > 1e-10 || c.locked.some((row) => Math.abs(row.error) > 1e-10)
 }
 
-function refinePose(constraints: JointBlock[]) {
+function refinePose(constraints: JointBlock[], stats: ProjectionStats) {
   for (const group of jointGroups(constraints)) {
     if (group.length < 2 || !group.some(needsCorrection)) continue
-    solveDisplacements((proxy) => group.flatMap((c) => c.equations(proxy(c.a), proxy(c.b))))
+    solveDisplacements(stats, (proxy) => group.flatMap((c) => c.equations(proxy(c.a), proxy(c.b))))
   }
 }
 
@@ -743,6 +757,7 @@ export function nativeJoints(
   joints: Mount[],
   roots: Body[],
   observations: JointObserver | undefined,
+  stats: ProjectionStats & { velocityPasses: number; velocityLimitHits: number },
   assembly: (b: Body) => Assembly | undefined,
 ) {
   let observer: Observer | undefined
@@ -845,6 +860,7 @@ export function nativeJoints(
     const blocks = group.map((p) => p.acquire())
     if (blocks.some((c) => c.poseError) || !blocks.some(needsCorrection)) return
     solveDisplacements(
+      stats,
       (proxy) =>
         group.flatMap(({ j, a, b }, index) =>
           start.get(j)!.map((r, i) => r.equation(proxy(a), proxy(b), -blocks[index].locked[i].error)),
@@ -919,7 +935,7 @@ export function nativeJoints(
         })
       for (let pass = 0; pass < (constraints.length > 1 ? 16 : 1); pass++)
         for (const constraint of constraints) constraint.velocity(h)
-      refineLocked(h, constraints)
+      refineLocked(h, constraints, [], stats)
       kick(-h / 2)
       for (const group of coupled) {
         group[0].projection.repeat = group.every(
@@ -934,6 +950,7 @@ export function nativeJoints(
     },
     project(h = 0) {
       for (let pass = 0; pass < 24; pass++) {
+        stats.jointProjectionPasses++
         let error = 0
         for (const { j, a, b, acquire, projection } of pairs)
           if (a.enabled && b.enabled)
@@ -945,20 +962,22 @@ export function nativeJoints(
                 projection,
               ),
             )
-        if (error < 1e-10) break
+        if (error < 1e-10) return
         if (pass === 3 && h)
           for (const group of coupled) if (group[0].projection.repeat) refineDrift(group, h)
         if (pass === 15 && pairs.length > 1)
-          refinePose(pairs.filter(({ a, b }) => a.enabled && b.enabled).map(({ acquire }) => acquire()))
+          refinePose(
+            pairs.filter(({ a, b }) => a.enabled && b.enabled).map(({ acquire }) => acquire()),
+            stats,
+          )
       }
+      // The last pass may itself have resolved the remaining error.
+      if (pairs.some(({ a, b, acquire }) => a.enabled && b.enabled && needsCorrection(acquire())))
+        stats.jointProjectionLimitHits++
     },
     velocity(
       h: number,
       groups: ReturnType<typeof constraint>[][],
-      stats: RefinementStats & {
-        velocityPasses: number
-        velocityLimitHits: number
-      },
       index: number,
       subdivision: number,
       within: number,
@@ -1038,16 +1057,30 @@ export function nativeJoints(
       if (record)
         for (const { joint, constraint } of blocks) {
           let linear = 0,
+            gapSquared = 0,
             angular = 0
           for (const row of constraint.locked) {
             const speed = row.speed()
             if (row.angular) angular += speed * speed
-            else linear += speed * speed
+            else {
+              linear += speed * speed
+              gapSquared += row.error * row.error
+            }
           }
           const excess = constraint.excess(h)
           if (joint.config.type === 'hinge') angular += excess * excess
           else linear += excess * excess
-          record(index, subdivision, within, joint.name, Math.sqrt(linear), Math.sqrt(angular))
+          const overrun = constraint.poseError
+          record(
+            index,
+            subdivision,
+            within,
+            joint.name,
+            Math.sqrt(linear),
+            Math.sqrt(angular),
+            Math.sqrt(gapSquared + (joint.config.type === 'slider' ? overrun * overrun : 0)),
+            Math.hypot(constraint.rotationError, joint.config.type === 'hinge' ? overrun : 0),
+          )
         }
       if (sink && capture && blocks.length) {
         const joints = blocks.map((b) => b.constraint.reaction(h, b.target))
