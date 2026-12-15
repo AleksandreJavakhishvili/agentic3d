@@ -190,9 +190,9 @@ export function playGame(frame: Frame, inputs: z.input<typeof inputSchema>): unk
   }
 }
 
-export async function gameScript(frame: Frame, entry: string) {
+export async function gameScript(frame: Frame, entry: string, desktop = false) {
   const rigid =
-    frame.scene.physics?.backend === 'native' || frame.scene.physics?.springs
+    !desktop && (frame.scene.physics?.backend === 'native' || frame.scene.physics?.springs)
       ? await readFile(rigidWasmFile, 'base64')
       : ''
 
@@ -200,6 +200,7 @@ export async function gameScript(frame: Frame, entry: string) {
     __AGENTIC3D_STUDIO_LIGHTS__: JSON.stringify(
       frame.scene.game && 'lighting' in frame.scene.game && frame.scene.game.lighting === 'studio',
     ),
+    __AGENTIC3D_DESKTOP_GAME__: JSON.stringify(desktop),
     __AGENTIC3D_RIGID_WASM__: JSON.stringify(rigid),
     __AGENTIC3D_NATIVE_ONLY__: JSON.stringify(frame.scene.physics?.backend === 'native'),
   })
@@ -210,8 +211,17 @@ export async function packageGame(
   revision: number,
   demo?: Recording,
 ): Promise<{ html: string }> {
+  const page = await gamePage(frame, revision, demo)
+  const folder = await exportDirectory(revision)
+  const html = join(folder, 'index.html')
+  await writeFile(html, page)
+  return { html }
+}
+
+export async function gamePage(frame: Frame, revision: number, demo?: Recording, desktop = false) {
   const flying = isFlight(frame)
   const sandbox = isSandbox(frame)
+  if (desktop && !sandbox) throw Error('Desktop games require sandbox mode')
   if (sandbox) validateSandbox(frame)
   if (demo !== undefined && !sandbox) throw Error('A bundled replay requires a sandbox game')
   const replay = recording.optional().parse(demo)
@@ -224,14 +234,8 @@ export async function packageGame(
     level: sandbox ? undefined : flying ? course(frame) : level(frame),
     revision,
   }).replaceAll('<', '\\u003c')
-  const script = await gameScript(frame, entry)
+  const script = await gameScript(frame, entry, desktop)
   const page = await readFile(new URL('./game/' + template + '.html', import.meta.url), 'utf8')
-  const folder = await exportDirectory(revision)
-  const html = join(folder, 'index.html')
   const scripts = `<script type="application/json" id="data">${data}</script><script>${script}</script>`
-  await writeFile(
-    html,
-    page.replace('<!-- game -->', () => scripts),
-  )
-  return { html }
+  return page.replace('<!-- game -->', () => scripts)
 }

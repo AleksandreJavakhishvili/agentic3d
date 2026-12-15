@@ -13,6 +13,7 @@
     "open": "tsx tools/example.ts",
     "review": "node tools/review.mjs",
     "desktop": "npm run rigid:build && npm run build && node tools/desktop.mjs",
+    "desktop:game": "npm run rigid:build && node --import tsx tools/desktop.mjs --game",
     "desktop:test": "node tools/desktop-test.mjs",
     "verify": "node tools/test.mjs verify",
     "bench:pipeline": "tsx tools/render-pipeline.ts",

@@ -1,6 +1,6 @@
 # Portable optical analysis
 
-The first Rust core feature is Diamond Lab face-up optical tracing. A dependency-free kernel builds a triangle hierarchy and traces double-precision rays. Both WebAssembly and the native executable use the same implementation. The TypeScript reference remains available for portability and comparison. GPU image rendering, game physics and scene authoring keep their existing implementations.
+The first Rust core feature is Diamond Lab face-up optical tracing. A dependency-free kernel builds a triangle hierarchy and traces double-precision rays. Both WebAssembly and the native executable use the same implementation. The TypeScript reference remains available for portability and comparison. The [rigid physics crate](PHYSICS-COVERAGE.md) builds separately for the desktop host and offline games.
 
 ## Build and use
 

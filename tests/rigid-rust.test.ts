@@ -1,8 +1,11 @@
-import './isolated.js'
+import { home } from './isolated.js'
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readFileSync } from 'node:fs'
+import { writeFileSync, readFileSync } from 'node:fs'
 import { Vector3 } from 'three'
+import { solveNormal, wasmNormal } from '../src/physics/rigid-runtime.js'
 import { makeSweep } from '../src/physics/broadphase.js'
 import { makeSweep as reference } from './reference-sweep.js'
 import { rigidWasmFile } from '../src/portable/files.js'
@@ -81,7 +84,7 @@ test('a 65-body contact win runs in the native addon and packaged WASM game', as
       ccd: i === 0,
     }
   }
-  const frame = evaluate({
+  const scene = {
     ...example,
     parts,
     physics: { backend: 'native', gravity: [0, 0, 0], dt: 0.01, bodies },
@@ -98,7 +101,8 @@ test('a 65-body contact win runs in the native addon and packaged WASM game', as
         },
       ],
     },
-  })
+  }
+  const frame = evaluate(scene)
   const world = await openPhysics(frame)
   t.after(() => world.free())
   world.step()
@@ -109,9 +113,21 @@ test('a 65-body contact win runs in the native addon and packaged WASM game', as
   assert.equal(result.status, 'won')
   assert.equal(result.ticks, 20)
   if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, demo)
+  if (process.env.TEST_DESKTOP) {
+    const file = join(home, 'scene.json'),
+      replayFile = join(home, 'replay.json')
+    writeFileSync(file, JSON.stringify(scene))
+    writeFileSync(replayFile, JSON.stringify(demo))
+    execFileSync(
+      process.execPath,
+      ['--import', 'tsx', 'tools/desktop.mjs', '--game', file, replayFile, home],
+      { stdio: 'inherit' },
+    )
+    execFileSync(process.execPath, ['tools/desktop-game-test.mjs', home, '--native'], {
+      stdio: 'inherit',
+    })
+  }
 })
-
-import { solveNormal, wasmNormal } from '../src/physics/rigid-runtime.js'
 
 test('native and wasm normal solves agree on sparse chains, caps and redundant hard locks', () => {
   const browser = wasmNormal(wasm)

@@ -3,15 +3,9 @@ import { maxTicks, totalTicks } from '../recording.js'
 
 const axis = z.number().min(-1).max(1)
 const maxRun = 600
+export const controlsSchema = z.strictObject({ x: axis, y: axis, action: z.boolean().optional() })
 export const inputSchema = z
-  .array(
-    z.strictObject({
-      x: axis,
-      y: axis,
-      action: z.boolean().optional(),
-      ticks: z.int().min(1).max(maxRun),
-    }),
-  )
+  .array(controlsSchema.extend({ ticks: z.int().min(1).max(maxRun) }))
   .max(maxTicks)
   .refine((inputs) => totalTicks(inputs) <= maxTicks, 'Recording exceeds 72000 simulation ticks')
 export const recording = z.strictObject({ inputs: inputSchema })

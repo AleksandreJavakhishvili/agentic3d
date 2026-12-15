@@ -1,6 +1,21 @@
 # Agentic3D for macOS, Windows and Linux
 
-## Build and verify
+## Package a standalone game
+
+Install Node 24, npm dependencies, Electron and stable Rust on the target host. Run `rustup target add wasm32-unknown-unknown` once. A sandbox scene and optional input recording produce an offline app. For a reproducible example, run
+
+```sh
+npm run desktop:game -- examples/return-trip.json examples/replays/return-trip.json
+node tools/desktop-game-test.mjs
+```
+
+The builder replaces `release/Agentic3D Game-<platform>-<arch>` and prints the path to launch. Keep the whole output folder together. The test expects a winning recording and a graphical session. The build uses local Electron and ad hoc signing on macOS. There is no notarization or installer.
+
+The app embeds an evaluated scene. The main process owns a game session and accepts only start, validated controls, snapshot and free requests from the local main frame. The sandboxed game window draws frames, handles audio and collects input. It has no Node integration or workspace access. No viewer server is started. The synchronous bridge incurs one round trip per tick and another per displayed snapshot. Large deformable scenes still need performance testing.
+
+The [physics backend](PHYSICS-COVERAGE.md) follows the scene. Eligible Rust kernels load from the app resources on demand. Return Trip alone does not require those kernels. Run `TEST_DESKTOP=1 TEST_CHROME=1 node --import tsx --test tests/rigid-rust.test.ts` after building to verify the 65-body fixture in a temporary package. This checks the host process loaded the native addon and compares the winning outcome with Node and Chrome. The Chrome game embeds WebAssembly.
+
+## Build and verify the viewer
 
 Run these commands from `studio/` on the target host with Node.js 24 or later, the local npm dependencies and a matching Electron runtime installed. Initialize a project with the CLI or `npm run dev` before launching the viewer.
 
@@ -47,6 +62,6 @@ Start-Process .\release\Agentic3D-win32-x64\Agentic3D.exe -Environment @{ AGENTI
 
 If the checkout moves, rebuild or use the override. The desktop app opens SQLite read-only. Development still uses port 4173 by default and honors `PORT`.
 
-## Runtime boundaries
+## Viewer runtime boundaries
 
 The main process starts the shared GET-only HTTP server on a random port bound to `127.0.0.1`. Closing the last window quits the app and stops the server. Other processes on this computer can read the viewer endpoints while it runs. The renderer uses a temporary session, Chromium sandboxing, context isolation and no Node integration or preload bridge. Requests are limited to the viewer origin and local data and blob URLs. New windows, page navigation and permission requests are denied. The app runs without Blender, an agent, an installer or a background service.

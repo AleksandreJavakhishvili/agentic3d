@@ -6,6 +6,28 @@ import * as T from 'three'
 import type { Frame } from '../types.js'
 import { createSession } from './session.js'
 
+declare const __AGENTIC3D_DESKTOP_GAME__: boolean
+type Session = Awaited<ReturnType<typeof createSession>>
+type Bridge = {
+  start(): Promise<number>
+  step(input: Parameters<Session['step']>[0]): boolean
+  snapshot: Session['visualSnapshot']
+  free(): void
+}
+
+async function openSession(frame: Frame) {
+  if (!__AGENTIC3D_DESKTOP_GAME__) return createSession(frame)
+  const bridge = (window as Window & typeof globalThis & { gameHost: Bridge }).gameHost
+  return {
+    dt: await bridge.start(),
+    finished: false,
+    step(input: Parameters<Bridge['step']>[0]) {
+      this.finished = bridge.step(input)
+    },
+    visualSnapshot: bridge.snapshot,
+    free: bridge.free,
+  }
+}
 const el = (id: string) => document.getElementById(id)!
 const button = (id: string) => el(id) as HTMLButtonElement
 
@@ -176,7 +198,7 @@ async function main() {
   let playback = playbackFor(demo)
   let loadId = 0
   const notice = el('notice')
-  let run = await createSession(frame)
+  let run = await openSession(frame)
   let phase: 'loading' | 'playing' | 'paused' | 'won' | 'lost' = 'loading'
   let last = 0,
     pending = 0,
@@ -271,7 +293,7 @@ async function main() {
     run.free()
     recorder = createRecorder()
     playback = playbackFor(source)
-    run = await createSession(frame)
+    run = await openSession(frame)
     start()
   }
   function toggle() {
