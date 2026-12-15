@@ -1,4 +1,4 @@
-import type { TransitOptions } from '../physics/ray-transit.js'
+import type { TransitOptions, TransitWatch, RayTransit } from '../physics/ray-transit.js'
 import type { SolverStop } from '../physics/monitor.js'
 import type { JointResidualStop } from '../physics/joint-residual.js'
 import type { Crossing, JointThreshold, JointReadings } from '../physics/joint-crossing.js'
@@ -35,6 +35,7 @@ type Observer = {
     impact?: ImpactEvent,
     crossing?: Crossing,
     probe?: ProbeResult,
+    transit?: RayTransit,
   ): void
 }
 export function visibleObjects(
@@ -72,7 +73,12 @@ export async function createSession(frame: Frame, observer?: Observer) {
   // Reserve slot zero for the debugger when it requests a joint stop.
   const jointWatches: JointThreshold[] = observer?.jointStop ? [observer.jointStop] : []
   const watchIndex: number[] = []
+  const rayWatches: TransitWatch[] = []
   for (const [index, { on }] of game.rules.entries()) {
+    if (on.type === 'rayTransit') {
+      watchIndex[index] = rayWatches.length
+      rayWatches.push(on)
+    }
     if (on.type === 'joint') {
       watchIndex[index] = jointWatches.length
       jointWatches.push(on)
@@ -94,6 +100,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
   const world = await openPhysics(frame, {
     auditImpacts: observer?.auditImpacts,
     rayTransit: observer?.rayTransit,
+    rayWatches,
     solverStop: observer?.solverStop,
     jointResiduals: observer?.jointResiduals,
     onJointSolve: observer?.onJointSolve,
@@ -247,7 +254,12 @@ export async function createSession(frame: Frame, observer?: Observer) {
       { on, actions, once, minScore, probe, touching: required },
     ] of game.rules.entries()) {
       let crossing: Crossing | undefined
+      let transit: RayTransit | null = null
       switch (on.type) {
+        case 'rayTransit':
+          transit = world.rayCrossing(watchIndex[index])
+          if (!transit) continue
+          break
         case 'joint':
           crossing = world.jointCrossing(watchIndex[index])
           if (!crossing) continue
@@ -292,10 +304,10 @@ export async function createSession(frame: Frame, observer?: Observer) {
             decision = 'probe'
         }
       }
-      observer?.rule(ticks, index, decision, hits.get(index), crossing, result)
+      observer?.rule(ticks, index, decision, hits.get(index), crossing, result, transit ?? undefined)
       if (decision !== 'fired') continue
       if (once) spent.add(index)
-      const source = 'entity' in on ? on.entity : game.player
+      const source = 'entity' in on ? on.entity : (transit?.hit.body ?? game.player)
       if (on.type === 'timer') emit('timer', source)
       for (const a of actions) {
         switch (a.type) {

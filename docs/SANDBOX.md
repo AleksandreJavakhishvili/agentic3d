@@ -195,6 +195,7 @@ Each fixed tick applies control input, advances the selected solver, collects co
 | enter, exit | entity, optional other | At the boundary of a sensor |
 | contact | entity, other | When two bodies begin touching |
 | impact | entity, other, optional speed and impulse bounds | Once per tick if a rigid contact satisfies every bound |
+| rayTransit | query, optional target | First eligible entry into a finite beam during the tick |
 | joint | joint, metric, direction, at | When a joint crosses the threshold during the physics step |
 | action | none | On the rising edge of the action button |
 | timer | ticks | At every positive multiple of the interval |
@@ -210,6 +211,29 @@ For example, this rule lets the moon jump only from the deck.
   "actions": [{ "type": "impulse", "target": "moon", "vector": [0, 0, 55] }]
 }
 ```
+
+### Beam triggers
+
+In [Switchline](GAME.md#switchline), a gate awards a point when the orb enters its beam. The visible strip is a separate scene part. A rule can hide it after scoring.
+
+```json
+{
+  "on": {
+    "type": "rayTransit",
+    "query": {"origin": [-36, -7, 4], "direction": [0, -1, 0], "maxDistance": 22},
+    "target": "orb"
+  },
+  "once": true,
+  "actions": [
+    {"type": "enable", "target": "gate0", "value": false},
+    {"type": "score", "amount": 1}
+  ]
+}
+```
+
+Each trigger watches one [finite beam](PHYSICS.md#beam-crossings-between-physics-samples). Use a world origin or mount the beam with `from` and `space`. The optional `target` restricts the search to that rigid body and its compound members. A nearer object does not block a crossing. For line of sight, add a ray probe.
+
+The physics step records the first entry independently for each rule. A continuing overlap does not fire again. Rules run in scene order after the step, so earlier actions can affect later probe conditions while the recorded crossings stay fixed. The rule timeline in `trace_game` includes `transit.fraction`, `transit.substep` and `transit.hit`. You can use a separate debugger beam at the same time.
 
 ### Rule probes
 

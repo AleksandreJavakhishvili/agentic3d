@@ -1,0 +1,808 @@
+{
+  "version": 1,
+  "name": "Switchline",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "base": {
+      "kind": "matte",
+      "roughness": 0.32,
+      "color": "#0d2034"
+    },
+    "deck": {
+      "kind": "matte",
+      "roughness": 0.32,
+      "color": "#1d4259"
+    },
+    "track": {
+      "kind": "matte",
+      "roughness": 0.32,
+      "color": "#32718a"
+    },
+    "white": {
+      "kind": "matte",
+      "roughness": 0.32,
+      "color": "#fff2c8"
+    },
+    "gold": {
+      "kind": "matte",
+      "roughness": 0.32,
+      "color": "#ffbc38"
+    },
+    "mint": {
+      "kind": "matte",
+      "roughness": 0.32,
+      "color": "#45edcf"
+    },
+    "red": {
+      "kind": "matte",
+      "roughness": 0.32,
+      "color": "#ff5052"
+    }
+  },
+  "parts": {
+    "base": {
+      "shape": "procedural",
+      "material": "base",
+      "position": [
+        0,
+        0,
+        -4
+      ],
+      "dimensions": [
+        136,
+        80,
+        6
+      ],
+      "asset": "baseShape"
+    },
+    "deck": {
+      "shape": "procedural",
+      "material": "deck",
+      "position": [
+        0,
+        0,
+        -1
+      ],
+      "dimensions": [
+        132,
+        76,
+        2
+      ],
+      "asset": "deckShape"
+    },
+    "orb": {
+      "shape": "sphere",
+      "material": "white",
+      "position": [
+        -52,
+        -18,
+        4
+      ],
+      "dimensions": [
+        8,
+        8,
+        8
+      ]
+    },
+    "end0": {
+      "shape": "box",
+      "material": "track",
+      "position": [
+        -64,
+        0,
+        2
+      ],
+      "dimensions": [
+        3,
+        68,
+        4
+      ]
+    },
+    "end1": {
+      "shape": "box",
+      "material": "track",
+      "position": [
+        64,
+        0,
+        2
+      ],
+      "dimensions": [
+        3,
+        68,
+        4
+      ]
+    },
+    "rail0": {
+      "shape": "box",
+      "material": "track",
+      "position": [
+        0,
+        -35,
+        2
+      ],
+      "dimensions": [
+        130,
+        2,
+        4
+      ]
+    },
+    "rail1": {
+      "shape": "box",
+      "material": "track",
+      "position": [
+        0,
+        35,
+        2
+      ],
+      "dimensions": [
+        130,
+        2,
+        4
+      ]
+    },
+    "hazard0": {
+      "shape": "box",
+      "material": "red",
+      "position": [
+        -36,
+        13.5,
+        4
+      ],
+      "dimensions": [
+        0.7,
+        41,
+        0.7
+      ]
+    },
+    "gate0": {
+      "shape": "box",
+      "material": "mint",
+      "position": [
+        -36,
+        -18,
+        4
+      ],
+      "dimensions": [
+        0.7,
+        22,
+        0.7
+      ]
+    },
+    "post0at7": {
+      "shape": "cylinder",
+      "material": "gold",
+      "position": [
+        -36,
+        -7,
+        2.5
+      ],
+      "dimensions": [
+        2,
+        2,
+        5
+      ]
+    },
+    "post0at29": {
+      "shape": "cylinder",
+      "material": "gold",
+      "position": [
+        -36,
+        -29,
+        2.5
+      ],
+      "dimensions": [
+        2,
+        2,
+        5
+      ]
+    },
+    "hazard1": {
+      "shape": "box",
+      "material": "red",
+      "position": [
+        0,
+        -13.5,
+        4
+      ],
+      "dimensions": [
+        0.7,
+        41,
+        0.7
+      ]
+    },
+    "gate1": {
+      "shape": "box",
+      "material": "mint",
+      "position": [
+        0,
+        18,
+        4
+      ],
+      "dimensions": [
+        0.7,
+        22,
+        0.7
+      ]
+    },
+    "post1at7": {
+      "shape": "cylinder",
+      "material": "gold",
+      "position": [
+        0,
+        7,
+        2.5
+      ],
+      "dimensions": [
+        2,
+        2,
+        5
+      ]
+    },
+    "post1at29": {
+      "shape": "cylinder",
+      "material": "gold",
+      "position": [
+        0,
+        29,
+        2.5
+      ],
+      "dimensions": [
+        2,
+        2,
+        5
+      ]
+    },
+    "hazard2": {
+      "shape": "box",
+      "material": "red",
+      "position": [
+        36,
+        13.5,
+        4
+      ],
+      "dimensions": [
+        0.7,
+        41,
+        0.7
+      ]
+    },
+    "gate2": {
+      "shape": "box",
+      "material": "mint",
+      "position": [
+        36,
+        -18,
+        4
+      ],
+      "dimensions": [
+        0.7,
+        22,
+        0.7
+      ]
+    },
+    "post2at7": {
+      "shape": "cylinder",
+      "material": "gold",
+      "position": [
+        36,
+        -7,
+        2.5
+      ],
+      "dimensions": [
+        2,
+        2,
+        5
+      ]
+    },
+    "post2at29": {
+      "shape": "cylinder",
+      "material": "gold",
+      "position": [
+        36,
+        -29,
+        2.5
+      ],
+      "dimensions": [
+        2,
+        2,
+        5
+      ]
+    },
+    "guide0dot0": {
+      "shape": "cylinder",
+      "material": "track",
+      "position": [
+        -18,
+        -15,
+        0.1
+      ],
+      "dimensions": [
+        1.7,
+        1.7,
+        0.2
+      ]
+    },
+    "guide0dot1": {
+      "shape": "cylinder",
+      "material": "track",
+      "position": [
+        -18,
+        -10,
+        0.1
+      ],
+      "dimensions": [
+        1.7,
+        1.7,
+        0.2
+      ]
+    },
+    "guide0dot2": {
+      "shape": "cylinder",
+      "material": "track",
+      "position": [
+        -18,
+        -5,
+        0.1
+      ],
+      "dimensions": [
+        1.7,
+        1.7,
+        0.2
+      ]
+    },
+    "guide0dot3": {
+      "shape": "cylinder",
+      "material": "track",
+      "position": [
+        -18,
+        0,
+        0.1
+      ],
+      "dimensions": [
+        1.7,
+        1.7,
+        0.2
+      ]
+    },
+    "guide0dot4": {
+      "shape": "cylinder",
+      "material": "track",
+      "position": [
+        -18,
+        5,
+        0.1
+      ],
+      "dimensions": [
+        1.7,
+        1.7,
+        0.2
+      ]
+    },
+    "guide0dot5": {
+      "shape": "cylinder",
+      "material": "track",
+      "position": [
+        -18,
+        10,
+        0.1
+      ],
+      "dimensions": [
+        1.7,
+        1.7,
+        0.2
+      ]
+    },
+    "guide0dot6": {
+      "shape": "cylinder",
+      "material": "track",
+      "position": [
+        -18,
+        15,
+        0.1
+      ],
+      "dimensions": [
+        1.7,
+        1.7,
+        0.2
+      ]
+    },
+    "guide1dot0": {
+      "shape": "cylinder",
+      "material": "track",
+      "position": [
+        18,
+        -15,
+        0.1
+      ],
+      "dimensions": [
+        1.7,
+        1.7,
+        0.2
+      ]
+    },
+    "guide1dot1": {
+      "shape": "cylinder",
+      "material": "track",
+      "position": [
+        18,
+        -10,
+        0.1
+      ],
+      "dimensions": [
+        1.7,
+        1.7,
+        0.2
+      ]
+    },
+    "guide1dot2": {
+      "shape": "cylinder",
+      "material": "track",
+      "position": [
+        18,
+        -5,
+        0.1
+      ],
+      "dimensions": [
+        1.7,
+        1.7,
+        0.2
+      ]
+    },
+    "guide1dot3": {
+      "shape": "cylinder",
+      "material": "track",
+      "position": [
+        18,
+        0,
+        0.1
+      ],
+      "dimensions": [
+        1.7,
+        1.7,
+        0.2
+      ]
+    },
+    "guide1dot4": {
+      "shape": "cylinder",
+      "material": "track",
+      "position": [
+        18,
+        5,
+        0.1
+      ],
+      "dimensions": [
+        1.7,
+        1.7,
+        0.2
+      ]
+    },
+    "guide1dot5": {
+      "shape": "cylinder",
+      "material": "track",
+      "position": [
+        18,
+        10,
+        0.1
+      ],
+      "dimensions": [
+        1.7,
+        1.7,
+        0.2
+      ]
+    },
+    "guide1dot6": {
+      "shape": "cylinder",
+      "material": "track",
+      "position": [
+        18,
+        15,
+        0.1
+      ],
+      "dimensions": [
+        1.7,
+        1.7,
+        0.2
+      ]
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [
+      0,
+      0,
+      -600
+    ],
+    "bodies": {
+      "deck": {
+        "type": "fixed",
+        "shape": "box",
+        "layer": "floor",
+        "friction": 0
+      },
+      "orb": {
+        "type": "dynamic",
+        "shape": "sphere",
+        "layer": "player",
+        "friction": 0
+      },
+      "end0": {
+        "type": "fixed",
+        "shape": "box",
+        "layer": "rail",
+        "friction": 0
+      },
+      "end1": {
+        "type": "fixed",
+        "shape": "box",
+        "layer": "rail",
+        "friction": 0
+      },
+      "rail0": {
+        "type": "fixed",
+        "shape": "box",
+        "layer": "rail",
+        "friction": 0
+      },
+      "rail1": {
+        "type": "fixed",
+        "shape": "box",
+        "layer": "rail",
+        "friction": 0
+      }
+    }
+  },
+  "camera": {
+    "eye": [
+      0,
+      -70,
+      170
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "span": 99
+  },
+  "exposure": 1.25,
+  "lights": {
+    "key": {
+      "position": [
+        -55,
+        -40,
+        130
+      ],
+      "size": 105,
+      "power": 176000,
+      "color": "#fff5de"
+    },
+    "fill": {
+      "position": [
+        62,
+        30,
+        100
+      ],
+      "size": 80,
+      "power": 112000,
+      "color": "#cce9ff"
+    }
+  },
+  "game": {
+    "mode": "sandbox",
+    "player": "orb",
+    "instructions": "Move through the three mint gates. Touching a red beam ends the run.",
+    "goal": 3,
+    "entities": {
+      "orb": {
+        "controller": {
+          "speed": 48,
+          "response": 30
+        }
+      }
+    },
+    "rules": [
+      {
+        "on": {
+          "type": "rayTransit",
+          "query": {
+            "origin": [
+              -36,
+              34,
+              4
+            ],
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "maxDistance": 41
+          },
+          "target": "orb"
+        },
+        "actions": [
+          {
+            "type": "finish",
+            "status": "lost"
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "rayTransit",
+          "query": {
+            "origin": [
+              -36,
+              -7,
+              4
+            ],
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "maxDistance": 22
+          },
+          "target": "orb"
+        },
+        "once": true,
+        "actions": [
+          {
+            "type": "enable",
+            "target": "gate0",
+            "value": false
+          },
+          {
+            "type": "score",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "rayTransit",
+          "query": {
+            "origin": [
+              0,
+              -34,
+              4
+            ],
+            "direction": [
+              0,
+              1,
+              0
+            ],
+            "maxDistance": 41
+          },
+          "target": "orb"
+        },
+        "actions": [
+          {
+            "type": "finish",
+            "status": "lost"
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "rayTransit",
+          "query": {
+            "origin": [
+              0,
+              7,
+              4
+            ],
+            "direction": [
+              0,
+              1,
+              0
+            ],
+            "maxDistance": 22
+          },
+          "target": "orb"
+        },
+        "once": true,
+        "actions": [
+          {
+            "type": "enable",
+            "target": "gate1",
+            "value": false
+          },
+          {
+            "type": "score",
+            "amount": 1
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "rayTransit",
+          "query": {
+            "origin": [
+              36,
+              34,
+              4
+            ],
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "maxDistance": 41
+          },
+          "target": "orb"
+        },
+        "actions": [
+          {
+            "type": "finish",
+            "status": "lost"
+          }
+        ]
+      },
+      {
+        "on": {
+          "type": "rayTransit",
+          "query": {
+            "origin": [
+              36,
+              -7,
+              4
+            ],
+            "direction": [
+              0,
+              -1,
+              0
+            ],
+            "maxDistance": 22
+          },
+          "target": "orb"
+        },
+        "once": true,
+        "actions": [
+          {
+            "type": "enable",
+            "target": "gate2",
+            "value": false
+          },
+          {
+            "type": "score",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "lighting": "studio"
+  },
+  "shapes": {
+    "baseShape": {
+      "kind": "roundedBox",
+      "size": [
+        136,
+        80,
+        6
+      ],
+      "radius": 1.4,
+      "segments": 4
+    },
+    "deckShape": {
+      "kind": "roundedBox",
+      "size": [
+        132,
+        76,
+        2
+      ],
+      "radius": 0.8,
+      "segments": 4
+    },
+    "shield": {
+      "kind": "roundedBox",
+      "size": [
+        9,
+        4,
+        8
+      ],
+      "radius": 1.4,
+      "segments": 4
+    }
+  }
+}

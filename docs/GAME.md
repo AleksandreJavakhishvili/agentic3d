@@ -2,6 +2,24 @@
 
 Open the exported `index.html` in a WebGL 2 browser. The file contains the evaluated scene, Three.js and the game. It works offline and can be moved by itself.
 
+## Switchline
+
+[Scene](../examples/switchline.json) · [Winning input](../examples/replays/switchline.json) · [Beam triggers](SANDBOX.md#beam-triggers)
+
+Choose **Take control** and use WASD or the arrow keys. Roll right through the first mint gate, turn up along the first dotted line, then go right through the center gate. Turn down along the second dotted line and cross the last gate. A red beam ends the run. Press R to restart.
+
+The [replay tests](../tests/beam-rules.test.ts) check both solvers in a disconnected browser. The winning run scores at ticks 34, 214 and 394. Holding Right from the start loses at tick 124. To inspect the first gate and export the replay from the studio directory, run
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/switchline.json >/dev/null
+  node -p "JSON.stringify({...require('./examples/replays/switchline.json'),stride:400,stop:{kind:'rule',index:1}})" | npm run -s x trace_game -
+  node -p "JSON.stringify({replay:require('./examples/replays/switchline.json')})" | npm run -s x package_game -
+)
+```
+
 ## Light Relay
 
 [Scene](../examples/light-relay.json) · [Winning input](../examples/replays/light-relay.json) · [Rule probes](SANDBOX.md#rule-probes)

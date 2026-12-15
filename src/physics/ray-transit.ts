@@ -4,10 +4,17 @@ import { Quaternion, Vector3 } from 'three'
 import { collider, sameOrientation } from './collider.js'
 import { sweepConvex, type Convex } from './convex-cast.js'
 import { queryBatch, type QueryWorld } from './query.js'
-import { expandRays, type RayBatch, type RayHit } from './rays.js'
+import { expandRays, raySchema, type RayQuery, type RayBatch, type RayHit } from './rays.js'
 import { fitted } from './shape-casts.js'
 
 export type TransitOptions = { rays: RayBatch; index: number | 'any' }
+export type TransitWatch = { query: RayQuery; target?: string }
+export function validateBeamTarget({ query, target }: TransitWatch, exists: (name: string) => boolean) {
+  if (target === undefined) return
+  if (!exists(target)) throw Error('Unknown probe body ' + target)
+  if (query.from === target || query.exclude?.includes(target))
+    throw Error('Beam target cannot be its source or excluded')
+}
 export type RayTransit = {
   kind: 'rayTransit'
   index: number
@@ -37,25 +44,43 @@ function segment(direction: Vector3, halfLength: number): Convex {
   }
 }
 
-export function rayTransit({ rays, index }: TransitOptions) {
-  const all = expandRays(rays)
+export function rayTransit(options?: TransitOptions, watches: readonly TransitWatch[] = []) {
+  if (!options && !watches.length) return
+  const index = options?.index ?? 'any'
+  const all = options ? expandRays(options.rays) : []
   if (index !== 'any' && (!Number.isInteger(index) || !all[index]))
     throw Error('Missing rays entry at index ' + index)
-  const batch = index === 'any' ? all : [all[index]]
+  // Slot zero is the debugger's earliest hit across its whole batch.
+  // Independent game rules retain a first hit each, even in the same tick.
+  const batch: (RayQuery & { slot: number; beam: number; target?: string })[] = (
+    index === 'any' ? all : [all[index]]
+  ).map((query, i) => ({
+    ...query,
+    slot: 0,
+    beam: index === 'any' ? i : index,
+  }))
+  watches.forEach(({ query, target }, i) =>
+    batch.push({ ...raySchema.parse(query), slot: i + 1, beam: 0, target }),
+  )
+  const results = new Map<number, RayTransit>()
+  const done = () => results.size === watches.length + Number(!!options)
   let previous: QueryWorld
-  let result: RayTransit | null = null
   return {
     start(world: QueryWorld) {
       previous = world
-      result = null
+      results.clear()
     },
     sample(poses: QueryWorld['poses'], tick: number, substep: number, count: number, lo = 0, hi = 1) {
-      if (result) return
+      if (done()) return
+      const pending = batch.filter((q) => !results.has(q.slot))
       const end = new Map(
-        previous.instances.map((b) => [b.name, collider(b, poses[b.name], poses[b.owner])]),
+        previous.instances.map((b) => [
+          b.name,
+          { ...collider(b, poses[b.name], poses[b.owner]), owner: b.owner },
+        ]),
       )
       const entries = queryBatch(
-        batch,
+        pending,
         previous,
         (q, origin, direction, source) => {
           const half = q.maxDistance / 2
@@ -74,6 +99,7 @@ export function rayTransit({ rays, index }: TransitOptions) {
           const offset = turn ? origin.clone().sub(source!.center) : new Vector3()
           return (target, _range, name) => {
             const next = end.get(name)!
+            if (q.target !== undefined && q.target !== next.owner) return null
             if (
               turn ||
               sourcePath ||
@@ -123,19 +149,21 @@ export function rayTransit({ rays, index }: TransitOptions) {
         if (!entry) continue
         const { time, ...hit } = entry
         const fraction = (substep - 1 + lo + (hi - lo) * time) / count
+        const { slot, beam } = pending[i]
+        const result = results.get(slot)
         if (!result || fraction < result.fraction)
-          result = {
+          results.set(slot, {
             kind: 'rayTransit',
             tick,
             substep,
             fraction,
-            index: index === 'any' ? i : index,
+            index: beam,
             hit,
-          }
+          })
       }
       previous = { ...previous, poses }
     },
-    done: () => result !== null,
-    hit: () => result && structuredClone(result),
+    done,
+    hit: (slot = 0) => structuredClone(results.get(slot) ?? null),
   }
 }

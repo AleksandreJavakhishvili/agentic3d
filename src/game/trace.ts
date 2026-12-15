@@ -1,3 +1,4 @@
+import type { RayTransit } from '../physics/ray-transit.js'
 import type { Crossing } from '../physics/joint-crossing.js'
 import type { JointObserver } from '../physics/joint-audit.js'
 import { impactLogSchema, impactLog, type ImpactEvent } from '../physics/impact-log.js'
@@ -75,6 +76,7 @@ type Entry =
       impact?: ImpactEvent
       crossing?: Crossing
       probe?: ProbeResult
+      transit?: RayTransit
     }
 
 export async function traceGame(
@@ -157,7 +159,7 @@ export async function traceGame(
           (stop.entity === undefined || stop.entity === e.entity || stop.entity === e.other),
       )
     },
-    rule(tick, index, decision, impact, crossing, probe) {
+    rule(tick, index, decision, impact, crossing, probe, transit) {
       rules[index][decision]++
       record(
         {
@@ -168,6 +170,7 @@ export async function traceGame(
           ...(impact && { impact }),
           ...(crossing && { crossing }),
           ...(probe && { probe }),
+          ...(transit && { transit }),
         },
         stop?.kind === 'rule' && stop.index === index && stop.decision === decision,
       )

@@ -1,3 +1,4 @@
+import { validateBeamTarget } from '../physics/ray-transit.js'
 import { raySchema, type RayHit } from '../physics/rays.js'
 import { castsSchema, type ShapeHit } from '../physics/shape-casts.js'
 import { crossingFields, validateCrossing } from '../physics/joint-crossing.js'
@@ -56,6 +57,17 @@ const action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('finish'), status: z.enum(['won', 'lost']) }),
 ])
 const trigger = z.discriminatedUnion('type', [
+  z
+    .strictObject({
+      type: z.literal('rayTransit'),
+      query: raySchema,
+      target: name
+        .optional()
+        .describe('Only consider entries by this rigid body, including its compound members.'),
+    })
+    .describe(
+      'First entry into a finite beam during the physics tick, including crossings between samples.',
+    ),
   z.strictObject({ type: z.literal('joint'), ...crossingFields }),
   z.strictObject({ type: z.literal('enter'), entity: name, other: name.optional() }),
   z.strictObject({ type: z.literal('exit'), entity: name, other: name.optional() }),
@@ -147,13 +159,15 @@ export function validateSandbox(frame: Frame) {
   }
   const layers = new Set(Object.values(bodies).map((body) => body.layer ?? 'default'))
   for (const { on, actions, touching, probe } of game.rules) {
-    if (probe) {
-      const { from, exclude = [], layers: requested = [] } = probe.query
-      for (const id of [from, probe.target, ...exclude])
+    for (const condition of [probe, on.type === 'rayTransit' ? on : undefined]) {
+      if (!condition) continue
+      const { from, exclude = [], layers: requested = [] } = condition.query
+      for (const id of [from, probe?.target, ...exclude])
         if (id !== undefined && !Object.hasOwn(bodies, id)) throw Error('Unknown probe body ' + id)
       for (const layer of requested)
         if (!layers.has(layer)) throw Error('Unknown collision layer ' + layer)
     }
+    if (on.type === 'rayTransit') validateBeamTarget(on, (id) => Object.hasOwn(bodies, id))
     if (on.type === 'joint') validateCrossing(on, physics.joints)
     if (touching) {
       check(touching[0], 'body')

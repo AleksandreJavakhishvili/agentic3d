@@ -1,5 +1,10 @@
 import { observationTimes } from './physics/observation.js'
-import { rayTransit, type TransitOptions } from './physics/ray-transit.js'
+import {
+  rayTransit,
+  validateBeamTarget,
+  type TransitWatch,
+  type TransitOptions,
+} from './physics/ray-transit.js'
 import {
   monitorJointResiduals,
   type JointResidualStop,
@@ -445,6 +450,7 @@ export async function openPhysics(
     onMotor?: MotorSink
     onJointSolve?: JointObserver
     rayTransit?: TransitOptions
+    rayWatches?: readonly TransitWatch[]
     solverStop?: SolverStop
     jointResiduals?: boolean | JointResidualStop
     jointWatches?: readonly JointThreshold[]
@@ -473,7 +479,9 @@ export async function openPhysics(
     if (!input.instances.some((i) => i.name === name && i.config.type === 'dynamic'))
       throw Error('Expected dynamic carrier: ' + name)
   }
-  const transit = options.rayTransit && rayTransit(options.rayTransit)
+  for (const watch of options.rayWatches ?? [])
+    validateBeamTarget(watch, (id) => input.instances.some((b) => b.owner === id))
+  const transit = rayTransit(options.rayTransit, options.rayWatches)
   const { instances, dt } = input
   const count = frame.scene.physics?.substeps ?? 1
   if (options.fiberProbe) {
@@ -711,6 +719,7 @@ export async function openPhysics(
     hasJoints: !!input.joints?.length,
     jointResiduals: residuals,
     rayTransit: () => transit?.hit() ?? null,
+    rayCrossing: (index: number) => (index >= 0 ? (transit?.hit(index + 1) ?? null) : null),
     solverHit: () => solverMonitor?.hit() ?? null,
     setMotorTarget(name: string, target: number) {
       check()
