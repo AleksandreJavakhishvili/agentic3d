@@ -2,6 +2,8 @@ import type { projectionCounters } from './joint-residual.js'
 import { contactGroups } from './contact-groups.js'
 import { refineFriction } from './friction-block.js'
 import { prepareNormalRefinement, refineNormals, type ElasticRow } from './normal-block.js'
+import { jointKernel } from './rigid-runtime.js'
+import { indexContacts, packContacts, readContacts, type BodyIds } from './relax.js'
 import { velocityDrive } from './velocity-drive.js'
 import { Quaternion, Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
@@ -146,7 +148,18 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         },
       }
     }
-    return { response, diagonal, dot, speed, push, error, couple, angular, equation }
+    function pack(packet: Float64Array, at: number) {
+      linear.toArray(packet, at)
+      first.toArray(packet, at + 3)
+      second.toArray(packet, at + 6)
+      response.linear.toArray(packet, at + 9)
+      response.first.toArray(packet, at + 12)
+      response.second.toArray(packet, at + 15)
+      packet[at + 18] = diagonal
+      if (couple) couple.toArray(packet, at + 19)
+      else packet.fill(0, at + 19, at + 22)
+    }
+    return { response, diagonal, dot, speed, push, error, couple, angular, equation, pack }
   }
   for (let i = config.type === 'slider' ? 1 : 0; i < 3; i++)
     locked.push(row(axes[i], false, delta.dot(axes[i])))
@@ -220,7 +233,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
   let driveGain = 0,
     driveTarget = 0,
     driveCap = 0
-  let restingKick: (() => number) | undefined
+  let restingKick: ContactTerms | undefined
   let driveLoad = 0,
     driveSpeed = 0
   function proposal(h: number, free: number, load = driveLoad) {
@@ -262,6 +275,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     }
     return rows
   }
+  let projectedSpeed: number | undefined
   const speedBefore = observe && motor && axial ? axial.speed() : 0
   let applied = 0,
     stopped = 0
@@ -283,7 +297,9 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       const total = (drive.normal.total() + stop) * axial!.diagonal
       const speed = axial!.speed()
       const free = speed - total
-      const load = restingKick ? axialAcceleration(axial!.response) + restingKick() / h : driveLoad
+      const load = restingKick
+        ? axialAcceleration(axial!.response) + contactKick(restingKick) / h
+        : driveLoad
       const p = proposal(h, free, load)
       const trial = free + p.impulse
       const safe = limits ? clamp(trial, lower(h), upper(h)) : trial
@@ -449,8 +465,10 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
           type: config.type,
           seconds,
           impulse: applied / axial.diagonal,
-          speedBefore: intervalStart ?? speedBefore,
-          ...(intervalStart !== undefined && { speedBeforeSolve: speedBefore }),
+          speedBefore: intervalStart ?? projectedSpeed ?? speedBefore,
+          ...((intervalStart !== undefined || projectedSpeed !== undefined) && {
+            speedBeforeSolve: speedBefore,
+          }),
           speedAfter: axial.speed(),
         })
     },
@@ -494,24 +512,12 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       }
       collect(a, first, -1)
       collect(b, second, 1)
-      if (terms.length)
-        return () => {
-          let kick = 0
-          for (const { row, weight } of terms) kick += weight * row.total()
-          return kick
-        }
+      if (terms.length) return terms
     },
-    velocity(h: number, target?: number, contactKick?: () => number) {
-      for (const r of locked) r.push(-r.speed() / r.diagonal)
-      if (!axial || (!limits && target === undefined)) return
-      // During preparation the motor has not acted yet. Applying a stop to
-      // the external half-kick alone would launch a balanced drive off the
-      // stop. Predicted travel and the final coupled solve enforce its limits.
-      if (target === undefined && motor && 'velocity' in motor && motor.predictTravel) return
-      // Remove the previous axial response before solving the implicit
-      // drive and unilateral stop together. Both use the same speed.
-      const previous = applied + stopped
-      const speed = axial.speed()
+    velocityBlock(h: number, target?: number, terms?: ContactTerms) {
+      // Predicted drives enforce stops during drift and the final solve.
+      const axis =
+        axial && (limits || target !== undefined) && !(target === undefined && mode) ? axial : undefined
       const k = motor && 'position' in motor ? motor.stiffness : 0
       const gain = motor ? motor.damping + h * k : 0
       const drive =
@@ -520,35 +526,169 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
             ? motor.damping * target
             : k * (target - value)
           : 0
-      driveCap = motor && target !== undefined ? motor.maxEffort * h : 0
+      const coupled = !!(axis && motor && integrated && target !== undefined)
+      driveCap = axis && motor && target !== undefined ? motor.maxEffort * h : 0
       driveGain = gain
       driveTarget = drive
-      const cap = driveCap * axial.diagonal
-      if (motor && integrated && target !== undefined) {
-        // Recompute using the current accumulated impulse on every
-        // pass. Impacts and other joints stay in the starting speed.
-        driveSpeed = target
-        restingKick = contactKick
-        driveLoad = axialAcceleration(axial.response) + (contactKick?.() ?? 0) / h
-        const p = proposal(h, speed - previous)
-        applied = p.impulse
-      } else
-        applied = clamp((previous * (h * gain) + h * (drive - gain * speed)) / (1 + h * gain), -cap, cap)
-      stopped = 0
-      let change = applied - previous
-      if (limits) {
-        const trial = speed + change
-        const safe = clamp(trial, lower(h), upper(h))
-        if (safe !== trial) {
-          change = safe - speed
-          applied = clamp(h * (drive - gain * safe), -cap, cap)
-          stopped = previous + change - applied
-        }
+      driveSpeed = target ?? 0
+      restingKick = coupled ? terms : undefined
+      const load = restingKick ?? []
+      return {
+        a,
+        b,
+        needsSlots: load.length > 0,
+        size: 15 + 22 * (locked.length + Number(!!axis)) + 2 * load.length,
+        pack(p: Float64Array, at: number, ids: BodyIds, slots: Map<ContactRow, number>) {
+          p.set(
+            [
+              ids.get(a)!,
+              ids.get(b)!,
+              a.invMass,
+              b.invMass,
+              locked.length,
+              axis ? (coupled ? 2 : 1) : 0,
+              limits ? lower(h) : -Number.MAX_VALUE,
+              limits ? upper(h) : Number.MAX_VALUE,
+              gain,
+              drive,
+              axis ? driveCap * axis.diagonal : 0,
+              driveSpeed,
+              coupled ? axialAcceleration(axis!.response) : 0,
+              coupled ? motor!.maxEffort * axis!.diagonal : 0,
+              load.length,
+            ],
+            at,
+          )
+          at += 15
+          for (const r of locked) {
+            r.pack(p, at)
+            at += 22
+          }
+          if (axis) {
+            axis.pack(p, at)
+            at += 22
+          }
+          for (const { row, weight } of load) {
+            p[at++] = slots.get(row)!
+            p[at++] = weight
+          }
+        },
+        write(p: Float64Array, at: number) {
+          p[at] = applied
+          p[at + 1] = stopped
+          p[at + 2] = driveLoad
+          p[at + 9] = Number(!!observe && !!axis && !!motor && !mode && target !== undefined)
+          p[at + 10] = speedBefore
+          if (reaction) {
+            reaction.linear.toArray(p, at + 3)
+            reaction.couple.toArray(p, at + 6)
+          } else p.fill(0, at + 3, at + 9)
+        },
+        read(p: Float64Array, at: number) {
+          applied = p[at]
+          stopped = p[at + 1]
+          driveLoad = p[at + 2]
+          if (p[at + 9] && p[at + 10] !== speedBefore) projectedSpeed = p[at + 10]
+          if (reaction) {
+            reaction.linear.fromArray(p, at + 3)
+            reaction.couple.fromArray(p, at + 6)
+          }
+        },
       }
-      axial.push(change / axial.diagonal)
     },
   }
 }
+
+type ContactTerms = { row: ContactRow; weight: number }[]
+function contactKick(terms: ContactTerms) {
+  let kick = 0
+  for (const { row, weight } of terms) kick += weight * row.total()
+  return kick
+}
+type VelocityBlock = ReturnType<JointBlock['velocityBlock']>
+
+// Batch a complete interval. Only the coupled block corrections interrupt
+// the Rust iteration loop. Write their corrected velocities back on resume.
+function jointIterations() {
+  let scratch = new Float64Array(0)
+  let run: ReturnType<typeof jointKernel> | undefined
+  const slots = new Map<ContactRow, number>()
+  return (
+    h: number,
+    blocks: VelocityBlock[],
+    contacts: Contact[],
+    refinements: (() => boolean)[],
+    stats: RefinementStats & { velocityPasses: number; velocityLimitHits: number },
+    correct: () => void,
+  ) => {
+    if (!blocks.length && !contacts.length) return
+    run ??= jointKernel()
+    const ids: BodyIds = new Map()
+    indexContacts(contacts, ids)
+    if (contacts.length && blocks.some((block) => block.needsSlots)) {
+      for (let i = 0; i < contacts.length; i++) {
+        const c = contacts[i]
+        slots.set(c.normal, i * 4)
+        slots.set(c.u, i * 4 + 1)
+        slots.set(c.v, i * 4 + 2)
+      }
+    }
+    const geometry = 9 + 66 * contacts.length
+    let loads = geometry
+    for (const block of blocks) {
+      if (!ids.has(block.a)) ids.set(block.a, ids.size + 1)
+      if (!ids.has(block.b)) ids.set(block.b, ids.size + 1)
+      loads += block.size
+    }
+    const jointState = loads + 4 * contacts.length + 6 * ids.size
+    const size = jointState + 11 * blocks.length
+    if (scratch.length < size) scratch = new Float64Array(Math.max(size, scratch.length * 2))
+    const packet = scratch.length === size ? scratch : scratch.subarray(0, size)
+    const first = contacts.length || blocks.length > 1 ? 16 : 1
+    packet.set([
+      contacts.length,
+      ids.size,
+      blocks.length,
+      h,
+      0,
+      first,
+      Number(!!refinements.length),
+      loads,
+      0,
+    ])
+    let offset = geometry
+    for (const block of blocks) {
+      block.pack(packet, offset, ids, slots)
+      offset += block.size
+    }
+    if (slots.size) slots.clear()
+    for (;;) {
+      packContacts(contacts, ids, packet, 9, loads)
+      for (let i = 0; i < blocks.length; i++) blocks[i].write(packet, jointState + 11 * i)
+      const result = run(packet)
+      if (result < 0) throw Error('Invalid rigid joint iteration packet')
+      readContacts(contacts, ids, packet, loads)
+      for (let i = 0; i < blocks.length; i++) blocks[i].read(packet, jointState + 11 * i)
+      if (result >= 256) {
+        for (const refine of refinements) if (refine()) stats.normalBlocks++
+        packet[4] = result - 256
+        packet[8] = 1
+        continue
+      }
+      if (packet[5] === 16) correct()
+      if (!contacts.length) return
+      if (result || packet[5] === 128) {
+        stats.velocityPasses += result || 128
+        if (!result) stats.velocityLimitHits++
+        return
+      }
+      packet[4] = 16
+      packet[5] = 128
+      packet[8] = 0
+    }
+  }
+}
+
 function jointGroups(constraints: ReturnType<typeof block>[]) {
   return contactGroups(constraints, (c) => [c.a, c.b].filter((body) => body.invMass))
 }
@@ -760,6 +900,7 @@ export function nativeJoints(
   stats: ProjectionStats & { velocityPasses: number; velocityLimitHits: number },
   assembly: (b: Body) => Assembly | undefined,
 ) {
+  const iterate = jointIterations()
   let observer: Observer | undefined
   const attached = new Set(joints.flatMap(({ config }) => [config.a, config.b]))
   const excluded = new Map<string, Set<string>>()
@@ -950,9 +1091,14 @@ export function nativeJoints(
           if (c.locked.every((r) => Math.abs(r.error) < 1e-6)) start.set(j, c.locked)
           return c
         })
-      for (let pass = 0; pass < (constraints.length > 1 ? 16 : 1); pass++)
-        for (const constraint of constraints) constraint.velocity(h)
-      refineLocked(h, constraints, [], stats)
+      iterate(
+        h,
+        constraints.map((c) => c.velocityBlock(h)),
+        [],
+        [],
+        stats,
+        () => refineLocked(h, constraints, [], stats),
+      )
       kick(-h / 2)
       for (const group of coupled) {
         group[0].projection.repeat = group.every(
@@ -1037,44 +1183,22 @@ export function nativeJoints(
           contactLoad: constraint.contactLoad(resting),
         }
       })
-      // Reuse the same rows for every pass, including accumulated friction
-      // and motor effort. A blocked motor must not drive through a stop.
-      const passes = contacts.length ? 128 : blocks.length > 1 ? 16 : 1
-      for (let i = 0; i < passes; i++) {
-        let change = 0
-        for (const contact of contacts) change = Math.max(change, contact(true, 1))
-        // Follow each normal block with a scalar pass so friction sees
-        // the revised normal budget before testing convergence.
-        if (i >= 2 && i % 2 === 0 && change >= 1e-11)
-          for (const refine of refinements)
-            if (refine()) {
-              stats.normalBlocks++
-              change = Infinity
-            }
-        for (const { constraint, target, contactLoad } of blocks)
-          constraint.velocity(h, target, contactLoad)
-        if (contacts.length) {
-          // Try one coupled correction after the scalar warmup. Retain
-          // the remaining passes for groups that exceed the work budget.
-          if (i === 15)
-            refineLocked(
-              h,
-              blocks.map((b) => b.constraint),
-              contacts,
-              stats,
-            )
-          stats.velocityPasses++
-          if (i >= 15 && change < 1e-11) break
-          if (i + 1 === passes) stats.velocityLimitHits++
-        }
-      }
-      if (!contacts.length && blocks.length > 1)
-        refineLocked(
-          h,
-          blocks.map((b) => b.constraint),
-          contacts,
-          stats,
-        )
+      iterate(
+        h,
+        blocks.map(({ constraint, target, contactLoad }) =>
+          constraint.velocityBlock(h, target, contactLoad),
+        ),
+        contacts,
+        refinements,
+        stats,
+        () =>
+          refineLocked(
+            h,
+            blocks.map((b) => b.constraint),
+            contacts,
+            stats,
+          ),
+      )
       if (record)
         for (const { joint, constraint } of blocks) {
           let linear = 0,

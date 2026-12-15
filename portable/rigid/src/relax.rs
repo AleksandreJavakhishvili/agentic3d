@@ -177,14 +177,8 @@ pub fn run(packet: &mut [f64]) -> i32 {
     }
     let (header, state) = packet.split_at_mut(5 + 66 * n);
     let axes = &header[5..];
-    for row in axes.chunks_exact(66) {
-        if row[0] == row[1]
-            || row[..2]
-                .iter()
-                .any(|x| *x < 1. || *x > m as f64 || x.fract() != 0.)
-        {
-            return -1;
-        }
+    if !valid_endpoints(axes, m) {
+        return -1;
     }
     let (loads, bodies) = state.split_at_mut(4 * n);
     let mut solve = |p| {
@@ -244,6 +238,23 @@ fn iterations(
         }
     }
     0
+}
+
+pub(super) fn valid_endpoints(axes: &[f64], m: usize) -> bool {
+    axes.chunks_exact(66).all(|row| {
+        row[0] != row[1]
+            && row[..2]
+                .iter()
+                .all(|x| *x >= 1. && *x <= m as f64 && x.fract() == 0.)
+    })
+}
+
+pub(super) fn mixed_pass(axes: &[f64], loads: &mut [f64], bodies: &mut [f64]) -> f64 {
+    let mut change = 0f64;
+    for (row, load) in axes.chunks_exact(66).zip(loads.chunks_exact_mut(4)) {
+        change = change.max(contact(None, row, load, bodies, true, 1.));
+    }
+    change
 }
 
 #[cfg(test)]

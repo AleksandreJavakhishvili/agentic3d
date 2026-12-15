@@ -8,7 +8,14 @@ import { Vector3 } from 'three'
 import { sphere } from '../verification/central.js'
 import { contactRelaxation } from '../src/physics/relax.js'
 import { constraint, impulseRow } from '../src/physics/impulse.js'
-import { solveNormal, wasmNormal, solveFriction, wasmFriction } from '../src/physics/rigid-runtime.js'
+import {
+  driveKernel,
+  jointKernel,
+  solveNormal,
+  wasmNormal,
+  solveFriction,
+  wasmFriction,
+} from '../src/physics/rigid-runtime.js'
 import { makeSweep } from '../src/physics/broadphase.js'
 import { makeSweep as reference } from './reference-sweep.js'
 import { rigidWasmFile } from '../src/portable/files.js'
@@ -18,6 +25,62 @@ import { replay } from '../src/game/session.js'
 import example from '../examples/physics.json' with { type: 'json' }
 
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+test('native and WASM motor integration match a unit-mass driven joint', () => {
+  const bindings = [undefined, wasm].map((module) => ({
+    drive: driveKernel(module),
+    joint: jointKernel(module),
+  }))
+  for (const [h, target, damping, external, cap] of [
+    [1e-10, 2, 0.001, 0, 10],
+    [0.25, 1, 4, 0, 10],
+    [0.5, -3, 5, 2, 1],
+    [0.75, 0.1, 12, 5, 2],
+  ]) {
+    const [native, browser] = bindings.map(({ drive, joint }) => {
+      const motor = new Float64Array(9)
+      motor.set([h, target, damping, external, cap])
+      assert.equal(drive(motor), 0)
+      // Fixed A and unit mass B. One unlocked x axis, no contacts.
+      const packet = new Float64Array(69)
+      packet.set([
+        0,
+        2,
+        1,
+        h,
+        0,
+        1,
+        0,
+        46,
+        0,
+        1,
+        2,
+        0,
+        1,
+        0,
+        2,
+        -100,
+        100,
+        damping,
+        damping * target,
+        cap * h,
+        target,
+        external,
+        cap,
+        0,
+      ])
+      packet[24] = packet[33] = packet[42] = 1
+      packet[52] = external * h
+      assert.equal(joint(packet), 0)
+      assert.equal(packet[58], motor[7])
+      assert.equal(packet[52], external * h + motor[7])
+      assert.ok(Math.abs(motor[7]) <= cap * h)
+      if (!external) assert.ok(Math.abs(motor[7] + target * Math.expm1(-damping * h)) < 1e-15)
+      return { motor, packet }
+    })
+    assert.deepEqual(browser, native)
+  }
+})
+
 test('native Rust and WASM match independent pair enumeration and the legacy sweep', () => {
   let seed = 42
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296

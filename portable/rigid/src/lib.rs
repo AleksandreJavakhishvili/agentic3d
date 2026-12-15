@@ -133,28 +133,10 @@ mod wasm {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn bounds_and_order() {
-        let mut s = Sweep::default();
-        let mut out = [0; 128];
-        let mut rows = [
-            0., 0., 0., 1., 2., 0., 0., 1., 1., 0., 0., 1., 1., 1., 1., -1.,
-        ];
-        assert_eq!(s.run(&rows, 2, &mut out), 2);
-        assert_eq!(&out[..5], &[3, 5, 5, 0, 1]);
-        rows[15] = 1.;
-        assert_eq!(s.run(&rows, 2, &mut out), 5);
-        assert_eq!(&out[..8], &[3, 6, 8, 0, 1, 3, 0, 1]);
-        assert_eq!(s.run(&rows, 5, &mut out), -2);
-        assert_eq!(s.run(&rows, 2, &mut out[..1]), -2);
-        rows[1] = f64::NAN;
-        assert_eq!(s.run(&rows, 2, &mut out), -2);
-        assert_eq!(s.run(&[0.; 400], 0, &mut [0; 6400]), -1);
-    }
-}
+// Synchronous single-buffer calls borrow the typed array for the call only.
+// The alias lets napi-derive use FromNapiValue for the slice.
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+type Packet<'a> = &'a mut [f64];
 
 mod normal;
 thread_local! {static NORMAL:RefCell<normal::Solver>=RefCell::new(normal::Solver::default());}
@@ -164,12 +146,20 @@ fn solve(packet: &mut [f64], refine: bool) -> i32 {
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "normal_v1")]
-pub fn normal_v1(mut packet: napi::bindgen_prelude::Float64Array, refine: bool) -> i32 {
-    solve(&mut packet, refine)
+pub fn normal_v1(packet: Packet<'_>, refine: bool) -> i32 {
+    solve(packet, refine)
 }
 
 #[cfg(target_arch = "wasm32")]
 mod solver_wasm {
+    #[no_mangle]
+    pub extern "C" fn joint_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| joint::run(p))
+    }
+    #[no_mangle]
+    pub extern "C" fn drive_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| drive::run(p))
+    }
     #[no_mangle]
     pub extern "C" fn relax_v1() -> i32 {
         PACKET.with_borrow_mut(|p| relax::run(p))
@@ -204,15 +194,15 @@ fn friction_solve(packet: &mut [f64], refine: bool) -> i32 {
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "friction_v1")]
-pub fn friction_v1(mut packet: napi::bindgen_prelude::Float64Array, refine: bool) -> i32 {
-    friction_solve(&mut packet, refine)
+pub fn friction_v1(packet: Packet<'_>, refine: bool) -> i32 {
+    friction_solve(packet, refine)
 }
 
 mod relax;
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "relax_v1")]
-pub fn relax_v1(mut packet: napi::bindgen_prelude::Float64Array) -> i32 {
-    relax::run(&mut packet)
+pub fn relax_v1(packet: Packet<'_>) -> i32 {
+    relax::run(packet)
 }
 
 // Identical scaled Euclidean norm on native and WASM, independent of libm.
@@ -228,4 +218,41 @@ fn hypot(x: f64, y: f64) -> f64 {
 #[inline(always)]
 fn dot(a: &[f64], b: &[f64]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+mod drive;
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "drive_v1")]
+pub fn drive_v1(packet: Packet<'_>) -> i32 {
+    drive::run(packet)
+}
+
+mod joint;
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "joint_v1")]
+pub fn joint_v1(packet: Packet<'_>) -> i32 {
+    joint::run(packet)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bounds_and_order() {
+        let mut s = Sweep::default();
+        let mut out = [0; 128];
+        let mut rows = [
+            0., 0., 0., 1., 2., 0., 0., 1., 1., 0., 0., 1., 1., 1., 1., -1.,
+        ];
+        assert_eq!(s.run(&rows, 2, &mut out), 2);
+        assert_eq!(&out[..5], &[3, 5, 5, 0, 1]);
+        rows[15] = 1.;
+        assert_eq!(s.run(&rows, 2, &mut out), 5);
+        assert_eq!(&out[..8], &[3, 6, 8, 0, 1, 3, 0, 1]);
+        assert_eq!(s.run(&rows, 5, &mut out), -2);
+        assert_eq!(s.run(&rows, 2, &mut out[..1]), -2);
+        rows[1] = f64::NAN;
+        assert_eq!(s.run(&rows, 2, &mut out), -2);
+        assert_eq!(s.run(&[0.; 400], 0, &mut [0; 6400]), -1);
+    }
 }

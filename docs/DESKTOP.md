@@ -13,7 +13,7 @@ The builder replaces `release/Agentic3D Game-<platform>-<arch>` and prints the p
 
 The app embeds an evaluated scene. The main process owns a game session and accepts only start, validated controls, snapshot and free requests from the local main frame. The sandboxed game window draws frames, handles audio and collects input. It has no Node integration or workspace access. No viewer server is started. The synchronous bridge incurs one round trip per tick and another per displayed snapshot. Large deformable scenes still need performance testing.
 
-The [physics backend](PHYSICS-COVERAGE.md) follows the scene. Eligible Rust kernels load from the app resources on demand. Return Trip alone does not require those kernels. Run `TEST_DESKTOP=1 TEST_CHROME=1 node --import tsx --test tests/rigid-rust.test.ts` after building to verify the 65-body fixture in a temporary package. This checks the host process loaded the native addon and compares the winning outcome with Node and Chrome. The Chrome game embeds WebAssembly.
+The [physics backend](PHYSICS-COVERAGE.md) follows the scene. Eligible Rust kernels load from the app resources on demand. Return Trip exercises the Rust joint solver. Add the output directory and `--native` to the test command to require the native addon. Run `TEST_DESKTOP=1 TEST_CHROME=1 node --import tsx --test tests/rigid-rust.test.ts` after building to verify the 65-body fixture in a temporary package. This checks the host process loaded the native addon and compares the winning outcome with Node and Chrome. The Chrome game embeds WebAssembly.
 
 ## Build and verify the viewer
 

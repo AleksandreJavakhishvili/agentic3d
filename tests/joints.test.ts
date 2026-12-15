@@ -191,6 +191,8 @@ for (const backend of ['native', 'rapier'] as const) {
         })
         const last = replayEnergy.samples.at(-1)!
         assert.equal(last.tick, win.ticks)
+        assert.ok(Math.abs(last.energy!.residualJ) < 2e-8)
+        assert.ok(last.energy!.peakGain.valueJ < 5e-8)
         const { motors, motorWorkJ } = last.energy!
         assert.ok(motors!.slide.deliveredJ > 0 && motors!.sweep.deliveredJ > 0)
         assert.ok(

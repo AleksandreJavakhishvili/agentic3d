@@ -1,4 +1,6 @@
 type Native = {
+  joint_v1: (packet: Float64Array) => number
+  drive_v1: (packet: Float64Array) => number
   relax_v1: (packet: Float64Array) => number
   friction_v1: (packet: Float64Array, refine: boolean) => number
   normal_v1: (packet: Float64Array, refine: boolean) => number
@@ -30,7 +32,14 @@ export function embeddedRigid() {
     return embedded
   }
 }
-function wasmSolver(module: WebAssembly.Module, name: 'normal_v1' | 'friction_v1' | 'relax_v1') {
+const outputStart = {
+  normal_v1: (p: Float64Array) => p.length - 2 * p[0],
+  friction_v1: (p: Float64Array) => p.length - p[0],
+  relax_v1: (p: Float64Array) => 5 + 66 * p[0],
+  drive_v1: () => 5,
+  joint_v1: (p: Float64Array) => p[7],
+}
+function wasmSolver(module: WebAssembly.Module, name: keyof typeof outputStart) {
   const { memory, packet_v1, [name]: solve } = new WebAssembly.Instance(module).exports
   if (
     !(memory instanceof WebAssembly.Memory) ||
@@ -44,10 +53,7 @@ function wasmSolver(module: WebAssembly.Module, name: 'normal_v1' | 'friction_v1
     new Float64Array(memory.buffer, ptr, packet.length).set(packet)
     const result = solve(Number(refine))
     if (result >= 0) {
-      const start =
-        name === 'relax_v1'
-          ? 5 + 66 * packet[0]
-          : packet.length - (name === 'normal_v1' ? 2 : 1) * packet[0]
+      const start = outputStart[name](packet)
       packet.set(new Float64Array(memory.buffer, ptr + start * 8, packet.length - start), start)
     }
     return result as number
@@ -68,8 +74,11 @@ export function solveNormal(packet: Float64Array, refine: boolean) {
   return solver(packet, refine)
 }
 
-export function relaxationKernel(module = embeddedRigid()) {
-  if (!module) return nativeRigid().relax_v1
-  const run = wasmSolver(module, 'relax_v1')
+function singleKernel(name: 'relax_v1' | 'drive_v1' | 'joint_v1', module = embeddedRigid()) {
+  if (!module) return nativeRigid()[name]
+  const run = wasmSolver(module, name)
   return (packet: Float64Array) => run(packet, false)
 }
+export const relaxationKernel = (module?: WebAssembly.Module) => singleKernel('relax_v1', module)
+export const driveKernel = (module?: WebAssembly.Module) => singleKernel('drive_v1', module)
+export const jointKernel = (module?: WebAssembly.Module) => singleKernel('joint_v1', module)

@@ -17,7 +17,7 @@ export type MotorImpulse = {
   seconds: number
   impulse: number
   speedBefore: number
-  /** Present when speedBefore was sampled at the start of predicted motion. */
+  /** Raw pre-solve speed when using interval-start or lock-projected speed for work. */
   speedBeforeSolve?: number
   speedAfter: number
   workJ: number
