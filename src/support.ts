@@ -140,18 +140,26 @@ export function measureSupport(
     return { name, clearance, state }
   })
   const polygon = hull(footprint)
+  let limitingEdgeXY: [XY, XY] | undefined
   let twiceArea = 0,
     margin = Infinity
   for (let i = 0; i < polygon.length; i++) {
     const a = polygon[i],
       b = polygon[(i + 1) % polygon.length]
     twiceArea += cross(polygon[0], a, b)
-    if (loadXY && polygon.length >= 3) margin = Math.min(margin, edgeDistance(a, b, loadXY))
+    if (loadXY && polygon.length >= 3) {
+      const distance = edgeDistance(a, b, loadXY)
+      if (distance < margin) {
+        margin = distance
+        limitingEdgeXY = [a, b]
+      }
+    }
   }
   return {
     parts,
     allSeated: parts.every((p) => p.state === 'contact'),
     areaMm2: twiceArea / 2,
+    ...(limitingEdgeXY && { limitingEdgeXY }),
     vertices: polygon.length,
     polygonXY: polygon.length <= polygonLimit ? polygon : undefined,
     marginMm: Number.isFinite(margin) ? margin : null,

@@ -231,7 +231,7 @@ export async function auditSupport(scene: Scene, args: Options) {
       if (!loadXY.every(Number.isFinite)) throw Error('Invalid equilibrium projection')
     }
     const forces = dynamic?.reaction ?? equilibrium
-    const { parts, areaMm2, marginMm, polygonXY } = measureSupport(
+    const { parts, areaMm2, marginMm, polygonXY, limitingEdgeXY } = measureSupport(
       frame,
       {
         ...args,
@@ -258,16 +258,17 @@ export async function auditSupport(scene: Scene, args: Options) {
     if (forces?.sliding) failures.push('sliding')
     const reaction = dynamic?.reaction
     let friction: ReturnType<typeof checkFootprintFriction> | undefined
+    const tippingEdge = marginMm !== null && marginMm < -1e-9 && areaMm2 > 0 ? limitingEdgeXY : undefined
     if (
       reaction &&
       reaction.staticFriction !== undefined &&
       reaction.yawMomentNmm !== null &&
       loadXY &&
       marginMm !== null &&
-      marginMm >= 0
+      (marginMm >= 0 || (checking && tippingEdge))
     ) {
       const { normalN, shearXYN, yawMomentNmm, staticFriction } = reaction
-      if (!reaction.sliding && yawMomentNmm !== 0) {
+      if (marginMm >= 0 && !reaction.sliding && yawMomentNmm !== 0) {
         friction = polygonXY
           ? checkFootprintFriction(polygonXY, loadXY, normalN, shearXYN, yawMomentNmm, staticFriction)
           : { status: 'unresolved' }
@@ -287,9 +288,11 @@ export async function auditSupport(scene: Scene, args: Options) {
           yawMomentNmm,
           staticFriction,
         }
-        const evidence = reaction.sliding
-          ? { status: 'infeasible' as const }
-          : (friction ?? proportionalContacts(polygonXY, loadXY, normalN, shearXYN))
+        const evidence = tippingEdge
+          ? { status: 'tipping' as const, edgeXY: tippingEdge }
+          : reaction.sliding
+            ? { status: 'infeasible' as const }
+            : (friction ?? proportionalContacts(polygonXY, loadXY, normalN, shearXYN))
         if (evidence.status === 'unresolved') unchecked.push(sample)
         else if (evidence.status === 'feasible') {
           const { status, contacts, radiusMm } = evidence
@@ -299,6 +302,7 @@ export async function auditSupport(scene: Scene, args: Options) {
     } else if (checking) unchecked.push(sample)
     timeline.push({
       ...(friction && { friction }),
+      limitingEdgeXY,
       ...(forces && { loadXY, edgeMomentNmm }),
       ...(dynamic && { reaction: dynamic.reaction }),
       sample,
@@ -345,7 +349,9 @@ export async function auditSupport(scene: Scene, args: Options) {
     firstFailure: failed[0]?.sample ?? null,
     lowestMarginSample: worst?.sample ?? null,
     sampleCount: timeline.length,
-    review: args.review ? await supportReview(axis, minMargin, timeline, polygons) : undefined,
+    review: args.review
+      ? await supportReview(axis, minMargin, timeline, polygons, frictionProof)
+      : undefined,
     timeline: args.summaryOnly ? timeline.filter((row) => row === failed[0] || row === worst) : timeline,
   }
 }

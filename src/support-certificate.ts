@@ -38,7 +38,13 @@ const sampleSchema = z.strictObject({
   staticFriction: z.number().nonnegative(),
   evidence,
 })
-const observedSample = sampleSchema.extend({ spinTorqueNmm: vectorSchema })
+const observedSample = sampleSchema.extend({
+  spinTorqueNmm: vectorSchema,
+  evidence: z.union([
+    evidence,
+    z.strictObject({ status: z.literal('tipping'), edgeXY: z.tuple([xy, xy]) }),
+  ]),
+})
 export type SupportObservation = z.input<typeof sampleSchema>
 export type MotionObservation = z.input<typeof observedSample>
 const schema = z.strictObject({
@@ -78,6 +84,7 @@ function statement(
     values.push(f.radiusMm)
     for (const c of f.contacts) values.push(...c.pointXY, ...c.forceN)
   } else if ('separator' in f) values.push(f.radiusMm, ...f.separator, f.gap, ...(f.edgeXY ?? []).flat())
+  else if (f.status === 'tipping') values.push(...f.edgeXY.flat())
   const spin = 'spinTorqueNmm' in sample ? sample.spinTorqueNmm : []
   if (window) values.push(...window.values, ...spin)
   const encoded = literals(values)
@@ -96,21 +103,23 @@ function statement(
     ].join(',') +
     '⟩'
   let predicate: string
-  if (f.status === 'feasible') {
+  const edge = f.status === 'tipping' ? points(f.edgeXY) : '[]'
+  if (f.status === 'tipping') predicate = 'SupportMotion.outside ' + demand + ' ' + edge
+  else if (f.status === 'feasible') {
     const cs = f.contacts.map(
       ({ pointXY, forceN }) => '⟨' + [v(pointXY), v(forceN.slice(0, 2)), n(forceN[2])].join(',') + '⟩',
     )
-    predicate = 'feasible ' + demand + ' ' + n(f.radiusMm) + ' [' + cs.join(',') + ']'
+    predicate = 'SupportEvidence.feasible ' + demand + ' ' + n(f.radiusMm) + ' [' + cs.join(',') + ']'
   } else if ('separator' in f) {
     predicate = [
-      'excluded',
+      'SupportEvidence.excluded',
       demand,
       n(f.radiusMm),
       n(f.gap),
       v(f.separator),
       points(f.edgeXY ?? []),
     ].join(' ')
-  } else predicate = 'excessive ' + demand
+  } else predicate = 'SupportEvidence.excessive ' + demand
   return (
     (window
       ? 'theorem supportMotion' +
@@ -119,11 +128,13 @@ function statement(
         demand +
         ' ' +
         window.encode(encoded, spin) +
+        ' ' +
+        edge +
         ' = true := by decide +kernel\n'
       : '') +
     'theorem supportFriction' +
     index +
-    ' : SupportEvidence.' +
+    ' : ' +
     predicate +
     ' = true := by decide +kernel'
   )
@@ -174,7 +185,7 @@ export async function exportSupportProof(
 ) {
   if (!samples.length) {
     if (typeof check === 'object') throw Error('No support evidence for pinned replay')
-    return { status: 'noEvidence' as const, unchecked, samples: [] }
+    return { status: 'noEvidence' as const, unchecked, samples: [], tipping: [] }
   }
   const packet = { version: 2, axis, unchecked, samples, motion }
   const data = JSON.stringify(packet)
@@ -199,5 +210,6 @@ export async function exportSupportProof(
     leanSha256,
     unchecked,
     samples: samples.map((s) => s.sample),
+    tipping: samples.filter((s) => s.evidence.status === 'tipping').map((s) => s.sample),
   }
 }

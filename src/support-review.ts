@@ -7,6 +7,7 @@ type Sample = {
   centerMm: number[]
   loadXY?: number[] | null
   reaction?: { spinTorqueNmm?: number[]; normalN: number; shearN: number; yawMomentNmm: number | null }
+  limitingEdgeXY?: number[][]
   edgeMomentNmm?: number | null
   marginMm: number | null
   contacts: number
@@ -20,8 +21,14 @@ export async function supportReview(
   limit: number,
   rows: Sample[],
   polygons: number[][][],
+  evidence?: { status: string; samples: number[]; tipping: number[] },
 ) {
-  const data = JSON.stringify({ axis, limit, rows, polygons }).replaceAll('<', '\\u003c')
+  const proof = evidence && {
+    status: evidence.status,
+    samples: evidence.samples,
+    tipping: evidence.tipping,
+  }
+  const data = JSON.stringify({ axis, limit, rows, polygons, proof }).replaceAll('<', '\\u003c')
   const html = `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Support study</title>
@@ -32,15 +39,15 @@ header,section{padding:16px 0}small,footer{color:#a8bac4}output{font:16px monosp
 input{width:100%;accent-color:#83ebcc}button{font:inherit;border-radius:20px;background:#253945;color:inherit;border:1px solid #506979;padding:5px 14px}
 button:disabled{opacity:.4}button:enabled{cursor:pointer}footer{margin:16px 0;font-size:14px}p{min-height:1.5em;margin:8px 0}
 </style>
-<header><h1>Support study</h1><output id="status"></output></header>
+<header><h1>Support study</h1><div><output id="status"></output><br><small id="proof"></small></div></header>
 <canvas width="1440" height="660" aria-label="Top view of support hull and projected load"></canvas>
 <section><small>World XY · mm &nbsp; / &nbsp; +Y up</small><output id="margin"></output><output id="contacts"></output></section>
 <nav><output id="time"></output><div><button id="first">First failure</button> <button id="worst">Lowest margin</button></div></nav>
 <input id="cursor" type="range" min="0" step="1" aria-label="Sample">
 <p id="detail" aria-live="polite"></p>
-<footer>The outline shows the convex contact footprint. The dot marks the load on the plane. The faint line tracks its path. Under acceleration a white ring marks the center of mass in plan view. Motion estimates use interior samples. Rotation contributes when inertia is supplied. A ring alone indicates no compressive load.</footer>
+<footer>The outline shows the convex contact footprint. The thick segment marks the limiting edge. The dot marks the load on the plane. The faint line tracks its path. Under acceleration a white ring marks the center of mass in plan view. Motion estimates use interior samples. Rotation contributes when inertia is supplied. A ring alone indicates no compressive load.</footer>
 <script>
-const {axis,limit,rows,polygons}=${data}
+const {axis,limit,rows,polygons,proof}=${data}
 const el=id=>document.getElementById(id), cursor=el('cursor'), ctx=document.querySelector('canvas').getContext('2d')
 const pathXY=rows.map(r=>r.loadXY===undefined?r.centerMm:r.loadXY)
 const points=polygons.flat().concat(rows.map(r=>r.centerMm),pathXY.filter(Boolean))
@@ -54,12 +61,20 @@ function show(i){
  ctx.clearRect(0,0,1440,660)
  ctx.strokeStyle='#3c535e';ctx.lineWidth=2;ctx.setLineDash([9,9]);path(pathXY);ctx.stroke()
  ctx.setLineDash([]);path(poly);ctx.closePath();ctx.fillStyle=color+'20';ctx.strokeStyle=color;ctx.lineWidth=4;ctx.fill();ctx.stroke()
+ if(row.limitingEdgeXY){
+   ctx.save();ctx.strokeStyle=bad?'#ff7048':'#edfff9';ctx.lineWidth=11;ctx.lineCap='round'
+   path(row.limitingEdgeXY);ctx.stroke();ctx.restore()
+ }
  if(row.loadXY!==undefined){
    ctx.strokeStyle='#edf4f0';ctx.lineWidth=3;if(row.loadXY){path([row.centerMm,row.loadXY]);ctx.stroke()}
    ctx.beginPath();ctx.arc(x(row.centerMm),y(row.centerMm),19,0,2*Math.PI);ctx.stroke()
  }
  if(pathXY[i]){ctx.beginPath();ctx.arc(x(pathXY[i]),y(pathXY[i]),13,0,2*Math.PI);ctx.fillStyle=color;ctx.fill()}
  el('status').style.color=color;el('status').textContent=bad?'Failed':'Passed'
+ if(proof){
+   const checked=proof.status==='verified' && proof.samples.includes(row.sample)
+   el('proof').textContent=checked?(proof.tipping.includes(row.sample)?'Lean verified tipping':'Lean verified contact evidence'):'No verified evidence for this sample'
+ }
  el('time').textContent=row.sample+' '+axis+' · '+(i+1)+' / '+rows.length
  el('margin').textContent=(row.loadXY===null?'No compression':row.marginMm===null?'No footprint area':row.marginMm.toFixed(3)+' mm margin')+' · '+limit+' mm required'
  el('contacts').textContent=row.contacts+' in contact'

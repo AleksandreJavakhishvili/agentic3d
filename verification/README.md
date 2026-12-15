@@ -1059,7 +1059,7 @@ Each sample uses exact integer multiples of a shared power of two for all finite
 
 ## Reconstructing support loads from motion
 
-Version 2 adds [SupportMotion.lean](lean/SupportMotion.lean) to the individual friction checks. Look for `version: 2` in the verifier result. An older version 1 packet checks friction against supplied force and moment demands only. Both versions retain their own source format and digest.
+Version 2 adds [SupportMotion.lean](lean/SupportMotion.lean) to the individual friction checks. Look for `version: 2` in the verifier result. An older version 1 packet checks friction against supplied force and moment demands only. Source hashes depend on the checker revision. Regenerating version 2 observations can also change packet hashes when tipping rows were previously unchecked.
 
 Each version 2 packet includes gravity, support height, masses, optional local inertia tensors, sample labels and a shared table of world positions and orientations. The first and last frames provide the bounds for the first and last differences. The [encoder](../src/support-motion.ts) requires strictly increasing times and accounts for each interior frame exactly once, either as a submitted observation or as unchecked. It converts ticks to seconds with the recorded timestep and checks alignment of physics samples. All three poses used by each statement come from this table.
 
@@ -1074,3 +1074,14 @@ For each interval, [SupportMotion.arc](lean/SupportMotion.lean) computes the rel
 The kernel evaluates fixed-point polynomials for cos(|v|) and sin(|v|)/|v| through degree 20 with the latter equal to one at zero. The checked statement concerns these polynomials. It does not prove an analytic error bound or rule out hidden revolutions between sampled poses. [Generated examples](lean/generate.ts) test a sign flip, a noncommuting rotation, tiny and near-half turns, and rejection of wrong rates.
 
 The predicates clear denominators and compare components with tolerance 10⁻⁸ × (1 + |reported component|) in N or N mm. Clock conversion, object placement, load properties, footprint extraction and the ability of samples to resolve fast motion remain assumptions. The [regressions](../tests/support-certificate.test.ts) change the timestep, displace a single endpoint, translate a full trajectory, alter gravity, mass, inertia, orientation or torque and require rejection while the contact evidence stays unchanged.
+
+### Tipping evidence
+
+The [rotor replay](../docs/MODELING.md#reproduce-a-missed-turn) includes both supported and unsupported pressure locations. For a version 2 sample with `evidence.status` equal to `tipping`, the witness is an ordered segment `edgeXY` with endpoints p and q from the supplied footprint. The [Lean checker](lean/SupportMotion.lean) evaluates two independent conditions.
+
+1. For every vertex t the signed determinant (q − p) × (t − p) is nonnegative. It must be strictly negative for the reported pressure center. The test uses every vertex, so supplying a diagonal or a reversed edge cannot hide a vertex on the wrong side.
+2. For the forces reconstructed from recorded motion, the total vertical reaction must be positive. Translate the moment about the reported center C to p by adding (C − p) × F. Add the reconstructed rotational torque and take the dot product with the edge direction. After clearing positive denominators the result must be strictly negative. This sign test uses integer arithmetic with no tolerance, independently of the ordinary residual check.
+
+The theorem `SupportMotion.contactMoment` reduces a contact's contribution about this edge to its signed determinant times normal force. In-plane shear drops out. `SupportMotion.compressiveMoment` proves that a finite sum of such moments for compressive contacts on the supported side cannot be negative. The result excludes equilibrium on that footprint under the sampled demand. Actual fall dynamics, compliance and changes to the contact patch remain outside its scope.
+
+[Regression tests](../tests/support-certificate.test.ts) add a vertex beyond the proposed line and move the underlying load onto or just inside the edge while retaining a reported pressure center just outside it. Even when the discrepancy fits the ordinary 10⁻⁸ N mm tolerance, the sign check rejects the altered evidence.

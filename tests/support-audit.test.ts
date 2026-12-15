@@ -149,6 +149,29 @@ test(
     const grip = await studio.call('audit_support', { ...twistingLoad(1), review: true })
     await page.goto(pathToFileURL(grip.review!).href)
     assert.match(await page.locator('#detail').innerText(), /Combined friction check passed/)
+    if (process.env.TEST_LEAN) {
+      const rotor = await load(t, rotorBalance)
+      const study = await rotor.studio.call('audit_support', {
+        objects: ['base'],
+        planeZ: 0,
+        times: [0, 0.15],
+        maxStep: 0.025,
+        loads: [
+          { object: 'base', kg: 1 },
+          { object: 'shaft', inertiaKgMm2: 'fitted' },
+        ],
+        inertial: { gravityMmS2: [0, 0, -9810], staticFriction: 1, checkFriction: true },
+        review: true,
+        summaryOnly: true,
+      })
+      await page.goto(pathToFileURL(study.review!).href)
+      assert.equal(await page.locator('#status').innerText(), 'Failed')
+      assert.equal(await page.locator('#proof').innerText(), 'Lean verified tipping')
+      await page.getByRole('slider').press('ArrowRight')
+      await page.getByRole('slider').press('ArrowRight')
+      assert.equal(await page.locator('#status').innerText(), 'Passed')
+      assert.equal(await page.locator('#proof').innerText(), 'Lean verified contact evidence')
+    }
     const { scene, times } = acceleratingPair(true)
     const falling = await load(t, scene)
     const result = await falling.studio.call('audit_support', { ...pairAudit, times, review: true })
@@ -297,6 +320,22 @@ test('opposite accelerations cause tipping with stationary combined center and z
     // Horizontal reactions at 4 and 20 mm create a couple of 1.024 N mm.
     assert.ok(Math.abs(row.loadXY![0] - 8) < 1e-10)
     assert.ok(Math.abs(row.edgeMomentNmm! + 0.256) < 1e-10)
+    assert.deepEqual(row.limitingEdgeXY, [
+      [6, -10],
+      [6, 10],
+    ])
+  }
+  if (process.env.TEST_LEAN) {
+    const checked = await studio.call('audit_support', {
+      ...pairAudit,
+      times,
+      summaryOnly: true,
+      inertial: { ...pairAudit.inertial, staticFriction: 0, checkFriction: true },
+    })
+    assert.equal(checked.passed, false)
+    assert.equal(checked.frictionProof?.status, 'verified')
+    assert.deepEqual(checked.frictionProof?.tipping, times.slice(1, -1))
+    assert.deepEqual(checked.frictionProof?.unchecked, [])
   }
   await assert.rejects(studio.call('audit_support', { ...pairAudit, times: [0, 0.5] }), /three samples/)
   await assert.rejects(
@@ -331,6 +370,7 @@ test('free fall has no compressive reaction or defined pressure center', async (
   assert.equal(checked.passed, false)
   assert.deepEqual(checked.frictionProof, {
     status: 'noEvidence',
+    tipping: [],
     unchecked: times.slice(1, -1),
     samples: [],
   })
@@ -561,8 +601,9 @@ test('opposed weights on different planes transfer a rotating couple to the base
     })
     assert.equal(checked.passed, false)
     assert.equal(checked.frictionProof?.status, 'verified')
-    assert.deepEqual(checked.frictionProof?.samples, [0.075])
-    assert.deepEqual(checked.frictionProof?.unchecked, [0.025, 0.05, 0.1, 0.125])
+    assert.deepEqual(checked.frictionProof?.samples, options.times.slice(1, -1))
+    assert.deepEqual(checked.frictionProof?.unchecked, [])
+    assert.deepEqual(checked.frictionProof?.tipping, [0.025, 0.05, 0.1, 0.125])
   }
   const balanced = await studio.call('audit_support', {
     ...options,

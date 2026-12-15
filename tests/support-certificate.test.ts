@@ -242,3 +242,52 @@ test(
     await assert.rejects(supportFrictionSource(packet), /orientation/)
   },
 )
+
+test(
+  'tipping needs a supporting edge and an outward reconstructed moment even near zero',
+  lean,
+  async () => {
+    const row = observation(1, 0, 0, 0, 0)
+    const x = 12 + 2e-9
+    const packet = {
+      version: 2,
+      axis: 'seconds',
+      unchecked: [],
+      motion: {
+        gravityMmS2: [0, 0, -1000],
+        planeZ: 0,
+        loads: [{ object: 'mass', kg: 1 }],
+        frames: [0, 1, 2].map((sample) => ({ sample, points: [[x, 0, 1]], orientations: [null] })),
+      },
+      samples: [
+        {
+          ...row,
+          loadXY: [x, 0],
+          spinTorqueNmm: [0, 0, 0],
+          evidence: {
+            status: 'tipping',
+            edgeXY: [
+              [12, -9],
+              [12, 9],
+            ],
+          },
+        },
+      ],
+    }
+    assert.equal((await verifySupportFriction(packet)).status, 'verified')
+    const wider = structuredClone(packet)
+    wider.samples[0].polygonXY.splice(2, 0, [13, 0])
+    const invalid = await verifySupportFriction(wider)
+    if (invalid.status !== 'rejected') assert.fail(JSON.stringify(invalid))
+    assert.equal(invalid.failedCheck, 'supportFriction')
+    // The reported center is outside, but the true load is on or inside the
+    // edge. The change is smaller than the ordinary moment tolerance.
+    for (const actual of [12, 12 - 2e-9]) {
+      const shifted = structuredClone(packet)
+      for (const frame of shifted.motion.frames) frame.points[0][0] = actual
+      const result = await verifySupportFriction(shifted)
+      if (result.status !== 'rejected') assert.fail(JSON.stringify(result))
+      assert.equal(result.failedCheck, 'supportMotion')
+    }
+  },
+)

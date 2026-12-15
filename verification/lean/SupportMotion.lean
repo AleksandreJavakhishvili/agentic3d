@@ -69,11 +69,57 @@ def agrees (unit : Int) (actual expected : Vec) : Bool :=
   let ok := fun a b : Int => (a-b).natAbs*10^8 ≤ unit.natAbs + b.natAbs
   decide (ok actual.x expected.x ∧ ok actual.y expected.y ∧ ok actual.z expected.z)
 
+open SupportEvidence
+
+def side (p q t : Point) : Int :=
+  (q.x-p.x)*(t.y-p.y) - (q.y-p.y)*(t.x-p.x)
+
+-- A supporting line separates the reported pressure from every
+-- possible convex combination of the supplied vertices.
+def outside (w : Demand) (edge : List Point) : Bool :=
+  match edge with
+  | [p,q] => valid w && decide (p ∈ w.hull ∧ q ∈ w.hull ∧ side p q w.center < 0) &&
+      w.hull.all (fun t => decide (side p q t ≥ 0))
+  | _ => false
+
+-- Each compressive contact on the plane contributes a nonnegative
+-- moment along the directed edge, independent of horizontal friction.
+def edgeMoment (p q : Point) (moment : Vec) : Int :=
+  (q.x-p.x)*moment.x + (q.y-p.y)*moment.y
+
+theorem contactMoment (p q t : Point) (f : Vec) :
+    edgeMoment p q (cross ⟨t.x-p.x,t.y-p.y,0⟩ f) = side p q t * f.z := by
+  dsimp [edgeMoment, cross, side]
+  grind
+
+theorem compressiveMoment (p q : Point) (cs : List (Point × Vec))
+    (supported : ∀ c ∈ cs, 0 ≤ side p q c.1 ∧ 0 ≤ c.2.z) :
+    0 ≤ (cs.map (fun c => edgeMoment p q (cross ⟨c.1.x-p.x,c.1.y-p.y,0⟩ c.2))).sum := by
+  induction cs with
+  | nil => simp
+  | cons c cs ih =>
+    have head := supported c (by simp)
+    simp only [List.map_cons, List.sum_cons, contactMoment p q c.1 c.2]
+    exact Int.add_nonneg (Int.mul_nonneg head.1 head.2) (ih (fun x h => supported x (by simp [h])))
+
+-- Shift the reconstructed moment from the reported center to the
+-- witness edge. Clear both denominators before checking the strict sign.
+def overturns (edge : List Point) (pressure net moment torque : Vec)
+    (momentUnit spinUnit : Int) : Bool :=
+  match edge with
+  | [] => true
+  | [p,q] =>
+    let shift : Vec := ⟨pressure.x-p.x,pressure.y-p.y,0⟩
+    let aboutEdge := add moment (cross shift net)
+    let exactMoment := add (mul spinUnit aboutEdge) (mul momentUnit torque)
+    decide (net.z > 0 ∧ edgeMoment p q exactMoment < 0)
+  | _ => false
+
 -- Sum m(a-g) using a nonuniform second difference. Take moments
 -- directly about the reported pressure center to check both horizontal
 -- components without dividing by the vertical reaction.
 def accepts (w : SupportEvidence.Demand) (t0 t1 t2 plane : Int)
-    (gravity intrinsic : Vec) (loads : List Load) : Bool :=
+    (gravity intrinsic : Vec) (loads : List Load) (edge : List Point) : Bool :=
   let s := w.s
   let l := t1-t0
   let r := t2-t1
@@ -93,6 +139,7 @@ def accepts (w : SupportEvidence.Demand) (t0 t1 t2 plane : Int)
     loads.all (fun b => decide (b.mass > 0)) &&
     rotations.all (fun b => arc s l b.before b.toPose b.incoming &&
       arc s r b.toPose b.after b.outgoing) &&
+    overturns edge pressure net moment torque (forceUnit*s) spinUnit &&
     agrees spinUnit torque (mul (1000*s^8*(l+r)^2) intrinsic) &&
     agrees forceUnit net (mul (1000*s*d) ⟨w.shear.x,w.shear.y,w.normal⟩) &&
     agrees (forceUnit*s) (add moment (mul forceUnit intrinsic)) ⟨0,0,forceUnit*w.yaw⟩
