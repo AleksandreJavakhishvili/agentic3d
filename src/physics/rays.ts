@@ -4,18 +4,73 @@ import {
   sphereDistance,
   candidateDistance,
   castFields,
+  sourceSpace,
+  directionField,
+  unitDirection,
   queryBatch,
   type HitIdentity,
   type QueryWorld,
   type Collider,
 } from './query.js'
 
+export const raySchema = z.strictObject(castFields).refine(sourceSpace.check, sourceSpace.message)
+const fanSchema = z
+  .strictObject({
+    ...castFields,
+    count: z
+      .int()
+      .min(2)
+      .max(128)
+      .describe('Number of ordered rays. Every ray counts against the sample budget.'),
+    arcDegrees: z
+      .number()
+      .positive()
+      .max(360)
+      .describe(
+        'Centered arc including both edges. A full circle starts at direction and omits the repeated endpoint.',
+      ),
+    axis: directionField
+      .optional()
+      .describe('Right-handed rotation axis in query space. Defaults to +Z.'),
+  })
+  .refine(sourceSpace.check, sourceSpace.message)
+  .refine(
+    (q) =>
+      unitDirection(q.direction)
+        .cross(unitDirection(q.axis ?? [0, 0, 1]))
+        .lengthSq() > 1e-24,
+    'Fan direction must not be parallel to axis',
+  )
 export const raysSchema = z
-  .array(z.strictObject(castFields))
-  .min(1)
-  .max(128)
-  .describe('Nearest collider surface per ray in input order. A miss returns null.')
-export type RayQuery = z.input<typeof raysSchema>[number]
+  .union([z.array(raySchema).min(1).max(128), fanSchema])
+  .describe('A list of rays or one fan. Nearest surface in input or angular order, null for a miss.')
+export type RayQuery = z.input<typeof raySchema>
+export type RayBatch = z.input<typeof raysSchema>
+
+export function rayCount(batch?: RayBatch) {
+  return batch === undefined ? 0 : Array.isArray(batch) ? batch.length : batch.count
+}
+
+function expand(batch: RayBatch): RayQuery[] {
+  if (Array.isArray(batch)) return batch
+  const { count, arcDegrees, axis, direction, ...fields } = batch
+  const normal = unitDirection(axis ?? [0, 0, 1])
+  const forward = unitDirection(direction)
+  return Array.from({ length: count }, (_, i) => {
+    const angle =
+      arcDegrees === 360 ? (360 * i) / count : (arcDegrees * (2 * i - count + 1)) / (2 * (count - 1))
+    return {
+      ...fields,
+      direction:
+        angle === 0
+          ? direction
+          : forward
+              .clone()
+              .applyAxisAngle(normal, (angle * Math.PI) / 180)
+              .toArray(),
+    }
+  })
+}
 type XYZ = [number, number, number]
 export type RayHit = HitIdentity & { distance: number; point: XYZ; normal: XYZ }
 
@@ -70,19 +125,23 @@ function distance(ray: Ray, shape: Collider, normal: Vector3) {
   return cylinder(ray, shape.radius, shape.half.z, normal)
 }
 
-export function castRays(queries: RayQuery[], world: QueryWorld): (RayHit | null)[] {
+export function castRays(queries: RayBatch, world: QueryWorld): (RayHit | null)[] {
   const local = new Ray(),
     normal = new Vector3()
-  return queryBatch(raysSchema.parse(queries), world, (_, origin, direction) => (shape, range) => {
-    if (candidateDistance(origin, direction, range, shape) === null) return null
-    local.origin.copy(origin).sub(shape.center).applyQuaternion(shape.inverse)
-    local.direction.copy(direction).applyQuaternion(shape.inverse).normalize()
-    const t = distance(local, shape, normal)
-    if (!Number.isFinite(t) || t > range) return null
-    return {
-      distance: Math.max(0, t),
-      point: origin.clone().addScaledVector(direction, t).toArray(),
-      normal: normal.applyQuaternion(shape.rotation).normalize().toArray(),
-    }
-  })
+  return queryBatch(
+    expand(raysSchema.parse(queries)),
+    world,
+    (_, origin, direction) => (shape, range) => {
+      if (candidateDistance(origin, direction, range, shape) === null) return null
+      local.origin.copy(origin).sub(shape.center).applyQuaternion(shape.inverse)
+      local.direction.copy(direction).applyQuaternion(shape.inverse).normalize()
+      const t = distance(local, shape, normal)
+      if (!Number.isFinite(t) || t > range) return null
+      return {
+        distance: Math.max(0, t),
+        point: origin.clone().addScaledVector(direction, t).toArray(),
+        normal: normal.applyQuaternion(shape.rotation).normalize().toArray(),
+      }
+    },
+  )
 }

@@ -54,7 +54,7 @@ import {
 import { boundsReader } from './world-geometry.js'
 import { planPath, type PathQuery } from './physics/path.js'
 import { castShapes, castReport, type ShapeCast } from './physics/shape-casts.js'
-import { castRays, type RayQuery } from './physics/rays.js'
+import { castRays, type RayBatch } from './physics/rays.js'
 import { collisionLayers, layerFields, layerList, canCollide } from './physics/layers.js'
 import type { JointObserver } from './physics/joint-audit.js'
 import { jointSchema, prepareJoints, jointReadings, validateMotorTarget } from './physics/joints.js'
@@ -915,7 +915,7 @@ export async function openPhysics(
     castShapes(queries: ShapeCast[]) {
       return castShapes(queries, queryWorld())
     },
-    castRays(queries: RayQuery[]) {
+    castRays(queries: RayBatch) {
       return castRays(queries, queryWorld())
     },
     transforms() {
@@ -993,7 +993,7 @@ export async function simulate(
     energy?: boolean
     profile?: boolean
     casts?: ShapeCast[]
-    rays?: RayQuery[]
+    rays?: RayBatch
     observe?: string[]
     stop?: SimulationStop
     impact?: boolean

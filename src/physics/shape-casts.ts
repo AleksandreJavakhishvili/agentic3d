@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { localPose } from '../pose.js'
 import {
   castFields,
+  sourceSpace,
   queryBatch,
   candidateDistance,
   xyz,
@@ -22,7 +23,7 @@ import { sweepConvex, type Convex, type CastContact } from './convex-cast.js'
 const size = z.number().positive().max(1e6)
 const rotation = xyz
   .optional()
-  .describe('World XYZ rotation in degrees. Cylinders and capsules use local Z.')
+  .describe('XYZ rotation in degrees in the selected query space. Cylinders and capsules use local Z.')
 const shape = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('sphere'), radius: size }),
   z.strictObject({ type: z.literal('box'), halfExtents: z.tuple([size, size, size]), rotation }),
@@ -37,7 +38,7 @@ export const castsSchema = z
         ...castFields,
         direction: castFields.direction
           .optional()
-          .describe('World direction. Omit for a stationary probe.'),
+          .describe('Direction in the selected axes. Omit for a stationary probe.'),
         maxDistance: z
           .number()
           .nonnegative()
@@ -60,7 +61,7 @@ export const castsSchema = z
         shape: shape
           .optional()
           .describe(
-            'Omit to sweep the current collider of from. Explicit probes use world orientation.',
+            'Omit to sweep the current collider of from. Explicit probes use the selected query space.',
           ),
         margin: z
           .number()
@@ -69,6 +70,7 @@ export const castsSchema = z
           .optional()
           .describe('Extra clearance around the probe in mm.'),
       })
+      .refine(sourceSpace.check, sourceSpace.message)
       .refine((q) => q.maxDistance === 0 || q.direction !== undefined, 'Moving probes require direction')
       .refine((q) => q.from !== undefined || q.shape !== undefined, 'Specify from or shape'),
   )
@@ -123,11 +125,12 @@ function solid(half: Vector3, rotation: Quaternion, box: boolean): Convex {
 export function fitted(c: Collider) {
   return c.ball ? ball(c.ball) : solid(c.half, c.rotation, !!c.box)
 }
-function probe(s: z.output<typeof shape>): Convex {
+function probe(s: z.output<typeof shape>, mount?: Quaternion): Convex {
   if (s.type === 'sphere') return ball(s.radius)
   const rotation = new Quaternion().setFromRotationMatrix(
     localPose({ position: [0, 0, 0], rotation: s.rotation }),
   )
+  if (mount) rotation.premultiply(mount).normalize()
   if (s.type === 'box') return solid(new Vector3(...s.halfExtents), rotation, true)
   if (s.type === 'cylinder') return solid(new Vector3(s.radius, s.radius, s.halfHeight), rotation, false)
   if (s.type === 'capsule') {
@@ -158,7 +161,9 @@ function parseCasts(queries: ShapeCast[]) {
 }
 type Query = ReturnType<typeof parseCasts>[number]
 function movingShape(query: Query, source?: Collider) {
-  const moving = query.shape ? probe(query.shape) : fitted(source!)
+  const moving = query.shape
+    ? probe(query.shape, query.space === 'local' ? source?.rotation : undefined)
+    : fitted(source!)
   moving.radius += query.margin ?? 0
   moving.bound += query.margin ?? 0
   return moving

@@ -1,4 +1,4 @@
-import { raysSchema, type RayHit } from '../physics/rays.js'
+import { raySchema, type RayHit } from '../physics/rays.js'
 import { castsSchema, type ShapeHit } from '../physics/shape-casts.js'
 import { crossingFields, validateCrossing } from '../physics/joint-crossing.js'
 import { impactBounds, validImpactBounds } from '../physics/impact-log.js'
@@ -18,7 +18,7 @@ const match = {
 }
 const probe = z
   .discriminatedUnion('kind', [
-    z.strictObject({ kind: z.literal('ray'), query: raysSchema.element, ...match }),
+    z.strictObject({ kind: z.literal('ray'), query: raySchema, ...match }),
     z.strictObject({
       kind: z.literal('cast'),
       query: castsSchema.element.refine(

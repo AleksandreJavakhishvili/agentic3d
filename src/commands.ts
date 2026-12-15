@@ -24,7 +24,7 @@ import { subdivide } from './subdivision.js'
 import { compareRenders } from './render-review.js'
 import { navigationShape, navigateGame } from './game/navigate.js'
 import { castsSchema } from './physics/shape-casts.js'
-import { raysSchema } from './physics/rays.js'
+import { raysSchema, rayCount } from './physics/rays.js'
 import { observeGame, observationShape, auditShape } from './game/observe.js'
 import { recording } from './game/inputs.js'
 import { freezeGame } from './game/capture.js'
@@ -412,7 +412,7 @@ export const commands = {
         ]).size +
         observedNames(a.observe, a.stop).length +
         (a.casts?.length ?? 0) +
-        (a.rays?.length ?? 0)
+        rayCount(a.rays)
       if ((Math.ceil(a.steps / a.stride) + 1) * perFrame > 20000)
         throw Error('Too many poses, increase stride')
       const certificate = a.certificate && contactCertificate(a.certificate, a.steps)

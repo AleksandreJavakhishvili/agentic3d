@@ -20,7 +20,7 @@ import {
 } from '../physics/monitor.js'
 import { id } from '../id.js'
 import { castsSchema } from '../physics/shape-casts.js'
-import { raysSchema } from '../physics/rays.js'
+import { raysSchema, rayCount } from '../physics/rays.js'
 import { z } from 'zod'
 import { inputSchema } from './inputs.js'
 import { totalTicks } from '../recording.js'
@@ -118,7 +118,7 @@ export async function traceGame(
         observe.length +
         Object.keys(jointMap).length +
         (options.casts?.length ?? 0) +
-        (options.rays?.length ?? 0)) >
+        rayCount(options.rays)) >
     4096
   )
     throw Error('Too many watched poses, increase stride')

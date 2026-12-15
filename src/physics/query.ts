@@ -6,17 +6,28 @@ import { canCollide, layerList } from './layers.js'
 
 const scalar = z.number().min(-1e9).max(1e9)
 export const xyz = z.tuple([scalar, scalar, scalar])
+export const directionField = xyz.refine((v) => v.some((n) => n !== 0), 'Expected nonzero direction')
+export function unitDirection([x, y, z]: z.output<typeof xyz>) {
+  const scale = Math.max(Math.abs(x), Math.abs(y), Math.abs(z))
+  return new Vector3(x / scale, y / scale, z / scale).normalize()
+}
 const bodyName = z.string().min(1)
 export const castFields = {
   from: bodyName
     .optional()
     .describe('Start relative to this collider center, skip self and respect mutual collision filters.'),
+  space: z
+    .enum(['world', 'local'])
+    .optional()
+    .describe(
+      'World axes by default. Local requires from and rotates offsets, directions and explicit probes with the current body orientation.',
+    ),
   origin: xyz
     .optional()
-    .describe('World position in mm, or world-axis offset from the selected body. Defaults to zero.'),
-  direction: xyz
-    .refine((v) => v.some((n) => n !== 0), 'Expected nonzero direction')
-    .describe('World direction, normalized automatically.'),
+    .describe(
+      'World position in mm, or offset in the selected axes from the source collider center. Defaults to zero.',
+    ),
+  direction: directionField.describe('Direction in the selected axes, normalized automatically.'),
   maxDistance: z.number().positive().max(1e9).describe('Inclusive range in mm.'),
   layers: layerList.optional(),
   includeSensors: z
@@ -27,6 +38,11 @@ export const castFields = {
 }
 
 const base = z.strictObject(castFields)
+export const sourceSpace = {
+  check: (q: Pick<z.output<typeof base>, 'from' | 'space'>) =>
+    q.space !== 'local' || q.from !== undefined,
+  message: 'Local queries require from',
+}
 export type Collider = ReturnType<typeof collider>
 export type HitIdentity = { body: string; layer: string; part?: string; sourcePart?: string }
 export type QueryWorld = {
@@ -57,20 +73,21 @@ export function queryBatch<Query extends z.output<typeof base>, Hit extends { di
     for (const name of q.layers ?? [])
       if (!layers.has(name)) throw Error('Unknown collision layer ' + name)
     if (q.from && disabled.has(q.from)) return null
-    const origin = new Vector3(...(q.origin ?? [0, 0, 0]))
-    if (source !== undefined) origin.add(shapes[source].center)
-    const [x, y, z] = q.direction
-    const scale = Math.max(Math.abs(x), Math.abs(y), Math.abs(z))
-    const direction = new Vector3(x / scale, y / scale, z / scale).normalize()
+    const offset = new Vector3(...(q.origin ?? [0, 0, 0]))
+    const direction = unitDirection(q.direction)
+    // Mount on the root once. Compound members translate together even
+    // when their fitted shapes have different orientations.
+    if (source !== undefined && q.space === 'local') {
+      const rotation = shapes[source].rotation
+      offset.applyQuaternion(rotation)
+      direction.applyQuaternion(rotation).normalize()
+    }
     const probes =
       source !== undefined && sweepSource?.(q)
         ? instances.flatMap((b, i) => (b.owner === q.from ? [i] : []))
         : [source]
     const tests = probes.map((i) => {
-      const start =
-        i === source || i === undefined
-          ? origin
-          : shapes[i].center.clone().add(new Vector3(...(q.origin ?? [0, 0, 0])))
+      const start = i === undefined ? offset : offset.clone().add(shapes[i].center)
       return {
         test: prepare(q, start, direction, i === undefined ? undefined : shapes[i]),
         sourcePart: i !== undefined && i !== source ? instances[i].name : undefined,

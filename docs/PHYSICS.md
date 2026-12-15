@@ -269,11 +269,32 @@ Use `castRays` on a live physics world or sandbox session. Through CLI, MCP or t
 
 At spawn, the first hit is the coral barrier 33 mm ahead and the second is the deck 4 mm below the center. The ball has a 4 mm radius, so its bottom touches the deck.
 
-- Each query requires a nonzero world `direction` and positive inclusive `maxDistance` in mm. The engine normalizes directions. Set `origin` to a world point, defaulting to zero. With `from`, the origin becomes a world-axis offset from a named collider center. Directions and offsets stay aligned to world axes as a ball rolls.
+- Each ray requires a nonzero `direction` and positive inclusive `maxDistance` in mm. The engine normalizes directions. Set `origin` to a world point, defaulting to zero. With `from`, the origin becomes a world-axis offset from a named collider center. By default directions and offsets stay aligned to world axes as a ball rolls. Set `space: "local"` to follow the rotation of `from`.
 - A body-relative ray skips itself and respects both bodies' current collision filters. A disabled source returns null. A world ray sees all enabled bodies regardless of contact filters. Narrow either query with an optional `layers` allow list or an `exclude` list of body names. Unknown references fail validation.
 - Each result is null on a miss or contains `body`, `layer`, `distance`, world `point` and outward unit `normal`. A ray starting strictly inside a body reports the exit surface. Equal distances resolve in ascending body name order. Queries leave solver state untouched.
 - Both solvers use the same box, sphere and capped cylinder queries against their current poses. These measure fitted colliders. To check rendered pixels and visual occlusion use [game observation](SANDBOX.md#inspect-the-game-camera).
 - Batch 1 to 128 rays at a time. Each ray counts toward the command's per-sample output budget. The implementation scans bodies linearly and shares transformed collider geometry across a batch. See the [feedback example](SANDBOX.md#steer-from-live-measurements).
+
+### Mounted sensors and fan scans
+
+Use `space: "local"` with `from` to rotate the offset, direction and any explicit probe orientation with the current source collider. Offsets remain in millimetres regardless of object scale. The origin is relative to the fitted center of the root collider. A compound sweep translates each member by the same root-relative offset. The engine samples the mount at query time and holds that orientation fixed during the sweep. Returned positions and normals stay in world space.
+
+Pass a single fan object in place of a ray array to `world.castRays`, `session.castRays`, `simulate` or `trace_game`. The SDK exports `RayBatch` for either form. The following scan mounts five rays 2 mm below the center of the [Canal Sprint](GAME.md#canal-sprint) kart so they can see the low rails.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/canal-sprint.json >/dev/null
+  node -p "JSON.stringify({...require('./examples/replays/canal-sprint.json'),stride:50,rays:{from:'kart',space:'local',origin:[0,0,-2],direction:[0,1,0],maxDistance:180,count:5,arcDegrees:120,includeSensors:true}})" | npm run -s x trace_game -
+)
+```
+
+At tick zero, `hits` lists rail1, rail3, rail4, rail0 and rail0. The angles are −60°, −30°, 0°, 30° and 60° about the kart's +Z axis. A miss leaves a null in its slot. A scan observes fitted rigid geometry, so a ray above a rail can miss even if the rail is visible on screen.
+
+- Pick `count` from 2 through 128. Each ray counts toward the command's sample budget.
+- Set `arcDegrees` above zero and below 360 for a centered scan including both endpoints. Odd counts include the center direction. At exactly 360 the first ray points along `direction`, then advances by 360/count degrees without repeating the first ray.
+- Set `axis` to rotate about a different axis in the selected query space. Rotation follows the right-hand rule. Use a perpendicular axis for a flat fan. An oblique axis creates a cone. Parallel axes are rejected.
 
 ## Sweep a shape
 
@@ -299,7 +320,7 @@ Use the same direction, range, origin and filters as [rays](#measure-surfaces-wi
 | capsule | `radius` and `halfSegment` from center to either cap center |
 | hull | `points` with 1–128 local XYZ coordinates, treated as a convex hull |
 
-Explicit nonspherical probes accept a world `rotation` in XYZ degrees, default zero. Cylinders and capsules run along local Z. The hull origin stays at local zero even for asymmetric points.
+Explicit nonspherical probes accept a `rotation` in XYZ degrees, default zero. In local space this rotation is applied before the mount rotation. Cylinders and capsules run along local Z. The hull origin stays at local zero even for asymmetric points.
 
 A miss returns null. A hit gives the nearest body and layer, translation distance, translated probe origin (`center`), a target surface `point` and outward `normal`. Starting in contact or overlap returns `initialContact: true`, zero distance and null point and normal. Otherwise `initialContact` is false.
 
