@@ -1256,3 +1256,41 @@ Both solvers drop a 2 kg box at −64 mm/s² using 1/128 s ticks. The audit eval
 | −96 | +0.064 N | Compressive support feasible |
 
 The latter two are hypothetical load calculations. Changing the audit gravity leaves the simulated trajectory intact. A [mixed trajectory test](../tests/support-certificate.test.ts) checks all three signs in one pinned replay and rejects altered force, moment and position readings.
+
+## Generated trajectory sweep
+
+Run from studio after `npm run rigid:build`. Each generated scene goes through the same `tune_ballistic` path as an agent command. The TypeScript harness samples scene parameters and aggregates errors. Rust computes reference trajectories independently of the contact solver. The native solver uses entry timing. Both the native solver and the optional Rapier adapter run at one and four requested substeps per tick.
+
+```sh
+npm run -s physics:sweep -- --seed 42 --count 1200 --strict > native.json
+npm run -s physics:sweep -- --seed 42 --count 1200 --rapier > comparison.json
+```
+
+Use `--start` and `--count` (1–10000) to shard a run. The same seed and zero-based index generate the same inputs at a given commit. Save the extracted fixture to retain it across generator changes. Errors exit nonzero. Accuracy misses appear in `failures` and exit nonzero with `--strict`. Each failure gives the case index, solver group and first mismatching tick when available. `selected` is the zero-based trial chosen by the tuner or null if none passed.
+
+To replay index 1 in an isolated project, run the following commands in a subshell.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s physics:sweep -- --seed 42 --case 1 --rapier > "$AGENTIC3D_HOME/case.json"
+  node -e 'const home=process.env.AGENTIC3D_HOME, f=require(home+"/case.json"); for(const k of ["scene","request"])require("fs").writeFileSync(home+"/"+k+".json",JSON.stringify(f[k]))'
+  npm run -s open -- "$AGENTIC3D_HOME/scene.json" >/dev/null
+  npm run -s x tune_ballistic - < "$AGENTIC3D_HOME/request.json"
+)
+```
+
+Each trial checks 48 ticks plus the initial state. Tick rates range from 60 to 240 Hz. Radius, mass, gravity and initial motion vary. Rebounds rotate gravity with the plane to preserve normal loading. Slope cases start from rest. Slide cases start without spin and cross into rolling. The position tolerance is 0.00001 mm. Sliding and slope cases also require velocity and spin errors within 0.00001 mm/s and rad/s respectively. These tight numerical regression limits can exceed the precision available in a single-precision simulation.
+
+The table gives nearest-rank 95th percentiles of each run's largest center error in mm, with 200 cases per row from seed 42. Columns use the requested substep count. Neither internal iteration counts nor wall time are matched.
+
+| Motion | Native 1 | Native 4 | Rapier 1 | Rapier 4 |
+| --- | ---: | ---: | ---: | ---: |
+| Flight | 2.49e-13 | 2.56e-13 | 0.820 | 0.206 |
+| Rebound | 9.24e-14 | 2.48e-13 | 8.98 | 2.89 |
+| Sphere slide | 1.48e-12 | 1.79e-12 | 5.66 | 0.322 |
+| Cylinder slide | 4.92e-12 | 5.46e-12 | 1.88 | 1.80 |
+| Sphere slope | 5.41e-14 | 1.26e-13 | 0.123 | 0.0197 |
+| Cylinder slope | 5.03e-12 | 7.51e-12 | 0.578 | 0.974 |
+
+`worstIndex` maximizes the ratio of measured error to tolerance across the checked quantities. Distance percentiles use completed trials only. Check error counts before comparing groups. The native engine explicitly integrates these motion regimes. This sweep measures agreement with ideal single-body formulas. It cannot establish general solver superiority, performance, fidelity to real materials, or accuracy in interacting stacks, vehicles or flight controllers.

@@ -320,3 +320,5 @@ Run `node --import tsx benchmarks/physics/motors.mjs`. The [benchmark](../benchm
 | 8 | 0.992859 | 5.06 | 2.33 |
 
 The largest single increase shrank at each refinement. The eight-substep run also changed net work by about 1% relative to the two-substep run. A small residual alone cannot establish trajectory convergence. CI checks the win, sample counts, positive work from both motors, a peak cumulative gain below 50 nJ and an absolute final residual below 20 nJ for this fixture.
+
+Use the [generated trajectory sweep](../verification/README.md#generated-trajectory-sweep) to compare solver settings across seeded scenes and replay an individual accuracy miss through the agent CLI.

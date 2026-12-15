@@ -171,7 +171,7 @@ export const physicsSchema = z.strictObject({
     .literal('entry')
     .optional()
     .describe(
-      'Native only. Resolve new CCD contacts at first entry and integrate supported sphere slip transitions within a step.',
+      'Native only. Resolve new CCD contacts at first entry and integrate supported sphere and sideways cylinder slip transitions within a step.',
     ),
   gravity: vector.default([0, 0, -9810]),
   dt: z

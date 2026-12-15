@@ -23,6 +23,7 @@
     "showcase": "tsx tools/showcase.ts",
     "physics:scale": "tsx tools/physics-scale.ts",
     "physics:bench": "tsx tools/physics-benchmark.ts",
+    "physics:sweep": "tsx tools/physics-sweep.ts",
     "physics:diagnose": "tsx tools/check-contacts.ts --diagnose",
     "physics:joints": "tsx tools/check-joints.ts",
     "physics:check": "tsx tools/check-contacts.ts",
