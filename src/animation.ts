@@ -102,17 +102,53 @@ export function validateAnimation(scene: Scene): void {
   checkedAnimation(scene)
 }
 
-function angle(a: number, b: number, t: number) {
+function angleDelta(a: number, b: number) {
   let delta = b - a
   // Preserve authored turns and the sign of a half turn.
   if (Math.abs(delta) > 180 && Math.abs(delta) < 360) delta -= Math.sign(delta) * 360
-  const value = a + t * delta
+  return delta
+}
+
+function angle(a: number, b: number, t: number) {
+  const value = a + t * angleDelta(a, b)
   // Keep equivalent angles inside the scene's coordinate limits.
   return Math.abs(value) > 10000 ? value % 360 : value
 }
 
 function linear(a: number, b: number, t: number) {
   return a + (b - a) * t
+}
+
+function progress(u: number, mode?: string) {
+  if (mode === 'step') return u >= 1 ? 1 : 0
+  return mode === 'smoothstep' ? u * u * (3 - 2 * u) : u
+}
+
+// Upper bound on cumulative rotation in degrees. Summing absolute Euler
+// travel keeps authored full turns and reversals that cancel at endpoints.
+export function rotationTravel(animation: Animation, track: Animation['tracks'][number]) {
+  const { keys, interpolation } = track
+  const distance = (a: number | Vector, b: number | Vector, seam = false) => {
+    if (typeof a === 'number' || typeof b === 'number') throw Error('Expected rotation keys')
+    return a.reduce((sum, x, j) => {
+      const delta = angleDelta(x, b[j])
+      return sum + Math.abs(seam ? delta - 360 * Math.round(delta / 360) : delta)
+    }, 0)
+  }
+  const lengths = [0]
+  for (let i = 1; i < keys.length; i++)
+    lengths.push(lengths[i - 1] + distance(keys[i - 1].value, keys[i].value))
+  const total = lengths.at(-1)! + distance(keys.at(-1)!.value, keys[0].value, true)
+  return (seconds: number) => {
+    const time = animationTime(animation, seconds)
+    const cycles = animation.loop ? Math.round((seconds - time) / animation.duration) : 0
+    const base = cycles * total
+    const i = keys.findIndex((k) => k.time >= time)
+    if (i < 0) return base + lengths.at(-1)!
+    if (!i || keys[i].time === time) return base + lengths[i]
+    const u = (time - keys[i - 1].time) / (keys[i].time - keys[i - 1].time)
+    return base + linear(lengths[i - 1], lengths[i], progress(u, interpolation))
+  }
 }
 
 export function sampleTrack(
@@ -126,7 +162,7 @@ export function sampleTrack(
   const left = keys[i - 1]
   if (interpolation === 'step') return left.value
   const u = (time - left.time) / (right.time - left.time)
-  const t = interpolation === 'smoothstep' ? u * u * (3 - 2 * u) : u
+  const t = progress(u, interpolation)
   const a = left.value,
     b = right.value
   if (typeof a === 'number' && typeof b === 'number') return linear(a, b, t)

@@ -142,7 +142,11 @@ export async function auditSupport(scene: Scene, args: Options) {
   if (!Number.isFinite(totalKg)) throw Error('Invalid total mass')
   if (args.inertial && args.equilibrium) throw Error('Choose inertial or equilibrium')
   const equilibrium = args.equilibrium && equilibriumForces(totalKg, args.equilibrium)
-  const { frames, axis, samples } = auditFrames(scene, args)
+  const { frames, axis, samples } = auditFrames(
+    scene,
+    args,
+    masses.filter((m) => m.inertiaKgMm2).map((m) => m.object),
+  )
   const dt = scene.physics?.dt
   if (args.inertial && samples.length < 3) throw Error('Inertial audit requires at least three samples')
   const times = args.inertial ? motionTimes(axis, samples, dt) : samples

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import example from '../examples/animation.json' with { type: 'json' }
-import { animationSchema, sampleScene, validateAnimation } from '../src/animation.js'
+import { animationSchema, rotationTravel, sampleScene, validateAnimation } from '../src/animation.js'
 import { sceneSchema } from '../src/schema.js'
 
 const { animation, ...base } = example
@@ -12,6 +12,20 @@ function animated(tracks: unknown = animation.tracks, loop = false) {
 function track(target: string, ...values: unknown[]) {
   return { target, keys: values.map((value, i) => ({ time: i + 1, value })) }
 }
+
+test('rotation travel follows keyed easing, direction changes and loop seams', () => {
+  const path = track('parts.vane.rotation', [0, 0, 350], [0, 0, 10], [0, 0, -350])
+  for (const interpolation of ['step', 'linear', 'smoothstep']) {
+    const { animation } = animated([{ ...path, interpolation }], true)
+    const at = rotationTravel(animation, animation.tracks[0])
+    // Short 20 degree wrap, explicit 360 degree reversal, 20 degree seam.
+    assert.equal(at(1.25), interpolation === 'step' ? 0 : interpolation === 'linear' ? 5 : 3.125)
+    assert.equal(at(2), 20)
+    assert.equal(at(3), 380)
+    assert.equal(at(4), 400)
+    assert.equal(at(4 * 1000 + 3), 400380)
+  }
+})
 
 test('example loops in both directions and preserves the authored scene', () => {
   const input = sceneSchema.extend({ animation: animationSchema }).parse(example)

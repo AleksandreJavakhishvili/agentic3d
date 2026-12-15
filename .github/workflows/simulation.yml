@@ -21,8 +21,8 @@ jobs:
       - run: node --import tsx --test tests/contact-geometry.test.ts tests/impulse-verification.test.ts tests/impact-calibration.test.ts tests/restitution-curve.test.ts tests/oblique-reference.test.ts tests/native-physics.test.ts tests/joints.test.ts tests/shape-casts.test.ts tests/sphere-crossing.test.ts tests/cylinder-crossing.test.ts tests/compound.test.ts tests/navigation.test.ts tests/sensors.test.ts tests/walk.test.ts tests/vehicle.test.ts tests/physics-rays.test.ts tests/violation.test.ts tests/strands.test.ts tests/strand-solid.test.ts tests/strand-sweep.test.ts tests/strand-friction.test.ts tests/strand-load.test.ts tests/strand-reaction.test.ts tests/energy.test.ts
       - if: runner.os == 'Linux'
         run: pipx run --spec uv==0.9.1 uv run verification/contact.py
-      - name: Check support geometry, load transfer and contact friction
-        run: node --import tsx --test tests/support.test.ts tests/support-audit.test.ts tests/support-friction.test.ts tests/support-certificate.test.ts
+      - name: Check sampled motion, gaps, support geometry and contact friction
+        run: node --import tsx --test tests/animation.test.ts tests/surface-gap.test.ts tests/support.test.ts tests/support-audit.test.ts tests/support-friction.test.ts tests/support-certificate.test.ts
       - name: Check the walking jump window
         run: node --import tsx benchmarks/physics/jumps.mjs
       - name: Check pendulum period and amplitude

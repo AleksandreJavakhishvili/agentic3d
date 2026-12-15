@@ -209,6 +209,7 @@ npm run -s x audit_gaps '{"times":[0,0.05,0.08],"pairs":[{"first":"marble","seco
 The marble starts 44 mm above the tray. Its first sampled failure occurs at 0.05 s. The stop stays at zero gap. Inspect `results` in input order for failure counts, closest and farthest measurements, and the first failure if any. Each measurement includes the sample, distance and two world points with triangle IDs. Use the returned revision and the same temporary `changes` to investigate a failure with `surface_gap` or `render`.
 
 - For a static assembly omit the schedule to sample time zero. For animation and physics supply strictly increasing `times` in seconds from 0 through 60. One simulation advances through the entire schedule. To reproduce a sample in a still use `time` and `freeze:true`.
+- Both `audit_gaps` and `audit_support` accept an optional `maxStep`. It inserts samples between each pair of endpoints, preserving all requested times. Use seconds with `times` and a positive integer number of ticks with `replay`. For physics scenes, use tick-aligned endpoints and a step of at least one tick. The audit distributes whole ticks as evenly as possible. For example, `"times":[0,0.15],"maxStep":0.025` at 120 Hz gives seven samples, three ticks apart. In a replay, `"maxStep":1` visits every tick. Limits apply after insertion, including 600 samples per audit and 66 inputs for a friction proof.
 - For sandbox games supply `replay` with `inputs` and increasing `ticks` instead of times. An unknown or hidden object aborts the audit. To reproduce a sample use the same inputs and a single `tick`.
 - Requests allow up to 64 pairs, 600 samples and 4,096 pair measurements in total. The audit shares transformed geometry across pairs within each frame. It writes no revisions.
 
@@ -365,7 +366,25 @@ npm run -s x audit_support '{"objects":["base"],"planeZ":0,"loads":[{"object":"b
 
 The two weights keep the mass center on the axis but their centripetal forces act at different heights. The required pressure center moves around a circle of radius 12.07 mm. The base extends 9 mm in each Y direction. Four of the five interior samples fail. [The regression test](../tests/support-audit.test.ts) moves both arms and weights to the same height in a temporary edit and recovers a 9 mm margin at all five samples.
 
-The row’s `reaction.spinTorqueNmm` gives the sum of the intrinsic torques in world XYZ. These torques contribute to the pressure center and yaw demand. The estimate uses the shortest arc between sampled orientations. Avoid turns approaching or exceeding 180° between samples. The audit rejects ambiguous half-turns but cannot detect hidden full turns. Check convergence at finer sampling, especially for changes of rotation axis. The [spin proof](../verification/README.md#rotating-loads) covers the torque identity.
+The row’s `reaction.spinTorqueNmm` gives the sum of the intrinsic torques in world XYZ. These torques contribute to the pressure center and yaw demand. The estimate uses the shortest arc between sampled orientations. For loads with inertia, the audit rejects intervals where the summed absolute Euler travel of the authored part and ancestor tracks reaches a half-turn. This conservative bound includes loop seams and reversals, so even rotations that cancel can require finer sampling. The audit also measures simulated body rotation at every tick between observations, including in game replay. If a dynamic body's reported spin alone could cover a half-turn in one tick, decrease the physics timestep. Otherwise use a smaller `maxStep`. The guard cannot recover unobserved motion within a simulation tick. It does not apply to point masses. Check convergence at finer sampling, especially for changes of rotation axis. The [spin proof](../verification/README.md#rotating-loads) covers the torque identity.
+
+#### Reproduce a missed turn
+
+With the same opposed weights, `"times":[0,0.15,0.3]` spans 6.3 radians per interval. The endpoints alone look nearly stationary. Both backends now reject this schedule for the fitted shaft. Set `maxStep` to the 120 Hz timestep to inspect every simulated tick.
+
+```sh
+npm run -s x audit_support '{"objects":["base"],"planeZ":0,"loads":[{"object":"base","kg":1},{"object":"shaft","inertiaKgMm2":"fitted"}],"inertial":{"gravityMmS2":[0,0,-9810]},"times":[0,0.15,0.3],"maxStep":0.008333333333333333,"summaryOnly":true}'
+```
+
+Local results on the example with only the backend varied follow. Negative margin means the required pressure center lies outside the base.
+
+| Maximum interval | Failed interior samples on each backend | Native minimum margin | Rapier minimum margin |
+| --- | --- | --- | --- |
+| 3 ticks | 8 of 11 | −1.621 mm | −1.608 mm |
+| 2 ticks | 8 of 17 | −2.930 mm | −2.924 mm |
+| 1 tick | 16 of 35 | −2.945 mm | −2.938 mm |
+
+Both engines find a larger excursion at the finer spacing. These are sampled minima. The rotation guard runs during scene evaluation, outside the Lean check of the saved observations.
 
 ### Check combined shear and twist
 

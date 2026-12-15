@@ -158,6 +158,7 @@ test('audit detects a temporary separation even when both endpoints pass', async
   )
   const lift = result.results[0]
   assert.equal(lift.firstFailure?.sample, 0.5)
+  assert.deepEqual(await studio.call('audit_gaps', { pairs, times: [0, 1], maxStep: 0.25 }), result)
   close(lift.farthest!.distance, 4)
   close(lift.closest!.distance, 0)
   assert.equal((await studio.call('audit_gaps', { pairs, times: [0, 1] })).passed, true)
@@ -217,6 +218,10 @@ test('audit samples the player against scenery at requested sandbox ticks', asyn
   const pairs = [{ ...pair, min: 0 }]
   const result = await studio.call('audit_gaps', { pairs, replay: { inputs, ticks: [0, 60] } })
   assert.equal(result.axis, 'tick')
+  const replay = { inputs, ticks: [0, 11, 60] }
+  const dense = await studio.call('audit_gaps', { pairs, replay, maxStep: 10 })
+  assert.deepEqual(dense.samples, [0, 6, 11, 21, 31, 40, 50, 60])
+  await assert.rejects(studio.call('audit_gaps', { pairs, replay, maxStep: 0.5 }), /whole ticks/)
   assert.equal(result.passed, true)
   const { closest, farthest } = result.results[0]
   assert.ok(farthest!.distance > closest!.distance)

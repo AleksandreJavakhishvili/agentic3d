@@ -2,7 +2,7 @@ import { stageSampler } from '../animation.js'
 import { z } from 'zod'
 import { inputTicks, recording, type Recording } from './inputs.js'
 import { totalTicks } from '../recording.js'
-import { freezeFrame } from '../motion.js'
+import { freezeFrame, type TickObserver } from '../motion.js'
 import { evaluate } from '../scene.js'
 import type { Scene, Frame } from '../types.js'
 import { createSession, visibleObjects } from './session.js'
@@ -14,12 +14,18 @@ export const stillReplay = recording.extend({
     .optional()
     .describe('Absolute sandbox tick, defaults to the end of the recording'),
 })
-export async function* replaySnapshots(rest: Frame, recorded: Recording, ticks: Iterable<number>) {
+export async function* replaySnapshots(
+  rest: Frame,
+  recorded: Recording,
+  ticks: Iterable<number>,
+  observe?: TickObserver,
+) {
   const data = recording.parse(recorded)
   const end = totalTicks(data.inputs)
   const controls = inputTicks(data.inputs)
   const session = await createSession(rest)
   try {
+    observe?.(0, session)
     let previous = 0
     for (const tick of ticks) {
       if (!Number.isSafeInteger(tick) || tick < previous || tick > end)
@@ -29,6 +35,7 @@ export async function* replaySnapshots(rest: Frame, recorded: Recording, ticks: 
         if (input.done) throw Error('Replay controls exhausted')
         session.step(input.value)
         previous++
+        observe?.(previous, session)
       }
       previous = tick
       yield {
@@ -48,10 +55,11 @@ export async function* gameFrames(
   scene: Scene,
   recorded: Recording,
   ticks: Iterable<number>,
+  observe?: TickObserver,
 ): AsyncGenerator<Frame> {
   const rest = evaluate(scene)
   const stage = stageSampler(rest.scene)
-  for await (const { state, dt } of replaySnapshots(rest, recorded, ticks)) {
+  for await (const { state, dt } of replaySnapshots(rest, recorded, ticks, observe)) {
     const elapsed = state.ticks
     const objects = visibleObjects(rest, state)
     const shot = stage(elapsed * dt)

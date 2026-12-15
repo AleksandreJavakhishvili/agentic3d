@@ -7,7 +7,7 @@ import { assetBounds } from './assets.js'
 import { deforms, sampleTimes, previewDuration, previewFps, type Clip } from './clip.js'
 import { Euler, Vector3, Matrix4 } from 'three'
 import { expandedParts, expandedPhysics } from './game/prefabs.js'
-import { openPhysics, physicsEngineSchema } from './physics.js'
+import { openPhysics, physicsEngineSchema, type PhysicsWorld } from './physics.js'
 import { mediumSchema, forceSchedule, schedule } from './physics/push.js'
 import { z } from 'zod'
 import { evaluate, frameSampler } from './scene.js'
@@ -33,9 +33,15 @@ function bindings(scene: Scene, config: NonNullable<Scene['physics']>) {
   return attachments
 }
 
+export type TickObserver = (tick: number, world: Pick<PhysicsWorld, 'dt' | 'motion'>) => void
+
 /** Stream absolute times in seconds. Each yielded model has independent world transforms. */
-export function motionFrames(scene: Scene, times: Iterable<number>): AsyncGenerator<Frame> {
-  return streamMotion(scene, times, 'seconds')
+export function motionFrames(
+  scene: Scene,
+  times: Iterable<number>,
+  observe?: TickObserver,
+): AsyncGenerator<Frame> {
+  return streamMotion(scene, times, 'seconds', undefined, observe)
 }
 
 function streamMotion(
@@ -43,6 +49,7 @@ function streamMotion(
   times: Iterable<number>,
   unit: 'seconds' | 'ticks',
   impactPair?: [string, string],
+  observe?: TickObserver,
 ): AsyncGenerator<Frame> {
   const rest = evaluate(scene)
   const sample = frameSampler(rest)
@@ -55,6 +62,7 @@ function streamMotion(
     let tick = 0,
       previous = 0
     try {
+      if (world) observe?.(0, world)
       for (const target of times) {
         const exact = unit === 'ticks'
         const time = exact && world ? target * world.dt : target
@@ -68,6 +76,7 @@ function streamMotion(
           while (tick < end) {
             impact = world.step(tick + 1 === end ? impactPair : undefined)
             tick++
+            observe?.(tick, world)
           }
           if (impactPair && !impact) throw Error('No native impact found at the requested tick')
           frame = sample(impact?.seconds ?? time)

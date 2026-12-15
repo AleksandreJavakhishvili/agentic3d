@@ -358,9 +358,38 @@ function rotorTrack(angles: number[]) {
   }
 }
 
+test('authored turns cannot alias into an apparently stationary load', async (t) => {
+  const { studio } = await load(t, rotorTrack([360, 0, 0]))
+  const loads = [{ object: 'base', kg: 1, inertiaKgMm2: [2000, 0, 0, 0, 3000, 0, 0, 0, 4000] }]
+  const options = { ...spinningAudit, loads }
+  await assert.rejects(studio.call('audit_support', options), /half-turn.*base.*maxStep/)
+  const report = await studio.call('audit_support', { ...options, maxStep: 0.0625 })
+  assert.equal(report.inputSampleCount, 13)
+  assert.equal(report.firstFailure, 0.25)
+  assert.equal(report.passed, false)
+  assert.ok(Math.abs(report.timeline[3].reaction!.spinTorqueNmm![1] - 384 * Math.PI) < 1e-8)
+  await assert.rejects(studio.call('audit_support', { ...options, maxStep: 0.0001 }), /600/)
+})
+
+test('looped parent rotation and reversal count toward child sampling', async (t) => {
+  const scene = rotorTrack([0, 120, 0])
+  scene.animation.loop = true
+  const { studio } = await load(t, {
+    ...scene,
+    parts: { ...scene.parts, stripe: { ...scene.parts.stripe, parent: 'base' } },
+  })
+  const options = {
+    ...spinningAudit,
+    times: [0, 1, 2],
+    loads: [{ object: 'stripe', kg: 1, inertiaKgMm2: [1, 0, 0, 0, 1, 0, 0, 0, 1] }],
+  }
+  await assert.rejects(studio.call('audit_support', options), /half-turn.*stripe/)
+  assert.equal((await studio.call('audit_support', { ...options, maxStep: 0.125 })).inputSampleCount, 17)
+})
+
 test('an accelerating rotor can overturn a centered load with no shear', async (t) => {
-  // theta(t) = pi*(t-0.25)^2 in radians, with a 360 degree wrap at the first key.
-  const { studio } = await load(t, rotorTrack([371.25, 0, 45]))
+  // theta(t) = pi*(t-0.25)^2 in radians.
+  const { studio } = await load(t, rotorTrack([11.25, 0, 45]))
   const base = { object: 'base', kg: 1 }
   const loads = [{ ...base, inertiaKgMm2: [2000, 0, 0, 0, 3000, 0, 0, 0, 4000] }]
   const point = await studio.call('audit_support', { ...spinningAudit, loads: [base] })
@@ -435,6 +464,54 @@ for (const backend of ['native', 'rapier']) {
   })
 }
 
+for (const backend of ['native', 'rapier'] as const) {
+  test(backend + ' game rotation is checked even at omitted replay ticks', async (t) => {
+    const { studio } = await load(t, {
+      ...orchard,
+      physics: {
+        ...orchard.physics,
+        backend,
+        bodies: {
+          ...orchard.physics.bodies,
+          moon: { ...orchard.physics.bodies.moon, angularVelocity: [0, 0, 42] },
+        },
+      },
+    })
+    const options = {
+      objects: ['deck'],
+      planeZ: -2,
+      loads: [{ object: 'moon', inertiaKgMm2: 'fitted' as const }],
+      replay: { inputs: [{ x: 0, y: 0, ticks: 60 }], ticks: [3, 21, 39] },
+      inertial: { gravityMmS2: [0, 0, -240] as [number, number, number] },
+    }
+    await assert.rejects(studio.call('audit_support', options), /half-turn.*moon.*3 and 21 ticks/)
+    const refined = await studio.call('audit_support', { ...options, maxStep: 3 })
+    assert.equal(refined.inputSampleCount, 13)
+    assert.equal(refined.timeline[0].sample, 6)
+  })
+}
+
+test('spin faster than a half-turn per tick requires a smaller simulation timestep', async (t) => {
+  const { studio } = await load(t, {
+    ...rotorBalance,
+    physics: {
+      ...rotorBalance.physics,
+      bodies: {
+        shaft: { ...rotorBalance.physics.bodies.shaft, angularVelocity: [0, 0, 240 * Math.PI] },
+      },
+    },
+  })
+  await assert.rejects(
+    studio.call('audit_support', {
+      ...spinningAudit,
+      objects: ['base'],
+      loads: [{ object: 'shaft', inertiaKgMm2: 'fitted' }],
+      times: [0, 1 / 120, 2 / 120],
+    }),
+    /within one physics tick.*shaft/,
+  )
+})
+
 test('opposed weights on different planes transfer a rotating couple to the base', async (t) => {
   const { studio, revision } = await load(t, rotorBalance)
   const shaft = { object: 'shaft', inertiaKgMm2: 'fitted' as const }
@@ -447,6 +524,24 @@ test('opposed weights on different planes transfer a rotating couple to the base
   }
   const result = await studio.call('audit_support', options)
   assert.equal(result.failures, 4)
+  await assert.rejects(
+    studio.call('audit_support', { ...options, times: [0, 0.15, 0.3] }),
+    /half-turn.*shaft/,
+  )
+  const formerlyAliased = await studio.call('audit_support', {
+    ...options,
+    times: [0, 0.15, 0.3],
+    maxStep: 0.025,
+  })
+  assert.equal(formerlyAliased.passed, false)
+  assert.equal(formerlyAliased.inputSampleCount, 13)
+  const refined = await studio.call('audit_support', { ...options, times: [0, 0.15], maxStep: 0.025 })
+  assert.equal(refined.inputSampleCount, 7)
+  assert.deepEqual(
+    refined.timeline.map((r) => r.loadXY),
+    result.timeline.map((r) => r.loadXY),
+  )
+  await assert.rejects(studio.call('audit_support', { ...options, maxStep: 0.001 }), /one physics tick/)
   // Cylinder radius 3, two boxes and two radius-4 spheres of relative density 4.
   // Sum centripetal moments of the four eccentric masses independently.
   const arm = 20 * 4 * 4,

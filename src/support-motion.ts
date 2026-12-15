@@ -1,3 +1,4 @@
+import { alignedTick } from './recording.js'
 import { Quaternion } from 'three'
 import { z } from 'zod'
 import { orientationSchema, vectorSchema as vec, type literals } from './physics/lean-values.js'
@@ -36,10 +37,7 @@ export function motionTimes(axis: string, samples: number[], dt?: number) {
       if (!Number.isSafeInteger(sample)) throw Error('Invalid support tick')
       return sample * dt
     }
-    const tick = Math.round(sample / dt)
-    if (Math.abs(sample / dt - tick) > 1e-8)
-      throw Error('Inertial physics samples must align with the physics timestep')
-    return tick * dt
+    return alignedTick(sample, dt) * dt
   })
   if (times.some((t, i) => !Number.isFinite(t) || (i > 0 && t <= times[i - 1])))
     throw Error('Invalid support times')

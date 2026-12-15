@@ -162,6 +162,8 @@ test(
     const replayed = await studio.call('audit_support', {
       ...args,
       summaryOnly: false,
+      replay: { ...args.replay, ticks: [0, 60] },
+      maxStep: 10,
       inertial: pinned,
     })
     assert.equal(replayed.frictionProof?.status, 'verified')

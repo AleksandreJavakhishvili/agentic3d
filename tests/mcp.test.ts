@@ -99,9 +99,12 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   assert.equal(balance.firstFailure, 0)
   assert.equal(balance.timeline[0].marginMm, null)
   const audit = await ok('audit_gaps', {
+    times: [0, 1],
+    maxStep: 0.5,
     pairs: [{ first: 'face-0', second: 'face-1', min: 0.06, max: 0.07 }],
   })
   assert.equal(audit.passed, true)
+  assert.deepEqual(audit.samples, [0, 0.5, 1])
   const asset = await ok('compile_glb', { source: JSON.stringify(initial.scene) })
   const bytes = readFileSync(asset.asset)
   assert.equal(bytes.length, asset.bytes)
