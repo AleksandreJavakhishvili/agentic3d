@@ -22,3 +22,19 @@ export function binaryTerm(bits: bigint) {
     power: significand === 0n ? 0 : Math.max(1, exponent) - 1075,
   }
 }
+
+// Floor of log2(n/d) for positive integers, including ratios below one.
+export function ratioPower(n: bigint, d: bigint) {
+  let power = n.toString(2).length - d.toString(2).length
+  if (n << BigInt(Math.max(0, -power)) < d << BigInt(Math.max(0, power))) power--
+  return power
+}
+
+// Round a positive rational up on the binary64 grid. Limit the smallest
+// unit to the subnormal spacing and keep at most 53 significant bits.
+export function ratioCeil(n: bigint, d: bigint) {
+  const step = Math.max(-1074, ratioPower(n, d) - 52)
+  const numerator = n << BigInt(Math.max(0, -step))
+  const denominator = d << BigInt(Math.max(0, step))
+  return Number((numerator + denominator - 1n) / denominator) * 2 ** step
+}

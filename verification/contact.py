@@ -418,12 +418,24 @@ def compare_cast_order():
 compare_cast_order()
 
 
-def compare_sphere_boundary():
-    # Use the binary values sent to the runtime, including the adjacent
-    # floating-point distances bracketing each nonzero entry.
-    def exact(value):
-        return RealVal(str(Fraction(value)))
+def exact_binary(value):
+    return RealVal(str(Fraction(value)))
 
+
+def check_boundary(case, hit, contact):
+    limit = case["query"]["maxDistance"]
+    if hit is None:
+        if possible_until(contact, exact_binary(limit)):
+            raise AssertionError(("missed boundary", case))
+    else:
+        t = hit["distance"]
+        if (not 0 < t <= limit or hit["initialContact"]
+                or possible_until(contact, exact_binary(nextafter(t, 0)))
+                or not possible_until(contact, exact_binary(t))):
+            raise AssertionError(("incorrect entry boundary", case, hit))
+
+
+def compare_sphere_boundary():
     cases = []
     for sign in (-1, 1):
         for power in (26, 30, 48, 90, 200):
@@ -439,21 +451,50 @@ def compare_sphere_boundary():
     hits = production("cast-order", cases)
     for case, hit in zip(cases, hits, strict=True):
         q = case["query"]
-        coords = [exact(x) + u*d for x, d in zip(q["origin"], q["direction"])]
+        coords = [exact_binary(x) + u*d for x, d in zip(q["origin"], q["direction"])]
         contact = sum(x*x for x in coords) <= 25
-        if hit is None:
-            if possible_until(contact, exact(q["maxDistance"])):
-                raise AssertionError(("missed sphere", case))
-        else:
-            t = hit["distance"]
-            if (not 0 < t <= q["maxDistance"] or hit["initialContact"]
-                    or possible_until(contact, exact(nextafter(t, 0)))
-                    or not possible_until(contact, exact(t))):
-                raise AssertionError(("incorrect sphere boundary", case, hit))
+        check_boundary(case, hit, contact)
     print(f"TypeScript matched {len(hits)} sphere boundaries at binary64 resolution")
 
 
 compare_sphere_boundary()
+
+
+def compare_box_boundary():
+    cases = []
+    for axis in range(3):
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                def xyz(x, y):
+                    p = [sx*x, sy*y, 0]
+                    return p[axis:] + p[:axis]
+
+                def add(x, y, dx, dy, limit):
+                    query = dict(origin=xyz(x, y), direction=xyz(dx, dy), maxDistance=limit,
+                                 shape=dict(type="box", halfExtents=[2, 2, 2]))
+                    cases.append(dict(centers=dict(body=[0, 0, 0]), query=query))
+
+                for step in (-1, 0, 1):
+                    add(-7, 3 + step*2.0**-51, 1, 1, 8)
+                    add(-10, 5 + step*2.0**-50, 1, 0, 10)
+                    add(-10, 0, 1, 0, 5 + step*2.0**-50)
+                for direction in (-1, 1):
+                    add(5 + 2.0**-50, 0, direction, 0, 10)
+    hits = production("cast-order", cases)
+    for case, hit in zip(cases, hits, strict=True):
+        # Ask for a point inside both boxes at any allowed time. Use
+        # binary64 normalization as in the live query for diagonal paths.
+        q = case["query"]
+        scale = exact_binary(1 / sqrt(sum(d*d for d in q["direction"])))
+        center = [exact_binary(x) + u*d*scale for x, d in zip(q["origin"], q["direction"])]
+        point = Reals("bx by bz")
+        contact = And(*[And(-3 <= p, p <= 3, c-2 <= p, p <= c+2)
+                        for p, c in zip(point, center)])
+        check_boundary(case, hit, contact)
+    print(f"TypeScript matched {len(hits)} aligned box boundaries at binary64 resolution")
+
+
+compare_box_boundary()
 
 
 def compare_pairs():

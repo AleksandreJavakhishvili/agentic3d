@@ -48,6 +48,12 @@ The joint tests cover individual mounts, [independent inertia checks](../verific
 
 Use the [physics benchmark](PHYSICS-BENCHMARK.md) separately for speed and error. The 512-body tests measure step time and repeatability. Matching final hashes across repetitions of a backend says nothing about agreement between backends or physical validity.
 
+## Reproduce the aligned box timing
+
+Run `node --import tsx benchmarks/physics/aligned-boxes.mjs` in the studio. Each round submits 2,000 batches of 32 queries to the SDK against a single fixed box. The benchmark checks 50,000 hits across 64,000 casts, discards one warmup round and reports the median of seven rounds. This includes schema validation and pose sampling. Optional verification is off.
+
+On one Mac with Node v24.22.1, running the same script against commit `476fcdf` and the aligned box solver reduced the median from 137.3 ms to 83.0 ms. This measures one unrotated, zero-margin workload. The [boundary checks](../verification/README.md#aligned-box-entry-at-floating-point-boundaries) cover cases where the earlier general solver reported a hit across a positive gap.
+
 ## Reproduce the shape query comparison
 
 For moving targets, run `node --import tsx --test tests/shape-casts.test.ts tests/compound.test.ts`. The native seeded test checks 1,000 moving probes and 1,000 stationary probes against eight moving spheres by solving for contact directly in seconds. Both backends exercise crossing, overtaking, equal velocities, tied arrival times and spinning compound members. These tests check linear extrapolation. For 1,000 additional static box placements, independently computed separating axes check the overlap decision. The test projects each reported [shared point](PHYSICS.md#check-an-initial-overlap) onto both boxes’ local axes to verify containment. The benchmark below uses stationary targets.

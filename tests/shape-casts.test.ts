@@ -1100,3 +1100,78 @@ test('moving sphere distinguishes a sub-ulp starting gap from initial contact an
   assert.equal(tangent.initialContact, false)
   assert.equal(short, null)
 })
+
+for (const backend of ['native', 'rapier']) {
+  test(
+    backend + ' aligned box casts distinguish tiny gaps, grazing faces and inclusive endpoints',
+    async (t) => {
+      const w = await openPhysics(scene('box', undefined, backend))
+      t.after(() => w.free())
+      const ulp = 2 ** -50
+      const q: ShapeCast = {
+        shape: { type: 'box', halfExtents: [2, 2, 2] },
+        direction: [1, 0, 0],
+        maxDistance: 10,
+        verify: true,
+      }
+      const {
+        castHits: [away, inward, outside, parallel, short, endpoint, initial],
+        castMisses,
+      } = w.castReport([
+        { ...q, origin: [5 + ulp, 0, 0] },
+        { ...q, origin: [5 + ulp, 0, 0], direction: [-1, 0, 0] },
+        { ...q, origin: [-10, 5 + ulp, 0] },
+        { ...q, origin: [-10, 5, 0] },
+        { ...q, origin: [-10, 0, 0], maxDistance: 5 - ulp },
+        { ...q, origin: [-10, 0, 0], maxDistance: 5 },
+        { ...q, origin: [5, 0, 0] },
+      ])
+      assert.equal(away, null)
+      assert.equal(inward?.distance, ulp)
+      assert.equal(inward.initialContact, false)
+      assert.deepEqual(inward.normal, [1, 0, 0])
+      assert.deepEqual(inward.point, [3, 0, 0])
+      assert.equal(outside, null)
+      assert.equal(parallel?.distance, 5)
+      assert.deepEqual(parallel.normal, [-1, 0, 0])
+      assert.deepEqual(parallel.point, [-3, 3, 0])
+      assert.equal(short, null)
+      assert.equal(endpoint?.distance, 5)
+      assert.equal(initial?.overlap?.status, 'touching')
+      for (const i of [0, 2, 4]) {
+        const clear = castMisses![i]
+        assert.ok(clear?.status === 'separated')
+        assert.ok(clear.gapMm > 0 && clear.gapMm <= ulp)
+      }
+    },
+  )
+}
+
+test('diagonal box paths isolate single-instant corner contact and cross-axis separation', async (t) => {
+  const w = await openPhysics(scene('box'))
+  t.after(() => w.free())
+  const ulp = 2 ** -51
+  const {
+    castHits: [inside, touch, miss],
+    castMisses,
+  } = w.castReport(
+    [-ulp, 0, ulp].map((offset) => ({
+      shape: { type: 'box', halfExtents: [2, 2, 2] },
+      direction: [1, 1, 0],
+      origin: [-7, 3 + offset, 0],
+      maxDistance: 8,
+      verify: true,
+    })),
+  )
+  assert.equal(inside?.distance, touch?.distance)
+  // The supplied normalized component is binary64(1 / sqrt(2)). Its
+  // exact reciprocal times two lies just above binary64(2 * sqrt(2)).
+  assert.equal(touch?.distance, 2 * Math.SQRT2 + 2 ** -51)
+  assert.deepEqual(touch.point, [-3, 3, 0])
+  assert.equal(miss, null)
+  const gap = castMisses![2]
+  assert.ok(gap?.status === 'separated')
+  assert.ok(gap.gapMm > 0 && gap.gapMm <= ulp / Math.SQRT2)
+  near(gap.separatingAxis[0], -Math.SQRT1_2)
+  near(gap.separatingAxis[1], Math.SQRT1_2)
+})

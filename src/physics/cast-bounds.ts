@@ -1,3 +1,4 @@
+import { alignedBoxes, boxSeparation } from './box-cast.js'
 import { exactContact } from './exact-contact.js'
 import { Vector3 } from 'three'
 import type { Convex } from './convex-cast.js'
@@ -71,6 +72,8 @@ export function sweepSeparation(
     const exact = exactContact(probe, origin, target, center)
     if (exact) return exact.status === 'separated' && exact.gapMm > 0 ? exact : null
   }
+  const boxes = alignedBoxes(probe, target)
+  if (boxes) return boxSeparation(origin, boxes.h, d, center, boxes.k, range)
   // The entry solver visits only planes facing against travel. Search both
   // hemispheres, always checking gaps against the original finite segment.
   for (const axis of [d, d.clone().negate()]) {

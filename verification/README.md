@@ -73,6 +73,14 @@ Run `uv run verification/contact.py`. The [Z3 checks](contact.py) prove the comp
 
 The [fixture](cast-order.mjs) exercises the live query on 60 sphere paths. The center offset perpendicular to a 5 mm radius sum varies from 2⁻²⁶ to 2⁻²⁰⁰ mm. Z3 receives exact rational representations of the binary inputs. For each reported entry it checks that contact is possible by that distance and impossible by its immediate binary64 predecessor. For each miss it checks the full inclusive segment. These tests concern the normalized path supplied to the sphere solver. They do not bound errors from fitting shapes or transforming velocities.
 
+## Aligned box entry at floating-point boundaries
+
+Run `uv run verification/contact.py`. The [production query](../src/physics/box-cast.ts) intersects the three closed intervals during which the boxes overlap on each world axis. A near tie, near-parallel grazing path or uncertain endpoint triggers a second calculation using exact integer ratios derived from the binary64 inputs. That calculation rounds the first contact distance up to a representable value. It keeps equality in the interval test, including when the path touches only a corner.
+
+For verified misses, an independent check projects the segment onto the three face normals and the cross products of the travel direction with the three edges. A strictly positive minimum gap on one axis separates the full path. Dividing by the sum of the absolute axis components and rounding down to a power of two gives a conservative distance. The returned unit vector is approximate. If a positive bound cannot be represented, the check can remain unresolved.
+
+The [132 Z3 cases](contact.py) vary axis order, signs, starting gaps, parallel passes, corner tangency and the inclusive range endpoint. Z3 searches for a shared point in both boxes at any allowed time. For a hit, it checks the returned distance and its immediate binary64 predecessor. The fixture uses the runtime’s normalized direction. These checks cover boxes with identity rotations and zero margin. Rotated and rounded box pairs still use the general convex query.
+
 ## First contact between samples
 
 Write relative displacement as p + vu + au² over normalized time 0 ≤ u ≤ 1. Here v is relative velocity times the interval length, a is half the relative acceleration times its squared length, and r is the sum of radii for a sphere pair. Two spheres touch or overlap when squared displacement is at most r².

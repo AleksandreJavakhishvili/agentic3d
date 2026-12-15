@@ -1,9 +1,9 @@
 import { Vector3 } from 'three'
 import type { Convex } from './convex-cast.js'
-import { binaryTerm, scaledIntegers } from './dyadic.js'
+import { binaryTerm, ratioPower, scaledIntegers } from './dyadic.js'
 
 const zero = new Vector3()
-function core(c: Convex) {
+export function alignedCore(c: Convex) {
   if (c.ball) return zero
   if (!c.box) return
   const { rotation: r, half } = c.box
@@ -13,8 +13,8 @@ function core(c: Convex) {
 // Rounded axis-aligned boxes include spheres (zero core) and ordinary boxes
 // (zero radius). Skip integer work in the fast path away from the boundary.
 export function exactContact(a: Convex, p: Vector3, b: Convex, q: Vector3, nearOnly?: number) {
-  const h = core(a),
-    k = core(b)
+  const h = alignedCore(a),
+    k = alignedCore(b)
   if (!h || !k) return
   if (nearOnly !== undefined) {
     const x = Math.abs(p.x - q.x) - h.x - k.x,
@@ -42,9 +42,7 @@ export function exactContact(a: Convex, p: Vector3, b: Convex, q: Vector3, nearO
     // For d = length(outside), d-r = (d²-r²)/(d+r). L1 bounds d
     // from above. Round the ratio down to a power of two for a safe gap.
     const denom = radius === 0n ? 1n : outside.reduce((s, x) => s + x, radius)
-    let power = residual.toString(2).length - denom.toString(2).length
-    if (residual << BigInt(Math.max(0, -power)) < denom << BigInt(Math.max(0, power))) power--
-    const gapMm = 2 ** (power - shift)
+    const gapMm = 2 ** (ratioPower(residual, denom) - shift)
     const axis = new Vector3()
     const max = largest.toString(2).length
     outside.forEach((x, i) => {
