@@ -2,6 +2,7 @@ import { rigidDefines } from '../src/portable/files.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import dial from '../examples/dial-catch.json' with { type: 'json' }
 import oscillator from '../examples/oscillator.json' with { type: 'json' }
 import example from '../examples/physics.json' with { type: 'json' }
 import { openPhysics, simulate } from '../src/physics.js'
@@ -202,5 +203,21 @@ test('native-only Vite game can run without bundling Rapier', async (t) => {
   const offline = await api.simulate(spring, 12, 1, options)
   assert.deepEqual(offline.frames, expected.frames)
   assert.deepEqual(offline.profile!.springs, expected.profile!.springs)
+  const mechanism = evaluate({ ...dial, physics: { ...dial.physics, backend: 'native' } })
+  async function observe(open: typeof openPhysics) {
+    const reactions: unknown[] = []
+    const world = await open(mechanism, { onJointSolve: (sample) => reactions.push(sample) })
+    try {
+      for (let tick = 0; tick < 12; tick++) {
+        if (tick === 0 || tick === 6) world.setMotorTarget('slide', tick === 0 ? 20 : 0)
+        world.step()
+      }
+      assert.ok(reactions.length >= 12)
+      return { reactions, transforms: world.transforms(), state: world.jointState() }
+    } finally {
+      world.free()
+    }
+  }
+  assert.deepEqual(await observe(api.openPhysics), await observe(openPhysics))
   await assert.rejects(api.openPhysics(fixture('rapier')), /native physics only/)
 })

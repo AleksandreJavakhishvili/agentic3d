@@ -2,7 +2,8 @@ import type { projectionCounters } from './joint-residual.js'
 import { contactGroups, type jointContacts } from './contact-groups.js'
 import { correctRows, type CoupledMotor } from './friction-block.js'
 import type { ElasticRow } from './normal-block.js'
-import { variableBatch } from './rigid-runtime.js'
+import { packInertia } from './motion.js'
+import { fixedBatch, variableBatch } from './rigid-runtime.js'
 import { indexContacts, packContactAxes, packContactState, readContacts, type BodyIds } from './relax.js'
 import { velocityDrive } from './velocity-drive.js'
 import { Quaternion, Vector3 } from 'three'
@@ -58,56 +59,63 @@ function correct(body: Body, linear: Vector3, angular: Vector3, scale: number) {
   body.inverse.copy(body.orientation).invert()
 }
 
-// Build the inverse-mass response of each constraint, projecting out all
-// preceding rows. The free axis comes last so its motor cannot move a locked
-// axis. The last diagonal includes the inertia of the entire offset mount.
+// The binding is scratch space. Blocks keep their own pose and row snapshots
+// because other mounts can run before these rows are projected or packed.
+let mountBatch: ReturnType<typeof fixedBatch> | undefined
+const mountKind = { ball: 0, fixed: 1, hinge: 2, slider: 3 }
+function prepareMount(j: Mount, a: Body, b: Body) {
+  const batch = (mountBatch ??= fixedBatch('mount_v1', 240))
+  const input = batch.packet
+  input[0] = mountKind[j.config.type]
+  function endpoint(body: Body, offset: Vector3, frame: Quaternion, at: number) {
+    packInertia(body, input, at)
+    input[at + 22] = body.invMass
+    body.orientation.toArray(input, at + 23)
+    body.position.toArray(input, at + 27)
+    body.spin.toArray(input, at + 30)
+    offset.toArray(input, at + 33)
+    frame.toArray(input, at + 36)
+  }
+  endpoint(a, j.offsetA, j.frameA, 1)
+  endpoint(b, j.offsetB, j.frameB, 41)
+  const status = batch.run()
+  if (status === -2) throw Error('Singular joint ' + j.name)
+  if (status === -3) throw Error('Joint motion conflicts with rotationAxis: ' + j.name)
+  if (status === -4) throw Error('Hinge axis blocked by rotationAxis: ' + j.name)
+  if (status !== 0) throw Error('Invalid joint geometry: ' + j.name)
+  return batch.packet
+}
+
 function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) {
   const { config, frameA, frameB, offsetA, offsetB } = j
-  const qa = a.orientation.clone().multiply(frameA)
-  const qb = b.orientation.clone().multiply(frameB)
-  const relative = qa.clone().invert().multiply(qb)
-  const ra = offsetA.clone().applyQuaternion(a.orientation)
-  const rb = offsetB.clone().applyQuaternion(b.orientation)
-  const delta = b.position.clone().add(rb).sub(a.position).sub(ra)
-  const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)].map((v) =>
-    v.applyQuaternion(qa),
-  )
-  const armA = config.type === 'slider' ? ra.clone().add(delta) : ra
+  const packet = prepareMount(j, a, b)
+  const armA = new Vector3().fromArray(packet, 81)
+  const rb = new Vector3().fromArray(packet, 84)
+  const freeAxis = audited ? new Vector3().fromArray(packet, 87) : undefined
+  const relative = new Quaternion().fromArray(packet, 90)
+  const value = config.type === 'slider' ? packet[94] : hingeAngle(relative)
   const reaction = audited ? { linear: new Vector3(), couple: new Vector3() } : undefined
-  const locked: ReturnType<typeof row>[] = []
-  function row(axis: Vector3, angular: boolean, error: number) {
-    const linear = angular ? new Vector3() : axis
-    // Slider directions rotate with A, so the derivative uses B's mount
-    // relative to A's center even after travel along the free axis.
-    const first = angular ? axis.clone().negate() : axis.clone().cross(armA)
-    const second = angular ? axis : rb.clone().cross(axis)
+  const count = packet[95]
+  const basis = packet.slice(96, 96 + 22 * (count + Number('axis' in config)))
+  function row(i: number) {
+    const start = i * 22
+    const angular = packet[229 + i * 2] === 1
+    const error = packet[228 + i * 2]
+    function product(k: number, v: Vector3) {
+      const j = start + k
+      return basis[j] * v.x + basis[j + 1] * v.y + basis[j + 2] * v.z
+    }
     const dot = (x: Change): number =>
-      linear.dot(x.linear) * (a.invMass + b.invMass) + first.dot(x.first) + second.dot(x.second)
+      product(0, x.linear) * (a.invMass + b.invMass) + product(3, x.first) + product(6, x.second)
     const response: Change = {
-      linear: linear.clone(),
-      first: torque(a, first),
-      second: torque(b, second),
+      linear: new Vector3().fromArray(basis, start + 9),
+      first: new Vector3().fromArray(basis, start + 12),
+      second: new Vector3().fromArray(basis, start + 15),
     }
-    // Keep unscaled angular impulses separate from the inverse-inertia
-    // response so the verifier can reconstruct the latter independently.
-    const couple = audited ? (angular ? axis.clone() : new Vector3()) : undefined
-    // A long arm can cancel nearly the entire free response. Project
-    // again after a tenfold loss in mass-weighted norm to recover the
-    // small residual without relaxing the constraint or its audit.
-    const free = dot(response)
-    let diagonal = free
-    for (let pass = 0; pass < 2; pass++) {
-      for (const prior of locked) {
-        const scale = -prior.dot(response) / prior.diagonal
-        add(response, prior.response, scale)
-        if (couple) couple.addScaledVector(prior.couple!, scale)
-      }
-      diagonal = dot(response)
-      if (diagonal >= free * 0.01) break
-    }
-    if (!(diagonal > 0)) throw Error('Singular joint ' + j.name)
+    const diagonal = basis[start + 18]
+    const couple = audited ? new Vector3().fromArray(basis, start + 19) : undefined
     function speed() {
-      return linear.dot(b.velocity) - linear.dot(a.velocity) + first.dot(a.spin) + second.dot(b.spin)
+      return product(0, b.velocity) - product(0, a.velocity) + product(3, a.spin) + product(6, b.spin)
     }
     function push(impulse: number) {
       if (reaction) {
@@ -129,7 +137,8 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       prior = 0,
       maxImpulse?: number,
     ) {
-      const direction = sign < 0 ? axis.clone().negate() : axis
+      const direction = new Vector3().fromArray(basis, start + (angular ? 6 : 0))
+      if (sign < 0) direction.negate()
       const normal = angular
         ? angularRow(right, left, direction)
         : impulseRow(right, left, rb, armA, direction)
@@ -148,60 +157,11 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         },
       }
     }
-    function pack(packet: Float64Array, at: number) {
-      linear.toArray(packet, at)
-      first.toArray(packet, at + 3)
-      second.toArray(packet, at + 6)
-      response.linear.toArray(packet, at + 9)
-      response.first.toArray(packet, at + 12)
-      response.second.toArray(packet, at + 15)
-      packet[at + 18] = diagonal
-      if (couple) couple.toArray(packet, at + 19)
-      else packet.fill(0, at + 19, at + 22)
-    }
-    return { response, diagonal, dot, speed, push, error, couple, angular, equation, pack }
+    return { response, diagonal, dot, speed, push, error, angular, equation }
   }
-  for (let i = config.type === 'slider' ? 1 : 0; i < 3; i++)
-    locked.push(row(axes[i], false, delta.dot(axes[i])))
-  if (config.type !== 'ball') {
-    const rotation = new Vector3(relative.x, relative.y, relative.z)
-    if (config.type === 'hinge') {
-      const swing = new Quaternion().setFromUnitVectors(
-        new Vector3(1, 0, 0),
-        new Vector3(1, 0, 0).applyQuaternion(relative),
-      )
-      rotation.set(swing.x, swing.y, swing.z).multiplyScalar(2)
-    } else rotation.multiplyScalar(relative.w < 0 ? -2 : 2)
-    if ((a.invMass && !a.spinAxis) || (b.invMass && !b.spinAxis)) {
-      for (let i = config.type === 'hinge' ? 1 : 0; i < 3; i++)
-        locked.push(row(axes[i], true, rotation.getComponent(i)))
-    } else {
-      // Both endpoints have at most one spin direction. Build the angular
-      // rows in their union so a world lock never adds a duplicate row.
-      const directions: Vector3[] = []
-      for (const { spinAxis } of [a, b])
-        if (spinAxis?.lengthSq() && !directions.some((d) => d.equals(spinAxis)))
-          directions.push(spinAxis)
-      const unsupported = (v: Vector3) =>
-        directions.reduce((r, d) => r.addScaledVector(d, -d.dot(v)), v.clone())
-      rotation.applyQuaternion(qa)
-      if (
-        unsupported(b.spin.clone().sub(a.spin)).length() > 1e-9 ||
-        unsupported(rotation).length() > 1e-8
-      )
-        throw Error('Joint motion conflicts with rotationAxis: ' + j.name)
-      if (config.type === 'hinge') {
-        if (unsupported(axes[0]).length() > 1e-10)
-          throw Error('Hinge axis blocked by rotationAxis: ' + j.name)
-        if (directions.length === 2) {
-          const normal = directions[0].clone().cross(directions[1]).cross(axes[0]).normalize()
-          locked.push(row(normal, true, normal.dot(rotation)))
-        }
-      } else for (const axis of directions) locked.push(row(axis, true, axis.dot(rotation)))
-    }
-  }
-  const value = config.type === 'slider' ? delta.dot(axes[0]) : hingeAngle(relative)
-  const axial = 'axis' in config ? row(axes[0], config.type === 'hinge', 0) : undefined
+  const locked: ReturnType<typeof row>[] = []
+  for (let i = 0; i < count; i++) locked.push(row(i))
+  const axial = 'axis' in config ? row(locked.length) : undefined
   const limits = 'axis' in config ? config.limits : undefined
   const motor = 'axis' in config ? config.motor : undefined
   const mode = motor && 'velocity' in motor && motor.predictTravel
@@ -381,9 +341,9 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
             frame: frameB.toArray(),
           },
         ],
-        armA: (config.type === 'slider' ? ra.clone().add(delta) : ra).toArray(),
+        armA: armA.toArray(),
         armB: rb.toArray(),
-        axis: axes[0].toArray(),
+        axis: freeAxis!.toArray(),
         linear: reaction!.linear.toArray(),
         couple: reaction!.couple.toArray(),
         drive: axial ? applied / axial.diagonal : 0,
@@ -512,14 +472,9 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
             at,
           )
           at += 15
-          for (const r of locked) {
-            r.pack(p, at)
-            at += 22
-          }
-          if (observed) {
-            observed.pack(p, at)
-            at += 22
-          }
+          const length = 22 * (locked.length + Number(!!observed))
+          p.set(length === basis.length ? basis : basis.subarray(0, length), at)
+          at += length
           for (const { row, weight } of load) {
             p[at++] = slots.get(row)!
             p[at++] = weight

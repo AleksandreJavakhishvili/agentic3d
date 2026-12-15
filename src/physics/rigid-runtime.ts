@@ -1,4 +1,5 @@
 type FixedKernel =
+  | 'mount_v1'
   | 'spring_v1'
   | 'point_response_v1'
   | 'point_friction_v1'

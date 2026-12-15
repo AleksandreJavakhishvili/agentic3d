@@ -1236,6 +1236,8 @@ Native `profile.diagnostics` includes the following solver counters. `frictionBu
 
 ## Mechanical joints and motors
 
+The native backend prepares each moving mount in shared Rust on desktop and WebAssembly. A slider measures travel along the rotating axis of its first body. A hinge projects out translation and the two locked angular directions before calculating the response of the motor axis. This accounts for the lever arm between the pivot and the center of mass. See the [mount checks](PHYSICS-BENCHMARK.md#mount-geometry) for a parallel-axis example and a cross-build replay.
+
 Choose `native` or `rapier` for `physics.backend`. Map a stable joint ID to two distinct body names in `physics.joints`. At least one endpoint must be dynamic. Place both parts in their assembled pose. The solver derives the second mount from that pose, including initial rotations and collider offsets. The optional `anchorA` is measured in physical mm along the first body's local axes from its collider centre. It defaults to the centre itself. Mesh scale is already applied when fitting the collider. Set `contacts:true` to allow the two linked bodies to collide. The default suppresses their mutual contact while leaving other contacts alone.
 
 | Type | Motion relative to the starting pose | Sample fields in addition to `active` and `gapMm` |

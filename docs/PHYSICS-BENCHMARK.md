@@ -464,3 +464,23 @@ Local medians in milliseconds for 40 ordinary world steps on Apple M5 Max, Node 
 | Three parallel | 0.699 | 0.483 | 1.148 | 0.802 |
 | 128 parallel | 19.175 | 11.889 | 21.460 | 14.344 |
 | 128 cables | 3.903 | 2.054 | 3.633 | 1.916 |
+
+## Mount geometry
+
+Use a separate trusted checkout of 42710ef as `prior`. Build the native addon in each checkout with `npm run rigid:build` and run the following in the current studio.
+
+```sh
+node --import tsx --test tests/mount.test.ts
+node --import tsx benchmarks/physics/joint-refinement.mjs "$prior"
+node --import tsx benchmarks/physics/replay-parity.mjs "$prior"
+node --import tsx benchmarks/physics/hinge.mjs
+node --import tsx benchmarks/physics/motors.mjs
+```
+
+The `mount_v1` packet starts with a kind and two 40-value endpoint records. Each record contains the free-motion inertia layout, inverse mass, orientation, position, spin, local anchor and local mount quaternion. Output starts at slot 81 with both world lever arms, the primary direction, relative orientation, axial translation and number of locks. Slots 96 through 227 hold up to six contiguous 22-value velocity rows. The remaining twelve values pair displacement error with an angular flag. The motor row follows all locked rows. A failed calculation leaves the original packet untouched.
+
+For a fixed pivot and a body of mass 2 kg with central inertia 4 kg mm² about X, the angular speed change per unit angular impulse is 1 / (4 + 2 L²) for a perpendicular arm L in mm. The binding tests cover L equal to 0, 2, 10,000 and 1,000,000. They check the pivot's tangential speed and the inverse inertia. Rust repeats projection when the squared mass-weighted norm falls below one percent of the original. The tests also check constrained directions, incompatible spin, singular mounts and malformed packets.
+
+The previous and current native builds produced identical transforms, joint readings and 480 substep reaction records over 60 ticks each for four tilted, moving joint types. The hinge and slider reverse their drive halfway through. The carriage test compares reactions, payload motion and diagnostics with four and 32 payloads. In one alternating run on an Apple M5 Max, median times for ten ticks changed from 2.865 to 2.703 ms and 17.486 to 17.941 ms respectively. A repeat measured 3.140 to 3.042 ms and 22.057 to 19.347 ms respectively. The timings give no consistent speed advantage.
+
+All 1,480 snapshots after input ticks matched across Return Trip, Dial Catch and Orbit Arcade. The native-only Vite bundle also matched the host addon on the complete sequence of reaction records and final state during a 12-tick Dial Catch slider reversal. The physical pendulum's largest native relative period error was 0.000115 across two amplitudes and two substep counts. Dial Catch won on tick 170 at one, two, four and eight substeps. Its largest absolute final energy residual was below 6 × 10⁻¹¹ J.

@@ -347,6 +347,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| relax::coupled::run_v2(p))
     }
     #[no_mangle]
+    pub extern "C" fn mount_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| joint::mount::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn joint_v3() -> i32 {
         PACKET.with_borrow_mut(|p| joint::run_v3(p))
     }
@@ -687,6 +691,11 @@ pub fn coupled_v2(packet: Packet<'_>) -> i32 {
     relax::coupled::run_v2(packet)
 }
 
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "mount_v1")]
+pub fn mount_v1(packet: Packet<'_>) -> i32 {
+    joint::mount::run(packet)
+}
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "joint_v3")]
 pub fn joint_v3(packet: Packet<'_>) -> i32 {

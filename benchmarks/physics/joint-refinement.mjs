@@ -52,3 +52,67 @@ for (const count of [4, 32]) {
     }),
   )
 }
+
+// A moving, tilted frame exercises mount geometry outside the carriage's
+// axis-aligned case. Include the full per-substep reaction record.
+const { default: scene } = await import('../../examples/glancing.json', { with: { type: 'json' } })
+for (const type of ['ball', 'fixed', 'hinge', 'slider']) {
+  const driven = type === 'hinge' || type === 'slider'
+  const frame = evaluate({
+    ...scene,
+    parts: {
+      base: {
+        shape: 'box',
+        material: 'blue',
+        dimensions: [2, 4, 6],
+        position: [-8, 1, 0],
+        rotation: [10, 20, 35],
+      },
+      link: {
+        shape: 'box',
+        material: 'amber',
+        dimensions: [8, 2, 5],
+        position: [5, 0, 1],
+        rotation: [-10, 35, 25],
+      },
+    },
+    physics: {
+      backend: 'native',
+      dt: 1 / 120,
+      substeps: 2,
+      gravity: [0, 0, -100],
+      bodies: {
+        base: { type: 'dynamic', shape: 'box', mass: 3, angularVelocity: [0.1, 0.4, -0.7] },
+        link: { type: 'dynamic', shape: 'box', mass: 2 },
+      },
+      joints: {
+        mount: {
+          type,
+          a: 'base',
+          b: 'link',
+          anchorA: [2, 1, -1],
+          ...(driven && { axis: [1, 2, 3], motor: { velocity: 0.5, damping: 30, maxEffort: 500 } }),
+        },
+      },
+    },
+  })
+  const samples = [[], []]
+  const worlds = []
+  try {
+    for (const [i, open] of hosts.entries())
+      worlds.push(await open(frame, { onJointSolve: (s) => samples[i].push(s) }))
+    for (let tick = 0; tick < 60; tick++) {
+      for (const w of worlds) {
+        if (driven && tick === 30) w.setMotorTarget('mount', -0.5)
+        w.step()
+      }
+      assert.deepEqual(worlds[1].transforms(), worlds[0].transforms(), type + ' pose at tick ' + tick)
+      assert.deepEqual(worlds[1].jointState(), worlds[0].jointState(), type + ' joint at tick ' + tick)
+    }
+    assert.ok(samples[0].length >= 60)
+    assert.deepEqual(samples[1], samples[0], type + ' reactions')
+    console.log(JSON.stringify({ type, ticks: 60, reactions: samples[0].length }))
+  } finally {
+    for (const w of worlds) w.free()
+  }
+}
