@@ -448,7 +448,7 @@ In this search both engines won for second presses from ticks 643 through 699. T
 - Poses are compared at spawn and every common tick through `comparedTicks`. If one game ends first, the other continues to completion or input exhaustion. Read both final statuses. A matched pair can include two losses or two unfinished games.
 - `matched` covers these observations only. It does not compare every solver variable, vertex, contact or rendered pixel. An unsupported configuration fails the request.
 
-To trace the second run in detail, use the same recording with `trace_game` and `"changes":{"solver":{"backend":"rapier"}}`. This patch also works with `play`, `package_game` and `edit`. It preserves body definitions and accepts a substep count. If the patch also replaces `physics`, solver settings apply to the replacement. Only `edit` saves the change.
+To trace the second run in detail, use the same recording with `trace_game` and `"changes":{"solver":{"backend":"rapier"}}`. This patch also works with `play`, `package_game` and `edit`. It preserves body definitions and accepts a substep count. To test a native velocity motor, use `"solver":{"predictTravel":{"shuttle":"exponential"}}` or set the named motor to `false` to restore default integration. This setting applies to top-level joints. Use the [free slider reference](PHYSICS.md#check-a-slider-against-free-motion) to measure travel and speed errors through game-driven reversals. If the patch also replaces `physics`, solver settings apply to the replacement. Only `edit` saves the change.
 
 ## Find an action window
 

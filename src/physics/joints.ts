@@ -31,6 +31,12 @@ const drive = {
     .max(1e15)
     .describe('Maximum torque in kg mm²/s² for a hinge or force in kg mm/s² for a slider.'),
 }
+export const travelPrediction = z
+  .union([z.boolean(), z.literal('exponential'), z.literal('sustained')])
+  .optional()
+  .describe(
+    'Native only. Use true for implicit travel prediction, exponential for integrated velocity and travel, or sustained to distribute resting contact impulses over the interval.',
+  )
 const axial = {
   ...common,
   axis: vector.refine((v) => Math.hypot(...v) > 1e-9, 'Expected a nonzero local axis'),
@@ -43,12 +49,7 @@ const axial = {
       z.strictObject({
         ...drive,
         velocity: component,
-        predictTravel: z
-          .union([z.boolean(), z.literal('exponential'), z.literal('sustained')])
-          .optional()
-          .describe(
-            'Native only. Use true for implicit travel prediction, exponential for integrated velocity and travel, or sustained to distribute resting contact impulses over the interval.',
-          ),
+        predictTravel: travelPrediction,
       }),
       z.strictObject({ ...drive, position: component, stiffness: z.number().positive().max(1e8) }),
     ])

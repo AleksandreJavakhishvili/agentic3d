@@ -1,4 +1,5 @@
 import { verifyJoints, verifyJointsShape } from './physics/joint-replay.js'
+import { freeSliderSchema } from './physics/free-slider.js'
 import { impactLogSchema } from './physics/impact-log.js'
 import { vehicleBudget } from './physics/vehicle.js'
 import { sensorBudget } from './physics/sensors.js'
@@ -370,6 +371,7 @@ export const commands = {
       ...simulationOverrides,
       certificate: certificateSchema.optional(),
       jointCertificate: jointRequest.optional(),
+      freeSlider: freeSliderSchema.optional(),
       impactLog: impactLogSchema.optional(),
       capture: z
         .union([z.boolean(), z.literal('impact')])
@@ -432,6 +434,7 @@ export const commands = {
         stop: a.stop,
         impact: a.capture === 'impact',
         impactLog: a.impactLog,
+        freeSlider: a.freeSlider,
       })
       const simulation =
         a.capture && (a.capture === true || result.impact)

@@ -26,6 +26,7 @@ type Observer = {
   onJointSolve?: JointObserver
   supportStop?: SupportWatch
   jointStop?: JointThreshold
+  onMotorTarget?(joint: string, target: number): void
   onJointMotion?(tick: number, before: JointReadings, after: JointReadings): void
   onImpact?: ImpactSink
   energy?: boolean
@@ -352,6 +353,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
             break
           case 'motor':
             world.setMotorTarget(a.joint, a.target)
+            observer?.onMotorTarget?.(a.joint, a.target)
             emit('motor', a.joint)
             break
           case 'force':

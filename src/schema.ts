@@ -135,7 +135,7 @@ export const patchSchema = sceneSchema
     drone: droneSchema.nullable(),
     physics: physicsSchema.nullable(),
     solver: solverSettings.describe(
-      'Override backend or substeps on existing physics. Applied after any full physics replacement.',
+      'Override backend, substeps or velocity motor integration on existing physics. Applied after any full physics replacement.',
     ),
     game: gameSchema.nullable(),
     animation: animationSchema.nullable(),

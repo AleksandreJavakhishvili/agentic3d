@@ -1,3 +1,4 @@
+import { freeSlider, freeSliderSchema } from '../physics/free-slider.js'
 import type { SupportHit } from '../physics/support.js'
 import type { RayTransit } from '../physics/ray-transit.js'
 import type { Crossing } from '../physics/joint-crossing.js'
@@ -34,6 +35,7 @@ import { createSession, runInputs } from './session.js'
 
 export const traceShape = {
   inputs: inputSchema,
+  freeSlider: freeSliderSchema.optional(),
   impactLog: impactLogSchema.optional(),
   energy: energyOption,
   observe: z
@@ -144,7 +146,10 @@ export async function traceGame(
   }
   const energy = options.energy || stop?.kind === 'energyGain'
   const log = options.impactLog && impactLog(frame.scene, options.impactLog)
+  const reference = options.freeSlider && freeSlider(physics, options.freeSlider)
   const session = await createSession(frame, {
+    onMotorTarget: reference?.onMotorTarget,
+    onJointMotion: reference?.onJointMotion,
     onJointSolve,
     rayTransit: transitOptions(options.rays, stop),
     solverStop: stop?.kind === 'solver' ? stop : undefined,
@@ -270,6 +275,7 @@ export async function traceGame(
       samples,
       rules,
       timeline,
+      ...(reference && { freeSlider: reference.report() }),
       ...(log ? { impactLog: log.result() } : {}),
       count,
       nextOffset: offset + limit < count ? offset + limit : null,

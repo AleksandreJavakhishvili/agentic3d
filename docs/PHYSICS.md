@@ -1225,6 +1225,38 @@ The closed form applies to this scalar equation. Changing joint geometry, simult
 
 See the [reference trajectories](PHYSICS-BENCHMARK.md#exponential-drive), [independent integration tests](../tests/velocity-drive.test.ts) and [Lean checks for isolated drives](../verification/README.md#exponential-motor-observations).
 
+### Check a slider against free motion
+
+Use `freeSlider` in `simulate`, `compare_game` or `trace_game` to distinguish backend disagreement from a departure from the ideal motor response. Choose a velocity slider with fixed body A and dynamic body B. The following [Return Trip](GAME.md#return-trip) comparison leaves the saved scene unchanged.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/return-trip.json >/dev/null
+  node -e 'console.log(JSON.stringify({
+    ...require("./examples/replays/return-trip.json"),
+    against:require("./examples/patches/return-trip-exponential.json").solver,
+    freeSlider:{joint:"shuttle",at:54,direction:"rising"}
+  }))' | npm run -s x compare_game -
+)
+```
+
+Replace `against` with `{backend:"rapier"}` for the second backend. With the original 120 Hz clock and two substeps, the measured first rising crossing and peak absolute errors over each replay were as follows.
+
+| Solver | 54 mm crossing tick | Peak travel error (mm) | Peak speed error (mm/s) |
+| --- | ---: | ---: | ---: |
+| Native default | 206 | 0.13333 | 2.67012 |
+| Rapier | 205 | 0.00677 | 0.36315 |
+| Native exponential | 205 | 1.36 × 10⁻¹³ or less | 7.11 × 10⁻¹⁵ or less |
+
+The reference predicts tick 205. The default native drive applies its final speed change after moving the body, so it lags during acceleration. Exponential integration includes motion during the interval. This result is specific to the unloaded slider. Each reference follows that session's actual motor commands, including different command timings caused by game rules.
+
+The [reference implementation](../src/physics/free-slider.ts) starts from measured travel and speed at spawn. It evaluates elapsed time since the last target change, carrying forward the predicted state at every reversal. If starting speed error is e, damping d and maximum acceleration C (maximum effort divided by body mass), the initial constant-acceleration phase lasts `max(0, |e| / C − 1 / d)` seconds. During the remaining time t, the motor closes the fraction `1 − exp(−dt)` of the remaining speed error. The displacement equals target speed times t minus the speed change divided by d.
+
+The report measures tick endpoints before game rules, independent of trace stride. A plain `simulate` run keeps the initial command and stops collecting observations at any requested breakpoint. `expectedTick` and `actualTick` are null if the respective trajectory never crosses the mark. `peakTravelMm` and `peakSpeedMmS` include the tick, expected value, observation and absolute error. The reference ignores gravity, other loads, contacts, stops and resets. Those can legitimately move a slider away from free motion. Disabled joints are rejected. Comparison `matched` still describes agreement between replays, independently of the reference.
+
+The [example patch](../examples/patches/return-trip-exponential.json) also works as `changes` for tracing or packaging. For a separate Lean check of four native solves at the first reversal, use `trace_game` with that patch, the recording and `"jointCertificate":{"tick":231,"throughTick":232,"check":true}`. The [certificate](../verification/README.md#verify-exponential-joint-controls) checks recorded joint equations for those ticks. It does not certify the free-motion calculation or the full game.
+
 ### Drive a body against a sustained contact
 
 Set `predictTravel` to `"sustained"` on a native velocity motor when a slider or hinge pushes a load already touching it. The [guided payload](../examples/guided-payload.json) starts a carriage against a sphere on a parallel guide. Run this in a temporary workspace.

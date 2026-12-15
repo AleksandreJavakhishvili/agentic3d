@@ -412,4 +412,17 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
   assert.equal(verified.sceneReplayed, true)
   assert.equal(verified.status, 'unchecked')
   assert.equal(verified.solves, 8)
+  await call('replace', {
+    base: 3,
+    label: 'Slider',
+    scene: JSON.parse(readFileSync('examples/return-trip.json', 'utf8')),
+  })
+  const drive = await call('trace_game', {
+    inputs: [{ x: 0, y: 0, ticks: 210 }],
+    stride: 210,
+    changes: { solver: { predictTravel: { shuttle: 'exponential' } } },
+    freeSlider: { joint: 'shuttle', at: 54, direction: 'rising' },
+  })
+  assert.equal(drive.freeSlider.expectedTick, 205)
+  assert.equal(drive.freeSlider.actualTick, 205)
 })

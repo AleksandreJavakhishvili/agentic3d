@@ -59,6 +59,17 @@ export function validateCrossing(
   if (metric === 'gapMm' && at < 0) throw Error('Joint gap threshold must be nonnegative')
 }
 
+export function crossesThreshold(
+  direction: JointThreshold['direction'],
+  previous: number,
+  finish: number,
+  target: number,
+) {
+  return direction === 'rising'
+    ? previous < target && finish >= target
+    : previous > target && finish <= target
+}
+
 export function jointCrossing(
   { joint, metric, direction, at }: JointThreshold,
   before: JointReadings,
@@ -79,11 +90,7 @@ export function jointCrossing(
     finish = lift(value)
     target = lift(at)
   }
-  if (
-    direction === 'rising'
-      ? previous < target && finish >= target
-      : previous > target && finish <= target
-  )
+  if (crossesThreshold(direction, previous, finish, target))
     return { joint, metric, direction, at, previous, value }
 }
 

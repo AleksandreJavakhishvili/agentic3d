@@ -1,3 +1,4 @@
+import { freeSliderSchema, freeSlider } from './physics/free-slider.js'
 import { supportMonitor, type SupportWatch } from './physics/support.js'
 import { meshReader } from './physics/mesh-reader.js'
 import { observationTimes } from './physics/observation.js'
@@ -67,7 +68,13 @@ import { prepareShapes, castReport, type ShapeCast } from './physics/shape-casts
 import { castRays, prepareRays, type RayBatch } from './physics/rays.js'
 import { collisionLayers, layerFields, layerList, canCollide } from './physics/layers.js'
 import type { JointObserver } from './physics/joint-audit.js'
-import { jointSchema, prepareJoints, jointReadings, validateMotorTarget } from './physics/joints.js'
+import {
+  travelPrediction,
+  jointSchema,
+  prepareJoints,
+  jointReadings,
+  validateMotorTarget,
+} from './physics/joints.js'
 import { springSystem, springSchema } from './physics/springs.js'
 import { id } from './id.js'
 import { driver } from './physics/kinematic.js'
@@ -190,14 +197,33 @@ export const physicsSchema = z.strictObject({
 export const solverSettings = z.strictObject({
   backend: physicsEngineSchema.optional(),
   substeps: physicsSchema.shape.substeps,
+  predictTravel: z
+    .record(id, travelPrediction.unwrap())
+    .optional()
+    .describe(
+      'Set travel integration by top-level velocity motor joint name. Use false to restore the default.',
+    ),
 })
 export function withSolver(
   physics: Frame['scene']['physics'],
   settings: z.input<typeof solverSettings>,
 ) {
   if (!physics) throw Error('Scene has no physics')
+  const joints = { ...physics.joints }
+  for (const [name, predictTravel] of Object.entries(settings.predictTravel ?? {})) {
+    const joint = joints[name]
+    if (
+      !Object.hasOwn(joints, name) ||
+      !('motor' in joint) ||
+      !joint.motor ||
+      !('velocity' in joint.motor)
+    )
+      throw Error('Expected top-level velocity motor joint ' + name)
+    joints[name] = { ...joint, motor: { ...joint.motor, predictTravel } }
+  }
   return {
     ...physics,
+    ...(settings.predictTravel && { joints }),
     ...(settings.backend !== undefined && { backend: settings.backend }),
     ...(settings.substeps !== undefined && { substeps: settings.substeps }),
   }
@@ -1131,6 +1157,7 @@ export async function simulate(
     observe?: string[]
     stop?: SimulationStop
     impact?: boolean
+    freeSlider?: z.input<typeof freeSliderSchema>
     impactLog?: ImpactLogOptions
     onJointSolve?: JointObserver
     onContact?: ContactSink
@@ -1142,6 +1169,9 @@ export async function simulate(
   if (!Number.isSafeInteger(steps) || steps < 0) throw Error('Expected nonnegative integer steps')
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
   const start = options.profile ? performance.now() : 0
+  const reference =
+    options.freeSlider &&
+    freeSlider(expandedPhysics(frame.scene), freeSliderSchema.parse(options.freeSlider))
   const probe = options.mechanicalProbe
   const count = frame.scene.physics?.substeps ?? 1
   if (probe?.substep && probe.substep > count) throw Error('Mechanical substep exceeds scene substeps')
@@ -1213,10 +1243,16 @@ export async function simulate(
       ...(world.hasSprings ? { springLoads: world.springLoads() } : {}),
     })
     const frames = [snapshot(0)]
+    let previousJoints = frames[0].joints
     for (let step = 1; step <= steps; step++) {
       const before = profile ? performance.now() : 0
       impact = world.step(pair)
       if (profile) profile.stepMs += performance.now() - before
+      if (reference) {
+        const current = world.jointState()
+        reference.onJointMotion(step, previousJoints!, current)
+        previousJoints = current
+      }
       if (observe.length) breakpoint = monitor.inspect(step) ?? null
       if (stop?.kind === 'energyGain') breakpoint = energyHit(stop, world)
       if (stop?.kind === 'support') {
@@ -1261,6 +1297,7 @@ export async function simulate(
       ...(stop?.kind === 'solver' ? { solverCounter: solverCounter(world, stop) } : {}),
       ...(world.jointResiduals ? { jointResiduals: world.jointResiduals.summary() } : {}),
       ...(verification ? { impactAudit: verification.summary() } : {}),
+      ...(reference && { freeSlider: reference.report() }),
       ...(log ? { impactLog: log.result() } : {}),
       ...(pair
         ? {

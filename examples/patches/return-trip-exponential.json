@@ -1,0 +1,1 @@
+{ "solver": { "predictTravel": { "shuttle": "exponential" } } }
