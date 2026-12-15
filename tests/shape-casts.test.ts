@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
 import { evaluate, openPhysics, openStudio, type ShapeCast, type ShapeHit } from '../src/sdk.js'
+import { sweepSeparation } from '../src/physics/cast-bounds.js'
 import { localPose } from '../src/pose.js'
 import example from '../examples/physics.json' with { type: 'json' }
 import level from '../examples/prism-lock.json' with { type: 'json' }
@@ -118,6 +119,9 @@ for (const backend of ['native', 'rapier']) {
     w.reset('pearl')
     near(w.castShapes([forward])[0]!.distance, 144)
     w.enable('pearl', false)
+    assert.deepEqual(w.castReport([{ ...forward, verify: true }]).castMisses, [
+      { status: 'disabled', pairs: 0 },
+    ])
     assert.deepEqual(w.castShapes([forward]), [null])
     w.free()
     assert.throws(() => w.castShapes([forward]), /freed/)
@@ -134,6 +138,71 @@ test('exact tangency and near misses on a sphere', async (t) => {
   assert.deepEqual(hit.point, [0, 3, 0])
   assert.equal(miss, null)
 })
+test('separation requires positive clearance over the inclusive path', async (t) => {
+  const w = await openPhysics(scene('sphere'))
+  t.after(() => w.free())
+  const report = w.castReport([
+    { ...path, verify: true, maxDistance: 4.99 },
+    { ...path, verify: true, origin: [-10, 5.00001, 0] },
+    { ...path, verify: true, direction: [-1, 0, 0] },
+    { ...path, verify: true, exclude: ['body'] },
+    { ...path, maxDistance: 4 },
+    { ...path, verify: true, maxDistance: 5 },
+  ])
+  assert.deepEqual(report.castHits.slice(0, 5), [null, null, null, null, null])
+  assert.equal(report.castHits[5]?.distance, 5)
+  const checks = report.castMisses!
+  for (const [i, expected] of [0.01, 0.00001, 5].entries()) {
+    const check = checks[i]
+    assert.ok(check?.status === 'separated')
+    assert.equal(check.pairs, 1)
+    near(check.gapMm, expected)
+  }
+  assert.deepEqual(checks.slice(3), [{ status: 'empty', pairs: 0 }, null, null])
+  assert.ok(!('castMisses' in w.castReport([{ ...path, maxDistance: 1 }])))
+  const uncertain = w.castReport([
+    { ...path, origin: [-10, 5.000001, 0], maxDistance: 1e9, verify: true },
+  ])
+  assert.equal(uncertain.castMisses?.[0]?.status, 'unresolved')
+  // Feed deliberately wrong miss decisions to the checker in isolation.
+  const ball = { bound: 2, radius: 2, support: () => new Vector3() }
+  for (const [y, range] of [
+    [0, 6],
+    [0, 20],
+    [4, 20],
+  ]) {
+    assert.equal(
+      sweepSeparation(ball, new Vector3(-10, y, 0), new Vector3(1, 0, 0), ball, new Vector3(), range),
+      null,
+    )
+  }
+})
+test('a rotated asymmetric hull respects its margin along an oblique segment', async (t) => {
+  const w = await openPhysics(scene('box', [20, 32, 70]))
+  t.after(() => w.free())
+  const points: XYZ[] = [
+    [0, 0, 0],
+    [1, -2, 0],
+    [0, 3, 0],
+    [-1, 2, 4],
+  ]
+  const rotation: XYZ = [12, 25, -15]
+  const origin: XYZ = [-15, 11, -4]
+  const direction: XYZ = [1, 0.1, 0.2]
+  const maxDistance = 25,
+    margin = 1.2
+  const { castMisses } = w.castReport([
+    { shape: { type: 'hull', rotation, points }, origin, direction, maxDistance, margin, verify: true },
+  ])
+  const check = castMisses?.[0]
+  assert.ok(check?.status === 'separated')
+  const n = new Vector3(...check.separatingAxis)
+  const p = localPose({ position: origin, rotation })
+  const start = Math.min(...points.map((v) => new Vector3(...v).applyMatrix4(p).dot(n))) - margin
+  const end = start + new Vector3(...direction).normalize().dot(n) * maxDistance
+  const extent = axes([20, 32, 70]).reduce((sum, v, i) => sum + Math.abs(n.dot(v)) * [3, 3, 5][i], 0)
+  assert.ok(check.gapMm <= Math.min(start, end) - extent)
+})
 test('casts in simulation and traces see the filter at each sample', async (t) => {
   const studio = openStudio()
   t.after(() => studio.close())
@@ -146,19 +215,27 @@ test('casts in simulation and traces see the filter at each sample', async (t) =
     revision,
     steps: 3,
     stride: 2,
-    casts: [{ ...forward, verify: true }],
+    casts: [
+      { ...forward, verify: true },
+      { ...forward, verify: true, maxDistance: 20 },
+    ],
   })
   assert.deepEqual(
     sim.frames.map((f) => f.castHits?.[0]?.distance),
     [29, 29, 29],
   )
+  assert.equal(sim.frames[0].castMisses?.[1]?.status, 'separated')
   checkBounds(sim.frames[0].castHits![0], 29)
   const trace = await studio.call('trace_game', {
     revision,
     ...route,
-    casts: [{ ...forward, verify: true }],
+    casts: [
+      { ...forward, verify: true },
+      { ...forward, verify: true, maxDistance: 20 },
+    ],
     stop: { kind: 'event', type: 'collisions' },
   })
+  assert.equal(trace.samples[0].castMisses?.[1]?.status, 'separated')
   checkBounds(trace.samples[0].castHits![0], 29)
   assert.equal(trace.samples.at(-2)?.castHits?.[0]?.body, 'coral_field')
   assert.equal(trace.samples.at(-1)?.castHits?.[0]?.body, 'foam_field')
@@ -301,7 +378,10 @@ test('oriented box sweeps match continuous separating axes', async (t) => {
     const d = new Vector3(1, random() - 0.5, random() - 0.5).normalize()
     const rot: XYZ = [360 * random(), 360 * random(), 360 * random()]
     const expected = interval(a, axes(rot), p, d)
-    const [hit] = w.castShapes([
+    const {
+      castHits: [hit],
+      castMisses,
+    } = w.castReport([
       {
         verify: true,
         origin: p.toArray(),
@@ -310,8 +390,18 @@ test('oriented box sweeps match continuous separating axes', async (t) => {
         shape: { type: 'box', rotation: rot, halfExtents: [1, 2, 3] },
       },
     ])
-    if (expected === null) assert.equal(hit, null)
-    else {
+    if (expected === null) {
+      assert.equal(hit, null)
+      const check = castMisses?.[0]
+      assert.ok(check?.status === 'separated')
+      const n = new Vector3(...check.separatingAxis)
+      const span = [...a, ...axes(rot)].reduce(
+        (sum, v, i) => sum + Math.abs(v.dot(n)) * [3, 3, 5, 1, 2, 3][i],
+        0,
+      )
+      const gap = p.dot(n) + Math.min(0, 30 * d.dot(n)) - span
+      assert.ok(gap >= check.gapMm && check.gapMm > 0)
+    } else {
       near(hit!.distance, expected)
       checkBounds(hit, expected)
     }
@@ -348,8 +438,14 @@ test('9,000 sphere casts match distances to rotated primitive solids', async (t)
         if (gap(l) < gap(r)) b = r
         else a = l
       }
-      const [hit] = w.castShapes([{ ...path, verify: true, origin, shape: { type: 'sphere', radius } }])
+      const {
+        castHits: [hit],
+        castMisses,
+      } = w.castReport([{ ...path, verify: true, origin, shape: { type: 'sphere', radius } }])
       if (gap(b) > 0) {
+        const check = castMisses?.[0]
+        assert.ok(check?.status === 'separated')
+        assert.ok(check.gapMm > 0 && check.gapMm <= gap(b) + 1e-10)
         assert.equal(hit, null)
         continue
       }

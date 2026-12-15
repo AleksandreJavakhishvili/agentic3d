@@ -9,7 +9,7 @@ import {
   type HitIdentity,
   type QueryWorld,
 } from './query.js'
-import { castBounds, type CastBounds } from './cast-bounds.js'
+import { castBounds, sweepSeparation, type CastBounds } from './cast-bounds.js'
 import { sweepConvex, type Convex, type CastContact } from './convex-cast.js'
 
 const size = z.number().positive().max(1e6)
@@ -31,7 +31,7 @@ export const castsSchema = z
         verify: z
           .boolean()
           .optional()
-          .describe('Independently bracket first contact distance for returned hits.'),
+          .describe('Bracket returned hits and check missed paths for separation in cast reports.'),
         shape: shape
           .optional()
           .describe(
@@ -107,14 +107,20 @@ function probe(s: z.output<typeof shape>): Convex {
     },
   }
 }
-export function castShapes(queries: ShapeCast[], world: QueryWorld): (ShapeHit | null)[] {
+type Query = z.output<typeof castsSchema>[number]
+function movingShape(query: Query, source?: Collider) {
+  const moving = query.shape ? probe(query.shape) : fitted(source!)
+  moving.radius += query.margin ?? 0
+  moving.bound += query.margin ?? 0
+  return moving
+}
+
+function hits(queries: Query[], world: QueryWorld): (ShapeHit | null)[] {
   return queryBatch(
-    castsSchema.parse(queries),
+    queries,
     world,
     (query, origin, direction, source) => {
-      const moving = query.shape ? probe(query.shape) : fitted(source!)
-      moving.radius += query.margin ?? 0
-      moving.bound += query.margin ?? 0
+      const moving = movingShape(query, source)
       return (target, range) => {
         const fixed = fitted(target)
         const hit = sweepConvex(moving, origin, direction, fixed, target.center, range)
@@ -127,4 +133,54 @@ export function castShapes(queries: ShapeCast[], world: QueryWorld): (ShapeHit |
     },
     (q) => !q.shape,
   )
+}
+
+export function castShapes(queries: ShapeCast[], world: QueryWorld) {
+  return hits(castsSchema.parse(queries), world)
+}
+
+export type MissCheck = { pairs: number } & (
+  | { status: 'empty' | 'disabled' }
+  | (HitIdentity & ({ status: 'unresolved' } | NonNullable<ReturnType<typeof sweepSeparation>>))
+)
+
+export function castReport(queries: ShapeCast[], world: QueryWorld) {
+  const parsed = castsSchema.parse(queries)
+  const castHits = hits(parsed, world)
+  const misses = parsed.flatMap((q, i) => (q.verify && !castHits[i] ? [{ ...q, i, pairs: 0 }] : []))
+  const castMisses: (MissCheck | null)[] = parsed.map(() => null)
+  if (misses.length) {
+    // Reuse exactly the same filters and compound expansion. Rank pairs by
+    // certified gap instead of time, with unresolved pairs always first.
+    const weakest = queryBatch(
+      misses,
+      world,
+      (q, origin, direction, source) => {
+        const moving = movingShape(q, source)
+        return (target) => {
+          q.pairs++
+          const s = sweepSeparation(
+            moving,
+            origin,
+            direction,
+            fitted(target),
+            target.center,
+            q.maxDistance,
+          )
+          return { distance: s?.gapMm ?? 0, check: s ?? { status: 'unresolved' as const } }
+        }
+      },
+      (q) => !q.shape,
+    )
+    misses.forEach(({ i, pairs, from }, j) => {
+      const result = weakest[j]
+      if (!result) {
+        castMisses[i] = { pairs, status: from && world.disabled.has(from) ? 'disabled' : 'empty' }
+      } else {
+        const { distance, check, ...identity } = result
+        castMisses[i] = { pairs, ...identity, ...check }
+      }
+    })
+  }
+  return { castHits, ...(misses.length ? { castMisses } : {}) }
 }

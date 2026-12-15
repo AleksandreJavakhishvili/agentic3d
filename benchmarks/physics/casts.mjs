@@ -3,16 +3,16 @@ import example from '../../examples/physics.json' with { type: 'json' }
 import { localPose } from '../../src/pose.ts'
 import { Vector3, Quaternion } from 'three'
 import R from '@dimforge/rapier3d-compat'
-// Every path is parallel to X. A positive separation on any axis in YZ
-// proves a miss. A negative sampled maximum is inconclusive.
-function separation(type, rotation, { shape: s, origin }) {
+// Every path is parallel to X. Check the reported axis at both endpoints.
+// For disagreements also search the transverse plane without using that axis.
+function separation(type, rotation, { shape: s, origin, maxDistance }, axis) {
   const inv = (rotation) => localPose({ rotation, position: [0, 0, 0] }).invert()
   const a = inv(rotation),
     b = inv(s.rotation),
     p = new Vector3(...origin)
   let gap = -Infinity
-  for (let i = 0; i < 100000; i++) {
-    const n = new Vector3(0, Math.sin((i * Math.PI) / 50000), Math.cos((i * Math.PI) / 50000))
+  for (let i = 0; i < (axis ? 1 : 100000); i++) {
+    const n = axis ?? new Vector3(0, Math.sin((i * Math.PI) / 50000), Math.cos((i * Math.PI) / 50000))
     const u = n.clone().applyMatrix4(a),
       v = n.clone().applyMatrix4(b)
     const r = s.halfExtents
@@ -22,7 +22,8 @@ function separation(type, rotation, { shape: s, origin }) {
         : s.radius + s.halfSegment * Math.abs(v.z)
     gap = Math.max(
       gap,
-      p.dot(n) -
+      p.dot(n) +
+        Math.min(0, n.x * maxDistance) -
         r -
         3 * (type === 'box' ? Math.abs(u.x) + Math.abs(u.y) : Math.hypot(u.x, u.y)) -
         5 * Math.abs(u.z),
@@ -67,6 +68,8 @@ for (const type of ['box', 'cylinder']) {
       maxRapier = 0,
       oursCloser = 0,
       rapierCloser = 0
+    let separated = 0,
+      unresolvedMisses = 0
     let disagreements = 0,
       confirmedMisses = 0,
       peak = 0,
@@ -99,7 +102,23 @@ for (const type of ['box', 'cylinder']) {
         true,
       )
 
-      const [got] = world.castShapes([query])
+      const {
+        castHits: [got],
+        castMisses,
+      } = world.castReport([query])
+      if (!got) {
+        const check = castMisses[0]
+        if (check.status === 'separated') {
+          const axis = new Vector3(...check.separatingAxis)
+          const gap = separation(type, rotation, query, axis)
+          if (!(Math.abs(axis.length() - 1) < 1e-12 && gap >= check.gapMm && check.gapMm > 0))
+            throw Error(JSON.stringify({ check, query, gap }))
+          separated++
+        } else {
+          if (!unresolvedMisses) console.error(JSON.stringify({ type, rotation, query, check }))
+          unresolvedMisses++
+        }
+      }
       if (!!got !== !!expected) {
         disagreements++
         const gap = separation(type, rotation, query)
@@ -138,6 +157,8 @@ for (const type of ['box', 'cylinder']) {
         trials: 30000,
         disagreements,
         confirmedMisses,
+        separated,
+        unresolvedMisses,
         maxDistanceDifferenceMm: peak,
         overFiveMicrons: large,
         bounded,

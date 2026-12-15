@@ -311,9 +311,32 @@ Set `verify: true` on an individual cast to request a second calculation. The ex
 
 - With `status: "bounded"`, compare the ordinary distance with `lowerMm` and `upperMm`. The larger absolute difference from either endpoint estimates the worst distance error. A bounded interval can expose a discrepancy with the ordinary query.
 - `separatingAxis` is the unit world direction of the supporting plane used for the lower bound. At the lower distance, project the target and moving probe onto this direction to check separation. At the upper distance, check that the world-space `witnessPoint` lies in both shapes within numerical tolerance.
-- `status: "unresolved"` reports initial contact, a degenerate basis, roundoff or the 128-iteration limit. A miss still returns null. The check concerns only the reported collider pair. It cannot rule out a missed earlier body.
+- `status: "unresolved"` reports initial contact, a degenerate basis, roundoff or the 128-iteration limit. These hit bounds concern only the reported collider pair. They cannot rule out a missed earlier body.
 
 The second calculation shares fitted geometry and support functions with the fast query. It works in a basis aligned with travel. Each support point of target minus probe gives a feasible displacement. A triangle spanning the travel axis gives a feasible contact by convex combination. Its parallel supporting plane bounds the earliest possible entry. Iteratively replacing one vertex tightens the interval without reading the original distance, normal or simplex. The stopping width is 10⁻⁸ mm or a larger scale-dependent floating-point tolerance. This is a numerical check, outside the Lean proofs. See [reference tests and comparison](PHYSICS-COVERAGE.md#reproduce-the-shape-query-comparison).
+
+#### Check a clear path
+
+With `verify: true`, a missed sweep still returns null in `castHits`. Read the corresponding `castMisses` entry on a simulation frame or game trace sample. In a live SDK world or session use `castReport(queries)` for both arrays. The original `castShapes(queries)` returns only hits. The report omits `castMisses` when there are no verified misses. Within that array, hits and unchecked misses have null entries.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/prism-lock.json >/dev/null
+  npm run -s x simulate '{"steps":0,"casts":[{"verify":true,"from":"pearl","direction":[1,0,0],"maxDistance":20,"exclude":["deck"]}]}'
+)
+```
+
+This shorter path checks six collider pairs. Only `status: "separated"` reports a positive numerical lower bound on clearance.
+
+| Status | Interpretation |
+| --- | --- |
+| `separated` | Every eligible pair has a separating plane across the complete segment. The smallest lower bound is `gapMm`. Its `separatingAxis`, body and optional compound member names identify the limiting check. |
+| `unresolved` | At least one pair lacks a confirmed positive gap. The report names the first such pair. |
+| `empty` | No pair survived the query filters. Check exclusions, layers and sensor settings. |
+| `disabled` | The selected source body is disabled. |
+
+The second pass uses the same pose, filters and compound members. It first tries the axis between centers at closest approach, then examines support planes from both directions of travel and their transverse projections. For each candidate axis, subtract the target's maximum projection from the probe's minimum projection at both endpoints, including any margin. The smaller result, reduced by a floating-point allowance, bounds separation along the entire segment because the translation is linear. The smallest reported bound need not identify the geometrically closest object. Each pair may use a different axis. The result covers the current fixed orientations and target poses only.
 
 ## Walking characters
 

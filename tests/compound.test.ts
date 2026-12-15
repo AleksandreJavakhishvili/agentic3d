@@ -79,6 +79,15 @@ for (const backend of ['native', 'rapier']) {
     const [reverse] = w.castShapes([{ from: 'arch', direction: [0, -1, 0], maxDistance: 20 }])
     assert.equal(reverse?.sourcePart, 'west')
     assert.equal(reverse?.body, 'ball')
+    for (const from of ['arch', 'ball']) {
+      const [check] = w.castReport([
+        { from, verify: true, direction: [0, from === 'arch' ? -1 : 1, 0], maxDistance: 3.9 },
+      ]).castMisses!
+      assert.ok(check?.status === 'separated')
+      assert.equal(check.pairs, 3)
+      assert.equal(from === 'arch' ? check.sourcePart : check.part, 'west')
+      assert.ok(Math.abs(check.gapMm - 0.1) < 1e-8)
+    }
     let impact
     for (let i = 0; i < 14; i++) {
       impact = w.step(backend === 'native' ? ['arch', 'ball'] : undefined)

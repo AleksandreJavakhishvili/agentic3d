@@ -52,7 +52,7 @@ import {
 } from './physics/push.js'
 import { boundsReader } from './world-geometry.js'
 import { planPath, type PathQuery } from './physics/path.js'
-import { castShapes, type ShapeCast } from './physics/shape-casts.js'
+import { castShapes, castReport, type ShapeCast } from './physics/shape-casts.js'
 import { castRays, type RayQuery } from './physics/rays.js'
 import { collisionLayers, layerFields, layerList, canCollide } from './physics/layers.js'
 import type { JointObserver } from './physics/joint-audit.js'
@@ -898,6 +898,9 @@ export async function openPhysics(
     planPath(query: PathQuery) {
       return planPath(query, instances, transforms(), activeGroups, disabled, index, ticks, dt)
     },
+    castReport(queries: ShapeCast[]) {
+      return castReport(queries, queryWorld())
+    },
     castShapes(queries: ShapeCast[]) {
       return castShapes(queries, queryWorld())
     },
@@ -1052,7 +1055,7 @@ export async function simulate(
       ...(world.hasSensors ? { sensors: world.sensorState() } : {}),
       transforms: world.transforms(),
       ...(observe.length ? { motion: monitor.motion() } : {}),
-      ...(options.casts ? { castHits: world.castShapes(options.casts) } : {}),
+      ...(options.casts ? world.castReport(options.casts) : {}),
       ...(options.rays ? { hits: world.castRays(options.rays) } : {}),
       ...(world.hasForces ? { appliedLoads: world.appliedLoads() } : {}),
       ...(world.hasStrands ? { strands: world.strandState() } : {}),

@@ -209,7 +209,7 @@ export async function traceGame(
               appliedLoads: monitor.loads(),
             }
           : {}),
-        ...(options.casts ? { castHits: session.castShapes(options.casts) } : {}),
+        ...(options.casts ? session.castReport(options.casts) : {}),
         ...(options.rays ? { hits: session.castRays(options.rays) } : {}),
         ...(camera ? { camera } : {}),
       }

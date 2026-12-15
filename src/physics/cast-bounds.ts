@@ -33,6 +33,57 @@ function cross(a: Vector3, b: Vector3) {
   return x - y + (productError(a.x, b.y, x) - productError(a.y, b.x, y))
 }
 
+type Separation = { status: 'separated'; gapMm: number; separatingAxis: [number, number, number] }
+
+// The minimum projection of a translated convex body onto a fixed axis
+// occurs at one of the endpoints. A positive gap separates the full sweep.
+export function sweepSeparation(
+  probe: Convex,
+  origin: Vector3,
+  d: Vector3,
+  target: Convex,
+  center: Vector3,
+  range: number,
+): Separation | null {
+  const offset = center.clone().sub(origin)
+  const eps = 256 * Number.EPSILON * Math.max(1, offset.length() + probe.bound + target.bound + range)
+  function check(n: Vector3, point = supportPoint(probe, target, offset, n).point): Separation | null {
+    const gap = Math.min(0, range * d.dot(n)) - n.dot(point) - eps
+    return gap > 0 ? { status: 'separated', gapMm: gap, separatingAxis: n.toArray() } : null
+  }
+  // Try the closest approach of the centers before refining oblique faces.
+  const closest = d
+    .clone()
+    .multiplyScalar(Math.max(0, Math.min(range, d.dot(offset))))
+    .sub(offset)
+  if (closest.lengthSq() > 0) {
+    const direct = check(closest.normalize())
+    if (direct) return direct
+  }
+  // The entry solver visits only planes facing against travel. Search both
+  // hemispheres, always checking gaps against the original finite segment.
+  for (const axis of [d, d.clone().negate()]) {
+    const result = search(probe, origin, axis, target, center, (n, point) => {
+      const plane = check(n, point)
+      if (plane) return plane
+      const perpendicular = n.clone().addScaledVector(d, -n.dot(d))
+      return perpendicular.lengthSq() > 1e-20 ? check(perpendicular.normalize()) : null
+    })
+    if (result.status === 'separated') return result
+  }
+  return null
+}
+
+function supportPoint(probe: Convex, target: Convex, offset: Vector3, dir: Vector3) {
+  const targetPoint = target.support(dir).addScaledVector(dir, target.radius)
+  const point = targetPoint
+    .clone()
+    .sub(probe.support(dir.clone().negate()))
+    .add(offset)
+    .addScaledVector(dir, probe.radius)
+  return { targetPoint, point }
+}
+
 // Solve for the first intersection of a line with target - probe. In a basis
 // whose Z axis is travel, minimize z subject to x=y=0. A triangle of feasible
 // points gives an upper bound. Its parallel support plane gives a lower bound.
@@ -44,6 +95,17 @@ export function castBounds(
   target: Convex,
   center: Vector3,
 ): CastBounds {
+  return search(probe, origin, d, target, center)
+}
+
+function search<T = never>(
+  probe: Convex,
+  origin: Vector3,
+  d: Vector3,
+  target: Convex,
+  center: Vector3,
+  visit?: (n: Vector3, point: Vector3) => T | null,
+): CastBounds | T {
   const offset = center.clone().sub(origin)
   const u = new Vector3()
     .crossVectors(d, Math.abs(d.z) < 0.8 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0))
@@ -69,12 +131,9 @@ export function castBounds(
     n.normalize()
     if (!(n.z < 0)) return { status: 'unresolved', reason: 'degenerate', iterations }
     const dir = u.clone().multiplyScalar(n.x).addScaledVector(v, n.y).addScaledVector(d, n.z).normalize()
-    const targetPoint = target.support(dir).addScaledVector(dir, target.radius)
-    const point = targetPoint
-      .clone()
-      .sub(probe.support(dir.clone().negate()))
-      .add(offset)
-      .addScaledVector(dir, probe.radius)
+    const { targetPoint, point } = supportPoint(probe, target, offset, dir)
+    const result = visit?.(dir, point)
+    if (result) return result
     const w = new Vector3(u.dot(point), v.dot(point), d.dot(point))
     const closing = -d.dot(dir)
     if (!(closing > 0)) return { status: 'unresolved', reason: 'degenerate', iterations }

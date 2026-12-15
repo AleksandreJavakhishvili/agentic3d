@@ -54,6 +54,8 @@ Run `node --import tsx benchmarks/physics/casts.mjs` after `npm ci`. This compar
 
 The fixed seed generates 30,000 straight paths for each of six probe and target combinations. For disagreements, a separate check projects both shapes onto directions perpendicular to travel. Any positive gap proves separation throughout the path. The script flags unresolved hit decisions and reports distance differences for shared hits. In the local run, 16 of 180,000 decisions differed. All 16 were separated and Agentic3D returned a miss. Distances differed by up to 0.231 mm on shared hits.
 
+All 83,714 Agentic3D misses returned positive [clearance bounds](PHYSICS.md#check-a-clear-path). The benchmark checked every reported unit axis by computing the two projected extents directly from dimensions and rotation matrices and testing the minimum endpoint gap. No miss was unresolved in this sample.
+
 The benchmark emits one JSON line per pairing. On this run the [second distance calculation](PHYSICS.md#check-a-sweep-distance) bracketed all 96,286 shared hits within intervals at most 10⁻⁸ mm wide. A query wins a comparison only if its largest possible error across the interval is smaller than the other query’s smallest possible error.
 
 | Result on shared hits | Count |

@@ -385,6 +385,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     strandLoad: world.strandLoad,
     appliedLoad: world.appliedLoad,
     castShapes: world.castShapes,
+    castReport: world.castReport,
     castRays: world.castRays,
     planPath: world.planPath,
     touching: (a: string, b: string) => touching.has(pairKey(a, b)),
