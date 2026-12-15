@@ -51,7 +51,7 @@ export function visibleObjects(
 }
 
 export async function createSession(frame: Frame, observer?: Observer) {
-  const { game, bodies, springs, layout } = validateSandbox(frame)
+  const { game, bodies, springs, layout, beams } = validateSandbox(frame)
   const wheelParents = wheelVisuals(bodies)
   const ids = new Set([...Object.keys(bodies), ...wheelParents.keys()])
   const compile = poseSampler(frame.scene, ids, layout)
@@ -77,7 +77,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
   for (const [index, { on }] of game.rules.entries()) {
     if (on.type === 'rayTransit') {
       watchIndex[index] = rayWatches.length
-      rayWatches.push(on)
+      rayWatches.push(beams.get(index)!)
     }
     if (on.type === 'joint') {
       watchIndex[index] = jointWatches.length
@@ -196,6 +196,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       world.moveCharacter(game.player, { x: input.x, y: input.y, jump: action })
     hits.clear()
     const start = observer?.onJointMotion ? world.jointState() : undefined
+    const hiddenAtStep = beams.size ? hiddenObjects() : undefined
     world.step()
     if (start) observer?.onJointMotion?.(ticks, start, world.jointState())
     const previous = poses
@@ -257,6 +258,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       let transit: RayTransit | null = null
       switch (on.type) {
         case 'rayTransit':
+          if ('part' in on.query && hiddenAtStep?.includes(on.query.part)) continue
           transit = world.rayCrossing(watchIndex[index])
           if (!transit) continue
           break

@@ -606,17 +606,8 @@
         "on": {
           "type": "rayTransit",
           "query": {
-            "origin": [
-              -36,
-              34,
-              4
-            ],
-            "direction": [
-              0,
-              -1,
-              0
-            ],
-            "maxDistance": 41
+            "part": "hazard0",
+            "axis": "y"
           },
           "target": "orb"
         },
@@ -631,17 +622,8 @@
         "on": {
           "type": "rayTransit",
           "query": {
-            "origin": [
-              -36,
-              -7,
-              4
-            ],
-            "direction": [
-              0,
-              -1,
-              0
-            ],
-            "maxDistance": 22
+            "part": "gate0",
+            "axis": "y"
           },
           "target": "orb"
         },
@@ -662,17 +644,8 @@
         "on": {
           "type": "rayTransit",
           "query": {
-            "origin": [
-              0,
-              -34,
-              4
-            ],
-            "direction": [
-              0,
-              1,
-              0
-            ],
-            "maxDistance": 41
+            "part": "hazard1",
+            "axis": "y"
           },
           "target": "orb"
         },
@@ -687,17 +660,8 @@
         "on": {
           "type": "rayTransit",
           "query": {
-            "origin": [
-              0,
-              7,
-              4
-            ],
-            "direction": [
-              0,
-              1,
-              0
-            ],
-            "maxDistance": 22
+            "part": "gate1",
+            "axis": "y"
           },
           "target": "orb"
         },
@@ -718,17 +682,8 @@
         "on": {
           "type": "rayTransit",
           "query": {
-            "origin": [
-              36,
-              34,
-              4
-            ],
-            "direction": [
-              0,
-              -1,
-              0
-            ],
-            "maxDistance": 41
+            "part": "hazard2",
+            "axis": "y"
           },
           "target": "orb"
         },
@@ -743,17 +698,8 @@
         "on": {
           "type": "rayTransit",
           "query": {
-            "origin": [
-              36,
-              -7,
-              4
-            ],
-            "direction": [
-              0,
-              -1,
-              0
-            ],
-            "maxDistance": 22
+            "part": "gate2",
+            "axis": "y"
           },
           "target": "orb"
         },

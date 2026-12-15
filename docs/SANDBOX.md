@@ -214,13 +214,13 @@ For example, this rule lets the moon jump only from the deck.
 
 ### Beam triggers
 
-In [Switchline](GAME.md#switchline), a gate awards a point when the orb enters its beam. The visible strip is a separate scene part. A rule can hide it after scoring.
+In [Switchline](GAME.md#switchline), a gate awards a point when the orb enters its beam. The gate uses the visible strip’s own center line. Moving, rotating or resizing the strip also moves or resizes the trigger.
 
 ```json
 {
   "on": {
     "type": "rayTransit",
-    "query": {"origin": [-36, -7, 4], "direction": [0, -1, 0], "maxDistance": 22},
+    "query": {"part": "gate0", "axis": "y"},
     "target": "orb"
   },
   "once": true,
@@ -230,6 +230,12 @@ In [Switchline](GAME.md#switchline), a gate awards a point when the orb enters i
   ]
 }
 ```
+
+A part query runs from the minimum to the maximum of the scaled mesh bounds along local `x`, `y` or `z`. The other two coordinates stay at the center of the bounds. The beam has zero thickness. Use a rigid sensor volume when the strip’s width should also count. The optional `layers`, `exclude` and `includeSensors` filters work on both forms of query.
+
+- Reference a fixed visual, a rigid body, or a strip attached to a rigid body. The mounted beam follows the body and respects its collision filters. To animate the strip, drive a kinematic body and attach the strip with a fixed local transform. Independently animated visuals, deforming parts, wheel visuals and spring connectors cannot supply a beam.
+- The strip’s visibility at the start of the tick determines whether its trigger can fire. Hiding the strip during a rule takes effect for crossings on the next tick.
+- For a beam without a visual, supply an explicit ray such as `{"origin":[-36,-29,4],"direction":[0,1,0],"maxDistance":22}`. This covers the same segment as the original first gate.
 
 Each trigger watches one [finite beam](PHYSICS.md#beam-crossings-between-physics-samples). Use a world origin or mount the beam with `from` and `space`. The optional `target` restricts the search to that rigid body and its compound members. A nearer object does not block a crossing. For line of sight, add a ray probe.
 

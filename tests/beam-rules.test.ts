@@ -114,3 +114,102 @@ test('command trace stops on the authored gate and reports its crossing point', 
     transit: { kind: 'rayTransit', hit: { body: 'orb' } },
   })
 })
+
+const beamRule = {
+  on: { type: 'rayTransit', query: { part: 'strip', axis: 'x' }, target: 'orb' },
+  actions: [{ type: 'score', amount: 1 }],
+}
+function turningGate(backend: string, rules: unknown[] = [beamRule], length = 8) {
+  return evaluate({
+    ...scene,
+    parts: {
+      pivot: { shape: 'box', material: 'gold', position: [2, 3, 4], dimensions: [2, 3, 4] },
+      strip: {
+        shape: 'box',
+        material: 'mint',
+        position: [5, 0, 0],
+        parent: 'pivot',
+        dimensions: [length, 0.1, 0.1],
+      },
+      orb: { shape: 'sphere', material: 'white', position: [7, 8, 4], dimensions: [2, 2, 2] },
+    },
+    physics: {
+      backend,
+      gravity: [0, 0, 0],
+      dt: 0.01,
+      bodies: { pivot: { type: 'kinematic', shape: 'box' }, orb: { type: 'dynamic', shape: 'sphere' } },
+    },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.pivot.rotation',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 0.01, value: [0, 0, 90] },
+            { time: 0.02, value: [0, 0, 0] },
+            { time: 0.03, value: [0, 0, 90] },
+          ],
+        },
+      ],
+    },
+    game: { ...scene.game, entities: {}, goal: 10, rules },
+  })
+}
+const traceOptions = { inputs: [{ ticks: 3, x: 0, y: 0 }], stride: 3, offset: 0, limit: 20 }
+for (const backend of ['native', 'rapier']) {
+  test(
+    backend + ' beam follows the rotating strip and resizing the visual changes its reach',
+    async () => {
+      const trace = await traceGame(turningGate(backend), traceOptions)
+      const rules = trace.timeline.filter((e) => e.kind === 'rule')
+      assert.deepEqual(
+        rules.map((e) => e.tick),
+        [1, 2, 3],
+      )
+      for (const { transit } of rules) {
+        assert.ok(transit)
+        assert.ok(
+          Math.abs(transit.fraction - (Math.PI / 4 - Math.asin(1 / Math.sqrt(50))) / (Math.PI / 2)) <
+            1e-5,
+        )
+        assert.ok(Math.abs(transit.hit.distance - 6) < 1e-5)
+      }
+      const short = await replay(turningGate(backend, undefined, 1), traceOptions.inputs)
+      assert.equal(short.score, 0)
+    },
+  )
+}
+test('visibility changes apply to part beams on the next tick in either rule order', async () => {
+  const toggle = (ticks: number, value: boolean) => ({
+    on: { type: 'timer', ticks },
+    once: true,
+    actions: [{ type: 'enable', target: 'strip', value }],
+  })
+  const trace = await traceGame(
+    turningGate('native', [toggle(1, false), toggle(2, true), beamRule]),
+    traceOptions,
+  )
+  assert.deepEqual(
+    trace.timeline.filter((e) => e.kind === 'rule' && e.index === 2).map((e) => e.tick),
+    [1, 3],
+  )
+})
+test('static strip uses its rotated mesh center line and rejects missing parts', () => {
+  const frame = evaluate({
+    ...scene,
+    parts: {
+      ...scene.parts,
+      gate0: { ...scene.parts.gate0, rotation: [0, 0, 90], position: [8, 3, 1], dimensions: [1, 16, 1] },
+    },
+  })
+  const query = validateSandbox(frame).beams.get(1)!.query
+  assert.equal(query.maxDistance, 16)
+  assert.ok(Math.abs(query.origin![0] - 16) < 1e-9)
+  assert.ok(Math.abs(query.origin![1] - 3) < 1e-9)
+  assert.ok(Math.abs(query.direction[0] + 1) < 1e-9)
+  assert.throws(
+    () => validateSandbox(evaluate({ ...scene, game: { ...scene.game, rules: [beamRule] } })),
+    /Unknown beam part/,
+  )
+})

@@ -1,4 +1,5 @@
-import { validateBeamTarget } from '../physics/ray-transit.js'
+import { beamQuery, beamResolver } from './beam.js'
+import { validateBeamTarget, type TransitWatch } from '../physics/ray-transit.js'
 import { raySchema, type RayHit } from '../physics/rays.js'
 import { castsSchema, type ShapeHit } from '../physics/shape-casts.js'
 import { crossingFields, validateCrossing } from '../physics/joint-crossing.js'
@@ -60,7 +61,7 @@ const trigger = z.discriminatedUnion('type', [
   z
     .strictObject({
       type: z.literal('rayTransit'),
-      query: raySchema,
+      query: beamQuery,
       target: name
         .optional()
         .describe('Only consider entries by this rigid body, including its compound members.'),
@@ -158,16 +159,24 @@ export function validateSandbox(frame: Frame) {
     if (c.sensor) mobile(c.sensor.watch ?? game.player)
   }
   const layers = new Set(Object.values(bodies).map((body) => body.layer ?? 'default'))
-  for (const { on, actions, touching, probe } of game.rules) {
-    for (const condition of [probe, on.type === 'rayTransit' ? on : undefined]) {
+  const beams = new Map<number, TransitWatch>()
+  let resolve: ReturnType<typeof beamResolver> | undefined
+  for (const [index, { on, actions, touching, probe }] of game.rules.entries()) {
+    if (on.type === 'rayTransit') {
+      const query =
+        'part' in on.query ? (resolve ??= beamResolver(frame, physics, layout))(on.query) : on.query
+      const watch = { query, target: on.target }
+      validateBeamTarget(watch, (id) => Object.hasOwn(bodies, id))
+      beams.set(index, watch)
+    }
+    for (const condition of [probe, beams.get(index)]) {
       if (!condition) continue
       const { from, exclude = [], layers: requested = [] } = condition.query
-      for (const id of [from, probe?.target, ...exclude])
+      for (const id of [from, condition.target, ...exclude])
         if (id !== undefined && !Object.hasOwn(bodies, id)) throw Error('Unknown probe body ' + id)
       for (const layer of requested)
         if (!layers.has(layer)) throw Error('Unknown collision layer ' + layer)
     }
-    if (on.type === 'rayTransit') validateBeamTarget(on, (id) => Object.hasOwn(bodies, id))
     if (on.type === 'joint') validateCrossing(on, physics.joints)
     if (touching) {
       check(touching[0], 'body')
@@ -211,6 +220,6 @@ export function validateSandbox(frame: Frame) {
       }
     }
   }
-  return { game, bodies, springs: physics.springs, layout }
+  return { game, bodies, springs: physics.springs, layout, beams }
 }
 export type RuleDecision = z.infer<typeof ruleDecision>

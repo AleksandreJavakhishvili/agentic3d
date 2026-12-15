@@ -8,6 +8,8 @@ Open the exported `index.html` in a WebGL 2 browser. The file contains the evalu
 
 Choose **Take control** and use WASD or the arrow keys. Roll right through the first mint gate, turn up along the first dotted line, then go right through the center gate. Turn down along the second dotted line and cross the last gate. A red beam ends the run. Press R to restart.
 
+Each of the six beam rules references a visible part and its local Y axis. Edit the strip’s position or length in the scene to change the crossing without editing the rule.
+
 The [replay tests](../tests/beam-rules.test.ts) check both solvers in a disconnected browser. The winning run scores at ticks 34, 214 and 394. Holding Right from the start loses at tick 124. To inspect the first gate and export the replay from the studio directory, run
 
 ```sh
