@@ -1,5 +1,5 @@
 import { segmentArc } from './segment-arc.js'
-import { rotatingOverlap } from './rotation-sweep.js'
+import { orbit, rotatingOverlap } from './rotation-sweep.js'
 import { Vector3 } from 'three'
 import type { Scene } from '../types.js'
 import type { PhysicsInput } from '../physics.js'
@@ -27,7 +27,7 @@ export function sensorSystem(
   const events: SensorEvent[] = []
   function read(poses: Poses) {
     return instances.map((b) => {
-      const c = collider(b, poses[b.name])
+      const c = collider(b, poses[b.name], poses[b.owner])
       return { ...c, shape: fitted(c) }
     })
   }
@@ -60,7 +60,7 @@ export function sensorSystem(
                   const p = previous[si],
                     q = previous[aj]
                   const stable = (u: typeof a, v: typeof a) =>
-                    u.shape.ball || sameOrientation(u.rotation, v.rotation)
+                    (u.shape.ball && !v.arm) || sameOrientation(u.rotation, v.rotation)
                   if (stable(a, p) && stable(b, q)) {
                     const delta = b.center.clone().sub(q.center).sub(a.center).add(p.center)
                     const range = delta.length()
@@ -84,6 +84,7 @@ export function sensorSystem(
                           origin: start.center,
                           motion: end.center.clone().sub(start.center),
                           thickness: start.ball,
+                          sourcePath: orbit(start, end),
                         },
                         target,
                         next,

@@ -689,3 +689,114 @@ test('density must be positive, finite and applied to a dynamic child', () => {
   Object.assign(fixed.physics.bodies.arch.compound, { east: { shape: 'cylinder', densityScale: 2 } })
   assert.throws(() => evaluate(fixed))
 })
+
+for (const backend of ['native', 'rapier']) {
+  for (const shape of ['sphere', 'box', 'cylinder']) {
+    test(
+      backend + ' follows a rotating ' + shape + ' child through the arc and excludes the chord',
+      async (t) => {
+        for (const chord of [false, true]) {
+          const s = dumbbell(backend)
+          const xy = chord ? 3 : 6 / Math.sqrt(2)
+          const probe = { shape, material: 'blue', dimensions: [0.5, 0.5, 0.5] }
+          const frame = evaluate({
+            ...s,
+            parts: {
+              root: s.parts.root,
+              end: { ...probe, parent: 'root', position: [6, 0, 0] },
+              probe: { ...probe, position: [xy, xy, 0] },
+            },
+            physics: {
+              ...s.physics,
+              dt: 0.01,
+              bodies: {
+                root: { type: 'kinematic', shape: 'box', compound: { end: shape }, sensor: true },
+                probe: { type: 'fixed', shape },
+              },
+            },
+            animation: {
+              duration: 1,
+              tracks: [
+                {
+                  target: 'parts.root.rotation',
+                  keys: [
+                    { time: 0, value: [0, 0, 0] },
+                    { time: 0.01, value: [0, 0, 90] },
+                  ],
+                },
+              ],
+            },
+          })
+          const rays: RayQuery[] = [
+            {
+              origin: [xy, xy, -2],
+              direction: [0, 0, 1],
+              maxDistance: 4,
+              includeSensors: true,
+              exclude: ['probe'],
+            },
+          ]
+          const w = await openPhysics(frame, { rayTransit: { rays, index: 0 } })
+          t.after(() => w.free())
+          w.step()
+          assert.deepEqual(w.sensorState(), {
+            overlaps: [],
+            events: chord
+              ? []
+              : ['begin', 'end'].map((phase) => ({ sensor: 'root', other: 'probe', phase, substep: 1 })),
+          })
+          const entry = w.rayTransit()
+          if (chord) assert.equal(entry, null)
+          else {
+            assert.equal(entry?.hit.part, 'end')
+            closeTo(entry!.hit.point[0], xy)
+            closeTo(entry!.hit.point[1], xy)
+            if (shape === 'sphere') closeTo(entry!.fraction, 0.5 - (4 * Math.asin(0.25 / 12)) / Math.PI)
+          }
+        }
+      },
+    )
+  }
+}
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' world-axis scanner follows the dynamic root around its mass center', async (t) => {
+    const s = dumbbell(backend)
+    // Equal masses put the pivot 3 mm from the scanner. A vertical beam
+    // should pass through a small elevated sphere after a 0.45 rad turn.
+    const theta = 0.45
+    const frame = evaluate({
+      ...s,
+      parts: {
+        ...s.parts,
+        marker: {
+          shape: 'sphere',
+          dimensions: [0.1, 0.1, 0.1],
+          position: [3 - 3 * Math.cos(theta), -3 * Math.sin(theta), 4],
+          material: 'blue',
+        },
+      },
+      physics: {
+        ...s.physics,
+        bodies: {
+          root: { ...s.physics.bodies.root, angularVelocity: [0, 0, 120] },
+          marker: { type: 'fixed', shape: 'sphere', sensor: true },
+        },
+      },
+    })
+    const rays: RayQuery[] = [
+      { from: 'root', direction: [0, 0, 1], maxDistance: 6, includeSensors: true },
+    ]
+    const w = await openPhysics(frame, { rayTransit: { rays, index: 0 } })
+    t.after(() => w.free())
+    assert.equal(w.castRays(rays)[0], null)
+    w.step()
+    assert.equal(w.castRays(rays)[0], null)
+    const hit = w.rayTransit()?.hit
+    assert.equal(hit?.body, 'marker')
+    const entry = theta - 2 * Math.asin(0.05 / 6)
+    closeTo(hit.point[0], 3 - 3 * Math.cos(entry))
+    closeTo(hit.point[1], -3 * Math.sin(entry))
+    closeTo(hit.distance, 4)
+  })
+}

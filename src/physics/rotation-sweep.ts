@@ -1,6 +1,7 @@
-import { Vector3, type Quaternion } from 'three'
+import { Vector3, Quaternion } from 'three'
 import { sweepConvex, type Convex } from './convex-cast.js'
 import { candidateDistance, type Collider } from './query.js'
+import { sameOrientation } from './collider.js'
 import { fitted } from './shape-casts.js'
 
 // atan2 retains tiny turns whose quaternion scalar rounds to one.
@@ -11,6 +12,30 @@ export function angle(q: Quaternion) {
 // Maximum deviation of a rotating material point from its endpoint chord.
 export function chordError(curvature: number, width: number) {
   return (curvature * width * width) / 8
+}
+
+// Add the difference between an arm's circular arc and its endpoint
+// chord to the measured center motion. This keeps both sampled poses exact.
+export function orbit(start: Collider, end: Collider) {
+  const arm = start.arm
+  if (!arm || sameOrientation(start.rotation, end.rotation)) return
+  const turn = end.rotation.clone().multiply(start.inverse).normalize()
+  const chord = arm.clone().applyQuaternion(turn).sub(arm)
+  const speed = angle(turn) * arm.length()
+  const curvature = angle(turn) * speed
+  return {
+    speed: speed + chord.length(),
+    curvature,
+    deviation: chordError(curvature, 1),
+    correction(t: number) {
+      if (t === 0 || t === 1) return new Vector3()
+      return arm
+        .clone()
+        .applyQuaternion(new Quaternion().slerp(turn, t))
+        .sub(arm)
+        .addScaledVector(chord, -t)
+    },
+  }
 }
 
 type Pose = Collider & { shape: Convex }
@@ -30,18 +55,24 @@ export function rotatingOverlap(a: Pose, b: Pose, nextA: Pose, nextB: Pose) {
   const end = nextA.center.clone().sub(nextB.center)
   const motion = end.clone().sub(start)
   const extent = a.shape.bound + b.shape.bound
+  const pathA = orbit(a, nextA),
+    pathB = orbit(b, nextB)
+  const deviation = (pathA?.deviation ?? 0) + (pathB?.deviation ?? 0)
   const range = motion.length()
-  if (candidateDistance(a.center, motion.normalize(), range, b, a.shape.bound) === null) return false
+  if (candidateDistance(a.center, motion.normalize(), range, b, a.shape.bound + deviation) === null)
+    return false
   const turnA = nextA.rotation.clone().multiply(a.inverse)
   const turnB = nextB.rotation.clone().multiply(b.inverse)
-  const curvatureA = angle(turnA) ** 2 * a.shape.bound
-  const curvatureB = angle(turnB) ** 2 * b.shape.bound
+  const curvatureA = angle(turnA) ** 2 * a.shape.bound + (pathA?.curvature ?? 0)
+  const curvatureB = angle(turnB) ** 2 * b.shape.bound + (pathB?.curvature ?? 0)
   const curvature = curvatureA + curvatureB
   const axis = (q: Quaternion) => new Vector3(q.x, q.y, q.z).normalize()
   const axisA = axis(turnA),
     axisB = axis(turnB)
   function sample(t: number, left: Convex, right: Convex) {
     const offset = start.clone().lerp(end, t)
+    if (pathA) offset.add(pathA.correction(t))
+    if (pathB) offset.sub(pathB.correction(t))
     return {
       t,
       offset,

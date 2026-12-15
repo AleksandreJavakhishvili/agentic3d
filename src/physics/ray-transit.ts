@@ -1,3 +1,4 @@
+import { orbit } from './rotation-sweep.js'
 import { segmentArc } from './segment-arc.js'
 import { Quaternion, Vector3 } from 'three'
 import { collider, sameOrientation } from './collider.js'
@@ -50,7 +51,9 @@ export function rayTransit({ rays, index }: TransitOptions) {
     },
     sample(poses: QueryWorld['poses'], tick: number, substep: number, count: number) {
       if (result) return
-      const end = new Map(previous.instances.map((b) => [b.name, collider(b, poses[b.name])]))
+      const end = new Map(
+        previous.instances.map((b) => [b.name, collider(b, poses[b.name], poses[b.owner])]),
+      )
       const entries = queryBatch(
         batch,
         previous,
@@ -60,18 +63,24 @@ export function rayTransit({ rays, index }: TransitOptions) {
           const midpoint = origin.clone().addScaledVector(direction, half)
           const motion = new Vector3()
           let turn: Quaternion | undefined
+          let sourcePath: ReturnType<typeof orbit>
           if (source) {
             const next = end.get(q.from!)!
             if (q.space === 'local' && !sameOrientation(next.rotation, source.rotation))
               turn = next.rotation.clone().multiply(source.inverse).normalize()
+            sourcePath = orbit(source, next)
             motion.subVectors(next.center, source.center)
           }
           const offset = turn ? origin.clone().sub(source!.center) : new Vector3()
           return (target, _range, name) => {
             const next = end.get(name)!
-            if (turn || (!target.ball && !sameOrientation(next.rotation, target.rotation)))
+            if (
+              turn ||
+              sourcePath ||
+              ((!target.ball || target.arm) && !sameOrientation(next.rotation, target.rotation))
+            )
               return segmentArc(
-                { origin, direction, range: q.maxDistance, motion, turn, offset },
+                { origin, direction, range: q.maxDistance, motion, turn, offset, sourcePath },
                 target,
                 next,
               )

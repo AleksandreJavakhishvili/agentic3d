@@ -3,9 +3,9 @@ import { taperedContact, type Solid } from './sphere-contact.js'
 import { firstEntry } from './strand-sweep.js'
 import type { Collider } from './query.js'
 import { fitted } from './shape-casts.js'
-import { angle, chordError } from './rotation-sweep.js'
+import { angle, chordError, orbit } from './rotation-sweep.js'
 
-// Linear motion of fitted centers, shortest-arc interpolation of both
+// Linear motion of pivots, shortest-arc interpolation of both
 // orientations. Work relative to the target to keep the gap well scaled.
 export function segmentArc(
   {
@@ -15,6 +15,7 @@ export function segmentArc(
     direction = new Vector3(),
     range = 0,
     turn,
+    sourcePath,
     thickness = 0,
   }: {
     origin: Vector3
@@ -23,11 +24,13 @@ export function segmentArc(
     range?: number
     offset?: Vector3
     turn?: Quaternion
+    sourcePath?: ReturnType<typeof orbit>
     thickness?: number
   },
   target: Collider,
   next: Collider,
 ) {
+  const targetPath = orbit(target, next)
   const travel = next.center.clone().sub(target.center)
   const relative = motion.clone().sub(travel)
   const base = origin.clone().sub(target.center).sub(offset)
@@ -35,20 +38,34 @@ export function segmentArc(
   const reach = target.half.length()
   // A distant beam tip can never be the first contact. Truncate before
   // computing the angular displacement bound, even for very long scans.
-  const maxCenter = Math.max(base.length(), base.clone().add(relative).length())
+  const maxCenter =
+    Math.max(base.length(), base.clone().add(relative).length()) +
+    (sourcePath?.deviation ?? 0) +
+    (targetPath?.deviation ?? 0)
   const length = Math.min(range, maxCenter + offset.length() + reach + thickness)
   const arm = offset.clone().addScaledVector(direction, length)
   const radius = Math.max(offset.length(), arm.length())
   const mountAngle = turn ? angle(turn) : 0
   const targetAngle = target.ball ? 0 : angle(next.rotation.clone().multiply(target.inverse))
-  const speed = relative.length() + mountAngle * radius + targetAngle * reach
-  const curvature = mountAngle ** 2 * radius + targetAngle ** 2 * reach
+  const speed =
+    relative.length() +
+    mountAngle * radius +
+    targetAngle * reach +
+    (sourcePath?.speed ?? 0) +
+    (targetPath?.speed ?? 0)
+  const curvature =
+    mountAngle ** 2 * radius +
+    targetAngle ** 2 * reach +
+    (sourcePath?.curvature ?? 0) +
+    (targetPath?.curvature ?? 0)
   const roundoff = 32 * Number.EPSILON * (maxCenter + radius + reach)
   const tolerance = Math.max(1e-10, 4 * roundoff)
   const instance = { half: target.half, config: { shape } } satisfies Solid['instance']
   const position = new Vector3()
   function sample(time: number) {
     const start = base.clone().addScaledVector(relative, time)
+    if (sourcePath) start.add(sourcePath.correction(time))
+    if (targetPath) start.sub(targetPath.correction(time))
     const end = start.clone()
     const rotation = turn ? new Quaternion().slerp(turn, time) : undefined
     start.add(rotation ? offset.clone().applyQuaternion(rotation) : offset)
@@ -92,15 +109,12 @@ export function segmentArc(
     throw Error('Rotating segment search did not converge. Increase physics substeps.')
   const time = entry.fraction
   const { start: a, end: b, contact } = sample(time)
+  const center = target.center.clone().addScaledVector(travel, time)
+  if (targetPath) center.add(targetPath.correction(time))
   return {
     time,
     distance: length * contact.t,
-    point: a
-      .lerp(b, contact.t)
-      .addScaledVector(contact.n, -thickness)
-      .add(target.center)
-      .addScaledVector(travel, time)
-      .toArray(),
+    point: a.lerp(b, contact.t).addScaledVector(contact.n, -thickness).add(center).toArray(),
     normal: contact.n.toArray(),
   }
 }

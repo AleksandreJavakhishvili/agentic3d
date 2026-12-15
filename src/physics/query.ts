@@ -66,7 +66,7 @@ export function queryBatch<Query extends z.output<typeof base>, Hit extends { di
   measure: (q: Query, hit?: Hit) => number = (q, hit) => hit?.distance ?? q.maxDistance,
 ) {
   const layers = new Set(instances.map((b) => b.config.layer ?? 'default'))
-  const shapes = instances.map((b) => collider(b, poses[b.name]))
+  const shapes = instances.map((b) => collider(b, poses[b.name], poses[b.owner]))
   return queries.map((q) => {
     const source = q.from === undefined ? undefined : index(q.from)
     const exclude = new Set(q.exclude?.map((name) => instances[index(name)].owner))

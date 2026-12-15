@@ -131,7 +131,7 @@ export const simulationStop = z.discriminatedUnion('kind', [
       ),
     })
     .describe(
-      'First entry into a finite beam between substep poses, with linear center motion and shortest-arc rotations.',
+      'First entry into a finite beam between substep poses, with linear pivot motion and shortest-arc rotations, including offset compound members.',
     ),
   z.strictObject({ kind: z.literal('cast'), ...queryFields(31) }),
   z.strictObject({ kind: z.literal('ray'), ...queryFields(127) }),

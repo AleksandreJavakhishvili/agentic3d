@@ -2,14 +2,24 @@ import { Box3, Matrix4, Quaternion, Vector3 } from 'three'
 import type { PhysicsInput } from '../physics.js'
 
 type Instance = PhysicsInput['instances'][number]
-export function collider(instance: Instance, matrix: number[]) {
+export function collider(instance: Instance, matrix: number[], ownerMatrix?: number[]) {
   const center = new Vector3(),
     rotation = new Quaternion()
   new Matrix4().fromArray(matrix).decompose(center, rotation, new Vector3())
   // Local center and half extents already include object scale.
   center.add(instance.center.clone().applyQuaternion(rotation))
   const { half, config } = instance
+  // The solver transports a dynamic assembly about its center of mass.
+  // A driven child instead turns around its animated owner's origin.
+  let arm: Vector3 | undefined
+  if (instance.assembly) {
+    const piece = instance.assembly
+    arm = piece.offset.clone().applyQuaternion(piece.rotation.clone().invert()).applyQuaternion(rotation)
+  } else if (ownerMatrix && instance.config.type === 'kinematic') {
+    arm = center.clone().sub(new Vector3().setFromMatrixPosition(new Matrix4().fromArray(ownerMatrix)))
+  }
   return {
+    ...(arm?.lengthSq() ? { arm } : {}),
     center,
     rotation,
     inverse: rotation.clone().invert(),
