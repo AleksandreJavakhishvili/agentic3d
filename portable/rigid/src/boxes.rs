@@ -1,5 +1,6 @@
 //! Oriented box pairs. Project relative to B to retain precision far from
 //! the world origin. The same axes serve manifolds, clearance and sweeps.
+mod cylinder;
 use super::{
     crossing::{Path, Sweep},
     dot,
@@ -196,7 +197,7 @@ pub(super) fn crossing(a: &[f64], b: &[f64], path: Path, entry: bool) -> Option<
 fn solve(p: &mut [f64]) -> Option<usize> {
     if p.len() != 82
         || !p[..22].iter().all(|x| x.is_finite())
-        || !matches!(p[0], 0. | 1. | 2. | 3. | 4.)
+        || !matches!(p[0], 0. | 1. | 2. | 3. | 4. | 5.)
     {
         return None;
     }
@@ -204,15 +205,22 @@ fn solve(p: &mut [f64]) -> Option<usize> {
     let origin = vec3(&p[12..]);
     let delta = sub(vec3(&p[2..]), origin);
     let a = Frame::new(&p[2..], delta);
-    let b = Frame::new(&p[12..], [0.; 3]);
+    let half_b = vec3(&p[19..]);
     let min = a
         .half
         .into_iter()
-        .chain(b.half)
+        .chain(half_b)
         .fold(f64::INFINITY, f64::min);
     if min < 0. {
         return None;
     }
+    // Mode 5 reuses the pose and manifold layout for a cylindrical B.
+    if mode == 5. {
+        let qa = p[5..9].try_into().ok()?;
+        let qb = p[15..19].try_into().ok()?;
+        return Some(cylinder::contact(&a, half_b, qa, qb, origin, &mut p[22..]));
+    }
+    let b = Frame::new(&p[12..], [0.; 3]);
     // Mode 4 consumes relative velocity and curvature directly. Mode 3
     // remains the v1 projection query for older hosts.
     if mode == 4. {
@@ -340,6 +348,49 @@ mod tests {
         }
         p
     }
+    #[test]
+    fn cylinder_face_contacts_and_rejection() {
+        let mut p = cubes(0.);
+        p[0] = 5.;
+        p[4] = -1.75;
+        p[9] = 4.;
+        p[10] = 3.;
+        assert_eq!(run(&mut p), 5);
+        assert_eq!(&p[22..26], &[0., 0., -1., 0.25]);
+        for point in p[26..38].chunks_exact(3) {
+            assert_eq!(point[2], -1.);
+            assert_eq!(point[0] * point[0] + point[1] * point[1], 1.);
+        }
+        p[4] = -2.00001;
+        assert_eq!(run(&mut p), 0);
+        p[19] = -1.;
+        assert_eq!(run(&mut p), -1);
+    }
+
+    #[test]
+    fn arbitrary_azimuth_corner_tangencies() {
+        let mut p = cubes(0.);
+        p[0] = 5.;
+        for i in 1..64 {
+            let (s, c) = libm::sincos(i as f64 * std::f64::consts::FRAC_PI_2 / 64.);
+            for delta in [0., 1e-7, -1e-7] {
+                p[2] = 1. + (1. + delta) * c;
+                p[3] = 1. + (1. + delta) * s;
+                let count = run(&mut p);
+                if delta > 0. {
+                    assert_eq!(count, 0)
+                } else {
+                    assert!(count > 1);
+                    assert!((p[25] + delta).abs() < 1e-10);
+                    for point in p[26..26 + 3 * (count as usize - 1)].chunks_exact(3) {
+                        assert!((point[0] - c).abs() < 1e-7);
+                        assert!((point[1] - s).abs() < 1e-7);
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn patch_has_four_unique_points_on_the_midplane() {
         let mut p = cubes(1.75);

@@ -3,10 +3,9 @@
 import assert from 'node:assert/strict'
 import { arcEntry } from '../src/physics/arc-crossing.ts'
 import { cylinderPair } from '../src/physics/cylinder-pair.ts'
-import { boxContact } from '../src/physics/box-contact.ts'
+import { boxContact, boxCylinder } from '../src/physics/box-contact.ts'
 import { Vector3, Quaternion } from 'three'
 import { pairSweep } from './pair-sweep.mjs'
-import { boxCylinder } from '../src/physics/box-cylinder.ts'
 
 let seed = 54321
 const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296

@@ -92,27 +92,7 @@ impl Prism {
         static RIM: OnceLock<[(f64, f64); 2 * HALF]> = OnceLock::new();
         let rim = RIM.get_or_init(|| std::array::from_fn(|i| libm::sincos(i as f64 * STEP)));
         let vertices = rim.map(|(s, c)| add(scale(self.u, c), self.v, s));
-        let best = vertices
-            .iter()
-            .map(|v| dot(v, &n))
-            .fold(f64::NEG_INFINITY, f64::max);
-        let h = if dot(&n, &self.axis) < 0. {
-            -self.height
-        } else {
-            self.height
-        };
-        let mut poly = Vec::new();
-        for p in vertices {
-            if (best - dot(&p, &n)) * self.radius <= EPS {
-                poly.push(add(scale(p, self.radius), self.axis, h))
-            }
-        }
-        if (dot(&n, &self.axis) * h).abs() <= EPS {
-            for i in (0..poly.len()).rev() {
-                poly.push(add(poly[i], self.axis, -2. * h))
-            }
-        }
-        poly
+        super::support_feature(&vertices, self.axis, self.radius, self.height, n, EPS)
     }
 }
 

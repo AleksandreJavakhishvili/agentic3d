@@ -20,7 +20,7 @@ function query(a: Shape, b: Shape, mode: number, gap = 0, v?: Vector3, curve?: V
   v?.toArray(p, output)
   curve?.toArray(p, output + 3)
   const count = run()
-  if (count < 0) throw Error('Invalid oriented box pair')
+  if (count < 0) throw Error('Invalid box contact query')
   return { p: scratch.packet, count }
 }
 export function boxContact(
@@ -29,7 +29,14 @@ export function boxContact(
   includePoints = true,
   supportGap = 0,
 ): Manifold | undefined {
-  const { p, count } = query(a, b, includePoints ? 1 : 0, supportGap)
+  return manifold(query(a, b, includePoints ? 1 : 0, supportGap))
+}
+
+export function boxCylinder(box: Shape, cylinder: Shape): Manifold | undefined {
+  return manifold(query(box, cylinder, 5))
+}
+
+function manifold({ p, count }: ReturnType<typeof query>): Manifold | undefined {
   if (!count) return
   const points: Vector3[] = []
   for (let i = 1; i < count; i++) points.push(new Vector3().fromArray(p, output + 4 + (i - 1) * 3))

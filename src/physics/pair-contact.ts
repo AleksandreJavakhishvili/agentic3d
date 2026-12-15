@@ -1,8 +1,7 @@
 import { meshContact } from './mesh-contact.js'
 import { sphereContact } from './sphere-contact.js'
 import { cylinderPair } from './cylinder-pair.js'
-import { boxContact } from './box-contact.js'
-import { boxCylinder } from './box-cylinder.js'
+import { boxContact, boxCylinder } from './box-contact.js'
 import type { Manifold } from './contact.js'
 import type { Body } from './native.js'
 

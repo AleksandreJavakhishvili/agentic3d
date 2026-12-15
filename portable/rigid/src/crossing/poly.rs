@@ -13,6 +13,41 @@ const Y: V = [0., 1., 0.];
 const Z: V = [0., 0., 1.];
 const HALF: usize = 32;
 const STEP: f64 = std::f64::consts::PI / HALF as f64;
+// Cyclic order preserves both sides when clipping a full support feature.
+pub(crate) fn support_feature(
+    vertices: &[V],
+    axis: V,
+    radius: f64,
+    height: f64,
+    n: V,
+    eps: f64,
+) -> Vec<V> {
+    let best = vertices
+        .iter()
+        .map(|v| dot(v, &n))
+        .fold(f64::NEG_INFINITY, f64::max);
+    let h = if dot(&n, &axis) < 0. { -height } else { height };
+    let mut poly = Vec::new();
+    for &p in vertices {
+        if (best - dot(&p, &n)) * radius <= eps {
+            poly.push(add(scale(p, radius), axis, h))
+        }
+    }
+    if (dot(&n, &axis) * h).abs() <= eps {
+        for i in (0..poly.len()).rev() {
+            poly.push(add(poly[i], axis, -2. * h))
+        }
+    }
+    poly
+}
+
+// Symmetry reduces a regular rim with an even number of octants to one octant.
+pub(crate) fn rim_reach(x: f64, y: f64, rim: &[(f64, f64)]) -> f64 {
+    let (x, y) = (x.abs(), y.abs());
+    let (x, y) = (x.max(y), x.min(y));
+    rim.iter()
+        .fold(0_f64, |best, &(s, c)| best.max(x * c + y * s))
+}
 struct Prism {
     axis: V,
     u: V,
@@ -43,12 +78,7 @@ impl Prism {
         // one octant. Its nine vertices suffice for the support maximum.
         static OCTANT: OnceLock<[(f64, f64); HALF / 4 + 1]> = OnceLock::new();
         let rim = OCTANT.get_or_init(|| std::array::from_fn(|i| libm::sincos(i as f64 * STEP)));
-        let x = dot(&n, &self.u).abs();
-        let y = dot(&n, &self.v).abs();
-        let (x, y) = (x.max(y), x.min(y));
-        let reach = rim
-            .iter()
-            .fold(0_f64, |best, &(s, c)| best.max(x * c + y * s));
+        let reach = rim_reach(dot(&n, &self.u), dot(&n, &self.v), rim);
         self.height * dot(&n, &self.axis).abs() + self.radius * reach
     }
     fn edges(&self, faces: &[V; HALF]) -> [V; HALF + 1] {

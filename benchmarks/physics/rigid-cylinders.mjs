@@ -1,3 +1,4 @@
+import { measure, pointShift } from './contact-metrics.mjs'
 // Optional argument is a trusted earlier studio checkout with dependencies installed.
 import { Vector3, Quaternion } from 'three'
 import assert from 'node:assert/strict'
@@ -98,9 +99,7 @@ for (const kind of ['parallel', 'skew']) {
         assert.equal(hit.points.length, old.points.length)
         // Equidistant supports may swap. Check both directions and track
         // order changes separately because they can affect solver iteration.
-        const directed = (ps, qs) =>
-          Math.max(...ps.map((p) => Math.min(...qs.map((q) => p.distanceTo(q)))))
-        const shift = Math.max(directed(hit.points, old.points), directed(old.points, hit.points))
+        const shift = pointShift(hit, old)
         maxPointShift = Math.max(maxPointShift, shift)
         if (hit.points.some((p, j) => p.distanceTo(old.points[j]) > shift + 1e-12)) reordered++
         maxError = Math.max(maxError, hit.n.distanceTo(old.n), Math.abs(hit.overlap - old.overlap))
@@ -110,17 +109,7 @@ for (const kind of ['parallel', 'skew']) {
   }
   assert.ok(maxError < 2e-8, String(maxError))
   assert.ok(maxPointShift <= 16 * 2e-8, String(maxPointShift))
-  const hosts = prior ? { current, prior } : { current }
-  const times = { current: [], prior: [] }
-  for (let i = 0; i < 9; i++) {
-    const order = Object.entries(hosts)
-    for (const [name, host] of i % 2 ? order.reverse() : order) {
-      const start = performance.now()
-      for (const [a, b] of pairs) host.cylinderPair(a, b)
-      if (i >= 2) times[name].push(performance.now() - start)
-    }
-  }
-  const median = (xs) => xs.sort((a, b) => a - b)[3]
+  const times = measure(pairs, current.cylinderPair, prior?.cylinderPair)
   console.log({
     kind,
     queries: pairs.length,
@@ -130,7 +119,6 @@ for (const kind of ['parallel', 'skew']) {
     reordered: prior ? reordered : undefined,
     recovered: prior ? recovered : undefined,
     maxError: prior ? maxError : undefined,
-    currentMs: median(times.current),
-    priorMs: median(times.prior),
+    ...times,
   })
 }
