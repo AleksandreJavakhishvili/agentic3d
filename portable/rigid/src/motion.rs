@@ -2,13 +2,10 @@
 //! Matrices are column-major, orientations are unit quaternions (x,y,z,w).
 use super::{dot, LIMIT};
 pub(super) mod path;
-use super::geometry::{add, rotate, vec3, Q, V};
+use super::geometry::{add, local, rotate, vec3, Q, V};
 const PROPS: usize = 22;
 const STATE: usize = 26;
 
-fn local([x, y, z, w]: Q, v: V) -> V {
-    rotate([-x, -y, -z, w], v)
-}
 fn turn(q: Q, spin: V, h: f64) -> Q {
     let speed = dot(&spin, &spin).sqrt();
     if speed == 0. {

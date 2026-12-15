@@ -1,3 +1,4 @@
+import { fixedBatch } from './rigid-runtime.js'
 import { frictionImpulse } from './contact-friction.js'
 import type { FiberProbe, FiberData } from './fiber-certificate.js'
 import { Vector3, type Matrix4 } from 'three'
@@ -5,6 +6,7 @@ import type { PhysicsInput, Solver } from '../physics.js'
 import { firstEntry, planeSpanClear } from './strand-sweep.js'
 import { contactBasis, massProperties } from './impulse.js'
 import {
+  packSolid,
   sphereContact,
   taperedContact,
   strandTolerance as tolerance,
@@ -15,48 +17,6 @@ import type { strandReaction } from './strand-reaction.js'
 
 const { stride, joint, tip, baseIndex, normalIndex } = layout
 export const minimumRise = 0.12
-
-// Rotate a link at fixed length onto the tangent plane of the obstacle.
-// Purely axial compression needs a deterministic transverse direction.
-function lift(origin: Vector3, end: Vector3, n: Vector3, axis: Vector3, height: number, length: number) {
-  const arm = end.clone().sub(origin)
-  const old = arm.dot(n)
-  if (old >= height && arm.dot(axis) >= minimumRise * length) return
-  // First enforce the minimum rise. If that violates the contact
-  // plane, rotate onto its circle and intersect both limits if needed.
-  const rise = minimumRise * length
-  function rotate(normal: Vector3, target: number) {
-    arm.addScaledVector(normal, -arm.dot(normal))
-    if (arm.lengthSq() < 1e-22)
-      arm.set(Math.abs(normal.x) < 0.8 ? 1 : 0, Math.abs(normal.x) < 0.8 ? 0 : 1, 0).cross(normal)
-    arm
-      .setLength(Math.sqrt(Math.max(0, length * length - target * target)))
-      .addScaledVector(normal, target)
-  }
-  if (arm.dot(axis) < rise) rotate(axis, rise)
-  if (arm.dot(n) < height) {
-    const h = Math.min(length, height)
-    rotate(n, h)
-    if (arm.dot(axis) < rise) {
-      const c = n.dot(axis)
-      const tangent = n.clone().cross(axis)
-      const s = tangent.length()
-      if (s > 1e-10) {
-        tangent.divideScalar(s)
-        const x = Math.min(Math.sqrt(Math.max(0, length * length - rise * rise)), (h - c * rise) / s)
-        const y =
-          Math.sign(arm.dot(tangent) || 1) *
-          Math.sqrt(Math.max(0, length * length - rise * rise - x * x))
-        arm
-          .copy(axis)
-          .multiplyScalar(rise)
-          .addScaledVector(tangent, y)
-          .addScaledVector(axis.clone().cross(tangent), x)
-      }
-    }
-  }
-  end.copy(origin).add(arm)
-}
 
 type Layer = {
   name: string
@@ -236,23 +196,41 @@ export function strandSolids(
       }
     }
   }
+  // The two links of a strand share one correction. Other strands in
+  // this pass are independent until the ordered impulse callbacks run.
+  const capacity = Math.min(data.length / stride, 256)
+  const header = 27,
+    output = header + capacity * stride
+  const { packet, run } = fixedBatch('strand_v1', output + 16 * capacity)
+  packet.set(
+    [
+      layer.rootRadius,
+      layer.radius,
+      minimumRise,
+      tolerance,
+      0,
+      0,
+      stride,
+      baseIndex,
+      normalIndex,
+      joint,
+      tip,
+    ],
+    12,
+  )
+  function solve(offset: number, count: number, mode: number) {
+    packet[11] = count
+    packet[16] = mode
+    packet.set(data.subarray(offset, offset + count * stride), header)
+    const hits = run()
+    if (hits < 0) throw Error('Invalid fiber projection batch')
+    return hits
+  }
   function project(j: number, n: Vector3, plane: number) {
-    const axis = new Vector3().fromArray(data, j + normalIndex)
-    const c = n.dot(axis)
-    const reach =
-      c >= minimumRise
-        ? 1
-        : c * minimumRise + Math.sqrt(Math.max(0, (1 - c * c) * (1 - minimumRise ** 2)))
-    const jointHeight = plane + Math.max(layer.radius, -reach * data[j + 1]) - n.dot(base)
-    lift(base, mid, n, axis, jointHeight, data[j])
-    end
-      .fromArray(data, j + tip)
-      .sub(mid)
-      .setLength(data[j + 1])
-      .add(mid)
-    lift(mid, end, n, axis, plane - n.dot(mid), data[j + 1])
-    end.toArray(data, j + tip)
-    mid.toArray(data, j + joint)
+    n.toArray(packet, 23)
+    packet[26] = plane
+    solve(j, 1, -2)
+    data.set(packet.subarray(header, header + stride), j)
   }
   // Interpolate each link linearly in world space. In the translating
   // center frame the maximum endpoint speed bounds every link point.
@@ -464,44 +442,38 @@ export function strandSolids(
       if (disabled.has(instance.name)) continue
       const motion = solver.motion(index)
       const solid = { ...motion, ...obstacle, inverse: motion.orientation.clone().invert() }
-      for (let j = 0, i = 0; j < data.length; j += stride, i++) {
-        mid.fromArray(data, j + joint)
-        const reach = layer.rootRadius + Math.max(data[j], data[j + 1])
-        if (mid.distanceToSquared(motion.position) > (obstacle.bound + reach) ** 2) continue
-        if (!sphereContact(mid, reach, solid)) continue
-        base.fromArray(data, j + baseIndex)
-        for (let side = 0; side < 2; side++) {
-          if (side) end.fromArray(data, j + tip)
-          else end.copy(base)
-          const endRadius = side ? 0 : layer.rootRadius
-          const { n, t, overlap } = taperedContact(mid, end, layer.radius, endRadius, solid)
-          if (overlap <= tolerance) continue
-          const witness = { body: instance.owner, link: 2 * i + side, t, depthMm: overlap, substep }
-          if (!worst || overlap > worst.depthMm) worst = witness
-          if (inspect) continue
-          targets.add(instance.owner)
-          corrections++
-          if (!peak || peak.depthMm < overlap) peak = witness
-          const p = 1 - t
-          const point = mid
-            .clone()
-            .lerp(end, t)
-            .addScaledVector(n, -layer.radius * p - endRadius * t)
-          impact(solid, j, i, side, t, n, point)
-          // Both ends must clear the same supporting plane. If the tip
-          // cannot rotate far enough inside the tilt limit, lower the joint.
-          // A deep intersection can point toward a face on the far
-          // side of the solid. Retry against the pin's separating plane.
-          let plane = n.dot(point) + overlap
-          if (pass > 0 || (!side && n.dot(base) < plane + layer.rootRadius)) {
-            const pin = sphereContact(base, 0, solid, Infinity)!
-            if (pin.overlap < 0) {
-              n.copy(pin.n)
-              plane = n.dot(base) + pin.overlap
-            }
+      packSolid(packet, solid)
+      packet[17] = obstacle.bound
+      for (let offset = 0; offset < data.length; offset += capacity * stride) {
+        const count = Math.min(capacity, (data.length - offset) / stride)
+        if (!solve(offset, count, inspect ? -1 : pass ? 1 : 0)) continue
+        for (let row = 0; row < count; row++) {
+          const j = offset + row * stride,
+            i = j / stride
+          for (let side = 0; side < 2; side++) {
+            const at = output + row * 16 + side * 8
+            const overlap = packet[at],
+              t = packet[at + 1]
+            if (!overlap) continue
+            const witness = { body: instance.owner, link: 2 * i + side, t, depthMm: overlap, substep }
+            if (!worst || overlap > worst.depthMm) worst = witness
+            if (inspect) continue
+            targets.add(instance.owner)
+            corrections++
+            if (!peak || peak.depthMm < overlap) peak = witness
+            base.fromArray(data, j + baseIndex)
+            impact(
+              solid,
+              j,
+              i,
+              side,
+              t,
+              new Vector3().fromArray(packet, at + 2),
+              new Vector3().fromArray(packet, at + 5),
+            )
           }
-          project(j, n, plane)
         }
+        if (!inspect) data.set(packet.subarray(header, header + count * stride), offset)
       }
     }
     return worst

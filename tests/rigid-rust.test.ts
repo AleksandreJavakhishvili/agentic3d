@@ -6,6 +6,8 @@ import test from 'node:test'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { Quaternion, Vector3 } from 'three'
 import { sphere } from '../verification/central.js'
+import { layout } from '../src/physics/strand-contact.js'
+import { minimumRise } from '../src/physics/strand-solid.js'
 import { contactRelaxation } from '../src/physics/relax.js'
 import { constraint, impulseRow } from '../src/physics/impulse.js'
 import {
@@ -27,6 +29,110 @@ import { replay } from '../src/game/session.js'
 import example from '../examples/physics.json' with { type: 'json' }
 
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+test('strand batches preserve inspection, projection and inactive rows on both targets', () => {
+  const { stride, baseIndex, normalIndex, joint, tip } = layout
+  const count = 256,
+    output = 27 + stride * count
+  const native = fixedBatch('strand_v1', output + 16 * count)
+  const browser = fixedBatch('strand_v1', native.packet.length, wasm)
+  const p = native.packet
+  // Only the last strand touches a horizontal box at z = 9.
+  p.set([
+    0,
+    0,
+    0,
+    10,
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    count,
+    0.25,
+    0.125,
+    minimumRise,
+    1e-8,
+    -1,
+    Math.sqrt(3),
+    stride,
+    baseIndex,
+    normalIndex,
+    joint,
+    tip,
+  ])
+  for (let i = 0; i < count; i++) {
+    const at = 27 + i * stride,
+      x = i === count - 1 ? 0 : 20
+    p.set([5, 5], at)
+    p.set([x, 0, 0], at + baseIndex)
+    p.set([0, 0, 1], at + normalIndex)
+    p.set([x, 0, 5], at + joint)
+    p.set([x, 0, 10], at + tip)
+  }
+  function compare() {
+    browser.packet.set(p)
+    const hits = native.run()
+    assert.equal(browser.run(), hits)
+    assert.deepEqual(browser.packet, p)
+    return hits
+  }
+  const before = p.slice(27, output)
+  assert.equal(compare(), 1)
+  assert.deepEqual(p.slice(27, output), before)
+  p[16] = 0
+  p[11]--
+  assert.equal(compare(), 0)
+  assert.deepEqual(p.slice(27, output), before)
+  p[11]++
+  assert.equal(compare(), 1)
+  assert.deepEqual(p.slice(27, output - stride), before.slice(0, -stride))
+  const mid = new Vector3().fromArray(p, output - stride + joint)
+  const end = new Vector3().fromArray(p, output - stride + tip)
+  assert.ok(Math.abs(end.distanceTo(mid) - 5) < 1e-12)
+  assert.ok(end.z <= 9 + 1e-8)
+  p[11]++
+  assert.equal(compare(), -1)
+})
+
+test('native and WASM agree for rotated solids and interior tapered contacts', () => {
+  const native = fixedBatch('sphere_v1', 27)
+  const web = fixedBatch('sphere_v1', 27, wasm)
+  const p = native.packet
+  function compare() {
+    web.packet.set(p)
+    const result = native.run()
+    assert.equal(web.run(), result)
+    assert.deepEqual(web.packet, p)
+    return result
+  }
+  p.set([1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 52, Infinity, -2, 1, 0, 0.25, 2, 1, 0, 0.25])
+  assert.equal(compare(), 1)
+  assert.deepEqual([...p.slice(21)], [0, 1, 0, 0.25, 0.5, 0])
+  p[11] = -1
+  p[12] = 0
+  assert.equal(compare(), 0)
+  const axis = new Vector3(2, 1, -3).normalize()
+  for (let i = 0; i < 192; i++) {
+    p[0] = i % 3
+    new Quaternion().setFromAxisAngle(axis, i / 23).toArray(p, 4)
+    p[14] = (i - 96) / 39
+    p[20] = 0
+    p[11] = 48
+    assert.equal(compare(), 1)
+    assert.ok(p[25] >= 0 && p[25] <= 1)
+    assert.ok(Math.abs(Math.hypot(p[21], p[22], p[23]) - 1) < 1e-12)
+    const deepest = p[24]
+    p[11] = -1
+    p[12] = Infinity
+    assert.equal(compare(), 1)
+    assert.ok(deepest >= p[24] - 1e-10)
+  }
+  p[11] = 48.5
+  assert.equal(compare(), -1)
+})
+
 test('box contacts, clearance and sweep projections agree across Rust bindings', () => {
   const native = fixedBatch('boxes_v1', 82)
   const browser = fixedBatch('boxes_v1', 82, wasm)

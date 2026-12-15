@@ -1,3 +1,4 @@
+import { fixedBatch } from './rigid-runtime.js'
 import { Vector3, type Quaternion } from 'three'
 import type { PhysicsInput } from '../physics.js'
 export type Solid = {
@@ -9,76 +10,59 @@ export type Solid = {
 }
 type Contact = { n: Vector3; overlap: number }
 
-// In cylinder space, the side and cap distances are negative inside the solid.
-// Replace n with the outward unit normal while returning signed distance.
-export function cylinderDistance(n: Vector3, r: number, halfHeight: number) {
-  const radial = Math.hypot(n.x, n.y)
-  const side = radial - r
-  const cap = Math.abs(n.z) - halfHeight
-  const rim = side > 0 && cap > 0
-  const distance = rim ? Math.hypot(side, cap) : Math.max(side, cap)
+export const strandTolerance = 1e-8
 
-  // Outside both limits the closest point is on the rim. Otherwise use
-  // the nearest surface, including for a center embedded in the solid.
-  const sign = n.z < 0 ? -1 : 1
-  if (!rim && cap >= side) {
-    n.set(0, 0, sign)
-  } else {
-    if (radial > 0) n.set(n.x / radial, n.y / radial, 0)
-    else n.set(1, 0, 0)
-    if (rim)
-      n.multiplyScalar(side)
-        .setZ(sign * cap)
-        .divideScalar(distance)
-  }
-  return distance
+// One synchronous query at a time. Return detached normals so subsequent
+// probes cannot overwrite a retained contact or a certificate witness.
+let scratch: ReturnType<typeof fixedBatch> | undefined
+function buffer() {
+  return (scratch ??= fixedBatch('sphere_v1', 27))
+}
+export function packSolid(p: Float64Array, b: Solid) {
+  p[0] = b.radius ? 1 : b.instance.config.shape === 'cylinder' ? 2 : 0
+  b.position.toArray(p, 1)
+  b.orientation.toArray(p, 4)
+  if (b.radius) {
+    p[8] = b.radius
+    p[9] = p[10] = 0
+  } else b.instance.half.toArray(p, 8)
+}
+function pack(p: Float64Array, b: Solid, start: Vector3, radius: number) {
+  packSolid(p, b)
+  start.toArray(p, 13)
+  p[16] = radius
+}
+function solve(run: () => number) {
+  const code = run()
+  if (code < 0) throw Error('Invalid sphere contact query')
+  return code > 0
 }
 
-// Always orient the normal from B toward the dynamic sphere A.
+// Cylinder sweep queries supply a local point and consume the normal in place.
+export function cylinderDistance(n: Vector3, r: number, halfHeight: number) {
+  const { packet: p, run } = buffer()
+  p[0] = 3
+  p[8] = r
+  p[10] = halfHeight
+  n.toArray(p, 13)
+  solve(run)
+  n.fromArray(p, 21)
+  return -p[24]
+}
 export function sphereContact(
   position: Vector3,
   radius: number,
   b: Solid,
-  margin = 1e-8,
+  margin = strandTolerance,
 ): Contact | undefined {
-  const n = position.clone().sub(b.position)
-  if (b.radius) {
-    const r = radius + b.radius
-    if (n.lengthSq() > (r + margin) ** 2) return
-    const d = n.length()
-    return { n: d > 1e-12 ? n.divideScalar(d) : n.set(1, 0, 0), overlap: r - d }
-  }
-  const h = b.instance.half
-  n.applyQuaternion(b.inverse)
-  if (b.instance.config.shape === 'cylinder') {
-    const distance = cylinderDistance(n, Math.max(h.x, h.y), h.z)
-    if (distance > radius + margin) return
-    return { n: n.applyQuaternion(b.orientation), overlap: radius - distance }
-  }
-  const nearest = n.clone().clamp(h.clone().negate(), h)
-  n.sub(nearest)
-  if (n.lengthSq() > (radius + margin) ** 2) return
-  const d = n.length()
-  if (d > 1e-12) return { n: n.divideScalar(d).applyQuaternion(b.orientation), overlap: radius - d }
-  // A center inside a box must leave through its closest face.
-  let axis = 0,
-    gap = Infinity
-  for (let i = 0; i < 3; i++) {
-    const distance = h.getComponent(i) - Math.abs(nearest.getComponent(i))
-    if (distance < gap) {
-      axis = i
-      gap = distance
-    }
-  }
-  n.set(0, 0, 0).setComponent(axis, nearest.getComponent(axis) < 0 ? -1 : 1)
-  return { n: n.applyQuaternion(b.orientation), overlap: radius + gap }
+  const { packet: p, run } = buffer()
+  pack(p, b, position, radius)
+  p[11] = -1
+  p[12] = margin
+  if (!solve(run)) return
+  return { n: new Vector3().fromArray(p, 21), overlap: p[24] }
 }
 
-export const strandTolerance = 1e-8
-
-// Signed distance to a convex solid minus the linearly varying radius
-// is convex along the link. Its derivative brackets the deepest point,
-// including interior hits where both endpoint spheres miss.
 export function taperedContact(
   start: Vector3,
   end: Vector3,
@@ -87,25 +71,12 @@ export function taperedContact(
   solid: Solid,
   iterations = 36,
 ) {
-  const delta = end.clone().sub(start)
-  const point = new Vector3()
-  function sample(t: number) {
-    point.copy(start).addScaledVector(delta, t)
-    const hit = sphereContact(point, radius * (1 - t) + t * endRadius, solid, Infinity)!
-    return { ...hit, t, slope: hit.n.dot(delta) + radius - endRadius }
-  }
-  const left = sample(0)
-  if (left.slope >= 0) return left
-  const right = sample(1)
-  if (right.slope <= 0) return right
-  let lo = 0,
-    hi = 1
-  for (let i = 0; i < iterations; i++) {
-    const mid = (lo + hi) / 2
-    const hit = sample(mid)
-    if (hit.slope === 0) return hit
-    if (hit.slope < 0) lo = mid
-    else hi = mid
-  }
-  return sample((lo + hi) / 2)
+  const { packet: p, run } = buffer()
+  pack(p, solid, start, radius)
+  p[11] = iterations
+  p[12] = Infinity
+  end.toArray(p, 17)
+  p[20] = endRadius
+  if (!solve(run)) throw Error('Missing tapered contact distance')
+  return { n: new Vector3().fromArray(p, 21), overlap: p[24], t: p[25], slope: p[26] }
 }

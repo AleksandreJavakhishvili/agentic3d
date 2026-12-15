@@ -31,3 +31,6 @@ pub(super) fn cross([x, y, z]: V, [u, v, w]: V) -> V {
 pub(super) fn lerp(a: V, b: V, t: f64) -> V {
     add(a, sub(b, a), t)
 }
+pub(super) fn local([x, y, z, w]: Q, v: V) -> V {
+    rotate([-x, -y, -z, w], v)
+}

@@ -153,6 +153,14 @@ pub fn normal_v1(packet: Packet<'_>, refine: bool) -> i32 {
 #[cfg(target_arch = "wasm32")]
 mod solver_wasm {
     #[no_mangle]
+    pub extern "C" fn strand_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| sphere::strand::run(p))
+    }
+    #[no_mangle]
+    pub extern "C" fn sphere_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| sphere::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn boxes_v1() -> i32 {
         PACKET.with_borrow_mut(|p| boxes::run(p))
     }
@@ -230,6 +238,19 @@ fn hypot(x: f64, y: f64) -> f64 {
 #[inline(always)]
 fn dot(a: &[f64], b: &[f64]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+mod sphere;
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "strand_v1")]
+pub fn strand_v1(packet: Packet<'_>) -> i32 {
+    sphere::strand::run(packet)
+}
+
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "sphere_v1")]
+pub fn sphere_v1(packet: Packet<'_>) -> i32 {
+    sphere::run(packet)
 }
 
 mod boxes;
