@@ -4,7 +4,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
-[Per-sample friction evidence](MODELING.md#verify-friction-evidence-with-lean) checks contact distributions and exclusions with Lean. Agents can reproduce a pinned audit or independently check its saved observations. Version 2 reconstructs the support loads from sampled motion, including gyroscopic torque. The proof assumes the footprint, mass properties, sampled poses and orientation-to-rate conversion.
+[Per-sample friction evidence](MODELING.md#verify-friction-evidence-with-lean) checks contact distributions and exclusions with Lean. Agents can reproduce a pinned audit or independently check its saved observations. Version 2 reconstructs the support loads from sampled motion, including gyroscopic torque. Lean checks interval spin against the recorded endpoint orientations. The proof assumes the footprint, mass properties, converted times and sampled poses.
 
 [Combined friction checks](MODELING.md#check-combined-shear-and-twist) detect twisting even when net shear vanishes. Inertial audits with a specified friction coefficient can return contact forces or a separating direction. Inconclusive checks fail explicitly.
 

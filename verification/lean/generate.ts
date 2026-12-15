@@ -6,7 +6,8 @@ import { energyChecks } from '../energy.js'
 import { carrierChecks } from '../carriers.js'
 import { sweepPredicate } from '../../src/physics/sweep-certificate.js'
 import { sphereEntry } from '../../src/physics/rigid-crossing.js'
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
+import { literals } from '../../src/physics/lean-values.js'
 import { bentImpacts } from '../bent.js'
 import { chainImpacts } from '../chains.js'
 import { readFileSync } from 'node:fs'
@@ -135,6 +136,25 @@ for (const source of [
     readFileSync(new URL(`./${source}.lean`, import.meta.url), 'utf8').replace(/^import Std\r?\n/, ''),
   )
 }
+// Prescribe world spin independently of the engine's quaternion logarithm.
+// A constant rate error can cancel from angular acceleration on a principal axis.
+function arcCase(angle: number, reported: number, flip = false) {
+  const start = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 0.7)
+  const axis = new Vector3(2, -3, 5).normalize()
+  const end = new Quaternion().setFromAxisAngle(axis, angle).multiply(start)
+  const dt = 0.003
+  const rate = axis.multiplyScalar(reported / dt).toArray()
+  const a = start.toArray()
+  const b = end.toArray().map((x) => (flip ? -x : x))
+  const { scale, literal, vector } = literals([...a, ...b, dt, ...rate])
+  const pose = (q: number[]) => '⟨' + vector(q.slice(0, 3)) + ',' + literal(q[3]) + '⟩'
+  return ['SupportMotion.arc', scale, literal(dt), pose(a), pose(b), vector(rate)].join(' ')
+}
+checkObservation('restArc', arcCase(0, 0), arcCase(0, 2 * Math.PI))
+checkObservation('smallArc', arcCase(1e-8, 1e-8), arcCase(1e-8, 0))
+checkObservation('worldArc', arcCase(-1.2, -1.2, true), arcCase(-1.2, 1.2, true))
+checkObservation('nearHalfArc', arcCase(Math.PI - 2e-7, Math.PI - 2e-7), arcCase(Math.PI, Math.PI))
+
 for (const [i, statement] of [...statements].entries()) {
   console.log(`theorem observed${i} : ${statement} = true := by decide +kernel`)
 }

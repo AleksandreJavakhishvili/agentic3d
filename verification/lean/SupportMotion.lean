@@ -2,12 +2,16 @@
 namespace SupportMotion
 open Contact Balance
 
-structure Rotor where
+structure Pose where
+  xyz : Vec
+  w : Int
+
+structure Rotor extends Pose where
+  before : Pose
+  after : Pose
   x : Vec
   y : Vec
   z : Vec
-  xyz : Vec
-  w : Int
   incoming : Vec
   outgoing : Vec
 
@@ -24,6 +28,32 @@ def tensor (r : Rotor) (v : Vec) : Vec :=
 -- Rotation with the same unit-length correction as the world pose sampler.
 def rotate (s : Int) (q : Vec) (w : Int) (v : Vec) : Vec :=
   add (Carrier.rotate q w v) (mul (s*s-dot q q-w*w) v)
+
+-- Fixed-point Horner evaluation of cos(x) and sinc(x), scaled by u.
+-- z/u² is the squared half-angle. offset 0 uses (2k)! and 1 uses (2k+1)!.
+def series (u z offset : Int) : Nat → Int → Int
+  | 0, acc => acc
+  | k+1, acc =>
+    let n := 2 * (Int.ofNat k + 1) + offset
+    series u z offset k (u - (z * acc) / (u*u*n*(n-1)))
+
+-- Compare exp(dt*omega/2) with end * conjugate(start), modulo sign.
+-- The angle cap prevents adding whole turns. The scalar guard excludes
+-- ambiguous half turns. Both comparisons operate in world coordinates.
+def arc (s dt : Int) (a b : Pose) (rate : Vec) : Bool :=
+  let u := 2*s*s
+  let v := mul dt rate
+  let z := dot v v
+  let w := a.w*b.w + dot a.xyz b.xyz
+  let q := add (sub (mul a.w b.xyz) (mul b.w a.xyz)) (cross a.xyz b.xyz)
+  let sign : Int := if w < 0 then -2 else 2
+  let close := fun err : Int => decide (err.natAbs * 10^11 ≤ (u*u).natAbs)
+  decide (s > 0 ∧ dt > 0) &&
+    Carrier.unitRotation s a.xyz a.w && Carrier.unitRotation s b.xyz b.w &&
+    decide (w.natAbs * 20000000 > (s*s).natAbs ∧ z*10^12 ≤ 2467401100273*u*u) &&
+    close (u * (series u z 0 10 u - sign*w)) &&
+    (let err := sub (mul (series u z 1 10 u) v) (mul (sign*u) q)
+     close err.x && close err.y && close err.z)
 
 -- World torque in N mm over 1000*s^9*(l+r)^2. Time differences l,r
 -- and measured world spin rates are scaled by s.
@@ -61,7 +91,8 @@ def accepts (w : SupportEvidence.Demand) (t0 t1 t2 plane : Int)
   let torque := rotations.foldl (fun m b => add m (spin s l r b)) zero
   decide (s > 0 ∧ l > 0 ∧ r > 0 ∧ loads.length > 0 ∧ w.normal > 0) &&
     loads.all (fun b => decide (b.mass > 0)) &&
-    rotations.all (fun b => Carrier.unitRotation s b.xyz b.w) &&
+    rotations.all (fun b => arc s l b.before b.toPose b.incoming &&
+      arc s r b.toPose b.after b.outgoing) &&
     agrees spinUnit torque (mul (1000*s^8*(l+r)^2) intrinsic) &&
     agrees forceUnit net (mul (1000*s*d) ⟨w.shear.x,w.shear.y,w.normal⟩) &&
     agrees (forceUnit*s) (add moment (mul forceUnit intrinsic)) ⟨0,0,forceUnit*w.yaw⟩

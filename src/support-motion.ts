@@ -100,21 +100,26 @@ function windowAt(motion: SupportMotion, i: number, seconds: number[]) {
     const columns = [0, 3, 6].map((k) => inertiaKgMm2.slice(k, k + 3))
     const rotor = {
       columns,
-      xyz: [b.x, b.y, b.z],
-      w: b.w,
+      poses: [b, a, c],
       incoming: incoming.toArray(),
       outgoing: outgoing.toArray(),
     }
-    values.push(...inertiaKgMm2, ...b.toArray(), ...rotor.incoming, ...rotor.outgoing)
+    values.push(
+      ...inertiaKgMm2,
+      ...rotor.poses.flatMap((q) => q.toArray()),
+      ...rotor.incoming,
+      ...rotor.outgoing,
+    )
     return { kg, points, rotor }
   })
   return {
     values,
     encode({ literal: n, vector: v }: ReturnType<typeof literals>, spin: number[]) {
+      const pose = (q: Quaternion) => '⟨' + v([q.x, q.y, q.z]) + ',' + n(q.w) + '⟩'
       const defs = entries.map(({ kg, points, rotor: r }) => {
         const rotation = r
           ? '(some ⟨' +
-            [...r.columns.map(v), v(r.xyz), n(r.w), v(r.incoming), v(r.outgoing)].join(',') +
+            [...r.poses.map(pose), ...r.columns.map(v), v(r.incoming), v(r.outgoing)].join(',') +
             '⟩)'
           : 'none'
         return '⟨' + [n(kg), ...points.map(v), rotation].join(',') + '⟩'
