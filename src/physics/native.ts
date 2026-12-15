@@ -1,4 +1,4 @@
-import { advance, motionBatch, kinematicPaths } from './motion.js'
+import { advance, tickSchedule, motionBatch, kinematicPaths } from './motion.js'
 import { contactRelaxation } from './relax.js'
 import { contact } from './pair-contact.js'
 import { solverTime } from './solver-time.js'
@@ -14,14 +14,7 @@ import { impactAudit } from './impact-audit.js'
 import { clothSystem } from './native-cloth.js'
 import { canCollide } from './layers.js'
 import { makeSweep } from './broadphase.js'
-import {
-  constraint,
-  impulseRow,
-  massProperties,
-  inverseInertiaBound,
-  torque,
-  bodyProperties,
-} from './impulse.js'
+import { constraint, impulseRow, massProperties, torque, bodyProperties } from './impulse.js'
 import type { Manifold } from './contact.js'
 import { type Matrix3, Matrix4, Quaternion, Vector3 } from 'three'
 import type { PhysicsBackend, PhysicsInput } from '../physics.js'
@@ -195,6 +188,7 @@ export const backend: PhysicsBackend = {
             : undefined,
         )
       : undefined
+    const schedule = tickSchedule(mobile, dt, motorStepLimit, mounts)
     const travelPredictor = mounts?.travel
     const crossings = rigidCrossings(fixed, moving, carrier, mounts?.excluded, contactTiming === 'entry')
     const paths = kinematicPaths(
@@ -542,44 +536,7 @@ export const backend: PhysicsBackend = {
             if (load.moment.lengthSq()) b.moment = load.moment
           }
         const obstacleTravel = paths?.prepare(seconds) ?? 0
-        let count = 1
-        function boundMotion() {
-          for (const b of mobile) {
-            if (!b.enabled) continue
-            const config = b.instance.config
-            if (config.type === 'dynamic' && config.ccd) {
-              // A fixed world axis has constant axial inertia throughout the sweep.
-              const acceleration = !b.moment
-                ? 0
-                : b.spinAxis
-                  ? torque(b, b.moment).length()
-                  : b.moment.length() * inverseInertiaBound(b)
-              const angular = b.spin.length() + acceleration * dt
-              const sweep = b.radius ? 0 : angular * b.bound
-              const travel =
-                (b.velocity.length() + sweep + b.acceleration.length() * dt) * dt + obstacleTravel
-              count = Math.max(count, Math.ceil(travel / (0.35 * b.size)))
-            }
-          }
-        }
-        boundMotion()
-        if (travelPredictor) {
-          // Include a motor starting from rest and retain the original
-          // bound when a braking motor predicts a smaller velocity.
-          travelPredictor.predictTravel(dt)
-          boundMotion()
-          travelPredictor.restoreTravel(0)
-        }
-        if (count > 512)
-          throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
-        // CCD and motors share the same interval. Integrate the coupled world
-        // together so contacts, travel stops and effort caps see the same h.
-        if (motorStepLimit !== undefined && mounts) {
-          const { divisions, relaxed } = mounts.motorDivisions(dt, motorStepLimit, count)
-          if (relaxed) stats.motorRelaxedIntervals!++
-          stats.motorExtraSteps! += divisions - count
-          count = divisions
-        }
+        const count = schedule(obstacleTravel, stats)
         const base = dt / count
         // Probe copies of the free trajectories before the contact solver applies
         // its impulses and position corrections. Never rewind the live bodies.

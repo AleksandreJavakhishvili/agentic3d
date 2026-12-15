@@ -146,3 +146,74 @@ export function kinematicPaths(bodies: Body[], dt: number) {
     },
   }
 }
+
+// schedule_v1 owns the common CCD and motor time grid. Cache immutable mass
+// data once per world and sample both sides of a reversible drive prediction.
+export function tickSchedule(
+  mobile: Body[],
+  dt: number,
+  limit: number | undefined,
+  mounts?: {
+    motorCount: number
+    sampleMotor(index: number, p: Float64Array, at: number): void
+    travel?: { predictTravel(h: number): void; restoreTravel(h: number): void }
+  },
+) {
+  const bodies = mobile.filter(({ instance: { config } }) => config.type === 'dynamic' && config.ccd)
+  const motors = limit === undefined ? 0 : (mounts?.motorCount ?? 0)
+  if (!bodies.length && !motors) return () => 1
+  const stride = properties + 24
+  const offset = 7 + stride * bodies.length
+  const { packet: p, run } = fixedBatch('schedule_v1', offset + 12 * motors)
+  p[0] = dt
+  p[2] = limit ?? 1
+  p[3] = bodies.length
+  bodies.forEach((b, i) => {
+    const at = 7 + i * stride
+    packInertia(b, p, at)
+    p[at + properties + 1] = b.radius ? 0 : b.bound
+  })
+  return (obstacle: number, stats: { motorExtraSteps?: number; motorRelaxedIntervals?: number }) => {
+    p[1] = obstacle
+    for (let i = 0; i < bodies.length; i++) {
+      const b = bodies[i],
+        at = 7 + i * stride + properties
+      p[at] = b.enabled ? b.size : 0
+      if (!b.enabled) continue
+      b.acceleration.toArray(p, at + 2)
+      b.orientation.toArray(p, at + 5)
+      if (b.moment) b.moment.toArray(p, at + 9)
+      else p.fill(0, at + 9, at + 12)
+      b.velocity.toArray(p, at + 12)
+      b.spin.toArray(p, at + 15)
+    }
+    if (mounts?.travel && bodies.length) {
+      const preview = mounts.travel
+      preview.predictTravel(dt)
+      try {
+        for (let i = 0; i < bodies.length; i++) {
+          const b = bodies[i],
+            at = 7 + i * stride + properties
+          b.velocity.toArray(p, at + 18)
+          b.spin.toArray(p, at + 21)
+        }
+      } finally {
+        preview.restoreTravel(0)
+      }
+    }
+    for (let i = 0; i < motors; i++) mounts!.sampleMotor(i, p, offset + 12 * i)
+    const result = run()
+    if (result === -2)
+      throw Error('Native motion requires more than 512 subdivisions. Reduce dt or speed.')
+    if (result === -3)
+      throw Error(
+        'Native motor requires more than 512 subdivisions. Increase motorStepLimit or substeps, or reduce dt.',
+      )
+    if (result !== 0) throw Error('Invalid rigid tick schedule')
+    if (motors) {
+      stats.motorExtraSteps! += p[5] - p[4]
+      stats.motorRelaxedIntervals! += p[6]
+    }
+    return p[5]
+  }
+}

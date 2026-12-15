@@ -852,3 +852,36 @@ test('batched native and wasm impulses match scalar rows with spin, moving suppo
       }
     }
 })
+
+test('Rust tick grid combines predicted motion, spring error and motor limits identically on both hosts', () => {
+  const size = 7 + 46 + 12
+  const native = fixedBatch('schedule_v1', size)
+  const browser = fixedBatch('schedule_v1', size, wasm)
+  const p = native.packet
+  function check(expected: number[], status = 0) {
+    browser.packet.set(p)
+    assert.equal(native.run(), status)
+    assert.equal(browser.run(), status)
+    assert.deepEqual(browser.packet, p)
+    if (!status) assert.deepEqual([...p.slice(4, 7)], expected)
+  }
+  p.set([1, 0, 1, 1])
+  const body = 7 + 22,
+    motor = 7 + 46
+  p[body] = 10
+  p[body + 12] = 7
+  p.set([1, 100, 0.1, 0, 1, 0], motor)
+  check([2, 10, 0])
+  p[motor + 5] = 1
+  check([2, 2, 1])
+  p[body + 18] = 10
+  check([3, 3, 1])
+  p.set([10, -1, 0.1, 0.1, 0, 1, 1, 2], motor)
+  check([3, 10, 0])
+  p[motor + 7] = 3
+  check([3, 3, 1])
+  p.set([1, 0, 1.1], motor + 9)
+  check([3, 10, 0])
+  p[body + 18] = 2000
+  check([], -2)
+})

@@ -7,6 +7,7 @@ type FixedKernel =
   | 'strand_v1'
   | 'sphere_v1'
   | 'motion_v1'
+  | 'schedule_v1'
   | 'path_v1'
   | 'boxes_v1'
 type Native = Record<FixedKernel, (packet: Float64Array) => number> & {

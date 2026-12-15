@@ -375,27 +375,18 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       }
       axial.push(change / axial.diagonal)
     },
-    settled(target: number, dt: number, tolerance: number) {
-      if (!axial || !motor) return false
-      const speed = axial.speed()
-      if ('position' in motor) {
-        // Convert remaining displacement to a speed on the spring time scale.
-        // A turning point can have zero speed while far from equilibrium.
-        if (Math.hypot(speed, Math.sqrt(motor.stiffness) * (target - value)) > tolerance) return false
-      } else {
-        const acceleration = motor.predictTravel ? axialAcceleration(axial.response) : 0
-        // An unsaturated velocity motor balances the load at v = target + a/d.
-        // Require enough effort to cover the entire speed tolerance band.
-        if (
-          acceleration &&
-          Math.abs(acceleration) + motor.damping * tolerance >= motor.maxEffort * axial.diagonal
-        )
-          return false
-        if (Math.abs(speed - (target + acceleration / motor.damping)) > tolerance) return false
-      }
-      const travel = (Math.abs(speed) + tolerance) * dt
-      if (config.type === 'hinge' && travel > 0.75) return false
-      return !limits || (value - travel > limits[0] && value + travel < limits[1])
+    sampleDrive(p: Float64Array, at: number, target: number, tolerance: number) {
+      if (!axial || !motor) return
+      p[at + 2] = tolerance
+      p[at + 3] = axial.speed()
+      p[at + 4] = target
+      p[at + 5] = value
+      p[at + 6] = 'velocity' in motor && motor.predictTravel ? axialAcceleration(axial.response) : 0
+      p[at + 7] = motor.maxEffort * axial.diagonal
+      p[at + 8] = Number(config.type === 'hinge')
+      p[at + 9] = Number(!!limits)
+      p[at + 10] = limits?.[0] ?? 0
+      p[at + 11] = limits?.[1] ?? 0
     },
     reaction(h: number, target?: number): Reaction {
       // A neighboring constraint can still change the endpoint speed
@@ -918,22 +909,20 @@ export function nativeJoints(
     }
     const motor = 'motor' in c ? c.motor : undefined
     if (motor) targets.set(j.name, 'velocity' in motor ? motor.velocity : motor.position)
-    const rate = motor
-      ? Math.max(motor.damping, 'stiffness' in motor ? Math.sqrt(motor.stiffness) : 0)
-      : 0
     const a = roots[j.a],
       b = roots[j.b]
     return {
       j,
       a,
       b,
-      rate,
+      motor,
       predict: motor && 'velocity' in motor && motor.predictTravel,
       tolerance: motor?.settleSpeed,
       acquire: reusableBlock(j, a, b),
       projection: { repeat: false },
     }
   })
+  const motors = pairs.filter((p) => p.motor)
   const predictors = pairs.filter((p) => p.predict)
   const distributed = predictors.filter((p) => p.predict === 'sustained')
   const sustained = distributed.length > 0
@@ -1031,32 +1020,24 @@ export function nativeJoints(
     },
     drivingBodies,
     travel: predictors.length ? { predictTravel, restoreTravel } : undefined,
-    motorDivisions(dt: number, limit: number, minimum: number) {
-      let requested = minimum,
-        divisions = minimum
-      for (const { a, b, j, rate, tolerance, predict, acquire } of pairs) {
-        if (!rate || !a.enabled || !b.enabled) continue
-        const count = Math.ceil((dt * rate) / limit)
-        requested = Math.max(requested, count)
-        if (count <= divisions) continue
-        // Only predicted velocity motors compensate for loads during drift.
-        if (
-          tolerance !== undefined &&
-          !a.instance.drive &&
-          !b.instance.drive &&
-          (predict ||
-            (!(a.invMass && (a.moment || a.acceleration.lengthSq())) &&
-              !(b.invMass && (b.moment || b.acceleration.lengthSq())))) &&
-          acquire().settled(targets.get(j.name)!, dt, tolerance)
-        )
-          continue
-        divisions = count
-      }
-      if (requested > 512)
-        throw Error(
-          'Native motor requires more than 512 subdivisions. Increase motorStepLimit or substeps, or reduce dt.',
-        )
-      return { divisions, relaxed: divisions < requested }
+    motorCount: motors.length,
+    sampleMotor(index: number, p: Float64Array, at: number) {
+      const { a, b, j, motor, tolerance, predict, acquire } = motors[index]
+      p[at] = p[at + 1] = 0
+      p[at + 2] = -1
+      if (!motor || !a.enabled || !b.enabled) return
+      p[at] = motor.damping
+      p[at + 1] = 'stiffness' in motor ? motor.stiffness : -1
+      // Only predicted velocity motors compensate for loads during drift.
+      if (
+        tolerance !== undefined &&
+        !a.instance.drive &&
+        !b.instance.drive &&
+        (predict ||
+          (!(a.invMass && (a.moment || a.acceleration.lengthSq())) &&
+            !(b.invMass && (b.moment || b.acceleration.lengthSq()))))
+      )
+        acquire().sampleDrive(p, at, targets.get(j.name)!, tolerance)
     },
     observe: (sink: Observer) => {
       observer = sink
