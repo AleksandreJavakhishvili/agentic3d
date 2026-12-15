@@ -242,3 +242,16 @@ Compare `exponential` under `results.native.motorResponse` and `results.native.l
 | −1.2 N | Rapier | — | 0.006480 | 0.38924 | 0.589 |
 
 The exponential drive had the lowest median in all three processes for each load. This fixture has constant axial acceleration from the load, fixed effective mass, no impacts and no active travel stop after startup. The reference uses the same differential equation. Near-roundoff error measures agreement with that model at tick boundaries. Complex contact scenes require separate accuracy and timing checks.
+
+### Guided payload
+
+Run `TEST_LEAN=1 node --import tsx --test tests/exponential-joint.test.ts`. A 1 kg carriage pushes a guided 2 kg sphere along X from rest with zero restitution. The 32 mm/s drive has damping 60/s. The first tick lasts 1/120 s. For sustained contact the ideal combined mass reduces the acceleration to one third, giving a speed of 32 × (1 − exp(−20/120)) mm/s.
+
+| Substeps | Absolute speed error after one tick (mm/s) |
+| ---: | ---: |
+| 1 | 0.776828 |
+| 2 | 0.383222 |
+| 4 | 0.189965 |
+| 8 | 0.094531 |
+
+The discrete solve applies the contact impulse as a change to the motor's starting speed. At one step, with q = exp(−60/120), the motor sees starting speed −2v and yields v = 32(1 − q) − 2qv. The measured common speed matches this fixed point within 10⁻⁹ mm/s. The difference from the continuous reference shrinks with refinement. A verified [joint packet](../verification/README.md#verify-exponential-joint-controls) checks the discrete equations. Use a separate convergence test to choose a timestep.

@@ -478,8 +478,28 @@ The action fires after tick 162. The slider target changes from 0 to 20 mm for t
 
 - `tick` starts at 1. `throughTick` is inclusive and defaults to `tick`. Each configured substep must have at least one active joint solve. Early termination before the end of the range, missing substeps, more than 512 solves or over 1 MiB of observations fail the request.
 - The result gives paths to the effective scene, observations and generated Lean file. By default the status is `unchecked`. Set `check:true` to run Lean. A rejected solve includes its one-based `failedTick` and `failedSubstep` when the failing sample is known.
+- Version 7 adds the optional [exponential motor proposal](#verify-exponential-joint-controls). Versions 1–6 reject proposals.
 - Version 6 records the tick and substep of each solve and, for games, the input prefix through the final selected tick. Multiple internal subdivisions may share a timestamp. The checker reads versions 1–5 as single physics ticks. Keep the solver revision with archived evidence. For example, the original v1 Dial Catch packet still passes Lean offline, but its tick 60 orientations differ from the current solver and strict scene replay rejects it.
 - Lean checks the recorded joint equations. Supply the exported scene during replay to additionally check the correspondence with the input sequence, game rules and solve order. Only that rerun sets `sceneReplayed:true`. Neither check proves the entire trajectory or validates the physical model against measurements.
+
+### Verify exponential joint controls
+
+Run from the studio directory with Lean 4.24.0 available. The replay requires a byte-identical recording for the supplied scene.
+
+```sh
+set -e
+work="$(mktemp -d)"
+node -e 'const s=require("./examples/return-trip.json");s.physics.joints.shuttle.motor.predictTravel="exponential";console.log(JSON.stringify(s))' > "$work/drive.json"
+npm run -s physics:joints -- "$work/drive.json" 1 "$work/proof" > "$work/result.json"
+digest=$(node -p "require(process.argv[1]).sha256" "$work/result.json")
+npm run -s physics:joints -- --replay "$work/proof/observations.json" "$digest" "$work/drive.json"
+```
+
+For an exponential velocity motor, version 7 records `control.exponential` on the final velocity iteration. The fields are the projected external acceleration (`load`), durations spent at the initial and final effort limits (`leading`, `trailing`), proposed speed change from the motor (`impulse`) and its contribution to mean speed (`drift`). The separate reaction fields `drive` and `limit` use physical impulse units.
+
+[ExponentialControl.lean](lean/ExponentialControl.lean) reconstructs final axial speed from the two endpoint motions. Subtracting the recorded drive and stop impulses times effective inverse mass leaves the velocity including other joints and contacts. Removing the load kick gives the initial speed for this scalar solve. Lean checks the proposed speed and mean drift with the [series calculation](#exponential-motor-observations). With no stop impulse the proposed final speed must match the observed speed. At an active stop Lean checks the trial direction, the clamped controller at the boundary and the unilateral stop equation. The series argument d × free duration must be at most 4. The checker halves arguments above 1 and combines equal segments up to twice. Increase substeps or use `motorStepLimit` for larger arguments.
+
+The [guided cargo test](../tests/exponential-joint.test.ts) checks a 1 kg carriage pushing a 2 kg sphere from rest. Lean rejects a changed proposed drift or contact impulse. This check assumes the recorded projected load and contact impulses. Scene replay checks their reproducibility. It does not certify contact discovery, actual pose drift or the continuous solution. See the [timestep comparison](../docs/PHYSICS-BENCHMARK.md#guided-payload).
 
 ### Verify rotation-constrained joints
 

@@ -119,6 +119,7 @@ for (const source of [
   'Mechanical',
   'Joint',
   'Control',
+  'ExponentialControl',
   'JointInertia',
   'ConstrainedJoint',
   'JointGeometry',

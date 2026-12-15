@@ -143,6 +143,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     )
   }
   const speedBefore = observe && motor && axial ? axial.speed() : 0
+  let exponential: NonNullable<Reaction['control']>['exponential']
   let applied = 0,
     stopped = 0
   return {
@@ -238,6 +239,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
           ? {
               control: {
                 coordinate: value,
+                ...(exponential && { exponential }),
                 inverseMass: axial.diagonal,
                 target: target ?? 0,
                 damping: motor?.damping ?? 0,
@@ -313,13 +315,15 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         // Undo this row's previous impulse and the external kick. Keep
         // impulses from contacts and other rows in the starting speed.
         const initial = speed - previous - h * load
-        applied = velocityDrive(
+        const proposal = velocityDrive(
           h,
           target - initial,
           motor.damping,
           load,
           motor.maxEffort * axial.diagonal,
-        ).impulse
+        )
+        applied = proposal.impulse
+        if (audited) exponential = { load, ...proposal }
       } else
         applied = clamp((previous * (h * gain) + h * (drive - gain * speed)) / (1 + h * gain), -cap, cap)
       stopped = 0
@@ -409,8 +413,6 @@ export function nativeJoints(
       }
     }
     const motor = 'motor' in c ? c.motor : undefined
-    if (observations && motor && 'velocity' in motor && motor.predictTravel === 'exponential')
-      throw Error('Joint control certificates require implicit motor integration')
     if (motor) targets.set(j.name, 'velocity' in motor ? motor.velocity : motor.position)
     const rate = motor
       ? Math.max(motor.damping, 'stiffness' in motor ? Math.sqrt(motor.stiffness) : 0)

@@ -29,6 +29,20 @@ def series (s z offset : Int) : Nat → Int → Int → Int
     let next := (-term * z) / (s * (offset + 18 - n))
     series s z offset n next (total + next)
 
+-- Halve z until the series argument is at most one. Combining two
+-- equal time segments doubles the argument without increasing the degree.
+def factors (s z : Int) : Int × Int :=
+  (series s z 1 18 s s, series s z 2 18 (s/2) (s/2))
+
+def twice (s z : Int) (half : Int × Int) : Int × Int :=
+  let (a,b) := half
+  (a - z*a*a / (4*s*s), b/2 + a*a / (4*s))
+
+def scaledFactors (s z : Int) : Int × Int :=
+  if z ≤ s then factors s z
+  else if z ≤ 2*s then twice s z (factors s (z/2))
+  else twice s z (twice s (z/2) (factors s (z/4)))
+
 def boundary (s outer inner cap duration : Int) : Bool :=
   if duration = 0 then decide (inner.natAbs ≤ cap + s / 10^10)
   else decide (outer.natAbs ≥ cap) && near s inner (if outer < 0 then -cap else cap)
@@ -45,7 +59,7 @@ def accepts (s : Int) (r : Sample) : Bool :=
   let v := r.finalSpeed - b * r.trailing / s
   let z := r.damping * h / s
   let valid := decide (s ≥ 2^64 ∧ r.seconds > 0 ∧ r.mass > 0 ∧ r.damping > 0 ∧
-    r.cap > 0 ∧ r.leading ≥ 0 ∧ r.trailing ≥ 0 ∧ h ≥ 0 ∧ r.damping * h ≤ s*s)
+    r.cap > 0 ∧ r.leading ≥ 0 ∧ r.trailing ≥ 0 ∧ h ≥ 0 ∧ r.damping * h ≤ 4*s*s)
   let balance := near s r.impulse (r.mass * (r.finalSpeed - r.initialSpeed - r.load * r.seconds / s) / s)
   let bounded := decide (r.impulse.natAbs * s * s ≤ r.mass * r.cap * r.seconds + s*s*s / 10^10)
   valid && balance && bounded &&
@@ -58,8 +72,9 @@ def accepts (s : Int) (r : Sample) : Bool :=
     let boundaries := boundary s start (demand u) r.cap r.leading &&
       boundary s finish (demand v) r.cap r.trailing
     let kick := (r.load + demand u) * h / s
-    let change := kick * series s z 1 18 s s / s
-    let mean := u + kick * series s z 2 18 (s/2) (s/2) / s
+    let (speedFactor, driftFactor) := scaledFactors s z
+    let change := kick * speedFactor / s
+    let mean := u + kick * driftFactor / s
     let dx := ((r.initialSpeed + u) * r.leading + 2 * mean * h +
       (v + r.finalSpeed) * r.trailing) / (2*s)
     boundaries && near s (u + change) v && near s dx r.travel

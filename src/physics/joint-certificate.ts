@@ -13,9 +13,10 @@ export const jointVersion = z.union([
   z.literal(4),
   z.literal(5),
   z.literal(6),
+  z.literal(7),
 ])
 export type JointVersion = z.infer<typeof jointVersion>
-export const latestJointVersion = 6
+export const latestJointVersion = 7
 const kinds = ['fixed', 'ball', 'hinge', 'slider'] as const
 const motion = z.strictObject({ velocity: vec, spin: vec })
 const mount = z.strictObject({
@@ -52,6 +53,15 @@ const reaction = z.strictObject({
       target: z.number(),
       damping: z.number().nonnegative(),
       stiffness: z.number().nonnegative(),
+      exponential: z
+        .strictObject({
+          load: z.number(),
+          leading: z.number().nonnegative(),
+          trailing: z.number().nonnegative(),
+          impulse: z.number(),
+          drift: z.number(),
+        })
+        .optional(),
       limits: z.tuple([z.number(), z.number()]).optional(),
       supportA: motion.optional(),
       supportB: motion.optional(),
@@ -145,6 +155,14 @@ export function jointStatements(
       throw Error('Inconsistent joint control')
     const a = endpoints.get(r.a)?.after ?? c.supportA!,
       b = endpoints.get(r.b)?.after ?? c.supportB!
+    const e = c.exponential
+    if (e && version < 7) throw Error('Exponential drives require joint evidence version 7')
+    if (e && c.damping * (seconds - e.leading - e.trailing) > 4)
+      throw Error(
+        'Exponential joint evidence requires damping times free duration at most 4. Increase substeps or use motorStepLimit.',
+      )
+    const proposal = e ? [e.load, e.leading, e.trailing, e.impulse, e.drift] : undefined
+    if (proposal) values.push(...proposal)
     const scalars = [
       c.coordinate,
       c.inverseMass,
@@ -155,7 +173,7 @@ export function jointStatements(
     ]
     const vectors = [a.velocity, a.spin, b.velocity, b.spin]
     values.push(...scalars, ...vectors.flat())
-    return { scalars, vectors }
+    return { scalars, vectors, proposal }
   })
   for (const b of bodies) {
     values.push(
@@ -336,7 +354,9 @@ export function jointStatements(
         index +
         '_' +
         i +
-        ' : Joint.controlled ' +
+        (control.proposal
+          ? ' : Joint.integrated ' + v(control.proposal) + ' '
+          : ' : Joint.controlled ') +
         s +
         ' ' +
         n(seconds) +
@@ -362,6 +382,8 @@ export async function jointSource(samples: JointSolve[], version: JointVersion =
     ),
   )
   if (version !== 1) specs.push(await specification('Control'), await specification('JointInertia'))
+  if (samples.some((sample) => sample.joints.some((j) => j.control?.exponential)))
+    specs.push(await specification('VelocityDrive'), await specification('ExponentialControl'))
   if (version >= 3) specs.push(await specification('JointGeometry'))
   if (version >= 4) specs.push(await specification('JointSetup'))
   if (version >= 5 && samples.some((sample) => sample.bodies.some((b) => b.rotationAxis)))

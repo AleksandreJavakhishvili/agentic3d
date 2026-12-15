@@ -45,6 +45,13 @@ export type Reaction = {
     target: number
     damping: number
     stiffness: number
+    exponential?: {
+      load: number
+      leading: number
+      trailing: number
+      impulse: number
+      drift: number
+    }
     limits?: [number, number]
     supportA?: ReturnType<typeof motion>
     supportB?: ReturnType<typeof motion>

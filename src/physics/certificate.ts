@@ -237,6 +237,8 @@ export async function specification(
   name:
     | 'Joint'
     | 'Control'
+    | 'VelocityDrive'
+    | 'ExponentialControl'
     | 'JointInertia'
     | 'JointGeometry'
     | 'JointSetup'

@@ -595,7 +595,7 @@ test('exponential drive integrates reversals and load changes without motor refi
   assert.throws(() => exponentialSlider({ backend: 'rapier' }), /requires native/)
 })
 
-test('implicit motor certificates cannot be issued for exponential drives', async (t) => {
+test('exponential motor certificates replay the recorded drive proposal', async (t) => {
   const studio = openStudio()
   t.after(() => studio.close())
   const { revision } = await studio.call('replace', {
@@ -603,10 +603,20 @@ test('implicit motor certificates cannot be issued for exponential drives', asyn
     scene: exponentialSlider().scene,
     label: 'Integrated drive',
   })
-  await assert.rejects(
-    studio.call('simulate', { revision, steps: 1, jointCertificate: { tick: 1 } }),
-    /require implicit motor integration/,
-  )
+  const { jointCertificate: proof } = await studio.call('simulate', {
+    revision,
+    steps: 1,
+    jointCertificate: { tick: 1 },
+  })
+  assert.ok(proof)
+  const result = await studio.call('verify_joints', {
+    packetId: proof.packetId,
+    sha256: proof.sha256,
+    check: !!process.env.TEST_LEAN,
+  })
+  assert.equal(result.version, 7)
+  assert.equal(result.sceneReplayed, true)
+  assert.equal(result.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(result))
 })
 
 test(
