@@ -170,6 +170,10 @@ pub fn normal_v1(mut packet: napi::bindgen_prelude::Float64Array, refine: bool) 
 
 #[cfg(target_arch = "wasm32")]
 mod normal_wasm {
+    #[no_mangle]
+    pub extern "C" fn friction_v1(refine: i32) -> i32 {
+        PACKET.with_borrow_mut(|p| friction_solve(p, refine != 0))
+    }
     use super::*;
     thread_local! {static PACKET:RefCell<Vec<f64>>=const {RefCell::new(Vec::new())};}
     #[no_mangle]
@@ -186,4 +190,16 @@ mod normal_wasm {
     pub extern "C" fn normal_v1(refine: i32) -> i32 {
         PACKET.with_borrow_mut(|p| solve(p, refine != 0))
     }
+}
+
+mod band;
+mod friction;
+thread_local! {static FRICTION:RefCell<friction::Solver>=RefCell::new(friction::Solver::default());}
+fn friction_solve(packet: &mut [f64], refine: bool) -> i32 {
+    FRICTION.with_borrow_mut(|s| s.run(packet, refine))
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "friction_v1")]
+pub fn friction_v1(mut packet: napi::bindgen_prelude::Float64Array, refine: bool) -> i32 {
+    friction_solve(&mut packet, refine)
 }

@@ -5,7 +5,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { Vector3 } from 'three'
-import { solveNormal, wasmNormal } from '../src/physics/rigid-runtime.js'
+import { sphere } from '../verification/central.js'
+import { impulseRow } from '../src/physics/impulse.js'
+import { solveNormal, wasmNormal, solveFriction, wasmFriction } from '../src/physics/rigid-runtime.js'
 import { makeSweep } from '../src/physics/broadphase.js'
 import { makeSweep as reference } from './reference-sweep.js'
 import { rigidWasmFile } from '../src/portable/files.js'
@@ -187,4 +189,63 @@ test('native and wasm normal solves agree on sparse chains, caps and redundant h
   lock[7] = lock[14] = 0
   assert.equal(compare(lock), 3)
   assert.deepEqual([...lock.slice(-4)], [0.25, 2, 0, 1])
+})
+
+test('the shared response reconstructs off-axis linear and angular coupling for either endpoint', () => {
+  const a = sphere(2, 0),
+    b = sphere(3, 0)
+  a.invInertia.set(0.2, 0.4, 0.7)
+  a.orientation.setFromAxisAngle(new Vector3(1, 2, -3).normalize(), 1.3)
+  a.inverse.copy(a.orientation).invert()
+  const ra = new Vector3(-4, 0.5, 2),
+    rb = new Vector3(1, 5, -1)
+  const rows = [
+    impulseRow(a, b, ra, rb, new Vector3(1, 2, 3).normalize()),
+    impulseRow(b, a, rb, ra, new Vector3(3, -1, 1).normalize()),
+  ]
+
+  const browser = wasmFriction(wasm)
+  for (const hub of [a, b]) {
+    const packet = new Float64Array(4 + 25 * 2)
+    packet.set([2, 2, 1, 1])
+    const ids = new Map([[hub, 1]])
+    for (const [i, row] of rows.entries()) {
+      row.packAxis(packet, 4 + 22 * i, ids)
+      packet[4 + 22 * i + 20] = Infinity
+      packet[50 + i] = -(2 * row.response(rows[0]) - 3 * row.response(rows[1]))
+    }
+    const copy = packet.slice()
+    assert.ok(solveFriction(packet, false) > 0)
+    assert.ok(browser(copy, false) > 0)
+    assert.deepEqual(copy, packet)
+    assert.ok(Math.abs(packet[52] - 2) < 1e-12 && Math.abs(packet[53] + 3) < 1e-12)
+  }
+})
+
+test('native and wasm Coulomb disks match analytic two-axis sliding and sticking impulses', () => {
+  const browser = wasmFriction(wasm)
+  for (const shared of [0, 1, 2]) {
+    for (const mu of [0, 0.125, 0.5, 1, 2]) {
+      for (const slip of [0, 0.01, 1, 5, 50]) {
+        const packet = new Float64Array(79)
+        packet.set([3, 2, shared, 1])
+        for (let i = 0; i < 3; i++) {
+          const at = 4 + 22 * i
+          packet.set([1, 2, 1, 1], at)
+          packet[at + 4 + i] = 1
+        }
+        packet.set([1, mu, 0.5], 23)
+        packet.set([-2, 0.6 * slip, -0.8 * slip], 73)
+        const copy = packet.slice()
+        const peak = solveFriction(packet, false)
+        assert.ok(peak > 0)
+        assert.equal(browser(copy, false), peak)
+        const tangent = Math.min(mu, slip / 2)
+        for (const [i, value] of [1, -0.6 * tangent, 0.8 * tangent].entries()) {
+          assert.ok(Math.abs(packet[76 + i] - value) < 1e-12)
+          assert.ok(Math.abs(copy[76 + i] - value) < 1e-12)
+        }
+      }
+    }
+  }
 })

@@ -115,10 +115,3 @@ export function prepareNormalRefinement(rows: Row[], stats?: { peakFactorEntries
     return true
   }
 }
-// Contacts can only push. A bounded motor can push or pull up to its
-// effort budget. An inactive row stays at the selected bound.
-export function bound(row: Row, load: number) {
-  if (!row.bilateral) return Math.max(0, load)
-  const cap = row.maxImpulse
-  return cap === undefined ? load : Math.min(cap, Math.max(-cap, load))
-}

@@ -1,4 +1,5 @@
 type Native = {
+  friction_v1: (packet: Float64Array, refine: boolean) => number
   normal_v1: (packet: Float64Array, refine: boolean) => number
   sweep_v1: (input: Float64Array, fixed: number, out: Uint32Array) => number
 }
@@ -28,25 +29,33 @@ export function embeddedRigid() {
     return embedded
   }
 }
-export function wasmNormal(module: WebAssembly.Module) {
-  const { memory, packet_v1, normal_v1 } = new WebAssembly.Instance(module).exports
+function wasmSolver(module: WebAssembly.Module, name: 'normal_v1' | 'friction_v1') {
+  const { memory, packet_v1, [name]: solve } = new WebAssembly.Instance(module).exports
   if (
     !(memory instanceof WebAssembly.Memory) ||
     typeof packet_v1 !== 'function' ||
-    typeof normal_v1 !== 'function'
+    typeof solve !== 'function'
   )
-    throw Error('Missing Rust normal ABI v1')
+    throw Error('Missing Rust solver ABI ' + name)
   return (packet: Float64Array, refine: boolean) => {
     const ptr = packet_v1(packet.length)
     if (!ptr) throw Error('Invalid constraint dimensions')
     new Float64Array(memory.buffer, ptr, packet.length).set(packet)
-    const result = normal_v1(Number(refine))
+    const result = solve(Number(refine))
     if (result >= 0) {
-      const start = packet.length - 2 * packet[0]
+      const start = packet.length - (name === 'normal_v1' ? 2 : 1) * packet[0]
       packet.set(new Float64Array(memory.buffer, ptr + start * 8, packet.length - start), start)
     }
     return result as number
   }
+}
+export const wasmNormal = (module: WebAssembly.Module) => wasmSolver(module, 'normal_v1')
+export const wasmFriction = (module: WebAssembly.Module) => wasmSolver(module, 'friction_v1')
+let friction: ReturnType<typeof wasmFriction> | undefined
+export function solveFriction(packet: Float64Array, refine: boolean) {
+  const module = embeddedRigid()
+  friction ??= module ? wasmFriction(module) : nativeRigid().friction_v1
+  return friction(packet, refine)
 }
 let solver: ReturnType<typeof wasmNormal> | undefined
 export function solveNormal(packet: Float64Array, refine: boolean) {

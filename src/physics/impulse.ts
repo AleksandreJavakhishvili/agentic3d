@@ -157,30 +157,32 @@ class ImpulseRow {
   }
   // Relative speed induced here by one unit of impulse on another row.
   // Both linear and angular responses change sign at the second endpoint.
-  response(other: ImpulseRow, omit?: ReadonlySet<Body>) {
+  response(other: ImpulseRow) {
     const dot = this.axis.dot(other.axis)
     let value = 0
-    if (this.a === other.a && !omit?.has(this.a))
-      value += this.a.invMass * dot + this.crossA.dot(other.spinA)
-    if (this.a === other.b && !omit?.has(this.a))
-      value -= this.a.invMass * dot + this.crossA.dot(other.spinB)
-    if (this.b === other.a && !omit?.has(this.b))
-      value -= this.b.invMass * dot + this.crossB.dot(other.spinA)
-    if (this.b === other.b && !omit?.has(this.b))
-      value += this.b.invMass * dot + this.crossB.dot(other.spinB)
+    if (this.a === other.a) value += this.a.invMass * dot + this.crossA.dot(other.spinA)
+    if (this.a === other.b) value -= this.a.invMass * dot + this.crossA.dot(other.spinB)
+    if (this.b === other.a) value -= this.b.invMass * dot + this.crossB.dot(other.spinA)
+    if (this.b === other.b) value += this.b.invMass * dot + this.crossB.dot(other.spinB)
     return value
   }
-  // A shared body contributes J_i M^-1 J_j^T to each pair of rows.
-  // Split this product into a speed projection and an impulse response.
-  bodyFactors(body: Body) {
-    const sign = body === this.a ? 1 : body === this.b ? -1 : 0
-    const arm = sign === 1 ? this.crossA : this.crossB
-    const spin = sign === 1 ? this.spinA : this.spinB
-    const linear = this.axis.toArray().map((x) => sign * x)
-    return {
-      project: [...linear, ...arm.toArray().map((x) => sign * x)],
-      change: [...linear.map((x) => body.invMass * x), ...spin.toArray().map((x) => sign * x)],
+  // Raw Jacobian and inverse inertia products for the Rust block solver.
+  packAxis(packet: Float64Array, at: number, ids: Map<Body, number>) {
+    const id = (body: Body) => {
+      if (!body.invMass) return 0
+      let index = ids.get(body)
+      if (index === undefined) ids.set(body, (index = ids.size + 1))
+      return index
     }
+    packet[at] = id(this.a)
+    packet[at + 1] = id(this.b)
+    packet[at + 2] = this.a.invMass
+    packet[at + 3] = this.b.invMass
+    this.axis.toArray(packet, at + 4)
+    this.crossA.toArray(packet, at + 7)
+    this.crossB.toArray(packet, at + 10)
+    this.spinA.toArray(packet, at + 13)
+    this.spinB.toArray(packet, at + 16)
   }
   speed(a = this.a, b = this.b) {
     const { axis, crossA, crossB } = this

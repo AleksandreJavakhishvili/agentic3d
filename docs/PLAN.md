@@ -4,7 +4,7 @@
 
 ## Runtime migration
 
-Keep heavy computation in Rust for native desktop and WebAssembly builds. Share numerical kernels and compare identical inputs across both bindings. Keep TypeScript at the authoring, UI and orchestration boundaries. After broadphase and sparse normal solves, migrate friction, contact generation, integration and remaining controllers. Gate changes on replay outcomes, residuals and measured performance. Extend the macOS desktop replay checks to Linux and Windows and measure per-tick IPC overhead.
+Keep heavy computation in Rust for native desktop and WebAssembly builds. Share numerical kernels and compare identical inputs across both bindings. Keep TypeScript at the authoring, UI and orchestration boundaries. After broadphase, sparse normal solves and coupled friction, migrate scalar passes, contact generation, integration and remaining controllers. Gate changes on replay outcomes, residuals and measured performance. Extend the macOS desktop replay checks to Linux and Windows and measure per-tick IPC overhead.
 
 ## Platform acceptance
 
