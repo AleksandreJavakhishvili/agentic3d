@@ -6,7 +6,7 @@ type Sample = {
   sample: number
   centerMm: number[]
   loadXY?: number[] | null
-  reaction?: { normalN: number; shearN: number; yawMomentNmm: number | null }
+  reaction?: { spinTorqueNmm?: number[]; normalN: number; shearN: number; yawMomentNmm: number | null }
   edgeMomentNmm?: number | null
   marginMm: number | null
   contacts: number
@@ -37,7 +37,7 @@ button:disabled{opacity:.4}button:enabled{cursor:pointer}footer{margin:16px 0;fo
 <nav><output id="time"></output><div><button id="first">First failure</button> <button id="worst">Lowest margin</button></div></nav>
 <input id="cursor" type="range" min="0" step="1" aria-label="Sample">
 <p id="detail" aria-live="polite"></p>
-<footer>The outline shows the convex contact footprint. The dot marks the load on the plane. The faint line tracks its path. Under acceleration a white ring marks the center of mass in plan view. Motion estimates use point masses and interior samples. A ring alone indicates no compressive load.</footer>
+<footer>The outline shows the convex contact footprint. The dot marks the load on the plane. The faint line tracks its path. Under acceleration a white ring marks the center of mass in plan view. Motion estimates use interior samples. Rotation contributes when inertia is supplied. A ring alone indicates no compressive load.</footer>
 <script>
 const {axis,limit,rows,polygons}=${data}
 const el=id=>document.getElementById(id), cursor=el('cursor'), ctx=document.querySelector('canvas').getContext('2d')
@@ -64,6 +64,7 @@ function show(i){
  el('contacts').textContent=row.contacts+' in contact'
  const details=[]
  if(row.reaction)details.push(row.reaction.normalN.toFixed(3)+' N normal',row.reaction.shearN.toFixed(3)+' N shear')
+ if(row.reaction?.spinTorqueNmm)details.push('Spin torque ['+row.reaction.spinTorqueNmm.map(v=>v.toFixed(3)).join(', ')+'] N mm')
  if(row.reaction?.yawMomentNmm!=null)details.push(row.reaction.yawMomentNmm.toFixed(3)+' N mm yaw demand')
  if(row.failures.includes('noCompression'))details.push('No compressive reaction')
  if(row.edgeMomentNmm!=null)details.push(row.edgeMomentNmm.toFixed(3)+' N mm about limiting edge')

@@ -1,4 +1,5 @@
 import './isolated.js'
+import rotorBalance from '../examples/rotor-balance.json' with { type: 'json' }
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { openStudio } from '../src/sdk.js'
@@ -316,4 +317,134 @@ test('free fall has no compressive reaction or defined pressure center', async (
   assert.equal(row.marginMm, null)
   assert.equal(row.loadXY, null)
   assert.equal(row.edgeMomentNmm, null)
+})
+
+const spinningAudit = {
+  objects: ['left', 'right'],
+  planeZ: 0,
+  times: [0, 0.25, 0.75],
+  inertial: { gravityMmS2: [0, 0, -1000] as [number, number, number] },
+}
+function rotorTrack(angles: number[]) {
+  const keys = angles.map((angle, i) => ({ time: spinningAudit.times[i], value: [0, angle, 0] }))
+  return {
+    ...carriage,
+    animation: { duration: 1, loop: false, tracks: [{ target: 'parts.base.rotation', keys }] },
+  }
+}
+
+test('an accelerating rotor can overturn a centered load with no shear', async (t) => {
+  // theta(t) = pi*(t-0.25)^2 in radians, with a 360 degree wrap at the first key.
+  const { studio } = await load(t, rotorTrack([371.25, 0, 45]))
+  const base = { object: 'base', kg: 1 }
+  const loads = [{ ...base, inertiaKgMm2: [2000, 0, 0, 0, 3000, 0, 0, 0, 4000] }]
+  const point = await studio.call('audit_support', { ...spinningAudit, loads: [base] })
+  assert.equal(point.passed, true)
+  const result = await studio.call('audit_support', { ...spinningAudit, loads })
+  const row = result.timeline[0]
+  assert.equal(result.passed, false)
+  assert.equal(row.reaction!.shearN, 0)
+  assert.ok(Math.abs(row.reaction!.spinTorqueNmm![1] - 6 * Math.PI) < 1e-10)
+  assert.ok(Math.abs(row.loadXY![0] + 6 * Math.PI) < 1e-10)
+  assert.ok(Math.abs(row.edgeMomentNmm! - (12 - 6 * Math.PI)) < 1e-10)
+  await assert.rejects(
+    studio.call('audit_support', { ...spinningAudit, loads, inertial: undefined }),
+    /requires an inertial/,
+  )
+  for (const inertiaKgMm2 of [
+    [1, 1, 0, 0, 1, 0, 0, 0, 1],
+    [1, 0, 0, 0, 1, 0, 0, 0, 3],
+    [0, 0, 0, 0, 1, 0, 0, 0, 1],
+  ]) {
+    await assert.rejects(
+      studio.call('audit_support', { ...spinningAudit, loads: [{ ...base, inertiaKgMm2 }] }),
+      /physically realizable/,
+    )
+  }
+  const half = await load(t, rotorTrack([0, 180, 210]))
+  await assert.rejects(half.studio.call('audit_support', { ...spinningAudit, loads }), /half-turn/)
+})
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' fitted tilted rotor supplies a gyroscopic moment at constant speed', async (t) => {
+    const { studio } = await load(t, {
+      ...carriage,
+      animation: undefined,
+      parts: {
+        ...carriage.parts,
+        rotor: {
+          shape: 'box',
+          material: 'ink',
+          dimensions: [2, 4, 6],
+          position: [0, 0, 8],
+          rotation: [0, 45, 0],
+        },
+      },
+      physics: {
+        backend,
+        dt: 1 / 120,
+        gravity: [0, 0, 0],
+        bodies: {
+          rotor: {
+            type: 'dynamic',
+            shape: 'box',
+            rotationAxis: 'z',
+            angularVelocity: [0, 0, 2],
+            mass: 3,
+          },
+        },
+      },
+    })
+    const rotor = { object: 'rotor', inertiaKgMm2: 'fitted' as const }
+    const result = await studio.call('audit_support', { ...spinningAudit, loads: [rotor] })
+    const torque = result.timeline[0].reaction!.spinTorqueNmm!
+    // Principal moments 13 and 5 tilted 45 degrees give Ixz = -4.
+    // Spin about world Z rotates this product of inertia through 0.5 rad.
+    assert.ok(Math.abs(torque[0] - 0.016 * Math.sin(0.5)) < 1e-5, JSON.stringify(torque))
+    assert.ok(Math.abs(torque[1] + 0.016 * Math.cos(0.5)) < 1e-5, JSON.stringify(torque))
+    assert.ok(Math.abs(torque[2]) < 1e-5)
+    await assert.rejects(
+      studio.call('audit_support', { ...spinningAudit, loads: [{ ...rotor, kg: 1 }] }),
+      /without overrides/,
+    )
+  })
+}
+
+test('opposed weights on different planes transfer a rotating couple to the base', async (t) => {
+  const { studio, revision } = await load(t, rotorBalance)
+  const shaft = { object: 'shaft', inertiaKgMm2: 'fitted' as const }
+  const options = {
+    objects: ['base'],
+    planeZ: 0,
+    loads: [{ object: 'base', kg: 1 }, shaft],
+    inertial: { gravityMmS2: [0, 0, -9810] as [number, number, number] },
+    times: [0, 0.025, 0.05, 0.075, 0.1, 0.125, 0.15],
+  }
+  const result = await studio.call('audit_support', options)
+  assert.equal(result.failures, 4)
+  // Cylinder radius 3, two boxes and two radius-4 spheres of relative density 4.
+  // Sum centripetal moments of the four eccentric masses independently.
+  const arm = 20 * 4 * 4,
+    weight = 4 * (4 / 3) * Math.PI * 4 ** 3
+  const kgPerVolume = 2 / (360 * Math.PI + 2 * (arm + weight))
+  const radius = (2 * kgPerVolume * 8 * (10 * arm + 20 * weight) * 42 ** 2) / (3 * 9810)
+  for (const row of result.timeline) {
+    const phase = row.sample * 42
+    assert.ok(Math.abs(row.loadXY![0] - radius * Math.cos(phase)) < 1e-8)
+    assert.ok(Math.abs(row.loadXY![1] - radius * Math.sin(phase)) < 1e-8)
+  }
+  const balanced = await studio.call('audit_support', {
+    ...options,
+    changes: {
+      parts: {
+        east: { position: [20, 0, 0] },
+        upper: { position: [10, 0, 0] },
+        west: { position: [-20, 0, 0] },
+        lower: { position: [-10, 0, 0] },
+      },
+    },
+  })
+  assert.equal(balanced.passed, true)
+  for (const row of balanced.timeline) assert.ok(Math.abs(row.marginMm! - 9) < 1e-9)
+  assert.equal((await studio.call('inspect', {})).revision, revision)
 })

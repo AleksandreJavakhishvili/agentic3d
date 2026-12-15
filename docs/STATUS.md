@@ -4,7 +4,7 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
-[Sampled support reactions](MODELING.md#estimate-reactions-from-moving-masses) estimate force, pressure center and residual yaw from animated loads or game replay. Tests cover opposite accelerations, loss of compression and both backends. The model treats loads as point masses.
+[Sampled support reactions](MODELING.md#estimate-reactions-from-moving-masses) estimate force, pressure center and residual yaw from animated loads or game replay. Tests cover opposite accelerations, loss of compression and both backends. Loads default to point masses. [Rotating loads](MODELING.md#account-for-spinning-loads) can use fitted or explicit inertia for angular acceleration and gyroscopic torque.
 
 [Support audits](MODELING.md#check-tipping-and-sliding-under-acceleration) can test tipping margins and friction under a prescribed acceleration. Lean proves the edge moment identity. The offline review shows the shifted load and the original mass center together.
 

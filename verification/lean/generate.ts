@@ -287,6 +287,7 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms Support.edgeBalance
 #print axioms Support.sampledQuadratic
 #print axioms Support.pressureBalance
+#print axioms Support.spinBalance
 #print axioms Mechanical.springEnvelope
 #print axioms Mechanical.springLoss
 #print axioms observed871

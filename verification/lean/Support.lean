@@ -41,4 +41,28 @@ theorem pressureBalance (force moment : Vec) :
   dsimp [add, cross, mul]
   congr 1 <;> grind
 
+-- Mass elements are fixed in the rotating body. Arms are measured
+-- from its mass center, all vectors expressed in the same instantaneous axes.
+def intrinsic (parts : List (Int × Vec)) (accel : Vec → Vec) : Vec :=
+  parts.foldr (fun p rest => add (mul p.1 (cross p.2 (accel p.2))) rest) ⟨0,0,0⟩
+
+def tensorTimes (parts : List (Int × Vec)) (v : Vec) : Vec :=
+  intrinsic parts (cross v)
+
+-- Sum the moment of each tangential and centripetal acceleration.
+-- The result depends only on the tensor and angular motion.
+theorem spinBalance (parts : List (Int × Vec)) (w a : Vec) :
+    intrinsic parts (fun r => add (cross a r) (cross w (cross w r))) =
+    add (tensorTimes parts a) (cross w (tensorTimes parts w)) := by
+  induction parts with
+  | nil => simp [tensorTimes, intrinsic, cross, add]
+  | cons p tail ih =>
+    unfold tensorTimes at ih ⊢
+    have step (f : Vec → Vec) : intrinsic (p :: tail) f =
+        add (mul p.1 (cross p.2 (f p.2))) (intrinsic tail f) := rfl
+    simp only [step, ih]
+    unfold add mul cross
+    simp only
+    congr 1 <;> grind
+
 end Support

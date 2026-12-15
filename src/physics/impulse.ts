@@ -2,6 +2,15 @@ import { atSpeed, type Restitution } from './restitution.js'
 import type { PhysicsInput, Solver } from '../physics.js'
 import { type Matrix3, Quaternion, Vector3 } from 'three'
 
+/** World spin along the shortest arc. Return the unsigned angle for sweep bounds. */
+export function shortArcSpin(start: Quaternion, end: Quaternion, dt: number, spin: Vector3) {
+  const delta = end.clone().multiply(start.clone().invert())
+  spin.set(delta.x, delta.y, delta.z)
+  const angle = 2 * Math.atan2(spin.length(), Math.abs(delta.w))
+  spin.normalize().multiplyScalar((delta.w < 0 ? -angle : angle) / dt)
+  return angle
+}
+
 export function carrierMotion({ velocity, spin, orientation }: ReturnType<Solver['motion']>) {
   return {
     velocityMmS: velocity.toArray(),

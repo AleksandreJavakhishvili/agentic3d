@@ -21,6 +21,7 @@ import {
   torque,
   bodyProperties,
   spinMomentum,
+  shortArcSpin,
   angularVelocity,
 } from './impulse.js'
 import type { Manifold } from './contact.js'
@@ -636,14 +637,7 @@ export const backend: PhysicsBackend = {
         const paths = driven.map((b) => {
           const target = b.instance.drive!(seconds)
           const start = b.orientation.clone()
-          const delta = target.rotation.clone().multiply(start.clone().invert())
-          // Use the short arc between consecutive ticks, including loop seams.
-          const axis = new Vector3(delta.x, delta.y, delta.z)
-          const angle = 2 * Math.atan2(axis.length(), Math.abs(delta.w))
-          b.spin
-            .copy(axis)
-            .normalize()
-            .multiplyScalar((delta.w < 0 ? -angle : angle) / dt)
+          const angle = shortArcSpin(start, target.rotation, dt, b.spin)
           const distance = b.position.distanceTo(
             target.position.clone().add(b.instance.center.clone().applyQuaternion(target.rotation)),
           )

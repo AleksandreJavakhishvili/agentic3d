@@ -348,8 +348,24 @@ The seven input ticks produce five interior rows. At tick 10 the point-mass esti
 
 - Provide at least three increasing times or replay ticks. Unequal intervals are allowed. For physics scenes, align times to distinct simulation ticks. `inputSampleCount` counts input poses. `sampleCount` counts interior samples. The endpoint poses provide context only.
 - Each row reports the required `reaction` and the pressure center in `loadXY`. The signed `yawMomentNmm` is the residual torque about world Z at that center. The audit does not test torsional friction. A zero or negative normal demand fails with `noCompression` and leaves the pressure center, margin, edge moment and friction ratio null.
-- The model treats each selected center as a point mass. Include the base and every moving mass that contributes to the load. Intrinsic spin, separate actuator forces and impact impulses are omitted. A replay holds the terminal pose after the game ends. Stop sampling there to avoid an artificial braking signal.
+- By default the model treats each selected center as a point mass. Include the base and every moving mass that contributes to the load. Supply inertia as described below to include spin. Separate actuator forces and impact impulses are omitted. A replay holds the terminal pose after the game ends. Stop sampling there to avoid an artificial braking signal.
 - Compare multiple sample spacings. Differentiation amplifies position noise and keyframe corners can produce large estimated forces. A failed row identifies a demand to investigate. The audit does not integrate a fall or guarantee stability. See the [algebra and tests](../verification/README.md#sampled-support-reactions).
+
+### Account for spinning loads
+
+In an inertial audit, add `inertiaKgMm2` to individual loads that rotate. For dynamic roots, use `"fitted"` to reuse the collider mass, center and tensor, including relative densities. Omit `kg` and `centerMm` for those loads. For an animated rigid part, supply its mass and nine column-major tensor entries in scaled local axes about its load center. The tensor must be symmetric, positive definite and satisfy the principal moment triangle inequalities. The part must keep a constant scale and have no shear.
+
+The [opposed weights example](../examples/rotor-balance.json) isolates a spinning assembly. The shaft is constrained to the Z axis with zero scene gravity to prescribe rotation at 42 rad/s. The audit asks what the base would need to supply under downward gravity of 9810 mm/s². The base and bearing motion are prescribed for this calculation.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+npm run -s open -- examples/rotor-balance.json >/dev/null
+npm run -s x audit_support '{"objects":["base"],"planeZ":0,"loads":[{"object":"base","kg":1},{"object":"shaft","inertiaKgMm2":"fitted"}],"inertial":{"gravityMmS2":[0,0,-9810]},"times":[0,0.025,0.05,0.075,0.1,0.125,0.15],"review":true}'
+```
+
+The two weights keep the mass center on the axis but their centripetal forces act at different heights. The required pressure center moves around a circle of radius 12.07 mm. The base extends 9 mm in each Y direction. Four of the five interior samples fail. [The regression test](../tests/support-audit.test.ts) moves both arms and weights to the same height in a temporary edit and recovers a 9 mm margin at all five samples.
+
+The row’s `reaction.spinTorqueNmm` gives the sum of the intrinsic torques in world XYZ. These torques contribute to the pressure center and yaw demand. The estimate uses the shortest arc between sampled orientations. Avoid turns approaching or exceeding 180° between samples. The audit rejects ambiguous half-turns but cannot detect hidden full turns. Check convergence at finer sampling, especially for changes of rotation axis. The [spin proof](../verification/README.md#rotating-loads) covers the torque identity.
 
 ## Continuous material bands
 

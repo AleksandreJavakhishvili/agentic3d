@@ -8,12 +8,30 @@ import { auditFrames, sampleShape } from './audit-frames.js'
 import { expandedPhysics } from './game/prefabs.js'
 import { id } from './id.js'
 import { footprintShape, measureSupport } from './support.js'
-import { frictionDemand, inertialReaction } from './support-forces.js'
+import {
+  frictionDemand,
+  inertialReaction,
+  rigidOrientation,
+  physicalInertia,
+  type LoadPose,
+} from './support-forces.js'
 import type { Frame, Scene } from './types.js'
 
 const load = z.strictObject({
   object: id,
   kg: z.number().positive().optional().describe('Defaults to the dynamic body mass in kg'),
+  inertiaKgMm2: z
+    .union([
+      z.literal('fitted'),
+      z
+        .array(z.number())
+        .length(9)
+        .refine(physicalInertia, 'Expected a symmetric, physically realizable positive inertia tensor'),
+    ])
+    .optional()
+    .describe(
+      'Inertial audits only. Include rotation using fitted dynamic mass properties or a column-major local inertia tensor about the center. Defaults to a point mass.',
+    ),
   centerMm: z
     .tuple([z.number(), z.number(), z.number()])
     .optional()
@@ -41,7 +59,7 @@ export const supportAuditShape = {
     })
     .optional()
     .describe(
-      'Estimate point-mass reactions at interior samples. Requires at least three times or replay ticks. Excludes equilibrium.',
+      'Estimate reactions from translation and optional spin at interior samples. Requires at least three times or replay ticks. Excludes equilibrium.',
     ),
   equilibrium: z
     .strictObject({
@@ -87,18 +105,30 @@ export async function auditSupport(scene: Scene, args: Options) {
   if (minContacts > objects.length) throw Error('minContacts exceeds support count')
   if (new Set(loads.map((l) => l.object)).size !== loads.length) throw Error('Duplicate load object')
   const bodies = expandedPhysics(scene)?.bodies
-  const compounds = loads
-    .filter(({ object, centerMm }) => {
+  const fitNames = loads
+    .filter(({ object, centerMm, kg, inertiaKgMm2 }) => {
+      if (inertiaKgMm2 && !args.inertial) throw Error('Inertia requires an inertial audit')
+      if (inertiaKgMm2 === 'fitted') {
+        if (centerMm || kg !== undefined)
+          throw Error('Fitted inertia requires the body mass and center without overrides')
+        return true
+      }
       const body = bodies?.[object]
       return !centerMm && body?.type === 'dynamic' && body.compound
     })
     .map((l) => l.object)
-  const fitted = compounds.length ? inspectMass(evaluate(scene), compounds) : undefined
-  const masses = loads.map(({ object, kg, centerMm }) => {
+  const fitted = fitNames.length ? inspectMass(evaluate(scene), fitNames) : undefined
+  const masses = loads.map(({ object, kg, centerMm, inertiaKgMm2 }) => {
     const body = bodies?.[object]
     const mass = kg ?? (body?.type === 'dynamic' ? body.mass : undefined)
     if (mass === undefined) throw Error('Specify kg for non-dynamic load ' + object)
-    return { object, kg: mass, centerMm: centerMm ?? fitted?.[object]?.centerLocalMm }
+    const tensor = inertiaKgMm2 === 'fitted' ? fitted![object].inertiaKgMm2 : inertiaKgMm2
+    return {
+      object,
+      kg: mass,
+      centerMm: centerMm ?? fitted?.[object]?.centerLocalMm,
+      ...(tensor && { inertiaKgMm2: tensor }),
+    }
   })
   const totalKg = masses.reduce((sum, l) => sum + l.kg, 0)
   if (!Number.isFinite(totalKg)) throw Error('Invalid total mass')
@@ -117,8 +147,9 @@ export async function auditSupport(scene: Scene, args: Options) {
   const polygons: number[][][] = []
   let remaining = 15_000_000
   let index = 0
-  type Pose = { frame: Frame; sample: number; seconds: number; points: Vector3[]; center: Vector3 }
-  let previous: Pick<Pose, 'seconds' | 'points'> | undefined, pending: Pose | undefined
+  const scales = new Map<string, Vector3>()
+  type Pose = LoadPose & { frame: Frame; sample: number; center: Vector3 }
+  let previous: LoadPose | undefined, pending: Pose | undefined
   for await (const incoming of frames) {
     const time: number = samples[index++]
     const { model } = incoming
@@ -131,9 +162,11 @@ export async function auditSupport(scene: Scene, args: Options) {
     if (remaining < 0) throw Error('Support audit exceeds 15 million sampled triangles')
     const mean = new Vector3(),
       points: Vector3[] = []
-    for (const { object, kg, centerMm } of masses) {
+    const orientations: LoadPose['orientations'] = []
+    for (const { object, kg, centerMm, inertiaKgMm2 } of masses) {
       const { mesh, matrix } = instance(object)
       const transform = new Matrix4().fromArray(matrix)
+      orientations.push(inertiaKgMm2 ? rigidOrientation(transform, scales, object) : undefined)
       let point: Vector3
       if (centerMm) {
         point = new Vector3(...centerMm)
@@ -150,6 +183,7 @@ export async function auditSupport(scene: Scene, args: Options) {
       sample: time,
       seconds: dt && args.inertial ? (axis === 'tick' ? time : Math.round(time / dt)) * dt : time,
       points,
+      orientations,
       center: mean,
     }
     const current: Pose = pending ?? pose
@@ -157,7 +191,11 @@ export async function auditSupport(scene: Scene, args: Options) {
     if (args.inertial) {
       if (previous && pending)
         dynamic = inertialReaction(previous, pending, pose, masses, args.planeZ, args.inertial)
-      previous = pending && { seconds: pending.seconds, points: pending.points }
+      previous = pending && {
+        seconds: pending.seconds,
+        points: pending.points,
+        orientations: pending.orientations,
+      }
       pending = pose
       if (!dynamic) continue
     }

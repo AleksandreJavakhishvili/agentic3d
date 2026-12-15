@@ -1030,3 +1030,9 @@ The generated Lean suite checks this algebra for any finite list of integer mass
 [The implementation](../src/support-forces.ts) sums the forces m(a − g) and their moments about a point on the plane. Given resultant force F and moment M, the pressure center relative to that point is (−Mᵧ/Fz, Mₓ/Fz) when Fz is positive. [Support.pressureBalance](lean/Support.lean) proves that applying F there and adding the remaining yaw torque reproduces M, with the denominator cleared. Both proofs use integer arithmetic. Neither checks a particular floating-point trace.
 
 [Tests](../tests/support-audit.test.ts) exercise game tick conversion on both backends, free fall and two equal masses moving oppositely 16 mm apart in height. In the last case, net horizontal acceleration vanishes while the 1.024 N mm couple pushes the required pressure center 2 mm outside the pad.
+
+## Rotating loads
+
+[Support.spinBalance](lean/Support.lean) sums the moments of tangential and centripetal acceleration for a finite collection of masses at fixed local offsets. It proves the sum equals Iα + ω × (Iω) in common integer units. I acts on v by summing m r × (v × r). The proof assumes the supplied angular rates and accelerations. It does not verify the motion samples or any measured tensor.
+
+The [support audit](../src/support-forces.ts) estimates two world angular velocities from the shortest quaternion arcs. For intervals L and R, the central rate weights the incoming velocity by R/(L+R) and the outgoing one by L/(L+R). Angular acceleration is twice their difference divided by L+R. The audit evaluates torque in the central body frame, rotates it to world axes and converts kg mm²/s² to N mm. [Regression cases](../tests/support-audit.test.ts) cover an accelerating rotor, a fixed-speed tilted box on both solvers and opposed compound weights with a separately derived pressure radius.

@@ -1,0 +1,41 @@
+{
+  "name": "Opposed weights • rotor balance",
+  "version": 1,
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "enamel": { "kind": "matte", "color": "#17586a", "roughness": 0.32 },
+    "brass": { "kind": "metal", "color": "#ebb563", "roughness": 0.25 },
+    "steel": { "kind": "metal", "color": "#c1cfda", "roughness": 0.3 }
+  },
+  "parts": {
+    "base": { "shape": "box", "material": "enamel", "dimensions": [36, 18, 5], "position": [0, 0, 2.5] },
+    "shaft": { "shape": "cylinder", "material": "steel", "dimensions": [6, 6, 40], "position": [0, 0, 25] },
+    "upper": { "shape": "box", "parent": "shaft", "material": "enamel", "dimensions": [20, 4, 4], "position": [10, 0, 8] },
+    "lower": { "shape": "box", "parent": "shaft", "material": "enamel", "dimensions": [20, 4, 4], "position": [-10, 0, -8] },
+    "east": { "shape": "sphere", "parent": "shaft", "material": "brass", "dimensions": [8, 8, 8], "position": [20, 0, 8] },
+    "west": { "shape": "sphere", "parent": "shaft", "material": "brass", "dimensions": [8, 8, 8], "position": [-20, 0, -8] }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.008333333333333333,
+    "gravity": [0, 0, 0],
+    "bodies": {
+      "shaft": {
+        "type": "dynamic", "shape": "cylinder", "mass": 2,
+        "rotationAxis": "z", "angularVelocity": [0, 0, 42],
+        "compound": {
+          "upper": "box", "lower": "box",
+          "east": { "shape": "sphere", "densityScale": 4 },
+          "west": { "shape": "sphere", "densityScale": 4 }
+        }
+      }
+    }
+  },
+  "camera": { "eye": [60, -104, 68], "target": [0, 0, 22], "span": 62 },
+  "lights": {
+    "key": { "position": [-38, -45, 85], "target": [0, 0, 20], "power": 15000, "size": 55, "color": "#fff4e0" },
+    "rim": { "position": [30, 40, 62], "target": [0, 0, 20], "power": 9500, "size": 32, "color": "#cbe4ff" }
+  },
+  "exposure": 0
+}
