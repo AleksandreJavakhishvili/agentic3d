@@ -1196,3 +1196,51 @@ test('mesh rotation probes use prism and box supports consistent with their gaps
     }
   }
 })
+
+test('cylinder contacts, directional support and arc bounds agree across native and WASM', () => {
+  const hosts = [fixedBatch('cylinders_v1', 30), fixedBatch('cylinders_v1', 30, wasm)]
+  function compare(mode: number, values: number[], expected: number) {
+    const outputs = hosts.map((batch) => {
+      batch.packet.set([mode, ...values])
+      assert.equal(batch.run(), expected)
+      return [...batch.packet.slice(14)]
+    })
+    assert.deepEqual(outputs[0], outputs[1])
+    return outputs[0]
+  }
+  const side = [1.75, 0, 0, 0, 0, 1, 1, 1, 0, 0, -1, 1, 1]
+  assert.deepEqual(compare(0, side, 2).slice(0, 10), [1, 0, 0, 0.25, 0.875, 0, 1, 0.875, 0, -1])
+  assert.equal(compare(1, side, 1)[3], -0.25)
+  assert.equal(compare(2, [1, 0, 0, ...side.slice(3)], 1)[3], 2)
+  assert.equal(compare(3, [1e-6, 0, 0, -1e-6, 0, 0, 1, 0, 0, 2], 1)[3], Infinity)
+  // A preferred cap normal leaves an empty clipped rim in this near-parallel
+  // case from the differential corpus. The exact minimum has a valid patch.
+  const tilted = [
+    1.0983982260804623, 0.3072665815707296, 0.9066890187095851, -0.879583182363679, -0.4161280807598197,
+    0.2305880432852752, 0.5064198758918792, 0.5913476899731904, -0.87958318715371, -0.4161280751607445,
+    0.23058803511790346, 1.24972059763968, 0.3482225574553013,
+  ]
+  const gap = compare(1, tilted, 1)
+  assert.ok(Math.abs(gap[3] + 0.05464702885122197) < 1e-12)
+  const counts = hosts.map((batch) => {
+    batch.packet[0] = 0
+    return batch.run()
+  })
+  assert.ok(counts[0] > 0)
+  const patch = compare(0, tilted, counts[0])
+  assert.ok(Math.abs(patch[3] + gap[3]) < 1e-12)
+  for (let i = 0; i < counts[0]; i++) {
+    const point = new Vector3().fromArray(patch, 4 + i * 3)
+    const n = new Vector3().fromArray(patch)
+    for (const [axisAt, sign] of [
+      [3, -1],
+      [8, 1],
+    ]) {
+      const axis = new Vector3().fromArray(tilted, axisAt)
+      const q = point.clone().addScaledVector(n, (sign * patch[3]) / 2)
+      if (sign < 0) q.sub(new Vector3().fromArray(tilted))
+      assert.ok(Math.abs(q.dot(axis)) <= tilted[axisAt + 4] + 1e-7)
+      assert.ok(q.cross(axis).length() <= tilted[axisAt + 3] + 1e-7)
+    }
+  }
+})

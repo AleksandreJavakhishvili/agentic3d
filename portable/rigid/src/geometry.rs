@@ -86,3 +86,41 @@ pub(super) fn clip(
     }
     Some(())
 }
+
+pub(super) fn cut(poly: &mut Vec<V>, scratch: &mut Vec<V>, n: V, h: f64, eps: f64) -> bool {
+    scratch.clear();
+    clip(poly, n, h, eps, |p| {
+        scratch.push(p);
+        Some(())
+    })
+    .expect("growable clip buffer");
+    std::mem::swap(scratch, poly);
+    !poly.is_empty()
+}
+// Greedy farthest-point sampling. With four supports, recomputing the
+// minimum costs at most six distances per point and needs no scratch.
+pub(super) fn spread(points: &[V], eps: f64, selected: &mut [V; 4]) -> usize {
+    let Some(&first) = points.first() else {
+        return 0;
+    };
+    selected[0] = first;
+    let mut count = 1;
+    while count < 4 {
+        let mut best = eps * eps;
+        let mut next = None;
+        for &p in points {
+            let distance = selected[..count]
+                .iter()
+                .map(|&q| norm2(sub(p, q)))
+                .fold(f64::INFINITY, f64::min);
+            if distance > best {
+                best = distance;
+                next = Some(p)
+            }
+        }
+        let Some(p) = next else { break };
+        selected[count] = p;
+        count += 1;
+    }
+    count
+}

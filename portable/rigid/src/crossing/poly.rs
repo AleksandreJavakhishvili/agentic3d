@@ -1,5 +1,6 @@
 //! Translating polyhedra. Cylinders use the same inscribed 64-gon phase
 //! as the discrete manifolds. Opposite sides share a separating direction.
+pub(crate) mod pair;
 use super::{Path, Sweep};
 use crate::{
     dot,
@@ -20,6 +21,17 @@ struct Prism {
     height: f64,
 }
 impl Prism {
+    fn read(row: &[f64], u: V) -> Self {
+        let axis = vec3(row);
+        Self {
+            axis,
+            u,
+            v: normalized(cross(axis, u)),
+            radius: row[3],
+            height: row[4],
+        }
+    }
+
     fn faces(&self) -> [V; HALF] {
         static NORMALS: OnceLock<[(f64, f64); HALF]> = OnceLock::new();
         let normals =
@@ -64,31 +76,22 @@ fn edge_pairs(a: &[V], b: &[V], threshold: f64, mut test: impl FnMut(V) -> bool)
 
 pub(super) fn skew(path: Path, p: &[f64], entry: bool) -> Option<f64> {
     let u = vec3(p);
-    let prism = |row: &[f64]| {
-        let axis = vec3(row);
-        Prism {
-            axis,
-            u,
-            v: normalized(cross(axis, u)),
-            radius: row[3],
-            height: row[4],
-        }
-    };
-    let a = prism(&p[3..]);
-    let b = prism(&p[8..]);
+    let a = Prism::read(&p[3..], u);
+    let b = Prism::read(&p[8..], u);
     let mut sweep = Sweep::new(path, PAD);
-    let mut test = |n| sweep.test(n, a.reach(n) + b.reach(n), 0.);
-    if !test(a.axis) || !test(b.axis) || !test(u) {
-        return None;
-    }
-    let fa = a.faces();
-    let fb = b.faces();
-    if !fa.iter().chain(&fb).all(|&n| test(n))
-        || !edge_pairs(&a.edges(&fa), &b.edges(&fb), 1e-22, test)
-    {
+    if !pair_axes(&a, &b, |n| sweep.test(n, a.reach(n) + b.reach(n), 0.)) {
         return None;
     }
     sweep.hit(entry)
+}
+
+fn pair_axes(a: &Prism, b: &Prism, mut test: impl FnMut(V) -> bool) -> bool {
+    if !test(a.axis) || !test(b.axis) || !test(a.u) {
+        return false;
+    }
+    let fa = a.faces();
+    let fb = b.faces();
+    fa.iter().chain(&fb).all(|&n| test(n)) && edge_pairs(&a.edges(&fa), &b.edges(&fb), 1e-22, test)
 }
 
 // The triangle is expressed relative to the initial primitive center, in

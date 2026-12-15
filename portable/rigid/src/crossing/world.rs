@@ -45,7 +45,7 @@ fn cylinder_time(path: Path, c: Body, b: Body, entry: bool) -> Result<Option<f64
     if b.flags() & CYLINDER != 0 {
         let other = rotate(b.rotation(), [0., 0., 1.]);
         let u = cross(axis, other);
-        if norm2(u) >= SLOP * SLOP {
+        if !poly::pair::parallel(u) {
             let [i, j, k] = normalized(u);
             let [ax, ay, az] = axis;
             let [dx, dy, dz] = other;

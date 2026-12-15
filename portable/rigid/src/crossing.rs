@@ -6,7 +6,7 @@ use crate::{
 };
 mod cylinder;
 pub(super) mod mesh;
-mod poly;
+pub(super) mod poly;
 mod sphere;
 pub(super) mod world;
 #[derive(Clone, Copy)]

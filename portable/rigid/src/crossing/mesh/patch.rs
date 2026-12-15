@@ -3,7 +3,7 @@
 use super::{poly::Solid, EPS};
 use crate::{
     dot,
-    geometry::{add, clip, norm2, rotate, scale, sub, Q, V},
+    geometry::{add, cut, rotate, scale, spread, Q, V},
 };
 
 #[derive(Default)]
@@ -16,14 +16,7 @@ pub(super) struct Patch {
 }
 impl Patch {
     fn cut(&mut self, n: V, h: f64) -> bool {
-        self.scratch.clear();
-        clip(&self.polygon, n, h, EPS, |p| {
-            self.scratch.push(p);
-            Some(())
-        })
-        .expect("growable clip buffer");
-        std::mem::swap(&mut self.scratch, &mut self.polygon);
-        !self.polygon.is_empty()
+        cut(&mut self.polygon, &mut self.scratch, n, h, EPS)
     }
     pub fn has_contact(&self) -> bool {
         !self.points.is_empty()
@@ -74,30 +67,11 @@ impl Patch {
             }
         }
     }
-    // Greedy farthest-point sampling. With four supports, recomputing the
-    // minimum costs at most six distances per point and needs no scratch.
     pub fn write(&self, h: &mut [f64]) -> usize {
-        let Some(&first) = self.points.first() else {
+        let mut selected = [[0.; 3]; 4];
+        let count = spread(&self.points, EPS, &mut selected);
+        if count == 0 {
             return 0;
-        };
-        let mut selected = [first; 4];
-        let mut count = 1;
-        while count < 4 {
-            let mut best = EPS * EPS;
-            let mut next = None;
-            for &p in &self.points {
-                let distance = selected[..count]
-                    .iter()
-                    .map(|&q| norm2(sub(p, q)))
-                    .fold(f64::INFINITY, f64::min);
-                if distance > best {
-                    best = distance;
-                    next = Some(p)
-                }
-            }
-            let Some(p) = next else { break };
-            selected[count] = p;
-            count += 1;
         }
         h[31] = self.depth;
         h[32..35].copy_from_slice(&self.normal);
