@@ -63,15 +63,23 @@ test(
 test('joint balance reconstructs compound inertia for fixed and ball mounts', enabled, async () => {
   const observations: JointSolve[] = []
   for (const type of ['ball', 'fixed']) {
+    const physics = structuredClone(weight.physics)
+    if (type === 'fixed')
+      Object.assign(physics.bodies.beam.compound, { ball: { shape: 'sphere', densityScale: 0.375 } })
     const frame = evaluate({
       ...weight,
       physics: {
-        ...weight.physics,
+        ...physics,
         joints: { mount: { a: 'beam', b: 'hook', type, anchorA: [2, 0, 0] } },
       },
     })
     const { samples } = await observe(frame)
-    assert.equal(samples[0].bodies[0].assembly?.parts.length, 3)
+    const parts = samples[0].bodies[0].assembly!.parts
+    assert.equal(parts.length, 3)
+    assert.equal(
+      parts.find((p) => p.name === 'ball')!.densityScale,
+      type === 'fixed' ? 0.375 : undefined,
+    )
     observations.push(...samples)
   }
   const result = await verifyJointSolves(observations)

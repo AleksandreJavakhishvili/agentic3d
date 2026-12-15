@@ -14,6 +14,7 @@ export const assembly = z.strictObject({
         orientation: orientationSchema,
         centerLocalMm: vec,
         massKg: z.number().positive(),
+        densityScale: z.number().positive().optional(),
       }),
     )
     .min(2)
@@ -25,6 +26,7 @@ export function matchingRoot(a: Assembly, name: string, shape: string, dimension
   const root = a.parts.find((p) => p.name === name)
   return (
     root &&
+    (root.densityScale ?? 1) === 1 &&
     root.shape === shape &&
     root.dimensionsMm.every((d, i) => d === dimensions[i]) &&
     root.orientation.every((n, i) => n === (i === 3 ? 1 : 0)) &&
@@ -34,7 +36,13 @@ export function matchingRoot(a: Assembly, name: string, shape: string, dimension
 export function assemblyValues(assembly: Assembly) {
   const values = [...assembly.centerLocalMm, ...assembly.inertiaKgMm2]
   for (const part of assembly.parts)
-    values.push(part.massKg, ...part.dimensionsMm, ...part.centerLocalMm, ...part.orientation)
+    values.push(
+      part.densityScale ?? 1,
+      part.massKg,
+      ...part.dimensionsMm,
+      ...part.centerLocalMm,
+      ...part.orientation,
+    )
   return values
 }
 export function assemblyDefinition(
@@ -54,6 +62,7 @@ export function assemblyDefinition(
         vector(p.orientation.slice(0, 3)),
         literal(p.orientation[3]),
         literal(p.massKg),
+        literal(p.densityScale ?? 1),
       ].join(',') +
       '⟩',
   )

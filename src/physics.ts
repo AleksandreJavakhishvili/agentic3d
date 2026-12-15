@@ -10,6 +10,7 @@ import {
   colliderGroups,
   prepareAssemblies,
   compoundMass,
+  fittedMass,
   type DynamicPiece,
 } from './physics/compound.js'
 import { vehicles, vehicleSchema, type VehicleInput } from './physics/vehicle.js'
@@ -67,11 +68,25 @@ import type { Frame } from './types.js'
 
 const vector = z.tuple([z.number(), z.number(), z.number()])
 const primitive = z.enum(['box', 'sphere', 'cylinder'])
-const compound = z
-  .record(id, primitive)
-  .refine((v) => Object.keys(v).length > 0, 'Expected at least one compound child')
-  .optional()
-  .describe('Rigid descendant part IDs and fitted collider shapes, in addition to the root shape.')
+const compoundOf = <T extends z.ZodType>(part: T) =>
+  z
+    .record(id, part)
+    .refine((v) => Object.keys(v).length > 0, 'Expected at least one compound child')
+    .optional()
+    .describe('Rigid descendant part IDs and fitted collider shapes, in addition to the root shape.')
+const compound = compoundOf(primitive)
+const dynamicCompound = compoundOf(
+  z.union([
+    primitive,
+    z.strictObject({
+      shape: primitive,
+      densityScale: z
+        .number()
+        .positive()
+        .describe('Density relative to the root. A shape string uses 1. Total mass stays fixed.'),
+    }),
+  ]),
+)
 const contact = {
   ...layerFields,
   sensor: z
@@ -88,7 +103,7 @@ const body = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('kinematic'), compound, walk: walkSchema.optional(), ...contact }),
   z.strictObject({
     type: z.literal('dynamic'),
-    compound,
+    compound: dynamicCompound,
     vehicle: vehicleSchema.optional(),
     ...contact,
     mass: z.number().positive().default(1),
@@ -297,6 +312,29 @@ function prepare(frame: Frame) {
     medium,
     impulses: impulses.sort((a, b) => a.step - b.step),
   }
+}
+
+/** Fitted mass properties at the authored pose, before solver integration. */
+export function inspectMass(frame: Frame, names: readonly string[]) {
+  const input = prepare(frame)
+  if (!input) throw Error('Scene has no physics')
+  const { instances } = input
+  const groups = colliderGroups(instances)
+  return Object.fromEntries(
+    names.map((name) => {
+      const members = groups.get(name)
+      if (!members) throw Error('Unknown physics body: ' + name)
+      const root = members.find((i) => instances[i].name === name)!
+      const { config, rotation, position } = instances[root]
+      if (config.type !== 'dynamic') throw Error('Expected dynamic body: ' + name)
+      const report = fittedMass(instances, root, members)
+      const centerWorldMm = new Vector3(...report.centerLocalMm)
+        .applyQuaternion(rotation)
+        .add(position)
+        .toArray()
+      return [name, { massKg: config.mass, centerWorldMm, ...report }] as const
+    }),
+  )
 }
 
 export function validatePhysics(frame: Frame): void {

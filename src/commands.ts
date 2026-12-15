@@ -56,7 +56,7 @@ import { id } from './schema.js'
 import { exportCad } from './cad.js'
 import { sampleScene } from './animation.js'
 import { refinePhysics, refinementWatches } from './physics/refinement.js'
-import { simulate } from './physics.js'
+import { inspectMass, simulate } from './physics.js'
 import { inputSchema, playGame, packageGame } from './game.js'
 import { movieShape, makeMovie } from './movie.js'
 import { join } from 'node:path'
@@ -550,6 +550,15 @@ export const commands = {
         ...(planRepairs ? { normalPlan: prepareNormals(assets, meshes).normalPlan } : {}),
         meshes,
       }
+    },
+  ),
+  mass_properties: command(
+    'Inspect fitted dynamic bodies before simulation. Returns total and per-part kg, local and world centers in mm, and the inertia tensor about the center in root axes (kg mm², column-major).',
+    { ...read, changes: patchSchema.optional(), bodies: z.array(id).min(1).max(64) },
+    (store, a) => {
+      const record = store.get(a.revision)
+      const scene = a.changes ? patch(record.scene, a.changes) : record.scene
+      return { revision: record.revision, bodies: inspectMass(evaluate(scene), a.bodies) }
     },
   ),
   audit_support: command(

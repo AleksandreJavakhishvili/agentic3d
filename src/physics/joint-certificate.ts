@@ -128,8 +128,8 @@ export function jointStatements(
       values.push(...r.setup.anchor, ...r.setup.axis)
       r.setup.placements.forEach((p, i) => {
         const name = i === 0 ? r.a : r.b
-        // Mechanical.validAssembly checks this center from the part
-        // volumes. Do not allow the mount to use a second center.
+        // Mechanical.validAssembly checks this center from the weighted
+        // part volumes. Do not allow the mount to use a second center.
         const center = endpoints.get(name)?.assembly?.centerLocalMm
         if (center?.some((x, k) => x !== p.center[k])) throw Error('Inconsistent compound joint center')
         const data = [...p.origin, ...p.rotation, ...p.center]

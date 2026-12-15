@@ -1,3 +1,5 @@
+import { inspectMass } from './physics.js'
+import { evaluate } from './scene.js'
 import { supportReview } from './support-review.js'
 import { boundsReader } from './world-geometry.js'
 import { Matrix4, Vector3 } from 'three'
@@ -15,7 +17,7 @@ const load = z.strictObject({
     .tuple([z.number(), z.number(), z.number()])
     .optional()
     .describe(
-      'Local offset from object origin in mm, rotated without scaling. Defaults to collider bounds center.',
+      'Local offset from object origin in mm, rotated without scaling. Defaults to the compound center of mass or the object bounds center.',
     ),
 })
 export const supportAuditShape = {
@@ -46,11 +48,18 @@ export async function auditSupport(scene: Scene, args: Options) {
   if (minContacts > objects.length) throw Error('minContacts exceeds support count')
   if (new Set(loads.map((l) => l.object)).size !== loads.length) throw Error('Duplicate load object')
   const bodies = expandedPhysics(scene)?.bodies
+  const compounds = loads
+    .filter(({ object, centerMm }) => {
+      const body = bodies?.[object]
+      return !centerMm && body?.type === 'dynamic' && body.compound
+    })
+    .map((l) => l.object)
+  const fitted = compounds.length ? inspectMass(evaluate(scene), compounds) : undefined
   const masses = loads.map(({ object, kg, centerMm }) => {
     const body = bodies?.[object]
     const mass = kg ?? (body?.type === 'dynamic' ? body.mass : undefined)
     if (mass === undefined) throw Error('Specify kg for non-dynamic load ' + object)
-    return { object, kg: mass, centerMm }
+    return { object, kg: mass, centerMm: centerMm ?? fitted?.[object]?.centerLocalMm }
   })
   const totalKg = masses.reduce((sum, l) => sum + l.kg, 0)
   if (!Number.isFinite(totalKg)) throw Error('Invalid total mass')

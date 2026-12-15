@@ -531,3 +531,118 @@ for (const backend of ['native', 'rapier'])
         )
       },
     )
+
+function weightedPair(backend: string, densityScale = 3) {
+  const scene = dumbbell(backend)
+  Object.assign(scene.physics.bodies.root.compound, { end: { shape: 'box', densityScale } })
+  return evaluate(scene)
+}
+
+for (const backend of ['native', 'rapier']) {
+  test(
+    backend + ' distributes a fixed total mass by relative density and applies the resulting inertia',
+    async (t) => {
+      const w = await openPhysics(weightedPair(backend), { energy: true })
+      t.after(() => w.free())
+      const mass = w.compoundMass('root')!
+      assert.deepEqual(
+        mass.parts.map((p) => [p.name, p.massKg, p.densityScale ?? 1]),
+        [
+          ['end', 1.5, 3],
+          ['root', 0.5, 1],
+        ],
+      )
+      assert.deepEqual(mass.centerLocalMm, [4.5, 0, 0])
+      // The cubes add 4/3 intrinsic inertia and 0.5*4.5² + 1.5*1.5² about Z.
+      closeTo(mass.inertiaKgMm2[8], 89 / 6)
+      closeTo(w.dynamicCenter('root').x, 4.5)
+      w.impulse('root', [0, 2, 0], { local: [1.5, 0, 0] })
+      closeTo(w.motion('root').velocityMmS[1], 1)
+      closeTo(w.motion('root').spinRadS[2], 18 / 89)
+    },
+  )
+  test(
+    backend + ' reconstructs weighted compound energy and spring impulses independently',
+    async (t) => {
+      const scene = structuredClone(counterweight)
+      scene.physics.backend = backend
+      Object.assign(scene.physics.bodies.beam.compound, { ball: { shape: 'sphere', densityScale: 3 } })
+      const studio = openStudio()
+      t.after(() => studio.close())
+      const { revision } = await studio.call('replace', {
+        base: (await studio.call('inspect', {})).revision,
+        label: 'Heavy ball',
+        scene: evaluate(scene).scene,
+      })
+      const report = await studio.call('mass_properties', { revision, bodies: ['beam'] })
+      const uniform = await studio.call('mass_properties', {
+        revision,
+        bodies: ['beam'],
+        changes: { physics: evaluate(counterweight).scene.physics! },
+      })
+      assert.notDeepEqual(uniform.bodies.beam.centerLocalMm, report.bodies.beam.centerLocalMm)
+      assert.deepEqual(await studio.call('mass_properties', { bodies: ['beam'] }), report)
+      const { certificate } = await studio.call('simulate', {
+        revision,
+        steps: 4,
+        stride: 4,
+        certificate: { tick: 3, mechanical: true, check: !!process.env.TEST_LEAN },
+      })
+      assert.equal(certificate!.status, process.env.TEST_LEAN ? 'verified' : 'unchecked')
+      const packet = JSON.parse(await readFile(certificate!.observations, 'utf8'))
+      const parts = packet.mechanical.solids[0].assembly.parts
+      assert.deepEqual(report.bodies.beam.parts, parts)
+      assert.equal(parts[0].densityScale, 3)
+      if (process.env.TEST_LEAN && backend === 'native') {
+        parts[0].densityScale = 1
+        const check = await checkContactSource((await contactSource(JSON.stringify(packet))).source)
+        assert.equal(check.status, 'rejected')
+      }
+    },
+  )
+}
+
+test('mass inspection and support use the same center for weighted prefab instances', async (t) => {
+  const pair = weightedPair('native').scene
+  const scene = evaluate({
+    ...pair,
+    parts: undefined,
+    physics: { ...pair.physics, bodies: {} },
+    prefabs: { pair: { parts: pair.parts, bodies: pair.physics!.bodies } },
+    instances: { sample: { prefab: 'pair', position: [3, 2, 1], rotation: [0, 0, 90] } },
+  }).scene
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    scene,
+    label: 'Rotated pair',
+  })
+  const { bodies } = await studio.call('mass_properties', { revision, bodies: ['sample_root'] })
+  const info = bodies.sample_root
+  assert.equal(info.massKg, 2)
+  closeTo(info.centerWorldMm[0], 3)
+  closeTo(info.centerWorldMm[1], 6.5)
+  closeTo(info.centerWorldMm[2], 1)
+  const args = { revision, objects: ['sample_root'], planeZ: 0, loads: [{ object: 'sample_root' }] }
+  const audit = await studio.call('audit_support', args)
+  assert.equal(audit.passed, false)
+  closeTo(audit.timeline[0].marginMm!, -3.5)
+  const override = await studio.call('audit_support', {
+    ...args,
+    loads: [{ object: 'sample_root', centerMm: [0, 0, 0] }],
+  })
+  assert.equal(override.passed, true)
+  await assert.rejects(
+    studio.call('mass_properties', { revision, bodies: ['sample_end'] }),
+    /Unknown physics body/,
+  )
+})
+
+test('density must be positive, finite and applied to a dynamic child', () => {
+  for (const scale of [0, -1, Infinity, NaN, Number.MAX_VALUE])
+    assert.throws(() => weightedPair('native', scale))
+  const fixed = gate()
+  Object.assign(fixed.physics.bodies.arch.compound, { east: { shape: 'cylinder', densityScale: 2 } })
+  assert.throws(() => evaluate(fixed))
+})

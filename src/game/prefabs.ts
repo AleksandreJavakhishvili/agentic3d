@@ -106,24 +106,21 @@ export function expandedPhysics(scene: Scene): Scene['physics'] {
       if (!scene.physics) throw Error('Prefab bodies require scene.physics with a bodies map')
       const name = objectId(prefix, local)
       if (Object.hasOwn(bodies, name)) throw Error('Duplicate physics body ' + name)
-      bodies[name] = body.compound
-        ? {
-            ...body,
-            compound: Object.fromEntries(
-              Object.entries(body.compound).map(([part, shape]) => [objectId(prefix, part), shape]),
-            ),
-          }
-        : body.type === 'dynamic' && body.vehicle
-          ? {
-              ...body,
-              vehicle: {
-                ...body.vehicle,
-                wheels: body.vehicle.wheels.map((w) =>
-                  w.visual ? { ...w, visual: objectId(prefix, w.visual) } : w,
-                ),
-              },
-            }
-          : body
+      const placed = { ...body }
+      if (body.compound) {
+        placed.compound = Object.fromEntries(
+          Object.entries(body.compound).map(([part, spec]) => [objectId(prefix, part), spec]),
+        )
+      }
+      if (placed.type === 'dynamic' && placed.vehicle) {
+        placed.vehicle = {
+          ...placed.vehicle,
+          wheels: placed.vehicle.wheels.map((w) =>
+            w.visual ? { ...w, visual: objectId(prefix, w.visual) } : w,
+          ),
+        }
+      }
+      bodies[name] = placed
     }
     for (const [local, joint] of Object.entries(prefab.joints ?? {})) {
       const name = objectId(prefix, local)

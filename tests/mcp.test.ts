@@ -318,7 +318,7 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
     t,
     '--compact',
     '--tools',
-    'replace,simulate,review_impact,trace_game,verify_joints',
+    'replace,mass_properties,simulate,review_impact,trace_game,verify_joints',
   )
   const call = async (name: string, args: Record<string, unknown>) => {
     const result = await client.callTool({ name, arguments: args })
@@ -330,6 +330,9 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
     label: 'Contact',
     scene: JSON.parse(readFileSync('examples/glancing.json', 'utf8')),
   })
+  const { bodies } = await call('mass_properties', { bodies: ['left'] })
+  assert.deepEqual(bodies.left.centerWorldMm, [-0.15, 1.999, 0])
+  assert.ok(Math.abs(bodies.left.inertiaKgMm2[0] - 0.4) < 1e-9)
   const { breakpoint } = await call('simulate', {
     steps: 4,
     stride: 4,

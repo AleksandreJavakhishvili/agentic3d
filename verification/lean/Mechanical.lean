@@ -18,6 +18,7 @@ structure Part where
   xyz : Vec
   w : Int
   mass : Int
+  densityScale : Int
 
 structure Assembly where
   center : Vec
@@ -82,16 +83,18 @@ def validTensor (a : Assembly) : Bool :=
     a.x.x > 0 ∧ a.x.x*a.y.y > a.x.y*a.y.x ∧ dot a.x (cross a.y a.z) > 0)
 
 def validAssembly (s pi mass : Int) (a : Assembly) : Bool :=
-  let total := a.parts.foldl (fun t p => t + volume s pi p) 0
+  -- Relative density and volume share a common integer scale across parts.
+  let weight := fun p : Part => p.densityScale * volume s pi p
+  let total := a.parts.foldl (fun t p => t + weight p) 0
   let weighted := fun f : Part → Vec =>
-    a.parts.foldl (fun v p => add v (mul (volume s pi p) (f p))) (⟨0,0,0⟩ : Vec)
+    a.parts.foldl (fun v p => add v (mul (weight p) (f p))) (⟨0,0,0⟩ : Vec)
   let check := fun (e c : Vec) =>
     let k := 240*s^6*total
     within (s*k) (mul k c) (mul mass (weighted (column s a.center e)))
   validTensor a && decide (total > 0) &&
     a.parts.all (fun p =>
-      decide (p.shape ≤ 2 ∧ p.dims.x > 0 ∧ p.dims.y > 0 ∧ p.dims.z > 0 ∧ p.mass > 0 ∧
-        (p.mass*total - mass*volume s pi p).natAbs * 10^12 ≤ (mass*volume s pi p).natAbs) &&
+      decide (p.shape ≤ 2 ∧ p.dims.x > 0 ∧ p.dims.y > 0 ∧ p.dims.z > 0 ∧ p.mass > 0 ∧ p.densityScale > 0 ∧
+        (p.mass*total - mass*weight p).natAbs * 10^12 ≤ (mass*weight p).natAbs) &&
       Carrier.unitRotation s p.xyz p.w) &&
     within (s*total) (mul total a.center) (weighted Part.center) &&
     check ⟨1,0,0⟩ a.x && check ⟨0,1,0⟩ a.y && check ⟨0,0,1⟩ a.z

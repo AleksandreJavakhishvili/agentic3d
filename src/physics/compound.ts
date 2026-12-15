@@ -1,4 +1,4 @@
-import { Matrix3, Vector3, type Quaternion } from 'three'
+import { Matrix3, Vector3, Quaternion } from 'three'
 import { massProperties } from './impulse.js'
 
 import { poseSampler } from '../animated-pose.js'
@@ -23,7 +23,8 @@ export function expandCompounds(scene: Scene, physics: Physics, ids: Set<string>
       throw Error('Vehicles require a single chassis collider')
     if (body.type === 'kinematic' && body.walk)
       throw Error('Walking requires a single collider: ' + name)
-    for (const [child, shape] of Object.entries(body.compound)) {
+    for (const [child, spec] of Object.entries(body.compound)) {
+      const shape = typeof spec === 'string' ? spec : spec.shape
       if (
         !Object.hasOwn(layout.parts, child) ||
         Object.hasOwn(bodies, child) ||
@@ -65,6 +66,7 @@ export type DynamicPiece = {
   localCenter: Vector3
   offset: Vector3
   mass: number
+  densityScale: number
   center: Vector3
   tensor: Matrix3
   inverseTensor: Matrix3
@@ -94,17 +96,23 @@ export function prepareAssemblies(instances: Instances): void {
       config = base.config
     if (config.type !== 'dynamic') continue
     const inverse = base.rotation.clone().invert()
-    const total = indices.reduce((sum, i) => sum + volume(instances[i]), 0)
-    const center = new Vector3()
-    const parts = indices.map((i) => {
+    const weights = indices.map((i) => {
       const instance = instances[i]
+      const spec = config.compound?.[instance.name]
+      const densityScale = typeof spec === 'object' ? spec.densityScale : 1
+      return { i, instance, densityScale, weight: volume(instance) * densityScale }
+    })
+    const total = weights.reduce((sum, part) => sum + part.weight, 0)
+    const center = new Vector3()
+    const parts = weights.map(({ i, instance, densityScale, weight }) => {
       const rotation =
         i === root ? inverse.clone().identity() : inverse.clone().multiply(instance.rotation).normalize()
       const origin = instance.position.clone().sub(base.position).applyQuaternion(inverse)
       const localCenter = instance.center.clone().applyQuaternion(rotation).add(origin)
-      const mass = (config.mass * volume(instance)) / total
+      const mass = (config.mass * weight) / total
+      if (!(mass > 0 && Number.isFinite(mass))) throw Error('Invalid compound mass: ' + instance.name)
       center.addScaledVector(localCenter, mass / config.mass)
-      return { instance, rotation, origin, localCenter, mass }
+      return { instance, rotation, origin, localCenter, mass, densityScale }
     })
     const tensor = new Matrix3().multiplyScalar(0)
     let bound = 0,
@@ -142,20 +150,30 @@ export function prepareAssemblies(instances: Instances): void {
 }
 
 export function compoundMass(instances: Instances, root: number, indices: number[]) {
-  const assembly = instances[root].assembly
-  if (!assembly) return null
+  return instances[root].assembly ? fittedMass(instances, root, indices) : null
+}
+
+export function fittedMass(instances: Instances, root: number, indices: number[]) {
+  const { assembly, config, center, half } = instances[root]
+  if (config.type !== 'dynamic') throw Error('Expected dynamic body: ' + instances[root].name)
+  const tensor = assembly?.tensor ?? new Matrix3()
+  if (!assembly) {
+    const { invInertia: v } = massProperties(config, half)
+    tensor.set(1 / v.x, 0, 0, 0, 1 / v.y, 0, 0, 0, 1 / v.z)
+  }
   return {
-    centerLocalMm: assembly.center.toArray(),
-    inertiaKgMm2: assembly.tensor.toArray(),
+    centerLocalMm: (assembly?.center ?? center).toArray(),
+    inertiaKgMm2: tensor.toArray(),
     parts: indices.map((j) => {
-      const { name, half, config, assembly: piece } = instances[j]
+      const { name, half, config: part, assembly: piece } = instances[j]
       return {
         name,
-        massKg: piece!.mass,
-        shape: config.shape,
+        massKg: piece?.mass ?? config.mass,
+        ...(piece && piece.densityScale !== 1 ? { densityScale: piece.densityScale } : {}),
+        shape: part.shape,
         dimensionsMm: half.clone().multiplyScalar(2).toArray(),
-        centerLocalMm: piece!.localCenter.toArray(),
-        orientation: piece!.rotation.toArray(),
+        centerLocalMm: (piece?.localCenter ?? center).toArray(),
+        orientation: (piece?.rotation ?? new Quaternion()).toArray(),
       }
     }),
   }
