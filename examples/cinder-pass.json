@@ -1,0 +1,342 @@
+{
+  "version": 1,
+  "name": "Cinder Pass",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "land": { "kind": "matte", "color": "#83bf95", "roughness": 0.6 },
+    "pine": { "kind": "matte", "color": "#165751", "roughness": 0.6 },
+    "leaf": { "kind": "matte", "color": "#32836b", "roughness": 0.6 },
+    "tip": { "kind": "matte", "color": "#60b681", "roughness": 0.6 },
+    "sea": { "kind": "matte", "color": "#28628a", "roughness": 0.6 },
+    "surf": { "kind": "matte", "color": "#80d9d4", "roughness": 0.6 },
+    "rock": { "kind": "matte", "color": "#355165", "roughness": 0.6 },
+    "flame": { "kind": "matte", "color": "#ff603c", "roughness": 0.6 },
+    "snow": { "kind": "matte", "color": "#fff2d4", "roughness": 0.6 },
+    "gold": { "kind": "matte", "color": "#ffbe35", "roughness": 0.6 },
+    "ink": { "kind": "matte", "color": "#192746", "roughness": 0.6 },
+    "lamp": { "kind": "matte", "color": "#abfcff", "roughness": 0.6 },
+    "berry": { "kind": "matte", "color": "#b33c41", "roughness": 0.6 }
+  },
+  "shapes": {
+    "pass": {
+      "kind": "heightfield",
+      "heights": [
+        [
+          0.16, 0.16, 0.16, 0.16, 0.16, 0.72, 0.72, 0.76, 0.24, 0.28, 0.32, 0.36, 0.4, 0.4, 0.4, 0.4,
+          0.4, 0.4, 0.4
+        ],
+        [
+          0.16, 0.16, 0.16, 0.16, 0.16, 0.72, 0.72, 0.76, 0.24, 0.28, 0.32, 0.36, 0.4, 0.4, 0.4, 0.4,
+          0.4, 0.4, 0.4
+        ],
+        [
+          0.16, 0.16, 0.16, 0.16, 0.16, 0.72, 0.72, 0.76, 0.24, 0.28, 0.32, 0.36, 0.4, 0.4, 0.4, 0.4,
+          0.4, 0.4, 0.4
+        ],
+        [
+          0.16, 0.16, 0.16, 0.16, 0.16, 0.72, 0.72, 0.76, 0.24, 0.28, 0.32, 0.36, 0.4, 0.4, 0.4, 0.4,
+          0.4, 0.4, 0.4
+        ],
+        [
+          0.16, 0.16, 0.16, 0.16, 0.16, 0.72, 0.72, 0.76, 0.24, 0.28, 0.32, 0.92, 0.96, 0.96, 0.4, 0.4,
+          0.4, 0.4, 0.4
+        ],
+        [
+          0.16, 0.16, 0.16, 0.16, 0.16, 0.72, 0.72, 0.76, 0.24, 0.28, 0.32, 0.92, 0.96, 0.96, 0.4, 0.4,
+          0.4, 0.4, 0.4
+        ],
+        [
+          0.16, 0.16, 0.16, 0.16, 0.16, 0.72, 0.72, 0.76, 0.24, 0.28, 0.32, 0.92, 0.96, 0.96, 0.4, 0.4,
+          0.4, 0.4, 0.4
+        ],
+        [
+          0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.2, 0.24, 0.28, 0.32, 0.92, 0.96, 0.96, 0.4, 0.4,
+          0.4, 0.4, 0.4
+        ],
+        [
+          0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.2, 0.24, 0.28, 0.32, 0.92, 0.96, 0.96, 0.4, 0.4,
+          0.4, 0.4, 0.4
+        ],
+        [
+          0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.2, 0.24, 0.28, 0.32, 0.92, 0.96, 0.96, 0.4, 0.4,
+          0.4, 0.4, 0.4
+        ],
+        [
+          0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.2, 0.24, 0.28, 0.32, 0.92, 0.96, 0.96, 0.4, 0.4,
+          0.4, 0.4, 0.4
+        ]
+      ],
+      "creaseAngle": 0
+    }
+  },
+  "prefabs": {
+    "fir": {
+      "parts": {
+        "trunk": {
+          "shape": "cylinder",
+          "position": [0, 0, 2],
+          "dimensions": [2.5, 2.5, 4],
+          "material": "rock"
+        },
+        "crown": {
+          "shape": "cone",
+          "position": [0, 0, 8],
+          "dimensions": [10, 10, 12],
+          "material": "pine"
+        },
+        "spire": {
+          "shape": "cone",
+          "position": [0, 0, 12],
+          "dimensions": [7, 7, 11],
+          "material": "leaf"
+        }
+      }
+    }
+  },
+  "instances": {
+    "pine0": { "prefab": "fir", "position": [-35, -41, 18], "materials": { "spire": "tip" } },
+    "pine1": { "prefab": "fir", "position": [-25, -34, 18.5], "materials": {} },
+    "pine2": { "prefab": "fir", "position": [-35, -18, 18], "materials": {} },
+    "pine3": { "prefab": "fir", "position": [-25, -6, 18.5], "materials": { "spire": "tip" } },
+    "pine4": { "prefab": "fir", "position": [-35, 3, 18], "materials": {} },
+    "pine5": { "prefab": "fir", "position": [26, 0, 23.6], "materials": {} },
+    "pine6": { "prefab": "fir", "position": [35, 8, 24], "materials": { "spire": "tip" } },
+    "pine7": { "prefab": "fir", "position": [26, 20, 23.6], "materials": {} },
+    "pine8": { "prefab": "fir", "position": [35, 32, 24], "materials": {} },
+    "pine9": { "prefab": "fir", "position": [26, 42, 23.6], "materials": { "spire": "tip" } },
+    "pine10": { "prefab": "fir", "position": [-78, 35, 4], "materials": {} },
+    "pine11": { "prefab": "fir", "position": [-69, 39, 4], "materials": {} },
+    "pine12": { "prefab": "fir", "position": [74, 34, 10], "materials": { "spire": "tip" } },
+    "pine13": { "prefab": "fir", "position": [-74, -39, 4], "materials": {} },
+    "pine14": { "prefab": "fir", "position": [66, -38, 10], "materials": {} },
+    "pine15": { "prefab": "fir", "position": [79, -34, 10], "materials": { "spire": "tip" } }
+  },
+  "parts": {
+    "terrain": {
+      "shape": "procedural",
+      "position": [0, 0, 12.5],
+      "dimensions": [180, 100, 25],
+      "material": "land",
+      "asset": "pass"
+    },
+    "sea": { "shape": "box", "position": [0, 0, -5], "dimensions": [700, 700, 6], "material": "sea" },
+    "scout": { "shape": "box", "position": [-74, 0, 8], "dimensions": [6, 6, 8], "material": "snow" },
+    "helmet": {
+      "shape": "sphere",
+      "position": [0, 0, 3],
+      "dimensions": [10, 10, 10],
+      "material": "flame",
+      "parent": "scout"
+    },
+    "visor": {
+      "shape": "sphere",
+      "position": [1, -3.5, 3],
+      "dimensions": [7.5, 4, 5],
+      "material": "ink",
+      "parent": "scout"
+    },
+    "pack": {
+      "shape": "box",
+      "position": [-3.5, 0, -1],
+      "dimensions": [3, 5, 5],
+      "material": "berry",
+      "parent": "scout"
+    },
+    "lens": {
+      "shape": "sphere",
+      "position": [2.4, -5.3, 3],
+      "dimensions": [1, 1, 2],
+      "material": "lamp",
+      "parent": "scout"
+    },
+    "lens2": {
+      "shape": "sphere",
+      "position": [0, -5.4, 3],
+      "dimensions": [1, 1, 2],
+      "material": "lamp",
+      "parent": "scout"
+    },
+    "flare": {
+      "shape": "sphere",
+      "position": [0, 0, 8],
+      "dimensions": [2, 2, 2],
+      "material": "gold",
+      "parent": "scout"
+    },
+    "crystal": {
+      "shape": "mesh",
+      "position": [74, 0, 21],
+      "dimensions": [11, 9, 17],
+      "material": "gold",
+      "rotation": [38, 0, 0],
+      "asset": "amber"
+    },
+    "pedestal": {
+      "shape": "cylinder",
+      "position": [74, 0, 10.4],
+      "dimensions": [18, 18, 0.8],
+      "material": "pine"
+    },
+    "ring": {
+      "shape": "cylinder",
+      "position": [74, 0, 11],
+      "dimensions": [14, 14, 0.5],
+      "material": "gold"
+    },
+    "center": {
+      "shape": "cylinder",
+      "position": [74, 0, 11.35],
+      "dimensions": [11, 11, 0.3],
+      "material": "snow"
+    },
+    "wave0": {
+      "shape": "box",
+      "position": [-66, -58, -1.9],
+      "dimensions": [12, 1.2, 0.2],
+      "material": "surf"
+    },
+    "wave1": {
+      "shape": "box",
+      "position": [-36, -64, -1.9],
+      "dimensions": [16, 1.2, 0.2],
+      "material": "surf"
+    },
+    "wave2": {
+      "shape": "box",
+      "position": [-23, 63, -1.9],
+      "dimensions": [20, 1.2, 0.2],
+      "material": "surf"
+    },
+    "wave3": {
+      "shape": "box",
+      "position": [48, -57, -1.9],
+      "dimensions": [12, 1.2, 0.2],
+      "material": "surf"
+    },
+    "wave4": {
+      "shape": "box",
+      "position": [61, 62, -1.9],
+      "dimensions": [16, 1.2, 0.2],
+      "material": "surf"
+    },
+    "wave5": {
+      "shape": "box",
+      "position": [-101, -9, -1.9],
+      "dimensions": [20, 1.2, 0.2],
+      "material": "surf"
+    },
+    "wave6": {
+      "shape": "box",
+      "position": [102, 27, -1.9],
+      "dimensions": [12, 1.2, 0.2],
+      "material": "surf"
+    },
+    "wave7": {
+      "shape": "box",
+      "position": [99, -24, -1.9],
+      "dimensions": [16, 1.2, 0.2],
+      "material": "surf"
+    },
+    "marker0": {
+      "shape": "cylinder",
+      "position": [-52, 19, 4.15],
+      "dimensions": [3, 3, 0.6],
+      "material": "snow"
+    },
+    "marker1": {
+      "shape": "cylinder",
+      "position": [-35, 29, 4.15],
+      "dimensions": [3, 3, 0.6],
+      "material": "snow"
+    },
+    "marker2": {
+      "shape": "cylinder",
+      "position": [-15, 29, 5.65],
+      "dimensions": [3, 3, 0.6],
+      "material": "snow"
+    },
+    "marker3": {
+      "shape": "cylinder",
+      "position": [15, -29, 8.65],
+      "dimensions": [3, 3, 0.6],
+      "material": "snow"
+    },
+    "marker4": {
+      "shape": "cylinder",
+      "position": [35, -29, 10.15],
+      "dimensions": [3, 3, 0.6],
+      "material": "snow"
+    },
+    "marker5": {
+      "shape": "cylinder",
+      "position": [52, -19, 10.15],
+      "dimensions": [3, 3, 0.6],
+      "material": "snow"
+    },
+    "flag0": { "shape": "box", "position": [-38, 37, 14], "dimensions": [7, 1, 4], "material": "flame" },
+    "pole0": {
+      "shape": "cylinder",
+      "position": [-41, 37, 10],
+      "dimensions": [1, 1, 12],
+      "material": "ink"
+    },
+    "flag1": { "shape": "box", "position": [43, -37, 20], "dimensions": [7, 1, 4], "material": "flame" },
+    "pole1": {
+      "shape": "cylinder",
+      "position": [40, -37, 16],
+      "dimensions": [1, 1, 12],
+      "material": "ink"
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, -450],
+    "dt": 0.016666666666666666,
+    "bodies": {
+      "terrain": { "type": "fixed", "shape": "box", "contactSurface": "mesh" },
+      "scout": {
+        "type": "kinematic",
+        "shape": "box",
+        "layer": "actor",
+        "walk": { "speed": 60, "maxSlope": 25, "snapDistance": 1 }
+      },
+      "crystal": { "type": "fixed", "shape": "box", "sensor": true, "collidesWith": ["actor"] },
+      "sea": { "type": "fixed", "shape": "box", "sensor": true, "collidesWith": ["actor"] }
+    }
+  },
+  "game": {
+    "mode": "sandbox",
+    "player": "scout",
+    "goal": 1,
+    "instructions": "Reach the amber crystal. Go above the first ridge and below the second.",
+    "entities": {},
+    "rules": [
+      {
+        "on": { "type": "enter", "entity": "crystal", "other": "scout" },
+        "actions": [{ "type": "score", "amount": 1 }]
+      },
+      {
+        "on": { "type": "enter", "entity": "sea", "other": "scout" },
+        "actions": [{ "type": "finish", "status": "lost" }]
+      },
+      { "on": { "type": "timer", "ticks": 900 }, "actions": [{ "type": "finish", "status": "lost" }] }
+    ]
+  },
+  "camera": { "eye": [24, -150, 265], "target": [0, 0, 9], "span": 154 },
+  "lights": {
+    "key": { "position": [-65, -80, 150], "power": 5500, "size": 85, "color": "#fff1dc" },
+    "fill": { "position": [80, 42, 115], "power": 3500, "size": 70, "color": "#e2faff" }
+  },
+  "exposure": 0,
+  "assets": {
+    "amber": {
+      "positions": [
+        1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, -1, 0, 1, 0, -1, 0, 0, 0, 0, 1, -1, 0, 0, 0,
+        1, 0, 0, 0, -1, -1, 0, 0, 0, -1, 0, 0, 0, 1, 0, -1, 0, -1, 0, 0, 0, 0, -1, 0, -1, 0, 1, 0, 0, 0,
+        0, 1, 1, 0, 0, 0, -1, 0, 0, 0, -1
+      ],
+      "indices": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]
+    }
+  }
+}

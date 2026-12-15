@@ -2,6 +2,14 @@
 
 Open the exported `index.html` in a WebGL 2 browser. The file contains the evaluated scene, Three.js and the game. It works offline and can be moved by itself.
 
+## Cinder Pass
+
+In [Cinder Pass](../examples/cinder-pass.json), guide the scout to the amber crystal before time runs out. Use the arrow keys, WASD or the touch stick. Go above the first tree-lined ridge and below the second. Falling into the sea or using all 900 ticks ends the run. Restart with R. Select **Watch replay** to follow an agent's route and pause to take over.
+
+The game uses a single procedural heightfield for rendering, walking and [autonomous navigation](SANDBOX.md#route-a-walker-over-terrain). The [recorded route](../examples/replays/cinder-pass.json) wins at tick 213 on both native and Rapier. The [tests](../tests/terrain-navigation.test.ts) run both offline packages in Chrome when `TEST_CHROME=1`.
+
+The sandbox header shows a countdown when an unconditional timer rule contains a loss action. The earliest such timer sets the deadline. The display follows simulation ticks through pause, restart and replay. Conditional timers with score, probe or touching requirements do not set a deadline.
+
 ## Switchline
 
 [Scene](../examples/switchline.json) · [Winning input](../examples/replays/switchline.json) · [Beam triggers](SANDBOX.md#beam-triggers)

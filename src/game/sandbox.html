@@ -97,6 +97,16 @@
         font-weight: 750;
         color: white;
       }
+      #countdown {
+        margin-left: 6px;
+        color: var(--mint);
+        font:
+          bold 13px ui-monospace,
+          monospace;
+      }
+      #countdown[data-urgent] {
+        color: #ffb296;
+      }
       .track {
         height: 5px;
         background: var(--edge);
@@ -380,7 +390,7 @@
         <p id="instructions"></p>
       </div>
       <div class="stats">
-        <small>Score</small>
+        <small>Score</small> <span id="countdown" role="timer" aria-label="Time remaining" hidden></span>
         <div><output id="score">0</output> <span id="goal"></span></div>
         <div class="track"><div id="fill"></div></div>
       </div>

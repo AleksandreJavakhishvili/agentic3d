@@ -537,7 +537,7 @@ export const commands = {
     },
   ),
   navigate_game: command(
-    'Plan and drive a spherical sandbox player across a flat floor. Set timing to {} to search for safe pauses at moving gates. Returns measured status and replayable inputs.',
+    'Plan and drive a spherical player or walker on a flat floor, or route a walker around steep terrain cells. Set timing to {} to search for safe pauses at moving gates. Returns measured status and replayable inputs.',
     { ...variantRead, ...navigationShape },
     async (store, a) => {
       const r = store.get(a.revision)

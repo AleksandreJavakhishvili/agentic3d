@@ -549,13 +549,30 @@ The returned `replay` contains only the shared controls. To package one addition
 )
 ```
 
-- Supply a horizontal fixed box as `floor` and a world XY `target` in mm. The player needs a spherical collider and a movement controller for driving. The default extra `margin` is 1 mm beyond its radius. Set `tolerance` to adjust the arrival radius, initially 0.5 mm.
+- Supply a horizontal fixed box as `floor` and a world XY `target` in mm. Use a spherical player with a movement controller or an upright [walking character](#route-a-walker-over-terrain). The default extra `margin` is 1 mm beyond its radius. Set `tolerance` to adjust the arrival radius, initially 0.5 mm.
 - Optional `inputs` run before planning. The measured start tick appears as `startTick`. The returned `replay.inputs` include this prefix. Pass them to another call for a second destination. Allow up to 12,000 additional ticks per call, default 2,400. The whole recording must fit 72,000 ticks.
 - Check `plan.reason` first. A route with `found` has XY waypoints, total planned distance and clearance. A blocked start or target identifies the blocking body. A disconnected route has no waypoints and null distance. The command leaves the project unchanged.
 - Check the observed `status`, `reached`, final XYZ `position` and remaining XY distance separately. A game can end before reaching the target center. In Tide Gardens the pickup triggers about 8 mm from the star. A valid plan can also time out if the controller cannot follow a turn. The steering logic slows near corners and does not press Action.
-- The planner assumes a continuous flat deck. It accounts for enabled bodies and current collision filters at the moment of planning. Moving obstacles can invalidate the route. Replan from a recorded prefix when needed. Use the timing option below for moving gates. Use [action timing](#find-an-action-window) to test a button press along the route.
+- The spherical controller planner assumes a continuous flat deck. It accounts for enabled bodies and current collision filters at the moment of planning. Moving obstacles can invalidate the route. Replan from a recorded prefix when needed. Use the timing option below for moving gates. Use [action timing](#find-an-action-window) to test a button press along the route.
 
 Use the [saved recording](../examples/replays/tide-gardens.json) to reproduce the example. Run `node --import tsx tools/navigation-benchmark.ts` to change wall rotation, wall position and player speed across 27 courses per backend. The script replays every generated route and records contacts with obstacles.
+
+## Route a walker over terrain
+
+Use `navigate_game` to plan, simulate and record a sandbox walker. [Cinder Pass](GAME.md#cinder-pass) takes the scout between two ridges. Run the following in `studio/` to create a standalone game with the generated replay.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/cinder-pass.json >/dev/null
+  npm run -s x navigate_game '{"floor":"terrain","target":[74,0],"margin":1.5}' > "$AGENTIC3D_HOME/plan.json"
+  node -p "JSON.stringify({replay:require(process.env.AGENTIC3D_HOME+'/plan.json').replay})" | npm run -s x package_game -
+)
+```
+
+The player needs a kinematic `walk` configuration. A fixed floor may be a horizontal box or an upright [heightfield](MODELING.md#shape-definitions) with `contactSurface: "mesh"`. The tile may rotate about Z. The planner computes slopes from both triangles of each scaled cell. If either exceeds the walker's `maxSlope`, it excludes that cell. It merges adjacent runs into rectangles, expands them by the horizontal player radius plus margin, and routes through visible corners. A box walker uses its horizontal half-diagonal. Other obstacles are considered across the full range of terrain elevations. The returned `plan.terrain` gives the slope limit and number of merged barriers. Distance is measured in XY.
+
+The route is conservative. Narrow openings and partly walkable cells can be excluded, and a fragmented grid can exceed the 512-node visibility limit. Walking navigation does not jump, plan across separate decks or search for moving-gate pauses. Use the simulated outcome to check progress. In Cinder Pass the goal sensor triggers before the center arrives, so `status` is `won` while `reached` is false. To test an impassable ridge without editing history, repeat the call with `"changes":{"heightEdits":{"pass":[{"x":9,"y":0,"width":1,"height":11,"fill":1}]}}`. The planner reports `disconnected` and takes zero steps.
 
 ## Time a route through moving gates
 

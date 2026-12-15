@@ -1,12 +1,15 @@
 import { z } from 'zod'
-import { Box3, Matrix4, Quaternion, Vector2, Vector3 } from 'three'
+import { Box3, Matrix4, Quaternion, Triangle, Vector2, Vector3 } from 'three'
 import type { PhysicsInput } from '../physics.js'
 import { collider } from './collider.js'
 import { canCollide } from './layers.js'
 
 const coordinate = z.number().min(-10000).max(10000)
 export const pathShape = {
-  floor: z.string().min(1).describe('Enabled horizontal fixed box supporting the route.'),
+  floor: z
+    .string()
+    .min(1)
+    .describe('Enabled horizontal fixed box or upright fixed mesh heightfield supporting a walker.'),
   target: z.tuple([coordinate, coordinate]).describe('Target center on world XY in mm.'),
   margin: z
     .number()
@@ -179,6 +182,68 @@ function motionBounds(
   }
 }
 
+// Mark a grid cell unavailable if either top triangle is too steep.
+// Merge consecutive runs with identical column extents across rows before
+// building visibility nodes. Side walls and underside never provide ground.
+function terrainBarriers(
+  instance: PhysicsInput['instances'][number],
+  deck: Shape,
+  maxSlope: number,
+  padding: number,
+) {
+  const { positions: p, indices, grid } = instance.contactMesh!
+  if (!grid || new Vector3(0, 0, 1).applyQuaternion(deck.rotation).z < 0)
+    throw Error('Walking routes on mesh floors require an upright heightfield')
+  const { rows, cols } = grid
+  const threshold = Math.cos((maxSlope * Math.PI) / 180)
+  const a = new Vector3(),
+    b = new Vector3(),
+    c = new Vector3(),
+    n = new Vector3()
+  function steep(i: number) {
+    a.fromArray(p, 3 * indices[i])
+    b.fromArray(p, 3 * indices[i + 1])
+    c.fromArray(p, 3 * indices[i + 2])
+    return Triangle.getNormal(a, b, c, n).z < threshold - 1e-7
+  }
+  type Run = { left: number; right: number; start: number; end: number }
+  const runs: Run[] = []
+  let prior = new Map<number, Run>()
+  let low = Infinity
+  for (let i = 0; i < rows * cols; i++) low = Math.min(low, p[i * 3 + 2])
+  for (let y = 0; y < rows - 1; y++) {
+    const next = new Map<number, Run>()
+    let left = -1
+    for (let x = 0; x < cols; x++) {
+      const i = 6 * (y * (cols - 1) + x)
+      if (x < cols - 1 && (steep(i) || steep(i + 3))) {
+        if (left < 0) left = x
+        continue
+      }
+      if (left < 0) continue
+      const last = prior.get(left)
+      const run = last?.right === x ? last : { left, right: x, start: y, end: y + 1 }
+      if (run !== last) runs.push(run)
+      run.end = y + 1
+      next.set(left, run)
+      left = -1
+    }
+    prior = next
+  }
+  const obstacles = runs.map(({ left, right, start, end }) => {
+    const x0 = p[3 * left],
+      x1 = p[3 * right],
+      y0 = p[3 * cols * start + 1],
+      y1 = p[3 * cols * end + 1]
+    const center = new Vector3((x0 + x1) / 2, (y0 + y1) / 2, 0)
+      .applyQuaternion(deck.rotation)
+      .add(deck.center)
+    const half = new Vector3((x1 - x0) / 2, (y1 - y0) / 2, 0)
+    return footprint(instance.name, { ...deck, center, half }, padding)
+  })
+  return { obstacles, low: low + deck.center.z, summary: { maxSlope, barriers: obstacles.length } }
+}
+
 export function planPath(
   request: PathQuery,
   instances: PhysicsInput['instances'],
@@ -194,8 +259,10 @@ export function planPath(
     base = index(floor)
   const player = collider(instances[source], poses[from])
   const deck = collider(instances[base], poses[floor])
-  if (instances[source].config.sensor || !player.ball || disabled.has(from))
-    throw Error('Expected enabled spherical mover')
+  const config = instances[source].config
+  const walker = config.type === 'kinematic' ? config.walk : undefined
+  if (config.sensor || disabled.has(from) || (!player.ball && !(walker && upright(player))))
+    throw Error('Expected enabled spherical mover or upright walking character')
   if (
     instances[base].config.sensor ||
     !deck.box ||
@@ -209,19 +276,23 @@ export function planPath(
   for (const name of reserved)
     if (!instances[index(name)].drive) throw Error('Expected kinematic body for sweep: ' + name)
   const swept: { body: string; min: number[]; max: number[] }[] = []
-  const padding = player.ball + margin
+  const radius = player.ball ?? (player.box ? Math.hypot(player.half.x, player.half.y) : player.radius)
+  const padding = radius + margin
+  const terrain =
+    walker && instances[base].contactMesh
+      ? terrainBarriers(instances[base], deck, walker.maxSlope, padding)
+      : undefined
   const top = deck.center.z + deck.half.z
-  const obstacles: Footprint[] = []
+  const obstacles: Footprint[] = terrain?.obstacles ?? []
   const deferred: string[] = []
   for (let i = 0; i < instances.length; i++) {
     const body = instances[i]
-    if (body.config.sensor) continue
+    if (i === source || body.config.sensor) continue
     if (deferKinematic && body.config.type === 'kinematic') {
       if (body.owner === body.name) deferred.push(body.name)
       if (!reserved.has(body.owner)) continue
     }
-    if (i === base || i === source || disabled.has(body.name) || !canCollide(groups[source], groups[i]))
-      continue
+    if (i === base || disabled.has(body.name) || !canCollide(groups[source], groups[i])) continue
     let s: Shape = collider(body, poses[body.name])
     if (sweep && reserved.has(body.owner)) {
       const envelope = motionBounds(body, s, tick, sweep.ticks, dt)
@@ -235,7 +306,11 @@ export function planPath(
     }
     const h =
       s.ball ?? (upright(s) ? s.half.z : s.box ? s.half.length() : Math.hypot(s.radius, s.half.z))
-    if (s.center.z + h <= top + epsilon || s.center.z - h >= top + 2 * player.ball - epsilon) continue
+    if (
+      s.center.z + h <= (terrain?.low ?? top) + epsilon ||
+      s.center.z - h >= top + 2 * (player.ball ?? player.half.z) - epsilon
+    )
+      continue
     obstacles.push(footprint(body.owner, s, padding))
   }
   const { points, ...result } = route(
@@ -248,6 +323,7 @@ export function planPath(
     ...result,
     ...(deferKinematic ? { deferred } : {}),
     ...(sweep ? { swept } : {}),
+    ...(terrain && { terrain: terrain.summary }),
     clearance: padding,
     distance: points.length
       ? points.reduce((sum, p, i) => (i ? sum + p.distanceTo(points[i - 1]) : 0), 0)

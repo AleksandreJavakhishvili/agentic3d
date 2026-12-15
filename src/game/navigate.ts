@@ -1,3 +1,4 @@
+import { expandedPhysics } from './prefabs.js'
 import { z } from 'zod'
 import { maxSweeps, pathShape, type PathPlan } from '../physics/path.js'
 import { maxTicks, totalTicks } from '../recording.js'
@@ -53,7 +54,10 @@ async function drive(
   if (totalTicks(inputs) + options.maxTicks > maxTicks) throw Error('Navigation exceeds recording limit')
   const from = game.player
   const control = game.entities[from]?.controller
-  if (!control && options.maxTicks) throw Error('Navigation requires a player controller')
+  const body = expandedPhysics(frame.scene)?.bodies[from]
+  const walk = body?.type === 'kinematic' ? body.walk : undefined
+  if (walk && options.timing) throw Error('Gate timing requires a dynamic player controller')
+  if (!control && !walk && options.maxTicks) throw Error('Navigation requires a player controller')
   const session = await createSession(frame)
   const recorder = createRecorder()
   try {
@@ -79,11 +83,18 @@ async function drive(
     const points = plan.waypoints
     let center = session.playerCenter()
     const remaining = () => Math.hypot(center.x - target[0], center.y - target[1])
-    if (control) {
+    if (control || walk) {
       // Slow down before corners to let the velocity controller settle.
-      const braking = Math.max((control.speed * 1.5) / control.response, control.speed * session.dt * 4)
-      const cornerTolerance = Math.min(tolerance, Math.max(0.05, margin * 0.4))
+      const braking = walk
+        ? walk.speed * session.dt
+        : Math.max((control!.speed * 1.5) / control!.response, control!.speed * session.dt * 4)
+      const cornerTolerance = walk
+        ? Math.min(tolerance, braking * 0.01)
+        : Math.min(tolerance, Math.max(0.05, margin * 0.4))
       const quantize = (n: number) => Math.round(n * 64) / 64 || n
+      // Keep a steady heading across floating point noise so the recorder
+      // can encode straight walking segments as a single input run.
+      let heading = { x: 0, y: 0 }
       for (let tick = 0; tick < options.maxTicks && !session.finished && next < points.length; tick++) {
         let dx = points[next][0] - center.x,
           dy = points[next][1] - center.y
@@ -97,7 +108,15 @@ async function drive(
         const pause = pauses[pauseIndex]
         const waiting = pause && tick >= pause.after
         if (waiting && tick + 1 >= pause.after + pause.ticks) pauseIndex++
-        const input = waiting ? { x: 0, y: 0 } : { x: quantize(dx / divisor), y: quantize(dy / divisor) }
+        const x = dx / divisor,
+          y = dy / divisor
+        if (
+          walk &&
+          Math.hypot(dx - heading.x * divisor, dy - heading.y * divisor) >
+            Math.min(0.001, cornerTolerance / 10)
+        )
+          heading = { x, y }
+        const input = waiting ? { x: 0, y: 0 } : walk ? heading : { x: quantize(x), y: quantize(y) }
         session.step(input)
         recorder.append(input)
         center = session.playerCenter()

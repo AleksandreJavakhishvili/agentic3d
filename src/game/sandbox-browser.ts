@@ -136,6 +136,19 @@ async function main() {
   const { game, name } = frame.scene
   if (!game || !('mode' in game) || game.mode !== 'sandbox') throw Error('Expected sandbox game')
   const { instructions, goal, player } = game
+  const countdown = el('countdown')
+  let deadline = Infinity
+  for (const { on, actions, probe, touching, minScore } of game.rules) {
+    if (
+      on.type === 'timer' &&
+      !probe &&
+      !touching &&
+      minScore === undefined &&
+      actions.some((a) => a.type === 'finish' && a.status === 'lost')
+    )
+      deadline = Math.min(deadline, on.ticks)
+  }
+  countdown.hidden = !Number.isFinite(deadline)
   document.title = document.querySelector('h1')!.textContent = name
   const actor = expandedPhysics(frame.scene)?.bodies[player]
   const vehicle = actor?.type === 'dynamic' && actor.vehicle
@@ -218,6 +231,14 @@ async function main() {
       (e) => (!('tick' in e) || Number(e.tick) > ticks) && e.type === 'reset' && e.entity === player,
     )
     ticks = state.ticks
+    if (!countdown.hidden) {
+      const seconds = Math.ceil(Math.max(0, deadline - ticks) * run.dt)
+      const remaining = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+      if (countdown.textContent !== remaining) {
+        countdown.textContent = remaining
+        countdown.toggleAttribute('data-urgent', seconds <= 5)
+      }
+    }
     score = state.score
     if (initial || delta) {
       el('score').textContent = String(score)
