@@ -1372,6 +1372,43 @@ Replays must retain the baseline score and status. In the example native exponen
 
 `selected` is the zero-based index of the passing trial with fewest configured substeps, breaking ties in trial order. Substeps are a work heuristic. The tuner does no wall-clock benchmarking. A null index means no trial passed. For a new selection, review the returned `edit` and pass it to the `edit` command to commit against the tested revision. Tuning itself leaves history untouched. The direct SDK function returns `changes` without a revision.
 
+### Tune one solver for several payloads
+
+Both drive tuners accept `massesKg` on any case. Each entry sets the total mass of a top-level dynamic body in kilograms. A compound uses its root name and retains the relative densities of its shapes. Unknown bodies, fixed or kinematic bodies, and nonpositive masses are rejected. Mass changes leave the motor effort and load schedules alone.
+
+Run the [payload study](../examples/requests/rotor-payloads.json) in an isolated project.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/weighted-rotor.json >/dev/null
+  npm run -s x tune_hinge - < examples/requests/rotor-payloads.json
+)
+```
+
+The native exponential setting passed all three cases at four substeps. The original motor integration exceeded the 0.00001 rad angle limit in each case.
+
+| Mass of each weight | Polar inertia (kg mm²) | Test | Crossing tick |
+| ---: | ---: | --- | ---: |
+| 1 kg | 414.5 | Brake on tick 30 | 130 |
+| 1.04 kg | 426.5 | Brake on tick 30 | 132 |
+| 5 kg | 1614.5 | 260 simulation ticks without braking | 237 |
+
+Each recording is compared against the current solver with **that case's masses**. Both brake recordings won, and the 1.04 kg case also checked presses on ticks 38–40. Matching the baseline does not guarantee a win if that baseline lost. Check `outcome.status` separately. Returned cases include any mass overrides, slider reference mass (`massKg`) or hinge inertia (`inertiaKgMm2`). When a retimed input fails, pass the returned `actionComparison.replay` directly as a tuning case to reproduce the input and its masses.
+
+The proposed edit changes only the solver. To use a particular payload in other commands, pass `changes.massesKg` alongside the solver patch. For example, with Weighted Rotor open, package the heavier winning replay without changing the saved project.
+
+```sh
+node -e '
+  const study = require("./examples/requests/rotor-payloads.json")
+  const {inputs, massesKg} = study.cases[1]
+  const changes = { massesKg, solver: study.alternatives[0] }
+  console.log(JSON.stringify({changes, replay:{inputs}}))
+' | npm run -s x package_game -
+```
+
+The same patch works with `simulate`, `refine_physics`, `trace_game` and `edit`. Only `edit` saves it. When a patch replaces physics, the mass overrides apply to the replacement. Revision review treats mass edits as writes to the physics configuration.
+
 ### Tune a velocity hinge
 
 Use `tune_hinge` through the CLI, MCP or `studio.call`, or call `tuneHinge(scene, request)`. It uses the same case format, trial selection, replay checks and revision handling as [slider tuning](#tune-a-velocity-slider). Supply a `freeHinge` watch and peak error limits in radians (`maxAngleRad`, default 0.001) and radians per second (`maxSpeedRadS`, default 0.01). Scheduled loads are always included. A prediction spanning at least half a turn during one tick fails with `ambiguous`, even if crossing checks are disabled. Reduce the scene timestep to resolve the motion.
