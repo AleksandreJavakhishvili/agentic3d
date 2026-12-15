@@ -102,9 +102,17 @@ Run `uv run verification/contact.py` for the [exact order fixtures](../verificat
 
 ## Reproduce the jump timing check
 
-Run `node --import tsx benchmarks/physics/jumps.mjs` in the studio. The [Beacon Steps reference](../benchmarks/physics/jumps.mjs) predicts the first step back at platform height using the closed form of semi-implicit Euler. For step duration h, launch speed v and signed vertical acceleration g, the height change after n steps is `n h v + g h² n(n+1)/2`. The reference checks the foot's horizontal overlap with each pier at departure and landing. It then compares each airborne sample, the landing state and the game outcome with those predictions.
+Run `node --import tsx benchmarks/physics/jumps.mjs` in the studio. The [Beacon Steps reference](../benchmarks/physics/jumps.mjs) checks both flight modes on both backends at 1, 2, 4 and 8 substeps per tick. It tries each jump tick from 47 through 70, including takeoffs from the lower stair and attempts after the character has run off the edge.
 
-The example crosses the original height on step 31. Both solvers won for jumps on ticks 50 through 67 and lost the other tested attempts within ticks 49–70. The largest measured airborne height difference from the discrete formula was below 0.000013 mm in this run. Both solvers share the controller. This checks its integration and scene geometry for a straight approach to a level gap. A continuous ballistic trajectory follows a different formula.
+For substep duration h, launch speed v and signed acceleration g, ballistic height change after n substeps is `n h v + g (n h)² / 2`. The compatibility mode uses `n h v + g h² n(n+1)/2`. The check solves for the descending crossing of the destination height. It checks horizontal overlap at launch and at the first substep reaching that height, then compares airborne tick samples, landing state and game outcome.
+
+| Flight mode | Substeps per tick | Winning jump ticks on both backends |
+| --- | --- | --- |
+| Ballistic | 1, 2, 4, 8 | 49–67 |
+| Semi-implicit | 1, 2 | 50–67 |
+| Semi-implicit | 4, 8 | 49–67 |
+
+The largest airborne height error across 384 trials was below 0.00021 mm in this run. Both solvers share the controller. This measures a straight approach to a gap. Separate [ceiling tests](../tests/walk.test.ts) predict impact time, downward speed and return to the floor from the clearance above a stationary character.
 
 ## Reproduce the vehicle checks
 
