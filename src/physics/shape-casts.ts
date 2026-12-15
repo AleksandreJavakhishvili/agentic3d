@@ -268,8 +268,9 @@ function hits(queries: Query[], world: CastWorld): (ShapeHit | null)[] {
   )
 }
 
-export function castShapes(queries: ShapeCast[], world: CastWorld) {
-  return hits(parseCasts(queries), world)
+export function prepareShapes(queries: ShapeCast[]) {
+  const batch = parseCasts(queries)
+  return (world: CastWorld) => hits(batch, world)
 }
 
 export type MissCheck = { pairs: number } & (

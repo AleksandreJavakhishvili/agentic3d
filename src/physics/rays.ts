@@ -51,7 +51,8 @@ export function rayCount(batch?: RayBatch) {
   return batch === undefined ? 0 : Array.isArray(batch) ? batch.length : batch.count
 }
 
-function expand(batch: RayBatch): RayQuery[] {
+export function expandRays(queries: RayBatch): RayQuery[] {
+  const batch = raysSchema.parse(queries)
   if (Array.isArray(batch)) return batch
   const { count, arcDegrees, axis, direction, ...fields } = batch
   const normal = unitDirection(axis ?? [0, 0, 1])
@@ -125,13 +126,16 @@ function distance(ray: Ray, shape: Collider, normal: Vector3) {
   return cylinder(ray, shape.radius, shape.half.z, normal)
 }
 
-export function castRays(queries: RayBatch, world: QueryWorld): (RayHit | null)[] {
+export function castRays(queries: RayBatch, world: QueryWorld) {
+  return prepareRays(queries)(world)
+}
+
+export function prepareRays(queries: RayBatch) {
+  const batch = expandRays(queries)
   const local = new Ray(),
     normal = new Vector3()
-  return queryBatch(
-    expand(raysSchema.parse(queries)),
-    world,
-    (_, origin, direction) => (shape, range) => {
+  return (world: QueryWorld): (RayHit | null)[] =>
+    queryBatch(batch, world, (_, origin, direction) => (shape, range) => {
       if (candidateDistance(origin, direction, range, shape) === null) return null
       local.origin.copy(origin).sub(shape.center).applyQuaternion(shape.inverse)
       local.direction.copy(direction).applyQuaternion(shape.inverse).normalize()
@@ -142,6 +146,5 @@ export function castRays(queries: RayBatch, world: QueryWorld): (RayHit | null)[
         point: origin.clone().addScaledVector(direction, t).toArray(),
         normal: normal.applyQuaternion(shape.rotation).normalize().toArray(),
       }
-    },
-  )
+    })
 }

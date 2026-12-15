@@ -98,6 +98,13 @@ export async function createSession(frame: Frame, observer?: Observer) {
     onImpact: impactRules.size ? acceptImpact : observer?.onImpact,
     energy: observer?.energy,
   })
+  const probes = game.rules.map(({ probe }) =>
+    probe?.kind === 'ray'
+      ? world.prepareRays([probe.query])
+      : probe
+        ? world.prepareShapes([probe.query])
+        : undefined,
+  )
   function transforms() {
     const matrices = world.transforms()
     const roots = new Map<string, Matrix4>()
@@ -276,8 +283,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
           result = { status: 'disabled' }
           decision = 'probe'
         } else {
-          const [hit] =
-            probe.kind === 'ray' ? world.castRays([probe.query]) : world.castShapes([probe.query])
+          const [hit] = probes[index]!()
           result = hit ? { status: 'hit', hit } : { status: 'clear' }
           if (result.status !== probe.expect || (probe.target && hit?.body !== probe.target))
             decision = 'probe'
@@ -403,6 +409,8 @@ export async function createSession(frame: Frame, observer?: Observer) {
     strandState: world.strandState,
     strandLoad: world.strandLoad,
     appliedLoad: world.appliedLoad,
+    prepareRays: world.prepareRays,
+    prepareShapes: world.prepareShapes,
     castShapes: world.castShapes,
     castReport: world.castReport,
     castRays: world.castRays,

@@ -14,7 +14,7 @@ import {
   observedNames,
   simulationStop,
   monitorContact,
-  monitorCast,
+  monitorQueries,
   monitorSensor,
   type SimulationHit,
 } from '../physics/monitor.js'
@@ -175,6 +175,7 @@ export async function traceGame(
     const fiberStop = isStrandStop(stop) ? monitorStrands(frame, session, stop) : undefined
     const verification = stop?.kind === 'violation' ? monitorViolations(session) : undefined
     const monitor = monitorMotion(session, observe, stop?.kind === 'physics' ? stop : undefined)
+    const readRays = options.rays ? session.prepareRays(options.rays) : undefined
     function sample() {
       const {
         ticks,
@@ -220,11 +221,11 @@ export async function traceGame(
             }
           : {}),
         ...(options.casts ? session.castReport(options.casts) : {}),
-        ...(options.rays ? { hits: session.castRays(options.rays) } : {}),
+        ...(readRays ? { hits: readRays() } : {}),
         ...(camera ? { camera } : {}),
       }
     }
-    const castStop = stop?.kind === 'cast' ? monitorCast(session, options.casts, stop) : undefined
+    const queryStop = monitorQueries(session, options, stop)
     const sensorStop = stop?.kind === 'sensor' ? monitorSensor(frame, session, stop) : undefined
     const contact =
       stop?.kind === 'contact' || stop?.kind === 'selfContact' ? monitorContact(frame, stop) : undefined
@@ -238,7 +239,7 @@ export async function traceGame(
         const hit = session.jointStop()
         if (hit) breakpoint = { kind: 'joint', tick, ...hit }
       }
-      if (castStop) breakpoint = castStop(tick)
+      if (queryStop) breakpoint = queryStop(tick)
       if (sensorStop) breakpoint = sensorStop(tick)
       if (verification) breakpoint = verification.inspect()
       if (stop?.kind === 'solver') breakpoint = session.solverHit()

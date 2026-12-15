@@ -262,3 +262,153 @@ test('simulate and trace_game expand mounted fans and charge the full output bud
     /Too many watched poses/,
   )
 })
+
+for (const backend of ['native', 'rapier']) {
+  test(
+    backend + ' sparse stops reproduce the first matching fan slot from consecutive ticks',
+    async (t) => {
+      const studio = openStudio()
+      t.after(() => studio.close())
+      const { revision: base } = await studio.call('inspect', {})
+      const { revision } = await studio.call('replace', {
+        base,
+        label: 'Sweep',
+        scene: sceneSchema.parse(scanner(backend)),
+      })
+      const rays = { ...ray, count: 5, arcDegrees: 90 }
+      const dense = await studio.call('simulate', { revision, rays, steps: 100, stride: 1 })
+      const rows = dense.frames.map((f) => f.hits!)
+      for (const index of ['any', 2] as const)
+        for (const phase of ['enter', 'exit', 'change', 'hit', 'miss'] as const) {
+          let slot = -1
+          const tick = rows.findIndex((row, i) => {
+            if (!i) return false
+            slot = row.findIndex((hit, j) => {
+              if (index !== 'any' && j !== index) return false
+              const prev = rows[i - 1][j]
+              switch (phase) {
+                case 'hit':
+                  return !!hit
+                case 'miss':
+                  return !hit
+                case 'enter':
+                  return !prev && !!hit
+                case 'exit':
+                  return !!prev && !hit
+                case 'change':
+                  return prev?.body !== hit?.body
+              }
+            })
+            return slot !== -1
+          })
+          assert.ok(tick > 0 && tick < 100)
+          const stop = { kind: 'ray' as const, phase, index }
+          const result = await studio.call('simulate', { revision, rays, steps: 100, stride: 100, stop })
+          const trace = await studio.call('trace_game', { revision, rays, ...demo, stride: 100, stop })
+          assert.deepEqual(result.breakpoint, {
+            ...stop,
+            index: slot,
+            tick,
+            previous: rows[tick - 1][slot],
+            current: rows[tick][slot],
+          })
+          assert.deepEqual(trace.breakpoint, result.breakpoint)
+          assert.deepEqual(
+            result.frames.map((f) => f.step),
+            [0, tick],
+          )
+          assert.deepEqual(
+            trace.samples.map((f) => f.tick),
+            [0, tick],
+          )
+          assert.deepEqual(trace.samples.at(-1)?.hits, rows[tick])
+        }
+      await assert.rejects(
+        studio.call('trace_game', {
+          revision,
+          rays,
+          ...demo,
+          stop: { kind: 'ray', phase: 'enter', index: 5 },
+        }),
+        /Missing rays entry/,
+      )
+      await assert.rejects(
+        studio.call('simulate', {
+          revision,
+          steps: 1,
+          stop: { kind: 'ray', phase: 'hit', index: 'any' },
+        }),
+        /Missing rays entry/,
+      )
+    },
+  )
+}
+
+test('withinMm uses inclusive distance and keeps both raw readings for a threshold crossing', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision: base } = await studio.call('inspect', {})
+  const fixture = scanner('native')
+  const scene = sceneSchema.parse({
+    ...fixture,
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.mount.position',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 1, value: [5, 0, 0] },
+          ],
+        },
+      ],
+    },
+  })
+  const { revision } = await studio.call('replace', { base, label: 'Approach', scene })
+  const args = { revision, steps: 100, stride: 100, rays: [ray, ray], casts: [cast, cast] }
+  for (const kind of ['ray', 'cast'] as const) {
+    const withinMm = kind === 'ray' ? 8 : 5
+    const result = await studio.call('simulate', {
+      ...args,
+      stop: { kind, index: 'any', phase: 'enter', withinMm },
+    })
+    const hit = result.breakpoint
+    assert.ok(hit?.kind === kind)
+    assert.equal(hit.index, 0)
+    assert.equal(hit.tick, 40)
+    assert.equal(hit.previous?.body, 'east')
+    assert.equal(hit.current?.body, 'east')
+    assert.ok(hit.previous.distance > withinMm)
+    assert.equal(hit.current.distance, withinMm)
+    if (kind === 'cast') assert.equal(result.frames.at(-1)?.castHits?.[1]?.order?.status, 'first')
+  }
+})
+
+test('prepared readers snapshot inputs but track live poses, filters, and world lifetime', async (t) => {
+  const world = await openPhysics(evaluate(scanner('native')))
+  t.after(() => world.free())
+  const input = structuredClone(ray)
+  const volume = structuredClone(cast)
+  const scan = world.prepareRays({ ...input, count: 3, arcDegrees: 40 })
+  const sweep = world.prepareShapes([volume])
+  input.direction[0] = -1
+  volume.maxDistance = 0
+  const first = scan()
+  assert.equal(first[1]?.body, 'east')
+  first[1]!.point[0] = 999
+  assert.deepEqual(scan()[1], world.castRays([ray])[0])
+  assert.deepEqual(sweep(), world.castShapes([cast]))
+  world.setCollisions('mount', [])
+  assert.equal(scan()[1], null)
+  assert.equal(sweep()[0], null)
+  world.setCollisions('mount')
+  for (let i = 0; i < 100; i++) world.step()
+  assert.equal(scan()[1]?.body, 'north')
+  assert.equal(sweep()[0]?.body, 'north')
+  world.enable('north', false)
+  assert.equal(scan()[1], null)
+  assert.equal(sweep()[0], null)
+  world.free()
+  assert.throws(scan, /freed/)
+  assert.throws(sweep, /freed/)
+})

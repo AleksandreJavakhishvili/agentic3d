@@ -48,6 +48,12 @@ The joint tests cover individual mounts, [independent inertia checks](../verific
 
 Use the [physics benchmark](PHYSICS-BENCHMARK.md) separately for speed and error. The 512-body tests measure step time and repeatability. Matching final hashes across repetitions of a backend says nothing about agreement between backends or physical validity.
 
+## Reproduce repeated query timing
+
+Run `node --import tsx benchmarks/physics/query-watch.mjs`. A native world stays at its initial pose while the same change detector checks all slots 1,500 times. The control parses the selected batch on every reading. The prepared reader parses it once. The script checks that results agree, alternates timing order and reports the median of seven rounds after warmup.
+
+On one Mac with Node v24.22.1 the 128-ray fan took 118.0 ms with repeated parsing and 32.6 ms with preparation. The 32 shape sweeps took 184.0 ms and 157.9 ms respectively. These measurements exclude integration and output capture. The [moving tests](../tests/local-queries.test.ts) compare sparse stops with consecutive readings on both solvers, including changes in body orientation and live filters.
+
 ## Reproduce the query grid timing
 
 Run `node --import tsx benchmarks/physics/query-grid.mjs`. The SDK opens a native world with 512 fixed boxes, spheres and cylinders in a grid. Half the vertical paths hit. The script checks body names, hashes complete sample results, then times 40 batches per round. The median excludes one warmup round and includes seven measured rounds. To compare with commit `b2fbb52`, copy the same benchmark into that checkout.

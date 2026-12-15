@@ -32,7 +32,7 @@ import {
   type SimulationStop,
   type SimulationHit,
   monitorContact,
-  monitorCast,
+  monitorQueries,
   monitorSensor,
   monitorViolations,
   solverCounter,
@@ -53,8 +53,8 @@ import {
 } from './physics/push.js'
 import { boundsReader } from './world-geometry.js'
 import { planPath, type PathQuery } from './physics/path.js'
-import { castShapes, castReport, type ShapeCast } from './physics/shape-casts.js'
-import { castRays, type RayBatch } from './physics/rays.js'
+import { prepareShapes, castReport, type ShapeCast } from './physics/shape-casts.js'
+import { castRays, prepareRays, type RayBatch } from './physics/rays.js'
 import { collisionLayers, layerFields, layerList, canCollide } from './physics/layers.js'
 import type { JointObserver } from './physics/joint-audit.js'
 import { jointSchema, prepareJoints, jointReadings, validateMotorTarget } from './physics/joints.js'
@@ -913,7 +913,17 @@ export async function openPhysics(
       return castReport(queries, queryWorld())
     },
     castShapes(queries: ShapeCast[]) {
-      return castShapes(queries, queryWorld())
+      return prepareShapes(queries)(queryWorld())
+    },
+    prepareShapes(queries: ShapeCast[]) {
+      check()
+      const read = prepareShapes(queries)
+      return () => read(queryWorld())
+    },
+    prepareRays(queries: RayBatch) {
+      check()
+      const read = prepareRays(queries)
+      return () => read(queryWorld())
     },
     castRays(queries: RayBatch) {
       return castRays(queries, queryWorld())
@@ -1053,11 +1063,12 @@ export async function simulate(
     const observe = observedNames(options.observe, stop)
     const monitor = monitorMotion(world, observe, stop?.kind === 'physics' ? stop : undefined)
     let breakpoint: SimulationHit | null = null
-    const castStop = stop?.kind === 'cast' ? monitorCast(world, options.casts, stop) : undefined
+    const queryStop = monitorQueries(world, options, stop)
     const sensorStop = stop?.kind === 'sensor' ? monitorSensor(frame, world, stop) : undefined
     const contact =
       stop?.kind === 'contact' || stop?.kind === 'selfContact' ? monitorContact(frame, stop) : undefined
     monitor.inspect(0)
+    const readRays = options.rays ? world.prepareRays(options.rays) : undefined
     const snapshot = (step: number, contacts = world.contacts()) => ({
       step,
       ...(options.energy || stop?.kind === 'energyGain' ? { energy: world.energy() } : {}),
@@ -1068,7 +1079,7 @@ export async function simulate(
       transforms: world.transforms(),
       ...(observe.length ? { motion: monitor.motion() } : {}),
       ...(options.casts ? world.castReport(options.casts) : {}),
-      ...(options.rays ? { hits: world.castRays(options.rays) } : {}),
+      ...(readRays ? { hits: readRays() } : {}),
       ...(world.hasForces ? { appliedLoads: world.appliedLoads() } : {}),
       ...(world.hasStrands ? { strands: world.strandState() } : {}),
       ...(world.hasCloth ? { cloth: world.clothState() } : {}),
@@ -1087,7 +1098,7 @@ export async function simulate(
         if (hit) breakpoint = { kind: 'joint', tick: step, ...hit }
       }
       if (fiberStop) breakpoint = fiberStop(step)
-      if (castStop) breakpoint = castStop(step)
+      if (queryStop) breakpoint = queryStop(step)
       if (sensorStop) breakpoint = sensorStop(step)
       if (verification) breakpoint = verification.inspect()
       if (stop?.kind === 'solver') breakpoint = world.solverHit()

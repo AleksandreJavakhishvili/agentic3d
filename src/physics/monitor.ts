@@ -1,3 +1,4 @@
+import { expandRays, type RayBatch, type RayHit } from './rays.js'
 import type { ShapeCast, ShapeHit } from './shape-casts.js'
 import { jointResidualStop, type JointResidualHit } from './joint-residual.js'
 import { crossingFields, type Crossing } from './joint-crossing.js'
@@ -99,21 +100,31 @@ export function monitorSolver(input: SolverStop, solver: Solver) {
   }
 }
 
+const queryFields = (max: number) => ({
+  index: z
+    .union([z.int().min(0).max(max), z.literal('any')])
+    .describe(
+      'Zero-based query index or any for the first matching index across the batch. Checked after every completed tick.',
+    ),
+  phase: z
+    .enum(['hit', 'miss', 'enter', 'exit', 'change'])
+    .describe(
+      'Match a hit, miss, transition into or out of range, or a change of nearest collider pair.',
+    ),
+  withinMm: z
+    .number()
+    .nonnegative()
+    .max(1e9)
+    .optional()
+    .describe(
+      'Count a hit only when its distance is at most this many mm. The breakpoint retains both original readings.',
+    ),
+})
+
 export const simulationStop = z.discriminatedUnion('kind', [
   physicalStop,
-  z.strictObject({
-    kind: z.literal('cast'),
-    index: z
-      .int()
-      .min(0)
-      .max(31)
-      .describe('Zero-based index in casts. Checked after every completed tick.'),
-    phase: z
-      .enum(['hit', 'miss', 'enter', 'exit', 'change'])
-      .describe(
-        'Match a hit or miss, a miss-to-hit or hit-to-miss transition, or any change of the nearest collider pair.',
-      ),
-  }),
+  z.strictObject({ kind: z.literal('cast'), ...queryFields(31) }),
+  z.strictObject({ kind: z.literal('ray'), ...queryFields(127) }),
   z.strictObject({ kind: z.literal('joint'), ...crossingFields }),
   z
     .strictObject({
@@ -166,10 +177,17 @@ export const simulationStop = z.discriminatedUnion('kind', [
 ])
 export type SimulationStop = z.output<typeof simulationStop>
 
-type CastStop = Extract<SimulationStop, { kind: 'cast' }>
+type QueryStop = Extract<SimulationStop, { kind: 'cast' | 'ray' }>
+type QueryHit<K extends QueryStop['kind'], H> = Extract<QueryStop, { kind: K }> & {
+  index: number
+  tick: number
+  previous: H | null
+  current: H | null
+}
 type ContactStop = Extract<SimulationStop, { kind: 'contact' | 'selfContact' }>
 export type SimulationHit =
-  | (CastStop & { tick: number; previous: ShapeHit | null; current: ShapeHit | null })
+  | QueryHit<'cast', ShapeHit>
+  | QueryHit<'ray', RayHit>
   | PhysicalHit
   | SolverHit
   | JointResidualHit
@@ -286,33 +304,74 @@ export function monitorSensor(
     return event ? { ...stop, tick, substep: event.substep } : null
   }
 }
-export function monitorCast(
-  world: Pick<PhysicsWorld, 'castShapes'>,
-  casts: ShapeCast[] | undefined,
-  stop: CastStop,
+function matchesQuery(
+  stop: QueryStop,
+  before: RayHit | ShapeHit | null,
+  after: RayHit | ShapeHit | null,
 ) {
-  const query = casts?.[stop.index]
-  if (!query) throw Error('Missing casts entry at index ' + stop.index)
-  // Only the selected query needs to run between samples. The saved frame
-  // still carries all requested queries and their full verification reports.
-  const watch = [{ ...query, verify: false }]
-  let last = world.castShapes(watch)[0]
-  return (tick: number) => {
-    const previous = last
-    const current = world.castShapes(watch)[0]
-    last = current
-    const match = {
-      hit: current !== null,
-      miss: current === null,
-      enter: previous === null && current !== null,
-      exit: previous !== null && current === null,
-      change:
+  const limit = stop.withinMm ?? Infinity
+  const previous = before && before.distance <= limit ? before : null
+  const current = after && after.distance <= limit ? after : null
+  switch (stop.phase) {
+    case 'hit':
+      return current !== null
+    case 'miss':
+      return current === null
+    case 'enter':
+      return previous === null && current !== null
+    case 'exit':
+      return previous !== null && current === null
+    case 'change':
+      return (
         previous?.body !== current?.body ||
         previous?.part !== current?.part ||
-        previous?.sourcePart !== current?.sourcePart,
-    }[stop.phase]
-    return match ? { ...stop, tick, previous, current } : null
+        previous?.sourcePart !== current?.sourcePart
+      )
   }
+}
+
+// Capture tick zero once, then compare each slot with its own prior reading.
+// Preserve raw distances when a threshold, rather than a miss, caused a transition.
+function watchQueries<Q, H extends RayHit | ShapeHit, S extends QueryStop>(
+  stop: S,
+  queries: Q[],
+  prepare: (batch: Q[]) => () => (H | null)[],
+) {
+  const index = stop.index
+  if (!queries.length || (index !== 'any' && !queries[index]))
+    throw Error('Missing ' + stop.kind + 's entry at index ' + index)
+  const batch = index === 'any' ? queries : [queries[index]]
+  const read = prepare(batch)
+  let last = read()
+  return (tick: number) => {
+    const prior = last
+    last = read()
+    for (let i = 0; i < last.length; i++) {
+      const previous = prior[i],
+        current = last[i]
+      if (matchesQuery(stop, previous, current))
+        return { ...stop, index: index === 'any' ? i : index, tick, previous, current }
+    }
+    return null
+  }
+}
+
+export function monitorQueries(
+  world: Pick<PhysicsWorld, 'prepareShapes' | 'prepareRays'>,
+  options: { casts?: ShapeCast[]; rays?: RayBatch },
+  stop?: { kind: string },
+): ((tick: number) => SimulationHit | null) | undefined {
+  if (stop?.kind !== 'cast' && stop?.kind !== 'ray') return
+  const query = simulationStop.parse(stop)
+  if (query.kind === 'ray')
+    return watchQueries(query, options.rays ? expandRays(options.rays) : [], world.prepareRays)
+  // Skip verification between samples. Saved frames retain the full report.
+  if (query.kind === 'cast')
+    return watchQueries(
+      query,
+      (options.casts ?? []).map((c) => ({ ...c, verify: false })),
+      world.prepareShapes,
+    )
 }
 
 export function monitorContact(frame: Frame, stop: ContactStop) {

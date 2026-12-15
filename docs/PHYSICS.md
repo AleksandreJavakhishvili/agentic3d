@@ -296,6 +296,19 @@ At tick zero, `hits` lists rail1, rail3, rail4, rail0 and rail0. The angles are 
 - Set `arcDegrees` above zero and below 360 for a centered scan including both endpoints. Odd counts include the center direction. At exactly 360 the first ray points along `direction`, then advances by 360/count degrees without repeating the first ray.
 - Set `axis` to rotate about a different axis in the selected query space. Rotation follows the right-hand rule. Use a perpendicular axis for a flat fan. An oblique axis creates a cone. Parallel axes are rejected.
 
+### Repeated SDK measurements
+
+On a live physics world or game session, prepare a batch once and call the returned function after each step. It captures the query inputs. Every reading uses current poses, velocities, enabled bodies and filters. The reader expires when the world is freed. Use `castReport` when you need full ordering or miss evidence.
+
+```ts
+const forward = { from: 'kart', space: 'local' as const, maxDistance: 180 }
+const scan = world.prepareRays({ ...forward, direction: [0, 1, 0], count: 5, arcDegrees: 120 })
+const sweep = world.prepareShapes([{ ...forward, direction: [0, 1, 0], exclude: ['west', 'east', 'bridge'] }])
+world.step()
+const hits = scan()
+const [obstacle] = sweep()
+```
+
 ## Sweep a shape
 
 Use `world.castShapes(queries)` or `session.castShapes(queries)` to check clearance without advancing time. In `simulate` and `trace_game`, supply 1–32 queries as `casts`. Each sample returns `castHits` in input order. Every cast counts against the sample budget.
@@ -364,14 +377,29 @@ The solver subtracts each target's travel from the probe's travel. The hit cente
 
 #### Stop when a probe changes
 
-Use `stop.kind: "cast"` in `simulate` or `trace_game`. Set `index` to a zero-based entry in `casts`. The engine checks that entry after every completed tick, even when `stride` skips the tick. Tick zero establishes the starting state. The stop includes the previous and current fast hits, either of which can be null. The final saved sample includes all queries with their requested verification.
+Use `stop.kind: "ray"` for a ray list or fan, or `stop.kind: "cast"` for shape casts in `simulate` and `trace_game`. Set `index` to one zero-based slot or `"any"` for the whole batch. Tick zero establishes each slot's starting reading. Every completed tick compares each watched slot with its own prior reading, even between saved samples. The first matching tick wins and ties go to the lowest matching index. This can miss a crossing that occurs entirely within one tick.
+
+An optional `withinMm` makes a reading count as a hit only when its distance is at or below that threshold. It leaves the original query range unchanged. For a timed cast this distance is probe travel, so even a future hit on a stationary probe has zero distance. The breakpoint includes the matched numeric index and both raw readings, `previous` and `current`. Either can be null. The final saved sample includes the whole batch and any requested cast verification.
 
 | Phase | First completed tick that matches |
 | --- | --- |
-| `hit` or `miss` | The selected query returns a hit or null, respectively |
-| `enter` | A miss becomes a hit |
-| `exit` | A hit becomes a miss |
-| `change` | A hit appears, disappears or switches body, target part or source part |
+| `hit` or `miss` | A watched query currently qualifies or fails to qualify, respectively |
+| `enter` | A reading begins to qualify |
+| `exit` | A reading stops qualifying |
+| `change` | A qualifying hit appears, disappears or switches body, target part or source part |
+
+With `index: "any"`, a single empty slot satisfies `miss`. A fan can have several occupied slots when another one enters or exits. To watch the forward ray alone in this five-ray example, set `index` to 2.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/canal-sprint.json >/dev/null
+  node -p "JSON.stringify({...require('./examples/replays/canal-sprint.json'),stride:300,rays:{from:'kart',space:'local',origin:[0,0,-2],direction:[0,1,0],maxDistance:180,count:5,arcDegrees:120,includeSensors:true},stop:{kind:'ray',index:'any',phase:'enter',withinMm:25}})" | npm run -s x trace_game -
+)
+```
+
+In this replay ray 3 sees gate1 move from 25.72 to 24.71 mm away on tick 250. The trace saves ticks 0 and 250.
 
 For an overlap check at the simulated pose, set `maxDistance: 0` and omit both direction and duration. The marble starts well above this probe. A horizontal extrapolation at tick zero misses it. Under gravity the marble falls into the probe before the first scheduled sample.
 
