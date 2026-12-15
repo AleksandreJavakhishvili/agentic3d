@@ -12,6 +12,11 @@
         "rmsMm": 3.477059471196972e-13,
         "identical": true
       },
+      "nativeEntry": {
+        "peakMm": 1.8189894035458565e-12,
+        "rmsMm": 3.477059471196972e-13,
+        "identical": true
+      },
       "rapier": {
         "peakMm": 10.21875,
         "rmsMm": 5.924328737909314,
@@ -27,6 +32,11 @@
       "name": "rest",
       "hz": 60,
       "native": {
+        "peakMm": 1.4210854715202004e-14,
+        "rmsMm": 9.965885870404302e-15,
+        "identical": true
+      },
+      "nativeEntry": {
         "peakMm": 1.4210854715202004e-14,
         "rmsMm": 9.965885870404302e-15,
         "identical": true
@@ -50,6 +60,11 @@
         "rmsMm": 18.7158265874284,
         "identical": true
       },
+      "nativeEntry": {
+        "peakMm": 6.821210263296962e-13,
+        "rmsMm": 2.936133322346077e-13,
+        "identical": true
+      },
       "rapier": {
         "peakMm": 136.38817568790125,
         "rmsMm": 52.96377153812504,
@@ -65,6 +80,11 @@
       "name": "roll",
       "hz": 60,
       "native": {
+        "peakMm": 2.2925500607478546e-13,
+        "rmsMm": 7.198702077682709e-14,
+        "identical": true
+      },
+      "nativeEntry": {
         "peakMm": 2.2925500607478546e-13,
         "rmsMm": 7.198702077682709e-14,
         "identical": true
@@ -88,6 +108,11 @@
         "rmsMm": 2.0172251996692335e-13,
         "identical": true
       },
+      "nativeEntry": {
+        "peakMm": 6.821210263296962e-13,
+        "rmsMm": 2.0172251996692335e-13,
+        "identical": true
+      },
       "rapier": {
         "peakMm": 5.109375,
         "rmsMm": 2.9560748122101543,
@@ -103,6 +128,11 @@
       "name": "rest",
       "hz": 120,
       "native": {
+        "peakMm": 1.4210854715202004e-14,
+        "rmsMm": 1.0006982481336455e-14,
+        "identical": true
+      },
+      "nativeEntry": {
         "peakMm": 1.4210854715202004e-14,
         "rmsMm": 1.0006982481336455e-14,
         "identical": true
@@ -126,6 +156,11 @@
         "rmsMm": 12.204857942324686,
         "identical": true
       },
+      "nativeEntry": {
+        "peakMm": 4.547473508864641e-13,
+        "rmsMm": 1.4292829835229285e-13,
+        "identical": true
+      },
       "rapier": {
         "peakMm": 96.989786394161,
         "rmsMm": 38.902306648404,
@@ -141,6 +176,11 @@
       "name": "roll",
       "hz": 120,
       "native": {
+        "peakMm": 4.655004020764636e-13,
+        "rmsMm": 2.534094368218903e-13,
+        "identical": true
+      },
+      "nativeEntry": {
         "peakMm": 4.655004020764636e-13,
         "rmsMm": 2.534094368218903e-13,
         "identical": true
@@ -164,6 +204,11 @@
         "rmsMm": 3.1243126427682847e-13,
         "identical": true
       },
+      "nativeEntry": {
+        "peakMm": 9.094947017729282e-13,
+        "rmsMm": 3.1243126427682847e-13,
+        "identical": true
+      },
       "rapier": {
         "peakMm": 2.559326171875,
         "rmsMm": 1.4772791695830052,
@@ -179,6 +224,11 @@
       "name": "rest",
       "hz": 240,
       "native": {
+        "peakMm": 1.4210854715202004e-14,
+        "rmsMm": 1.0027722363649983e-14,
+        "identical": true
+      },
+      "nativeEntry": {
         "peakMm": 1.4210854715202004e-14,
         "rmsMm": 1.0027722363649983e-14,
         "identical": true
@@ -202,6 +252,11 @@
         "rmsMm": 12.161154574767117,
         "identical": true
       },
+      "nativeEntry": {
+        "peakMm": 9.094947017729282e-13,
+        "rmsMm": 2.9136961890631303e-13,
+        "identical": true
+      },
       "rapier": {
         "peakMm": 42.50414460373588,
         "rmsMm": 17.0339308722085,
@@ -217,6 +272,11 @@
       "name": "roll",
       "hz": 240,
       "native": {
+        "peakMm": 2.0757700675146045e-12,
+        "rmsMm": 8.513381492386689e-13,
+        "identical": true
+      },
+      "nativeEntry": {
         "peakMm": 2.0757700675146045e-12,
         "rmsMm": 8.513381492386689e-13,
         "identical": true

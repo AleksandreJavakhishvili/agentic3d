@@ -38,7 +38,9 @@ function bullet() {
     rmSync(dir, { recursive: true, force: true })
   }
 }
-async function trajectory(backend, { parts, hz, mass, gravity, friction, restitution }) {
+async function trajectory(mode, { parts, hz, mass, gravity, friction, restitution }) {
+  const solver =
+    mode === 'nativeEntry' ? { backend: 'native', contactTiming: 'entry' } : { backend: mode }
   const bodies = Object.fromEntries(
     Object.entries(parts).map(([key, { shape }]) => [
       key,
@@ -47,7 +49,7 @@ async function trajectory(backend, { parts, hz, mass, gravity, friction, restitu
         type: key === 'ball' ? 'dynamic' : 'fixed',
         friction,
         restitution,
-        ...(key === 'ball' ? { mass, velocity: [0, 0, 0] } : {}),
+        ...(key === 'ball' ? { mass, ccd: true, velocity: [0, 0, 0] } : {}),
       },
     ]),
   )
@@ -55,7 +57,7 @@ async function trajectory(backend, { parts, hz, mass, gravity, friction, restitu
     evaluate({
       ...template,
       parts,
-      physics: { backend, bodies, dt: 1 / hz, substeps: 1, gravity: [0, 0, -gravity] },
+      physics: { ...solver, bodies, dt: 1 / hz, substeps: 1, gravity: [0, 0, -gravity] },
     }),
   )
   try {
@@ -73,7 +75,7 @@ const results = []
 for (const [i, c] of cases.entries()) {
   const { name, hz } = c
   const row = { name, hz }
-  for (const backend of ['native', 'rapier', 'bullet']) {
+  for (const backend of ['native', 'nativeEntry', 'rapier', 'bullet']) {
     const samples = backend === 'bullet' ? runs[i].samples : await trajectory(backend, c)
     const identical =
       backend === 'bullet' ? runs[i].identical : isDeepStrictEqual(samples, await trajectory(backend, c))
