@@ -2,7 +2,7 @@ import { Line3, Vector3 } from 'three'
 import { z } from 'zod'
 import type { PhysicsInput } from '../physics.js'
 import { collider } from './collider.js'
-import { sweepConvex, type Convex } from './convex-cast.js'
+import { sweepConvex, type CastContact, type Convex } from './convex-cast.js'
 import type { meshReader } from './mesh-reader.js'
 import { fitted, meshTargets } from './shape-casts.js'
 import { canCollide } from './layers.js'
@@ -26,6 +26,7 @@ export type WalkInput = z.input<typeof command>
 export type WalkState = {
   grounded: boolean
   ground: string | null
+  groundTriangle?: number
   verticalSpeed: number
   stepped: boolean
   blocked: boolean
@@ -53,7 +54,8 @@ function sweepPlatform(
   origin: Vector3,
   axis: Vector3,
   travel: number,
-) {
+  supportBelow?: number,
+): (CastContact & { triangle?: number }) | null {
   if (platform.primitive) {
     const target = body === platform.body ? platform.primitive : fitted(body)
     return sweepConvex(rider, origin, axis, target, body.center, travel)
@@ -67,6 +69,9 @@ function sweepPlatform(
     radius: rider.bound,
   })) {
     const hit = sweepConvex(rider, origin, axis, face.fixed, face.center, travel)
+    // A downward reseating cast starts above the whole mesh. An overhead
+    // deck is a ceiling, even when its top is the first face along that ray.
+    if (supportBelow !== undefined && hit?.point && hit.point[2] > supportBelow) continue
     if (!hit || (hit.normal && new Vector3(...hit.normal).dot(axis) >= -1e-7)) continue
     if (
       !best ||
@@ -77,10 +82,10 @@ function sweepPlatform(
       index = face.triangle
     }
   }
-  return best
+  return best && { ...best, triangle: index }
 }
 
-// Find the first contact from above the moving piece at a fixed world XY.
+// Find the highest support below the predicted rider center at a fixed world XY.
 // The probe stays upright, including when the deck pitches beneath it.
 function seat(
   platform: Platform,
@@ -94,16 +99,26 @@ function seat(
   const center = instance.center.clone().applyQuaternion(rotation).add(pose.position)
   const range = rider.bound + body.half.length() + skin * 5
   const top = position.clone().setZ(center.z + range)
+  const predicted = { ...body, center, rotation, inverse: rotation.clone().invert() }
   const hit = sweepPlatform(
     platform,
-    { ...body, center, rotation, inverse: rotation.clone().invert() },
+    predicted,
     rider,
     top,
     vertical(-1),
     2 * range,
+    position.z + 5 * skin,
   )
   if (!hit?.normal || hit.normal[2] <= 1e-7) return
-  return { height: top.z - hit.distance + skin / hit.normal[2], up: hit.normal[2] }
+  const height = top.z - hit.distance + skin / hit.normal[2]
+  // The platform is excluded from the ordinary carry sweep. Check that
+  // another face on the same mesh leaves room for the upright rider.
+  if (
+    !platform.primitive &&
+    sweepPlatform(platform, predicted, rider, position.clone().setZ(height), vertical(-1), 0)
+  )
+    throw Error('Walking character trapped above ' + instance.owner)
+  return { height, up: hit.normal[2], triangle: hit.triangle }
 }
 
 // Transport the point directly below the center on the contact plane.
@@ -129,7 +144,8 @@ function platformPath(
     const pose = drive(time)
     const delta = pose.rotation.clone().multiply(inverse)
     const point = local.clone().applyQuaternion(pose.rotation).add(pose.position)
-    if (Math.hypot(delta.x, delta.y) <= 1e-8) return point.add(vertical(height))
+    point.z += height
+    if (Math.hypot(delta.x, delta.y) <= 1e-8) return point
     const contact = seat(platform, pose, point, rider, skin)
     if (contact) return point.setZ(contact.height)
   }
@@ -177,7 +193,9 @@ function advance(
     const range = travel.length()
     if (!range) return
     const direction = travel.clone().divideScalar(range)
-    let best: { distance: number; normal: Vector3; name: string; platform: Platform } | undefined
+    let best:
+      | { distance: number; normal: Vector3; name: string; platform: Platform; triangle?: number }
+      | undefined
     for (const platform of obstacles) {
       const name = platform.instance.owner
       if (name === skip) continue
@@ -192,7 +210,8 @@ function advance(
       if (!hit || (best && hit.distance >= best.distance)) continue
       if (!hit.normal) throw Error('Walking collider overlaps ' + name)
       const normal = new Vector3(...hit.normal)
-      if (normal.dot(direction) < -1e-7) best = { distance: hit.distance, normal, name, platform }
+      if (normal.dot(direction) < -1e-7)
+        best = { distance: hit.distance, normal, name, platform, triangle: hit.triangle }
     }
     if (!best) return
     const fraction = Math.max(0, (best.distance - skin / -best.normal.dot(direction)) / range)
@@ -280,6 +299,7 @@ function advance(
       } else state.verticalSpeed = 0
     } else position.z += dz
   }
+  let groundTriangle = support?.triangle
   if (support?.platform.instance.turn && support.platform.instance.drive) {
     const { platform, normal, name } = support
     if (state.grounded) {
@@ -296,6 +316,7 @@ function advance(
     // Recheck the finite face at the actual destination, including a
     // truncated path or a steep surface sliding under an airborne walker.
     const contact = seat(platform, support.platform.instance.drive(end), position, shape, skin)
+    groundTriangle = contact?.triangle
     if (contact && contact.height > position.z + tolerance) {
       const rise = vertical(contact.height - position.z)
       const ceiling = cast(position, rise, name)
@@ -307,6 +328,8 @@ function advance(
       state.ground = null
     }
   }
+  if (state.grounded && groundTriangle !== undefined) state.groundTriangle = groundTriangle
+  else delete state.groundTriangle
   return position.sub(body.center)
 }
 
