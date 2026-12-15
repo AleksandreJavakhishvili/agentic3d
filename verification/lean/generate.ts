@@ -133,6 +133,7 @@ for (const source of [
   'HingePose',
   'JointClock',
   'JointSetup',
+  'JointMotion',
   'InertiaSymmetry',
   'CompoundImpact',
   'ContactGeometry',

@@ -214,7 +214,7 @@ export function jointStatements(
     }
   }
   const enc = literals(values)
-  const { literal: n, vector: v, scale: s } = enc
+  const { literal: n, vector: v, rotation, scale: s } = enc
   const lines: string[] = []
   const rows = joints.map((r, i) => {
     const ref = 'reaction' + index + '_' + i
@@ -296,7 +296,6 @@ export function jointStatements(
         '] = true := by decide +kernel',
     )
   }
-  const rotation = (q: number[]) => '⟨' + v(q.slice(0, 3)) + ',' + n(q[3]) + '⟩'
   joints.forEach((r, i) => {
     if (!r.mounts) return
     const mounts = r.mounts.map(

@@ -6,6 +6,7 @@ import { exportDirectory } from '../workspace.js'
 import type { Frame } from '../types.js'
 import { inputSchema, type Recording } from '../game/inputs.js'
 import { maxTicks, totalTicks } from '../recording.js'
+import { motionLimits, motionSource } from './joint-motion.js'
 import { literals } from './lean-values.js'
 import { checkContactSource, specification } from './certificate.js'
 import {
@@ -22,6 +23,7 @@ export const jointRequest = z
   .strictObject({
     tick,
     poseLimits: poseLimits.optional(),
+    motionLimits: motionLimits.optional(),
     throughTick: tick.optional(),
     check: z.boolean().optional(),
   })
@@ -29,7 +31,13 @@ export const jointRequest = z
 // Timed packets keep the standalone equation source compatible with prior SDK versions.
 const timed = 11
 export const timedPose = 12
-const packetVersion = z.union([jointVersion, z.literal(timed), z.literal(timedPose)])
+export const timedMotion = 13
+const packetVersion = z.union([
+  jointVersion,
+  z.literal(timed),
+  z.literal(timedPose),
+  z.literal(timedMotion),
+])
 const division = z.int().min(1).max(512)
 const stamp = z.strictObject({
   tick,
@@ -42,6 +50,7 @@ const schema = z.strictObject({
   version: packetVersion,
   tickSeconds: z.number().positive().optional(),
   poseLimits: poseLimits.optional(),
+  motionLimits: motionLimits.optional(),
   tick,
   backend: z.literal('native'),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -130,10 +139,19 @@ export async function jointPacket(data: string) {
   validateClock(packet)
   const { samples, version, clock } = packet
   // jointSource validates every solve before we inspect or compile its fields.
+  if ((version === timedMotion) !== !!packet.motionLimits)
+    throw Error('Joint motion limits require packet version 13 and vice versa')
+  const withPose = version === timedPose || (version === timedMotion && !!packet.poseLimits)
   const equations =
-    version === timed ? defaultJointVersion : version === timedPose ? latestJointVersion : version
-  const source =
+    version === timed || version === timedPose || version === timedMotion
+      ? withPose
+        ? latestJointVersion
+        : defaultJointVersion
+      : version
+  const base =
     (await jointSource(samples, equations, packet.poseLimits)) + (await intervalSource(packet))
+  const motion = packet.motionLimits && (await motionSource(samples, packet.tick, packet.motionLimits))
+  const source = base + (motion?.source ?? '')
   const mounts = samples.flatMap((s) => s.joints)
   const controlChecks = mounts.filter((j) => j.control).length
   async function report(check: boolean, sceneReplayed = false) {
@@ -150,6 +168,17 @@ export async function jointPacket(data: string) {
       solves: samples.length,
       ...(packet.tickSeconds && { tickSeconds: packet.tickSeconds, intervalChecks: samples.length }),
       controlChecks,
+      ...(motion && {
+        motionChecks: motion.checks,
+        motionLimits: packet.motionLimits,
+        firstMotionSolve: motion.first,
+      }),
+      ...(motion &&
+        'failedEndpoint' in result &&
+        result.failedEndpoint !== undefined &&
+        (result.failedCheck === 'jointDisplacement' || result.failedCheck === 'jointTurn') && {
+          failedBody: motion.names[result.failedEndpoint],
+        }),
       ...(packet.poseLimits && { poseLimits: packet.poseLimits, poseChecks: mounts.length }),
       ...('failedEndpoint' in result &&
         result.failedEndpoint !== undefined &&
@@ -177,7 +206,11 @@ export function jointRecording(
   frame: Frame,
   request: z.infer<typeof jointRequest>,
   runs?: Recording['inputs'],
-  version: z.infer<typeof packetVersion> = request.poseLimits ? timedPose : timed,
+  version: z.infer<typeof packetVersion> = request.motionLimits
+    ? timedMotion
+    : request.poseLimits
+      ? timedPose
+      : timed,
 ) {
   const { tick, throughTick = tick } = request
   if (throughTick < tick || throughTick - tick >= 512)
@@ -224,6 +257,7 @@ export function jointRecording(
     return JSON.stringify({
       version,
       poseLimits: request.poseLimits,
+      motionLimits: request.motionLimits,
       tick,
       ...(version >= timed && { tickSeconds: frame.scene.physics!.dt }),
       backend: 'native',

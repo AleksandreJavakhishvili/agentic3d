@@ -326,7 +326,7 @@ export const commands = {
     (_, input) => calibrateRestitution(input),
   ),
   review_joints: command(
-    'Check new pose limits on saved native joint observations without running the scene. Export a separate replayable certificate and review manifest.',
+    'Check pose or between-solve motion limits on saved native joint observations without running the scene. Export a separate replayable certificate and review manifest.',
     reviewJointsShape,
     (_, input) => reviewJoints(input),
   ),

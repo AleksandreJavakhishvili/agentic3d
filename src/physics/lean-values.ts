@@ -17,5 +17,6 @@ export function literals(values: number[]) {
     return n < 0n ? `(${n})` : String(n)
   }
   const vector = (v: number[]) => '⟨' + v.map(literal).join(', ') + '⟩'
-  return { scale: String(1n << BigInt(shift)), literal, vector, integer, shift }
+  const rotation = (q: number[]) => '⟨' + vector(q.slice(0, 3)) + ',' + literal(q[3]) + '⟩'
+  return { scale: String(1n << BigInt(shift)), literal, vector, rotation, integer, shift }
 }

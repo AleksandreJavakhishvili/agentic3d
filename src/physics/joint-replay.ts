@@ -7,7 +7,14 @@ import { evaluate } from '../scene.js'
 import { createSession, runInputs } from '../game/session.js'
 import { packetReference, readWorkspacePacket } from './certificate.js'
 import { latestJointVersion, poseLimits } from './joint-certificate.js'
-import { exportJointPacket, jointRecording, jointPacket, timedPose } from './joint-packet.js'
+import { motionLimits } from './joint-motion.js'
+import {
+  exportJointPacket,
+  jointRecording,
+  jointPacket,
+  timedPose,
+  timedMotion,
+} from './joint-packet.js'
 
 export async function captureJointData(
   scene: Record<string, unknown>,
@@ -18,7 +25,7 @@ export async function captureJointData(
   const throughTick = packet?.throughTick ?? tick
   const recording = jointRecording(
     frame,
-    { tick, throughTick, poseLimits: packet?.poseLimits },
+    { tick, throughTick, poseLimits: packet?.poseLimits, motionLimits: packet?.motionLimits },
     packet?.inputs,
     packet?.version,
   )
@@ -105,7 +112,8 @@ export async function verifyJoints(input: z.output<z.ZodObject<typeof verifyJoin
 
 export const reviewJointsShape = {
   ...packetReference,
-  poseLimits,
+  poseLimits: poseLimits.optional(),
+  motionLimits: motionLimits.optional(),
   check: z
     .boolean()
     .default(true)
@@ -116,23 +124,40 @@ export async function reviewJoints(input: z.output<z.ZodObject<typeof reviewJoin
   const { packet } = await jointPacket(data)
   if (packet.version < 6)
     throw Error('Joint review requires a recording with solve timestamps (version 6 or later)')
+  if (!input.poseLimits && !input.motionLimits) throw Error('Provide poseLimits or motionLimits')
+  if (input.motionLimits && !packet.tickSeconds) throw Error('Joint motion requires a timed packet')
   // Preserve input key order for exact replay, including actions with optional fields.
-  const { version, poseLimits: previous, ...observations } = JSON.parse(data) as typeof packet
+  const {
+    version,
+    poseLimits: previous,
+    motionLimits: priorMotion,
+    ...observations
+  } = JSON.parse(data) as typeof packet
+  const motion = input.motionLimits ?? priorMotion
+  const pose = input.poseLimits ?? previous
   const candidate = JSON.stringify({
-    version: packet.tickSeconds ? timedPose : latestJointVersion,
-    poseLimits: input.poseLimits,
+    version: motion ? timedMotion : packet.tickSeconds ? timedPose : latestJointVersion,
+    poseLimits: pose,
+    motionLimits: motion,
     ...observations,
   })
   const revision = Number(input.packetId.slice(1, input.packetId.indexOf('-')))
   if (!Number.isSafeInteger(revision)) throw Error('Invalid packet revision')
   const certificate = await exportJointPacket(revision, candidate, raw, input.check)
   const review = {
-    parent: { packetId: input.packetId, sha256: input.sha256, version, poseLimits: previous },
+    parent: {
+      packetId: input.packetId,
+      sha256: input.sha256,
+      version,
+      ...(previous && { poseLimits: previous }),
+      ...(priorMotion && { motionLimits: priorMotion }),
+    },
     candidate: {
       packetId: certificate.packetId,
       sha256: certificate.sha256,
       version: certificate.version,
-      poseLimits: input.poseLimits,
+      ...(pose && { poseLimits: pose }),
+      ...(motion && { motionLimits: motion }),
     },
   }
   const manifest = join(dirname(certificate.observations), 'review.json')

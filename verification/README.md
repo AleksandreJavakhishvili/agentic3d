@@ -572,6 +572,7 @@ The action fires after tick 162. The slider target changes from 0 to 20 mm for t
 
 - `tick` starts at 1. `throughTick` is inclusive and defaults to `tick`. Each configured substep must have at least one active joint solve. Early termination before the end of the range, missing substeps, more than 512 solves or over 1 MiB of observations fail the request.
 - The result gives paths to the effective scene, observations and generated Lean file. By default the status is `unchecked`. Set `check:true` to run Lean. A rejected solve includes its one-based `failedTick` and `failedSubstep` when the failing sample is known.
+- Version 13 adds [body motion limits](#joint-body-motion-limits) with optional pose checks.
 - Versions 11 and 12 add [interval coverage](#joint-interval-coverage) to the version 7 and version 10 equations respectively.
 - Version 10 checks limited hinge travel from the relative mount rotation and checks the sign of near-wrap coordinates.
 - Version 9 measures distance to a limited slider’s permitted segment using the two recorded mounts.
@@ -662,9 +663,19 @@ The verifier compares the projected direction with the stop’s half-angle direc
 
 Lean compares squared quantities by integer cross multiplication. The angular proxy is 2 tan(θ/2), which can reject a rotation close to the requested limit even if its angle in radians would pass. A singular half-turn fails the constrained rotation check. The trigonometric interpretation is outside the kernel proof. The bounds cover sampled poses at velocity solves only. Motion between samples and subsequent position corrections remain outside the certificate.
 
+### Joint body motion limits
+
+Request `{"steps":5,"jointCertificate":{"tick":1,"throughTick":5,"check":true,"motionLimits":{"maxLinearMmS":1000,"maxAngularRadS":100}}}` on the native Weighted Rotor. The two nonnegative limits apply to all bodies participating in active joints, including driven and fixed supports. A shared endpoint counts once per interval. Use a window with the same set of body names throughout. Split the window at a change of active endpoints.
+
+Starting at tick 1 checks the first solve against the recorded initial placements, including the rotated center offset. For later windows the first solve supplies the baseline, so at least two solves are required. The report gives the zero-based `firstMotionSolve` and the number of body intervals in `motionChecks`. A rejection can identify `failedBody`, tick, substep and subdivision.
+
+[JointMotion.lean](lean/JointMotion.lean) compares center displacement with the linear limit times interval duration. The shortest turn uses the relative quaternion and the integer half-angle series from the geometry checks. A permitted turn of π or more covers every endpoint orientation. The angular interpretation shares the series approximation limits below. These checks bound net displacement and turn. They cannot exclude a full revolution or an excursion and return between observations, establish instantaneous speed or prove the equations of motion. Use exact replay to check the observations against the authored scene.
+
+The [motor regression](../tests/joint-motion.test.ts) translates both endpoints 1,000 mm for one solve. The joint still has the same internal geometry. Motion verification rejects the displacement at the second subdivision.
+
 ### Review saved joint observations
 
-Use `review_joints` through the CLI, MCP or SDK to try another pair of limits on the same observations. It accepts native recording versions 6–12, checks the supplied observation digest and the saved scene digest, and exports a separate version 12 packet for timed recordings. Older recordings retain their original clock precision and produce version 10. The new pair replaces both previous limits. Keep the original packet to reproduce its verdict. The returned `manifest` points to a JSON comparison of packet IDs, observation digests, versions and limits.
+Use `review_joints` through the CLI, MCP or SDK to try another pair of limits on the same observations. It accepts native recording versions 6–13, checks the supplied observation digest and the saved scene digest, and exports a separate packet. Provide `poseLimits`, `motionLimits` or both. Each supplied pair replaces its prior values and omitted pairs are retained. Motion review needs timed evidence (version 11 or newer) and produces version 13. Pose-only review produces version 12 for timed evidence and version 10 for older recordings. Keep the original packet to reproduce its verdict. The returned `manifest` points to a JSON comparison of packet IDs, observation digests, versions and limits.
 
 ```ts
 const { packetId, sha256 } = trace.jointCertificate
