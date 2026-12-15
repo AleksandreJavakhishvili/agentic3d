@@ -58,7 +58,26 @@
         }
       ]
     },
-    "independentCheck": [
+    "footprint": {
+      "loadXY": [
+        0,
+        0
+      ],
+      "areaMm2": 7.902367372070146,
+      "vertices": 6,
+      "marginMm": 0.03839881200692555,
+      "limitingEdgeXY": [
+        [
+          51.44678533387866,
+          0.03839881200692555
+        ],
+        [
+          -51.44678533387866,
+          0.03839881200692555
+        ]
+      ]
+    },
+    "namedContacts": [
       {
         "name": "part6",
         "clearance": 0,
@@ -68,6 +87,28 @@
         "name": "part43",
         "clearance": 0,
         "state": "contact"
+      }
+    ],
+    "sensitivity": [
+      {
+        "tolerance": 0.0001,
+        "centered": 0.0038398812006878486,
+        "shifted": -0.09616011879931216
+      },
+      {
+        "tolerance": 0.001,
+        "centered": 0.03839881200692555,
+        "shifted": -0.06160118799307446
+      },
+      {
+        "tolerance": 0.01,
+        "centered": 0.38398812006930255,
+        "shifted": 0.2839881200693025
+      },
+      {
+        "tolerance": 0.1,
+        "centered": 2.9221118123341165,
+        "shifted": 2.822111812334116
       }
     ]
   },
@@ -130,7 +171,26 @@
         }
       ]
     },
-    "independentCheck": [
+    "footprint": {
+      "loadXY": [
+        0,
+        0
+      ],
+      "areaMm2": 9.270057669890207,
+      "vertices": 8,
+      "marginMm": 0.03762840186910169,
+      "limitingEdgeXY": [
+        [
+          61.585714005673225,
+          0.03762840186910169
+        ],
+        [
+          -61.585714005673225,
+          0.03762840186910169
+        ]
+      ]
+    },
+    "namedContacts": [
       {
         "name": "part6",
         "clearance": 0.000029635063150124097,
@@ -140,6 +200,28 @@
         "name": "part107",
         "clearance": 0.000029635063150124097,
         "state": "contact"
+      }
+    ],
+    "sensitivity": [
+      {
+        "tolerance": 0.0001,
+        "centered": 0.002728581815694525,
+        "shifted": -0.09727141818430549
+      },
+      {
+        "tolerance": 0.001,
+        "centered": 0.03762840186910169,
+        "shifted": -0.06237159813089831
+      },
+      {
+        "tolerance": 0.01,
+        "centered": 0.3866266024031734,
+        "shifted": 0.2866266024031734
+      },
+      {
+        "tolerance": 0.1,
+        "centered": 3.0208919062288895,
+        "shifted": 2.9208919062288894
       }
     ]
   }

@@ -52,6 +52,8 @@ Serve this benchmark folder over HTTP to open index.html. The control output fol
 
 A geometry check after judging found that the first design's trim rings passed 0.182513 mm through the floor. Moving all 107 product objects together by that distance brought both rings to zero clearance. The other design's two lowest surfaces were 0.000030 mm above the floor, within the default 0.001 mm tolerance. No edit was needed there.
 
-The [measurements](clearance.json) cover both Agentic3D designs. The script checks native and WebAssembly agreement, independently clips the named contact meshes to the tolerance band and repeats the operation to check for drift. These are static placement checks. The Blender contact was not measured. The original artist renders and scores remain unchanged.
+The [measurements](clearance.json) cover both Agentic3D designs. The script checks native and WebAssembly agreement, uses the same Rust solver to clip the named contact meshes to the tolerance band and repeats the operation to check for drift. These are static placement checks. The Blender contact was not measured. The original artist renders and scores remain unchanged.
+
+At 0.001 mm tolerance, a vertical load at world XY [0, 0] has 0.0384 and 0.0376 mm of margin respectively. Moving that load 0.1 mm along Y puts it outside both polygons. With 0.01 mm tolerance the wider slices of the curved rims contain both load positions. The Floor contact tab shows four tolerances. This sensitivity limits any inference about actual balance, which also depends on mass distribution and how the rims deform.
 
 After generating both scenes, run `node --import tsx benchmarks/headphones/ground.ts /tmp/headphones-ground` from the studio root on a Metal host. Open `full.html` in the output folder to compare the original with the corrected render. The change is smaller than a pixel at the original camera scale.

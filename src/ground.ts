@@ -1,4 +1,4 @@
-import { supportState, footprintShape } from './support.js'
+import { supportState, supportShape, measureSupport } from './support.js'
 import { z } from 'zod'
 import { id } from './id.js'
 import { expandedParts } from './game/prefabs.js'
@@ -12,7 +12,8 @@ export const groundShape = {
   planeZ: z.number().optional().describe('Infinite horizontal plane in world mm instead of a floor box'),
   parts: selection.describe('Selected top-level authored parts including descendants'),
   instances: selection.describe('Selected prefab instances including descendants'),
-  tolerance: footprintShape.tolerance.describe('Allowed absolute clearance in mm'),
+  loadXY: supportShape.loadXY,
+  tolerance: supportShape.tolerance.describe('Allowed absolute clearance in mm'),
 }
 const spec = z.strictObject(groundShape)
 export type GroundOptions = z.input<typeof spec>
@@ -48,11 +49,16 @@ function offsets(
   })
   const contacts = lowest.filter((p) => supportState(p.clearance - clearance, tolerance) === 'contact')
   return {
-    clearance,
-    state: supportState(clearance, tolerance),
-    embedded: lowest.filter((p) => supportState(p.clearance, tolerance) === 'embedded').length,
-    lowestCount: contacts.length,
-    lowest: contacts.slice(0, 16),
+    contacts: lowest
+      .filter((p) => supportState(p.clearance, tolerance) === 'contact')
+      .map((p) => p.name),
+    summary: {
+      clearance,
+      state: supportState(clearance, tolerance),
+      embedded: lowest.filter((p) => supportState(p.clearance, tolerance) === 'embedded').length,
+      lowestCount: contacts.length,
+      lowest: contacts.slice(0, 16),
+    },
   }
 }
 
@@ -62,7 +68,7 @@ export function groundAssembly(source: Frame, args: GroundOptions, module?: WebA
   const { scene } = source
   if (scene.generator !== 'assembly' || scene.animation || scene.physics || scene.game)
     throw Error('Grounding requires a static assembly')
-  const { floor, planeZ, tolerance, parts, instances } = spec.parse(args)
+  const { floor, planeZ, tolerance, loadXY, parts, instances } = spec.parse(args)
   if ((floor === undefined) === (planeZ === undefined)) throw Error('Choose exactly one floor or planeZ')
   const box = floor ? scene.parts?.[floor] : undefined
   if (floor && (!box || box.shape !== 'box' || box.parent || box.rotation?.some((v) => v !== 0)))
@@ -90,7 +96,8 @@ export function groundAssembly(source: Frame, args: GroundOptions, module?: WebA
   })
   if (!names.length) throw Error('No objects selected for grounding')
   const measure = (frame: Frame) => offsets(frame, names, height, tolerance, floor, module)
-  const before = measure(source)
+  const original = measure(source)
+  const before = original.summary
   const deltaZ = before.state === 'contact' ? 0 : -before.clearance
   const moves = (keys: Set<string>, items: Record<string, { position: Position }>) =>
     Object.fromEntries(
@@ -107,11 +114,28 @@ export function groundAssembly(source: Frame, args: GroundOptions, module?: WebA
           ...(copies.size && { instances: moves(copies, scene.instances!) }),
         }
   const frame = deltaZ === 0 ? source : evaluate(patch(scene, changes))
-  const verified = deltaZ === 0 ? before : measure(frame)
+  const { summary: verified, contacts } = deltaZ === 0 ? original : measure(frame)
   if (verified.state !== 'contact') throw Error('Could not verify assembly placement')
+  function footprint(loadXY: [number, number]) {
+    const { areaMm2, vertices, marginMm, limitingEdgeXY } = measureSupport(
+      frame,
+      { objects: contacts, planeZ: height, tolerance, loadXY },
+      0,
+      module,
+    )
+    return { loadXY, areaMm2, vertices, marginMm, limitingEdgeXY }
+  }
   return {
     frame,
     changes,
-    report: { planeZ: height, tolerance, objects: names.length, deltaZ, before, verified },
+    report: {
+      planeZ: height,
+      tolerance,
+      objects: names.length,
+      deltaZ,
+      before,
+      verified,
+      ...(loadXY && { footprint: footprint(loadXY) }),
+    },
   }
 }

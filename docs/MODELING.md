@@ -334,6 +334,8 @@ Omit both selection arrays to move all eligible roots and prefab instances. Supp
 
 In each measurement, `clearance` is signed in mm, positive above the plane. The default tolerance is 0.001 mm. `embedded` counts objects extending below the tolerance band. `lowestCount` counts objects within tolerance of the assembly minimum. The first 16 appear in `lowest`, with one world point each. To check particular feet or measure a support polygon, use [support](#check-and-seat-supports).
 
+Add `loadXY: [0, 0]` to receive `report.footprint` for a hypothetical vertical load in world coordinates. The convex hull includes every verified contact within tolerance, even beyond the 16 displayed witnesses. The check accepts up to 2048 contacting objects and 500,000 contact mesh triangles. A negative `marginMm` places the load outside an edge. A line or point yields null. Curved surfaces can give very different margins as tolerance varies. The check neither moves parts horizontally nor estimates mass or compliance.
+
 For an in-memory project, `groundAssembly(evaluate(scene), { floor: 'plinth' })` returns the evaluated frame, position patch and report without writing a revision. An optional third argument accepts the compiled rigid WebAssembly module. See [the two headphone designs](../benchmarks/headphones/README.md#floor-contact).
 
 ## Check and seat supports

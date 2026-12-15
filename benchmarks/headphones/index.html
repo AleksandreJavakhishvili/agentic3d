@@ -80,6 +80,23 @@
     footer {
       border-top: 1px solid #ccc;
     }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+    td,
+    th {
+      padding: 8px 4px;
+      text-align: right;
+      border-bottom: 1px solid #ddd;
+    }
+    tr.default {
+      background: #e2eee6;
+    }
+    td.outside {
+      color: #952f16;
+    }
     a {
       color: inherit;
     }
@@ -87,7 +104,10 @@
   <small>AGENTIC3D &nbsp; / &nbsp; PRODUCT STUDIES</small>
   <header>
     <h1>Over-ear headphones</h1>
-    <nav><button>Artist renders</button><button>Design 1</button><button>Design 2</button></nav>
+    <nav>
+      <button>Artist renders</button><button>Design 1</button><button>Design 2</button
+      ><button>Floor contact</button>
+    </nav>
   </header>
   <p id="intro"></p>
   <main></main>
@@ -96,14 +116,52 @@
     <a href="brief.txt">Read the brief</a>
   </footer>
   <script type="module">
-    const [usage, metrics] = await Promise.all(
-      ['usage', 'metrics'].map(async (key) => (await fetch(key + '.json')).json()),
+    const [usage, metrics, clearance] = await Promise.all(
+      ['usage', 'metrics', 'clearance'].map(async (key) => (await fetch(key + '.json')).json()),
     )
     const modes = ['full', 'subject', 'blender'],
       titles = ['Agentic3D · Full model', 'Agentic3D · Automatic subject', 'Blender · Cycles']
     const buttons = document.querySelectorAll('button')
     function show(i) {
       buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)))
+      if (i === 3) {
+        document.querySelector('#intro').textContent =
+          'Margins in mm for a vertical load at the origin and shifted 0.1 mm along Y. Negative values fall outside the support polygon. Green marks the default contact tolerance.'
+        document.querySelector('main').innerHTML = clearance
+          .map(({ design, sensitivity, deltaZ }, j) => {
+            const cell = (value) =>
+              value === null
+                ? '<td>—</td>'
+                : '<td class="' + (value < 0 ? 'outside' : '') + '">' + value.toFixed(4) + '</td>'
+            return (
+              '<figure><img src="' +
+              design +
+              '/result.png" alt="Original headphones"><figcaption><h2>' +
+              titles[j] +
+              '</h2><p>' +
+              (deltaZ ? 'Raised ' + deltaZ.toFixed(4) + ' mm' : 'No adjustment needed') +
+              '</p><table><thead><tr><th>Tolerance</th><th>Centered</th><th>Shifted</th></tr></thead><tbody>' +
+              sensitivity
+                .map(
+                  ({ tolerance, centered, shifted }) =>
+                    '<tr class="' +
+                    (tolerance === 0.001 ? 'default' : '') +
+                    '"><th>' +
+                    tolerance +
+                    '</th>' +
+                    cell(centered) +
+                    cell(shifted) +
+                    '</tr>',
+                )
+                .join('') +
+              '</tbody></table></figcaption></figure>'
+            )
+          })
+          .join('')
+        document.querySelector('#notes').textContent =
+          'Original renders shown. Measurements use grounded geometry. A wider band includes more of each curved rim. These hypothetical loads omit mass distribution and deformation. Blender contact was unmeasured.'
+        return
+      }
       document.querySelector('#intro').textContent = i
         ? 'One Agentic3D design, two exposure choices. Both images use the same light paths, camera, materials and geometry.'
         : 'Three fresh agents worked from one brief at 1024 × 1024 and 64 samples. Select a design to isolate the effect of exposure.'
@@ -146,6 +204,6 @@
         : 'One trial per workflow. Timings cover the full artist tasks. Tokens include cached inputs. Controlled comparisons and reviews are excluded.'
     }
     buttons.forEach((b, i) => (b.onclick = () => show(i)))
-    show(0)
+    show(location.hash === '#contact' ? 3 : 0)
   </script>
 </html>

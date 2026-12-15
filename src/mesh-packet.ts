@@ -8,7 +8,7 @@ export function meshPacket(
   model: Model,
   names: string[],
   options: {
-    kernel: 'mesh_extents_v1' | 'visibility_v1'
+    kernel: 'mesh_extents_v1' | 'support_v1' | 'visibility_v1'
     prefix?: number[]
     suffix?: number[]
     minSize?: number

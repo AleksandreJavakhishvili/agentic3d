@@ -19,8 +19,9 @@ for (const [design, floor, objects] of [
 ] as const) {
   const read = (file: string) => readFileSync(new URL(design + '/' + file, import.meta.url))
   const source = evaluate(JSON.parse(read('scene.json').toString()))
-  const { frame, report } = groundAssembly(source, { floor })
-  assert.deepEqual(groundAssembly(source, { floor }, wasm).report, report)
+  const options = { floor, loadXY: [0, 0] as [number, number] }
+  const { frame, report } = groundAssembly(source, options)
+  assert.deepEqual(groundAssembly(source, options, wasm).report, report)
   const support = measureSupport(frame, {
     objects: [...objects],
     planeZ: report.planeZ,
@@ -29,7 +30,18 @@ for (const [design, floor, objects] of [
   assert.ok(support.allSeated)
   assert.equal(report.verified.embedded, 0)
   assert.equal(groundAssembly(frame, { floor }).report.deltaZ, 0)
-  reports.push({ design, floor, ...report, independentCheck: support.parts })
+  const sensitivity = [0.0001, 0.001, 0.01, 0.1].map((tolerance) => {
+    const measure = (y: number) =>
+      measureSupport(
+        frame,
+        { objects: [...objects], planeZ: report.planeZ, tolerance, loadXY: [0, y] },
+        0,
+      ).marginMm
+    const centered = measure(0)
+    if (tolerance === report.tolerance) assert.equal(centered, report.footprint?.marginMm)
+    return { tolerance, centered, shifted: measure(0.1) }
+  })
+  reports.push({ design, floor, ...report, namedContacts: support.parts, sensitivity })
   writeFileSync(join(out, design + '.json'), JSON.stringify(frame.scene))
   if (!report.deltaZ) continue
   const { png } = await traceImage(frame, {

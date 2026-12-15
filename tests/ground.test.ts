@@ -116,3 +116,27 @@ test(
     assert.equal(scene(...camera).parts![block].position[2], 3)
   },
 )
+
+test('grounded load uses all contact patches, even after the 16 displayed witnesses', () => {
+  const parts = Object.fromEntries(
+    Array.from({ length: 17 }, (_, i) => ['pad' + i, { ...box, position: [3 * i, 0, 5] }]),
+  )
+  const frame = evaluate({ ...example, parts })
+  const args = { planeZ: 0, loadXY: [48, 0] as [number, number] }
+  const result = groundAssembly(frame, args)
+  const { verified, footprint } = result.report
+  assert.equal(verified.lowest.length, 16)
+  assert.equal(verified.lowestCount, 17)
+  assert.equal(footprint?.areaMm2, 100)
+  assert.equal(footprint?.marginMm, 1)
+  assert.equal(footprint?.vertices, 4)
+  assert.deepEqual(
+    groundAssembly(frame, args, new WebAssembly.Module(readFileSync(rigidWasmFile))).report,
+    result.report,
+  )
+  assert.equal(
+    groundAssembly(result.frame, { planeZ: 0, loadXY: [50, 0] }).report.footprint?.marginMm,
+    -1,
+  )
+  assert.ok(!('footprint' in groundAssembly(frame, { planeZ: 0 }).report))
+})

@@ -1,9 +1,10 @@
 import { Vector3 } from 'three'
 import { z } from 'zod'
 import { id } from './id.js'
-import { nextCorner } from './mesh.js'
+import { meshPacket } from './mesh-packet.js'
+import { fixedBatch } from './physics/rigid-runtime.js'
 import { patch, evaluate } from './scene.js'
-import { worldMesh, shiftedPosition } from './world-geometry.js'
+import { shiftedPosition } from './world-geometry.js'
 import type { Frame, Scene } from './types.js'
 
 export const footprintShape = {
@@ -32,71 +33,13 @@ export const supportShape = {
 const schema = z.strictObject(supportShape)
 type Options = z.output<typeof schema>
 type XY = [number, number]
-function cross(a: XY, b: XY, c: XY) {
-  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-}
-function hull(points: XY[]) {
-  const sorted = points
-    .sort(([x, y], [u, v]) => x - u || y - v)
-    .filter(([x, y], i, a) => !i || a[i - 1][0] !== x || a[i - 1][1] !== y)
-  if (sorted.length <= 2) return sorted
-  function chain(list: XY[]) {
-    const result: XY[] = []
-    for (const p of list) {
-      while (result.length >= 2 && cross(result[result.length - 2], result[result.length - 1], p) <= 0)
-        result.pop()
-      result.push(p)
-    }
-    result.pop()
-    return result
-  }
-  return chain(sorted).concat(chain(sorted.reverse()))
-}
-// Intersect inward-shifted edge half-planes, then project the fixed load
-// onto the feasible polygon. Translating the supports by the opposite
-// displacement preserves their spacing and minimizes horizontal travel.
 function balance(polygon: XY[], load: XY, margin: number): XY {
-  let inset = polygon
-  for (let i = 0; i < polygon.length; i++) {
-    const a = polygon[i],
-      b = polygon[(i + 1) % polygon.length]
-    const distance = (p: XY) => edgeDistance(a, b, p) - margin
-    const clipped: XY[] = []
-    for (let j = 0; j < inset.length; j++) {
-      const p = inset[j],
-        q = inset[(j + 1) % inset.length]
-      const u = distance(p),
-        v = distance(q)
-      if (u >= 0) clipped.push(p)
-      if (u >= 0 !== v >= 0) {
-        const t = u / (u - v)
-        clipped.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])])
-      }
-    }
-    if (!clipped.length) throw Error('Requested margin exceeds the available footprint')
-    inset = clipped
-  }
-  let best: XY = [0, 0],
-    length = Infinity
-  for (let i = 0; i < inset.length; i++) {
-    const p = inset[i],
-      q = inset[(i + 1) % inset.length]
-    const x = load[0] - p[0],
-      y = load[1] - p[1],
-      dx = q[0] - p[0],
-      dy = q[1] - p[1]
-    const t = Math.max(0, Math.min(1, (x * dx + y * dy) / (dx * dx + dy * dy || 1)))
-    const delta: XY = [x - t * dx, y - t * dy]
-    const d = Math.hypot(...delta)
-    if (d < length) {
-      length = d
-      best = delta
-    }
-  }
-  return best
-}
-function edgeDistance(a: XY, b: XY, p: XY) {
-  return cross(a, b, p) / Math.hypot(a[0] - b[0], a[1] - b[1])
+  const batch = fixedBatch('support_balance_v1', 3 + 2 * polygon.length)
+  batch.packet.set([...load, margin, ...polygon.flat()])
+  const code = batch.run()
+  if (code === -2) throw Error('Requested margin exceeds the available footprint')
+  if (code !== 0) throw Error('Invalid support polygon')
+  return [batch.packet[0], batch.packet[1]]
 }
 
 // Allow for roundoff when a transformed mesh lies exactly on the plane.
@@ -109,64 +52,43 @@ export function measureSupport(
   { model }: Frame,
   { objects, planeZ, tolerance, loadXY }: Omit<Options, 'seat' | 'minMargin'>,
   polygonLimit = 256,
+  module?: WebAssembly.Module,
 ) {
-  const footprint: XY[] = []
+  if (!Number.isInteger(polygonLimit) || polygonLimit < 0 || polygonLimit > 4096)
+    throw Error('Invalid polygon limit')
   let corners = 0
-  const parts = objects.map((name) => {
-    const obj = model.objects[name]
+  for (const name of objects) {
     if (!Object.hasOwn(model.objects, name)) throw Error('Unknown object ' + name)
-    corners += model.meshes[obj.mesh].indices.length
+    corners += model.meshes[model.objects[name].mesh].indices.length
     if (corners > 1500000) throw Error('Support check exceeds 500000 triangles')
-    const { points, indices } = worldMesh(model, name)
-    let bottom = Infinity
-    for (const i of indices) bottom = Math.min(bottom, points[i].z)
-    const clearance = bottom - planeZ
-    const state = supportState(clearance, tolerance)
-    if (state === 'contact') {
-      // Clip to the upper edge of the tolerance band. The lower edge is
-      // already below the entire part. Include cuts through triangle edges.
-      const cutoff = Math.max(bottom, planeZ + tolerance)
-      const seen = new Set<number>()
-      for (let i = 0; i < indices.length; i++) {
-        const a = points[indices[i]],
-          b = points[indices[nextCorner(i)]]
-        if (a.z <= cutoff && !seen.has(indices[i])) {
-          footprint.push([a.x, a.y])
-          seen.add(indices[i])
-        }
-        if (a.z <= cutoff !== b.z <= cutoff) {
-          const [low, high] = a.z <= cutoff ? [a, b] : [b, a]
-          const t = (cutoff - low.z) / (high.z - low.z)
-          footprint.push([low.x + t * (high.x - low.x), low.y + t * (high.y - low.y)])
-        }
-      }
-    }
-    return { name, clearance, state }
-  })
-  const polygon = hull(footprint)
-  let limitingEdgeXY: [XY, XY] | undefined
-  let twiceArea = 0,
-    margin = Infinity
-  for (let i = 0; i < polygon.length; i++) {
-    const a = polygon[i],
-      b = polygon[(i + 1) % polygon.length]
-    twiceArea += cross(polygon[0], a, b)
-    if (loadXY && polygon.length >= 3) {
-      const distance = edgeDistance(a, b, loadXY)
-      if (distance < margin) {
-        margin = distance
-        limitingEdgeXY = [a, b]
-      }
-    }
   }
+  const start = 7 + objects.length
+  const batch = meshPacket(model, objects, {
+    kernel: 'support_v1',
+    prefix: [planeZ, tolerance, Number(!!loadXY), ...(loadXY ?? [0, 0]), polygonLimit],
+    minSize: start + 2 * polygonLimit,
+    module,
+  })
+  if (batch.run() !== 0) throw Error('Invalid support geometry')
+  const out = batch.packet
+  const vertices = out[0]
+  const point = (offset: number): XY => [out[offset], out[offset + 1]]
+  const parts = objects.map((name, i) => {
+    const clearance = out[7 + i]
+    return { name, clearance, state: supportState(clearance, tolerance) }
+  })
+  const limitingEdgeXY: [XY, XY] | undefined = loadXY && vertices >= 3 ? [point(3), point(5)] : undefined
   return {
     parts,
     allSeated: parts.every((p) => p.state === 'contact'),
-    areaMm2: twiceArea / 2,
+    areaMm2: out[1],
     ...(limitingEdgeXY && { limitingEdgeXY }),
-    vertices: polygon.length,
-    polygonXY: polygon.length <= polygonLimit ? polygon : undefined,
-    marginMm: Number.isFinite(margin) ? margin : null,
+    vertices,
+    polygonXY:
+      vertices <= polygonLimit
+        ? Array.from({ length: vertices }, (_, i) => point(start + 2 * i))
+        : undefined,
+    marginMm: limitingEdgeXY ? out[2] : null,
   }
 }
 export function support(
