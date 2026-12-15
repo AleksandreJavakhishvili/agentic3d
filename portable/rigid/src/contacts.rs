@@ -7,14 +7,14 @@ use crate::{
     geometry::{add, norm2, rotate, scale, sub, vec3, V},
     sphere, LIMIT, PAD, SCRATCH,
 };
-const HEADER: usize = 10;
-const STRIDE: usize = 21;
+const HEADER: usize = 12;
+const STRIDE: usize = 22;
 const RECORD: usize = 56;
 const MESH: f64 = 3.;
 
 // Collider rows start with position, rotation and half-size, followed by
 // kind, owner, layers, inverse mass, travel, speed threshold, restitution,
-// sphere radius and broadphase bound. Negative bounds disable a row.
+// sphere radius, next sibling index and broadphase bound. Negative bounds disable a row.
 fn axis(b: &[f64]) -> V {
     rotate([b[3], b[4], b[5], b[6]], [0., 0., 1.])
 }
@@ -100,20 +100,113 @@ fn primitive(a: &[f64], b: &[f64], first: bool, gap: f64, out: &mut [f64]) -> Re
     Ok(count - 1)
 }
 
-fn translate(row: &mut [f64], n: V, amount: f64) {
-    let moved = add(vec3(row), n, amount * row[13]);
-    row[..3].copy_from_slice(&moved);
+// Negative material codes address [count, speed, coefficient, ...].
+fn coefficient(code: f64, data: &[f64], speed: f64) -> Result<f64, ()> {
+    if (0. ..=1.).contains(&code) {
+        return Ok(code);
+    }
+    if code >= 0. || code.fract() != 0. {
+        return Err(());
+    }
+    let (&count, rest) = data
+        .get((-code - 1.) as usize..)
+        .and_then(|d| d.split_first())
+        .ok_or(())?;
+    if !(2. ..=32.).contains(&count) || count.fract() != 0. {
+        return Err(());
+    }
+    let points = rest.get(..2 * count as usize).ok_or(())?;
+    let mut last = -1.;
+    let mut value = 0.;
+    let mut result = None;
+    for pair in points.chunks_exact(2) {
+        let (x, y) = (pair[0], pair[1]);
+        if !(0. ..=1e9).contains(&x) || x <= last || !(0. ..=1.).contains(&y) {
+            return Err(());
+        }
+        if result.is_none() && speed <= x {
+            result = Some(if last < 0. || speed == x {
+                y
+            } else {
+                value + (y - value) * ((speed - last) / (x - last))
+            });
+        }
+        last = x;
+        value = y;
+    }
+    Ok(result.unwrap_or(value))
+}
+
+// Siblings form a ring, so even a hit on the last part moves the whole body.
+fn translate(rows: &mut [f64], start: usize, n: V, amount: f64) -> Result<(), ()> {
+    let owner = rows[start * STRIDE + 11];
+    let distance = amount * rows[start * STRIDE + 13];
+    if distance == 0. {
+        return Ok(());
+    }
+    let mut index = start;
+    let total = rows.len() / STRIDE;
+    for _ in 0..total {
+        let row = &mut rows[index * STRIDE..][..STRIDE];
+        if row[11] != owner || !(0. ..total as f64).contains(&row[20]) || row[20].fract() != 0. {
+            return Err(());
+        }
+        let moved = add(vec3(row), n, distance);
+        row[..3].copy_from_slice(&moved);
+        index = row[20] as usize;
+        if index == start {
+            return Ok(());
+        }
+    }
+    Err(())
+}
+
+fn project(
+    rows: &mut [f64],
+    materials: &[f64],
+    h: &[f64],
+    out: &mut [f64],
+    first: bool,
+) -> Result<(), ()> {
+    let (i, j) = (out[0] as usize, out[1] as usize);
+    if i >= rows.len() / STRIDE
+        || j >= rows.len() / STRIDE
+        || i == j
+        || !out[4..8].iter().all(|x| x.is_finite())
+    {
+        return Err(());
+    }
+    let a = &rows[i * STRIDE..][..STRIDE];
+    let b = &rows[j * STRIDE..][..STRIDE];
+    let normal = vec3(&out[4..]);
+    let depth = out[7].max(0.);
+    let approach = dot(&b[14..17], &normal) - dot(&a[14..17], &normal);
+    let bounce = if first && approach >= depth - 1e-9 && approach > a[17].max(b[17]) * h[4] {
+        let speed = approach / h[4];
+        (coefficient(a[18], materials, speed)? + coefficient(b[18], materials, speed)?) / 2.
+    } else {
+        0.
+    };
+    let correction = depth * (1. + bounce) / (a[13] + b[13]);
+    if !correction.is_finite() {
+        return Err(());
+    }
+    out[3] = correction;
+    translate(rows, i, normal, correction)?;
+    translate(rows, j, normal, -correction)?;
+    Ok(())
 }
 
 // Header: fixed, total, exclusion count, support gap, seconds, cursor,
-// candidate count (-1 direct), checks, narrow tests, resolved count.
-// Rows | sorted exclusions | optional sweep keys | resolved keys | events.
+// candidate count (-1 direct), checks, narrow tests, resolved count, material data length,
+// one-based event slot for a mesh response (zero for traversal).
+// Rows | sorted exclusions | materials | optional sweep keys | resolved keys | events.
 fn pass(p: &mut [f64]) -> Result<usize, ()> {
     if p.len() < HEADER {
         return Err(());
     }
     let (h, tail) = p.split_at_mut(HEADER);
-    if [0, 1, 2, 9]
+    if [0, 1, 2, 9, 10]
         .iter()
         .any(|&i| h[i] < 0. || h[i] > tail.len() as f64 || h[i].fract() != 0.)
     {
@@ -129,19 +222,37 @@ fn pass(p: &mut [f64]) -> Result<usize, ()> {
     } else {
         0
     };
-    if STRIDE * n + links + cap + seen + RECORD > tail.len() {
+    if STRIDE * n + links + h[10] as usize + cap + seen + RECORD > tail.len() {
         return Err(());
     }
     let (rows, tail) = tail.split_at_mut(STRIDE * n);
     let (excluded, tail) = tail.split_at_mut(links);
+    let (materials, tail) = tail.split_at_mut(h[10] as usize);
     let (keys, tail) = tail.split_at_mut(cap);
     let (resolved, events) = tail.split_at_mut(seen);
+    // A mesh query ends a page. Apply its manifold without advancing the
+    // cursor, even if that query was the very last candidate.
+    if h[11] != 0. {
+        if h[11].fract() != 0. || h[11] < 1. || h[11] > (events.len() / RECORD) as f64 {
+            return Err(());
+        }
+        let out = &mut events[(h[11] as usize - 1) * RECORD..][..RECORD];
+        if out[2] != -1. || out[3] != -1. {
+            return Err(());
+        }
+        let key = out[0] * n as f64 + out[1];
+        let first = resolved.binary_search_by(|k| k.total_cmp(&key)).is_err();
+        project(rows, materials, h, out, first)?;
+        h[11] = 0.;
+        return Ok(1);
+    }
     if h[5] == -1. {
         if !excluded.is_sorted()
             || rows.chunks_exact(STRIDE).any(|r| {
                 !r.iter().all(|x| x.is_finite())
                     || !matches!(r[10], 0. | 1. | 2. | 3.)
                     || r[13] < 0.
+                    || coefficient(r[18], materials, 0.).is_err()
             })
         {
             return Err(());
@@ -193,11 +304,9 @@ fn pass(p: &mut [f64]) -> Result<usize, ()> {
             cursor = (i * n + i) as u64 + 1;
             continue;
         }
-        let (left, right) = rows.split_at_mut(i.max(j) * STRIDE);
-        let low = &mut left[i.min(j) * STRIDE..][..STRIDE];
-        let high = &mut right[..STRIDE];
-        let (a, b) = if i < j { (low, high) } else { (high, low) };
-        if a[20] < 0. || b[20] < 0. || a[11] == b[11] {
+        let a = &rows[i * STRIDE..][..STRIDE];
+        let b = &rows[j * STRIDE..][..STRIDE];
+        if a[21] < 0. || b[21] < 0. || a[11] == b[11] {
             continue;
         }
         let (x, y) = (a[12] as u32, b[12] as u32);
@@ -209,7 +318,7 @@ fn pass(p: &mut [f64]) -> Result<usize, ()> {
             continue;
         }
         h[7] += 1.;
-        if norm2(sub(vec3(a), vec3(b))) > (a[20] + b[20] + PAD).powi(2) {
+        if norm2(sub(vec3(a), vec3(b))) > (a[21] + b[21] + PAD).powi(2) {
             continue;
         }
         h[8] += 1.;
@@ -236,27 +345,7 @@ fn pass(p: &mut [f64]) -> Result<usize, ()> {
         }
         count += 1;
         out[2] = if first { points as f64 } else { 0. };
-        // Compound translations and speed curves need host state. End this
-        // page before checking another pair, then resume with updated poses.
-        if a[18] < 0. || b[18] < 0. {
-            out[3] = -1.;
-            break;
-        }
-        let normal = vec3(&out[4..]);
-        let depth = out[7].max(0.);
-        let approach = dot(&b[14..17], &normal) - dot(&a[14..17], &normal);
-        let bounce = if first && approach >= depth - 1e-9 && approach > a[17].max(b[17]) * h[4] {
-            (a[18] + b[18]) / 2.
-        } else {
-            0.
-        };
-        let correction = depth * (1. + bounce) / (a[13] + b[13]);
-        if !correction.is_finite() {
-            return Err(());
-        }
-        out[3] = correction;
-        translate(a, normal, correction);
-        translate(b, normal, -correction);
+        project(rows, materials, h, out, first)?;
         if count == events.len() / RECORD {
             break;
         }
@@ -286,7 +375,9 @@ mod tests {
             b[11] = i as f64;
             b[12] = 65537.;
             b[13] = if i < fixed { 0. } else { 1. };
-            b[19..21].fill(1.);
+            b[19] = 1.;
+            b[20] = i as f64;
+            b[21] = 1.;
         }
         p
     }
@@ -332,7 +423,7 @@ mod tests {
         let mut p = spheres(48, 64, 3);
         for i in 0..64 {
             let b = &mut p[HEADER + i * STRIDE..];
-            b[20] = 10000.;
+            b[21] = 10000.;
             b[0] = (i % 48) as f64 * 5.;
         }
         let mut hits = vec![];
@@ -354,5 +445,30 @@ mod tests {
         }
         assert_eq!(checks, 888.);
         assert_eq!(hits, (0..16).map(|i| (i + 48, i)).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn curve_bounds_knots_and_invalid_data() {
+        let data = [3., 10., 0.1, 20., 0.8, 40., 0.4];
+        for (speed, expected) in [(0., 0.1), (20., 0.8), (30., 0.6), (50., 0.4)] {
+            assert!((coefficient(-1., &data, speed).unwrap() - expected).abs() < 1e-12);
+        }
+        for code in [-0.5, -2., -1e99, 1.1] {
+            assert!(coefficient(code, &data, 0.).is_err());
+        }
+        assert!(coefficient(-1., &[2., 1., 0., 1., 1.], 0.).is_err());
+        assert!(coefficient(-1., &data[..6], 0.).is_err());
+    }
+
+    #[test]
+    fn reject_invalid_sibling_links() {
+        for next in [0., 1.5, 2., 3.] {
+            let mut p = spheres(1, 3, 1);
+            let at = HEADER + STRIDE;
+            p[at] = 1.5;
+            p[at + 20] = next;
+            p[at + STRIDE + 11] = 1.;
+            assert_eq!(run(&mut p), -1);
+        }
     }
 }

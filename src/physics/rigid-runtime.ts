@@ -11,7 +11,7 @@ type FixedKernel =
   | 'path_v1'
   | 'cylinders_v1'
   | 'mesh_v1'
-  | 'contacts_v1'
+  | 'contacts_v2'
   | 'earliest_v1'
   | 'crossing_v1'
   | 'boxes_v1'

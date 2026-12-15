@@ -5,7 +5,7 @@ import { solverTime } from './solver-time.js'
 import { projectionCounters } from './joint-residual.js'
 import { nativeJoints } from './native-joints.js'
 import { colliderGroups, compoundMass } from './compound.js'
-import { pairRestitution, atSpeed } from './restitution.js'
+import { pairRestitution } from './restitution.js'
 import { sphereContact } from './sphere-contact.js'
 import { rigidCrossings, type SweepHit } from './rigid-crossing.js'
 import { refineFriction } from './friction-block.js'
@@ -341,10 +341,10 @@ export const backend: PhysicsBackend = {
               contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
             if (c.overlap > 1e-7) penetrations = true
             const { n, overlap } = c
-            const approach = b.travel.dot(n) - a.travel.dot(n)
-            const elasticity = pairRestitution(a.instance.config, b.instance.config)
-            const mu = (a.instance.config.friction + b.instance.config.friction) / 2
             if (first) {
+              const approach = b.travel.dot(n) - a.travel.dot(n)
+              const elasticity = pairRestitution(a.instance.config, b.instance.config)
+              const mu = (a.instance.config.friction + b.instance.config.friction) / 2
               const receipts = audit?.record(carrier(a), carrier(b), c, mu, elasticity, threshold, a, b)
               // A line contact with a stationary plane can roll continuously.
               // Exclude impacts, rim contacts and bodies in another collision.
@@ -400,14 +400,6 @@ export const backend: PhysicsBackend = {
                 }
                 constraints.push(row)
               }
-            }
-            if (correction < 0) {
-              const depth = Math.max(0, overlap)
-              const bounce =
-                first && approach >= depth - 1e-9 && approach > threshold * h
-                  ? atSpeed(elasticity, approach / h)
-                  : 0
-              correction = (depth * (1 + bounce)) / (a.invMass + b.invMass)
             }
             translate(a, n, correction * a.invMass)
             translate(b, n, -correction * b.invMass)

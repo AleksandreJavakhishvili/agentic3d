@@ -72,6 +72,7 @@ async function compare(name, scene, steps, timed = false) {
       if (reference) assert.deepEqual(world.transforms(), reference.transforms())
     }
     console.log(JSON.stringify(report))
+    return contacts
   } finally {
     world.free()
     reference?.free()
@@ -89,3 +90,22 @@ for (const name of [
 ])
   await compare(name, load(name), 64)
 for (const n of [9, 90]) await compare('lanes-' + n, lanes(n), 20, true)
+
+// Each two-part moving body starts just above a pair of independent supports.
+const pairs = lanes(90)
+for (let i = 0; i < 90; i += 2) {
+  const root = 'moving' + i,
+    child = 'moving' + (i + 1)
+  const body = pairs.physics.bodies[root]
+  body.compound = { [child]: pairs.physics.bodies[child].shape }
+  body.velocity = [0, 0, -20]
+  body.restitutionCurve = [
+    { speedMmS: 0, restitution: 0 },
+    { speedMmS: 40, restitution: 0.8 },
+  ]
+  pairs.parts[root].position[2] = 2.1
+  pairs.parts[child].parent = root
+  pairs.parts[child].position = [5, 0, 0]
+  delete pairs.physics.bodies[child]
+}
+assert.ok(await compare('compound-curves', pairs, 40))

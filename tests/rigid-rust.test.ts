@@ -1249,13 +1249,13 @@ test('discrete pass preserves fixed-first contacts on native and WASM across pag
   for (const dense of [false, true]) {
     const fixed = 90,
       n = 180,
-      stride = 21,
-      header = 10,
+      stride = 22,
+      header = 12,
       record = 56
     const output = header + stride * n + 1 + 32 * (n - fixed)
     const hosts = [
-      fixedBatch('contacts_v1', output + 3 * record),
-      fixedBatch('contacts_v1', output + 3 * record, wasm),
+      fixedBatch('contacts_v2', output + 3 * record),
+      fixedBatch('contacts_v2', output + 3 * record, wasm),
     ]
     for (const host of hosts) {
       const row = host.packet
@@ -1289,6 +1289,7 @@ test('discrete pass preserves fixed-first contacts on native and WASM across pag
             0,
             0.5,
             Number(kind === 1),
+            i,
             i === fixed + 1 ? -1 : dense ? 2000 : 2,
           ],
           at,
@@ -1325,12 +1326,16 @@ test('discrete pass preserves fixed-first contacts on native and WASM across pag
   }
 })
 
-test('host-deferred mesh and material contacts resume at the next pair with corrected poses', () => {
+test('deferred mesh resumes with inline speed-dependent corrections', () => {
   for (const module of [undefined, wasm]) {
-    const event = 10 + 4 * 21
-    const batch = fixedBatch('contacts_v1', event + 4 * 56, module)
-    batch.packet.set([3, 4, 0, 0, 0.01, -1])
+    const mover = 12 + 3 * 22,
+      materials = mover + 22,
+      event = materials + 5
+    const batch = fixedBatch('contacts_v2', event + 4 * 56, module)
+    batch.packet.set([3, 4, 0, 0, 0.01, -1, 0, 0, 0, 0, 5])
+    batch.packet.set([2, 0, 0, 100, 1], materials)
     for (let i = 0; i < 4; i++) {
+      const m = Number(i === 3)
       batch.packet.set(
         [
           [0, 3.75, -0.4, 1.5][i],
@@ -1346,30 +1351,78 @@ test('host-deferred mesh and material contacts resume at the next pair with corr
           i === 0 ? 3 : 1,
           i,
           65537,
-          Number(i === 3),
+          m,
+          m,
           0,
           0,
           0,
-          0,
-          i === 1 ? -1 : 0,
+          i === 1 ? -1 : m,
           1,
+          i,
           1,
         ],
-        10 + 21 * i,
+        12 + 22 * i,
       )
     }
     assert.equal(batch.run(), 1)
     assert.equal(batch.packet[event + 2], -1)
-    const mover = 10 + 3 * 21
-    batch.packet[mover] = 2
+    batch.packet.set([1, 0, 0, 0.5], event + 4)
+    batch.packet[11] = 1
+    const cursor = batch.packet[5]
     assert.equal(batch.run(), 1)
+    assert.equal(batch.packet[5], cursor)
+    assert.equal(batch.packet[mover], 2)
+    assert.equal(batch.packet[event + 3], 0.5)
+    assert.equal(batch.run(), 2)
     assert.equal(batch.packet[event + 1], 1)
-    assert.equal(batch.packet[event + 3], -1)
+    assert.equal(batch.packet[event + 3], 0.5)
     assert.equal(batch.packet[event + 7], 0.25)
-    batch.packet[mover] = 1.5
-    assert.equal(batch.run(), 1)
-    assert.equal(batch.packet[event + 1], 2)
+    assert.equal(batch.packet[event + 56 + 1], 2)
     assert.ok(Math.abs(batch.packet[mover] - 1.6) < 1e-12)
     assert.equal(batch.packet[5], -2)
   }
+})
+
+test('a compound hit moves the other collider into contact across page boundaries', () => {
+  for (const module of [undefined, wasm])
+    for (const slots of [1, 2]) {
+      const event = 12 + 4 * 22
+      const batch = fixedBatch('contacts_v2', event + slots * 56, module)
+      batch.packet.set([2, 4, 0, 0, 0.01, -1])
+      for (let i = 0; i < 4; i++) {
+        batch.packet.set(
+          [
+            [0, 8.75, 1.5, 6.5][i],
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            1,
+            Math.min(i, 2),
+            65537,
+            Number(i >= 2),
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            [0, 1, 3, 2][i],
+            1,
+          ],
+          12 + 22 * i,
+        )
+      }
+      assert.equal(batch.run(), slots)
+      assert.equal(batch.packet[event + 3], 0.5)
+      if (slots === 1) assert.equal(batch.run(), 1)
+      assert.equal(batch.packet[event + (slots - 1) * 56 + 3], 0.25)
+      assert.equal(batch.packet[12 + 2 * 22], 1.75)
+      assert.equal(batch.packet[12 + 3 * 22], 6.75)
+    }
 })

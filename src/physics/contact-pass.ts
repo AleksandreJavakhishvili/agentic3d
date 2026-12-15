@@ -5,8 +5,8 @@ import { contact } from './pair-contact.js'
 import type { Body } from './native.js'
 import type { Manifold } from './contact.js'
 
-const header = 10,
-  stride = 21,
+const header = 12,
+  stride = 22,
   record = 56
 function readPoints(row: Float64Array, start: number, count: number) {
   const points: Vector3[] = []
@@ -36,22 +36,44 @@ export function contactPass(
     n = bodies.length
   const { owners, links } = collisionOwners(bodies, excluded)
   const sweep = n >= 64 && moving.length >= 16
-  const resolvedAt = header + stride * n + links.length + (sweep ? 32 * moving.length : 0)
+  const materialAt = header + stride * n + links.length
+  const materials: number[] = []
+  const siblings = bodies.map((_, i) => i)
+  const roots = new Map<number, number>()
+  const laws = bodies.map(({ instance: { assembly, config } }, i) => {
+    if (assembly) {
+      const root = roots.get(assembly.root)
+      if (root === undefined) roots.set(assembly.root, i)
+      else {
+        siblings[i] = siblings[root]
+        siblings[root] = i
+      }
+    }
+    if (!config.restitutionCurve) return config.restitution
+    const code = -1 - materials.length
+    materials.push(config.restitutionCurve.length)
+    for (const point of config.restitutionCurve) materials.push(point.speedMmS, point.restitution)
+    return code
+  })
+  const resolvedAt = materialAt + materials.length + (sweep ? 32 * moving.length : 0)
   const pageSize = Math.max(1, Math.min(64, moving.length * 4))
   function allocate(cap: number) {
-    const batch = fixedBatch('contacts_v1', resolvedAt + cap + record * pageSize, module)
+    const batch = fixedBatch('contacts_v2', resolvedAt + cap + record * pageSize, module)
     const row = batch.packet
     row.set([fixed.length, n, links.length])
+    row[10] = materials.length
+    row.set(materials, materialAt)
     row.set(links, header + n * stride)
     bodies.forEach((b, i) => {
       const at = header + i * stride
-      const { config, half, assembly, owner, contactMesh } = b.instance
+      const { half, owner, contactMesh } = b.instance
       half.toArray(row, at + 7)
       row[at + 10] = contactMesh ? 3 : b.radius ? 1 : b.cylinder ? 2 : 0
       row[at + 11] = owners.get(owner)!
       row[at + 13] = b.invMass
-      row[at + 18] = assembly || config.restitutionCurve ? -1 : config.restitution
+      row[at + 18] = laws[i]
       row[at + 19] = b.radius
+      row[at + 20] = siblings[i]
     })
     return batch
   }
@@ -88,11 +110,11 @@ export function contactPass(
       const b = bodies[i],
         at = header + i * stride
       if (!fresh) {
-        // Projection may have moved the carrier between passes. Geometry,
-        // motion and layer data only change at a substep boundary.
+        // Projection may have moved the carrier between passes. Refresh child travel too.
         if (excluded || b.instance.assembly) {
           b.position.toArray(p, at)
           b.orientation.toArray(p, at + 3)
+          b.travel.toArray(p, at + 14)
         }
         continue
       }
@@ -101,13 +123,13 @@ export function contactPass(
       p[at + 12] = b.groups
       b.travel.toArray(p, at + 14)
       p[at + 17] = externalLoads ? 2 * h * b.acceleration.length() : gravityThreshold
-      p[at + 20] = b.enabled ? b.bound : -1
+      p[at + 21] = b.enabled ? b.bound : -1
     }
     let start = true
     for (;;) {
       const count = kernel.run()
       if (count < 0) throw Error('Invalid discrete collision pass')
-      const row = kernel.packet
+      let row = kernel.packet
       if (start) {
         if (row[6] < 0) stats.directPasses++
         else stats.sweepPasses++
@@ -119,8 +141,7 @@ export function contactPass(
         const at = output + k * record,
           i = row[at],
           j = row[at + 1],
-          points = row[at + 2],
-          correction = row[at + 3]
+          points = row[at + 2]
         const a = bodies[i],
           b = bodies[j],
           key = i * n + j,
@@ -135,18 +156,15 @@ export function contactPass(
               }
         if (!hit) continue
         const threshold = Math.max(row[header + i * stride + 17], row[header + j * stride + 17])
-        visit(a, b, key, hit, first, threshold, correction)
-        if (first) resolved.add(key)
-        if (correction < 0) {
-          // Mesh, curve and compound callbacks end a page. Refresh the
-          // translated siblings before resuming the original candidate list.
-          if (a.instance.assembly || b.instance.assembly) {
-            for (let t = fixed.length; t < n; t++) bodies[t].position.toArray(row, header + t * stride)
-          } else {
-            a.position.toArray(row, header + i * stride)
-            b.position.toArray(row, header + j * stride)
-          }
+        if (points < 0) {
+          hit.n.toArray(row, at + 4)
+          row[at + 7] = hit.overlap
+          row[11] = k + 1
+          if (kernel.run() !== 1) throw Error('Invalid mesh projection')
+          row = kernel.packet
         }
+        visit(a, b, key, hit, first, threshold, row[at + 3])
+        if (first) resolved.add(key)
       }
       if (row[5] < 0) break
     }
