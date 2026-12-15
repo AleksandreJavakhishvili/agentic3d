@@ -1,5 +1,7 @@
 # Author an assembly
 
+For a fresh artist task, include the output of `npm run -s brief -- studies/radio/make.ts` in the initial message along with the requested script path and art direction. This command prints a runnable TypeScript example and API notes. It creates no files and needs no model or database. Use a path inside the repository with simple directory and file names. Run the finished script from its own directory, for example `cd studies/radio && node --import tsx make.ts`. Use a separate output directory per study to avoid replacing previous results.
+
 Save as `make.ts` in the studio root. Run `node --import tsx make.ts` in a disposable output directory or give `save` an existing destination directory as its fifth argument. Paths default to the working directory.
 
 ```ts
@@ -21,6 +23,10 @@ await save([3, -15, 6], [0, 0, 1.5], 5)
 Z up, front −Y, mm. `add(shape, material, center, fullDimensions, rotationXYZDegrees?)` returns a part ID. Use box, sphere, cylinder, cone or a [shape object](MODELING.md). Cylinder and cone axes run along Z. The rounded `box` helper caps its radius at 49.9% of the shortest side. `tube` takes 2–128 world points and a radius or one radius per point. For open paths, `tube` and `bandedTube` take an optional fourth argument like `['flat', 'round']` for the start and end. Round caps extend one radius beyond the endpoint. Both ends default to flat. Repeat the first point and radius to close a loop. Avoid tight bends and crossing spans.
 
 `light(position, size, power, hex?, target?)` defaults to white aimed at the camera target. `save(eye, target, span, options?, dir?)` writes scene.json and result.png, replacing existing files. Defaults are 1024 square, 64 samples, progressive, filmic and denoised. Set `{backend:'metal'}` or `{backend:'cpu'}` for explicit hardware. Use `scene(eye,target,span)` for a portable project without rendering. No history entry is created.
+
+## Part budgets
+
+Static assemblies support up to 2,048 total parts. At most 512 can be parented, custom mesh, procedural, prefab-expanded or fiber parts combined. The remaining detail must be directly authored root boxes, cones, cylinders or spheres. These reuse primitive meshes. Rounded boxes and tubes count as procedural shapes. Scenes with physics, animation or game rules retain a 512-part total limit. Rendering still has a separate four-million-triangle ceiling.
 
 ## Joined paths
 

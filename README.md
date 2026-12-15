@@ -73,6 +73,8 @@ For desktop builds, ensure the Electron binary has been downloaded with `node no
 
 ## Agent access
 
+For one-shot procedural modeling, run `npm run -s brief -- examples/make.ts` and include stdout in the artist's initial instructions. This prints an executable [Compose starter](docs/COMPOSE.md) with imports relative to the requested script, without touching the target file.
+
 Give an MCP stdio client the following configuration with your absolute directory. The silent flag reserves stdout for protocol messages.
 
 ```json

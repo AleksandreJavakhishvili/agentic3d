@@ -4,6 +4,8 @@ Two different questions need separate measurements. The artist comparison measur
 
 Run `node benchmarks/cost/dashboard.mjs` for `../Agent cost.html` with the image pairs, editable token rates and renderer timings. The report works offline.
 
+The [radio authoring trial](brief/README.md) compares a fresh agent using the Compose guide with one receiving the runnable starter inline. It includes the original part-budget failure and recovered render.
+
 ## Discovery token counts
 
 Run `uv run benchmarks/cost/discovery.py` from the studio directory after installing the Node dependencies. The first run downloads the pinned tokenizer and vocabulary. The [collector](discovery.mjs) launches the real CLI and local MCP servers using temporary server workspaces. It performs no model calls. The example asks which material properties a temporary render override accepts.

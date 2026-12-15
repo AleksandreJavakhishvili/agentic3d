@@ -6,6 +6,7 @@
     "test": "node tools/test.mjs",
     "check": "tsc --noEmit",
     "dev": "vite build && tsx src/server.ts",
+    "brief": "node tools/compose-brief.mjs",
     "x": "tsx src/cli.ts",
     "mcp": "tsx src/mcp.ts",
     "build": "tsc --noEmit && vite build",

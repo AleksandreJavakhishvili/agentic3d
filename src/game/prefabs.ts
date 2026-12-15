@@ -22,8 +22,23 @@ export function expandedParts(scene: Scene) {
   const parts: Parts = scene.instances || scene.fibers ? { ...scene.parts } : (scene.parts ?? {})
   const roots = new Map<string, NonNullable<Scene['instances']>[string]>()
   const sources = new Map<string, { part: string; placement?: string }>()
+  // Independent static primitives reuse one mesh per kind. Keep the original
+  // bound on hierarchy depth, custom geometry, prefab expansion and live scenes.
+  const staticAssembly =
+    scene.generator === 'assembly' && !scene.game && !scene.physics && !scene.animation
   let count = Object.keys(parts).length
-  if (count > 512) throw Error('Limit of 512 parts exceeded')
+  const limit = staticAssembly ? 2048 : 512
+  let shared: number | undefined
+  function checkBudget() {
+    if (count > limit) throw Error('Limit of ' + limit + ' parts exceeded')
+    if (count <= 512) return
+    shared ??= Object.values(scene.parts ?? {}).filter(
+      (part) => !part.parent && part.shape !== 'procedural' && part.shape !== 'mesh',
+    ).length
+    if (count - shared > 512)
+      throw Error('Above 512 parts only independent static primitives can extend the assembly')
+  }
+  checkBudget()
   for (const [name, prefab] of Object.entries(scene.prefabs ?? {})) {
     const names = Object.keys(prefab.parts)
     if (!names.length || names.length > 512) throw Error('Expected 1–512 parts in prefab ' + name)
@@ -54,7 +69,8 @@ export function expandedParts(scene: Scene) {
     for (const local of Object.keys(instance.materials ?? {}))
       if (!Object.hasOwn(prefab.parts, local)) throw Error('Unknown material override part ' + local)
     for (const [local, part] of Object.entries(prefab.parts)) {
-      if (++count > 512) throw Error('Limit of 512 parts exceeded')
+      count++
+      checkBudget()
       const name = objectId(prefix, local)
       if (Object.hasOwn(parts, name)) throw Error('Duplicate object ' + name)
       if (!part.parent) roots.set(name, instance)
@@ -73,7 +89,8 @@ export function expandedParts(scene: Scene) {
   // them in the same layout used by animation, physics and game capture.
   let strands = 0
   for (const [name, layer] of Object.entries(scene.fibers ?? {})) {
-    if (++count > 512) throw Error('Limit of 512 parts exceeded')
+    count++
+    checkBudget()
     if ((strands += layer.count) > 100000) throw Error('Limit of 100000 live fibers exceeded')
     if (parts[name] || scene.assets?.[name] || scene.shapes?.[name])
       throw Error('Name already in use ' + name)

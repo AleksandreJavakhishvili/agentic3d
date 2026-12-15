@@ -10,7 +10,7 @@ Use the command layer for scene work. Editing TypeScript is only necessary for n
 4. Run export for scene.json and model.glb. See [portable shots](docs/SHOT.md) for renderId, compile_glb and import_shot. Use cad for STEP or STL. Keep the source JSON for editable construction history. See [the objective](docs/GOAL.md).
 5. To recover, use history and restore. Restore creates a new revision. Prior renders remain available under their source revision through renders.
 
-The CLI uses the same tool names and argument objects as MCP. Use `npm run -s x help` for generated JSON schemas. Pass a single dash as the argument to read JSON from stdin. CLI errors go to stderr and return a nonzero status. MCP failures return isError.
+The CLI uses the same tool names and argument objects as MCP. Start with `npm run -s x --compact help` and request `npm run -s x help COMMAND` for one complete schema. For a new procedural script, include `npm run -s brief -- path/to/make.ts` output in the artist's initial context. Pass a single dash as the argument to read JSON from stdin. CLI errors go to stderr and return a nonzero status. MCP failures return isError.
 
 ### Example on a new project
 

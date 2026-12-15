@@ -120,3 +120,34 @@ test('sandbox controllers and actions resolve expanded IDs across independent in
   assert.deepEqual(result.hidden, ['east_stem'])
   assert.ok(result.transforms.west_cap)
 })
+
+test('static detail reuses geometry up to the limit and preserves editable identities', () => {
+  const details = Object.fromEntries(
+    Array.from({ length: 2048 }, (_, i) => [
+      'rib' + i,
+      { ...parts.stop, shape: 'box', position: [i, 0, 0] },
+    ]),
+  )
+  const scene = { ...base, generator: 'assembly', parts: details }
+  const frame = evaluate(scene)
+  assert.equal(Object.keys(frame.model.objects).length, 2048)
+  assert.equal(Object.keys(frame.model.meshes).length, 1)
+  assert.equal(frame.model.objects.rib2047.matrix[12], 2047)
+  assert.throws(() => evaluate({ ...scene, parts: { ...details, extra: parts.stop } }), /2048 parts/)
+  assert.throws(() => evaluate({ ...scene, physics: { backend: 'native', bodies: {} } }), /512 parts/)
+  const children = Object.fromEntries(
+    Object.entries(details)
+      .slice(1, 514)
+      .map(([k, p]) => [k, { ...p, parent: 'rib0' }]),
+  )
+  assert.throws(
+    () => evaluate({ ...scene, parts: { ...details, ...children } }),
+    /independent static primitives/,
+  )
+  assert.equal(
+    Object.keys(
+      evaluate({ ...scene, parts: { ...details, ...children, rib1: parts.stop } }).model.objects,
+    ).length,
+    2048,
+  )
+})
