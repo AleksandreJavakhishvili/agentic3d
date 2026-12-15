@@ -1,0 +1,44 @@
+{
+  "agentic3d": {
+    "elapsedMs": 625213,
+    "model": "gpt-6.3-astra",
+    "calls": 40,
+    "records": 41,
+    "input": 1769170,
+    "cached": 1710446,
+    "uncached": 58724,
+    "output": 23364,
+    "total": 1792534
+  },
+  "blender": {
+    "elapsedMs": 587864,
+    "model": "gpt-6.3-astra",
+    "calls": 34,
+    "records": 35,
+    "input": 1143943,
+    "cached": 1101755,
+    "uncached": 42188,
+    "output": 22743,
+    "total": 1166686
+  },
+  "rates": [
+    1,
+    0.1,
+    5
+  ],
+  "costs": {
+    "observed": [
+      0.34658859999999997,
+      0.2660785
+    ],
+    "share": 0.9653593938855101,
+    "matched": [
+      0.348893609007615,
+      0.2637734909923852
+    ],
+    "cold": [
+      1.88599,
+      1.257658
+    ]
+  }
+}

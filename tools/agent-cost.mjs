@@ -3,7 +3,8 @@ import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 
 // A complete, isolated task per file. Never print instructions or tool payloads.
-export async function usage(file) {
+export async function usage(file, { timing = false } = {}) {
+  let start, end
   const models = new Set()
   let total,
     turns = 0,
@@ -13,12 +14,18 @@ export async function usage(file) {
   const lines = createInterface({ input: createReadStream(file), crlfDelay: Infinity })
   for await (const line of lines) {
     if (!line.trim()) continue
-    const { type, payload: p } = JSON.parse(line)
+    const { type, payload: p, timestamp } = JSON.parse(line)
     if (type === 'turn_context' && p.model) models.add(p.model)
     if (type === 'response_item' && ['function_call', 'custom_tool_call'].includes(p.type)) calls++
     if (type !== 'event_msg') continue
-    if (p.type === 'task_started') turns++
-    if (p.type === 'task_complete') completed++
+    if (p.type === 'task_started') {
+      turns++
+      start = Date.parse(timestamp)
+    }
+    if (p.type === 'task_complete') {
+      completed++
+      end = Date.parse(timestamp)
+    }
     if (p.type === 'token_count' && p.info?.total_token_usage) {
       total = p.info.total_token_usage
       records++
@@ -39,7 +46,9 @@ export async function usage(file) {
   )
     throw Error('Inconsistent token counters')
   if (total.cache_write_input_tokens) throw Error('Cache write pricing requires a separate rate')
+  if (timing && !(end >= start)) throw Error('Missing or out-of-order task timestamps')
   return {
+    ...(timing ? { elapsedMs: end - start } : {}),
     model: [...models][0],
     calls,
     records,
