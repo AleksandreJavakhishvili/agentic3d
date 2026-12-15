@@ -6,7 +6,7 @@ import { exportDirectory } from '../workspace.js'
 import type { Frame } from '../types.js'
 import { inputSchema, type Recording } from '../game/inputs.js'
 import { maxTicks, totalTicks } from '../recording.js'
-import { motionLimits, motionSource } from './joint-motion.js'
+import { motionLimits, motionSource, type CorrectionPeak } from './joint-motion.js'
 import { id } from '../id.js'
 import { literals, orientationSchema, vectorSchema } from './lean-values.js'
 import { checkContactSource, specification } from './certificate.js'
@@ -199,7 +199,13 @@ export async function jointPacket(data: string) {
     packet.motionLimits &&
     (await motionSource(samples, packet.tick, packet.motionLimits, packet.startPoses, packet.drift))
   const source = base + (motion?.source ?? '')
+  const driftCount = packet.drift?.reduce((sum, rows) => sum + rows.length, 0)
   const mounts = samples.flatMap((s) => s.joints)
+  function locate(peak: CorrectionPeak | undefined) {
+    if (!peak) return
+    const at = clock![peak.solve]
+    return { ...peak, tick: at.tick, substep: at.substep, subdivision: at.subdivision }
+  }
   const controlChecks = mounts.filter((j) => j.control).length
   async function report(check: boolean, sceneReplayed = false) {
     const result = check ? await checkContactSource(source) : { status: 'unchecked' as const }
@@ -217,14 +223,21 @@ export async function jointPacket(data: string) {
       controlChecks,
       ...(motion && {
         motionChecks: motion.checks,
-        ...(packet.drift && { driftChecks: packet.drift.reduce((sum, r) => sum + r.length, 0) }),
+        ...(packet.drift && {
+          driftChecks: driftCount,
+          peakCorrectionMm: locate(motion.peakCorrectionMm),
+          peakCorrectionRad: locate(motion.peakCorrectionRad),
+        }),
+        ...(packet.motionLimits?.correction && { correctionChecks: driftCount }),
         motionLimits: packet.motionLimits,
         firstMotionSolve: motion.first,
       }),
       ...(motion &&
         'failedEndpoint' in result &&
         result.failedEndpoint !== undefined &&
-        (result.failedCheck === 'jointStart' ||
+        (result.failedCheck === 'jointPositionCorrection' ||
+          result.failedCheck === 'jointRotationCorrection' ||
+          result.failedCheck === 'jointStart' ||
           result.failedCheck === 'jointDisplacement' ||
           result.failedCheck === 'jointTurn') && {
           failedBody: motion.names[result.failedEndpoint],

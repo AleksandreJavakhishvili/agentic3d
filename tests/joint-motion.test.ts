@@ -37,6 +37,32 @@ test('joint motion checks the whole mechanism between subdivisions', async (t) =
   )
   await assert.rejects(changed({ version: 11, drift: undefined }), /motion limits/)
   await assert.rejects(changed({ motionLimits: { ...motionLimits, maxAngularRadS: -1 } }))
+  const bounded = { ...motionLimits, correction: { maxLinearMm: 0.01, maxAngularRad: 1e-5 } }
+  await assert.rejects(
+    changed({ version: 13, drift: undefined, motionLimits: bounded }),
+    /require recorded joint drift/,
+  )
+  await assert.rejects(
+    changed({ motionLimits: { ...bounded, correction: { maxLinearMm: -1, maxAngularRad: 0 } } }),
+  )
+  const samples = structuredClone(data.samples) as JointSolve[]
+  for (const joint of samples[1].joints) for (const mount of joint.mounts!) mount.center[0] += 1
+  const jump = await (await changed({ samples, motionLimits: bounded })).report(check)
+  assert.deepEqual(jump.peakCorrectionMm, {
+    body: 'car',
+    solve: 1,
+    value: 1,
+    tick: 1,
+    substep: 1,
+    subdivision: 2,
+  })
+  if (check) {
+    assert.equal((await (await changed({ samples })).report(true)).status, 'verified')
+    assert.equal(jump.status, 'rejected')
+    assert.equal(jump.failedCheck, 'jointPositionCorrection')
+    assert.equal(jump.failedBody, 'car')
+    assert.equal(jump.failedSubdivision, 2)
+  }
   for (const joint of (data.samples[1] as JointSolve).joints)
     for (const mount of joint.mounts!) mount.center[0] += 1000
   const legacy = await changed({ version: 11, drift: undefined, motionLimits: undefined })
@@ -205,10 +231,31 @@ test('free drift catches full rotations and out-and-back travel hidden between e
     const { certificate: relaxed } = await s.call('review_joints', {
       packetId: c.packetId,
       sha256: c.sha256,
-      motionLimits: { maxLinearMmS: 601, maxAngularRadS: 189 },
+      motionLimits: {
+        maxLinearMmS: 601,
+        maxAngularRadS: 189,
+        correction: { maxLinearMm: 1e-7, maxAngularRad: 1e-7 },
+      },
       check,
     })
     assert.equal(relaxed.status, check ? 'verified' : 'unchecked', JSON.stringify(relaxed))
     assert.equal(relaxed.driftChecks, 1)
+    assert.equal(relaxed.correctionChecks, 1)
+    assert.ok(relaxed.peakCorrectionMm!.value < 1e-7)
+    assert.ok(relaxed.peakCorrectionRad!.value < 1e-7)
+    if (body === 'hand') {
+      const { packetId, sha256, leanSha256 } = relaxed
+      const replay = await s.call('verify_joints', { packetId, sha256, leanSha256, check: false })
+      assert.equal(replay.sceneReplayed, true)
+      data.motionLimits = relaxed.motionLimits
+      data.drift[0][0].spin[2] = 1
+      const altered = await (await jointPacket(JSON.stringify(data))).report(check)
+      assert.ok(Math.abs(altered.peakCorrectionRad!.value - 1 / 30) < 1e-10)
+      if (check) {
+        assert.equal(altered.status, 'rejected')
+        assert.equal(altered.failedCheck, 'jointRotationCorrection')
+        assert.equal(altered.failedBody, body)
+      }
+    }
   }
 })

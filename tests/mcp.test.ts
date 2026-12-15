@@ -428,13 +428,20 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
     packetId,
     sha256,
     poseLimits: { maxLinearMm: 0.01, maxAngularRad: 0.001 },
-    motionLimits: { maxLinearMmS: 1000, maxAngularRadS: 100 },
+    motionLimits: {
+      maxLinearMmS: 1000,
+      maxAngularRadS: 100,
+      correction: { maxLinearMm: 0.01, maxAngularRad: 0.001 },
+    },
     check: false,
   })
   assert.equal(candidate.sceneReplayed, false)
   assert.equal(candidate.version, 15)
   assert.equal(candidate.firstMotionSolve, 0)
   assert.ok(candidate.motionChecks > 0)
+  assert.ok(candidate.correctionChecks > 0)
+  assert.equal(candidate.correctionChecks, candidate.driftChecks)
+  assert.ok(Number.isFinite(candidate.peakCorrectionRad.value))
   assert.notEqual(candidate.sha256, sha256)
   const verified = await call('verify_joints', {
     packetId: candidate.packetId,

@@ -135,6 +135,7 @@ for (const source of [
   'JointSetup',
   'JointMotion',
   'JointDrift',
+  'JointCorrection',
   'InertiaSymmetry',
   'CompoundImpact',
   'ContactGeometry',
