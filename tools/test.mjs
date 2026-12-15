@@ -9,7 +9,7 @@ const flags = core
     ? { TEST_RENDER: '1', TEST_CHROME: '1', TEST_CAD_RING: '1' }
     : {}
 const files = core
-  ? ['portable', 'drone', 'validation', 'particles', 'simulation'].map((name) => name + '.test.ts')
+  ? ['rigid-rust', 'portable', 'drone', 'validation', 'particles', 'simulation'].map((name) => name + '.test.ts')
   : readdirSync('tests').filter((name) => name.endsWith('.test.ts'))
 const result = spawnSync(
   process.execPath,

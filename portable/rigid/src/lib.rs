@@ -1,0 +1,157 @@
+//! Fixed-first collider indices. A negative radius disables a row.
+//! Output pairs are sorted by moving row, then by global collider index.
+use std::cell::RefCell;
+const LIMIT: usize = 65536;
+const PAD: f64 = 2e-8;
+#[derive(Default)]
+struct Sweep {
+    entries: Vec<(f64, f64, usize)>,
+    pairs: Vec<(u32, u32)>,
+}
+impl Sweep {
+    fn run(&mut self, data: &[f64], fixed: usize, out: &mut [u32]) -> i32 {
+        let n = data.len() / 4;
+        if data.len() != 4 * n || n > LIMIT || fixed > n || out.len() < 33 * (n - fixed) + 1 {
+            return -2;
+        }
+        self.entries.clear();
+        self.pairs.clear();
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        for row in data.chunks_exact(4) {
+            if row[3] < 0. {
+                continue;
+            }
+            if !row.iter().all(|x| x.is_finite()) {
+                return -2;
+            }
+            for k in 0..3 {
+                lo[k] = lo[k].min(row[k]);
+                hi[k] = hi[k].max(row[k]);
+            }
+        }
+        let mut axis = 0;
+        for k in 1..3 {
+            if hi[k] - lo[k] > hi[axis] - lo[axis] {
+                axis = k
+            }
+        }
+        for (i, row) in data.chunks_exact(4).enumerate() {
+            if row[3] >= 0. {
+                self.entries
+                    .push((row[axis] - row[3] - PAD, row[axis] + row[3] + PAD, i));
+            }
+        }
+        self.entries.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        for (idx, &(_, end, i)) in self.entries.iter().enumerate() {
+            for &(start, _, j) in &self.entries[idx + 1..] {
+                if start > end {
+                    break;
+                }
+                let (low, high) = (i.min(j), i.max(j));
+                if high < fixed {
+                    continue;
+                }
+                let r = data[i * 4 + 3] + data[j * 4 + 3] + PAD;
+                if (0..3).any(|k| (data[i * 4 + k] - data[j * 4 + k]).abs() > r) {
+                    continue;
+                }
+                if self.pairs.len() >= 32 * (n - fixed) {
+                    return -1;
+                }
+                let (a, b) = if low < fixed {
+                    (high, low)
+                } else {
+                    (low, high)
+                };
+                self.pairs.push(((a - fixed) as u32, b as u32));
+            }
+        }
+        self.pairs.sort_unstable();
+        // Absolute row offsets followed by fixed-first collider indices.
+        let start = n - fixed + 1;
+        let mut next = 0;
+        for (k, &(row, column)) in self.pairs.iter().enumerate() {
+            while next <= row as usize {
+                out[next] = (start + k) as u32;
+                next += 1;
+            }
+            out[start + k] = column;
+        }
+        out[next..start].fill((start + self.pairs.len()) as u32);
+        self.pairs.len() as i32
+    }
+}
+thread_local! {static SCRATCH:RefCell<Sweep>=RefCell::new(Sweep::default());}
+
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "sweep_v1")]
+pub fn sweep_v1(
+    data: napi::bindgen_prelude::Float64Array,
+    fixed: u32,
+    mut out: napi::bindgen_prelude::Uint32Array,
+) -> i32 {
+    let a = data.as_ptr_range();
+    let b = out.as_ptr_range();
+    if (a.start as usize) < b.end as usize && (b.start as usize) < a.end as usize {
+        return -2;
+    }
+    SCRATCH.with_borrow_mut(|s| s.run(&data, fixed as usize, &mut out))
+}
+
+#[cfg(target_arch = "wasm32")]
+mod wasm {
+    use super::*;
+    thread_local! {
+      static DATA:RefCell<Vec<f64>>=const{RefCell::new(Vec::new())};
+      static OUT:RefCell<Vec<u32>>=const{RefCell::new(Vec::new())};
+    }
+    #[no_mangle]
+    pub extern "C" fn input_v1(n: usize) -> usize {
+        if n == 0 || n > LIMIT {
+            return 0;
+        }
+        DATA.with_borrow_mut(|d| {
+            d.resize(4 * n, 0.);
+            d.as_ptr() as usize
+        })
+    }
+    #[no_mangle]
+    pub extern "C" fn output_v1(m: usize) -> usize {
+        if m == 0 || m > LIMIT {
+            return 0;
+        }
+        OUT.with_borrow_mut(|o| {
+            o.resize(33 * m + 1, 0);
+            o.as_ptr() as usize
+        })
+    }
+    #[no_mangle]
+    pub extern "C" fn sweep_v1(fixed: usize) -> i32 {
+        SCRATCH
+            .with_borrow_mut(|s| DATA.with_borrow(|d| OUT.with_borrow_mut(|o| s.run(d, fixed, o))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn bounds_and_order() {
+        let mut s = Sweep::default();
+        let mut out = [0; 128];
+        let mut rows = [
+            0., 0., 0., 1., 2., 0., 0., 1., 1., 0., 0., 1., 1., 1., 1., -1.,
+        ];
+        assert_eq!(s.run(&rows, 2, &mut out), 2);
+        assert_eq!(&out[..5], &[3, 5, 5, 0, 1]);
+        rows[15] = 1.;
+        assert_eq!(s.run(&rows, 2, &mut out), 5);
+        assert_eq!(&out[..8], &[3, 6, 8, 0, 1, 3, 0, 1]);
+        assert_eq!(s.run(&rows, 5, &mut out), -2);
+        assert_eq!(s.run(&rows, 2, &mut out[..1]), -2);
+        rows[1] = f64::NAN;
+        assert_eq!(s.run(&rows, 2, &mut out), -2);
+        assert_eq!(s.run(&[0.; 400], 0, &mut [0; 6400]), -1);
+    }
+}

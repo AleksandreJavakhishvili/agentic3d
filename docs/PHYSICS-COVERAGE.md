@@ -4,7 +4,9 @@ This checklist counts workflows an agent can request through Agentic3D's scene f
 
 ## Execution model
 
-The scene field `physics.backend` defaults to `rapier`. The [Rapier adapter](../src/physics/rapier.ts) loads the WebAssembly solver through `@dimforge/rapier3d-compat`. The identifier `native` selects the [Agentic3D rigid solver](../src/physics/native.ts), written in TypeScript and executed as JavaScript. The name identifies the implementation, without promising machine-code execution. The [backend interface](../src/physics.ts) lets both solvers use shared controllers and tools. For example, switching backends keeps the same TypeScript walker, so a walking benchmark measures more than rigid-body solver cost.
+The scene field `physics.backend` defaults to `rapier`. The [Rapier adapter](../src/physics/rapier.ts) loads the WebAssembly solver through `@dimforge/rapier3d-compat`. The identifier `native` selects the [Agentic3D rigid solver](../src/physics/native.ts), which currently mixes JavaScript and Rust. For at least 16 moving colliders and 64 total, [Rust](../portable/rigid/src/lib.rs) builds ordered candidate lists for discrete and swept contacts. Node loads a host Node-API addon. Offline games embed WebAssembly. Smaller scenes and dense lists exceeding 32 pairs per moving collider on average use direct JavaScript traversal. Diagnostics expose the selected sweep kernel and successful sweep count. Contact generation and impulse resolution still run in JavaScript.
+
+Run `node --import tsx benchmarks/physics/rigid-sweep.mjs` after `npm run rigid:build` to time candidate generation alone against the former implementation. Both bindings run under Node in this benchmark. The [backend interface](../src/physics.ts) lets both solvers use shared controllers and tools. For example, switching backends keeps the same TypeScript walker, so a walking benchmark measures more than rigid-body solver cost.
 
 The Rust [flight simulator](DRONES.md) and [optical analysis](PORTABLE.md) have separate native and WebAssembly build targets. Building those targets leaves the scene's rigid solver selection unchanged.
 

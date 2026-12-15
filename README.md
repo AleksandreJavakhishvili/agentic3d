@@ -54,7 +54,7 @@ Build the offline flight game with `npm run sunskip` from the repository root. S
 
 After setup, run `npm run dev` from the repository root and open [the local viewer](http://127.0.0.1:4173). The desktop app reads the project directory configured at build time. **Live 3D** follows saved revisions. **Renders** switches between temporary variants. **Lighting** displays individual panels and the command to reproduce their settings. Use **Compare** and A/B to compare renders. **Scene** exports JSON or a [GLB with the selected camera and lights](docs/SHOT.md). See the [MCP export comparison](docs/COMPARISON.md) for timings.
 
-For a fresh checkout, use Node 24 with npm and run `npm ci`. The native CPU renderer needs a C++20 compiler on PATH. The Metal backend needs an Apple silicon Mac with Swift and hardware ray tracing. Rendering compiles the selected host on first use. The game packager uses Vite. Chrome is used for browser verification. For video, install ffmpeg with libx264 and ffprobe. CAD export uses Python 3.11 and OpenCascade.
+For a fresh checkout, use Node 24 with npm and stable Rust. Run `npm ci`, `rustup target add wasm32-unknown-unknown` and `npm run rigid:build` to build the native and offline game physics kernels. The native CPU renderer needs a C++20 compiler on PATH. The Metal backend needs an Apple silicon Mac with Swift and hardware ray tracing. Rendering compiles the selected host on first use. The game packager uses Vite. Chrome is used for browser verification. For video, install ffmpeg with libx264 and ffprobe. CAD export uses Python 3.11 and OpenCascade.
 
 ```sh
 uv venv --python 3.11 ../.venv

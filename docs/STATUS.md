@@ -2,6 +2,8 @@
 
 The studio, native renderers, model exchange, animation, two physics backends and standalone game runtime are integrated. All run locally. The [objective](GOAL.md) includes the physics follow-up.
 
+The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase. Native and WebAssembly candidate lists are checked against brute force. The desktop package currently opens the review application.
+
 ## Platform evidence
 
 [Walking controllers](PHYSICS.md#walking-characters) respond to side pushes from translating obstacles and gates turning about the vertical axis. Native and Rapier reproduce a full-turn gate slide within 0.002 mm of the frictionless prediction in the [walking tests](../tests/walk.test.ts). A separate rectangular walker check covers three character orientations and five gate angles against both fitted and mesh surfaces at 1 and 4 substeps. A quarter-turn push triggers a scoring zone at tick 40 and wins offline on both backends. On Native and Rapier, a fast vertical lift catches a falling walker at the substep predicted by the relative motion equation at 1, 2, 4 and 8 substeps. Both a box and its triangle mesh trigger the landing rule in tick one. A fast gate pushes a stationary walker 11 mm in one tick on both engines at 1 and 4 substeps. A wall blocking that displacement produces a trapped-character error. A keyed gate that returns to its starting pose during the same tick still pushes the walker, while a gate taking a detour around it leaves the walker in place. The same solver combinations replay a [timed ferry crossing](SANDBOX.md#search-for-jumps-along-a-route) after the planner inserts a six-tick pause.

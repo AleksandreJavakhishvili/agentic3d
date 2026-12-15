@@ -503,6 +503,7 @@ export type Solver = {
     sphereSplits: number
     boxSplits: number
     cylinderSplits: number
+    broadphase?: string
     directPasses: number
     sweepPasses: number
     pairChecks: number

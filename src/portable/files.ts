@@ -7,3 +7,4 @@ export const native = join(
   'agentic3d-core' + (process.platform === 'win32' ? '.exe' : ''),
 )
 export const wasmFile = join(target, 'wasm32-unknown-unknown', 'release', 'agentic3d_core.wasm')
+export const rigidWasmFile = join(target, 'wasm32-unknown-unknown', 'release', 'agentic3d_rigid.wasm')

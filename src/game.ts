@@ -1,3 +1,4 @@
+import { rigidWasmFile } from './portable/files.js'
 import { inputSchema, recording, type Recording } from './game/inputs.js'
 export { inputSchema } from './game/inputs.js'
 import { sandboxSchema, validateSandbox } from './game/rules.js'
@@ -189,11 +190,17 @@ export function playGame(frame: Frame, inputs: z.input<typeof inputSchema>): unk
   }
 }
 
-export function gameScript(frame: Frame, entry: string) {
+export async function gameScript(frame: Frame, entry: string) {
+  const rigid =
+    frame.scene.physics?.backend === 'native' && Object.keys(frame.model.objects).length >= 64
+      ? await readFile(rigidWasmFile, 'base64')
+      : ''
+
   return offlineScript(new URL('./game/' + entry + '.ts', import.meta.url), {
     __AGENTIC3D_STUDIO_LIGHTS__: JSON.stringify(
       frame.scene.game && 'lighting' in frame.scene.game && frame.scene.game.lighting === 'studio',
     ),
+    __AGENTIC3D_RIGID_WASM__: JSON.stringify(rigid),
     __AGENTIC3D_NATIVE_ONLY__: JSON.stringify(frame.scene.physics?.backend === 'native'),
   })
 }

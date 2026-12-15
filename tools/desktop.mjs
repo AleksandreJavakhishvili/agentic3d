@@ -73,6 +73,7 @@ try {
     electronVersion,
     electronZipDir: temp,
     asar: true,
+    extraResource: [join(root, 'portable/target/release/agentic3d_rigid.node')],
     prune: false,
     overwrite: true,
     out: join(root, 'release'),

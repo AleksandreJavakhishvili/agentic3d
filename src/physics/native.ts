@@ -530,7 +530,8 @@ export const backend: PhysicsBackend = {
             translate(b, n, -correction * b.invMass)
           }
           if (rows) {
-            for (const j of rows[i]) {
+            for (let k = rows[i]; k < rows[i + 1]; k++) {
+              const j = rows[k]
               if (j < fixed.length) pair(fixed[j], moving.length + j)
               else pair(moving[j - fixed.length], j - fixed.length)
             }
@@ -774,7 +775,11 @@ export const backend: PhysicsBackend = {
         }
       },
       firstViolation: audit?.firstViolation,
-      diagnostics: () => ({ ...stats, ...(audit && { impacts: audit.snapshot() }) }),
+      diagnostics: () => ({
+        ...stats,
+        ...(sweep && { broadphase: sweep.execution }),
+        ...(audit && { impacts: audit.snapshot() }),
+      }),
       contacts: () =>
         [...contacts.values(), ...clothContacts.values()]
           .sort()

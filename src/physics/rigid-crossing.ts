@@ -173,7 +173,7 @@ export function rigidCrossings(
       const x = movers[i]
       if (!x.enabled) continue
       if (candidates) {
-        for (const j of candidates[i]) check(x, paths[j])
+        for (let k = candidates[i]; k < candidates[i + 1]; k++) check(x, paths[candidates[k]])
       } else {
         for (const y of supports) check(x, y)
         for (let j = i + 1; j < movers.length; j++) check(x, movers[j])

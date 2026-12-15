@@ -1,0 +1,112 @@
+import './isolated.js'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { readFileSync } from 'node:fs'
+import { Vector3 } from 'three'
+import { makeSweep } from '../src/physics/broadphase.js'
+import { makeSweep as reference } from './reference-sweep.js'
+import { rigidWasmFile } from '../src/portable/files.js'
+import { verifyOfflineWin } from './offline-win.js'
+import { evaluate, openPhysics } from '../src/sdk.js'
+import { replay } from '../src/game/session.js'
+import example from '../examples/physics.json' with { type: 'json' }
+
+const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+test('native Rust and WASM match independent pair enumeration and the legacy sweep', () => {
+  let seed = 42
+  const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+  for (const offset of [0, 16, 77]) {
+    const bodies = Array.from({ length: 128 }, () => ({
+      enabled: true,
+      bound: 1,
+      position: new Vector3(),
+    }))
+    const fixed = bodies.slice(0, offset),
+      moving = bodies.slice(offset)
+    const old = reference(fixed, moving)!
+    const sweeps = [makeSweep(fixed, moving)!, makeSweep(fixed, moving, wasm)!]
+    assert.deepEqual(
+      sweeps.map((s) => s.execution),
+      ['rust-node', 'rust-wasm'],
+    )
+    for (let frame = 0; frame < 32; frame++) {
+      for (const b of bodies) {
+        b.enabled = frame === 0 || random() > 0.1
+        b.bound = 1 + random() * 3
+        const scale = frame % 7 === 0 ? 0 : 25
+        b.position.set(random() * scale, random() * scale, random() * scale)
+        b.position.setComponent(frame % 3, b.position.getComponent(frame % 3) * 2)
+      }
+      const rows = moving.map((b, i) =>
+        bodies.flatMap((q, j) => {
+          if (!b.enabled || !q.enabled || (j >= offset && j <= offset + i)) return []
+          const r = b.bound + q.bound + 2e-8
+          return b.position
+            .clone()
+            .sub(q.position)
+            .toArray()
+            .every((x) => Math.abs(x) <= r)
+            ? [j]
+            : []
+        }),
+      )
+      const expected = rows.flat().length > moving.length * 32 ? undefined : rows
+      assert.deepEqual(old(), expected)
+      for (const sweep of sweeps) {
+        const packed = sweep()
+        const actual =
+          packed && moving.map((_, i) => Array.from(packed.subarray(packed[i], packed[i + 1])))
+        assert.deepEqual(actual, expected)
+      }
+    }
+  }
+})
+
+test('a 65-body contact win runs in the native addon and packaged WASM game', async (t) => {
+  const parts: Record<string, unknown> = {},
+    bodies: Record<string, unknown> = {}
+  for (let i = 0; i < 65; i++) {
+    const id = 'ball' + i
+    parts[id] = {
+      shape: 'sphere',
+      material: 'brass',
+      dimensions: [4, 4, 4],
+      position:
+        i === 0 ? [-24, 0, 0] : i === 1 ? [0, 0, 0] : [(i % 10) * 8, 12 + Math.floor(i / 10) * 8, 0],
+    }
+    bodies[id] = {
+      shape: 'sphere',
+      type: 'dynamic',
+      velocity: i === 0 ? [100, 0, 0] : [0, 0, 0],
+      ccd: i === 0,
+    }
+  }
+  const frame = evaluate({
+    ...example,
+    parts,
+    physics: { backend: 'native', gravity: [0, 0, 0], dt: 0.01, bodies },
+    game: {
+      mode: 'sandbox',
+      player: 'ball0',
+      instructions: 'Meet the other ball.',
+      entities: {},
+      goal: 1,
+      rules: [
+        {
+          on: { type: 'contact', entity: 'ball0', other: 'ball1' },
+          actions: [{ type: 'score', amount: 1 }],
+        },
+      ],
+    },
+  })
+  const world = await openPhysics(frame)
+  t.after(() => world.free())
+  world.step()
+  assert.equal(world.diagnostics()?.broadphase, 'rust-node')
+  assert.ok(world.diagnostics()!.sweepPasses > 0)
+  const demo = { inputs: [{ ticks: 40, x: 0, y: 0 }] }
+  const result = await replay(frame, demo.inputs)
+  assert.equal(result.status, 'won')
+  assert.equal(result.ticks, 20)
+  if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, demo)
+})

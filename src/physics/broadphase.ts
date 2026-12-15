@@ -1,63 +1,78 @@
 import type { Vector3 } from 'three'
 
 type Collider = { enabled: boolean; position: Vector3; bound: number }
+type Kernel = {
+  input: () => Float64Array
+  run: () => Uint32Array | undefined
+}
+type Native = { sweep_v1: (input: Float64Array, fixed: number, out: Uint32Array) => number }
+declare const __AGENTIC3D_RIGID_WASM__: string
 
-// Rows use fixed-first indices to preserve constraint ordering. Rebuild at
-// every correction pass, including within a CCD substep. Bounding spheres
-// are conservative for every orientation and match the direct distance test.
-export function makeSweep(fixed: Collider[], moving: Collider[]) {
-  if (moving.length < 16 || moving.length + fixed.length < 64) return
-  const offset = fixed.length
-  const entries = [...fixed, ...moving].map((body, index) => ({ body, index, min: 0, max: 0 }))
-  const rows = moving.map(() => [] as number[])
-  const order = (a: number, b: number) => a - b
-  return () => {
-    let loX = Infinity,
-      loY = Infinity,
-      loZ = Infinity,
-      hiX = -Infinity,
-      hiY = -Infinity,
-      hiZ = -Infinity
-    for (const { body } of entries) {
-      if (!body.enabled) continue
-      const { x, y, z } = body.position
-      loX = Math.min(loX, x)
-      hiX = Math.max(hiX, x)
-      loY = Math.min(loY, y)
-      hiY = Math.max(hiY, y)
-      loZ = Math.min(loZ, z)
-      hiZ = Math.max(hiZ, z)
-    }
-    const axis = hiX - loX >= Math.max(hiY - loY, hiZ - loZ) ? 'x' : hiY - loY >= hiZ - loZ ? 'y' : 'z'
-    for (const entry of entries) {
-      const b = entry.body,
-        center = b.position[axis]
-      entry.min = b.enabled ? center - b.bound - 2e-8 : Infinity
-      entry.max = center + b.bound + 2e-8
-    }
-    entries.sort((a, b) => a.min - b.min)
-    for (const row of rows) row.length = 0
-    let candidates = 0
-    for (let i = 0; i < entries.length; i++) {
-      const a = entries[i]
-      if (!a.body.enabled) break
-      for (let j = i + 1; j < entries.length; j++) {
-        const b = entries[j]
-        if (b.min > a.max) break
-        const low = Math.min(a.index, b.index),
-          high = Math.max(a.index, b.index)
-        if (high < offset) continue
-        const p = a.body.position,
-          q = b.body.position,
-          r = a.body.bound + b.body.bound + 2e-8
-        if (Math.abs(p.x - q.x) > r || Math.abs(p.y - q.y) > r || Math.abs(p.z - q.z) > r) continue
-        // Bound scratch storage in dense scenes and use direct iteration.
-        if (++candidates > moving.length * 32) return
-        if (low < offset) rows[high - offset].push(low)
-        else rows[low - offset].push(high)
-      }
-    }
-    for (const row of rows) if (row.length > 1) row.sort(order)
-    return rows
+function checked(count: number, output: Uint32Array) {
+  if (count === -1) return // Dense scene. Use the solver's direct traversal.
+  if (count < 0) throw Error('Invalid Rust sweep input')
+  return output
+}
+
+function nativeKernel(n: number, fixed: number): Kernel {
+  const require = process.getBuiltinModule('node:module')!.createRequire(import.meta.url)
+  const file = process.versions.electron
+    ? process.resourcesPath + '/agentic3d_rigid.node'
+    : '../../portable/target/release/agentic3d_rigid.node'
+  let addon: Native
+  try {
+    addon = require(file)
+  } catch (cause) {
+    throw Error('Rust physics addon unavailable. Run npm run rigid:build for this host.', { cause })
   }
+  const input = new Float64Array(n * 4)
+  const out = new Uint32Array(1 + 33 * (n - fixed))
+  return { input: () => input, run: () => checked(addon.sweep_v1(input, fixed, out), out) }
+}
+
+export function wasmKernel(module: WebAssembly.Module, n: number, fixed: number): Kernel {
+  const { memory, input_v1, output_v1, sweep_v1 } = new WebAssembly.Instance(module).exports
+  if (
+    !(memory instanceof WebAssembly.Memory) ||
+    typeof input_v1 !== 'function' ||
+    typeof output_v1 !== 'function' ||
+    typeof sweep_v1 !== 'function'
+  )
+    throw Error('Missing Rust sweep ABI v1')
+  const input = input_v1(n),
+    out = output_v1(n - fixed)
+  if (!input || !out) throw Error('Invalid Rust sweep dimensions')
+  // Sorting scratch storage may grow WASM memory and invalidate earlier views.
+  return {
+    input: () => new Float64Array(memory.buffer, input, 4 * n),
+    run: () => checked(sweep_v1(fixed), new Uint32Array(memory.buffer, out, 1 + 33 * (n - fixed))),
+  }
+}
+
+let embedded: WebAssembly.Module | undefined
+export function makeSweep(fixed: Collider[], moving: Collider[], module?: WebAssembly.Module) {
+  const n = fixed.length + moving.length
+  if (moving.length < 16 || n < 64) return
+  if (typeof __AGENTIC3D_RIGID_WASM__ !== 'undefined') {
+    embedded ??= new WebAssembly.Module(
+      Uint8Array.from(atob(__AGENTIC3D_RIGID_WASM__), (c) => c.charCodeAt(0)),
+    )
+    module = embedded
+  }
+  const kernel = module ? wasmKernel(module, n, fixed.length) : nativeKernel(n, fixed.length)
+  const bodies = [...fixed, ...moving]
+  function sweep() {
+    const data = kernel.input()
+    for (let i = 0; i < n; i++) {
+      const b = bodies[i],
+        j = i * 4
+      data[j] = b.position.x
+      data[j + 1] = b.position.y
+      data[j + 2] = b.position.z
+      data[j + 3] = b.enabled ? b.bound : -1
+    }
+    return kernel.run()
+  }
+  sweep.execution = module ? 'rust-wasm' : 'rust-node'
+  return sweep
 }
