@@ -108,4 +108,4 @@ for (let i = 0; i < 90; i += 2) {
   pairs.parts[child].position = [5, 0, 0]
   delete pairs.physics.bodies[child]
 }
-assert.ok(await compare('compound-curves', pairs, 40))
+assert.ok(await compare('compound-curves', pairs, 40, true))
