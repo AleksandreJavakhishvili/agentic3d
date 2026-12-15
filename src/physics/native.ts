@@ -190,7 +190,13 @@ export const backend: PhysicsBackend = {
       : undefined
     const schedule = tickSchedule(mobile, dt, motorStepLimit, mounts)
     const travelPredictor = mounts?.travel
-    const crossings = rigidCrossings(fixed, moving, carrier, mounts?.excluded, contactTiming === 'entry')
+    const crossings = rigidCrossings(
+      fixed,
+      moving,
+      carrier,
+      mounts?.exclusions,
+      contactTiming === 'entry',
+    )
     const paths = kinematicPaths(
       fixed.filter((b) => b.instance.drive),
       dt,

@@ -3,11 +3,17 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { Quaternion, Vector3 } from 'three'
-import { sphereEntry, boxEntry, boxPathEntry } from '../../src/physics/crossing-path.ts'
+import {
+  sphereEntry,
+  boxEntry,
+  boxPathEntry,
+  cylinderEntry,
+  obliqueCylinder,
+} from '../../src/physics/crossing-path.ts'
 import { skewCylinderEntry, skewDirection } from '../../src/physics/cylinder-pair.ts'
 import { meshEntry } from '../../src/physics/mesh-contact.ts'
 
-import { cylinderEntry, cylinderCrossing } from '../../src/physics/cylinder-crossing.ts'
+import { axesOf } from '../../src/physics/contact.ts'
 
 // The host transforms paths in place when the box is oblique.
 function tilted(api) {
@@ -15,7 +21,13 @@ function tilted(api) {
 }
 const current = {
   cylinderEntry,
-  tilted: tilted(cylinderCrossing),
+  tilted(a, b, p, v, curve, entry) {
+    const edges = axesOf(a.inverse.clone().multiply(b.orientation)).map((e, i) =>
+      e.multiplyScalar(b.instance.half.getComponent(i)),
+    )
+    const local = (q) => q.clone().applyQuaternion(a.inverse)
+    return obliqueCylinder(local(p), local(v), local(curve), a.instance.half, edges, entry)
+  },
   sphereEntry,
   boxEntry,
   boxPathEntry,

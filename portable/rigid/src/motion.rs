@@ -3,7 +3,7 @@
 use super::{dot, LIMIT};
 pub(super) mod path;
 pub(super) mod schedule;
-use super::geometry::{add, local, rotate, vec3, Q, V};
+use super::geometry::{add, local, multiply, rotate, vec3, Q, V};
 pub(super) const PROPS: usize = 22;
 const STATE: usize = 26;
 
@@ -21,14 +21,6 @@ fn turn(q: Q, spin: V, h: f64) -> Q {
 fn normalize(q: Q) -> Q {
     let inv = 1. / (dot(&q, &q) + q[3] * q[3]).sqrt();
     q.map(|x| x * inv)
-}
-fn multiply([x, y, z, w]: Q, [a, b, c, d]: Q) -> Q {
-    [
-        x * d + w * a + y * c - z * b,
-        y * d + w * b + z * a - x * c,
-        z * d + w * c + x * b - y * a,
-        w * d - x * a - y * b - z * c,
-    ]
 }
 fn tensor(p: &[f64], v: V, inverse: bool) -> V {
     if p[0] == 2. {

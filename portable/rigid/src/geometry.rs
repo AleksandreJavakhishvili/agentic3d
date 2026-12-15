@@ -49,3 +49,12 @@ pub(super) fn normalized(v: V) -> V {
         scale(v, 1. / d)
     }
 }
+
+pub(super) fn multiply([x, y, z, w]: Q, [a, b, c, d]: Q) -> Q {
+    [
+        x * d + w * a + y * c - z * b,
+        y * d + w * b + z * a - x * c,
+        z * d + w * c + x * b - y * a,
+        w * d - x * a - y * b - z * c,
+    ]
+}

@@ -21,6 +21,8 @@ import {
   solveFriction,
   wasmFriction,
 } from '../src/physics/rigid-runtime.js'
+import type { Body } from '../src/physics/native.js'
+import { rigidCrossings } from '../src/physics/rigid-crossing.js'
 import { makeSweep } from '../src/physics/broadphase.js'
 import { makeSweep as reference } from './reference-sweep.js'
 import { rigidWasmFile } from '../src/portable/files.js'
@@ -939,4 +941,149 @@ test('cylinder support planes advance and report local clearance on both Rust ta
   host.packet[4] = -8 // Restore velocity after the gap query returned its normal.
   host.packet.fill(0, 12, 15)
   assert.equal(host.run(), 1)
+})
+
+test('Rust world selects the first primitive while paging deferred pairs identically in WebAssembly', () => {
+  const n = 256,
+    fixed = 64
+  const start = 7 + n * 21
+  const size = start + 32 * (n - fixed)
+  const host = fixedBatch('earliest_v1', size)
+  const browser = fixedBatch('earliest_v1', size, wasm)
+  const p = host.packet
+  p.set([fixed, n, 0])
+  for (let i = 0; i < n; i++) {
+    const at = 7 + 21 * i
+    p.set([0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, i, 65537, i < fixed ? 2 : 1, 10], at)
+    if (i >= fixed) {
+      p[at] = -4
+      p[at + 10] = 8
+    }
+  }
+  p[7 + 19] = 0
+  const expected: number[] = []
+  for (let i = fixed; i < n; i++) for (let j = 1; j < fixed; j++) expected.push(i * n + j)
+  const deferred: number[] = []
+  browser.packet.set(p)
+  let pages = 0
+  do {
+    const count = host.run()
+    assert.ok(count > 0)
+    assert.equal(browser.run(), count)
+    assert.deepEqual(browser.packet, p)
+    assert.equal(p[5], 0.25)
+    if (pages === 0) assert.equal(p[6], fixed * n)
+    deferred.push(...p.subarray(start, start + count))
+    assert.ok(++pages <= 2)
+  } while (p[4])
+  assert.equal(pages, 2)
+  assert.deepEqual(deferred, expected)
+  // Reuse the packet after changing all positions and disabling the primitive.
+  p[7 + 20] = -1
+  for (let i = 0; i < n; i++) p[7 + i * 21] = i * 100
+  browser.packet.set(p)
+  assert.equal(host.run(), 0)
+  assert.equal(browser.run(), 0)
+  assert.deepEqual(browser.packet, p)
+  assert.equal(p[6], -1)
+})
+
+test('world dispatch matches on native and WebAssembly for all primitive orderings and both endpoint policies', () => {
+  const host = fixedBatch('earliest_v1', 7 + 42 + 32)
+  const browser = fixedBatch('earliest_v1', host.packet.length, wasm)
+  const p = host.packet
+  for (const a of ['sphere', 'box', 'cylinder']) {
+    for (const b of ['sphere', 'box', 'cylinder']) {
+      for (const entry of [0, 1]) {
+        p.fill(0)
+        p.set([1, 2, entry])
+        for (const [i, shape] of [a, b].entries()) {
+          const at = 7 + 21 * i
+          const flags = i | (shape === 'cylinder' ? 8 : 0)
+          p.set(
+            [
+              i * 5,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1,
+              1,
+              1,
+              1,
+              -i * (entry ? 5 : 10),
+              0,
+              0,
+              0,
+              0,
+              0,
+              shape === 'sphere' ? 1 : 0,
+              i,
+              65537,
+              flags,
+              12,
+            ],
+            at,
+          )
+          if (i === 1)
+            new Quaternion().setFromAxisAngle(new Vector3(1, 2, 3).normalize(), 0.78).toArray(p, at + 3)
+        }
+        browser.packet.set(p)
+        assert.equal(host.run(), 0)
+        assert.equal(browser.run(), 0)
+        assert.deepEqual(browser.packet, p)
+        assert.equal(p[6], 2, a + '/' + b)
+        assert.ok(p[5] > 0 && p[5] < 1)
+      }
+    }
+  }
+})
+
+test('deferred mesh ties use the same fixed-first ordering as primitive witnesses', () => {
+  function collider(owner: string, x: number, dynamic = false, mesh = false) {
+    return {
+      instance: {
+        owner,
+        config: { type: dynamic ? 'dynamic' : 'fixed', ccd: true },
+        half: new Vector3(1, 1, 1),
+        contactMesh: mesh
+          ? { positions: [0, -4, -4, 0, 4, -4, 0, 0, 4], indices: [0, 1, 2] }
+          : undefined,
+      },
+      enabled: true,
+      groups: 65537,
+      bound: mesh ? 6 : 1,
+      radius: mesh ? 0 : 1,
+      position: new Vector3(x, 0, 0),
+      orientation: new Quaternion(),
+      inverse: new Quaternion(),
+      invMass: dynamic ? 1 : 0,
+      velocity: new Vector3(dynamic ? 8 : 0, 0, 0),
+      acceleration: new Vector3(),
+      spin: new Vector3(),
+    } as Body
+  }
+  const ball = collider('moving', -4, true),
+    support = collider('stop', 1),
+    mesh = collider('panel', 0, false, true)
+  const pose = () => {
+    throw Error('Stationary support requested a pose')
+  }
+  for (const fixed of [
+    [support, mesh],
+    [mesh, support],
+  ]) {
+    const run = rigidCrossings(fixed, [ball], (b) => b)!
+    const impact = run(1, pose, true)!
+    assert.equal(impact.fraction, 3 / 8)
+    assert.equal(impact.witness?.second, fixed[0] === mesh ? undefined : support)
+    mesh.enabled = false
+    assert.equal(run(1, pose, true)?.witness?.second, support)
+    support.groups = 131074
+    assert.equal(run(1, pose, true), undefined)
+    mesh.enabled = true
+    support.groups = 65537
+    assert.equal(run(1, pose, false)?.witness, undefined)
+  }
 })

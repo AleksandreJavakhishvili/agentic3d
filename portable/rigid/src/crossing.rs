@@ -7,6 +7,7 @@ use crate::{
 mod cylinder;
 mod poly;
 mod sphere;
+pub(super) mod world;
 #[derive(Clone, Copy)]
 pub(super) struct Path {
     pub p: V,

@@ -1,13 +1,16 @@
 import { meshEntry, meshArcEntry } from './mesh-contact.js'
 import { arcEntry, rotationBounds } from './arc-crossing.js'
-import { cylinderCrossing, changesOrientation } from './cylinder-crossing.js'
-import { boxPairEntry } from './box-contact.js'
-import { boxEntry, sphereEntry } from './crossing-path.js'
+import { changesOrientation } from './cylinder-crossing.js'
+import { fixedBatch } from './rigid-runtime.js'
 export { boxEntry, sphereEntry } from './crossing-path.js'
 import { Vector3 } from 'three'
 import type { Body } from './native.js'
-import { canCollide } from './layers.js'
-import { makeSweep } from './broadphase.js'
+
+// Bit layout shared with crossing/world.rs.
+const CCD = 1,
+  MESH = 2,
+  ARC = 4,
+  CYLINDER = 8
 
 function path(body: Body, root: Body) {
   return {
@@ -16,8 +19,7 @@ function path(body: Body, root: Body) {
     pivot:
       body.instance.assembly?.offset.length() ??
       (body.instance.drive ? body.instance.center.length() : 0),
-    position: body.position,
-    enabled: body.enabled,
+    stationary: !body.invMass && !body.instance.drive && !body.instance.assembly,
     bound: body.bound,
     arc: 0,
     axisSpeed: 0,
@@ -38,25 +40,62 @@ export function rigidCrossings(
   fixed: Body[],
   moving: Body[],
   carrier: (b: Body) => Body,
-  excluded?: (a: Body, b: Body) => boolean | undefined,
+  excluded?: ReadonlyMap<string, ReadonlySet<string>>,
   entry = false,
 ) {
   const movers = moving.map((b) => path(b, carrier(b)))
   const supports = fixed.map((b) => path(b, b))
   if (!movers.some((p) => p.ccd) || movers.length + supports.length < 2) return
-  const sweep = makeSweep(supports, movers)
   const paths = [...supports, ...movers]
-  const p = new Vector3(),
-    v = new Vector3(),
+  const n = paths.length
+  const owners = new Map<string, number>()
+  for (const { body } of paths)
+    if (!owners.has(body.instance.owner)) owners.set(body.instance.owner, owners.size)
+  const links: number[] = []
+  excluded?.forEach((others, owner) => {
+    const i = owners.get(owner)
+    if (i === undefined) return
+    for (const other of others) {
+      const j = owners.get(other)
+      if (j !== undefined) links.push(i * n + j)
+    }
+  })
+  links.sort((a, b) => a - b)
+  // Immutable geometry and joint exclusions remain resident across queries.
+  const stride = 21,
+    header = 7,
+    output = header + n * stride + links.length
+  const batch = fixedBatch('earliest_v1', output + 32 * moving.length)
+  batch.packet.set([fixed.length, n, Number(entry), links.length])
+  batch.packet.set(links, output - links.length)
+  paths.forEach(({ body, ccd }, i) => {
+    const at = header + i * stride
+    body.instance.half.toArray(batch.packet, at + 7)
+    body.position.toArray(batch.packet, at)
+    body.orientation.toArray(batch.packet, at + 3)
+    batch.packet[at + 19] =
+      (ccd ? CCD : 0) | (body.instance.contactMesh ? MESH : 0) | (body.cylinder ? CYLINDER : 0)
+    batch.packet[at + 16] = body.radius
+    batch.packet[at + 17] = owners.get(body.instance.owner)!
+  })
+  const v = new Vector3(),
     a = new Vector3()
   return (h: number, poseAt: (body: Body, u: number) => Body, observe: boolean) => {
-    for (const row of paths) {
-      const b = row.body
-      row.enabled = b.enabled
-      if (!row.enabled) continue
-      // A world reset replaces the body's position vector. Refresh the
-      // broad-phase row before projecting the next segment.
-      row.position = b.position
+    const packet = batch.packet
+    for (let i = 0; i < n; i++) {
+      const row = paths[i],
+        b = row.body,
+        at = header + i * stride
+      if (!b.enabled) {
+        packet[at + 20] = -1
+        continue
+      }
+      packet[at + 18] = b.groups
+      // Fixed, undriven bodies retain their authored pose even across reset.
+      if (row.stationary) {
+        packet[at + 20] = b.bound
+        continue
+      }
       const tilting = changesOrientation(b)
       const rotating = tilting || !!(b.instance.drive && row.pivot && b.spin.lengthSq())
       const bounds = rotating ? rotationBounds(row.root, h) : undefined
@@ -72,16 +111,26 @@ export function rigidCrossings(
       row.bound = b.bound + row.v.length() + row.a.length() + Math.min(2, row.arc) * row.pivot
       row.curvature =
         2 * row.a.length() + (bounds?.curvature ?? 0) * (row.pivot + (b.radius ? 0 : b.bound))
+      b.position.toArray(packet, at)
+      b.orientation.toArray(packet, at + 3)
+      row.v.toArray(packet, at + 10)
+      row.a.toArray(packet, at + 13)
+      packet[at + 19] = (packet[at + 19] & ~ARC) | (row.arc ? ARC : 0)
+      packet[at + 20] = row.bound
     }
     let first = 1,
-      counter: 'sphereSplits' | 'boxSplits' | 'cylinderSplits' = 'sphereSplits'
-    let witness: SweepHit | undefined
-    function check(x: Path, y: Path) {
-      if (x.body.instance.owner === y.body.instance.owner || !y.enabled || (!x.ccd && !y.ccd)) return
-      const distance = x.position.distanceToSquared(y.position)
-      const radius = x.body.radius + y.body.radius
-      if (distance > (x.bound + y.bound + 1e-8) ** 2) return
-      if (excluded?.(x.body, y.body) || !canCollide(x.body.groups, y.body.groups)) return
+      best = -1
+    let counter: 'sphereSplits' | 'boxSplits' | 'cylinderSplits' = 'sphereSplits'
+    // Rust returns the best translating pair on each page. Restore global
+    // fixed-first ordering on ties with deferred or earlier-page hits.
+    function select(key: number, t: number | undefined, kind: typeof counter) {
+      if (t !== undefined && (t < first || (t === first && key < best))) {
+        first = t
+        best = key
+        counter = kind
+      }
+    }
+    function deferred(key: number, x: Path, y: Path) {
       // A mesh proxy bounds the surface but cannot establish initial overlap.
       if (x.body.instance.contactMesh || y.body.instance.contactMesh) {
         const [mesh, moving] = x.body.instance.contactMesh ? [x, y] : [y, x]
@@ -102,83 +151,70 @@ export function rigidCrossings(
                 poseAt,
               )
             : meshEntry(mesh.body, b, v.subVectors(moving.v, mesh.v), moving.a)
-        if (t !== undefined && t < first) {
-          first = t
-          counter = b.radius ? 'sphereSplits' : b.cylinder ? 'cylinderSplits' : 'boxSplits'
-          witness = undefined
-        }
+        select(key, t, b.radius ? 'sphereSplits' : b.cylinder ? 'cylinderSplits' : 'boxSplits')
         return
       }
-      if (distance <= (radius + 1e-8) ** 2) return
-      p.subVectors(x.position, y.position)
-      v.subVectors(x.v, y.v)
-      a.subVectors(x.a, y.a)
-      if (x.arc || y.arc || !x.body.radius || !y.body.radius) {
-        const box = x.body.radius ? y.body : x.body
-        let t: number | undefined
-        const cylinder = x.body.cylinder || y.body.cylinder
-        if (x.arc || y.arc) {
-          t = arcEntry(
-            x.body,
-            y.body,
-            x.curvature + y.curvature,
-            poseAt,
-            x.axisSpeed + y.axisSpeed,
-            x.axisCurvature + y.axisCurvature,
-            entry,
-          )
-        } else if (cylinder) {
-          t = x.body.cylinder
-            ? cylinderCrossing(x.body, y.body, p, v, a, entry)
-            : cylinderCrossing(y.body, x.body, p, v, a, entry)
-        } else if (!radius) {
-          t = boxPairEntry(x.body, y.body, v, a, entry)
-        } else {
-          // Reflection through the box center preserves distance in either ordering.
-          t = boxEntry(
-            p.applyQuaternion(box.inverse),
-            v.applyQuaternion(box.inverse),
-            a.applyQuaternion(box.inverse),
-            radius,
-            box.instance.half,
-            entry,
-          )
-        }
-        if (t !== undefined && t < first) {
-          first = t
-          counter = radius ? 'sphereSplits' : cylinder ? 'cylinderSplits' : 'boxSplits'
-          witness = undefined
-        }
-        return
+      const t = arcEntry(
+        x.body,
+        y.body,
+        x.curvature + y.curvature,
+        poseAt,
+        x.axisSpeed + y.axisSpeed,
+        x.axisCurvature + y.axisCurvature,
+        entry,
+      )
+      select(key, t, kind(x, y))
+    }
+    function kind(x: Path, y: Path) {
+      return x.body.radius || y.body.radius
+        ? 'sphereSplits'
+        : x.body.cylinder || y.body.cylinder
+          ? 'cylinderSplits'
+          : 'boxSplits'
+    }
+    packet[4] = 0
+    let next: number
+    do {
+      const count = batch.run()
+      if (count === -2)
+        throw Error('Cylinder crossing did not converge. Reduce dt or increase substeps.')
+      if (count < 0) throw Error('Invalid rigid crossing batch')
+      // Rust can grow its scratch space on the first large WebAssembly pass.
+      const result = batch.packet
+      next = result[4]
+      const key = result[6]
+      if (key >= 0) select(key, result[5], kind(paths[Math.floor(key / n)], paths[key % n]))
+      for (let k = 0; k < count; k++) {
+        const pair = result[output + k]
+        deferred(pair, paths[Math.floor(pair / n)], paths[pair % n])
       }
-      // Keep existing end-of-step contacts on the original solve path.
-      const dx = p.x + v.x + a.x,
-        dy = p.y + v.y + a.y,
-        dz = p.z + v.z + a.z
-      if (!entry && dx * dx + dy * dy + dz * dz <= (radius + 1e-8) ** 2) return
-      const t = sphereEntry(p, v, a, radius)
-      if (t !== undefined && t < first) {
-        first = t
-        counter = 'sphereSplits'
-        if (observe)
-          witness = {
-            first: x.body,
-            second: y.body,
-            sample: { p: p.toArray(), v: v.toArray(), a: a.toArray(), radius, fraction: t },
-          }
+    } while (next)
+    if (best < 0) return
+    let witness: SweepHit | undefined
+    if (observe) {
+      const x = paths[Math.floor(best / n)],
+        y = paths[best % n]
+      if (
+        !x.arc &&
+        !y.arc &&
+        x.body.radius &&
+        y.body.radius &&
+        !x.body.instance.contactMesh &&
+        !y.body.instance.contactMesh
+      ) {
+        witness = {
+          first: x.body,
+          second: y.body,
+          sample: {
+            p: x.body.position.clone().sub(y.body.position).toArray(),
+            v: v.subVectors(x.v, y.v).toArray(),
+            a: a.subVectors(x.a, y.a).toArray(),
+            radius: x.body.radius + y.body.radius,
+            fraction: first,
+          },
+        }
       }
     }
-    const candidates = sweep?.()
-    for (let i = 0; i < movers.length; i++) {
-      const x = movers[i]
-      if (!x.enabled) continue
-      if (candidates) {
-        for (let k = candidates[i]; k < candidates[i + 1]; k++) check(x, paths[candidates[k]])
-      } else {
-        for (const y of supports) check(x, y)
-        for (let j = i + 1; j < movers.length; j++) check(x, movers[j])
-      }
-    }
-    if (first < 1) return { fraction: first, counter, witness }
+    return { fraction: first, counter, witness }
   }
 }

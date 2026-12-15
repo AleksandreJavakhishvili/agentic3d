@@ -9,21 +9,16 @@ struct Sweep {
     pairs: Vec<(u32, u32)>,
 }
 impl Sweep {
-    fn run(&mut self, data: &[f64], fixed: usize, out: &mut [u32]) -> i32 {
-        let n = data.len() / 4;
-        if data.len() != 4 * n || n > LIMIT || fixed > n || out.len() < 33 * (n - fixed) + 1 {
-            return -2;
-        }
+    // Both compact bounds and world rows put the center first and reach last.
+    fn collect(&mut self, data: &[f64], stride: usize, fixed: usize) -> i32 {
+        let n = data.len() / stride;
         self.entries.clear();
         self.pairs.clear();
         let mut lo = [f64::INFINITY; 3];
         let mut hi = [f64::NEG_INFINITY; 3];
-        for row in data.chunks_exact(4) {
-            if row[3] < 0. {
+        for row in data.chunks_exact(stride) {
+            if row[stride - 1] < 0. {
                 continue;
-            }
-            if !row.iter().all(|x| x.is_finite()) {
-                return -2;
             }
             for k in 0..3 {
                 lo[k] = lo[k].min(row[k]);
@@ -36,10 +31,13 @@ impl Sweep {
                 axis = k
             }
         }
-        for (i, row) in data.chunks_exact(4).enumerate() {
-            if row[3] >= 0. {
-                self.entries
-                    .push((row[axis] - row[3] - PAD, row[axis] + row[3] + PAD, i));
+        for (i, row) in data.chunks_exact(stride).enumerate() {
+            if row[stride - 1] >= 0. {
+                self.entries.push((
+                    row[axis] - row[stride - 1] - PAD,
+                    row[axis] + row[stride - 1] + PAD,
+                    i,
+                ));
             }
         }
         self.entries.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
@@ -52,8 +50,8 @@ impl Sweep {
                 if high < fixed {
                     continue;
                 }
-                let r = data[i * 4 + 3] + data[j * 4 + 3] + PAD;
-                if (0..3).any(|k| (data[i * 4 + k] - data[j * 4 + k]).abs() > r) {
+                let r = data[i * stride + stride - 1] + data[j * stride + stride - 1] + PAD;
+                if (0..3).any(|k| (data[i * stride + k] - data[j * stride + k]).abs() > r) {
                     continue;
                 }
                 if self.pairs.len() >= 32 * (n - fixed) {
@@ -68,6 +66,23 @@ impl Sweep {
             }
         }
         self.pairs.sort_unstable();
+        self.pairs.len() as i32
+    }
+    fn run(&mut self, data: &[f64], fixed: usize, out: &mut [u32]) -> i32 {
+        let n = data.len() / 4;
+        if data.len() != 4 * n || n > LIMIT || fixed > n || out.len() < 33 * (n - fixed) + 1 {
+            return -2;
+        }
+        if data
+            .chunks_exact(4)
+            .any(|row| !(row[3] < 0. || row.iter().all(|x| x.is_finite())))
+        {
+            return -2;
+        }
+        let count = self.collect(data, 4, fixed);
+        if count < 0 {
+            return count;
+        }
         // Absolute row offsets followed by fixed-first collider indices.
         let start = n - fixed + 1;
         let mut next = 0;
@@ -179,6 +194,10 @@ mod solver_wasm {
     #[no_mangle]
     pub extern "C" fn sphere_v1() -> i32 {
         PACKET.with_borrow_mut(|p| sphere::run(p))
+    }
+    #[no_mangle]
+    pub extern "C" fn earliest_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| crossing::world::run(p))
     }
     #[no_mangle]
     pub extern "C" fn crossing_v1() -> i32 {
@@ -318,6 +337,11 @@ pub fn sphere_v1(packet: Packet<'_>) -> i32 {
 mod boxes;
 mod crossing;
 mod geometry;
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "earliest_v1")]
+pub fn earliest_v1(packet: Packet<'_>) -> i32 {
+    crossing::world::run(packet)
+}
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "crossing_v1")]
 pub fn crossing_v1(packet: Packet<'_>) -> i32 {

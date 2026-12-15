@@ -1088,6 +1088,7 @@ export function nativeJoints(
       }
     },
     attached: (a: Body) => attached.has(a.instance.owner),
+    exclusions: excluded,
     excluded: (a: Body, b: Body) => excluded.get(a.instance.owner)?.has(b.instance.owner),
     setTarget: (name: string, target: number) => {
       targets.set(name, target)

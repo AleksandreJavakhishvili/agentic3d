@@ -187,6 +187,19 @@ fn axes(a: &Frame, b: &Frame, mut visit: impl FnMut(V, Feature) -> bool) -> bool
     true
 }
 
+fn sweep_frames(a: &Frame, b: &Frame, path: Path, entry: bool) -> Option<f64> {
+    let mut sweep = Sweep::new(path, PAD);
+    if !axes(a, b, |axis, _| {
+        sweep.test(axis, a.radius(axis) + b.radius(axis), 0.)
+    }) {
+        return None;
+    }
+    sweep.hit(entry)
+}
+pub(super) fn crossing(a: &[f64], b: &[f64], path: Path, entry: bool) -> Option<f64> {
+    sweep_frames(&Frame::new(a, path.p), &Frame::new(b, [0.; 3]), path, entry)
+}
+
 // Input: operation, support gap, two (center, quaternion, half-size) rows.
 // Output: normal, depth or gap, then points. Sweep mode emits axis/extent rows.
 // Return 0 for a miss, 1 + point count for a hit, or the number of sweep axes.
@@ -221,14 +234,9 @@ fn solve(p: &mut [f64]) -> Option<usize> {
             v: vec3(&p[22..]),
             a: vec3(&p[25..]),
         };
-        let mut sweep = Sweep::new(path, PAD);
-        if axes(&a, &b, |axis, _| {
-            sweep.test(axis, a.radius(axis) + b.radius(axis), 0.)
-        }) {
-            if let Some(t) = sweep.hit(support == 1.) {
-                p[22] = t;
-                return Some(1);
-            }
+        if let Some(t) = sweep_frames(&a, &b, path, support == 1.) {
+            p[22] = t;
+            return Some(1);
         }
         return Some(0);
     }
