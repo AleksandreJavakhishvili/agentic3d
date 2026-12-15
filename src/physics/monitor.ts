@@ -131,7 +131,7 @@ export const simulationStop = z.discriminatedUnion('kind', [
       ),
     })
     .describe(
-      'First entry of an eligible translating rigid shape into a finite beam between substep poses. Requires fixed orientations for local mounts and nonspherical targets.',
+      'First entry into a finite beam between substep poses, with linear center motion and shortest-arc rotations.',
     ),
   z.strictObject({ kind: z.literal('cast'), ...queryFields(31) }),
   z.strictObject({ kind: z.literal('ray'), ...queryFields(127) }),

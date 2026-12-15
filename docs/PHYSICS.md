@@ -311,9 +311,19 @@ Use `stop: {"kind":"rayTransit","index":"any"}` with `rays` in `simulate` or `tr
 
 The falling marble enters on tick 6, about 86% through that tick. The breakpoint includes the tick, one-based substep, fraction of the entire tick, beam index and hit. The hit gives the body, optional compound part, world point, outward normal and distance along the beam from its origin at entry. The saved sample shows the completed tick. For a live SDK world, supply `{rayTransit:{rays,index:'any'}}` as the second argument to `openPhysics`. Read `world.rayTransit()` after each step. The result resets on the next step.
 
-- The detector considers each eligible collider part independently, including objects behind another surface. A part already overlapping at the beginning of a substep must leave before another entry can register. The earliest fraction wins across the batch. Exact ties favor the lowest ray index, then the first collider in name order. For nearest visible surface changes, use the [ordinary ray breakpoint](#stop-when-a-probe-changes).
-- The [implementation](../src/physics/ray-transit.ts) sweeps the segment against the fitted solid using relative displacement. It interpolates collider centers linearly between substep poses and assumes fixed orientations. Local mounts and eligible nonspherical targets that visibly turn between poses raise an error. Filter unrelated spinning bodies with `layers` or `exclude`. A sphere may spin, and a world-axis beam can follow a moving center.
-- Simulated motion within a substep can deviate from the chord, especially during a bounce or a turn that returns to its starting orientation. Increase physics substeps for finer sampling. Resets between ticks are excluded. [Regression tests](../tests/ray-transit.test.ts) cover both backends, moving origins, occluded crossings, finite endpoints and an oblique fan.
+- The detector considers each eligible collider part independently, including objects behind another surface. A part already overlapping at the beginning of a substep is skipped for that substep, even if it leaves and returns. The earliest fraction wins across the batch. Exact ties favor the lowest ray index, then the first collider in name order. For nearest visible surface changes, use the [ordinary ray breakpoint](#stop-when-a-probe-changes).
+- The [detector](../src/physics/ray-transit.ts) interpolates fitted centers linearly and orientations along the shortest arc between substep poses. A local mount turns both the beam direction and its offset from the center. A world-axis beam follows the center with a fixed world offset.
+- For rotating pairs, the [numerical search](../src/physics/segment-arc.ts) checks earlier intervals first. It discards intervals using bounds on relative speed or separation along a fixed axis. The contact tolerance is at least 1e-10 mm and scales with distance. A grazing hit can register slightly early. An unresolved search raises an error.
+- Endpoint poses cannot recover a full spin or the path of a bounce. Increase physics substeps for finer sampling. Resets between ticks are excluded. [Regression tests](../tests/ray-transit.test.ts) compare both backends with calculated entry times, including a counter-rotating mount and target.
+
+To try a turning scanner, load Canal Sprint and replay its controls with five local beams.
+
+```sh
+npm run -s open -- examples/canal-sprint.json
+node -p "JSON.stringify({...require('./examples/replays/canal-sprint.json'),stride:300,rays:{from:'kart',space:'local',origin:[0,0,-2],direction:[0,1,0],maxDistance:25,count:5,arcDegrees:120,includeSensors:true},stop:{kind:'rayTransit',index:'any'}})" | npm run -s x trace_game -
+```
+
+Beam index 3 reaches `gate1` about 71.6% through tick 250.
 
 ### Repeated SDK measurements
 
@@ -396,7 +406,7 @@ The solver subtracts each target's travel from the probe's travel. The hit cente
 
 #### Stop when a probe changes
 
-Use `stop.kind: "ray"` for a ray list or fan, or `stop.kind: "cast"` for shape casts in `simulate` and `trace_game`. Set `index` to one zero-based slot or `"any"` for the whole batch. Tick zero establishes each slot's starting reading. Every completed tick compares each watched slot with its own prior reading, even between saved samples. The first matching tick wins and ties go to the lowest matching index. This can miss a crossing that occurs entirely within one tick. For translating bodies, use [beam transit detection](#beam-crossings-between-physics-samples) to check between poses.
+Use `stop.kind: "ray"` for a ray list or fan, or `stop.kind: "cast"` for shape casts in `simulate` and `trace_game`. Set `index` to one zero-based slot or `"any"` for the whole batch. Tick zero establishes each slot's starting reading. Every completed tick compares each watched slot with its own prior reading, even between saved samples. The first matching tick wins and ties go to the lowest matching index. This can miss a crossing that occurs entirely within one tick. For moving or turning bodies, use [beam transit detection](#beam-crossings-between-physics-samples) to check between poses.
 
 An optional `withinMm` makes a reading count as a hit only when its distance is at or below that threshold. It leaves the original query range unchanged. For a timed cast this distance is probe travel, so even a future hit on a stationary probe has zero distance. The breakpoint includes the matched numeric index and both raw readings, `previous` and `current`. Either can be null. The final saved sample includes the whole batch and any requested cast verification.
 
@@ -547,7 +557,7 @@ Set `sensor: true` on a fixed, kinematic or dynamic body. Its fitted box, cylind
 
 A live physics world or game session exposes `sensorState()`. It returns undefined without sensors. Otherwise it returns the latest completed tick's `overlaps` as [sensor, other] pairs and `events` as records with `sensor`, `other`, `phase` (begin or end) and one-based `substep`. Tick zero starts empty. Initial overlap emits begin on the first step. Disabling or filtering out an overlapping body ends the pair on the next step. Resetting between ticks never sweeps through the intervening space.
 
-Both backends check endpoints on every authored substep. For fixed orientations they also sweep the relative translation between endpoints. A fast transit can emit begin and end in one substep. Rotating shapes and a curved or bouncing trajectory can cross and leave between samples. Increase `physics.substeps` or shorten `dt` for those cases.
+Both backends check endpoints on every authored substep and sweep relative translation for fixed orientations. When one shape is a sphere, they also check the other shape’s rotation using the [beam crossing method](#beam-crossings-between-physics-samples), treating the sphere as a segment of zero length with a radius. Either shape can be the sensor. A fast transit can emit begin and end in one substep. Rotating pairs without a sphere use endpoint checks only. Increase `physics.substeps` or shorten `dt` for those pairs, full turns and bouncing paths.
 
 The `simulate` and `trace_game` samples include this state as `sensors`. Events belong to the sampled tick only. Use a sensor stop to catch a specific crossing even with sparse output. The returned frame is the completed tick, with the matching substep in the breakpoint. Sample budgets reserve room for each sensor and nonsensor pair allowed by the filters, including potential rule changes, including two transitions per substep.
 

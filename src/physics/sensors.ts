@@ -1,3 +1,4 @@
+import { segmentArc } from './segment-arc.js'
 import { Vector3 } from 'three'
 import type { Scene } from '../types.js'
 import type { PhysicsInput } from '../physics.js'
@@ -26,7 +27,7 @@ export function sensorSystem(
   function read(poses: Poses) {
     return instances.map((b) => {
       const c = collider(b, poses[b.name])
-      return { center: c.center, rotation: c.rotation, shape: fitted(c) }
+      return { ...c, shape: fitted(c) }
     })
   }
   let previous: ReturnType<typeof read>
@@ -71,8 +72,23 @@ export function sensorSystem(
                         p.center,
                         range,
                       )
-                  } else if (substep === 1)
-                    transit = !!sweepConvex(q.shape, q.center, forward, p.shape, p.center, 0)
+                  } else {
+                    if (substep === 1)
+                      transit = !!sweepConvex(q.shape, q.center, forward, p.shape, p.center, 0)
+                    if (!transit && (a.ball || b.ball)) {
+                      // A sphere is a zero-length segment with finite thickness.
+                      const [start, end, target, next] = a.ball ? [p, a, q, b] : [q, b, p, a]
+                      transit = !!segmentArc(
+                        {
+                          origin: start.center,
+                          motion: end.center.clone().sub(start.center),
+                          thickness: start.ball,
+                        },
+                        target,
+                        next,
+                      )
+                    }
+                  }
                 }
               }
           }

@@ -254,3 +254,55 @@ for (const backend of ['native', 'rapier']) {
     },
   )
 }
+
+for (const backend of ['native', 'rapier']) {
+  for (const shape of ['box', 'cylinder']) {
+    test(
+      backend + ' detects a sphere crossing a rotating ' + shape + ' in either sensor role',
+      async (t) => {
+        for (const reverse of [false, true]) {
+          const scene = setup(backend, 0)
+          const box = shape === 'box'
+          const frame = evaluate({
+            ...scene,
+            parts: {
+              gate: { ...scene.parts.gate, shape, dimensions: box ? [16, 2, 2] : [2, 2, 16] },
+              ball: { ...scene.parts.ball, position: box ? [5, 5, 0] : [5, 0, 5] },
+            },
+            physics: {
+              ...scene.physics,
+              bodies: {
+                gate: { type: 'kinematic', shape, sensor: !reverse },
+                ball: { type: 'fixed', shape: 'sphere', sensor: reverse },
+              },
+            },
+            animation: {
+              duration: 1,
+              tracks: [
+                {
+                  target: 'parts.gate.rotation',
+                  keys: [
+                    { time: 0, value: [0, 0, 0] },
+                    { time: 0.01, value: box ? [0, 0, 90] : [0, 90, 0] },
+                  ],
+                },
+              ],
+            },
+            game: undefined,
+          })
+          const world = await openPhysics(frame)
+          t.after(() => world.free())
+          world.step()
+          const identity = reverse
+            ? { sensor: 'ball', other: 'gate' }
+            : { sensor: 'gate', other: 'ball' }
+          assert.deepEqual(world.sensorState(), {
+            overlaps: [],
+            events: both.map((e) => ({ ...e, ...identity })),
+          })
+          assert.deepEqual(world.contacts(), [])
+        }
+      },
+    )
+  }
+}

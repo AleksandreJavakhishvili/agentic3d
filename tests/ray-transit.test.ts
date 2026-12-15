@@ -159,7 +159,7 @@ test('a finite beam clips the sphere at its endpoint, and rejects paths just bey
   }
 })
 
-test('transit reports an unsupported turn instead of a false miss and honors exclusions', async (t) => {
+test('dynamic rotation supports exclusions and ignores self', async (t) => {
   const s = setup('native', 'box')
   const frame = evaluate({
     ...s,
@@ -168,19 +168,101 @@ test('transit reports an unsupported turn instead of a false miss and honors exc
       bodies: { runner: { ...s.physics.bodies.runner, angularVelocity: [0, 0, 20] } },
     },
   })
-  for (const [q, reason] of [
-    [beam, /fixed target orientation/],
-    [{ ...beam, from: 'runner', space: 'local' }, /fixed local beam orientation/],
-    [{ ...beam, exclude: ['runner'] }, null],
-  ] as const) {
-    const world = await openPhysics(frame, { rayTransit: { rays: [q as RayQuery], index: 0 } })
-    t.after(() => world.free())
-    if (reason) assert.throws(() => world.step(), reason)
-    else {
-      world.step()
-      assert.equal(world.rayTransit(), null)
-    }
+  const rays: RayQuery[] = [
+    { ...beam, from: 'runner', space: 'local' },
+    { ...beam, exclude: ['runner'] },
+    beam,
+  ]
+  const world = await openPhysics(frame, { rayTransit: { rays, index: 'any' } })
+  t.after(() => world.free())
+  world.step()
+  const entry = world.rayTransit()!
+  assert.equal(entry.index, 2)
+  const angle = entry.fraction * 0.2
+  near(5 - 10 * entry.fraction, Math.cos(angle) + Math.sin(angle), 1e-4)
+})
+
+function rotating(backend: string, shape: string, substeps = 1) {
+  const movingTarget = shape !== 'sphere'
+  const dimensions = shape === 'cylinder' ? [2, 2, 16] : shape === 'box' ? [16, 2, 2] : [2, 2, 2]
+  const scene = {
+    ...example,
+    parts: {
+      mount: { shape: 'box', dimensions: [1, 1, 1], position: [0, 0, 0], material: 'brass' },
+      solid: { shape, dimensions, position: movingTarget ? [0, 0, 0] : [5, 5, 0], material: 'brass' },
+    },
+    physics: {
+      backend,
+      substeps,
+      gravity: [0, 0, 0],
+      dt: 0.01,
+      bodies: {
+        mount: { type: movingTarget ? 'fixed' : 'kinematic', shape: 'box' },
+        solid: { type: movingTarget ? 'kinematic' : 'fixed', shape },
+      },
+    },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: movingTarget ? 'parts.solid.rotation' : 'parts.mount.rotation',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 0.01, value: shape === 'cylinder' ? [0, 90, 0] : [0, 0, 90] },
+          ],
+        },
+      ],
+    },
   }
+  const rays: RayQuery[] = [
+    movingTarget
+      ? {
+          origin: shape === 'box' ? [5, 5, -2] : [5, -2, 5],
+          direction: shape === 'box' ? [0, 0, 1] : [0, 1, 0],
+          maxDistance: 4,
+          exclude: ['mount'],
+        }
+      : { from: 'mount', space: 'local', origin: [1, 0, 0], direction: [1, 0, 0], maxDistance: 7 },
+  ]
+  return { scene, rays }
+}
+for (const backend of ['native', 'rapier']) {
+  for (const shape of ['sphere', 'box', 'cylinder']) {
+    test(
+      backend + ' rotating beam crossing with ' + shape + ' between two empty endpoint samples',
+      async (t) => {
+        for (const count of [1, 3]) {
+          const { scene, rays } = rotating(backend, shape, count)
+          const world = await openPhysics(evaluate(scene), { rayTransit: { rays, index: 0 } })
+          t.after(() => world.free())
+          assert.deepEqual(world.castRays(rays), [null])
+          world.step()
+          assert.deepEqual(world.castRays(rays), [null])
+          const entry = world.rayTransit()!
+          // Offset from the rotating centerline equals the unit radius or half width.
+          const fraction = (Math.PI / 4 - Math.asin(1 / Math.sqrt(50))) / (Math.PI / 2)
+          near(entry.fraction, fraction, 1e-6)
+          assert.equal(entry.substep, Math.ceil(fraction * count))
+          near(entry.hit.distance, shape === 'sphere' ? 6 : 2)
+          const point = shape === 'sphere' ? [5.6, 4.2, 0] : shape === 'box' ? [5, 5, 0] : [5, 0, 5]
+          const normal =
+            shape === 'sphere' ? [0.6, -0.8, 0] : shape === 'box' ? [-0.6, 0.8, 0] : [0.8, 0, -0.6]
+          for (let i = 0; i < 3; i++) {
+            near(entry.hit.point[i], point[i])
+            near(entry.hit.normal[i], normal[i])
+          }
+        }
+      },
+    )
+  }
+}
+test('a turning source with insufficient range stays clear', async (t) => {
+  const { scene, rays } = rotating('native', 'sphere')
+  rays[0].maxDistance = 5
+  const world = await openPhysics(evaluate(scene), { rayTransit: { rays, index: 0 } })
+  t.after(() => world.free())
+  world.step()
+  assert.equal(world.rayTransit(), null)
 })
 
 test('a crossing behind a nearer solid is still a transit and the sampled ray stays occluded', async (t) => {
@@ -248,3 +330,68 @@ test('oblique fan reports the earliest physical entry even when another slot has
   near(entry.hit.point[1], 0.5)
   near(entry.hit.distance, 5.5 / Math.cos(Math.PI / 6))
 })
+
+test('a small angular turn at long range can cross an entire sphere', async (t) => {
+  const { scene, rays } = rotating('native', 'sphere')
+  scene.parts.solid.position = [10000, 0.003, 0]
+  scene.parts.solid.dimensions = [0.002, 0.002, 0.002]
+  scene.animation.tracks[0].keys[1].value = [0, 0, (6e-7 * 180) / Math.PI]
+  rays[0].maxDistance = 1e9
+  const w = await openPhysics(evaluate(scene), { rayTransit: { rays, index: 0 } })
+  t.after(() => w.free())
+  w.step()
+  const entry = w.rayTransit()!
+  near(entry.fraction, 1 / 3, 1e-6)
+  near(entry.hit.distance, 9999)
+})
+
+test('a rotating beam tip distinguishes a grazing arc from a shorter clear arc', async (t) => {
+  for (const gap of [0, 1e-6]) {
+    const { scene, rays } = rotating('native', 'sphere')
+    rays[0].maxDistance = Math.sqrt(50) - 2 - gap
+    const w = await openPhysics(evaluate(scene), { rayTransit: { rays, index: 0 } })
+    t.after(() => w.free())
+    w.step()
+    if (gap) assert.equal(w.rayTransit(), null)
+    else near(w.rayTransit()!.fraction, 0.5, 2e-6)
+  }
+})
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' counter-rotating beam and box first touch at the moving beam origin', async (t) => {
+    const { scene } = rotating(backend, 'box')
+    scene.physics.bodies.mount.type = 'kinematic'
+    scene.animation.tracks = ['solid', 'mount'].flatMap((name, i) => [
+      {
+        target: 'parts.' + name + '.rotation',
+        keys: [
+          { time: 0, value: [0, 0, 45 * (1 - i)] },
+          { time: 0.01, value: [0, 0, 45 * i] },
+        ],
+      },
+      {
+        target: 'parts.' + name + '.position',
+        keys: [
+          { time: 0, value: [0, 0, 0] },
+          { time: 0.01, value: [5, 2, 5] },
+        ],
+      },
+    ])
+    const rays: RayQuery[] = [
+      { from: 'mount', space: 'local', origin: [4, 0, 0], direction: [1, 0, 0], maxDistance: 10 },
+    ]
+    const w = await openPhysics(evaluate(scene), { rayTransit: { rays, index: 0 } })
+    t.after(() => w.free())
+    assert.equal(w.castRays(rays)[0], null)
+    w.step()
+    assert.equal(w.castRays(rays)[0], null)
+    // The origin is 4 mm from the common center and the box half-width is 1 mm.
+    const fraction = (Math.PI / 4 - Math.asin(1 / 4)) / (Math.PI / 2)
+    const entry = w.rayTransit()!
+    near(entry.fraction, fraction)
+    near(entry.hit.distance, 0)
+    near(entry.hit.point[0], 5 * fraction + 4 * Math.cos((fraction * Math.PI) / 4))
+    near(entry.hit.point[1], 2 * fraction + 4 * Math.sin((fraction * Math.PI) / 4))
+    near(entry.hit.point[2], 5 * fraction)
+  })
+}

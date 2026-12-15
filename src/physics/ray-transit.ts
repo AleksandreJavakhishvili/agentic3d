@@ -1,3 +1,4 @@
+import { segmentArc } from './segment-arc.js'
 import { Quaternion, Vector3 } from 'three'
 import { collider, sameOrientation } from './collider.js'
 import { sweepConvex, type Convex } from './convex-cast.js'
@@ -58,16 +59,22 @@ export function rayTransit({ rays, index }: TransitOptions) {
           const beam = segment(direction, half)
           const midpoint = origin.clone().addScaledVector(direction, half)
           const motion = new Vector3()
+          let turn: Quaternion | undefined
           if (source) {
             const next = end.get(q.from!)!
             if (q.space === 'local' && !sameOrientation(next.rotation, source.rotation))
-              throw Error('rayTransit requires a fixed local beam orientation: ' + q.from)
+              turn = next.rotation.clone().multiply(source.inverse).normalize()
             motion.subVectors(next.center, source.center)
           }
+          const offset = turn ? origin.clone().sub(source!.center) : new Vector3()
           return (target, _range, name) => {
             const next = end.get(name)!
-            if (!target.ball && !sameOrientation(next.rotation, target.rotation))
-              throw Error('rayTransit requires a fixed target orientation: ' + name)
+            if (turn || (!target.ball && !sameOrientation(next.rotation, target.rotation)))
+              return segmentArc(
+                { origin, direction, range: q.maxDistance, motion, turn, offset },
+                target,
+                next,
+              )
             const travel = next.center.clone().sub(target.center)
             const relative = motion.clone().sub(travel)
             const length = relative.length()

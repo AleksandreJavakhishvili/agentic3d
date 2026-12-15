@@ -22,5 +22,5 @@ export function collider(instance: Instance, matrix: number[]) {
 
 // Unit quaternions of opposite sign describe the same orientation.
 export function sameOrientation(a: Quaternion, b: Quaternion) {
-  return Math.abs(a.dot(b)) >= 1 - 1e-12
+  return a.equals(b) || (a.x === -b.x && a.y === -b.y && a.z === -b.z && a.w === -b.w)
 }
