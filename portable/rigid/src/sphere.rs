@@ -8,6 +8,7 @@ use super::{
 };
 
 pub(crate) mod strand;
+pub(crate) mod sweep;
 
 struct Hit {
     normal: V,
@@ -18,6 +19,7 @@ struct Solid {
     center: V,
     rotation: Q,
 }
+#[derive(Clone, Copy)]
 enum Shape {
     Sphere(f64),
     Box(V),

@@ -1,5 +1,6 @@
-type FixedKernel = 'strand_v1' | 'sphere_v1' | 'motion_v1' | 'path_v1' | 'boxes_v1'
+type FixedKernel = 'link_sweep_v1' | 'strand_v1' | 'sphere_v1' | 'motion_v1' | 'path_v1' | 'boxes_v1'
 type Native = {
+  link_sweep_v1: (packet: Float64Array) => number
   strand_v1: (packet: Float64Array) => number
   sphere_v1: (packet: Float64Array) => number
   boxes_v1: (packet: Float64Array) => number

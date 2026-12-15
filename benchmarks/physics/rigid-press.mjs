@@ -5,6 +5,7 @@ import { evaluate, openPhysics } from '../../src/sdk.ts'
 for (const count of [120, 513]) {
   const scene = pressScene(true)
   scene.fibers.brush.count = count
+  if (process.argv.includes('--ccd')) scene.fibers.brush.dynamics.ccd = true
   const frame = evaluate(scene)
   const samples = []
   let digest

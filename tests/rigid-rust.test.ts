@@ -96,6 +96,41 @@ test('strand batches preserve inspection, projection and inactive rows on both t
   assert.equal(compare(), -1)
 })
 
+test('moving link entry brackets and contact witnesses agree in Rust and WASM', () => {
+  const native = fixedBatch('link_sweep_v1', 46)
+  const web = fixedBatch('link_sweep_v1', 46, wasm)
+  const p = native.packet
+  function compare() {
+    web.packet.set(p)
+    const flags = native.run()
+    assert.equal(web.run(), flags)
+    assert.deepEqual(web.packet, p)
+    return flags
+  }
+  // The link moves from x=-4 to 4, crossing a unit sphere at t=3/8.
+  p.set([
+    1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, -4, -2, 0, -4, 2, 0, 4, -2, 0, 4, 2, 0, 0, 0,
+    0, 0,
+  ])
+  assert.equal(compare(), 1)
+  assert.equal(p[34], 3 / 8)
+  assert.ok(p[35] > 3 / 8 && p[35] - p[34] <= 2 ** -24)
+  assert.equal(p[36], 0.5)
+  p[20] = p[23] = p[26] = p[29] = 2
+  assert.equal(compare(), 0)
+  p[20] = p[23] = p[26] = p[29] = 0
+  p[18] = p[21] = 0
+  assert.equal(compare(), 4)
+  p[18] = p[21] = -4
+  p[0] = 0
+  p[6] = Math.sin(0.4)
+  p[7] = Math.cos(0.4)
+  p[33] = 1.5
+  assert.equal(compare(), 1)
+  p[30] = -1
+  assert.equal(compare(), -1)
+})
+
 test('native and WASM agree for rotated solids and interior tapered contacts', () => {
   const native = fixedBatch('sphere_v1', 27)
   const web = fixedBatch('sphere_v1', 27, wasm)

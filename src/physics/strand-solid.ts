@@ -3,15 +3,8 @@ import { frictionImpulse } from './contact-friction.js'
 import type { FiberProbe, FiberData } from './fiber-certificate.js'
 import { Vector3, type Matrix4 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
-import { firstEntry, planeSpanClear } from './strand-sweep.js'
 import { contactBasis, massProperties } from './impulse.js'
-import {
-  packSolid,
-  sphereContact,
-  taperedContact,
-  strandTolerance as tolerance,
-  type Solid,
-} from './sphere-contact.js'
+import { packSolid, sphereContact, strandTolerance as tolerance, type Solid } from './sphere-contact.js'
 import { layout } from './strand-contact.js'
 import type { strandReaction } from './strand-reaction.js'
 
@@ -49,6 +42,7 @@ export function strandSolids(
     sliding = 0,
     frictionLimits = 0
   const continuous = !!layer.settings.ccd
+  const sweepBatch = continuous ? fixedBatch('link_sweep_v1', 46) : undefined
   const previous = new Float64Array((data.length / stride) * (continuous ? 9 : 3))
   const oldJoints = previous.length / 3,
     oldTips = oldJoints * 2
@@ -238,12 +232,10 @@ export function strandSolids(
   function sweep(index: number, count: number, probe?: FiberProbe) {
     if (layer.body !== undefined && disabled.has(input.instances[layer.body].name)) return
     const fromJoint = new Vector3(),
-      fromEnd = new Vector3(),
-      a = new Vector3(),
-      b = new Vector3()
+      fromEnd = new Vector3()
+    const { packet: p, run } = sweepBatch!
     const drift = new Vector3(),
-      jointTravel = new Vector3(),
-      relative = new Vector3()
+      jointTravel = new Vector3()
     let changed = false
     for (const obstacle of obstacles) {
       const { before, instance, bound, radius } = obstacle
@@ -268,6 +260,12 @@ export function strandSolids(
       }
       drift.subVectors(motion.position, before.position)
       const arc = radius ? 0 : before.orientation.angleTo(motion.orientation) * bound
+      packSolid(p, solid)
+      before.position.toArray(p, 11)
+      before.orientation.toArray(p, 14)
+      p[30] = layer.radius
+      p[32] = tolerance
+      p[33] = arc
       for (let j = 0, i = 0; j < data.length; j += stride, i++) {
         mid.fromArray(data, j + joint)
         fromJoint.fromArray(previous, oldJoints + 3 * i)
@@ -308,9 +306,6 @@ export function strandSolids(
         const reach = Math.max(data[j], data[j + 1]) + layer.rootRadius
         if (mid.distanceToSquared(motion.position) > (bound + reach + translation) ** 2) continue
         // The joint encloses both links throughout the interpolated path.
-        solid.position.copy(motion.position)
-        solid.orientation.copy(motion.orientation)
-        solid.inverse.copy(motion.orientation).invert()
         if (!sphereContact(mid, reach + translation + arc, solid)) continue
         base.fromArray(data, j + baseIndex)
         let earliest:
@@ -328,77 +323,28 @@ export function strandSolids(
         for (let side = 0; side < 2; side++) {
           fromEnd.fromArray(previous, (side ? oldTips : 0) + 3 * i)
           end.fromArray(data, j + (side ? tip : baseIndex))
-          const travel =
-            Math.max(translation, relative.subVectors(end, fromEnd).sub(drift).length()) + arc
           const selected = observation?.link === 2 * i + side ? observation : undefined
-          if (!travel && !selected) continue
-          const endRadius = side ? 0 : layer.rootRadius
-          const sample = (time: number) => {
-            a.lerpVectors(fromJoint, mid, time)
-            b.lerpVectors(fromEnd, end, time)
-            solid.position.lerpVectors(before.position, motion.position, time)
-            solid.orientation.slerpQuaternions(before.orientation, motion.orientation, time)
-            solid.inverse.copy(solid.orientation).invert()
-            return taperedContact(a, b, layer.radius, endRadius, solid, 48)
-          }
-          function measure(time: number) {
-            const { n, t, overlap } = sample(time)
-            const gap = tolerance - overlap
-            // A supporting plane also bounds grazing motion. Distances
-            // from the two link ends to this plane vary linearly under
-            // translation. Allow the full angular travel in either direction.
-            const slope = n.dot(b) - n.dot(a) + layer.radius - endRadius
-            const left = gap - t * slope,
-              right = gap + (1 - t) * slope
-            const va = n.dot(jointTravel),
-              vb = n.dot(relative)
-            const duration = (d: number, speed: number) =>
-              d <= 0 ? 0 : speed <= 0 ? Infinity : d / speed
-            return {
-              gap,
-              left,
-              right,
-              va,
-              vb,
-              forward: Math.min(duration(left, arc - va), duration(right, arc - vb)),
-              backward: Math.min(duration(left, arc + va), duration(right, arc + vb)),
-            }
-          }
-          const start = measure(0)
-          // The endpoint pass handles a link already embedded at spawn.
-          if (start.gap < 0 && selected) throw Error('Fiber certificate requires a separated start')
-          if (start.gap < 0 || start.forward >= 1) continue
-          const result = firstEntry(
-            measure,
-            travel,
-            start,
-            measure(1),
-            (l, r, width) =>
-              l.gap + r.gap >= width * travel ||
-              l.forward + r.backward >= width ||
-              (planeSpanClear(l.left, r.left, width * (r.va - l.va + 2 * arc)) &&
-                planeSpanClear(l.right, r.right, width * (r.vb - l.vb + 2 * arc))),
-            42,
-          )
-          if (result?.limited) {
+          fromJoint.toArray(p, 18)
+          fromEnd.toArray(p, 21)
+          mid.toArray(p, 24)
+          end.toArray(p, 27)
+          p[31] = side ? 0 : layer.rootRadius
+          const flags = run()
+          if (flags < 0) throw Error('Invalid fiber sweep query')
+          if (flags & 4 && selected) throw Error('Fiber certificate requires a separated start')
+          if (flags & 2) {
             sweepLimitHits++
             if (selected) throw Error('Fiber search unresolved. Reduce the substep duration.')
           }
-          if (result?.fraction === undefined) continue
-          const { fraction: time, lower } = result
-          if (!selected && earliest && earliest.time <= time) continue
-          const { n, t } = sample(time)
+          if (!(flags & 1)) continue
+          const lower = p[34],
+            time = p[35],
+            t = p[36]
           if (selected) selected.entry = { lower, upper: time, t }
           if (earliest && earliest.time <= time) continue
-          const arm = a
-            .clone()
-            .lerp(b, t)
-            .sub(solid.position)
-            .addScaledVector(n, -(layer.radius * (1 - t) + endRadius * t))
-          // Carry the incoming support plane with the rigid pose for
-          // the remaining motion. A sphere's rotation has no effect.
-          const turn = motion.orientation.clone().multiply(solid.inverse)
-          const finalNormal = radius ? n : n.clone().applyQuaternion(turn)
+          const n = new Vector3().fromArray(p, 37)
+          const arm = new Vector3().fromArray(p, 40)
+          const finalNormal = new Vector3().fromArray(p, 43)
           const plane = finalNormal.dot(motion.position) + n.dot(arm)
           earliest = { lower, time, side, n, t, arm, finalNormal, plane }
         }

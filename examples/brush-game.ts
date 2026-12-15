@@ -3,9 +3,13 @@ import { pressScene } from './press.js'
 export function brushGame(backend: 'native' | 'rapier' = 'native') {
   const { animation, ...base } = pressScene(true, backend)
   base.fibers.brush.count = 120
+  const { brush } = base.fibers
+  if (!('dynamics' in brush)) throw Error('First Touch requires a dynamic brush')
+  const fibers = { brush: { ...brush, dynamics: { ...brush.dynamics, ccd: true } } }
   base.parts.shoe.position = [-42, 0, 9]
   return {
     ...base,
+    fibers,
     name: 'First Touch',
     camera: { eye: [-12, -125, 96], target: [-12, 0, 9], span: 100 },
     physics: {

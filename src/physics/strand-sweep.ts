@@ -12,15 +12,6 @@ export function strandEntry(gap: (t: number) => number, travel: number, start: n
   )
 }
 
-// Blend the two separating planes at time u with weights 1-u and u.
-// For each end of the link, the clearance bound is the chord between
-// its two plane gaps minus u(1-u) times the change in projected travel.
-// Both ends must pass for the same blend to cover the entire tapered link.
-export function planeSpanClear(left: number, right: number, loss: number) {
-  if (left < 0 || right < 0) return false
-  return loss <= left + right || (Math.sqrt(left) + Math.sqrt(right)) ** 2 >= loss
-}
-
 // Search left first. A negative gap witnesses penetration. The caller
 // supplies a conservative exclusion test for two nonnegative samples.
 export function firstEntry<T extends number | { gap: number }>(

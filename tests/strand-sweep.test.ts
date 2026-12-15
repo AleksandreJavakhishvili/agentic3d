@@ -1,15 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { firstEntry, planeSpanClear } from '../src/physics/strand-sweep.js'
-
-test('blended plane bound handles unequal gaps, a tangent and a narrow penetration', () => {
-  // (1-u) + 4u - 9u(1-u) = (1-3u)^2.
-  assert.equal(planeSpanClear(1, 4, 9), true)
-  assert.equal(planeSpanClear(1, 4, 9.000001), false)
-  assert.equal(planeSpanClear(-0.001, 4, -1), false)
-  assert.equal(planeSpanClear(0, 4, 4), true)
-  assert.equal(planeSpanClear(0, 4, 4.001), false)
-})
+import { firstEntry } from '../src/physics/strand-sweep.js'
 
 test('a confirmed crossing resolves an earlier uncertain interval only within the time budget', () => {
   for (const offset of [2 ** -26, 2 ** -17]) {
