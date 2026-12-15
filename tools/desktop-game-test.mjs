@@ -14,7 +14,13 @@ const executablePath = resolve(
   name + '-' + process.platform + '-' + process.arch,
   binary,
 )
-const app = await _electron.launch({ executablePath, chromiumSandbox: true, timeout: 15000 })
+// Hosted runners can have a display but no GPU. Only change the test launch.
+const app = await _electron.launch({
+  executablePath,
+  args: process.env.TEST_SOFTWARE_GL === '1' ? ['--enable-unsafe-swiftshader'] : [],
+  chromiumSandbox: true,
+  timeout: 15000,
+})
 try {
   const page = await app.firstWindow({ timeout: 10000 })
   page.setDefaultTimeout(15000)

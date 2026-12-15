@@ -56,6 +56,8 @@ jobs:
       - run: npm run core:test
 
   desktop:
+    env:
+      TEST_DESKTOP: '1'
     strategy:
       fail-fast: false
       matrix:
@@ -75,10 +77,8 @@ jobs:
       - name: Package and play a native game under Xvfb
         if: runner.os == 'Linux'
         env:
-          TEST_DESKTOP: '1'
+          TEST_SOFTWARE_GL: '1'
         run: xvfb-run -a node --import tsx --test tests/rigid-rust.test.ts
       - name: Package and play a native game
         if: runner.os != 'Linux'
-        env:
-          TEST_DESKTOP: '1'
         run: node --import tsx --test tests/rigid-rust.test.ts
