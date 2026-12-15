@@ -319,6 +319,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| motion::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn islands_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| islands::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn joint_v2() -> i32 {
         PACKET.with_borrow_mut(|p| joint::run_v2(p))
     }
@@ -626,6 +630,13 @@ mod drive;
 #[napi_derive::napi(js_name = "drive_v1")]
 pub fn drive_v1(packet: Packet<'_>) -> i32 {
     drive::run(packet)
+}
+
+mod islands;
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "islands_v1")]
+pub fn islands_v1(packet: Packet<'_>) -> i32 {
+    islands::run(packet)
 }
 
 mod joint;

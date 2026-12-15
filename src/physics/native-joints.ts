@@ -1,5 +1,5 @@
 import type { projectionCounters } from './joint-residual.js'
-import { contactGroups } from './contact-groups.js'
+import { contactGroups, type jointContacts } from './contact-groups.js'
 import { refineFriction } from './friction-block.js'
 import { refineNormals, type ElasticRow } from './normal-block.js'
 import { variableBatch } from './rigid-runtime.js'
@@ -1111,14 +1111,13 @@ export function nativeJoints(
     },
     velocity(
       h: number,
-      groups: ReturnType<typeof constraint>[][],
+      { contacts, refinements }: ReturnType<typeof jointContacts>,
       index: number,
       subdivision: number,
       end: number,
       divisions: number,
       record: PhysicsInput['onJointResidual'],
     ) {
-      const contacts = groups.length === 1 ? groups[0] : groups.flat()
       const sink =
         typeof observations === 'function'
           ? observations
@@ -1131,20 +1130,6 @@ export function nativeJoints(
             assembly,
           )
         : undefined
-      const refinements: number[] = []
-      if (sustained && contacts.length > 1) {
-        const driving = drivingBodies()
-        let first = 0
-        for (const group of groups) {
-          if (
-            group.length >= 2 &&
-            group.every((c) => c.sustained) &&
-            group.some((c) => driving.has(c.normal.a) || driving.has(c.normal.b))
-          )
-            refinements.push(first, group.length)
-          first += group.length
-        }
-      }
       const resting = sustained && contacts.length ? restingRows(contacts) : undefined
       const blocks = active.map(({ j, acquire }) => {
         const constraint = acquire(observer, !!sink)

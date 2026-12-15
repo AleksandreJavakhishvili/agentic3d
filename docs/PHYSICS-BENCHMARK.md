@@ -354,3 +354,16 @@ The [paired benchmark](../benchmarks/physics/joint-refinement.mjs) compares ever
 | 32 | 33.417 ms | 32.814 ms |
 
 These small differences do not establish a whole-world speedup. The direct binding tests establish that the intermediate host callbacks are gone. The separate correction coupling contact and joint loads after pass 16 still involves the host.
+
+## Constraint island ordering
+
+Use the [contact transfer setup](#contact-packet-transfer) with `4b03ff6` as the archive revision and the current compiled Rust modules. Compare the ordered graph output and downstream state from the studio directory.
+
+```sh
+node --import tsx --test tests/contact-groups.test.ts
+node --import tsx benchmarks/physics/rigid-contacts.mjs "$prior"
+node --import tsx benchmarks/physics/replay-parity.mjs "$prior"
+node --import tsx benchmarks/physics/joint-refinement.mjs "$prior"
+```
+
+Native and WebAssembly group counts, permutations and classifications matched an independent scan on 400 seeded graphs. Rust tests also switched a single workspace between a 65,536-row hub, isolated rows and a chain. The previous host matched the current native solver for 633 steps across 15 contact cases and at every tick of Return Trip, Dial Catch and Orbit Arcade. The carriage benchmark retained 63 accepted normal blocks with both 4 and 32 payloads. Its ten-tick medians in one run were 4.49 → 4.14 ms and 33.73 → 30.98 ms respectively on Apple M5 Max. These measurements include other simulation work and cannot isolate the graph traversal cost.

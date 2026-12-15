@@ -1,3 +1,4 @@
+import { jointContacts } from './contact-groups.js'
 import { advance, tickSchedule, motionBatch, rollingBatch, kinematicPaths } from './motion.js'
 import { contactRelaxation } from './relax.js'
 import { contact } from './pair-contact.js'
@@ -422,17 +423,13 @@ export const backend: PhysicsBackend = {
         }
       }
       if (mounts) {
-        const linked: ContactRow[][] = [],
-          independent: ContactRow[] = []
-        for (const group of normalGroups(constraints)) {
-          const coupled = group.some(
-            ({ normal }) => mounts.isLinked(normal.a) || mounts.isLinked(normal.b),
-          )
-          if (coupled) linked.push(group)
-          else for (const row of group) independent.push(row)
-        }
-        solveContacts(independent, supported, preloadPair)
-        mounts.velocity(h, linked, integrationStep - 1, subdivision, end, divisions, onJointResidual)
+        const islands = jointContacts(
+          constraints,
+          mounts.isLinked,
+          mounts.sustained && constraints.length > 1 ? mounts.drivingBodies() : undefined,
+        )
+        solveContacts(islands.independent, supported, preloadPair)
+        mounts.velocity(h, islands, integrationStep - 1, subdivision, end, divisions, onJointResidual)
       } else solveContacts(constraints, supported, preloadPair)
       audit?.finish()
       rolling.apply(h)
