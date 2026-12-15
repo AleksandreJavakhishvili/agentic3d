@@ -1,0 +1,17 @@
+{
+  "steps": 120,
+  "stride": 120,
+  "changes": { "solver": { "backend": "native", "predictTravel": { "sweep": "exponential" } } },
+  "freeHinge": { "joint": "sweep", "direction": "rising", "at": 0.75, "loads": "scheduled" },
+  "forces": [
+    {
+      "target": "hand",
+      "space": "local",
+      "newtons": [0, -1, 0],
+      "at": { "local": [12, 0, 0] },
+      "start": 1,
+      "end": 60
+    }
+  ],
+  "impulses": [{ "target": "hand", "vector": [0, 10, 0], "at": { "local": [12, 0, 0] }, "step": 61 }]
+}

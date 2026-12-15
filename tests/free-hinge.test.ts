@@ -165,3 +165,105 @@ test('a rotated compound uses the local hinge axis and moves the center of mass'
   near(result.freeHinge!.inertiaKgMm2, (1.2 * (6 ** 2 + 2 ** 2)) / 12 + 0.6 * 10 ** 2)
   near(result.freeHinge!.final!.expected.speedRadS, (100 / 64) * 0.1)
 })
+
+const loaded = { ...free, loads: 'scheduled' as const }
+const brake = { target: 'hand', space: 'local', newtons: [0, -0.025, 0], at: { local: [2, 0, 0] } }
+const kick = { target: 'hand', vector: [0, 10, 0], at: { world: [2, 0, 4] } }
+
+test('braking torque cuts acceleration in half until an impulse at release', async () => {
+  const frame = evaluate({
+    ...rotor,
+    physics: {
+      ...rotor.physics,
+      forces: [{ ...brake, start: 1, end: 60 }],
+      impulses: [{ ...kick, step: 61 }],
+    },
+  })
+  const r = await simulate(frame, 120, 120, { freeHinge: loaded })
+  const ref = r.freeHinge!
+  // First half accelerated at 5, then a kick of 2 rad/s and acceleration of 10.
+  near(ref.final!.expected.speedRadS, 9.5)
+  near(ref.final!.expected.angleRad, 0.625 + 4.5 * 0.5 + 1.25 - 2 * Math.PI)
+  assert.equal(ref.impulseTicks, 1)
+  assert.equal(ref.numericalTicks, 0)
+  near(ref.peakSpeedRadS!.absoluteError, 0)
+  near(ref.peakAngleRad!.absoluteError, 0, 0.0005)
+  const unloaded = await simulate(frame, 120, 120, { freeHinge: free })
+  near(unloaded.freeHinge!.final!.expected.speedRadS, 10)
+})
+
+test('a world impulse on a rotating local arm uses the predicted angle', async () => {
+  const frame = evaluate({
+    ...rotor,
+    physics: { ...rotor.physics, impulses: [{ ...kick, at: { local: [2, 0, 0] }, step: 61 }] },
+  })
+  const ref = (await simulate(frame, 61, 61, { freeHinge: loaded })).freeHinge!
+  near(ref.final!.expected.speedRadS, 5 + 2 * Math.cos(1.25) + 10 / 120)
+})
+
+test('an off-axis rotor under gravity balances potential energy, kinetic energy and capped work', async () => {
+  const frame = evaluate({
+    ...rotor,
+    parts: { ...rotor.parts, hand: { ...rotor.parts.hand, position: [5, 0, 4] } },
+    physics: { ...rotor.physics, gravity: [0, -30, 0] },
+  })
+  const ref = (await simulate(frame, 120, 120, { freeHinge: loaded })).freeHinge!
+  const { angleRad, speedRadS } = ref.final!.expected
+  near(ref.inertiaKgMm2, 40)
+  assert.ok(angleRad < -0.8 && angleRad > -1.1)
+  near(20 * speedRadS ** 2 + 180 * Math.sin(angleRad), 100 * angleRad, 1e-8)
+  assert.equal(ref.numericalTicks, 120)
+})
+
+test('rotation of the arm and rotation of the force produce opposite sine moments', async () => {
+  for (const local of [false, true]) {
+    const force = {
+      target: 'hand',
+      newtons: [0.01, 0, 0],
+      space: local ? 'local' : 'world',
+      at: local ? { world: [2, 0, 4] } : { local: [2, 0, 0] },
+      start: 1,
+      end: 60,
+    }
+    const frame = evaluate({ ...rotor, physics: { ...rotor.physics, forces: [force] } })
+    const ref = (await simulate(frame, 60, 60, { freeHinge: loaded })).freeHinge!
+    const { angleRad, speedRadS } = ref.final!.expected
+    assert.equal(ref.numericalTicks, 60)
+    near(5 * speedRadS ** 2, 100 * angleRad + (local ? 20 : -20) * (1 - Math.cos(angleRad)), 1e-8)
+  }
+})
+
+test('rule loads begin after the action tick alongside a motor reversal on both backends', async () => {
+  const frame = evaluate({
+    ...rotor,
+    game: {
+      ...dial.game,
+      player: 'hand',
+      rules: [
+        {
+          on: { type: 'action' },
+          actions: [
+            { type: 'motor', joint: 'sweep', target: -20 },
+            { type: 'force', ...brake, ticks: 12 },
+            { type: 'impulse', ...kick },
+          ],
+        },
+      ],
+    },
+  })
+  const r = await compareGame(frame, {
+    freeHinge: loaded,
+    inputs: [
+      { x: 0, y: 0, ticks: 59 },
+      { x: 0, y: 0, action: true, ticks: 1 },
+      { x: 0, y: 0, ticks: 60 },
+    ],
+    against: { backend: 'rapier', predictTravel: { sweep: false } },
+  })
+  for (const ref of [r.freeHinge!.original, r.freeHinge!.against]) {
+    assert.equal(ref.changes, 1)
+    assert.equal(ref.impulseTicks, 1)
+    near(ref.final!.expected.speedRadS, 5 + 2 - 1.5 - 4)
+    near(ref.final!.expected.angleRad, 1.25 + 0.625 + 1.4 - 2 * Math.PI)
+  }
+})

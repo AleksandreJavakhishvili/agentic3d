@@ -1,3 +1,4 @@
+import { hingeLoads } from './physics/reference-loads.js'
 import { freeHinge, freeHingeSchema } from './physics/free-hinge.js'
 import { freeSliderSchema, freeSlider } from './physics/free-slider.js'
 import { supportMonitor, type SupportWatch } from './physics/support.js'
@@ -61,6 +62,7 @@ import {
   applicationPoint,
   schedule,
   forceSchedule,
+  type LoadCommand,
   type ApplicationPoint,
 } from './physics/push.js'
 import { boundsReader } from './world-geometry.js'
@@ -1167,13 +1169,30 @@ function hingeReference(frame: Frame, watch: z.output<typeof freeHingeSchema>) {
   const body = instances[joint.b]
   if (instances[joint.a].config.type !== 'fixed' || body.config.type !== 'dynamic')
     throw Error('Hinge reference requires a fixed A and dynamic B')
-  const axis = new Vector3(1, 0, 0).applyQuaternion(joint.frameB)
+  // Use the authored axis directly. Reconstructing it from the solver frame
+  // can introduce a transverse gravity moment on a vertical shaft.
+  const worldAxis = new Vector3(...joint.config.axis)
+    .normalize()
+    .applyQuaternion(instances[joint.a].rotation)
+  const axis = worldAxis.clone().applyQuaternion(body.rotation.clone().invert())
   const { inertiaKgMm2 } = fittedMass(instances, joint.b, colliderGroups(instances).get(body.name)!)
   const tensor = new Matrix3().fromArray(inertiaKgMm2)
   const moment =
     axis.dot(axis.clone().applyMatrix3(tensor)) +
     body.config.mass * joint.offsetB.clone().cross(axis).lengthSq()
-  return freeHinge(watch, input.dt, moment, joint.config.motor)
+  const loads =
+    watch.loads &&
+    hingeLoads(
+      input,
+      body.name,
+      body.config.mass,
+      moment,
+      body.rotation,
+      worldAxis,
+      joint.offsetB,
+      joint.anchorB.clone().applyQuaternion(body.rotation).add(body.position),
+    )
+  return freeHinge(watch, input.dt, moment, joint.config.motor, loads)
 }
 
 export function motionReferences(frame: Frame, options: ReferenceOptions) {
@@ -1185,7 +1204,13 @@ export function motionReferences(frame: Frame, options: ReferenceOptions) {
   return {
     slider,
     hinge,
-    onLoadCommand: slider?.onLoadCommand,
+    onLoadCommand:
+      slider?.onLoadCommand || hinge?.onLoadCommand
+        ? (command: LoadCommand) => {
+            slider?.onLoadCommand?.(command)
+            hinge?.onLoadCommand?.(command)
+          }
+        : undefined,
     onMotorTarget(name: string, value: number) {
       slider?.onMotorTarget(name, value)
       hinge?.onMotorTarget(name, value)

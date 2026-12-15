@@ -1239,11 +1239,31 @@ Run the [Dial Catch comparison](../examples/requests/hinge-drive.json) in a temp
 )
 ```
 
-For a unit hinge axis **u**, fitted center inertia tensor **I**, mass *m* and center-to-pivot offset **r**, the reference uses the polar moment **u**ᵀ **I** **u** + *m* |**r** × **u**|². All vectors use B's local axes. Dividing maximum torque by this moment gives the angular acceleration cap. Between commands the reference integrates the capped velocity response from its own last prediction. It shares the fitted geometry and starting state with the simulation and uses a separate integration formula. It ignores external torques including gravity, contacts, other joints, resets, drag and stops.
+For a unit hinge axis **u**, fitted center inertia tensor **I**, mass *m* and center-to-pivot offset **r**, the reference uses the polar moment **u**ᵀ **I** **u** + *m* |**r** × **u**|². All vectors use B's local axes. Dividing maximum torque by this moment gives the angular acceleration cap. Between commands the reference integrates the capped velocity response from its own last prediction. It shares the fitted geometry and starting state with the simulation and uses a separate integration formula. By default it ignores all external torques. Enable scheduled loads as described below to include gravity, point forces and impulses. Contacts, other joints, resets, drag and stops remain excluded.
 
 The hand has moment 605.667 kg mm² about the hub. The unloaded model reaches 1 rad on tick 111. In the example Rapier reached it on tick 112 and native exponential on 111. The simulated hand carries a moving rider that the reference excludes. These differences include the effect of that load. Use the [isolated rotor tests](../tests/free-hinge.test.ts) for a known torque comparison. A 10 kg mm² rotor starting from rest under 100 kg mm²/s² for one second turns through 5 rad and reaches 10 rad/s.
 
 `peakAngleRad` measures the shortest circular error, so wrapping through ±π avoids a spurious full turn of error. `peakSpeedRadS` compares signed angular velocities. The reference checks periodic marks on its unwrapped displacement each tick. The observed motion uses the game's shortest arc between tick endpoints. `firstAmbiguousTick` flags a predicted displacement of at least π in one tick. Endpoints cannot resolve complete turns or excursions that reverse inside a tick. Check `firstCrossingMismatch` and use finer timesteps or [solver sampling](SANDBOX.md#joint-crossings) when timing matters.
+
+### Check a hinge under changing loads
+
+Set `"loads":"scheduled"` inside `freeHinge` in `simulate`, `trace_game` or `compare_game`. The [braking example](../examples/requests/hinge-brake.json) applies a 1 N opposing force 30 mm from the shaft through tick 60 and a world impulse at the rotating point on tick 61.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/dial-catch.json >/dev/null
+  npm run -s x simulate - < examples/requests/hinge-brake.json
+)
+```
+
+The isolated hand reaches 0.75 rad at tick 105 in the prediction. The simulated mechanism with its rider reaches the mark at 106. An agent can inspect `firstCrossingMismatch` for this difference even at stride 120.
+
+The reference computes the moment about the fixed pivot from the predicted point and force. A missing point means the center of mass. A local point is an offset from that center. World points are absolute. It converts newtons to kg mm/s² and projects the cross product of lever arm and force onto the shaft. Gravity acts at the center of mass. Each impulse changes angular speed before motion by its projected angular impulse divided by the polar moment. `impulseTicks` counts nonzero net changes. Rule loads start on the next motion tick.
+
+When the point and force rotate together, their axial moment stays constant. The same holds for a fixed world point and world force. The reference uses the analytic capped drive response for constant torque. Mixed frames and off-axis gravity can produce a sine and cosine of the predicted angle. `numericalTicks` counts ticks requiring adaptive fourth-order Runge–Kutta integration. The algorithm compares a full step with two half steps and fails explicitly if the subdivision budget runs out. The [tests](../tests/free-hinge.test.ts) independently check changes in kinetic and potential energy against work.
+
+The reference follows rotating loads continuously. The simulation samples prescribed loads at the start of each tick. This distinction can produce measurable differences at high speed. These trajectory checks are numerical evidence, separate from the Lean checks on recorded solves.
 
 ### Check a slider against free motion
 

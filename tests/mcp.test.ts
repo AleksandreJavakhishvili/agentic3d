@@ -414,6 +414,14 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
   })
   assert.equal(freeHinge.expectedTick, 111)
   assert.equal(freeHinge.samples, 170)
+  const brake = await call(
+    'simulate',
+    JSON.parse(readFileSync('examples/requests/hinge-brake.json', 'utf8')),
+  )
+  assert.equal(brake.freeHinge.numericalTicks, 0)
+  assert.equal(brake.freeHinge.impulseTicks, 1)
+  assert.equal(brake.freeHinge.expectedTick, 105)
+  assert.equal(brake.freeHinge.actualTick, 106)
   const verified = await call('verify_joints', { packetId, sha256, check: false })
   assert.equal(verified.sceneReplayed, true)
   assert.equal(verified.status, 'unchecked')
