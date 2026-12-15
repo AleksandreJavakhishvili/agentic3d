@@ -62,7 +62,14 @@ const part = z.strictObject({
   dimensions: z.tuple([size, size, size]),
   rotation: vec.optional().describe('XYZ degrees'),
 })
+export const armLandmarks = z.strictObject({
+  shoulder: vec,
+  elbow: vec,
+  wrist: vec,
+  girth: z.number().positive(),
+})
 const fusionRecipe = fusionSettings.extend({
+  arm: armLandmarks.optional(),
   inputs: z.record(id, part),
   reference: referenceBounds.optional(),
 })

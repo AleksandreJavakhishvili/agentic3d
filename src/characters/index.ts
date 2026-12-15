@@ -1,9 +1,10 @@
 import { z } from 'zod'
 import { id } from '../id.js'
-import { fusionShape } from '../fusion.js'
+import { armLandmarks } from '../schema.js'
+import { fusionShape, editableFusion } from '../fusion.js'
 import { characterSculpt, type CharacterAssembly, type P } from './sculpt.js'
 import { sculptArm } from './anatomy.js'
-import { editableFusion } from '../fusion.js'
+export { solveTwoBone, type TwoBoneTarget } from './ik.js'
 import { evaluate, patch } from '../scene.js'
 import type { Scene } from '../types.js'
 
@@ -38,14 +39,11 @@ function continuousSkin(frame: ReturnType<typeof evaluate>, group: SkinGroup) {
   return result
 }
 
-const point = z.tuple([z.number(), z.number(), z.number()])
 export const armShape = {
   name: id.refine((s) => s.length <= 55, 'Leave room for anatomy suffixes'),
   material: id,
-  shoulder: point,
-  elbow: point,
-  wrist: point,
-  girth: z.number().positive().default(1),
+  ...armLandmarks.shape,
+  girth: armLandmarks.shape.girth.default(1),
   resolution: fusionShape.resolution,
 }
 const armSchema = z.strictObject(armShape)
@@ -70,11 +68,13 @@ export function buildArm(scene: Scene, pose: z.input<typeof armSchema>) {
   }
   const frame = evaluate(patch(scene, assembly))
   const { changes, ...report } = continuousSkin(frame, { name, parts, resolution, smooth: 4 * scale })
+  const arm = { shoulder, elbow, wrist, girth }
   return {
     ...report,
+    arm,
     changes: {
       assets: assembly.assets,
-      fusions: changes.fusions,
+      fusions: { [name]: { ...changes.fusions[name], arm } },
       parts: { [name]: changes.parts[name] },
     },
   }

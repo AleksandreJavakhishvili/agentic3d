@@ -1,4 +1,6 @@
 import './isolated.js'
+import { readFileSync } from 'node:fs'
+import { rigidWasmFile } from '../src/portable/files.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -7,6 +9,7 @@ import {
   evaluate,
   openStudio,
   sculptArm,
+  solveTwoBone,
   type CharacterAssembly,
   type Input,
 } from '../src/sdk.js'
@@ -44,7 +47,40 @@ test('character_arm adds one editable arm to an unrelated project atomically', a
     studio.call('character_arm', { ...request, base: result.revision }),
     /already exists/,
   )
+  const reach: Input<'character_reach'> = {
+    base: result.revision,
+    label: 'Reach right',
+    name: 'reach',
+    target: [350, 40, 30],
+    pole: [0, 0, -100],
+  }
+  await assert.rejects(
+    studio.call('character_reach', { ...reach, target: [999, 0, 0] }),
+    /outside reachable/,
+  )
   assert.equal((await studio.call('inspect', {})).revision, result.revision)
+  const moved = await studio.call('character_reach', reach)
+  assert.deepEqual(moved.arm.wrist, reach.target)
+  assert.equal(moved.components, 1)
+  assert.ok(Math.abs(distance(moved.arm.shoulder, moved.arm.elbow) - 300) < 1e-9)
+  assert.ok(Math.abs(distance(moved.arm.elbow, moved.arm.wrist) - Math.hypot(270, 20)) < 1e-9)
+  const saved = (await studio.call('inspect', {})).scene
+  assert.deepEqual(saved.fusions!.reach.arm, moved.arm)
+  assert.deepEqual(saved.parts!.front, restored.parts!.front)
+  assert.notDeepEqual(saved.parts!.reach, restored.parts!.reach)
+  const again = await studio.call('character_reach', {
+    ...reach,
+    base: moved.revision,
+    pole: [0, 200, 0],
+  })
+  assert.notDeepEqual(again.arm.elbow, moved.arm.elbow)
+  const edit = await studio.call('edit', {
+    base: again.revision,
+    label: 'Move',
+    changes: { parts: { reach: { position: [1, 2, 3] } } },
+  })
+  await assert.rejects(studio.call('character_reach', { ...reach, base: edit.revision }), /manual edits/)
+  assert.equal((await studio.call('inspect', {})).revision, edit.revision)
 })
 
 test('mirrored limbs preserve wrist placement and disconnected groups fail', () => {
@@ -70,4 +106,23 @@ test('mirrored limbs preserve wrist placement and disconnected groups fail', () 
     /continuous/,
   )
   assert.equal(Object.keys(source.parts!).length, 12)
+})
+
+const distance = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]))
+test('native and WebAssembly IK agree on the bend plane, reach limits and singularities', () => {
+  const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+  for (const module of [undefined, wasm]) {
+    const solve = (x: number, y: number) =>
+      solveTwoBone(
+        { root: [1, 2, 3], target: [x + 1, 2, 3], pole: [1, 2 + y, 3], lengths: [5, 3] },
+        module,
+      )
+    assert.deepEqual(solve(4, 1), [5, 5, 3])
+    assert.deepEqual(solve(4, -1), [5, -1, 3])
+    assert.deepEqual(solve(8, 0), [6, 2, 3])
+    assert.deepEqual(solve(2, 0), [6, 2, 3])
+    assert.throws(() => solve(4, 0), /Ambiguous/)
+    assert.throws(() => solve(1, 1), /outside/)
+    assert.throws(() => solve(9, 1), /outside/)
+  }
 })

@@ -1,3 +1,4 @@
+import { reachArm } from './characters/reach.js'
 import { armShape, buildArm } from './characters/index.js'
 import { ballisticSchema } from './physics/ballistic.js'
 import { jumpRoute, jumpRouteSchema } from './game/jump-route.js'
@@ -249,6 +250,15 @@ export const commands = {
     { ...write, ...armShape },
     (store, { base, label, ...pose }) => {
       const { changes, ...report } = buildArm(store.get(base).scene, pose)
+      const { revision } = store.edit(base, label, changes)
+      return { revision, ...report }
+    },
+  ),
+  character_reach: command(
+    'Repose a character_arm by targeting a new wrist in world mm. Pole is a world point toward which the elbow bends. Preserves both bone lengths.',
+    { ...write, name: id, target: armShape.wrist, pole: armShape.elbow },
+    (store, { base, label, name, target, pole }) => {
+      const { changes, ...report } = reachArm(store.get(base).scene, name, target, pole)
       const { revision } = store.edit(base, label, changes)
       return { revision, ...report }
     },

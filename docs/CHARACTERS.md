@@ -16,7 +16,23 @@ const result = await studio.call('character_arm', {
 console.log(result.revision, result.components, result.audit.edges)
 ```
 
-Coordinates are world XYZ in mm. Shoulder to elbow sets the scale. This stylized adult profile requires a forearm longer than 41/60 of the upper arm. Girth scales transverse dimensions. Resolution sets grid cells across the longest axis. A successful edit saves one part plus six source meshes and their placements in an editable fusion recipe. To try another pose, restore the original revision and rebuild with new landmarks. The command does not attach a hand or create a skeleton.
+Coordinates are world XYZ in mm. Shoulder to elbow sets the scale. This stylized adult profile requires a forearm longer than 41/60 of the upper arm. Girth scales transverse dimensions. Resolution sets grid cells across the longest axis. A successful edit saves one part plus six source meshes and their placements in an editable fusion recipe. The fusion recipe stores the pose in `arm`. The command does not attach a hand or create a skeleton.
+
+## Reach for a target
+
+After running `npm run rigid:build`, continue the example with a wrist target and a pole point toward which the elbow bends. All positions are world mm.
+
+```ts
+const moved = await studio.call('character_reach', {
+  base: result.revision, label: 'Extend', name: 'reach',
+  target: [350, 40, 30], pole: [0, 0, -100],
+})
+console.log(moved.arm.elbow, moved.arm.wrist)
+```
+
+The Rust solver preserves the two segment lengths and shoulder. A pole on the reach axis cannot select a bend plane except at full extension or the inner reach limit. Coincident shoulder and target, unreachable targets and ambiguous poles fail before any write. A successful call regenerates the six source meshes and surface in one revision. It requires a standalone arm saved with landmarks. Manually changed geometry, shared input meshes or moved placements must be resolved first. Instances of the finished mesh share the pose. This is a static edit with no contact or joint-limit constraints.
+
+For other two-link chains, call `solveTwoBone({root,target,pole,lengths:[upper,lower]}, wasmModule)` from the SDK to obtain only the joint point. Omit the WebAssembly module on a native host. The solver accepts any consistent linear unit.
 
 ## Assemble a torso and limbs
 
