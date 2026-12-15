@@ -1,12 +1,13 @@
-import { readFile, lstat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile, lstat, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { sha256 } from '../digest.js'
 import { simulate } from '../physics.js'
 import { evaluate } from '../scene.js'
 import { createSession, runInputs } from '../game/session.js'
 import { packetReference, readWorkspacePacket } from './certificate.js'
-import { jointRecording, jointPacket } from './joint-packet.js'
+import { latestJointVersion, poseLimits } from './joint-certificate.js'
+import { exportJointPacket, jointRecording, jointPacket } from './joint-packet.js'
 
 export async function captureJointData(
   scene: Record<string, unknown>,
@@ -85,14 +86,56 @@ export const verifyJointsShape = {
       'Run Lean after exact scene replay. False checks replay only and leaves the equations unchecked.',
     ),
 }
-export async function verifyJoints(input: z.output<z.ZodObject<typeof verifyJointsShape>>) {
+async function savedJointData(input: z.output<z.ZodObject<typeof packetReference>>) {
   const { dir, data } = await readWorkspacePacket(input)
   const file = join(dir, 'scene.json')
   if (!(await lstat(file)).isFile()) throw Error('Expected a workspace scene')
   const raw = await readFile(file, 'utf8')
   if (sha256(raw) !== JSON.parse(data).sceneSha256) throw Error('Joint scene digest mismatch')
+  return { data, raw }
+}
+
+export async function verifyJoints(input: z.output<z.ZodObject<typeof verifyJointsShape>>) {
+  const { data, raw } = await savedJointData(input)
   return {
     packetId: input.packetId,
     ...(await replayJointData(data, JSON.parse(raw), input.check, input.leanSha256)),
   }
+}
+
+export const reviewJointsShape = {
+  ...packetReference,
+  poseLimits,
+  check: z
+    .boolean()
+    .default(true)
+    .describe('Run Lean on the candidate. False only exports the new packet.'),
+}
+export async function reviewJoints(input: z.output<z.ZodObject<typeof reviewJointsShape>>) {
+  const { data, raw } = await savedJointData(input)
+  const { packet } = await jointPacket(data)
+  if (packet.version < 6)
+    throw Error('Joint review requires a recording with solve timestamps (version 6 or later)')
+  // Preserve input key order for exact replay, including actions with optional fields.
+  const { version, poseLimits: previous, ...observations } = JSON.parse(data) as typeof packet
+  const candidate = JSON.stringify({
+    version: latestJointVersion,
+    poseLimits: input.poseLimits,
+    ...observations,
+  })
+  const revision = Number(input.packetId.slice(1, input.packetId.indexOf('-')))
+  if (!Number.isSafeInteger(revision)) throw Error('Invalid packet revision')
+  const certificate = await exportJointPacket(revision, candidate, raw, input.check)
+  const review = {
+    parent: { packetId: input.packetId, sha256: input.sha256, version, poseLimits: previous },
+    candidate: {
+      packetId: certificate.packetId,
+      sha256: certificate.sha256,
+      version: certificate.version,
+      poseLimits: input.poseLimits,
+    },
+  }
+  const manifest = join(dirname(certificate.observations), 'review.json')
+  await writeFile(manifest, JSON.stringify(review, null, 2) + '\n')
+  return { review, manifest, certificate }
 }

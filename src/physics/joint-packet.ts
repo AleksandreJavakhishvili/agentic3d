@@ -168,23 +168,27 @@ export function jointRecording(
   }
   async function write(revision: number, end: number) {
     const raw = data(end)
-    const proof = await jointPacket(raw)
-    const dir = await exportDirectory(revision)
-    const observations = join(dir, 'observations.json'),
-      lean = join(dir, 'Observed.lean'),
-      scenePath = join(dir, 'scene.json')
-    await Promise.all([
-      writeFile(observations, raw),
-      writeFile(lean, proof.source),
-      writeFile(scenePath, scene),
-    ])
-    return {
-      packetId: basename(dir),
-      observations,
-      lean,
-      scene: scenePath,
-      ...(await proof.report(!!request.check)),
-    }
+    return exportJointPacket(revision, raw, scene, !!request.check)
   }
   return { observer, data, write }
+}
+
+export async function exportJointPacket(revision: number, raw: string, scene: string, check: boolean) {
+  const proof = await jointPacket(raw)
+  const dir = await exportDirectory(revision)
+  const observations = join(dir, 'observations.json'),
+    lean = join(dir, 'Observed.lean'),
+    scenePath = join(dir, 'scene.json')
+  await Promise.all([
+    writeFile(observations, raw),
+    writeFile(lean, proof.source),
+    writeFile(scenePath, scene),
+  ])
+  return {
+    packetId: basename(dir),
+    observations,
+    lean,
+    scene: scenePath,
+    ...(await proof.report(check)),
+  }
 }

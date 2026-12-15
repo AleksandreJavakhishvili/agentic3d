@@ -1173,6 +1173,8 @@ For a [replayable joint certificate](../verification/README.md#replay-joint-cont
 
 Add `"poseLimits":{"maxLinearMm":0.02,"maxAngularRad":0.001}` inside `jointCertificate` to check separation, constrained rotation and travel beyond stops at each recorded solve. These [version 8 checks](../verification/README.md#joint-pose-limits) use a conservative angular proxy. Both digests bind the requested limits. Omitting them keeps version 7.
 
+To compare tolerances on identical samples, call [`review_joints`](../verification/README.md#review-saved-joint-observations) with the saved `packetId`, `sha256` and new `poseLimits`. The command checks a separate candidate without advancing the simulation or editing project history. Use the returned `certificate` for subsequent replay.
+
 The [energy monitor](#mechanical-energy) tracks native motor work. Rapier motor work is unavailable through the adapter. Use [joint impulse balances](../verification/README.md#joint-impulse-balances) to check the final native velocity solve against observed body motion. The separate contact certificates still exclude joints. The [tests](../tests/joints.test.ts) check motion, momentum transfer, limits, effort caps, rotated prefab placement, replay and offline input.
 
 ### Resolve fast native motors

@@ -1,4 +1,9 @@
-import { verifyJoints, verifyJointsShape } from './physics/joint-replay.js'
+import {
+  reviewJoints,
+  reviewJointsShape,
+  verifyJoints,
+  verifyJointsShape,
+} from './physics/joint-replay.js'
 import { impactLogSchema } from './physics/impact-log.js'
 import { vehicleBudget } from './physics/vehicle.js'
 import { sensorBudget } from './physics/sensors.js'
@@ -319,6 +324,11 @@ export const commands = {
     'Compare constant and linear restitution fits on independent normal impacts with the native solver. Returns an optional scene curve without changing history.',
     reboundShape,
     (_, input) => calibrateRestitution(input),
+  ),
+  review_joints: command(
+    'Check new pose limits on saved native joint observations without running the scene. Export a separate replayable certificate and review manifest.',
+    reviewJointsShape,
+    (_, input) => reviewJoints(input),
   ),
   verify_joints: command(
     'Replay a pinned native joint certificate from simulate or trace_game using its saved scene and inputs. Require identical observations and optionally verify equations with Lean.',

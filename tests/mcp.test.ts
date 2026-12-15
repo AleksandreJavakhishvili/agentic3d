@@ -368,7 +368,7 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
     t,
     '--compact',
     '--tools',
-    'replace,mass_properties,simulate,review_impact,trace_game,verify_joints,tune_slider,tune_hinge',
+    'replace,mass_properties,simulate,review_impact,trace_game,review_joints,verify_joints,tune_slider,tune_hinge',
   )
   const call = async (name: string, args: Record<string, unknown>) => {
     const result = await client.callTool({ name, arguments: args })
@@ -424,7 +424,21 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
   assert.equal(brake.freeHinge.impulseTicks, 1)
   assert.equal(brake.freeHinge.expectedTick, 105)
   assert.equal(brake.freeHinge.actualTick, 106)
-  const verified = await call('verify_joints', { packetId, sha256, check: false })
+  const { certificate: candidate } = await call('review_joints', {
+    packetId,
+    sha256,
+    poseLimits: { maxLinearMm: 0.01, maxAngularRad: 0.001 },
+    check: false,
+  })
+  assert.equal(candidate.sceneReplayed, false)
+  assert.equal(candidate.version, 8)
+  assert.notEqual(candidate.sha256, sha256)
+  const verified = await call('verify_joints', {
+    packetId: candidate.packetId,
+    sha256: candidate.sha256,
+    leanSha256: candidate.leanSha256,
+    check: false,
+  })
   assert.equal(verified.sceneReplayed, true)
   assert.equal(verified.status, 'unchecked')
   assert.equal(verified.solves, 8)

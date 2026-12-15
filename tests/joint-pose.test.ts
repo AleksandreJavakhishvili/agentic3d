@@ -1,7 +1,7 @@
 import './isolated.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { evaluate, openStudio } from '../src/sdk.js'
 import { jointPacket } from '../src/physics/joint-packet.js'
 import rotor from '../examples/weighted-rotor.json' with { type: 'json' }
@@ -93,4 +93,62 @@ test('allowed slider motion does not consume separation tolerance', async (t) =>
     ),
   )
   assert.equal(p.status, check ? 'verified' : 'unchecked')
+})
+
+test('review preserves observations and can tighten a previous certificate without editing history', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    scene: evaluate(conflictingMounts()).scene,
+    label: 'review',
+  })
+  const { jointCertificate: parent } = await studio.call('simulate', {
+    steps: 3,
+    jointCertificate: { tick: 3 },
+  })
+  assert.ok(parent)
+  const original = await readFile(parent.observations, 'utf8')
+  const loose = { maxLinearMm: 1, maxAngularRad: 0.001 }
+  const tight = { ...loose, maxLinearMm: 0.02 }
+  const args = { packetId: parent.packetId, sha256: parent.sha256, poseLimits: loose, check }
+  await assert.rejects(
+    studio.call('review_joints', { ...args, sha256: '0'.repeat(64) }),
+    /Observation SHA-256 mismatch/,
+  )
+  const { certificate: first } = await studio.call('review_joints', args)
+  assert.equal(first.status, check ? 'verified' : 'unchecked')
+  const {
+    certificate: second,
+    manifest,
+    review,
+  } = await studio.call('review_joints', {
+    packetId: first.packetId,
+    sha256: first.sha256,
+    poseLimits: tight,
+    check,
+  })
+  assert.equal(second.status, check ? 'rejected' : 'unchecked')
+  if (second.status === 'rejected') assert.equal(second.failedCheck, 'jointLinear')
+  assert.equal(second.sceneReplayed, false)
+  assert.deepEqual(review.parent.poseLimits, loose)
+  assert.deepEqual(review.candidate.poseLimits, tight)
+  assert.deepEqual(JSON.parse(await readFile(manifest, 'utf8')), review)
+  assert.notEqual(first.leanSha256, second.leanSha256)
+  assert.equal(await readFile(parent.observations, 'utf8'), original)
+  assert.deepEqual(JSON.parse(await readFile(second.observations, 'utf8')), {
+    ...JSON.parse(original),
+    version: 8,
+    poseLimits: tight,
+  })
+  const replay = await studio.call('verify_joints', {
+    packetId: second.packetId,
+    sha256: second.sha256,
+    leanSha256: second.leanSha256,
+    check: false,
+  })
+  assert.equal(replay.sceneReplayed, true)
+  assert.equal((await studio.call('inspect', {})).revision, revision)
+  await writeFile(parent.scene, '{}')
+  await assert.rejects(studio.call('review_joints', args), /scene digest mismatch/)
 })

@@ -643,6 +643,25 @@ For a native Weighted Rotor run, request `{"steps":5,"jointCertificate":{"tick":
 
 Lean compares squared quantities by integer cross multiplication. The angular proxy is 2 tan(θ/2), which can reject a rotation close to the requested limit even if its angle in radians would pass. A singular half-turn fails the constrained rotation check. The trigonometric interpretation is outside the kernel proof. The bounds cover sampled poses at velocity solves only. Motion between samples and subsequent position corrections remain outside the certificate.
 
+### Review saved joint observations
+
+Use `review_joints` through the CLI, MCP or SDK to try another pair of limits on the same observations. It accepts native recording versions 6–8, checks the supplied observation digest and the saved scene digest, and exports a separate version 8 packet. The new pair replaces both previous limits. Keep the original packet to reproduce its verdict. The returned `manifest` points to a JSON comparison of packet IDs, observation digests, versions and limits.
+
+```ts
+const { packetId, sha256 } = trace.jointCertificate
+const { certificate, review } = await studio.call('review_joints', {
+  packetId,
+  sha256,
+  poseLimits: { maxLinearMm: 0.02, maxAngularRad: 0.001 },
+})
+console.log(review, certificate.status)
+if (certificate.status === 'rejected') {
+  console.log(certificate.failedJoint, certificate.failedTick, certificate.failedSubstep)
+}
+```
+
+Review runs Lean by default and reports `sceneReplayed:false`. With `check:false` it only exports an unchecked candidate. To reproduce the observations from the scene, pass the **candidate’s** packet ID and both digests to `verify_joints`. Exact replay can succeed even when a tighter tolerance fails. The [conflicting supports test](../tests/joint-pose.test.ts) accepts a 1 mm limit and rejects 0.02 mm on the same samples.
+
 ### Joint geometry
 
 Version 3 records each endpoint’s center of mass, orientation, local offset and local frame. The encoder requires repeated appearances of a body to agree on its pose and uses the same orientation as the dynamic momentum check. [JointGeometry.lean](lean/JointGeometry.lean) checks the unit quaternions and rotates the offsets and local X axis independently. For sliders it derives both reaction arms from the second anchor and projects the anchor separation onto the axis. Arm and travel tolerances are 10⁻⁸ mm. Axis tolerance is 10⁻⁸ in vector norm. The CLI counts one `geometryChecks` entry per joint per solve.
