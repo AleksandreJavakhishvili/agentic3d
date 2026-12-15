@@ -55,7 +55,7 @@ def add(data, location, right, up):
 
 cam = bpy.data.cameras.new("Orthographic")
 cam.type = "ORTHO"
-cam.ortho_scale = camera[1, 3]
+cam.ortho_scale = camera[1, 3] * max(1, width / height)
 scene.camera = add(cam, camera[0,:3], camera[1,:3], camera[2,:3])
 for position, right, up, radiance in lights:
     lamp = bpy.data.lights.new("Panel", "AREA")
@@ -67,8 +67,8 @@ for position, right, up, radiance in lights:
     lamp.color = radiance[:3] / peak
     add(lamp, position[:3], right[:3], up[:3])
 
-mesh = bpy.data.meshes.new("Pip")
-obj = bpy.data.objects.new("Pip", mesh)
+mesh = bpy.data.meshes.new("Benchmark")
+obj = bpy.data.objects.new("Benchmark", mesh)
 scene.collection.objects.link(obj)
 for r,g,b,kind,rough,ior,dispersion,pad in surfaces:
     assert kind in (0,1)
@@ -92,6 +92,8 @@ mesh.update(calc_edges=True)
 mesh.normals_split_custom_set_from_vertices(normals[:,:3].tolist())
 assert len(mesh.polygons) == triangles
 scene.render.filepath = str(folder / ("cycles-" + backend + ".png"))
+if backend == "metal" and (folder / "scene.json").exists():
+    bpy.ops.wm.save_as_mainfile(filepath=str(folder / "comparison.blend"),compress=True)
 runs = []
 for i in range(int(count)+1):
     start = time.perf_counter()

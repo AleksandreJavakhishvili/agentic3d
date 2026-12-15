@@ -1,0 +1,71 @@
+{
+  "cpu": "Apple M5 Max",
+  "triangles": 79856,
+  "frameHash": "9b2ba4080c5c9fce78d3011a72116395301de6550f5d3c1f5754df79025eea31",
+  "agenticSettings": {
+    "width": 960,
+    "height": 600,
+    "samples": 64,
+    "denoise": true,
+    "sampler": "progressive",
+    "toneMapping": "filmic"
+  },
+  "results": [
+    {
+      "backend": "metal",
+      "agentic": {
+        "backend": "metal",
+        "warmupMs": 215.69712500000003,
+        "runsMs": [
+          200.05620799999997,
+          198.29112499999997,
+          213.10308300000008
+        ],
+        "medianMs": 200.05620799999997
+      },
+      "cycles": {
+        "device": "Apple M5 Max (GPU - 40 cores)",
+        "version": "4.5.3 LTS",
+        "warmupMs": 1517.0729169622064,
+        "runsMs": [
+          1272.165457950905,
+          1289.4383750390261,
+          1271.8266670126468
+        ],
+        "medianMs": 1272.165457950905
+      },
+      "hashes": [
+        "8b63dbc420348bb24f374429ead3b1c5d0d4f0044fdc89706e02962fd793ddf0",
+        "4404fcb3d2c03c8bc77c032fe5bcb4cd165abef6356f373f891dfc3a41cc04d2"
+      ]
+    },
+    {
+      "backend": "cpu",
+      "agentic": {
+        "backend": "cpu",
+        "warmupMs": 3303.4116670000003,
+        "runsMs": [
+          3642.1407910000007,
+          2982.9930830000003,
+          2977.010459000001
+        ],
+        "medianMs": 2982.9930830000003
+      },
+      "cycles": {
+        "device": "CPU",
+        "version": "4.5.3 LTS",
+        "warmupMs": 3898.536999942735,
+        "runsMs": [
+          3596.625999896787,
+          3591.7026250390336,
+          3563.418834004551
+        ],
+        "medianMs": 3591.7026250390336
+      },
+      "hashes": [
+        "b27aee2bafb4433dee29c28c9197578662409014010ad1bc713d22e57adc9e1f",
+        "d85bb7a4b235c43a48390cbd10729f9f011fafbee747184a17660d187fc3ff46"
+      ]
+    }
+  ]
+}

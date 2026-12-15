@@ -5,6 +5,10 @@ cd "$(dirname "$0")/../.."
 out=$(mktemp -d)
 export AGENTIC3D_HOME="$out"
 echo "Comparison files in $out" >&2
+if [ "${1:-}" = "coupe" ]; then
+  node --import tsx examples/loft-coupe.ts "$out" 64
+  export COMPARISON_SCENE="$out/scene.json"
+fi
 node --import tsx benchmarks/cost/native.ts "$out"
 for backend in metal cpu; do
   "$BLENDER" --background --factory-startup --disable-autoexec --python-exit-code 1 \
