@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Sampled support reactions](MODELING.md#estimate-reactions-from-moving-masses) estimate force, pressure center and residual yaw from animated loads or game replay. Tests cover opposite accelerations, loss of compression and both backends. The model treats loads as point masses.
+
 [Support audits](MODELING.md#check-tipping-and-sliding-under-acceleration) can test tipping margins and friction under a prescribed acceleration. Lean proves the edge moment identity. The offline review shows the shifted load and the original mass center together.
 
 [Compound mass inspection](PHYSICS.md#dynamic-compound-mass) lets agents preview how changing a part’s relative density shifts the center of mass and inertia. Both solvers reproduce the analytic impulse response of two cubes at a 3 to 1 density ratio. Lean checks the weighted counterweight’s energy and spring impulse records. The support audit uses the same assembly center.

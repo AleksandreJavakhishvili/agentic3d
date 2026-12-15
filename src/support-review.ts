@@ -5,7 +5,8 @@ import { exportDirectory } from './workspace.js'
 type Sample = {
   sample: number
   centerMm: number[]
-  loadXY?: number[]
+  loadXY?: number[] | null
+  reaction?: { normalN: number; shearN: number; yawMomentNmm: number | null }
   edgeMomentNmm?: number | null
   marginMm: number | null
   contacts: number
@@ -36,32 +37,35 @@ button:disabled{opacity:.4}button:enabled{cursor:pointer}footer{margin:16px 0;fo
 <nav><output id="time"></output><div><button id="first">First failure</button> <button id="worst">Lowest margin</button></div></nav>
 <input id="cursor" type="range" min="0" step="1" aria-label="Sample">
 <p id="detail" aria-live="polite"></p>
-<footer>The outline shows the convex contact footprint. The dot marks the load on the plane. The faint line tracks its path. Under acceleration a white ring marks the center of mass in plan view. Each sample assumes equilibrium.</footer>
+<footer>The outline shows the convex contact footprint. The dot marks the load on the plane. The faint line tracks its path. Under acceleration a white ring marks the center of mass in plan view. Motion estimates use point masses and interior samples. A ring alone indicates no compressive load.</footer>
 <script>
 const {axis,limit,rows,polygons}=${data}
 const el=id=>document.getElementById(id), cursor=el('cursor'), ctx=document.querySelector('canvas').getContext('2d')
-const pathXY=rows.map(r=>r.loadXY??r.centerMm)
-const points=polygons.flat().concat(rows.map(r=>r.centerMm),pathXY)
+const pathXY=rows.map(r=>r.loadXY===undefined?r.centerMm:r.loadXY)
+const points=polygons.flat().concat(rows.map(r=>r.centerMm),pathXY.filter(Boolean))
 function bounds(i){let lo=Infinity,hi=-Infinity;for(const p of points){lo=Math.min(lo,p[i]);hi=Math.max(hi,p[i])}return [(lo+hi)/2,hi-lo]}
 const [cx,w]=bounds(0),[cy,h]=bounds(1),scale=Math.min(1280/(w||1),540/(h||1))
 const x=p=>720+(p[0]-cx)*scale,y=p=>330-(p[1]-cy)*scale
-function path(list){ctx.beginPath();for(const p of list)ctx.lineTo(x(p),y(p))}
+function path(list){ctx.beginPath();let move=true;for(const p of list){if(!p){move=true;continue}if(move)ctx.moveTo(x(p),y(p));else ctx.lineTo(x(p),y(p));move=false}}
 function show(i){
  cursor.value=i
  const row=rows[i],poly=polygons[i],bad=row.failures.length>0,color=bad?'#ffa575':'#83ebcc'
  ctx.clearRect(0,0,1440,660)
  ctx.strokeStyle='#3c535e';ctx.lineWidth=2;ctx.setLineDash([9,9]);path(pathXY);ctx.stroke()
  ctx.setLineDash([]);path(poly);ctx.closePath();ctx.fillStyle=color+'20';ctx.strokeStyle=color;ctx.lineWidth=4;ctx.fill();ctx.stroke()
- if(row.loadXY){
-   ctx.strokeStyle='#edf4f0';ctx.lineWidth=3;path([row.centerMm,row.loadXY]);ctx.stroke()
+ if(row.loadXY!==undefined){
+   ctx.strokeStyle='#edf4f0';ctx.lineWidth=3;if(row.loadXY){path([row.centerMm,row.loadXY]);ctx.stroke()}
    ctx.beginPath();ctx.arc(x(row.centerMm),y(row.centerMm),19,0,2*Math.PI);ctx.stroke()
  }
- ctx.beginPath();ctx.arc(x(pathXY[i]),y(pathXY[i]),13,0,2*Math.PI);ctx.fillStyle=color;ctx.fill()
+ if(pathXY[i]){ctx.beginPath();ctx.arc(x(pathXY[i]),y(pathXY[i]),13,0,2*Math.PI);ctx.fillStyle=color;ctx.fill()}
  el('status').style.color=color;el('status').textContent=bad?'Failed':'Passed'
  el('time').textContent=row.sample+' '+axis+' · '+(i+1)+' / '+rows.length
- el('margin').textContent=(row.marginMm===null?'No footprint area':row.marginMm.toFixed(3)+' mm margin')+' · '+limit+' mm required'
+ el('margin').textContent=(row.loadXY===null?'No compression':row.marginMm===null?'No footprint area':row.marginMm.toFixed(3)+' mm margin')+' · '+limit+' mm required'
  el('contacts').textContent=row.contacts+' in contact'
  const details=[]
+ if(row.reaction)details.push(row.reaction.normalN.toFixed(3)+' N normal',row.reaction.shearN.toFixed(3)+' N shear')
+ if(row.reaction?.yawMomentNmm!=null)details.push(row.reaction.yawMomentNmm.toFixed(3)+' N mm yaw demand')
+ if(row.failures.includes('noCompression'))details.push('No compressive reaction')
  if(row.edgeMomentNmm!=null)details.push(row.edgeMomentNmm.toFixed(3)+' N mm about limiting edge')
  if(row.failures.includes('sliding'))details.push('Insufficient static friction')
  if(row.failures.includes('margin'))details.push('Below required margin')

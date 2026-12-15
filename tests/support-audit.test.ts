@@ -83,6 +83,19 @@ for (const backend of ['native', 'rapier'] as const)
       ...options,
       replay: { inputs: [{ x: 0, y: 1, ticks: 60 }], ticks: [0, 60] },
     })
+    const inertial = { gravityMmS2: [0, 0, -240] as [number, number, number] }
+    const replay = { inputs: [{ x: 0, y: 1, ticks: 60 }], ticks: [0, 10, 20] }
+    const measured = await studio.call('audit_support', { ...options, replay, inertial })
+    const poses = await studio.call('audit_support', { ...options, replay })
+    const [a, b, c] = poses.timeline.map((r) => r.centerMm)
+    const ay = (a[1] - 2 * b[1] + c[1]) / (10 * orchard.physics.dt) ** 2
+    assert.ok(Math.abs(ay) > 1)
+    assert.equal(measured.timeline[0].sample, 10)
+    assert.ok(Math.abs(measured.timeline[0].reaction!.shearN - Math.abs(ay) / 1000) < 1e-5)
+    await assert.rejects(
+      studio.call('audit_support', { ...options, times: [0, 0.001, 0.1], inertial }),
+      /align/,
+    )
     assert.equal(recorded.axis, 'tick')
     assert.deepEqual(recorded.timeline[0].centerMm, rest.timeline[0].centerMm)
     assert.ok(recorded.timeline[1].centerMm[1] > rest.timeline[0].centerMm[1])
@@ -129,6 +142,13 @@ test(
     await page.goto(pathToFileURL(braking.review!).href)
     assert.match(await page.locator('#detail').innerText(), /57.500 N mm.*Insufficient static friction/)
     assert.match(await page.locator('#margin').innerText(), /1.150 mm/)
+    const { scene, times } = acceleratingPair(true)
+    const falling = await load(t, scene)
+    const result = await falling.studio.call('audit_support', { ...pairAudit, times, review: true })
+    await page.goto(pathToFileURL(result.review!).href)
+    assert.match(await page.locator('#margin').innerText(), /No compression/)
+    assert.equal(await page.locator('#worst').isDisabled(), true)
+    assert.equal(await page.locator('#status').innerText(), 'Failed')
   },
 )
 
@@ -210,4 +230,90 @@ test('limiting moment matches independent torques on a rotated elevated support'
     })
     assert.ok(Math.abs(result.timeline[0].edgeMomentNmm! - Math.min(...moments)) < 1e-8)
   }
+})
+
+function acceleratingPair(vertical = false) {
+  const block = { shape: 'box', material: 'ink', dimensions: [1, 1, 1] }
+  const times = [0, 0.125, 0.375, 0.5, 0.75]
+  const tracks = ['low', 'high'].map((name, i) => ({
+    target: 'parts.' + name + '.position',
+    keys: times.map((time) => {
+      const shift = (time - 0.375) ** 2 * 32
+      return {
+        time,
+        value: [vertical ? 0 : i ? -shift : shift, i ? -1 : 1, (i ? 22 : 6) - (vertical ? shift : 0)],
+      }
+    }),
+  }))
+  return {
+    times,
+    scene: {
+      ...carriage,
+      parts: {
+        pad: { ...block, dimensions: [12, 20, 2], position: [0, 0, 3] },
+        low: { ...block, position: tracks[0].keys[0].value },
+        high: { ...block, position: tracks[1].keys[0].value },
+      },
+      animation: { duration: 1, loop: false, tracks },
+    },
+  }
+}
+const pairAudit = {
+  planeZ: 2,
+  objects: ['pad'],
+  loads: [
+    { object: 'low', kg: 1 },
+    { object: 'high', kg: 1 },
+  ],
+  inertial: { gravityMmS2: [0, 0, -64] as [number, number, number], staticFriction: 0.5 },
+}
+
+test('opposite accelerations cause tipping with stationary combined center and zero net shear', async (t) => {
+  const { scene, times } = acceleratingPair()
+  const { studio } = await load(t, scene)
+  const staticCheck = await studio.call('audit_support', { ...pairAudit, times, inertial: undefined })
+  assert.equal(staticCheck.passed, true)
+  const result = await studio.call('audit_support', { ...pairAudit, times })
+  assert.equal(result.inputSampleCount, 5)
+  assert.equal(result.sampleCount, 3)
+  assert.deepEqual(
+    result.timeline.map((r) => r.sample),
+    times.slice(1, -1),
+  )
+  assert.equal(result.firstFailure, 0.125)
+  for (const row of result.timeline) {
+    assert.deepEqual(row.centerMm, [0, 0, 14])
+    assert.deepEqual(row.failures, ['margin'])
+    assert.equal(row.reaction!.normalN, 0.128)
+    assert.equal(row.reaction!.shearN, 0)
+    assert.equal(row.reaction!.yawMomentNmm, -0.128)
+    // Horizontal reactions at 4 and 20 mm create a couple of 1.024 N mm.
+    assert.ok(Math.abs(row.loadXY![0] - 8) < 1e-10)
+    assert.ok(Math.abs(row.edgeMomentNmm! + 0.256) < 1e-10)
+  }
+  await assert.rejects(studio.call('audit_support', { ...pairAudit, times: [0, 0.5] }), /three samples/)
+  await assert.rejects(
+    studio.call('audit_support', {
+      ...pairAudit,
+      times,
+      equilibrium: { effectiveGravityMmS2: [0, 0, -64] },
+    }),
+    /Choose inertial/,
+  )
+})
+
+test('free fall has no compressive reaction or defined pressure center', async (t) => {
+  const { scene, times } = acceleratingPair(true)
+  const { studio } = await load(t, scene)
+  const result = await studio.call('audit_support', { ...pairAudit, times, summaryOnly: true })
+  assert.equal(result.failures, 3)
+  assert.equal(result.lowestMarginSample, null)
+  assert.equal(result.timeline.length, 1)
+  const row = result.timeline[0]
+  assert.deepEqual(row.failures, ['noCompression'])
+  assert.equal(row.reaction!.normalN, 0)
+  assert.equal(row.reaction!.requiredFriction, null)
+  assert.equal(row.marginMm, null)
+  assert.equal(row.loadXY, null)
+  assert.equal(row.edgeMomentNmm, null)
 })

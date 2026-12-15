@@ -332,6 +332,25 @@ At 2 s the center is at (18, 0, 14.3) mm. The load intersects the plane at (10.8
 - The report gives `equilibrium.requiredFriction` as shear divided by normal force. The optional `staticFriction` applies uniformly. Omitting it leaves `sliding` null and excludes slip from the pass decision. Equality is the limiting equilibrium.
 - This check assumes rigid supports, a horizontal plane and a common translational acceleration. It omits rotational acceleration, impacts, relative motion forces, material failure and events between samples. It cannot predict the subsequent motion. See the [edge moment proof](../verification/README.md#support-edge-moments).
 
+### Estimate reactions from moving masses
+
+Use `inertial` when the selected loads accelerate independently. Supply actual world gravity in mm/s². The audit measures the acceleration of each load center using three consecutive samples, then sums the forces and moments required from a horizontal support plane. The optional `staticFriction` tests the net horizontal force. Choose either `inertial` or `equilibrium`.
+
+Try a recorded movement in [Orchard](../examples/orchard.json) in a temporary project.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+npm run -s open -- examples/orchard.json >/dev/null
+npm run -s x audit_support '{"objects":["deck"],"planeZ":-2,"loads":[{"object":"moon"}],"inertial":{"gravityMmS2":[0,0,-240],"staticFriction":0.5},"replay":{"inputs":[{"x":0,"y":1,"ticks":60}],"ticks":[0,10,20,30,40,50,60]},"review":true}'
+```
+
+The seven input ticks produce five interior rows. At tick 10 the point-mass estimate needs about 0.204 N of shear and 0.240 N of normal force. The load is inside the deck footprint but the required coefficient is about 0.851. This is a what-if calculation assuming the deck transmits all the driving force. Game controls can also apply force directly.
+
+- Provide at least three increasing times or replay ticks. Unequal intervals are allowed. For physics scenes, align times to distinct simulation ticks. `inputSampleCount` counts input poses. `sampleCount` counts interior samples. The endpoint poses provide context only.
+- Each row reports the required `reaction` and the pressure center in `loadXY`. The signed `yawMomentNmm` is the residual torque about world Z at that center. The audit does not test torsional friction. A zero or negative normal demand fails with `noCompression` and leaves the pressure center, margin, edge moment and friction ratio null.
+- The model treats each selected center as a point mass. Include the base and every moving mass that contributes to the load. Intrinsic spin, separate actuator forces and impact impulses are omitted. A replay holds the terminal pose after the game ends. Stop sampling there to avoid an artificial braking signal.
+- Compare multiple sample spacings. Differentiation amplifies position noise and keyframe corners can produce large estimated forces. A failed row identifies a demand to investigate. The audit does not integrate a fall or guarantee stability. See the [algebra and tests](../verification/README.md#sampled-support-reactions).
+
 ## Continuous material bands
 
 Use one sweep for a curved part with multiple finishes. `bandedTube(materials, path, radius)` in [compose](COMPOSE.md) creates one definition and returns the part IDs of consecutive material runs. The array of material IDs has one fewer element than the path. To close a loop, repeat the starting point and radius at the end. Run `node --import tsx examples/coil.ts` from studio to create the Signal cable scene, PNG and GLB beside the repository.

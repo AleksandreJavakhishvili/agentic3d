@@ -562,7 +562,7 @@ export const commands = {
     },
   ),
   audit_support: command(
-    'Check support margins over motion or replay. Optional quasi-static acceleration and friction test for tipping and sliding.',
+    'Check support margins over motion or replay. Use equilibrium for prescribed acceleration or inertial to estimate point-mass reactions from sampled motion.',
     { ...read, changes: patchSchema.optional(), ...supportAuditShape },
     async (store, a) => {
       const record = store.get(a.revision)

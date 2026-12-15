@@ -1022,3 +1022,11 @@ AGENTIC3D_HOME="$(mktemp -d)" TEST_LEAN=1 node --import tsx --test \
 [Support.edgeBalance](lean/Support.lean) proves the moment identity used by the [support audit](../docs/MODELING.md#check-tipping-and-sliding-under-acceleration). For each counterclockwise horizontal edge, measure the load arms from a point on that edge. Let D be the downward component of effective gravity, with D positive. A load at (x, y, h) intersects the plane at (x + h gₓ/D, y + h gᵧ/D). The theorem equates the sum of individual restoring torques along the unnormalized edge to the edge determinant using the projected mass first moment multiplied by D. It keeps all quantities integral by avoiding division. Dividing by edge length and converting acceleration to m/s² gives the normal force in N times the signed edge distance in mm.
 
 The generated Lean suite checks this algebra for any finite list of integer masses and arms. The theorem assumes the edge and load inputs. It does not certify mesh clipping, measured forces, friction or floating-point execution. [Runtime tests](../tests/support-audit.test.ts) independently sum the torques of two loads about four edges of an elevated rotated pad under 24 acceleration directions.
+
+## Sampled support reactions
+
+[Support.sampledQuadratic](lean/Support.lean) proves the three-point second difference for quadratic motion after clearing denominators. With positive neighboring intervals L and R in seconds, acceleration equals twice the difference between outgoing and incoming secant velocities divided by L + R. For general motion this is an estimate.
+
+[The implementation](../src/support-forces.ts) sums the forces m(a − g) and their moments about a point on the plane. Given resultant force F and moment M, the pressure center relative to that point is (−Mᵧ/Fz, Mₓ/Fz) when Fz is positive. [Support.pressureBalance](lean/Support.lean) proves that applying F there and adding the remaining yaw torque reproduces M, with the denominator cleared. Both proofs use integer arithmetic. Neither checks a particular floating-point trace.
+
+[Tests](../tests/support-audit.test.ts) exercise game tick conversion on both backends, free fall and two equal masses moving oppositely 16 mm apart in height. In the last case, net horizontal acceleration vanishes while the 1.024 N mm couple pushes the required pressure center 2 mm outside the pad.
