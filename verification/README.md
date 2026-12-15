@@ -21,6 +21,8 @@ Run `TEST_LEAN=1 node --import tsx --test tests/joint-impact.test.ts` after inst
 
 The [reference](joint-impact.ts) replaces the three fixed spheres with a single rigid body of the same mass, center of mass and rotational inertia. The normal impulse follows from conservation of momentum and the prescribed restitution. For tangential motion, each body's contact response is its inverse mass plus the squared lever arm divided by inertia. Divide the incoming tangential speed by the combined response and clip the impulse to the Coulomb friction bound. The resulting translation and rotation give each sphere's velocity. This calculation assumes a single point impact and an initially stationary straight assembly.
 
+The long-chain test extends the stationary assembly with 9, 10, 32 or 128 unit-mass spheres at 3 mm intervals to the left. It recomputes the center and inertia for each length. With a transverse speed of −30 mm/s and friction 0.5, the old dense fallback missed the rebound by 94.23 mm/s at 75 axes. The test requires velocity and spin errors below 1e-8 in mm/s and rad/s, respectively, with no budget or iteration limit hits. It also checks sliding at friction 0.01 and bounds matrix storage at 60 entries per axis for this geometry. These are numerical checks. The storage bound depends on the connection pattern.
+
 The tests also collide two equal-mass chains and exercise a drive transverse to the impact. Selected Lean checks verify recorded joint balances including contact impulses. The independent calculation checks whether the resulting motion matches this collision model.
 
 ## Linked slider travel
