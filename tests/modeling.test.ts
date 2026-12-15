@@ -437,3 +437,28 @@ test('closed sweep joins the seam without caps and transports frames on spatial 
     /overlap/,
   )
 })
+
+test('round caps approach analytic capsule volume and seal elliptical tapers', () => {
+  const sweep = {
+    kind: 'sweep',
+    path: [
+      [0, 0, 0],
+      [0, 0, 2],
+    ],
+    radius: 1,
+    caps: ['round', 'round'],
+  }
+  // Unit bounding box normalization divides the volume by 2 * 2 * 4.
+  const expected = (2 * Math.PI + (4 * Math.PI) / 3) / 16
+  const coarse = solid({ ...sweep, segments: 8 })
+  const fine = solid({ ...sweep, segments: 96 })
+  assert.ok(coarse < fine && fine < expected && fine > expected * 0.998)
+  solid({
+    ...sweep,
+    segments: 17,
+    radius: [
+      [1, 0.4],
+      [0.2, 0.35],
+    ],
+  })
+})

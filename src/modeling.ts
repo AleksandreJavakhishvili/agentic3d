@@ -50,7 +50,13 @@ const extrude = z.strictObject({
   depth: size.default(1),
   bevel: z.number().min(0).max(5000).default(0),
 })
+const capStyle = z.enum(['flat', 'round'])
+export type SweepCaps = [z.infer<typeof capStyle>, z.infer<typeof capStyle>]
 const sweep = z.strictObject({
+  caps: z
+    .tuple([capStyle, capStyle])
+    .optional()
+    .describe('Start and end of open paths, flat by default'),
   kind: z.literal('sweep'),
   path: z.array(xyz).min(2).max(128),
   radius: z
@@ -246,7 +252,7 @@ export function extrusionTopology(shape: z.output<typeof extrude>) {
 }
 
 type Section = { center: Vector3; u: Vector3; v: Vector3 }
-function sections({ path, radius }: z.output<typeof sweep>) {
+function sections({ path, radius, caps }: z.output<typeof sweep>) {
   requireShape(path.length >= 2 && path.length <= 128, 'Expected 2–128 path points')
   requireShape(
     typeof radius === 'number' || radius.length === path.length,
@@ -255,6 +261,7 @@ function sections({ path, radius }: z.output<typeof sweep>) {
   const p = path.map((v) => new Vector3(...v))
   const closed = p[0].distanceTo(p.at(-1)!) < 1e-9
   if (closed) {
+    requireShape(!caps?.includes('round'), 'Closed sweep cannot have round caps')
     requireShape(p.length >= 4, 'Closed sweep needs three distinct points')
     if (typeof radius !== 'number') {
       requireShape(
@@ -295,8 +302,24 @@ function sections({ path, radius }: z.output<typeof sweep>) {
     tangent = next
     return ring
   })
+  // A cap is a half ellipsoid with axial depth equal to its smaller radius.
+  const tips = new Map<Section, Vector3>()
+  for (const [i, style] of (caps ?? []).entries()) {
+    if (style !== 'round') continue
+    const ring = i ? rings.at(-1)! : rings[0]
+    const outward = i ? directions.at(-1)!.clone() : directions[0].clone().negate()
+    tips.set(ring, outward.multiplyScalar(Math.min(ring.u.length(), ring.v.length())))
+  }
   function extent(r: Section, axis: Vector3) {
     return Math.hypot(r.u.dot(axis), r.v.dot(axis))
+  }
+  // Support in the outward half-space includes the pole. In the opposite
+  // direction the equator is the extremum. Adjacent spans are separated by
+  // the joint bisector, whose inward side contains the entire outward cap.
+  function support(r: Section, axis: Vector3, sign: number) {
+    const tip = tips.get(r)
+    const radial = extent(r, axis)
+    return tip ? Math.hypot(radial, Math.max(0, sign * tip.dot(axis))) : radial
   }
   for (const [i, d] of directions.entries()) {
     const a = rings[i],
@@ -336,8 +359,8 @@ function sections({ path, radius }: z.output<typeof sweep>) {
         }
       requireShape(
         axes.some((axis) => {
-          const low = (r: Section) => r.center.dot(axis) - extent(r, axis)
-          const high = (r: Section) => r.center.dot(axis) + extent(r, axis)
+          const low = (r: Section) => r.center.dot(axis) - support(r, axis, -1)
+          const high = (r: Section) => r.center.dot(axis) + support(r, axis, 1)
           return (
             Math.max(high(a), high(b)) < Math.min(low(c), low(e)) ||
             Math.max(high(c), high(e)) < Math.min(low(a), low(b))
@@ -356,17 +379,36 @@ function sections({ path, radius }: z.output<typeof sweep>) {
     twist = Math.atan2(endU.clone().cross(startU).dot(axis), endU.dot(startU))
     rings.pop()
   }
-  return { rings, closed, twist }
+  return { rings, closed, twist, tips }
+}
+
+function capSteps(segments: number) {
+  return Math.ceil(segments / 4)
 }
 
 function sweepRings(shape: z.output<typeof sweep>) {
-  const { rings, closed, twist } = sections(shape)
+  const { rings, closed, twist, tips } = sections(shape)
   const points = rings.map(({ center, u, v }, i) =>
     Array.from({ length: shape.segments }, (_, j) => {
       const angle = (2 * Math.PI * j) / shape.segments + (twist * i) / rings.length
       return center.clone().addScaledVector(u, Math.cos(angle)).addScaledVector(v, Math.sin(angle))
     }),
   )
+  if (!closed) {
+    const cap = (ring: Section, equator: Vector3[]) => {
+      const tip = tips.get(ring)
+      if (!tip) return [[ring.center]]
+      const count = capSteps(shape.segments)
+      return Array.from({ length: count }, (_, i) => {
+        if (i === count - 1) return [ring.center.clone().add(tip)]
+        const angle = (Math.PI * (i + 1)) / (2 * count)
+        const center = ring.center.clone().addScaledVector(tip, Math.sin(angle))
+        return equator.map((p) => p.clone().sub(ring.center).multiplyScalar(Math.cos(angle)).add(center))
+      })
+    }
+    points.unshift(...cap(rings[0], points[0]).reverse())
+    points.push(...cap(rings.at(-1)!, points.at(-1)!))
+  }
   return { closed, points }
 }
 
@@ -490,14 +532,9 @@ export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
     }
     case 'sweep': {
       const { closed, points } = sweepRings(shape)
-      const start = closed ? undefined : [vertex(new Vector3(...shape.path[0]))]
       const loops = points.map((ring) => ring.map((p) => vertex(p)))
-      if (start) bridge(start, loops[0])
       for (let i = 1; i < loops.length; i++) bridge(loops[i - 1], loops[i])
       if (closed) bridge(loops.at(-1)!, loops[0])
-      else {
-        bridge(loops.at(-1)!, [vertex(new Vector3(...shape.path.at(-1)!))])
-      }
       break
     }
     case 'roundedBox': {
@@ -566,9 +603,11 @@ export function sweepSlice(
   requireShape(start < end && end <= spans, 'Invalid sweep span range')
   if (start === 0 && end === spans) return source
   const stride = 6 * shape.segments
-  // Each span is a strip of quads. For open paths there are two extra
-  // triangle fans of half a strip each, attached only to the outside ends.
-  const cap = (source.indices.length - spans * stride) / 2
+  // Each cap contains a fan and, for a rounded end, latitude strips.
+  const cap =
+    source.indices.length === spans * stride
+      ? 0
+      : stride * (shape.caps?.[0] === 'round' ? capSteps(shape.segments) - 0.5 : 0.5)
   const from = start === 0 ? 0 : cap + start * stride
   const to = end === spans ? source.indices.length : cap + end * stride
   const positions: number[] = [],

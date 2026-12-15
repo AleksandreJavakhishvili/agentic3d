@@ -24,65 +24,71 @@ function corners(mesh: Geometry) {
     ...mesh.normals!.slice(3 * i, 3 * i + 3),
   ])
 }
-for (const closed of [false, true])
-  test(
-    'banded tube preserves every position, normal and triangle through GLB ' +
-      (closed ? 'loop' : 'open'),
-    async () => {
-      const { mat, tube, bandedTube, scene } = compose('Cable')
-      const a = mat('ink', '#224455'),
-        b = mat('lime', '#aabb22')
-      const route = closed ? [...path, origin] : path
-      const radius = closed ? [0.1, 0.2, 0.15, 0.1, 0.1] : [0.1, 0.2, 0.15, 0.1]
-      const colors = closed ? [a, a, b, a] : [a, a, b]
-      assert.throws(() => bandedTube([a], route, radius), /one material/)
-      const ids = bandedTube(colors, route, radius)
-      assert.equal(ids.length, closed ? 3 : 2)
-      const reference = tube(a, route, radius)
-      const source = scene(eye, origin, 6)
-      const frame = evaluate(JSON.parse(JSON.stringify(source)))
-      const { objects, meshes } = frame.model
-      const whole = meshes[objects[reference].mesh]
-      const expected = corners(whole)
-      assert.equal(expected.length, 3 * 32 * (2 * (route.length - 1) + (closed ? 0 : 2)))
-      const actual = ids.flatMap((key) => {
-        assert.deepEqual(objects[key].matrix, objects[reference].matrix)
-        const mesh = meshes[objects[key].mesh]
-        assert.equal(new Set(mesh.indices).size, mesh.positions.length / 3)
-        return corners(mesh)
+for (const mode of ['open', 'loop', 'roundStart', 'roundEnd', 'roundBoth'])
+  test('banded tube preserves every position, normal and triangle through GLB ' + mode, async () => {
+    const { mat, tube, bandedTube, scene } = compose('Cable')
+    const a = mat('ink', '#224455'),
+      b = mat('lime', '#aabb22')
+    const closed = mode === 'loop'
+    const caps: import('../src/modeling.js').SweepCaps | undefined = mode.startsWith('round')
+      ? [mode === 'roundEnd' ? 'flat' : 'round', mode === 'roundStart' ? 'flat' : 'round']
+      : undefined
+    const route = closed ? [...path, origin] : path
+    const radius = closed ? [0.1, 0.2, 0.15, 0.1, 0.1] : [0.1, 0.2, 0.15, 0.1]
+    const colors = closed ? [a, a, b, a] : [a, a, b]
+    assert.throws(() => bandedTube([a], route, radius), /one material/)
+    const ids = bandedTube(colors, route, radius, caps)
+    assert.equal(ids.length, closed ? 3 : 2)
+    const reference = tube(a, route, radius, caps)
+    const source = scene(eye, origin, 6)
+    const frame = evaluate(JSON.parse(JSON.stringify(source)))
+    const { objects, meshes } = frame.model
+    const whole = meshes[objects[reference].mesh]
+    const expected = corners(whole)
+    assert.equal(
+      expected.length,
+      3 *
+        32 *
+        (2 * (route.length - 1) +
+          (closed ? 0 : 2 + 14 * (caps?.filter((c) => c === 'round').length ?? 0))),
+    )
+    const actual = ids.flatMap((key) => {
+      assert.deepEqual(objects[key].matrix, objects[reference].matrix)
+      const mesh = meshes[objects[key].mesh]
+      assert.equal(new Set(mesh.indices).size, mesh.positions.length / 3)
+      return corners(mesh)
+    })
+    assert.deepEqual(actual, expected)
+    const doc = await new NodeIO().readBinary(await glb(frame))
+    const exported = ids.flatMap((key) => {
+      const prim = doc
+        .getRoot()
+        .listNodes()
+        .find((n) => n.getName() === key)!
+        .getMesh()!
+        .listPrimitives()[0]
+      assert.equal(prim.getMaterial()!.getName(), objects[key].material)
+      return corners({
+        positions: Array.from(prim.getAttribute('POSITION')!.getArray()!),
+        normals: Array.from(prim.getAttribute('NORMAL')!.getArray()!),
+        indices: Array.from(prim.getIndices()!.getArray()!),
       })
-      assert.deepEqual(actual, expected)
-      const doc = await new NodeIO().readBinary(await glb(frame))
-      const exported = ids.flatMap((key) => {
-        const prim = doc
-          .getRoot()
-          .listNodes()
-          .find((n) => n.getName() === key)!
-          .getMesh()!
-          .listPrimitives()[0]
-        assert.equal(prim.getMaterial()!.getName(), objects[key].material)
-        return corners({
-          positions: Array.from(prim.getAttribute('POSITION')!.getArray()!),
-          normals: Array.from(prim.getAttribute('NORMAL')!.getArray()!),
-          indices: Array.from(prim.getIndices()!.getArray()!),
-        })
-      })
-      assert.deepEqual(
-        exported,
-        expected.map((v) => v.map(Math.fround)),
-      )
-      for (const sweepSpans of [
-        [0, 0],
-        [0, route.length],
-        [2, 1],
-      ] as [number, number][])
-        assert.throws(() => evaluate(patch(source, { parts: { [ids[0]]: { sweepSpans } } })))
-      assert.throws(
-        () => evaluate(patch(source, { parts: { [ids[0]]: { shape: 'box' } } })),
-        /Expected sweep/,
-      )
-    },
-  )
+    })
+    assert.deepEqual(
+      exported,
+      expected.map((v) => v.map(Math.fround)),
+    )
+    for (const sweepSpans of [
+      [0, 0],
+      [0, route.length],
+      [2, 1],
+    ] as [number, number][])
+      assert.throws(() => evaluate(patch(source, { parts: { [ids[0]]: { sweepSpans } } })))
+    assert.throws(
+      () => evaluate(patch(source, { parts: { [ids[0]]: { shape: 'box' } } })),
+      /Expected sweep/,
+    )
+  })
 
 test('revisioned join keeps IDs, transforms and materials and rejects gaps atomically', async (t) => {
   const { mat, tube, scene } = compose('Bent connector')
@@ -113,4 +119,42 @@ test('revisioned join keeps IDs, transforms and materials and rejects gaps atomi
     assert.equal(joined.parts![key].material, input.parts![key].material)
   }
   await assert.rejects(store.call('join_sweeps', request), /conflict/)
+})
+
+test('rounded sweeps keep endpoint coordinates and remove caps at joined seams', () => {
+  const { mat, tube, scene } = compose('Rod')
+  const ink = mat('ink', '#222222')
+  const a = tube(ink, [origin, [0, 0, 2]], 0.25, ['round', 'round'])
+  const b = tube(
+    ink,
+    [
+      [0, 0, 2],
+      [0, 0, 4],
+    ],
+    0.25,
+    ['round', 'flat'],
+  )
+  const frame = evaluate(scene(eye, origin, 6))
+  const change = joinSweeps(frame, [a, b], 'rod')
+  const rod = change.shapes.rod
+  assert.ok(rod.kind === 'sweep')
+  assert.deepEqual(rod.caps, ['round', 'flat'])
+  assert.deepEqual(rod.path, [origin, [0, 0, 2], [0, 0, 4]])
+  assert.deepEqual(change.parts[a].dimensions, [0.5, 0.5, 4.25])
+  assert.deepEqual(change.parts[b].position, [0, 0, 1.875])
+})
+
+test('round caps reject closed paths and collision across a narrow opening', () => {
+  const { tube } = compose('Split ring')
+  const route: Point[] = [
+    [0, 0, 0],
+    [3, 0, 0],
+    [3, 3, 0],
+    [-3, 3, 0],
+    [-3, 0, 0],
+    [-0.4, 0, 0],
+  ]
+  tube('ink', route, 0.25)
+  assert.throws(() => tube('ink', route, 0.25, ['round', 'round']), /clearance/)
+  assert.throws(() => tube('ink', [...path, origin], 0.25, ['flat', 'round']), /Closed sweep/)
 })

@@ -18,7 +18,7 @@ light([3, 4, 5], 3, 500)
 await save([3, -15, 6], [0, 0, 1.5], 5)
 ```
 
-Z up, front −Y, mm. `add(shape, material, center, fullDimensions, rotationXYZDegrees?)` returns a part ID. Use box, sphere, cylinder, cone or a [shape object](MODELING.md). Cylinder and cone axes run along Z. The rounded `box` helper caps its radius at 49.9% of the shortest side. `tube` takes 2–128 world points and a radius or one radius per point. Repeat the first point and radius to close a loop. Avoid tight bends and crossing spans.
+Z up, front −Y, mm. `add(shape, material, center, fullDimensions, rotationXYZDegrees?)` returns a part ID. Use box, sphere, cylinder, cone or a [shape object](MODELING.md). Cylinder and cone axes run along Z. The rounded `box` helper caps its radius at 49.9% of the shortest side. `tube` takes 2–128 world points and a radius or one radius per point. For open paths, `tube` and `bandedTube` take an optional fourth argument like `['flat', 'round']` for the start and end. Round caps extend one radius beyond the endpoint. Both ends default to flat. Repeat the first point and radius to close a loop. Avoid tight bends and crossing spans.
 
 `light(position, size, power, hex?, target?)` defaults to white aimed at the camera target. `save(eye, target, span, options?, dir?)` writes scene.json and result.png, replacing existing files. Defaults are 1024 square, 64 samples, progressive, filmic and denoised. Set `{backend:'metal'}` or `{backend:'cpu'}` for explicit hardware. Use `scene(eye,target,span)` for a portable project without rendering. No history entry is created.
 

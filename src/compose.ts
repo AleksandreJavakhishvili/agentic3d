@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { z } from 'zod'
 import { id, sceneSchema } from './schema.js'
-import { shapeSchema, sweepPlacement } from './modeling.js'
+import { shapeSchema, sweepPlacement, type SweepCaps } from './modeling.js'
 import { assetPlacement } from './assets.js'
 import { blendGeometry } from './blend.js'
 import { evaluate } from './scene.js'
@@ -40,22 +40,23 @@ export function compose(name: string) {
     if (radius === 0) return add('box', material, position, size, rotation)
     return add({ kind: 'roundedBox', size, radius }, material, position, size, rotation)
   }
-  function sweep(path: XYZ[], radius: number | number[]) {
+  function sweep(path: XYZ[], radius: number | number[], caps?: SweepCaps) {
     const shape = shapeSchema.parse({
       kind: 'sweep',
+      ...(caps && { caps }),
       path,
       radius: typeof radius === 'number' ? radius : radius.map((r) => [r, r]),
     })
     if (shape.kind !== 'sweep') throw Error('Expected sweep')
     return shape
   }
-  function tube(material: string, path: XYZ[], radius: number | number[]) {
-    const shape = sweep(path, radius)
+  function tube(material: string, path: XYZ[], radius: number | number[], caps?: SweepCaps) {
+    const shape = sweep(path, radius, caps)
     const { position, dimensions } = sweepPlacement(shape)
     return add(shape, material, position, dimensions)
   }
-  function bandedTube(materials: string[], path: XYZ[], radius: number | number[]) {
-    const shape = sweep(path, radius)
+  function bandedTube(materials: string[], path: XYZ[], radius: number | number[], caps?: SweepCaps) {
+    const shape = sweep(path, radius, caps)
     if (materials.length !== path.length - 1) throw Error('Expected one material per path span')
     const placement = sweepPlacement(shape)
     const asset = 'part' + (next + 1)
