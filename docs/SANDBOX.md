@@ -196,6 +196,7 @@ Each fixed tick applies control input, advances the selected solver, collects co
 | contact | entity, other | When two bodies begin touching |
 | impact | entity, other, optional speed and impulse bounds | Once per tick if a rigid contact satisfies every bound |
 | rayTransit | query, optional target | First eligible entry into a finite beam during the tick |
+| support | entity, phase, optional ground and triangles | When a walker enters or leaves the selected support |
 | joint | joint, metric, direction, at | When a joint crosses the threshold during the physics step |
 | action | none | On the rising edge of the action button |
 | timer | ticks | At every positive multiple of the interval |
@@ -211,6 +212,31 @@ For example, this rule lets the moon jump only from the deck.
   "actions": [{ "type": "impulse", "target": "moon", "vector": [0, 0, 55] }]
 }
 ```
+
+### Walking support
+
+Award a point for reaching the far side of [Skywell](GAME.md#skywell). In the scene's rules, replace the crystal score rule with this one to win on landing.
+
+```json
+{
+  "on": { "type": "support", "entity": "pip", "phase": "begin", "ground": "deck", "triangles": [10, 11] },
+  "actions": [{ "type": "score", "amount": 1 }]
+}
+```
+
+Use `begin` for entering the region and `end` for leaving it. The two faces form one region, so walking across their shared edge fires neither event. Omit `triangles` to select the whole solid body. Omit both filters to detect gaining or losing any footing. A walker starting on a platform first gains support during tick 1. Face indices start at zero and refer to the evaluated contact mesh. Recheck them after topology edits.
+
+To debug the original scene without changing its rules, run this from `studio/`.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/skywell.json >/dev/null
+  node -e 'console.log(JSON.stringify({...require("./examples/replays/skywell.json"),stride:100,stop:{kind:"support",entity:"pip",phase:"begin",ground:"deck",triangles:[10,11]}}))' | npm run -s x trace_game -
+)
+```
+
+The replay stops at tick 67 on triangle 11 even though the sample stride is 100. Rule timeline entries include `support` with the same event fields as the [physics breakpoint](PHYSICS.md#walking-characters).
 
 ### Beam triggers
 

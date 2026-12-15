@@ -1,3 +1,4 @@
+import { supportFields, type SupportHit } from './support.js'
 import type { RayTransit, TransitOptions } from './ray-transit.js'
 import { expandRays, type RayBatch, type RayHit } from './rays.js'
 import type { ShapeCast, ShapeHit } from './shape-casts.js'
@@ -123,6 +124,7 @@ const queryFields = (max: number) => ({
 
 export const simulationStop = z.discriminatedUnion('kind', [
   physicalStop,
+  z.strictObject({ kind: z.literal('support'), ...supportFields }),
   z
     .strictObject({
       kind: z.literal('rayTransit'),
@@ -196,6 +198,7 @@ type QueryHit<K extends QueryStop['kind'], H> = Extract<QueryStop, { kind: K }> 
 }
 type ContactStop = Extract<SimulationStop, { kind: 'contact' | 'selfContact' }>
 export type SimulationHit =
+  | ({ kind: 'support'; tick: number } & SupportHit)
   | RayTransit
   | QueryHit<'cast', ShapeHit>
   | QueryHit<'ray', RayHit>

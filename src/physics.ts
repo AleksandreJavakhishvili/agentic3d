@@ -1,3 +1,4 @@
+import { supportMonitor, type SupportWatch } from './physics/support.js'
 import { meshReader } from './physics/mesh-reader.js'
 import { observationTimes } from './physics/observation.js'
 import {
@@ -486,6 +487,7 @@ export async function openPhysics(
     rayWatches?: readonly TransitWatch[]
     solverStop?: SolverStop
     jointResiduals?: boolean | JointResidualStop
+    supportWatches?: readonly SupportWatch[]
     jointWatches?: readonly JointThreshold[]
     auditSprings?: boolean
     auditImpacts?: boolean
@@ -497,6 +499,9 @@ export async function openPhysics(
 ) {
   const input = prepare(frame)
   if (!input) throw Error('Scene has no physics')
+  const support = options.supportWatches?.length
+    ? supportMonitor(frame, expandedPhysics(frame.scene)!.bodies, options.supportWatches)
+    : undefined
   if (options.onJointSolve && (input.backend !== 'native' || !input.joints?.length))
     throw Error('Joint observations require native joints')
   if ((options.onContact || options.carrierProbe) && input.backend !== 'native')
@@ -580,6 +585,7 @@ export async function openPhysics(
     disabled,
     integration.dt,
     input.gravity[2],
+    support,
   )
   const sensors = sensorSystem(instances, activeGroups, disabled, members)
   const observe = sensors || transit ? observationTimes(instances, frame.scene.animation) : undefined
@@ -769,6 +775,10 @@ export async function openPhysics(
       if (!solver.setMotorTarget) throw Error('Backend does not support joint motors')
       solver.setMotorTarget(name, target)
     },
+    supportChange(index: number) {
+      check()
+      return support?.hit(index)
+    },
     jointCrossing(index: number) {
       check()
       const hit = crossings?.hit(index)
@@ -815,6 +825,7 @@ export async function openPhysics(
             .flatMap((i) => members.get(right.name)!.map((j): [number, number] => [i, j])),
         }
       }
+      support?.start()
       crossings?.start(solver, disabled)
       while (input.impulses[nextImpulse]?.step === ticks + 1) {
         const { target, vector, at } = input.impulses[nextImpulse++]
@@ -837,7 +848,7 @@ export async function openPhysics(
         const seconds = (ticks * count + i + 1) * integration.dt
         walking?.step(
           i === 0 ? transforms() : solver.transforms(),
-          i === 0,
+          i + 1,
           i === count - 1,
           (ticks * count + i) * integration.dt,
           seconds,
@@ -1125,6 +1136,7 @@ export async function simulate(
     rayTransit: transitOptions(options.rays, options.stop),
     solverStop: options.stop?.kind === 'solver' ? options.stop : undefined,
     jointResiduals: options.stop?.kind === 'jointResidual' ? options.stop : options.profile,
+    supportWatches: options.stop?.kind === 'support' ? [options.stop] : undefined,
     jointWatches: options.stop?.kind === 'joint' ? [options.stop] : undefined,
     onEnergy: probe
       ? (r) => {
@@ -1191,6 +1203,10 @@ export async function simulate(
       if (profile) profile.stepMs += performance.now() - before
       if (observe.length) breakpoint = monitor.inspect(step) ?? null
       if (stop?.kind === 'energyGain') breakpoint = energyHit(stop, world)
+      if (stop?.kind === 'support') {
+        const hit = world.supportChange(0)
+        if (hit) breakpoint = { kind: 'support', tick: step, ...hit }
+      }
       if (stop?.kind === 'joint') {
         const hit = world.jointCrossing(0)
         if (hit) breakpoint = { kind: 'joint', tick: step, ...hit }

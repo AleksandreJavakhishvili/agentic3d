@@ -1,3 +1,4 @@
+import type { SupportWatch, SupportHit } from '../physics/support.js'
 import type { TransitOptions, TransitWatch, RayTransit } from '../physics/ray-transit.js'
 import type { SolverStop } from '../physics/monitor.js'
 import type { JointResidualStop } from '../physics/joint-residual.js'
@@ -23,6 +24,7 @@ type Observer = {
   solverStop?: SolverStop
   jointResiduals?: JointResidualStop
   onJointSolve?: JointObserver
+  supportStop?: SupportWatch
   jointStop?: JointThreshold
   onJointMotion?(tick: number, before: JointReadings, after: JointReadings): void
   onImpact?: ImpactSink
@@ -36,6 +38,7 @@ type Observer = {
     crossing?: Crossing,
     probe?: ProbeResult,
     transit?: RayTransit,
+    support?: SupportHit,
   ): void
 }
 export function visibleObjects(
@@ -71,6 +74,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
   // rule, even when a collider rebounds several times within a tick.
   const impactRules = new Map<string, number[]>()
   // Reserve slot zero for the debugger when it requests a joint stop.
+  const supportWatches: SupportWatch[] = observer?.supportStop ? [observer.supportStop] : []
   const jointWatches: JointThreshold[] = observer?.jointStop ? [observer.jointStop] : []
   const watchIndex: number[] = []
   const rayWatches: TransitWatch[] = []
@@ -78,6 +82,10 @@ export async function createSession(frame: Frame, observer?: Observer) {
     if (on.type === 'rayTransit') {
       watchIndex[index] = rayWatches.length
       rayWatches.push(beams.get(index)!)
+    }
+    if (on.type === 'support') {
+      watchIndex[index] = supportWatches.length
+      supportWatches.push(on)
     }
     if (on.type === 'joint') {
       watchIndex[index] = jointWatches.length
@@ -104,6 +112,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     solverStop: observer?.solverStop,
     jointResiduals: observer?.jointResiduals,
     onJointSolve: observer?.onJointSolve,
+    supportWatches,
     jointWatches,
     onImpact: impactRules.size ? acceptImpact : observer?.onImpact,
     energy: observer?.energy,
@@ -254,6 +263,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       index,
       { on, actions, once, minScore, probe, touching: required },
     ] of game.rules.entries()) {
+      let support: SupportHit | undefined
       let crossing: Crossing | undefined
       let transit: RayTransit | null = null
       switch (on.type) {
@@ -261,6 +271,10 @@ export async function createSession(frame: Frame, observer?: Observer) {
           if ('part' in on.query && hiddenAtStep?.includes(on.query.part)) continue
           transit = world.rayCrossing(watchIndex[index])
           if (!transit) continue
+          break
+        case 'support':
+          support = world.supportChange(watchIndex[index])
+          if (!support) continue
           break
         case 'joint':
           crossing = world.jointCrossing(watchIndex[index])
@@ -306,7 +320,16 @@ export async function createSession(frame: Frame, observer?: Observer) {
             decision = 'probe'
         }
       }
-      observer?.rule(ticks, index, decision, hits.get(index), crossing, result, transit ?? undefined)
+      observer?.rule(
+        ticks,
+        index,
+        decision,
+        hits.get(index),
+        crossing,
+        result,
+        transit ?? undefined,
+        support,
+      )
       if (decision !== 'fired') continue
       if (once) spent.add(index)
       const source = 'entity' in on ? on.entity : (transit?.hit.body ?? game.player)
@@ -422,6 +445,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     jointResiduals: world.jointResiduals,
     firstViolation: world.firstViolation,
     sensorState: world.sensorState,
+    supportStop: () => (observer?.supportStop ? world.supportChange(0) : undefined),
     jointStop: () => (observer?.jointStop ? world.jointCrossing(0) : undefined),
     selfContact: world.selfContact,
     strandState: world.strandState,

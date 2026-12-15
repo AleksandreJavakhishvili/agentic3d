@@ -1,3 +1,4 @@
+export type { SupportWatch, SupportHit } from './physics/support.js'
 export type { SolverStop, SolverHit } from './physics/monitor.js'
 export type { JointResidualStop, JointResidualHit } from './physics/joint-residual.js'
 import type { z } from 'zod'

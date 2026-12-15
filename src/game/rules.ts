@@ -1,3 +1,4 @@
+import { supportFields, validateSupport } from '../physics/support.js'
 import { beamQuery, beamResolver } from './beam.js'
 import { validateBeamTarget, type TransitWatch } from '../physics/ray-transit.js'
 import { raySchema, type RayHit } from '../physics/rays.js'
@@ -69,6 +70,7 @@ const trigger = z.discriminatedUnion('type', [
     .describe(
       'First entry into a finite beam during the physics tick, including crossings between samples.',
     ),
+  z.strictObject({ type: z.literal('support'), ...supportFields }),
   z.strictObject({ type: z.literal('joint'), ...crossingFields }),
   z.strictObject({ type: z.literal('enter'), entity: name, other: name.optional() }),
   z.strictObject({ type: z.literal('exit'), entity: name, other: name.optional() }),
@@ -177,6 +179,7 @@ export function validateSandbox(frame: Frame) {
       for (const layer of requested)
         if (!layers.has(layer)) throw Error('Unknown collision layer ' + layer)
     }
+    if (on.type === 'support') validateSupport(frame, bodies, on)
     if (on.type === 'joint') validateCrossing(on, physics.joints)
     if (touching) {
       check(touching[0], 'body')

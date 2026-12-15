@@ -1,3 +1,4 @@
+import type { SupportHit } from '../physics/support.js'
 import type { RayTransit } from '../physics/ray-transit.js'
 import type { Crossing } from '../physics/joint-crossing.js'
 import type { JointObserver } from '../physics/joint-audit.js'
@@ -76,6 +77,7 @@ type Entry =
       impact?: ImpactEvent
       crossing?: Crossing
       probe?: ProbeResult
+      support?: SupportHit
       transit?: RayTransit
     }
 
@@ -147,6 +149,7 @@ export async function traceGame(
     rayTransit: transitOptions(options.rays, stop),
     solverStop: stop?.kind === 'solver' ? stop : undefined,
     jointResiduals: stop?.kind === 'jointResidual' ? stop : undefined,
+    supportStop: stop?.kind === 'support' ? stop : undefined,
     jointStop: stop?.kind === 'joint' ? stop : undefined,
     onImpact: log?.record,
     energy,
@@ -159,7 +162,7 @@ export async function traceGame(
           (stop.entity === undefined || stop.entity === e.entity || stop.entity === e.other),
       )
     },
-    rule(tick, index, decision, impact, crossing, probe, transit) {
+    rule(tick, index, decision, impact, crossing, probe, transit, support) {
       rules[index][decision]++
       record(
         {
@@ -170,6 +173,7 @@ export async function traceGame(
           ...(impact && { impact }),
           ...(crossing && { crossing }),
           ...(probe && { probe }),
+          ...(support && { support }),
           ...(transit && { transit }),
         },
         stop?.kind === 'rule' && stop.index === index && stop.decision === decision,
@@ -240,6 +244,10 @@ export async function traceGame(
       if (observe.length) breakpoint = monitor.inspect(tick) ?? breakpoint
       if (stop?.kind === 'energyGain') breakpoint = energyHit(stop, session)
       if (fiberStop) breakpoint = fiberStop(tick)
+      if (stop?.kind === 'support') {
+        const hit = session.supportStop()
+        if (hit) breakpoint = { kind: 'support', tick, ...hit }
+      }
       if (stop?.kind === 'joint') {
         const hit = session.jointStop()
         if (hit) breakpoint = { kind: 'joint', tick, ...hit }

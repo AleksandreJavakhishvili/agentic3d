@@ -1,3 +1,4 @@
+import type { supportMonitor } from './support.js'
 import { Line3, Vector3 } from 'three'
 import { z } from 'zod'
 import type { PhysicsInput } from '../physics.js'
@@ -340,6 +341,7 @@ export function walkingSystem(
   disabled: ReadonlySet<string>,
   dt: number,
   gravity: number,
+  support?: ReturnType<typeof supportMonitor>,
 ) {
   const walkers = instances.flatMap((b, i) =>
     b.walkTarget && b.config.type === 'kinematic' && b.config.walk
@@ -366,13 +368,14 @@ export function walkingSystem(
     },
     step(
       poses: Record<string, number[]>,
-      first: boolean,
+      substep: number,
       last: boolean,
       start: number,
       seconds: number,
     ) {
       const shapes = instances.map((b) => collider(b, poses[b.name]))
       for (const { i, name, target, config, state } of walkers) {
+        const first = substep === 1
         if (first) state.stepped = state.blocked = false
         if (disabled.has(name)) continue
         const obstacles = instances.flatMap((b, j) =>
@@ -388,6 +391,8 @@ export function walkingSystem(
             : [],
         )
         const input = pending.get(name) ?? { x: 0, y: 0 }
+        const previous = state.ground,
+          face = state.groundTriangle
         const delta = advance(
           shapes[i],
           obstacles,
@@ -399,6 +404,7 @@ export function walkingSystem(
           dt,
           gravity,
         )
+        support?.inspect(name, previous, face, state, substep)
         target.position.fromArray(poses[name], 12).add(delta)
         // Stable body order keeps later walkers out of positions already taken.
         shapes[i].center.add(delta)
