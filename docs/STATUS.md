@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Joint stress](PHYSICS.md#check-locked-joint-axes) now tests a 1,000:1 mass ratio under axial and sideways loads. Native simulation and game replay can stop on unwanted linear or angular speed across locked axes. A slider at its travel boundary still exposes a measurable mismatch in this fixture.
+
 [Payload Chain](PHYSICS.md#push-several-payloads) extends the sustained motor test to connected contacts. With 32 payloads the [benchmark](PHYSICS-BENCHMARK.md#payload-chain) completes nine ticks in 234 velocity passes with no iteration limit hits. Tests cover reversed body ordering, force changes and release. Lean checks the loaded and release solves of the four-payload case.
 
 [Guided Payload](../examples/guided-payload.json) demonstrates sustained contact loading on a velocity drive. The [60-tick comparison](PHYSICS-BENCHMARK.md#guided-payload) measures peak carriage travel error of 0.02051 mm with one substep, down from 0.20660 mm in exponential mode. Tests include hinge torque, separation on reversal and unchanged impulse timing for two impact cases.

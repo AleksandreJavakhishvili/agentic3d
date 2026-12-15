@@ -87,3 +87,35 @@ test('a slider inside its travel permits a locked-axis correction', async () => 
   const run = await simulate(evaluate(jointStress('slider')), 4, 1, { profile: true })
   assert.ok(run.jointResiduals!.linearMmS!.value < 1e-9)
 })
+
+test('transverse load produces rigid rotation independently of joint order', async (t) => {
+  const scene = jointStress()
+  const physics = scene.physics!
+  physics.forces![0].newtons = [0, 1, 0]
+  const { first, second } = physics.joints!
+  const names = ['left', 'middle', 'right']
+  for (const joints of [
+    { first, second },
+    { second, first },
+  ]) {
+    const w = await openPhysics(evaluate({ ...scene, physics: { ...physics, joints } }), {
+      jointResiduals: true,
+    })
+    t.after(() => w.free())
+    for (let i = 0; i < 3; i++) w.step()
+    const [a, b, c] = names.map((name) => w.motion(name))
+    const omega = a.spinRadS[2]
+    assert.ok(omega < -1)
+    assert.ok(
+      Math.abs(a.velocityMmS[1] + 0.001 * b.velocityMmS[1] + c.velocityMmS[1] - 1000 * w.dt) < 1e-9,
+    )
+    for (const other of [b, c]) {
+      assert.ok(Math.abs(other.spinRadS[2] - omega) < 1e-9)
+      const dx = other.centerMm[0] - a.centerMm[0]
+      const dy = other.centerMm[1] - a.centerMm[1]
+      assert.ok(Math.abs(Math.hypot(dx, dy) - (other === b ? 5 : 7)) < 1e-9)
+      assert.ok(Math.abs(other.velocityMmS[0] - a.velocityMmS[0] + omega * dy) < 1e-9)
+      assert.ok(Math.abs(other.velocityMmS[1] - a.velocityMmS[1] - omega * dx) < 1e-9)
+    }
+  }
+})

@@ -32,9 +32,9 @@ function restingRows(contacts: ReturnType<typeof constraint>[]) {
 type Change = { linear: Vector3; first: Vector3; second: Vector3 }
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
-function correct(body: Body, linear: Vector3, angular: Vector3, sign: number) {
+function correct(body: Body, linear: Vector3, angular: Vector3, scale: number) {
   if (!body.invMass) return
-  body.position.addScaledVector(linear, sign * body.invMass)
+  body.position.addScaledVector(linear, scale)
   const angle = angular.length()
   if (!angle) return
   body.orientation
@@ -106,11 +106,11 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     }
     // Use the original mount Jacobian for a simultaneous correction.
     // ImpulseRow pushes its first body positively, hence the reversed order.
-    function bilateral() {
-      const normal = angular ? angularRow(b, a, axis) : impulseRow(b, a, rb, armA, axis)
+    function bilateral(left = a, right = b, target = 0) {
+      const normal = angular ? angularRow(right, left, axis) : impulseRow(right, left, rb, armA, axis)
       return {
         normal,
-        target: 0,
+        target,
         compliance: 0,
         bilateral: true,
         record() {
@@ -333,8 +333,8 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         if (predicted < limits[0] || predicted > limits[1])
           solve(axial, value - clamp(predicted, ...limits))
       }
-      correct(a, change.linear, change.first, -1)
-      correct(b, change.linear, change.second, 1)
+      correct(a, change.linear, change.first, -a.invMass)
+      correct(b, change.linear, change.second, b.invMass)
       return error
     },
     contactLoad(contacts?: ContactIndex) {
@@ -411,6 +411,35 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     },
   }
 }
+function jointGroups(constraints: ReturnType<typeof block>[]) {
+  return contactGroups(constraints, (c) => [c.a, c.b].filter((body) => body.invMass))
+}
+
+// Solve J dq = -error on temporary displacements. Applying a position
+// repair as a real velocity impulse would inject energy into the next tick.
+function refinePose(constraints: ReturnType<typeof block>[]) {
+  for (const group of jointGroups(constraints)) {
+    if (group.length < 2 || group.some((c) => !c.passive || c.insideTravel)) continue
+    if (!group.some((c) => c.locked.some((row) => Math.abs(row.error) > 1e-10))) continue
+    const copies = new Map<Body, Body>()
+    function proxy(body: Body) {
+      let copy = copies.get(body)
+      if (!copy) {
+        copy = { ...body, velocity: new Vector3(), spin: new Vector3() }
+        copies.set(body, copy)
+      }
+      return copy
+    }
+    const rows = group.flatMap((c) =>
+      c.locked.map((row) => row.bilateral(proxy(c.a), proxy(c.b), -row.error)),
+    )
+    if (!refineNormals(rows)) continue
+    for (const [body, copy] of copies) {
+      correct(body, copy.velocity, copy.spin, 1)
+    }
+  }
+}
+
 // Scalar passes can leave substantial speed on locked axes when a light
 // body joins heavy neighbors. Only correct isolated passive components.
 // A motor, travel limit or contact needs its own coupled response.
@@ -427,7 +456,7 @@ function refineLocked(
     if (c.normal.a.invMass) touching.add(c.normal.a)
     if (c.normal.b.invMass) touching.add(c.normal.b)
   }
-  for (const group of contactGroups(constraints, (c) => [c.a, c.b].filter((body) => body.invMass))) {
+  for (const group of jointGroups(constraints)) {
     if (
       group.length < 2 ||
       !group.some(unresolved) ||
@@ -672,6 +701,8 @@ export function nativeJoints(
           if (a.enabled && b.enabled)
             error = Math.max(error, acquire().project(pass === 0 && h ? start.get(j) : undefined, h))
         if (error < 1e-10) break
+        if (pass === 15 && pairs.length > 1)
+          refinePose(pairs.filter(({ a, b }) => a.enabled && b.enabled).map(({ acquire }) => acquire()))
       }
     },
     velocity(
