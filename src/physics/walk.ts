@@ -277,20 +277,30 @@ function advance(
   state.verticalSpeed += acceleration * dt
   const ballistic = config.flight === 'ballistic'
   let dz = ballistic ? (initialSpeed + state.verticalSpeed) * 0.5 * dt : state.verticalSpeed * dt
-  if (ballistic && initialSpeed > 0 && state.verticalSpeed < 0) {
-    const rise = vertical((-initialSpeed * initialSpeed) / (2 * acceleration))
+  const ascending = ballistic && initialSpeed > 0
+  if (ascending) {
+    const passesApex = state.verticalSpeed < 0
+    const rise = vertical(passesApex ? -(initialSpeed ** 2) / (2 * acceleration) : dz)
     const ceiling = cast(position, rise)
-    position.addScaledVector(rise, ceiling?.fraction ?? 1)
     if (ceiling) {
+      // Solve h = v t + a t²/2 on the ascending branch. Use the
+      // rationalized root so small clearances retain their precision.
+      const height = rise.z * ceiling.fraction
+      const impactSpeed = Math.sqrt(Math.max(0, initialSpeed ** 2 + 2 * acceleration * height))
+      const remainingTime = Math.max(0, dt - (2 * height) / (initialSpeed + impactSpeed))
+      position.z += height
       state.blocked = true
-      state.verticalSpeed = 0
-      dz = 0
-    } else dz = (state.verticalSpeed * state.verticalSpeed) / (2 * acceleration)
+      state.verticalSpeed = acceleration * remainingTime
+      dz = 0.5 * state.verticalSpeed * remainingTime
+    } else if (passesApex) {
+      position.add(rise)
+      dz = state.verticalSpeed ** 2 / (2 * acceleration)
+    }
   }
   const travel = vertical(
     dz > 0 ? dz : Math.min(dz, -tolerance - (grounded && !jump ? config.snapDistance : 0)),
   )
-  const verticalHit = cast(position, travel)
+  const verticalHit = ascending && dz > 0 ? undefined : cast(position, travel)
   let support = dz <= 0 ? verticalHit : undefined
   if (verticalHit && dz <= 0 && verticalHit.walkable) {
     position.addScaledVector(travel, verticalHit.fraction)

@@ -126,12 +126,34 @@ for (const backend of ['native', 'rapier']) {
     near(end[2], 6 - 0.5 * 1000 * 0.01 ** 2)
     assert.equal(w.characters()!.player.grounded, false)
     near(run(w, 10)[2], 4)
-    const low = await openPhysics(evaluate(scene(backend, { ceiling })))
+  })
+  test(backend + ' spends the rest of the substep falling after a ceiling impact', async (t) => {
+    // A 1 mm gap, takeoff at 100 mm/s and gravity of -1000 mm/s².
+    const hitTime = (100 - Math.sqrt(100 ** 2 - 2 * 1000)) / 1000
+    const landing = Math.ceil((hitTime + Math.sqrt(2 / 1000)) / 0.01)
+    for (const substeps of [1, 2, 4, 8]) {
+      const low = await openPhysics(evaluate(scene(backend, { ceiling }, {}, substeps)), {
+        supportWatches: [{ entity: 'player', phase: 'begin' }],
+      })
+      t.after(() => low.free())
+      run(low, 1, { x: 0, y: 0, jump: true })
+      for (let i = 2; i < landing; i++) {
+        const elapsed = 0.01 * i - hitTime
+        near(run(low, 1)[2], 5 - 500 * elapsed ** 2)
+        near(low.characters()!.player.verticalSpeed, -1000 * elapsed)
+        assert.equal(low.characters()!.player.blocked, i === 2)
+        assert.equal(low.supportChange(0), undefined)
+      }
+      near(run(low, 1)[2], 4)
+      assert.equal(low.supportChange(0)?.ground, 'floor')
+    }
+  })
+  test(backend + ' semiImplicit keeps the prior ceiling pause', async (t) => {
+    const low = await openPhysics(evaluate(scene(backend, { ceiling }, { flight: 'semiImplicit' })))
     t.after(() => low.free())
     run(low, 1, { x: 0, y: 0, jump: true })
     near(run(low, 1)[2], 5)
     assert.equal(low.characters()!.player.verticalSpeed, 0)
-    near(run(low, 6)[2], 4)
   })
 }
 for (const backend of ['native', 'rapier']) {
@@ -527,7 +549,8 @@ for (const backend of ['native', 'rapier']) {
         evaluate(scene(backend, { roof: box([0, 0, 9.008], [40, 20, 2]) }, { jumpSpeed: 5 })),
       )
       t.after(() => w.free())
-      near(run(w, 1, { x: 0, y: 0, jump: true })[2], 4.008)
+      near(run(w, 1, { x: 0, y: 0, jump: true })[2], 4)
+      assert.equal(w.characters()!.player.ground, 'floor')
       assert.equal(w.characters()!.player.blocked, true)
       near(run(w, 1)[2], 4)
     },
