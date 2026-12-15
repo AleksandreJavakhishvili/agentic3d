@@ -92,7 +92,10 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     objects: ['face-0'],
     planeZ: -100,
     loads: [{ object: 'face-0', kg: 1 }],
+    equilibrium: { effectiveGravityMmS2: [1000, 0, -10000] },
   })
+  assert.equal(balance.equilibrium.requiredFriction, 0.1)
+  assert.equal(balance.timeline[0].edgeMomentNmm, null)
   assert.equal(balance.firstFailure, 0)
   assert.equal(balance.timeline[0].marginMm, null)
   const audit = await ok('audit_gaps', {

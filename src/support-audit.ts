@@ -24,6 +24,21 @@ export const supportAuditShape = {
   ...footprintShape,
   ...sampleShape,
   loads: z.array(load).min(1).max(64),
+  equilibrium: z
+    .strictObject({
+      effectiveGravityMmS2: z
+        .tuple([z.number(), z.number(), z.number().negative()])
+        .describe('World gravity minus imposed translational acceleration in mm/s². Z must point down.'),
+      staticFriction: z
+        .number()
+        .nonnegative()
+        .optional()
+        .describe(
+          'Shared coefficient at the support plane. Omit to report required friction without testing slip.',
+        ),
+    })
+    .optional()
+    .describe('Check quasi-static load transfer under a uniform effective gravity.'),
   review: z
     .boolean()
     .default(false)
@@ -41,6 +56,24 @@ export const supportAuditShape = {
 }
 const schema = z.strictObject(supportAuditShape)
 type Options = z.output<typeof schema>
+
+function equilibriumForces(totalKg: number, input: NonNullable<Options['equilibrium']>) {
+  const { effectiveGravityMmS2, staticFriction } = input
+  const [x, y, z] = effectiveGravityMmS2
+  const normalN = totalKg * (-z / 1000)
+  const requiredFriction = Math.hypot(x, y) / -z
+  const shearN = normalN * requiredFriction
+  if (!(normalN > 0) || ![normalN, requiredFriction, shearN].every(Number.isFinite))
+    throw Error('Invalid equilibrium force')
+  return {
+    effectiveGravityMmS2,
+    normalN,
+    shearN,
+    requiredFriction,
+    staticFriction,
+    sliding: staticFriction === undefined ? null : requiredFriction > staticFriction,
+  }
+}
 
 export async function auditSupport(scene: Scene, args: Options) {
   const { objects, loads, minMargin, minContacts = objects.length } = args
@@ -63,6 +96,7 @@ export async function auditSupport(scene: Scene, args: Options) {
   })
   const totalKg = masses.reduce((sum, l) => sum + l.kg, 0)
   if (!Number.isFinite(totalKg)) throw Error('Invalid total mass')
+  const equilibrium = args.equilibrium && equilibriumForces(totalKg, args.equilibrium)
   const { frames, axis, samples } = auditFrames(scene, args)
   const bounds = boundsReader()
   const timeline = []
@@ -93,10 +127,17 @@ export async function auditSupport(scene: Scene, args: Options) {
       center.addScaledVector(point, kg / totalKg)
     }
     if (!center.toArray().every(Number.isFinite)) throw Error('Invalid load center')
-    const { parts, areaMm2, marginMm, polygonXY } = measureSupport(frame, {
-      ...args,
-      loadXY: [center.x, center.y],
-    })
+    const loadXY: [number, number] = [center.x, center.y]
+    if (equilibrium) {
+      const [x, y, z] = equilibrium.effectiveGravityMmS2
+      const height = center.z - args.planeZ
+      loadXY[0] += height * (x / -z)
+      loadXY[1] += height * (y / -z)
+      if (!loadXY.every(Number.isFinite)) throw Error('Invalid equilibrium projection')
+    }
+    const { parts, areaMm2, marginMm, polygonXY } = measureSupport(frame, { ...args, loadXY })
+    const edgeMomentNmm = equilibrium && marginMm !== null ? marginMm * equilibrium.normalN : null
+    if (edgeMomentNmm !== null && !Number.isFinite(edgeMomentNmm)) throw Error('Invalid edge moment')
     if (args.review) {
       if (!polygonXY) throw Error('Review requires at most 256 hull vertices per sample')
       polygons.push(polygonXY)
@@ -109,7 +150,9 @@ export async function auditSupport(scene: Scene, args: Options) {
     if (contacts < minContacts) failures.push('contacts')
     if (marginMm === null) failures.push('noArea')
     else if (marginMm + 1e-9 < minMargin) failures.push('margin')
+    if (equilibrium?.sliding) failures.push('sliding')
     timeline.push({
+      ...(equilibrium && { loadXY, edgeMomentNmm }),
       sample,
       centerMm: center.toArray(),
       contacts,
@@ -128,6 +171,7 @@ export async function auditSupport(scene: Scene, args: Options) {
     tolerance: args.tolerance,
     masses,
     totalKg,
+    ...(equilibrium && { equilibrium }),
     minContacts,
     minMargin,
     passed: !failed.length,

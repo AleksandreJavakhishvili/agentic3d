@@ -117,6 +117,7 @@ for (const source of [
   'ConstrainedCarrier',
   'Inertia',
   'Mechanical',
+  'Support',
   'Joint',
   'Control',
   'ExponentialControl',
@@ -283,6 +284,7 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms Joint.scalarMinimum
 #print axioms RotationReaction.noWork
 #print axioms Mechanical.parallelAxis
+#print axioms Support.edgeBalance
 #print axioms Mechanical.springEnvelope
 #print axioms Mechanical.springLoss
 #print axioms observed871

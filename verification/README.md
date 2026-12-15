@@ -1016,3 +1016,9 @@ AGENTIC3D_HOME="$(mktemp -d)" TEST_LEAN=1 node --import tsx --test \
   --test-name-pattern='oblique two-body|rigid formulas|custom impact equations' \
   tests/oblique-reference.test.ts tests/contact-certificate.test.ts tests/strand-friction.test.ts
 ```
+
+## Support edge moments
+
+[Support.edgeBalance](lean/Support.lean) proves the moment identity used by the [support audit](../docs/MODELING.md#check-tipping-and-sliding-under-acceleration). For each counterclockwise horizontal edge, measure the load arms from a point on that edge. Let D be the downward component of effective gravity, with D positive. A load at (x, y, h) intersects the plane at (x + h gₓ/D, y + h gᵧ/D). The theorem equates the sum of individual restoring torques along the unnormalized edge to the edge determinant using the projected mass first moment multiplied by D. It keeps all quantities integral by avoiding division. Dividing by edge length and converting acceleration to m/s² gives the normal force in N times the signed edge distance in mm.
+
+The generated Lean suite checks this algebra for any finite list of integer masses and arms. The theorem assumes the edge and load inputs. It does not certify mesh clipping, measured forces, friction or floating-point execution. [Runtime tests](../tests/support-audit.test.ts) independently sum the torques of two loads about four edges of an elevated rotated pad under 24 acceleration directions.

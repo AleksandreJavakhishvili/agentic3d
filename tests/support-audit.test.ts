@@ -117,5 +117,97 @@ test(
     await page.getByRole('slider').press('End')
     assert.equal(await page.locator('#status').innerText(), 'Passed')
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    const braking = await studio.call('audit_support', {
+      ...args,
+      times: [2],
+      review: true,
+      equilibrium: { effectiveGravityMmS2: [-5000, 0, -10000], staticFriction: 0.4 },
+    })
+    const row = braking.timeline[0]
+    assert.ok(Math.abs(row.loadXY![0] - 10.85) < 1e-9)
+    assert.deepEqual(row.failures, ['margin', 'sliding'])
+    await page.goto(pathToFileURL(braking.review!).href)
+    assert.match(await page.locator('#detail').innerText(), /57.500 N mm.*Insufficient static friction/)
+    assert.match(await page.locator('#margin').innerText(), /1.150 mm/)
   },
 )
+
+test('quasi-static load transfer separates slip, tipping and a design margin', async (t) => {
+  const { studio } = await load(t, carriage)
+  // The footprint spans ±12 by ±9 mm. The resultant acts 20 mm above it.
+  const check = (
+    effectiveGravityMmS2: [number, number, number],
+    staticFriction?: number,
+    minMargin = 0,
+  ) =>
+    studio.call('audit_support', {
+      ...args,
+      times: [0],
+      minMargin,
+      loads: [{ object: 'base', kg: 2, centerMm: [0, 0, 13.5] }],
+      equilibrium: { effectiveGravityMmS2, staticFriction },
+    })
+  const grip = await check([3000, -4000, -10000], 0.5)
+  assert.equal(grip.passed, true)
+  assert.equal(grip.equilibrium!.normalN, 20)
+  assert.equal(grip.equilibrium!.shearN, 10)
+  assert.equal(grip.equilibrium!.requiredFriction, 0.5)
+  const row = grip.timeline[0]
+  assert.deepEqual(row.centerMm, [0, 0, 20])
+  assert.deepEqual(row.loadXY, [6, -8])
+  // About the -Y edge, restoring torque is 20 N * 9 mm minus 8 N * 20 mm.
+  assert.equal(row.edgeMomentNmm, 20)
+  const slip = await check([3000, -4000, -10000], 0.49)
+  assert.deepEqual(slip.timeline[0].failures, ['sliding'])
+  assert.equal(slip.passed, false)
+  const tip = await check([-7000, 0, -10000], 0.8)
+  assert.deepEqual(tip.timeline[0].failures, ['margin'])
+  assert.equal(tip.timeline[0].edgeMomentNmm, -40)
+  const edge = await check([6000, 0, -10000])
+  assert.equal(edge.equilibrium!.sliding, null)
+  assert.equal(edge.timeline[0].edgeMomentNmm, 0)
+  assert.equal(edge.passed, true)
+  assert.equal((await check([6000, 0, -10000], 1, 0.01)).passed, false)
+  await assert.rejects(check([0, 0, 0]))
+  await assert.rejects(check([0, 0, 1]))
+  await assert.rejects(check([0, 0, -1], -1))
+  await assert.rejects(check([Number.MAX_VALUE, 0, -1]), /Invalid equilibrium/)
+})
+
+test('limiting moment matches independent torques on a rotated elevated support', async (t) => {
+  const block = { shape: 'box', material: 'ink', dimensions: [2, 2, 2] }
+  const { studio } = await load(t, {
+    ...carriage,
+    animation: undefined,
+    parts: {
+      pad: { ...block, dimensions: [20, 10, 2], position: [30, -20, 8], rotation: [0, 0, 30] },
+      a: { ...block, position: [31, -21, 11] },
+      b: { ...block, position: [27, -18, 20] },
+    },
+  })
+  for (let i = 0; i < 24; i++) {
+    const angle = (i * Math.PI) / 12
+    const ax = 8 * Math.cos(angle),
+      ay = 8 * Math.sin(angle)
+    const result = await studio.call('audit_support', {
+      objects: ['pad'],
+      planeZ: 7,
+      loads: [
+        { object: 'a', kg: 2 },
+        { object: 'b', kg: 1 },
+      ],
+      equilibrium: { effectiveGravityMmS2: [ax * 1000, ay * 1000, -10000] },
+    })
+    // Sum each mass's torque independently around all four edges.
+    const moments = [0, 1, 2, 3].map((k) => {
+      const normal = Math.PI / 6 + (k * Math.PI) / 2
+      const nx = Math.cos(normal),
+        ny = Math.sin(normal),
+        half = k % 2 ? 5 : 10
+      const torque = (x: number, y: number, h: number) =>
+        10 * (half - x * nx - y * ny) - h * (nx * ax + ny * ay)
+      return 2 * torque(1, -1, 4) + torque(-3, 2, 13)
+    })
+    assert.ok(Math.abs(result.timeline[0].edgeMomentNmm! - Math.min(...moments)) < 1e-8)
+  }
+})

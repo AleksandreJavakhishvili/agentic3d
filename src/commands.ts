@@ -562,7 +562,7 @@ export const commands = {
     },
   ),
   audit_support: command(
-    'Check the projected center of selected masses against a horizontal support footprint over motion or replay. Reports geometric margins, not dynamic stability.',
+    'Check support margins over motion or replay. Optional quasi-static acceleration and friction test for tipping and sliding.',
     { ...read, changes: patchSchema.optional(), ...supportAuditShape },
     async (store, a) => {
       const record = store.get(a.revision)

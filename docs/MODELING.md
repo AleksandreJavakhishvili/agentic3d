@@ -310,11 +310,27 @@ npm run -s x audit_support '{"objects":["left","right"],"planeZ":0,"loads":[{"ob
 ```
 
 - Select supports with `objects`, `planeZ` and optional `tolerance` as in [support placement](#check-and-seat-supports). The footprint is recomputed at every sample. Use `revision` or temporary `changes` to compare alternatives without committing.
-- List 1–64 distinct load objects. Only listed masses contribute. Supply `kg` or use a dynamic body's configured mass. The default center is the center of the local mesh bounds transformed to world space, matching the box, cylinder and sphere collider convention. For an asymmetric part you can provide `centerMm` as an offset from its origin in local millimetres. The offset follows rotation without scaling. These inputs affect the measurement only.
+- List 1–64 distinct load objects. Only listed masses contribute. Supply `kg` or use a dynamic body's configured mass. Dynamic compound roots use the fitted assembly center of mass. Other objects use the center of the local mesh bounds transformed to world space. For an asymmetric part you can provide `centerMm` as an offset from its origin in local millimetres. The offset follows rotation without scaling. These inputs affect the measurement only.
 - Choose increasing `times` in seconds (default [0]) or `replay` with `inputs` and increasing `ticks`, as in [gap audits](#audit-gaps-during-motion). The limit is 600 samples and 15 million support triangles across the run. Hidden or missing objects stop the audit.
-- Every sample needs a positive-area footprint and at least `minContacts` seated supports (default all). Embedded supports always fail. The projected mass center must meet `minMargin` in mm (default zero). A missing area gives a null margin and is excluded from the lowest finite margin search.
+- Every sample needs a positive-area footprint and at least `minContacts` seated supports (default all). Embedded supports always fail. The point where the load meets the plane must meet `minMargin` in mm (default zero). A missing area gives a null margin and is excluded from the lowest finite margin search.
 - `summaryOnly: true` keeps just the first failure and lowest finite margin rows, deduplicated. `review: true` writes a standalone HTML timeline with every sample, including when the JSON summary is compact. Review supports up to 256 hull vertices per sample.
-- The metric assumes a vertical load on a horizontal plane. It omits acceleration, external forces, material strength and events between samples. It cannot certify stability or predict tipping.
+- The default load acts vertically. Use the equilibrium option below to test another direction.
+
+### Check tipping and sliding under acceleration
+
+With the carriage loaded, test an acceleration of 5 m/s² toward +X in an assumed downward gravity of 10 m/s².
+
+```sh
+npm run -s x audit_support '{"objects":["left","right"],"planeZ":0,"loads":[{"object":"base","kg":2},{"object":"payload","kg":3}],"times":[2],"minMargin":2,"equilibrium":{"effectiveGravityMmS2":[-5000,0,-10000],"staticFriction":0.4},"review":true}'
+```
+
+Supply the **net effective gravity** in world mm/s² by subtracting the support acceleration from gravity. This constant vector applies to all selected masses at every sample. Its Z component must be negative. The command uses the supplied vector directly, without inferring accelerations from playback or adding scene gravity.
+
+At 2 s the center is at (18, 0, 14.3) mm. The load intersects the plane at (10.85, 0) mm. This leaves 1.15 mm to the edge and a restoring moment of 57.5 N mm. The result fails the requested 2 mm design margin even though the load remains inside the footprint. The required shear is 25 N and the normal force is 50 N. A friction coefficient of 0.4 can supply only 20 N, so sliding fails independently.
+
+- Each sample includes `loadXY` and `edgeMomentNmm`. A negative moment indicates an overturning load about at least one edge. Zero is the tipping boundary. A missing area gives a null moment. The review shows the mass center as a ring and the load intersection as a dot.
+- The report gives `equilibrium.requiredFriction` as shear divided by normal force. The optional `staticFriction` applies uniformly. Omitting it leaves `sliding` null and excludes slip from the pass decision. Equality is the limiting equilibrium.
+- This check assumes rigid supports, a horizontal plane and a common translational acceleration. It omits rotational acceleration, impacts, relative motion forces, material failure and events between samples. It cannot predict the subsequent motion. See the [edge moment proof](../verification/README.md#support-edge-moments).
 
 ## Continuous material bands
 

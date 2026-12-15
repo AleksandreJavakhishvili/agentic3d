@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Support audits](MODELING.md#check-tipping-and-sliding-under-acceleration) can test tipping margins and friction under a prescribed acceleration. Lean proves the edge moment identity. The offline review shows the shifted load and the original mass center together.
+
 [Compound mass inspection](PHYSICS.md#dynamic-compound-mass) lets agents preview how changing a part’s relative density shifts the center of mass and inertia. Both solvers reproduce the analytic impulse response of two cubes at a 3 to 1 density ratio. Lean checks the weighted counterweight’s energy and spring impulse records. The support audit uses the same assembly center.
 
 [Solver breakpoints](PHYSICS.md#stop-on-a-solver-counter) expose native work limits and matrix peaks to agents through simulation, game replay and live worlds. The [regressions](../tests/solver-stop.test.ts) check threshold crossings between saved frames, capture timing, snapshot isolation and backend support.
