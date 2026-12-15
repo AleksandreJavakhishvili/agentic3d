@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { compose, evaluate, traceMetered } from '../src/sdk.js'
 import { traceImage } from '../src/tracer.js'
-import { silhouette } from '../src/metering.js'
+import { rigidWasmFile } from '../src/portable/files.js'
+import { meterMask, silhouette } from '../src/metering.js'
 import { optimizeLighting } from '../src/lighting.js'
 
 function stage(reverse = false) {
@@ -70,5 +71,68 @@ test(
     assert.equal(written.exposure, snapshot.scene.exposure)
     assert.deepEqual((await traceImage(snapshot, options)).png, readFileSync(join(home, 'result.png')))
     assert.deepEqual(readFileSync(join(home, 'result.png')), shot.png)
+  },
+)
+
+test('auto metering excludes one dominant backdrop, retaining every visible subject pixel', () => {
+  const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+  for (const reverse of [true, false]) {
+    const { frame, wall, subject } = stage(reverse)
+    for (const [width, height] of [
+      [64, 64],
+      [67, 71],
+    ]) {
+      for (const region of [undefined, { x: 0.2, y: 0.3, width: 0.6, height: 0.4 }]) {
+        const explicit = silhouette(frame, width, height, { objects: [subject], region })
+        for (const module of [undefined, wasm]) {
+          const auto = meterMask(frame, width, height, { objects: 'auto', region }, module)
+          assert.equal(auto.excludedBackdrop, wall)
+          assert.deepEqual(auto.mask, explicit)
+        }
+      }
+    }
+    delete frame.model.objects[subject]
+    const only = meterMask(frame, 65, 65, { objects: 'auto' })
+    assert.equal(only.excludedBackdrop, null)
+    assert.equal(
+      only.mask.reduce((a, b) => a + b, 0),
+      65 * 65,
+    )
+  }
+})
+test('large centered object against open borders remains a subject', () => {
+  const { frame, wall, subject } = stage()
+  frame.scene.parts![wall].dimensions = [3.6, 0.2, 3.6]
+  const centered = evaluate(frame.scene)
+  const all = meterMask(centered, 100, 100, { objects: 'auto' })
+  assert.equal(all.excludedBackdrop, null)
+  assert.equal(
+    all.mask.reduce((a, b) => a + b, 0),
+    8100,
+  )
+  frame.scene.parts![wall].dimensions = [4, 0.2, 4]
+  frame.scene.parts![subject].dimensions = [0.1, 0.2, 0.1]
+  const tiny = meterMask(evaluate(frame.scene), 100, 100, { objects: 'auto' })
+  assert.equal(tiny.excludedBackdrop, null)
+})
+test(
+  'automatic subject metering survives preview and final verification',
+  { skip: !process.env.TEST_RENDER },
+  async () => {
+    const { frame, wall, subject } = stage()
+    const options = {
+      width: 96,
+      height: 96,
+      samples: 2,
+      backend: 'cpu',
+      strategy: 'exposure',
+      verify: { width: 129, height: 129, samples: 3 },
+    } as const
+    const auto = await optimizeLighting(frame.scene, 12, { ...options, objects: 'auto' })
+    const explicit = await optimizeLighting(frame.scene, 13, { ...options, objects: [subject] })
+    assert.equal(auto.excludedBackdrop, wall)
+    assert.deepEqual(auto.changes, explicit.changes)
+    assert.deepEqual(auto.metrics, explicit.metrics)
+    assert.deepEqual(readFileSync(auto.png), readFileSync(explicit.png))
   },
 )

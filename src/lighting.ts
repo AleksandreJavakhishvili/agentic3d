@@ -1,4 +1,4 @@
-import { exposureChoice, meterShape, silhouette, scoreLight } from './metering.js'
+import { exposureChoice, meterShape, meterMask, silhouette, scoreLight } from './metering.js'
 import { isDeepStrictEqual } from 'node:util'
 import { basis } from './optics.js'
 import { Vector3 } from 'three'
@@ -137,10 +137,21 @@ export async function optimizeLighting(
   const { budget, width, height, samples, targetLuma } = settings
   const frame = evaluate(input)
   const { scene } = frame
-  const mask = silhouette(frame, width, height, settings)
+  const { mask, excludedBackdrop } = meterMask(frame, width, height, settings)
   const { verify } = settings
   const sameSize = verify?.width === width && verify.height === height
-  const finalMask = verify && !sameSize ? silhouette(frame, verify.width, verify.height, settings) : mask
+  // Keep the subject identical when final verification changes resolution.
+  const finalSelection =
+    settings.objects === 'auto'
+      ? {
+          ...settings,
+          objects: excludedBackdrop
+            ? Object.keys(frame.model.objects).filter((id) => id !== excludedBackdrop)
+            : undefined,
+        }
+      : settings
+  const finalMask =
+    verify && !sameSize ? silhouette(frame, verify.width, verify.height, finalSelection) : mask
   const studio = settings.strategy === 'studio'
   const useFill = settings.strategy === 'camera-fill' || studio
   // A cache is valid for one resolution and sampling budget only.
@@ -196,7 +207,7 @@ export async function optimizeLighting(
   let best = baseline
   const candidates = [best]
   async function finish() {
-    const preview = { revision, settings, ...best, candidates, nativeTraces }
+    const preview = { revision, settings, excludedBackdrop, ...best, candidates, nativeTraces }
     if (!verify) return { ...preview, verification: undefined }
     const ranked = candidates.map((c, i) => ({ c, i })).sort((a, b) => b.c.score - a.c.score)
     const original = ranked.find(({ c }) => !c.changes.lights)!

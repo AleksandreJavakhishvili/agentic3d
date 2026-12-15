@@ -160,7 +160,9 @@ export function compose(name: string) {
       backend: shot.backend,
       elapsedMs: shot.elapsedMs,
       exposure,
-      ...('baseline' in shot ? { metrics: shot.metrics, baseline: shot.baseline } : {}),
+      ...('baseline' in shot
+        ? { metrics: shot.metrics, baseline: shot.baseline, excludedBackdrop: shot.excludedBackdrop }
+        : {}),
     }
   }
   return { mat, add, box, tube, bandedTube, skin, light, scene, save }

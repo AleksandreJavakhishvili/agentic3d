@@ -1,0 +1,78 @@
+[
+  {
+    "variant": "agentic3d",
+    "excluded": "part1",
+    "initial": 0.5,
+    "final": 2.125,
+    "originalSubject": {
+      "pixels": 170351,
+      "meanLuma": 90.17622917616991,
+      "contrast": 45.21018022422904,
+      "clipping": 0
+    },
+    "rerenderedSubject": {
+      "pixels": 170351,
+      "meanLuma": 90.17622917616991,
+      "contrast": 45.21018022422904,
+      "clipping": 0
+    },
+    "finalSubject": {
+      "pixels": 170351,
+      "meanLuma": 144.10201410376123,
+      "contrast": 52.876890778606395,
+      "clipping": 0
+    },
+    "originalImage": {
+      "width": 1024,
+      "height": 1024,
+      "meanLuma": 141.94677708587778,
+      "highlightFraction": 0,
+      "shadowFraction": 0
+    },
+    "finalImage": {
+      "width": 1024,
+      "height": 1024,
+      "meanLuma": 200.82012787727916,
+      "highlightFraction": 0,
+      "shadowFraction": 0
+    }
+  },
+  {
+    "variant": "agentic3d-edit",
+    "excluded": "part1",
+    "initial": 0.5,
+    "final": 2.1875,
+    "originalSubject": {
+      "pixels": 170351,
+      "meanLuma": 89.94691239614264,
+      "contrast": 45.36489785916319,
+      "clipping": 0
+    },
+    "rerenderedSubject": {
+      "pixels": 170351,
+      "meanLuma": 89.94691239614264,
+      "contrast": 45.36489785916319,
+      "clipping": 0
+    },
+    "finalSubject": {
+      "pixels": 170351,
+      "meanLuma": 144.73898390614903,
+      "contrast": 53.216986611825966,
+      "clipping": 0
+    },
+    "originalImage": {
+      "width": 1024,
+      "height": 1024,
+      "meanLuma": 141.91743397679028,
+      "highlightFraction": 0,
+      "shadowFraction": 0
+    },
+    "finalImage": {
+      "width": 1024,
+      "height": 1024,
+      "meanLuma": 202.26015728830282,
+      "highlightFraction": 0,
+      "shadowFraction": 0
+    }
+  }
+]

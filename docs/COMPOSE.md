@@ -46,7 +46,7 @@ Use the ID returned by `mat` when referring to a label with spaces. For example,
 
 ## Automatic exposure
 
-Pass `autoExposure: true` to meter the full model, or select the subject with IDs returned by the builder. This example ignores the backdrop when choosing exposure. Lighting and reflections still include it.
+Build the Rust bindings with `npm run rigid:build` before metering. Pass `autoExposure: true` to meter the full model. For a product against a large studio floor or wall, try `autoExposure: { objects: 'auto' }`. The returned `excludedBackdrop` reports the object ID that the meter ignored, or null if it used the whole model. For exact control, select the subject with IDs returned by the builder. This example ignores the backdrop when choosing exposure. Lighting and reflections still include it.
 
 ```ts
 const { mat, add, light, save } = compose('Studio')

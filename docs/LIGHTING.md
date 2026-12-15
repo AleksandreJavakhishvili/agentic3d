@@ -87,7 +87,19 @@ The optional `region` works with all strategies. Coordinates start at the top le
 increase rightward and downward, and use fractions of the full image. Width and
 height must be positive and the rectangle must fit inside the frame. Only silhouette
 pixel centers inside the rectangle count. All PNGs retain their full dimensions.
-Without a region the search meters the entire silhouette, including modeled scenery.
+Without a region or object selection the search meters the entire silhouette, including modeled scenery.
+
+### Automatic subject metering
+
+Run `npm run rigid:build` to build the Rust visibility kernel for native and WebAssembly targets. Use `objects: "auto"` with any lighting strategy or with the SDK's `traceMetered`. The following search tries exposure changes from one preview trace.
+
+```sh
+npm run -s x optimize_lighting '{"strategy":"exposure","objects":"auto","targetLuma":145,"budget":2,"winnerOnly":true,"toneMapping":"filmic"}'
+```
+
+The kernel rasterizes the nearest triangle at each pixel center. It treats a single object as a backdrop if it covers more than half the frame and at least three quarters of the outer border, with at least one percent of the frame showing other objects. It identifies the backdrop before applying a crop. Verification keeps the preview's object selection at the final resolution. The response includes `excludedBackdrop`, which is null if no object qualified. Exclusion only affects measurement. The backdrop remains visible and contributes to reflections and indirect light.
+
+A close-up with a foreground accessory can fool the heuristic. Multiple floor panels may fail to qualify individually. Pass `objects` as an explicit array of object IDs in these cases. A crop that excludes every subject pixel fails before tracing. The mask represents geometric visibility at the pinhole-equivalent orthographic view, without depth of field or transparency weighting.
 
 With `strategy: "camera-fill"`, the second trial adds a broad white panel just behind
 the camera, aimed at its target. Power scales with squared distance and compensates

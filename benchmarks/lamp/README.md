@@ -34,3 +34,16 @@ for dir in blender blender-edit; do (cd "$dir" && blender -b --factory-startup -
 ```
 
 To aggregate an independent rerun with four private single-task logs, run `node usage.mjs A3D_FIRST BLENDER_FIRST A3D_EDIT BLENDER_EDIT 1 0.1 5`. Keep logs private. Regenerating the images alone cannot reproduce artist usage.
+
+## Follow-up on automatic metering
+
+The original floor occupied 878,225 of 1,048,576 pixels. The teal image averaged 142 on a 0–255 luma scale, while the lamp alone averaged 90. This follow-up uses the [automatic subject option](../../docs/LIGHTING.md#automatic-subject-metering). Both scenes retain the same camera, light powers, materials, 192 samples and filmic settings. Only the exposure changes.
+
+| Variant | Original | Automatic subject | Exposure in stops | Lamp mean luma |
+| --- | --- | --- | --- | --- |
+| Teal | [Original](agentic3d/result.png) | [New](meter/agentic3d.png) | 0.5 → 2.125 | 90.18 → 144.10 |
+| Oxblood | [Original](agentic3d-edit/result.png) | [New](meter/agentic3d-edit.png) | 0.5 → 2.1875 | 89.95 → 144.74 |
+
+The meter excluded the floor in both variants. The [measurements](meter/metrics.json) show no clipped subject pixels under the foreground metric. The red finish also appears lighter. For a darker finish choose a lower target or lock exposure across variants. The study took place after judging and is excluded from the artist results. It measures brightness, with no new claims about audience preference or token savings.
+
+After rebuilding the two Agentic3D scenes, run `node --import tsx benchmarks/lamp/meter.ts /tmp/lamp-meter` from the studio root on a Metal host. Open the two HTML files to compare each pair and reveal the order.
