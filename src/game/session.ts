@@ -470,6 +470,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       return (poses[name] ?? frame.model.objects[name].matrix).slice()
     },
     playerCenter: () => world.dynamicCenter(game.player),
+    playerWalk: () => world.characters()?.[game.player],
     step,
     get finished() {
       return status !== 'playing'

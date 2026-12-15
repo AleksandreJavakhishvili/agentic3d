@@ -1,3 +1,4 @@
+import { jumpRoute, jumpRouteSchema } from './game/jump-route.js'
 import { heightRead, readHeights } from './heightfield.js'
 import {
   reviewJoints,
@@ -534,6 +535,14 @@ export const commands = {
         ...(changes && { changes }),
         ...(await timeAction(evaluate(variant(r.scene, changes)), args)),
       }
+    },
+  ),
+  jump_route: command(
+    'Walk toward XY waypoints and search action ticks to cross gaps or low obstacles. Reports observed landings, trials and a replay.',
+    { ...variantRead, ...jumpRouteSchema.shape },
+    async (store, { revision, changes, ...args }) => {
+      const r = store.get(revision)
+      return { revision: r.revision, ...(await jumpRoute(evaluate(variant(r.scene, changes)), args)) }
     },
   ),
   navigate_game: command(

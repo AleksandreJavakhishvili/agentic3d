@@ -25,6 +25,14 @@ export function windows(ticks: number[]) {
   return ranges
 }
 
+export function middleOfWidest(ranges: ReturnType<typeof windows>) {
+  const widest = ranges.reduce<(typeof ranges)[number] | undefined>(
+    (best, r) => (!best || r.through - r.from > best.through - best.from ? r : best),
+    undefined,
+  )
+  return widest ? Math.floor((widest.from + widest.through) / 2) : null
+}
+
 // Expand runs only once. A held button can span axes changes and adjacent runs.
 function actionTrack(inputs: z.output<typeof inputSchema>, press?: number) {
   const track = [...inputTicks(inputs)]

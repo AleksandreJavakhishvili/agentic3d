@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { Frame } from '../types.js'
 import { totalTicks } from '../recording.js'
 import { inputSchema } from './inputs.js'
-import { actionRange, actionVariants, windows } from './action-variants.js'
+import { actionRange, actionVariants, middleOfWidest, windows } from './action-variants.js'
 import { createSession, runInputs } from './session.js'
 
 export const actionTiming = z.strictObject({
@@ -107,11 +107,7 @@ export async function timeAction(frame: Frame, options: z.input<typeof actionTim
     if (runs.every((r) => r.hits.has(start))) common.push(start)
   }
   const shared = windows(common)
-  const widest = shared.reduce<(typeof shared)[number] | undefined>(
-    (best, r) => (!best || r.through - r.from > best.through - best.from ? r : best),
-    undefined,
-  )
-  const selected = widest ? Math.floor((widest.from + widest.through) / 2) : null
+  const selected = middleOfWidest(shared)
   return {
     shared,
     conflicts: variants.conflicts,

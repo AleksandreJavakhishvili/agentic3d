@@ -41,6 +41,24 @@ type Pause = { after: number; ticks: number; body: string }
 type Impact = { body: string; tick: number }
 type Trial = { ticks: number; impact?: Impact }
 
+export function steering(braking: number, cornerTolerance: number, walking: boolean) {
+  const quantize = (n: number) => Math.round(n * 64) / 64 || n
+  let heading = { x: 0, y: 0 }
+  return (dx: number, dy: number) => {
+    const divisor = Math.max(braking, Math.hypot(dx, dy))
+    const x = dx / divisor,
+      y = dy / divisor
+    if (!walking) return { x: quantize(x), y: quantize(y) }
+    // Suppress numerical jitter so straight segments encode as one run.
+    if (
+      Math.hypot(dx - heading.x * divisor, dy - heading.y * divisor) >
+      Math.min(0.001, cornerTolerance / 10)
+    )
+      heading = { x, y }
+    return heading
+  }
+}
+
 async function drive(
   frame: Frame,
   options: Options,
@@ -91,10 +109,7 @@ async function drive(
       const cornerTolerance = walk
         ? Math.min(tolerance, braking * 0.01)
         : Math.min(tolerance, Math.max(0.05, margin * 0.4))
-      const quantize = (n: number) => Math.round(n * 64) / 64 || n
-      // Keep a steady heading across floating point noise so the recorder
-      // can encode straight walking segments as a single input run.
-      let heading = { x: 0, y: 0 }
+      const steer = steering(braking, cornerTolerance, !!walk)
       for (let tick = 0; tick < options.maxTicks && !session.finished && next < points.length; tick++) {
         let dx = points[next][0] - center.x,
           dy = points[next][1] - center.y
@@ -104,19 +119,10 @@ async function drive(
           dy = points[next][1] - center.y
         }
         if (remaining() <= tolerance) break
-        const divisor = Math.max(braking, Math.hypot(dx, dy))
         const pause = pauses[pauseIndex]
         const waiting = pause && tick >= pause.after
         if (waiting && tick + 1 >= pause.after + pause.ticks) pauseIndex++
-        const x = dx / divisor,
-          y = dy / divisor
-        if (
-          walk &&
-          Math.hypot(dx - heading.x * divisor, dy - heading.y * divisor) >
-            Math.min(0.001, cornerTolerance / 10)
-        )
-          heading = { x, y }
-        const input = waiting ? { x: 0, y: 0 } : walk ? heading : { x: quantize(x), y: quantize(y) }
+        const input = waiting ? { x: 0, y: 0 } : steer(dx, dy)
         session.step(input)
         recorder.append(input)
         center = session.playerCenter()

@@ -574,6 +574,27 @@ The player needs a kinematic `walk` configuration. A fixed floor may be a horizo
 
 The route is conservative. Narrow openings and partly walkable cells can be excluded, and a fragmented grid can exceed the 512-node visibility limit. Walking navigation does not jump, plan across separate decks or search for moving-gate pauses. Use the simulated outcome to check progress. In Cinder Pass the goal sensor triggers before the center arrives, so `status` is `won` while `reached` is false. To test an impassable ridge without editing history, repeat the call with `"changes":{"heightEdits":{"pass":[{"x":9,"y":0,"width":1,"height":11,"fill":1}]}}`. The planner reports `disconnected` and takes zero steps.
 
+## Search for jumps along a route
+
+Use `jump_route` with a sandbox walking player that has positive `jumpSpeed`. Give a target XY in millimeters and optionally an ordered `via` list of intermediate XY points. It follows straight segments and searches for action presses using the actual game. For example, [Beacon Steps](../examples/beacon-steps.json) needs a jump between separate platforms.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/beacon-steps.json >/dev/null
+  npm run -s x jump_route '{"target":[66,0]}' > "$AGENTIC3D_HOME/jump.json"
+  node -p "JSON.stringify(require(process.env.AGENTIC3D_HOME+'/jump.json').replay)" | npm run -s x play -
+)
+```
+
+The CLI, MCP and SDK command accept temporary scene changes. The SDK also exports `jumpRoute(frame, options)`. Optional `inputs` run before steering in every trial. All reported ticks include the prefix. On Beacon Steps the control falls, presses at ticks 49–67 succeed and the selected press at 58 lands on pier4 at 89. The pickup ends the game before the player reaches the target center.
+
+- `search.verified` means the simulated run won or reached the final XY tolerance while grounded without losing. Check `status`, `reached`, `ground` and `remaining` separately. A game may end in the air. Each new press reports its tick, maximum sampled rise in mm and the first subsequent grounded tick if observed. Action can trigger game rules as well as jumping.
+- The first trial walks without new presses. For each failed crossing the search tries recent grounded ticks, including tick 1 at spawn when available. It chooses the middle of the widest successful window. If another obstacle remains, it keeps a landed candidate that improved progress and searches again. Each round reports the actual tested ranges. The search is greedy and can miss a solution requiring an earlier change of heading or jump.
+- Defaults are 600 additional ticks per trial, 128 attempts including the control, three new jumps and 0.5 mm arrival tolerance. The default lookback uses the estimated level flight time capped at 128 ticks. Use `lookback`, `maxTicks`, `attempts`, `maxJumps` and `tolerance` to adjust the search. Trials stop after three consecutive stationary blocked ground ticks. The total simulation budget is 240,000 ticks including repeated prefixes. On failure the replay shows the selected partial route. A failed search does not prove the route impossible.
+
+[Regression tests](../tests/jump-route.test.ts) include a mesh opening, a stair approach, two consecutive gaps, a low wall with and without a ceiling, and a target above empty space.
+
 ## Time a route through moving gates
 
 In [Tidal Crossing](../examples/crossing.json) the direct path is clear at spawn. One gate slides across it before the pearl arrives. Use `navigate_game` with `timing: {}` to test the route in the chosen physics engine and search for pauses before moving obstacles. Omit `timing` for a single attempt based on the starting geometry.

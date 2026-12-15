@@ -1,0 +1,136 @@
+import './isolated.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { evaluate, jumpRoute, openStudio } from '../src/sdk.js'
+import { replay } from '../src/game/session.js'
+import { verifyOfflineWin } from './offline-win.js'
+import sky from '../examples/skywell.json' with { type: 'json' }
+import steps from '../examples/beacon-steps.json' with { type: 'json' }
+import pass from '../examples/cinder-pass.json' with { type: 'json' }
+
+for (const backend of ['native', 'rapier'] as const) {
+  test(backend + ' finds a mesh crossing automatically and retains a fixed prefix', async (t) => {
+    const s = openStudio()
+    t.after(() => s.close())
+    const frame = evaluate({ ...sky, physics: { ...sky.physics, backend } })
+    const { revision } = await s.call('replace', {
+      base: (await s.call('inspect', {})).revision,
+      label: 'Bridge',
+      scene: frame.scene,
+    })
+    const run = await s.call('jump_route', { target: [48, 0], inputs: [{ x: 0, y: 0, ticks: 5 }] })
+    assert.equal(run.startTick, 5)
+    assert.equal(run.search.baseline.status, 'lost')
+    assert.equal(run.status, 'won')
+    assert.equal(run.search.verified, true)
+    assert.equal(run.jumps.length, 1)
+    assert.equal(run.jumps[0].landing?.ground, 'deck')
+    assert.ok(Number.isInteger(run.jumps[0].landing?.triangle))
+    assert.deepEqual(run.replay.inputs[0], { x: 0, y: 0, ticks: 5 })
+    const result = await replay(frame, run.replay.inputs)
+    assert.equal(result.status, 'won')
+    assert.equal(result.ticks, run.ticks)
+    assert.equal((await s.call('inspect', { select: [] })).revision, revision)
+  })
+  test(backend + ' derives the beacon timing window without an input recording', async () => {
+    const frame = evaluate({ ...steps, physics: { ...steps.physics, backend } })
+    const result = await jumpRoute(frame, { target: [66, 0] })
+    assert.equal(result.status, 'won')
+    assert.deepEqual(result.search.rounds[0].successful, [{ from: 49, through: 67 }])
+    assert.equal(result.jumps[0].press, 58)
+    assert.equal(result.jumps[0].landing?.ground, 'pier4')
+    assert.equal(result.jumps[0].landing?.tick, 89)
+    assert.ok(Math.abs(result.jumps[0].rise - 15.46667) < 0.001)
+  })
+}
+
+function crossing() {
+  const platform = (x: number) => ({
+    ...steps.parts.pier0,
+    position: [x, 0, -1],
+    dimensions: [36, 20, 2],
+  })
+  const { pip, pier0 } = steps.physics.bodies
+  return evaluate({
+    ...steps,
+    parts: {
+      pip: { ...steps.parts.pip, position: [0, 0, 5] },
+      one: platform(0),
+      two: platform(54),
+      three: platform(108),
+    },
+    physics: { ...steps.physics, bodies: { pip, one: pier0, two: pier0, three: pier0 } },
+    game: { ...steps.game, rules: [] },
+  })
+}
+test('two gaps require two distinct landings and respect the search budget', async () => {
+  const frame = crossing()
+  const target: [number, number] = [108, 0]
+  const result = await jumpRoute(frame, { target, maxTicks: 150 })
+  assert.equal(result.reached, true, JSON.stringify(result))
+  assert.deepEqual(
+    result.jumps.map((j) => j.landing?.ground),
+    ['two', 'three'],
+  )
+  assert.equal(result.status, 'playing')
+  assert.equal(result.search.verified, true)
+  const snapshot = await replay(frame, result.replay.inputs)
+  assert.equal(snapshot.characters!.pip.ground, 'three')
+  assert.ok(Math.abs(snapshot.transforms.pip[12] - 108) < 0.01)
+  const partial = await jumpRoute(frame, { target, maxTicks: 150, maxJumps: 1 })
+  assert.equal(partial.search.reason, 'jump-limit')
+  assert.equal(partial.search.verified, false)
+  const limited = await jumpRoute(frame, { target, maxTicks: 150, attempts: 1 })
+  assert.equal(limited.search.reason, 'attempt-limit')
+  assert.equal(limited.search.attempts, 1)
+  assert.equal(limited.search.verified, false)
+})
+test('no jump is issued on a clear route, and arrival in midair does not count', async () => {
+  const frame = crossing()
+  const direct = await jumpRoute(frame, { target: [5, 3], via: [[0, 3]] })
+  assert.equal(direct.reached, true)
+  assert.equal(direct.search.attempts, 1)
+  assert.deepEqual(direct.jumps, [])
+  const gap = await jumpRoute(frame, { target: [27, 0], maxTicks: 50 })
+  assert.equal(gap.search.verified, false)
+  assert.equal(gap.reached, false)
+  assert.equal(gap.remaining, 0)
+  await assert.rejects(jumpRoute(evaluate(pass), { target: [1, 0] }), /jumpSpeed/)
+})
+test('generated mesh jump wins in standalone Chrome', { skip: !process.env.TEST_CHROME }, async (t) => {
+  const frame = evaluate(sky)
+  const result = await jumpRoute(frame, { target: [48, 0] })
+  await verifyOfflineWin(t, frame, result.replay)
+})
+test('a low wall requires a jump and a ceiling blocks that crossing', async () => {
+  const { scene } = crossing()
+  const wall = {
+    shape: 'box',
+    material: steps.parts.pier0.material,
+    dimensions: [4, 20, 7],
+    position: [0, 0, 3.5],
+  }
+  for (const roof of [false, true]) {
+    const frame = evaluate({
+      ...scene,
+      parts: {
+        pip: { ...scene.parts!.pip, position: [-16, 0, 5] },
+        deck: { ...scene.parts!.one, dimensions: [50, 20, 2] },
+        wall,
+        ...(roof && { roof: { ...wall, position: [0, 0, 14], dimensions: [50, 20, 2] } }),
+      },
+      physics: {
+        ...scene.physics,
+        bodies: {
+          pip: steps.physics.bodies.pip,
+          deck: steps.physics.bodies.pier0,
+          wall: steps.physics.bodies.pier0,
+          ...(roof && { roof: steps.physics.bodies.pier0 }),
+        },
+      },
+    })
+    const run = await jumpRoute(frame, { target: [16, 0], maxTicks: 75 })
+    assert.equal(run.search.verified, !roof, JSON.stringify(run))
+    if (!roof) assert.equal(run.jumps[0].landing?.ground, 'deck')
+  }
+})
