@@ -743,7 +743,7 @@ for (const backend of ['native', 'rapier']) {
       near(onlyB!.timeSeconds!, 0.5)
       assert.equal(none, null)
       assert.equal(clear![2]?.status, 'separated')
-      assert.throws(() => w.castShapes([{ ...watch, durationSeconds: undefined }]), /durationSeconds/)
+      assert.equal(w.castShapes([{ ...watch, durationSeconds: undefined }])[0], null)
       assert.throws(() => w.castShapes([{ ...watch, maxDistance: 1 }]), /direction/)
       assert.throws(() => w.castRays([{ direction: [1, 0, 0], maxDistance: 0 }]))
       assert.equal(first?.body, 'b')
@@ -822,3 +822,52 @@ test('timed sweeps against multiple moving spheres match quadratic roots in seco
   }
   assert.ok(hits > 50 && hits < 1950)
 })
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' overlap stops follow actual gravity between sparse samples', async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      label: 'Volume',
+      scene: evaluate({ ...example, physics: { ...example.physics, backend } }).scene,
+    })
+    const volume: ShapeCast = {
+      origin: [-14, 0, 6],
+      shape: { type: 'sphere', radius: 3 },
+      maxDistance: 0,
+      verify: true,
+    }
+    const request = { revision, steps: 30, casts: [{ ...volume, durationSeconds: 0.2 }, volume] }
+    const dense = await studio.call('simulate', { ...request, stride: 1 })
+    assert.equal(dense.frames[0].castMisses?.[0]?.status, 'separated')
+    const enter = dense.frames.findIndex((f) => f.castHits?.[1]?.body === 'marble')
+    const exit = dense.frames.findIndex((f) => f.step > enter && !f.castHits?.[1])
+    assert.ok(enter > 0 && exit > enter && exit < 30)
+    for (const phase of ['enter', 'exit', 'change', 'hit', 'miss'] as const) {
+      const result = await studio.call('simulate', {
+        ...request,
+        stride: 30,
+        stop: { kind: 'cast', index: 1, phase },
+      })
+      const tick = phase === 'exit' ? exit : phase === 'miss' ? 1 : enter
+      assert.deepEqual(result.frames, [dense.frames[0], dense.frames[tick]])
+      const event = result.breakpoint
+      assert.ok(event?.kind === 'cast')
+      assert.equal(event.tick, tick)
+      assert.equal(event.previous?.body, dense.frames[tick - 1].castHits?.[1]?.body)
+      assert.equal(event.current?.body, dense.frames[tick].castHits?.[1]?.body)
+    }
+    const empty = await studio.call('simulate', {
+      ...request,
+      steps: enter - 1,
+      stride: 30,
+      stop: { kind: 'cast', index: 1, phase: 'enter' },
+    })
+    assert.equal(empty.breakpoint, null)
+    await assert.rejects(
+      studio.call('simulate', { ...request, stop: { kind: 'cast', index: 2, phase: 'hit' } }),
+      /Missing casts entry/,
+    )
+  })
+}

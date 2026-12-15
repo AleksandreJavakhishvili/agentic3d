@@ -32,6 +32,7 @@ import {
   type SimulationStop,
   type SimulationHit,
   monitorContact,
+  monitorCast,
   monitorSensor,
   monitorViolations,
   solverCounter,
@@ -1052,6 +1053,7 @@ export async function simulate(
     const observe = observedNames(options.observe, stop)
     const monitor = monitorMotion(world, observe, stop?.kind === 'physics' ? stop : undefined)
     let breakpoint: SimulationHit | null = null
+    const castStop = stop?.kind === 'cast' ? monitorCast(world, options.casts, stop) : undefined
     const sensorStop = stop?.kind === 'sensor' ? monitorSensor(frame, world, stop) : undefined
     const contact =
       stop?.kind === 'contact' || stop?.kind === 'selfContact' ? monitorContact(frame, stop) : undefined
@@ -1085,6 +1087,7 @@ export async function simulate(
         if (hit) breakpoint = { kind: 'joint', tick: step, ...hit }
       }
       if (fiberStop) breakpoint = fiberStop(step)
+      if (castStop) breakpoint = castStop(step)
       if (sensorStop) breakpoint = sensorStop(step)
       if (verification) breakpoint = verification.inspect()
       if (stop?.kind === 'solver') breakpoint = world.solverHit()

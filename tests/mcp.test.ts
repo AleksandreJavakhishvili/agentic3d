@@ -269,6 +269,21 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
   assert.equal(layerChange.samples[0].hits[0].body, 'coral_field')
   assert.equal(layerChange.samples.at(-1).hits[0].body, 'foam_field')
   assert.deepEqual(layerChange.samples.at(-1).objects.pearl.collidesWith, ['default', 'foam'])
+  const castChange = await ok('trace_game', {
+    revision: prism.revision,
+    casts: [{ from: 'pearl', direction: [1, 0, 0], maxDistance: 200, exclude: ['deck'], verify: true }],
+    ...JSON.parse(readFileSync('examples/replays/prism-lock.json', 'utf8')),
+    stride: 500,
+    stop: { kind: 'cast', phase: 'change', index: 0 },
+  })
+  assert.equal(castChange.breakpoint.tick, layerChange.breakpoint.tick)
+  assert.equal(castChange.breakpoint.previous.body, 'coral_field')
+  assert.equal(castChange.breakpoint.current.body, 'foam_field')
+  assert.deepEqual(
+    castChange.samples.map((s: { tick: number }) => s.tick),
+    [0, 121],
+  )
+  assert.equal(castChange.samples.at(-1).castHits[0].body, 'foam_field')
   const garden = await ok('replace', {
     base: prism.revision,
     label: 'navigation',

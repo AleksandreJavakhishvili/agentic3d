@@ -335,6 +335,29 @@ The marble must move 26 mm at 260 mm/s to reach the stationary probe. The report
 
 The solver subtracts each target's travel from the probe's travel. The hit center and surface point are world coordinates at contact. The verification witness uses the time at the upper bound. For timed casts, a bounded result includes `lowerSeconds` and `upperSeconds`. Use these values to check arrival times even when both distance bounds are zero. A separation gap stays in physical millimeters. Nearly equal velocities can magnify floating-point uncertainty when converting relative travel to probe distance.
 
+#### Stop when a probe changes
+
+Use `stop.kind: "cast"` in `simulate` or `trace_game`. Set `index` to a zero-based entry in `casts`. The engine checks that entry after every completed tick, even when `stride` skips the tick. Tick zero establishes the starting state. The stop includes the previous and current fast hits, either of which can be null. The final saved sample includes all queries with their requested verification.
+
+| Phase | First completed tick that matches |
+| --- | --- |
+| `hit` or `miss` | The selected query returns a hit or null, respectively |
+| `enter` | A miss becomes a hit |
+| `exit` | A hit becomes a miss |
+| `change` | A hit appears, disappears or switches body, target part or source part |
+
+For an overlap check at the simulated pose, set `maxDistance: 0` and omit both direction and duration. The marble starts well above this probe. A horizontal extrapolation at tick zero misses it. Under gravity the marble falls into the probe before the first scheduled sample.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/physics.json >/dev/null
+  npm run -s x simulate '{"steps":30,"stride":30,"casts":[{"origin":[-14,0,6],"maxDistance":0,"shape":{"type":"sphere","radius":3},"verify":true}],"stop":{"kind":"cast","index":0,"phase":"enter"}}'
+)
+```
+
+The returned frames include tick zero and the first overlapping tick. The query applies no forces. Filters, disabled sources and game rules can also change a result. A null hit alone does not establish clearance. Check `castMisses` for a positive separation result. A volume can be crossed entirely between two ticks. Use a smaller timestep or a sensor to investigate those transits. With `durationSeconds`, the stop tracks changes in the forecast at each tick.
+
 #### Check a sweep distance
 
 Set `verify: true` on an individual cast to request a second calculation. The Prism Lock example brackets the first hit at 29 mm. The ordinary query result stays unchanged except for the optional `bounds` field.

@@ -360,7 +360,7 @@ export const commands = {
     },
   ),
   simulate: command(
-    'Simulate rigid bodies and Rapier cloth. Report contacts, trigger events, cloth displacement, rigid ray and shape hits, spring loads and motion peaks. Stop at contacts or thresholds.',
+    'Simulate rigid bodies and Rapier cloth. Report contacts, trigger events, cloth displacement, rigid ray and shape hits, spring loads and motion peaks. Stop at contacts, cast changes or thresholds.',
     {
       ...variantRead,
       ...simulationOverrides,
@@ -477,7 +477,7 @@ export const commands = {
     },
   ),
   trace_game: command(
-    'Debug a sandbox replay with rules, trigger events, ray and shape hits, poses, peak speeds and loads. Stop at events or physical thresholds.',
+    'Debug a sandbox replay with rules, trigger events, ray and shape hits, poses, peak speeds and loads. Stop at events, cast changes or physical thresholds.',
     { ...variantRead, ...traceShape, jointCertificate: jointRequest.optional(), capture },
     async (store, a) => {
       const r = store.get(a.revision)

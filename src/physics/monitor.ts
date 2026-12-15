@@ -1,3 +1,4 @@
+import type { ShapeCast, ShapeHit } from './shape-casts.js'
 import { jointResidualStop, type JointResidualHit } from './joint-residual.js'
 import { crossingFields, type Crossing } from './joint-crossing.js'
 import { expandedPhysics } from '../game/prefabs.js'
@@ -100,6 +101,19 @@ export function monitorSolver(input: SolverStop, solver: Solver) {
 
 export const simulationStop = z.discriminatedUnion('kind', [
   physicalStop,
+  z.strictObject({
+    kind: z.literal('cast'),
+    index: z
+      .int()
+      .min(0)
+      .max(31)
+      .describe('Zero-based index in casts. Checked after every completed tick.'),
+    phase: z
+      .enum(['hit', 'miss', 'enter', 'exit', 'change'])
+      .describe(
+        'Match a hit or miss, a miss-to-hit or hit-to-miss transition, or any change of the nearest collider pair.',
+      ),
+  }),
   z.strictObject({ kind: z.literal('joint'), ...crossingFields }),
   z
     .strictObject({
@@ -152,8 +166,10 @@ export const simulationStop = z.discriminatedUnion('kind', [
 ])
 export type SimulationStop = z.output<typeof simulationStop>
 
+type CastStop = Extract<SimulationStop, { kind: 'cast' }>
 type ContactStop = Extract<SimulationStop, { kind: 'contact' | 'selfContact' }>
 export type SimulationHit =
+  | (CastStop & { tick: number; previous: ShapeHit | null; current: ShapeHit | null })
   | PhysicalHit
   | SolverHit
   | JointResidualHit
@@ -270,6 +286,35 @@ export function monitorSensor(
     return event ? { ...stop, tick, substep: event.substep } : null
   }
 }
+export function monitorCast(
+  world: Pick<PhysicsWorld, 'castShapes'>,
+  casts: ShapeCast[] | undefined,
+  stop: CastStop,
+) {
+  const query = casts?.[stop.index]
+  if (!query) throw Error('Missing casts entry at index ' + stop.index)
+  // Only the selected query needs to run between samples. The saved frame
+  // still carries all requested queries and their full verification reports.
+  const watch = [{ ...query, verify: false }]
+  let last = world.castShapes(watch)[0]
+  return (tick: number) => {
+    const previous = last
+    const current = world.castShapes(watch)[0]
+    last = current
+    const match = {
+      hit: current !== null,
+      miss: current === null,
+      enter: previous === null && current !== null,
+      exit: previous !== null && current === null,
+      change:
+        previous?.body !== current?.body ||
+        previous?.part !== current?.part ||
+        previous?.sourcePart !== current?.sourcePart,
+    }[stop.phase]
+    return match ? { ...stop, tick, previous, current } : null
+  }
+}
+
 export function monitorContact(frame: Frame, stop: ContactStop) {
   const bodies = expandedPhysics(frame.scene)?.bodies
   if (stop.kind === 'selfContact') {

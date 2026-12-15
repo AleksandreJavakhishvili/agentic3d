@@ -14,6 +14,7 @@ import {
   observedNames,
   simulationStop,
   monitorContact,
+  monitorCast,
   monitorSensor,
   type SimulationHit,
 } from '../physics/monitor.js'
@@ -214,6 +215,7 @@ export async function traceGame(
         ...(camera ? { camera } : {}),
       }
     }
+    const castStop = stop?.kind === 'cast' ? monitorCast(session, options.casts, stop) : undefined
     const sensorStop = stop?.kind === 'sensor' ? monitorSensor(frame, session, stop) : undefined
     const contact =
       stop?.kind === 'contact' || stop?.kind === 'selfContact' ? monitorContact(frame, stop) : undefined
@@ -227,6 +229,7 @@ export async function traceGame(
         const hit = session.jointStop()
         if (hit) breakpoint = { kind: 'joint', tick, ...hit }
       }
+      if (castStop) breakpoint = castStop(tick)
       if (sensorStop) breakpoint = sensorStop(tick)
       if (verification) breakpoint = verification.inspect()
       if (stop?.kind === 'solver') breakpoint = session.solverHit()

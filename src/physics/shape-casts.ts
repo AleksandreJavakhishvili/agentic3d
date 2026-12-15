@@ -35,7 +35,9 @@ export const castsSchema = z
           .number()
           .nonnegative()
           .max(1e9)
-          .describe('Travel in mm. Use zero with durationSeconds to hold position.'),
+          .describe(
+            'Travel in mm. Zero checks overlap at the current pose or watches a stationary volume with durationSeconds.',
+          ),
         durationSeconds: z
           .number()
           .positive()
@@ -60,10 +62,6 @@ export const castsSchema = z
           .optional()
           .describe('Extra clearance around the probe in mm.'),
       })
-      .refine(
-        (q) => q.maxDistance > 0 || q.durationSeconds !== undefined,
-        'Stationary probes require durationSeconds',
-      )
       .refine((q) => q.maxDistance === 0 || q.direction !== undefined, 'Moving probes require direction')
       .refine((q) => q.from !== undefined || q.shape !== undefined, 'Specify from or shape'),
   )
@@ -160,7 +158,9 @@ type CastWorld = QueryWorld & { velocityAt(name: string, center: Vector3): Vecto
 // A stationary probe travels zero mm for every candidate. Use elapsed seconds
 // for both the nearest-hit search and its independent ordering check in that case.
 function limitOf(q: Query, hit?: ShapeHitWithoutIdentity) {
-  return q.maxDistance ? (hit?.distance ?? q.maxDistance) : (hit?.timeSeconds ?? q.durationSeconds!)
+  return q.maxDistance === 0 && q.durationSeconds !== undefined
+    ? (hit?.timeSeconds ?? q.durationSeconds)
+    : (hit?.distance ?? q.maxDistance)
 }
 
 function intervalOf(q: Query, bounds: ReportBounds & { status: 'bounded' }) {
