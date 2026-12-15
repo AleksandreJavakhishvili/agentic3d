@@ -415,7 +415,13 @@ export const backend: PhysicsBackend = {
       }
       for (const [body, proxy] of copies) if (body.invMass) body.position.add(proxy.velocity)
     }
-    function integrate(h: number, externalLoads: boolean, subdivision: number, within: number) {
+    function integrate(
+      h: number,
+      externalLoads: boolean,
+      subdivision: number,
+      end: number,
+      divisions: number,
+    ) {
       resting.clear()
       travelPredictor?.predictTravel(h)
       stats.substeps++
@@ -562,7 +568,7 @@ export const backend: PhysicsBackend = {
           else for (const row of group) independent.push(row)
         }
         solveContacts(independent, supported)
-        mounts.velocity(h, linked, integrationStep - 1, subdivision, within, onJointResidual)
+        mounts.velocity(h, linked, integrationStep - 1, subdivision, end, divisions, onJointResidual)
       } else solveContacts(constraints, supported)
       audit?.finish()
       // The ballistic prediction includes gravity over h but no friction.
@@ -770,7 +776,7 @@ export const backend: PhysicsBackend = {
             for (const { b, target, start, origin } of paths)
               drive(b, start, origin, target, end / count, dt)
             if (audit) beginAudit(audit, subdivision, end / count, split?.witness)
-            integrate(h, !!external?.size, subdivision, end / count)
+            integrate(h, !!external?.size, subdivision, end, count)
             stepCloth(h, g, dt, end === count)
             if (end < count) interior?.(end / count)
             elapsed = end

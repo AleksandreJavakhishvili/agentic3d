@@ -6,6 +6,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { evaluate, openStudio, type JointSolve } from '../src/sdk.js'
 import { sha256 } from '../src/digest.js'
 import { jointPacket } from '../src/physics/joint-packet.js'
+import { jointImpact } from '../examples/joint-stress.js'
 import dial from '../examples/dial-catch.json' with { type: 'json' }
 import replay from '../examples/replays/dial-catch.json' with { type: 'json' }
 
@@ -56,6 +57,7 @@ test('joint evidence follows player actions between sparse pose samples', async 
     assert.equal(failure.status, 'rejected')
     assert.equal(failure.failedTick, 163)
     assert.equal(failure.failedSubstep, 2)
+    assert.equal(failure.failedSubdivision, 1)
   }
   packet.inputs[1].action = false
   const altered = JSON.stringify(packet)
@@ -124,4 +126,42 @@ test('a pinned verification survives project changes and distrusts saved Lean an
   await writeFile(proof.observations, '{}')
   await assert.rejects(studio.call('verify_joints', ref), /SHA-256 mismatch/)
   assert.deepEqual(await studio.call('history', {}), before)
+})
+
+test('an entry impact splits the joint clock inside a regular CCD interval', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const scene = jointImpact({})
+  scene.physics!.contactTiming = 'entry'
+  const ball = scene.physics!.bodies.ball
+  assert.equal(ball.type, 'dynamic')
+  ball.ccd = true
+  scene.parts!.ball.position = [6.17, 0, 0]
+  await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    scene: evaluate(scene).scene,
+    label: 'entry clock',
+  })
+  const { jointCertificate: proof } = await studio.call('simulate', {
+    steps: 1,
+    jointCertificate: { tick: 1 },
+  })
+  assert.ok(proof)
+  const { packetId, sha256, leanSha256 } = proof
+  const result = await studio.call('verify_joints', {
+    packetId,
+    sha256,
+    leanSha256,
+    check: !!process.env.TEST_LEAN,
+  })
+  assert.equal(result.intervalChecks, 3)
+  assert.equal(result.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(result))
+  const data = JSON.parse(await readFile(proof.observations, 'utf8'))
+  const [entry, boundary, last] = data.clock
+  assert.equal(entry.divisions, 2)
+  assert.ok(Math.abs(entry.end - 0.68) < 1e-12)
+  assert.equal(boundary.end, 1)
+  assert.equal(last.end, 2)
+  entry.end += 0.01
+  await assert.rejects(jointPacket(JSON.stringify(data)), /duration mismatch/)
 })

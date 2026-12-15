@@ -980,11 +980,15 @@ export function nativeJoints(
       groups: ReturnType<typeof constraint>[][],
       index: number,
       subdivision: number,
-      within: number,
+      end: number,
+      divisions: number,
       record: PhysicsInput['onJointResidual'],
     ) {
       const contacts = groups.length === 1 ? groups[0] : groups.flat()
-      const sink = typeof observations === 'function' ? observations : observations?.atStep(index)
+      const sink =
+        typeof observations === 'function'
+          ? observations
+          : observations?.atStep(index, subdivision, end, divisions)
       const active = pairs.filter(({ a, b }) => a.enabled && b.enabled)
       const capture = sink
         ? jointAudit(
@@ -1074,7 +1078,7 @@ export function nativeJoints(
           record(
             index,
             subdivision,
-            within,
+            end / divisions,
             joint.name,
             Math.sqrt(linear),
             Math.sqrt(angular),

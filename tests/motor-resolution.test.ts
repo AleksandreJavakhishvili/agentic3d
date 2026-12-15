@@ -1,4 +1,6 @@
 import './isolated.js'
+import { readFile } from 'node:fs/promises'
+import { jointPacket } from '../src/physics/joint-packet.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { evaluate, openPhysics, openStudio, refinePhysics } from '../src/sdk.js'
@@ -127,6 +129,32 @@ test('joint evidence replays every extra motor solve in authored time', async (t
   const result = await studio.call('verify_joints', { packetId, sha256, check: !!process.env.TEST_LEAN })
   assert.equal(result.sceneReplayed, true)
   assert.equal(result.solves, 4)
+  assert.equal(result.intervalChecks, 4)
+  assert.equal(result.tickSeconds, 1 / 30)
+  const packet = JSON.parse(await readFile(proof.observations, 'utf8'))
+  const removed = structuredClone(packet)
+  removed.clock.pop()
+  removed.samples.pop()
+  await assert.rejects(jointPacket(JSON.stringify(removed)), /Incomplete joint subdivision timing/)
+  const repeated = structuredClone(packet)
+  repeated.clock[1] = repeated.clock[0]
+  await assert.rejects(jointPacket(JSON.stringify(repeated)), /Invalid joint subdivision timing/)
+  const short = structuredClone(packet)
+  short.samples[0].seconds /= 2
+  await assert.rejects(jointPacket(JSON.stringify(short)), /duration mismatch/)
+  const legacy = {
+    ...packet,
+    version: 7,
+    tickSeconds: undefined,
+    clock: packet.clock.map(({ tick, substep }: { tick: number; substep: number }) => ({
+      tick,
+      substep,
+    })),
+  }
+  const old = await jointPacket(JSON.stringify(legacy))
+  assert.equal((await old.report(false)).intervalChecks, undefined)
+  assert.ok(!old.source.includes('theorem jointClock'))
+  await assert.rejects(jointPacket(JSON.stringify({ ...legacy, version: 11 })), /interval timing/)
   assert.equal(result.status, process.env.TEST_LEAN ? 'verified' : 'unchecked')
 })
 
@@ -614,7 +642,7 @@ test('exponential motor certificates replay the recorded drive proposal', async 
     sha256: proof.sha256,
     check: !!process.env.TEST_LEAN,
   })
-  assert.equal(result.version, 7)
+  assert.equal(result.version, 11)
   assert.equal(result.sceneReplayed, true)
   assert.equal(result.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(result))
 })

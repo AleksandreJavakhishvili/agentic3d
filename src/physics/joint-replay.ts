@@ -7,7 +7,7 @@ import { evaluate } from '../scene.js'
 import { createSession, runInputs } from '../game/session.js'
 import { packetReference, readWorkspacePacket } from './certificate.js'
 import { latestJointVersion, poseLimits } from './joint-certificate.js'
-import { exportJointPacket, jointRecording, jointPacket } from './joint-packet.js'
+import { exportJointPacket, jointRecording, jointPacket, timedPose } from './joint-packet.js'
 
 export async function captureJointData(
   scene: Record<string, unknown>,
@@ -119,7 +119,7 @@ export async function reviewJoints(input: z.output<z.ZodObject<typeof reviewJoin
   // Preserve input key order for exact replay, including actions with optional fields.
   const { version, poseLimits: previous, ...observations } = JSON.parse(data) as typeof packet
   const candidate = JSON.stringify({
-    version: latestJointVersion,
+    version: packet.tickSeconds ? timedPose : latestJointVersion,
     poseLimits: input.poseLimits,
     ...observations,
   })

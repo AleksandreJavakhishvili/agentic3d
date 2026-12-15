@@ -6,14 +6,14 @@ import { exportDirectory } from '../workspace.js'
 import type { Frame } from '../types.js'
 import { inputSchema, type Recording } from '../game/inputs.js'
 import { maxTicks, totalTicks } from '../recording.js'
-import { checkContactSource } from './certificate.js'
+import { literals } from './lean-values.js'
+import { checkContactSource, specification } from './certificate.js'
 import {
   jointSource,
   jointVersion,
   defaultJointVersion,
   latestJointVersion,
   poseLimits,
-  type JointVersion,
 } from './joint-certificate.js'
 import type { JointSolve, JointSink } from './joint-audit.js'
 
@@ -26,9 +26,21 @@ export const jointRequest = z
     check: z.boolean().optional(),
   })
   .describe('Capture native joint solves over inclusive ticks, optionally verify with Lean')
-const stamp = z.strictObject({ tick, substep: z.int().min(1).max(8) })
+// Timed packets keep the standalone equation source compatible with prior SDK versions.
+const timed = 11
+export const timedPose = 12
+const packetVersion = z.union([jointVersion, z.literal(timed), z.literal(timedPose)])
+const division = z.int().min(1).max(512)
+const stamp = z.strictObject({
+  tick,
+  substep: z.int().min(1).max(8),
+  subdivision: division.optional(),
+  end: z.number().positive().max(512).optional(),
+  divisions: division.optional(),
+})
 const schema = z.strictObject({
-  version: jointVersion,
+  version: packetVersion,
+  tickSeconds: z.number().positive().optional(),
   poseLimits: poseLimits.optional(),
   tick,
   backend: z.literal('native'),
@@ -44,6 +56,14 @@ function checkSize(bytes: number) {
 }
 function validateClock(p: z.infer<typeof schema>) {
   const { version, tick, throughTick, inputs, clock, substeps, samples } = p
+  if (
+    version < timed &&
+    (p.tickSeconds !== undefined ||
+      clock?.some(
+        (s) => s.subdivision !== undefined || s.end !== undefined || s.divisions !== undefined,
+      ))
+  )
+    throw Error('Unexpected legacy joint timing')
   if (version < 6) {
     if (tick > 10000 || throughTick || inputs || clock || substeps)
       throw Error('Invalid legacy joint packet')
@@ -68,13 +88,52 @@ function validateClock(p: z.infer<typeof schema>) {
   if (last + 1 !== (throughTick - tick + 1) * substeps) throw Error('Incomplete joint recording')
 }
 
+async function intervalSource(p: z.infer<typeof schema>) {
+  if (p.version < timed) return ''
+  const { clock, substeps, tickSeconds } = p
+  if (!clock || !substeps || !tickSeconds) throw Error('Missing joint interval timing')
+  const lines = [await specification('JointClock')]
+  let start = 0,
+    ordinal = 0,
+    count = 0
+  for (const [i, stamp] of clock.entries()) {
+    const { subdivision, end, divisions } = stamp
+    if (
+      !divisions ||
+      !end ||
+      subdivision !== ordinal + 1 ||
+      (ordinal && divisions !== count) ||
+      end <= start ||
+      end > Math.floor(start) + 1
+    )
+      throw Error('Invalid joint subdivision timing at solve ' + i)
+    const next = clock[i + 1]
+    const last = !next || next.tick !== stamp.tick || next.substep !== stamp.substep
+    if (last !== (end === divisions)) throw Error('Incomplete joint subdivision timing at solve ' + i)
+    const h = p.samples[i].seconds
+    if (h !== (tickSeconds / substeps / divisions) * (end - start))
+      throw Error('Joint duration mismatch at solve ' + i)
+    const { literal: n, scale } = literals([tickSeconds, start, end, h])
+    lines.push(
+      `theorem jointClock${i} : Joint.interval ${scale} ${n(tickSeconds)} ${substeps} ${divisions} ${n(start)} ${n(end)} ${n(h)} = true := by decide +kernel`,
+    )
+    start = last ? 0 : end
+    ordinal = last ? 0 : subdivision
+    count = divisions
+  }
+  return '\n' + lines.join('\n')
+}
+
 export async function jointPacket(data: string) {
   checkSize(Buffer.byteLength(data))
   const packet = schema.parse(JSON.parse(data))
   validateClock(packet)
   const { samples, version, clock } = packet
   // jointSource validates every solve before we inspect or compile its fields.
-  const source = await jointSource(samples, version, packet.poseLimits)
+  const equations =
+    version === timed ? defaultJointVersion : version === timedPose ? latestJointVersion : version
+  const source =
+    (await jointSource(samples, equations, packet.poseLimits)) + (await intervalSource(packet))
   const mounts = samples.flatMap((s) => s.joints)
   const controlChecks = mounts.filter((j) => j.control).length
   async function report(check: boolean, sceneReplayed = false) {
@@ -89,6 +148,7 @@ export async function jointPacket(data: string) {
       backend: packet.backend,
       version,
       solves: samples.length,
+      ...(packet.tickSeconds && { tickSeconds: packet.tickSeconds, intervalChecks: samples.length }),
       controlChecks,
       ...(packet.poseLimits && { poseLimits: packet.poseLimits, poseChecks: mounts.length }),
       ...('failedEndpoint' in result &&
@@ -106,6 +166,7 @@ export async function jointPacket(data: string) {
       sha256: sha256(data),
       leanSha256: sha256(source),
       ...result,
+      ...(failure?.subdivision && { failedSubdivision: failure.subdivision }),
       ...(failure ? { failedTick: failure.tick, failedSubstep: failure.substep } : {}),
     }
   }
@@ -116,7 +177,7 @@ export function jointRecording(
   frame: Frame,
   request: z.infer<typeof jointRequest>,
   runs?: Recording['inputs'],
-  version: JointVersion = request.poseLimits ? latestJointVersion : defaultJointVersion,
+  version: z.infer<typeof packetVersion> = request.poseLimits ? timedPose : timed,
 ) {
   const { tick, throughTick = tick } = request
   if (throughTick < tick || throughTick - tick >= 512)
@@ -126,7 +187,7 @@ export function jointRecording(
   const clock: z.infer<typeof stamp>[] = []
   let bytes = 0
   const observer = {
-    atStep(index: number): JointSink | undefined {
+    atStep(index: number, subdivision: number, end: number, divisions: number): JointSink | undefined {
       const current = Math.floor(index / substeps) + 1
       if (current < tick || current > throughTick) return
       return (sample) => {
@@ -138,7 +199,11 @@ export function jointRecording(
         }
         bytes += Buffer.byteLength(JSON.stringify(sample))
         checkSize(bytes)
-        clock.push({ tick: current, substep: (index % substeps) + 1 })
+        clock.push({
+          tick: current,
+          substep: (index % substeps) + 1,
+          ...(version >= timed && { subdivision, end, divisions }),
+        })
         samples.push(sample)
       }
     },
@@ -160,6 +225,7 @@ export function jointRecording(
       version,
       poseLimits: request.poseLimits,
       tick,
+      ...(version >= timed && { tickSeconds: frame.scene.physics!.dt }),
       backend: 'native',
       sceneSha256: sha256(scene),
       ...(version >= 6 ? { throughTick, substeps, inputs, clock } : {}),

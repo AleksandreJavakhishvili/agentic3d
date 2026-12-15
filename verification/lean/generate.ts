@@ -131,6 +131,7 @@ for (const source of [
   'JointPose',
   'SliderPose',
   'HingePose',
+  'JointClock',
   'JointSetup',
   'InertiaSymmetry',
   'CompoundImpact',

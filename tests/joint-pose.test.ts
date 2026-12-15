@@ -23,14 +23,14 @@ test('pose limits are pinned in joint observations and regenerated equations', a
   assert.ok(proof)
   const { packetId, sha256, leanSha256 } = proof
   const result = await studio.call('verify_joints', { packetId, sha256, leanSha256, check })
-  assert.equal(result.version, 10)
+  assert.equal(result.version, 12)
   assert.equal(result.sceneReplayed, true)
   assert.equal(result.status, check ? 'verified' : 'unchecked')
   assert.equal(result.poseChecks, 12)
   assert.deepEqual(result.poseLimits, poseLimits)
   const packet = JSON.parse(await readFile(proof.observations, 'utf8'))
   const changed = (overrides: object) => jointPacket(JSON.stringify({ ...packet, ...overrides }))
-  await assert.rejects(changed({ version: 7 }), /pose limits/)
+  await assert.rejects(changed({ version: 11 }), /pose limits/)
   await assert.rejects(changed({ poseLimits: undefined }), /pose limits/)
   await assert.rejects(changed({ poseLimits: { ...poseLimits, maxLinearMm: -1 } }))
   const altered = await changed({ poseLimits: { ...poseLimits, maxAngularRad: 0 } })
@@ -141,7 +141,7 @@ test('review preserves observations and can tighten a previous certificate witho
   assert.equal(await readFile(parent.observations, 'utf8'), original)
   assert.deepEqual(JSON.parse(await readFile(second.observations, 'utf8')), {
     ...JSON.parse(original),
-    version: 10,
+    version: 12,
     poseLimits: tight,
   })
   const replay = await studio.call('verify_joints', {

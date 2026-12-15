@@ -572,12 +572,21 @@ The action fires after tick 162. The slider target changes from 0 to 20 mm for t
 
 - `tick` starts at 1. `throughTick` is inclusive and defaults to `tick`. Each configured substep must have at least one active joint solve. Early termination before the end of the range, missing substeps, more than 512 solves or over 1 MiB of observations fail the request.
 - The result gives paths to the effective scene, observations and generated Lean file. By default the status is `unchecked`. Set `check:true` to run Lean. A rejected solve includes its one-based `failedTick` and `failedSubstep` when the failing sample is known.
+- Versions 11 and 12 add [interval coverage](#joint-interval-coverage) to the version 7 and version 10 equations respectively.
 - Version 10 checks limited hinge travel from the relative mount rotation and checks the sign of near-wrap coordinates.
 - Version 9 measures distance to a limited slider’s permitted segment using the two recorded mounts.
 - Version 8 adds [pose limits](#joint-pose-limits) when requested.
 - Version 7 adds the optional [exponential motor proposal](#verify-exponential-joint-controls). Versions 1–6 reject proposals.
 - Version 6 records the tick and substep of each solve and, for games, the input prefix through the final selected tick. Multiple internal subdivisions may share a timestamp. The checker reads versions 1–5 as single physics ticks. Keep the solver revision with archived evidence. For example, the original v1 Dial Catch packet still passes Lean offline, but its tick 60 orientations differ from the current solver and strict scene replay rejects it.
 - Lean checks the recorded joint equations. Supply the exported scene during replay to additionally check the correspondence with the input sequence, game rules and solve order. Only that rerun sets `sceneReplayed:true`. Neither check proves the entire trajectory or validates the physical model against measurements.
+
+### Joint interval coverage
+
+Each recorded substep has a grid of `divisions` equal intervals chosen by motor refinement and continuous collision detection. A contact can further split an interval. Each clock entry identifies its one-based `subdivision` and its `end` in grid units. For example, the [entry impact test](../tests/joint-packet.test.ts) divides a substep in two and observes ends near 0.68, 1 and 2. The first solve spans 34% of the substep.
+
+The packet reader requires consecutive subdivisions, strictly increasing ends, every integer grid boundary and a final end equal to the grid size. Each solve starts at the preceding end or zero. Its recorded duration in seconds must exactly match the native binary64 evaluation of `tickSeconds / substeps / divisions * (end - start)`. [JointClock.lean](lean/JointClock.lean) independently compares the scaled integer products for each duration with a relative tolerance of 10⁻¹⁵ for roundoff. The reader enforces ordering and coverage. Lean checks individual interval equations. Reports include `intervalChecks` and identify `failedSubdivision` for localized Lean failures.
+
+Older packets can omit the last solve of a subdivided step and still satisfy their local equations. The [motor regression](../tests/motor-resolution.test.ts) exercises this deletion. For all versions, replay against the pinned scene to establish the actual grid and collision splits. A self-consistent recording alone cannot establish which splits the solver should have taken or continuity of body motion between solves.
 
 ### Verify exponential joint controls
 
@@ -655,7 +664,7 @@ Lean compares squared quantities by integer cross multiplication. The angular pr
 
 ### Review saved joint observations
 
-Use `review_joints` through the CLI, MCP or SDK to try another pair of limits on the same observations. It accepts native recording versions 6–10, checks the supplied observation digest and the saved scene digest, and exports a separate version 10 packet. The new pair replaces both previous limits. Keep the original packet to reproduce its verdict. The returned `manifest` points to a JSON comparison of packet IDs, observation digests, versions and limits.
+Use `review_joints` through the CLI, MCP or SDK to try another pair of limits on the same observations. It accepts native recording versions 6–12, checks the supplied observation digest and the saved scene digest, and exports a separate version 12 packet for timed recordings. Older recordings retain their original clock precision and produce version 10. The new pair replaces both previous limits. Keep the original packet to reproduce its verdict. The returned `manifest` points to a JSON comparison of packet IDs, observation digests, versions and limits.
 
 ```ts
 const { packetId, sha256 } = trace.jointCertificate
