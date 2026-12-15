@@ -5,6 +5,20 @@ import { jointImpact } from '../examples/joint-stress.js'
 import { impactReference } from '../verification/joint-impact.js'
 import { evaluate, openPhysics, verifyJointSolves, type JointSolve } from '../src/sdk.js'
 
+function checkMotion(
+  world: Awaited<ReturnType<typeof openPhysics>>,
+  expected: ReturnType<typeof impactReference>,
+  extra: string[] = [],
+) {
+  for (const [i, name] of ['left', 'middle', 'right', ...extra, 'ball'].entries()) {
+    const motion = world.motion(name)
+    const { vx, vy, spin } = expected[i]
+    assert.ok(Math.abs(motion.velocityMmS[0] - vx) < 1e-8, name + ' X')
+    assert.ok(Math.abs(motion.velocityMmS[1] - vy) < 1e-8, name + ' Y')
+    assert.ok(Math.abs(motion.spinRadS[2] - spin) < 1e-8, name + ' spin')
+  }
+}
+
 test('a light link transmits central and oblique impacts with sticking, sliding and release', async () => {
   const samples: JointSolve[] = []
   for (const linkMass of [0.0001, 0.001, 0.01, 1, 100])
@@ -27,13 +41,7 @@ test('a light link transmits central and oblique impacts with sticking, sliding 
             try {
               world.step()
               const expected = impactReference(linkMass, ballMass, restitution, friction, sideSpeed)
-              for (const [i, name] of ['left', 'middle', 'right', 'ball'].entries()) {
-                const motion = world.motion(name)
-                const { vx, vy, spin } = expected[i]
-                assert.ok(Math.abs(motion.velocityMmS[0] - vx) < 1e-8, name + ' X')
-                assert.ok(Math.abs(motion.velocityMmS[1] - vy) < 1e-8, name + ' Y')
-                assert.ok(Math.abs(motion.spinRadS[2] - spin) < 1e-8, name + ' spin')
-              }
+              checkMotion(world, expected)
               const stats = world.diagnostics()!
               assert.equal(stats.velocityLimitHits, 0)
               if (observe) assert.ok((friction ? stats.frictionBlocks! : stats.normalBlocks!) > 0)
@@ -99,4 +107,36 @@ test('an impact couples two otherwise separate mechanisms', async () => {
     const proof = await verifyJointSolves(samples)
     assert.equal(proof.status, 'verified', JSON.stringify(proof))
   }
+})
+
+test('long fixed chains transmit sliding and sticking impacts within a narrow band', async () => {
+  for (const length of [9, 10, 32, 128])
+    for (const friction of [0.01, 0.5]) {
+      const scene = jointImpact({ friction, sideSpeed: -30 })
+      const physics = scene.physics!
+      const positions = Array.from({ length }, (_, i) => -6 - 3 * i)
+      let previous = 'left'
+      const names = positions.map((x, i) => {
+        const name = 'extra' + i
+        scene.parts![name] = { ...scene.parts!.left, position: [x, 0, 0] }
+        physics.bodies[name] = { ...physics.bodies.left }
+        physics.joints![name] = { ...physics.joints!.second, a: previous, b: name }
+        previous = name
+        return name
+      })
+      const world = await openPhysics(evaluate(scene), { jointResiduals: true })
+      try {
+        world.step()
+        checkMotion(world, impactReference(0.001, 1, 1, friction, -30, positions), names)
+        const stats = world.diagnostics()!
+        assert.ok(stats.frictionBlocks! > 0)
+        assert.equal(stats.frictionBudgetHits, 0)
+        assert.equal(stats.velocityLimitHits, 0)
+        const axes = 3 + 6 * (length + 2)
+        assert.ok(stats.peakFrictionEntries! <= 60 * axes)
+        assert.ok(world.jointResiduals!.summary().linearMmS!.value < 1e-9)
+      } finally {
+        world.free()
+      }
+    }
 })

@@ -1,4 +1,4 @@
-// Treat the three fixed spheres as one free rigid body. All four radii
+// Treat the linked spheres as one free rigid body. All radii
 // are 1 mm. The strike acts at x = 5 mm and positive Y is tangential.
 export function impactReference(
   linkMass: number,
@@ -6,11 +6,12 @@ export function impactReference(
   restitution: number,
   friction: number,
   sideSpeed: number,
+  extra: number[] = [],
 ) {
-  const xs = [-3, 2, 4],
-    masses = [1, linkMass, 1]
-  const mass = 2 + linkMass
-  const center = (1 + 2 * linkMass) / mass
+  const xs = [-3, 2, 4, ...extra],
+    masses = [1, linkMass, 1, ...extra.map(() => 1)]
+  const mass = 2 + linkMass + extra.length
+  const center = xs.reduce((sum, x, i) => sum + x * masses[i], 0) / mass
   const inertia = xs.reduce((sum, x, i) => sum + masses[i] * (0.4 + (x - center) ** 2), 0)
   const arm = 5 - center
   const normal = ((1 + restitution) * 120) / (1 / mass + 1 / ballMass)

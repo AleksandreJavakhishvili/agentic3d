@@ -316,3 +316,31 @@ test('dependent hard locks require consistent targets before motion changes', ()
   for (const row of chain) assert.ok(Math.abs(row.normal.speed()) < 1e-12)
   for (const body of [a, b, c]) assert.ok(Math.abs(body.velocity.x) < 1e-12)
 })
+
+test('a compliant link between two contacts preserves the response in either order', () => {
+  for (const reverse of [false, true]) {
+    const bodies = [3, 0, 0, 0, -3].map((v) => sphere(1, v))
+    const [a, b, c, d, e] = bodies
+    a.velocity.y = 1
+    e.velocity.y = -1
+    const zero = new Vector3(),
+      axis = new Vector3(1, 0, 0)
+    const contacts = [constraint(b, a, zero, axis, 0.5, 0, 0), constraint(e, d, zero, axis, 0.5, 0, 0)]
+    const links = [b, d].map((body) => ({
+      normal: impulseRow(body, c, zero, zero, axis),
+      target: 0,
+      compliance: 1,
+      bilateral: true,
+    }))
+    assert.ok(refineFriction(reverse ? contacts.reverse() : contacts, undefined, links))
+    // Symmetry fixes the center. Each end pair sticks and shares
+    // momentum with a unit compliance impulse opposing its speed.
+    // Each sphere contributes 1 + 2.5 to inverse tangential mass.
+    const transverse = [6 / 7, 1 / 7, 0, -1 / 7, -6 / 7]
+    for (const [i, body] of bodies.entries()) {
+      const sign = Math.sign(2 - i)
+      assert.ok(Math.abs(body.velocity.x - sign) < 1e-9)
+      assert.ok(Math.abs(body.velocity.y - transverse[i]) < 1e-9)
+    }
+  }
+})

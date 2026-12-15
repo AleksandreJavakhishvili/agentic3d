@@ -1,22 +1,40 @@
-import { bound, impulseResidual, type ElasticRow } from './normal-block.js'
+import { bound, impulseResidual, normalGroups, type ElasticRow } from './normal-block.js'
 import type { constraint } from './impulse.js'
 
 type Contact = ReturnType<typeof constraint>
 
-// Rows are already in breadth-first order. A body can only transmit
-// impulse between its first and last contact. Fixed supports are inert.
-function bandwidth(rows: Contact[]) {
+// Interleave joints with contacts in breadth-first order. Only axes
+// sharing a moving endpoint can have a nonzero response. Keep a common
+// column range for all three axes of a contact for the disk derivative.
+function layout(rows: Contact[], joints: ElasticRow[]) {
+  const ordered = joints.length ? normalGroups([...rows, ...joints]).flat() : rows
   const first = new Map<Contact['normal']['a'], number>()
-  let span = 0
-  for (const [index, { normal }] of rows.entries()) {
-    for (const body of [normal.a, normal.b]) {
+  const axes: Contact['normal'][] = []
+  const contacts: { row: Contact; i: number }[] = []
+  const locks: { row: ElasticRow; i: number }[] = []
+  const lower: number[] = [],
+    upper: number[] = []
+  let band = 2
+  for (const row of ordered) {
+    const i = axes.length
+    axes.push(row.normal)
+    if ('friction' in row) {
+      contacts.push({ row, i })
+      axes.push(row.u, row.v)
+    } else locks.push({ row, i })
+    const last = axes.length - 1
+    for (let j = i; j <= last; j++) {
+      lower.push(i)
+      upper.push(last)
+    }
+    for (const body of [row.normal.a, row.normal.b]) {
       if (!body.invMass) continue
       const start = first.get(body)
-      if (start === undefined) first.set(body, index)
-      else span = Math.max(span, index - start)
+      if (start === undefined) first.set(body, i)
+      else band = Math.max(band, last - start)
     }
   }
-  return 3 * span + 2
+  return { axes, contacts, locks, lower, upper, band }
 }
 
 // Store column j of row i at band + j - i. Row pivoting can double
@@ -65,32 +83,31 @@ export function refineFriction(
   joints: ElasticRow[] = [],
 ) {
   if (!rows.length) return false
-  const offset = rows.length * 3
-  const n = offset + joints.length
-  // A joint can transmit a tangential update to a distant contact.
-  // Charge a full band for mixed components under the same work budget.
-  const band = joints.length ? n - 1 : bandwidth(rows)
+  const { axes, contacts, locks, lower, upper, band } = layout(rows, joints)
+  const n = axes.length
   // Keep the original 72-axis dense work allowance. Narrow graphs
   // instead pay O(n * band²) and can span the full scene.
   if (n * (band + 1) ** 2 > Math.max(72 ** 3, n * 32 ** 2)) {
     if (stats) stats.frictionBudgetHits++
     return false
   }
-  const axes = rows.flatMap((r) => [r.normal, r.u, r.v])
-  for (const row of joints) axes.push(row.normal)
   const current = Float64Array.from(axes, (r) => r.total())
-  const measured = (i: number) =>
-    i >= offset
-      ? -impulseResidual(joints[i - offset])
-      : axes[i].speed() - (i % 3 === 0 ? rows[i / 3].target : 0)
-  const initial = Float64Array.from(axes, (_, i) => measured(i))
-  const start = axes.map((_, i) => (joints.length ? 0 : Math.max(0, i - (i % 3) + 2 - band)))
+  const initial = new Float64Array(n)
+  function measure() {
+    for (const { row, i } of contacts) {
+      initial[i] = row.normal.speed() - row.target
+      initial[i + 1] = row.u.speed()
+      initial[i + 2] = row.v.speed()
+    }
+    for (const { row, i } of locks) initial[i] = -impulseResidual(row)
+  }
+  measure()
+  const start = upper.map((last) => Math.max(0, last - band))
   const response = axes.map((r, i) => {
-    const end = joints.length ? n : Math.min(n, i - (i % 3) + band + 1)
-    const values = Float64Array.from(axes.slice(start[i], end), (other) => r.response(other))
-    if (i >= offset) values[i] += joints[i - offset].compliance
-    return values
+    const end = Math.min(n, lower[i] + band + 1)
+    return Float64Array.from(axes.slice(start[i], end), (other) => r.response(other))
   })
+  for (const { row, i } of locks) response[i][i - start[i]] += row.compliance
   const jac = axes.map(() => new Float64Array(3 * band + 1))
   if (stats)
     stats.peakFrictionEntries = Math.max(
@@ -116,8 +133,8 @@ export function refineFriction(
       velocity[i] = speed
     }
     const tolerance = 1e-10 + Math.min(1e-8, roundoff)
-    for (let i = 0; i < offset; i += 3) {
-      const { normal, friction: mu, step } = rows[i / 3]
+    for (const { row, i } of contacts) {
+      const { normal, friction: mu, step } = row
       // At a touching, unloaded contact choose the active derivative.
       // A strike can then propagate past the last scalar update in either
       // ordering. A separating point still takes the inactive branch.
@@ -168,9 +185,8 @@ export function refineFriction(
     }
     // Joint locks project onto the full line, stops onto a half-line
     // and drives onto their signed effort interval.
-    for (let i = offset; i < n; i++) {
-      const row = joints[i - offset]
-      const step = 1 / response[i][i]
+    for (const { row, i } of locks) {
+      const step = 1 / response[i][i - start[i]]
       const predicted = trial[i] - step * velocity[i]
       const projected = bound(row, predicted)
       const free = predicted === projected
@@ -179,7 +195,9 @@ export function refineFriction(
       valid &&= Math.abs(trial[i] - bound(row, trial[i])) <= 1e-11
       if (!derivative) continue
       jac[i].fill(0)
-      if (free) for (let j = 0; j < n; j++) jac[i][band + j - i] = step * response[i][j]
+      if (free)
+        for (let j = 0; j < response[i].length; j++)
+          jac[i][band + start[i] + j - i] = step * response[i][j]
       else jac[i][band] = 1
       // Redundant locks can leave the Newton direction underdetermined.
       // Regularize only that direction. Acceptance still uses the original
@@ -200,8 +218,8 @@ export function refineFriction(
       for (let k = 0; k < 2; k++) {
         for (let i = 0; i < n; i++) {
           current[i] = axes[i].total()
-          initial[i] = measured(i)
         }
+        measure()
         const check = evaluate(current, true)
         if (check.norm < 1e-13 || !eliminateBand(jac, error, band)) break
         const correction = error.slice()
