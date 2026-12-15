@@ -1,3 +1,4 @@
+import { freeHinge, freeHingeSchema } from './physics/free-hinge.js'
 import { freeSliderSchema, freeSlider } from './physics/free-slider.js'
 import { supportMonitor, type SupportWatch } from './physics/support.js'
 import { meshReader } from './physics/mesh-reader.js'
@@ -13,7 +14,7 @@ import {
   type JointResidualStop,
   type JointResidualSink,
 } from './physics/joint-residual.js'
-import { jointMonitor, type JointThreshold } from './physics/joint-crossing.js'
+import { jointMonitor, type JointReadings, type JointThreshold } from './physics/joint-crossing.js'
 import { rotationAxis } from './physics/rotation-axis.js'
 import {
   expandCompounds,
@@ -80,7 +81,7 @@ import { id } from './id.js'
 import { driver } from './physics/kinematic.js'
 import { poseSampler } from './animated-pose.js'
 import { expandedPhysics } from './game/prefabs.js'
-import { Matrix4, Quaternion, Vector3 } from 'three'
+import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
 import type { Frame } from './types.js'
 
@@ -1145,11 +1146,68 @@ export async function openPhysics(
 }
 export type PhysicsWorld = Awaited<ReturnType<typeof openPhysics>>
 
+export const referenceShape = {
+  freeSlider: freeSliderSchema.optional(),
+  freeHinge: freeHingeSchema.optional(),
+}
+type ReferenceOptions = z.input<z.ZodObject<typeof referenceShape>>
+
+function hingeReference(frame: Frame, watch: z.output<typeof freeHingeSchema>) {
+  const input = prepare(frame)
+  const joint = input?.joints?.find((j) => j.name === watch.joint)
+  if (
+    !input ||
+    !joint ||
+    joint.config.type !== 'hinge' ||
+    !joint.config.motor ||
+    !('velocity' in joint.config.motor)
+  )
+    throw Error('Expected velocity hinge ' + watch.joint)
+  const { instances } = input
+  const body = instances[joint.b]
+  if (instances[joint.a].config.type !== 'fixed' || body.config.type !== 'dynamic')
+    throw Error('Hinge reference requires a fixed A and dynamic B')
+  const axis = new Vector3(1, 0, 0).applyQuaternion(joint.frameB)
+  const { inertiaKgMm2 } = fittedMass(instances, joint.b, colliderGroups(instances).get(body.name)!)
+  const tensor = new Matrix3().fromArray(inertiaKgMm2)
+  const moment =
+    axis.dot(axis.clone().applyMatrix3(tensor)) +
+    body.config.mass * joint.offsetB.clone().cross(axis).lengthSq()
+  return freeHinge(watch, input.dt, moment, joint.config.motor)
+}
+
+export function motionReferences(frame: Frame, options: ReferenceOptions) {
+  const slider =
+    options.freeSlider &&
+    freeSlider(expandedPhysics(frame.scene), freeSliderSchema.parse(options.freeSlider), frame.model)
+  const hinge = options.freeHinge && hingeReference(frame, freeHingeSchema.parse(options.freeHinge))
+  if (!slider && !hinge) return
+  return {
+    slider,
+    hinge,
+    onLoadCommand: slider?.onLoadCommand,
+    onMotorTarget(name: string, value: number) {
+      slider?.onMotorTarget(name, value)
+      hinge?.onMotorTarget(name, value)
+    },
+    onJointMotion(tick: number, before: JointReadings, after: JointReadings) {
+      slider?.onJointMotion(tick, before, after)
+      hinge?.onJointMotion(tick, before, after)
+    },
+    report() {
+      return {
+        ...(slider && { freeSlider: slider.report() }),
+        ...(hinge && { freeHinge: hinge.report() }),
+      }
+    },
+  }
+}
+
 export async function simulate(
   frame: Frame,
   steps: number,
   stride: number,
-  options: {
+  options: ReferenceOptions & {
     energy?: boolean
     profile?: boolean
     casts?: ShapeCast[]
@@ -1157,7 +1215,6 @@ export async function simulate(
     observe?: string[]
     stop?: SimulationStop
     impact?: boolean
-    freeSlider?: z.input<typeof freeSliderSchema>
     impactLog?: ImpactLogOptions
     onJointSolve?: JointObserver
     onContact?: ContactSink
@@ -1169,9 +1226,7 @@ export async function simulate(
   if (!Number.isSafeInteger(steps) || steps < 0) throw Error('Expected nonnegative integer steps')
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
   const start = options.profile ? performance.now() : 0
-  const reference =
-    options.freeSlider &&
-    freeSlider(expandedPhysics(frame.scene), freeSliderSchema.parse(options.freeSlider), frame.model)
+  const reference = motionReferences(frame, options)
   const probe = options.mechanicalProbe
   const count = frame.scene.physics?.substeps ?? 1
   if (probe?.substep && probe.substep > count) throw Error('Mechanical substep exceeds scene substeps')
@@ -1297,7 +1352,7 @@ export async function simulate(
       ...(stop?.kind === 'solver' ? { solverCounter: solverCounter(world, stop) } : {}),
       ...(world.jointResiduals ? { jointResiduals: world.jointResiduals.summary() } : {}),
       ...(verification ? { impactAudit: verification.summary() } : {}),
-      ...(reference && { freeSlider: reference.report() }),
+      ...reference?.report(),
       ...(log ? { impactLog: log.result() } : {}),
       ...(pair
         ? {

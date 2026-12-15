@@ -1,3 +1,4 @@
+import { driveResponse, peak, type Peak } from './drive-reference.js'
 import type { LoadCommand } from './push.js'
 import { z } from 'zod'
 import { crossingFields, crossesThreshold, type JointReadings } from './joint-crossing.js'
@@ -21,54 +22,6 @@ export const freeSliderSchema = z
   )
 
 type State = { travelMm: number; speedMmS: number }
-type Peak = { tick: number; expected: number; actual: number; absoluteError: number }
-
-// Integrate from the start of each constant command and load. The motor
-// saturates outside [target - cap/damping, target + cap/damping].
-function response(
-  start: State,
-  seconds: number,
-  target: number,
-  damping: number,
-  cap: number,
-  load: number,
-) {
-  let { travelMm, speedMmS } = start
-  function coast(t: number, a: number) {
-    travelMm += t * (speedMmS + 0.5 * a * t)
-    speedMmS += a * t
-    seconds -= t
-  }
-  const error = target - speedMmS
-  const excess = Math.abs(error) - cap / damping
-  if (excess >= 0) {
-    const sign = Math.sign(error)
-    const acceleration = load + sign * cap
-    // A load opposing the saturated motor can prevent re-entry forever.
-    coast(
-      sign * acceleration > 0 ? Math.min(seconds, excess / (sign * acceleration)) : seconds,
-      acceleration,
-    )
-    if (!seconds) return { travelMm, speedMmS }
-  }
-  // If the equilibrium lies beyond the motor's authority, find the
-  // time to the opposite speed boundary before continuing at the cap.
-  let t = seconds
-  if (Math.abs(load) > cap) {
-    const distance = cap - Math.sign(load) * damping * (speedMmS - target)
-    t = Math.min(t, Math.log1p(Math.max(0, distance) / (Math.abs(load) - cap)) / damping)
-  }
-  const z = damping * t
-  const gain = -Math.expm1(-z)
-  const acceleration = load + damping * (target - speedMmS)
-  const integral = z < 1e-4 ? 0.5 - z / 6 + (z * z) / 24 : (1 - gain / z) / z
-  travelMm += t * (speedMmS + acceleration * t * integral)
-  speedMmS += acceleration * (z ? gain / damping : t)
-  seconds -= t
-  if (seconds > 0) coast(seconds, load - Math.sign(load) * cap)
-  return { travelMm, speedMmS }
-}
-
 type Physics = NonNullable<Scene['physics']>
 type Impulse = NonNullable<Physics['impulses']>[number]
 type Force = NonNullable<Physics['forces']>[number]
@@ -160,11 +113,6 @@ export function freeSlider(
     actualTick: number | null = null
   let peakTravelMm: Peak | null = null,
     peakSpeedMmS: Peak | null = null
-  function peak(old: Peak | null, tick: number, expected: number, actual: number) {
-    const absoluteError = Math.abs(expected - actual)
-    if (!Number.isFinite(absoluteError)) throw Error('Invalid slider reading at tick ' + tick)
-    return old && old.absoluteError >= absoluteError ? old : { tick, expected, actual, absoluteError }
-  }
   return {
     onLoadCommand: schedule ? (command: LoadCommand) => schedule.input(samples + 1, command) : undefined,
     onMotorTarget(name: string, value: number) {
@@ -191,7 +139,16 @@ export function freeSlider(
           load = acceleration
         }
       }
-      const expected = response(origin, (tick - segmentTick) * physics.dt, target, damping, cap, load)
+      const { position: travelMm, speed: speedMmS } = driveResponse(
+        origin.travelMm,
+        origin.speedMmS,
+        (tick - segmentTick) * physics.dt,
+        target,
+        damping,
+        cap,
+        load,
+      )
+      const expected = { travelMm, speedMmS }
       const prior = previous?.travelMm ?? origin.travelMm
       const idealCrossing = crossesThreshold(direction, prior, expected.travelMm, at)
       const actualCrossing = crossesThreshold(direction, a.travelMm!, b.travelMm!, at)

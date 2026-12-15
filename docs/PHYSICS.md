@@ -1225,6 +1225,26 @@ The closed form applies to this scalar equation. Changing joint geometry, simult
 
 See the [reference trajectories](PHYSICS-BENCHMARK.md#exponential-drive), [independent integration tests](../tests/velocity-drive.test.ts) and [Lean checks for isolated drives](../verification/README.md#exponential-motor-observations).
 
+### Check a driven hinge against free motion
+
+Use `freeHinge` in `simulate`, `trace_game` or `compare_game` to check a velocity motor with fixed A and dynamic B. Supply a joint name, `direction` (`rising` or `falling`) and an `at` angle in radians from −π to π. The observer checks every fixed tick even when the trace omits intermediate poses. A separate `freeSlider` can run alongside it.
+
+Run the [Dial Catch comparison](../examples/requests/hinge-drive.json) in a temporary workspace.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/dial-catch.json >/dev/null
+  npm run -s x compare_game - < examples/requests/hinge-drive.json
+)
+```
+
+For a unit hinge axis **u**, fitted center inertia tensor **I**, mass *m* and center-to-pivot offset **r**, the reference uses the polar moment **u**ᵀ **I** **u** + *m* |**r** × **u**|². All vectors use B's local axes. Dividing maximum torque by this moment gives the angular acceleration cap. Between commands the reference integrates the capped velocity response from its own last prediction. It shares the fitted geometry and starting state with the simulation and uses a separate integration formula. It ignores external torques including gravity, contacts, other joints, resets, drag and stops.
+
+The hand has moment 605.667 kg mm² about the hub. The unloaded model reaches 1 rad on tick 111. In the example Rapier reached it on tick 112 and native exponential on 111. The simulated hand carries a moving rider that the reference excludes. These differences include the effect of that load. Use the [isolated rotor tests](../tests/free-hinge.test.ts) for a known torque comparison. A 10 kg mm² rotor starting from rest under 100 kg mm²/s² for one second turns through 5 rad and reaches 10 rad/s.
+
+`peakAngleRad` measures the shortest circular error, so wrapping through ±π avoids a spurious full turn of error. `peakSpeedRadS` compares signed angular velocities. The reference checks periodic marks on its unwrapped displacement each tick. The observed motion uses the game's shortest arc between tick endpoints. `firstAmbiguousTick` flags a predicted displacement of at least π in one tick. Endpoints cannot resolve complete turns or excursions that reverse inside a tick. Check `firstCrossingMismatch` and use finer timesteps or [solver sampling](SANDBOX.md#joint-crossings) when timing matters.
+
 ### Check a slider against free motion
 
 Use `freeSlider` in `simulate`, `compare_game` or `trace_game` to distinguish backend disagreement from a departure from the ideal motor response. Choose a velocity slider with fixed body A and dynamic body B. The following [Return Trip](GAME.md#return-trip) comparison leaves the saved scene unchanged.

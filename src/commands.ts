@@ -1,5 +1,4 @@
 import { verifyJoints, verifyJointsShape } from './physics/joint-replay.js'
-import { freeSliderSchema } from './physics/free-slider.js'
 import { impactLogSchema } from './physics/impact-log.js'
 import { vehicleBudget } from './physics/vehicle.js'
 import { sensorBudget } from './physics/sensors.js'
@@ -61,7 +60,7 @@ import { exportCad } from './cad.js'
 import { sampleScene } from './animation.js'
 import { sliderTuning, tuneSlider } from './physics/tune-slider.js'
 import { refinePhysics, refinementWatches, walkingRefinement } from './physics/refinement.js'
-import { inspectMass, simulate } from './physics.js'
+import { inspectMass, simulate, referenceShape } from './physics.js'
 import { inputSchema, playGame, packageGame } from './game.js'
 import { movieShape, makeMovie } from './movie.js'
 import { join } from 'node:path'
@@ -388,7 +387,7 @@ export const commands = {
       ...simulationOverrides,
       certificate: certificateSchema.optional(),
       jointCertificate: jointRequest.optional(),
-      freeSlider: freeSliderSchema.optional(),
+      ...referenceShape,
       impactLog: impactLogSchema.optional(),
       capture: z
         .union([z.boolean(), z.literal('impact')])
@@ -452,6 +451,7 @@ export const commands = {
         impact: a.capture === 'impact',
         impactLog: a.impactLog,
         freeSlider: a.freeSlider,
+        freeHinge: a.freeHinge,
       })
       const simulation =
         a.capture && (a.capture === true || result.impact)

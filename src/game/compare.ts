@@ -1,9 +1,7 @@
-import { expandedPhysics } from './prefabs.js'
-import { freeSlider, freeSliderSchema } from '../physics/free-slider.js'
 import { z } from 'zod'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { angle } from '../physics/rotation-sweep.js'
-import { solverSettings, withSolver } from '../physics.js'
+import { solverSettings, withSolver, motionReferences, referenceShape } from '../physics.js'
 import type { Frame } from '../types.js'
 import { inputSchema, inputTicks } from './inputs.js'
 import { SignalLog, maxSignalShift, equalSignal, type Signal } from './signals.js'
@@ -12,7 +10,7 @@ import { createSession } from './session.js'
 export const gameComparison = z.strictObject({
   inputs: inputSchema,
   maxSignalShift,
-  freeSlider: freeSliderSchema.optional(),
+  ...referenceShape,
   against: solverSettings.describe('Override the second session only. Use {} to check repeatability.'),
   watch: z
     .array(z.string().min(1))
@@ -44,9 +42,9 @@ export function gameVariant(frame: Frame, overrides: z.input<typeof solverSettin
 async function observe(
   frame: Frame,
   log: SignalLog | undefined,
-  watch?: z.output<typeof freeSliderSchema>,
+  options: z.output<typeof gameComparison>,
 ) {
-  const reference = watch && freeSlider(expandedPhysics(frame.scene), watch, frame.model)
+  const reference = motionReferences(frame, options)
   const signals: Signal[] = []
   const session = await createSession(frame, {
     onLoadCommand: reference?.onLoadCommand,
@@ -196,17 +194,27 @@ export async function compareGame(frame: Frame, request: z.input<typeof gameComp
     options.maxSignalShift === undefined
       ? undefined
       : { left: new SignalLog(), right: new SignalLog(), tolerance: options.maxSignalShift }
-  const left = await observe(base, logs?.left, options.freeSlider)
+  const left = await observe(base, logs?.left, options)
   try {
-    const right = await observe(variant, logs?.right, options.freeSlider)
+    const right = await observe(variant, logs?.right, options)
     try {
       const result = compare(left, right, names, options)
       return {
         ...result,
         ...(logs && { signalComparison: logs.left.compare(logs.right, logs.tolerance) }),
-        ...(left.reference &&
-          right.reference && {
-            freeSlider: { original: left.reference.report(), against: right.reference.report() },
+        ...(left.reference?.slider &&
+          right.reference?.slider && {
+            freeSlider: {
+              original: left.reference.slider.report(),
+              against: right.reference.slider.report(),
+            },
+          }),
+        ...(left.reference?.hinge &&
+          right.reference?.hinge && {
+            freeHinge: {
+              original: left.reference.hinge.report(),
+              against: right.reference.hinge.report(),
+            },
           }),
         original: { ...original, ...left.session.outcome() },
         against: { ...against, ...right.session.outcome() },

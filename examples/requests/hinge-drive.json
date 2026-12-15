@@ -1,0 +1,8 @@
+{
+  "inputs": [
+    { "x": 0, "y": 0, "ticks": 161 },
+    { "x": 0, "y": 0, "ticks": 120, "action": true }
+  ],
+  "against": { "backend": "native", "predictTravel": { "sweep": "exponential" } },
+  "freeHinge": { "joint": "sweep", "at": 1, "direction": "rising" }
+}

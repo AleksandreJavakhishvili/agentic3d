@@ -1,5 +1,5 @@
 import type { SignalLog } from './signals.js'
-import { freeSlider, freeSliderSchema } from '../physics/free-slider.js'
+import { motionReferences, referenceShape } from '../physics.js'
 import type { SupportHit } from '../physics/support.js'
 import type { RayTransit } from '../physics/ray-transit.js'
 import type { Crossing } from '../physics/joint-crossing.js'
@@ -36,7 +36,7 @@ import { createSession, runInputs } from './session.js'
 
 export const traceShape = {
   inputs: inputSchema,
-  freeSlider: freeSliderSchema.optional(),
+  ...referenceShape,
   impactLog: impactLogSchema.optional(),
   energy: energyOption,
   observe: z
@@ -148,7 +148,7 @@ export async function traceGame(
   }
   const energy = options.energy || stop?.kind === 'energyGain'
   const log = options.impactLog && impactLog(frame.scene, options.impactLog)
-  const reference = options.freeSlider && freeSlider(physics, options.freeSlider, frame.model)
+  const reference = motionReferences(frame, options)
   const session = await createSession(frame, {
     onLoadCommand: reference?.onLoadCommand,
     onMotorTarget: reference?.onMotorTarget,
@@ -280,7 +280,7 @@ export async function traceGame(
       samples,
       rules,
       timeline,
-      ...(reference && { freeSlider: reference.report() }),
+      ...reference?.report(),
       ...(log ? { impactLog: log.result() } : {}),
       count,
       nextOffset: offset + limit < count ? offset + limit : null,

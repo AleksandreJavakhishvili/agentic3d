@@ -404,12 +404,16 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
   scene.physics.backend = 'native'
   await call('replace', { base: 2, label: 'Game', scene })
   const {
+    freeHinge,
     jointCertificate: { packetId, sha256 },
   } = await call('trace_game', {
     ...JSON.parse(readFileSync('examples/replays/dial-catch.json', 'utf8')),
     stride: 250,
+    freeHinge: { joint: 'sweep', at: 1, direction: 'rising' },
     jointCertificate: { tick: 162, throughTick: 163 },
   })
+  assert.equal(freeHinge.expectedTick, 111)
+  assert.equal(freeHinge.samples, 170)
   const verified = await call('verify_joints', { packetId, sha256, check: false })
   assert.equal(verified.sceneReplayed, true)
   assert.equal(verified.status, 'unchecked')

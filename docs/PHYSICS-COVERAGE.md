@@ -29,7 +29,7 @@ Native plus the shared engine layers covers 18 of the 20 rows at the scopes belo
 | Sweep convex probes | Linear casts against fitted colliders and [rigid mesh triangles](PHYSICS.md#sweep-against-triangles) at sampled poses or with [constant target velocities](PHYSICS.md#predict-a-moving-obstacle). [Shape tests](../tests/shape-casts.test.ts) and [mesh cases](../tests/mesh-casts.test.ts) |
 | Connect bodies with springs or cables | Compliant connections with mounted endpoints. [Spring tests](../tests/springs.test.ts) |
 | Connect rigid bodies | Fixed, ball, hinge and slider constraints. [Joint tests](../tests/joints.test.ts) |
-| Drive mechanisms | Hinge and slider motors, limits and live target changes. Native joint residuals can [stop simulation and game replay](PHYSICS.md#check-locked-joint-axes). [Dial Catch](../examples/dial-catch.json) |
+| Drive mechanisms | Hinge and slider motors, limits and live target changes. [Driven hinge trajectory checks](PHYSICS.md#check-a-driven-hinge-against-free-motion) compare angles and speeds with an unloaded reference. Native joint residuals can [stop simulation and game replay](PHYSICS.md#check-locked-joint-axes). [Dial Catch](../examples/dial-catch.json) |
 | Replay from initial conditions | Same build, settings and inputs. [Replay tests](../tests/physics.test.ts) |
 | Simulate cloth | Pinned sheets with rigid contact. [Cloth tests](../tests/cloth.test.ts) |
 | Simulate flexible fibers | Strand motion, friction and reaction. [Impulse tests](../tests/strand-friction.test.ts) |
