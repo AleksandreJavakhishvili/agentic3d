@@ -1,3 +1,4 @@
+import { fixedBatch, embeddedRigid } from './rigid-runtime.js'
 import { Vector3 } from 'three'
 import { lowerBound, surface, split, refit, type Tree, type Face } from '../triangle-tree.js'
 import { edgeKey } from '../mesh.js'
@@ -59,6 +60,7 @@ export function collisionMesh(
   return {
     cache,
     neighbors,
+    size: points.length,
     mobile: points.some((p) => p.w > 0),
     root,
     features,
@@ -67,31 +69,56 @@ export function collisionMesh(
 }
 type Mesh = ReturnType<typeof collisionMesh>
 
-export function sheetContacts() {
+export function sheetContacts(module = embeddedRigid()) {
   const delta = new Vector3(),
-    previous = new Vector3(),
-    slip = new Vector3(),
     nearest = new Vector3(),
     weights = new Vector3()
   const u = new Vector3(),
     v = new Vector3(),
     offset = new Vector3()
-  const particles: Particle[] = [],
-    coeff: number[] = []
-  // Accumulate simultaneous contacts before moving vertices. A shared
-  // relaxation factor preserves equal and opposite impulses across the pair.
-  type Correction = { sum: Vector3; prior: Vector3; weight: number }
-  const corrections = new Map<Particle, Correction>()
-  const pool: Correction[] = []
-  let work = 0,
-    overlap = 0
-  const prior = new Vector3()
-  const scale = [0, 0]
   const initialNormal = new Vector3()
-  let side = 0
-  let gap = 0,
-    mu = 0,
-    hit = false
+  let side = 0,
+    gap = 0
+  const header = 13,
+    stride = 12,
+    record = 15,
+    page = 256
+  let batch: ReturnType<typeof fixedBatch> | undefined
+  let capacity = 0,
+    offsetRows = 0,
+    count = 0
+  const ids = new Map<Particle, number>()
+  let packet: Float64Array
+  // Register only particles touched by the narrow phase. The last word of
+  // each row belongs to Rust's reduction order, independent of particle ID.
+  function id(p: Particle) {
+    const known = ids.get(p)
+    if (known !== undefined) return known
+    const index = ids.size
+    ids.set(p, index)
+    const at = header + stride * index
+    p.old.toArray(packet, at)
+    packet[at + 3] = p.w
+    packet.fill(0, at + 4, at + 11)
+    return index
+  }
+  function flush(final: boolean) {
+    packet[1] = ids.size
+    packet[2] = count
+    packet[7] = Number(final)
+    const result = batch!.run()
+    if (result < 0) throw Error('Invalid cloth response batch')
+    packet = batch!.packet
+    count = 0
+    if (!final || !result) return
+    for (const [p, index] of ids) {
+      const at = header + index * stride,
+        step = packet[at + 10]
+      if (!step) continue
+      p.x.addScaledVector(delta.fromArray(packet, at + 4), step)
+      p.old.addScaledVector(delta.fromArray(packet, at + 7), step)
+    }
+  }
   // One signed four-particle constraint covers both vertex-face and edge-edge.
   function project(
     a: Particle,
@@ -103,62 +130,19 @@ export function sheetContacts() {
     k: number,
     l: number,
   ) {
-    hit = true
-    particles[0] = a
-    particles[1] = b
-    particles[2] = c
-    particles[3] = d
-    coeff[0] = i
-    coeff[1] = j
-    coeff[2] = k
-    coeff[3] = l
-    previous.set(0, 0, 0)
-    let w = 0
-    for (let t = 0; t < 4; t++) {
-      previous.addScaledVector(particles[t].old, coeff[t])
-      w += particles[t].w * coeff[t] ** 2
-    }
-    if (!w) return
-    let distance = delta.length()
-    if (distance < 1e-10) {
-      if (previous.lengthSq() < 1e-20) {
-        // Resolve initially coincident layers along the first face's
-        // normal, with opposite signs for the two query directions.
-        delta.copy(initialNormal).multiplyScalar(side === 0 ? -1 : 1)
-      } else delta.copy(previous).normalize()
-    } else {
-      if (delta.dot(previous) < 0) distance = -distance
-      delta.divideScalar(distance)
-    }
-    const depth = gap - distance
-    if (depth <= 0) return
-    slip
-      .copy(previous)
-      .projectOnPlane(delta)
-      .clampLength(0, mu * depth)
-    // Correct pre-existing overlap without converting it into launch speed.
-    prior.copy(delta).multiplyScalar(Math.min(depth, Math.max(0, gap - previous.length())))
-    overlap = Math.max(overlap, prior.length() / gap)
-    delta.multiplyScalar(depth).add(slip)
-    work += delta.lengthSq() / w
-    for (let t = 0; t < 4; t++) {
-      const p = particles[t],
-        factor = (coeff[t] * p.w) / w
-      if (!factor) continue
-      let change = corrections.get(p)
-      if (!change) {
-        change = pool[corrections.size] ??= { sum: new Vector3(), prior: new Vector3(), weight: 0 }
-        change.prior.set(0, 0, 0)
-        change.sum.set(0, 0, 0)
-        change.weight = 0
-        corrections.set(p, change)
-      }
-      change.prior.addScaledVector(prior, factor)
-      change.sum.addScaledVector(delta, factor)
-      change.weight += Math.abs(factor)
-      const owner = t < (i === 1 ? 1 : 2) ? side : 1 - side
-      scale[owner] = Math.max(scale[owner], change.weight)
-    }
+    if (count === page) flush(false)
+    const at = offsetRows + count++ * record
+    packet[at] = id(a)
+    packet[at + 1] = id(b)
+    packet[at + 2] = id(c)
+    packet[at + 3] = id(d)
+    packet[at + 4] = i
+    packet[at + 5] = j
+    packet[at + 6] = k
+    packet[at + 7] = l
+    delta.toArray(packet, at + 8)
+    initialNormal.toArray(packet, at + 11)
+    packet[at + 14] = side
   }
   function inspect(x: Face, y: Face, left: Mesh, right: Mesh, edges: boolean, mask: number) {
     const first = left.features[x.number],
@@ -264,14 +248,23 @@ export function sheetContacts() {
       for (const child of split(a)) visit(child, b, left, right)
     } else for (const child of split(b)) visit(a, child, left, right)
   }
-  return (a: Mesh, b: Mesh, radius: number, friction: number) => {
+  return (a: Mesh, b: Mesh, radius: number, friction: number, otherFriction = friction) => {
     gap = radius
-    mu = friction
-    hit = false
-    overlap = 0
-    work = 0
-    scale.fill(0)
-    corrections.clear()
+    count = 0
+    ids.clear()
+    const size = a === b ? a.size : a.size + b.size
+    if (!batch || size > capacity) {
+      capacity = size
+      offsetRows = header + capacity * stride
+      batch = fixedBatch('sheet_v1', offsetRows + page * record, module)
+    }
+    packet = batch.packet
+    packet.fill(0, 0, header)
+    packet[0] = capacity
+    packet[3] = gap
+    packet[4] = friction
+    packet[5] = otherFriction
+    packet[6] = Number(a.mobile && b.mobile)
     const cache = a === b ? a.cache : undefined
     if (cache) {
       const { points, rest, pairs, padding } = cache
@@ -290,19 +283,8 @@ export function sheetContacts() {
         visit(a.root, b.root, a, b)
       }
     } else visit(a.root, b.root, a, b)
-    // On a fixed support each moving point may average its own contacts.
-    // With two mobile sheets both sides must use the same scale.
-    const shared = a.mobile && b.mobile
-    // Minimize the quadratic constraint residual along the combined
-    // correction. Limit the step when normals cancel in a dense patch.
-    let norm = 0
-    for (const [p, c] of corrections) norm += c.sum.lengthSq() / p.w
-    const relaxation = norm ? Math.min(1, work / norm, (1.8 - 0.8 * overlap) / (scale[0] + scale[1])) : 0
-    for (const [p, c] of corrections) {
-      const step = shared ? relaxation : 1 / Math.max(1, c.weight)
-      p.x.addScaledVector(c.sum, step)
-      p.old.addScaledVector(c.prior, step)
-    }
-    return hit
+    if (!count) return false
+    flush(true)
+    return true
   }
 }

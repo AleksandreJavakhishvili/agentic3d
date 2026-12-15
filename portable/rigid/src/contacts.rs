@@ -199,6 +199,17 @@ fn translate(rows: &mut [f64], start: usize, n: V, amount: f64) -> Result<(), ()
     Err(())
 }
 
+pub(crate) fn mix_friction(a: f64, b: f64) -> f64 {
+    // Scale before adding only on overflow, preserving the existing rounding
+    // for subnormal inputs. Friction is nonnegative and can exceed one.
+    let sum = a + b;
+    if sum.is_finite() {
+        sum * 0.5
+    } else {
+        a * 0.5 + b * 0.5
+    }
+}
+
 fn project(
     rows: &mut [f64],
     materials: &[f64],
@@ -220,14 +231,7 @@ fn project(
     let depth = out[7].max(0.);
     let approach = dot(&b[14..17], &normal) - dot(&a[14..17], &normal);
     let threshold = a[17].max(b[17]);
-    // Scale before adding only on overflow, preserving the existing rounding
-    // for subnormal inputs. Friction is nonnegative and can exceed one.
-    let sum = a[21] + b[21];
-    out[MATERIAL] = if sum.is_finite() {
-        sum * 0.5
-    } else {
-        a[21] * 0.5 + b[21] * 0.5
-    };
+    out[MATERIAL] = mix_friction(a[21], b[21]);
     out[MATERIAL + 1] = threshold;
     // The host encodes all-zero curves as zero, all other curves as negative offsets.
     out[MATERIAL + 2] = if a[18] != 0. || b[18] != 0. { 1. } else { 0. };

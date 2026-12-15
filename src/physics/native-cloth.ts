@@ -291,7 +291,8 @@ export function clothSystem(input: Sheet[], bodies: Body[], probe: Probe) {
               a.mesh,
               b.mesh,
               a.config.radius + b.config.radius,
-              (a.config.friction + b.config.friction) * 0.5,
+              a.config.friction,
+              b.config.friction,
             )
           )
             record(a.name, b.name)

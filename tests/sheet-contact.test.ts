@@ -91,3 +91,74 @@ test('coincident free sheets separate consistently without doubling the requeste
   for (const z of heights(w)) assert.ok(Math.abs(z - 2 / 3) < 0.01, String(z))
   for (const z of heights(w, 'lower')) assert.ok(Math.abs(z + 1 / 3) < 0.01, String(z))
 })
+
+test('paged cloth response matches in the native addon and WebAssembly', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { Vector3 } = await import('three')
+  const { rigidWasmFile } = await import('../src/portable/files.js')
+  const { collisionMesh, sheetContacts } = await import('../src/physics/sheet-contact.js')
+  function run(module?: WebAssembly.Module) {
+    const collide = sheetContacts(module)
+    function patch(z: number, w: number, count: number) {
+      const points = Array.from({ length: count * 3 }, (_, i) => {
+        const x = new Vector3(Math.floor(i / 3) * 10 + (i % 3 === 1 ? 3 : 0), i % 3 === 2 ? 3 : 0, z)
+        return { x, old: x.clone().add(new Vector3(z * 0.4, 0, 0)), v: new Vector3(), w }
+      })
+      const mesh = collisionMesh(points, Uint32Array.from(points.keys()), 'tiles')
+      return { points, mesh }
+    }
+    const positions: number[][] = []
+    for (const count of [1, 100, 2]) {
+      const a = patch(0, 1, count),
+        b = patch(0.75, 2, count)
+      assert.ok(collide(a.mesh, b.mesh, 1, 0.2, 0.6))
+      for (let i = 0; i < a.points.length; i++) {
+        const x = a.points[i].x,
+          y = b.points[i].x
+        assert.ok(x.z < 0 && y.z > 0.75)
+        assert.ok(Math.abs(2 * x.z + y.z - 0.75) < 1e-12)
+        assert.ok(y.x > Math.floor(i / 3) * 10 + (i % 3 === 1 ? 3 : 0))
+        positions.push([
+          ...x.toArray(),
+          ...y.toArray(),
+          ...a.points[i].old.toArray(),
+          ...b.points[i].old.toArray(),
+        ])
+      }
+    }
+    return positions
+  }
+  assert.deepEqual(run(), run(new WebAssembly.Module(readFileSync(rigidWasmFile))))
+})
+
+test(
+  'two cloth layers trigger a packaged game contact rule',
+  { skip: !process.env.TEST_CHROME },
+  async (t) => {
+    const { verifyOfflineWin } = await import('./offline-win.js')
+    const { replay } = await import('../src/game/session.js')
+    const scene = layers().scene
+    const ball = catchScene()
+    const frame = evaluate({
+      ...scene,
+      parts: { ...scene.parts, marble: { ...ball.parts!.marble, position: [80, 0, 80] } },
+      physics: { ...scene.physics, bodies: ball.physics!.bodies },
+      game: {
+        mode: 'sandbox',
+        player: 'marble',
+        instructions: 'Watch the cloth land.',
+        entities: {},
+        goal: 1,
+        rules: [
+          {
+            on: { type: 'contact', entity: 'upper', other: 'lower' },
+            actions: [{ type: 'score', amount: 1 }],
+          },
+        ],
+      },
+    })
+    const demo = { inputs: [{ ticks: 30, x: 0, y: 0 }] }
+    assert.equal((await replay(frame, demo.inputs)).status, 'won')
+    await verifyOfflineWin(t, frame, demo)
+  },
+)
