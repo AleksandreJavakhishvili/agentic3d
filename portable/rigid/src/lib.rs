@@ -319,6 +319,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| motion::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn joint_v2() -> i32 {
+        PACKET.with_borrow_mut(|p| joint::run_v2(p))
+    }
+    #[no_mangle]
     pub extern "C" fn joint_v1() -> i32 {
         PACKET.with_borrow_mut(|p| joint::run(p))
     }
@@ -625,6 +629,12 @@ pub fn drive_v1(packet: Packet<'_>) -> i32 {
 }
 
 mod joint;
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "joint_v2")]
+pub fn joint_v2(packet: Packet<'_>) -> i32 {
+    joint::run_v2(packet)
+}
+
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "joint_v1")]
 pub fn joint_v1(packet: Packet<'_>) -> i32 {

@@ -1,7 +1,7 @@
 import type { projectionCounters } from './joint-residual.js'
 import { contactGroups } from './contact-groups.js'
 import { refineFriction } from './friction-block.js'
-import { prepareNormalRefinement, refineNormals, type ElasticRow } from './normal-block.js'
+import { refineNormals, type ElasticRow } from './normal-block.js'
 import { variableBatch } from './rigid-runtime.js'
 import { indexContacts, packContactAxes, packContactState, readContacts, type BodyIds } from './relax.js'
 import { velocityDrive } from './velocity-drive.js'
@@ -607,12 +607,12 @@ function jointIterations() {
     h: number,
     blocks: VelocityBlock[],
     contacts: Contact[],
-    refinements: (() => boolean)[],
+    refinements: number[],
     stats: RefinementStats & { velocityPasses: number; velocityLimitHits: number },
     correct: () => void,
   ) => {
     if (!blocks.length && !contacts.length) return
-    batch ??= variableBatch('joint_v1')
+    batch ??= variableBatch('joint_v2')
     const ids: BodyIds = new Map()
     indexContacts(contacts, ids)
     if (contacts.length && blocks.some((block) => block.needsSlots)) {
@@ -631,20 +631,11 @@ function jointIterations() {
       loads += block.size
     }
     const jointState = loads + 4 * contacts.length + 6 * ids.size
-    const size = jointState + 11 * blocks.length
-    let packet = batch.resize(size)
+    const trailer = jointState + 11 * blocks.length
+    let packet = batch.resize(trailer + 2 + refinements.length)
+    packet.set(refinements, trailer + 2)
     const first = contacts.length || blocks.length > 1 ? 16 : 1
-    packet.set([
-      contacts.length,
-      ids.size,
-      blocks.length,
-      h,
-      0,
-      first,
-      Number(!!refinements.length),
-      loads,
-      0,
-    ])
+    packet.set([contacts.length, ids.size, blocks.length, h, 0, first, refinements.length / 2, loads, 0])
     let offset = geometry
     for (const block of blocks) {
       block.pack(packet, offset, ids, slots)
@@ -660,14 +651,8 @@ function jointIterations() {
       packet = batch.packet
       if (result < 0) throw Error('Invalid rigid joint iteration packet')
       readContacts(contacts, ids, packet, loads)
-      if (result >= 256) {
-        for (const refine of refinements) if (refine()) stats.normalBlocks++
-        packet[4] = result - 256
-        packet[8] = 1
-        continue
-      }
-      // Normal refinements above only touch contacts and body velocities.
-      // Publish joint loads before the coupled correction and reload its changes.
+      stats.normalBlocks += packet[trailer]
+      stats.peakFactorEntries = Math.max(stats.peakFactorEntries, packet[trailer + 1])
       for (let i = 0; i < blocks.length; i++) blocks[i].read(packet, jointState + 11 * i)
       if (packet[5] === 16) correct()
       if (!contacts.length) return
@@ -1146,17 +1131,18 @@ export function nativeJoints(
             assembly,
           )
         : undefined
-      const refinements: (() => boolean)[] = []
+      const refinements: number[] = []
       if (sustained && contacts.length > 1) {
         const driving = drivingBodies()
+        let first = 0
         for (const group of groups) {
           if (
-            !group.every((c) => c.sustained) ||
-            !group.some((c) => driving.has(c.normal.a) || driving.has(c.normal.b))
+            group.length >= 2 &&
+            group.every((c) => c.sustained) &&
+            group.some((c) => driving.has(c.normal.a) || driving.has(c.normal.b))
           )
-            continue
-          const refine = prepareNormalRefinement(group, stats)
-          if (refine) refinements.push(refine)
+            refinements.push(first, group.length)
+          first += group.length
         }
       }
       const resting = sustained && contacts.length ? restingRows(contacts) : undefined

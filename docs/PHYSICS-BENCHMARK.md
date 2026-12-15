@@ -331,3 +331,26 @@ Median microseconds per solve on Apple M5 Max with Node 24.22.1. Each cell shows
 The byte counts cover the previous explicit input and output copies. Timing changes include endpoint indexing and buffer reuse. These results describe the contact loop under Node. Browser speed and whole-game speed require separate measurement.
 
 The [replay check](../benchmarks/physics/replay-parity.mjs) compares snapshots at spawn and after every native tick. Return Trip, Dial Catch and Orbit Arcade matched through victories at ticks 892, 170 and 418 respectively. This tests the state exposed by the game session. It does not compare every internal solver variable.
+
+## Sustained contact refinement
+
+A motor pressing against several bodies can require repeated normal-load corrections within one joint solve. The previous host repacked velocities and dispatched each eligible group during a pause in the Rust loop. The current host passes ordered, disjoint contact ranges to `joint_v2`. Rust prepares each eligible sparse system once per call. Its local endpoint IDs exclude fixed supports from coupling, while their velocities still contribute to relative speed. Every second pass from pass index 2, a change of at least 10⁻¹¹ triggers refinement. The solver recomputes relative speeds after each correction, for up to three corrections per group. Groups rejected by the sparse solver continue through the ordinary iterative passes.
+
+The [binding tests](../tests/joint-refinement.test.ts) compare both platforms with the previous interrupted loop, checking all returned body velocities, contact loads, solver pass counts, accepted block counts and peak factor entries. They cover two simultaneous groups, moving supports, reversed row order and friction coupling. The [carriage test](../tests/payload-chain.test.ts) separately checks motion and drive impulses against the predicted mass response. With Lean installed, the four-payload case checks selected loaded and release observations.
+
+To reproduce the previous host, follow the [contact benchmark setup](#contact-packet-transfer) with `0fee437` as the archive revision. Use the current compiled addon for both hosts. Then run
+
+```sh
+node --import tsx benchmarks/physics/joint-refinement.mjs "$prior"
+node --import tsx benchmarks/physics/replay-parity.mjs "$prior"
+TEST_LEAN=1 node --import tsx --test tests/payload-chain.test.ts
+```
+
+The [paired benchmark](../benchmarks/physics/joint-refinement.mjs) compares every joint observation, payload motion and final solver counters before timing. Each run advances a fresh native world nine ticks under drive and one tick after reversing the motor. Timing excludes world creation and observation. The benchmark alternates host order for 20 pairs and discards the first six pairs. On Apple M5 Max with Node 24.22.1 both configurations reported 63 accepted normal blocks.
+
+| Payloads | Previous median for 10 ticks | Current median for 10 ticks |
+| ---: | ---: | ---: |
+| 4 | 4.281 ms | 4.296 ms |
+| 32 | 33.417 ms | 32.814 ms |
+
+These small differences do not establish a whole-world speedup. The direct binding tests establish that the intermediate host callbacks are gone. The separate correction coupling contact and joint loads after pass 16 still involves the host.

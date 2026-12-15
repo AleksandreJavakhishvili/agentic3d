@@ -116,7 +116,7 @@ fn measure_free(joints: &[Joint], bodies: &[f64], states: &mut [f64]) {
 fn index(x: f64, max: usize) -> Option<usize> {
     (x >= 0. && x <= max as f64 && x.fract() == 0.).then_some(x as usize)
 }
-fn solve(p: &mut [f64]) -> Option<i32> {
+fn solve(p: &mut [f64], mut trailer: Option<&mut [f64]>) -> Option<i32> {
     if p.len() < 9 || !p.iter().all(|v| v.is_finite()) {
         return None;
     }
@@ -140,6 +140,25 @@ fn solve(p: &mut [f64]) -> Option<i32> {
     let (axes, mut data) = geometry[9..].split_at(n * 66);
     if !relax::valid_endpoints(axes, m) {
         return None;
+    }
+    let mut blocks = Vec::new();
+    if let Some(extra) = trailer.as_deref_mut() {
+        let mut previous = 0;
+        for range in extra[2..].chunks_exact(2) {
+            let first = index(range[0], n)?;
+            let len = index(range[1], n)?;
+            if first < previous || len < 2 || first + len > n {
+                return None;
+            }
+            previous = first + len;
+            // Tangential coupling or a sparse budget rejection leaves
+            // this group on the ordinary iterative path.
+            if let Some(block) =
+                relax::refinement::Block::prepare(first, &axes[66 * first..66 * previous])
+            {
+                blocks.push(block);
+            }
+        }
     }
     let mut joints = Vec::with_capacity(count);
     for _ in 0..count {
@@ -175,6 +194,9 @@ fn solve(p: &mut [f64]) -> Option<i32> {
     if !data.is_empty() {
         return None;
     }
+    if let Some(extra) = trailer.as_deref_mut() {
+        extra[..2].fill(0.);
+    }
     let (loads, rest) = state.split_at_mut(4 * n);
     let (bodies, states) = rest.split_at_mut(m * 6);
     if begin == 0 && !resume {
@@ -188,7 +210,15 @@ fn solve(p: &mut [f64]) -> Option<i32> {
         } else {
             let change = relax::mixed_pass(axes, loads, bodies);
             if refine && pass >= 2 && pass % 2 == 0 && change >= 1e-11 {
-                return Some(256 + pass as i32);
+                let Some(extra) = trailer.as_deref_mut() else {
+                    return Some(256 + pass as i32);
+                };
+                for block in &mut blocks {
+                    if let Some(peak) = block.correct(axes, loads, bodies) {
+                        extra[0] += 1.;
+                        extra[1] = extra[1].max(peak as f64);
+                    }
+                }
             }
             change < 1e-11
         };
@@ -203,8 +233,30 @@ fn solve(p: &mut [f64]) -> Option<i32> {
 }
 
 pub fn run(p: &mut [f64]) -> i32 {
-    match solve(p) {
+    match solve(p, None) {
         Some(result) if p.iter().all(|x| x.is_finite()) => result,
+        _ => -1,
+    }
+}
+
+// v2 uses header[6] for the range count. The trailer holds the solved
+// block count, peak factor entries and sorted (first, length) pairs.
+pub fn run_v2(packet: &mut [f64]) -> i32 {
+    if packet.len() < 11 || packet[8] != 0. {
+        return -1;
+    }
+    let Some(count) = index(packet[6], LIMIT / 2) else {
+        return -1;
+    };
+    let Some(offset) = packet.len().checked_sub(2 + 2 * count) else {
+        return -1;
+    };
+    if offset < 9 {
+        return -1;
+    }
+    let (p, extra) = packet.split_at_mut(offset);
+    match solve(p, Some(extra)) {
+        Some(code) if p.iter().all(|x| x.is_finite()) => code,
         _ => -1,
     }
 }
@@ -236,6 +288,37 @@ mod tests {
         p[79] = 2.;
         p
     }
+    #[test]
+    fn resident_packet_validates_ranges_before_solving() {
+        let mut p = vec![0.; 9 + 4 * 70 + 2 * 6];
+        p[..9].copy_from_slice(&[4., 2., 0., 0.01, 0., 16., 2., 273., 0.]);
+        for row in p[9..273].chunks_exact_mut(66) {
+            row[..5].copy_from_slice(&[1., 2., 1., 1., 1.]);
+            row[19] = 0.5;
+        }
+        p.extend([0., 0., 0., 2., 2., 2.]);
+        let mut good = p.clone();
+        assert_eq!(run_v2(&mut good), 16);
+        for len in 0..p.len() {
+            let mut part = p[..len].to_vec();
+            assert_eq!(run_v2(&mut part), -1);
+            assert_eq!(part, &p[..len]);
+        }
+        for (at, value) in [
+            (6, 0.5),
+            (8, 1.),
+            (p.len() - 2, 1.),
+            (p.len() - 1, 3.),
+            (p.len() - 3, 1.),
+            (p.len() - 4, f64::NAN),
+        ] {
+            let mut invalid = p.clone();
+            invalid[at] = value;
+            assert_eq!(run_v2(&mut invalid), -1);
+            assert_eq!(&invalid[273..301], &p[273..301]);
+        }
+    }
+
     #[test]
     fn sampling_free_speed_preserves_reactions_and_motion() {
         let mut p = fixture();
