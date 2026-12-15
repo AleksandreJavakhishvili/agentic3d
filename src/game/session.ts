@@ -280,6 +280,9 @@ export async function createSession(frame: Frame, observer?: Observer) {
           transit = world.rayCrossing(watchIndex[index])
           if (!transit) continue
           break
+        case 'strandSolid':
+          if (!world.strandSolid(on.entity, on.body)) continue
+          break
         case 'walkPush':
           push = world.walkPush(on)
           if (!push) continue
@@ -468,6 +471,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     selfContact: world.selfContact,
     strandState: world.strandState,
     strandLoad: world.strandLoad,
+    strandSolid: world.strandSolid,
     appliedLoad: world.appliedLoad,
     prepareRays: world.prepareRays,
     prepareShapes: world.prepareShapes,

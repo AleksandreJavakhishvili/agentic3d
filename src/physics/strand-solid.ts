@@ -480,6 +480,10 @@ export function strandSolids(
   }
   let last = 0
   return {
+    contact(body?: string) {
+      if (body === undefined) return targets.values().next().value
+      return targets.has(body) ? body : undefined
+    },
     capture() {
       if (continuous) for (const obstacle of obstacles) obstacle.before = solver.motion(obstacle.index)
       for (let j = 0, k = 0; j < data.length; j += stride, k += 3) {

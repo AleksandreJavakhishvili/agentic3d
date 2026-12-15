@@ -788,6 +788,10 @@ export async function openPhysics(
     },
     hasCloth: input.cloth.length > 0,
     hasStrands: !!strands,
+    strandSolid(name: string, body?: string) {
+      check()
+      return strands?.solid(name, body)
+    },
     strandLoad(name: string) {
       check()
       return strands?.load(name)

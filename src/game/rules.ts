@@ -1,3 +1,4 @@
+import { strandSolidFields, validateStrandSolid } from '../physics/strand-query.js'
 import { walkPushFields, validateWalkPush } from '../physics/walk-push.js'
 import { supportFields, validateSupport } from '../physics/support.js'
 import { beamQuery, beamResolver } from './beam.js'
@@ -71,6 +72,9 @@ const trigger = z.discriminatedUnion('type', [
     .describe(
       'First entry into a finite beam during the physics tick, including crossings between samples.',
     ),
+  z
+    .strictObject({ type: z.literal('strandSolid'), ...strandSolidFields })
+    .describe('Match solid contact with a dynamic fiber layer at most once per tick.'),
   z.strictObject({ type: z.literal('walkPush'), ...walkPushFields }),
   z.strictObject({ type: z.literal('support'), ...supportFields }),
   z.strictObject({ type: z.literal('joint'), ...crossingFields }),
@@ -181,6 +185,7 @@ export function validateSandbox(frame: Frame) {
       for (const layer of requested)
         if (!layers.has(layer)) throw Error('Unknown collision layer ' + layer)
     }
+    if (on.type === 'strandSolid') validateStrandSolid(frame, on)
     if (on.type === 'walkPush') validateWalkPush(bodies, on)
     if (on.type === 'support') validateSupport(frame, bodies, on)
     if (on.type === 'joint') validateCrossing(on, physics.joints)

@@ -542,6 +542,7 @@ export function strandSystem(
       }
       loads?.finish(index, count)
     },
+    solid: (name: string, body?: string) => solids.get(findLayer(name))?.contact(body),
     load: (name: string) => loads?.read(name),
     positions(name: string, target?: Float64Array) {
       const { data } = findLayer(name).system

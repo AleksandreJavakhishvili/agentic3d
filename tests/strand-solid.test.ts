@@ -3,9 +3,32 @@ import { single, straight } from '../verification/strand-fixture.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { evaluate, openPhysics, openStudio } from '../src/sdk.js'
+import { brushGame } from '../examples/brush-game.js'
+import demo from '../examples/replays/brush-game.json' with { type: 'json' }
+import { replay } from '../src/game/session.js'
+import { verifyOfflineWin } from './offline-win.js'
 import { pressScene } from '../examples/press.js'
 
 for (const backend of ['native', 'rapier'] as const) {
+  test(backend + ' fiber contact wins on the first touch only with movement', async (t) => {
+    const scene = brushGame(backend)
+    const frame = evaluate(scene)
+    const idle = await replay(frame, [{ x: 0, y: 0, ticks: 150 }])
+    assert.equal(idle.score, 0)
+    const win = await replay(frame, demo.inputs)
+    assert.equal(win.won, true)
+    assert.equal(win.ticks, 44)
+    assert.equal(win.score, 1)
+    const rule = scene.game.rules[0]
+    const anyBody = {
+      ...scene,
+      game: { ...scene.game, rules: [{ ...rule, on: { type: 'strandSolid', entity: 'brush' } }] },
+    }
+    assert.equal((await replay(evaluate(anyBody), demo.inputs)).ticks, 44)
+    rule.on.body = 'pad'
+    await assert.rejects(async () => replay(evaluate(scene), demo.inputs), /solidContacts/)
+    if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, demo)
+  })
   test(backend + ' press bends strands without visual compression and releases them', async (t) => {
     const scene = pressScene(true, backend)
     scene.fibers.brush.count = 120
@@ -19,6 +42,8 @@ for (const backend of ['native', 'rapier'] as const) {
       if (contact.peak && !first) first = i
       assert.ok((contact.residual?.depthMm ?? 0) < 1e-6, JSON.stringify(contact))
       if (i === 120) {
+        assert.equal(w.strandSolid('brush', 'shoe'), 'shoe')
+        assert.equal(w.strandSolid('brush'), 'shoe')
         assert.deepEqual(contact.bodies, ['shoe'])
         assert.ok(state.maxTipDisplacementMm > 5)
         const nodes = w.strandNodes('brush')
@@ -32,6 +57,7 @@ for (const backend of ['native', 'rapier'] as const) {
       }
     }
     assert.equal(first, 40)
+    assert.equal(w.strandSolid('brush'), undefined)
     assert.ok(w.strandState().brush.maxTipDisplacementMm < 0.5)
     assert.deepEqual(w.strandState().brush.solidContact!.bodies, [])
   })

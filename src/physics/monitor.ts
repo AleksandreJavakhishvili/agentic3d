@@ -1,3 +1,4 @@
+import { strandSolidFields, validateStrandSolid } from './strand-query.js'
 import { walkPushFields, type WalkPush } from './walk-push.js'
 import { supportFields, type SupportHit } from './support.js'
 import type { RayTransit, TransitOptions } from './ray-transit.js'
@@ -169,7 +170,7 @@ export const simulationStop = z.discriminatedUnion('kind', [
     .strictObject({ kind: z.literal('strandSweep'), entity: id })
     .describe('Stop on the first tick with a swept strand correction in this layer'),
   z
-    .strictObject({ kind: z.literal('strandSolid'), entity: id, body: id.optional() })
+    .strictObject({ kind: z.literal('strandSolid'), ...strandSolidFields })
     .describe('Stop after the first tick with a strand correction against a named rigid body.'),
   z.strictObject({
     kind: z.literal('strandOverlap'),
@@ -244,7 +245,7 @@ export function isStrandStop(stop?: { kind: string }): stop is StrandStop {
 
 export function monitorStrands(
   frame: Frame,
-  session: Pick<PhysicsWorld, 'strandState' | 'strandLoad'>,
+  session: Pick<PhysicsWorld, 'strandState' | 'strandLoad' | 'strandSolid'>,
   stop: StrandStop,
 ) {
   if (stop.kind === 'strandLoad') {
@@ -260,12 +261,10 @@ export function monitorStrands(
   }
   const dynamics = frame.scene.fibers?.[stop.entity]?.dynamics
   if (stop.kind === 'strandSolid') {
-    if (!dynamics?.solidContacts || (stop.body && !dynamics.solidContacts.includes(stop.body)))
-      throw Error('Expected solidContacts for strand breakpoint: ' + stop.entity)
+    validateStrandSolid(frame, stop)
     return (tick: number) => {
-      const bodies = session.strandState(stop.entity)[stop.entity].solidContact!.bodies
-      const body = stop.body ?? bodies[0]
-      return body && bodies.includes(body) ? { ...stop, body, tick } : null
+      const body = session.strandSolid(stop.entity, stop.body)
+      return body ? { ...stop, body, tick } : null
     }
   }
   if (!dynamics?.selfCollision && !dynamics?.collisionGroup)

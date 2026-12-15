@@ -253,6 +253,19 @@ Use `{"kind":"walkPush","entity":"player","source":"gate","minDistanceMm":10}` a
 
 The [walker tests](../tests/walk.test.ts) check that an 11 mm push triggers a 10 mm rule and leaves a 12 mm rule inactive. See [walking characters](PHYSICS.md#walking-characters) for the SDK fields.
 
+### Fiber contact
+
+[First Touch](../examples/brush-game.ts) uses this rule to win when the plate touches any bristle. Its [replay](../examples/replays/brush-game.json) moves right and wins on tick 44. An idle player scores zero.
+
+```json
+{
+  "on": { "type": "strandSolid", "entity": "brush", "body": "shoe" },
+  "actions": [{ "type": "score", "amount": 1 }]
+}
+```
+
+The layer must list the owner in `dynamics.solidContacts`. Omit `body` to accept any configured owner. A rule matches once per tick with a recorded sweep or projection contact, even if multiple links touch. Set `once: true` on the rule for a single award across ticks. The SDK's `world.strandSolid(layer, body?)` returns a matching owner or `undefined`. A `strandSolid` breakpoint reads the same record in simulation and game traces.
+
 ### Beam triggers
 
 In [Switchline](GAME.md#switchline), a gate awards a point when the orb enters its beam. The gate uses the visible strip’s own center line. Moving, rotating or resizing the strip also moves or resizes the trigger.
