@@ -1078,3 +1078,25 @@ test('initial contact ordering checks competitor clearance at time zero even for
   }
   assert.equal(forecast?.timeSeconds, 0)
 })
+
+test('moving sphere distinguishes a sub-ulp starting gap from initial contact and grazing', async (t) => {
+  const w = await openPhysics(scene('sphere'))
+  t.after(() => w.free())
+  const y = 2 ** -30
+  const q: ShapeCast = { ...path, origin: [5, y, 0], maxDistance: 10, verify: true }
+  const [away, inward, tangent, short, outward] = w.castShapes([
+    q,
+    { ...q, direction: [-1, 0, 0] },
+    { ...q, direction: [0, -1, 0], maxDistance: y },
+    { ...q, direction: [0, -1, 0], maxDistance: y - 2 ** -83 },
+    { ...q, direction: [0, 1, 0] },
+  ])
+  assert.equal(away, null)
+  assert.equal(outward, null)
+  assert.equal(inward?.initialContact, false)
+  // (5-t)^2 + y^2 = 25 gives t = y^2/(10-t).
+  assert.equal(inward.distance, (y * y) / 10)
+  assert.equal(tangent?.distance, y)
+  assert.equal(tangent.initialContact, false)
+  assert.equal(short, null)
+})

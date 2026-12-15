@@ -6,7 +6,7 @@
 import json
 from fractions import Fraction
 from itertools import combinations
-from math import sqrt, cos, sin, pi
+from math import sqrt, cos, sin, pi, nextafter
 from pathlib import Path
 from random import Random
 import subprocess
@@ -107,6 +107,15 @@ check(
     "linear closest approach",
     [A > 0, 0 < t0, t0 < 1, A * t0 == -B, 0 <= u, u <= 1],
     A*u*u + 2*B*u + C >= A*t0*t0 + 2*B*t0 + C,
+)
+
+
+# For a convex quadratic with a first positive root t0, being outside
+# on the descending branch is equivalent to being before that root.
+check(
+    "sphere entry binary search",
+    [A > 0, C > 0, t0 > 0, A*t0*t0 + 2*B*t0 + C == 0, A*t0+B <= 0, u >= 0],
+    (u < t0) == And(A*u+B < 0, A*u*u + 2*B*u + C > 0),
 )
 
 
@@ -378,16 +387,16 @@ def compare_cast_order():
                         boxes["face"] = boxes["edge"]
                     query = dict(origin=xyz(-10, y), direction=xyz(1, 0),
                                  maxDistance=20, shape=dict(type="sphere", radius=2))
-                    cases.append(dict(boxes=boxes, query=query))
+                    cases.append(dict(centers=boxes, query=query))
                     # The capsule segment lies along the unused box axis, entirely
                     # inside that slab. Its closest distance equals the center's.
                     rotation = [[0, 0, 0], [-90, 0, 0], [0, 90, 0]][axis]
                     capsule = dict(type="capsule", radius=2, halfSegment=1, rotation=rotation)
-                    cases.append(dict(boxes=boxes, query=dict(query, shape=capsule)))
+                    cases.append(dict(centers=boxes, query=dict(query, shape=capsule)))
     hits = production("cast-order", cases)
     ties = 0
     for case, hit in zip(cases, hits, strict=True):
-        boxes, query = case["boxes"], case["query"]
+        boxes, query = case["centers"], case["query"]
         bounds, order = hit["bounds"], hit["order"]
         lower, upper = RealVal(bounds["lowerMm"]), RealVal(bounds["upperMm"])
         if not 0 < bounds["lowerMm"] <= bounds["upperMm"] <= query["maxDistance"]:
@@ -407,6 +416,44 @@ def compare_cast_order():
 
 
 compare_cast_order()
+
+
+def compare_sphere_boundary():
+    # Use the binary values sent to the runtime, including the adjacent
+    # floating-point distances bracketing each nonzero entry.
+    def exact(value):
+        return RealVal(str(Fraction(value)))
+
+    cases = []
+    for sign in (-1, 1):
+        for power in (26, 30, 48, 90, 200):
+            y = 2.0**-power
+            for direction, limit in [
+                ([sign, 0, 0], 10), ([-sign, 0, 0], 10),
+                ([0, 1, 0], 10), ([0, -1, 0], y),
+                ([0, -1, 0], nextafter(y, 0)), ([0, -1, 0], 10),
+            ]:
+                query = dict(origin=[5*sign, y, 0], direction=direction,
+                             maxDistance=limit, shape=dict(type="sphere", radius=2))
+                cases.append(dict(centers=dict(ball=[0, 0, 0]), target="sphere", query=query))
+    hits = production("cast-order", cases)
+    for case, hit in zip(cases, hits, strict=True):
+        q = case["query"]
+        coords = [exact(x) + u*d for x, d in zip(q["origin"], q["direction"])]
+        contact = sum(x*x for x in coords) <= 25
+        if hit is None:
+            if possible_until(contact, exact(q["maxDistance"])):
+                raise AssertionError(("missed sphere", case))
+        else:
+            t = hit["distance"]
+            if (not 0 < t <= q["maxDistance"] or hit["initialContact"]
+                    or possible_until(contact, exact(nextafter(t, 0)))
+                    or not possible_until(contact, exact(t))):
+                raise AssertionError(("incorrect sphere boundary", case, hit))
+    print(f"TypeScript matched {len(hits)} sphere boundaries at binary64 resolution")
+
+
+compare_sphere_boundary()
 
 
 def compare_pairs():

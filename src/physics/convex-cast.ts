@@ -1,4 +1,4 @@
-import { exactContact } from './exact-contact.js'
+import { exactContact, exactSphereEntry } from './exact-contact.js'
 import { Vector3, type Quaternion } from 'three'
 import { boxPathEntry } from './sphere-entry.js'
 import { sphereDistance } from './query.js'
@@ -92,11 +92,13 @@ export function sweepConvex(
 ): CastContact | null {
   const start = origin.clone().sub(center)
   const extent = probe.bound + target.bound
-  const roundoff = 64 * Number.EPSILON * (start.length() + extent)
+  const initial = start.length()
+  const roundoff = 64 * Number.EPSILON * (initial + extent)
   const eps = 1e-9 * Math.max(1, extent) + roundoff
   // Reject targets outside the bounding sphere of the closest path point.
   const projection = Math.max(0, Math.min(range, -start.dot(direction)))
-  if (start.clone().addScaledVector(direction, projection).length() > extent + eps) return null
+  const closestRadius = start.clone().addScaledVector(direction, projection).length()
+  if (closestRadius > extent + eps) return null
 
   if (!range) {
     const check = exactContact(probe, origin, target, center, eps * 4)
@@ -106,8 +108,16 @@ export function sweepConvex(
         : { distance: 0, initialContact: true, center: origin.toArray(), normal: null, point: null }
   }
   const radius = probe.radius + target.radius
-  if (probe.ball && target.ball && start.length() > radius) {
-    const distance = sphereDistance(start, direction, radius)
+  if (probe.ball && target.ball) {
+    const sensitive =
+      Math.abs(initial - radius) <= roundoff || Math.abs(closestRadius - radius) <= roundoff
+    const distance = sensitive
+      ? exactSphereEntry(origin, direction, center, probe.radius, target.radius, range)
+      : initial <= radius
+        ? 0
+        : sphereDistance(start, direction, radius)
+    if (distance === 0)
+      return { distance, initialContact: true, center: origin.toArray(), normal: null, point: null }
     if (distance > range) return null
     const normal = start.addScaledVector(direction, distance).normalize()
     return {

@@ -67,6 +67,12 @@ Run `TEST_LEAN=1 node --import tsx --test tests/shape-casts.test.ts` from the st
 
 The proof concerns rational coordinates and the distance formula. The [runtime predicate](../src/physics/exact-contact.ts) uses [binary64 decoding](../src/physics/dyadic.ts) shared with the certificate generators. The six comparisons test that implementation on selected inputs. They do not prove the decoder, shape fitting, witness rounding, detection between ticks or the numerical solver for rotated shapes.
 
+## Sphere entry at floating-point boundaries
+
+Run `uv run verification/contact.py`. The [Z3 checks](contact.py) prove the comparison used in the [sphere entry search](../src/physics/exact-contact.ts). For a convex quadratic with a positive value at zero and a positive first root, a nonnegative distance precedes that root exactly when the derivative is negative and the value is positive. This also covers a repeated root. Checking only the value could miss a transit that finishes before the query endpoint.
+
+The [fixture](cast-order.mjs) exercises the live query on 60 sphere paths. The center offset perpendicular to a 5 mm radius sum varies from 2⁻²⁶ to 2⁻²⁰⁰ mm. Z3 receives exact rational representations of the binary inputs. For each reported entry it checks that contact is possible by that distance and impossible by its immediate binary64 predecessor. For each miss it checks the full inclusive segment. These tests concern the normalized path supplied to the sphere solver. They do not bound errors from fitting shapes or transforming velocities.
+
 ## First contact between samples
 
 Write relative displacement as p + vu + au² over normalized time 0 ≤ u ≤ 1. Here v is relative velocity times the interval length, a is half the relative acceleration times its squared length, and r is the sum of radii for a sphere pair. Two spheres touch or overlap when squared displacement is at most r².

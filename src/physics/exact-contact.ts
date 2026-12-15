@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import type { Convex } from './convex-cast.js'
-import { scaledIntegers } from './dyadic.js'
+import { binaryTerm, scaledIntegers } from './dyadic.js'
 
 const zero = new Vector3()
 function core(c: Convex) {
@@ -79,4 +79,54 @@ export function exactContact(a: Convex, p: Vector3, b: Convex, q: Vector3, nearO
     iterations: 0,
     exact,
   }
+}
+
+// Solve A t² + 2 B t + C = 0 near the start, tangency or the range
+// endpoint. The first root can be far smaller than the rounding error of
+// the two terms in the usual quadratic formula. Test whether a given
+// binary64 value precedes entry using only integer products and shifts.
+export function exactSphereEntry(
+  origin: Vector3,
+  direction: Vector3,
+  center: Vector3,
+  r1: number,
+  r2: number,
+  range: number,
+) {
+  const { ints } = scaledIntegers([...origin, ...center, ...direction, r1, r2])
+  let a = 0n,
+    b = 0n,
+    c = -((ints[9] + ints[10]) ** 2n)
+  for (let i = 0; i < 3; i++) {
+    const p = ints[i] - ints[i + 3],
+      d = ints[i + 6]
+    a += d * d
+    b += p * d
+    c += p * p
+  }
+  if (c <= 0n) return 0
+  if (b >= 0n || b * b < a * c) return Infinity
+  // Only the descending branch outside the sphere precedes the first
+  // root. A positive value on the ascending branch is already past exit.
+  function before(bits: bigint) {
+    const { integer, power } = binaryTerm(bits)
+    const t = integer << BigInt(Math.max(0, power)),
+      scale = 1n << BigInt(Math.max(0, -power))
+    const slope = a * t + b * scale
+    return slope < 0n && (slope + b * scale) * t + c * scale * scale > 0n
+  }
+  const view = new DataView(new ArrayBuffer(8))
+  view.setFloat64(0, range)
+  let lo = 0n,
+    hi = view.getBigUint64(0)
+  if (before(hi)) return Infinity
+  // Nonnegative finite floats are sorted by their unsigned bit patterns.
+  // Return the first representable distance at or after entry.
+  while (hi - lo > 1n) {
+    const mid = (lo + hi) >> 1n
+    if (before(mid)) lo = mid
+    else hi = mid
+  }
+  view.setBigUint64(0, hi)
+  return view.getFloat64(0)
 }
