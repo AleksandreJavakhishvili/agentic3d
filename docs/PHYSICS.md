@@ -1137,7 +1137,7 @@ Choose `native` or `rapier` for `physics.backend`. Map a stable joint ID to two 
 | `hinge` | Rotation about `axis` in A-local space | `axisErrorRad`, `angleRad`, `speedRadS` |
 | `slider` | Translation along `axis` in A-local space | `rotationErrorRad`, `travelMm`, `speedMmS` |
 
-The axis is normalized. Angles wrap at ±π. A slider reports lateral anchor error in `gapMm` and signed travel separately. The other joint types report full mount separation. Inspect `frames[i].joints`, `samples[i].joints` in game traces or `world.jointState()` in a live world. Readings reflect numerical solver error. A disabled endpoint makes the joint inactive.
+The axis is normalized. Angles wrap at ±π. Equivalent quaternion signs give the same reading, with +π at an exact half turn. The native solver uses this same convention. Keep the solver revision with archived runs because a change in angle rounding can affect exact replay. A slider reports lateral anchor error in `gapMm` and signed travel separately. The other joint types report full mount separation. Inspect `frames[i].joints`, `samples[i].joints` in game traces or `world.jointState()` in a live world. Readings reflect numerical solver error. A disabled endpoint makes the joint inactive.
 
 Use a [joint crossing](SANDBOX.md#joint-crossings) as a simulation breakpoint or a game rule. For example, `"stop":{"kind":"joint","joint":"sweep","metric":"angleRad","at":0.5,"direction":"rising"}` stops at the first positive crossing of half a radian.
 
@@ -1171,7 +1171,7 @@ When both endpoints restrict rotation, the native solver builds angular equation
 
 For a [replayable joint certificate](../verification/README.md#replay-joint-controls-from-a-game), pass `"jointCertificate":{"tick":10,"throughTick":11,"check":true}` to `simulate` or `trace_game`. The packet includes every native velocity solve in that range, independent of pose stride. Pass its `packetId`, `sha256` and optional `leanSha256` to `verify_joints` to repeat the run and check the equations without changing the project.
 
-Add `"poseLimits":{"maxLinearMm":0.02,"maxAngularRad":0.001}` inside `jointCertificate` to check separation, constrained rotation and travel beyond stops at each recorded solve. These [version 9 checks](../verification/README.md#joint-pose-limits) measure slider stop violations directly from anchor positions and use a conservative angular proxy for rotation. Both digests bind the requested limits. Omitting them keeps version 7.
+Add `"poseLimits":{"maxLinearMm":0.02,"maxAngularRad":0.001}` inside `jointCertificate` to check separation, constrained rotation and travel beyond stops at each recorded solve. These [version 10 checks](../verification/README.md#joint-pose-limits) measure slider and hinge stop violations from the recorded mounts. The angular checks use a half-angle tangent proxy. Both digests bind the requested limits. Omitting them keeps version 7.
 
 To compare tolerances on identical samples, call [`review_joints`](../verification/README.md#review-saved-joint-observations) with the saved `packetId`, `sha256` and new `poseLimits`. The command checks a separate candidate without advancing the simulation or editing project history. Use the returned `certificate` for subsequent replay.
 

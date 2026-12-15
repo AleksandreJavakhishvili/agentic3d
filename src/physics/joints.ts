@@ -150,8 +150,12 @@ export type JointReading = {
 }
 
 export function hingeAngle(relative: Quaternion) {
-  const angle = 2 * Math.atan2(relative.x, relative.w)
-  return Math.atan2(Math.sin(angle), Math.cos(angle))
+  const { x, w } = relative
+  // Choose the same half-angle ray for q and -q. At an exact half turn
+  // use +π for either sign. The zero projection has no defined twist.
+  if (x === 0) return 0
+  if (w === 0) return Math.PI
+  return 2 * Math.atan2(w < 0 ? -x : x, Math.abs(w))
 }
 
 // Half-angle ratios retain small rotations even if a dot product rounds

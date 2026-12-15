@@ -572,6 +572,7 @@ The action fires after tick 162. The slider target changes from 0 to 20 mm for t
 
 - `tick` starts at 1. `throughTick` is inclusive and defaults to `tick`. Each configured substep must have at least one active joint solve. Early termination before the end of the range, missing substeps, more than 512 solves or over 1 MiB of observations fail the request.
 - The result gives paths to the effective scene, observations and generated Lean file. By default the status is `unchecked`. Set `check:true` to run Lean. A rejected solve includes its one-based `failedTick` and `failedSubstep` when the failing sample is known.
+- Version 10 checks limited hinge travel from the relative mount rotation and checks the sign of near-wrap coordinates.
 - Version 9 measures distance to a limited slider’s permitted segment using the two recorded mounts.
 - Version 8 adds [pose limits](#joint-pose-limits) when requested.
 - Version 7 adds the optional [exponential motor proposal](#verify-exponential-joint-controls). Versions 1–6 reject proposals.
@@ -644,13 +645,17 @@ For a limited slider, [SliderPose.lean](lean/SliderPose.lean) measures the dista
 
 Version 8 used the reported slider coordinate to measure excess travel. An independent [geometry check](#joint-geometry) allows 10⁻⁸ mm of coordinate error. That can mask smaller stop violations. The [regression test](../tests/joint-pose.test.ts) shifts an anchor by 2⁻²⁸ mm while keeping reported travel at zero. Version 8 accepts a 10⁻¹⁰ mm limit and version 9 rejects it. Review older recordings to apply the new check.
 
-[JointPose.lean](lean/JointPose.lean) measures perpendicular separation for unlimited sliders and full anchor separation for other joints. Ball joints allow any rotation. Hinges discard local X twist and measure swing. Excess of the reported hinge angle beyond its stops contributes in quadrature to the swing check, subject to the separate twist tolerance below. Fixed and slider joints use the full relative rotation.
+[JointPose.lean](lean/JointPose.lean) measures perpendicular separation for unlimited sliders and full anchor separation for other joints. Ball joints allow any rotation. Hinges discard local X twist and measure swing. Versions 8 and 9 use the reported hinge angle to estimate excess travel. Fixed and slider joints use the full relative rotation.
+
+[HingePose.lean](lean/HingePose.lean) reconstructs the relative quaternion and projects it onto the local X twist plane. The sign of x·w selects the lower or upper stop. At w = 0 a nonsingular twist uses +π. For twists beyond a quarter turn the reported coordinate must agree with this branch. This closes a gap where a pose near −π and a reported +π could pass the earlier half-angle alignment check even with travel limited to [0, π].
+
+The verifier compares the projected direction with the stop’s half-angle direction using the same integer series as the [geometry check](#joint-geometry). It treats binary64 π as an exact half turn. Outside the stop the cross product divided by the dot product gives a half-angle tangent for excess twist. The squared angular test combines the swing and excess proxies in quadrature. The kernel verifies the squared norm identity for the two direction products. The interpretation in radians still depends on the series approximation. A zero remaining allowance can reject a pose at a rounded boundary.
 
 Lean compares squared quantities by integer cross multiplication. The angular proxy is 2 tan(θ/2), which can reject a rotation close to the requested limit even if its angle in radians would pass. A singular half-turn fails the constrained rotation check. The trigonometric interpretation is outside the kernel proof. The bounds cover sampled poses at velocity solves only. Motion between samples and subsequent position corrections remain outside the certificate.
 
 ### Review saved joint observations
 
-Use `review_joints` through the CLI, MCP or SDK to try another pair of limits on the same observations. It accepts native recording versions 6–9, checks the supplied observation digest and the saved scene digest, and exports a separate version 9 packet. The new pair replaces both previous limits. Keep the original packet to reproduce its verdict. The returned `manifest` points to a JSON comparison of packet IDs, observation digests, versions and limits.
+Use `review_joints` through the CLI, MCP or SDK to try another pair of limits on the same observations. It accepts native recording versions 6–10, checks the supplied observation digest and the saved scene digest, and exports a separate version 10 packet. The new pair replaces both previous limits. Keep the original packet to reproduce its verdict. The returned `manifest` points to a JSON comparison of packet IDs, observation digests, versions and limits.
 
 ```ts
 const { packetId, sha256 } = trace.jointCertificate

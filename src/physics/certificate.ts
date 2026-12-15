@@ -245,6 +245,7 @@ export async function specification(
     | 'JointGeometry'
     | 'JointPose'
     | 'SliderPose'
+    | 'HingePose'
     | 'JointSetup'
     | 'Motor'
     | 'Contact'

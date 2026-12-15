@@ -431,7 +431,7 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
     check: false,
   })
   assert.equal(candidate.sceneReplayed, false)
-  assert.equal(candidate.version, 9)
+  assert.equal(candidate.version, 10)
   assert.notEqual(candidate.sha256, sha256)
   const verified = await call('verify_joints', {
     packetId: candidate.packetId,

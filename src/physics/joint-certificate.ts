@@ -16,10 +16,11 @@ export const jointVersion = z.union([
   z.literal(7),
   z.literal(8),
   z.literal(9),
+  z.literal(10),
 ])
 export type JointVersion = z.infer<typeof jointVersion>
 export const defaultJointVersion = 7
-export const latestJointVersion = 9
+export const latestJointVersion = 10
 export const poseLimits = z
   .strictObject({
     maxLinearMm: z.number().nonnegative(),
@@ -326,9 +327,13 @@ export function jointStatements(
         version >= 9 && r.type === 'slider' && r.limited
           ? `Joint.segmentBound ${s} ${n(bounds.maxLinearMm)} ${[...travel.slice(1), ...mounts].join(' ')}`
           : `Joint.linearBound ${s} ${n(bounds.maxLinearMm)} ${args}`
+      const angular =
+        version >= 10 && r.type === 'hinge' && r.limited
+          ? `Joint.hingeBound ${s} ${n(bounds.maxAngularRad)} ${[...travel, ...mounts].join(' ')}`
+          : `Joint.angularBound ${s} ${n(bounds.maxAngularRad)} ${args}`
       lines.push(
         `theorem jointLinear${index}_${i} : ${linear} = true := by decide +kernel`,
-        `theorem jointAngular${index}_${i} : Joint.angularBound ${s} ${n(bounds.maxAngularRad)} ${args} = true := by decide +kernel`,
+        `theorem jointAngular${index}_${i} : ${angular} = true := by decide +kernel`,
       )
     }
     if (r.setup) {
@@ -425,6 +430,7 @@ export async function jointSource(
   if (version >= 3) specs.push(await specification('JointGeometry'))
   if (bounds) specs.push(await specification('JointPose'))
   if (version >= 9) specs.push(await specification('SliderPose'))
+  if (version >= 10) specs.push(await specification('HingePose'))
   if (version >= 4) specs.push(await specification('JointSetup'))
   if (version >= 5 && samples.some((sample) => sample.bodies.some((b) => b.rotationAxis)))
     specs.push(await specification('RotationReaction'), await specification('ConstrainedJoint'))

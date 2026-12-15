@@ -2,6 +2,8 @@ import './isolated.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
+import { Quaternion } from 'three'
+import { hingeAngle } from '../src/physics/joints.js'
 import { checkContactSource } from '../src/physics/certificate.js'
 import { evaluate, openStudio, openPhysics, jointSource, type JointSolve } from '../src/sdk.js'
 import { jointPacket } from '../src/physics/joint-packet.js'
@@ -21,7 +23,7 @@ test('pose limits are pinned in joint observations and regenerated equations', a
   assert.ok(proof)
   const { packetId, sha256, leanSha256 } = proof
   const result = await studio.call('verify_joints', { packetId, sha256, leanSha256, check })
-  assert.equal(result.version, 9)
+  assert.equal(result.version, 10)
   assert.equal(result.sceneReplayed, true)
   assert.equal(result.status, check ? 'verified' : 'unchecked')
   assert.equal(result.poseChecks, 12)
@@ -139,7 +141,7 @@ test('review preserves observations and can tighten a previous certificate witho
   assert.equal(await readFile(parent.observations, 'utf8'), original)
   assert.deepEqual(JSON.parse(await readFile(second.observations, 'utf8')), {
     ...JSON.parse(original),
-    version: 9,
+    version: 10,
     poseLimits: tight,
   })
   const replay = await studio.call('verify_joints', {
@@ -200,5 +202,73 @@ example : checkSegment 0 0 0 = true := by decide +kernel
 `
     const exact = await checkContactSource(source + edges)
     assert.equal(exact.status, 'verified', JSON.stringify(exact))
+  },
+)
+
+test('hinge twist uses a single branch for equivalent quaternion signs', () => {
+  for (const [x, w] of [
+    [0, 1],
+    [1, 0],
+    [1, 2 ** -50],
+    [-1, 2 ** -50],
+    [2 ** -60, 1],
+    [-(2 ** -60), 1],
+  ]) {
+    const angle = hingeAngle(new Quaternion(x, 0, 0, w))
+    assert.equal(angle, hingeAngle(new Quaternion(-x, 0, 0, -w)))
+    assert.equal(angle, w === 0 ? Math.PI : 2 * Math.atan2(x, w))
+  }
+})
+
+test(
+  'limited hinge verification measures stop excess on the actual twist branch',
+  { skip: !check },
+  async () => {
+    const scene = conflictingMounts('angular')
+    const joints = scene.physics!.joints!
+    joints.first = { ...joints.first, type: 'hinge', axis: [1, 0, 0], limits: [0, Math.PI] }
+    const samples: JointSolve[] = []
+    const world = await openPhysics(evaluate(scene), { onJointSolve: (s) => samples.push(s) })
+    try {
+      world.step()
+    } finally {
+      world.free()
+    }
+    function pose(x: number, w: number, reported: number, limits: [number, number] = [0, Math.PI]) {
+      const sample = structuredClone(samples[0])
+      const joint = sample.joints.find((j) => j.name === 'first')!
+      joint.mounts![0].orientation = [-x, 0, 0, w]
+      joint.control!.coordinate = reported
+      joint.control!.limits = limits
+      return sample
+    }
+    const bounds = { maxLinearMm: 0, maxAngularRad: 0 }
+    const rounded = pose(-(2 ** -31), 1, 0)
+    const wrapped = pose(-1, 2 ** -40, Math.PI)
+    const opposite = pose(1, 2 ** -40, -Math.PI, [-Math.PI, Math.PI])
+    const invalid = [rounded, wrapped, opposite]
+    const prior = await checkContactSource(await jointSource(invalid, 9, bounds))
+    assert.equal(prior.status, 'verified', JSON.stringify(prior))
+    for (const sample of invalid) {
+      const result = await checkContactSource(await jointSource([sample], 10, bounds))
+      assert.equal(result.status, 'rejected', JSON.stringify(result))
+      assert.equal(result.failedCheck, 'jointAngular')
+    }
+    const valid = [
+      pose(1, 0, Math.PI),
+      pose(-1, 0, Math.PI),
+      pose(-1, 2 ** -40, -Math.PI, [-Math.PI, 0]),
+      pose(1, -(2 ** -40), -Math.PI, [-Math.PI, 0]),
+      pose(Math.sin(0.3), Math.cos(0.3), 0.6, [0, 0.7]),
+    ]
+    const within = [1, -1].map((sign) =>
+      pose(sign * Math.sin(0.55), Math.cos(0.55), sign * 1.1, [-1, 1]),
+    )
+    const tolerance = await checkContactSource(
+      await jointSource(within, 10, { ...bounds, maxAngularRad: 0.101 }),
+    )
+    assert.equal(tolerance.status, 'verified', JSON.stringify(tolerance))
+    const accepted = await checkContactSource(await jointSource(valid, 10, bounds))
+    assert.equal(accepted.status, 'verified', JSON.stringify(accepted))
   },
 )
