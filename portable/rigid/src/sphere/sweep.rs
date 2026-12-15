@@ -3,7 +3,7 @@
 use super::{add, dot, local, rotate, sub, vec3, Shape, Solid, Q, V};
 use crate::geometry::lerp;
 
-const PRECISION: f64 = 1. / 16777216.;
+use crate::entry::PRECISION;
 fn length(v: V) -> f64 {
     dot(&v, &v).sqrt()
 }
@@ -72,48 +72,6 @@ fn duration(d: f64, speed: f64) -> f64 {
 fn span_clear(a: f64, b: f64, loss: f64) -> bool {
     a >= 0. && b >= 0. && (loss <= a + b || (a.sqrt() + b.sqrt()).powi(2) >= loss)
 }
-struct Search<F> {
-    sample: F,
-    arc: f64,
-    travel: f64,
-    lower: f64,
-    budget: usize,
-}
-impl<F: Fn(f64) -> Option<Sample>> Search<F> {
-    fn clear(&self, a: Sample, b: Sample, w: f64) -> bool {
-        a.gap + b.gap >= w * self.travel
-            || a.forward + b.backward >= w
-            || (span_clear(a.left, b.left, w * (b.va - a.va + 2. * self.arc))
-                && span_clear(a.right, b.right, w * (b.vb - a.vb + 2. * self.arc)))
-    }
-    fn find(
-        &mut self,
-        lo: f64,
-        hi: f64,
-        a: Sample,
-        b: Sample,
-        depth: u32,
-    ) -> Result<Option<(f64, Sample)>, ()> {
-        if b.gap >= 0. && self.clear(a, b, hi - lo) {
-            return Ok(None);
-        }
-        let earliest = lo.min(self.lower);
-        let done = b.gap < 0.
-            && (hi - earliest <= PRECISION || (depth >= 24 && lo - earliest >= PRECISION));
-        if done || depth >= 42 || self.budget == 0 {
-            self.lower = earliest;
-            return Ok((b.gap < 0.).then_some((hi, b)));
-        }
-        self.budget -= 1;
-        let mid = (lo + hi) * 0.5;
-        let m = (self.sample)(mid).ok_or(())?;
-        if let Some(hit) = self.find(lo, mid, a, m, depth + 1)? {
-            return Ok(Some(hit));
-        }
-        self.find(mid, hi, m, b, depth + 1)
-    }
-}
-
 // Final solid(11), initial center and quaternion(7), initial and final
 // link endpoints(12), radii(2), tolerance, angular travel bound.
 // Output lower, upper, link parameter, normal, arm, transported normal.
@@ -174,19 +132,17 @@ pub fn run(p: &mut [f64]) -> i32 {
         return 0;
     }
     let Some(end) = sample(1.) else { return -1 };
-    let mut search = Search {
-        sample,
-        travel,
-        arc,
-        lower: f64::INFINITY,
-        budget: 256,
+    let clear = |a: Sample, b: Sample, w: f64| {
+        a.gap + b.gap >= w * travel
+            || a.forward + b.backward >= w
+            || (span_clear(a.left, b.left, w * (b.va - a.va + 2. * arc))
+                && span_clear(a.right, b.right, w * (b.vb - a.vb + 2. * arc)))
     };
-    let (time, hit) = match search.find(0., 1., start, end, 0) {
-        Err(()) => return -1,
-        Ok(None) => return if search.lower.is_finite() { 2 } else { 0 },
-        Ok(Some(pair)) => pair,
+    let result = crate::entry::first(sample, clear, |s| s.gap, start, end, 42);
+    let Ok((lower, hit)) = result else { return -1 };
+    let Some((time, hit)) = hit else {
+        return if lower.is_finite() { 2 } else { 0 };
     };
-    let lower = search.lower;
     let Sample { n, t, .. } = hit;
     let point = lerp(lerp(a, c, time), lerp(b, d, time), t);
     let arm = add(

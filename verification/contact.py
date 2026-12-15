@@ -718,7 +718,7 @@ def compare_pairs():
                     for a, b, c, d in zip(first[1], first[i], second[1], second[j])
                 )
                 # Match the production squared-gap tolerance. No sweep, determinant
-                # or minimizer code is shared with TypeScript.
+                # or minimizer code is shared with the Rust solver.
                 ra, rb = case["radii"]
                 deficit = (ra * (1 - s) + rb * (1 - t)) ** 2 - distance2
                 solver.add(deficit > min(ra, rb) ** 2 * 1e-10)
@@ -757,7 +757,7 @@ def compare_pairs():
         elif maximum or "worstOverlap" in report:
             raise AssertionError(report)
     hits = sum(row["detected"] for row in results)
-    print(f"TypeScript matched {len(results)} exact pair decisions ({hits} contacts), link counts and residual bounds")
+    print(f"Rust matched {len(results)} exact pair decisions ({hits} contacts), link counts and residual bounds")
 
 
 compare_pairs()
@@ -851,7 +851,7 @@ def compare_strand_sweeps():
             upper = RealVal(str(Fraction(time)))
             if possible(upper - RealVal("1e-7")) or not possible(upper):
                 raise AssertionError((case, report))
-    print(f"TypeScript matched {len(cases)} exact moving strand decisions ({hits} entries within 1e-7)")
+    print(f"Rust matched {len(cases)} exact moving strand decisions ({hits} entries within 1e-7)")
 
 
 compare_strand_sweeps()

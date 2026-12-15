@@ -39,6 +39,17 @@ Run `node --import tsx benchmarks/physics/rigid-boxes.mjs` for 20,000 seeded pai
 
 The [sphere and link kernel](../portable/rigid/src/sphere.rs) computes signed contact against spheres, oriented boxes and finite cylinders. It also locates the deepest point of a linearly tapered segment. The [strand solver](../portable/rigid/src/sphere/strand.rs) processes up to 256 two-link strands per batch against a rigid body. Each lower link is corrected before its tip. Inspection reports penetration without applying corrections. The host selects candidate links and applies impulses in strand order. The [Rust continuous search](../portable/rigid/src/sphere/sweep.rs) brackets first penetration against translating and rotating solids. It returns a separate flag for unresolved intervals. Rotation follows a constant-speed shortest arc. Both backends use these kernels for shared features such as sensors, beams and live fiber collisions. Offline games with physics embed the rigid WebAssembly module even when Rapier steps the world.
 
+The [fiber pair solver](../portable/rigid/src/pairs.rs) handles self contact and interactions across layers. It freezes link bounds per pass, checks transverse masks above 2,047 links and applies corrections in sweep order. Continuous search shares the [entry bracket](../portable/rigid/src/entry.rs) with solid contacts. Free strand velocity changes stay in Rust. For coupled roots, the host consumes ordered witnesses and applies impulses through the active rigid backend before restoring link lengths. [Exact checks](../verification/README.md#connecting-equations-to-the-engine) cover 256 static and 96 moving fixtures.
+
+Run `node --import tsx benchmarks/physics/rigid-press.mjs --pairs` and repeat with `--ccd`. These Apple Silicon medians cover 120 ticks after warmup, excluding sampling and rendering. The same benchmark script ran against c903a4c and the Rust implementation. All four hashes of nodes and layer summaries sampled every 20 ticks matched.
+
+| Strands per brush | Continuous | Before (ms) | Rust (ms) |
+| ---: | :---: | ---: | ---: |
+| 96 | off | 37.6 | 24.8 |
+| 513 | off | 385.7 | 263.4 |
+| 96 | on | 73.5 | 38.2 |
+| 513 | on | 1570.2 | 577.0 |
+
 Use `node --import tsx benchmarks/physics/rigid-press.mjs --ccd` for 240 ticks with continuous detection. On Apple Silicon the median of five measured runs after warmup fell from 444 to 289 ms for 120 strands and from 1,646 to 1,074 ms for 513 strands against 4cbb69a using the same benchmark script. Hashes of sampled nodes and state every 20 ticks matched for both counts. These are local simulation timings excluding rendering.
 
 Run `node --import tsx benchmarks/physics/rigid-spheres.mjs` with an optional path to a trusted prior studio checkout. All 6,000 single and 6,000 tapered queries matched b12b879 exactly in a macOS arm64 run. Single-query batches took 0.42 ms versus 0.36 ms before. Tapered queries took 5.95 ms versus 9.97 ms. These are totals for each set of 6,000.

@@ -1,17 +1,3 @@
-// For fixed link coordinates the relative center moves linearly in time.
-// The squared gap equals its endpoint chord minus u(1-u) times squared
-// relative travel. Endpoint minima and an upper travel bound therefore
-// exclude a whole interval when sqrt(left) + sqrt(right) >= travel.
-export function strandEntry(gap: (t: number) => number, travel: number, start: number, end: number) {
-  return firstEntry(
-    gap,
-    travel,
-    start,
-    end,
-    (a, b, width) => Math.sqrt(a) + Math.sqrt(b) >= width * travel,
-  )
-}
-
 // Search left first. A negative gap witnesses penetration. The caller
 // supplies a conservative exclusion test for two nonnegative samples.
 export function firstEntry<T extends number | { gap: number }>(

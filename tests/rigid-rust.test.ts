@@ -29,6 +29,61 @@ import { replay } from '../src/game/session.js'
 import example from '../examples/physics.json' with { type: 'json' }
 
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+test('grouped fiber passes match in native and WASM across memory growth and masked blocks', () => {
+  const count = 1026,
+    nodes = 45,
+    old = nodes + count * layout.stride,
+    flags = old + count * layout.stride,
+    events = flags + count
+  const native = fixedBatch('pairs_v1', events + count * 6)
+  const web = fixedBatch('pairs_v1', native.packet.length, wasm)
+  const p = native.packet
+  p.set([2, count, 0, 1, 0])
+  for (let layer = 0; layer < 2; layer++) {
+    p.set([count / 2, 0.25, 1 + layer, 0, 1, 1, 1], 5 + layer * 20)
+    for (let j = 0; j < count / 2; j++) {
+      const i = j + (layer * count) / 2
+      for (const [base, z] of [
+        [nodes, 1],
+        [old, -1],
+      ]) {
+        const start = base + i * layout.stride
+        for (const [k, x] of [
+          [layout.baseIndex, -1],
+          [layout.joint, 0],
+          [layout.tip, 1],
+        ]) {
+          p.set(layer ? [4 * j, x, 0] : [4 * j + x, 0, z], start + k)
+        }
+      }
+      if (!layer) p[events + i * 6 + 2] = p[events + i * 6 + 5] = 2
+    }
+  }
+  function compare() {
+    web.packet.set(p)
+    const result = native.run()
+    assert.equal(web.run(), result)
+    assert.deepEqual(web.packet, p)
+    return result
+  }
+  const original = p.slice()
+  assert.equal(compare(), 0)
+  assert.ok(p[13] >= count / 2)
+  assert.equal(p[13], p[33])
+  assert.ok(p.subarray(flags, events).every((x) => x === 1))
+  assert.ok(p[events + 2] < 2)
+  p.set(original)
+  p[2] = -1
+  p[nodes + layout.joint + 2] = 0
+  const before = p.slice(nodes)
+  assert.equal(compare(), 0)
+  assert.ok(p[16] > 0)
+  assert.equal(p[16], p[17])
+  assert.deepEqual(p.subarray(nodes), before)
+  p[5] = count + 1
+  assert.equal(compare(), -1)
+})
+
 test('strand batches preserve inspection, projection and inactive rows on both targets', () => {
   const { stride, baseIndex, normalIndex, joint, tip } = layout
   const count = 256,

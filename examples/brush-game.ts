@@ -5,7 +5,7 @@ export function brushGame(backend: 'native' | 'rapier' = 'native') {
   base.fibers.brush.count = 120
   const { brush } = base.fibers
   if (!('dynamics' in brush)) throw Error('First Touch requires a dynamic brush')
-  const fibers = { brush: { ...brush, dynamics: { ...brush.dynamics, ccd: true } } }
+  const fibers = { brush: { ...brush, dynamics: { ...brush.dynamics, ccd: true, selfCollision: true } } }
   base.parts.shoe.position = [-42, 0, 9]
   return {
     ...base,

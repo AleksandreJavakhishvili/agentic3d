@@ -1,6 +1,5 @@
 import type { strandReaction } from './strand-reaction.js'
-import { strandEntry } from './strand-sweep.js'
-import { linkMasks } from './link-masks.js'
+import { fixedBatch } from './rigid-runtime.js'
 import { type Matrix4, Vector3 } from 'three'
 
 // Two lengths, four world-space rest vectors, then current and previous
@@ -14,7 +13,7 @@ export const layout = {
   joint: 14,
   tip: 20,
 }
-const { stride, baseIndex, joint, tip } = layout
+const { stride, baseIndex } = layout
 
 type ContactLayer = {
   name: string
@@ -51,16 +50,17 @@ export function strandContacts(inputs: ContactLayer[], reaction?: ReturnType<typ
   type Layer = (typeof layers)[number]
   const owners = new Array<Layer>(count)
   for (const layer of layers) owners.fill(layer, layer.start, layer.start + layer.data.length / stride)
-  const origin = layers[0].data
-  const order = Uint32Array.from({ length: 2 * count }, (_, i) => i)
-  const bounds = new Float64Array(order.length * 6)
-  const masks = order.length >= 2048 ? linkMasks(order, bounds) : undefined
-  const touched = new Uint8Array(count)
+  const header = 20
+  const nodes = 5 + header * layers.length
+  const previous = nodes + count * stride
+  const flags = previous + (continuous ? count * stride : 0)
+  const events = flags + count
+  let capacity = reaction ? Math.max(16, count) : 0
+  const freeSweep = continuous && !reaction
+  let batch = fixedBatch('pairs_v1', events + (freeSweep ? 6 * count : 8 * capacity))
+  const touched = new Float64Array(count)
   const a = new Vector3(),
     b = new Vector3(),
-    u = new Vector3(),
-    v = new Vector3(),
-    w = new Vector3(),
     n = new Vector3()
   let reports: Map<Layer, Residual> | undefined
   let substep = 0,
@@ -77,40 +77,6 @@ export function strandContacts(inputs: ContactLayer[], reaction?: ReturnType<typ
       layer.collisionPasses = 0
     }
     touched.fill(0)
-  }
-  function mark(i: number) {
-    const layer = owners[i]
-    layer.changed = true
-    if (!touched[i]) {
-      touched[i] = 1
-      layer.contactingStrands++
-    }
-  }
-  // Each link runs from the middle ring to a point (fixed root or tip).
-  // Minimize |w+s*u-t*v|² - (ra*(1-s)+rb*(1-t))² over the unit square.
-  // Check each edge and the interior stationary point. This also catches
-  // parallel overlaps where the nearest centerline points have zero width.
-  let s = 0,
-    t = 0,
-    best = 0
-  let ra = 0,
-    rb = 0
-  function width(x: number, y: number) {
-    return ra === rb ? ra * (2 - x - y) : ra * (1 - x) + rb * (1 - y)
-  }
-  function candidate(x: number, y: number) {
-    const gap =
-      n.copy(w).addScaledVector(u, x).addScaledVector(v, -y).lengthSq() -
-      (ra === rb ? ra * ra * (2 - x - y) ** 2 : width(x, y) ** 2)
-    if (gap < best) {
-      best = gap
-      s = x
-      t = y
-    }
-  }
-  function boundary(curvature: number, slope: number) {
-    if (curvature <= 0) return curvature + 2 * slope < 0 ? 1 : 0
-    return Math.min(1, Math.max(0, -slope / curvature))
   }
   function move(data: Float64Array, index: number, weight: number) {
     for (let k = 0; k < 3; k++) data[index + k] += weight * n.getComponent(k)
@@ -130,61 +96,6 @@ export function strandContacts(inputs: ContactLayer[], reaction?: ReturnType<typ
       depthMm: number
     }
   }
-  function record(
-    residual: Residual,
-    firstLink: number,
-    secondLink: number,
-    x: number,
-    y: number,
-    secondLayer?: string,
-  ) {
-    residual.overlappingLinks++
-    if (secondLayer) residual.crossLayerLinks++
-    if (-best <= residual.maxSquaredDeficitMm2) return
-    residual.maxSquaredDeficitMm2 = -best
-    residual.worstOverlap = {
-      firstLink,
-      secondLink,
-      s: x,
-      t: y,
-      ...(secondLayer ? { secondLayer } : {}),
-      depthMm: width(s, t) - n.copy(w).addScaledVector(u, s).addScaledVector(v, -t).length(),
-    }
-  }
-  const startA = new Vector3(),
-    startB = new Vector3(),
-    startU = new Vector3(),
-    startV = new Vector3(),
-    startW = new Vector3(),
-    deltaU = new Vector3(),
-    deltaV = new Vector3(),
-    deltaW = new Vector3()
-  function atTime(fraction: number) {
-    u.copy(startU).addScaledVector(deltaU, fraction)
-    v.copy(startV).addScaledVector(deltaV, fraction)
-    w.copy(startW).addScaledVector(deltaW, fraction)
-    return minimum()
-  }
-  function minimum() {
-    const A = u.lengthSq() - ra * ra,
-      B = -u.dot(v) - ra * rb,
-      C = v.lengthSq() - rb * rb,
-      D = w.dot(u) + ra * (ra + rb),
-      E = -w.dot(v) + rb * (ra + rb)
-    const tolerance = -(Math.min(ra, rb) ** 2) * 1e-10
-    const det = A * C - B * B
-    best = Infinity
-    if (det > 0 && A > 0) {
-      const x = (B * E - C * D) / det,
-        y = (B * D - A * E) / det
-      if (x >= 0 && x <= 1 && y >= 0 && y <= 1) candidate(x, y)
-    }
-    candidate(0, boundary(C, E))
-    candidate(1, boundary(C, E + B))
-    candidate(boundary(A, D), 0)
-    candidate(boundary(A, D + B), 1)
-    return best - tolerance
-  }
   function speed(layer: Layer, i: number, weight: number, coupled: boolean) {
     const k = (i >> 1) * 6
     const middle = a.fromArray(layer.velocity!, k).dot(n)
@@ -203,210 +114,129 @@ export function strandContacts(inputs: ContactLayer[], reaction?: ReturnType<typ
             .dot(n)
     return middle * (1 - weight) + end * weight
   }
-  function project(
-    i: number,
-    j: number,
-    left: Layer,
-    right: Layer,
-    inspect: boolean,
-    velocityPass: boolean,
-  ) {
+  // Positions have already been projected. Ordered reactions read only
+  // the fixed roots and velocities, which are unchanged by projection.
+  function respond(packet: Float64Array, offset: number) {
+    const firstId = packet[offset],
+      secondId = packet[offset + 1]
+    const left = owners[firstId >> 1],
+      right = owners[secondId >> 1]
+    const i = firstId - 2 * left.start,
+      j = secondId - 2 * right.start
     const ai = (i >> 1) * stride,
       bi = (j >> 1) * stride
-    ra = left.radius
-    rb = right.radius
-    a.fromArray(left.data, ai + joint)
-    b.fromArray(right.data, bi + joint)
-    u.fromArray(left.data, ai + (i & 1 ? tip : baseIndex)).sub(a)
-    v.fromArray(right.data, bi + (j & 1 ? tip : baseIndex)).sub(b)
-    w.subVectors(a, b)
-    const sweep = velocityPass && (left.ccd || right.ccd)
-    let fraction: number | undefined
-    if (sweep) {
-      const initialA = left.previous!,
-        initialB = right.previous!
-      startA.fromArray(initialA, ai + joint)
-      startB.fromArray(initialB, bi + joint)
-      startU.fromArray(initialA, ai + (i & 1 ? tip : baseIndex)).sub(startA)
-      startV.fromArray(initialB, bi + (j & 1 ? tip : baseIndex)).sub(startB)
-      startW.subVectors(startA, startB)
-      deltaW.subVectors(w, startW)
-      deltaU.subVectors(u, startU)
-      deltaV.subVectors(v, startV)
-      // Squared relative travel is convex in both link coordinates.
-      // Its maximum over the unit square occurs at a corner.
-      const travel = Math.sqrt(
-        Math.max(
-          deltaW.lengthSq(),
-          n.copy(deltaW).add(deltaU).lengthSq(),
-          n.copy(deltaW).sub(deltaV).lengthSq(),
-          n.copy(deltaW).add(deltaU).sub(deltaV).lengthSq(),
-        ),
-      )
-      const end = minimum()
-      const start = atTime(0)
-      const hit = strandEntry(atTime, travel, start, end)
-      fraction = hit?.fraction
-      if (hit?.limited) {
-        left.sweepLimitHits++
-        if (left !== right) right.sweepLimitHits++
-      }
-      if (fraction !== undefined) atTime(fraction)
-      else {
-        if (end >= 0) return false
-        atTime(1)
-      }
-    } else if (minimum() >= 0) return false
-    if (inspect) {
-      record(reports!.get(left)!, i, j, s, t, left === right ? undefined : right.name)
-      if (left !== right) record(reports!.get(right)!, j, i, t, s, left.name)
-      return true
-    }
-    n.copy(w).addScaledVector(u, s).addScaledVector(v, -t)
-    const d = n.length()
-    if (d < 1e-10) {
-      n.crossVectors(u, v)
-      if (n.lengthSq() < 1e-20) {
-        if (Math.abs(u.x) < Math.abs(u.z)) n.set(0, u.z, -u.y)
-        else n.set(-u.y, u.x, 0)
-        if (!n.lengthSq()) n.set(1, 0, 0)
-      }
-    }
+    const s = packet[offset + 2],
+      t = packet[offset + 3]
+    n.fromArray(packet, offset + 4)
+    const inverseEffectiveMass = packet[offset + 7]
     const p = 1 - s,
       q = 1 - t,
       r = i & 1 ? s : 0,
       h = j & 1 ? t : 0
-    // A common mass scale cancels. Keep equal-mass arithmetic identical
-    // even for non-unit weights, including all self contacts.
     const equal = left.inverseMass === right.inverseMass
-    const invLeft = equal ? 1 : left.inverseMass
-    const invRight = equal ? 1 : right.inverseMass
-    const inverseEffectiveMass = invLeft * p * p + invRight * q * q + invLeft * r * r + invRight * h * h
-    let distance = d
-    if (fraction !== undefined) {
-      // Preserve tangential displacement. Constrain only the remaining
-      // approach along the incoming normal at the swept witness.
-      n.normalize()
-      distance += (1 - fraction) * (n.dot(deltaW) + s * n.dot(deltaU) - t * n.dot(deltaV))
-      if (distance >= width(s, t)) return false
-      for (const layer of left === right ? [left] : [left, right]) {
-        layer.sweptCorrections++
-        layer.firstSweepFraction = Math.min(layer.firstSweepFraction, (substep + fraction) / substeps)
-      }
+    const invLeft = equal ? 1 : left.inverseMass,
+      invRight = equal ? 1 : right.inverseMass
+    if (!left.velocity || !right.velocity) throw Error('Missing strand velocity')
+    const first =
+      !(i & 1) && reaction
+        ? reaction.root(left.body, left.data, ai + baseIndex, s, left.name)
+        : undefined
+    const second =
+      !(j & 1) && reaction
+        ? reaction.root(right.body, right.data, bi + baseIndex, -t, right.name)
+        : undefined
+    const response =
+      first || second
+        ? reaction!.response(n, first, second, equal ? (left.relativeMass ?? 1) : 1)
+        : undefined
+    const approach =
+      speed(left, i, s, !!first?.dynamic) -
+      speed(right, j, t, !!second?.dynamic) +
+      (response?.speed ?? 0)
+    if (approach < 0) {
+      const impulse = -approach / (inverseEffectiveMass + (response?.inverseMass ?? 0))
+      response?.apply(impulse)
+      const x = (i >> 1) * 6,
+        y = (j >> 1) * 6
+      move(left.velocity, x, invLeft * p * impulse)
+      move(right.velocity, y, -invRight * q * impulse)
+      if (r) move(left.velocity, x + 3, invLeft * r * impulse)
+      if (h) move(right.velocity, y + 3, -invRight * h * impulse)
     }
-    // Persistent overlaps can continue to close even without a new
-    // swept entry. Resolve their approach at the current witness too.
-    if ((fraction !== undefined || (velocityPass && reaction)) && left.velocity && right.velocity) {
-      if (fraction === undefined) n.normalize()
-      const first =
-        !(i & 1) && reaction
-          ? reaction.root(left.body, left.data, ai + baseIndex, s, left.name)
-          : undefined
-      const second =
-        !(j & 1) && reaction
-          ? reaction.root(right.body, right.data, bi + baseIndex, -t, right.name)
-          : undefined
-      const response =
-        first || second
-          ? reaction!.response(n, first, second, equal ? (left.relativeMass ?? 1) : 1)
-          : undefined
-      const approach =
-        speed(left, i, s, !!first?.dynamic) -
-        speed(right, j, t, !!second?.dynamic) +
-        (response?.speed ?? 0)
-      if (approach < 0) {
-        const impulse = -approach / (inverseEffectiveMass + (response?.inverseMass ?? 0))
-        response?.apply(impulse)
-        const x = (i >> 1) * 6,
-          y = (j >> 1) * 6
-        move(left.velocity, x, invLeft * p * impulse)
-        move(right.velocity, y, -invRight * q * impulse)
-        if (r) move(left.velocity, x + 3, invLeft * r * impulse)
-        if (h) move(right.velocity, y + 3, -invRight * h * impulse)
-      }
-    }
-    n.setLength(((ra === rb ? ra * (p + q) : ra * p + rb * q) - distance) / inverseEffectiveMass)
-    move(left.data, ai + joint, invLeft * p)
-    move(right.data, bi + joint, -invRight * q)
-    if (r) move(left.data, ai + tip, invLeft * r)
-    if (h) move(right.data, bi + tip, -invRight * h)
-    mark(left.start + (i >> 1))
-    mark(right.start + (j >> 1))
-    return true
   }
-  function scan(iteration: number, inspect = false) {
-    const velocityPass = !inspect && iteration === 0
-    const continuousPass = continuous && velocityPass
-    let dx = 0,
-      dy = 0,
-      dz = 0
-    for (let i = 0; i < order.length; i++) {
-      const { data, radius, start, previous } = owners[i >> 1]
-      const offset = ((i >> 1) - start) * stride
-      for (let k = 0; k < 3; k++) {
-        const mid = data[offset + joint + k],
-          end = data[offset + (i & 1 ? tip : baseIndex) + k]
-        bounds[i * 6 + k] = Math.min(mid - radius, end)
-        bounds[i * 6 + k + 3] = Math.max(mid + radius, end)
-        if (previous && continuousPass) {
-          const oldMid = previous[offset + joint + k],
-            oldEnd = previous[offset + (i & 1 ? tip : baseIndex) + k]
-          bounds[i * 6 + k] = Math.min(bounds[i * 6 + k], oldMid - radius, oldEnd)
-          bounds[i * 6 + k + 3] = Math.max(bounds[i * 6 + k + 3], oldMid + radius, oldEnd)
-        }
-      }
-      if (i % 2 === 0) {
-        dx += Math.abs(data[offset + joint] - origin[joint])
-        dy += Math.abs(data[offset + joint + 1] - origin[joint + 1])
-        dz += Math.abs(data[offset + joint + 2] - origin[joint + 2])
-      }
+
+  function scan(iteration: number, inspect = false): boolean {
+    const velocities = freeSweep && !inspect && iteration === 0
+    const input = batch.packet
+    input.set([layers.length, count, inspect ? -1 : iteration, +continuous, Number(!!reaction)])
+    for (const [i, layer] of layers.entries()) {
+      input.set(
+        [
+          layer.data.length / stride,
+          layer.radius,
+          layer.inverseMass,
+          +layer.selfCollision,
+          Number(!!layer.ccd),
+          layer.iterations,
+          Number(!!layer.velocity),
+        ],
+        5 + i * header,
+      )
+      input.set(layer.data, nodes + layer.start * stride)
+      if (velocities && layer.velocity) input.set(layer.velocity, events + layer.start * 6)
+      if (continuous && !inspect && iteration === 0)
+        input.set(layer.previous!, previous + layer.start * stride)
     }
-    const axis = dx >= dy && dx >= dz ? 0 : dy >= dz ? 1 : 2
-    const y = (axis + 1) % 3,
-      z = (axis + 2) % 3
-    order.sort((i, j) => bounds[i * 6 + axis] - bounds[j * 6 + axis] || i - j)
-    masks?.rebuild(y, z)
+    input.set(touched, flags)
+    const result = batch.run()
+    if (result === -2) {
+      // Retry before committing any partial motion or reactions.
+      capacity *= 2
+      batch = fixedBatch('pairs_v1', events + 8 * capacity)
+      return scan(iteration, inspect)
+    }
+    if (result < 0) throw Error('Invalid strand collision group')
+    const output = batch.packet
+    if (!inspect) touched.set(output.subarray(flags, events))
     let changed = false
-    for (let m = 0; m < order.length; m++) {
-      const i = order[m],
-        lo = i * 6
-      let remaining = 0
-      let l = m
-      while (++l < order.length) {
-        if (masks) {
-          if (!remaining) {
-            let block = l >>> 5
-            remaining = masks.candidates(m, block) & (-1 << (l & 31))
-            while (!remaining) {
-              const start = ++block * 32
-              if (start >= order.length || bounds[order[start] * 6 + axis] > bounds[lo + axis + 3]) break
-              remaining = masks.candidates(m, block)
-            }
-            if (!remaining) break
-            l = block * 32
+    for (const [i, layer] of layers.entries()) {
+      const k = 5 + i * header
+      if (inspect) {
+        const report = reports!.get(layer)!
+        report.overlappingLinks = output[k + 11]
+        report.crossLayerLinks = output[k + 12]
+        report.maxSquaredDeficitMm2 = output[k + 13]
+        if (report.overlappingLinks) {
+          const other = layers[output[k + 18]]
+          report.worstOverlap = {
+            firstLink: output[k + 14],
+            secondLink: output[k + 15],
+            s: output[k + 16],
+            t: output[k + 17],
+            ...(other === layer ? {} : { secondLayer: other.name }),
+            depthMm: output[k + 19],
           }
-          l = (l & ~31) + 31 - Math.clz32(remaining & -remaining)
-          remaining &= remaining - 1
         }
-        const j = order[l],
-          other = j * 6
-        if (bounds[other + axis] > bounds[lo + axis + 3]) break
-        if (
-          i >> 1 === j >> 1 ||
-          bounds[lo + y] > bounds[other + y + 3] ||
-          bounds[other + y] > bounds[lo + y + 3] ||
-          bounds[lo + z] > bounds[other + z + 3] ||
-          bounds[other + z] > bounds[lo + z + 3]
+        continue
+      }
+      layer.sweptCorrections += output[k + 8]
+      layer.sweepLimitHits += output[k + 9]
+      if (output[k + 8])
+        layer.firstSweepFraction = Math.min(
+          layer.firstSweepFraction,
+          (substep + output[k + 10]) / substeps,
         )
-          continue
-        const left = owners[i >> 1],
-          right = owners[j >> 1]
-        if (left === right && !left.selfCollision) continue
-        if (!inspect && (iteration >= left.iterations || iteration >= right.iterations)) continue
-        if (project(i - 2 * left.start, j - 2 * right.start, left, right, inspect, velocityPass))
-          changed = true
+      if (!output[k + 7]) continue
+      layer.changed = changed = true
+      const offset = nodes + layer.start * stride
+      layer.data.set(output.subarray(offset, offset + layer.data.length))
+      layer.contactingStrands += output[k + 11]
+      if (velocities && layer.velocity) {
+        const start = events + layer.start * 6
+        layer.velocity.set(output.subarray(start, start + layer.velocity.length))
       }
     }
+    for (let i = 0; i < result; i++) respond(output, events + i * 8)
     return changed
   }
   return {

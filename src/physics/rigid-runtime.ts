@@ -1,5 +1,7 @@
-type FixedKernel = 'link_sweep_v1' | 'strand_v1' | 'sphere_v1' | 'motion_v1' | 'path_v1' | 'boxes_v1'
+type FixedKernel =
+  'pairs_v1' | 'link_sweep_v1' | 'strand_v1' | 'sphere_v1' | 'motion_v1' | 'path_v1' | 'boxes_v1'
 type Native = {
+  pairs_v1: (packet: Float64Array) => number
   link_sweep_v1: (packet: Float64Array) => number
   strand_v1: (packet: Float64Array) => number
   sphere_v1: (packet: Float64Array) => number
@@ -60,7 +62,7 @@ function wasmBinding(module: WebAssembly.Module, name: keyof typeof outputStart 
   return { memory, packet_v1, solve }
 }
 
-// A world owns one fixed buffer per allocation-free kernel. Giving each
+// A world owns one fixed buffer per kernel. Giving each
 // WebAssembly buffer a private instance prevents another solver from
 // resizing its Rust Vec or detaching its memory during a nested preview.
 export function fixedBatch(name: FixedKernel, size: number, module = embeddedRigid()) {
@@ -72,8 +74,19 @@ export function fixedBatch(name: FixedKernel, size: number, module = embeddedRig
   const { memory, packet_v1, solve } = wasmBinding(module, name)
   const ptr = packet_v1(size)
   if (!ptr) throw Error('Invalid fixed solver dimensions')
-  const packet = new Float64Array(memory.buffer, ptr, size)
-  return { packet, run: () => solve() as number }
+  let packet = new Float64Array(memory.buffer, ptr, size)
+  // Sorting scratch space can grow WASM memory. Reacquire the view
+  // after the call before consuming results or reusing the buffer.
+  return {
+    get packet() {
+      return packet
+    },
+    run() {
+      const code = solve() as number
+      if (packet.buffer !== memory.buffer) packet = new Float64Array(memory.buffer, ptr, size)
+      return code
+    },
+  }
 }
 function wasmSolver(module: WebAssembly.Module, name: keyof typeof outputStart) {
   const { memory, packet_v1, solve } = wasmBinding(module, name)
