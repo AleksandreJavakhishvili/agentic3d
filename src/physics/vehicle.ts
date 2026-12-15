@@ -5,11 +5,11 @@ import { id } from '../id.js'
 import { localPose } from '../pose.js'
 import type { Frame, Scene } from '../types.js'
 import type { PhysicsInput, Solver } from '../physics.js'
-import { addLoad, type Loads } from './forces.js'
-import { impulseRow, bodyProperties, torque } from './impulse.js'
+import type { Loads } from './forces.js'
+import { bodyProperties } from './impulse.js'
 import { xyz, type QueryWorld } from './query.js'
-import type { BodyIds } from './relax.js'
-import { fixedBatch } from './rigid-runtime.js'
+import { packInertia } from './motion.js'
+import { fixedBatch, motionLayout } from './rigid-runtime.js'
 import { castRays, type RayQuery } from './rays.js'
 
 const positive = z.number().positive().max(1e9)
@@ -108,44 +108,34 @@ export function vehicles(frame: Frame, { instances, dt, gravity }: PhysicsInput)
       visuals.add(visual)
     }
   const props = instances.map(bodyProperties)
-  const g = new Vector3(...gravity)
   const commands = new Map<string, Input>()
 
   // One reusable packet for all cars. At most two distinct endpoints per wheel.
-  const stride = 85
+  const header = 6,
+    stride = 84,
+    bodyStride = motionLayout.properties + 14
   const capacity = cars.reduce((n, car) => n + car.wheels.length, 0)
-  const batch = fixedBatch('vehicle_v2', 2 + (stride + 12) * capacity)
+  const batch = fixedBatch('vehicle_v3', header + (stride + 2 * (bodyStride + 6)) * capacity)
+  batch.packet.set([dt, ...gravity], 2)
+  const ids = new Map<number, number>()
+  const motions = new Map<number, ReturnType<Solver['motion']>>()
+  function id(index: number) {
+    let slot = ids.get(index)
+    if (slot === undefined) ids.set(index, (slot = ids.size + 1))
+    return slot
+  }
   function step(solver: Solver, world: QueryWorld, external: Loads | undefined, last: boolean) {
     const packet = batch.packet
-    const ids: BodyIds = new Map()
-    function predict(i: number) {
-      const motion = solver.motion(i)
-      const body = { ...motion, ...props[i], inverse: motion.orientation.clone().invert() }
-      if (body.invMass) {
-        body.velocity.addScaledVector(g, dt)
-        const load = external?.get(i)
-        if (load) {
-          body.velocity.addScaledVector(load.force, body.invMass * dt)
-          body.spin.addScaledVector(torque(body, load.moment), dt)
-        }
-      }
-      return body
-    }
-    const bodies = new Map<number, ReturnType<typeof predict>>()
-    function prepare(i: number) {
-      const cached = bodies.get(i)
-      if (cached) return cached
-      const body = predict(i)
-      bodies.set(i, body)
-      return body
-    }
+    ids.clear()
+    motions.clear()
     const loads: Loads = new Map()
     for (const [i, load] of external ?? [])
       loads.set(i, { force: load.force.clone(), moment: load.moment.clone() })
     const contacts = []
     for (const car of cars) {
       const { index, name, wheels, spec, powered } = car
-      const a = prepare(index)
+      const a = solver.motion(index)
+      motions.set(index, a)
       const input = (car.input = world.disabled.has(name) ? idle : (commands.get(name) ?? idle))
       const up = new Vector3(0, 0, 1).applyQuaternion(a.orientation)
       const rays: RayQuery[] = wheels.map((w) => ({
@@ -163,43 +153,19 @@ export function vehicles(frame: Frame, { instances, dt, gravity }: PhysicsInput)
           steerDeg: wheel.steer ? input.steer * spec.maxSteer : 0,
         })
         if (!hit) continue
-        const normal = new Vector3(...hit.normal)
-        const cosine = normal.dot(up)
-        if (cosine <= 1e-4) continue
-        const j = world.index(hit.body),
-          b = prepare(j)
-        const point = new Vector3(...hit.point)
-        const ra = point.clone().sub(a.position),
-          rb = point.clone().sub(b.position)
-        const angle = (state.steerDeg * Math.PI) / 180
-        const forward = new Vector3(Math.sin(angle), Math.cos(angle), 0)
-          .applyQuaternion(a.orientation)
-          .projectOnPlane(normal)
-          .normalize()
-        const right = forward.clone().cross(normal)
-        const suspension = impulseRow(a, b, ra, rb, normal)
-        const rolling = impulseRow(a, b, ra, rb, forward)
-        const sideways = impulseRow(a, b, ra, rb, right)
-        state.ground = hit.body
-        const at: number = 2 + stride * contacts.length
-        // Include moving platforms even when their inverse mass is zero.
-        // Airborne cars have no constraints and need no velocity slots.
-        if (!ids.has(a)) ids.set(a, ids.size + 1)
-        if (!ids.has(b)) ids.set(b, ids.size + 1)
-        suspension.packAxis(packet, at, ids)
-        rolling.packAxis(packet, at + 22, ids)
-        sideways.packAxis(packet, at + 44, ids)
-        packet[at + 19] = suspension.mass
-        packet[at + 41] = rolling.mass
-        packet[at + 63] = sideways.mass
+        const j = world.index(hit.body)
+        const at: number = header + stride * contacts.length
+        packet[at] = id(index)
+        packet[at + 1] = id(j)
+        packet.set(hit.normal, at + 2)
+        packet.set(hit.point, at + 5)
+        packet[at + 8] = state.steerDeg
+        packet[at + 69] = state.rollRad
         packet.set(
           [
-            state.rollRad,
-            dt,
             spec.restLength,
             spec.radius,
             hit.distance,
-            cosine,
             spec.damping,
             spec.stiffness,
             spec.grip,
@@ -211,27 +177,43 @@ export function vehicles(frame: Frame, { instances, dt, gravity }: PhysicsInput)
             spec.brakeN,
             wheels.length,
           ],
-          at + 69,
+          at + 71,
         )
-        contacts.push({ at, index, j, ra, rb, state, mobile: b.invMass })
+        contacts.push({ at, state, ground: hit.body })
       }
     }
     if (contacts.length) {
       packet[0] = contacts.length
       packet[1] = ids.size
-      for (const [body, id] of ids) {
-        const at = 2 + stride * contacts.length + 6 * (id - 1)
-        body.velocity.toArray(packet, at)
-        body.spin.toArray(packet, at + 3)
+      const velocities = header + stride * contacts.length
+      const bodies = velocities + 6 * ids.size
+      for (const [index, slot] of ids) {
+        const motion = motions.get(index) ?? solver.motion(index)
+        const v = velocities + 6 * (slot - 1)
+        motion.velocity.toArray(packet, v)
+        motion.spin.toArray(packet, v + 3)
+        const at = bodies + bodyStride * (slot - 1)
+        packet.fill(0, at, at + bodyStride)
+        packInertia(props[index], packet, at)
+        packet[at + 22] = props[index].invMass
+        motion.position.toArray(packet, at + 23)
+        motion.orientation.toArray(packet, at + 26)
+        const load = loads.get(index)
+        load?.force.toArray(packet, at + 30)
+        load?.moment.toArray(packet, at + 33)
       }
       if (batch.run() !== contacts.length) throw Error('Invalid wheel solver packet')
-      const force = new Vector3()
-      for (const { at, index, j, ra, rb, state, mobile } of contacts) {
-        force.fromArray(packet, at + 71)
-        if (force.lengthSq()) {
-          addLoad(loads, index, force, ra)
-          if (mobile) addLoad(loads, j, force.negate(), rb)
-        }
+      for (const [index, slot] of ids) {
+        if (!props[index].invMass) continue
+        const at = bodies + bodyStride * (slot - 1) + 30
+        const load = loads.get(index) ?? { force: new Vector3(), moment: new Vector3() }
+        load.force.fromArray(packet, at)
+        load.moment.fromArray(packet, at + 3)
+        if (load.force.lengthSq() || load.moment.lengthSq()) loads.set(index, load)
+      }
+      for (const { at, state, ground } of contacts) {
+        if (packet[at + 70] < 0) continue
+        state.ground = ground
         state.normalN = packet[at + 66]
         state.driveN = packet[at + 67]
         state.lateralN = packet[at + 68]

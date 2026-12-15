@@ -232,7 +232,7 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| motion::path::run(p))
     }
     #[no_mangle]
-    pub extern "C" fn vehicle_v2() -> i32 {
+    pub extern "C" fn vehicle_v3() -> i32 {
         PACKET.with_borrow_mut(|p| relax::vehicle::run(p))
     }
     #[no_mangle]
@@ -458,8 +458,8 @@ pub fn path_v1(packet: Packet<'_>) -> i32 {
 }
 
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
-#[napi_derive::napi(js_name = "vehicle_v2")]
-pub fn vehicle_v2(packet: Packet<'_>) -> i32 {
+#[napi_derive::napi(js_name = "vehicle_v3")]
+pub fn vehicle_v3(packet: Packet<'_>) -> i32 {
     relax::vehicle::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
