@@ -1401,7 +1401,7 @@ Before applying a proposed edit, include gameplay inputs near the edges of the w
 
 #### Check nearby inputs before accepting a solver
 
-For either tuner, add an [action range](SANDBOX.md#compare-a-range-of-press-timings) to a replay case. The tuner compares every candidate against the current solver on each retimed recording. It uses the request's `maxTickShift` and `maxSignalShift` when provided. Each pair counts toward the same 240,000-tick budget. The extra comparisons protect gameplay. Include a separate full case for each input that needs mechanical error bounds too.
+For either tuner, add an [action range](SANDBOX.md#compare-a-range-of-press-timings) to a replay case. The tuner compares every candidate against the current solver on each retimed recording. It uses the request's `maxTickShift` and `maxSignalShift` when provided. Each pair counts toward the same 240,000-tick budget. The extra comparisons check gameplay by default. Set `actionRange.checkMotion` to true to apply the mechanical limits to each retimed run as well.
 
 With Weighted Rotor open, this example tests the eight-substep candidate on the original cases and brake presses 47–49.
 
@@ -1415,6 +1415,27 @@ node -e '
 ```
 
 The candidate still wins the recorded game. Its second case reports `actionRange` in `failures` and `actionComparison.firstMismatch.start` equals 48. No edit is proposed. Reducing the upper bound to 47 removes this failing input, so the reported coverage matters when reviewing a proposal.
+
+#### Check motion throughout an action range
+
+A solver can preserve the win, score and event timing while exceeding a speed limit on another input. The [rotor sweep](../examples/requests/rotor-sweep.json) checks the original brake press at tick 30 plus presses on ticks 38–40.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/weighted-rotor.json >/dev/null
+  npm run -s x tune_hinge - < examples/requests/rotor-sweep.json
+)
+```
+
+The eight-substep Rapier candidate passed the original speed error limit of 0.0003 rad/s. Every retimed run won with matching game signals. The candidate exceeded the speed error limit for presses on ticks 39 and 40, so the command returned no edit. The largest error was 0.000321 rad/s on simulation tick 129 after the press on tick 40.
+
+Both `tune_hinge` and `tune_slider` accept this option. They apply the same trajectory, crossing and fixed attachment checks to the baseline and every alternative. Each valid press adds one baseline run to the budget in addition to the paired comparisons. The tuner samples every physics tick, including ticks before the press.
+
+- `motionSweep.samples` counts the retimed motion samples separately from the original case.
+- `motionSweep.peaks` identifies the largest error for each metric, its press start, the simulation tick, and the attachment name where applicable. Ties keep the earliest start.
+- `motionSweep.failedStarts` groups failing press intervals by mechanical reason. `actionComparison.different` includes both mechanical and gameplay failures.
+- Set `actionRange.includeReplay` to true to retrieve `actionComparison.replay`. For a detailed check, use that recording as a single case with the same solver and limits. The first failure can precede the worst error.
 
 ### Drive a body against a sustained contact
 

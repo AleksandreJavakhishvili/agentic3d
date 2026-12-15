@@ -5,6 +5,7 @@ import { evaluate, openStudio, tuneHinge, tuneSlider } from '../src/sdk.js'
 import { hingeTuning } from '../src/physics/tune-drive.js'
 import rotor from '../examples/weighted-rotor.json' with { type: 'json' }
 import example from '../examples/requests/tune-hinge.json' with { type: 'json' }
+import sweep from '../examples/requests/rotor-sweep.json' with { type: 'json' }
 import trip from '../examples/return-trip.json' with { type: 'json' }
 
 const request = hingeTuning.parse(example)
@@ -143,4 +144,33 @@ test('solver tuning probes neighboring brake timings even if the primary recordi
   })
   assert.equal(safe.selected, 1)
   assert.equal(safe.trials[1].cases[0].actionComparison?.matched, true)
+})
+
+test('a retimed win can violate a motor speed bound without changing any gameplay signal', async () => {
+  const config = hingeTuning.parse(sweep)
+  const r = await tuneHinge(scene, config)
+  assert.equal(r.selected, null)
+  const base = r.trials[0].cases[0]
+  assert.ok(base.motionSweep!.peaks.angleErrorRad.value > config.maxAngleRad)
+  const trial = r.trials[1].cases[0]
+  assert.ok(trial.speedErrorRadS < config.maxSpeedRadS)
+  assert.deepEqual(trial.failures, ['actionRange'])
+  const comparison = trial.actionComparison!
+  assert.deepEqual(comparison.lostWins, [])
+  assert.deepEqual(comparison.gainedWins, [])
+  assert.equal(comparison.firstMismatch?.start, 39)
+  assert.deepEqual(comparison.firstMismatch?.failures, ['speed'])
+  assert.equal(comparison.firstMismatch?.signalComparison?.matched, true)
+  const aggregate = trial.motionSweep!
+  assert.deepEqual(aggregate.failedStarts.speed, [{ from: 39, through: 40 }])
+  assert.equal(aggregate.peaks.speedErrorRadS.start, 40)
+  assert.equal(aggregate.peaks.speedErrorRadS.tick, 129)
+  assert.ok(aggregate.peaks.speedErrorRadS.value > config.maxSpeedRadS)
+  assert.ok(aggregate.peaks.gapMm.joint)
+  assert.ok(comparison.replay)
+  const explicit = await tuneHinge(scene, { ...config, cases: [comparison.replay] })
+  assert.deepEqual(explicit.trials[1].cases[0].failures, ['speed'])
+  const loose = await tuneHinge(scene, { ...config, maxSpeedRadS: 0.001 })
+  assert.equal(loose.selected, 1)
+  assert.deepEqual(loose.trials[1].cases[0].motionSweep?.failedStarts, {})
 })

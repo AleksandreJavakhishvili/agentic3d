@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { motionReferences } from '../physics.js'
 import type { Frame } from '../types.js'
 import type { Recording } from './inputs.js'
 import { actionRange, actionVariants, windows } from './action-variants.js'
@@ -24,34 +25,48 @@ export function prepareRange(inputs: Recording['inputs'], range: z.output<typeof
   return { ...variants, includeReplay: range.includeReplay }
 }
 
-async function observe(frame: Frame, inputs: Recording['inputs'], signals: boolean) {
+type MotionWatch = Parameters<typeof motionReferences>[1]
+type MotionReport = ReturnType<NonNullable<ReturnType<typeof motionReferences>>['report']>
+type MotionCheck = { watch: MotionWatch; inspect: (start: number, report: MotionReport) => string[] }
+
+async function observe(
+  frame: Frame,
+  inputs: Recording['inputs'],
+  signals: boolean,
+  watch?: MotionWatch,
+) {
+  const reference = watch && motionReferences(frame, watch)
   const log = signals ? new SignalLog() : undefined
   const session = await createSession(
     frame,
-    log
+    log || reference
       ? {
+          onJointMotion: reference?.onJointMotion,
+          onLoadCommand: reference?.onLoadCommand,
+          onMotorTarget: reference?.onMotorTarget,
           event(event) {
-            log.record(event.tick, event)
+            log?.record(event.tick, event)
           },
           rule(tick, rule, decision) {
-            log.record(tick, { rule, decision })
+            log?.record(tick, { rule, decision })
           },
         }
       : undefined,
   )
   try {
     runInputs(session, inputs)
-    return { outcome: session.outcome(), log }
+    return { outcome: session.outcome(), log, report: reference?.report() }
   } finally {
     session.free()
   }
 }
 
 export async function compareActions(
-  original: Frame,
+  original: Frame | undefined,
   against: Frame,
   range: ReturnType<typeof prepareRange>,
   limits: Limits,
+  motion?: MotionCheck,
 ) {
   const lost: number[] = [],
     gained: number[] = [],
@@ -60,8 +75,9 @@ export async function compareActions(
   const { maxTickShift, maxSignalShift } = limits
   async function check(start: number) {
     const { inputs } = range.at(start)
-    const left = await observe(original, inputs, maxSignalShift !== undefined)
-    const right = await observe(against, inputs, maxSignalShift !== undefined)
+    // A baseline motion audit needs one run. Unlike a comparison there is no second solver.
+    const right = await observe(against, inputs, maxSignalShift !== undefined, motion?.watch)
+    const left = original ? await observe(original, inputs, maxSignalShift !== undefined) : right
     const a = left.outcome,
       b = right.outcome
     if (a.ticks < start && b.ticks < start) unreached.push(start)
@@ -74,6 +90,10 @@ export async function compareActions(
     const signalComparison =
       maxSignalShift !== undefined ? left.log!.compare(right.log!, maxSignalShift) : undefined
     if (signalComparison && !signalComparison.matched) failures.push('signals')
+    if (motion) {
+      if (!right.report) throw Error('Missing drive reference during action comparison')
+      failures.push(...motion.inspect(start, right.report))
+    }
     if (!failures.length) return null
     return { start, original: a, against: b, failures, ...(signalComparison && { signalComparison }) }
   }

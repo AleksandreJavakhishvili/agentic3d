@@ -1,0 +1,27 @@
+{
+  "freeHinge": {
+    "joint": "spindle",
+    "direction": "rising",
+    "at": 1,
+    "loads": "scheduled",
+    "attachments": "fixed"
+  },
+  "maxSignalShift": 0,
+  "maxTickShift": 0,
+  "maxGapMm": 1e-5,
+  "maxRotationRad": 1e-6,
+  "maxAngleRad": 0.001,
+  "maxSpeedRadS": 0.0003,
+  "crossing": "required",
+  "cases": [
+    {
+      "inputs": [
+        { "x": 0, "y": 0, "ticks": 29 },
+        { "x": 0, "y": 0, "ticks": 1, "action": true },
+        { "x": 0, "y": 0, "ticks": 150 }
+      ],
+      "actionRange": { "from": 38, "through": 40, "includeReplay": true, "checkMotion": true }
+    }
+  ],
+  "alternatives": [{ "backend": "rapier", "substeps": 8 }]
+}

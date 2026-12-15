@@ -1,3 +1,4 @@
+import { windows } from '../game/action-variants.js'
 import { comparedRange, prepareRange, compareActions, maxTickShift } from '../game/action-comparison.js'
 import { z } from 'zod'
 import { SignalLog, maxSignalShift } from '../game/signals.js'
@@ -16,6 +17,14 @@ const loadCase = z.strictObject({
   forces: simulationOverrides.forces,
   impulses: simulationOverrides.impulses,
 })
+const driveRange = comparedRange.extend({
+  checkMotion: z
+    .boolean()
+    .optional()
+    .describe(
+      'Check drive and fixed-link limits on every retimed replay, including the current solver.',
+    ),
+})
 const common = {
   maxGapMm: z
     .number()
@@ -28,7 +37,7 @@ const common = {
     .optional()
     .describe('Maximum fixed attachment rotation error in radians. Enables fixed attachments.'),
   cases: z
-    .array(z.union([loadCase, recording.extend({ actionRange: comparedRange.optional() })]))
+    .array(z.union([loadCase, recording.extend({ actionRange: driveRange.optional() })]))
     .min(1)
     .max(8),
   alternatives: z.array(solverSettings).min(1).max(12).optional(),
@@ -57,6 +66,83 @@ type Watch =
 type Assessment<T> = (reports: Reports, failures: string[]) => T
 type Outcome = { tick: number; score: number; status: string }
 
+function checkMotion<T>(reports: Reports, request: Request, assess: Assessment<T>, failures: string[]) {
+  const reference = reports.freeSlider ?? reports.freeHinge
+  if (!reference?.samples) throw Error('No measured drive motion')
+  const { samples, expectedTick, actualTick, firstCrossingMismatch, assembly } = reference
+  const metrics = assess(reports, failures)
+  if (request.maxGapMm !== undefined || request.maxRotationRad !== undefined) {
+    if (!assembly?.peakGapMm || !assembly.peakRotationRad)
+      throw Error('Attachment limits require at least one fixed link')
+    if (request.maxGapMm !== undefined && assembly.peakGapMm.value > request.maxGapMm)
+      failures.push('gap')
+    if (request.maxRotationRad !== undefined && assembly.peakRotationRad.value > request.maxRotationRad)
+      failures.push('rotation')
+  }
+  if (request.crossing !== 'ignore' && firstCrossingMismatch) failures.push('crossing')
+  if (request.crossing === 'required' && expectedTick === null) failures.push('unreached')
+  return {
+    samples,
+    ...metrics,
+    ...(assembly && {
+      peakGapMm: assembly.peakGapMm,
+      peakRotationRad: assembly.peakRotationRad,
+      excludedJoints: assembly.excludedJoints,
+    }),
+    expectedTick,
+    actualTick,
+    firstCrossingMismatchTick: firstCrossingMismatch?.tick ?? null,
+  }
+}
+
+function motionSweep<T>(watch: Watch, request: Request, assess: Assessment<T>) {
+  const peaks: Record<string, { start: number; tick: number; value: number; joint?: string }> = {}
+  const rejected = new Map<string, number[]>()
+  let samples = 0
+  function peak(name: string, start: number, tick: number, value: number, joint?: string) {
+    if (!peaks[name] || peaks[name].value < value)
+      peaks[name] = { start, tick, value, ...(joint && { joint }) }
+  }
+  return {
+    watch,
+    inspect(start: number, reports: Reports) {
+      const failures: string[] = []
+      const result = checkMotion(reports, request, assess, failures)
+      samples += result.samples
+      const { freeSlider: s, freeHinge: h } = reports
+      for (const [name, p] of Object.entries({
+        travelErrorMm: s?.peakTravelMm,
+        speedErrorMmS: s?.peakSpeedMmS,
+        angleErrorRad: h?.peakAngleRad,
+        speedErrorRadS: h?.peakSpeedRadS,
+      })) {
+        if (p) peak(name, start, p.tick, p.absoluteError)
+      }
+      for (const [name, p] of Object.entries({
+        gapMm: result.peakGapMm,
+        rotationRad: result.peakRotationRad,
+      })) {
+        if (p) peak(name, start, p.tick, p.value, p.joint)
+      }
+      for (const reason of failures) {
+        const starts = rejected.get(reason) ?? []
+        starts.push(start)
+        rejected.set(reason, starts)
+      }
+      return failures
+    },
+    report() {
+      return {
+        samples,
+        peaks,
+        failedStarts: Object.fromEntries(
+          [...rejected].map(([reason, starts]) => [reason, windows(starts)]),
+        ),
+      }
+    },
+  }
+}
+
 async function measure<T>(
   watch: Watch,
   assess: Assessment<T>,
@@ -67,6 +153,8 @@ async function measure<T>(
   baselineSignals?: SignalLog,
   comparison?: { original: Frame; range: ReturnType<typeof prepareRange> },
 ) {
+  const sweep =
+    'inputs' in c && c.actionRange?.checkMotion ? motionSweep(watch, request, assess) : undefined
   let reports: Reports, outcome: Outcome | undefined
   let actionComparison: Awaited<ReturnType<typeof compareActions>> | undefined
   let signalComparison: ReturnType<SignalLog['compare']> | undefined
@@ -91,27 +179,20 @@ async function measure<T>(
     outcome = { tick, score, status }
     reports = trace
     if (comparison)
-      actionComparison = await compareActions(comparison.original, frame, comparison.range, request)
+      actionComparison = await compareActions(
+        baseline ? comparison.original : undefined,
+        frame,
+        comparison.range,
+        request,
+        sweep,
+      )
   } else {
     reports = await simulate(evaluate(simulationScene(scene, c)), c.steps, c.steps, watch)
   }
-  const reference = reports.freeSlider ?? reports.freeHinge
-  if (!reference?.samples) throw Error('No measured drive motion')
-  const { samples, expectedTick, actualTick, firstCrossingMismatch, assembly } = reference
   const failures: string[] = []
   if (actionComparison && !actionComparison.matched) failures.push('actionRange')
   if (signalComparison && !signalComparison.matched) failures.push('signals')
-  const metrics = assess(reports, failures)
-  if (request.maxGapMm !== undefined || request.maxRotationRad !== undefined) {
-    if (!assembly?.peakGapMm || !assembly.peakRotationRad)
-      throw Error('Attachment limits require at least one fixed link')
-    if (request.maxGapMm !== undefined && assembly.peakGapMm.value > request.maxGapMm)
-      failures.push('gap')
-    if (request.maxRotationRad !== undefined && assembly.peakRotationRad.value > request.maxRotationRad)
-      failures.push('rotation')
-  }
-  if (request.crossing !== 'ignore' && firstCrossingMismatch) failures.push('crossing')
-  if (request.crossing === 'required' && expectedTick === null) failures.push('unreached')
+  const motion = checkMotion(reports, request, assess, failures)
   if (baseline && (baseline.status !== outcome?.status || baseline.score !== outcome.score))
     failures.push('outcome')
   if (
@@ -122,16 +203,8 @@ async function measure<T>(
   )
     failures.push('timing')
   return {
-    samples,
-    ...metrics,
-    ...(assembly && {
-      peakGapMm: assembly.peakGapMm,
-      peakRotationRad: assembly.peakRotationRad,
-      excludedJoints: assembly.excludedJoints,
-    }),
-    expectedTick,
-    actualTick,
-    firstCrossingMismatchTick: firstCrossingMismatch?.tick ?? null,
+    ...motion,
+    ...(sweep && { motionSweep: sweep.report() }),
     outcome,
     ...(signalComparison && { signalComparison }),
     ...(actionComparison && { actionComparison }),
@@ -194,7 +267,8 @@ async function tune<T>(scene: Scene, request: Request, watch: Watch, assess: Ass
   const ticks = request.cases.reduce((sum, c, i) => {
     const count = 'inputs' in c ? totalTicks(c.inputs) : c.steps
     if (!count) throw Error('Empty drive replay')
-    const pairedRuns = 2 * (ranges[i]?.starts.length ?? 0) * alternatives.length
+    const audit = 'inputs' in c && c.actionRange?.checkMotion ? 1 : 0
+    const pairedRuns = (ranges[i]?.starts.length ?? 0) * (2 * alternatives.length + audit)
     return sum + count * (1 + alternatives.length + pairedRuns)
   }, 0)
   if (ticks > 240000) throw Error('Drive tuning exceeds 240000 ticks')
@@ -240,7 +314,9 @@ async function tune<T>(scene: Scene, request: Request, watch: Watch, assess: Ass
             request,
             trials[0]?.cases[i].outcome,
             logs[i],
-            trials.length && range && original ? { original, range } : undefined,
+            range && original && (trials.length || ('inputs' in c && c.actionRange?.checkMotion))
+              ? { original, range }
+              : undefined,
           ),
         )
       }

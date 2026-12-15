@@ -122,3 +122,24 @@ test('retimed recordings use the same signal limits and count both worlds in the
     /240000/,
   )
 })
+
+test('sweeping slider reversals checks the current solver and charges its extra runs', async () => {
+  const actionRange = { from: 670, through: 672, press: 2, checkMotion: true }
+  const opts = { ...request, alternatives: [exponential], cases: [{ ...replay, actionRange }] }
+  const result = await tuneSlider(scene, opts)
+  assert.equal(result.selected, 1)
+  const base = result.trials[0].cases[0]
+  assert.deepEqual(base.motionSweep?.failedStarts.travel, [{ from: 670, through: 672 }])
+  const c = result.trials[1].cases[0]
+  assert.ok(c.motionSweep!.peaks.travelErrorMm.value < 1e-9)
+  assert.ok(c.motionSweep!.samples > 2500)
+  assert.equal(c.actionComparison?.matched, true)
+  // 1071 ticks times (two primary runs plus three runs for each of 75 starts).
+  await assert.rejects(
+    tuneSlider(scene, {
+      ...opts,
+      cases: [{ ...replay, actionRange: { ...actionRange, through: 744 } }],
+    }),
+    /240000/,
+  )
+})
