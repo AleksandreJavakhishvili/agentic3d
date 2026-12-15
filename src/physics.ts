@@ -819,12 +819,47 @@ export async function openPhysics(
           ) ?? external
         const capture = probe?.hit ? undefined : probe
         strands?.captureSolids()
+        // Internal solver samples and animation splits share the authored
+        // substep clock. Commit sensor state only at its final endpoint.
+        let previousFraction = 0
+        const sampleMotion = (fraction: number) => {
+          if (!observed || (!sensors && transit?.done())) return
+          const poses = solver.transforms()
+          const span = fraction - previousFraction
+          const visit = (sample: Transforms, lo: number, hi: number) => {
+            sensors?.sample(sample, i + 1, fraction === 1 && hi === 1)
+            transit?.sample(
+              sample,
+              ticks + 1,
+              i + 1,
+              count,
+              previousFraction + span * lo,
+              hi === 1 ? fraction : previousFraction + span * hi,
+            )
+          }
+          if (observe) {
+            const base = ticks * count + i
+            observe(
+              (base + previousFraction) * integration.dt,
+              (base + fraction) * integration.dt,
+              observed,
+              poses,
+              visit,
+              fraction < 1,
+            )
+          } else visit(poses, 0, 1)
+          previousFraction = fraction
+          observed = poses
+        }
         solver.step(
           seconds,
           applied,
           capture,
-          crossings?.observeSolver
-            ? (fraction) => crossings.sample(solver, disabled, i + 1, count, fraction)
+          crossings?.observeSolver || observed
+            ? (fraction) => {
+                if (crossings?.observeSolver) crossings.sample(solver, disabled, i + 1, count, fraction)
+                sampleMotion(fraction)
+              }
             : undefined,
         )
         solverMonitor?.record(ticks + 1, i + 1)
@@ -840,16 +875,7 @@ export async function openPhysics(
             : undefined,
         )
         crossings?.sample(solver, disabled, i + 1, count)
-        if (observed) {
-          const poses = solver.transforms()
-          const visit = (sample: Transforms, lo: number, hi: number) => {
-            sensors?.sample(sample, i + 1, hi === 1)
-            transit?.sample(sample, ticks + 1, i + 1, count, lo, hi)
-          }
-          if (observe) observe((ticks * count + i) * integration.dt, seconds, observed, poses, visit)
-          else visit(poses, 0, 1)
-          observed = poses
-        }
+        sampleMotion(1)
         energy?.sample(ticks + 1, i + 1, external)
         if (options.onEnergy) options.onEnergy(energy!.read())
         if (solver.selfContacts) for (const name of solver.selfContacts) selfContacts.add(name)

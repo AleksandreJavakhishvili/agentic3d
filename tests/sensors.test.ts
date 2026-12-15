@@ -480,3 +480,74 @@ for (const backend of ['native', 'rapier']) {
     },
   )
 }
+
+for (const backend of ['native', 'rapier']) {
+  test(
+    backend + ' captures dynamic turns inside a single solver step for sensors and beams',
+    async (t) => {
+      const s = setup(backend, 0)
+      const frame = evaluate({
+        ...s,
+        game: undefined,
+        parts: {
+          gate: { ...s.parts.gate, shape: 'sphere', position: [0, 6, 0], dimensions: [1, 1, 1] },
+          ball: { ...s.parts.ball, shape: 'box', position: [0, 0, 0], dimensions: [16, 2, 2] },
+        },
+        physics: {
+          ...s.physics,
+          bodies: {
+            gate: { type: 'fixed', shape: 'sphere', sensor: true },
+            ball: { type: 'dynamic', shape: 'box', angularVelocity: [0, 0, 200 * Math.PI] },
+          },
+        },
+      })
+      const world = await openPhysics(frame, {
+        rayTransit: { rays: [{ origin: [0, 6, -3], direction: [0, 0, 1], maxDistance: 6 }], index: 0 },
+      })
+      const control = await openPhysics(frame)
+      t.after(() => {
+        world.free()
+        control.free()
+      })
+      world.step()
+      control.step()
+      assert.deepEqual(world.motion('ball'), control.motion('ball'))
+      assert.deepEqual(world.sensorState(), { overlaps: [], events: both })
+      const transit = world.rayTransit()!
+      assert.equal(transit?.substep, 1)
+      const expected = Math.acos(1 / 6) / (2 * Math.PI)
+      assert.ok(
+        Math.abs(transit.fraction - expected) < (backend === 'native' ? 1e-6 : 0.005),
+        String(transit.fraction),
+      )
+    },
+  )
+}
+
+test('native CCD reports the outbound crossing even when a rebound leaves both endpoints clear', async (t) => {
+  const s = setup('native', 2000)
+  const frame = evaluate({
+    ...s,
+    game: undefined,
+    parts: {
+      ...s.parts,
+      wall: { shape: 'box', position: [5, 0, 0], dimensions: [2, 8, 8], material: 'rim' },
+    },
+    physics: {
+      ...s.physics,
+      bodies: {
+        ...s.physics.bodies,
+        ball: { ...s.physics.bodies.ball, restitution: 1 },
+        wall: { type: 'fixed', shape: 'box', restitution: 1 },
+      },
+    },
+  })
+  const w = await openPhysics(frame, {
+    rayTransit: { rays: [{ origin: [0, 0, -4], direction: [0, 0, 1], maxDistance: 8 }], index: 0 },
+  })
+  t.after(() => w.free())
+  w.step()
+  assert.ok(w.motion('ball').centerMm[0] < -1.5)
+  assert.deepEqual(w.sensorState(), { overlaps: [], events: both })
+  assert.ok(Math.abs(w.rayTransit()!.fraction - 0.2) < 1e-6)
+})

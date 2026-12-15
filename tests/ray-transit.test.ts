@@ -481,3 +481,36 @@ test('a moving actor keeps its tick fraction across an unrelated full turn', asy
   assert.equal(hit.hit.body, 'runner')
   near(w.motion('runner').centerMm[0], 5)
 })
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' solver subdivisions preserve a simultaneous authored revolution', async (t) => {
+    const { scene, rays } = rotating(backend, 'sphere')
+    scene.animation.tracks[0].keys[1].value[2] = 360
+    const frame = evaluate({
+      ...scene,
+      parts: {
+        ...scene.parts,
+        spinner: { shape: 'box', dimensions: [2, 2, 2], position: [30, 0, 0], material: 'brass' },
+      },
+      physics: {
+        ...scene.physics,
+        bodies: {
+          ...scene.physics.bodies,
+          spinner: { type: 'dynamic', shape: 'box', angularVelocity: [0, 0, 200 * Math.PI] },
+        },
+      },
+    })
+    const w = await openPhysics(frame, { rayTransit: { rays, index: 0 } })
+    const control = await openPhysics(frame)
+    t.after(() => {
+      w.free()
+      control.free()
+    })
+    w.step()
+    control.step()
+    assert.deepEqual(w.motion('spinner'), control.motion('spinner'))
+    const hit = w.rayTransit()!
+    assert.equal(hit?.hit.body, 'solid')
+    near(hit.fraction, (Math.PI / 4 - Math.asin(1 / Math.sqrt(50))) / (2 * Math.PI))
+  })
+}

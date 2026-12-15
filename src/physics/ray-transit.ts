@@ -135,6 +135,7 @@ export function rayTransit({ rays, index }: TransitOptions) {
       }
       previous = { ...previous, poses }
     },
+    done: () => result !== null,
     hit: () => result && structuredClone(result),
   }
 }

@@ -26,6 +26,11 @@ function between(b: Instance, from: number[], to: number[], u: number) {
   return matrix.compose(p, r, scale).toArray()
 }
 
+function animated(body: Instance, seconds: number) {
+  const pose = body.drive!(seconds)
+  return new Matrix4().compose(pose.position, pose.rotation, body.scale).toArray()
+}
+
 // Extra observation times never advance the solver or change the authored
 // substep index. Split at key reversals before bounding cumulative turns.
 export function observationTimes(instances: Instance[], animation: Scene['animation']) {
@@ -39,7 +44,11 @@ export function observationTimes(instances: Instance[], animation: Scene['animat
     from: Poses,
     to: Poses,
     visit: (poses: Poses, lo: number, hi: number) => void,
+    interior: boolean,
   ) => {
+    // Some solvers interpolate only the shortest arc between kinematic
+    // endpoints internally. Preserve the authored track for observations.
+    if (interior) for (const body of driven) to[body.name] = animated(body, end)
     let budget = 1024,
       lo = 0
     function split(a: number, b: number, depth: number) {
@@ -61,11 +70,8 @@ export function observationTimes(instances: Instance[], animation: Scene['animat
           ? to
           : Object.fromEntries(
               instances.map((body) => {
-                const { name, drive, turn, scale } = body
-                if (drive && turn) {
-                  const pose = drive(b)
-                  return [name, new Matrix4().compose(pose.position, pose.rotation, scale).toArray()]
-                }
+                const { name, drive, turn } = body
+                if (drive && turn) return [name, animated(body, b)]
                 return [
                   name,
                   body.config.type === 'fixed' ? from[name] : between(body, from[name], to[name], hi),
