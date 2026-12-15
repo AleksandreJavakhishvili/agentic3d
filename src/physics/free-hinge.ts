@@ -1,3 +1,4 @@
+import { attachments, type FixedAssembly } from './reference-assembly.js'
 import type { hingeLoads } from './reference-loads.js'
 import { z } from 'zod'
 import { driveReference, peak, type Peak } from './drive-reference.js'
@@ -5,6 +6,7 @@ import { crossingFields, jointCrossing, type JointReadings } from './joint-cross
 
 export const freeHingeSchema = z
   .strictObject({
+    attachments,
     loads: z
       .literal('scheduled')
       .optional()
@@ -14,7 +16,7 @@ export const freeHingeSchema = z
     direction: crossingFields.direction,
   })
   .describe(
-    'Compare a fixed-base velocity hinge with ideal motion about the pivot. Mark in radians. Excludes stops, contacts and attached bodies.',
+    'Compare a fixed-base velocity hinge with ideal motion about the pivot. Mark in radians. Excludes stops, contacts and articulated loads.',
   )
 
 const wrap = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
@@ -26,6 +28,7 @@ export function freeHinge(
   inertiaKgMm2: number,
   motor: { velocity: number; damping: number; maxEffort: number },
   schedule?: ReturnType<typeof hingeLoads>,
+  assembly?: FixedAssembly,
 ) {
   if (watch.loads && !schedule) throw Error('Scheduled hinge loads require fitted pivot geometry')
   const cap = motor.maxEffort / inertiaKgMm2
@@ -44,6 +47,7 @@ export function freeHinge(
     onLoadCommand: drive.onLoadCommand,
     onMotorTarget: drive.onMotorTarget,
     onJointMotion(tick: number, before: JointReadings, after: JointReadings) {
+      assembly?.check(tick, before, after)
       const a = before[joint],
         b = after[joint]
       if (!a.active || !b.active) throw Error('Hinge reference requires an active joint at tick ' + tick)
@@ -75,6 +79,7 @@ export function freeHinge(
       const { samples, changes, impulseTicks, numericalTicks } = drive.summary()
       return {
         ...watch,
+        ...(assembly && { assembly: assembly.report() }),
         inertiaKgMm2,
         ...(schedule && { impulseTicks, numericalTicks }),
         samples,

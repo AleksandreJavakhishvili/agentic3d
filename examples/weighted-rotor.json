@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "generator": "assembly",
+  "name": "Weighted rotor",
+  "parameters": {},
+  "materials": {
+    "navy": { "kind": "matte", "color": "#19283d", "roughness": 0.45 },
+    "brass": { "kind": "metal", "color": "#e8ae5c", "roughness": 0.22 },
+    "coral": { "kind": "matte", "color": "#ed6343", "roughness": 0.3 },
+    "mint": { "kind": "matte", "color": "#63e7c5", "roughness": 0.35 }
+  },
+  "parts": {
+    "shaft": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [0, 0, -3],
+      "dimensions": [9, 9, 4]
+    },
+    "beam": { "shape": "box", "material": "brass", "position": [0, 0, 0], "dimensions": [30, 4, 2] },
+    "east": {
+      "shape": "box",
+      "material": "coral",
+      "position": [12, 0, 3],
+      "dimensions": [6, 6, 4],
+      "rotation": [0, 0, 90]
+    },
+    "west": { "shape": "box", "material": "mint", "position": [-12, 0, 3], "dimensions": [6, 6, 4] },
+    "cap": {
+      "shape": "cylinder",
+      "material": "navy",
+      "position": [0, 0, 1.6],
+      "dimensions": [4, 4, 1.2],
+      "parent": "beam"
+    },
+    "brake": {
+      "shape": "box",
+      "material": "brass",
+      "position": [17.96486, 1.12427, 3],
+      "rotation": [0, 0, 3.58099],
+      "dimensions": [3, 0.7, 1]
+    },
+    "gate": {
+      "shape": "box",
+      "material": "brass",
+      "position": [9.72544, 15.14648, 3],
+      "rotation": [0, 0, 57.29578],
+      "dimensions": [3, 0.7, 1]
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, 0],
+    "dt": 0.008333333333333333,
+    "substeps": 4,
+    "bodies": {
+      "shaft": { "type": "fixed", "shape": "cylinder" },
+      "beam": { "type": "dynamic", "shape": "box", "mass": 1.5 },
+      "east": { "type": "dynamic", "shape": "box", "mass": 1 },
+      "west": { "type": "dynamic", "shape": "box", "mass": 1 }
+    },
+    "joints": {
+      "spindle": {
+        "type": "hinge",
+        "a": "shaft",
+        "b": "beam",
+        "axis": [0, 0, 1],
+        "anchorA": [0, 0, 3],
+        "motor": { "velocity": 12, "damping": 30, "maxEffort": 829 }
+      },
+      "redMount": { "type": "fixed", "a": "east", "b": "beam" },
+      "greenMount": { "type": "fixed", "a": "beam", "b": "west", "anchorA": [-12, 0, 3] }
+    }
+  },
+  "camera": { "eye": [20, -42, 63], "target": [0, 0, 0], "span": 42 },
+  "lights": {
+    "key": { "position": [-15, -28, 48], "power": 520, "size": 25, "color": "#fff1dc" },
+    "rim": { "position": [18, 22, 35], "power": 320, "size": 15, "color": "#dbfaff" }
+  },
+  "exposure": 0,
+  "game": {
+    "mode": "sandbox",
+    "player": "beam",
+    "instructions": "Tap Space once as the coral weight passes the first gold mark. Brake just enough to reach the second mark between ticks 128 and 132.",
+    "goal": 2,
+    "entities": {},
+    "rules": [
+      {
+        "on": { "type": "action" },
+        "once": true,
+        "actions": [
+          { "type": "force", "target": "east", "space": "local", "newtons": [-0.02, 0, 0], "ticks": 60 }
+        ]
+      },
+      {
+        "on": { "type": "timer", "ticks": 128 },
+        "once": true,
+        "actions": [{ "type": "score", "amount": 1 }]
+      },
+      {
+        "on": {
+          "type": "joint",
+          "joint": "spindle",
+          "metric": "angleRad",
+          "direction": "rising",
+          "at": 1
+        },
+        "actions": [{ "type": "score", "amount": 1 }],
+        "minScore": 1
+      },
+      { "on": { "type": "timer", "ticks": 133 }, "actions": [{ "type": "finish", "status": "lost" }] }
+    ]
+  }
+}

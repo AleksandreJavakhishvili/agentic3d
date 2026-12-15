@@ -1,3 +1,4 @@
+import { attachments, fixedAssembly } from './reference-assembly.js'
 import { referenceLoads } from './reference-loads.js'
 import { driveReference, peak, type Peak } from './drive-reference.js'
 import { z } from 'zod'
@@ -7,6 +8,7 @@ import type { Frame, Scene } from '../types.js'
 
 export const freeSliderSchema = z
   .strictObject({
+    attachments,
     loads: z
       .literal('scheduled')
       .optional()
@@ -28,6 +30,7 @@ function loadSchedule(
   model: Frame['model'],
   joint: Extract<NonNullable<Physics['joints']>[string], { type: 'slider' }>,
   mass: number,
+  targets: ReadonlySet<string>,
 ) {
   function rotation(name: string) {
     const q = new Quaternion()
@@ -35,14 +38,16 @@ function loadSchedule(
     return q.normalize()
   }
   const axis = new Vector3(...joint.axis).normalize().applyQuaternion(rotation(joint.a))
-  const localAxis = axis.clone().applyQuaternion(rotation(joint.b).invert())
+  const localAxes = new Map(
+    [...targets].map((name) => [name, axis.clone().applyQuaternion(rotation(name).invert())]),
+  )
   const gravity = axis.dot(new Vector3(...physics.gravity))
   return referenceLoads(
     physics,
-    joint.b,
+    targets,
     { constant: gravity },
     (f) => {
-      const direction = f.space === 'local' ? localAxis : axis
+      const direction = f.space === 'local' ? localAxes.get(f.target)! : axis
       return { constant: (direction.dot(new Vector3(...f.newtons)) * 1000) / mass }
     },
     (i) => ({ constant: axis.dot(new Vector3(...i.vector)) / mass }),
@@ -62,8 +67,12 @@ export function freeSlider(
   if (physics.bodies[config.a]?.type !== 'fixed' || body?.type !== 'dynamic')
     throw Error('Slider reference requires a fixed A and dynamic B')
   if (watch.loads && !model) throw Error('Scheduled slider loads require evaluated transforms')
-  const schedule = watch.loads ? loadSchedule(physics, model!, config, body.mass) : undefined
-  const cap = config.motor.maxEffort / body.mass
+  const assembly = watch.attachments && fixedAssembly(physics, config.b, joint)
+  const mass = assembly?.massKg ?? body.mass
+  const schedule = watch.loads
+    ? loadSchedule(physics, model!, config, mass, assembly?.names ?? new Set([config.b]))
+    : undefined
+  const cap = config.motor.maxEffort / mass
   if (!Number.isFinite(cap) || cap <= 0) throw Error('Invalid slider acceleration limit')
   const drive = driveReference(joint, physics.dt, config.motor, cap, schedule)
   let previous: State | undefined
@@ -81,6 +90,7 @@ export function freeSlider(
     onLoadCommand: drive.onLoadCommand,
     onMotorTarget: drive.onMotorTarget,
     onJointMotion(tick: number, before: JointReadings, after: JointReadings) {
+      assembly?.check(tick, before, after)
       const a = before[joint],
         b = after[joint]
       if (!a.active || !b.active)
@@ -110,6 +120,7 @@ export function freeSlider(
       const { samples, changes, impulseTicks, loadChanges } = drive.summary()
       return {
         ...watch,
+        ...(assembly && { assembly: assembly.report() }),
         ...(schedule && { loadChanges, impulseTicks }),
         samples,
         changes,

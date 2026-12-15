@@ -12,7 +12,7 @@ type Force = NonNullable<Physics['forces']>[number]
 export type Projection = { constant: number; cosine?: number; sine?: number }
 export function referenceLoads(
   schedule: Schedule,
-  target: string,
+  targets: ReadonlySet<string>,
   gravity: Projection,
   projectForce: (force: Force) => Projection,
   projectImpulse: (impulse: Impulse) => Projection,
@@ -22,13 +22,13 @@ export function referenceLoads(
   const active = new Set<Interval>()
   const kicks = new Map<number, Projection[]>()
   function force(f: Force) {
-    if (f.target !== target) return
+    if (!targets.has(f.target)) return
     const list = starts.get(f.start) ?? []
     list.push({ value: projectForce(f), end: f.end })
     starts.set(f.start, list)
   }
   function impulse(i: Impulse) {
-    if (i.target !== target) return
+    if (!targets.has(i.target)) return
     const list = kicks.get(i.step) ?? []
     list.push(projectImpulse(i))
     kicks.set(i.step, list)
@@ -61,17 +61,20 @@ export function referenceLoads(
   }
 }
 
+export type HingeMember = { mass: number; rotation: Quaternion; centerToPivot: Vector3 }
 export function hingeLoads(
   schedule: Schedule & Pick<Physics, 'gravity'>,
-  target: string,
-  mass: number,
+  members: ReadonlyMap<string, HingeMember>,
   inertia: number,
-  rotation: Quaternion,
   axis: Vector3,
-  centerToPivot: Vector3,
   pivot: Vector3,
 ) {
-  function project(vector: Vector3, local: boolean, at?: ApplicationPoint): Projection {
+  function project(
+    { rotation, centerToPivot }: HingeMember,
+    vector: Vector3,
+    local: boolean,
+    at?: ApplicationPoint,
+  ): Projection {
     const movingArm = !at || 'local' in at
     const arm = movingArm
       ? new Vector3(...(at?.local ?? [0, 0, 0])).sub(centerToPivot).applyQuaternion(rotation)
@@ -84,11 +87,27 @@ export function hingeLoads(
     const sine = axis.dot(local ? arm.cross(perpendicular) : perpendicular.cross(vector)) / inertia
     return { constant: 0, cosine: torque, sine }
   }
+  const gravity = { constant: 0, cosine: 0, sine: 0 }
+  for (const member of members.values()) {
+    const contribution = project(
+      member,
+      new Vector3(...schedule.gravity).multiplyScalar(member.mass),
+      false,
+    )
+    gravity.cosine += contribution.cosine ?? 0
+    gravity.sine += contribution.sine ?? 0
+  }
   return referenceLoads(
     schedule,
-    target,
-    project(new Vector3(...schedule.gravity).multiplyScalar(mass), false),
-    (f) => project(new Vector3(...f.newtons).multiplyScalar(1000), f.space === 'local', f.at),
-    (i) => project(new Vector3(...i.vector), false, i.at),
+    new Set(members.keys()),
+    gravity,
+    (f) =>
+      project(
+        members.get(f.target)!,
+        new Vector3(...f.newtons).multiplyScalar(1000),
+        f.space === 'local',
+        f.at,
+      ),
+    (i) => project(members.get(i.target)!, new Vector3(...i.vector), false, i.at),
   )
 }

@@ -1,0 +1,146 @@
+import './isolated.js'
+import { verifyOfflineWin } from './offline-win.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { evaluate, compareGame } from '../src/sdk.js'
+import { simulate } from '../src/physics.js'
+import { gameComparison } from '../src/game/compare.js'
+import rotor from '../examples/weighted-rotor.json' with { type: 'json' }
+import example from '../examples/requests/weighted-rotor.json' with { type: 'json' }
+import dial from '../examples/dial-catch.json' with { type: 'json' }
+import trip from '../examples/return-trip.json' with { type: 'json' }
+
+const request = gameComparison.parse(example)
+const freeHinge = request.freeHinge!
+const { physics } = rotor
+const { joints } = physics
+function near(a: number, b: number) {
+  assert.ok(Math.abs(a - b) < 1e-9, a + ' vs ' + b)
+}
+
+test('two counterweights change polar inertia, and an action brakes a rotated member', async () => {
+  const frame = evaluate(rotor)
+  const r = await compareGame(frame, request)
+  for (const ref of [r.freeHinge!.original, r.freeHinge!.against]) {
+    near(ref.inertiaKgMm2, (1.5 * (900 + 16)) / 12 + 2 * (6 + 144))
+    const assembly = ref.assembly!
+    assert.deepEqual(assembly.links, ['greenMount', 'redMount'])
+    assert.equal(assembly.massKg, 3.5)
+    assert.ok(assembly.peakGapMm!.value < 0.001)
+    assert.ok(assembly.peakRotationRad!.value < 0.001)
+    assert.deepEqual(assembly.excludedJoints, [])
+    assert.equal(ref.expectedTick, 130)
+    assert.equal(ref.actualTick, 130)
+    near(ref.final!.expected.speedRadS, (2 * 130) / 120 - (240 * 0.5) / 414.5)
+  }
+  assert.equal(r.original.status, 'won')
+  assert.equal(r.against.status, 'won')
+  const retuned = await compareGame(frame, {
+    ...request,
+    against: { predictTravel: { spindle: 'exponential' } },
+  })
+  assert.ok(
+    retuned.freeHinge!.against.peakAngleRad!.absoluteError <
+      retuned.freeHinge!.original.peakAngleRad!.absoluteError / 10,
+  )
+})
+
+test('a fixed cycle counts each weight once and cancels gravity on opposite arms', async () => {
+  const frame = evaluate({
+    ...rotor,
+    physics: {
+      ...physics,
+      gravity: [0, -10, 0],
+      joints: { ...joints, brace: { type: 'fixed', a: 'west', b: 'east' } },
+      impulses: [{ step: 1, target: 'west', vector: [0, -1, 0] }],
+    },
+  })
+  const r = (await simulate(frame, 60, 60, { freeHinge })).freeHinge!
+  assert.equal(r.assembly!.links.length, 3)
+  assert.equal(r.assembly!.bodies.length, 3)
+  assert.equal(r.impulseTicks, 1)
+  near(r.inertiaKgMm2, 414.5)
+  near(r.final!.expected.speedRadS, 1 + 12 / 414.5)
+  near(r.final!.expected.angleRad, 0.25 + 6 / 414.5)
+})
+
+test('slider sums chain masses and projects a local force on the last link', async () => {
+  const { parts, physics } = trip
+  const { shuttle } = physics.joints
+  const frame = evaluate({
+    ...trip,
+    game: undefined,
+    parts: {
+      ...parts,
+      box: { ...parts.car, position: [-40, 0, 10] },
+      payload: { ...parts.car, position: [-40, 0, 16], rotation: [0, 0, 90] },
+    },
+    physics: {
+      ...physics,
+      bodies: {
+        ...physics.bodies,
+        box: physics.bodies.car,
+        payload: { ...physics.bodies.car, mass: 2 },
+      },
+      joints: {
+        shuttle: { ...shuttle, motor: { ...shuttle.motor, maxEffort: 80 } },
+        base: { type: 'fixed', a: 'box', b: 'car' },
+        top: { type: 'fixed', a: 'box', b: 'payload' },
+      },
+      forces: [{ target: 'payload', newtons: [0, 0.04, 0], space: 'local', start: 1, end: 60 }],
+      impulses: [{ target: 'box', vector: [8, 0, 0], step: 61 }],
+    },
+  })
+  const freeSlider = {
+    joint: 'shuttle',
+    at: 1,
+    direction: 'rising',
+    loads: 'scheduled',
+    attachments: 'fixed',
+  } as const
+  const ref = (await simulate(frame, 120, 120, { freeSlider })).freeSlider!
+  assert.equal(ref.assembly!.massKg, 4)
+  assert.deepEqual(ref.assembly!.bodies, ['car', 'box', 'payload'])
+  near(ref.final!.expected.speedMmS, 17)
+  near(ref.final!.expected.travelMm, 1.25 + 3.5 + 2.5)
+  assert.equal(ref.loadChanges, 2)
+  assert.equal(ref.impulseTicks, 1)
+})
+
+test('other joints stay visible and the default keeps the original isolated reference', async () => {
+  const ref = (await simulate(evaluate(dial), 2, 2, { freeHinge: { ...freeHinge, joint: 'sweep' } }))
+    .freeHinge!
+  assert.deepEqual(ref.assembly!.excludedJoints, ['slide'])
+  const isolated = (
+    await simulate(evaluate(rotor), 2, 2, { freeHinge: { ...freeHinge, attachments: undefined } })
+  ).freeHinge!
+  assert.equal(isolated.assembly, undefined)
+  near(isolated.inertiaKgMm2, 114.5)
+})
+
+test('reject grounded links and links disabled during replay', async () => {
+  const anchored = evaluate({
+    ...rotor,
+    physics: { ...physics, joints: { ...joints, lock: { type: 'fixed', a: 'shaft', b: 'east' } } },
+  })
+  await assert.rejects(simulate(anchored, 1, 1, { freeHinge }), /dynamic body: shaft/)
+  const frame = evaluate({
+    ...rotor,
+    game: {
+      ...rotor.game,
+      rules: [{ on: { type: 'action' }, actions: [{ type: 'enable', target: 'east', value: false }] }],
+    },
+  })
+  await assert.rejects(compareGame(frame, request), /Inactive fixed attachment redMount at tick 31/)
+})
+
+test('missing the brake loses on both backends', async () => {
+  const result = await compareGame(evaluate(rotor), { ...request, inputs: [{ x: 0, y: 0, ticks: 180 }] })
+  assert.equal(result.original.status, 'lost')
+  assert.equal(result.against.status, 'lost')
+  assert.ok(result.freeHinge!.original.actualTick! < 128)
+})
+
+test('weighted rotor wins offline', { skip: !process.env.TEST_CHROME }, async (t) =>
+  verifyOfflineWin(t, evaluate(rotor), { inputs: request.inputs }),
+)

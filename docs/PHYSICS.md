@@ -1239,7 +1239,7 @@ Run the [Dial Catch comparison](../examples/requests/hinge-drive.json) in a temp
 )
 ```
 
-For a unit hinge axis **u**, fitted center inertia tensor **I**, mass *m* and center-to-pivot offset **r**, the reference uses the polar moment **u**ᵀ **I** **u** + *m* |**r** × **u**|². All vectors use B's local axes. Dividing maximum torque by this moment gives the angular acceleration cap. Between commands the reference integrates the capped velocity response from its own last prediction. It shares the fitted geometry and starting state with the simulation and uses a separate integration formula. By default it ignores all external torques. Enable scheduled loads as described below to include gravity, point forces and impulses. Contacts, other joints, resets, drag and stops remain excluded.
+For a unit hinge axis **u**, fitted center inertia tensor **I**, mass *m* and center-to-pivot offset **r**, the reference uses the polar moment **u**ᵀ **I** **u** + *m* |**r** × **u**|². All vectors use B's local axes. Dividing maximum torque by this moment gives the angular acceleration cap. Between commands the reference integrates the capped velocity response from its own last prediction. It shares the fitted geometry and starting state with the simulation and uses a separate integration formula. By default it ignores all external torques. Enable scheduled loads as described below to include gravity, point forces and impulses. Contacts, articulated joints, resets, drag and stops remain excluded. Use [fixed attachments](#include-fixed-attachments) for rigid payloads.
 
 The hand has moment 605.667 kg mm² about the hub. The unloaded model reaches 1 rad on tick 111. In the example Rapier reached it on tick 112 and native exponential on 111. The simulated hand carries a moving rider that the reference excludes. These differences include the effect of that load. Use the [isolated rotor tests](../tests/free-hinge.test.ts) for a known torque comparison. A 10 kg mm² rotor starting from rest under 100 kg mm²/s² for one second turns through 5 rad and reaches 10 rad/s.
 
@@ -1264,6 +1264,31 @@ The reference computes the moment about the fixed pivot from the predicted point
 When the point and force rotate together, their axial moment stays constant. The same holds for a fixed world point and world force. The reference uses the analytic capped drive response for constant torque. Mixed frames and off-axis gravity can produce a sine and cosine of the predicted angle. `numericalTicks` counts ticks requiring adaptive fourth-order Runge–Kutta integration. The algorithm compares a full step with two half steps and fails explicitly if the subdivision budget runs out. The [tests](../tests/free-hinge.test.ts) independently check changes in kinetic and potential energy against work.
 
 The reference follows rotating loads continuously. The simulation samples prescribed loads at the start of each tick. This distinction can produce measurable differences at high speed. These trajectory checks are numerical evidence, separate from the Lean checks on recorded solves.
+
+### Include fixed attachments
+
+Set `"attachments":"fixed"` in a `freeHinge` or `freeSlider` watch to include the moving body and every dynamic body connected by fixed joints. The default still isolates B. The reference traverses either direction, counts each body once in loops, and uses the fitted mass of each compound as one body. It rejects fixed chains reaching a static or kinematic body and fails when an observed link becomes inactive.
+
+For a slider the motor accelerates the sum of the masses. For a hinge each member contributes its own inertia about the same world pivot, including its center offset. Add `"loads":"scheduled"` to project gravity, forces and impulses on every member using that member's placement. This assumes rigid motion from the observed drive's initial speed. Independent starting velocities, resets, and other constraints can break that assumption.
+
+Inspect `assembly.bodies`, `massKg` and `links` in the watch report. `excludedJoints` lists other joints touching the group that the reference does not model. In particular the sliding rider in Dial Catch remains a separate degree of freedom. `peakGapMm` and `peakRotationRad` identify the worst measured fixed-joint error and its tick across the run. These diagnostics do not impose a pass threshold.
+
+#### Weighted rotor
+
+The [rotor](../examples/weighted-rotor.json) has a 1.5 kg beam and two 1 kg weights 12 mm from the shaft. Their combined polar inertia is 114.5 + 2 × (6 + 144) = 414.5 kg mm². A capped torque of 829 kg mm²/s² accelerates it at 2 rad/s². The [recording](../examples/requests/weighted-rotor.json) taps the brake on tick 30. A local force on the rotated coral weight opposes the motor with 240 kg mm²/s² for the next 60 ticks.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/weighted-rotor.json >/dev/null
+  npm run -s x compare_game - < examples/requests/weighted-rotor.json
+  node -p 'JSON.stringify({replay:{inputs:require("./examples/requests/weighted-rotor.json").inputs}})' | npm run -s x package_game -
+)
+```
+
+The reference and both backends crossed 1 rad on tick 130. With the rotor open, run `npm run -s x time_action '{"inputs":[{"x":0,"y":0,"ticks":180}],"from":1,"through":90,"backends":["native","rapier"]}'` to scan brake timing. Native won for presses on ticks 16–48 and Rapier on ticks 15–47. Both lost without braking.
+
+The baseline native run had a peak angle error of 0.00233 rad and Rapier 0.000285 rad. Replacing `against` with `{"predictTravel":{"spindle":"exponential"}}` reduced the native angle error to 0.0000762 rad. Peak speed error increased slightly from 0.000354 to 0.000359 rad/s. These results describe this recording at four substeps per tick.
 
 ### Check a slider against free motion
 
@@ -1319,7 +1344,7 @@ The drive targets 32 mm/s with damping 60 per second. The opposing force contrib
 
 To reproduce the first two rows, omit `changes` in the request and set `backend` to `native` or `rapier`. The sample includes the exponential patch. To check the native equations at release with Lean, add `"jointCertificate":{"tick":120,"throughTick":121,"check":true}`. That checks four recorded solves in this example. The reference trajectory is a separate numerical comparison.
 
-The reference projects gravity and inputs onto the rail using the initial transforms. It sums overlapping world and local forces, includes their final scheduled tick and applies impulses before motion. A force or impulse issued by a game rule first affects the next motion sample. Local axes remain fixed in this ideal slider model. The calculation uses the commanded inputs independently of backend force reporting. It excludes drag, springs, other joints, controller impulses, contacts, travel stops and resets. Off-center loads contribute their translational component only.
+The reference projects gravity and inputs onto the rail using the initial transforms. It sums overlapping world and local forces, includes their final scheduled tick and applies impulses before motion. A force or impulse issued by a game rule first affects the next motion sample. Local axes remain fixed in this ideal slider model. The calculation uses the commanded inputs independently of backend force reporting. It excludes drag, springs, articulated joints, controller impulses, contacts, travel stops and resets. Use [fixed attachments](#include-fixed-attachments) for rigid payloads. Off-center loads contribute their translational component only.
 
 For constant projected acceleration a, the uncapped terminal speed is `target + a / damping`. If the required effort exceeds the limit, the reference integrates constant acceleration until the drive can regulate speed again. A load stronger than the motor can push it through both effort limits. The [tests](../tests/loaded-slider.test.ts) cover that transition in both directions.
 

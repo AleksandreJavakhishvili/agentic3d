@@ -1,4 +1,5 @@
-import { hingeLoads } from './physics/reference-loads.js'
+import { fixedAssembly } from './physics/reference-assembly.js'
+import { hingeLoads, type HingeMember } from './physics/reference-loads.js'
 import { freeHinge, freeHingeSchema } from './physics/free-hinge.js'
 import { freeSliderSchema, freeSlider } from './physics/free-slider.js'
 import { supportMonitor, type SupportWatch } from './physics/support.js'
@@ -1174,25 +1175,34 @@ function hingeReference(frame: Frame, watch: z.output<typeof freeHingeSchema>) {
   const worldAxis = new Vector3(...joint.config.axis)
     .normalize()
     .applyQuaternion(instances[joint.a].rotation)
-  const axis = worldAxis.clone().applyQuaternion(body.rotation.clone().invert())
-  const { inertiaKgMm2 } = fittedMass(instances, joint.b, colliderGroups(instances).get(body.name)!)
-  const tensor = new Matrix3().fromArray(inertiaKgMm2)
-  const moment =
-    axis.dot(axis.clone().applyMatrix3(tensor)) +
-    body.config.mass * joint.offsetB.clone().cross(axis).lengthSq()
-  const loads =
-    watch.loads &&
-    hingeLoads(
-      input,
-      body.name,
-      body.config.mass,
-      moment,
-      body.rotation,
-      worldAxis,
-      joint.offsetB,
-      joint.anchorB.clone().applyQuaternion(body.rotation).add(body.position),
-    )
-  return freeHinge(watch, input.dt, moment, joint.config.motor, loads)
+  const assembly =
+    watch.attachments && fixedAssembly(expandedPhysics(frame.scene)!, body.name, watch.joint)
+  const base = instances[joint.a]
+  const pivot = joint.anchorA.clone().applyQuaternion(base.rotation).add(base.position)
+  const groups = colliderGroups(instances)
+  const members = new Map<string, HingeMember>()
+  let moment = 0
+  for (const name of assembly?.names ?? [body.name]) {
+    const indices = groups.get(name)!
+    const index = indices.find((i) => instances[i].name === name)!
+    const { rotation, position, config } = instances[index]
+    if (config.type !== 'dynamic') throw Error('Expected dynamic hinge member ' + name)
+    const { inertiaKgMm2, centerLocalMm } = fittedMass(instances, index, indices)
+    const inverse = rotation.clone().invert()
+    const axis = worldAxis.clone().applyQuaternion(inverse)
+    const centerToPivot = pivot
+      .clone()
+      .sub(position)
+      .applyQuaternion(inverse)
+      .sub(new Vector3(...centerLocalMm))
+    const tensor = new Matrix3().fromArray(inertiaKgMm2)
+    moment +=
+      axis.dot(axis.clone().applyMatrix3(tensor)) +
+      config.mass * centerToPivot.clone().cross(axis).lengthSq()
+    members.set(name, { mass: config.mass, rotation, centerToPivot })
+  }
+  const loads = watch.loads && hingeLoads(input, members, moment, worldAxis, pivot)
+  return freeHinge(watch, input.dt, moment, joint.config.motor, loads, assembly)
 }
 
 export function motionReferences(frame: Frame, options: ReferenceOptions) {
