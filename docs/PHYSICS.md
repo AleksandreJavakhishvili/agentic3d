@@ -319,6 +319,10 @@ In [Ring drop](../examples/ring-drop.json), two spheres start at the same height
 )
 ```
 
+For a [procedural heightfield](MODELING.md#shape-definitions), the native rigid solver locates candidate cells in the tile’s scaled local XY grid. This works for discrete contacts, translation sweeps and rotation sweeps. The solver checks adjacent cells on grid lines and the corresponding side walls at the perimeter. A query reaching the bottom plane also tests the base fan. Broad sweeps can still visit the entire tile. The [grid tests](../tests/terrain-grid.test.ts) compare candidates with an exhaustive scan and check an impact through a rotated tile.
+
+The grid traverses the top in row order, followed by walls and base. Exact ties between different contact normals or points may resolve differently from a generic mesh tree. Preserve the procedural shape when reproducing a simulation. Rapier retains its triangle mesh path. Mesh rays, walking and shape queries use their own indexes. See the [terrain benchmark](PHYSICS-COVERAGE.md#terrain-contact-timing).
+
 For a moving platform, set `{"type":"kinematic","shape":"box","contactSurface":"mesh"}` and animate the part’s position or rotation. Its motion follows the authored track even when a rigid body pushes against it. Both native and Rapier support this configuration.
 
 In [Lift frame](../examples/lift-frame.json), a square frame rises at 6 mm/s. After 180 ticks the center sphere remains at the origin inside the opening and the rider’s center reaches Z = 3.4 mm.
@@ -737,7 +741,7 @@ By default, if a dynamic member of the pair has CCD enabled and both endpoints a
 | Pair | Between-sample test |
 | --- | --- |
 | Sphere and sphere | Closest approach for linear paths and stationary points of squared distance for constant acceleration |
-| Sphere and fixed or translating mesh | Search the triangle tree within the sphere’s travel bound. Solve distance to each face plane, edge line and vertex, then check each candidate against the finite triangle |
+| Sphere and fixed or translating mesh | Search the triangle tree or terrain grid within the sphere’s travel bound. Solve distance to each face plane, edge line and vertex, then check each candidate against the finite triangle |
 | Box or cylinder and fixed or translating mesh | Intersect the times when the body overlaps each triangle projection. Use the face normals and edge cross products from the discrete contact solver |
 | Sphere and box | Split the relative center path at face planes in box space. Test distance to the nearest face, edge or corner on each interval |
 | Box and box | Find times when projected extents meet on each separating axis. Accept the earliest candidate with overlap on every axis |

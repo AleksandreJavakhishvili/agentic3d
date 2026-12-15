@@ -1,3 +1,4 @@
+import type { TerrainGrid } from './physics/terrain.js'
 import { fixedAssembly } from './physics/reference-assembly.js'
 import { hingeLoads, type HingeMember } from './physics/reference-loads.js'
 import { freeHinge, freeHingeSchema } from './physics/free-hinge.js'
@@ -366,7 +367,7 @@ function prepare(frame: Frame) {
       half.toArray().filter((x) => x > 0).length < 2
     )
       throw Error('Invalid physics dimensions for ' + name)
-    let contactMesh: { positions: number[]; indices: number[] } | undefined
+    let contactMesh: { positions: number[]; indices: number[]; grid?: TerrainGrid } | undefined
     if (meshSurface) {
       if (config.shape !== 'box' || config.sensor || config.compound || owners.has(name) || walkTarget)
         throw Error(
@@ -374,7 +375,13 @@ function prepare(frame: Frame) {
         )
       if (parsed.contactTiming) throw Error('Mesh contacts do not support contactTiming entry')
       const geometry = frame.model.meshes[mesh]
+      const shape = mesh.startsWith('procedural-')
+        ? frame.scene.shapes?.[mesh.slice('procedural-'.length)]
+        : undefined
       contactMesh = {
+        ...(shape?.kind === 'heightfield' &&
+          scale.x > 0 &&
+          scale.y > 0 && { grid: { rows: shape.heights.length, cols: shape.heights[0].length } }),
         positions: geometry.positions.map(
           (x, i) => x * scale.getComponent(i % 3) - center.getComponent(i % 3),
         ),

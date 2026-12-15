@@ -40,13 +40,24 @@ Native plus the shared engine layers covers 18 of the 20 rows at the scopes belo
 | Workflow | Boundary |
 | --- | --- |
 | Detect collisions between timesteps | Native checks [all six primitive pair types](PHYSICS.md#hidden-rigid-crossings) under specific orientation and motion conditions. Skew cylinder sweeps use the discrete solver’s inscribed prisms. The arc solver covers driven, tumbling and compound rotations, including cylinder pairs with changing axes or orbiting centers. The round parallel and faceted skew models can disagree near alignment. |
-| Attach complex colliders | [Compound colliders](PHYSICS.md#compound-colliders) support fixed, animated and freely moving assemblies on both backends. Dynamic parts support [relative densities and mass inspection](PHYSICS.md#dynamic-compound-mass). [Fixed and animated two-sided meshes](PHYSICS.md#fixed-and-animated-mesh-contacts) support rigid contacts on both backends. [Regression tests](../tests/mesh-contact.test.ts) cover openings, rim impacts, floor seams and rotated planes. Native also detects [hidden crossings](../tests/mesh-crossing.test.ts) against fixed and [animated triangles](../tests/mesh-kinematic.test.ts) for translating and rotating primitives, including orbiting compound members. [Heightfields](../examples/terrain.json) use the same mesh path for fixed terrain on both backends. [Tests](../tests/heightfield.test.ts) check resting height and mesh rays. Freely simulated mesh colliders, mesh geometry certificates, capsules, convex hulls and dedicated terrain colliders remain open. [Tests](../tests/compound.test.ts) |
+| Attach complex colliders | [Compound colliders](PHYSICS.md#compound-colliders) support fixed, animated and freely moving assemblies on both backends. Dynamic parts support [relative densities and mass inspection](PHYSICS.md#dynamic-compound-mass). [Fixed and animated two-sided meshes](PHYSICS.md#fixed-and-animated-mesh-contacts) support rigid contacts on both backends. [Regression tests](../tests/mesh-contact.test.ts) cover openings, rim impacts, floor seams and rotated planes. Native also detects [hidden crossings](../tests/mesh-crossing.test.ts) against fixed and [animated triangles](../tests/mesh-kinematic.test.ts) for translating and rotating primitives, including orbiting compound members. [Heightfields](../examples/terrain.json) use the same mesh path for fixed terrain on both backends. [Tests](../tests/heightfield.test.ts) check resting height and mesh rays. Native rigid contacts use [grid acceleration](#terrain-contact-timing). Freely simulated mesh colliders, mesh geometry certificates, capsules and convex hulls remain open. [Tests](../tests/compound.test.ts) |
 
 ## How to interpret the result
 
 The [weighted rotor and loaded rail](PHYSICS.md#include-fixed-attachments) check rigid payloads against combined inertia and mass. The joint tests cover individual mounts, [independent inertia checks](../verification/README.md#effective-joint-inertia) and [two motors sharing a light link](../tests/joint-residual.test.ts). The [1,800-run sweep](../verification/README.md#linked-slider-travel) checks four native drive settings on a collinear slider chain. It compares single and redundant mounts and excludes external contacts. A separate [648-case collision sweep](../verification/README.md#linked-body-impacts) checks rigid chains struck by a sphere, including sliding and sticking. Robot dynamics accuracy and actuator calibration remain open. For a bouncing or rolling product, collider fit, material evidence and accuracy at the intended timestep matter more. Fluid simulation, GPU training environments and domain-specific flight models are outside this checklist.
 
 Use the [physics benchmark](PHYSICS-BENCHMARK.md) separately for speed and error. The 512-body tests measure step time and repeatability. Matching final hashes across repetitions of a backend says nothing about agreement between backends or physical validity.
+
+## Terrain contact timing
+
+Run `node --import tsx benchmarks/physics/terrain.mjs` from `studio/`. A sphere rests on the flat center of a 128×128 heightfield. The control gives the same triangle buffers a generic mesh name to select the native triangle tree. Each trial starts a fresh world. The script checks for contact and exact agreement in final sphere motion, alternates order and reports medians over seven measured trials after warmup.
+
+| Local measurement in ms | Open world | First step | Next 200 steps combined |
+| --- | ---: | ---: | ---: |
+| Generic triangle tree | 0.77 | 28.75 | 6.11 |
+| Heightfield grid | 0.83 | 0.019 | 1.73 |
+
+The first generic step includes lazy tree construction. Scene evaluation, rendering and loading Node are outside the timing. These numbers cover one stationary contact in Node 24 on Apple silicon. They do not predict broad sweeps, many simultaneous contacts or Rapier performance.
 
 ## Reproduce repeated query timing
 

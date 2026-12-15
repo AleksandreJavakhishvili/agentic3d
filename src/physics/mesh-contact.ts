@@ -1,3 +1,4 @@
+import { terrainNearby } from './terrain.js'
 import { searchArc } from './arc-crossing.js'
 import { sphereEntry } from './sphere-entry.js'
 import { Triangle, Vector3 } from 'three'
@@ -99,6 +100,8 @@ function contactTree(mesh: Body) {
 // Keep traversal in mesh space. Push the right child first so equivalent
 // contacts retain the same deterministic order across all three queries.
 function* nearby(mesh: Body, center: Vector3, reach: number, closest: Vector3) {
+  const geometry = mesh.instance.contactMesh!
+  if (geometry.grid) return yield* terrainNearby(geometry, geometry.grid, center, reach, closest)
   const pending = [contactTree(mesh)]
   while (pending.length) {
     const node = pending.pop()!
