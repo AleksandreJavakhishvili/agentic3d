@@ -3,11 +3,7 @@ import { taperedContact, type Solid } from './sphere-contact.js'
 import { firstEntry } from './strand-sweep.js'
 import type { Collider } from './query.js'
 import { fitted } from './shape-casts.js'
-
-// atan2 retains tiny turns whose quaternion scalar rounds to one.
-function angle(q: Quaternion) {
-  return 2 * Math.atan2(Math.hypot(q.x, q.y, q.z), Math.abs(q.w))
-}
+import { angle, chordError } from './rotation-sweep.js'
 
 // Linear motion of fitted centers, shortest-arc interpolation of both
 // orientations. Work relative to the target to keep the gap well scaled.
@@ -80,7 +76,7 @@ export function segmentArc(
   function clear(a: Sample, b: Sample, width: number) {
     // Each material point's projection departs from its endpoint chord
     // by at most peak acceleration times width squared divided by eight.
-    const error = (curvature * width * width) / 8 + tolerance
+    const error = chordError(curvature, width) + tolerance
     for (const n of [a.contact.n, b.contact.n]) {
       if (a.separation(n) > error && b.separation(n) > error) return true
     }

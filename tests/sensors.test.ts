@@ -306,3 +306,137 @@ for (const backend of ['native', 'rapier']) {
     )
   }
 }
+
+for (const backend of ['native', 'rapier']) {
+  for (const shape of ['box', 'cylinder']) {
+    for (const other of ['box', 'cylinder']) {
+      test(
+        backend +
+          ' rotating ' +
+          shape +
+          ' detects a narrow off-center transit of a ' +
+          other +
+          ' and rejects a near miss',
+        async (t) => {
+          const scene = setup(backend, 0)
+          const box = shape === 'box'
+          // At 17 degrees the probe lies on the long axis. Moving it out
+          // of the plane by 0.101 mm clears both half widths by 0.001 mm.
+          const angle = (17 * Math.PI) / 180
+          const x = 7 * Math.cos(angle),
+            y = 7 * Math.sin(angle)
+          for (const gap of [0, 0.101]) {
+            const frame = evaluate({
+              ...scene,
+              parts: {
+                gate: { ...scene.parts.gate, shape, dimensions: box ? [16, 0.1, 0.1] : [0.1, 0.1, 16] },
+                ball: {
+                  ...scene.parts.ball,
+                  shape: other,
+                  dimensions: [0.1, 0.1, 0.1],
+                  position: box ? [x, y, gap] : [y, gap, x],
+                },
+              },
+              physics: {
+                ...scene.physics,
+                bodies: {
+                  gate: { type: 'kinematic', shape, sensor: true },
+                  ball: { type: 'fixed', shape: other },
+                },
+              },
+              animation: {
+                duration: 1,
+                tracks: [
+                  {
+                    target: 'parts.gate.rotation',
+                    keys: [
+                      { time: 0, value: [0, 0, 0] },
+                      { time: 0.01, value: box ? [0, 0, 90] : [0, 90, 0] },
+                    ],
+                  },
+                ],
+              },
+              game: undefined,
+            })
+            const w = await openPhysics(frame)
+            t.after(() => w.free())
+            w.step()
+            assert.deepEqual(w.sensorState(), { overlaps: [], events: gap ? [] : both })
+            assert.deepEqual(w.contacts(), [])
+          }
+        },
+      )
+    }
+  }
+}
+
+test('moving and turning box sensors agree with independent planar separating axes', async (t) => {
+  let hits = 0,
+    misses = 0
+  for (let i = 0; i < 36; i++) {
+    const speedA = ((35 + ((i * 23) % 110)) * Math.PI) / 180
+    const speedB = (-(30 + ((i * 19) % 125)) * Math.PI) / 180
+    const y = 2 + (i % 6)
+    // Project each rectangle on all four face normals. For a clear path
+    // each sampled separator must stay valid until the next sample.
+    function gap(time: number) {
+      const a = time * speedA,
+        b = time * speedB
+      const support = (d: number, l: number) => l * Math.abs(Math.cos(d)) + 0.2 * Math.abs(Math.sin(d))
+      return Math.max(
+        ...[a, b, a + Math.PI / 2, b + Math.PI / 2].map(
+          (n) =>
+            Math.abs((6 - 12 * time) * Math.cos(n) + y * Math.sin(n)) -
+            support(n - a, 4) -
+            support(n - b, 2),
+        ),
+      )
+    }
+    if (Math.min(gap(0), gap(1)) < 0.01) continue
+    const steps = 512
+    const min = Math.min(...Array.from({ length: steps + 1 }, (_, k) => gap(k / steps)))
+    const bound = (12 + Math.hypot(4, 0.2) * speedA - Math.hypot(2, 0.2) * speedB) / steps
+    if (min >= 0 && min <= bound) continue
+    const scene = setup('native', 0)
+    const tracks = ['gate', 'ball'].flatMap((name, k) => [
+      {
+        target: 'parts.' + name + '.rotation',
+        keys: [
+          { time: 0, value: [0, 0, 0] },
+          { time: 0.01, value: [0, 0, ((k ? speedB : speedA) * 180) / Math.PI] },
+        ],
+      },
+      {
+        target: 'parts.' + name + '.position',
+        keys: [
+          { time: 0, value: k ? [6, y, 0] : [0, 0, 0] },
+          { time: 0.01, value: k ? [-1, y + 2, 0] : [5, 2, 0] },
+        ],
+      },
+    ])
+    const w = await openPhysics(
+      evaluate({
+        ...scene,
+        game: undefined,
+        parts: {
+          gate: { ...scene.parts.gate, dimensions: [8, 0.4, 1] },
+          ball: { ...scene.parts.ball, shape: 'box', dimensions: [4, 0.4, 1] },
+        },
+        physics: {
+          ...scene.physics,
+          bodies: {
+            gate: { type: 'kinematic', shape: 'box', sensor: true },
+            ball: { type: 'kinematic', shape: 'box' },
+          },
+        },
+        animation: { duration: 1, tracks },
+      }),
+    )
+    t.after(() => w.free())
+    w.step()
+    assert.deepEqual(w.sensorState(), { overlaps: [], events: min < 0 ? both : [] }, 'case ' + i)
+    if (min < 0) hits++
+    else misses++
+  }
+  assert.ok(hits >= 5 && misses >= 5, JSON.stringify({ hits, misses }))
+})

@@ -1,4 +1,5 @@
 import { segmentArc } from './segment-arc.js'
+import { rotatingOverlap } from './rotation-sweep.js'
 import { Vector3 } from 'three'
 import type { Scene } from '../types.js'
 import type { PhysicsInput } from '../physics.js'
@@ -87,7 +88,7 @@ export function sensorSystem(
                         target,
                         next,
                       )
-                    }
+                    } else if (!transit) transit = rotatingOverlap(p, q, a, b)
                   }
                 }
               }
