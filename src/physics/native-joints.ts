@@ -1,3 +1,4 @@
+import { prepareNormalRefinement } from './normal-block.js'
 import { velocityDrive } from './velocity-drive.js'
 import { Quaternion, Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
@@ -468,7 +469,17 @@ export function nativeJoints(
     }
   })
   const predictors = pairs.filter((p) => p.predict)
-  const sustained = predictors.some((p) => p.predict === 'sustained')
+  const distributed = predictors.filter((p) => p.predict === 'sustained')
+  const sustained = distributed.length > 0
+  function drivingBodies() {
+    const driving = new Set<object>()
+    for (const { a, b } of distributed)
+      if (a.enabled && b.enabled) {
+        if (a.invMass) driving.add(a)
+        if (b.invMass) driving.add(b)
+      }
+    return driving
+  }
   const predicted = [...new Set(predictors.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))].map(
     (body) => ({
       body,
@@ -508,6 +519,7 @@ export function nativeJoints(
   const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
   return {
     sustained,
+    drivingBodies,
     travel: predictors.length ? { predictTravel, restoreTravel } : undefined,
     motorDivisions(dt: number, limit: number, minimum: number) {
       let requested = minimum,
@@ -588,10 +600,16 @@ export function nativeJoints(
     },
     velocity(
       h: number,
-      contacts: ReturnType<typeof constraint>[],
-      stats: { velocityPasses: number; velocityLimitHits: number },
+      groups: ReturnType<typeof constraint>[][],
+      stats: {
+        velocityPasses: number
+        velocityLimitHits: number
+        normalBlocks: number
+        peakFactorEntries: number
+      },
       index: number,
     ) {
+      const contacts = groups.length === 1 ? groups[0] : groups.flat()
       const sink = typeof observations === 'function' ? observations : observations?.atStep(index)
       const active = pairs.filter(({ a, b }) => a.enabled && b.enabled)
       const capture = sink
@@ -601,6 +619,19 @@ export function nativeJoints(
             assembly,
           )
         : undefined
+      const refinements: (() => boolean)[] = []
+      if (sustained && contacts.length > 1) {
+        const driving = drivingBodies()
+        for (const group of groups) {
+          if (
+            !group.every((c) => c.sustained) ||
+            !group.some((c) => driving.has(c.normal.a) || driving.has(c.normal.b))
+          )
+            continue
+          const refine = prepareNormalRefinement(group, stats)
+          if (refine) refinements.push(refine)
+        }
+      }
       const resting = sustained && contacts.length ? restingRows(contacts) : undefined
       const blocks = active.map(({ j, acquire }) => {
         const constraint = acquire(observer, !!sink)
@@ -617,6 +648,14 @@ export function nativeJoints(
       for (let i = 0; i < passes; i++) {
         let change = 0
         for (const contact of contacts) change = Math.max(change, contact(true, 1))
+        // Follow each normal block with a scalar pass so friction sees
+        // the revised normal budget before testing convergence.
+        if (i >= 2 && i % 2 === 0 && change >= 1e-11)
+          for (const refine of refinements)
+            if (refine()) {
+              stats.normalBlocks++
+              change = Infinity
+            }
         for (const { constraint, target, contactLoad } of blocks)
           constraint.velocity(h, target, contactLoad?.())
         if (contacts.length) {

@@ -15,6 +15,7 @@ import { boxContact } from './box-contact.js'
 import { boxCylinder } from './box-cylinder.js'
 import {
   constraint,
+  impulseRow,
   massProperties,
   inverseInertiaBound,
   torque,
@@ -372,6 +373,37 @@ export const backend: PhysicsBackend = {
       if (constraints.length) solveContacts(constraints, supported)
       pushLog?.finish()
     }
+    type Gap = { a: Body; b: Body; n: Vector3; plane: number }
+    // The same unilateral normal equations apply to translations. Use
+    // temporary displacement vectors and zero lever arms so no momentum
+    // is applied to the physical bodies during position correction.
+    function closeGaps(gaps: Gap[], driving: Set<object>) {
+      const zero = new Vector3()
+      const copies = new Map<Body, Body>()
+      function copy(body: Body) {
+        let proxy = copies.get(body)
+        if (!proxy) {
+          proxy = { ...body, velocity: new Vector3(), spin: new Vector3() }
+          copies.set(body, proxy)
+        }
+        return proxy
+      }
+      const rows = gaps.map(({ a, b, n, plane }) => {
+        const depth = plane - (a.position.dot(n) - b.position.dot(n))
+        return {
+          normal: impulseRow(copy(a), copy(b), zero, zero, n),
+          target: Math.abs(depth) < 1e-12 ? 0 : depth,
+          compliance: 0,
+          bilateral: false,
+          driven: driving.has(a) || driving.has(b),
+        }
+      })
+      for (const group of normalGroups(rows)) {
+        if (group.some((row) => row.driven) && group.some((row) => row.target > 1e-7))
+          refineNormals(group, stats)
+      }
+      for (const [body, proxy] of copies) if (body.invMass) body.position.add(proxy.velocity)
+    }
     function integrate(h: number, externalLoads: boolean) {
       resting.clear()
       travelPredictor?.predictTravel(h)
@@ -386,6 +418,7 @@ export const backend: PhysicsBackend = {
       const constraints: ReturnType<typeof constraint>[] = []
       const supported = new Set<Body>()
       const resolved = new Set<number>()
+      const gaps: Gap[] = []
       const rolling = new Map<Body, { normal: Vector3; velocity: Vector3; spin: Vector3 } | null>()
       const gravityThreshold = 2 * g.length() * h
       for (let pass = 0; pass < (hasAngularContacts ? 24 : 6); pass++) {
@@ -466,6 +499,16 @@ export const backend: PhysicsBackend = {
                   const kick = h * (a.acceleration.dot(n) - b.acceleration.dot(n))
                   row.sustained = Math.abs(row.normal.speed() - kick) <= 1e-8
                 }
+                if (row.sustained && pass === 0 && point === c.points[0]) {
+                  const first = carrier(a),
+                    second = carrier(b)
+                  gaps.push({
+                    a: first,
+                    b: second,
+                    n,
+                    plane: overlap + (first.position.dot(n) - second.position.dot(n)),
+                  })
+                }
                 constraints.push(row)
               }
               resolved.add(key)
@@ -491,18 +534,20 @@ export const backend: PhysicsBackend = {
         }
         if (!penetrations) break
         if (mounts) {
+          if (pass === 0 && gaps.length > 1) closeGaps(gaps, mounts.drivingBodies())
           mounts.project()
           sync()
         }
       }
       if (mounts) {
-        const linked: ContactRow[] = [],
+        const linked: ContactRow[][] = [],
           independent: ContactRow[] = []
         for (const group of normalGroups(constraints)) {
           const coupled = group.some(
             ({ normal }) => mounts.isLinked(normal.a) || mounts.isLinked(normal.b),
           )
-          for (const row of group) (coupled ? linked : independent).push(row)
+          if (coupled) linked.push(group)
+          else for (const row of group) independent.push(row)
         }
         solveContacts(independent, supported)
         mounts.velocity(h, linked, stats, integrationStep - 1)

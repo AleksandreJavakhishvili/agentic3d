@@ -259,3 +259,22 @@ The exponential mode applies the contact impulse as a change to the motor's star
 The [sustained mode](PHYSICS.md#drive-a-body-against-a-sustained-contact) instead integrates the reaction as a load over h = 1/120 s. Its fixed point is v = (1 − q) × (32 − 2v/(60h)). The test also varies the payload mass from 0.25 to 4 kg with opposing and assisting forces, checks an off-center contact on a hinge and verifies that a reversing carriage releases its payload.
 
 Over 60 ticks with one substep, the peak speed error falls from 1.88585 to 0.05417 mm/s. Peak carriage travel error falls from 0.20660 to 0.02051 mm. These measurements compare two modes at the same step count. The sustained mode also performs contact projections during velocity iterations, so the accuracy gain does not establish a runtime improvement.
+
+### Payload chain
+
+Run `npm run -s physics:bench -- --backend native` and inspect `results.native.payloadChain`. The [generator](../examples/payload-chain.ts) lines up 32 guided spheres of 2 kg each against a 1 kg carriage. Each sphere begins just touching its neighbor. The motor targets 32 mm/s with damping 60/s. A −0.6 N force acts on the carriage at ticks 3–6. The continuous reference assumes sustained contact and total mass 65 kg. For each tick of length h, update speed by multiplying the difference from terminal speed by 1 − exp(−60h/65). Terminal speed is 22 mm/s under load and 32 mm/s otherwise.
+
+The same nine-tick fixture ran at 120 Hz on the previous engine and the updated solver. Both replayed identically within their own version. The spreads compare the largest and smallest readings across all slider guides at each tick.
+
+| Measurement | Commit `1ff552e` | Sparse refinement |
+| --- | ---: | ---: |
+| Peak speed error against the continuous reference (mm/s) | 0.706072 | 0.000560 |
+| Peak speed spread (mm/s) | 0.501342 | 4.44 × 10⁻¹² |
+| Peak travel spread (mm) | 0.021749 | 4.27 × 10⁻¹⁴ |
+| Velocity passes | 1,152 | 234 |
+| Velocity limit hits | 9 | 0 |
+| Median for nine ticks (ms) | 17.375 | 5.151 |
+
+The same benchmark code was bundled separately with each engine on an Apple M5 Max with Node 24.22.1. Three processes per version each ran three warmups and 31 timed simulations, alternating the version order between pairs. The pooled median was about 3.37 times faster for this fixture. The previous process medians ranged from 17.18 to 17.56 ms and the updated medians from 5.10 to 5.22 ms.
+
+The updated run also made 108 normal block corrections. The largest factor had 63 scalar entries. Pass counts omit factorization cost. The [regression tests](../tests/payload-chain.test.ts) independently check the discrete response, impulse balance and release. They compare payload speeds and displacements with the carriage, including a run with reversed input order. Lean checks the recorded joint equations at ticks 3 and 10 for four payloads. These checks assume the reported contacts and do not establish contact completeness.

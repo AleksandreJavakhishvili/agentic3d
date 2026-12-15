@@ -122,10 +122,27 @@ export function impulseResidual(row: Row) {
 // and unloaded ones can separate. Keep the live rows untouched until
 // the entire candidate satisfies unilateral contact.
 export function refineNormals(rows: Row[], stats?: { peakFactorEntries: number }) {
-  const n = rows.length
-  if (n < 2) return false
+  return prepareNormalRefinement(rows, stats)?.() ?? false
+}
+
+// The rows and their Jacobians stay fixed during one velocity solve.
+// Only cache the factor for the full set. A releasing contact changes
+// the active submatrix and must go through the unilateral checks again.
+export function prepareNormalRefinement(rows: Row[], stats?: { peakFactorEntries: number }) {
+  if (rows.length < 2) return
   const matrix = responses(rows)
-  if (!matrix) return false
+  if (!matrix) return
+  const cache: { full?: ReturnType<typeof factor> } = {}
+  return () => correctNormals(rows, matrix, cache, stats)
+}
+
+function correctNormals(
+  rows: Row[],
+  matrix: Map<number, number>[],
+  cache: { full?: ReturnType<typeof factor> },
+  stats?: { peakFactorEntries: number },
+) {
+  const n = rows.length
   const current = Float64Array.from(rows, (r) => r.normal.total())
   const residual = Float64Array.from(rows, impulseResidual)
   // Include touching rows even if the first scalar passes have not yet
@@ -142,7 +159,10 @@ export function refineNormals(rows: Row[], stats?: { peakFactorEntries: number }
         for (const [j, v] of matrix[i]) rhs[j] += v * current[i]
       }
     }
-    const block = factor(matrix, active, indices)
+    const block =
+      indices.length === n
+        ? (cache.full ??= factor(matrix, active, indices))
+        : factor(matrix, active, indices)
     if (!block) return false
     if (stats) stats.peakFactorEntries = Math.max(stats.peakFactorEntries, block.entries)
     const correction = block.solve(rhs)

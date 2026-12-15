@@ -693,7 +693,7 @@ The solver uses the breadth-first contact order. If the largest separation of tw
 
 A rejected candidate leaves the original scalar result intact. An accepted candidate can receive two further corrections from measured body velocities. These apply small increments directly so nearly cancelling impulses on light bodies can still change the speed. Up to four scalar passes check the result. Large groups, singular matrices, poor conditioning and changes of contact state can still prevent convergence. The runtime audit remains independent of this solver and keeps its existing tolerances.
 
-Native `profile.diagnostics` exposes seven solver counters. `frictionBudgetHits` counts groups declined for excessive banded work. `peakFrictionEntries` counts the largest combined number of allocated scalar slots for the response matrix and Jacobian in one friction solve, including pivot fill storage. It excludes vectors and object overhead. `frictionBlocks` counts accepted coupled friction solves before the final scalar passes. `peakFactorEntries` is the largest completed active factor by scalar entry count, including its diagonal. It excludes failed attempts, the response matrix and storage overhead. `normalBlocks` counts accepted group solves. `velocityPasses` counts iterative velocity passes including per-group fallback and pre-drift push solves but excludes preparatory normal-only passes and direct factorization. `velocityLimitHits` counts solves that exhausted their budget before meeting the impulse-change threshold. A limit hit alone does not trigger the violation breakpoint. The audit measures the resulting physical quantities.
+Native `profile.diagnostics` exposes seven solver counters. `frictionBudgetHits` counts groups declined for excessive banded work. `peakFrictionEntries` counts the largest combined number of allocated scalar slots for the response matrix and Jacobian in one friction solve, including pivot fill storage. It excludes vectors and object overhead. `frictionBlocks` counts accepted coupled friction solves before the final scalar passes. `peakFactorEntries` is the largest completed active factor by scalar entry count, including its diagonal. It excludes failed attempts, the response matrix and storage overhead. `normalBlocks` counts accepted normal velocity group solves, including repeated corrections during joint iteration. Position corrections can contribute to `peakFactorEntries` but do not increment `normalBlocks`. `velocityPasses` counts iterative velocity passes including per-group fallback and pre-drift push solves but excludes preparatory normal-only passes and direct factorization. `velocityLimitHits` counts solves that exhausted their budget before meeting the impulse-change threshold. A limit hit alone does not trigger the violation breakpoint. The audit measures the resulting physical quantities.
 
 ## Mechanical joints and motors
 
@@ -835,6 +835,27 @@ The check requires Lean. Omit `check` to record evidence without running the ver
 The solver projects the accumulated normal and friction impulses at each dynamic endpoint onto the motor's free axis. Each velocity iteration treats the projected speed change divided by interval duration as an additional constant acceleration. The impulse is removed from the starting speed to avoid counting it twice. The pose predictor still runs before contacts are available. This approximation improves speed under sustained loading and can still leave travel error.
 
 The contact must have zero rebound target. Along the current normal, the solver estimates a starting gap of at most 10⁻⁷ mm and an initial relative speed within 10⁻⁸ mm/s after removing the translational acceleration kick. Other contacts keep the exponential mode's impulse timing. Rotation, changing normals, contact corrections and compound shapes can affect this estimate. Use substep refinement to measure sensitivity. Existing projects retain their selected mode.
+
+### Push several payloads
+
+The [payload chain generator](../examples/payload-chain.ts) extends Guided Payload with 1–128 touching spheres on individual slider guides. An opposing 0.6 N force on the carriage acts during ticks 3–6. Generate eight payloads and inspect the solver diagnostics in an isolated workspace.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  node --import tsx --input-type=module -e 'import {payloadChain} from "./examples/payload-chain.ts"; console.log(JSON.stringify(payloadChain(8).scene))' > "$AGENTIC3D_HOME/chain.json"
+  npm run -s open -- "$AGENTIC3D_HOME/chain.json" >/dev/null
+  npm run -s x simulate '{"steps":9,"stride":1,"profile":true}' > "$AGENTIC3D_HOME/run.json"
+  node -p 'require(process.argv[1]).profile.diagnostics' "$AGENTIC3D_HOME/run.json"
+)
+```
+
+The native solver groups contacts connected through dynamic endpoints. For an active sustained motor, a group of resting contacts can transfer its normal load through a sparse solve during velocity iteration. The solver reuses the factor only while all rows are active in the same solve. Releasing a contact changes the active set. A scalar pass after each correction updates friction against the revised normal load. Mixed impacts, coupling between normal and friction directions, singular matrices and work limits can prevent group refinement. Scalar iteration remains available.
+
+The initial position pass also records estimated contact planes. For connected sustained contacts with residual penetration above 10⁻⁷ mm, a separate mass-weighted translation solve reduces overlap using temporary displacement vectors. This leaves physical velocities untouched. Subsequent joint projection and collision passes handle remaining errors. The procedure linearizes the contact geometry. Check penetration and timestep sensitivity on curved or rotating configurations.
+
+See the [chain benchmark](PHYSICS-BENCHMARK.md#payload-chain) for the difference between agreement across bodies and accuracy against continuous motion.
 
 ## Springs and elastic cables
 

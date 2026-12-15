@@ -1,3 +1,4 @@
+import { payloadChain } from '../examples/payload-chain.js'
 import { cpus } from 'node:os'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import trip from '../examples/return-trip.json' with { type: 'json' }
@@ -237,6 +238,42 @@ async function motorResponse(backend: Backend, repeats: number, forceN = 0) {
   }
 }
 
+async function chainResponse(count: number, repeats: number) {
+  const { scene } = payloadChain(count)
+  const frame = evaluate(scene)
+  const ticks = 9
+  const run = await simulate(frame, ticks, 1)
+  const stats = (await simulate(frame, ticks, ticks, { profile: true })).profile!.diagnostics!
+  const mass = 1 + 2 * count
+  let reference = 0,
+    peakSpeedErrorMmS = 0,
+    peakSpeedSpreadMmS = 0,
+    peakTravelSpreadMm = 0
+  for (const { step, joints } of run.frames.slice(1)) {
+    const terminal = step >= 3 && step <= 6 ? 22 : 32
+    reference += (terminal - reference) * -Math.expm1((-60 * run.dt) / mass)
+    const values = Object.values(joints ?? {})
+    const speeds = values.map((v) => v.speedMmS!)
+    const travel = values.map((v) => v.travelMm!)
+    if (values.length !== count + 1 || ![...speeds, ...travel].every(Number.isFinite))
+      throw Error('Missing payload readings')
+    peakSpeedErrorMmS = Math.max(peakSpeedErrorMmS, ...speeds.map((v) => Math.abs(v - reference)))
+    peakSpeedSpreadMmS = Math.max(peakSpeedSpreadMmS, Math.max(...speeds) - Math.min(...speeds))
+    peakTravelSpreadMm = Math.max(peakTravelSpreadMm, Math.max(...travel) - Math.min(...travel))
+  }
+  return {
+    payloads: count,
+    peakSpeedErrorMmS,
+    peakSpeedSpreadMmS,
+    peakTravelSpreadMm,
+    velocityPasses: stats.velocityPasses,
+    velocityLimitHits: stats.velocityLimitHits,
+    normalBlocks: stats.normalBlocks,
+    peakFactorEntries: stats.peakFactorEntries,
+    ...(await replayAndTime(frame, run, repeats)),
+  }
+}
+
 async function benchmark(backend: Backend, repeats: number) {
   const frame = fixture(backend, 'example')
   const first = await simulate(frame, steps, 1)
@@ -290,6 +327,7 @@ async function benchmark(backend: Backend, repeats: number) {
       maxAbsDriftMm: Math.max(...drift.map(Math.abs)),
     },
     ...(await replayAndTime(frame, first, repeats)),
+    ...(backend === 'native' && { payloadChain: await chainResponse(32, repeats).catch(reportError) }),
     motorResponse: await motorResponse(backend, repeats).catch(reportError),
     loadedMotorResponse: await motorResponse(backend, repeats, -1.2).catch(reportError),
     rollingCylinder: await rollingCylinder(backend, solver, repeats).catch(reportError),
