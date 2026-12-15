@@ -96,7 +96,7 @@ The original `crushZone` accepts a caller-supplied effective mass and estimates 
 
 ## Another interactive assembly
 
-Run `node --import tsx examples/ringside.ts` for ../Ringside/index.html and its editable scene.json. Drag or move the pointer, use arrows, Home to center, or Space to toggle motion. The original 383-part boxer scene uses real mesh parallax and procedural idle poses. It does not simulate punches.
+Run `node --import tsx examples/ringside.ts` for ../Ringside/index.html and its editable scene.json. Drag or move the pointer, use arrows, Home to center, or Space to toggle motion. The boxer scene uses [shared character builders](CHARACTERS.md) to combine 381 source parts into 351 visible objects. It uses real mesh parallax and procedural idle poses. It does not simulate punches.
 
 ## Inspecting structural response
 

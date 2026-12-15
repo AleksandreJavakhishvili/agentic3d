@@ -1,35 +1,11 @@
-import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three'
-import { assetPlacement } from '../src/assets.js'
-import { sweepPlacement } from '../src/modeling.js'
+import { characterSculpt, sample, type P } from '../src/characters/sculpt.js'
+import { sculptTorso, sculptArm, characterSkin, type SkinGroup } from '../src/characters/index.js'
 import type { Scene } from '../src/types.js'
-
-type P = [number, number, number]
-type Space = (x: number, y: number, z: number) => P
-type Row = [number, number, number, number, number]
-const { sin, cos, PI, abs, sqrt, exp } = Math
+const { sin, cos, PI, abs, sqrt } = Math
 const tau = 2 * PI
-const vec = (v: Vector3): P => [v.x, v.y, v.z]
-const bell = (x: number) => exp(-x * x)
-const pow = (x: number, n: number) => Math.sign(x) * abs(x) ** n
-
-// Cubic interpolation of anatomical stations. Ends clamp to the last measured section.
-function sample(rows: number[][], z: number) {
-  let i = 0
-  while (i < rows.length - 2 && rows[i + 1][0] < z) i++
-  const a = rows[Math.max(i - 1, 0)],
-    b = rows[i],
-    c = rows[i + 1],
-    d = rows[Math.min(i + 2, rows.length - 1)]
-  const t = Math.min(1, Math.max(0, (z - b[0]) / (c[0] - b[0])))
-  return b.map(
-    (v, k) =>
-      v +
-      (c[k] - v) * t * t * (3 - 2 * t) +
-      t * (1 - t) * ((1 - t) * (c[k] - a[k]) - t * (d[k] - v)) * 0.5,
-  )
-}
-
+const bell = (x: number) => Math.exp(-x * x)
 export function ringsideModel(): Scene {
+  const surfaces: SkinGroup[] = []
   const parts: NonNullable<Scene['parts']> = {},
     shapes: NonNullable<Scene['shapes']> = {},
     assets: NonNullable<Scene['assets']> = {},
@@ -49,7 +25,7 @@ export function ringsideModel(): Scene {
       sign = left ? 1 : -1
     const color = (name: string, l: string, r: string, roughness?: number) =>
       mat(side + name, left ? l : r, roughness)
-    const skin = color('skin', '#cc7047', '#80402e', 0.41),
+    const skin = color('skin', '#cc7047', '#80402e', 0.53),
       warm = color('flush', '#bb5839', '#713327'),
       shadow = color('umber', '#84392c', '#461f1c'),
       lip = color('lip', '#a4443c', '#71312e'),
@@ -58,127 +34,15 @@ export function ringsideModel(): Scene {
       dark = color('welt', '#780e24', '#0a227b', 0.36),
       bright = color('flare', '#ff412e', '#388dff', 0.31),
       iris = color('iris', '#73401c', '#583020')
-    let group = side + 'body'
-    function key(label: string) {
-      const base = group + '_' + label
-      let id = base
-      for (let i = 2; parts[id]; i++) id = base + i
-      return id
-    }
-    const world: Space = (x, y, z) => [sign * x, y, z]
-    function space(x: number, y: number, z: number, yaw = 0, pitch = 0, roll = 0): Space {
-      return (a, b, c) => {
-        const v = cos(roll) * b - sin(roll) * c,
-          w = sin(roll) * b + cos(roll) * c
-        const u = cos(pitch) * a + sin(pitch) * w
-        return world(
-          x + cos(yaw) * u - sin(yaw) * v,
-          y + sin(yaw) * u + cos(yaw) * v,
-          z + cos(pitch) * w - sin(pitch) * a,
-        )
-      }
-    }
-    // Closed, sculptable lofts for surfaces with concavities such as orbits and palm folds.
-    function sculpt(label: string, m: string, n: number, h: number, f: (a: number, t: number) => P) {
-      const positions: number[] = [],
-        indices: number[] = []
-      for (let j = 0; j <= h; j++)
-        for (let i = 0; i < n; i++) {
-          positions.push(...f((sign * i * tau) / n, j / h))
-          const a = j * n + i,
-            b = j * n + ((i + 1) % n)
-          if (j) indices.push(a - n, b - n, a, a, b - n, b)
-        }
-      for (const row of [0, h]) {
-        const center = new Vector3()
-        for (let i = 0; i < n; i++) center.add(new Vector3().fromArray(positions, 3 * (row * n + i)))
-        const k = positions.length / 3
-        positions.push(...vec(center.divideScalar(n)))
-        for (let i = 0; i < n; i++) {
-          const a = row * n + i,
-            b = row * n + ((i + 1) % n)
-          indices.push(k, row ? a : b, row ? b : a)
-        }
-      }
-      const g = new BufferGeometry()
-      g.setAttribute('position', new Float32BufferAttribute(positions, 3))
-      g.setIndex(indices)
-      g.computeVertexNormals()
-      const id = key(label)
-      assets[id] = { positions, indices, normals: Array.from(g.getAttribute('normal').array) }
-      parts[id] = { shape: 'mesh', material: m, asset: id, ...assetPlacement(positions) }
-    }
-    function form(s: Space, label: string, m: string, rows: Row[], power = 1, n = 28, steps = 3) {
-      sculpt(label, m, n, (rows.length - 1) * steps, (a, t) => {
-        const z = rows[0][0] + t * (rows.at(-1)![0] - rows[0][0])
-        const [, x, y, w, d] = sample(rows, z)
-        return s(x + w * pow(cos(a), power), y + d * pow(sin(a), power), z)
-      })
-    }
-    function oval(s: Space, label: string, m: string, [x, y, z]: P, [w, d, h]: P, tilt = 0, n = 14) {
-      sculpt(label, m, n, Math.ceil(n * 0.6), (a, t) => {
-        const b = (t - 0.5) * 3.04,
-          u = w * cos(a) * cos(b),
-          v = h * sin(b)
-        return s(
-          x + u * cos(tilt) + v * sin(tilt),
-          y + d * sin(a) * cos(b),
-          z + v * cos(tilt) - u * sin(tilt),
-        )
-      })
-    }
-    function stroke(s: Space, label: string, m: string, path: P[], r: number | number[], segments = 10) {
-      const id = key(label)
-      const shape = {
-        kind: 'sweep' as const,
-        path: path.map((p) => s(...p)),
-        radius: typeof r === 'number' ? r : r.map((v): [number, number] => [v, v]),
-        segments,
-      }
-      shapes[id] = shape
-      parts[id] = { shape: 'procedural', asset: id, material: m, ...sweepPlacement(shape) }
-    }
+    const model = characterSculpt({ parts, assets, shapes }, { prefix: side + 'body', mirror: !left })
+    const { space, sculpt, oval, stroke, form, key, world, group } = model
     // Torso faces three quarters. The nearer shoulder is drawn back under the jaw.
     const yaw = left ? -0.81 : -0.9
     const body = space(-116, 5, 0, yaw)
-    const ribs = [
-      [53, 0, 16, 24],
-      [78, 0, 18, 27],
-      [92, 1, 19, 28],
-      [110, 2, 21, 32],
-      [125, 2, 24, 37],
-      [139, 1, 26, 40],
-      [149, 0, 23, 41],
-      [156, -1, 19, 35],
-      [163, 4, 14, 18],
-      [168, 10, 8, 8],
-      [177, 16, 3, 3],
-    ]
-    sculpt('torso', skin, 80, 68, (a, t) => {
-      const z = 53 + t * 124
-      const [, x, w, d] = sample(ribs, z),
-        y = d * sin(a),
-        v = abs(y)
-      const pec = 5.7 * bell(((z - 139 - 0.09 * v) / 13) ** 3) * bell(((v - 17) / 16) ** 2)
-      const absPad =
-        (bell((z - 118) / 5.6) + bell((z - 106) / 6) + bell((z - 93) / 7)) * bell((v - 8) / 7)
-      const relief =
-        pec +
-        3 * absPad -
-        1.3 * bell(v / 1.8) * bell((z - 120) / 34) +
-        2.7 * bell((v - 23 + (123 - z) * 0.32) / 4) * bell((z - 108) / 18)
-      return body(x + w * cos(a) + Math.max(0, cos(a)) * relief, y, z)
-    })
     const neck = space(-107, 3, 159, -0.25, 0.5)
-    form(neck, 'neck', skin, [
-      [-17, 0, 0, 14, 18],
-      [-5, 0, 0, 15, 16],
-      [12, 0, 0, 13.4, 13.3],
-      [29, 0, 0, 12, 12],
-      [35, 0, 0, 8, 10],
-    ])
+    const muscles = sculptTorso(model, { body, neck, skin })
+    surfaces.push({ name: side + 'Body', parts: muscles, smooth: 4, resolution: 100 })
     for (const q of [-1, 1]) {
-      oval(body, 'trap', skin, [-3, q * 19, 154], [13, 22, 8], 0, 22)
       stroke(
         world,
         'tendon',
@@ -205,7 +69,7 @@ export function ringsideModel(): Scene {
       )
     }
     // The satin skirt and waistband follow a slightly wider hip line.
-    group = side + 'trunks'
+    group(side + 'trunks')
     sculpt('satin', left ? dark : navy, 88, 20, (a, t) => {
       const fold = (1 - t * 0.7) * (1.2 * sin(19 * a + t) + 0.65 * sin(31 * a - 2 * t))
       return body((24 - 4 * t + fold) * cos(a), (37 - 7 * t + fold) * sin(a), 41 + 34 * t)
@@ -254,63 +118,17 @@ export function ringsideModel(): Scene {
 
     for (const near of [true, false]) {
       const tag = near ? 'Near' : 'Far'
-      group = side + 'arm' + tag
+      group(side + 'arm' + tag)
       const shoulder: P = near ? [-136, -28, 145] : [-82, 24, 146]
       const elbow: P = near ? [-94, -49, left ? 99 : 103] : [-42, 13, left ? 111 : 105]
       const fist: P = near ? [-52, -41, left ? 160 : 163] : [-23, 6, left ? 172 : 169]
-      function axis(from: P, to: P) {
-        const v = new Vector3(...to).sub(new Vector3(...from)),
-          len = v.length()
-        const pitch = Math.atan2(v.x, v.z),
-          roll = -Math.asin(v.y / len)
-        return { s: space(...from, 0, pitch, roll), len }
-      }
-      const upper = axis(elbow, shoulder),
-        u = upper.s,
-        h = upper.len
-      form(
-        u,
-        'upper',
-        skin,
-        [
-          [-11, 0, 0, 3, 3],
-          [-8, 0, 0, 9, 9],
-          [4, 0, 0, 12, 12],
-          [0.34 * h, -1, 0, 15, 14],
-          [0.6 * h, -0.8, 0, 16.8, 15],
-          [h - 7, 0, 0, 15, 16],
-          [h + 7, 0, 0, 10, 11],
-          [h + 13, 0, 0, 2, 2],
-        ],
-        1,
-        32,
-        5,
-      )
-      oval(u, 'deltoid', skin, [0, 0, h - 3], [19, 19, 22], 0.15, 32)
-      oval(u, 'biceps', skin, [9, -1, h * 0.46], [10, 13, 23], -0.05, 26)
-      oval(u, 'triceps', skin, [-8, -3, h * 0.51], [10, 12, 24], 0.04, 24)
-      const lower = axis(elbow, fist),
-        l = lower.len
-      const arm: Space = (x, y, z) => lower.s(x, y, z + l)
-      form(
-        arm,
-        'forearm',
-        skin,
-        [
-          [-l - 10, 0, 0, 2, 2],
-          [-l - 7, 0, 0, 8, 8],
-          [-l, 0, 0, 12, 12],
-          [13 - l, 0.4, 0, 14.8, 14],
-          [23 - l, 1, 0, 13.8, 13.4],
-          [-34, 0, 0, 10, 10],
-          [-21, 0, 0, 9, 9],
-          [-16, 0, 0, 8, 8],
-        ],
-        1,
-        32,
-        5,
-      )
-      oval(arm, 'flexor', skin, [-7, -4, 18 - l], [8, 9, 21], 0.11, 24)
+      const {
+        upper: u,
+        distal: arm,
+        length: h,
+        parts: armParts,
+      } = sculptArm(model, { shoulder, elbow, wrist: fist, skin, wristInset: 16 })
+      muscles.push(...armParts)
       if (near) {
         for (const [x, y, z] of [
           [-7, -17.7, h],
@@ -321,21 +139,8 @@ export function ringsideModel(): Scene {
           [0, -18.8, h + 1],
         ])
           oval(u, 'sweat', shine, [x, y, z], [0.42, 0.38, 0.77], 0.3, 10)
-        stroke(
-          u,
-          'vein',
-          warm,
-          [
-            [11, -13, h - 19],
-            [9, -14, h - 27],
-            [6, -13, h - 33],
-            [3, -13, h - 35],
-            [4, -12, h - 43],
-          ],
-          [0.12, 0.48, 0.46, 0.32, 0.08],
-        )
       }
-      group = side + 'glove' + tag
+      group(side + 'glove' + tag)
       function cuff(label: string, m: string, z: number, b: number, r: number, d = r) {
         form(
           arm,
@@ -440,7 +245,7 @@ export function ringsideModel(): Scene {
       }
     }
 
-    group = side + 'head'
+    group(side + 'head')
     const head = space(-90, 0, 192, left ? -0.46 : -0.52, left ? 0.18 : 0.13)
     // Sagittal profile. The jaw hinges well behind the chin. The cheek, socket,
     // brow ridge and nasal bridge are displacements of the same continuous skin.
@@ -809,17 +614,20 @@ export function ringsideModel(): Scene {
       }
     }
   }
-  return {
-    name: 'Ringside',
-    version: 1,
-    generator: 'assembly',
-    parameters: {},
-    materials,
-    assets,
-    shapes,
-    parts,
-    lights: {},
-    camera: { eye: [0, -500, 140], target: [0, 0, 140], span: 188 },
-    exposure: 0,
-  }
+  return characterSkin(
+    {
+      name: 'Ringside',
+      version: 1,
+      generator: 'assembly',
+      parameters: {},
+      materials,
+      assets,
+      shapes,
+      parts,
+      lights: {},
+      camera: { eye: [0, -500, 140], target: [0, 0, 140], span: 188 },
+      exposure: 0,
+    },
+    surfaces,
+  )
 }

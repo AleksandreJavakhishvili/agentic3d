@@ -1,3 +1,4 @@
+export * from './characters/index.js'
 export {
   lattice,
   latticePanel,

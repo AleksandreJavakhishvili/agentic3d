@@ -1,3 +1,4 @@
+import { armShape, buildArm } from './characters/index.js'
 import { ballisticSchema } from './physics/ballistic.js'
 import { jumpRoute, jumpRouteSchema } from './game/jump-route.js'
 import { heightRead, readHeights } from './heightfield.js'
@@ -241,6 +242,15 @@ export const commands = {
       const changes = joinSweeps(evaluate(store.get(a.base).scene), a.parts, a.asset)
       const { revision } = store.edit(a.base, a.label, changes)
       return { revision, asset: a.asset, parts: a.parts }
+    },
+  ),
+  character_arm: command(
+    'Build an editable static arm from shoulder, elbow and wrist in world millimetres. Scale follows the upper arm.',
+    { ...write, ...armShape },
+    (store, { base, label, ...pose }) => {
+      const { changes, ...report } = buildArm(store.get(base).scene, pose)
+      const { revision } = store.edit(base, label, changes)
+      return { revision, ...report }
     },
   ),
   fuse_parts: command(
