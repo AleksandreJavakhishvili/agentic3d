@@ -5,7 +5,7 @@ import type { Frame } from '../types.js'
 import { z } from 'zod'
 import { id } from '../id.js'
 import type { ImpactReport } from './impact-audit.js'
-import type { PhysicsWorld } from '../physics.js'
+import type { PhysicsWorld, Solver } from '../physics.js'
 
 const metric = z.enum(['speedMmS', 'spinRadS', 'forceN', 'torqueNmm'])
 export const physicalStop = z.strictObject({
@@ -45,6 +45,59 @@ export const energyOption = z
   .describe(
     'Track mechanical energy and work in joules at every substep. Native includes per-motor work. Requires undriven supports and explicit fiber mass. Excludes cloth, wheel drives and Rapier motors.',
   )
+const solverStop = z.strictObject({
+  kind: z.literal('solver'),
+  metric: z.enum([
+    'velocityLimitHits',
+    'frictionBudgetHits',
+    'velocityPasses',
+    'normalBlocks',
+    'frictionBlocks',
+    'peakFactorEntries',
+    'peakFrictionEntries',
+    'pairChecks',
+    'narrowPhaseTests',
+    'sphereSplits',
+    'boxSplits',
+    'cylinderSplits',
+    'motorExtraSteps',
+    'motorRelaxedIntervals',
+  ]),
+  atLeast: z
+    .int()
+    .positive()
+    .describe(
+      'Cumulative native counter or peak since world creation. Save the first authored substep reaching this threshold and finish its tick.',
+    ),
+})
+export type SolverStop = z.output<typeof solverStop>
+export type SolverHit = SolverStop & { tick: number; substep: number; previous: number; value: number }
+
+export function solverCounter(
+  source: Partial<Pick<PhysicsWorld, 'diagnostics'>>,
+  { metric }: SolverStop,
+) {
+  const value = source.diagnostics?.()?.[metric]
+  if (value === undefined)
+    throw Error('Solver breakpoints require native physics and an available counter: ' + metric)
+  return { metric, value }
+}
+
+export function monitorSolver(input: SolverStop, solver: Solver) {
+  const stop = solverStop.parse(input)
+  let previous = solverCounter(solver, stop).value
+  let first: SolverHit | null = null
+  return {
+    record(tick: number, substep: number) {
+      if (first) return
+      const { value } = solverCounter(solver, stop)
+      if (value >= stop.atLeast) first = { ...stop, tick, substep, previous, value }
+      previous = value
+    },
+    hit: () => first && { ...first },
+  }
+}
+
 export const simulationStop = z.discriminatedUnion('kind', [
   physicalStop,
   z.strictObject({ kind: z.literal('joint'), ...crossingFields }),
@@ -84,6 +137,7 @@ export const simulationStop = z.discriminatedUnion('kind', [
         'Stop on the first completed tick with a tapered-link squared deficit at least this large in mm²',
       ),
   }),
+  solverStop,
   jointResidualStop,
   z
     .strictObject({ kind: z.literal('violation') })
@@ -101,6 +155,7 @@ export type SimulationStop = z.output<typeof simulationStop>
 type ContactStop = Extract<SimulationStop, { kind: 'contact' | 'selfContact' }>
 export type SimulationHit =
   | PhysicalHit
+  | SolverHit
   | JointResidualHit
   | ({ kind: 'joint'; tick: number } & Crossing)
   | (Extract<SimulationStop, { kind: 'sensor' }> & { tick: number; substep: number })

@@ -1,3 +1,4 @@
+export type { SolverStop, SolverHit } from './physics/monitor.js'
 export type { JointResidualStop, JointResidualHit } from './physics/joint-residual.js'
 import type { z } from 'zod'
 import { commands, execute } from './commands.js'

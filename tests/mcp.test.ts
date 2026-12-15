@@ -330,6 +330,14 @@ test('compact MCP reviews impacts and verifies game joints using only workspace 
     label: 'Contact',
     scene: JSON.parse(readFileSync('examples/glancing.json', 'utf8')),
   })
+  const { breakpoint } = await call('simulate', {
+    steps: 4,
+    stride: 4,
+    stop: { kind: 'solver', metric: 'narrowPhaseTests', atLeast: 1 },
+  })
+  assert.equal(breakpoint.tick, 1)
+  assert.equal(breakpoint.previous, 0)
+  assert.ok(breakpoint.value >= 1)
   const { certificate } = await call('simulate', { steps: 1, certificate: { tick: 1 } })
   const reviewed = await call('review_impact', {
     packetId: certificate.packetId,

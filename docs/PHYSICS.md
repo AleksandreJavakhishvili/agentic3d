@@ -698,6 +698,30 @@ npm run -s x trace_game '{"inputs":[{"x":0,"y":0,"ticks":12}],"stride":12,"stop"
 
 Both commands should flag normal speed at tick 3, substep 2, subdivision 1 and return a capture of tick 3. The error magnitude depends on the solver. No velocity can satisfy both constraints at once.
 
+### Stop on a solver counter
+
+To locate a solver limit, give `simulate` or `trace_game` a `solver` stop. The threshold is a positive integer. Both commands check the cumulative counter or running peak after each authored substep, even between saved frames. They finish the tick containing the first match. The returned `solverCounter` includes the metric and its final tick-end value even when `breakpoint` is null. This works without profiling. Rapier rejects these stops.
+
+With the incompatible supports scene above still open, run
+
+```sh
+npm run -s x simulate '{"steps":12,"stride":12,"stop":{"kind":"solver","metric":"velocityLimitHits","atLeast":2},"profile":true,"capture":true}'
+npm run -s x trace_game '{"inputs":[{"x":0,"y":0,"ticks":12}],"stride":12,"stop":{"kind":"solver","metric":"velocityLimitHits","atLeast":2},"capture":true}'
+```
+
+In this example both commands report tick 4, substep 1. The counter rises from `previous: 1` to `value: 5` because the solver can exhaust several passes during one authored substep. The capture shows the end of tick 4, when the profile reports 9 hits. The breakpoint does not identify a particular pair or internal subdivision. To assess physical accuracy, inspect the contact audit or joint residuals separately.
+
+| Question | Metrics |
+| --- | --- |
+| Did the solver exhaust velocity passes or decline a friction matrix? | `velocityLimitHits`, `frictionBudgetHits` |
+| How much velocity work has accumulated? | `velocityPasses`, `normalBlocks`, `frictionBlocks` |
+| How large was the largest matrix? | `peakFactorEntries`, `peakFrictionEntries` |
+| How many collision checks ran? | `pairChecks`, `narrowPhaseTests` |
+| How many collision splits occurred? | `sphereSplits`, `boxSplits`, `cylinderSplits` |
+| How often did motor refinement add steps or relax its limit? | `motorExtraSteps`, `motorRelaxedIntervals` require `motorStepLimit` |
+
+In the SDK, pass the same object as `solverStop` to `openPhysics(frame, { solverStop })`. Read `world.solverHit()` after each `world.step()`. Live worlds continue until the caller stops stepping. The first hit remains available as a snapshot.
+
 ### Export point checks to Lean
 
 Use `simulate` with `"certificate":{"tick":3,"check":true}` to check the recorded native contact points at tick 3. The optional pair, substep, subdivision and point filters narrow the selection. The command returns the observation JSON and independent Lean assertions. Check `certificate.status` and use `failedSample` to locate a rejected point. See [scene verification](../verification/README.md#check-contacts-from-your-scene) for the offline workflow, equations and limitations.

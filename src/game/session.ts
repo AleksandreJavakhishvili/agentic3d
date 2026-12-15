@@ -1,3 +1,4 @@
+import type { SolverStop } from '../physics/monitor.js'
 import type { JointResidualStop } from '../physics/joint-residual.js'
 import type { Crossing, JointThreshold, JointReadings } from '../physics/joint-crossing.js'
 import type { JointObserver } from '../physics/joint-audit.js'
@@ -17,6 +18,7 @@ import { Vector3, Matrix4 } from 'three'
 const pairKey = (a: string, b: string) => (a < b ? a + ':' + b : b + ':' + a)
 type Observer = {
   auditImpacts?: boolean
+  solverStop?: SolverStop
   jointResiduals?: JointResidualStop
   onJointSolve?: JointObserver
   jointStop?: JointThreshold
@@ -88,6 +90,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
   }
   const world = await openPhysics(frame, {
     auditImpacts: observer?.auditImpacts,
+    solverStop: observer?.solverStop,
     jointResiduals: observer?.jointResiduals,
     onJointSolve: observer?.onJointSolve,
     jointWatches,
@@ -365,6 +368,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     motion: world.motion,
     energy: world.energy,
     diagnostics: world.diagnostics,
+    solverHit: world.solverHit,
     jointResiduals: world.jointResiduals,
     firstViolation: world.firstViolation,
     sensorState: world.sensorState,

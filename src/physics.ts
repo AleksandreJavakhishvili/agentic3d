@@ -33,6 +33,9 @@ import {
   monitorContact,
   monitorSensor,
   monitorViolations,
+  solverCounter,
+  monitorSolver,
+  type SolverStop,
   monitorStrands,
   energyHit,
   isStrandStop,
@@ -397,6 +400,7 @@ export async function openPhysics(
     onEnergy?: (reading: EnergyReading) => void
     onMotor?: MotorSink
     onJointSolve?: JointObserver
+    solverStop?: SolverStop
     jointResiduals?: boolean | JointResidualStop
     jointWatches?: readonly JointThreshold[]
     auditSprings?: boolean
@@ -463,13 +467,14 @@ export async function openPhysics(
   const disabled = new Set<string>()
   const strands = strandSystem(frame, integration, solver, disabled)
   let energy: ReturnType<typeof energyAudit> | undefined
-  if (options.energy || options.onEnergy || options.onMotor) {
-    try {
+  let solverMonitor: ReturnType<typeof monitorSolver> | undefined
+  try {
+    if (options.solverStop) solverMonitor = monitorSolver(options.solverStop, solver)
+    if (options.energy || options.onEnergy || options.onMotor)
       energy = energyAudit(integration, solver, disabled, springs, strands, options.onMotor)
-    } catch (error) {
-      solver.free()
-      throw error
-    }
+  } catch (error) {
+    solver.free()
+    throw error
   }
   const indices = new Map(instances.map(({ name }, i) => [name, i]))
   const members = colliderGroups(instances)
@@ -648,6 +653,7 @@ export async function openPhysics(
       ),
     hasJoints: !!input.joints?.length,
     jointResiduals: residuals,
+    solverHit: () => solverMonitor?.hit() ?? null,
     setMotorTarget(name: string, target: number) {
       check()
       validateMotorTarget(input.joints?.find((j) => j.name === name)?.config, target)
@@ -753,6 +759,7 @@ export async function openPhysics(
             ? (fraction) => crossings.sample(solver, disabled, i + 1, count, fraction)
             : undefined,
         )
+        solverMonitor?.record(ticks + 1, i + 1)
         energy?.afterRigid()
         strands?.step(
           seconds,
@@ -948,6 +955,7 @@ export async function simulate(
   const world: PhysicsWorld = await openPhysics(frame, {
     onImpact: log?.record,
     onJointSolve: options.onJointSolve,
+    solverStop: options.stop?.kind === 'solver' ? options.stop : undefined,
     jointResiduals: options.stop?.kind === 'jointResidual' ? options.stop : options.profile,
     jointWatches: options.stop?.kind === 'joint' ? [options.stop] : undefined,
     onEnergy: probe
@@ -1020,6 +1028,7 @@ export async function simulate(
       if (fiberStop) breakpoint = fiberStop(step)
       if (sensorStop) breakpoint = sensorStop(step)
       if (verification) breakpoint = verification.inspect()
+      if (stop?.kind === 'solver') breakpoint = world.solverHit()
       if (stop?.kind === 'jointResidual') breakpoint = world.jointResiduals!.hit()
       if (contact && stop?.kind === 'selfContact')
         breakpoint = contact(step, world.selfContact(stop.entity))
@@ -1045,6 +1054,7 @@ export async function simulate(
       frames,
       ...(observe.length ? { peaks: monitor.peaks } : {}),
       ...(stop ? { breakpoint } : {}),
+      ...(stop?.kind === 'solver' ? { solverCounter: solverCounter(world, stop) } : {}),
       ...(world.jointResiduals ? { jointResiduals: world.jointResiduals.summary() } : {}),
       ...(verification ? { impactAudit: verification.summary() } : {}),
       ...(log ? { impactLog: log.result() } : {}),
