@@ -2,6 +2,25 @@
 
 Open the exported `index.html` in a WebGL 2 browser. The file contains the evaluated scene, Three.js and the game. It works offline and can be moved by itself.
 
+## Adaptive mesh detail
+
+Set `game.detailPixels` to a positive value up to 8 to limit the projected displacement of a reduced mesh in drawing-buffer pixels. Omit it for full geometry. This option is available in flight, collection and sandbox games. It leaves scene data, colliders, scoring, simulation and replay inputs unchanged.
+
+Try the [Sunskip variant](../examples/sunskip-detail.ts) from the studio directory
+
+```sh
+npm run rigid:build
+node --import tsx examples/sunskip-detail.ts ../sunskip-detail.html
+```
+
+Open the HTML file, start the game and steer with WASD or the arrow keys. At 900 × 640 and device pixel ratio 1, the four visible gates begin with 1,536 triangles each. The nearest switches to 6,144 on approach. The original Sunskip course and this variant share gate dimensions and positions. This variant builds the rings as closed sweeps. The scripted [browser test](../tests/game-detail.test.ts) checks the switch before the first gate crossing. Run it with `TEST_CHROME=1 node --import tsx --test tests/game-detail.test.ts`.
+
+The renderer builds one alternative per eligible shared mesh using the [grid and tube reducer](SHOT.md#bounded-detail-reduction) at a local error limit of 0.025 model units. Each draw submits current model-view transforms, bounding spheres and measured local errors to one Rust batch. The projection bound includes parent scaling, shear, camera focal length, renderer dimensions and, for perspective, depth and distance from the optical axis. Flight enters reduced detail below 80% of the requested limit and returns to full detail when the bound exceeds the limit. Orthographic views decide directly from the current frame so sparse agent observations are independent of earlier camera samples.
+
+The renderer retains full detail for unsupported geometry, meshes crossing the near or far plane and geometry with updated vertex positions. The limit covers projected positions. Material highlights, shadow silhouettes and object visibility at shared edges can change. The browser builds and retains both levels. A flight package with adaptive detail includes the rigid WASM module even without dynamics. In the measured Sunskip variant the file grew from 1,439,158 to 2,070,453 bytes. Triangle reductions alone do not establish a frame-rate gain.
+
+Inspect `document.querySelector('canvas').dataset.reducedMeshes` for the count selected among visible candidates before frustum culling. With adaptive detail enabled, sandbox `observe_game` and the selected frame of `audit_game` include `detail[objectId].sourceTriangles` and `selectedTriangles` for watched objects. The ID mask and beauty pass use the same selected geometry.
+
 ## Cinder Pass
 
 In [Cinder Pass](../examples/cinder-pass.json), guide the scout to the amber crystal before time runs out. Use the arrow keys, WASD or the touch stick. Go above the first tree-lined ridge and below the second. Falling into the sea or using all 900 ticks ends the run. Restart with R. Select **Watch replay** to follow an agent's route and pause to take over.

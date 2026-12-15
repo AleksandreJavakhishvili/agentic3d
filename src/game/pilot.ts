@@ -23,7 +23,7 @@ function resize() {
 resize()
 addEventListener('resize', resize)
 const sky = coast(world)
-const objects = buildMeshes(world, frame)
+const { meshes: objects, selectDetail } = buildMeshes(world, frame)
 const aircraft = new T.Group()
 aircraft.position.fromArray(level.spawn)
 world.add(aircraft)
@@ -285,6 +285,7 @@ function draw(now: number) {
         Math.hypot(s.x - gate.x, s.z - gate.z) < gate.radius ? '#abffbe' : '#ffffff'
     }
   }
+  selectDetail(camera, renderer.domElement)
   renderer.render(world, camera)
   requestAnimationFrame(draw)
 }

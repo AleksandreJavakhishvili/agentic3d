@@ -1,7 +1,7 @@
 import { rigidDefines } from './portable/files.js'
 import { inputSchema, recording, type Recording } from './game/inputs.js'
 export { inputSchema } from './game/inputs.js'
-import { sandboxSchema, validateSandbox } from './game/rules.js'
+import { detailPixels, sandboxSchema, validateSandbox } from './game/rules.js'
 import { replay } from './game/session.js'
 import { corridor, flight, type Course } from './game/flight.js'
 import { z } from 'zod'
@@ -15,6 +15,7 @@ import { hz, inside, start, type Level } from './game/simulation.js'
 
 const object = z.string().min(1).max(64)
 const collectionSchema = z.strictObject({
+  detailPixels,
   floor: object,
   player: object,
   pickups: z.array(object).min(1).max(128),
@@ -33,6 +34,7 @@ const collectionSchema = z.strictObject({
   speed: z.number().positive().max(10000).describe('Millimetres per second'),
 })
 const flightSchema = z.strictObject({
+  detailPixels,
   mode: z.literal('flight'),
   player: object,
   gates: z.array(object).min(1).max(96),
@@ -194,13 +196,13 @@ export async function gameScript(frame: Frame, entry: string, desktop = false) {
   const physics = frame.scene.physics
   const nativeOnly = physics?.backend === 'native'
   // Both backends use the shared Rust kernels for sensors, rays and fibers.
-  const usesRigid = !!physics || !!frame.scene.rigs
+  const usesRigid = !!frame.scene.game?.detailPixels || (!desktop && (!!physics || !!frame.scene.rigs))
   return offlineScript(new URL('./game/' + entry + '.ts', import.meta.url), {
     __AGENTIC3D_STUDIO_LIGHTS__: JSON.stringify(
       frame.scene.game && 'lighting' in frame.scene.game && frame.scene.game.lighting === 'studio',
     ),
     __AGENTIC3D_DESKTOP_GAME__: JSON.stringify(desktop),
-    ...(await rigidDefines(nativeOnly, !desktop && usesRigid)),
+    ...(await rigidDefines(nativeOnly, usesRigid)),
   })
 }
 

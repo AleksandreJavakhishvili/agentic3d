@@ -14,7 +14,7 @@ export function sandboxViewport(frame: Frame) {
   renderer.shadowMap.type = T.PCFShadowMap
   stage.prepend(renderer.domElement)
   const world = new T.Scene()
-  const meshes = buildMeshes(world, frame)
+  const { meshes, source, selectDetail } = buildMeshes(world, frame)
   for (const mesh of meshes.values()) mesh.matrixAutoUpdate = false
 
   const { eye, target, span } = frame.scene.camera
@@ -79,6 +79,7 @@ export function sandboxViewport(frame: Frame) {
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     renderer.setSize(w, h, false)
     project()
+    selectDetail(camera, renderer.domElement)
     render()
   }
   resize()
@@ -123,10 +124,11 @@ export function sandboxViewport(frame: Frame) {
     const invisible = new Set(hidden)
     for (const [id, mesh] of meshes) {
       mesh.visible = !invisible.has(id)
-      if (positions?.[id]) updatePositions(mesh.geometry, positions[id])
+      if (positions?.[id]) updatePositions(source(id), positions[id])
       mesh.matrix.fromArray(transforms[id] ?? frame.model.objects[id].matrix)
       mesh.matrixWorldNeedsUpdate = true
     }
+    selectDetail(camera, renderer.domElement)
   }
   function draw(state: Parameters<typeof pose>[0]) {
     pose(state)

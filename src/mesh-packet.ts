@@ -53,3 +53,37 @@ export function meshPacket(
   }
   return batch
 }
+
+// All named objects must share one mesh. Test the same candidate against
+// every placement so a shared asset never exceeds its delivery tolerance.
+export function reduceGrid(
+  model: Model,
+  names: string[],
+  maxDeviation: number,
+  scale = 1,
+  module?: WebAssembly.Module,
+) {
+  const { positions, normals, indices } = model.meshes[model.objects[names[0]].mesh]
+  if (!normals || indices.length > 2 * positions.length || positions.length < 54) return
+  const task = meshPacket(model, names, {
+    kernel: 'grid_lod_v1',
+    module,
+    prefix: [maxDeviation, scale, normals.length],
+    suffix: normals,
+  })
+  if (task.run() !== 0) throw Error('Invalid mesh grid ' + names[0])
+  const out = task.packet,
+    n = out[0]
+  if (!n) return
+  // Each removed interior vertex eliminates two triangles.
+  const count = indices.length - 6 * (positions.length / 3 - n)
+  const read = (start: number, end: number) => Array.from(out.subarray(2 + start, 2 + end))
+  return {
+    error: out[1],
+    geometry: {
+      positions: read(0, 3 * n),
+      normals: read(3 * n, 6 * n),
+      indices: read(6 * n, 6 * n + count),
+    },
+  }
+}

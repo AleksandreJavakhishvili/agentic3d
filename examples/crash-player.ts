@@ -52,7 +52,7 @@ async function start() {
   car.add(...hubs)
   const buckets = new Map<string, T.BufferGeometry[]>()
   const materials = new Map<string, T.MeshStandardMaterial>()
-  for (const [id, mesh] of buildMeshes(new T.Scene(), frame)) {
+  for (const [id, mesh] of buildMeshes(new T.Scene(), frame).meshes) {
     // The deformable panel replaces the source assembly's rigid hood insert.
     if (id === 'part3') continue
     const name = frame.model.objects[id].material

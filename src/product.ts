@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { meshPacket } from './mesh-packet.js'
+import { meshPacket, reduceGrid } from './mesh-packet.js'
 import type { Model, Geometry } from './types.js'
 
 const names = z.array(z.string().min(1)).min(1).max(100000)
@@ -65,33 +65,10 @@ export function productSelection(model: Model, options: ProductOptions, module?:
     for (const [key, names] of groups) {
       const mesh = model.meshes[key]
       stats.sourceTriangles += (mesh.indices.length / 3) * names.length
-      const { positions, normals, indices } = mesh
-      if (
-        !locked.has(key) &&
-        normals &&
-        indices.length <= 2 * positions.length &&
-        positions.length >= 54
-      ) {
-        const task = meshPacket(model, names, {
-          kernel: 'grid_lod_v1',
-          module,
-          prefix: [maxDeviationMm, scale, normals.length],
-          suffix: normals,
-        })
-        if (task.run() !== 0) throw Error('Invalid product grid ' + key)
-        const out = task.packet
-        const n = out[0]
-        if (n > 0) {
-          // Each removed interior vertex eliminates two triangles.
-          const count = indices.length - 6 * (positions.length / 3 - n)
-          const read = (start: number, end: number) => Array.from(out.subarray(2 + start, 2 + end))
-          reduced.set(key, {
-            positions: read(0, 3 * n),
-            normals: read(3 * n, 6 * n),
-            indices: read(6 * n, 6 * n + count),
-          })
-          stats.worstDeviationMm = Math.max(stats.worstDeviationMm, out[1])
-        }
+      const choice = !locked.has(key) && reduceGrid(model, names, maxDeviationMm, scale, module)
+      if (choice) {
+        reduced.set(key, choice.geometry)
+        stats.worstDeviationMm = Math.max(stats.worstDeviationMm, choice.error)
       }
       stats.triangles += ((reduced.get(key) ?? mesh).indices.length / 3) * names.length
     }

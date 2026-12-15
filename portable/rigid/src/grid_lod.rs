@@ -4,7 +4,11 @@
 //! Equal integer strides on both axes preserve the diagonal in parameter
 //! space. Each fine triangle lies in one coarse triangle. The displacement
 //! is affine on it, so its norm is bounded by the three vertex errors.
+mod screen;
 mod strip;
+pub fn screen(packet: &mut [f64]) -> i32 {
+    screen::run(packet)
+}
 use crate::geometry::{add, cross, length, sub, V};
 use crate::mesh_packet::{integer, meshes, take, transform};
 

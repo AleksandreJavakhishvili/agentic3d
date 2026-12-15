@@ -90,7 +90,14 @@ const trigger = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('action') }),
   z.strictObject({ type: z.literal('timer'), ticks: z.int().min(1).max(1e7) }),
 ])
+export const detailPixels = z
+  .number()
+  .positive()
+  .max(8)
+  .optional()
+  .describe('Maximum projected mesh displacement in drawing-buffer pixels for adaptive visual detail')
 export const sandboxSchema = z.strictObject({
+  detailPixels,
   mode: z.literal('sandbox'),
   lighting: z.enum(['default', 'studio']).optional(),
   player: name,

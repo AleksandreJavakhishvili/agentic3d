@@ -23,7 +23,7 @@ renderer.shadowMap.enabled = true
 renderer.shadowMap.type = T.PCFShadowMap
 document.body.append(renderer.domElement)
 const world = new T.Scene()
-const meshes = buildMeshes(world, frame, level.floor, pickups)
+const { meshes, selectDetail } = buildMeshes(world, frame, level.floor, pickups)
 const player = meshes.get(level.player)!
 const origin = player.position.clone()
 const floor = new T.Box3().setFromObject(meshes.get(level.floor)!)
@@ -151,6 +151,7 @@ function draw(now: number) {
     (level.hazards.length ? '\nRetries ' + failures : '')
   if (score.value !== value) score.value = value
   win.hidden = !won
+  selectDetail(camera, renderer.domElement)
   renderer.render(world, camera)
   requestAnimationFrame(draw)
 }

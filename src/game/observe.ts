@@ -116,6 +116,7 @@ export async function observeGame(
       mask,
       palette,
       observations: visibility,
+      detail,
     } = await page.evaluate((state) => window.inspectSandbox(state, true), state)
     const pixels = await page.screenshot()
     if (errors.length) throw Error('Game preview failed: ' + errors[0])
@@ -145,6 +146,7 @@ export async function observeGame(
       )
       const result = {
         temporary: !!options.changes,
+        ...(detail && { detail }),
         browser: browser.version(),
         revision,
         requestedTick,

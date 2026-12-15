@@ -123,6 +123,7 @@ function openInspector(frame: Frame, watch: string[]) {
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     for (const [name, mesh] of objects) {
       const source = meshes.get(name)!
+      mesh.geometry = source.geometry
       mesh.visible = source.visible
       // Game meshes are direct scene children with world-space transforms.
       mesh.matrix.copy(source.matrix)
@@ -133,7 +134,23 @@ function openInspector(frame: Frame, watch: string[]) {
       read(all)
       for (const obj of objects.values()) obj.visible = false
       const observations = Object.fromEntries(watch.map((name) => [name, inspect(name)]))
-      return { mask: photo ? encode() : '', palette: photo ? palette : {}, observations }
+      const detail =
+        photo && frame.scene.game?.detailPixels
+          ? Object.fromEntries(
+              watch.map((name) => {
+                const original = frame.model.meshes[frame.model.objects[name].mesh]
+                const selected = meshes.get(name)!
+                return [
+                  name,
+                  {
+                    sourceTriangles: original.indices.length / 3,
+                    selectedTriangles: selected.geometry.index!.count / 3,
+                  },
+                ]
+              }),
+            )
+          : undefined
+      return { detail, mask: photo ? encode() : '', palette: photo ? palette : {}, observations }
     } finally {
       renderer.setRenderTarget(null)
     }
