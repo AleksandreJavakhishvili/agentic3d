@@ -335,6 +335,7 @@ async function tune<T>(scene: Scene, request: Request, watch: Watch, assess: Ass
       const key = JSON.stringify([
         backend,
         substeps,
+        physics.contactTiming,
         Object.entries(physics.joints ?? {}).map(([id, j]) => [
           id,
           'motor' in j && j.motor && 'velocity' in j.motor ? (j.motor.predictTravel ?? false) : false,

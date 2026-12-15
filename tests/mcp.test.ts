@@ -524,3 +524,23 @@ test('compact MCP reads and edits one region of a shared terrain shape', async (
   const region = await call('height_region', { name: 'basin', x: 1, y: 2, width: 2, height: 1 })
   assert.deepEqual(region.values, [[0.45, 0.55]])
 })
+
+test('compact MCP can select a solver using an analytical rebound request', async (t) => {
+  const client = await connect(t, '--compact', '--tools', 'replace,tune_ballistic')
+  const scene = JSON.parse(readFileSync('examples/rebound.json', 'utf8'))
+  delete scene.physics.contactTiming
+  const saved = await client.callTool({
+    name: 'replace',
+    arguments: { base: 1, label: 'Rebound', scene },
+  })
+  assert.ok(!saved.isError, JSON.stringify(saved.content))
+  const report = await client.callTool({
+    name: 'tune_ballistic',
+    arguments: JSON.parse(readFileSync('examples/requests/tune-ballistic.json', 'utf8')),
+  })
+  assert.ok(!report.isError, JSON.stringify(report.content))
+  const data = JSON.parse((report.content as { text: string }[])[0].text)
+  assert.equal(data.edit.base, 2)
+  assert.equal(data.edit.changes.solver.contactTiming, 'entry')
+  assert.equal(data.trials[data.selected].checks[0].count, 241)
+})

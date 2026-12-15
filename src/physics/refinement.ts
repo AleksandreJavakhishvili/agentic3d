@@ -1,3 +1,4 @@
+import { ballisticSchema, watchBallistic } from './ballistic.js'
 import { inputSchema, inputTicks } from '../game/inputs.js'
 import { id } from '../id.js'
 import { supportFields } from './support.js'
@@ -92,7 +93,8 @@ export const refinementWatches = z
     'Bound first crossing time differences and flag disjoint windows even on matching ticks. Use substep or solver sampling for brief motion.',
   )
 
-export const walkingRefinement = z.strictObject({
+export const refinementOptions = z.strictObject({
+  ballistic: ballisticSchema.optional(),
   walk: z
     .strictObject({ entity: id, inputs: inputSchema })
     .optional()
@@ -101,7 +103,8 @@ export const walkingRefinement = z.strictObject({
     ),
   supportWatches: z.array(z.strictObject(supportFields)).min(1).max(16).optional(),
 })
-const levels = [1, 2, 4, 8]
+export const refinementLevels = [1, 2, 4, 8] as const
+const levels = refinementLevels
 function eventReport<W, H extends Pick<Crossing, 'substep' | 'fromFraction' | 'fraction'>>(
   watches: readonly W[],
   read: (world: PhysicsWorld, index: number) => H | undefined,
@@ -165,7 +168,7 @@ export async function refinePhysics(
   frame: Frame,
   steps: number,
   watches?: readonly JointThreshold[],
-  options: z.input<typeof walkingRefinement> = {},
+  options: z.input<typeof refinementOptions> = {},
 ) {
   if (!Number.isSafeInteger(steps) || steps < 1) throw Error('Expected positive integer steps')
   const config = expandedPhysics(frame.scene)
@@ -175,7 +178,7 @@ export async function refinePhysics(
   const fibers = Object.entries(frame.scene.fibers ?? {})
     .filter(([, f]) => f.dynamics)
     .map(([name]) => name)
-  const { walk, supportWatches } = walkingRefinement.parse(options)
+  const { walk, supportWatches, ballistic } = refinementOptions.parse(options)
   const walkers = Object.keys(config.bodies).filter((name) => {
     const body = config.bodies[name]
     return body.type === 'kinematic' && body.walk
@@ -199,6 +202,7 @@ export async function refinePhysics(
       const scene = { ...frame.scene, physics: { ...frame.scene.physics, substeps } }
       worlds.push(await openPhysics({ ...frame, scene }, { jointWatches, supportWatches }))
     }
+    const references = ballistic && worlds.map((world) => watchBallistic(frame, world, ballistic))
     const buffers = new Map(fibers.map((name) => [name, worlds.map((w) => w.strandPositions(name))]))
     for (let tick = 1; tick <= steps; tick++) {
       const axes = inputs?.next().value
@@ -208,6 +212,7 @@ export async function refinePhysics(
         world.step()
       }
       pressed = !!axes && !!axes.action
+      references?.forEach((reference) => reference.inspect(tick))
       joints?.inspect(worlds, tick)
       supports?.inspect(worlds, tick)
       const states = walkers.length
@@ -295,7 +300,14 @@ export async function refinePhysics(
         }
       }
     }
+    const checks = references?.map((ref, i) => ({ substeps: levels[i], ...ref.report() }))
     return {
+      ...(checks && {
+        ballistic: {
+          levels: checks,
+          minimumPassingSubsteps: checks.find((check) => check.passed)?.substeps ?? null,
+        },
+      }),
       backend: worlds[0].backend,
       dt: worlds[0].dt,
       steps,

@@ -1,4 +1,5 @@
 import { comparedRange, prepareRange, compareActions, maxTickShift } from './action-comparison.js'
+import { ballisticSchema, watchBallistic } from '../physics/ballistic.js'
 import { totalTicks } from '../recording.js'
 import { z } from 'zod'
 import { Matrix4, Quaternion, Vector3 } from 'three'
@@ -20,6 +21,7 @@ export const gameComparison = z.strictObject({
   actionRange: comparedRange.extend({ maxTickShift }).optional(),
   maxSignalShift,
   ...referenceShape,
+  ballistic: ballisticSchema.optional(),
   against: solverSettings.describe('Override the second session only. Use {} to check repeatability.'),
   watch: z
     .array(z.string().min(1))
@@ -114,7 +116,12 @@ function compare(
   right: Awaited<ReturnType<typeof observe>>,
   names: string[],
   options: z.output<typeof gameComparison>,
+  frame: Frame,
 ) {
+  const ballistic = options.ballistic && {
+    original: watchBallistic(frame, left.session, options.ballistic),
+    against: watchBallistic(frame, right.session, options.ballistic),
+  }
   const a = pose(),
     b = pose(),
     relative = new Quaternion()
@@ -180,6 +187,10 @@ function compare(
       against = right.session.outcome()
     const tick = Math.max(original.ticks, against.ticks)
     if (original.ticks === against.ticks) {
+      if (ballistic && tick > comparedTicks) {
+        ballistic.original.inspect(tick)
+        ballistic.against.inspect(tick)
+      }
       comparedTicks = tick
       const mismatch = sample(tick)
       firstPose ??= mismatch
@@ -204,6 +215,9 @@ function compare(
   }
   return {
     comparedTicks,
+    ...(ballistic && {
+      ballistic: { original: ballistic.original.report(), against: ballistic.against.report() },
+    }),
     peaks,
     firstSignal,
     firstPose,
@@ -238,7 +252,7 @@ export async function compareGame(frame: Frame, request: z.input<typeof gameComp
   try {
     const right = await observe(variant, logs?.right, options)
     try {
-      const result = compare(left, right, names, options)
+      const result = compare(left, right, names, options, base)
       return {
         ...result,
         ...(actionComparison && {

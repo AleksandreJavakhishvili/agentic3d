@@ -66,9 +66,10 @@ import { importOBJ } from './assets.js'
 import { id } from './schema.js'
 import { exportCad } from './cad.js'
 import { sampleScene } from './animation.js'
+import { ballisticTuning, tuneBallistic } from './physics/tune-ballistic.js'
 import { sliderTuning, tuneSlider, hingeTuning, tuneHinge } from './physics/tune-drive.js'
-import { refinePhysics, refinementWatches, walkingRefinement } from './physics/refinement.js'
-import { inspectMass, simulate, referenceShape } from './physics.js'
+import { refinePhysics, refinementWatches, refinementOptions } from './physics/refinement.js'
+import { inspectMass, simulate, referenceShape, type solverSettings } from './physics.js'
 import { inputSchema, playGame, packageGame } from './game.js'
 import { movieShape, makeMovie } from './movie.js'
 import { join } from 'node:path'
@@ -130,7 +131,7 @@ function command<S extends z.ZodRawShape, R>(
     run: async (store: Store, args: unknown) => fn(store, schema.parse(args)),
   }
 }
-async function driveProposal<T extends { changes: Awaited<ReturnType<typeof tuneSlider>>['changes'] }>(
+async function solverProposal<T extends { changes: { solver: z.input<typeof solverSettings> } | null }>(
   store: Store,
   revision: number | undefined,
   name: string,
@@ -380,11 +381,17 @@ export const commands = {
       return { ...report, edit }
     },
   ),
+  tune_ballistic: command(
+    'Check free flight and rebounds against independent trajectories. Propose the fewest configured substeps that pass all tolerances without saving. Game rules do not run.',
+    { ...read, ...ballisticTuning.shape },
+    (store, { revision, ...request }) =>
+      solverProposal(store, revision, 'trajectory settings', (scene) => tuneBallistic(scene, request)),
+  ),
   tune_slider: command(
     'Select solver settings against temporary masses, scheduled free slider motion and replay outcomes. Returns a proposed patch without saving.',
     { ...read, ...sliderTuning.shape },
     (store, { revision, ...request }) =>
-      driveProposal(store, revision, 'slider ' + request.freeSlider.joint, (scene) =>
+      solverProposal(store, revision, 'slider ' + request.freeSlider.joint, (scene) =>
         tuneSlider(scene, request),
       ),
   ),
@@ -392,7 +399,7 @@ export const commands = {
     'Select solver settings against temporary masses, scheduled hinge motion, fixed attachment errors and replay outcomes. Returns a proposed patch without saving.',
     { ...read, ...hingeTuning.shape },
     (store, { revision, ...request }) =>
-      driveProposal(store, revision, 'hinge ' + request.freeHinge.joint, (scene) =>
+      solverProposal(store, revision, 'hinge ' + request.freeHinge.joint, (scene) =>
         tuneHinge(scene, request),
       ),
   ),
@@ -403,7 +410,7 @@ export const commands = {
       ...simulationOverrides,
       steps: simulationTick.min(1),
       jointWatches: refinementWatches.optional(),
-      ...walkingRefinement.shape,
+      ...refinementOptions.shape,
     },
     async (store, a) => {
       const record = store.get(a.revision)
@@ -413,7 +420,7 @@ export const commands = {
           evaluate(simulationScene(variant(record.scene, a.changes), a)),
           a.steps,
           a.jointWatches,
-          { walk: a.walk, supportWatches: a.supportWatches },
+          { walk: a.walk, supportWatches: a.supportWatches, ballistic: a.ballistic },
         )),
       }
     },

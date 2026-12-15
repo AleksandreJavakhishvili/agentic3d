@@ -102,6 +102,26 @@ Omit `plane` to predict free flight from the measured initial center and velocit
 
 The [Rust reference](../portable/rigid/src/ballistic.rs) solves the first contact time from a quadratic. Each subsequent flight lasts the previous rebound duration multiplied by restitution. The reference inverts this geometric sum to locate a sample without stepping through every impact. At finite settling time the normal motion stops. Tangential motion follows gravity throughout. This idealization excludes friction, drag, additional loads, changing support height, resets and game commands. These can explain a mismatch. A disabled watched body ends the request with an error. A pass only establishes agreement at sampled ticks.
 
+### Compare and tune solver settings
+
+Pass the same `ballistic` watch to `refine_physics` to check the 1, 2, 4 and 8 substep runs against the trajectory. Read `ballistic.levels` for the individual checks and `minimumPassingSubsteps` for the smallest passing level, or null if none passed. The usual pairwise differences still measure sensitivity to resolution. Two runs can agree while both miss the ideal trajectory.
+
+Use `tune_ballistic` through CLI, MCP or SDK to test backend, timing and substep choices on a saved revision. The [example request](../examples/requests/tune-ballistic.json) compares three settings on the same marble scene.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/rebound.json >/dev/null
+  npm run -s x tune_ballistic - <examples/requests/tune-ballistic.json
+  npm run -s x refine_physics '{"steps":240,"changes":{"solver":{"contactTiming":null}},"ballistic":{"body":"marble","toleranceMm":0.001,"plane":{"normal":[0,0,1],"centerOffsetMm":6,"restitution":0.8}}}'
+)
+```
+
+The tuner runs the authored configuration first. Omit `alternatives` to try native default timing, native entry timing and Rapier at each refinement level. Alternatively supply up to 12 overrides. Each starts from the authored settings. Omitted fields inherit. Set `contactTiming` to null to clear entry timing when switching to Rapier. Duplicate configurations run once. A failed alternative reports its error. Invalid baseline settings fail the request.
+
+Each fresh world runs all requested ticks without game rules. Every watch (up to 16 distinct bodies) must meet its tolerance on every tick. Each run uses its own measured launch state. Inspect the initial readings before attributing differences to integration alone. `selected` indexes the passing trial with the fewest configured substeps, breaking ties by trial order. It is null if none pass. Extra collision splits and different internal iteration counts can change runtime. Benchmark cost independently. When a different trial wins, pass the returned revision-pinned `edit` to the edit command after review. A null edit leaves the authored configuration in place. Tuning only measures the requested trajectories. Check gameplay and other contacts separately before adopting a change.
+
 ## Speed-dependent rebound
 
 For native rigid bodies, set `restitutionCurve` on a body to override its scalar restitution. Supply 2–32 strictly increasing speeds in mm/s and coefficients in [0, 1]. For example, a curve with these two knots gives 0.6 at 200 mm/s.

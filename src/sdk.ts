@@ -92,3 +92,5 @@ export { describeInput } from './discovery.js'
 export { growFibers } from './fibers.js'
 export { tuneSlider, tuneHinge } from './physics/tune-drive.js'
 export { refinePhysics } from './physics/refinement.js'
+
+export { tuneBallistic } from './physics/tune-ballistic.js'

@@ -6,6 +6,8 @@ The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase,
 
 ## Platform evidence
 
+The [solver selection command](PHYSICS.md#compare-and-tune-solver-settings) compares trajectories against analytical tolerances and proposes a revision-pinned edit. The rebound example at 120 Hz with one configured substep reached peak errors below 0.000001 mm with native entry timing, 10.58 mm with native default timing and 21.60 mm with Rapier over 240 ticks. These figures measure the sampled center motion in one frictionless scene. The game ends at the first contact, so `compare_game` checks a shorter interval.
+
 Agents can [check free flight and rebounds](PHYSICS.md#check-a-trajectory-against-gravity-and-rebounds) with `simulate` and `trace_game`. The Rust reference checks each tick against a closed-form trajectory and reports peak error, RMS and the first mismatch. The [rebound regression](../tests/ballistic.test.ts) checks 241 positions with two saved frames and detects an incorrect rebound coefficient on tick 12.
 
 Native entry timing now handles [rotating departures and returns](../tests/arc-return.test.ts) against solid and triangle walls when a probe observes separation. Twelve combinations of shape, wall and initial angle recover the expected impact fraction within 0.00001 of a tick. Four additional departures stay clear. The angular bounds run in Rust and WebAssembly. The separation probes are sampled, so the tests do not establish continuous coverage for every rotation.

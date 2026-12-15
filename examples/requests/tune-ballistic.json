@@ -1,0 +1,15 @@
+{
+  "steps": 240,
+  "watches": [
+    {
+      "body": "marble",
+      "toleranceMm": 0.000001,
+      "plane": { "normal": [0, 0, 1], "centerOffsetMm": 6, "restitution": 0.8 }
+    }
+  ],
+  "alternatives": [
+    { "contactTiming": null },
+    { "backend": "rapier", "contactTiming": null },
+    { "backend": "native", "contactTiming": "entry" }
+  ]
+}

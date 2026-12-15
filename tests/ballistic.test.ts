@@ -72,3 +72,92 @@ test('free flight, tick zero, Rapier and invalid ballistic requests', async () =
       /Invalid ballistic/,
     )
 })
+
+test('replay agreement is separate from ballistic error over common ticks', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'compare',
+    scene,
+  })
+  const inputs = [{ ticks: 120, x: 0, y: 0 }]
+  const repeated = await studio.call('compare_game', {
+    revision,
+    inputs,
+    against: {},
+    ballistic: { body: 'marble', toleranceMm: 1e-6 },
+  })
+  assert.equal(repeated.matched, true)
+  assert.equal(repeated.ballistic!.original.passed, false)
+  assert.deepEqual(repeated.ballistic!.original, repeated.ballistic!.against)
+  const compared = await studio.call('compare_game', {
+    revision,
+    inputs,
+    against: { backend: 'rapier', contactTiming: null },
+    ballistic,
+  })
+  assert.equal(compared.comparedTicks, 12)
+  assert.equal(compared.ballistic!.original.count, 13)
+  assert.equal(compared.ballistic!.against.count, 13)
+  assert.equal(compared.ballistic!.original.passed, true)
+  assert.equal(compared.ballistic!.against.passed, false)
+  assert.equal(compared.against.status, 'won')
+  assert.equal(compared.original.status, 'won')
+  const refine = await studio.call('refine_physics', {
+    revision,
+    steps: 240,
+    ballistic,
+    changes: { solver: { contactTiming: null } },
+  })
+  assert.deepEqual(
+    refine.ballistic!.levels.map((l) => l.substeps),
+    [1, 2, 4, 8],
+  )
+  assert.equal(refine.ballistic!.minimumPassingSubsteps, null)
+  const pass = await studio.call('refine_physics', { revision, steps: 240, ballistic })
+  assert.equal(pass.ballistic!.minimumPassingSubsteps, 1)
+  assert.equal((await studio.call('inspect', {})).revision, revision)
+})
+
+test('trajectory tuning proposes a reproducible solver edit and rejects stale edits', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'discrete',
+    scene: sceneSchema.parse({ ...scene, physics: { ...scene.physics, contactTiming: undefined } }),
+  })
+  const request = { steps: 240, watches: [ballistic] }
+  const result = await studio.call('tune_ballistic', request)
+  assert.equal(result.trials.length, 12)
+  assert.equal(result.trials[0].passed, false)
+  assert.equal(result.selected, 1)
+  assert.equal(result.trials[1].contactTiming, 'entry')
+  assert.equal(result.trials[1].substeps, 1)
+  assert.equal((await studio.call('inspect', {})).revision, revision)
+  assert.ok(result.edit)
+  assert.equal(result.edit.base, revision)
+  await studio.call('edit', result.edit)
+  const check = await studio.call('tune_ballistic', {
+    ...request,
+    alternatives: [{ backend: 'rapier' }, { backend: 'rapier', contactTiming: null }],
+  })
+  assert.equal(check.selected, 0)
+  assert.equal(check.edit, null)
+  assert.deepEqual(check.trials[0].checks, result.trials[1].checks)
+  assert.match(check.trials[1].error!, /contactTiming requires native/)
+  assert.equal(check.trials[2].error, undefined)
+  await assert.rejects(studio.call('edit', result.edit), /conflict/)
+  const bad = await studio.call('tune_ballistic', {
+    steps: 240,
+    watches: [{ body: 'marble', toleranceMm: 0.1 }],
+    alternatives: [{ substeps: 2 }],
+  })
+  assert.equal(bad.selected, null)
+  assert.equal(bad.edit, null)
+  await assert.rejects(
+    studio.call('tune_ballistic', { ...request, watches: [ballistic, ballistic] }),
+    /Duplicate/,
+  )
+})

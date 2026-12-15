@@ -138,7 +138,7 @@ export const patchSchema = sceneSchema
     physics: physicsSchema.nullable(),
     massesKg: bodyMasses,
     solver: solverSettings.describe(
-      'Override backend, substeps or velocity motor integration on existing physics. Applied after any full physics replacement.',
+      'Override backend, substeps, contact timing or velocity motor integration on existing physics. Applied after any full physics replacement.',
     ),
     game: gameSchema.nullable(),
     animation: animationSchema.nullable(),

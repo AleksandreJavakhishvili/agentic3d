@@ -218,6 +218,11 @@ export function withMasses(physics: Frame['scene']['physics'], massesKg: z.outpu
 }
 
 export const solverSettings = z.strictObject({
+  contactTiming: physicsSchema.shape.contactTiming
+    .nullable()
+    .describe(
+      'Set entry timing for native CCD. Use null to remove the native-only option, or omit to inherit.',
+    ),
   backend: physicsEngineSchema.optional(),
   substeps: physicsSchema.shape.substeps,
   predictTravel: z
@@ -244,12 +249,15 @@ export function withSolver(
       throw Error('Expected top-level velocity motor joint ' + name)
     joints[name] = { ...joint, motor: { ...joint.motor, predictTravel } }
   }
-  return {
+  const result = {
     ...physics,
     ...(settings.predictTravel && { joints }),
     ...(settings.backend !== undefined && { backend: settings.backend }),
     ...(settings.substeps !== undefined && { substeps: settings.substeps }),
   }
+  if (settings.contactTiming === null) delete result.contactTiming
+  else if (settings.contactTiming !== undefined) result.contactTiming = settings.contactTiming
+  return result
 }
 
 function prepare(frame: Frame) {

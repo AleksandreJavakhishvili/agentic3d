@@ -450,7 +450,9 @@ The [recording](../examples/replays/tempo.json) scores at ticks 136, 391 and 543
 
 ## Compare game replays
 
-Use `compare_game` to check whether changing physics shifts the timing of an existing game. Both sessions start at spawn and consume the same axes and button states. Set `against` to `{}` for a repeatability check, or supply a different `backend`, `substeps`, or both. Any temporary `changes` apply to both sessions first. The SDK also exports `compareGame(evaluate(scene), options)`.
+Use `compare_game` to check whether changing physics shifts the timing of an existing game. Both sessions start at spawn and consume the same axes and button states.
+
+An optional [ballistic watch](PHYSICS.md#check-a-trajectory-against-gravity-and-rebounds) compares each run with an ideal trajectory over the shared ticks from zero through `comparedTicks`. Each uses its own measured initial state. Inspect `ballistic.original` and `ballistic.against` independently of `matched`, which still measures replay agreement. The watch covers the main input recording only. For a native entry scene use `"against":{"backend":"rapier","contactTiming":null}` to explicitly remove the native option in the second session. Omitting the override preserves the authored timing. Set `against` to `{}` for a repeatability check, or supply a different `backend`, `substeps`, or both. Any temporary `changes` apply to both sessions first. The SDK also exports `compareGame(evaluate(scene), options)`.
 
 The second motor reversal in [Return Trip](GAME.md#return-trip) illustrates why matching win screens can be misleading.
 
