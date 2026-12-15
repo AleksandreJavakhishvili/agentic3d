@@ -547,27 +547,52 @@ function jointGroups(constraints: ReturnType<typeof block>[]) {
   return contactGroups(constraints, (c) => [c.a, c.b].filter((body) => body.invMass))
 }
 
-// Solve J dq = -error on temporary displacements. Applying a position
-// repair as a real velocity impulse would inject energy into the next tick.
-function refinePose(constraints: ReturnType<typeof block>[]) {
-  for (const group of jointGroups(constraints)) {
-    if (group.length < 2) continue
-    if (!group.some((c) => c.poseError > 1e-10 || c.locked.some((row) => Math.abs(row.error) > 1e-10)))
-      continue
-    const copies = new Map<Body, Body>()
-    function proxy(body: Body) {
-      let copy = copies.get(body)
-      if (!copy) {
-        copy = { ...body, velocity: new Vector3(), spin: new Vector3() }
-        copies.set(body, copy)
+// Solve J dq = -error on temporary bodies. Only a curvature solve has
+// a starting inertia and a corresponding physical velocity correction.
+function solveDisplacements(
+  build: (proxy: (body: Body) => Body) => ElasticRow[],
+  drift?: { initial: Map<Body, Quaternion>; h: number },
+) {
+  const copies = new Map<Body, Body>()
+  function proxy(body: Body) {
+    let copy = copies.get(body)
+    if (!copy) {
+      copy = { ...body, velocity: new Vector3(), spin: new Vector3() }
+      if (drift) {
+        copy.orientation = drift.initial.get(body)!
+        copy.inverse = copy.orientation.clone().invert()
       }
-      return copy
+      copies.set(body, copy)
     }
-    const rows = group.flatMap((c) => c.equations(proxy(c.a), proxy(c.b)))
-    if (!solveMixed(rows, [])) continue
-    for (const [body, copy] of copies) {
-      correct(body, copy.velocity, copy.spin, 1)
+    return copy
+  }
+  if (!solveMixed(build(proxy), [])) return
+  // Large corrections would be clipped by correct(). Leave these to
+  // the bounded sequential passes instead of applying a partial impulse.
+  if (drift)
+    for (const copy of copies.values())
+      if (
+        copy.spin.lengthSq() > 0.25 ||
+        !Number.isFinite(copy.velocity.lengthSq() + copy.spin.lengthSq())
+      )
+        return
+  for (const [body, copy] of copies) {
+    if (drift && body.invMass) {
+      body.velocity.addScaledVector(copy.velocity, 1 / drift.h)
+      body.spin.addScaledVector(copy.spin, 1 / drift.h)
     }
+    correct(body, copy.velocity, copy.spin, 1)
+  }
+}
+
+function needsCorrection(c: JointBlock) {
+  return c.poseError > 1e-10 || c.locked.some((row) => Math.abs(row.error) > 1e-10)
+}
+
+function refinePose(constraints: JointBlock[]) {
+  for (const group of jointGroups(constraints)) {
+    if (group.length < 2 || !group.some(needsCorrection)) continue
+    solveDisplacements((proxy) => group.flatMap((c) => c.equations(proxy(c.a), proxy(c.b))))
   }
 }
 
@@ -808,6 +833,25 @@ export function nativeJoints(
     (group) => group.length > 1,
   )
   for (const group of coupled) for (const pair of group) pair.projection = group[0].projection
+  const initial = new Map<Body, Quaternion>()
+  for (const group of coupled)
+    for (const { a, b } of group)
+      for (const body of [a, b]) if (!initial.has(body)) initial.set(body, new Quaternion())
+
+  // Heavy payloads can leave a substantial residual after sequential
+  // passes. Use current errors with the same starting Jacobian and inertia
+  // as the earlier impulses. Stop repairs stay in the pose-only solve.
+  function refineDrift(group: typeof pairs, h: number) {
+    const blocks = group.map((p) => p.acquire())
+    if (blocks.some((c) => c.poseError) || !blocks.some(needsCorrection)) return
+    solveDisplacements(
+      (proxy) =>
+        group.flatMap(({ j, a, b }, index) =>
+          start.get(j)!.map((r, i) => r.equation(proxy(a), proxy(b), -blocks[index].locked[i].error)),
+        ),
+      { initial, h },
+    )
+  }
   const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
   return {
     sustained,
@@ -861,6 +905,7 @@ export function nativeJoints(
         for (const { j, a, b, acquire } of predictors)
           if (a.enabled && b.enabled) motorStart.set(j, acquire().axialSpeed!())
       }
+      for (const [body, orientation] of initial) orientation.copy(body.orientation)
       kick(h / 2)
       start.clear()
       const constraints = pairs
@@ -901,6 +946,8 @@ export function nativeJoints(
               ),
             )
         if (error < 1e-10) break
+        if (pass === 3 && h)
+          for (const group of coupled) if (group[0].projection.repeat) refineDrift(group, h)
         if (pass === 15 && pairs.length > 1)
           refinePose(pairs.filter(({ a, b }) => a.enabled && b.enabled).map(({ acquire }) => acquire()))
       }

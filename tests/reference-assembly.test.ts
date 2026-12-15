@@ -171,6 +171,7 @@ test('idle travel stops preserve coupled motion and engaged stops arrest the ass
   for (const [sign, mass] of [
     [1, 1],
     [-1, 5],
+    [1, 20],
   ]) {
     async function run(range?: number) {
       const model = structuredClone(rotor)
@@ -186,7 +187,7 @@ test('idle travel stops preserve coupled motion and engaged stops arrest the ass
     const free = await run()
     const idle = await run(2)
     assert.deepEqual(idle, free)
-    assert.ok(Math.abs(idle.at(-1)!.speedRadS! - sign * 2) < 3e-5)
+    assert.ok(Math.abs(idle.at(-1)!.speedRadS! - sign * 2) < 2e-9)
     const constrained = await run(0.4)
     for (const sample of constrained) {
       assert.ok(Math.abs(sample.angleRad!) <= 0.4 + 1e-9)
@@ -242,4 +243,37 @@ test('a loaded slider holds without motor work and retraces its travel after rev
     near(state.speed, -out[tick].speed)
   }
   assert.equal(back[59].work, back[29].work)
+})
+
+test('an unpowered arm carrying an eccentric payload coasts through a full second', async (t) => {
+  const { parts } = rotor
+  const { beam, shaft, east } = physics.bodies
+  const frame = evaluate({
+    ...rotor,
+    game: undefined,
+    parts: {
+      shaft: parts.shaft,
+      beam: parts.beam,
+      east: { ...parts.east, position: [8, 4, 3] },
+    },
+    physics: {
+      ...physics,
+      bodies: {
+        shaft,
+        beam: { ...beam, angularVelocity: [0, 0, 3] },
+        // v = omega cross r. No initial joint impulse is needed.
+        east: { ...east, mass: 12, velocity: [-12, 24, 0], angularVelocity: [0, 0, 3] },
+      },
+      joints: { spindle: { ...joints.spindle, motor: undefined }, redMount: joints.redMount },
+    },
+  })
+  const world = await openPhysics(frame)
+  t.after(() => world.free())
+  for (let tick = 1; tick <= 120; tick++) {
+    world.step()
+    const { spindle, redMount } = world.jointState()
+    assert.ok(Math.abs(spindle.speedRadS! - 3) < 2e-6)
+    assert.ok(Math.abs(spindle.angleRad! - 3 * tick * world.dt) < 2e-5)
+    assert.ok(redMount.gapMm < 1e-8)
+  }
 })
