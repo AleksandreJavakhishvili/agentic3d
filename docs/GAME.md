@@ -56,7 +56,7 @@ The deck and hand share one animated transform. A cylinder collider supports the
 
 ### Try a tilted deck without saving
 
-Pass a scene patch as `changes` to `play`, `trace_game`, `sample`, `navigate_game` or `package_game`. The revision stays unchanged. With `capture: true`, the trace includes the patch in its capture so you can pass the capture directly to `sample` or `render`. When reusing inputs alone, supply the same patch again.
+Pass a scene patch as `changes` to `play`, `trace_game`, `sample`, `navigate_game`, `package_game`, `movie`, `export` or `cad`. The revision stays unchanged. With `capture: true`, the trace includes the patch in its capture so you can pass the capture directly to `sample`, `render`, `export` or `movie`. A movie plays through the captured tick. The GLB and editable JSON contain the final pose. For CAD, add `format` as described in [simulation export](PHYSICS.md#export-a-captured-simulation). When reusing inputs alone, supply the same patch again.
 
 The [tilt patch](../examples/patches/tide-dial-tilt.json) adds up to 16° of roll while the dial turns. The same jump wins at tick 125 on both backends. The exported file includes the edited scene.
 

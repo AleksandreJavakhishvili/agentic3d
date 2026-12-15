@@ -68,7 +68,7 @@ export { analyzeCut } from './diamond/analysis.js'
 export { droneSchema } from './drone/scenario.js'
 export { createSession as createDroneSession } from './drone/session.js'
 export { createHoverEpisode } from './drone/episode.js'
-export { motionFrames, freezeMotion, freezeSimulation } from './motion.js'
+export { motionFrames, simulationFrames, freezeMotion, freezeSimulation } from './motion.js'
 export { gameFrames, freezeGame } from './game/capture.js'
 export { compose } from './compose.js'
 

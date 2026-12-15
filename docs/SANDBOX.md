@@ -457,7 +457,7 @@ npm run -s open -- examples/prism-lock.json
 node -p "JSON.stringify({...require('./examples/replays/prism-lock.json'),impactLog:{limit:5,minClosingMmS:30}})" | npm run -s x trace_game -
 ```
 
-Set `capture: true` on `trace_game` to return a request containing the original revision, inputs and final completed tick. Pass `trace.capture` directly to `sample` or `render` to reproduce the outcome with game rules, visibility and camera tracking. The request includes the recording, so leave capture off for smaller responses when reviewing only the trace. For rigid bodies without game rules use [simulation capture](PHYSICS.md#capture-a-simulation-tick).
+Set `capture: true` on `trace_game` to return a request containing the original revision, inputs and final completed tick. The capture also includes any temporary scene edits. Pass `trace.capture` directly to `sample`, `render`, `movie` or `export` to reproduce the outcome with game rules, visibility and camera tracking. The request includes the recording, so leave capture off for smaller responses when reviewing only the trace. For rigid bodies without game rules use [simulation capture](PHYSICS.md#capture-a-simulation-tick).
 
 Use `trace_game` through CLI, MCP or `studio.call` to inspect a sandbox revision without editing it. With Moon Orchard loaded, this command follows the moon and gate through the first unlock.
 

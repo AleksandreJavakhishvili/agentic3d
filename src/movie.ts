@@ -1,7 +1,6 @@
-import { gameFrames } from './game/capture.js'
-import { recording } from './game/inputs.js'
+import { gameFrames, stillReplay } from './game/capture.js'
 import { totalTicks } from './recording.js'
-import { motionFrames } from './motion.js'
+import { motionFrames, simulationFrames, stillSimulation } from './motion.js'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdir, rm } from 'node:fs/promises'
@@ -15,7 +14,8 @@ import type { Scene } from './types.js'
 const dimension = z.int().min(64).max(4096).multipleOf(2)
 export const movieShape = {
   ...qualityShape,
-  replay: recording.optional(),
+  replay: stillReplay.optional(),
+  simulation: stillSimulation.optional(),
   width: dimension.default(640),
   height: dimension.default(360),
   samples: z.int().min(1).max(512).default(4),
@@ -83,31 +83,34 @@ export async function makeMovie(
   options: z.input<typeof movieOptions> = {},
 ) {
   z.int().positive().parse(revision)
-  const { fps, duration, replay, ...render } = movieOptions.parse(options)
+  const { fps, duration, replay, simulation, ...render } = movieOptions.parse(options)
   const { animation, physics } = scene
   if (!animation && !physics) throw Error('Movie requires animation or physics')
+  if (simulation && replay) throw Error('Choose simulation or replay')
+  if (simulation && !physics) throw Error('Scene has no physics')
   if (replay && (!physics || !scene.game || !('mode' in scene.game) || scene.game.mode !== 'sandbox'))
     throw Error('Expected sandbox game')
-  const ticks = replay ? totalTicks(replay.inputs) : 0
+  const available = replay ? totalTicks(replay.inputs) : 0
+  const ticks = simulation?.tick ?? replay?.tick ?? available
+  if (replay && ticks > available) throw Error('Replay tick exceeds recording length')
   const dt = physics?.dt ?? 0
-  const seconds = duration ?? (replay ? ticks * dt : (animation?.duration ?? 1))
+  const seconds = duration ?? (replay || simulation ? ticks * dt : (animation?.duration ?? 1))
   // Decimal durations such as 0.14 * 50 can land just above an integer.
   let frames = Math.ceil(seconds * fps)
   if ((frames - 1) / fps >= seconds) frames--
-  // With no explicit trim, include a frame showing the final input result.
-  if (replay && duration === undefined) frames++
+  // With no explicit trim, include a frame showing the final captured pose.
+  if ((replay || simulation) && duration === undefined) frames++
   if (seconds > 60 || frames > 600) throw Error('Movie limit is 60 seconds and 600 frames')
   if (frames * render.width * render.height * render.samples > 1_000_000_000)
     throw Error('Movie exceeds the budget of 1 billion pixel samples')
 
   const times = Array.from({ length: frames }, (_, i) => i / fps)
+  const tickTimes = () => times.map((time) => Math.min(ticks, Math.round(time / dt)))
   const timeline = replay
-    ? gameFrames(
-        scene,
-        replay,
-        times.map((time) => Math.min(ticks, Math.round(time / dt))),
-      )
-    : motionFrames(scene, times)
+    ? gameFrames(scene, { inputs: replay.inputs }, tickTimes())
+    : simulation
+      ? simulationFrames(scene, simulation, tickTimes())
+      : motionFrames(scene, times)
   async function* images() {
     for await (const frame of timeline)
       yield (await traceRadiance(frame, render)).develop(frame.scene.exposure).data

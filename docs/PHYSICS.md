@@ -405,7 +405,7 @@ The [Switchback scene](../examples/marble-run.json) uses the native solver. Run 
 npm run -s physics:bench
 ```
 
-The override applies to one call. Movies use the scene's physics setting. The movie backend option selects the renderer. See [measurements](PHYSICS-BENCHMARK.md).
+The override applies to one call. Movies default to the scene's physics setting. Pass a simulation capture to replay its physics overrides. The top-level movie backend option selects the renderer. See [measurements](PHYSICS-BENCHMARK.md).
 
 Both native (`agentic3d-rigid-v2`) and Rapier support dynamic, fixed and kinematic spheres, boxes and cylinders. A cylinder's radius uses the larger local X or Y half-extent. Height follows local Z. For a dynamic solid cylinder, the native solver uses axial inertia mr²/2 and transverse inertia m(3r² + height²)/12.
 
@@ -1070,6 +1070,26 @@ The request contains `revision` and `simulation`. Inside `simulation`, `tick` is
 The native marble example reports contact during tick 12. By its end the marble has rebounded, leaving a measured mesh gap of about 2.10 mm. This captures the solver's end-of-tick pose. Use the [native impact estimate](#native-impact-estimate) below to capture the approach before rebound.
 
 For a known tick call `sample` with `{"simulation":{"tick":12,"backend":"native"}}` or use `freezeSimulation(scene, {tick:12, backend:'native'})` from the SDK. Ticks range from 0 through 12000. The engine replays from spawn, samples animation at tick times dt and bakes an editable scene without simulation state. Keep the originating workspace and revision available until you save the returned scene. Omit `time`, `freeze` and `replay` when passing `simulation`. Standalone simulation does not run game rules. Use [sandbox replay capture](SANDBOX.md#debug-a-replay) for games.
+
+### Export a captured simulation
+
+Both `simulate` and `refine_physics` accept temporary scene `changes`. Run-specific solver, medium, force and impulse options apply after the patch. A simulation capture includes any patch, so the saved revision can stay unchanged.
+
+Pass the capture to `export` for a static editable project and GLB, or add `format` for `cad`. With no playback fields, `export` preserves the live project. Keep a saved render ID separate from scene edits and playback. Choose either a single captured pose or a motion bake.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/physics.json >/dev/null
+  npm run -s x simulate '{"changes":{"parts":{"marble":{"position":[-40,0,35]}}},"backend":"native","steps":60,"capture":"impact","stop":{"kind":"contact","phase":"begin","pair":["marble","tray"]}}' > "$AGENTIC3D_HOME/run.json"
+  node -p 'JSON.stringify(require(process.env.AGENTIC3D_HOME+"/run.json").capture)' | npm run -s x export -
+  node -p 'JSON.stringify({...require(process.env.AGENTIC3D_HOME+"/run.json").capture,format:"step",material:"brass"})' | npm run -s x cad -
+  node -p 'JSON.stringify({...require(process.env.AGENTIC3D_HOME+"/run.json").capture,fps:60,denoise:true})' | npm run -s x movie -
+)
+```
+
+The movie samples from spawn to the requested tick, including a final pose by default. An explicit duration trims playback or holds the captured pose. The video clock stays at constant FPS. For a native impact estimate the captured frame shows the fractional pose within its tick. Use the returned impact time for timing measurements. The SDK iterator `simulationFrames(scene, simulation, ticks)` takes an already patched scene, the capture's simulation object and nondecreasing integer ticks through the capture tick.
 
 ### Native impact estimate
 

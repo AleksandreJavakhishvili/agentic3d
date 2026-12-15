@@ -78,7 +78,7 @@ const capture = z
   .boolean()
   .optional()
   .describe(
-    'Return a revision-pinned request for sample, render, support or surface_gap at the final tick.',
+    'Return a revision-pinned request for sample, render, export, cad, support or surface_gap at the final tick.',
   )
 const playback = {
   simulation: stillSimulation.optional(),
@@ -131,6 +131,21 @@ const variantRead = {
 }
 function variant(scene: Scene, changes?: z.output<typeof patchSchema>) {
   return changes ? patch(scene, changes) : scene
+}
+const poseRead = { ...variantRead, ...playback }
+type PoseRead = z.output<z.ZodObject<typeof poseRead>>
+function hasPose(a: PoseRead) {
+  return (
+    a.time !== undefined ||
+    a.freeze !== undefined ||
+    a.replay !== undefined ||
+    a.simulation !== undefined
+  )
+}
+// Preserve authored transforms and live animation unless a sample was requested.
+async function exportFrame(scene: Scene, a: PoseRead) {
+  const source = variant(scene, a.changes)
+  return evaluate(hasPose(a) ? await still(source, a) : source)
 }
 const revisionWrite = { ...write, select: selectFields }
 const output = {
@@ -242,10 +257,10 @@ export const commands = {
   ),
   cad: command(
     'Export millimetre STEP or binary STL. Optional material selects a subset.',
-    { ...read, format: z.enum(['step', 'stl']), material: id.optional() },
-    (store, a) => {
+    { ...poseRead, format: z.enum(['step', 'stl']), material: id.optional() },
+    async (store, a) => {
       const r = store.get(a.revision)
-      return exportCad(evaluate(r.scene), r.revision, a.format, a.material)
+      return exportCad(await exportFrame(r.scene, a), r.revision, a.format, a.material)
     },
   ),
   diamond_search: command(
@@ -271,15 +286,15 @@ export const commands = {
   ),
   sample: command(
     'Sample animation in seconds or freeze an editable simulation or sandbox replay at an exact tick.',
-    { ...variantRead, ...playback },
+    poseRead,
     (store, a) => still(variant(store.get(a.revision).scene, a.changes), a),
   ),
   movie: command(
     'Render animation, physics or a sandbox input replay to MP4.',
-    { ...read, ...movieShape },
-    (store, { revision, ...options }) => {
+    { ...variantRead, ...movieShape },
+    (store, { revision, changes, ...options }) => {
       const r = store.get(revision)
-      return makeMovie(r.scene, r.revision, options)
+      return makeMovie(variant(r.scene, changes), r.revision, options)
     },
   ),
   calibrate_restitution: command(
@@ -325,7 +340,7 @@ export const commands = {
   refine_physics: command(
     'Compare rigid motion, joint crossings, fibers, cloth and contact timing at 1, 2, 4 and 8 substeps per tick. Peak differences measure timestep sensitivity.',
     {
-      ...read,
+      ...variantRead,
       ...simulationOverrides,
       steps: simulationTick.min(1),
       jointWatches: refinementWatches.optional(),
@@ -334,14 +349,18 @@ export const commands = {
       const record = store.get(a.revision)
       return {
         revision: record.revision,
-        ...(await refinePhysics(evaluate(simulationScene(record.scene, a)), a.steps, a.jointWatches)),
+        ...(await refinePhysics(
+          evaluate(simulationScene(variant(record.scene, a.changes), a)),
+          a.steps,
+          a.jointWatches,
+        )),
       }
     },
   ),
   simulate: command(
     'Simulate rigid bodies and Rapier cloth. Report contacts, trigger events, cloth displacement, rigid ray and shape hits, spring loads and motion peaks. Stop at contacts or thresholds.',
     {
-      ...read,
+      ...variantRead,
       ...simulationOverrides,
       certificate: certificateSchema.optional(),
       jointCertificate: jointRequest.optional(),
@@ -375,7 +394,7 @@ export const commands = {
     },
     async (store, a) => {
       const record = store.get(a.revision)
-      const scene = simulationScene(record.scene, a)
+      const scene = simulationScene(variant(record.scene, a.changes), a)
       const frame = evaluate(scene)
       const config = expandedPhysics(frame.scene)
       const perFrame =
@@ -425,7 +444,15 @@ export const commands = {
           ? { jointCertificate: await joints.write(record.revision, result.frames.at(-1)!.step) }
           : {}),
         ...(certificate ? { certificate: await certificate.write(record.revision, scene) } : {}),
-        ...(simulation ? { capture: { revision: record.revision, simulation } } : {}),
+        ...(simulation
+          ? {
+              capture: {
+                revision: record.revision,
+                ...(a.changes && { changes: a.changes }),
+                simulation,
+              },
+            }
+          : {}),
       }
     },
   ),
@@ -589,7 +616,7 @@ export const commands = {
   ),
   support: command(
     'Measure signed clearance and convex support footprint on a horizontal plane. Positive load margin lies inside. Optionally propose verified seating edits for independent static parts.',
-    { ...read, ...playback, changes: patchSchema.optional(), ...supportShape },
+    { ...poseRead, ...supportShape },
     async (store, a) => {
       const record = store.get(a.revision)
       const scene = variant(record.scene, a.changes)
@@ -674,7 +701,7 @@ export const commands = {
   export: command(
     'Save editable JSON and GLB with camera, approximate spotlights and exact shot metadata.',
     {
-      ...read,
+      ...poseRead,
       ...output,
       renderId: z
         .string()
@@ -684,8 +711,11 @@ export const commands = {
     },
     async (store, args) => {
       const record = store.get(args.revision)
+      if (args.renderId && (hasPose(args) || args.changes))
+        throw Error('A saved render already specifies the scene. Omit changes and playback.')
+      if (args.motion && hasPose(args)) throw Error('Choose a single pose or motion export.')
       const saved = await snapshot(record, args.renderId)
-      return exportProject(evaluate(saved.scene), record.revision, {
+      return exportProject(await exportFrame(saved.scene, args), record.revision, {
         shot: args.shot,
         motion: args.motion,
         aspect: args.aspect ?? saved.aspect,

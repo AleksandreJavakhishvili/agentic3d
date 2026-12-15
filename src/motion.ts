@@ -41,14 +41,13 @@ export function motionFrames(
   times: Iterable<number>,
   observe?: TickObserver,
 ): AsyncGenerator<Frame> {
-  return streamMotion(scene, times, 'seconds', undefined, observe)
+  return streamMotion(scene, times, undefined, observe)
 }
 
 function streamMotion(
   scene: Scene,
   times: Iterable<number>,
-  unit: 'seconds' | 'ticks',
-  impactPair?: [string, string],
+  capture?: Pick<z.output<typeof stillSimulation>, 'tick' | 'impactPair'>,
   observe?: TickObserver,
 ): AsyncGenerator<Frame> {
   const rest = evaluate(scene)
@@ -63,8 +62,12 @@ function streamMotion(
       previous = 0
     try {
       if (world) observe?.(0, world)
+      let impact: ReturnType<PhysicsWorld['step']>
       for (const target of times) {
-        const exact = unit === 'ticks'
+        const exact = !!capture
+        if (capture && (!Number.isSafeInteger(target) || target > capture.tick))
+          throw Error('Expected simulation ticks through ' + capture.tick)
+        const impactPair = capture?.tick === target ? capture.impactPair : undefined
         const time = exact && world ? target * world.dt : target
         if (!Number.isFinite(time) || time < previous || (!exact && time > 60))
           throw Error('Expected increasing motion times from 0 to 60 seconds')
@@ -72,7 +75,6 @@ function streamMotion(
         let frame: Frame
         if (world && (exact || time > 0)) {
           const end = exact ? target : Math.round(time / world.dt)
-          let impact: ReturnType<typeof world.step>
           while (tick < end) {
             impact = world.step(tick + 1 === end ? impactPair : undefined)
             tick++
@@ -192,14 +194,22 @@ export function simulationScene(
   }
 }
 
+/** Stream ordered absolute ticks. Only the capture tick can use a fractional impact pose. */
+export function simulationFrames(
+  scene: Scene,
+  request: z.input<typeof stillSimulation>,
+  ticks: Iterable<number>,
+) {
+  const { tick, impactPair, ...overrides } = stillSimulation.parse(request)
+  return streamMotion(simulationScene(scene, overrides), ticks, { tick, impactPair })
+}
+
 /** Replay from spawn with the original fixed timestep and optional run-only inputs. */
 export async function freezeSimulation(
   scene: Scene,
   request: z.input<typeof stillSimulation>,
 ): Promise<Scene> {
-  const { tick, impactPair, ...overrides } = stillSimulation.parse(request)
-  for await (const frame of streamMotion(simulationScene(scene, overrides), [tick], 'ticks', impactPair))
-    return freezeFrame(frame)
+  for await (const frame of simulationFrames(scene, request, [request.tick])) return freezeFrame(frame)
   throw Error('Missing simulation frame')
 }
 
