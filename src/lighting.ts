@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { basis } from './optics.js'
 import { Vector3 } from 'three'
 import { z } from 'zod'
-import { qualityShape, type Radiance } from './tracer.js'
+import { qualityShape, renderDimensions, type Radiance } from './tracer.js'
 import { renderTrial } from './render.js'
 import { evaluate, validateLights } from './scene.js'
 import { sceneSchema, type patchSchema } from './schema.js'
@@ -16,7 +16,19 @@ export const lightingShape = {
     .enum(['camera-fill', 'exposure', 'studio'])
     .optional()
     .describe('Compare camera-relative studio panels, camera fill or single-trace exposure'),
-  budget: z.int().min(1).max(8).default(5).describe('Maximum gallery candidates including the baseline'),
+  budget: z.int().min(1).max(8).default(5).describe('Maximum previews including the baseline'),
+  verify: z
+    .strictObject({
+      ...renderDimensions,
+      alternatives: z
+        .int()
+        .min(1)
+        .max(7)
+        .default(1)
+        .describe('Maximum distinct changed lighting rigs to compare against original lights'),
+    })
+    .optional()
+    .describe('Recheck exact preview edits at these dimensions and samples before selecting the winner'),
   width: z.int().min(64).max(640).default(320),
   height: z.int().min(64).max(640).default(240),
   samples: z.int().min(1).max(32).default(4),
@@ -126,13 +138,17 @@ export async function optimizeLighting(
   const frame = evaluate(input)
   const { scene } = frame
   const mask = silhouette(frame, width, height, settings)
+  const { verify } = settings
+  const sameSize = verify?.width === width && verify.height === height
+  const finalMask = verify && !sameSize ? silhouette(frame, verify.width, verify.height, settings) : mask
   const studio = settings.strategy === 'studio'
   const useFill = settings.strategy === 'camera-fill' || studio
-  // The search only varies lights and exposure. All other scene fields and
-  // sampling settings are fixed for this call. Exposure is applied after tracing.
+  // A cache is valid for one resolution and sampling budget only.
+  // Exposure is applied after tracing, so exposure-only edits share an image.
   const rigs = new Map<string, Radiance>()
   let nativeTraces = 0
-  async function trial(changes: Changes, label: string) {
+  async function trial(changes: Changes, label: string, final = false) {
+    const dimensions = final && verify ? verify : settings
     const candidate = Object.keys(changes).length ? relight(frame, changes) : frame
     const key = JSON.stringify(candidate.scene.lights)
     const cached = rigs.get(key)
@@ -145,9 +161,9 @@ export async function optimizeLighting(
       candidate,
       revision,
       {
-        width,
-        height,
-        samples,
+        width: dimensions.width,
+        height: dimensions.height,
+        samples: dimensions.samples,
         backend: settings.backend,
         toneMapping: settings.toneMapping,
         denoise: settings.denoise,
@@ -157,15 +173,15 @@ export async function optimizeLighting(
         label: 'Lighting · ' + label,
       },
       cached,
-      studio && changes.lights
+      !final && studio && changes.lights
         ? (r) => exposureChoice(mask, r, scene.exposure, settings, true)
         : undefined,
     )
     if (!cached) nativeTraces++
     // The studio search never revisits an added rig. Release those buffers
     // after scoring instead of retaining six full linear images.
-    if (!studio || !changes.lights) rigs.set(key, radiance)
-    const { metrics, score } = scoreLight(mask, rgba, settings, useFill)
+    if (!changes.lights || (!studio && !final)) rigs.set(key, radiance)
+    const { metrics, score } = scoreLight(final ? finalMask : mask, rgba, settings, useFill)
     return {
       changes: exposure === candidate.scene.exposure ? changes : { ...changes, exposure },
       png,
@@ -178,6 +194,48 @@ export async function optimizeLighting(
   const baseline = await trial({}, 'baseline')
   let best = baseline
   const candidates = [best]
+  async function finish() {
+    const preview = { revision, settings, ...best, candidates, nativeTraces }
+    if (!verify) return { ...preview, verification: undefined }
+    const ranked = candidates.map((c, i) => ({ c, i })).sort((a, b) => b.c.score - a.c.score)
+    const original = ranked.find(({ c }) => !c.changes.lights)!
+    const selected = new Set([0, original.i])
+    const keys = new Set<string>()
+    for (const { c, i } of ranked) {
+      if (!c.changes.lights) continue
+      const key = JSON.stringify(relight(frame, c.changes).scene.lights)
+      if (keys.has(key)) continue
+      keys.add(key)
+      selected.add(i)
+      if (keys.size === verify.alternatives) break
+    }
+    // Keep original-light exposures together so a single trace covers both.
+    // No preview radiance is valid at different quality settings.
+    rigs.clear()
+    const finals = []
+    for (const i of selected) {
+      const c = candidates[i]
+      if (c.changes.lights) rigs.clear()
+      const result =
+        sameSize && verify.samples === samples ? c : await trial(c.changes, 'final ' + (i + 1), true)
+      // Keep edit patches in the preview list only. A rig can contain many panels.
+      const { changes, ...measurement } = result
+      finals.push({ ...measurement, previewIndex: i })
+    }
+    const winner = finals.reduce((a, b) => (a.score >= b.score ? a : b))
+    return {
+      ...preview,
+      ...winner,
+      changes: candidates[winner.previewIndex].changes,
+      nativeTraces,
+      verification: {
+        previewWinner: candidates.indexOf(best),
+        winner: winner.previewIndex,
+        nativeTraces: nativeTraces - preview.nativeTraces,
+        candidates: finals,
+      },
+    }
+  }
   async function consider(changes: Changes, label: string) {
     if (candidates.length >= budget || candidates.some((c) => isDeepStrictEqual(c.changes, changes)))
       return
@@ -207,7 +265,7 @@ export async function optimizeLighting(
         if (candidates.length >= budget) break
       }
     }
-    return { revision, settings, ...best, candidates, nativeTraces }
+    return finish()
   }
   if (useFill) {
     // Correct each rig independently, even when the first fill trial overshoots.
@@ -247,5 +305,5 @@ export async function optimizeLighting(
     if (candidates.length >= budget) break
     await exposureStep(step)
   }
-  return { revision, settings, ...best, candidates, nativeTraces }
+  return finish()
 }

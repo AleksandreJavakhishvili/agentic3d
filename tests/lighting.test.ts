@@ -23,6 +23,10 @@ test('bounded lighting options compose with revision', async () => {
   for (const invalid of [
     { region: { x: 0.6, y: 0, width: 0.5, height: 1 } },
     { region: { x: 0, y: 0, width: 1, height: 0 } },
+    { verify: { width: 640, height: 480, samples: 0 } },
+    { verify: { width: 640, height: 480, samples: 64, alternatives: 8 } },
+    { verify: { width: 640, height: 480, samples: 64, extra: 1 } },
+    { verify: { width: 640, height: 4097, samples: 64 } },
     { budget: 0 },
     { budget: 9 },
     { budget: 2.5 },
@@ -294,5 +298,68 @@ test(
     }
     const selected = evaluate(patch(scene, patchSchema.parse(result.changes)))
     assert.deepEqual((await traceImage(selected, settings)).png, readFileSync(result.png))
+  },
+)
+
+test(
+  'final lighting uses fresh pixel masks, preserves preview patches and shares exposure traces',
+  { skip: !process.env.TEST_RENDER },
+  async () => {
+    const scene = evaluate(example).scene
+    const original = structuredClone(scene)
+    const settings = {
+      strategy: 'studio',
+      budget: 6,
+      width: 96,
+      height: 64,
+      samples: 2,
+      backend: 'cpu',
+      toneMapping: 'filmic',
+      denoise: true,
+      sampler: 'progressive',
+      sampleSeed: 13,
+    } as const
+    const verify = { width: 192, height: 128, samples: 8, alternatives: 2 }
+    const result = await optimizeLighting(scene, 2, { ...settings, verify })
+    const check = result.verification!
+    assert.deepEqual(scene, original)
+    assert.equal(check.candidates.length, 4)
+    assert.equal(check.nativeTraces, 3)
+    assert.equal(result.nativeTraces, 8)
+    assert.deepEqual(
+      check.candidates.map((c) => c.reusedRadiance),
+      [false, true, false, false],
+    )
+    assert.equal(result.score, Math.max(...check.candidates.map((c) => c.score)))
+    assert.equal(result.png, check.candidates.find((c) => c.previewIndex === check.winner)!.png)
+    assert.equal(
+      result.candidates[check.previewWinner].score,
+      Math.max(...result.candidates.map((c) => c.score)),
+    )
+    assert.deepEqual(result.changes, result.candidates[check.winner].changes)
+    for (const c of check.candidates) {
+      const preview = result.candidates[c.previewIndex]
+      assert.notEqual(c.png, preview.png)
+      assert.ok(c.metrics.pixels > 3 * preview.metrics.pixels)
+      const shot = JSON.parse(readFileSync(join(dirname(c.png), 'shot.json'), 'utf8'))
+      assert.deepEqual(shot.scene, evaluate(patch(scene, patchSchema.parse(preview.changes))).scene)
+      assert.deepEqual([shot.width, shot.height, shot.samples], [192, 128, 8])
+    }
+    const final = evaluate(patch(scene, patchSchema.parse(result.changes)))
+    assert.deepEqual((await traceImage(final, { ...settings, ...verify })).png, readFileSync(result.png))
+  },
+)
+test(
+  'equal quality verification reuses previews and a one-preview budget never adds a rig',
+  { skip: !process.env.TEST_RENDER },
+  async () => {
+    const scene = evaluate(example).scene
+    const size = { width: 96, height: 64, samples: 2 }
+    const result = await optimizeLighting(scene, 3, { ...size, budget: 1, backend: 'cpu', verify: size })
+    assert.equal(result.nativeTraces, 1)
+    assert.equal(result.verification!.nativeTraces, 0)
+    assert.equal(result.verification!.candidates.length, 1)
+    assert.equal(result.png, result.candidates[0].png)
+    assert.deepEqual(result.changes, {})
   },
 )

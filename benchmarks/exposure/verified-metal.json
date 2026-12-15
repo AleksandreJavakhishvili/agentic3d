@@ -1,0 +1,646 @@
+[
+  {
+    "title": "Pip",
+    "backend": "metal",
+    "previewWinner": 3,
+    "winner": 1,
+    "traces": 14,
+    "finalTraces": 7,
+    "compared": [3, 1],
+    "images": [
+      "3a6f00faf614cd9767cdc4c073ef2203aca0aa1a9f6c000f4e3fadd70adedb74",
+      "bf10a562b033bfabf4b0ccdd025e7dafb058cdac546d0244c617168f0ece0e77"
+    ],
+    "verification": [
+      {
+        "previewIndex": 0,
+        "pixels": 413086,
+        "meanLuma": 84.21222743875914,
+        "contrast": 42.39842951180598,
+        "clipping": 0,
+        "shadowDeficit": 0.11865515212912481,
+        "score": 72.59828282513416
+      },
+      {
+        "previewIndex": 1,
+        "pixels": 413086,
+        "meanLuma": 144.11748422971496,
+        "contrast": 51.30695224094759,
+        "clipping": 0,
+        "shadowDeficit": 0.014225479531940203,
+        "score": 98.26210441828128
+      },
+      {
+        "previewIndex": 3,
+        "pixels": 413086,
+        "meanLuma": 143.02940315160978,
+        "contrast": 53.15537052809467,
+        "clipping": 0,
+        "shadowDeficit": 0.01399596894493194,
+        "score": 97.8738089756915
+      },
+      {
+        "previewIndex": 2,
+        "pixels": 413086,
+        "meanLuma": 143.83730983981113,
+        "contrast": 51.70667806619213,
+        "clipping": 0,
+        "shadowDeficit": 0.014578547841837104,
+        "score": 98.12212723904534
+      },
+      {
+        "previewIndex": 4,
+        "pixels": 413086,
+        "meanLuma": 143.0682637409153,
+        "contrast": 53.18851252324507,
+        "clipping": 0,
+        "shadowDeficit": 0.014978039364600874,
+        "score": 97.794396458351
+      },
+      {
+        "previewIndex": 7,
+        "pixels": 413086,
+        "meanLuma": 143.39009604567875,
+        "contrast": 52.287323762060666,
+        "clipping": 0,
+        "shadowDeficit": 0.018661403545091187,
+        "score": 97.5633787732391
+      },
+      {
+        "previewIndex": 6,
+        "pixels": 413086,
+        "meanLuma": 144.09740714018494,
+        "contrast": 52.17897494407507,
+        "clipping": 0,
+        "shadowDeficit": 0.01642062404305219,
+        "score": 98.04304091380945
+      },
+      {
+        "previewIndex": 5,
+        "pixels": 413086,
+        "meanLuma": 142.7160194330185,
+        "contrast": 51.706048506808244,
+        "clipping": 0,
+        "shadowDeficit": 0.01730691124349658,
+        "score": 97.44084314416706
+      }
+    ],
+    "candidates": [
+      {
+        "pixels": 25818,
+        "meanLuma": 85.05306011309987,
+        "contrast": 41.337900050779496,
+        "clipping": 0,
+        "shadowDeficit": 0.10836931958724366,
+        "score": 72.87685786285124,
+        "exposure": 0
+      },
+      {
+        "pixels": 25818,
+        "meanLuma": 145.80842653187932,
+        "contrast": 49.66871327254406,
+        "clipping": 0,
+        "shadowDeficit": 0.010113168572581,
+        "score": 98.68906686944457,
+        "exposure": 2.0625
+      },
+      {
+        "pixels": 25818,
+        "meanLuma": 145.35839504996588,
+        "contrast": 50.378793036189705,
+        "clipping": 0,
+        "shadowDeficit": 0.011478371277991038,
+        "score": 98.72800398948608,
+        "exposure": 1
+      },
+      {
+        "pixels": 25818,
+        "meanLuma": 144.58840115423558,
+        "contrast": 51.88623605758374,
+        "clipping": 0,
+        "shadowDeficit": 0.01055550284351202,
+        "score": 98.7976702943642,
+        "exposure": 1.0625
+      },
+      {
+        "pixels": 25818,
+        "meanLuma": 144.6148792780229,
+        "contrast": 51.878769456190454,
+        "clipping": 0,
+        "shadowDeficit": 0.011582929845790573,
+        "score": 98.70760093010257,
+        "exposure": 1.0625
+      },
+      {
+        "pixels": 25818,
+        "meanLuma": 144.30070131691275,
+        "contrast": 50.27301613319892,
+        "clipping": 0,
+        "shadowDeficit": 0.013438011705279147,
+        "score": 98.4077275917497,
+        "exposure": 0.8125
+      },
+      {
+        "pixels": 25818,
+        "meanLuma": 145.71443906576803,
+        "contrast": 50.66286338482318,
+        "clipping": 0,
+        "shadowDeficit": 0.012644288667890085,
+        "score": 98.47889397025544,
+        "exposure": 1.1875
+      },
+      {
+        "pixels": 25818,
+        "meanLuma": 144.95297839491982,
+        "contrast": 50.773933660231954,
+        "clipping": 0,
+        "shadowDeficit": 0.014886338186937232,
+        "score": 98.51530183126506,
+        "exposure": 0.875
+      }
+    ]
+  },
+  {
+    "title": "Lamp",
+    "backend": "metal",
+    "previewWinner": 3,
+    "winner": 4,
+    "traces": 14,
+    "finalTraces": 7,
+    "compared": [3, 4],
+    "images": [
+      "494b576b8b6051926ffa93f39d8dbe180d45176763c58e0f764ee32902138585",
+      "bce8d50f77a6996294d0c53305cb579d42a6160a2b7b3ee50acc8831ee72bd4f"
+    ],
+    "verification": [
+      {
+        "previewIndex": 0,
+        "pixels": 368358,
+        "meanLuma": 108.38028096557508,
+        "contrast": 49.17495929928638,
+        "clipping": 0,
+        "shadowDeficit": 0.007502222435033286,
+        "score": 86.8727489311967
+      },
+      {
+        "previewIndex": 1,
+        "pixels": 368358,
+        "meanLuma": 144.33852289833553,
+        "contrast": 47.06354695012668,
+        "clipping": 0,
+        "shadowDeficit": 0.000934117624702054,
+        "score": 99.64842585728385
+      },
+      {
+        "previewIndex": 3,
+        "pixels": 368358,
+        "meanLuma": 144.40887834364736,
+        "contrast": 51.78549466096407,
+        "clipping": 0,
+        "shadowDeficit": 0.00012785334768968185,
+        "score": 99.7559990717532
+      },
+      {
+        "previewIndex": 5,
+        "pixels": 368358,
+        "meanLuma": 144.56961759192387,
+        "contrast": 52.14604907233506,
+        "clipping": 0,
+        "shadowDeficit": 0.00011081431089058598,
+        "score": 99.82046406523958
+      },
+      {
+        "previewIndex": 7,
+        "pixels": 368358,
+        "meanLuma": 143.91238774035733,
+        "contrast": 55.033792567692615,
+        "clipping": 0.00005158025616384061,
+        "shadowDeficit": 0.000015415138683488407,
+        "score": 99.57376838504368
+      },
+      {
+        "previewIndex": 4,
+        "pixels": 368358,
+        "meanLuma": 144.76822555300166,
+        "contrast": 56.67685360201161,
+        "clipping": 0,
+        "shadowDeficit": 0.0000011440987599956674,
+        "score": 99.90907639637747
+      },
+      {
+        "previewIndex": 2,
+        "pixels": 368358,
+        "meanLuma": 144.7714833312248,
+        "contrast": 52.320533643532755,
+        "clipping": 0,
+        "shadowDeficit": 0.00012041009205624745,
+        "score": 99.89844784412175
+      },
+      {
+        "previewIndex": 6,
+        "pixels": 368358,
+        "meanLuma": 143.41501032402235,
+        "contrast": 51.29202091443518,
+        "clipping": 0,
+        "shadowDeficit": 0.00017106154788323443,
+        "score": 99.36538238338453
+      }
+    ],
+    "candidates": [
+      {
+        "pixels": 23008,
+        "meanLuma": 108.8269677416526,
+        "contrast": 49.0909228062382,
+        "clipping": 0,
+        "shadowDeficit": 0.005836573485684168,
+        "score": 87.13142087134896,
+        "exposure": 0.65
+      },
+      {
+        "pixels": 23008,
+        "meanLuma": 144.8945865698855,
+        "contrast": 46.96843555132633,
+        "clipping": 0,
+        "shadowDeficit": 0.0006103700062347133,
+        "score": 99.89772909978004,
+        "exposure": 1.75
+      },
+      {
+        "pixels": 23008,
+        "meanLuma": 145.5002936022401,
+        "contrast": 52.305786970827945,
+        "clipping": 0,
+        "shadowDeficit": 0.000126838041340943,
+        "score": 99.79155801450484,
+        "exposure": 1.3125
+      },
+      {
+        "pixels": 23008,
+        "meanLuma": 145.13844923505025,
+        "contrast": 51.78623764586521,
+        "clipping": 0,
+        "shadowDeficit": 0.00012402432737039,
+        "score": 99.93334820384506,
+        "exposure": 1.25
+      },
+      {
+        "pixels": 23008,
+        "meanLuma": 145.51506256085725,
+        "contrast": 56.76457370982533,
+        "clipping": 0,
+        "shadowDeficit": 5.723646347896965e-7,
+        "score": 99.79836483439254,
+        "exposure": 0.5875
+      },
+      {
+        "pixels": 23008,
+        "meanLuma": 145.2849686456947,
+        "contrast": 52.10049025571004,
+        "clipping": 0,
+        "shadowDeficit": 0.00009976245144117798,
+        "score": 99.87841934327797,
+        "exposure": 1.3125
+      },
+      {
+        "pixels": 23008,
+        "meanLuma": 144.13288363178214,
+        "contrast": 51.27926788327645,
+        "clipping": 0,
+        "shadowDeficit": 0.0001527698012085752,
+        "score": 99.64593545667702,
+        "exposure": 1.25
+      },
+      {
+        "pixels": 23008,
+        "meanLuma": 144.64103627433968,
+        "contrast": 55.11253370099755,
+        "clipping": 0,
+        "shadowDeficit": 0.0000027094024267421397,
+        "score": 99.85915761680924,
+        "exposure": 0.775
+      }
+    ]
+  },
+  {
+    "title": "Allegra",
+    "backend": "metal",
+    "previewWinner": 7,
+    "winner": 7,
+    "traces": 14,
+    "finalTraces": 7,
+    "compared": [1, 7],
+    "images": [
+      "337244cbb42c0ec2aa0beaaa2a4be930851e4530da75a51fc993b1a31224290c",
+      "7f3f2fedd3233323bb2adcc38e6cd14cf35d8fbbb8badd5128baf777d8378b55"
+    ],
+    "verification": [
+      {
+        "previewIndex": 0,
+        "pixels": 411882,
+        "meanLuma": 203.4887859981615,
+        "contrast": 23.143074310283147,
+        "clipping": 0.0001893746267134762,
+        "shadowDeficit": 0.00003959166242624896,
+        "score": 71.38603310102448
+      },
+      {
+        "previewIndex": 1,
+        "pixels": 411882,
+        "meanLuma": 141.03756445851812,
+        "contrast": 32.95746902370534,
+        "clipping": 0,
+        "shadowDeficit": 0.0009415640636278663,
+        "score": 90.01453057008727
+      },
+      {
+        "previewIndex": 7,
+        "pixels": 411882,
+        "meanLuma": 142.92977313081147,
+        "contrast": 52.42082121291253,
+        "clipping": 0.000002427879829659951,
+        "shadowDeficit": 0.001523303937569002,
+        "score": 99.04502366175754
+      },
+      {
+        "previewIndex": 4,
+        "pixels": 411882,
+        "meanLuma": 141.00510225905182,
+        "contrast": 56.66823431887185,
+        "clipping": 0.000002427879829659951,
+        "shadowDeficit": 0.0018196543820970632,
+        "score": 98.28145827980505
+      },
+      {
+        "previewIndex": 3,
+        "pixels": 411882,
+        "meanLuma": 141.83206545874592,
+        "contrast": 42.682144901112565,
+        "clipping": 0,
+        "shadowDeficit": 0.0011538931387948574,
+        "score": 96.9221009082609
+      },
+      {
+        "previewIndex": 2,
+        "pixels": 411882,
+        "meanLuma": 143.26289315308037,
+        "contrast": 42.09159743009062,
+        "clipping": 0,
+        "shadowDeficit": 0.0010261912392384228,
+        "score": 97.02620733786792
+      },
+      {
+        "previewIndex": 5,
+        "pixels": 411882,
+        "meanLuma": 141.66099938690212,
+        "contrast": 41.63717596198338,
+        "clipping": 0,
+        "shadowDeficit": 0.0011388572622657745,
+        "score": 96.09765971799334
+      },
+      {
+        "previewIndex": 6,
+        "pixels": 411882,
+        "meanLuma": 141.14254205206112,
+        "contrast": 39.30616555149536,
+        "clipping": 0,
+        "shadowDeficit": 0.0010029106762917891,
+        "score": 94.26956773897088
+      }
+    ],
+    "candidates": [
+      {
+        "pixels": 25724,
+        "meanLuma": 205.75841228424886,
+        "contrast": 20.42461924270417,
+        "clipping": 0,
+        "shadowDeficit": 0,
+        "score": 69.8804026616692,
+        "exposure": 1.2
+      },
+      {
+        "pixels": 25724,
+        "meanLuma": 143.40405639869644,
+        "contrast": 30.79245506258287,
+        "clipping": 0,
+        "shadowDeficit": 0.00007422506286896982,
+        "score": 89.46427920215585,
+        "exposure": -0.4375
+      },
+      {
+        "pixels": 25724,
+        "meanLuma": 146.09454527289293,
+        "contrast": 39.589283471100636,
+        "clipping": 0,
+        "shadowDeficit": 0.00004065906519606004,
+        "score": 95.53197106486154,
+        "exposure": -1.3125
+      },
+      {
+        "pixels": 25724,
+        "meanLuma": 144.78171811537896,
+        "contrast": 42.53143608070891,
+        "clipping": 0,
+        "shadowDeficit": 0.00010047828674684584,
+        "score": 98.00868201161951,
+        "exposure": -1.1875
+      },
+      {
+        "pixels": 25724,
+        "meanLuma": 144.0497768853966,
+        "contrast": 57.21632037722,
+        "clipping": 0,
+        "shadowDeficit": 0.000328045726786739,
+        "score": 99.59619609872216,
+        "exposure": -2
+      },
+      {
+        "pixels": 25724,
+        "meanLuma": 144.5182384465826,
+        "contrast": 39.117996992229024,
+        "clipping": 0,
+        "shadowDeficit": 0.0000626266092579585,
+        "score": 95.4120864903066,
+        "exposure": -1.3125
+      },
+      {
+        "pixels": 25724,
+        "meanLuma": 143.80930310215933,
+        "contrast": 39.00230597933452,
+        "clipping": 0,
+        "shadowDeficit": 0.00002619866594458953,
+        "score": 95.08086447838274,
+        "exposure": -1
+      },
+      {
+        "pixels": 25724,
+        "meanLuma": 145.48427217384142,
+        "contrast": 53.079607562833104,
+        "clipping": 0,
+        "shadowDeficit": 0.00012090828905248823,
+        "score": 99.79840573808973,
+        "exposure": -1.6875
+      }
+    ]
+  },
+  {
+    "title": "Carriage",
+    "backend": "metal",
+    "previewWinner": 1,
+    "winner": 3,
+    "traces": 14,
+    "finalTraces": 7,
+    "compared": [1, 3],
+    "images": [
+      "7e647b6f588347b472a41cea021afd01ac90a4ad97dd9c2dea8186e946a14a8d",
+      "65d719d5f10e07fa86814cb6453d7b3a7b9db900c30675a90d104e027d8ff81f"
+    ],
+    "verification": [
+      {
+        "previewIndex": 0,
+        "pixels": 317400,
+        "meanLuma": 75.90956439693028,
+        "contrast": 50.720769105746186,
+        "clipping": 0.0007057340894770006,
+        "shadowDeficit": 0.17465379324469263,
+        "score": 69.17558785548499
+      },
+      {
+        "previewIndex": 1,
+        "pixels": 317400,
+        "meanLuma": 141.36065662955545,
+        "contrast": 56.42171965123601,
+        "clipping": 0,
+        "shadowDeficit": 0.02863378310844589,
+        "score": 95.88594470638014
+      },
+      {
+        "previewIndex": 2,
+        "pixels": 317400,
+        "meanLuma": 141.02751185893803,
+        "contrast": 54.44017313664797,
+        "clipping": 0,
+        "shadowDeficit": 0.02522150970167093,
+        "score": 96.07994824158851
+      },
+      {
+        "previewIndex": 3,
+        "pixels": 317400,
+        "meanLuma": 142.9506742823308,
+        "contrast": 53.99016432760302,
+        "clipping": 0,
+        "shadowDeficit": 0.022348804032766626,
+        "score": 97.0510668922673
+      },
+      {
+        "previewIndex": 5,
+        "pixels": 317400,
+        "meanLuma": 141.40294204852856,
+        "contrast": 56.49501462091776,
+        "clipping": 0,
+        "shadowDeficit": 0.03496302526997369,
+        "score": 95.32260236699916
+      },
+      {
+        "previewIndex": 4,
+        "pixels": 317400,
+        "meanLuma": 141.40283470013892,
+        "contrast": 53.65756067507046,
+        "clipping": 0.006597353497164461,
+        "shadowDeficit": 0.028130708797775385,
+        "score": 95.94744480533335
+      },
+      {
+        "previewIndex": 6,
+        "pixels": 317400,
+        "meanLuma": 140.93303000056642,
+        "contrast": 57.81356529125113,
+        "clipping": 0,
+        "shadowDeficit": 0.041025903385264004,
+        "score": 94.60963449121255
+      },
+      {
+        "previewIndex": 7,
+        "pixels": 317400,
+        "meanLuma": 141.901464289195,
+        "contrast": 60.101139396581246,
+        "clipping": 0,
+        "shadowDeficit": 0.0538095004780232,
+        "score": 93.81209590499836
+      }
+    ],
+    "candidates": [
+      {
+        "pixels": 19835,
+        "meanLuma": 77.89378759768277,
+        "contrast": 49.69610054374561,
+        "clipping": 0,
+        "shadowDeficit": 0.15485188459967078,
+        "score": 70.52119029090518,
+        "exposure": 0
+      },
+      {
+        "pixels": 19835,
+        "meanLuma": 145.38243948575703,
+        "contrast": 53.61374630056724,
+        "clipping": 0,
+        "shadowDeficit": 0.007334330641586191,
+        "score": 99.12432644879573,
+        "exposure": 2.3125
+      },
+      {
+        "pixels": 19835,
+        "meanLuma": 144.52089925888495,
+        "contrast": 52.65874045921353,
+        "clipping": 0,
+        "shadowDeficit": 0.011732033761289267,
+        "score": 98.65719076901082,
+        "exposure": 1.1875
+      },
+      {
+        "pixels": 19835,
+        "meanLuma": 146.13311176203595,
+        "contrast": 52.667673203811596,
+        "clipping": 0,
+        "shadowDeficit": 0.01214215849725754,
+        "score": 98.36848644640847,
+        "exposure": 1.125
+      },
+      {
+        "pixels": 19835,
+        "meanLuma": 144.40223165111942,
+        "contrast": 53.04062309778289,
+        "clipping": 0.000806654902949332,
+        "shadowDeficit": 0.022188917882878644,
+        "score": 97.60543536298955,
+        "exposure": 0
+      },
+      {
+        "pixels": 19835,
+        "meanLuma": 144.7670601966245,
+        "contrast": 54.60650331019138,
+        "clipping": 0,
+        "shadowDeficit": 0.018130955555748774,
+        "score": 98.13114677435777,
+        "exposure": 1.1875
+      },
+      {
+        "pixels": 19835,
+        "meanLuma": 144.41295338543281,
+        "contrast": 55.82507158927018,
+        "clipping": 0,
+        "shadowDeficit": 0.022582655354954198,
+        "score": 97.5719418448597,
+        "exposure": 1.4375
+      },
+      {
+        "pixels": 19835,
+        "meanLuma": 144.99238952356916,
+        "contrast": 58.78119810772562,
+        "clipping": 0,
+        "shadowDeficit": 0.039254986396391,
+        "score": 96.22001301135063,
+        "exposure": 0.5625
+      }
+    ]
+  }
+]

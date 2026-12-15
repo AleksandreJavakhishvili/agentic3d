@@ -51,7 +51,7 @@ import {
 import { captureShape } from './timeline.js'
 import { bakeSchema } from './glb-motion.js'
 import { compareRevisions, reviewEdit, revisionResponse, selectFields } from './revisions.js'
-import { qualityShape } from './tracer.js'
+import { qualityShape, renderDimensions } from './tracer.js'
 import { labShape, packageLab } from './surfaces/lab.js'
 import { fleetShape, simulateFleet } from './drone/fleet.js'
 import { validateFlight, validationShape } from './drone/validation.js'
@@ -302,7 +302,7 @@ export const commands = {
     (store, { revision, ...options }) => diamondLab(store.get(revision), options),
   ),
   optimize_lighting: command(
-    'Compare native renders and return a suggested temporary edit with scores.',
+    'Compare temporary lighting edits. Set verify to select the winner at final render quality.',
     { ...read, ...lightingShape },
     (store, { revision, ...options }) => {
       const r = store.get(revision)
@@ -876,9 +876,9 @@ export const commands = {
       label: z.string().trim().min(1).max(64).default('Studio render'),
       revision: revision.optional(),
       changes: patchSchema.optional(),
-      width: z.number().int().min(64).max(4096).default(800),
-      height: z.number().int().min(64).max(4096).default(600),
-      samples: z.number().int().min(1).max(512).default(16),
+      width: renderDimensions.width.default(800),
+      height: renderDimensions.height.default(600),
+      samples: renderDimensions.samples.default(16),
       ...playback,
     },
     async (store, a) => {

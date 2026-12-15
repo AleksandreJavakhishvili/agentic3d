@@ -13,6 +13,11 @@ import { root } from './workspace.js'
 import type { Frame } from './types.js'
 
 const run = promisify(execFile)
+export const renderDimensions = {
+  width: z.number().int().min(64).max(4096),
+  height: z.number().int().min(64).max(4096),
+  samples: z.number().int().min(1).max(512),
+}
 export const qualityShape = {
   backend: z.enum(['auto', 'metal', 'cpu']).default('auto'),
   sampleSeed: z

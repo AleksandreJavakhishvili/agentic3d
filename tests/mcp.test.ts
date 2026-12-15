@@ -322,13 +322,16 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     const meter = await ok('optimize_lighting', {
       revision: 1,
       strategy: 'exposure',
+      verify: { width: 200, height: 160, samples: 8 },
       objects: ['face-0', 'face-1', 'face-2', 'face-3', 'face-4', 'face-5'],
       width: 160,
       height: 128,
       samples: 4,
       backend: 'cpu',
     })
-    assert.equal(meter.nativeTraces, 1)
+    assert.equal(meter.nativeTraces, 2)
+    assert.equal(meter.verification.nativeTraces, 1)
+    assert.equal(meter.verification.candidates[0].previewIndex, 0)
     assert.ok(meter.metrics.pixels > 0)
     assert.equal((await ok('inspect')).revision, crossing.revision)
   }

@@ -26,7 +26,7 @@ export AGENTIC3D_HOME=$(mktemp -d)
 node --import tsx benchmarks/exposure/studio.ts > "$AGENTIC3D_HOME/results.json"
 ```
 
-The search uses the same masks as the exposure study. Each preview is 256 pixels tall with 32 samples. The eight candidates include the original and its metered exposure, followed by six camera-relative panel arrangements. The control is the best preview retaining the original lights. The [recorded Metal run](studio-metal.json) compares the control and winner again at 1,024 pixels tall with 128 samples and no further edits. Both use filmic output, progressive sampling and denoising.
+The search uses the same masks as the exposure study. Each preview is 256 pixels tall with 32 samples. The eight candidates include the original and its metered exposure, followed by six camera-relative panel arrangements. The control is the best preview retaining the original lights. The [earlier Metal run at daf4dc8](studio-metal.json) compares the control and winner again at 1,024 pixels tall with 128 samples and no further edits. Both use filmic output, progressive sampling and denoising.
 
 | Subject | Selected arrangement | Final contrast | Final score |
 | --- | --- | ---: | ---: |
@@ -36,3 +36,16 @@ The search uses the same masks as the exposure study. Each preview is 256 pixels
 | Carriage | Original lights | 56.4 → 56.4 | 95.89 → 95.89 |
 
 Allegra exceeded the contrast target of 45 with one clipped pixel among 411,882 metered pixels. Pip's preview advantage reversed when the larger image moved farther from the target mean luma. These scores measure brightness, contrast, clipping and shadow shortfall. They cannot establish aesthetic preference or one-shot authoring quality.
+
+### Final-quality selection
+
+The current script calls `optimize_lighting` with `verify.alternatives` set to six. It checks every final PNG against the returned metrics using a freshly rasterized mask. The [Metal results](verified-metal.json) include the preview scores, full-size measurements and image hashes. For each scene the search used seven preview traces and seven final traces. Each original exposure pair shared a trace at its own resolution.
+
+| Subject | Preview pick at final quality | Verified pick | Score before → after |
+| --- | --- | --- | ---: |
+| Pip | Left strip | Original lights with metered exposure | 97.87 → 98.26 |
+| Lamp | Left strip | Left side light | 99.76 → 99.91 |
+| Allegra | Right side light | Right side light | 99.05 → 99.05 |
+| Carriage | Original lights with metered exposure | Left strip | 95.89 → 97.05 |
+
+The HTML pairs show the preview pick and verified pick at final quality. Where they agree, the left image uses the original lights with metered exposure. The default verification budget checks only one changed rig, so it can miss a lower-ranked preview that wins at final quality.

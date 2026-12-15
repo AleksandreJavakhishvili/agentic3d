@@ -8,8 +8,8 @@ npm run -s x optimize_lighting '{"budget":4,"targetLuma":150}'
 
 Review `result.png` and compare `result.score` and `result.metrics` with
 `result.candidates[0]`, the unchanged scene. Each candidate includes its own PNG path,
-score, foreground metrics and edit patch. The top level repeats the highest scoring
-candidate and includes the resolved settings and revision. Ties favor the earlier render.
+score, foreground metrics and edit patch. The top level reports the winner at the requested quality,
+together with the resolved settings and revision. Ties favor the earlier render.
 Every trial persists as a gallery shot under the source revision. No revision is created.
 
 To accept a recommendation, pass `{ base: result.revision, label: 'Lighting study', changes: result.changes }`
@@ -28,15 +28,33 @@ The first trial preserves the original scene. A second trial uses the same trace
 
 Each new arrangement receives one trace. Exposure search uses up to 8,192 visible pixels and includes the shadow penalty. The final preview score uses the full mask. Pass `objects` or `region` when a background or large base would dominate the subject. A small score gain can disappear when the resolution or sample count changes. Inspect the [full-resolution comparison](../benchmarks/exposure/README.md#studio-lighting-search) before choosing a final setup.
 
+## Verify a recommendation at delivery quality
+
+Add `verify` to any strategy when a preview alone is insufficient. This example uses 384 × 256 previews and returns a 1,536 × 1,024 PNG ready for review.
+
+```sh
+npm run -s x optimize_lighting '{"strategy":"studio","budget":8,"width":384,"height":256,"samples":32,"sampler":"progressive","toneMapping":"filmic","denoise":true,"verify":{"width":1536,"height":1024,"samples":128,"alternatives":2}}'
+```
+
+The original scene and the best preview retaining its lights always enter the final comparison. Those edits share a single trace. The search also checks up to `alternatives` distinct changed rigs in descending preview score order. The default is one, with a range of 1–7. Use six to cover the full studio search. Each rig keeps its preview exposure. The budget caps preview candidates only. Allow up to `1 + alternatives` additional traces. Matching size and sample count reuse previews directly.
+
+Verification requires width and height from 64 to 4096 and samples from 1 to 512. Keep the preview aspect ratio for consistent framing. The optimizer recomputes the metering mask at the final resolution with the same objects and normalized crop. Display settings and sampling seed carry over.
+
+- `candidates` contains previews. The top-level PNG, score, metrics and edit correspond to the best verified image.
+- `verification.previewWinner` and `verification.winner` are zero-based indices into `candidates`. Each entry in `verification.candidates` contains the final measurement and a `previewIndex` pointing to the original patch.
+- `nativeTraces` covers both stages. `verification.nativeTraces` counts only additional traces.
+
+The guarantee applies to the measured score among the checked edits. Human review still matters for surface quality, framing and mood.
+
 ## Reusing exposure trials
 
-Set `backend` to `auto` (default), `cpu` or `metal`. Each candidate reports the backend used. A search retains the linear image for each distinct set of lights until that search finishes. Exposure changes repeat display mapping, scoring and gallery output. Changed light geometry, color or power requires a new trace. The result reports `nativeTraces` and each candidate has a `reusedRadiance` flag. For a reused shot, native diagnostics refer to the original trace and elapsed time covers the new display conversion and PNG encoding. See [measurements](BENCHMARK.md#frame-preparation-and-repeated-rendering).
+Set `backend` to `auto` (default), `cpu` or `metal`. Each candidate reports the backend used. The search caches linear images within a quality level when an exposure edit may reuse them. Exposure changes repeat display mapping, scoring and gallery output. Changed light geometry, color or power requires a new trace. The result reports `nativeTraces` and each candidate has a `reusedRadiance` flag. For a reused shot, native diagnostics refer to the original trace and elapsed time covers the new display conversion and PNG encoding. See [measurements](BENCHMARK.md#frame-preparation-and-repeated-rendering).
 
 ## Render budget and goals
 
 | Option      | Default |   Range | Meaning                                            |
 | ----------- | ------: | ------: | -------------------------------------------------- |
-| budget      |       5 |     1–8 | Maximum gallery candidates, including the baseline |
+| budget      |       5 |     1–8 | Maximum previews, including the baseline |
 | width       |     320 |  64–640 | PNG width in pixels                                |
 | height      |     240 |  64–640 | PNG height in pixels                               |
 | samples     |       4 |    1–32 | native samples per pixel                           |
