@@ -1,3 +1,4 @@
+import { expandedPhysics } from './game/prefabs.js'
 import { rigidDefines } from './portable/files.js'
 import { inputSchema, recording, type Recording } from './game/inputs.js'
 export { inputSchema } from './game/inputs.js'
@@ -191,13 +192,20 @@ export function playGame(frame: Frame, inputs: z.input<typeof inputSchema>): unk
 }
 
 export async function gameScript(frame: Frame, entry: string, desktop = false) {
-  const nativeOnly = frame.scene.physics?.backend === 'native'
+  const physics = expandedPhysics(frame.scene)
+  const nativeOnly = physics?.backend === 'native'
+  const usesRigid =
+    nativeOnly ||
+    !!physics?.springs ||
+    Object.values(physics?.bodies ?? {}).some(
+      (b) => b.type === 'kinematic' && b.walk && b.shape === 'box',
+    )
   return offlineScript(new URL('./game/' + entry + '.ts', import.meta.url), {
     __AGENTIC3D_STUDIO_LIGHTS__: JSON.stringify(
       frame.scene.game && 'lighting' in frame.scene.game && frame.scene.game.lighting === 'studio',
     ),
     __AGENTIC3D_DESKTOP_GAME__: JSON.stringify(desktop),
-    ...(await rigidDefines(nativeOnly, !desktop && (nativeOnly || !!frame.scene.physics?.springs))),
+    ...(await rigidDefines(nativeOnly, !desktop && usesRigid)),
   })
 }
 

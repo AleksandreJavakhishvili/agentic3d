@@ -27,6 +27,42 @@ import { replay } from '../src/game/session.js'
 import example from '../examples/physics.json' with { type: 'json' }
 
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+test('box contacts, clearance and sweep projections agree across Rust bindings', () => {
+  const native = fixedBatch('boxes_v1', 82)
+  const browser = fixedBatch('boxes_v1', 82, wasm)
+  const p = native.packet
+  function compare(mode: number) {
+    p[0] = mode
+    browser.packet.set(p.subarray(0, 22))
+    const code = native.run()
+    assert.equal(browser.run(), code)
+    assert.deepEqual(browser.packet, p)
+    return code
+  }
+  // Clipping two unit squares with a 45 degree relative twist yields an octagon.
+  p.set([0, 0, 1.75, 0, 0, 0, 1, 1, 1, 1], 2)
+  p.set([0, 0, 0, 0, 0, Math.sin(Math.PI / 8), Math.cos(Math.PI / 8), 1, 1, 1], 12)
+  assert.equal(compare(1), 9)
+  assert.equal(p[25], 0.25)
+  for (let i = 0; i < 8; i++) {
+    const [x, y, z] = p.subarray(26 + 3 * i, 29 + 3 * i)
+    assert.equal(z, 0.875)
+    assert.ok(Math.abs(Math.abs(x) + Math.abs(y) - Math.SQRT2) < 1e-14)
+  }
+  const axis = new Vector3(1, 2, 3).normalize()
+  for (let i = 0; i < 256; i++) {
+    new Quaternion().setFromAxisAngle(axis, i / 31).toArray(p, 5)
+    p[2] = i % 4
+    p[4] = 0.2
+    const hit = compare(1)
+    assert.ok(hit === 0 || hit >= 2)
+    assert.equal(compare(0), Number(hit > 0))
+    assert.equal(compare(2), 1)
+    assert.equal(p[25] <= 2e-8, hit > 0)
+    assert.ok(compare(3) >= 6)
+  }
+})
+
 test('kinematic path buffers isolate interleaved worlds and preserve shortest-arc probes', () => {
   const size = 3 + 38 * 2
   const batches = [fixedBatch('path_v1', size), fixedBatch('path_v1', size, wasm)]

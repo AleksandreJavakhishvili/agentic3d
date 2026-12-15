@@ -20,6 +20,7 @@ jobs:
       - run: npm run rigid:build
       - run: cargo test --locked --manifest-path portable/rigid/Cargo.toml --target-dir portable/target --lib
       - run: node --import tsx --test tests/rigid-rust.test.ts
+      - run: node --import tsx benchmarks/physics/rigid-boxes.mjs
       - run: npm run check
       - run: node --import tsx --test tests/contact-geometry.test.ts tests/impulse-verification.test.ts tests/impact-calibration.test.ts tests/restitution-curve.test.ts tests/oblique-reference.test.ts tests/native-physics.test.ts tests/joints.test.ts tests/shape-casts.test.ts tests/sphere-crossing.test.ts tests/cylinder-crossing.test.ts tests/compound.test.ts tests/navigation.test.ts tests/sensors.test.ts tests/walk.test.ts tests/mesh-walk.test.ts tests/support-rules.test.ts tests/time-action.test.ts tests/compare-game.test.ts tests/free-slider.test.ts tests/free-hinge.test.ts tests/reference-assembly.test.ts tests/loaded-slider.test.ts tests/tune-slider.test.ts tests/tune-hinge.test.ts tests/refinement.test.ts tests/vehicle.test.ts tests/physics-rays.test.ts tests/violation.test.ts tests/strands.test.ts tests/strand-solid.test.ts tests/strand-sweep.test.ts tests/strand-friction.test.ts tests/strand-load.test.ts tests/strand-reaction.test.ts tests/energy.test.ts
       - if: runner.os == 'Linux'

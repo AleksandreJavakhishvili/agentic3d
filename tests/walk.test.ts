@@ -1020,6 +1020,29 @@ function rectangularWalker(
   })
 }
 for (const backend of ['native', 'rapier']) {
+  test(
+    backend + ' offline rectangular walker scores from a rotating box push',
+    { skip: !process.env.TEST_CHROME },
+    async (t) => {
+      const { scene: s } = rectangularWalker(backend, 90, 0, 1, false)
+      const frame = evaluate({
+        ...s,
+        game: {
+          ...game.game,
+          player: 'player',
+          rules: [
+            {
+              on: { type: 'walkPush', entity: 'player', source: 'gate', minDistanceMm: 1 },
+              actions: [{ type: 'score', amount: 1 }],
+            },
+          ],
+        },
+      })
+      const recording = { inputs: [{ ticks: 2, x: 0, y: 0 }] }
+      assert.equal((await replay(frame, recording.inputs)).status, 'won')
+      await verifyOfflineWin(t, frame, recording)
+    },
+  )
   test(backend + ' turning gates preserve rectangular walker clearance and facing', async (t) => {
     for (const mesh of [false, true])
       for (const facing of [0, 30, 90])

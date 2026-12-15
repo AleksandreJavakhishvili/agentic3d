@@ -2,29 +2,10 @@
 //! Matrices are column-major, orientations are unit quaternions (x,y,z,w).
 use super::{dot, LIMIT};
 pub(super) mod path;
-type V = [f64; 3];
-type Q = [f64; 4];
+use super::geometry::{add, rotate, vec3, Q, V};
 const PROPS: usize = 22;
 const STATE: usize = 26;
 
-fn vec3(p: &[f64]) -> V {
-    [p[0], p[1], p[2]]
-}
-fn add(v: V, a: V, scale: f64) -> V {
-    std::array::from_fn(|i| v[i] + a[i] * scale)
-}
-fn rotate([x, y, z, w]: Q, [a, b, c]: V) -> V {
-    let (u, v, t) = (
-        2. * (y * c - z * b),
-        2. * (z * a - x * c),
-        2. * (x * b - y * a),
-    );
-    [
-        a + w * u + y * t - z * v,
-        b + w * v + z * u - x * t,
-        c + w * t + x * v - y * u,
-    ]
-}
 fn local([x, y, z, w]: Q, v: V) -> V {
     rotate([-x, -y, -z, w], v)
 }
