@@ -12,8 +12,11 @@ const world = await openPhysics(
   }),
 )
 try {
+  const margin = process.argv.includes('--rounded') ? 1 : 0
+  const half = 2 - margin
   const queries = Array.from({ length: 32 }, (_, i) => ({
-    shape: { type: 'box', halfExtents: [2, 2, 2] },
+    shape: { type: 'box', halfExtents: [half, half, half] },
+    margin,
     origin: [-10, i * 0.4 - 6, 0],
     direction: [1, 0, 0],
     maxDistance: 20,
@@ -31,6 +34,7 @@ try {
   console.log(
     JSON.stringify({
       node: process.version,
+      margin,
       castsPerRound: batches * queries.length,
       medianMs: timings.toSorted((a, b) => a - b)[3],
       timings,

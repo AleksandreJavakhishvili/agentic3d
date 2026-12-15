@@ -4,24 +4,40 @@ import type { CastContact, Convex } from './convex-cast.js'
 import { ratioCeil, ratioPower, scaledIntegers } from './dyadic.js'
 
 export function alignedBoxes(a: Convex, b: Convex) {
-  if (!a.box || !b.box || a.radius || b.radius) return
+  if (!a.box && !b.box) return
   const h = alignedCore(a),
     k = alignedCore(b)
   if (h && k) return { h, k }
 }
 
-function geometry(p: Vector3, h: Vector3, v: Vector3, q: Vector3, k: Vector3, range: number) {
-  const { ints, shift } = scaledIntegers([...p, ...q, ...h, ...k, ...v, range])
+export function boxGeometry(
+  p: Vector3,
+  h: Vector3,
+  v: Vector3,
+  q: Vector3,
+  k: Vector3,
+  range: number,
+  r1 = 0,
+  r2 = 0,
+) {
+  const { ints, shift } = scaledIntegers([...p, ...q, ...h, ...k, ...v, range, r1, r2])
   const delta = [0, 1, 2].map((i) => ints[i] - ints[3 + i])
   const radius = [0, 1, 2].map((i) => ints[i + 6] + ints[i + 9])
-  return { delta, radius, rate: ints.slice(12, 15), limit: ints[15], shift }
+  return {
+    delta,
+    radius,
+    rate: ints.slice(12, 15),
+    limit: ints[15],
+    rounding: ints[16] + ints[17],
+    shift,
+  }
 }
 
 // Each slab supplies an entry and exit ratio with a positive denominator.
 // Compare the original coordinates before subtracting centers or adding
 // extents in binary64. This also preserves a single instant of tangency.
 function exactInterval(p: Vector3, h: Vector3, v: Vector3, q: Vector3, k: Vector3, range: number) {
-  const g = geometry(p, h, v, q, k, range)
+  const g = boxGeometry(p, h, v, q, k, range)
   let enter = 0n,
     speed = 1n,
     exit = g.limit,
@@ -151,7 +167,7 @@ export function boxSeparation(
   k: Vector3,
   range: number,
 ) {
-  const { delta, radius, rate, limit, shift } = geometry(p, h, v, q, k, range)
+  const { delta, radius, rate, limit, shift } = boxGeometry(p, h, v, q, k, range)
   const scale = 1n << BigInt(shift)
   function check(n: bigint[]) {
     let start = 0n,

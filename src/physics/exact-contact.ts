@@ -51,16 +51,25 @@ export function exactContact(a: Convex, p: Vector3, b: Convex, q: Vector3, nearO
     })
     return { status: 'separated' as const, gapMm, separatingAxis: axis.normalize().toArray(), exact }
   }
-  // The nearest points of the cores agree on overlapping intervals. Split
-  // the remaining offsets in proportion to each rounding radius.
+  return {
+    status: residual === 0n ? ('touching' as const) : ('overlap' as const),
+    witnessPoint: coreWitness(p, h, q, k, a.radius, b.radius).toArray(),
+    iterations: 0,
+    exact,
+  }
+}
+
+// The nearest points of the cores agree on overlapping intervals. Split
+// the remaining offsets in proportion to each rounding radius.
+export function coreWitness(p: Vector3, h: Vector3, q: Vector3, k: Vector3, r1: number, r2: number) {
   const point = new Vector3()
-  const t = radius === 0n ? 0 : a.radius / (a.radius + b.radius)
-  gaps.forEach((gap, i) => {
+  const t = r1 + r2 === 0 ? 0 : r1 / (r1 + r2)
+  for (let i = 0; i < 3; i++) {
     const x = p.getComponent(i),
       y = q.getComponent(i)
     const u = h.getComponent(i),
       v = k.getComponent(i)
-    if (gap <= 0n) {
+    if (Math.abs(x - y) <= u + v) {
       const lo = Math.max(x - u, y - v),
         hi = Math.min(x + u, y + v)
       point.setComponent(i, lo + (hi - lo) * 0.5)
@@ -70,13 +79,8 @@ export function exactContact(a: Convex, p: Vector3, b: Convex, q: Vector3, nearO
         end = y - sign * v
       point.setComponent(i, start + (end - start) * t)
     }
-  })
-  return {
-    status: residual === 0n ? ('touching' as const) : ('overlap' as const),
-    witnessPoint: point.toArray(),
-    iterations: 0,
-    exact,
   }
+  return point
 }
 
 // Solve A t² + 2 B t + C = 0 near the start, tangency or the range
@@ -106,12 +110,16 @@ export function exactSphereEntry(
   if (b >= 0n || b * b < a * c) return Infinity
   // Only the descending branch outside the sphere precedes the first
   // root. A positive value on the ascending branch is already past exit.
-  function before(bits: bigint) {
-    const { integer, power } = binaryTerm(bits)
-    const t = integer << BigInt(Math.max(0, power)),
-      scale = 1n << BigInt(Math.max(0, -power))
+  return firstDistance(range, (t, scale) => {
     const slope = a * t + b * scale
     return slope < 0n && (slope + b * scale) * t + c * scale * scale > 0n
+  })
+}
+
+export function firstDistance(range: number, precedes: (t: bigint, scale: bigint) => boolean) {
+  function before(bits: bigint) {
+    const { integer, power } = binaryTerm(bits)
+    return precedes(integer << BigInt(Math.max(0, power)), 1n << BigInt(Math.max(0, -power)))
   }
   const view = new DataView(new ArrayBuffer(8))
   view.setFloat64(0, range)

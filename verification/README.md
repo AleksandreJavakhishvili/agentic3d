@@ -79,7 +79,15 @@ Run `uv run verification/contact.py`. The [production query](../src/physics/box-
 
 For verified misses, an independent check projects the segment onto the three face normals and the cross products of the travel direction with the three edges. A strictly positive minimum gap on one axis separates the full path. Dividing by the sum of the absolute axis components and rounding down to a power of two gives a conservative distance. The returned unit vector is approximate. If a positive bound cannot be represented, the check can remain unresolved.
 
-The [132 Z3 cases](contact.py) vary axis order, signs, starting gaps, parallel passes, corner tangency and the inclusive range endpoint. Z3 searches for a shared point in both boxes at any allowed time. For a hit, it checks the returned distance and its immediate binary64 predecessor. The fixture uses the runtime’s normalized direction. These checks cover boxes with identity rotations and zero margin. Rotated and rounded box pairs still use the general convex query.
+The [132 Z3 cases](contact.py) vary axis order, signs, starting gaps, parallel passes, corner tangency and the inclusive range endpoint. Z3 searches for a shared point in both boxes at any allowed time. For a hit, it checks the returned distance and its immediate binary64 predecessor. The fixture uses the runtime’s normalized direction. These checks cover boxes with identity rotations and zero margin. Rotated box pairs still use the general convex query.
+
+## Rounded box entry
+
+Run `uv run verification/contact.py`. The [198 rounded boundary cases](contact.py) test an aligned box probe with a 3 mm margin, a sphere approaching a box and a box approaching a sphere. The fixture changes the travel axis, reflects the path and offsets a coordinate or range by one binary64 spacing. For a corner tangent, the offsets at closest approach are (2, −2, 1) mm up to rotation or reflection. Their length is 3 mm and the path is perpendicular to that vector. Z3 checks whether a point along the path reaches the rounded surface by the reported travel distance and whether it could do so one representable step earlier. A miss must stay clear over the full inclusive path.
+
+The [rounded sweep](../src/physics/rounded-cast.ts) adds the two core half widths on each axis and the two rounding radii. A sphere has zero core width. Ordinary paths use the existing face, edge and corner calculation. For uncertain entries, the solver minimizes squared distance to the combined core using rational face-crossing times. Between crossings the derivative is affine. The first change from negative to nonnegative slope locates a minimum, including when an entire stretch of the path grazes a face. If the minimum admits contact, a binary search finds the first representable distance at or after entry.
+
+The separation check uses the vector from the nearest point of the combined core to the relative center at minimum distance. The solver can bound the gap using integer arithmetic when the projected floating-point gap is too small. These tests cover fixed orientations. They do not verify every input or certify the full floating-point fast path.
 
 ## First contact between samples
 

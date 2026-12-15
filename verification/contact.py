@@ -497,6 +497,52 @@ def compare_box_boundary():
 compare_box_boundary()
 
 
+def compare_rounded_boundary():
+    # Three representations of a radius-three offset from an aligned box.
+    # The last one reverses the roles of sphere and box.
+    cases = []
+    for target, probe, margin, half in [
+        ("box", dict(type="box", halfExtents=[1, 1, 1]), 3, 4),
+        ("box", dict(type="sphere", radius=3), 0, 3),
+        ("sphere", dict(type="box", halfExtents=[1, 1, 1]), 0, 1),
+    ]:
+        for axis in range(3):
+            for sign in (-1, 1):
+                def xyz(x, y, z):
+                    p = [sign*x, y, z]
+                    return p[axis:] + p[:axis]
+
+                def add(origin, direction, limit):
+                    query = dict(origin=origin, direction=direction, maxDistance=limit,
+                                 shape=probe, margin=margin)
+                    cases.append(dict(centers=dict(body=[0, 0, 0]), query=query,
+                                      target=target, half=half))
+
+                def adjacent(x):
+                    return (nextafter(x, 0), x, nextafter(x, float("inf")))
+
+                for z in adjacent(half+1):
+                    # The offsets at the corner tangent are (2,-2,1).
+                    add(xyz(half+1, -half-3, z), xyz(1, 1, 0), 4)
+                for y in adjacent(half+3):
+                    add(xyz(-half-6, y, 0), xyz(1, 0, 0), 12)
+                for limit in adjacent(3):
+                    add(xyz(-half-6, 0, 0), xyz(1, 0, 0), limit)
+                for dx in (-1, 1):
+                    add(xyz(nextafter(half+3, float("inf")), 0, 0), xyz(dx, 0, 0), 12)
+    hits = production("cast-order", cases)
+    for case, hit in zip(cases, hits, strict=True):
+        q = case["query"]
+        scale = exact_binary(1 / sqrt(sum(d*d for d in q["direction"])))
+        coords = [exact_binary(x) + u*d*scale for x, d in zip(q["origin"], q["direction"])]
+        contact = sphere_box_contact(coords, [case["half"]]*3, 3)
+        check_boundary(case, hit, contact)
+    print(f"TypeScript matched {len(hits)} rounded box boundaries at binary64 resolution")
+
+
+compare_rounded_boundary()
+
+
 def compare_pairs():
     """Test actual production pair detection against exact overlap feasibility."""
     rng = Random(721)

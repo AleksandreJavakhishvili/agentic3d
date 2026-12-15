@@ -78,6 +78,15 @@ export function boxEntry(p: Vector3, v: Vector3, a: Vector3, r: number, half: Ve
 
 // Callers handle initial overlap and endpoint policy before solving the path.
 export function boxPathEntry(p: Vector3, v: Vector3, a: Vector3, r: number, half: Vector3, limit = 1) {
+  // When only one coordinate changes, the other two offsets stay fixed.
+  // Until entry, only the near face can contribute along the moving axis.
+  if (!a.x && !a.y && !a.z && Number(!!v.x) + Number(!!v.y) + Number(!!v.z) === 1) {
+    const axis = v.x ? 'x' : v.y ? 'y' : 'z'
+    const approach = v[axis] > 0 ? -p[axis] : p[axis]
+    if (approach <= half[axis]) return
+    const delta = p.clone().sub(p.clone().clamp(half.clone().negate(), half))
+    return sphereEntry(delta, v, a, r, 0, limit)
+  }
   const cuts = [0, limit]
   for (const k of axes) {
     planeCuts(cuts, p[k] - half[k], v[k], a[k], limit)

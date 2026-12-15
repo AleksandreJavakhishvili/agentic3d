@@ -1,3 +1,4 @@
+import { castRounded } from './rounded-cast.js'
 import { castBoxes, alignedBoxes } from './box-cast.js'
 import { exactContact, exactSphereEntry } from './exact-contact.js'
 import { Vector3, type Quaternion } from 'three'
@@ -102,7 +103,21 @@ export function sweepConvex(
   if (closestRadius > extent + eps) return null
 
   const boxes = alignedBoxes(probe, target)
-  if (boxes) return castBoxes(origin, boxes.h, direction, center, boxes.k, range, roundoff)
+  if (boxes) {
+    if (probe.radius || target.radius)
+      return castRounded(
+        origin,
+        boxes.h,
+        direction,
+        center,
+        boxes.k,
+        range,
+        probe.radius,
+        target.radius,
+        roundoff,
+      )
+    return castBoxes(origin, boxes.h, direction, center, boxes.k, range, roundoff)
+  }
   if (!range) {
     const check = exactContact(probe, origin, target, center, eps * 4)
     if (check)

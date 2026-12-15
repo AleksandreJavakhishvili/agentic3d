@@ -54,6 +54,8 @@ Run `node --import tsx benchmarks/physics/aligned-boxes.mjs` in the studio. Each
 
 On one Mac with Node v24.22.1, running the same script against commit `476fcdf` and the aligned box solver reduced the median from 137.3 ms to 83.0 ms. This measures one unrotated, zero-margin workload. The [boundary checks](../verification/README.md#aligned-box-entry-at-floating-point-boundaries) cover cases where the earlier general solver reported a hit across a positive gap.
 
+Add `--rounded` to use a 1 mm clearance margin around a box with 1 mm half widths. This keeps the outer dimensions and query count unchanged. On the same machine with Node v24.22.1, the median for this workload was 148.4 ms at `65fc0ce` and 109.0 ms with the rounded sweep. The earlier solver also reported a hit when the probe passed a face at a positive gap of 2⁻⁵⁰ mm. The [rounded boundary fixtures](../verification/README.md#rounded-box-entry) test that distinction separately from timing.
+
 ## Reproduce the shape query comparison
 
 For moving targets, run `node --import tsx --test tests/shape-casts.test.ts tests/compound.test.ts`. The native seeded test checks 1,000 moving probes and 1,000 stationary probes against eight moving spheres by solving for contact directly in seconds. Both backends exercise crossing, overtaking, equal velocities, tied arrival times and spinning compound members. These tests check linear extrapolation. For 1,000 additional static box placements, independently computed separating axes check the overlap decision. The test projects each reported [shared point](PHYSICS.md#check-an-initial-overlap) onto both boxes’ local axes to verify containment. The benchmark below uses stationary targets.

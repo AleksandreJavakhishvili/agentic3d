@@ -1,4 +1,5 @@
-import { alignedBoxes, boxSeparation } from './box-cast.js'
+import { roundedSeparation } from './rounded-cast.js'
+import { alignedBoxes, boxSeparation, boxGeometry } from './box-cast.js'
 import { exactContact } from './exact-contact.js'
 import { Vector3 } from 'three'
 import type { Convex } from './convex-cast.js'
@@ -73,7 +74,19 @@ export function sweepSeparation(
     if (exact) return exact.status === 'separated' && exact.gapMm > 0 ? exact : null
   }
   const boxes = alignedBoxes(probe, target)
-  if (boxes) return boxSeparation(origin, boxes.h, d, center, boxes.k, range)
+  if (boxes) {
+    if (probe.radius || target.radius) {
+      const result = roundedSeparation(
+        boxGeometry(origin, boxes.h, d, center, boxes.k, range, probe.radius, target.radius),
+      )
+      // The exact lower bound rounds down to a power of two. Prefer a
+      // tighter support-plane gap when it survives floating-point padding.
+      if (!result) return null
+      const plane = check(new Vector3(...result.separatingAxis))
+      return plane && plane.gapMm > result.gapMm ? plane : result
+    }
+    return boxSeparation(origin, boxes.h, d, center, boxes.k, range)
+  }
   // The entry solver visits only planes facing against travel. Search both
   // hemispheres, always checking gaps against the original finite segment.
   for (const axis of [d, d.clone().negate()]) {

@@ -1175,3 +1175,91 @@ test('diagonal box paths isolate single-instant corner contact and cross-axis se
   near(gap.separatingAxis[0], -Math.SQRT1_2)
   near(gap.separatingAxis[1], Math.SQRT1_2)
 })
+
+for (const backend of ['native', 'rapier']) {
+  test(
+    backend + ' box clearance uses circular edges and separates adjacent floating-point paths',
+    async (t) => {
+      const w = await openPhysics(scene('box', undefined, backend))
+      t.after(() => w.free())
+      const ulp = 2 ** -50
+      const q: ShapeCast = {
+        ...path,
+        shape: { type: 'box', halfExtents: [1, 1, 1] },
+        margin: 1,
+        verify: true,
+      }
+      const {
+        castHits: [away, enter, parallel, edge, nearEdge, oblique, short, endpoint],
+        castMisses,
+      } = w.castReport([
+        { ...q, origin: [5 + ulp, 0, 0] },
+        { ...q, origin: [5 + ulp, 0, 0], direction: [-1, 0, 0] },
+        { ...q, origin: [-10, 5 + ulp, 0] },
+        { ...q, origin: [-10, 5, 0] },
+        { ...q, origin: [-10, 5 - ulp, 0] },
+        { ...q, origin: [-10, 4.8, 0] },
+        { ...q, maxDistance: 5 - ulp },
+        { ...q, maxDistance: 5 },
+      ])
+      assert.equal(away, null)
+      assert.equal(enter?.distance, ulp)
+      assert.equal(enter.initialContact, false)
+      assert.equal(parallel, null)
+      assert.equal(edge?.distance, 6)
+      assert.deepEqual(edge.point, [-3, 3, 0])
+      assert.deepEqual(edge.normal, [0, 1, 0])
+      assert.ok(nearEdge && nearEdge.distance < 6 && nearEdge.distance > 5.99999995)
+      near(oblique!.distance, 5.4)
+      near(oblique!.normal![0], -0.6)
+      near(oblique!.normal![1], 0.8)
+      assert.deepEqual(oblique!.point, [-3, 3, 0])
+      assert.equal(short, null)
+      assert.equal(endpoint?.distance, 5)
+      for (const i of [0, 2, 6]) {
+        const check = castMisses![i]
+        assert.ok(check?.status === 'separated')
+        assert.ok(check.gapMm > 0 && check.gapMm <= ulp)
+      }
+    },
+  )
+}
+test('rounded corner tangent with all three offsets active and a single point of contact', async (t) => {
+  const w = await openPhysics(scene('box'))
+  t.after(() => w.free())
+  // Core offsets at closest approach are [2,-2,1], perpendicular to [1,1,0].
+  const {
+    castHits: [inside, touch, miss],
+    castMisses,
+  } = w.castReport(
+    [-1, 0, 1].map((i) => ({
+      shape: { type: 'box', halfExtents: [1, 1, 1] },
+      origin: [5, -7, 7 + i * 2 ** -50],
+      direction: [1, 1, 0],
+      maxDistance: 4,
+      margin: 3,
+      verify: true,
+    })),
+  )
+  assert.ok(inside && inside.distance < Math.SQRT2)
+  assert.equal(touch?.distance, Math.SQRT2 + 2 ** -52)
+  assert.deepEqual(touch.point, [3, -3, 5])
+  assert.equal(miss, null)
+  const clear = castMisses![2]
+  assert.ok(clear?.status === 'separated')
+  assert.ok(clear.gapMm > 0 && clear.gapMm <= 2 ** -50 / 3)
+  near(clear.separatingAxis[0], 2 / 3)
+  near(clear.separatingAxis[1], -2 / 3)
+  near(clear.separatingAxis[2], 1 / 3)
+})
+
+test('a clearance radius below the coordinate spacing keeps an exterior normal', async (t) => {
+  const w = await openPhysics(scene('box'))
+  t.after(() => w.free())
+  for (const margin of [1e-20, Number.MIN_VALUE]) {
+    const [hit] = w.castShapes([{ ...path, shape: { type: 'box', halfExtents: [1, 1, 1] }, margin }])
+    assert.equal(hit?.distance, 6)
+    assert.deepEqual(hit.normal, [-1, 0, 0])
+    assert.deepEqual(hit.point, [-3, 0, 0])
+  }
+})
