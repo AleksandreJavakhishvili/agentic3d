@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Tide Dial](GAME.md#tide-dial) uses the shared walking controller to carry a rider on an animated rotating deck. The winning replay reaches the procedural diamond at tick 122 with native physics and Rapier. The standalone package also runs offline in Chrome.
+
 [Motion sampling](MODELING.md#reproduce-a-missed-turn) guards inertial loads against aliased rotation from authored animation, simulated bodies and game replays. Agents can use `maxStep` to refine support and mesh gap audits without manually generating time arrays.
 
 [Per-sample friction evidence](MODELING.md#verify-friction-evidence-with-lean) checks contact distributions and exclusions with Lean. Agents can reproduce a pinned audit or independently check its saved observations. Version 2 reconstructs the support loads from sampled motion, including gyroscopic torque. [Tipping checks](../verification/README.md#tipping-evidence) verify the supporting edge and the sign of the reconstructed moment. The offline review highlights the limiting edge and distinguishes [zero load from a required downward pull](../verification/README.md#nonpositive-normal-reactions). Lean checks interval spin against the recorded endpoint orientations. The proof assumes the footprint, mass properties, converted times and sampled poses.

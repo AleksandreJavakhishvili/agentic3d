@@ -4,6 +4,8 @@ import test from 'node:test'
 import { evaluate, openPhysics, openStudio, type WalkInput } from '../src/sdk.js'
 import { verifyOfflineWin } from './offline-win.js'
 import { replay } from '../src/game/session.js'
+import tide from '../examples/tide-dial.json' with { type: 'json' }
+import ride from '../examples/replays/tide-dial.json' with { type: 'json' }
 import game from '../examples/beacon-steps.json' with { type: 'json' }
 import demo from '../examples/replays/beacon-steps.json' with { type: 'json' }
 import example from '../examples/physics.json' with { type: 'json' }
@@ -272,3 +274,113 @@ for (const backend of ['native', 'rapier']) {
     assert.equal(w.characters()!.player.ground, 'floor')
   })
 }
+
+function turntable(
+  backend: string,
+  degrees: number,
+  solids: Parameters<typeof scene>[1] = {},
+  substeps = 1,
+  duration = 1,
+) {
+  const s = scene(backend, solids, {}, substeps)
+  return {
+    ...s,
+    physics: {
+      ...s.physics,
+      bodies: { ...s.physics.bodies, floor: { type: 'kinematic', shape: 'box' } },
+    },
+    animation: {
+      duration,
+      tracks: [
+        {
+          target: 'parts.floor.rotation',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: duration, value: [0, 0, degrees] },
+          ],
+        },
+      ],
+    },
+  }
+}
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' rides a yawing lift and detaches without changing facing on jump', async (t) => {
+    const s = turntable(backend, -180, {}, 4)
+    const w = await openPhysics(
+      evaluate({
+        ...s,
+        animation: {
+          ...s.animation,
+          tracks: [
+            ...s.animation.tracks,
+            {
+              target: 'parts.floor.position',
+              keys: [
+                { time: 0, value: [0, 0, -1] },
+                { time: 1, value: [4, 2, 9] },
+              ],
+            },
+          ],
+        },
+      }),
+    )
+    t.after(() => w.free())
+    const [x, y, z] = run(w, 50)
+    near(x, 2)
+    near(y, 11)
+    near(z, 9)
+    near(w.transforms().player[0], 4)
+    assert.equal(w.characters()!.player.ground, 'floor')
+    const jump = run(w, 1, { x: 0, y: 0, jump: true })
+    near(jump[0], x)
+    near(jump[1], y)
+    assert.ok(jump[2] > z)
+    assert.equal(w.characters()!.player.ground, null)
+  })
+  test(
+    backend + ' clips rider travel against a post on the arc even for a full turn in one tick',
+    async (t) => {
+      for (const degrees of [90, 360]) {
+        // The endpoint chord of the quarter turn clears the post by 2.9289 mm
+        // at its center. Only the curved path intersects it.
+        const a = -10 / Math.sqrt(2)
+        const s = turntable(backend, degrees, { post: box([a, a, 4], [0.2, 0.2, 8]) }, 1, 0.01)
+        const w = await openPhysics(evaluate(s))
+        t.after(() => w.free())
+        const [x, y] = run(w, 1)
+        assert.equal(w.characters()!.player.blocked, true)
+        near(Math.hypot(x, y), 10)
+        near(Math.hypot(x - a + 0.1, y - a - 0.1), 2)
+        assert.ok(x < a && y > a)
+      }
+    },
+  )
+}
+
+for (const backend of ['native', 'rapier']) {
+  test(
+    backend + ' Tide Dial carries the rider through a full loop and rewards a timed jump',
+    async () => {
+      const frame = evaluate({ ...tide, physics: { ...tide.physics, backend } })
+      const afterLoop = await replay(frame, [{ x: 0, y: 0, ticks: 450 }])
+      assert.equal(afterLoop.status, 'playing')
+      assert.equal(afterLoop.characters!.rider.ground, 'dial')
+      near(afterLoop.transforms.rider[12], 0)
+      near(afterLoop.transforms.rider[13], 12)
+      const early = await replay(frame, [{ x: 0, y: 1, ticks: 150, action: true }])
+      assert.equal(early.status, 'lost')
+      assert.equal(early.ticks, 45)
+      const win = await replay(frame, ride.inputs)
+      assert.equal(win.status, 'won')
+      assert.equal(win.ticks, 122)
+      assert.equal(win.characters!.rider.ground, null)
+    },
+  )
+}
+test(
+  'Tide Dial plays the recorded jump in the standalone package',
+  { skip: !process.env.TEST_CHROME },
+  async (t) => {
+    await verifyOfflineWin(t, evaluate(tide), ride)
+  },
+)

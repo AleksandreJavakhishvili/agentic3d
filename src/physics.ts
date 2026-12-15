@@ -255,8 +255,8 @@ function prepare(frame: Frame) {
       if (pose.root || pose.driven)
         throw Error('Walking conflicts with a moving parent or animation: ' + name)
     }
-    const drive = walkTarget
-      ? (_: number) => walkTarget
+    const motion = walkTarget
+      ? { drive: (_: number) => walkTarget, turn: undefined }
       : config.type === 'kinematic'
         ? driver(
             frame.scene,
@@ -264,6 +264,7 @@ function prepare(frame: Frame) {
             owners.has(name) ? childPose! : (compile ??= poseSampler(frame.scene, ids)),
           )
         : undefined
+    const drive = motion?.drive
     if (drive) {
       const start = drive(0)
       position.copy(start.position)
@@ -283,6 +284,7 @@ function prepare(frame: Frame) {
       config: bodies[name],
       groups: groups(bodies[name], bodies[name].collidesWith),
       drive,
+      ...(motion?.turn && { turn: motion.turn }),
       ...(walkTarget ? { walkTarget } : {}),
       matrix: drive ? new Matrix4().compose(position, rotation, scale).toArray() : matrix.slice(),
       position,
@@ -760,7 +762,13 @@ export async function openPhysics(
       }
       for (let i = 0; i < count; i++) {
         const seconds = (ticks * count + i + 1) * integration.dt
-        walking?.step(i === 0 ? transforms() : solver.transforms(), i === 0, i === count - 1, seconds)
+        walking?.step(
+          i === 0 ? transforms() : solver.transforms(),
+          i === 0,
+          i === count - 1,
+          (ticks * count + i) * integration.dt,
+          seconds,
+        )
         if (springs) {
           const sample = springs.step(
             solver,

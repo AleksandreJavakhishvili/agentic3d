@@ -7,11 +7,14 @@ export function driver(scene: Scene, name: string, compile: ReturnType<typeof po
   const chain = compile(name)
   if (chain.root) throw Error('Kinematic body cannot inherit another physics body: ' + name)
   if (!chain.driven) throw Error('Missing position or rotation track for kinematic body ' + name)
-  return (seconds: number) => {
-    const pose = chain.at(seconds)
-    return {
-      position: new Vector3().setFromMatrixPosition(pose),
-      rotation: new Quaternion().setFromRotationMatrix(pose).normalize(),
-    }
+  return {
+    turn: chain.turn,
+    drive(seconds: number) {
+      const pose = chain.at(seconds)
+      return {
+        position: new Vector3().setFromMatrixPosition(pose),
+        rotation: new Quaternion().setFromRotationMatrix(pose).normalize(),
+      }
+    },
   }
 }

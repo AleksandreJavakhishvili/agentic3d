@@ -1,4 +1,4 @@
-import { Vector3 } from 'three'
+import { Line3, Vector3 } from 'three'
 import { z } from 'zod'
 import type { PhysicsInput } from '../physics.js'
 import { collider } from './collider.js'
@@ -40,9 +40,53 @@ type Instance = PhysicsInput['instances'][number]
 type Footprint = ReturnType<typeof collider>
 const vertical = (z: number) => new Vector3(0, 0, z)
 
+// Keep the rider upright. Its center stays fixed in the moving platform's
+// coordinates after walking. Sweep short chords so a wall on the arc
+// cannot be bypassed simply because both endpoint poses are clear.
+function platformPath(
+  platform: Instance,
+  position: Vector3,
+  start: number,
+  end: number,
+  tolerance: number,
+) {
+  const { drive, turn } = platform
+  if (!drive || !turn) return []
+  const initial = drive(start)
+  const inverse = initial.rotation.invert()
+  const local = position.clone().sub(initial.position).applyQuaternion(inverse)
+  const path: Vector3[] = []
+  function at(time: number) {
+    const pose = drive!(time)
+    const delta = pose.rotation.clone().multiply(inverse)
+    // Pitch and roll require a new support-height calculation.
+    if (Math.hypot(delta.x, delta.y) > 1e-8) return
+    return local.clone().applyQuaternion(pose.rotation).add(pose.position)
+  }
+  function split(a: number, p: Vector3, b: number, q: Vector3, depth: number): boolean {
+    if (depth > 16 || path.length >= 1024)
+      throw Error('Platform travel exceeds walking sweep budget. Reduce dt or speed.')
+    const mid = (a + b) / 2
+    const point = at(mid)
+    if (!point) return false
+    const chord = new Line3(p, q)
+    const error = p.equals(q)
+      ? p.distanceTo(point)
+      : chord.closestPointToPoint(point, true, new Vector3()).distanceTo(point)
+    // Authored travel also detects a whole turn hidden between equal poses.
+    if (turn!(b) - turn!(a) > 45 || error > tolerance)
+      return split(a, p, mid, point, depth + 1) && split(mid, point, b, q, depth + 1)
+    path.push(q)
+    return true
+  }
+  const finish = at(end)
+  return finish && split(start, position, end, finish, 0) ? path : []
+}
+
 function advance(
   body: Footprint,
-  obstacles: { name: string; body: Footprint; travel?: Vector3 }[],
+  obstacles: { name: string; body: Footprint }[],
+  carry: (name: string, position: Vector3, tolerance: number) => Vector3[],
   config: z.output<typeof walkSchema>,
   state: WalkState,
   input: WalkInput,
@@ -163,14 +207,15 @@ function advance(
       } else state.verticalSpeed = 0
     } else position.z += dz
   }
-  // Follow a translating platform only while supported. Clip its motion
-  // against other solids independently of the character's own command.
   if (state.ground) {
-    const travel = obstacles.find((b) => b.name === state.ground)?.travel
-    if (travel) {
+    for (const point of carry(state.ground, position, tolerance)) {
+      const travel = point.sub(position)
       const wall = cast(position, travel, state.ground)
-      if (wall) state.blocked = true
       position.addScaledVector(travel, wall?.fraction ?? 1)
+      if (wall) {
+        state.blocked = true
+        break
+      }
     }
   }
   return position.sub(body.center)
@@ -189,6 +234,9 @@ export function walkingSystem(
       : [],
   )
   if (!walkers.length) return
+  const platforms = new Map(
+    instances.filter((b) => b.turn && b.owner === b.name).map((b) => [b.name, b]),
+  )
   const pending = new Map<string, WalkInput>()
   return {
     move(name: string, input: WalkInput) {
@@ -206,26 +254,31 @@ export function walkingSystem(
       pending.delete(name)
       return true
     },
-    step(poses: Record<string, number[]>, first: boolean, last: boolean, seconds: number) {
+    step(
+      poses: Record<string, number[]>,
+      first: boolean,
+      last: boolean,
+      start: number,
+      seconds: number,
+    ) {
       const shapes = instances.map((b) => collider(b, poses[b.name]))
-      const travel = instances.map((b, i) => {
-        if (!b.drive || b.walkTarget || b.config.sensor || disabled.has(b.name)) return
-        const next = b.drive(seconds)
-        if (Math.abs(next.rotation.dot(shapes[i].rotation)) < 1 - 1e-12) return
-        return next.position.clone().sub(new Vector3().fromArray(poses[b.name], 12))
-      })
+      function carry(name: string, position: Vector3, tolerance: number) {
+        const platform = platforms.get(name)
+        return platform ? platformPath(platform, position, start, seconds, tolerance) : []
+      }
       for (const { i, name, target, config, state } of walkers) {
         if (first) state.stepped = state.blocked = false
         if (disabled.has(name)) continue
         const obstacles = instances.flatMap((b, j) =>
           i !== j && !b.config.sensor && !disabled.has(b.name) && canCollide(groups[i], groups[j])
-            ? [{ name: b.owner, body: shapes[j], travel: travel[j] }]
+            ? [{ name: b.owner, body: shapes[j] }]
             : [],
         )
         const input = pending.get(name) ?? { x: 0, y: 0 }
         const delta = advance(
           shapes[i],
           obstacles,
+          carry,
           config,
           state,
           { ...input, jump: first && input.jump },

@@ -35,6 +35,25 @@ Hold W to accelerate. Turn right with D after the first mint gate, straighten ac
 )
 ```
 
+## Tide Dial
+
+[Scene](../examples/tide-dial.json) · [Winning input](../examples/replays/tide-dial.json) · [Walking controller](PHYSICS.md#walking-characters)
+
+Wait for the gold hand to point at the mint diamond. Hold Up and press Space to jump. On touch, use the stick and Action. The six-second dial carries the character a quarter turn in 90 ticks. Jumping immediately misses the dock and hits water at tick 45. The bundled replay jumps on tick 91 and reaches the gem at tick 122 on both backends.
+
+The deck and hand share one animated transform. A cylinder collider supports the rider. The collectible uses the same procedural round cut available to the jewelry tools, with a spherical trigger. The replay uses ordinary walking inputs. Inspect the rider’s ground state and position before takeoff with the following commands.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/tide-dial.json >/dev/null
+  npm run -s x play - < examples/replays/tide-dial.json
+  node -p 'JSON.stringify({...require("./examples/replays/tide-dial.json"),stride:1,observe:["rider"]})' | npm run -s x trace_game - > "$AGENTIC3D_HOME/trace.json"
+  node -p 'JSON.stringify({replay:require("./examples/replays/tide-dial.json")})' | npm run -s x package_game -
+)
+```
+
 ## Beacon Steps
 
 [Scene](../examples/beacon-steps.json) · [Winning input](../examples/replays/beacon-steps.json) · [Walking controller](PHYSICS.md#walking-characters)

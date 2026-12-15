@@ -1,5 +1,5 @@
 import { Matrix4 } from 'three'
-import { animationTime, sampleTrack } from './animation.js'
+import { animationTime, rotationTravel, sampleTrack } from './animation.js'
 import { expandedParts } from './game/prefabs.js'
 import { localPose } from './pose.js'
 import type { Scene } from './types.js'
@@ -8,6 +8,7 @@ type Transform = Parameters<typeof localPose>[0]
 type Pose = {
   root?: string
   driven: boolean
+  turn(seconds: number): number
   // Read-only result. Shared ancestors are sampled once per time.
   at(seconds: number): Matrix4
 }
@@ -24,11 +25,16 @@ export function poseSampler(scene: Scene, bodies: Set<string>, layout = expanded
       rotation = tracks.get(path + '.rotation')
     const fixed = position || rotation ? undefined : localPose(part)
     const driven = !fixed || !!parent?.driven
+    let travel: ReturnType<typeof rotationTravel> | undefined
     let last = NaN
     const result = new Matrix4()
     return {
       root: parent?.root ?? root,
       driven,
+      turn(seconds) {
+        const local = rotation ? (travel ??= rotationTravel(animation!, rotation))(seconds) : 0
+        return local + (parent?.turn(seconds) ?? 0)
+      },
       at(seconds) {
         if (last === seconds || (!driven && Number.isFinite(last))) return result
         if (fixed) result.copy(fixed)
