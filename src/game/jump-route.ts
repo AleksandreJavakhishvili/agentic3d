@@ -4,11 +4,13 @@ import { maxTicks, totalTicks } from '../recording.js'
 import { pathShape } from '../physics/path.js'
 import { expandedPhysics } from './prefabs.js'
 import { createSession } from './session.js'
-import { createRecorder, inputSchema, inputTicks } from './inputs.js'
+import { gameVariant, solverChoices, solverGrid } from './compare.js'
+import { type Recording, createRecorder, inputSchema, inputTicks } from './inputs.js'
 import { middleOfWidest, windows } from './action-variants.js'
 import { navigationShape, steering } from './navigate.js'
 
 export const jumpRouteSchema = z.strictObject({
+  ...solverChoices.shape,
   target: pathShape.target,
   via: z
     .array(pathShape.target)
@@ -44,7 +46,8 @@ type Jump = {
 }
 type Walker = { speed: number; jumpSpeed: number }
 
-async function trial(frame: Frame, o: Options, walker: Walker, presses: number[]) {
+async function trial(frame: Frame, o: Options, walker: Walker, presses: number[], tape?: Recording) {
+  const playback = tape && inputTicks(tape.inputs)
   const session = await createSession(frame)
   const record = createRecorder()
   const jumps: Jump[] = []
@@ -53,6 +56,7 @@ async function trial(frame: Frame, o: Options, walker: Walker, presses: number[]
     let pressed = false
     for (const input of inputTicks(o.inputs)) {
       if (session.finished) break
+      playback?.next() // The prefix is already present in the recording.
       session.step(input)
       record.append(input)
       pressed = !!input.action
@@ -77,14 +81,16 @@ async function trial(frame: Frame, o: Options, walker: Walker, presses: number[]
         best = Infinity
       }
       const atTarget = next === points.length - 1 && distance() <= o.tolerance
-      if (atTarget && state.grounded) break
+      if (!playback && atTarget && state.grounded) break
       const tick = record.ticks + 1
-      const action = presses.includes(tick)
+      const fixed = playback?.next()
+      if (fixed?.done) break
       if (!pressed && (state.grounded || tick === 1)) available.push(tick)
       const axes = atTarget
         ? { x: 0, y: 0 }
         : steer(points[next][0] - center.x, points[next][1] - center.y)
-      const input = { ...axes, action }
+      const input = fixed ? fixed.value : { ...axes, action: presses.includes(tick) }
+      const action = !!input.action
       const previous = center
       session.step(input)
       record.append(input)
@@ -118,7 +124,7 @@ async function trial(frame: Frame, o: Options, walker: Walker, presses: number[]
         state.blocked && Math.hypot(center.x - previous.x, center.y - previous.y) < 1e-6
           ? stalled + 1
           : 0
-      if (stalled >= 3) break
+      if (!playback && stalled >= 3) break
     }
     const { ticks, status, score } = session.outcome()
     const remaining = Math.hypot(o.target[0] - center.x, o.target[1] - center.y)
@@ -167,9 +173,38 @@ export async function jumpRoute(frame: Frame, request: z.input<typeof jumpRouteS
   // Recreate each world from the same prefix. A successful window applies
   // only to that round's already selected presses.
   const presses: number[] = []
-  let run = await trial(frame, o, walker, presses)
-  let simulated = run.result.ticks,
-    attempts = 1
+  const grid = solverGrid(physics, o).map((settings) => gameVariant(frame, settings))
+  const reserve = length * grid.length
+  if (reserve > 240000) throw Error('Jump route exceeds 240000 replay ticks')
+  let simulated = 0,
+    attempts = 0
+  async function evaluatePresses(schedule: number[]) {
+    attempts++
+    const primary = await trial(frame, o, walker, schedule)
+    const levels = []
+    for (const [index, config] of grid.entries()) {
+      // Steering is computed once. Every other world consumes the exact same inputs.
+      const check =
+        index === 0 ? primary : await trial(config.frame, o, walker, schedule, primary.result.replay)
+      const { ticks, status, score, reached, remaining, ground, jumps } = check.result
+      simulated += ticks
+      const success = primary.result.status === 'won' ? status === 'won' : check.success
+      levels.push({
+        backend: config.backend,
+        substeps: config.substeps,
+        ticks,
+        status,
+        score,
+        reached,
+        remaining,
+        ground,
+        jumps,
+        success,
+      })
+    }
+    return { ...primary, levels, verified: levels.every((level) => level.success) }
+  }
+  let run = await evaluatePresses(presses)
   const baseline = {
     ticks: run.result.ticks,
     status: run.result.status,
@@ -178,13 +213,23 @@ export async function jumpRoute(frame: Frame, request: z.input<typeof jumpRouteS
   const rounds: {
     tested: ReturnType<typeof windows>
     successful: ReturnType<typeof windows>
+    levels: { backend: string; substeps: number; successful: ReturnType<typeof windows> }[]
     selected: number | null
   }[] = []
   const finish = (reason: string) => ({
     ...run.result,
-    search: { reason, verified: run.success, attempts, simulated, lookback, baseline, rounds },
+    search: {
+      reason,
+      verified: run.verified,
+      levels: run.levels,
+      attempts,
+      simulated,
+      lookback,
+      baseline,
+      rounds,
+    },
   })
-  while (!run.success && presses.length < o.maxJumps) {
+  while (!run.verified && presses.length < o.maxJumps) {
     const starts = run.available.filter((t) => t <= run.failure && t > run.failure - lookback)
     const candidates = new Map<number, typeof run>()
     let limit: string | undefined
@@ -193,18 +238,21 @@ export async function jumpRoute(frame: Frame, request: z.input<typeof jumpRouteS
         limit = 'attempt-limit'
         break
       }
-      if (simulated + length > 240000) {
+      if (simulated + reserve > 240000) {
         limit = 'simulation-limit'
         break
       }
-      const candidate = await trial(frame, o, walker, [...presses, press])
-      simulated += candidate.result.ticks
-      attempts++
+      const candidate = await evaluatePresses([...presses, press])
       candidates.set(press, candidate)
     }
     const tested = [...candidates.keys()].reverse()
-    const successful = windows(tested.filter((t) => candidates.get(t)!.success))
-    let selected = middleOfWidest(successful)
+    const levels = grid.map(({ backend, substeps }, i) => ({
+      backend,
+      substeps,
+      successful: windows(tested.filter((t) => candidates.get(t)!.levels[i].success)),
+    }))
+    const successful = windows(tested.filter((t) => candidates.get(t)!.verified))
+    let selected = middleOfWidest(successful) ?? middleOfWidest(levels[0].successful)
     if (selected === null) {
       // Prefer the furthest grounded progress after landing. Keep this
       // press fixed while probing the next obstacle.
@@ -219,11 +267,12 @@ export async function jumpRoute(frame: Frame, request: z.input<typeof jumpRouteS
         }
       }
     }
-    rounds.push({ tested: windows(tested), successful, selected })
-    if (selected === null) return finish(limit ?? 'no-progress')
+    rounds.push({ tested: windows(tested), successful, levels, selected })
+    if (selected === null) return finish(limit ?? (run.success ? 'variant-mismatch' : 'no-progress'))
     presses.push(selected)
     run = candidates.get(selected)!
-    if (limit && !run.success) return finish(limit)
+    if (limit && !run.verified) return finish(limit)
+    if (run.success && !run.verified) return finish('variant-mismatch')
   }
-  return finish(run.success ? 'verified' : 'jump-limit')
+  return finish(run.verified ? 'verified' : run.success ? 'variant-mismatch' : 'jump-limit')
 }

@@ -1,4 +1,5 @@
 import './isolated.js'
+import { gameVariant } from '../src/game/compare.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { evaluate, jumpRoute, openStudio } from '../src/sdk.js'
@@ -44,7 +45,7 @@ for (const backend of ['native', 'rapier'] as const) {
   })
 }
 
-function crossing() {
+function crossing(spacing = 54) {
   const platform = (x: number) => ({
     ...steps.parts.pier0,
     position: [x, 0, -1],
@@ -56,8 +57,8 @@ function crossing() {
     parts: {
       pip: { ...steps.parts.pip, position: [0, 0, 5] },
       one: platform(0),
-      two: platform(54),
-      three: platform(108),
+      two: platform(spacing),
+      three: platform(2 * spacing),
     },
     physics: { ...steps.physics, bodies: { pip, one: pier0, two: pier0, three: pier0 } },
     game: { ...steps.game, rules: [] },
@@ -133,4 +134,53 @@ test('a low wall requires a jump and a ceiling blocks that crossing', async () =
     assert.equal(run.search.verified, !roof, JSON.stringify(run))
     if (!roof) assert.equal(run.jumps[0].landing?.ground, 'deck')
   }
+})
+
+test('selects the shared landing window and reports incompatible recordings', async () => {
+  const options = { maxTicks: 90, maxJumps: 1, substeps: [1, 4, 4] }
+  const run = await jumpRoute(crossing(71.5), { ...options, target: [71.5, 0] })
+  const round = run.search.rounds[0]
+  assert.deepEqual(round.levels[0].successful, [{ from: 20, through: 21 }])
+  assert.deepEqual(round.successful, [{ from: 21, through: 21 }])
+  assert.equal(run.jumps[0].press, 21)
+  assert.equal(run.search.verified, true)
+  const miss = await jumpRoute(crossing(72.5), { ...options, target: [72.5, 0] })
+  assert.equal(miss.reached, true)
+  assert.equal(miss.search.verified, false)
+  assert.equal(miss.search.reason, 'variant-mismatch')
+  assert.deepEqual(
+    miss.search.levels.map((l) => l.reached),
+    [true, false],
+  )
+  assert.deepEqual(miss.search.rounds[0].successful, [])
+})
+
+test('one prefixed recording wins on both engines at four resolutions', async () => {
+  const frame = evaluate(steps)
+  const run = await jumpRoute(frame, {
+    target: [66, 0],
+    inputs: [{ x: 0, y: 0, ticks: 3 }],
+    backends: ['native', 'rapier'],
+    substeps: [1, 2, 4, 8],
+  })
+  assert.equal(run.search.verified, true)
+  assert.equal(run.search.levels.length, 8)
+  for (const level of run.search.levels) {
+    const { backend, substeps } = level
+    const result = await replay(gameVariant(frame, { backend, substeps }).frame, run.replay.inputs)
+    assert.equal(result.status, 'won')
+    assert.equal(level.status, result.status)
+    assert.equal(level.ticks, result.ticks)
+    assert.equal(level.ground, result.characters?.pip.ground)
+  }
+  await assert.rejects(
+    jumpRoute(frame, {
+      target: [66, 0],
+      inputs: Array(40).fill({ x: 0, y: 0, ticks: 600 }),
+      maxTicks: 12000,
+      backends: ['native', 'rapier'],
+      substeps: [1, 2, 4, 8],
+    }),
+    /240000/,
+  )
 })

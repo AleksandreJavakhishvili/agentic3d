@@ -1,5 +1,5 @@
-import { gameVariant } from './compare.js'
-import { bodyMasses, physicsEngineSchema, solverSettings, withMasses } from '../physics.js'
+import { gameVariant, solverChoices, solverGrid } from './compare.js'
+import { bodyMasses, withMasses } from '../physics.js'
 import { z } from 'zod'
 import type { Frame } from '../types.js'
 import { totalTicks } from '../recording.js'
@@ -18,16 +18,7 @@ export const actionTiming = z.strictObject({
     .describe(
       'Additional mass overrides in kg. Test each alongside the authored masses on every solver and resolution.',
     ),
-  backends: z
-    .array(physicsEngineSchema)
-    .max(2)
-    .optional()
-    .describe('Also require success on these backends at every requested resolution.'),
-  substeps: z
-    .array(solverSettings.shape.substeps.unwrap())
-    .max(8)
-    .optional()
-    .describe('Additional physics resolutions to check alongside the authored one.'),
+  ...solverChoices.shape,
 })
 
 async function trial(
@@ -77,23 +68,20 @@ export async function timeAction(frame: Frame, options: z.input<typeof actionTim
   if (rule !== undefined && rule >= game.rules.length) throw Error('Unknown rule ' + rule)
   const length = totalTicks(inputs)
   const variants = actionVariants(inputs, { from, through, hold, press })
-  const levels = [...new Set([physics.substeps ?? 1, ...(substeps ?? [])])]
-  const engines = [...new Set([physics.backend, ...(backends ?? [])])]
+  const grid = solverGrid(physics, { backends, substeps })
   const trials = through - from + 2 // include the control recording
-  if (trials * length * levels.length * engines.length * (1 + payloads.length) > 240000)
+  if (trials * length * grid.length * (1 + payloads.length) > 240000)
     throw Error('Action search exceeds 256 candidates or 240000 replay ticks')
   const baseline = variants.control()
   const runs = [undefined, ...payloads].flatMap((massesKg) => {
     const loaded = massesKg
       ? { ...frame, scene: { ...frame.scene, physics: withMasses(physics, massesKg) } }
       : frame
-    return engines.flatMap((backend) =>
-      levels.map((substeps) => ({
-        ...gameVariant(loaded, { backend, substeps }),
-        massesKg,
-        hits: new Map<number, Awaited<ReturnType<typeof trial>>>(),
-      })),
-    )
+    return grid.map((settings) => ({
+      ...gameVariant(loaded, settings),
+      massesKg,
+      hits: new Map<number, Awaited<ReturnType<typeof trial>>>(),
+    }))
   })
   const controls: Awaited<ReturnType<typeof trial>>[] = []
   for (const r of runs) controls.push(await trial(r.frame, baseline.inputs, rule, 1))

@@ -3,7 +3,13 @@ import { totalTicks } from '../recording.js'
 import { z } from 'zod'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { angle } from '../physics/rotation-sweep.js'
-import { solverSettings, withSolver, motionReferences, referenceShape } from '../physics.js'
+import {
+  physicsEngineSchema,
+  solverSettings,
+  withSolver,
+  motionReferences,
+  referenceShape,
+} from '../physics.js'
 import type { Frame } from '../types.js'
 import { inputSchema, inputTicks } from './inputs.js'
 import { SignalLog, maxSignalShift, equalSignal, type Signal } from './signals.js'
@@ -32,6 +38,28 @@ export const gameComparison = z.strictObject({
     .default(0.0001)
     .describe('Report angular differences strictly above this angle.'),
 })
+
+export const solverChoices = z.strictObject({
+  backends: z
+    .array(physicsEngineSchema)
+    .max(2)
+    .optional()
+    .describe('Also require success on these backends at every requested resolution.'),
+  substeps: z
+    .array(solverSettings.shape.substeps.unwrap())
+    .max(8)
+    .optional()
+    .describe('Additional physics resolutions to check alongside the authored one.'),
+})
+
+export function solverGrid(
+  physics: NonNullable<Frame['scene']['physics']>,
+  options: z.input<typeof solverChoices>,
+) {
+  const levels = [...new Set([physics.substeps ?? 1, ...(options.substeps ?? [])])]
+  const engines = [...new Set([physics.backend, ...(options.backends ?? [])])]
+  return engines.flatMap((backend) => levels.map((substeps) => ({ backend, substeps })))
+}
 
 export function gameVariant(frame: Frame, overrides: z.input<typeof solverSettings>) {
   const physics = withSolver(frame.scene.physics, overrides)
