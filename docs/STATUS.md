@@ -2,7 +2,7 @@
 
 The studio, native renderers, model exchange, animation, two physics backends and standalone game runtime are integrated. All run locally. The [objective](GOAL.md) includes the physics follow-up.
 
-The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase, sparse normal solver, coupled friction solver, batched contact and joint velocity iterations and integrated velocity drives. Native and WebAssembly candidate lists are checked against brute force. Separate [desktop builds](DESKTOP.md) launch the viewer and standalone sandbox games. On macOS arm64, Return Trip completed its bundled replay and a 65-body game loaded the native addon. Windows and Linux game builds still need host verification.
+The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase, sparse normal solver, coupled friction solver, batched contact and joint velocity iterations, integrated velocity drives and rigid body integration for simulation and collision previews. Native and WebAssembly candidate lists are checked against brute force. Separate [desktop builds](DESKTOP.md) launch the viewer and standalone sandbox games. On macOS arm64, Return Trip completed its bundled replay and a 65-body game loaded the native addon. Windows and Linux game builds still need host verification.
 
 ## Platform evidence
 

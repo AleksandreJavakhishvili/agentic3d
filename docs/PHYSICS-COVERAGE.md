@@ -12,9 +12,20 @@ The [Rust iteration loop](../portable/rigid/src/relax.rs) batches the preload an
 
 The [joint solver](../portable/rigid/src/joint.rs) interleaves contacts, bilateral locks, stops and motors in Rust. It returns to the host for sustained-load refinement and after the initial 16 passes for coupled correction. The [velocity drive](../portable/rigid/src/drive.rs) shares its capped exponential integration between prediction and the solver. Both bindings accept the same double-precision buffers. Desktop borrows the buffer synchronously and WebAssembly copies back the mutable fields. Run `node --import tsx benchmarks/physics/motors.mjs` to check energy and replay timing at four substep counts.
 
-Run `node --import tsx benchmarks/physics/rigid-joints.mjs` for 200 steps without game inputs, excluding startup. On one macOS arm64 run the medians over 11 trials increased from 5.17 to 8.21 ms for Return Trip and from 121.36 to 137.13 ms for Dial Catch versus e9ce6cc. These small scenes show a regression. The whole-step measurement includes conversion and scheduling and does not isolate kernel cost.
+Run `node --import tsx benchmarks/physics/rigid-joints.mjs` for 200 steps without game inputs, excluding startup. On macOS arm64, compare e9ce6cc with the Rust joint and motion kernels. Both versions used their own release build. Two runs per version in baseline, current, current, baseline order gave the following medians across 11 measured trials after four warmups.
 
-JavaScript still handles contact generation, pose projection, body integration, joint Jacobian construction, the normal-only response matrix and refinement scheduling. Run `node --import tsx benchmarks/physics/rigid-relax.mjs` for separate axial and oblique chains. This includes packing and reading back velocities. On Apple silicon the 128-contact axial chain approached the scalar loop's time. Small batches and oblique chains were slower. Reducing data conversion and retaining state across ticks remain performance work.
+| Scene | Baseline (ms) | Rust joints and motion (ms) |
+| --- | --- | --- |
+| Return Trip | 5.35, 6.51 | 8.15, 9.04 |
+| Dial Catch | 123.58, 123.70 | 141.59, 148.79 |
+
+These small scenes show a regression. The whole-step measurement includes conversion and scheduling and does not isolate kernel cost.
+
+The [motion kernel](../portable/rigid/src/motion.rs) steps all dynamic rigid bodies in one batch. The host caches mass properties for the life of the world. The kernel integrates translation under constant acceleration, splits torque across the rotation and transports angular momentum through the midpoint orientation. It supports diagonal and full inertia tensors, free and locked rotation and world-axis rotors. Collision previews use the same equations on a copy. Run `node --import tsx verification/rotation.mjs` to sample 4,096 free trajectories against the rotation bounds. The repeated-step test in `tests/rigid-rust.test.ts` compares both bindings and independently reconstructs angular momentum.
+
+Run `npm run rigid:build` before using this backend, including for small worlds. For a custom native-only browser build, set Vite's `define` to `await rigidDefines(true)` from `src/portable/files.ts`. This embeds the module and excludes Rapier. Offline HTML games already include this setup.
+
+JavaScript still handles contact generation, pose projection, kinematic paths, joint Jacobian construction, the normal-only response matrix and refinement scheduling. Run `node --import tsx benchmarks/physics/rigid-relax.mjs` for separate axial and oblique chains. This includes packing and reading back velocities. On Apple silicon the 128-contact axial chain approached the scalar loop's time. Small batches and oblique chains were slower. Reducing data conversion and retaining state across ticks remain performance work.
 
 Run `node --import tsx benchmarks/physics/rigid-friction.mjs` to time repeated groups of 4, 32 and 128 contacts sharing a hub. Each sample resets velocities and impulses outside the timer and reuses geometry. The timed portion includes grouping, dispatch and applying the solution. This isolates a repeated solve and excludes scene traversal and contact generation.
 

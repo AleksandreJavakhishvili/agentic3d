@@ -1,4 +1,5 @@
 type Native = {
+  motion_v1: (packet: Float64Array) => number
   joint_v1: (packet: Float64Array) => number
   drive_v1: (packet: Float64Array) => number
   relax_v1: (packet: Float64Array) => number
@@ -32,11 +33,14 @@ export function embeddedRigid() {
     return embedded
   }
 }
+export const motionLayout = { properties: 22, state: 26 } as const
 const outputStart = {
   normal_v1: (p: Float64Array) => p.length - 2 * p[0],
   friction_v1: (p: Float64Array) => p.length - p[0],
   relax_v1: (p: Float64Array) => 5 + 66 * p[0],
   drive_v1: () => 5,
+  motion_v1: (p: Float64Array) =>
+    1 + ((p.length - 1) / (motionLayout.properties + motionLayout.state)) * motionLayout.properties,
   joint_v1: (p: Float64Array) => p[7],
 }
 function wasmSolver(module: WebAssembly.Module, name: keyof typeof outputStart) {
@@ -74,7 +78,10 @@ export function solveNormal(packet: Float64Array, refine: boolean) {
   return solver(packet, refine)
 }
 
-function singleKernel(name: 'relax_v1' | 'drive_v1' | 'joint_v1', module = embeddedRigid()) {
+function singleKernel(
+  name: 'motion_v1' | 'relax_v1' | 'drive_v1' | 'joint_v1',
+  module = embeddedRigid(),
+) {
   if (!module) return nativeRigid()[name]
   const run = wasmSolver(module, name)
   return (packet: Float64Array) => run(packet, false)
@@ -82,3 +89,4 @@ function singleKernel(name: 'relax_v1' | 'drive_v1' | 'joint_v1', module = embed
 export const relaxationKernel = (module?: WebAssembly.Module) => singleKernel('relax_v1', module)
 export const driveKernel = (module?: WebAssembly.Module) => singleKernel('drive_v1', module)
 export const jointKernel = (module?: WebAssembly.Module) => singleKernel('joint_v1', module)
+export const motionKernel = (module?: WebAssembly.Module) => singleKernel('motion_v1', module)

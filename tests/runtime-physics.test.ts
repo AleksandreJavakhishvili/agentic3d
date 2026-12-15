@@ -1,3 +1,4 @@
+import { rigidDefines } from '../src/portable/files.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -164,7 +165,7 @@ test('native-only Vite game can run without bundling Rapier', async (t) => {
     publicDir: false,
     envFile: false,
     logLevel: 'silent',
-    define: { __AGENTIC3D_NATIVE_ONLY__: 'true' },
+    define: await rigidDefines(true),
     build: {
       write: false,
       lib: {

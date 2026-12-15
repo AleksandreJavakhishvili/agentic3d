@@ -4,13 +4,14 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { writeFileSync, readFileSync } from 'node:fs'
-import { Vector3 } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { sphere } from '../verification/central.js'
 import { contactRelaxation } from '../src/physics/relax.js'
 import { constraint, impulseRow } from '../src/physics/impulse.js'
 import {
   driveKernel,
   jointKernel,
+  motionKernel,
   solveNormal,
   wasmNormal,
   solveFriction,
@@ -25,6 +26,42 @@ import { replay } from '../src/game/session.js'
 import example from '../examples/physics.json' with { type: 'json' }
 
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+test('Rust motion preserves free angular momentum and matches WASM over repeated steps', () => {
+  // A compound body with a non-diagonal inertia, a locked sphere and a disabled body.
+  const start = 1 + 3 * 22
+  const p = new Float64Array(start + 3 * 26)
+  p[0] = 1 / 120
+  p[1] = 2
+  p.set([2, 1, 0, 1, 2, 0, 0, 0, 3], 5)
+  p.set([2 / 3, -1 / 3, 0, -1 / 3, 2 / 3, 0, 0, 0, 1 / 3], 14)
+  for (const i of [1, 2]) {
+    p[1 + i * 22] = i === 1 ? 3 : 1
+    p.set([1, 1, 1], 5 + i * 22)
+  }
+  p[start] = p[start + 26] = 1
+  p.set([3, 2, 1], start + 7)
+  p[start + 13] = p[start + 26 + 13] = 1
+  p[start + 26 + 14] = 6
+  p[start + 26 + 17] = 20
+  p[start + 52 + 4] = 10
+  const browser = p.slice()
+  const nativeStep = motionKernel(),
+    webStep = motionKernel(wasm)
+  for (let i = 0; i < 120; i++) {
+    assert.equal(nativeStep(p), 0)
+    assert.equal(webStep(browser), 0)
+  }
+  assert.deepEqual(p, browser)
+  assert.equal(p[start + 52 + 1], 0)
+  assert.equal(p[start + 26 + 7], 0)
+  assert.ok(Math.abs(p[start + 26 + 1] - 3) < 1e-12)
+  const q = new Quaternion().fromArray(p, start + 10)
+  const local = new Vector3().fromArray(p, start + 7).applyQuaternion(q.clone().invert())
+  const L = new Vector3(2 * local.x + local.y, local.x + 2 * local.y, 3 * local.z).applyQuaternion(q)
+  assert.ok(L.distanceTo(new Vector3(8, 7, 3)) < 1e-11)
+  for (const step of [nativeStep, webStep]) assert.equal(step(p.subarray(0, p.length - 1)), -1)
+})
+
 test('native and WASM motor integration match a unit-mass driven joint', () => {
   const bindings = [undefined, wasm].map((module) => ({
     drive: driveKernel(module),

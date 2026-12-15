@@ -1,3 +1,4 @@
+import { advance, motionBatch } from './motion.js'
 import { contactRelaxation } from './relax.js'
 import { contact } from './pair-contact.js'
 import { solverTime } from './solver-time.js'
@@ -20,13 +21,13 @@ import {
   inverseInertiaBound,
   torque,
   bodyProperties,
-  spinMomentum,
   shortArcSpin,
-  angularVelocity,
 } from './impulse.js'
 import type { Manifold } from './contact.js'
-import { Matrix4, Quaternion, Vector3 } from 'three'
+import { type Matrix3, Matrix4, Quaternion, Vector3 } from 'three'
 import type { PhysicsBackend, PhysicsInput } from '../physics.js'
+
+export { advance }
 
 type Instance = PhysicsInput['instances'][number]
 function makeBody(instance: Instance, aggregate = false) {
@@ -50,7 +51,7 @@ function makeBody(instance: Instance, aggregate = false) {
     spin: dynamic ? new Vector3(...config.angularVelocity) : new Vector3(),
   }
 }
-export type Body = ReturnType<typeof makeBody>
+export type Body = ReturnType<typeof makeBody> & { tensor?: Matrix3; inverseTensor?: Matrix3 }
 // Refine a bracketed crossing on the same manifold tolerance as the solver.
 // A substep with separated endpoints does not provide a contact bracket.
 function locateContact(at: (fraction: number) => Manifold | undefined) {
@@ -69,55 +70,6 @@ function locateContact(at: (fraction: number) => Manifold | undefined) {
     } else low = mid
   }
   return { u: high, manifold }
-}
-
-// Free rotation preserves angular momentum in world space. A midpoint
-// estimate lets a nonuniform body tumble about a changing angular velocity.
-function rotate(b: Body, h: number, applied?: number[]) {
-  const speed = b.spin.length()
-  if (applied) b.spin.toArray(applied)
-  if (!speed) return
-  const delta = new Quaternion().setFromAxisAngle(b.spin.clone().divideScalar(speed), speed * h)
-  if (b.radius || b.spinAxis) {
-    b.orientation.premultiply(delta).normalize()
-  } else {
-    const momentum = spinMomentum(b, b.spin.clone().applyQuaternion(b.inverse)).applyQuaternion(
-      b.orientation,
-    )
-    // Keep the half turn on the integrated arc even when a fast
-    // non-CCD body turns by more than π in one solver interval.
-    const mid =
-      speed * h >= Math.PI
-        ? delta
-            .setFromAxisAngle(b.spin.clone().divideScalar(speed), (speed * h) / 2)
-            .multiply(b.orientation)
-        : b.orientation.clone().slerp(delta.multiply(b.orientation), 0.5)
-    const spin = angularVelocity(
-      b,
-      momentum.clone().applyQuaternion(mid.clone().invert()),
-    ).applyQuaternion(mid)
-    if (applied) spin.toArray(applied)
-    const angle = spin.length() * h
-    b.orientation.premultiply(delta.setFromAxisAngle(spin.normalize(), angle)).normalize()
-    angularVelocity(
-      b,
-      b.spin.copy(momentum).applyQuaternion(b.orientation.clone().invert()),
-    ).applyQuaternion(b.orientation)
-  }
-  b.inverse.copy(b.orientation).invert()
-}
-
-export function advance(b: Body, h: number, applied?: number[]) {
-  b.travel
-    .copy(b.velocity)
-    .multiplyScalar(h)
-    .addScaledVector(b.acceleration, h * h * 0.5)
-  b.position.add(b.travel)
-  b.velocity.addScaledVector(b.acceleration, h)
-  // Split the torque kick around the momentum-preserving rotation.
-  if (b.moment) b.spin.addScaledVector(torque(b, b.moment), h / 2)
-  rotate(b, h, applied)
-  if (b.moment) b.spin.addScaledVector(torque(b, b.moment), h / 2)
 }
 
 function drive(
@@ -206,6 +158,7 @@ export const backend: PhysicsBackend = {
       return b.instance.assembly ? roots[b.instance.assembly.root] : b
     }
     const mobile = moving.filter((b) => b.instance.owner === b.instance.name).map(carrier)
+    const advanceMobile = motionBatch(mobile)
     const pieces = new Map<Body, Body[]>()
     for (const b of moving)
       if (b.instance.assembly) {
@@ -389,19 +342,7 @@ export const backend: PhysicsBackend = {
       stats.substeps++
       const drift =
         typeof onJointSolve === 'object' ? onJointSolve.driftAt?.(integrationStep - 1) : undefined
-      for (const b of mobile) {
-        if (!b.enabled) continue
-        if (drift && mounts?.isLinked(b)) {
-          const velocity = b.velocity.toArray()
-          const spin: number[] = []
-          advance(b, h, spin)
-          drift.set(b.instance.name, {
-            velocity,
-            acceleration: b.acceleration.toArray(),
-            spin,
-          })
-        } else advance(b, h)
-      }
+      advanceMobile(h, drift, mounts?.isLinked)
       travelPredictor?.restoreTravel(h)
       mounts?.project(h)
       sync()
