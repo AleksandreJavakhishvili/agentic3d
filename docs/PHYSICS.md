@@ -557,7 +557,7 @@ A fixed, animated kinematic or dynamic body can include several rigid descendant
 }
 ```
 
-The root shape always participates. The keys of `compound` name parts in the same assembly or prefab. Each value is `box`, `sphere` or `cylinder`. Each shape fits that part's own scaled mesh bounds. Offsets and rotations follow the part hierarchy in millimetres. For kinematic bodies, animate the root or its parent. Members must keep a fixed pose relative to the root and cannot have their own bodies, cloth, live fibers or independent animation.
+The root shape always participates. The keys of `compound` name parts in the same assembly or prefab. Use `box`, `sphere` or `cylinder` for each value. Dynamic children also accept a shape with a relative density as described below. Each shape fits that part's own scaled mesh bounds. Offsets and rotations follow the part hierarchy in millimetres. For kinematic bodies, animate the root or its parent. Members must keep a fixed pose relative to the root and cannot have their own bodies, cloth, live fibers or independent animation.
 
 - Use the root ID for contacts, rules, springs, joints, collision filters, enabling, exclusions and `solidContacts`. A compound sensor emits one overlap per other body, even when several parts intersect. Low-level impact and fiber certificates select the specific physical part by ID.
 - `world.colliderParts(name)` lists fitted part IDs, primitive types and dimensions. `colliderDimensions(name)` still measures the root primitive. A ray or shape hit returns the root as `body` and a child hit adds `part`. A cast from a compound with no explicit shape sweeps each member by the same displacement. A child probe adds `sourcePart`. A ray from a body uses the root collider center. Queries skip the entire source.
@@ -566,7 +566,21 @@ The root shape always participates. The keys of `compound` name parts in the sam
 
 ### Dynamic compound mass
 
-Set the root to `"type": "dynamic"` and give it the total `mass` in kg. The engine distributes mass in proportion to fitted collider volumes. Intersecting volumes contribute once per shape. For example, two identical 2 mm cubes with centers 6 mm apart and a total mass of 2 kg have their center of mass halfway between the cubes. The moment about a perpendicular axis through that center is 2 × (2/3 + 3²) = 58/3 kg mm².
+Set the root to `"type": "dynamic"` and give it the total `mass` in kg. The engine distributes mass in proportion to fitted collider volumes by default. Intersecting volumes contribute once per shape. For example, two identical 2 mm cubes with centers 6 mm apart and a total mass of 2 kg have their center of mass halfway between the cubes. The moment about a perpendicular axis through that center is 2 × (2/3 + 3²) = 58/3 kg mm².
+
+To change the balance without changing the shape, set a child to `{"shape":"box","densityScale":3}` in the root's `compound` map. The scale is positive and dimensionless. The root and string entries use 1. Each part gets a fraction of the total mass equal to its volume times its scale divided by the sum of those products. With the second cube at triple density the masses become 0.5 and 1.5 kg. The center moves to 4.5 mm from the first cube and the perpendicular moment drops to 89/6 kg mm².
+
+Use `mass_properties` in the CLI or MCP for 1–64 dynamic root IDs. Pass optional `changes` to preview a patch without writing a revision. The SDK equivalent is `inspectMass(evaluate(scene), names)`. Results include each body's initial world center, local center, total mass, column-major inertia tensor and fitted parts. A missing part scale means 1. For a dynamic compound load, `audit_support` now projects the assembly center unless you supply `centerMm`. Select the supporting geometry separately.
+
+Try a heavier ball in the counterweight example in a temporary workspace. The last command requires Lean.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+node --input-type=module -e "import scene from './examples/counterweight.json' with { type: 'json' }; scene.physics.bodies.beam.compound.ball={shape:'sphere',densityScale:3}; console.log(JSON.stringify(scene))" > "$AGENTIC3D_HOME/weighted.json"
+npm run -s open -- "$AGENTIC3D_HOME/weighted.json" >/dev/null
+npm run -s x mass_properties '{"bodies":["beam"]}'
+npm run -s x simulate '{"steps":4,"stride":4,"certificate":{"tick":3,"mechanical":true,"check":true}}'
+```
 
 `world.compoundMass(name)` returns each part's mass, the center relative to the root origin in scaled millimeters and the symmetric 3×3 inertia tensor in root axes as nine numbers. Single colliders and immovable assemblies return null. Local impulse offsets, joint mounts and spring mounts start at the center of mass. A hit on any part acts on the whole body. The [tests](../tests/compound.test.ts) exercise these calculations with an off-axis impulse, overlapping primitives and a rotating assembly.
 

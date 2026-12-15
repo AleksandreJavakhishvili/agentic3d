@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Compound mass inspection](PHYSICS.md#dynamic-compound-mass) lets agents preview how changing a part’s relative density shifts the center of mass and inertia. Both solvers reproduce the analytic impulse response of two cubes at a 3 to 1 density ratio. Lean checks the weighted counterweight’s energy and spring impulse records. The support audit uses the same assembly center.
+
 [Solver breakpoints](PHYSICS.md#stop-on-a-solver-counter) expose native work limits and matrix peaks to agents through simulation, game replay and live worlds. The [regressions](../tests/solver-stop.test.ts) check threshold crossings between saved frames, capture timing, snapshot isolation and backend support.
 
 [Impacts on linked bodies](PHYSICS.md#impacts-on-linked-bodies) now use a coupled correction in native physics. In the 1,000:1 link stress case the incoming sphere rebounded at 40.027 mm/s, up from 6.937 mm/s and consistent with the analytic result. A [648-case sweep](../verification/README.md#linked-body-impacts) covers sliding, sticking and frictionless impacts. The projected solver matches the rigid-body reference on straight chains through 783 axes and on branched mechanisms through 975 axes. The tests include four shared bodies and constraints between them. Groups still over budget retain iterative fallback.
