@@ -303,7 +303,25 @@ Explicit nonspherical probes accept a world `rotation` in XYZ degrees, default z
 
 A miss returns null. A hit gives the nearest body and layer, translation distance, translated probe origin (`center`), a target surface `point` and outward `normal`. Starting in contact or overlap returns `initialContact: true`, zero distance and null point and normal. Otherwise `initialContact` is false.
 
-Both backends share a linear scan. Sphere–box sweeps solve the path separately across faces, edges and corners in either body order. General convex sweeps use a 96-iteration support query that tightens its gap tolerance for grazing angles. Nonconvergence raises an error. Near grazing contact, floating-point tolerance can affect the reported distance. The sweep holds orientation and target poses fixed. It covers rigid spheres, boxes and cylinders. It does not predict simultaneous target motion or provide continuous collision response. Capsule and hull probes are query geometry only.
+Both backends share a linear scan. Sphere–box sweeps solve the path separately across faces, edges and corners in either body order. General convex sweeps use a 96-iteration support query that tightens its gap tolerance for grazing angles. Nonconvergence raises an error. Near grazing contact, floating-point tolerance can affect the reported distance. The sweep holds orientations fixed and covers rigid spheres, boxes and cylinders. It reports contacts without applying impulses. Capsule and hull probes are query geometry only.
+
+#### Predict a moving obstacle
+
+By default each target stays at its sampled pose. Set `durationSeconds` to a positive duration up to 60 seconds to move the probe through `maxDistance` at constant speed. Each target center travels at its instantaneous velocity. A timed hit includes `timeSeconds` measured from the sample. The query leaves the simulation clock unchanged.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/physics.json >/dev/null
+  npm run -s x simulate '{"steps":0,"casts":[{"origin":[-14,-26,50],"direction":[0,1,0],"maxDistance":52,"durationSeconds":0.2,"verify":true,"shape":{"type":"sphere","radius":2}}]}'
+)
+```
+
+The probe heads north as the marble moves east. Their starting paths cross after 26 mm of travel each. Their radii sum to 8 mm, so first contact occurs after 26 − 8/√2 ≈ 20.343 mm or 0.078243 seconds. Omit the duration and the probe misses the stationary marble.
+
+The probe follows the requested path even with `from`. Each compound target member follows its own tangent, including the contribution from the carrier's spin. The estimate ignores future rotation, acceleration, gravity, impacts and changes to animation or controls. Use short horizons and resample during turns. A driven body with zero sampled velocity stays still in this prediction.
+
+The solver subtracts each target's travel from the probe's travel and compares results in probe millimeters. The hit center and surface point are world coordinates at contact. The verification witness uses the time at the upper bound. To convert either distance bound to seconds, divide by `maxDistance` and multiply by `durationSeconds`. A separation gap stays in physical millimeters. Nearly equal velocities can magnify floating-point uncertainty when converting relative travel to probe distance.
 
 #### Check a sweep distance
 

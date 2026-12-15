@@ -26,7 +26,7 @@ Native plus the shared engine layers covers 18 of the 20 rows at the scopes belo
 | Drive a walking character | Steps, slope limits, ground snap, wall slides, lifts, [rotating and tilting platforms](GAME.md#tide-dial) and jumps. [Walking tests](../tests/walk.test.ts) |
 | Drive a wheeled vehicle | Raycast suspension, steering, braking, grip and dynamic ground reaction. [Vehicle tests](../tests/vehicle.test.ts) |
 | Cast rays | Query primitive surfaces. [Ray tests](../tests/physics-rays.test.ts) |
-| Sweep convex probes | Linear casts against all rigid collider types at their sampled poses. [Shape tests](../tests/shape-casts.test.ts) |
+| Sweep convex probes | Linear casts against all rigid collider types at sampled poses or with [constant target velocities](PHYSICS.md#predict-a-moving-obstacle). [Shape tests](../tests/shape-casts.test.ts) |
 | Connect bodies with springs or cables | Compliant connections with mounted endpoints. [Spring tests](../tests/springs.test.ts) |
 | Connect rigid bodies | Fixed, ball, hinge and slider constraints. [Joint tests](../tests/joints.test.ts) |
 | Drive mechanisms | Hinge and slider motors, limits and live target changes. Native joint residuals can [stop simulation and game replay](PHYSICS.md#check-locked-joint-axes). [Dial Catch](../examples/dial-catch.json) |
@@ -49,6 +49,8 @@ The joint tests cover individual mounts, [independent inertia checks](../verific
 Use the [physics benchmark](PHYSICS-BENCHMARK.md) separately for speed and error. The 512-body tests measure step time and repeatability. Matching final hashes across repetitions of a backend says nothing about agreement between backends or physical validity.
 
 ## Reproduce the shape query comparison
+
+For moving targets, run `node --import tsx --test tests/shape-casts.test.ts tests/compound.test.ts`. The native seeded test checks 1,000 paths against eight moving spheres by solving for contact directly in seconds. Both backends exercise crossing, overtaking, equal velocities, tied arrival times and spinning compound members. These tests check linear extrapolation. The benchmark below uses stationary targets.
 
 Run `node --import tsx benchmarks/physics/casts.mjs` after `npm ci`. This compares the shared Agentic3D query directly with Rapier's WebAssembly shape cast. Switching the scene backend alone would exercise the same query twice.
 
