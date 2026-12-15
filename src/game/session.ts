@@ -1,3 +1,4 @@
+import { validateWalkPush, type WalkPushQuery, type WalkPush } from '../physics/walk-push.js'
 import type { LoadCommand } from '../physics/push.js'
 import type { SupportWatch, SupportHit } from '../physics/support.js'
 import type { TransitOptions, TransitWatch, RayTransit } from '../physics/ray-transit.js'
@@ -25,6 +26,7 @@ type Observer = {
   solverStop?: SolverStop
   jointResiduals?: JointResidualStop
   onJointSolve?: JointObserver
+  pushStop?: WalkPushQuery
   supportStop?: SupportWatch
   jointStop?: JointThreshold
   onLoadCommand?(command: LoadCommand): void
@@ -42,6 +44,7 @@ type Observer = {
     probe?: ProbeResult,
     transit?: RayTransit,
     support?: SupportHit,
+    push?: WalkPush,
   ): void
 }
 export function visibleObjects(
@@ -58,6 +61,7 @@ export function visibleObjects(
 
 export async function createSession(frame: Frame, observer?: Observer) {
   const { game, bodies, springs, layout, beams } = validateSandbox(frame)
+  if (observer?.pushStop) validateWalkPush(bodies, observer.pushStop)
   const wheelParents = wheelVisuals(bodies)
   const ids = new Set([...Object.keys(bodies), ...wheelParents.keys()])
   const compile = poseSampler(frame.scene, ids, layout)
@@ -266,6 +270,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       index,
       { on, actions, once, minScore, probe, touching: required },
     ] of game.rules.entries()) {
+      let push: WalkPush | undefined
       let support: SupportHit | undefined
       let crossing: Crossing | undefined
       let transit: RayTransit | null = null
@@ -274,6 +279,10 @@ export async function createSession(frame: Frame, observer?: Observer) {
           if ('part' in on.query && hiddenAtStep?.includes(on.query.part)) continue
           transit = world.rayCrossing(watchIndex[index])
           if (!transit) continue
+          break
+        case 'walkPush':
+          push = world.walkPush(on)
+          if (!push) continue
           break
         case 'support':
           support = world.supportChange(watchIndex[index])
@@ -332,6 +341,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
         result,
         transit ?? undefined,
         support,
+        push,
       )
       if (decision !== 'fired') continue
       if (once) spent.add(index)
@@ -452,6 +462,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     jointResiduals: world.jointResiduals,
     firstViolation: world.firstViolation,
     sensorState: world.sensorState,
+    pushStop: () => (observer?.pushStop ? world.walkPush(observer.pushStop) : undefined),
     supportStop: () => (observer?.supportStop ? world.supportChange(0) : undefined),
     jointStop: () => (observer?.jointStop ? world.jointCrossing(0) : undefined),
     selfContact: world.selfContact,

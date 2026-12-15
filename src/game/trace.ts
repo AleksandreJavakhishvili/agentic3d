@@ -1,3 +1,4 @@
+import type { WalkPush } from '../physics/walk-push.js'
 import type { SignalLog } from './signals.js'
 import { motionReferences, referenceShape } from '../physics.js'
 import type { SupportHit } from '../physics/support.js'
@@ -80,6 +81,7 @@ type Entry =
       impact?: ImpactEvent
       crossing?: Crossing
       probe?: ProbeResult
+      push?: WalkPush
       support?: SupportHit
       transit?: RayTransit
     }
@@ -157,6 +159,7 @@ export async function traceGame(
     rayTransit: transitOptions(options.rays, stop),
     solverStop: stop?.kind === 'solver' ? stop : undefined,
     jointResiduals: stop?.kind === 'jointResidual' ? stop : undefined,
+    pushStop: stop?.kind === 'walkPush' ? stop : undefined,
     supportStop: stop?.kind === 'support' ? stop : undefined,
     jointStop: stop?.kind === 'joint' ? stop : undefined,
     onImpact: log?.record,
@@ -171,7 +174,7 @@ export async function traceGame(
           (stop.entity === undefined || stop.entity === e.entity || stop.entity === e.other),
       )
     },
-    rule(tick, index, decision, impact, crossing, probe, transit, support) {
+    rule(tick, index, decision, impact, crossing, probe, transit, support, push) {
       signals?.record(tick, { rule: index, decision })
       rules[index][decision]++
       record(
@@ -184,6 +187,7 @@ export async function traceGame(
           ...(crossing && { crossing }),
           ...(probe && { probe }),
           ...(support && { support }),
+          ...(push && { push }),
           ...(transit && { transit }),
         },
         stop?.kind === 'rule' && stop.index === index && stop.decision === decision,
@@ -254,6 +258,10 @@ export async function traceGame(
       if (observe.length) breakpoint = monitor.inspect(tick) ?? breakpoint
       if (stop?.kind === 'energyGain') breakpoint = energyHit(stop, session)
       if (fiberStop) breakpoint = fiberStop(tick)
+      if (stop?.kind === 'walkPush') {
+        const hit = session.pushStop()
+        if (hit) breakpoint = { kind: 'walkPush', tick, ...hit }
+      }
       if (stop?.kind === 'support') {
         const hit = session.supportStop()
         if (hit) breakpoint = { kind: 'support', tick, ...hit }

@@ -1064,3 +1064,113 @@ test('a full gate turn can slide a rectangular walker off the edge of its floor'
   assert.equal(w.characters()!.player.ground, null)
   assert.ok(run(w, 1)[2] < z)
 })
+
+const pushQuery = { entity: 'player', source: 'gate' }
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' walker push totals cover substeps and reset between ticks', async (t) => {
+    const w = await openPhysics(slidingGate(backend, 4))
+    t.after(() => w.free())
+    assert.equal(w.walkPush(pushQuery), undefined)
+    run(w, 1)
+    const hit = w.walkPush(pushQuery)!
+    assert.equal(hit.firstSubstep, 2)
+    assert.equal(hit.lastSubstep, 4)
+    near(hit.distanceMm, 11)
+    near(hit.deltaMm[0], 11)
+    near(hit.deltaMm[1], 0)
+    near(hit.deltaMm[2], 0)
+    assert.equal(w.walkPush({ ...pushQuery, minDistanceMm: 12 }), undefined)
+    const snapshot = w.characters()!.player
+    assert.deepEqual(snapshot.pushes, [hit])
+    snapshot.pushes![0].deltaMm[0] = 999
+    hit.distanceMm = 999
+    near(w.walkPush(pushQuery)!.deltaMm[0], 11)
+    near(w.walkPush(pushQuery)!.distanceMm, 11)
+    run(w, 1)
+    assert.equal(w.walkPush(pushQuery), undefined)
+    assert.equal(w.characters()!.player.pushes, undefined)
+  })
+  test(
+    backend + ' a full turn reports integrated push travel separately from displacement',
+    async (t) => {
+      const w = await openPhysics(swingGate(backend, 360, 4))
+      t.after(() => w.free())
+      const [x, y, z] = run(w, 1)
+      const hit = w.walkPush({ entity: 'player' })!
+      near(hit.deltaMm[0], x + 10)
+      near(hit.deltaMm[1], y)
+      near(hit.deltaMm[2], z - 4)
+      const angle = 2 * Math.PI - Math.acos(0.3)
+      const expected = Math.sqrt(91) * angle + 1.5 * angle ** 2
+      near(hit.distanceMm, expected)
+      assert.ok(hit.distanceMm > Math.hypot(...hit.deltaMm) * 3)
+    },
+  )
+  test(
+    backend + ' a push threshold fires a game rule and stops sparse physics and gameplay traces',
+    async (t) => {
+      const studio = openStudio()
+      t.after(() => studio.close())
+      const { scene: s } = slidingGate(backend, 4)
+      const query = { ...pushQuery, minDistanceMm: 10 }
+      const frame = evaluate({
+        ...s,
+        animation: {
+          ...s.animation,
+          tracks: [
+            {
+              target: 'parts.gate.position',
+              keys: [
+                { time: 0, value: [-20, 0, 5] },
+                { time: 0.39, value: [-20, 0, 5] },
+                { time: 0.4, value: [-2, 0, 5] },
+              ],
+            },
+          ],
+        },
+        game: {
+          ...game.game,
+          player: 'player',
+          rules: [
+            {
+              on: { type: 'walkPush', ...query, minDistanceMm: 12 },
+              actions: [{ type: 'finish', status: 'lost' }],
+            },
+            { on: { type: 'walkPush', ...query }, actions: [{ type: 'score', amount: 1 }] },
+          ],
+        },
+      })
+      const { revision } = await studio.call('replace', {
+        scene: frame.scene,
+        base: (await studio.call('inspect', {})).revision,
+        label: 'Push',
+      })
+      const demo = { inputs: [{ ticks: 50, x: 0, y: 0 }] }
+      const stop = { kind: 'walkPush' as const, ...query }
+      const sim = await studio.call('simulate', { revision, steps: 50, stride: 50, stop })
+      const trace = await studio.call('trace_game', { revision, ...demo, stride: 50, stop })
+      const hit = trace.breakpoint
+      assert.ok(hit?.kind === 'walkPush')
+      assert.equal(hit.tick, 40)
+      assert.deepEqual(sim.breakpoint, hit)
+      const fired = trace.timeline.find((e) => e.kind === 'rule')
+      assert.ok(fired?.kind === 'rule')
+      assert.equal(fired.index, 1)
+      assert.deepEqual(hit, { kind: 'walkPush', tick: fired.tick, ...fired.push })
+      assert.deepEqual(
+        trace.samples.map((s) => s.tick),
+        [0, 40],
+      )
+      assert.equal(trace.samples.at(-1)?.status, 'won')
+      await assert.rejects(
+        studio.call('simulate', { revision, steps: 1, stop: { ...stop, entity: 'gate' } }),
+        /walking character/,
+      )
+      await assert.rejects(
+        studio.call('trace_game', { revision, ...demo, stop: { ...stop, source: 'floor' } }),
+        /animated solid/,
+      )
+      if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, demo)
+    },
+  )
+}

@@ -1,3 +1,4 @@
+import { walkPushFields, type WalkPush } from './walk-push.js'
 import { supportFields, type SupportHit } from './support.js'
 import type { RayTransit, TransitOptions } from './ray-transit.js'
 import { expandRays, type RayBatch, type RayHit } from './rays.js'
@@ -129,6 +130,7 @@ const queryFields = (max: number) => ({
 
 export const simulationStop = z.discriminatedUnion('kind', [
   physicalStop,
+  z.strictObject({ kind: z.literal('walkPush'), ...walkPushFields }),
   z.strictObject({ kind: z.literal('support'), ...supportFields }),
   z
     .strictObject({
@@ -203,6 +205,7 @@ type QueryHit<K extends QueryStop['kind'], H> = Extract<QueryStop, { kind: K }> 
 }
 type ContactStop = Extract<SimulationStop, { kind: 'contact' | 'selfContact' }>
 export type SimulationHit =
+  | ({ kind: 'walkPush'; tick: number } & WalkPush)
   | ({ kind: 'support'; tick: number } & SupportHit)
   | RayTransit
   | QueryHit<'cast', ShapeHit>

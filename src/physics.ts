@@ -1,3 +1,4 @@
+import { validateWalkPush, type WalkPushQuery } from './physics/walk-push.js'
 import type { TerrainGrid } from './physics/terrain.js'
 import { fixedAssembly } from './physics/reference-assembly.js'
 import { hingeLoads, type HingeMember } from './physics/reference-loads.js'
@@ -771,6 +772,10 @@ export async function openPhysics(
       walking.move(name, input)
     },
     hasCharacters: !!walking,
+    walkPush(query: WalkPushQuery) {
+      check()
+      return walking?.push(query)
+    },
     characters() {
       check()
       return walking?.snapshot()
@@ -1289,6 +1294,8 @@ export async function simulate(
   if (!Number.isSafeInteger(stride) || stride < 1) throw Error('Expected positive integer stride')
   const start = options.profile ? performance.now() : 0
   const reference = motionReferences(frame, options)
+  if (options.stop?.kind === 'walkPush')
+    validateWalkPush(expandedPhysics(frame.scene)?.bodies, options.stop)
   const probe = options.mechanicalProbe
   const count = frame.scene.physics?.substeps ?? 1
   if (probe?.substep && probe.substep > count) throw Error('Mechanical substep exceeds scene substeps')
@@ -1372,6 +1379,10 @@ export async function simulate(
       }
       if (observe.length) breakpoint = monitor.inspect(step) ?? null
       if (stop?.kind === 'energyGain') breakpoint = energyHit(stop, world)
+      if (stop?.kind === 'walkPush') {
+        const hit = world.walkPush(stop)
+        if (hit) breakpoint = { kind: 'walkPush', tick: step, ...hit }
+      }
       if (stop?.kind === 'support') {
         const hit = world.supportChange(0)
         if (hit) breakpoint = { kind: 'support', tick: step, ...hit }

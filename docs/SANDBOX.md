@@ -238,6 +238,21 @@ To debug the original scene without changing its rules, run this from `studio/`.
 
 The replay stops at tick 68 on triangle 11 even though the sample stride is 100. Rule timeline entries include `support` with the same event fields as the [physics breakpoint](PHYSICS.md#walking-characters).
 
+### Walker pushes
+
+A rotating gate can move a walker even though two kinematic bodies have no rigid impact impulse. This rule scores when the gate pushes the player at least 10 mm in one physics tick.
+
+```json
+{
+  "on": { "type": "walkPush", "entity": "player", "source": "gate", "minDistanceMm": 10 },
+  "actions": [{ "type": "score", "amount": 1 }]
+}
+```
+
+Use `{"kind":"walkPush","entity":"player","source":"gate","minDistanceMm":10}` as the `stop` in `simulate` or `trace_game`. Both check every tick even when the sample stride skips the event. A matching rule timeline entry contains `push` with the same measurements. Omit `source` to take the first qualifying obstacle in controller processing order. Each obstacle must independently reach the threshold. Omit `minDistanceMm` for any positive push. Each rule can fire at most once per tick.
+
+The [walker tests](../tests/walk.test.ts) check that an 11 mm push triggers a 10 mm rule and leaves a 12 mm rule inactive. See [walking characters](PHYSICS.md#walking-characters) for the SDK fields.
+
 ### Beam triggers
 
 In [Switchline](GAME.md#switchline), a gate awards a point when the orb enters its beam. The gate uses the visible strip’s own center line. Moving, rotating or resizing the strip also moves or resizes the trigger.

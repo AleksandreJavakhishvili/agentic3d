@@ -2,6 +2,12 @@
 
 This checklist counts workflows an agent can request through Agentic3D's scene format, commands or live world API. It includes both backends and shared engine layers. A dependency's private API does not count. Each row has equal weight for this inventory. The choice of rows favors interactive scenes, asset dynamics and agent verification. It gives no percentage of another library's implementation or physical accuracy.
 
+## Execution model
+
+The scene field `physics.backend` defaults to `rapier`. The [Rapier adapter](../src/physics/rapier.ts) loads the WebAssembly solver through `@dimforge/rapier3d-compat`. The identifier `native` selects the [Agentic3D rigid solver](../src/physics/native.ts), written in TypeScript and executed as JavaScript. The name identifies the implementation, without promising machine-code execution. The [backend interface](../src/physics.ts) lets both solvers use shared controllers and tools. For example, switching backends keeps the same TypeScript walker, so a walking benchmark measures more than rigid-body solver cost.
+
+The Rust [flight simulator](DRONES.md) and [optical analysis](PORTABLE.md) have separate native and WebAssembly build targets. Building those targets leaves the scene's rigid solver selection unchanged.
+
 ## Coverage by backend
 
 | Where the workflow runs | Count | Scope |

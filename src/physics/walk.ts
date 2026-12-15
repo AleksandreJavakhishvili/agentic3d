@@ -1,3 +1,4 @@
+import { walkPushLog, type WalkPush, type WalkPushQuery } from './walk-push.js'
 import { contact, type ContactBody } from './pair-contact.js'
 import type { supportMonitor } from './support.js'
 import { Line3, Vector3 } from 'three'
@@ -32,6 +33,7 @@ const axis = z.number().min(-1).max(1)
 const command = z.strictObject({ x: axis, y: axis, jump: z.boolean().optional() })
 export type WalkInput = z.input<typeof command>
 export type WalkState = {
+  pushes?: WalkPush[]
   grounded: boolean
   ground: string | null
   groundTriangle?: number
@@ -190,6 +192,8 @@ function advance(
   end: number,
   config: z.output<typeof walkSchema>,
   state: WalkState,
+  pushes: ReturnType<typeof walkPushLog>,
+  substep: number,
   input: WalkInput,
   dt: number,
   gravity: number,
@@ -370,6 +374,7 @@ function advance(
     const stop = cast(position, push, owner)
     if (stop && (1 - stop.fraction) * push.length() > skin * 0.1)
       throw Error('Walking character trapped by ' + owner)
+    pushes.add(owner, substep, push, stop?.fraction ?? 1)
     position.addScaledVector(push, stop?.fraction ?? 1)
   }
   // In the obstacle's initial frame, a stationary walker travels in
@@ -535,7 +540,16 @@ export function walkingSystem(
 ) {
   const walkers = instances.flatMap((b, i) =>
     b.walkTarget && b.config.type === 'kinematic' && b.config.walk
-      ? [{ i, name: b.name, target: b.walkTarget, config: b.config.walk, state: initial() }]
+      ? [
+          {
+            i,
+            name: b.name,
+            target: b.walkTarget,
+            config: b.config.walk,
+            state: initial(),
+            pushes: walkPushLog(b.name),
+          },
+        ]
       : [],
   )
   if (!walkers.length) return
@@ -550,7 +564,15 @@ export function walkingSystem(
       pending.set(name, command.parse(input))
     },
     snapshot() {
-      return Object.fromEntries(walkers.map((w) => [w.name, { ...w.state }]))
+      return Object.fromEntries(
+        walkers.map((w) => {
+          const pushes = w.pushes.snapshot()
+          return [w.name, { ...w.state, ...(pushes && { pushes }) }] as const
+        }),
+      )
+    },
+    push(query: WalkPushQuery) {
+      return walkers.find((w) => w.name === query.entity)?.pushes.match(query)
     },
     reset(name: string) {
       const w = walkers.find((w) => w.name === name)
@@ -576,9 +598,12 @@ export function walkingSystem(
             if (body.turn) shapes[j] = collider(body, animated(body, a))
           }
         }
-        for (const { i, name, target, config, state } of walkers) {
+        for (const { i, name, target, config, state, pushes } of walkers) {
           const first = substep === 1 && a === start
-          if (first) state.stepped = state.blocked = false
+          if (first) {
+            state.stepped = state.blocked = false
+            pushes.clear()
+          }
           if (disabled.has(name)) continue
           const obstacles = instances.flatMap((b, j) =>
             i !== j && !b.config.sensor && !disabled.has(b.name) && canCollide(groups[i], groups[j])
@@ -602,6 +627,8 @@ export function walkingSystem(
             b,
             config,
             state,
+            pushes,
+            substep,
             { ...input, jump: first && input.jump },
             dt * ((b - a) / (seconds - start)),
             gravity,
