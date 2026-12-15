@@ -1,3 +1,4 @@
+import { jointResidualStop, type JointResidualHit } from './joint-residual.js'
 import { crossingFields, type Crossing } from './joint-crossing.js'
 import { expandedPhysics } from '../game/prefabs.js'
 import type { Frame } from '../types.js'
@@ -83,6 +84,7 @@ export const simulationStop = z.discriminatedUnion('kind', [
         'Stop on the first completed tick with a tapered-link squared deficit at least this large in mm²',
       ),
   }),
+  jointResidualStop,
   z
     .strictObject({ kind: z.literal('violation') })
     .describe('Stop at the first native rigid contact audit failure'),
@@ -99,6 +101,7 @@ export type SimulationStop = z.output<typeof simulationStop>
 type ContactStop = Extract<SimulationStop, { kind: 'contact' | 'selfContact' }>
 export type SimulationHit =
   | PhysicalHit
+  | JointResidualHit
   | ({ kind: 'joint'; tick: number } & Crossing)
   | (Extract<SimulationStop, { kind: 'sensor' }> & { tick: number; substep: number })
   | (Extract<SimulationStop, { kind: 'energyGain' }> & { tick: number; substep: number; valueJ: number })

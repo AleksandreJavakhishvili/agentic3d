@@ -1,11 +1,12 @@
-import { prepareNormalRefinement } from './normal-block.js'
+import { contactGroups } from './contact-groups.js'
+import { prepareNormalRefinement, refineNormals } from './normal-block.js'
 import { velocityDrive } from './velocity-drive.js'
 import { Quaternion, Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
 import type { Body } from './native.js'
 import { motion, placement, jointAudit, type JointObserver, type Reaction } from './joint-audit.js'
 import type { Assembly } from './assembly-certificate.js'
-import { torque, spinMomentum, type constraint } from './impulse.js'
+import { torque, spinMomentum, type constraint, impulseRow, angularRow } from './impulse.js'
 import { hingeAngle } from './joints.js'
 
 type Observer = Parameters<NonNullable<Solver['observeMotors']>>[0]
@@ -56,15 +57,14 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
   const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)].map((v) =>
     v.applyQuaternion(qa),
   )
+  const armA = config.type === 'slider' ? ra.clone().add(delta) : ra
   const reaction = audited ? { linear: new Vector3(), couple: new Vector3() } : undefined
   const locked: ReturnType<typeof row>[] = []
   function row(axis: Vector3, angular: boolean, error: number) {
     const linear = angular ? new Vector3() : axis
     // Slider directions rotate with A, so the derivative uses B's mount
     // relative to A's center even after travel along the free axis.
-    const first = angular
-      ? axis.clone().negate()
-      : axis.clone().cross(config.type === 'slider' ? ra.clone().add(delta) : ra)
+    const first = angular ? axis.clone().negate() : axis.clone().cross(armA)
     const second = angular ? axis : rb.clone().cross(axis)
     const dot = (x: Change): number =>
       linear.dot(x.linear) * (a.invMass + b.invMass) + first.dot(x.first) + second.dot(x.second)
@@ -104,7 +104,22 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       a.spin.addScaledVector(response.first, impulse)
       b.spin.addScaledVector(response.second, impulse)
     }
-    return { response, diagonal, dot, speed, push, error, couple }
+    // Use the original mount Jacobian for a simultaneous correction.
+    // ImpulseRow pushes its first body positively, hence the reversed order.
+    function bilateral() {
+      const normal = angular ? angularRow(b, a, axis) : impulseRow(b, a, rb, armA, axis)
+      return {
+        normal,
+        target: 0,
+        compliance: 0,
+        bilateral: true,
+        record() {
+          if (reaction)
+            (angular ? reaction.couple : reaction.linear).addScaledVector(axis, normal.total())
+        },
+      }
+    }
+    return { response, diagonal, dot, speed, push, error, couple, angular, bilateral }
   }
   for (let i = config.type === 'slider' ? 1 : 0; i < 3; i++)
     locked.push(row(axes[i], false, delta.dot(axes[i])))
@@ -162,12 +177,24 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       (b.moment ? second.dot(b.moment) : 0)
     )
   }
+  // Avoid switching solver paths on roundoff at the stop.
+  const interior = (x: number) => !limits || (x > limits[0] + 1e-10 && x < limits[1] - 1e-10)
   const speedBefore = observe && motor && axial ? axial.speed() : 0
   let exponential: NonNullable<Reaction['control']>['exponential']
   let applied = 0,
     stopped = 0
   return {
     locked,
+    a,
+    b,
+    passive: !motor && interior(value),
+    insideTravel:
+      limits && axial
+        ? (h: number) => {
+            const next = value + h * axial.speed()
+            return stopped === 0 && interior(next)
+          }
+        : undefined,
     resetImpulses() {
       applied = stopped = 0
     },
@@ -384,6 +411,54 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     },
   }
 }
+// Scalar passes can leave substantial speed on locked axes when a light
+// body joins heavy neighbors. Only correct isolated passive components.
+// A motor, travel limit or contact needs its own coupled response.
+function refineLocked(
+  h: number,
+  constraints: ReturnType<typeof block>[],
+  contacts?: ReturnType<typeof constraint>[],
+) {
+  const unresolved = (c: ReturnType<typeof block>) =>
+    c.passive && c.locked.some((row) => Math.abs(row.speed()) > 1e-9)
+  if (constraints.length < 2 || !constraints.some(unresolved)) return
+  const touching = new Set<object>()
+  for (const c of contacts ?? []) {
+    if (c.normal.a.invMass) touching.add(c.normal.a)
+    if (c.normal.b.invMass) touching.add(c.normal.b)
+  }
+  for (const group of contactGroups(constraints, (c) => [c.a, c.b].filter((body) => body.invMass))) {
+    if (
+      group.length < 2 ||
+      !group.some(unresolved) ||
+      group.some(
+        (c) =>
+          !c.passive || (c.insideTravel && !c.insideTravel(h)) || touching.has(c.a) || touching.has(c.b),
+      )
+    )
+      continue
+    const rows = group.flatMap((c) => c.locked.map((row) => row.bilateral()))
+    // A neighboring correction may engage an initially idle stop. In that
+    // case keep the entire scalar solution, including its recorded reactions.
+    const guarded = group.filter((c) => c.insideTravel)
+    const saved = guarded.length
+      ? Array.from(new Set(group.flatMap((c) => [c.a, c.b])), (body) => ({
+          body,
+          velocity: body.velocity.clone(),
+          spin: body.spin.clone(),
+        }))
+      : []
+    if (!refineNormals(rows)) continue
+    if (guarded.some((c) => !c.insideTravel!(h))) {
+      for (const { body, velocity, spin } of saved) {
+        body.velocity.copy(velocity)
+        body.spin.copy(spin)
+      }
+      continue
+    }
+    for (const row of rows) row.record()
+  }
+}
 function add(change: Change, response: Change, scale: number) {
   change.linear.addScaledVector(response.linear, scale)
   change.first.addScaledVector(response.first, scale)
@@ -582,6 +657,7 @@ export function nativeJoints(
         })
       for (let pass = 0; pass < (constraints.length > 1 ? 16 : 1); pass++)
         for (const constraint of constraints) constraint.velocity(h)
+      refineLocked(h, constraints)
       kick(-h / 2)
     },
     attached: (a: Body) => attached.has(a.instance.owner),
@@ -608,6 +684,9 @@ export function nativeJoints(
         peakFactorEntries: number
       },
       index: number,
+      subdivision: number,
+      within: number,
+      record: PhysicsInput['onJointResidual'],
     ) {
       const contacts = groups.length === 1 ? groups[0] : groups.flat()
       const sink = typeof observations === 'function' ? observations : observations?.atStep(index)
@@ -664,6 +743,23 @@ export function nativeJoints(
           if (i + 1 === passes) stats.velocityLimitHits++
         }
       }
+      if (blocks.length > 1)
+        refineLocked(
+          h,
+          blocks.map((b) => b.constraint),
+          contacts,
+        )
+      if (record)
+        for (const { joint, constraint } of blocks) {
+          let linear = 0,
+            angular = 0
+          for (const row of constraint.locked) {
+            const speed = row.speed()
+            if (row.angular) angular += speed * speed
+            else linear += speed * speed
+          }
+          record(index, subdivision, within, joint.name, Math.sqrt(linear), Math.sqrt(angular))
+        }
       if (sink && capture && blocks.length) {
         const joints = blocks.map((b) => b.constraint.reaction(b.target))
         sink({ seconds: h, bodies: capture(joints), joints })

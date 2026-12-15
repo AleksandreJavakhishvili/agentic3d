@@ -131,6 +131,7 @@ export async function traceGame(
   const log = options.impactLog && impactLog(frame.scene, options.impactLog)
   const session = await createSession(frame, {
     onJointSolve,
+    jointResiduals: stop?.kind === 'jointResidual' ? stop : undefined,
     jointStop: stop?.kind === 'joint' ? stop : undefined,
     onImpact: log?.record,
     energy,
@@ -226,6 +227,7 @@ export async function traceGame(
       }
       if (sensorStop) breakpoint = sensorStop(tick)
       if (verification) breakpoint = verification.inspect()
+      if (stop?.kind === 'jointResidual') breakpoint = session.jointResiduals!.hit()
       if (contact && stop?.kind === 'selfContact')
         breakpoint = contact(tick, session.selfContact(stop.entity))
       if (contact && stop?.kind === 'contact') breakpoint = contact(tick, session.touching(...stop.pair))
@@ -242,6 +244,7 @@ export async function traceGame(
       count,
       nextOffset: offset + limit < count ? offset + limit : null,
       ...(observe.length ? { peaks: monitor.peaks } : {}),
+      ...(session.jointResiduals ? { jointResiduals: session.jointResiduals.summary() } : {}),
       ...(verification ? { impactAudit: verification.summary() } : {}),
       breakpoint: breakpoint as Entry | SimulationHit | null,
     }

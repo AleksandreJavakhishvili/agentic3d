@@ -136,12 +136,15 @@ class ImpulseRow {
     ra: Vector3,
     rb: Vector3,
     private readonly axis: Vector3,
+    angular?: Vector3,
   ) {
-    this.crossA = new Vector3().crossVectors(ra, axis)
-    this.crossB = new Vector3().crossVectors(rb, axis)
+    this.crossA = angular ?? new Vector3().crossVectors(ra, axis)
+    this.crossB = angular ?? new Vector3().crossVectors(rb, axis)
     this.spinA = torque(a, this.crossA)
     this.spinB = torque(b, this.crossB)
-    this.mass = 1 / (a.invMass + b.invMass + this.crossA.dot(this.spinA) + this.crossB.dot(this.spinB))
+    this.mass =
+      1 /
+      ((angular ? 0 : a.invMass + b.invMass) + this.crossA.dot(this.spinA) + this.crossB.dot(this.spinB))
   }
   // Relative speed induced here by one unit of impulse on another row.
   // Both linear and angular responses change sign at the second endpoint.
@@ -218,6 +221,10 @@ class ImpulseRow {
 }
 export function impulseRow(a: Body, b: Body, ra: Vector3, rb: Vector3, axis: Vector3) {
   return new ImpulseRow(a, b, ra, rb, axis)
+}
+export function angularRow(a: Body, b: Body, axis: Vector3) {
+  const zero = new Vector3()
+  return new ImpulseRow(a, b, zero, zero, zero, axis)
 }
 export function contactBasis(n: Vector3) {
   const tangent = new Vector3()

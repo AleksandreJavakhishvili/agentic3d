@@ -38,17 +38,6 @@ export const impactLogSchema = z
     'Rigid contact impulses in time order, including repeated contacts and unsampled ticks. Times are solver times.',
   )
 
-// Zero-based integration index and normalized time in this substep.
-export function impactTime(index: number, substeps: number, dt: number, within: number) {
-  const local = index % substeps
-  return {
-    tick: Math.floor(index / substeps) + 1,
-    substep: local + 1,
-    fraction: (local + within) / substeps,
-    seconds: (index + within) * dt,
-  }
-}
-
 export type ImpactEvent = {
   tick: number
   substep: number

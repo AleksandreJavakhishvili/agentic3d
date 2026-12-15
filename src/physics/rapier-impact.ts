@@ -1,7 +1,8 @@
+import { solverTime } from './solver-time.js'
 import RAPIER from '@dimforge/rapier3d-compat'
 import { Quaternion, Vector3 } from 'three'
 import type { PhysicsInput } from '../physics.js'
-import { impactTime, type ImpactSink, type ImpactEvent } from './impact-log.js'
+import type { ImpactSink, ImpactEvent } from './impact-log.js'
 
 type Part = {
   body: RAPIER.RigidBody
@@ -80,7 +81,7 @@ export function rapierImpacts(
         pairs.push((a && !b) || (a === b && i < j) ? [i, j] : [j, i])
       })
       if (!emit) return
-      const clock = impactTime(step, substeps, dt, subdivision / count)
+      const clock = solverTime(step, substeps, dt, subdivision / count)
       if (subdivision === count) step++
       const events: ImpactEvent[] = []
       for (const [i, j] of pairs.sort(([a, b], [c, d]) => a - c || b - d)) {

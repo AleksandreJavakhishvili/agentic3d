@@ -1,4 +1,4 @@
-import { impactTime } from './impact-log.js'
+import { solverTime } from './solver-time.js'
 import { nativeJoints } from './native-joints.js'
 import { colliderGroups, compoundMass } from './compound.js'
 import { pairRestitution, atSpeed } from './restitution.js'
@@ -179,6 +179,7 @@ export const backend: PhysicsBackend = {
     onContact,
     onImpact,
     onJointSolve,
+    onJointResidual,
     auditSubsteps = 0,
   }) {
     const groups = onContact || onJointSolve ? colliderGroups(instances) : undefined
@@ -199,7 +200,7 @@ export const backend: PhysicsBackend = {
       within: number,
       hit?: SweepHit,
     ) {
-      const { tick, substep, fraction, seconds } = impactTime(
+      const { tick, substep, fraction, seconds } = solverTime(
         integrationStep - 1,
         auditSubsteps,
         dt,
@@ -404,7 +405,7 @@ export const backend: PhysicsBackend = {
       }
       for (const [body, proxy] of copies) if (body.invMass) body.position.add(proxy.velocity)
     }
-    function integrate(h: number, externalLoads: boolean) {
+    function integrate(h: number, externalLoads: boolean, subdivision: number, within: number) {
       resting.clear()
       travelPredictor?.predictTravel(h)
       stats.substeps++
@@ -550,7 +551,7 @@ export const backend: PhysicsBackend = {
           else for (const row of group) independent.push(row)
         }
         solveContacts(independent, supported)
-        mounts.velocity(h, linked, stats, integrationStep - 1)
+        mounts.velocity(h, linked, stats, integrationStep - 1, subdivision, within, onJointResidual)
       } else solveContacts(constraints, supported)
       audit?.finish()
       // The ballistic prediction includes gravity over h but no friction.
@@ -765,7 +766,7 @@ export const backend: PhysicsBackend = {
             for (const { b, target, start, origin } of paths)
               drive(b, start, origin, target, end / count, dt)
             if (audit) beginAudit(audit, subdivision, end / count, split?.witness)
-            integrate(h, !!external?.size)
+            integrate(h, !!external?.size, subdivision, end / count)
             stepCloth(h, g, dt, end === count)
             if (end < count) interior?.(end / count)
             elapsed = end

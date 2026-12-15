@@ -1,3 +1,8 @@
+import {
+  monitorJointResiduals,
+  type JointResidualStop,
+  type JointResidualSink,
+} from './physics/joint-residual.js'
 import { jointMonitor, type JointThreshold } from './physics/joint-crossing.js'
 import { rotationAxis } from './physics/rotation-axis.js'
 import {
@@ -311,6 +316,7 @@ export type PhysicsInput = Omit<
   onImpact?: ImpactSink
   onContact?: ContactSink
   onJointSolve?: JointObserver
+  onJointResidual?: JointResidualSink
 }
 type Transforms = Record<string, number[]>
 type Impulse = [number, number, number]
@@ -391,6 +397,7 @@ export async function openPhysics(
     onEnergy?: (reading: EnergyReading) => void
     onMotor?: MotorSink
     onJointSolve?: JointObserver
+    jointResiduals?: boolean | JointResidualStop
     jointWatches?: readonly JointThreshold[]
     auditSprings?: boolean
     auditImpacts?: boolean
@@ -427,6 +434,13 @@ export async function openPhysics(
       throw Error('Fiber certificate requires ccd and a listed solidContacts target')
     if (link >= layer.count * 2 || substep > count) throw Error('Fiber link or substep outside scene')
   }
+  const stop = typeof options.jointResiduals === 'object' ? options.jointResiduals : undefined
+  const canCheck = input.backend === 'native' && input.joints?.length
+  if (stop && !canCheck) throw Error('Joint residual breakpoints require native joints')
+  if (stop?.joint !== undefined && !input.joints?.some((j) => j.name === stop.joint))
+    throw Error('Unknown joint ' + stop.joint)
+  const residuals =
+    options.jointResiduals && canCheck ? monitorJointResiduals(dt, count, stop) : undefined
   const integration = {
     ...input,
     instances: instances.map((b) => (b.config.sensor ? { ...b, groups: 0 } : b)),
@@ -435,6 +449,7 @@ export async function openPhysics(
     onImpact: options.onImpact,
     onContact: options.onContact,
     onJointSolve: options.onJointSolve,
+    onJointResidual: residuals?.record,
   }
   const fleet = vehicles(frame, integration)
   const springs = springSystem(frame, integration)
@@ -632,6 +647,7 @@ export async function openPhysics(
         ]),
       ),
     hasJoints: !!input.joints?.length,
+    jointResiduals: residuals,
     setMotorTarget(name: string, target: number) {
       check()
       validateMotorTarget(input.joints?.find((j) => j.name === name)?.config, target)
@@ -932,6 +948,7 @@ export async function simulate(
   const world: PhysicsWorld = await openPhysics(frame, {
     onImpact: log?.record,
     onJointSolve: options.onJointSolve,
+    jointResiduals: options.stop?.kind === 'jointResidual' ? options.stop : options.profile,
     jointWatches: options.stop?.kind === 'joint' ? [options.stop] : undefined,
     onEnergy: probe
       ? (r) => {
@@ -1003,6 +1020,7 @@ export async function simulate(
       if (fiberStop) breakpoint = fiberStop(step)
       if (sensorStop) breakpoint = sensorStop(step)
       if (verification) breakpoint = verification.inspect()
+      if (stop?.kind === 'jointResidual') breakpoint = world.jointResiduals!.hit()
       if (contact && stop?.kind === 'selfContact')
         breakpoint = contact(step, world.selfContact(stop.entity))
       const sample = step % stride === 0 || step === steps
@@ -1027,6 +1045,7 @@ export async function simulate(
       frames,
       ...(observe.length ? { peaks: monitor.peaks } : {}),
       ...(stop ? { breakpoint } : {}),
+      ...(world.jointResiduals ? { jointResiduals: world.jointResiduals.summary() } : {}),
       ...(verification ? { impactAudit: verification.summary() } : {}),
       ...(log ? { impactLog: log.result() } : {}),
       ...(pair
