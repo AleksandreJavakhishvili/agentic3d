@@ -1244,3 +1244,132 @@ test('cylinder contacts, directional support and arc bounds agree across native 
     }
   }
 })
+
+test('discrete pass preserves fixed-first contacts on native and WASM across pages and dense overflow', () => {
+  for (const dense of [false, true]) {
+    const fixed = 90,
+      n = 180,
+      stride = 21,
+      header = 10,
+      record = 56
+    const output = header + stride * n + 1 + 32 * (n - fixed)
+    const hosts = [
+      fixedBatch('contacts_v1', output + 3 * record),
+      fixedBatch('contacts_v1', output + 3 * record, wasm),
+    ]
+    for (const host of hosts) {
+      const row = host.packet
+      row.set([fixed, n, 1, 0, 0.01, -1])
+      // Disable one, mask another, and exclude one joint and one owner pair.
+      row[header + stride * n] = (fixed + 3) * n + 3
+      for (let i = 0; i < n; i++) {
+        const lane = i % fixed,
+          at = header + i * stride,
+          moving = i >= fixed
+        const kind = moving ? Math.floor(lane / 3) % 3 : lane % 3
+        row.set(
+          [
+            lane * 10,
+            0,
+            moving ? 1.75 : 0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            1,
+            kind,
+            i === fixed + 4 ? 4 : i,
+            i === fixed + 2 ? 131074 : 65537,
+            Number(moving),
+            0,
+            0,
+            moving ? -1 : 0,
+            0,
+            0.5,
+            Number(kind === 1),
+            i === fixed + 1 ? -1 : dense ? 2000 : 2,
+          ],
+          at,
+        )
+      }
+    }
+    const lanes = []
+    let checks = 0
+    for (let page = 0; page < 40; page++) {
+      const count = hosts[0].run()
+      assert.equal(hosts[1].run(), count)
+      assert.ok(count >= 0 && count <= 3)
+      const row = hosts[0].packet
+      assert.deepEqual(hosts[1].packet, row)
+      assert.equal(row[6], dense ? -1 : 89)
+      checks += row[7]
+      for (let k = 0; k < count; k++) {
+        const at = output + k * record,
+          j = row[at + 1]
+        lanes.push(j)
+        assert.equal(row[at], fixed + j)
+        assert.ok(row[at + 2] > 0)
+        assert.equal(row[at + 3], 0.375)
+        assert.equal(row[header + (fixed + j) * stride + 2], 2.125)
+      }
+      if (row[5] === -2) break
+    }
+    assert.deepEqual(
+      lanes,
+      Array.from({ length: 90 }, (_, i) => i).filter((i) => i === 0 || i >= 5),
+    )
+    assert.equal(hosts[0].packet[5], -2)
+    assert.equal(dense ? checks > 1000 : checks === 86, true)
+  }
+})
+
+test('host-deferred mesh and material contacts resume at the next pair with corrected poses', () => {
+  for (const module of [undefined, wasm]) {
+    const event = 10 + 4 * 21
+    const batch = fixedBatch('contacts_v1', event + 4 * 56, module)
+    batch.packet.set([3, 4, 0, 0, 0.01, -1])
+    for (let i = 0; i < 4; i++) {
+      batch.packet.set(
+        [
+          [0, 3.75, -0.4, 1.5][i],
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          i === 0 ? 3 : 1,
+          i,
+          65537,
+          Number(i === 3),
+          0,
+          0,
+          0,
+          0,
+          i === 1 ? -1 : 0,
+          1,
+          1,
+        ],
+        10 + 21 * i,
+      )
+    }
+    assert.equal(batch.run(), 1)
+    assert.equal(batch.packet[event + 2], -1)
+    const mover = 10 + 3 * 21
+    batch.packet[mover] = 2
+    assert.equal(batch.run(), 1)
+    assert.equal(batch.packet[event + 1], 1)
+    assert.equal(batch.packet[event + 3], -1)
+    assert.equal(batch.packet[event + 7], 0.25)
+    batch.packet[mover] = 1.5
+    assert.equal(batch.run(), 1)
+    assert.equal(batch.packet[event + 1], 2)
+    assert.ok(Math.abs(batch.packet[mover] - 1.6) < 1e-12)
+    assert.equal(batch.packet[5], -2)
+  }
+})

@@ -13,7 +13,7 @@ import { normalGroups, refineNormals } from './normal-block.js'
 import { impactAudit } from './impact-audit.js'
 import { clothSystem } from './native-cloth.js'
 import { canCollide } from './layers.js'
-import { makeSweep } from './broadphase.js'
+import { contactPass } from './contact-pass.js'
 import { constraint, impulseRow, massProperties, torque, bodyProperties } from './impulse.js'
 import type { Manifold } from './contact.js'
 import { type Matrix3, Matrix4, Quaternion, Vector3 } from 'three'
@@ -179,7 +179,6 @@ export const backend: PhysicsBackend = {
       pairChecks: 0,
       narrowPhaseTests: 0,
     }
-    const sweep = makeSweep(fixed, moving)
     const mounts = joints?.length
       ? nativeJoints(joints, roots, onJointSolve, stats, (b) =>
           b.instance.assembly
@@ -188,6 +187,7 @@ export const backend: PhysicsBackend = {
             : undefined,
         )
       : undefined
+    const collisions = contactPass(fixed, moving, mounts?.exclusions)
     const schedule = tickSchedule(mobile, dt, motorStepLimit, mounts)
     const travelPredictor = mounts?.travel
     const crossings = rigidCrossings(
@@ -328,36 +328,18 @@ export const backend: PhysicsBackend = {
       const rolling = new Map<Body, { normal: Vector3; velocity: Vector3; spin: Vector3 } | null>()
       const gravityThreshold = 2 * g.length() * h
       for (let pass = 0; pass < (hasAngularContacts ? 24 : 6); pass++) {
-        const rows = sweep?.()
-        if (rows) stats.sweepPasses++
-        else stats.directPasses++
         let penetrations = false
-        for (let i = 0; i < moving.length; i++) {
-          const a = moving[i]
-          if (!a.enabled) continue
-          const pair = (b: Body, index: number) => {
-            if (
-              a.instance.owner === b.instance.owner ||
-              !b.enabled ||
-              mounts?.excluded(a, b) ||
-              !canCollide(a.groups, b.groups)
-            )
-              return
-            stats.pairChecks++
-            if (a.position.distanceToSquared(b.position) > (a.bound + b.bound + 2e-8) ** 2) return
-            stats.narrowPhaseTests++
-            const key = i * bodies.length + index
-            // Later position passes need updated separation, but the solver
-            // has already captured this pair's contact points.
-            const first = !resolved.has(key)
-            const c = contact(a, b, first, supportGap)
-            if (!c) return
+        collisions(
+          h,
+          gravityThreshold,
+          externalLoads,
+          supportGap,
+          resolved,
+          stats,
+          (a, b, key, c, first, threshold, correction) => {
             if (!contacts.has(key))
               contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
             if (c.overlap > 1e-7) penetrations = true
-            const threshold = externalLoads
-              ? 2 * h * Math.max(a.acceleration.length(), b.acceleration.length())
-              : gravityThreshold
             const { n, overlap } = c
             const approach = b.travel.dot(n) - a.travel.dot(n)
             const elasticity = pairRestitution(a.instance.config, b.instance.config)
@@ -418,28 +400,19 @@ export const backend: PhysicsBackend = {
                 }
                 constraints.push(row)
               }
-              resolved.add(key)
             }
-            const depth = Math.max(0, overlap)
-            const bounce =
-              first && approach >= depth - 1e-9 && approach > threshold * h
-                ? atSpeed(elasticity, approach / h)
-                : 0
-            const correction = (depth * (1 + bounce)) / (a.invMass + b.invMass)
+            if (correction < 0) {
+              const depth = Math.max(0, overlap)
+              const bounce =
+                first && approach >= depth - 1e-9 && approach > threshold * h
+                  ? atSpeed(elasticity, approach / h)
+                  : 0
+              correction = (depth * (1 + bounce)) / (a.invMass + b.invMass)
+            }
             translate(a, n, correction * a.invMass)
             translate(b, n, -correction * b.invMass)
-          }
-          if (rows) {
-            for (let k = rows[i]; k < rows[i + 1]; k++) {
-              const j = rows[k]
-              if (j < fixed.length) pair(fixed[j], moving.length + j)
-              else pair(moving[j - fixed.length], j - fixed.length)
-            }
-          } else {
-            for (let j = 0; j < fixed.length; j++) pair(fixed[j], moving.length + j)
-            for (let j = i + 1; j < moving.length; j++) pair(moving[j], j)
-          }
-        }
+          },
+        )
         if (!penetrations) break
         if (mounts) {
           if (pass === 0 && gaps.length > 1) closeGaps(gaps, mounts.drivingBodies())
@@ -625,7 +598,7 @@ export const backend: PhysicsBackend = {
       firstViolation: audit?.firstViolation,
       diagnostics: () => ({
         ...stats,
-        ...(sweep && { broadphase: sweep.execution }),
+        ...(collisions.execution && { broadphase: collisions.execution }),
         ...(audit && { impacts: audit.snapshot() }),
       }),
       contacts: () =>

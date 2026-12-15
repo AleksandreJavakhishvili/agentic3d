@@ -204,6 +204,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| crossing::mesh::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn contacts_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| contacts::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn earliest_v1() -> i32 {
         PACKET.with_borrow_mut(|p| crossing::world::run(p))
     }
@@ -262,6 +266,7 @@ mod solver_wasm {
 }
 
 mod band;
+mod contacts;
 mod friction;
 thread_local! {static FRICTION:RefCell<friction::Solver>=RefCell::new(friction::Solver::default());}
 fn friction_solve(packet: &mut [f64], refine: bool) -> i32 {
@@ -354,6 +359,11 @@ pub fn cylinders_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "mesh_v1")]
 pub fn mesh_v1(packet: Packet<'_>) -> i32 {
     crossing::mesh::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "contacts_v1")]
+pub fn contacts_v1(packet: Packet<'_>) -> i32 {
+    contacts::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "earliest_v1")]

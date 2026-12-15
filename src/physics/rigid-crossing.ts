@@ -1,3 +1,4 @@
+import { collisionOwners } from './collision-owners.js'
 import { meshEntry, meshArcEntry } from './mesh-contact.js'
 import { arcEntry, rotationBounds } from './arc-crossing.js'
 import { changesOrientation } from './cylinder-crossing.js'
@@ -48,19 +49,10 @@ export function rigidCrossings(
   if (!movers.some((p) => p.ccd) || movers.length + supports.length < 2) return
   const paths = [...supports, ...movers]
   const n = paths.length
-  const owners = new Map<string, number>()
-  for (const { body } of paths)
-    if (!owners.has(body.instance.owner)) owners.set(body.instance.owner, owners.size)
-  const links: number[] = []
-  excluded?.forEach((others, owner) => {
-    const i = owners.get(owner)
-    if (i === undefined) return
-    for (const other of others) {
-      const j = owners.get(other)
-      if (j !== undefined) links.push(i * n + j)
-    }
-  })
-  links.sort((a, b) => a - b)
+  const { owners, links } = collisionOwners(
+    paths.map((p) => p.body),
+    excluded,
+  )
   // Immutable geometry and joint exclusions remain resident across queries.
   const stride = 21,
     header = 7,

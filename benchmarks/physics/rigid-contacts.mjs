@@ -1,0 +1,91 @@
+// Optional trusted pre-dispatch studio checkout with matching compiled addon.
+import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { readFileSync } from 'node:fs'
+import { evaluate } from '../../src/scene.ts'
+import { openPhysics } from '../../src/physics.ts'
+
+const old = process.argv[2]
+  ? (await import(pathToFileURL(resolve(process.argv[2], 'src/physics.ts')).href)).openPhysics
+  : undefined
+const load = (name) =>
+  JSON.parse(readFileSync(new URL('../../examples/' + name + '.json', import.meta.url), 'utf8'))
+function lanes(n) {
+  const base = load('physics')
+  const parts = {},
+    bodies = {}
+  for (let i = 0; i < n; i++) {
+    for (const moving of [false, true]) {
+      const name = (moving ? 'moving' : 'fixed') + i
+      const shape = ['box', 'sphere', 'cylinder'][(moving ? Math.floor(i / 3) : i) % 3]
+      parts[name] = {
+        shape,
+        material: 'brass',
+        dimensions: [2, 2, 2],
+        position: [i * 5, 0, moving ? 2 : 0],
+      }
+      bodies[name] = { shape, type: moving ? 'dynamic' : 'fixed', restitution: 0, friction: 0 }
+    }
+  }
+  return {
+    ...base,
+    parts,
+    physics: { backend: 'native', gravity: [0, 0, -10], dt: 1 / 120, substeps: 1, bodies },
+  }
+}
+async function compare(name, scene, steps, timed = false) {
+  scene.physics.backend = 'native'
+  const frame = evaluate(scene)
+  const world = await openPhysics(frame)
+  const reference = old ? await old(frame) : undefined
+  try {
+    let contacts = 0
+    for (let i = 0; i < steps; i++) {
+      world.step()
+      reference?.step()
+      contacts += world.contacts().length
+      if (reference) {
+        assert.deepEqual(world.contacts(), reference.contacts(), name + ' contacts at ' + i)
+        assert.deepEqual(world.transforms(), reference.transforms(), name + ' transforms at ' + i)
+        assert.deepEqual(world.diagnostics(), reference.diagnostics(), name + ' diagnostics at ' + i)
+      }
+    }
+    const report = { name, steps, contacts, compared: !!reference }
+    if (timed) {
+      const runs = reference
+        ? [
+            ['currentMs', world],
+            ['previousMs', reference],
+          ]
+        : [['currentMs', world]]
+      const times = { currentMs: [], previousMs: [] }
+      for (let i = 0; i < 9; i++) {
+        for (const [key, w] of runs) {
+          const start = performance.now()
+          for (let tick = 0; tick < 50; tick++) w.step()
+          if (i >= 2) times[key].push(performance.now() - start)
+        }
+        runs.reverse()
+      }
+      for (const [key] of runs) report[key] = times[key].sort((a, b) => a - b)[3]
+      if (reference) assert.deepEqual(world.transforms(), reference.transforms())
+    }
+    console.log(JSON.stringify(report))
+  } finally {
+    world.free()
+    reference?.free()
+  }
+}
+for (const name of [
+  'contact-stress',
+  'ring-drop',
+  'guided-payload',
+  'return-trip',
+  'counterweight',
+  'twin-impact',
+  'tempo',
+  'skywell',
+])
+  await compare(name, load(name), 64)
+for (const n of [9, 90]) await compare('lanes-' + n, lanes(n), 20, true)
