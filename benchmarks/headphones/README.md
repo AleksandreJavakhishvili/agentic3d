@@ -89,3 +89,26 @@ The Blender repeat GLB was 4,908,732 B. The three designs have different geometr
 To reproduce the historical baseline, run the three repeat generators with the engine at commit `1fd67db` in a separate checkout. Preserve the resulting scene JSON and GLBs in their corresponding repeat directories when running the current engine. From the studio root run `node --import tsx benchmarks/headphones/packing.ts /tmp/packed-headphones`. The script re-exports the two Agentic3D scenes and compares primitive attribute and index bytes, accessor metadata, meshes, nodes and materials to the inputs. It requires zero glTF validation errors and warnings. See [the recorded results](packing.json). Using newly generated inputs with the current engine tests repeatability and will show no further reduction.
 
 Open `full-3d.html`, `subject-3d.html` or `blender-3d.html` in the output directory for standalone reviews in the same lighting. The Blender review embeds the existing file without conversion.
+
+## Bounded detail
+
+We compared the same two repeat scenes at full detail and with a 0.1 mm maximum displacement at a delivered height of 200 mm. Both variants use the same lossless packing. The opt-in [Rust grid reduction](../../docs/SHOT.md#bounded-detail-reduction) ran on closed grids. Native and WebAssembly reports agreed. Both reduced GLBs had zero validation errors or warnings.
+
+| Model | Triangles before → after | GLB bytes before → after | Worst displacement | Median open before → after | Median redraw before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Full model | 460,800 → 345,600 | 4,699,324 → 3,329,756 | 0.0977 mm | 238.35 → 193.60 ms | 0.6 → 0.6 ms |
+| Automatic subject | 1,271,592 → 381,672 | 14,848,608 → 4,192,348 | 0.0987 mm | 532.60 → 226.25 ms | 0.9 → 1.0 ms |
+
+[Image measurements](detail.json) cover the initial view and two matching camera drags per design. Across these six full-canvas comparisons, at most 0.31% of pixels changed by more than 10 out of 255 in any RGB channel. Background contributes unchanged pixels. No close-up or appearance guarantee follows from these measurements.
+
+[Opening time](open.json) runs from local file navigation to the first rendered frame with a synchronous one-pixel readback. A warm Chrome process opened fresh pages six times per file in alternating order after a warm-up pass. [Redraw time](redraw.json) uses 60 measurements per file across two pages, changing environment rotation after six warm-up draws on each. It includes event dispatch, rendering and a synchronous readback. The 800 × 685 canvas used Chrome on an Apple M5 Max. Opening improved here. Redraw medians were similar and do not show a consistent speedup. These timings do not measure offline ray tracing, frame rate or Blender performance.
+
+After building the native and WASM modules and generating both repeat scenes, run from the studio root with Chrome installed
+
+```sh
+node --import tsx benchmarks/headphones/detail.ts /tmp/headphone-detail
+node benchmarks/headphones/open.mjs /tmp/headphone-detail
+node benchmarks/headphones/redraw.mjs /tmp/headphone-detail
+```
+
+Open the emitted `full-exact.html`, `full-light.html`, `subject-exact.html` and `subject-light.html` to review the exported assets. Use wireframe to see the retained geometry.

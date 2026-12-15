@@ -244,6 +244,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| visibility::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn grid_lod_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| grid_lod::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn mesh_extents_v1() -> i32 {
         PACKET.with_borrow_mut(|p| mesh_packet::extents(p))
     }
@@ -368,6 +372,7 @@ mod ik;
 mod skin;
 mod visibility;
 mod mesh_packet;
+mod grid_lod;
 mod support;
 mod lattice;
 mod relax;
@@ -527,6 +532,11 @@ pub fn skin_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "visibility_v1")]
 pub fn visibility_v1(packet: Packet<'_>) -> i32 {
     visibility::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "grid_lod_v1")]
+pub fn grid_lod_v1(packet: Packet<'_>) -> i32 {
+    grid_lod::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "mesh_extents_v1")]

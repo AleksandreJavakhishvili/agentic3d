@@ -165,3 +165,17 @@ Set `product.review` to true in `export`, `compile_glb` or Compose `save` to wri
 For in-memory SDK use, `await productReview(await glb(frame, {product: {exclude: ['plinth']}}))` returns the HTML string. Use static self-contained product GLBs. The binary-only `glb` function writes no files.
 
 The exporter shares byte-identical geometry accessors across meshes, even when only triangle indices match. It compares the final encoded bytes after hashing and keeps index widths and attribute roles separate. This reduces transfer size without changing triangle count or material assignment. See [the headphone measurements](../benchmarks/headphones/README.md#lossless-geometry-packing).
+
+### Bounded detail reduction
+
+For a lighter static product, add `maxDeviationMm` inside `product`. The limit is in delivered millimetres after applying `heightMm`. Omit it to retain all triangles. The editable source, physics, ray-traced image and CAD geometry stay at their original resolution.
+
+```sh
+npm run -s x export '{"product":{"exclude":["plinth"],"heightMm":200,"maxDeviationMm":0.1,"review":true}}'
+```
+
+Inspect `product.detail` in the export manifest, Compose result or `compile_glb` response. The source and output triangle counts include all selected instances. The report also gives the number of distinct reduced meshes and largest measured deviation. Check the standalone review before delivery. The geometric bound does not guarantee matching highlights, thin clearances, nonintersection or unchanged contact between parts.
+
+The Rust kernel recognizes consistently triangulated rectangular grids wrapping along both axes, including closed tubular sweeps with smooth normals. It tests integer strides of 8, 4 and 2, keeping at least eight samples per axis, both seam connections and the retained vertices' normals. Each stride must divide both dimensions. It rejects degenerate faces and local orientation reversals. Meshes touching either end of the selection's vertical extent, other topologies, open or sliced tubes and unsupported grids keep their original geometry. All selected instances sharing a mesh must pass at the same stride.
+
+The reference is the original GLB's float32 positions, with the output transforms applied. Equal strides align coarse triangle diagonals with the fine grid. Over each fine triangle the difference of corresponding positions is affine. Its norm is bounded by the maximum at that triangle's vertices by convexity. Checking every vertex therefore bounds the entire corresponding surface in both directions, subject to numerical roundoff. See [measurement and limitations](../benchmarks/headphones/README.md#bounded-detail).

@@ -130,7 +130,7 @@ export async function encodeGlb(
     return add(positions, { min, max })
   }
   function geometry(key: string) {
-    const g = model.meshes[key]
+    const g = selection?.reduced.get(key) ?? model.meshes[key]
     const positions = new Float32Array(g.positions)
     const attributes: Record<string, number> = { POSITION: addPosition(positions) }
     if (g.normals) attributes.NORMAL = add(new Float32Array(g.normals))

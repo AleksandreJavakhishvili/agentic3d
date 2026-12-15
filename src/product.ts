@@ -1,10 +1,17 @@
 import { z } from 'zod'
 import { meshPacket } from './mesh-packet.js'
-import type { Model } from './types.js'
+import type { Model, Geometry } from './types.js'
 
 const names = z.array(z.string().min(1)).min(1).max(100000)
 export const productSchema = z
   .strictObject({
+    maxDeviationMm: z
+      .number()
+      .positive()
+      .optional()
+      .describe(
+        'Allow closed grid meshes to be simplified within this output-space displacement in mm. Preserves top and bottom meshes.',
+      ),
     review: z.boolean().optional().describe('Also write a standalone HTML viewer for the exported GLB'),
     include: names.optional().describe('Only these evaluated object IDs'),
     exclude: names.optional().describe('Omit these evaluated object IDs, e.g. floor or backdrop'),
@@ -19,8 +26,8 @@ export const productSchema = z
   )
 export type ProductOptions = z.input<typeof productSchema>
 
-export function productSelection(model: Model, options: ProductOptions) {
-  const { include, exclude, heightMm } = productSchema.parse(options)
+export function productSelection(model: Model, options: ProductOptions, module?: WebAssembly.Module) {
+  const { include, exclude, heightMm, maxDeviationMm } = productSchema.parse(options)
   if (include && exclude) throw Error('Choose include or exclude')
   const ids = new Set(include ?? exclude)
   for (const name of ids)
@@ -29,7 +36,7 @@ export function productSelection(model: Model, options: ProductOptions) {
     include ? ids.has(name) : !ids.has(name),
   )
   if (!selected.length) throw Error('Empty product selection')
-  const batch = meshPacket(model, selected, { kernel: 'mesh_extents_v1' })
+  const batch = meshPacket(model, selected, { kernel: 'mesh_extents_v1', module })
   if (batch.run() !== 0) throw Error('Invalid product geometry')
   const data = batch.packet
   let low = Infinity,
@@ -42,10 +49,55 @@ export function productSelection(model: Model, options: ProductOptions) {
   const scale = heightMm === undefined ? 1 : heightMm / sourceHeightMm
   if (!Number.isFinite(sourceHeightMm) || !Number.isFinite(scale) || scale <= 0)
     throw Error('Invalid product height')
+  const reduced = new Map<string, Geometry>()
+  const stats = { sourceTriangles: 0, triangles: 0, reducedMeshes: 0, worstDeviationMm: 0 }
+  if (maxDeviationMm !== undefined) {
+    // Gather all instances before reusing the shared WASM packet.
+    const groups = new Map<string, string[]>()
+    const locked = new Set<string>()
+    for (const [i, name] of selected.entries()) {
+      const key = model.objects[name].mesh
+      const group = groups.get(key) ?? []
+      group.push(name)
+      groups.set(key, group)
+      if (data[i * 8 + 2] <= low + 1e-9 || data[i * 8 + 5] >= high - 1e-9) locked.add(key)
+    }
+    for (const [key, names] of groups) {
+      const mesh = model.meshes[key]
+      stats.sourceTriangles += (mesh.indices.length / 3) * names.length
+      const { positions, normals, indices } = mesh
+      if (
+        !locked.has(key) &&
+        normals &&
+        indices.length === 2 * positions.length &&
+        positions.length >= 768
+      ) {
+        const task = meshPacket(model, names, {
+          kernel: 'grid_lod_v1',
+          module,
+          prefix: [maxDeviationMm, scale, normals.length],
+          suffix: normals,
+        })
+        if (task.run() !== 0) throw Error('Invalid product grid ' + key)
+        const out = task.packet
+        const n = out[0]
+        if (n > 0) {
+          const read = (start: number, end: number) =>
+            Array.from(out.subarray(2 + start * n, 2 + end * n))
+          reduced.set(key, { positions: read(0, 3), normals: read(3, 6), indices: read(6, 12) })
+          stats.worstDeviationMm = Math.max(stats.worstDeviationMm, out[1])
+        }
+      }
+      stats.triangles += ((reduced.get(key) ?? mesh).indices.length / 3) * names.length
+    }
+    stats.reducedMeshes = reduced.size
+  }
   return {
+    reduced,
     selected: new Set(selected),
     report: {
       ...options,
+      ...(maxDeviationMm !== undefined && { detail: stats }),
       sourceHeightMm,
       scale,
       instances: selected.length,

@@ -8,7 +8,7 @@ export function meshPacket(
   model: Model,
   names: string[],
   options: {
-    kernel: 'mesh_extents_v1' | 'support_v1' | 'visibility_v1'
+    kernel: 'grid_lod_v1' | 'mesh_extents_v1' | 'support_v1' | 'visibility_v1'
     prefix?: number[]
     suffix?: number[]
     minSize?: number
@@ -30,7 +30,8 @@ export function meshPacket(
   }
   const batch = fixedBatch(options.kernel, Math.max(size, minSize), options.module)
   const input = batch.packet
-  input.set([...prefix, meshIds.size, names.length, ...suffix])
+  input.set([...prefix, meshIds.size, names.length])
+  input.set(suffix, prefix.length + 2)
   let offset = header
   for (const mesh of meshIds.keys()) {
     const { positions, indices } = model.meshes[mesh]
