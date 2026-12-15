@@ -1177,6 +1177,8 @@ Add `"motionLimits":{"maxLinearMmS":1000,"maxAngularRadS":100}` to request [body
 
 New joint recordings also capture dynamic bodies’ [free drift](../verification/README.md#joint-free-drift) for each solver interval. With `motionLimits`, Lean checks speed during constant-acceleration travel and the rotation rate applied before position correction. Inspect `driftChecks` for coverage and `failedBody` on rejection. Earlier recordings retain endpoint-only motion checks.
 
+To bound the net difference between free drift and the solved pose, add `"correction":{"maxLinearMm":0.01,"maxAngularRad":0.001}` inside `motionLimits`. Inspect `peakCorrectionMm` and `peakCorrectionRad` to locate the largest differences. See [joint correction limits](../verification/README.md#joint-correction-limits) for the proof scope and a runnable example.
+
 To compare tolerances on identical samples, call [`review_joints`](../verification/README.md#review-saved-joint-observations) with the saved `packetId`, `sha256` and new `poseLimits` or `motionLimits`. The command checks a separate candidate without advancing the simulation or editing project history. Use the returned `certificate` for subsequent replay.
 
 The [energy monitor](#mechanical-energy) tracks native motor work. Rapier motor work is unavailable through the adapter. Use [joint impulse balances](../verification/README.md#joint-impulse-balances) to check the final native velocity solve against observed body motion. The separate contact certificates still exclude joints. The [tests](../tests/joints.test.ts) check motion, momentum transfer, limits, effort caps, rotated prefab placement, replay and offline input.

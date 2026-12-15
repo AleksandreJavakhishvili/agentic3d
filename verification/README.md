@@ -690,6 +690,24 @@ The report gives one `driftChecks` entry per dynamic body interval. The limits a
 
 The [regression tests](../tests/joint-motion.test.ts) exercise a 188.5 rad/s full turn and a 600 mm/s slider that reverses and returns to its origin within one tick. Endpoint checks alone accept both at limits of 1 rad/s and 1 mm/s. The drift checks reject both.
 
+### Joint correction limits
+
+For version 15 recordings, add a per-interval correction budget to the speed limits. For example, open the weighted rotor in a fresh project and check tick 5.
+
+```sh
+npm run -s open -- examples/weighted-rotor.json
+npm run -s x simulate '{"steps":5,"jointCertificate":{"tick":5,"check":true,"motionLimits":{"maxLinearMmS":1000,"maxAngularRadS":100,"correction":{"maxLinearMm":0.01,"maxAngularRad":0.001}}}}'
+```
+
+[JointCorrection.lean](lean/JointCorrection.lean) compares each dynamic body's solved pose with the pose predicted from the preceding center and orientation. A 1 mm shift of an entire assembly can preserve joint alignment and stay within the speed limit while exceeding this budget.
+
+- `jointPositionCorrection` bounds the distance in millimeters from the center predicted by x + hv + h²a/2.
+- `jointRotationCorrection` bounds the shortest angle in radians from the orientation predicted by applying the recorded world spin for h seconds. Lean checks the integer square root witness for the spin magnitude. The angular check uses a fixed-point series and range reduction with a binary64 approximation to π. The proof covers that approximation. Rounding and range reduction can matter near the threshold or for many revolutions.
+
+`correctionChecks` counts dynamic body intervals with both bounds requested. With drift and motion limits, `peakCorrectionMm` and `peakCorrectionRad` give independent floating-point estimates, including the body, zero-based solve index, tick, substep and subdivision. These diagnostics are available with `check: false`. Use `verify_joints` with checking enabled for scene replay and Lean verification.
+
+The residual includes any pose resets between samples and numerical integration differences. Opposing corrections may cancel. These checks cannot isolate individual impulses or establish physical accuracy.
+
 ### Review saved joint observations
 
 Use `review_joints` through the CLI, MCP or SDK to try another pair of limits on the same observations. It accepts native recording versions 6–15, checks the supplied observation digest and the saved scene digest, and exports a separate packet. Provide `poseLimits`, `motionLimits` or both. Each supplied pair replaces its prior values and omitted pairs are retained. Motion review needs timed evidence (version 11 or newer). Version 15 retains the drift observations. Versions 14 and 15 retain any starting snapshot during review. Earlier timed recordings produce version 13 for motion or version 12 for pose-only review. Untimed recordings produce version 10. Keep the original packet to reproduce its verdict. The returned `manifest` points to a JSON comparison of packet IDs, observation digests, versions and limits.
