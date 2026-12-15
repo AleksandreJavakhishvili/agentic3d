@@ -115,3 +115,4 @@ export { tuneSlider, tuneHinge } from './physics/tune-drive.js'
 export { refinePhysics } from './physics/refinement.js'
 
 export { tuneBallistic } from './physics/tune-ballistic.js'
+export type { ProductOptions } from './product.js'

@@ -1,5 +1,5 @@
 import { bakeSettings } from './glb-motion.js'
-import { glb, type ExportOptions } from './glb.js'
+import { encodeGlb, glb, type ExportOptions } from './glb.js'
 export { glb }
 import { writeFile } from 'node:fs/promises'
 import { sha256 as hash } from './digest.js'
@@ -17,7 +17,7 @@ export async function exportProject(
     project = join(folder, 'scene.json'),
     manifest = join(folder, 'manifest.json')
   const source = JSON.stringify(frame.scene, null, 2)
-  const binary = await glb(frame, options)
+  const { bytes: binary, product } = await encodeGlb(frame, options)
   const inventory = {
     version: 1,
     engine: pkg.version,
@@ -27,8 +27,9 @@ export async function exportProject(
     replay: options.replay,
     simulation: options.simulation,
     motion: options.motion ? bakeSettings(frame.scene, options.motion, options) : undefined,
+    product,
     shot:
-      options.shot === false
+      product || options.shot === false
         ? false
         : {
             aspect: options.aspect ?? 4 / 3,
@@ -49,14 +50,15 @@ export async function exportProject(
 }
 
 export async function compileGlb(frame: Frame, options: ExportOptions = {}) {
-  const bytes = await glb(frame, options)
+  const { bytes, product } = await encodeGlb(frame, options)
   const asset = join(await exportDirectory(), 'model.glb')
   await writeFile(asset, bytes)
   return {
     ...(options.motion ? { motion: bakeSettings(frame.scene, options.motion, options) } : {}),
     asset,
     bytes: bytes.length,
-    instances: Object.keys(frame.model.objects).length,
-    meshes: Object.keys(frame.model.meshes).length,
+    ...(product && { product }),
+    instances: product?.instances ?? Object.keys(frame.model.objects).length,
+    meshes: product?.meshes ?? Object.keys(frame.model.meshes).length,
   }
 }

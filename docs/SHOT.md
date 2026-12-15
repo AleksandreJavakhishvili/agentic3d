@@ -145,3 +145,15 @@ npm run -s x render '{"time":0.2,"freeze":true,"width":800,"height":600}'
 ```
 
 Both share the SDK function `freezeMotion(scene, time)`. The returned scene removes animation, game rules and physics. Simulated assemblies expand prefab instances and flatten parents into world poses. The poses must fit the scene's coordinate limits. The source revision is unchanged. Omit freeze for the original keyframe-only sampling behavior.
+
+## Product-only GLB
+
+Use `product` on `export`, `compile_glb` or SDK `glb(frame, options)`. Example CLI call for a scene with a floor object named plinth
+
+```sh
+npm run -s x export '{"product":{"exclude":["plinth"],"heightMm":200}}'
+```
+
+Specify either `include` or `exclude` using evaluated object IDs. Selection is exact and does not expand descendants. An empty options object selects all objects. The optional height uses indexed world geometry in the evaluated pose, along world Z. The GLB root converts to meters and Y up, multiplying all dimensions and offsets about the world origin by the same factor. Ground at world Z zero first if the asset should sit at zero. Flat selections cannot be resized to a positive height. Omitting height preserves physical dimensions.
+
+The product GLB contains the selected meshes and their materials. Cameras, lights and shot metadata are omitted. Explicit `shot:true` and motion baking conflict with this option. The editable JSON and source mesh hashes still describe the complete source. The manifest records the selection, original height, scale and selected instance and distinct geometry counts. Standard GLB materials approximate the rendered surfaces.

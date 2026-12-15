@@ -1,3 +1,4 @@
+import { productSelection, type ProductOptions } from './product.js'
 import { bakeMotion, type BakeOptions } from './glb-motion.js'
 import { sampleScene } from './animation.js'
 import type { GLTF } from '@gltf-transform/core'
@@ -6,7 +7,12 @@ import { addShot, modelBasis } from './shot.js'
 import type { Frame } from './types.js'
 
 import type { CaptureSource } from './timeline.js'
-export type ExportOptions = CaptureSource & { shot?: boolean; aspect?: number; motion?: BakeOptions }
+export type ExportOptions = CaptureSource & {
+  product?: ProductOptions
+  shot?: boolean
+  aspect?: number
+  motion?: BakeOptions
+}
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 const aligned = (n: number) => Math.ceil(n / 4) * 4
 
@@ -32,13 +38,28 @@ function pack(doc: GLTF.IGLTF, arrays: ArrayBufferView[], size: number) {
   return out
 }
 
-export async function glb(
+export async function glb(frame: Frame, options: ExportOptions = {}) {
+  return (await encodeGlb(frame, options)).bytes
+}
+
+export async function encodeGlb(
   { scene, model }: Frame,
-  { motion, replay, simulation, shot = true, aspect = 4 / 3 }: ExportOptions = {},
+  {
+    motion,
+    replay,
+    simulation,
+    product,
+    shot = product === undefined,
+    aspect = 4 / 3,
+  }: ExportOptions = {},
 ) {
   if (!motion && (replay || simulation)) throw Error('Animated capture requires motion settings')
+  if (product && (shot || motion))
+    throw Error('Product export requires a static GLB without shot or motion')
+  const selection = product ? productSelection(model, product) : undefined
   const children: number[] = []
   const nodes: GLTF.INode[] = [{ name: scene.name, ...modelBasis, children }]
+  if (selection) nodes[0].scale = modelBasis.scale.map((v) => v * selection.report.scale)
   const accessors: GLTF.IAccessor[] = [],
     bufferViews: GLTF.IBufferView[] = [],
     meshes: GLTF.IMesh[] = [],
@@ -126,6 +147,7 @@ export async function glb(
   const shapes = new Map<string, ReturnType<typeof geometry>>()
   const variants = new Map<string, number>()
   for (const [name, obj] of Object.entries(model.objects)) {
+    if (selection && !selection.selected.has(name)) continue
     const key = obj.mesh + '/' + obj.material
     let mesh = variants.get(key)
     if (mesh === undefined) {
@@ -146,5 +168,5 @@ export async function glb(
   if (motion)
     await bakeMotion(doc, { scene, model }, motion, { replay, simulation }, shotNodes, add, addPosition)
   doc.buffers = [{ byteLength: size }]
-  return pack(doc, arrays, size)
+  return { bytes: pack(doc, arrays, size), product: selection?.report }
 }

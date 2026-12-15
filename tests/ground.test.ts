@@ -108,10 +108,19 @@ test(
     ]
     const result = await save(
       ...camera,
-      { ground: { floor }, samples: 1, width: 64, height: 64, backend: 'cpu' },
+      {
+        ground: { floor },
+        product: { exclude: [floor], heightMm: 200 },
+        samples: 1,
+        width: 64,
+        height: 64,
+        backend: 'cpu',
+      },
       home,
     )
     assert.equal(result.ground?.deltaZ, -2)
+    assert.equal(result.product?.scale, 100)
+    assert.ok(readFileSync(join(home, 'product.glb')).length > 0)
     assert.equal(JSON.parse(readFileSync(join(home, 'scene.json'), 'utf8')).parts[block].position[2], 1)
     assert.equal(scene(...camera).parts![block].position[2], 3)
   },

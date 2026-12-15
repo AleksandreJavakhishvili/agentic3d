@@ -81,6 +81,7 @@ import { join } from 'node:path'
 import { shots, folder, snapshot } from './gallery.js'
 import { prepareNormals } from './mesh.js'
 import { inventory, auditMesh } from './inspect.js'
+import { productSchema } from './product.js'
 import { compileGlb, exportProject } from './export.js'
 import { patchSchema, sceneSchema } from './schema.js'
 import { z } from 'zod'
@@ -185,7 +186,8 @@ const output = {
     .describe(
       'Bake animation, simulation or sandbox replay through the captured tick. Zoom, aperture, focus, exposure and power remain static.',
     ),
-  shot: z.boolean().default(true),
+  shot: z.boolean().optional(),
+  product: productSchema.optional(),
   aspect: aspectSchema.optional(),
 }
 export const commands = {
@@ -915,6 +917,7 @@ export const commands = {
       return exportProject(frame, record.revision, {
         ...(args.motion && { replay: args.replay, simulation: args.simulation }),
         shot: args.shot,
+        product: args.product,
         motion: args.motion,
         aspect: args.aspect ?? saved.aspect,
         renderId: args.renderId,

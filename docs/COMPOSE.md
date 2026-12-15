@@ -75,3 +75,5 @@ For changing colors along one path, use `bandedTube([red, blue], [[0,0,0], [0,0,
 For the native tracers the optional fifth argument to `mat` controls [procedural grain](LIGHTING.md#procedural-surface-grain). For example, `mat('hide', '#783529', 0.45, 'matte', {scale: 0.3, roughness: 0.12, bump: 0.08})` adds small variations in sheen and apparent relief.
 
 For [depth of field](SHOT.md#focus-and-depth-of-field), use `scene(eye, target, span, {aperture: 2})` or `save(eye, target, span, {lens: {aperture: 2}, samples: 128})`. Both focus on the camera target unless the lens also specifies `focusDistance`.
+
+For a catalog render and reusable asset together, pass `{ground:{floor}, product:{exclude:[floor],heightMm:200}}` to `save` as the fourth argument. Use the object ID returned by the floor builder. This adds `product.glb` beside the editable scene and render. Only the exported product is rescaled. See [product export](SHOT.md#product-only-glb).

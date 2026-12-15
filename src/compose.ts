@@ -1,3 +1,5 @@
+import { encodeGlb } from './glb.js'
+import type { ProductOptions } from './product.js'
 import { groundAssembly, type GroundOptions } from './ground.js'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -130,13 +132,14 @@ export function compose(name: string) {
     span: number,
     options: Partial<TraceOptions> & {
       lens?: Lens
+      product?: ProductOptions
       ground?: GroundOptions
       exposure?: number
       autoExposure?: boolean | z.input<typeof meterSchema>
     } = {},
     dir = '.',
   ) {
-    const { ground, autoExposure, exposure: fixedExposure, lens, ...render } = options
+    const { product, ground, autoExposure, exposure: fixedExposure, lens, ...render } = options
     if (autoExposure && fixedExposure !== undefined)
       throw Error('Choose either fixed exposure in stops or autoExposure')
     const project = scene(eye, target, span, lens)
@@ -144,6 +147,7 @@ export function compose(name: string) {
     const initial = evaluate(project)
     const placement = ground ? groundAssembly(initial, ground) : undefined
     const frame = placement?.frame ?? initial
+    const asset = product ? await encodeGlb(frame, { product }) : undefined
     const settings: TraceOptions = {
       width: 1024,
       height: 1024,
@@ -158,9 +162,11 @@ export function compose(name: string) {
       ? await traceMetered(frame, settings, autoExposure === true ? {} : autoExposure)
       : { ...(await traceImage(frame, settings)), exposure: frame.scene.exposure }
     const { exposure } = shot
+    if (asset) await writeFile(join(dir, 'product.glb'), asset.bytes)
     await writeFile(join(dir, 'scene.json'), JSON.stringify({ ...frame.scene, exposure }))
     await writeFile(join(dir, 'result.png'), shot.png)
     return {
+      ...(asset && { product: asset.product }),
       ...(placement && { ground: placement.report }),
       backend: shot.backend,
       elapsedMs: shot.elapsedMs,
