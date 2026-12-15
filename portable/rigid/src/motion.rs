@@ -20,7 +20,7 @@ fn turn(q: Q, spin: V, h: f64) -> Q {
     let [x, y, z] = spin.map(|k| k * inv * s);
     multiply([x, y, z, w], q)
 }
-fn normalize(q: Q) -> Q {
+pub(crate) fn normalize(q: Q) -> Q {
     let inv = 1. / (dot(&q, &q) + q[3] * q[3]).sqrt();
     q.map(|x| x * inv)
 }

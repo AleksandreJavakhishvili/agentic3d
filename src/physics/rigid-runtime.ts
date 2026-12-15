@@ -1,4 +1,5 @@
 type FixedKernel =
+  | 'project_v1'
   | 'mount_v1'
   | 'spring_v1'
   | 'point_response_v1'
@@ -46,6 +47,7 @@ type Native = Record<FixedKernel, (packet: Float64Array) => number> & {
   normal_v3: (packet: Float64Array) => number
   coupled_v2: (packet: Float64Array) => number
   coupled_v1: (packet: Float64Array) => number
+  displace_v1: (packet: Float64Array) => number
   joint_v3: (packet: Float64Array) => number
   joint_v1: (packet: Float64Array) => number
   drive_v1: (packet: Float64Array) => number
@@ -122,6 +124,7 @@ type VariableKernel =
   | 'relax_v1'
   | 'joint_v1'
   | 'joint_v2'
+  | 'displace_v1'
   | 'joint_v3'
   | 'coupled_v1'
   | 'coupled_v2'

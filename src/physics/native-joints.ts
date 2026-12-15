@@ -48,15 +48,22 @@ function restingRows(contacts: ReturnType<typeof constraint>[]) {
 type Change = { linear: Vector3; first: Vector3; second: Vector3 }
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
-function correct(body: Body, linear: Vector3, angular: Vector3, scale: number) {
+let projectionBatch: ReturnType<typeof fixedBatch> | undefined
+let displacementBatch: ReturnType<typeof variableBatch> | undefined
+
+function writeBody(body: Body, p: Float64Array, pose: number, speed: number) {
+  body.position.toArray(p, pose)
+  body.orientation.toArray(p, pose + 3)
+  body.velocity.toArray(p, speed)
+  body.spin.toArray(p, speed + 3)
+}
+function readBody(body: Body, p: Float64Array, pose: number, speed: number) {
   if (!body.invMass) return
-  body.position.addScaledVector(linear, scale)
-  const angle = angular.length()
-  if (!angle) return
-  body.orientation
-    .premultiply(new Quaternion().setFromAxisAngle(angular.divideScalar(angle), Math.min(angle, 0.5)))
-    .normalize()
+  body.position.fromArray(p, pose)
+  body.orientation.fromArray(p, pose + 3)
   body.inverse.copy(body.orientation).invert()
+  body.velocity.fromArray(p, speed)
+  body.spin.fromArray(p, speed + 3)
 }
 
 // The binding is scratch space. Blocks keep their own pose and row snapshots
@@ -105,27 +112,9 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       const j = start + k
       return basis[j] * v.x + basis[j + 1] * v.y + basis[j + 2] * v.z
     }
-    const dot = (x: Change): number =>
-      product(0, x.linear) * (a.invMass + b.invMass) + product(3, x.first) + product(6, x.second)
-    const response: Change = {
-      linear: new Vector3().fromArray(basis, start + 9),
-      first: new Vector3().fromArray(basis, start + 12),
-      second: new Vector3().fromArray(basis, start + 15),
-    }
     const diagonal = basis[start + 18]
-    const couple = audited ? new Vector3().fromArray(basis, start + 19) : undefined
     function speed() {
       return product(0, b.velocity) - product(0, a.velocity) + product(3, a.spin) + product(6, b.spin)
-    }
-    function push(impulse: number) {
-      if (reaction) {
-        reaction.linear.addScaledVector(response.linear, impulse)
-        reaction.couple.addScaledVector(couple!, impulse)
-      }
-      a.velocity.addScaledVector(response.linear, -impulse * a.invMass)
-      b.velocity.addScaledVector(response.linear, impulse * b.invMass)
-      a.spin.addScaledVector(response.first, impulse)
-      b.spin.addScaledVector(response.second, impulse)
     }
     // Use the original mount Jacobian for a simultaneous correction.
     // ImpulseRow pushes its first body positively, hence the reversed order.
@@ -157,11 +146,31 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
         },
       }
     }
-    return { response, diagonal, dot, speed, push, error, angular, equation }
+    return { diagonal, speed, error, angular, equation }
+  }
+  function axialRow(i: number) {
+    const start = i * 22
+    const response: Change = {
+      linear: new Vector3().fromArray(basis, start + 9),
+      first: new Vector3().fromArray(basis, start + 12),
+      second: new Vector3().fromArray(basis, start + 15),
+    }
+    const couple = audited ? new Vector3().fromArray(basis, start + 19) : undefined
+    function push(impulse: number) {
+      if (reaction) {
+        reaction.linear.addScaledVector(response.linear, impulse)
+        reaction.couple.addScaledVector(couple!, impulse)
+      }
+      a.velocity.addScaledVector(response.linear, -impulse * a.invMass)
+      b.velocity.addScaledVector(response.linear, impulse * b.invMass)
+      a.spin.addScaledVector(response.first, impulse)
+      b.spin.addScaledVector(response.second, impulse)
+    }
+    return { ...row(i), response, push }
   }
   const locked: ReturnType<typeof row>[] = []
   for (let i = 0; i < count; i++) locked.push(row(i))
-  const axial = 'axis' in config ? row(locked.length) : undefined
+  const axial = 'axis' in config ? axialRow(locked.length) : undefined
   const limits = 'axis' in config ? config.limits : undefined
   const motor = 'axis' in config ? config.motor : undefined
   const mode = motor && 'velocity' in motor && motor.predictTravel
@@ -231,6 +240,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     stopped = 0
   return {
     locked,
+    basis,
     a,
     b,
     coupledMotor(first: number) {
@@ -382,33 +392,31 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
           speedAfter: axial.speed(),
         })
     },
-    project(start?: typeof locked, h = 0, projection?: { repeat: boolean }) {
-      const change = { linear: new Vector3(), first: new Vector3(), second: new Vector3() }
-      let error = 0
-      function solve(r: ReturnType<typeof row>, e: number) {
-        error = Math.max(error, Math.abs(e))
-        const impulse = -(e + r.dot(change)) / r.diagonal
-        add(change, r.response, impulse)
-        return impulse
+    project(start?: Float64Array, h = 0, projection?: { repeat: boolean }) {
+      const batch = (projectionBatch ??= fixedBatch('project_v1', 174))
+      const p = batch.packet
+      p[0] = count
+      p[1] = a.invMass
+      p[2] = b.invMass
+      p[3] = start ? h : 0
+      p[4] = limits ? 1 : 0
+      for (let i = 0; i < count; i++) p[10 + i] = locked[i].error
+      writeBody(a, p, 16, 30)
+      writeBody(b, p, 23, 36)
+      p.set(start ?? basis, 42)
+      if (limits) {
+        p[5] = value
+        p[6] = limits[0]
+        p[7] = limits[1]
+        // Stops use the current axis even during free drift.
+        if (start) p.set(basis.subarray(22 * count), 42 + 22 * count)
       }
-      // The initial constraint directions supply the curvature impulse
-      // during free drift. Without a starting basis only repair position.
-      for (const [i, r] of locked.entries()) {
-        const basis = start?.[i] ?? r
-        const impulse = solve(basis, r.error)
-        if (start) basis.push(impulse / h)
-      }
-      if (axial && limits) {
-        const predicted = value + axial.dot(change)
-        if (predicted < limits[0] || predicted > limits[1]) {
-          solve(axial, value - clamp(predicted, ...limits))
-          // A stop repair must not propagate into later curvature impulses.
-          if (projection) projection.repeat = false
-        }
-      }
-      correct(a, change.linear, change.first, -a.invMass)
-      correct(b, change.linear, change.second, b.invMass)
-      return error
+      if (batch.run() !== 0) throw Error('Invalid joint projection: ' + j.name)
+      const result = batch.packet
+      readBody(a, result, 16, 30)
+      readBody(b, result, 23, 36)
+      if (projection && result[9]) projection.repeat = false
+      return result[8]
     },
     contactLoad(contacts?: ContactIndex) {
       if (!axial || mode !== 'sustained' || !contacts) return
@@ -610,25 +618,32 @@ function solveDisplacements(
     stats.jointProjectionFallbacks++
     return
   }
-  // Large corrections would be clipped by correct(). Leave these to
-  // the bounded sequential passes instead of applying a partial impulse.
-  if (drift)
-    for (const copy of copies.values())
-      if (
-        copy.spin.lengthSq() > 0.25 ||
-        !Number.isFinite(copy.velocity.lengthSq() + copy.spin.lengthSq())
-      ) {
-        stats.jointProjectionFallbacks++
-        return
-      }
+  const batch = (displacementBatch ??= variableBatch('displace_v1'))
+  let count = 0
+  for (const body of copies.keys()) if (body.invMass) count++
+  if (!count) return
+  const p = batch.resize(1 + 19 * count)
+  p[0] = drift?.h ?? 0
+  let at = 1
+  for (const [body, copy] of copies) {
+    if (!body.invMass) continue
+    writeBody(body, p, at, at + 7)
+    copy.velocity.toArray(p, at + 13)
+    copy.spin.toArray(p, at + 16)
+    at += 19
+  }
+  // Commit only after the whole group passes the curvature check.
+  if (batch.run() !== 0) {
+    stats.jointProjectionFallbacks++
+    return
+  }
   if (drift) stats.jointDriftBlocks++
   else stats.jointPoseBlocks++
-  for (const [body, copy] of copies) {
-    if (drift && body.invMass) {
-      body.velocity.addScaledVector(copy.velocity, 1 / drift.h)
-      body.spin.addScaledVector(copy.spin, 1 / drift.h)
-    }
-    correct(body, copy.velocity, copy.spin, 1)
+  at = 1
+  for (const body of copies.keys()) {
+    if (!body.invMass) continue
+    readBody(body, batch.packet, at, at + 7)
+    at += 19
   }
 }
 
@@ -679,12 +694,6 @@ function correctIsland(group: JointBlock[], h: number, contacts: Contact[], stat
     rows.push(...c.equations(c.a, c.b, h))
   }
   return correctRows(rows, contacts, stats, h, motors)
-}
-
-function add(change: Change, response: Change, scale: number) {
-  change.linear.addScaledVector(response.linear, scale)
-  change.first.addScaledVector(response.first, scale)
-  change.second.addScaledVector(response.second, scale)
 }
 
 // A projection, final velocity solve and the next preparation can share
@@ -813,7 +822,7 @@ export function nativeJoints(
     }
   }
   const motorStart = new Map<Mount, number>()
-  const start = new Map<Mount, ReturnType<typeof block>['locked']>()
+  const start = new Map<Mount, JointBlock>()
   // A shared body can move again when the next mount is projected.
   // Accumulate those curvature impulses until the pose-only refinement.
   // Keep stops and inherited gap repairs out of the extra velocity passes.
@@ -836,7 +845,9 @@ export function nativeJoints(
       stats,
       (proxy) =>
         group.flatMap(({ j, a, b }, index) =>
-          start.get(j)!.map((r, i) => r.equation(proxy(a), proxy(b), -blocks[index].locked[i].error)),
+          start
+            .get(j)!
+            .locked.map((r, i) => r.equation(proxy(a), proxy(b), -blocks[index].locked[i].error)),
         ),
       { initial, h },
     )
@@ -912,7 +923,7 @@ export function nativeJoints(
           const c = acquire()
           // Re-enabling a separated mount can leave a large inherited gap.
           // Repair that gap without converting it into kinetic energy.
-          if (c.locked.every((r) => Math.abs(r.error) < 1e-6)) start.set(j, c.locked)
+          if (c.locked.every((r) => Math.abs(r.error) < 1e-6)) start.set(j, c)
           return c
         })
       iterate(
@@ -945,7 +956,7 @@ export function nativeJoints(
             error = Math.max(
               error,
               acquire().project(
-                h && (pass === 0 || (pass < 16 && projection.repeat)) ? start.get(j) : undefined,
+                h && (pass === 0 || (pass < 16 && projection.repeat)) ? start.get(j)?.basis : undefined,
                 h,
                 projection,
               ),

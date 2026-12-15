@@ -71,4 +71,4 @@ Reproduce each failure on an unchanged input. Record the baseline, propose a gen
 
 [Spring assembly](PHYSICS-BENCHMARK.md#spring-assembly) now runs in shared Rust on native and WebAssembly. TypeScript still samples motion targets, passes loads and poses, applies kicks through the backend, updates connector visuals and collects observations.
 
-[Mount geometry](PHYSICS-BENCHMARK.md#mount-geometry) now uses shared Rust on desktop and WebAssembly for all four native joint types. TypeScript still handles scalar twist readings, motor scheduling, contact weights, pose corrections, some reaction accumulation and backend orchestration. The carriage timing comparison showed mixed results.
+[Mount geometry](PHYSICS-BENCHMARK.md#mount-geometry) and [joint pose correction](PHYSICS-BENCHMARK.md#joint-pose-correction) now use shared Rust on desktop and WebAssembly for all four native joint types. TypeScript still handles scalar twist readings, motor scheduling, contact weights, projection pass scheduling, some reaction accumulation and backend orchestration. The carriage timing comparison showed mixed results.

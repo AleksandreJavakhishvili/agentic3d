@@ -57,7 +57,7 @@ impl<'a> End<'a> {
     }
 }
 
-fn project(r: &[f64], v: &[f64], mass: f64) -> f64 {
+pub(super) fn project(r: &[f64], v: &[f64], mass: f64) -> f64 {
     dot(r, v) * mass + dot(&r[3..], &v[3..]) + dot(&r[6..], &v[6..])
 }
 
