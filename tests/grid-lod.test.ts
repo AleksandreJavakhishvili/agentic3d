@@ -80,3 +80,81 @@ test('global extrema, all shared placements and exact grid topology constrain de
   assert.equal(productSelection(copy, { ...options, exclude: ['large'] }).reduced.size, 0)
   assert.throws(() => productSelection(copy, { maxDeviationMm: 0 }))
 })
+
+test('open tubes retain both cap fans and every latitude of rounded ends', async () => {
+  const c = compose('Caps')
+  const material = c.mat('wire', '#674432')
+  c.add('box', material, [0, 0, 0], [1, 1, 20])
+  const straight = Array.from({ length: 49 }, (_, i): [number, number, number] => [i, 0, 0])
+  const tubes = [
+    c.tube(material, straight, 0.5, ['flat', 'flat']),
+    c.tube(material, straight, 0.5, ['round', 'round']),
+  ]
+  c.light([0, 0, 10], 5, 200)
+  const f = evaluate(c.scene([0, -10, 5], [0, 0, 0], 50))
+  const options = { maxDeviationMm: 0.001 }
+  const result = productSelection(f.model, options)
+  assert.deepEqual(result, productSelection(f.model, options, wasm))
+  for (const id of tubes) {
+    const mesh = f.model.objects[id].mesh
+    const initial = f.model.meshes[mesh]
+    const reduced = result.reduced.get(mesh)!
+    assert.ok(reduced.indices.length < initial.indices.length)
+    // A 32-sided round end has seven latitude rings, the equator and one pole.
+    const components = 3 * (8 * 32 + 1)
+    for (const attribute of ['positions', 'normals'] as const) {
+      assert.deepEqual(
+        reduced[attribute]!.slice(0, components),
+        initial[attribute]!.slice(0, components),
+      )
+      assert.deepEqual(reduced[attribute]!.slice(-components), initial[attribute]!.slice(-components))
+    }
+    const edges = new Set<string>()
+    const indices = reduced.indices
+    for (let i = 0; i < indices.length; i++) {
+      const from = indices[i],
+        to = indices[i % 3 === 2 ? i - 2 : i + 1]
+      assert.ok(from >= 0 && from < reduced.positions.length / 3)
+      assert.ok(!edges.has(from + ':' + to))
+      edges.add(from + ':' + to)
+    }
+    for (const edge of edges) assert.ok(edges.has(edge.split(':').reverse().join(':')))
+  }
+  const root = (await new NodeIO().readBinary(await glb(f, { product: options }))).getRoot()
+  const count = root
+    .listMeshes()
+    .reduce((sum, m) => sum + m.listPrimitives()[0].getIndices()!.getCount() / 3, 0)
+  assert.equal(count, result.report.detail!.triangles)
+})
+
+test('three remapped sweep slices keep matching material boundaries and normals', () => {
+  const c = compose('Bands')
+  const a = c.mat('cable', '#222222'),
+    b = c.mat('stripe', '#ff8800')
+  c.add('box', a, [0, 0, 0], [1, 1, 20])
+  const points = Array.from({ length: 49 }, (_, i): [number, number, number] => [i, 0.002 * i * i, 0])
+  const bands = c.bandedTube(
+    points.slice(1).map((_, i) => (i >= 16 && i < 32 ? b : a)),
+    points,
+    0.5,
+    ['round', 'flat'],
+  )
+  c.light([0, 0, 10], 5, 100)
+  const f = evaluate(c.scene([0, -30, 10], [0, 0, 0], 60))
+  const options = { maxDeviationMm: 0.05 }
+  const result = productSelection(f.model, options)
+  assert.deepEqual(result, productSelection(f.model, options, wasm))
+  assert.equal(result.report.detail!.reducedMeshes, 3)
+  const [left, center, right] = bands.map((id) => result.reduced.get(f.model.objects[id].mesh)!)
+  for (const attr of ['positions', 'normals'] as const) {
+    assert.deepEqual(left[attr]!.slice(-96), center[attr]!.slice(0, 96))
+    assert.deepEqual(center[attr]!.slice(-96), right[attr]!.slice(0, 96))
+  }
+  const shared = structuredClone(f.model)
+  const obj = shared.objects[bands[1]]
+  shared.objects.stretched = {
+    ...obj,
+    matrix: new Matrix4().makeScale(1, 2000, 1).multiply(new Matrix4().fromArray(obj.matrix)).toArray(),
+  }
+  assert.equal(productSelection(shared, options).reduced.has(obj.mesh), false)
+})

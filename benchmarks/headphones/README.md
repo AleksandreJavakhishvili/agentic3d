@@ -92,16 +92,18 @@ Open `full-3d.html`, `subject-3d.html` or `blender-3d.html` in the output direct
 
 ## Bounded detail
 
-We compared the same two repeat scenes at full detail and with a 0.1 mm maximum displacement at a delivered height of 200 mm. Both variants use the same lossless packing. The opt-in [Rust grid reduction](../../docs/SHOT.md#bounded-detail-reduction) ran on closed grids. Native and WebAssembly reports agreed. Both reduced GLBs had zero validation errors or warnings.
+We compared the same two repeat scenes at full detail and with a 0.1 mm maximum displacement at a delivered height of 200 mm. Both variants use the same lossless packing. The opt-in [Rust grid reduction](../../docs/SHOT.md#bounded-detail-reduction) ran on closed grids, open tubes and material slices. Native and WebAssembly reports agreed. Both reduced GLBs had zero validation errors or warnings.
 
 | Model | Triangles before → after | GLB bytes before → after | Worst displacement | Median open before → after | Median redraw before → after |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Full model | 460,800 → 345,600 | 4,699,324 → 3,329,756 | 0.0977 mm | 238.35 → 193.60 ms | 0.6 → 0.6 ms |
-| Automatic subject | 1,271,592 → 381,672 | 14,848,608 → 4,192,348 | 0.0987 mm | 532.60 → 226.25 ms | 0.9 → 1.0 ms |
+| Full model | 460,800 → 249,856 | 4,699,324 → 2,627,056 | 0.0977 mm | 252.30 → 177.45 ms | 0.7 → 0.6 ms |
+| Automatic subject | 1,271,592 → 348,904 | 14,848,608 → 3,954,048 | 0.0987 mm | 557.65 → 222.80 ms | 1.0 → 0.8 ms |
 
-[Image measurements](detail.json) cover the initial view and two matching camera drags per design. Across these six full-canvas comparisons, at most 0.31% of pixels changed by more than 10 out of 255 in any RGB channel. Background contributes unchanged pixels. No close-up or appearance guarantee follows from these measurements.
+[Image measurements](detail.json) cover the initial view and two matching camera drags per design. Across these six full-canvas comparisons, at most 0.44% of pixels changed by more than 10 out of 255 in any RGB channel. Background contributes unchanged pixels. No close-up or appearance guarantee follows from these measurements.
 
-[Opening time](open.json) runs from local file navigation to the first rendered frame with a synchronous one-pixel readback. A warm Chrome process opened fresh pages six times per file in alternating order after a warm-up pass. [Redraw time](redraw.json) uses 60 measurements per file across two pages, changing environment rotation after six warm-up draws on each. It includes event dispatch, rendering and a synchronous readback. The 800 × 685 canvas used Chrome on an Apple M5 Max. Opening improved here. Redraw medians were similar and do not show a consistent speedup. These timings do not measure offline ray tracing, frame rate or Blender performance.
+[Opening time](open.json) runs from local file navigation to the first rendered frame with a synchronous one-pixel readback. A warm Chrome process opened fresh pages six times per file in alternating order after a warm-up pass. [Redraw time](redraw.json) uses 60 measurements per file across two pages, changing environment rotation after six warm-up draws on each. It includes event dispatch, rendering and a synchronous readback. The 800 × 685 canvas used Chrome on an Apple M5 Max. Opening improved here. Redraw medians differed by only 0.1–0.2 ms. Earlier runs were mixed, so this does not establish a consistent redraw improvement. These timings do not measure offline ray tracing, frame rate or Blender performance.
+
+The [earlier closed-grid run](closed-grid/detail.json) at commit 989b11e produced 345,600 and 381,672 triangles. Open tube reduction saved another 95,744 and 32,768 triangles respectively at the same tolerance. Its maximum pixel change fraction above the threshold increased from 0.31% to 0.44%. The previous [open times](closed-grid/open.json) and [redraw times](closed-grid/redraw.json) were collected separately.
 
 After building the native and WASM modules and generating both repeat scenes, run from the studio root with Chrome installed
 

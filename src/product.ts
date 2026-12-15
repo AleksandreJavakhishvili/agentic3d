@@ -10,7 +10,7 @@ export const productSchema = z
       .positive()
       .optional()
       .describe(
-        'Allow closed grid meshes to be simplified within this output-space displacement in mm. Preserves top and bottom meshes.',
+        'Allow closed grids and open tubes to be simplified within this output-space displacement in mm. Preserves top and bottom meshes.',
       ),
     review: z.boolean().optional().describe('Also write a standalone HTML viewer for the exported GLB'),
     include: names.optional().describe('Only these evaluated object IDs'),
@@ -69,8 +69,8 @@ export function productSelection(model: Model, options: ProductOptions, module?:
       if (
         !locked.has(key) &&
         normals &&
-        indices.length === 2 * positions.length &&
-        positions.length >= 768
+        indices.length <= 2 * positions.length &&
+        positions.length >= 54
       ) {
         const task = meshPacket(model, names, {
           kernel: 'grid_lod_v1',
@@ -82,9 +82,14 @@ export function productSelection(model: Model, options: ProductOptions, module?:
         const out = task.packet
         const n = out[0]
         if (n > 0) {
-          const read = (start: number, end: number) =>
-            Array.from(out.subarray(2 + start * n, 2 + end * n))
-          reduced.set(key, { positions: read(0, 3), normals: read(3, 6), indices: read(6, 12) })
+          // Each removed interior vertex eliminates two triangles.
+          const count = indices.length - 6 * (positions.length / 3 - n)
+          const read = (start: number, end: number) => Array.from(out.subarray(2 + start, 2 + end))
+          reduced.set(key, {
+            positions: read(0, 3 * n),
+            normals: read(3 * n, 6 * n),
+            indices: read(6 * n, 6 * n + count),
+          })
           stats.worstDeviationMm = Math.max(stats.worstDeviationMm, out[1])
         }
       }

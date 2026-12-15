@@ -1,7 +1,10 @@
-//! Error-bounded coarsening for closed, consistently split triangle grids.
+//! Error-bounded coarsening for consistently split triangle grids.
+//! Closed grids use the following equal-stride rule. Open strips use a
+//! separate overlay check in strip.rs.
 //! Equal integer strides on both axes preserve the diagonal in parameter
 //! space. Each fine triangle lies in one coarse triangle. The displacement
 //! is affine on it, so its norm is bounded by the three vertex errors.
+mod strip;
 use crate::geometry::{add, cross, length, sub, V};
 use crate::mesh_packet::{integer, meshes, take, transform};
 
@@ -67,9 +70,23 @@ impl Grid {
     }
 }
 
+fn world_points(xyz: &[f64], obj: &[f64], scale: f64) -> Vec<V> {
+    // Match GLB float32 vertex encoding. Translation cancels in each
+    // difference, so omit it to avoid precision loss far from the origin.
+    let mut matrix = [0.; 16];
+    matrix[..12].copy_from_slice(&obj[2..14]);
+    xyz.chunks_exact(3)
+        .map(|p| {
+            let point = std::array::from_fn::<_, 3, _>(|i| p[i] as f32 as f64);
+            transform(&matrix, &point).map(|v| v * scale)
+        })
+        .collect()
+}
+
 // Prefix: output tolerance mm, output scale, normal component count.
 // Mesh packet with one mesh, its normals before mesh records and all instances.
 // Output: vertex count (zero keeps source), worst displacement, XYZ, normals, indices.
+// Both algorithms remove six index entries per removed interior vertex.
 fn solve(mut input: &[f64]) -> Option<Vec<f64>> {
     let h = take(&mut input, 5)?;
     let (limit, scale, count) = (h[0], h[1], integer(h[4])?);
@@ -93,6 +110,9 @@ fn solve(mut input: &[f64]) -> Option<Vec<f64>> {
     }
     let unchanged = || Some(vec![0., 0.]);
     let vertices = xyz.len() / 3;
+    if indices.len() < vertices * 6 {
+        return strip::reduce(xyz, normals, indices, input, scale, limit);
+    }
     if indices.len() / 6 != vertices || indices.len() % 6 != 0 || vertices < 256 {
         return unchanged();
     }
@@ -124,17 +144,7 @@ fn solve(mut input: &[f64]) -> Option<Vec<f64>> {
         if obj[0] != 0. || obj.iter().any(|x| !x.is_finite()) {
             return None;
         }
-        // Match GLB float32 vertex encoding. Translation cancels in each
-        // difference, so omit it to avoid precision loss far from the origin.
-        let mut matrix = [0.; 16];
-        matrix[..12].copy_from_slice(&obj[2..14]);
-        let world: Vec<_> = xyz
-            .chunks_exact(3)
-            .map(|p| {
-                let point = std::array::from_fn::<_, 3, _>(|i| p[i] as f32 as f64);
-                transform(&matrix, &point).map(|v| v * scale)
-            })
-            .collect();
+        let world = world_points(xyz, obj, scale);
         candidates.retain_mut(|(k, error)| {
             if let Some(e) = grid.check(&world, *k, limit) {
                 *error = error.max(e);
