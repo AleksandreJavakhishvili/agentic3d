@@ -29,9 +29,10 @@ box(gold,[0,0,-.1],[3,3,.2],.08) // fillet radius, then optional rotation
 // bandedTube takes one material per span instead. Avoid tight bends and overlaps.
 tube(gold,[[-.6,0,1.9],[.6,0,1.9]],.1,['round','round'])
 // skin(material,paths,smoothing=0,resolution=48) fuses overlapping [x,y,z,r] strokes, max 32 segments.
-// light(position,size,power,hex?,target?) defaults to white aimed at camera target.
+// light(position,size,power,hex?,target?) power 0..1e6, white aimed at camera target by default.
 light([-4,-5,7],4,600)
 light([4,1,4],3,220)
 // scene(eye,target,span) returns JSON. save writes scene.json and result.png in cwd.
 // Orthographic, 1024 square, 64 samples denoised. Options include backend, width, height, samples, lens:{aperture,focusDistance} in mm.
-await save([2,-9,4],[0,0,1],4,{autoExposure:true})`)
+// Choose exposure:-8..8 stops OR autoExposure:true / {targetLuma:145} (0..255). Reuse returned exposure across variants.
+console.log(await save([2,-9,4],[0,0,1],4,{autoExposure:true}))`)

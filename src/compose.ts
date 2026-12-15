@@ -129,12 +129,17 @@ export function compose(name: string) {
     span: number,
     options: Partial<TraceOptions> & {
       lens?: Lens
+      exposure?: number
       autoExposure?: boolean | z.input<typeof meterSchema>
     } = {},
     dir = '.',
   ) {
-    const { autoExposure, lens, ...render } = options
-    const frame = evaluate(scene(eye, target, span, lens))
+    const { autoExposure, exposure: fixedExposure, lens, ...render } = options
+    if (autoExposure && fixedExposure !== undefined)
+      throw Error('Choose either fixed exposure in stops or autoExposure')
+    const project = scene(eye, target, span, lens)
+    if (fixedExposure !== undefined) project.exposure = sceneSchema.shape.exposure.parse(fixedExposure)
+    const frame = evaluate(project)
     const settings: TraceOptions = {
       width: 1024,
       height: 1024,
@@ -151,7 +156,12 @@ export function compose(name: string) {
     const { exposure } = shot
     await writeFile(join(dir, 'scene.json'), JSON.stringify({ ...frame.scene, exposure }))
     await writeFile(join(dir, 'result.png'), shot.png)
-    return { backend: shot.backend, elapsedMs: shot.elapsedMs, exposure }
+    return {
+      backend: shot.backend,
+      elapsedMs: shot.elapsedMs,
+      exposure,
+      ...('baseline' in shot ? { metrics: shot.metrics, baseline: shot.baseline } : {}),
+    }
   }
   return { mat, add, box, tube, bandedTube, skin, light, scene, save }
 }

@@ -90,3 +90,31 @@ test('material labels generate collision-checked IDs and zero fillets keep sharp
   assert.equal(snapshot.parts![board].material, key)
   assert.doesNotThrow(() => evaluate(snapshot))
 })
+
+test(
+  'metered exposure carries across catalog variants without a second search',
+  { skip: !process.env.TEST_RENDER },
+  async () => {
+    const { mat, add, light, save } = compose('Catalog')
+    add('sphere', mat('blue', '#135568'), [0, 0, 0], [1, 1, 1])
+    light([0, -4, 2], 3, 250)
+    const options = { backend: 'cpu', width: 96, height: 72, samples: 4 } as const
+    const measured = await save(
+      [0, -5, 1],
+      [0, 0, 0],
+      2,
+      { ...options, autoExposure: { targetLuma: 190 } },
+      home,
+    )
+    assert.ok(measured.metrics && measured.baseline)
+    const image = readFileSync(join(home, 'result.png'))
+    const fixed = await save([0, -5, 1], [0, 0, 0], 2, { ...options, exposure: measured.exposure }, home)
+    assert.equal(fixed.exposure, measured.exposure)
+    assert.deepEqual(readFileSync(join(home, 'result.png')), image)
+    await assert.rejects(
+      save([0, -5, 1], [0, 0, 0], 2, { exposure: 0, autoExposure: true }, home),
+      /either fixed exposure/,
+    )
+    await assert.rejects(save([0, -5, 1], [0, 0, 0], 2, { exposure: 9 }, home), /8/)
+  },
+)
