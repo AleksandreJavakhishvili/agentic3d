@@ -1,4 +1,3 @@
-import { split } from '../triangle-tree.js'
 import { Box3, Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
 import { localPose } from '../pose.js'
@@ -257,7 +256,7 @@ export function* meshTargets(
   name: string,
   path?: CastPath,
 ): Generator<{ fixed: Convex; center: Vector3; triangle: number }> {
-  const { root, scale, center } = reader.surface(name)
+  const { scale, center } = reader.surface(name)
   let bounds: Box3 | undefined
   if (path) {
     const start = path.origin.clone().sub(target.center).applyQuaternion(target.inverse).add(center)
@@ -274,28 +273,18 @@ export function* meshTargets(
     bounds.min.divide(scale)
     bounds.max.divide(scale)
   }
-  const pending = [root]
-  while (pending.length) {
-    const node = pending.pop()!
-    if (bounds && !bounds.intersectsBox(node.bounds)) continue
-    if (bounds && node.faces.length > 6) {
-      const [a, b] = split(node)
-      pending.push(b, a)
-      continue
-    }
-    for (const face of node.faces) {
-      const { a, b, c } = face.triangle
-      const pivot = face.center
-        .clone()
-        .multiply(scale)
-        .sub(center)
-        .applyQuaternion(target.rotation)
-        .add(target.center)
-      const offsets = [a, b, c].map((p) =>
-        p.clone().sub(face.center).multiply(scale).applyQuaternion(target.rotation),
-      )
-      yield { fixed: hull(offsets), center: pivot, triangle: face.number }
-    }
+  for (const face of reader.faces(name, bounds)) {
+    const { a, b, c } = face.triangle
+    const pivot = face.center
+      .clone()
+      .multiply(scale)
+      .sub(center)
+      .applyQuaternion(target.rotation)
+      .add(target.center)
+    const offsets = [a, b, c].map((p) =>
+      p.clone().sub(face.center).multiply(scale).applyQuaternion(target.rotation),
+    )
+    yield { fixed: hull(offsets), center: pivot, triangle: face.number }
   }
 }
 

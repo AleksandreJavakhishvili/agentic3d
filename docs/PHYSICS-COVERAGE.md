@@ -50,14 +50,26 @@ Use the [physics benchmark](PHYSICS-BENCHMARK.md) separately for speed and error
 
 ## Terrain contact timing
 
-Run `node --import tsx benchmarks/physics/terrain.mjs` from `studio/`. A sphere rests on the flat center of a 128×128 heightfield. The control gives the same triangle buffers a generic mesh name to select the native triangle tree. Each trial starts a fresh world. The script checks for contact and exact agreement in final sphere motion, alternates order and reports medians over seven measured trials after warmup.
+Run these commands in `studio/` to compare the same 128×128 heightfield with a generic mesh using identical triangles.
 
-| Local measurement in ms | Open world | First step | Next 200 steps combined |
+```sh
+node --import tsx benchmarks/physics/terrain.mjs contact
+node --import tsx benchmarks/physics/terrain.mjs ray
+node --import tsx benchmarks/physics/terrain.mjs cast
+```
+
+The first case steps a native world with a sphere resting on the flat center. The other two use prepared downward probes at a fixed point, with a 0.25 mm radius for the sphere cast. Each trial opens a fresh world. The script checks the final sphere motion or the first query result against the generic tree, alternates order and reports seven-trial medians after warmup.
+
+| Local measurement in ms | Open and prepare | First call | Next 200 calls combined |
 | --- | ---: | ---: | ---: |
-| Generic triangle tree | 0.77 | 28.75 | 6.11 |
-| Heightfield grid | 0.83 | 0.019 | 1.73 |
+| Contact, generic tree | 0.78 | 30.46 | 6.26 |
+| Contact, terrain grid | 0.80 | 0.020 | 2.55 |
+| Ray, generic tree | 0.77 | 35.60 | 1.98 |
+| Ray, terrain grid | 0.81 | 0.011 | 0.54 |
+| Sphere cast, generic tree | 0.82 | 34.61 | 4.66 |
+| Sphere cast, terrain grid | 0.86 | 0.019 | 1.40 |
 
-The first generic step includes lazy tree construction. Scene evaluation, rendering and loading Node are outside the timing. These numbers cover one stationary contact in Node 24 on Apple silicon. They do not predict broad sweeps, many simultaneous contacts or Rapier performance.
+The first generic call includes lazy tree construction. These local Node 24 measurements on Apple silicon exclude scene evaluation and rendering. Broad casts, underside queries and many simultaneous contacts can have different costs. The [grid tests](../tests/terrain-grid.test.ts) compare ray distances to exhaustive triangle scans and exercise both backends, including rotated tiles, walking across seams and verified casts.
 
 ## Reproduce repeated query timing
 

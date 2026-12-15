@@ -150,7 +150,7 @@ export function prepareRays(queries: RayBatch) {
       let t: number, triangle: number | undefined
       if (q.surface === 'mesh') {
         if (!world.meshQueries) throw Error('Mesh rays need a scene model')
-        const hit = world.meshQueries.rayHit(name, local, normal)
+        const hit = world.meshQueries.rayHit(name, local, normal, range)
         if (!hit) return null
         t = hit.distance
         triangle = hit.index

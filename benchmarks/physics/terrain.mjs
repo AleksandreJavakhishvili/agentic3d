@@ -26,21 +26,43 @@ const control = {
     meshes: { ...model.meshes, generic: model.meshes['procedural-basin'] },
   },
 }
+const mode = process.argv[2] ?? 'contact'
+const probe = {
+  origin: [0.31, 0.51, 14],
+  direction: [0, 0, -1],
+  maxDistance: 13,
+  surface: 'mesh',
+  exclude: ['ball'],
+}
+function prepare(world) {
+  switch (mode) {
+    case 'contact':
+      return () => world.step()
+    case 'ray':
+      return world.prepareRays([probe])
+    case 'cast':
+      return world.prepareShapes([{ ...probe, shape: { type: 'sphere', radius: 0.25 } }])
+    default:
+      throw Error('Expected contact, ray or cast')
+  }
+}
 async function trial(input) {
   const before = performance.now()
   const world = await openPhysics(input)
   try {
+    const run = prepare(world)
     const start = performance.now()
-    world.step()
+    const result = run()
     const first = performance.now()
-    for (let i = 0; i < 200; i++) world.step()
+    for (let i = 0; i < 200; i++) run()
     const end = performance.now()
-    assert.ok(world.contacts().length)
+    if (mode === 'contact') assert.ok(world.contacts().length)
+    else assert.equal(result[0]?.body, 'terrain')
     return {
       openMs: start - before,
       firstMs: first - start,
       next200Ms: end - first,
-      motion: world.motion('ball'),
+      motion: mode === 'contact' ? world.motion('ball') : result,
     }
   } finally {
     world.free()

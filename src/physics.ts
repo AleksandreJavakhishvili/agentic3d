@@ -367,6 +367,13 @@ function prepare(frame: Frame) {
       half.toArray().filter((x) => x > 0).length < 2
     )
       throw Error('Invalid physics dimensions for ' + name)
+    const shape = mesh.startsWith('procedural-')
+      ? frame.scene.shapes?.[mesh.slice('procedural-'.length)]
+      : undefined
+    const grid =
+      shape?.kind === 'heightfield' && scale.x > 0 && scale.y > 0 && scale.z > 0
+        ? { rows: shape.heights.length, cols: shape.heights[0].length }
+        : undefined
     let contactMesh: { positions: number[]; indices: number[]; grid?: TerrainGrid } | undefined
     if (meshSurface) {
       if (config.shape !== 'box' || config.sensor || config.compound || owners.has(name) || walkTarget)
@@ -375,13 +382,8 @@ function prepare(frame: Frame) {
         )
       if (parsed.contactTiming) throw Error('Mesh contacts do not support contactTiming entry')
       const geometry = frame.model.meshes[mesh]
-      const shape = mesh.startsWith('procedural-')
-        ? frame.scene.shapes?.[mesh.slice('procedural-'.length)]
-        : undefined
       contactMesh = {
-        ...(shape?.kind === 'heightfield' &&
-          scale.x > 0 &&
-          scale.y > 0 && { grid: { rows: shape.heights.length, cols: shape.heights[0].length } }),
+        ...(grid && { grid }),
         positions: geometry.positions.map(
           (x, i) => x * scale.getComponent(i % 3) - center.getComponent(i % 3),
         ),
@@ -391,6 +393,7 @@ function prepare(frame: Frame) {
     return {
       name,
       ...(contactMesh && { contactMesh }),
+      ...(grid && { grid }),
       assembly: undefined as DynamicPiece | undefined,
       owner: owners.get(name) ?? name,
       config: bodies[name],
