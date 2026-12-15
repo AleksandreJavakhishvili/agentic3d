@@ -1,4 +1,4 @@
-import { meshSphereEntry } from './mesh-contact.js'
+import { meshEntry } from './mesh-contact.js'
 import { arcEntry, rotationBounds } from './arc-crossing.js'
 import { cylinderCrossing, changesOrientation } from './cylinder-crossing.js'
 import { boxPairEntry } from './box-contact.js'
@@ -84,12 +84,14 @@ export function rigidCrossings(
       if (excluded?.(x.body, y.body) || !canCollide(x.body.groups, y.body.groups)) return
       // A mesh proxy bounds the surface but cannot establish initial overlap.
       if (x.body.instance.contactMesh || y.body.instance.contactMesh) {
-        const [mesh, ball] = x.body.instance.contactMesh ? [x, y] : [y, x]
-        if (!ball.body.radius || ball.arc) return
-        const t = meshSphereEntry(mesh.body, ball.body, ball.v, ball.a)
+        const [mesh, moving] = x.body.instance.contactMesh ? [x, y] : [y, x]
+        // Axial spin changes the orientation of the faceted mesh-contact prism.
+        const b = moving.body
+        if (moving.arc || (b.cylinder && (b.spin.lengthSq() || b.moment?.lengthSq()))) return
+        const t = meshEntry(mesh.body, b, moving.v, moving.a)
         if (t !== undefined && t < first) {
           first = t
-          counter = 'sphereSplits'
+          counter = b.radius ? 'sphereSplits' : b.cylinder ? 'cylinderSplits' : 'boxSplits'
           witness = undefined
         }
         return

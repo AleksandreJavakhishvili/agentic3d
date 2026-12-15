@@ -105,7 +105,7 @@ export function sweptAxes(
   velocity: Vector3,
   curve: Vector3,
   tolerance: number,
-  visit: (test: (axis: Vector3, extent: number) => boolean) => boolean,
+  visit: (test: (axis: Vector3, extent: number, center?: number) => boolean) => boolean,
   entry = false,
 ) {
   let startInside = true,
@@ -114,8 +114,9 @@ export function sweptAxes(
     hi = 1
   let spans: [number, number][] | undefined
   const cuts: number[] = []
-  const possible = visit((axis, extent) => {
-    const p = delta.dot(axis),
+  const possible = visit((axis, extent, center = 0) => {
+    // A triangle projection can be asymmetric about the local origin.
+    const p = delta.dot(axis) - center,
       v = velocity.dot(axis),
       a = curve.dot(axis)
     if (Math.abs(p) > extent + tolerance) startInside = false

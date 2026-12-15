@@ -1,7 +1,7 @@
 import { sphereEntry } from './sphere-entry.js'
 import { Triangle, Vector3 } from 'three'
 import { indexedSurface, split, type Tree } from '../triangle-tree.js'
-import { clip, spread, type Manifold } from './contact.js'
+import { clip, spread, sweptAxes, type Manifold } from './contact.js'
 import type { Body } from './native.js'
 
 const trees = new WeakMap<object, Tree>()
@@ -17,36 +17,31 @@ const rim = Array.from({ length: 32 }, (_, i) => {
 const sides = [axes[2], ...rim]
 const edges = [axes[2], ...rim.map((v) => new Vector3(-v.y, v.x, 0))]
 
-function polyContact(points: Vector3[], body: Body): Manifold | undefined {
+function extent(body: Body, n: Vector3) {
   const half = body.instance.half
   const r = Math.max(half.x, half.y)
-  function extent(n: Vector3) {
-    if (!body.cylinder) return Math.abs(n.x) * half.x + Math.abs(n.y) * half.y + Math.abs(n.z) * half.z
-    const a = Math.atan2(n.y, n.x)
-    return Math.abs(n.z) * half.z + Math.hypot(n.x, n.y) * r * Math.cos(a - step * Math.round(a / step))
-  }
-  let overlap = Infinity
-  const normal = new Vector3()
-  // The primitive is centered at the origin. Choose the shorter of
-  // the two translations out of the triangle's projected interval.
+  if (!body.cylinder) return Math.abs(n.x) * half.x + Math.abs(n.y) * half.y + Math.abs(n.z) * half.z
+  const a = Math.atan2(n.y, n.x)
+  return Math.abs(n.z) * half.z + Math.hypot(n.x, n.y) * r * Math.cos(a - step * Math.round(a / step))
+}
+
+// Project both shapes on the same axes for clipping and continuous motion.
+// The interval is the allowable displacement of the primitive center.
+function polyAxes(
+  points: Vector3[],
+  body: Body,
+  visit: (n: Vector3, lo: number, hi: number) => boolean,
+) {
   function test(n: Vector3) {
-    const h = extent(n)
+    const h = extent(body, n)
     const x = points[0].dot(n),
       y = points[1].dot(n),
       z = points[2].dot(n)
-    const pos = h + Math.max(x, y, z),
-      neg = h - Math.min(x, y, z)
-    const d = Math.min(pos, neg)
-    if (d < -eps) return false
-    if (d < overlap - eps) {
-      normal.copy(n).multiplyScalar(pos <= neg ? 1 : -1)
-      overlap = d
-    }
-    return true
+    return visit(n, Math.min(x, y, z) - h, Math.max(x, y, z) + h)
   }
-  if (!test(Triangle.getNormal(points[0], points[1], points[2], new Vector3()))) return
+  if (!test(Triangle.getNormal(points[0], points[1], points[2], new Vector3()))) return false
   const planes = body.cylinder ? sides : axes
-  for (const n of planes) if (!test(n)) return
+  for (const n of planes) if (!test(n)) return false
   const cross = new Vector3()
   for (let i = 0; i < 3; i++) {
     const edge = points[i]
@@ -55,12 +50,29 @@ function polyContact(points: Vector3[], body: Body): Manifold | undefined {
       .normalize()
     for (const axis of body.cylinder ? edges : axes) {
       cross.crossVectors(edge, axis)
-      if (cross.lengthSq() > 1e-24 && !test(cross.normalize())) return
+      if (cross.lengthSq() > 1e-24 && !test(cross.normalize())) return false
     }
   }
+  return true
+}
+
+function polyContact(points: Vector3[], body: Body): Manifold | undefined {
+  let overlap = Infinity
+  const normal = new Vector3()
+  const intersects = polyAxes(points, body, (n, lo, hi) => {
+    const d = Math.min(hi, -lo)
+    if (d < -eps) return false
+    if (d < overlap - eps) {
+      normal.copy(n).multiplyScalar(hi <= -lo ? 1 : -1)
+      overlap = d
+    }
+    return true
+  })
+  if (!intersects) return
+  const planes = body.cylinder ? sides : axes
   let poly = points
   for (const n of planes) {
-    const h = extent(n)
+    const h = extent(body, n)
     poly = clip(clip(poly, n, h, eps), n.clone().negate(), h, eps)
     if (!poly.length) return
   }
@@ -128,18 +140,19 @@ export function meshContact(body: Body, fixed: Body): Manifold | undefined {
   return best
 }
 
-// The distance to the supporting plane, each line and each vertex is
-// the length of a quadratic vector. At first touch one of these roots
-// must also lie on the finite triangle. Reject extensions by measuring
-// to the closest point on the actual surface at the candidate time.
-export function meshSphereEntry(fixed: Body, ball: Body, velocity: Vector3, acceleration: Vector3) {
+export function meshEntry(fixed: Body, body: Body, velocity: Vector3, acceleration: Vector3) {
   if (!velocity.lengthSq() && !acceleration.lengthSq()) return
-  const r = ball.radius
-  const p = ball.position.clone().sub(fixed.position).applyQuaternion(fixed.inverse)
+  const r = body.radius
+  const p = body.position.clone().sub(fixed.position).applyQuaternion(fixed.inverse)
   const v = velocity.clone().applyQuaternion(fixed.inverse)
   const a = acceleration.clone().applyQuaternion(fixed.inverse)
   const end = p.clone().add(v).add(a)
-  const reach = r + eps + v.length() + a.length()
+  const reach = body.bound + eps + v.length() + a.length()
+  const rotation = body.inverse.clone().multiply(fixed.orientation)
+  const local = (q: Vector3) => q.clone().sub(p).applyQuaternion(rotation)
+  const motion = velocity.clone().applyQuaternion(body.inverse)
+  const curve = acceleration.clone().applyQuaternion(body.inverse)
+  const origin = new Vector3()
   const point = new Vector3(),
     closest = new Vector3()
   let first = 1
@@ -152,10 +165,23 @@ export function meshSphereEntry(fixed: Body, ball: Body, velocity: Vector3, acce
       return visit(left) || visit(right)
     }
     for (const { triangle } of node.faces) {
+      if (!r) {
+        if (triangle.closestPointToPoint(p, closest).distanceTo(p) > reach) continue
+        const points = [local(triangle.a), local(triangle.b), local(triangle.c)]
+        const t = sweptAxes(origin, motion, curve, eps, (test) =>
+          polyAxes(points, body, (axis, lo, hi) => test(axis, (hi - lo) / 2, (lo + hi) / 2)),
+        )
+        if (t !== undefined && t < first) first = t
+        continue
+      }
       // Existing contacts at either endpoint stay on the discrete path.
       if (touching(triangle, p)) return true
       if (closest.distanceTo(p) > reach) continue
       if (touching(triangle, end)) return true
+      // The distance to the supporting plane, each line and each vertex is
+      // the length of a quadratic vector. At first touch one of these roots
+      // must also lie on the finite triangle. Reject extensions by measuring
+      // to the closest point on the actual surface at the candidate time.
       function candidate(offset: Vector3, speed: Vector3, curve: Vector3) {
         const t = sphereEntry(offset, speed, curve, r, 0, first)
         if (t === undefined || t <= 0 || t >= first) return
@@ -182,5 +208,14 @@ export function meshSphereEntry(fixed: Body, ball: Body, velocity: Vector3, acce
     }
     return false
   }
-  if (!visit(contactTree(fixed)) && first < 1) return first
+  if (visit(contactTree(fixed)) || first === 1) return
+  // A shared edge may yield a sweep on one face while the primitive
+  // already touches another. Preserve discrete response in that case.
+  if (
+    !r &&
+    (meshContact(body, fixed) ||
+      meshContact({ ...body, position: body.position.clone().add(velocity).add(acceleration) }, fixed))
+  )
+    return
+  return first
 }

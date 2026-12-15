@@ -323,9 +323,11 @@ Native finds the nearest triangle for a sphere and clips triangles against boxes
 
 Shape casts, walking, continuous `rayTransit`, fiber collisions and default rays still use the box proxy. Select `surface: "mesh"` for sampled rays. Primitive geometry certificates reject mesh impacts.
 
-Native sphere CCD checks [hidden mesh crossings](#hidden-rigid-crossings) when the sphere starts and ends a subdivision clear of the entire mesh. The center can translate under constant acceleration. The solver counts extra splits in `profile.diagnostics.sphereSplits`. It leaves endpoint contacts on the ordinary discrete path. A contact with one triangle at an endpoint can hide a separate crossing on another triangle in the same mesh. Orbiting compound members, boxes and cylinders still rely on travel subdivisions for mesh contacts. Reduce the timestep and check convergence for these cases.
+With CCD enabled, native checks [hidden mesh crossings](#hidden-rigid-crossings) for spheres and for boxes and cylinders that keep a fixed orientation. Translation can include constant acceleration. The cylinder uses the same inscribed 64-sided prism for the sweep and the impact. Even axial spin changes that prism’s orientation.
 
-The [mesh crossing tests](../tests/mesh-crossing.test.ts) compare frictionless edge and corner rebounds with the reflected velocity. They also cover a sphere that turns around above a rotated panel within one tick, including impacts on both sides of the native low-speed restitution cutoff.
+The solver checks for hidden crossings when both endpoints of a subdivision are clear of the entire mesh. Endpoint contacts use the discrete solver, so a contact with one triangle can hide a separate crossing on another triangle in that mesh. Orbiting compound members, rotating boxes and spinning cylinders rely on travel subdivisions. Reduce the timestep and check convergence for these cases.
+
+The [mesh crossing tests](../tests/mesh-crossing.test.ts) compare sphere rebounds with reflected velocities and check the native low-speed restitution cutoff. In the box and cylinder edge tests, the bottom reaches the panel at 4 ms and the footprint clears the edge at 6 ms. Both endpoints of the 10 ms step are clear. Moving the body 0.06 mm farther out makes it clear the edge at 3 ms, avoiding the impact.
 
 ### Mounted sensors and fan scans
 
@@ -687,6 +689,7 @@ By default, if a dynamic member of the pair has CCD enabled and both endpoints a
 | --- | --- |
 | Sphere and sphere | Closest approach for linear paths and stationary points of squared distance for constant acceleration |
 | Sphere and fixed mesh | Search the triangle tree within the sphere’s travel bound. Solve distance to each face plane, edge line and vertex, then check each candidate against the finite triangle |
+| Box or cylinder and fixed mesh | Intersect the times when the body overlaps each triangle projection. Use the face normals and edge cross products from the discrete contact solver |
 | Sphere and box | Split the relative center path at face planes in box space. Test distance to the nearest face, edge or corner on each interval |
 | Box and box | Find times when projected extents meet on each separating axis. Accept the earliest candidate with overlap on every axis |
 | Sphere and cylinder | Follow the center relative to a cylinder expanded by the sphere radius, including the rounded rim |
@@ -700,7 +703,7 @@ For round cylinders paired with spheres, aligned boxes or parallel cylinders, th
 
 The continuous tests support translation under constant acceleration. A cylinder can spin about its own axis. Straight translation includes driven colliders with an offset from the pivot. The [arc solver](../src/physics/arc-crossing.ts) checks both driven and dynamic rotations for all six primitive pair types. Either or both bodies may rotate, including under torque. Dynamic compound members follow the aggregate pose and use the distance from their own center to the aggregate center in the motion bound. For cylinders with changing axes or orbiting centers, the search follows the same round parallel and faceted skew models as the contact solver. It [bounds rim motion](../verification/README.md#rotation-bounds) and subdivides where the model can switch. The switch can introduce a brief contact near parallel alignment. Pairs already touching at the start use the ordinary solver. Floating-point rounding can affect near tangencies.
 
-In `profile.diagnostics`, `sphereSplits` counts extra subdivisions involving a sphere, `boxSplits` counts two boxes and `cylinderSplits` counts cylinder pairs and box–cylinder pairs. The ordinary pair counters cover discrete passes. The Lean sweep certificate currently applies to sphere pairs. The [Z3 checks](../verification/README.md#first-contact-between-samples) exercise all six paths.
+In `profile.diagnostics`, `sphereSplits` counts extra subdivisions involving a sphere, `boxSplits` counts two boxes and `cylinderSplits` counts cylinder pairs and box–cylinder pairs. For fixed mesh impacts the moving primitive selects the split counter. The ordinary pair counters cover discrete passes. The Lean sweep certificate currently applies to sphere pairs. The [Z3 checks](../verification/README.md#first-contact-between-samples) exercise the six primitive pair paths. Mesh crossings have numerical regression tests only.
 
 #### Resolve at first entry
 
