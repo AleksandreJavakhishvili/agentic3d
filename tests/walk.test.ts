@@ -571,3 +571,54 @@ for (const backend of ['native', 'rapier']) {
     assert.partialDeepStrictEqual(await replay(frame, ride.inputs), { status: 'won', ticks: 122 })
   })
 }
+
+function slidingGate(backend: string, substeps: number, wall = false) {
+  const s = scene(
+    backend,
+    { gate: box([-20, 0, 5], [2, 20, 10]), ...(wall ? { wall: box([0, 0, 5], [2, 20, 10]) } : {}) },
+    {},
+    substeps,
+  )
+  return evaluate({
+    ...s,
+    physics: {
+      ...s.physics,
+      bodies: { ...s.physics.bodies, gate: { type: 'kinematic', shape: 'box' } },
+    },
+    animation: {
+      duration: 1,
+      loop: false,
+      tracks: [
+        {
+          target: 'parts.gate.position',
+          interpolation: 'linear',
+          keys: [
+            { time: 0, value: [-20, 0, 5] },
+            { time: 0.01, value: [-2, 0, 5] },
+            { time: 1, value: [-2, 0, 5] },
+          ],
+        },
+      ],
+    },
+  })
+}
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' sweeps a fast translating gate past a stationary walker', async (t) => {
+    for (const substeps of [1, 4]) {
+      const w = await openPhysics(slidingGate(backend, substeps))
+      t.after(() => w.free())
+      const [x, y, z] = run(w, 1)
+      near(x, 1)
+      near(y, 0)
+      near(z, 4)
+      assert.equal(w.characters()!.player.blocked, true)
+      assert.equal(w.characters()!.player.ground, 'floor')
+      near(run(w, 1)[0], 1)
+    }
+  })
+  test(backend + ' reports a walker trapped by a closing gate', async (t) => {
+    const w = await openPhysics(slidingGate(backend, 1, true))
+    t.after(() => w.free())
+    assert.throws(() => run(w, 1), /trapped by gate/)
+  })
+}

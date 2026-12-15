@@ -357,6 +357,39 @@ function advance(
       state.ground = null
     }
   }
+  // Resolve lateral platform motion after the walk and carry sweeps. In
+  // the translating platform's frame the walker travels in reverse.
+  for (const platform of obstacles) {
+    const { drive, turn, owner } = platform.instance
+    if (!drive || !turn || owner === state.ground || turn(start) !== turn(end)) continue
+    const motion = drive(end).position.sub(drive(start).position)
+    const range = motion.length()
+    if (motion.z !== 0 || range < 1e-9) continue
+    const axis = motion.multiplyScalar(-1 / range)
+    const hit = sweepPlatform(platform, platform.body, shape, position, axis, range)
+    if (!hit?.normal) continue
+    const normal = new Vector3(...hit.normal)
+    const closing = -normal.dot(axis)
+    if (closing <= 1e-7 || Math.abs(normal.z) > 1e-6) continue
+    // Preserve tangential freedom. Only the portion beyond contact pushes.
+    const push = normal.multiplyScalar((range - hit.distance) * closing + skin)
+    const stop = cast(position, push, owner)
+    if (stop && stop.fraction < 1 - 1e-6) throw Error('Walking character trapped by ' + owner)
+    position.add(push)
+    state.blocked = true
+    if (state.grounded && support) {
+      const floor = support.platform
+      const pose = floor.instance.drive?.(end)
+      const below = pose ? seat(floor, pose, position, shape, skin) : undefined
+      const foot = pose ? undefined : cast(position, vertical(-tolerance), owner)
+      const seated = below
+        ? below.up >= slope - 1e-7 && Math.abs(below.height - position.z) <= tolerance
+        : foot?.walkable
+      state.grounded = !!seated
+      state.ground = seated ? (foot?.name ?? support.name) : null
+      groundTriangle = below?.triangle ?? foot?.triangle
+    }
+  }
   if (state.grounded && groundTriangle !== undefined) state.groundTriangle = groundTriangle
   else delete state.groundTriangle
   return position.sub(body.center)

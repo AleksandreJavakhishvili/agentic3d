@@ -610,6 +610,8 @@ The second pass uses the same pose, filters and compound members. It first tries
 
 ## Walking characters
 
+After each walk and carry step, a horizontally translating animated obstacle can push the character along a vertical face. A reverse sweep checks the obstacle displacement even when it crosses the entire walker in one substep. The controller rechecks ground support after the push and raises a trapped-character error if another solid prevents escape. This sequential approximation uses the displacement between substep endpoints. It excludes rotating pushers, vertical motion and simultaneous multi-body constraint solving.
+
 Add `walk` to a solid kinematic assembly part. The character keeps its initial orientation and uses its fitted collider. Attach visual parts to it as children. Provide downward Z gravity and a starting pose clear of solid overlaps. Do not add a transform track or parent the character to another body.
 
 ```json
