@@ -1,3 +1,4 @@
+import type { RayTransit, TransitOptions } from './ray-transit.js'
 import { expandRays, type RayBatch, type RayHit } from './rays.js'
 import type { ShapeCast, ShapeHit } from './shape-casts.js'
 import { jointResidualStop, type JointResidualHit } from './joint-residual.js'
@@ -100,12 +101,11 @@ export function monitorSolver(input: SolverStop, solver: Solver) {
   }
 }
 
+const queryIndex = (max: number) => z.union([z.int().min(0).max(max), z.literal('any')])
 const queryFields = (max: number) => ({
-  index: z
-    .union([z.int().min(0).max(max), z.literal('any')])
-    .describe(
-      'Zero-based query index or any for the first matching index across the batch. Checked after every completed tick.',
-    ),
+  index: queryIndex(max).describe(
+    'Zero-based query index or any for the first matching index across the batch. Checked after every completed tick.',
+  ),
   phase: z
     .enum(['hit', 'miss', 'enter', 'exit', 'change'])
     .describe(
@@ -123,6 +123,16 @@ const queryFields = (max: number) => ({
 
 export const simulationStop = z.discriminatedUnion('kind', [
   physicalStop,
+  z
+    .strictObject({
+      kind: z.literal('rayTransit'),
+      index: queryIndex(127).describe(
+        'Zero-based ray index or any for the earliest entry across the batch.',
+      ),
+    })
+    .describe(
+      'First entry of an eligible translating rigid shape into a finite beam between substep poses. Requires fixed orientations for local mounts and nonspherical targets.',
+    ),
   z.strictObject({ kind: z.literal('cast'), ...queryFields(31) }),
   z.strictObject({ kind: z.literal('ray'), ...queryFields(127) }),
   z.strictObject({ kind: z.literal('joint'), ...crossingFields }),
@@ -186,6 +196,7 @@ type QueryHit<K extends QueryStop['kind'], H> = Extract<QueryStop, { kind: K }> 
 }
 type ContactStop = Extract<SimulationStop, { kind: 'contact' | 'selfContact' }>
 export type SimulationHit =
+  | RayTransit
   | QueryHit<'cast', ShapeHit>
   | QueryHit<'ray', RayHit>
   | PhysicalHit
@@ -354,6 +365,16 @@ function watchQueries<Q, H extends RayHit | ShapeHit, S extends QueryStop>(
     }
     return null
   }
+}
+
+export function transitOptions(
+  rays: RayBatch | undefined,
+  stop?: { kind: string; index?: unknown },
+): TransitOptions | undefined {
+  if (stop?.kind !== 'rayTransit') return
+  if (!rays) throw Error('rayTransit requires rays')
+  const request = simulationStop.parse(stop)
+  if (request.kind === 'rayTransit') return { rays, index: request.index }
 }
 
 export function monitorQueries(

@@ -15,6 +15,7 @@ import {
   simulationStop,
   monitorContact,
   monitorQueries,
+  transitOptions,
   monitorSensor,
   type SimulationHit,
 } from '../physics/monitor.js'
@@ -141,6 +142,7 @@ export async function traceGame(
   const log = options.impactLog && impactLog(frame.scene, options.impactLog)
   const session = await createSession(frame, {
     onJointSolve,
+    rayTransit: transitOptions(options.rays, stop),
     solverStop: stop?.kind === 'solver' ? stop : undefined,
     jointResiduals: stop?.kind === 'jointResidual' ? stop : undefined,
     jointStop: stop?.kind === 'joint' ? stop : undefined,
@@ -239,6 +241,7 @@ export async function traceGame(
         const hit = session.jointStop()
         if (hit) breakpoint = { kind: 'joint', tick, ...hit }
       }
+      if (stop?.kind === 'rayTransit') breakpoint = session.rayTransit()
       if (queryStop) breakpoint = queryStop(tick)
       if (sensorStop) breakpoint = sensorStop(tick)
       if (verification) breakpoint = verification.inspect()

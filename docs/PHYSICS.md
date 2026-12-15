@@ -296,6 +296,25 @@ At tick zero, `hits` lists rail1, rail3, rail4, rail0 and rail0. The angles are 
 - Set `arcDegrees` above zero and below 360 for a centered scan including both endpoints. Odd counts include the center direction. At exactly 360 the first ray points along `direction`, then advances by 360/count degrees without repeating the first ray.
 - Set `axis` to rotate about a different axis in the selected query space. Rotation follows the right-hand rule. Use a perpendicular axis for a flat fan. An oblique axis creates a cone. Parallel axes are rejected.
 
+### Beam crossings between physics samples
+
+Use `stop: {"kind":"rayTransit","index":"any"}` with `rays` in `simulate` or `trace_game`. This checks for an eligible collider entering the finite segment during a substep. It can detect a complete crossing when the readings at both ends are empty. To monitor just one ray, specify its zero-based index.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/physics.json >/dev/null
+  npm run -s x simulate '{"steps":30,"stride":30,"rays":[{"origin":[-60,0,32],"direction":[1,0,0],"maxDistance":80}],"stop":{"kind":"rayTransit","index":"any"}}'
+)
+```
+
+The falling marble enters on tick 6, about 86% through that tick. The breakpoint includes the tick, one-based substep, fraction of the entire tick, beam index and hit. The hit gives the body, optional compound part, world point, outward normal and distance along the beam from its origin at entry. The saved sample shows the completed tick. For a live SDK world, supply `{rayTransit:{rays,index:'any'}}` as the second argument to `openPhysics`. Read `world.rayTransit()` after each step. The result resets on the next step.
+
+- The detector considers each eligible collider part independently, including objects behind another surface. A part already overlapping at the beginning of a substep must leave before another entry can register. The earliest fraction wins across the batch. Exact ties favor the lowest ray index, then the first collider in name order. For nearest visible surface changes, use the [ordinary ray breakpoint](#stop-when-a-probe-changes).
+- The [implementation](../src/physics/ray-transit.ts) sweeps the segment against the fitted solid using relative displacement. It interpolates collider centers linearly between substep poses and assumes fixed orientations. Local mounts and eligible nonspherical targets that visibly turn between poses raise an error. Filter unrelated spinning bodies with `layers` or `exclude`. A sphere may spin, and a world-axis beam can follow a moving center.
+- Simulated motion within a substep can deviate from the chord, especially during a bounce or a turn that returns to its starting orientation. Increase physics substeps for finer sampling. Resets between ticks are excluded. [Regression tests](../tests/ray-transit.test.ts) cover both backends, moving origins, occluded crossings, finite endpoints and an oblique fan.
+
 ### Repeated SDK measurements
 
 On a live physics world or game session, prepare a batch once and call the returned function after each step. It captures the query inputs. Every reading uses current poses, velocities, enabled bodies and filters. The reader expires when the world is freed. Use `castReport` when you need full ordering or miss evidence.
@@ -377,7 +396,7 @@ The solver subtracts each target's travel from the probe's travel. The hit cente
 
 #### Stop when a probe changes
 
-Use `stop.kind: "ray"` for a ray list or fan, or `stop.kind: "cast"` for shape casts in `simulate` and `trace_game`. Set `index` to one zero-based slot or `"any"` for the whole batch. Tick zero establishes each slot's starting reading. Every completed tick compares each watched slot with its own prior reading, even between saved samples. The first matching tick wins and ties go to the lowest matching index. This can miss a crossing that occurs entirely within one tick.
+Use `stop.kind: "ray"` for a ray list or fan, or `stop.kind: "cast"` for shape casts in `simulate` and `trace_game`. Set `index` to one zero-based slot or `"any"` for the whole batch. Tick zero establishes each slot's starting reading. Every completed tick compares each watched slot with its own prior reading, even between saved samples. The first matching tick wins and ties go to the lowest matching index. This can miss a crossing that occurs entirely within one tick. For translating bodies, use [beam transit detection](#beam-crossings-between-physics-samples) to check between poses.
 
 An optional `withinMm` makes a reading count as a hit only when its distance is at or below that threshold. It leaves the original query range unchanged. For a timed cast this distance is probe travel, so even a future hit on a stationary probe has zero distance. The breakpoint includes the matched numeric index and both raw readings, `previous` and `current`. Either can be null. The final saved sample includes the whole batch and any requested cast verification.
 

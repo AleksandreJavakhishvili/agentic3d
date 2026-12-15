@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import type { Scene } from '../types.js'
 import type { PhysicsInput } from '../physics.js'
-import { collider } from './collider.js'
+import { collider, sameOrientation } from './collider.js'
 import { fitted } from './shape-casts.js'
 import { sweepConvex } from './convex-cast.js'
 import { canCollide, collisionLayers } from './layers.js'
@@ -58,7 +58,7 @@ export function sensorSystem(
                   const p = previous[si],
                     q = previous[aj]
                   const stable = (u: typeof a, v: typeof a) =>
-                    u.shape.ball || Math.abs(u.rotation.dot(v.rotation)) >= 1 - 1e-12
+                    u.shape.ball || sameOrientation(u.rotation, v.rotation)
                   if (stable(a, p) && stable(b, q)) {
                     const delta = b.center.clone().sub(q.center).sub(a.center).add(p.center)
                     const range = delta.length()

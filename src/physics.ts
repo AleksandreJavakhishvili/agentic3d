@@ -1,3 +1,4 @@
+import { rayTransit, type TransitOptions } from './physics/ray-transit.js'
 import {
   monitorJointResiduals,
   type JointResidualStop,
@@ -33,6 +34,7 @@ import {
   type SimulationHit,
   monitorContact,
   monitorQueries,
+  transitOptions,
   monitorSensor,
   monitorViolations,
   solverCounter,
@@ -441,6 +443,7 @@ export async function openPhysics(
     onEnergy?: (reading: EnergyReading) => void
     onMotor?: MotorSink
     onJointSolve?: JointObserver
+    rayTransit?: TransitOptions
     solverStop?: SolverStop
     jointResiduals?: boolean | JointResidualStop
     jointWatches?: readonly JointThreshold[]
@@ -469,6 +472,7 @@ export async function openPhysics(
     if (!input.instances.some((i) => i.name === name && i.config.type === 'dynamic'))
       throw Error('Expected dynamic carrier: ' + name)
   }
+  const transit = options.rayTransit && rayTransit(options.rayTransit)
   const { instances, dt } = input
   const count = frame.scene.physics?.substeps ?? 1
   if (options.fiberProbe) {
@@ -704,6 +708,7 @@ export async function openPhysics(
       ),
     hasJoints: !!input.joints?.length,
     jointResiduals: residuals,
+    rayTransit: () => transit?.hit() ?? null,
     solverHit: () => solverMonitor?.hit() ?? null,
     setMotorTarget(name: string, target: number) {
       check()
@@ -762,6 +767,7 @@ export async function openPhysics(
         const { target, vector, at } = input.impulses[nextImpulse++]
         apply(indices.get(target)!, vector, at)
       }
+      transit?.start(queryWorld())
       sensors?.start(transforms())
       selfContacts.clear()
       external = forces.step(ticks + 1, solver, disabled)
@@ -829,7 +835,11 @@ export async function openPhysics(
             : undefined,
         )
         crossings?.sample(solver, disabled, i + 1, count)
-        sensors?.sample(solver.transforms(), i + 1)
+        if (sensors || transit) {
+          const poses = solver.transforms()
+          sensors?.sample(poses, i + 1)
+          transit?.sample(poses, ticks + 1, i + 1, count)
+        }
         energy?.sample(ticks + 1, i + 1, external)
         if (options.onEnergy) options.onEnergy(energy!.read())
         if (solver.selfContacts) for (const name of solver.selfContacts) selfContacts.add(name)
@@ -1025,6 +1035,7 @@ export async function simulate(
   const world: PhysicsWorld = await openPhysics(frame, {
     onImpact: log?.record,
     onJointSolve: options.onJointSolve,
+    rayTransit: transitOptions(options.rays, options.stop),
     solverStop: options.stop?.kind === 'solver' ? options.stop : undefined,
     jointResiduals: options.stop?.kind === 'jointResidual' ? options.stop : options.profile,
     jointWatches: options.stop?.kind === 'joint' ? [options.stop] : undefined,
@@ -1098,6 +1109,7 @@ export async function simulate(
         if (hit) breakpoint = { kind: 'joint', tick: step, ...hit }
       }
       if (fiberStop) breakpoint = fiberStop(step)
+      if (stop?.kind === 'rayTransit') breakpoint = world.rayTransit()
       if (queryStop) breakpoint = queryStop(step)
       if (sensorStop) breakpoint = sensorStop(step)
       if (verification) breakpoint = verification.inspect()
