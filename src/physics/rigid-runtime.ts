@@ -9,6 +9,7 @@ type FixedKernel =
   | 'motion_v1'
   | 'schedule_v1'
   | 'path_v1'
+  | 'mesh_v1'
   | 'earliest_v1'
   | 'crossing_v1'
   | 'boxes_v1'

@@ -462,7 +462,7 @@ def check_entries(shape, cases, controls=None):
             if matches_entry(contact, wrong):
                 raise AssertionError(("accepted incorrect crossing", shape, case, wrong))
     hits = sum(t is not None for t in results)
-    print(f"TypeScript matched {len(results)} exact {shape} swept decisions ({hits} entries within 1e-7)")
+    print(f"Agentic3D matched {len(results)} exact {shape} swept decisions ({hits} entries within 1e-7)")
 
 
 compare_crossings()
@@ -512,7 +512,7 @@ def compare_cast_order():
             expected = tied or name == hit["body"]
             if possible_until(contact, lower) or possible_until(contact, upper) != expected:
                 raise AssertionError(("wrong first collider", case, hit))
-    print(f"TypeScript matched {len(hits)} exact cast orders including {ties} ties")
+    print(f"Agentic3D matched {len(hits)} exact cast orders including {ties} ties")
 
 
 compare_cast_order()
@@ -554,7 +554,7 @@ def compare_sphere_boundary():
         coords = [exact_binary(x) + u*d for x, d in zip(q["origin"], q["direction"])]
         contact = sum(x*x for x in coords) <= 25
         check_boundary(case, hit, contact)
-    print(f"TypeScript matched {len(hits)} sphere boundaries at binary64 resolution")
+    print(f"Agentic3D matched {len(hits)} sphere boundaries at binary64 resolution")
 
 
 compare_sphere_boundary()
@@ -591,7 +591,7 @@ def compare_box_boundary():
         contact = And(*[And(-3 <= p, p <= 3, c-2 <= p, p <= c+2)
                         for p, c in zip(point, center)])
         check_boundary(case, hit, contact)
-    print(f"TypeScript matched {len(hits)} aligned box boundaries at binary64 resolution")
+    print(f"Agentic3D matched {len(hits)} aligned box boundaries at binary64 resolution")
 
 
 compare_box_boundary()
@@ -623,7 +623,7 @@ def compare_rotated_boundary():
             point += sum(x*exact_binary(row[i]) for x, row in zip(local, result["basis"]))
             constraints.append(And(-3 <= point, point <= 3))
         check_boundary(case, result["hit"], And(*constraints))
-    print(f"TypeScript matched {len(results)} rotated box grazing boundaries at binary64 resolution")
+    print(f"Agentic3D matched {len(results)} rotated box grazing boundaries at binary64 resolution")
 
 
 compare_rotated_boundary()
@@ -669,7 +669,7 @@ def compare_rounded_boundary():
         coords = [exact_binary(x) + u*d*scale for x, d in zip(q["origin"], q["direction"])]
         contact = sphere_box_contact(coords, [case["half"]]*3, 3)
         check_boundary(case, hit, contact)
-    print(f"TypeScript matched {len(hits)} rounded box boundaries at binary64 resolution")
+    print(f"Agentic3D matched {len(hits)} rounded box boundaries at binary64 resolution")
 
 
 compare_rounded_boundary()

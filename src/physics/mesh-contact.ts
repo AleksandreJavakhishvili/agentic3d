@@ -1,13 +1,10 @@
 import type { ContactBody } from './pair-contact.js'
-import { terrainNearby } from './terrain.js'
+import { nearby, nearestSphere, sweepMesh } from './mesh-query.js'
 import { searchArc } from './arc-crossing.js'
-import { sphereEntry, triangleEntry } from './crossing-path.js'
 import { Triangle, Vector3 } from 'three'
-import { indexedSurface, split, type Tree } from '../triangle-tree.js'
 import { clip, spread, type Manifold } from './contact.js'
 import type { Body } from './native.js'
 
-const trees = new WeakMap<object, Tree>()
 const eps = 1e-8
 const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)]
 // Opposite sides share a separating axis. The inscribed prism has a
@@ -88,68 +85,20 @@ function polyContact(points: Vector3[], body: ContactBody): Manifold | undefined
   }
 }
 
-function contactTree(mesh: ContactBody) {
-  const geometry = mesh.instance.contactMesh!
-  let tree = trees.get(geometry)
-  if (!tree) {
-    tree = indexedSurface(geometry)
-    trees.set(geometry, tree)
-  }
-  return tree
-}
-
-// Keep traversal in mesh space. Push the right child first so equivalent
-// contacts retain the same deterministic order across all three queries.
-function* nearby(mesh: ContactBody, center: Vector3, reach: number, closest: Vector3) {
-  const geometry = mesh.instance.contactMesh!
-  if (geometry.grid) return yield* terrainNearby(geometry, geometry.grid, center, reach, closest)
-  const pending = [contactTree(mesh)]
-  while (pending.length) {
-    const node = pending.pop()!
-    if (node.bounds.distanceToPoint(center) > reach) continue
-    if (node.faces.length > 6) {
-      const [left, right] = split(node)
-      pending.push(right, left)
-      continue
-    }
-    for (const { triangle } of node.faces) {
-      triangle.closestPointToPoint(center, closest)
-      if (closest.distanceToSquared(center) <= reach * reach) yield triangle
-    }
-  }
-}
-
 // A two-sided surface. Query in its scaled local frame and report
 // normals from the mesh toward the moving primitive.
 export function meshContact(body: ContactBody, mesh: ContactBody): Manifold | undefined {
   const center = body.position.clone().sub(mesh.position).applyQuaternion(mesh.inverse)
+  if (body.radius) return nearestSphere(mesh, body, center, body.bound + eps)
   const rotation = body.inverse.clone().multiply(mesh.orientation)
   const local = (v: Vector3) => v.clone().sub(center).applyQuaternion(rotation)
-  const closest = new Vector3()
   let best: Manifold | undefined
-  for (const triangle of nearby(mesh, center, body.bound + eps, closest)) {
-    const distance = center.distanceTo(closest)
-    if (body.radius) {
-      const overlap = body.radius - distance
-      if (best && best.overlap >= overlap) continue
-      const n =
-        distance > 1e-12
-          ? center.clone().sub(closest).divideScalar(distance)
-          : triangle.getNormal(new Vector3())
-      n.applyQuaternion(mesh.orientation)
-      if (distance <= 1e-12) {
-        const arm = body.position.clone().sub(mesh.position)
-        const surfaceVelocity = arm.crossVectors(mesh.spin, arm).add(mesh.velocity)
-        if (n.dot(body.velocity) > n.dot(surfaceVelocity)) n.negate()
-      }
-      best = { n, overlap, points: [body.position.clone().addScaledVector(n, -body.radius)] }
-    } else {
-      const hit = polyContact([local(triangle.a), local(triangle.b), local(triangle.c)], body)
-      if (!hit) continue
-      if (!best || hit.overlap > best.overlap + eps) best = hit
-      else if (Math.abs(hit.overlap - best.overlap) <= eps && hit.n.dot(best.n) > 1 - 1e-10)
-        best.points.push(...hit.points)
-    }
+  for (const triangle of nearby(mesh.instance.contactMesh!, center, body.bound + eps)) {
+    const hit = polyContact([local(triangle.a), local(triangle.b), local(triangle.c)], body)
+    if (!hit) continue
+    if (!best || hit.overlap > best.overlap + eps) best = hit
+    else if (Math.abs(hit.overlap - best.overlap) <= eps && hit.n.dot(best.n) > 1 - 1e-10)
+      best.points.push(...hit.points)
   }
   if (best && best.points.length > 1) best.points = spread(best.points, eps)
   return best
@@ -157,63 +106,12 @@ export function meshContact(body: ContactBody, mesh: ContactBody): Manifold | un
 
 export function meshEntry(mesh: Body, body: Body, velocity: Vector3, acceleration: Vector3) {
   if (!velocity.lengthSq() && !acceleration.lengthSq()) return
-  const r = body.radius
-  const p = body.position.clone().sub(mesh.position).applyQuaternion(mesh.inverse)
-  const v = velocity.clone().applyQuaternion(mesh.inverse)
-  const a = acceleration.clone().applyQuaternion(mesh.inverse)
-  const end = p.clone().add(v).add(a)
-  const reach = body.bound + eps + v.length() + a.length()
-  const rotation = body.inverse.clone().multiply(mesh.orientation)
-  const local = (q: Vector3) => q.clone().sub(p).applyQuaternion(rotation)
-  const motion = velocity.clone().applyQuaternion(body.inverse)
-  const curve = acceleration.clone().applyQuaternion(body.inverse)
-  const point = new Vector3(),
-    closest = new Vector3()
-  let first = 1
-  const touching = (face: Triangle, q: Vector3) =>
-    face.closestPointToPoint(q, closest).distanceToSquared(q) <= (r + eps) ** 2
-  for (const triangle of nearby(mesh, p, reach, closest)) {
-    if (!r) {
-      const points = [local(triangle.a), local(triangle.b), local(triangle.c)]
-      const t = triangleEntry(points, body.instance.half, !!body.cylinder, motion, curve)
-      if (t !== undefined && t < first) first = t
-      continue
-    }
-    // Existing contacts at either endpoint stay on the discrete path.
-    if (closest.distanceToSquared(p) <= (r + eps) ** 2 || touching(triangle, end)) return
-    // The distance to the supporting plane, each line and each vertex is
-    // the length of a quadratic vector. At first touch one of these roots
-    // must also lie on the finite triangle. Reject extensions by measuring
-    // to the closest point on the actual surface at the candidate time.
-    function candidate(offset: Vector3, speed: Vector3, curve: Vector3) {
-      const t = sphereEntry(offset, speed, curve, r, 0, first)
-      if (t === undefined || t <= 0 || t >= first) return
-      point
-        .copy(p)
-        .addScaledVector(v, t)
-        .addScaledVector(a, t * t)
-      if (touching(triangle, point)) first = t
-    }
-    const n = triangle.getNormal(new Vector3())
-    const project = (q: Vector3) => n.clone().multiplyScalar(q.dot(n))
-    candidate(project(p.clone().sub(triangle.a)), project(v), project(a))
-    const vertices = [triangle.a, triangle.b, triangle.c]
-    for (let i = 0; i < 3; i++) {
-      const offset = p.clone().sub(vertices[i])
-      candidate(offset, v, a)
-      const edge = vertices[(i + 1) % 3].clone().sub(vertices[i]).normalize()
-      candidate(
-        offset.projectOnPlane(edge),
-        v.clone().projectOnPlane(edge),
-        a.clone().projectOnPlane(edge),
-      )
-    }
-  }
-  if (first === 1) return
+  const first = sweepMesh(mesh, body, velocity, acceleration, eps)
+  if (first === undefined) return
   // A shared edge may yield a sweep on one face while the primitive
   // already touches another. Preserve discrete response in that case.
   if (
-    !r &&
+    !body.radius &&
     (meshContact(body, mesh) ||
       meshContact({ ...body, position: body.position.clone().add(velocity).add(acceleration) }, mesh))
   )
@@ -231,7 +129,6 @@ export function meshArcEntry(
   at: (body: Body, t: number) => Body,
 ) {
   const center = body.position.clone().sub(mesh.position).applyQuaternion(mesh.inverse)
-  const closest = new Vector3()
   const poses = new Map<number, { a: Body; b: Body }>([[0, { a: body, b: mesh }]])
   function pose(t: number) {
     let pair = poses.get(t)
@@ -245,7 +142,7 @@ export function meshArcEntry(
   const end = pose(1)
   if (meshContact(end.a, end.b)) return
   let first = 1
-  for (const triangle of nearby(mesh, center, reach + eps, closest)) {
+  for (const triangle of nearby(mesh.instance.contactMesh!, center, reach + eps)) {
     const vertices = [triangle.a, triangle.b, triangle.c]
     const t = searchArc(
       (time) => {

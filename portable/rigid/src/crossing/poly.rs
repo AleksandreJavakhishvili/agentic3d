@@ -96,6 +96,9 @@ pub(super) fn skew(path: Path, p: &[f64], entry: bool) -> Option<f64> {
 pub(super) fn triangle(path: Path, p: &[f64], cylinder: bool) -> Option<f64> {
     let half = vec3(p);
     let points = [vec3(&p[3..]), vec3(&p[6..]), vec3(&p[9..])];
+    triangle_points(path, half, points, cylinder)
+}
+pub(super) fn triangle_points(path: Path, half: V, points: [V; 3], cylinder: bool) -> Option<f64> {
     let prism = Prism {
         axis: Z,
         u: X,

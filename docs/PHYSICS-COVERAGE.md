@@ -39,7 +39,11 @@ The [box solver](../portable/rigid/src/boxes.rs) tests the six face normals and 
 
 Run `node --import tsx benchmarks/physics/rigid-boxes.mjs` for 20,000 seeded pairs. An optional argument names a trusted prior studio checkout with dependencies installed. The benchmark then compares signed gaps, normals, contact point order, depths and sweep times exactly before timing full contacts and sweeps separately. Against the box implementation in de9faaf, all sampled results agreed. With Node 24 on macOS arm64, medians for the 20,000 full contact queries were 13.45 ms before and 4.59 ms after. These numbers exclude broadphase and solving the contact impulses.
 
-The [continuous collision solver](../portable/rigid/src/crossing.rs) intersects linear or quadratic paths against fixed-orientation box axes, skew cylinder prisms and individual mesh triangles. A tangent can be an isolated point. A curved path can leave an obstacle and return, so the solver keeps disjoint intervals until all axes agree. Sphere paths search the minima of squared separation. Sphere against box casts split the path at face crossings to distinguish corners, edges and faces. An exact tangent at a minimum now returns that time directly to avoid premature hits from rounding. The [cylinder solver](../portable/rigid/src/crossing/cylinder.rs) advances a separating plane for rounded cylinders, parallel cylinders and box-cylinder paths. Tilted boxes use projected edges and cap intersections. Their clearance query uses the same planes as the sweep. The host still traverses the mesh tree and splits the tick.
+The [continuous collision solver](../portable/rigid/src/crossing.rs) intersects linear or quadratic paths against fixed-orientation box axes, skew cylinder prisms and individual mesh triangles. A tangent can be an isolated point. A curved path can leave an obstacle and return, so the solver keeps disjoint intervals until all axes agree. Sphere paths search the minima of squared separation. Sphere against box casts split the path at face crossings to distinguish corners, edges and faces. An exact tangent at a minimum now returns that time directly to avoid premature hits from rounding. The [cylinder solver](../portable/rigid/src/crossing/cylinder.rs) advances a separating plane for rounded cylinders, parallel cylinders and box-cylinder paths. Tilted boxes use projected edges and cap intersections. Their clearance query uses the same planes as the sweep. The host still splits the tick.
+
+The [Rust mesh queries](../portable/rigid/src/crossing/mesh.rs) keep positions, face indices and a balanced tree in a buffer per immutable geometry. Terrain tiles use grid ranges instead of the tree. Each translating sweep checks candidate faces in one native or WebAssembly call. A sphere touching either endpoint stays on the discrete path. Boxes and cylinders retain host checks for endpoint contacts. Rotating pairs use Rust candidate lists with host pose sampling.
+
+Run `node --import tsx benchmarks/physics/rigid-mesh.mjs /path/to/built/studio` with a trusted checkout of 1aed4d3 and its own addon. On Apple silicon with Node 24, 360 contacts and 360 sweeps on a rotated 512-triangle surface matched the prior results exactly. Median times for 240 warm sphere queries fell from 0.214 to 0.094 ms for nearest contacts and from 22.99 to 6.37 ms for sweeps. This excludes index construction, polygon queries and the rest of the simulation. The terrain test below includes construction. Copying the grid on first contact increased that call from 0.020 to 0.171 ms. The next 200 steps fell from 2.55 to 1.65 ms.
 
 The [world dispatcher](../portable/rigid/src/crossing/world.rs) selects the earliest continuous primitive impact for an entire interval. The host updates motion, layer masks and enable state in a persistent buffer. Authored stationary poses, dimensions and joint exclusions stay resident. Rust filters by assembly owner, joint, layer and motion bounds, and dispatches translation queries in fixed-first order. Only pairs needing mesh traversal or rotation probes return to the host. Each page holds 32 deferred pairs per moving collider on average. A direct traversal can resume on the next page without truncating the search. The host compares times and then pair indices to preserve ties across pages and solver paths.
 
@@ -90,7 +94,7 @@ Run `node --import tsx benchmarks/physics/rigid-spheres.mjs` with an optional pa
 
 Run `node --import tsx benchmarks/physics/rigid-press.mjs` for 240 steps of the press scene, excluding startup and observation. The median of five measured runs fell from 178 to 99 ms with 120 strands and from 866 to 451 ms with 513 strands. The latter crosses two full batches and a partial batch. Hashes of node states and reports sampled every 20 ticks matched the previous solver. These measurements do not establish performance for other scenes or hosts.
 
-JavaScript still handles discrete mesh, cylinder and box-cylinder contact generation, rotating sweeps, pose projection, joint Jacobian construction, the normal-only response matrix and refinement scheduling. Run `node --import tsx benchmarks/physics/rigid-relax.mjs` for separate axial and oblique chains. This includes packing and reading back velocities. On Apple silicon the 128-contact axial chain approached the scalar loop's time. Small batches and oblique chains were slower. Reducing data conversion and retaining state across ticks remain performance work.
+JavaScript still handles discrete mesh polygon clipping, cylinder and box-cylinder contact generation, rotating sweeps, pose projection, joint Jacobian construction, the normal-only response matrix and refinement scheduling. Run `node --import tsx benchmarks/physics/rigid-relax.mjs` for separate axial and oblique chains. This includes packing and reading back velocities. On Apple silicon the 128-contact axial chain approached the scalar loop's time. Small batches and oblique chains were slower. Reducing data conversion and retaining state across ticks remain performance work.
 
 Run `node --import tsx benchmarks/physics/rigid-friction.mjs` to time repeated groups of 4, 32 and 128 contacts sharing a hub. Each sample resets velocities and impulses outside the timer and reuses geometry. The timed portion includes grouping, dispatch and applying the solution. This isolates a repeated solve and excludes scene traversal and contact generation.
 
@@ -158,14 +162,14 @@ The first case steps a native world with a sphere resting on the flat center. Th
 
 | Local measurement in ms | Open and prepare | First call | Next 200 calls combined |
 | --- | ---: | ---: | ---: |
-| Contact, generic tree | 0.78 | 30.46 | 6.26 |
-| Contact, terrain grid | 0.80 | 0.020 | 2.55 |
+| Contact, generic tree | 0.72 | 4.61 | 2.63 |
+| Contact, terrain grid | 0.76 | 0.171 | 1.65 |
 | Ray, generic tree | 0.77 | 35.60 | 1.98 |
 | Ray, terrain grid | 0.81 | 0.011 | 0.54 |
 | Sphere cast, generic tree | 0.82 | 34.61 | 4.66 |
 | Sphere cast, terrain grid | 0.86 | 0.019 | 1.40 |
 
-The first generic call includes lazy tree construction. These local Node 24 measurements on Apple silicon exclude scene evaluation and rendering. Broad casts, underside queries and many simultaneous contacts can have different costs. The [grid tests](../tests/terrain-grid.test.ts) compare ray distances to exhaustive triangle scans and exercise both backends, including rotated tiles, walking across seams and verified casts.
+The first generic call includes tree construction. These local Node 24 measurements on Apple silicon exclude scene evaluation and rendering. Broad casts, underside queries and many simultaneous contacts can have different costs. The [grid tests](../tests/terrain-grid.test.ts) compare ray distances to exhaustive triangle scans and exercise both backends, including rotated tiles, walking across seams and verified casts.
 
 ## Reproduce repeated query timing
 

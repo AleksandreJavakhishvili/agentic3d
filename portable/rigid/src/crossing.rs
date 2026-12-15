@@ -5,6 +5,7 @@ use crate::{
     geometry::{vec3, V},
 };
 mod cylinder;
+pub(super) mod mesh;
 mod poly;
 mod sphere;
 pub(super) mod world;
@@ -13,6 +14,16 @@ pub(super) struct Path {
     pub p: V,
     pub v: V,
     pub a: V,
+}
+
+impl Path {
+    fn map(self, f: impl Fn(V) -> V) -> Self {
+        Self {
+            p: f(self.p),
+            v: f(self.v),
+            a: f(self.a),
+        }
+    }
 }
 
 // Two roots per boundary at most. A repeated root is a valid point contact.

@@ -20,6 +20,7 @@ jobs:
       - run: npm run rigid:build
       - run: cargo test --locked --manifest-path portable/rigid/Cargo.toml --target-dir portable/target --lib
       - run: node --import tsx --test tests/rigid-rust.test.ts
+      - run: node --import tsx --test tests/mesh-contact.test.ts tests/mesh-crossing.test.ts tests/terrain-grid.test.ts
       - run: node --import tsx benchmarks/physics/rigid-boxes.mjs
       - run: node --import tsx benchmarks/physics/rigid-spheres.mjs
       - run: npm run check

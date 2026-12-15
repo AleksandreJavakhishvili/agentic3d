@@ -19,19 +19,6 @@ function hit() {
   if (result) return scratch!.packet[23]
 }
 
-export function triangleEntry(
-  points: Vector3[],
-  half: Vector3,
-  cylinder: boolean,
-  v: Vector3,
-  a: Vector3,
-) {
-  const row = prepare(cylinder ? 5 : 4, zero, v, a)
-  half.toArray(row, 10)
-  for (let i = 0; i < 3; i++) points[i].toArray(row, 13 + i * 3)
-  return hit()
-}
-
 type Cylinder = { axis: Vector3; radius: number; height: number }
 export function prismEntry(
   p: Vector3,

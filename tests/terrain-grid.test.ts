@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Ray, Triangle, Vector3 } from 'three'
 import { evaluate, openPhysics } from '../src/sdk.js'
-import { terrainNearby, terrainRay } from '../src/physics/terrain.js'
+import { nearby } from '../src/physics/mesh-query.js'
+import { terrainRay } from '../src/physics/terrain.js'
 import { indexedSurface } from '../src/triangle-tree.js'
 import { seededRandom } from '../src/random.js'
 import example from '../examples/terrain.json' with { type: 'json' }
@@ -23,6 +24,7 @@ test('terrain candidates match exhaustive triangle distances across seams, walls
       const shape = { kind: 'heightfield', heights, diagonal, creaseAngle: 0 }
       const mesh = evaluate({ ...example, shapes: { basin: shape } }).model.meshes['procedural-basin']
       mesh.positions = mesh.positions.map((v, i) => v * [17, 5, 2][i % 3])
+      const geometry = { ...mesh, grid: { rows, cols } }
       const { faces } = indexedSurface(mesh)
       const point = new Vector3()
       function check(center: Vector3, r: number) {
@@ -32,7 +34,7 @@ test('terrain candidates match exhaustive triangle distances across seams, walls
               triangle.closestPointToPoint(center, point).distanceToSquared(center) <= r * r,
           )
           .map(({ triangle }) => key(triangle))
-        const actual = Array.from(terrainNearby(mesh, { rows, cols }, center, r, point), key)
+        const actual = Array.from(nearby(geometry, center, r), key)
         assert.deepEqual(actual.sort(), expected.sort())
       }
       for (let i = 0; i < rows * cols; i++) check(new Vector3().fromArray(mesh.positions, 3 * i), 1e-10)

@@ -35,16 +35,6 @@ impl Body<'_> {
         self.0[20]
     }
 }
-impl Path {
-    fn map(self, f: impl Fn(V) -> V) -> Self {
-        Self {
-            p: f(self.p),
-            v: f(self.v),
-            a: f(self.a),
-        }
-    }
-}
-
 fn cylinder_time(path: Path, c: Body, b: Body, entry: bool) -> Result<Option<f64>, ()> {
     let [x, y, mut h] = c.half();
     let mut r = x.max(y);

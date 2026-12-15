@@ -91,20 +91,6 @@ export function* terrainFaces(
   }
 }
 
-export function* terrainNearby(
-  mesh: Geometry,
-  grid: TerrainGrid,
-  center: Vector3,
-  reach: number,
-  closest: Vector3,
-) {
-  const bounds = new Box3().expandByPoint(center).expandByScalar(reach)
-  for (const { triangle } of terrainFaces(mesh, grid, bounds)) {
-    if (triangle.closestPointToPoint(center, closest).distanceToSquared(center) <= reach * reach)
-      yield triangle
-  }
-}
-
 // The normalized tile fits a unit cube. Clip to its height before
 // selecting cells. Downward hits on top precede the entire base fan.
 export function terrainRay(mesh: Geometry, grid: TerrainGrid, ray: Ray, range: number) {

@@ -1087,3 +1087,32 @@ test('deferred mesh ties use the same fixed-first ordering as primitive witnesse
     assert.equal(run(1, pose, false)?.witness, undefined)
   }
 })
+
+test('mesh index retains tied face order and skips degenerate faces on both hosts', () => {
+  for (const module of [undefined, wasm]) {
+    const batch = fixedBatch('mesh_v1', 36 + 9 + 11 * 9, module)
+    batch.packet.set([0, 9, 9, 0, 0])
+    batch.packet.set([0, 0, 0, 1, 0, 0, 0, 1, 0], 36)
+    for (let i = 0; i < 9; i++) batch.packet.set(i === 3 ? [1, 1, 1] : [0, 1, 2], 45 + i * 3)
+    assert.equal(batch.run(), 0)
+    assert.equal(batch.packet[5], 8)
+    batch.packet[0] = 1
+    batch.packet.set([0.25, 0.25, 0], 6)
+    batch.packet.set([1, 0.25], 15)
+    assert.equal(batch.run(), 8)
+    assert.deepEqual([...batch.packet.slice(72, 80)], [0, 1, 2, 4, 5, 6, 7, 8])
+    batch.packet[0] = 2
+    assert.equal(batch.run(), 2)
+    assert.deepEqual([...batch.packet.slice(31, 35)], [0.25, 0, 0, 1])
+    batch.packet[0] = 3
+    batch.packet[8] = 1
+    batch.packet[11] = -2
+    batch.packet[15] = 3
+    assert.equal(batch.run(), 1)
+    assert.ok(Math.abs(batch.packet[31] - 0.375) < 1e-12)
+    batch.packet[11] = -1
+    assert.equal(batch.run(), 0)
+    batch.packet[3] = 2
+    assert.equal(batch.run(), -1)
+  }
+})
