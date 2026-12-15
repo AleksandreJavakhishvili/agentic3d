@@ -8,7 +8,13 @@ import { createSession, runInputs } from '../game/session.js'
 import { packetReference, readWorkspacePacket } from './certificate.js'
 import { latestJointVersion, poseLimits } from './joint-certificate.js'
 import { motionLimits } from './joint-motion.js'
-import { exportJointPacket, jointRecording, jointPacket, timedVersion } from './joint-packet.js'
+import {
+  driftVersion,
+  exportJointPacket,
+  jointRecording,
+  jointPacket,
+  timedVersion,
+} from './joint-packet.js'
 
 export async function captureJointData(
   scene: Record<string, unknown>,
@@ -54,7 +60,8 @@ export async function replayJointData(
     const first = packet.samples.findIndex(
       (sample, i) =>
         JSON.stringify(sample) !== JSON.stringify(replay.samples[i]) ||
-        JSON.stringify(packet.clock?.[i]) !== JSON.stringify(replay.clock?.[i]),
+        JSON.stringify(packet.clock?.[i]) !== JSON.stringify(replay.clock?.[i]) ||
+        JSON.stringify(packet.drift?.[i]) !== JSON.stringify(replay.drift?.[i]),
     )
     const at = packet.clock?.[first]
     const where =
@@ -134,7 +141,11 @@ export async function reviewJoints(input: z.output<z.ZodObject<typeof reviewJoin
     motionLimits: input.motionLimits ?? priorMotion,
   }
   const candidate = JSON.stringify({
-    version: packet.tickSeconds ? timedVersion(!!packet.startPoses, limits) : latestJointVersion,
+    version: packet.drift
+      ? driftVersion
+      : packet.tickSeconds
+        ? timedVersion(!!packet.startPoses, limits)
+        : latestJointVersion,
     ...limits,
     ...observations,
   })

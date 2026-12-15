@@ -80,9 +80,11 @@ export type JointSolve = {
 }
 // Select before allocating evidence. Index counts integration substeps from zero.
 export type JointStart = { name: string; center: number[]; orientation: number[] }
+export type JointDrift = { velocity: number[]; acceleration: number[]; spin: number[] }
 export type JointObserver =
   | JointSink
   | {
+      driftAt?(index: number): Map<string, JointDrift> | undefined
       start?: { index: number; record: (poses: JointStart[]) => void }
       atStep(index: number, subdivision: number, end: number, divisions: number): JointSink | undefined
     }

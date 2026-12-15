@@ -96,8 +96,9 @@ function locateContact(at: (fraction: number) => Manifold | undefined) {
 
 // Free rotation preserves angular momentum in world space. A midpoint
 // estimate lets a nonuniform body tumble about a changing angular velocity.
-function rotate(b: Body, h: number) {
+function rotate(b: Body, h: number, applied?: number[]) {
   const speed = b.spin.length()
+  if (applied) b.spin.toArray(applied)
   if (!speed) return
   const delta = new Quaternion().setFromAxisAngle(b.spin.clone().divideScalar(speed), speed * h)
   if (b.radius || b.spinAxis) {
@@ -118,6 +119,7 @@ function rotate(b: Body, h: number) {
       b,
       momentum.clone().applyQuaternion(mid.clone().invert()),
     ).applyQuaternion(mid)
+    if (applied) spin.toArray(applied)
     const angle = spin.length() * h
     b.orientation.premultiply(delta.setFromAxisAngle(spin.normalize(), angle)).normalize()
     angularVelocity(
@@ -128,7 +130,7 @@ function rotate(b: Body, h: number) {
   b.inverse.copy(b.orientation).invert()
 }
 
-export function advance(b: Body, h: number) {
+export function advance(b: Body, h: number, applied?: number[]) {
   b.travel
     .copy(b.velocity)
     .multiplyScalar(h)
@@ -137,7 +139,7 @@ export function advance(b: Body, h: number) {
   b.velocity.addScaledVector(b.acceleration, h)
   // Split the torque kick around the momentum-preserving rotation.
   if (b.moment) b.spin.addScaledVector(torque(b, b.moment), h / 2)
-  rotate(b, h)
+  rotate(b, h, applied)
   if (b.moment) b.spin.addScaledVector(torque(b, b.moment), h / 2)
 }
 
@@ -425,9 +427,20 @@ export const backend: PhysicsBackend = {
       resting.clear()
       travelPredictor?.predictTravel(h)
       stats.substeps++
+      const drift =
+        typeof onJointSolve === 'object' ? onJointSolve.driftAt?.(integrationStep - 1) : undefined
       for (const b of mobile) {
         if (!b.enabled) continue
-        advance(b, h)
+        if (drift && mounts?.isLinked(b)) {
+          const velocity = b.velocity.toArray()
+          const spin: number[] = []
+          advance(b, h, spin)
+          drift.set(b.instance.name, {
+            velocity,
+            acceleration: b.acceleration.toArray(),
+            spin,
+          })
+        } else advance(b, h)
       }
       travelPredictor?.restoreTravel(h)
       mounts?.project(h)

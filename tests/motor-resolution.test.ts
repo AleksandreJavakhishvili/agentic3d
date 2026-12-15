@@ -145,6 +145,7 @@ test('joint evidence replays every extra motor solve in authored time', async (t
   const legacy = {
     ...packet,
     version: 7,
+    drift: undefined,
     tickSeconds: undefined,
     clock: packet.clock.map(({ tick, substep }: { tick: number; substep: number }) => ({
       tick,
@@ -642,7 +643,7 @@ test('exponential motor certificates replay the recorded drive proposal', async 
     sha256: proof.sha256,
     check: !!process.env.TEST_LEAN,
   })
-  assert.equal(result.version, 11)
+  assert.equal(result.version, 15)
   assert.equal(result.sceneReplayed, true)
   assert.equal(result.status, process.env.TEST_LEAN ? 'verified' : 'unchecked', JSON.stringify(result))
 })

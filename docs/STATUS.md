@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+[Free drift checks](../verification/README.md#joint-free-drift) catch a full revolution and a slider reversal hidden between sampled poses. Lean bounds speed at rational time fractions of a constant-acceleration interval. Constraint corrections and impacts remain separate.
+
 [Joint motion certificates](../verification/README.md#joint-body-motion-limits) include the first interval in later recordings. A Weighted Rotor recording at tick 5 covers 16 body intervals. Earlier recordings without a starting snapshot cover 12 for the same window.
 
 [Joint pose certificates](../verification/README.md#joint-pose-limits) optionally check recorded mount separation and rotation in Lean. The tests cover permitted travel, conflicting supports, slider and hinge stop violations, and digest-pinned game replay.

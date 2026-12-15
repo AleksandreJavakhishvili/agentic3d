@@ -17,7 +17,7 @@ import {
   latestJointVersion,
   poseLimits,
 } from './joint-certificate.js'
-import type { JointSolve, JointSink, JointStart } from './joint-audit.js'
+import type { JointSolve, JointSink, JointStart, JointDrift } from './joint-audit.js'
 
 const tick = z.int().positive().max(maxTicks)
 export const jointRequest = z
@@ -34,6 +34,7 @@ const timed = 11
 export const timedPose = 12
 export const timedMotion = 13
 const windowVersion = 14
+export const driftVersion = 15
 export function timedVersion(
   hasStart: boolean,
   limits: Pick<z.infer<typeof jointRequest>, 'motionLimits' | 'poseLimits'>,
@@ -48,6 +49,7 @@ const packetVersion = z.union([
   z.literal(timedPose),
   z.literal(timedMotion),
   z.literal(windowVersion),
+  z.literal(driftVersion),
 ])
 const division = z.int().min(1).max(512)
 const stamp = z.strictObject({
@@ -59,6 +61,16 @@ const stamp = z.strictObject({
 })
 const schema = z.strictObject({
   version: packetVersion,
+  drift: z
+    .array(
+      z
+        .array(
+          z.strictObject({ velocity: vectorSchema, acceleration: vectorSchema, spin: vectorSchema }),
+        )
+        .max(1024),
+    )
+    .max(512)
+    .optional(),
   startPoses: z
     .array(z.strictObject({ name: id, center: vectorSchema, orientation: orientationSchema }))
     .min(1)
@@ -155,17 +167,18 @@ export async function jointPacket(data: string) {
   validateClock(packet)
   const { samples, version, clock } = packet
   // jointSource validates every solve before we inspect or compile its fields.
-  if ((version === windowVersion) !== !!packet.startPoses || (packet.startPoses && packet.tick === 1))
+  if ((version === driftVersion) !== !!packet.drift) throw Error('Invalid joint drift evidence version')
+  const needsStart = version === windowVersion || (version === driftVersion && packet.tick > 1)
+  if (needsStart !== !!packet.startPoses || (packet.startPoses && packet.tick === 1))
     throw Error('Invalid joint window start')
-  if (version !== windowVersion && (version === timedMotion) !== !!packet.motionLimits)
-    throw Error('Joint motion limits require packet version 13 or 14')
-  const withPose = version === timedPose || (version >= timedMotion && !!packet.poseLimits)
+  if (version < windowVersion && (version === timedMotion) !== !!packet.motionLimits)
+    throw Error('Joint motion limits require packet version 13 or later')
   const equations =
-    version === timed || version === timedPose || version === timedMotion || version === windowVersion
-      ? withPose
+    version < timed
+      ? jointVersion.parse(version)
+      : version === timedPose || (version >= timedMotion && packet.poseLimits)
         ? latestJointVersion
         : defaultJointVersion
-      : version
   const base =
     (await jointSource(samples, equations, packet.poseLimits)) + (await intervalSource(packet))
   if (packet.startPoses) {
@@ -176,9 +189,15 @@ export async function jointPacket(data: string) {
     )
       throw Error('Joint window start must cover each endpoint once')
   }
+  if (
+    packet.drift &&
+    (packet.drift.length !== samples.length ||
+      packet.drift.some((rows, i) => rows.length !== samples[i].bodies.length))
+  )
+    throw Error('Incomplete joint drift evidence')
   const motion =
     packet.motionLimits &&
-    (await motionSource(samples, packet.tick, packet.motionLimits, packet.startPoses))
+    (await motionSource(samples, packet.tick, packet.motionLimits, packet.startPoses, packet.drift))
   const source = base + (motion?.source ?? '')
   const mounts = samples.flatMap((s) => s.joints)
   const controlChecks = mounts.filter((j) => j.control).length
@@ -198,6 +217,7 @@ export async function jointPacket(data: string) {
       controlChecks,
       ...(motion && {
         motionChecks: motion.checks,
+        ...(packet.drift && { driftChecks: packet.drift.reduce((sum, r) => sum + r.length, 0) }),
         motionLimits: packet.motionLimits,
         firstMotionSolve: motion.first,
       }),
@@ -208,6 +228,11 @@ export async function jointPacket(data: string) {
           result.failedCheck === 'jointDisplacement' ||
           result.failedCheck === 'jointTurn') && {
           failedBody: motion.names[result.failedEndpoint],
+        }),
+      ...('failedEndpoint' in result &&
+        result.failedEndpoint !== undefined &&
+        (result.failedCheck === 'jointSpeed' || result.failedCheck === 'jointSpin') && {
+          failedBody: samples[result.failedSample].bodies[result.failedEndpoint].name,
         }),
       ...(packet.poseLimits && { poseLimits: packet.poseLimits, poseChecks: mounts.length }),
       ...('failedEndpoint' in result &&
@@ -236,7 +261,7 @@ export function jointRecording(
   frame: Frame,
   request: z.infer<typeof jointRequest>,
   runs?: Recording['inputs'],
-  version: z.infer<typeof packetVersion> = timedVersion(request.tick > 1, request),
+  version: z.infer<typeof packetVersion> = driftVersion,
 ) {
   const { tick, throughTick = tick } = request
   if (throughTick < tick || throughTick - tick >= 512)
@@ -246,9 +271,18 @@ export function jointRecording(
   const clock: z.infer<typeof stamp>[] = []
   let bytes = 0
   let startPoses: JointStart[] | undefined
+  const drift: JointDrift[][] | undefined = version === driftVersion ? [] : undefined
+  const pending = new Map<string, JointDrift>()
   const observer = {
+    driftAt: drift
+      ? (index: number) => {
+          if (index < (tick - 1) * substeps || index >= throughTick * substeps) return
+          pending.clear()
+          return pending
+        }
+      : undefined,
     start:
-      version === windowVersion
+      version >= windowVersion && tick > 1
         ? {
             index: (tick - 1) * substeps,
             record(poses: JointStart[]) {
@@ -265,6 +299,15 @@ export function jointRecording(
           if (version < 4) delete r.setup
           if (version < 3) delete r.mounts
           if (version === 1) delete r.control
+        }
+        if (drift) {
+          const rows = sample.bodies.map((b) => {
+            const row = pending.get(b.name)
+            if (!row) throw Error('Missing drift for ' + b.name)
+            return row
+          })
+          bytes += Buffer.byteLength(JSON.stringify(rows))
+          drift.push(rows)
         }
         bytes += Buffer.byteLength(JSON.stringify(sample))
         checkSize(bytes)
@@ -295,6 +338,7 @@ export function jointRecording(
       poseLimits: request.poseLimits,
       motionLimits: request.motionLimits,
       startPoses,
+      drift,
       tick,
       ...(version >= timed && { tickSeconds: frame.scene.physics!.dt }),
       backend: 'native',

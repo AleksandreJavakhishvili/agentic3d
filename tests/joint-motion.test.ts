@@ -31,12 +31,15 @@ test('joint motion checks the whole mechanism between subdivisions', async (t) =
   assert.equal(verdict.status, check ? 'verified' : 'unchecked', JSON.stringify(verdict))
   const data = JSON.parse(await readFile(c.observations, 'utf8'))
   const changed = (opts: object) => jointPacket(JSON.stringify({ ...data, ...opts }))
-  await assert.rejects(changed({ motionLimits: undefined }), /motion limits/)
-  await assert.rejects(changed({ version: 11 }), /motion limits/)
+  await assert.rejects(
+    changed({ version: 13, drift: undefined, motionLimits: undefined }),
+    /motion limits/,
+  )
+  await assert.rejects(changed({ version: 11, drift: undefined }), /motion limits/)
   await assert.rejects(changed({ motionLimits: { ...motionLimits, maxAngularRadS: -1 } }))
   for (const joint of (data.samples[1] as JointSolve).joints)
     for (const mount of joint.mounts!) mount.center[0] += 1000
-  const legacy = await changed({ version: 11, motionLimits: undefined })
+  const legacy = await changed({ version: 11, drift: undefined, motionLimits: undefined })
   const current = await changed({})
   if (check) {
     assert.equal((await legacy.report(true)).status, 'verified')
@@ -108,7 +111,10 @@ test('motion review retains pose bounds and checks the shortest turn', async (t)
   const repeated = structuredClone(raw.startPoses)
   repeated[1] = repeated[0]
   await assert.rejects(edit({ startPoses: repeated }), /each endpoint/)
-  await assert.rejects(edit({ version: 13, startPoses: undefined }), /at least two solves/)
+  await assert.rejects(
+    edit({ version: 13, drift: undefined, startPoses: undefined }),
+    /at least two solves/,
+  )
   const shifted = structuredClone(raw.startPoses)
   shifted[0].center[0] += 100
   const altered = await edit({ startPoses: shifted })
@@ -132,8 +138,77 @@ test('motion review retains pose bounds and checks the shortest turn', async (t)
   }
   const legacy = JSON.parse(await readFile(c.observations, 'utf8'))
   delete legacy.startPoses
+  delete legacy.drift
   legacy.version = 13
   const report = await (await jointPacket(JSON.stringify(legacy))).report(false)
   assert.equal(report.firstMotionSolve, 1)
   assert.equal(report.motionChecks, 12)
+})
+
+test('free drift catches full rotations and out-and-back travel hidden between endpoints', async (t) => {
+  const s = openStudio()
+  t.after(() => s.close())
+  const dial = (await import('../examples/dial-catch.json', { with: { type: 'json' } })).default
+  const { hub, hand } = dial.physics.bodies
+  const { a, b, axis, anchorA } = trip.physics.joints.shuttle
+  const rotation = evaluate({
+    ...dial,
+    game: undefined,
+    parts: { ...dial.parts, hand: { ...dial.parts.hand, position: dial.parts.hub.position } },
+    physics: {
+      backend: 'native',
+      dt: 1 / 30,
+      gravity: [0, 0, 0],
+      bodies: { hub, hand: { ...hand, angularVelocity: [0, 0, 60 * Math.PI], ccd: false } },
+      joints: { sweep: { type: 'hinge', axis: [0, 0, 1], a: 'hub', b: 'hand' } },
+    },
+  })
+  const excursion = evaluate({
+    ...trip,
+    game: undefined,
+    physics: {
+      backend: 'native',
+      dt: 1 / 30,
+      gravity: [-36000, 0, 0],
+      joints: { shuttle: { type: 'slider', a, b, axis, anchorA } },
+      bodies: {
+        ...trip.physics.bodies,
+        car: { ...trip.physics.bodies.car, velocity: [600, 0, 0], ccd: false },
+      },
+    },
+  })
+  for (const [frame, body, predicate] of [
+    [rotation, 'hand', 'jointSpin'],
+    [excursion, 'car', 'jointSpeed'],
+  ] as const) {
+    await s.call('replace', {
+      base: (await s.call('inspect', {})).revision,
+      scene: frame.scene,
+      label: body,
+    })
+    const { jointCertificate: c } = await s.call('simulate', {
+      steps: 1,
+      jointCertificate: { tick: 1, motionLimits: { maxLinearMmS: 1, maxAngularRadS: 1 }, check },
+    })
+    assert.ok(c)
+    assert.equal(c.solves, 1)
+    assert.equal(c.driftChecks, 1)
+    const data = JSON.parse(await readFile(c.observations, 'utf8'))
+    await assert.rejects(jointPacket(JSON.stringify({ ...data, drift: [[]] })), /Incomplete joint drift/)
+    const legacy = await jointPacket(JSON.stringify({ ...data, version: 13, drift: undefined }))
+    if (check) {
+      assert.equal(c.status, 'rejected', JSON.stringify(c))
+      assert.equal(c.failedCheck, predicate)
+      assert.equal(c.failedBody, body)
+      assert.equal((await legacy.report(true)).status, 'verified')
+    }
+    const { certificate: relaxed } = await s.call('review_joints', {
+      packetId: c.packetId,
+      sha256: c.sha256,
+      motionLimits: { maxLinearMmS: 601, maxAngularRadS: 189 },
+      check,
+    })
+    assert.equal(relaxed.status, check ? 'verified' : 'unchecked', JSON.stringify(relaxed))
+    assert.equal(relaxed.driftChecks, 1)
+  }
 })

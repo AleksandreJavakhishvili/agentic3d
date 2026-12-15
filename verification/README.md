@@ -572,6 +572,7 @@ The action fires after tick 162. The slider target changes from 0 to 20 mm for t
 
 - `tick` starts at 1. `throughTick` is inclusive and defaults to `tick`. Each configured substep must have at least one active joint solve. Early termination before the end of the range, missing substeps, more than 512 solves or over 1 MiB of observations fail the request.
 - The result gives paths to the effective scene, observations and generated Lean file. By default the status is `unchecked`. Set `check:true` to run Lean. A rejected solve includes its one-based `failedTick` and `failedSubstep` when the failing sample is known.
+- Version 15 adds [free drift checks](#joint-free-drift) for dynamic endpoints and retains the starting snapshot for later windows.
 - Version 14 saves the starting center and orientation of each active joint endpoint for windows beginning after tick 1.
 - Version 13 adds [body motion limits](#joint-body-motion-limits) with optional pose checks.
 - Versions 11 and 12 add [interval coverage](#joint-interval-coverage) to the version 7 and version 10 equations respectively.
@@ -668,7 +669,7 @@ Lean compares squared quantities by integer cross multiplication. The angular pr
 
 Request `{"steps":5,"jointCertificate":{"tick":1,"throughTick":5,"check":true,"motionLimits":{"maxLinearMmS":1000,"maxAngularRadS":100}}}` on the native Weighted Rotor. The two nonnegative limits apply to all bodies participating in active joints, including driven and fixed supports. A shared endpoint counts once per interval. Use a window with the same set of body names throughout. Split the window at a change of active endpoints.
 
-Starting at tick 1 checks the first solve against the recorded initial placements, including the rotated center offset. For windows starting after tick 1, version 14 saves `startPoses` before the first selected integration step. This covers a window containing just one solve. The reader requires one entry per active endpoint. When motion limits are requested, Lean checks the starting quaternion norm and measures the first interval from those saved centers and orientations. Scene replay independently reproduces the starting snapshot.
+Starting at tick 1 checks the first solve against the recorded initial placements, including the rotated center offset. For windows starting after tick 1, versions 14 and 15 save `startPoses` before the first selected integration step. This covers a window containing just one solve. The reader requires one entry per active endpoint. When motion limits are requested, Lean checks the starting quaternion norm and measures the first interval from those saved centers and orientations. Scene replay independently reproduces the starting snapshot.
 
 For example, run `simulate` on Weighted Rotor with `{"steps":5,"jointCertificate":{"tick":5,"motionLimits":{"maxLinearMmS":1000,"maxAngularRadS":100},"check":true}}`. Four bodies across four solves give 16 body intervals. A pre-version-14 recording of the same window lacks the starting snapshot, so motion review uses the first solve as a baseline and checks only 12 intervals. Such later windows need at least two solves. The report gives the zero-based `firstMotionSolve` and the number of body intervals in `motionChecks`. A rejection can identify `failedBody`, tick, substep and subdivision.
 
@@ -676,9 +677,22 @@ For example, run `simulate` on Weighted Rotor with `{"steps":5,"jointCertificate
 
 The [motor regression](../tests/joint-motion.test.ts) translates both endpoints 1,000 mm for one solve. The joint still has the same internal geometry. Motion verification rejects the displacement at the second subdivision.
 
+### Joint free drift
+
+Version 15 records the velocity, acceleration and rotation vector in radians per second used for each dynamic joint body during integration. The `drift` arrays follow solve order and each solve’s dynamic body order. The recorder samples after motor prediction and before position correction. For a tumbling body it records the midpoint angular velocity used to advance orientation. A full revolution can return to the original orientation while exceeding an angular speed limit.
+
+With `motionLimits`, [JointDrift.lean](lean/JointDrift.lean) checks the following predicates in addition to the endpoint comparisons.
+
+- `jointSpeed` bounds the norms of v and v + h a. The `speedThroughout` theorem proves the squared norm bound at every rational interpolation fraction between these velocities. This covers the constant-acceleration free drift model.
+- `jointSpin` bounds the angular velocity vector used for that rotation, including turns beyond π. The norm comparison uses integer products.
+
+The report gives one `driftChecks` entry per dynamic body interval. The limits apply to the recorded integration phase. Fixed and driven supports retain their endpoint checks. Contact impulses, constraint corrections and the accuracy of the integrator relative to physical motion remain outside this proof. Scene replay is necessary to reproduce the supplied velocities and accelerations.
+
+The [regression tests](../tests/joint-motion.test.ts) exercise a 188.5 rad/s full turn and a 600 mm/s slider that reverses and returns to its origin within one tick. Endpoint checks alone accept both at limits of 1 rad/s and 1 mm/s. The drift checks reject both.
+
 ### Review saved joint observations
 
-Use `review_joints` through the CLI, MCP or SDK to try another pair of limits on the same observations. It accepts native recording versions 6–14, checks the supplied observation digest and the saved scene digest, and exports a separate packet. Provide `poseLimits`, `motionLimits` or both. Each supplied pair replaces its prior values and omitted pairs are retained. Motion review needs timed evidence (version 11 or newer). Version 14 retains the starting snapshot during review. Earlier timed recordings produce version 13 for motion or version 12 for pose-only review. Untimed recordings produce version 10. Keep the original packet to reproduce its verdict. The returned `manifest` points to a JSON comparison of packet IDs, observation digests, versions and limits.
+Use `review_joints` through the CLI, MCP or SDK to try another pair of limits on the same observations. It accepts native recording versions 6–15, checks the supplied observation digest and the saved scene digest, and exports a separate packet. Provide `poseLimits`, `motionLimits` or both. Each supplied pair replaces its prior values and omitted pairs are retained. Motion review needs timed evidence (version 11 or newer). Version 15 retains the drift observations. Versions 14 and 15 retain any starting snapshot during review. Earlier timed recordings produce version 13 for motion or version 12 for pose-only review. Untimed recordings produce version 10. Keep the original packet to reproduce its verdict. The returned `manifest` points to a JSON comparison of packet IDs, observation digests, versions and limits.
 
 ```ts
 const { packetId, sha256 } = trace.jointCertificate
