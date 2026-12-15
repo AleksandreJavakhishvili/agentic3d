@@ -15,7 +15,12 @@ export async function captureJointData(
 ) {
   const frame = evaluate({ ...scene, physics: { ...(scene.physics as object), backend: 'native' } })
   const throughTick = packet?.throughTick ?? tick
-  const recording = jointRecording(frame, { tick, throughTick }, packet?.inputs, packet?.version)
+  const recording = jointRecording(
+    frame,
+    { tick, throughTick, poseLimits: packet?.poseLimits },
+    packet?.inputs,
+    packet?.version,
+  )
   const onJointSolve = recording.observer
   if (packet?.inputs) {
     const session = await createSession(frame, { onJointSolve, event() {}, rule() {} })

@@ -7,16 +7,29 @@ import type { Frame } from '../types.js'
 import { inputSchema, type Recording } from '../game/inputs.js'
 import { maxTicks, totalTicks } from '../recording.js'
 import { checkContactSource } from './certificate.js'
-import { jointSource, jointVersion, latestJointVersion, type JointVersion } from './joint-certificate.js'
+import {
+  jointSource,
+  jointVersion,
+  defaultJointVersion,
+  latestJointVersion,
+  poseLimits,
+  type JointVersion,
+} from './joint-certificate.js'
 import type { JointSolve, JointSink } from './joint-audit.js'
 
 const tick = z.int().positive().max(maxTicks)
 export const jointRequest = z
-  .strictObject({ tick, throughTick: tick.optional(), check: z.boolean().optional() })
+  .strictObject({
+    tick,
+    poseLimits: poseLimits.optional(),
+    throughTick: tick.optional(),
+    check: z.boolean().optional(),
+  })
   .describe('Capture native joint solves over inclusive ticks, optionally verify with Lean')
 const stamp = z.strictObject({ tick, substep: z.int().min(1).max(8) })
 const schema = z.strictObject({
   version: jointVersion,
+  poseLimits: poseLimits.optional(),
   tick,
   backend: z.literal('native'),
   sceneSha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -61,7 +74,7 @@ export async function jointPacket(data: string) {
   validateClock(packet)
   const { samples, version, clock } = packet
   // jointSource validates every solve before we inspect or compile its fields.
-  const source = await jointSource(samples, version)
+  const source = await jointSource(samples, version, packet.poseLimits)
   const mounts = samples.flatMap((s) => s.joints)
   const controlChecks = mounts.filter((j) => j.control).length
   async function report(check: boolean, sceneReplayed = false) {
@@ -77,6 +90,12 @@ export async function jointPacket(data: string) {
       version,
       solves: samples.length,
       controlChecks,
+      ...(packet.poseLimits && { poseLimits: packet.poseLimits, poseChecks: mounts.length }),
+      ...('failedEndpoint' in result &&
+        result.failedEndpoint !== undefined &&
+        (result.failedCheck === 'jointLinear' || result.failedCheck === 'jointAngular') && {
+          failedJoint: samples[result.failedSample].joints[result.failedEndpoint].name,
+        }),
       ...(version >= 3 ? { geometryChecks: mounts.length } : {}),
       ...(version >= 4 ? { setupChecks: mounts.length } : {}),
       ...(version >= 5
@@ -97,7 +116,7 @@ export function jointRecording(
   frame: Frame,
   request: z.infer<typeof jointRequest>,
   runs?: Recording['inputs'],
-  version: JointVersion = latestJointVersion,
+  version: JointVersion = request.poseLimits ? latestJointVersion : defaultJointVersion,
 ) {
   const { tick, throughTick = tick } = request
   if (throughTick < tick || throughTick - tick >= 512)
@@ -139,6 +158,7 @@ export function jointRecording(
       }
     return JSON.stringify({
       version,
+      poseLimits: request.poseLimits,
       tick,
       backend: 'native',
       sceneSha256: sha256(scene),

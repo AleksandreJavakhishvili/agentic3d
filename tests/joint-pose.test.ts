@@ -1,0 +1,96 @@
+import './isolated.js'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { evaluate, openStudio } from '../src/sdk.js'
+import { jointPacket } from '../src/physics/joint-packet.js'
+import rotor from '../examples/weighted-rotor.json' with { type: 'json' }
+import { conflictingMounts } from '../examples/joint-stress.js'
+
+const check = !!process.env.TEST_LEAN
+test('pose limits are pinned in joint observations and regenerated equations', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const poseLimits = { maxLinearMm: 1e-7, maxAngularRad: 1e-7 }
+  await studio.call('replace', { base: 1, scene: evaluate(rotor).scene, label: 'rotor' })
+  const { jointCertificate: proof } = await studio.call('trace_game', {
+    inputs: [{ x: 0, y: 0, ticks: 5 }],
+    jointCertificate: { tick: 5, poseLimits },
+  })
+  assert.ok(proof)
+  const { packetId, sha256, leanSha256 } = proof
+  const result = await studio.call('verify_joints', { packetId, sha256, leanSha256, check })
+  assert.equal(result.version, 8)
+  assert.equal(result.sceneReplayed, true)
+  assert.equal(result.status, check ? 'verified' : 'unchecked')
+  assert.equal(result.poseChecks, 12)
+  assert.deepEqual(result.poseLimits, poseLimits)
+  const packet = JSON.parse(await readFile(proof.observations, 'utf8'))
+  const changed = (overrides: object) => jointPacket(JSON.stringify({ ...packet, ...overrides }))
+  await assert.rejects(changed({ version: 7 }), /pose limits/)
+  await assert.rejects(changed({ poseLimits: undefined }), /pose limits/)
+  await assert.rejects(changed({ poseLimits: { ...poseLimits, maxLinearMm: -1 } }))
+  const altered = await changed({ poseLimits: { ...poseLimits, maxAngularRad: 0 } })
+  assert.notEqual((await altered.report(false)).leanSha256, leanSha256)
+})
+
+test(
+  'Lean identifies separation, rotation and both kinds of travel overrun',
+  { skip: !check },
+  async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    for (const kind of ['linear', 'angular', 'axial', 'hinge'] as const) {
+      const scene = conflictingMounts(kind === 'hinge' ? 'angular' : kind)
+      if (kind === 'hinge')
+        scene.physics!.joints!.first = {
+          ...scene.physics!.joints!.first,
+          type: 'hinge',
+          axis: [1, 0, 0],
+          limits: [-0.2, 1],
+        }
+      await studio.call('replace', {
+        base: (await studio.call('inspect', {})).revision,
+        scene: evaluate(scene).scene,
+        label: kind,
+      })
+      const tick = kind === 'hinge' ? 14 : 3
+      const { jointCertificate: p } = await studio.call('simulate', {
+        steps: tick,
+        jointCertificate: { tick, check, poseLimits: { maxLinearMm: 0.02, maxAngularRad: 0.02 } },
+      })
+      assert.ok(p)
+      assert.equal(p.status, 'rejected', kind)
+      assert.equal(p.failedCheck, kind === 'linear' || kind === 'axial' ? 'jointLinear' : 'jointAngular')
+      assert.equal(p.failedJoint, 'first')
+      assert.equal(p.failedTick, tick)
+      assert.equal(p.failedSubstep, 1)
+    }
+  },
+)
+
+test('allowed slider motion does not consume separation tolerance', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const scene = conflictingMounts('axial')
+  const slide = scene.physics!.joints!.first
+  assert.equal(slide.type, 'slider')
+  slide.limits = [-1, 1]
+  await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    scene: evaluate(scene).scene,
+    label: 'allowed travel',
+  })
+  const { jointCertificate: p } = await studio.call('simulate', {
+    steps: 3,
+    jointCertificate: { tick: 3, check, poseLimits: { maxLinearMm: 1e-7, maxAngularRad: 1e-7 } },
+  })
+  assert.ok(p)
+  const { packet } = await jointPacket(await readFile(p.observations, 'utf8'))
+  assert.ok(
+    packet.samples.some((s) =>
+      s.joints.some((j) => j.name === 'first' && Math.abs(j.control!.coordinate) > 0.01),
+    ),
+  )
+  assert.equal(p.status, check ? 'verified' : 'unchecked')
+})

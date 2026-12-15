@@ -14,9 +14,20 @@ export const jointVersion = z.union([
   z.literal(5),
   z.literal(6),
   z.literal(7),
+  z.literal(8),
 ])
 export type JointVersion = z.infer<typeof jointVersion>
-export const latestJointVersion = 7
+export const defaultJointVersion = 7
+export const latestJointVersion = 8
+export const poseLimits = z
+  .strictObject({
+    maxLinearMm: z.number().nonnegative(),
+    maxAngularRad: z.number().nonnegative(),
+  })
+  .describe(
+    'Check every active mount including travel overrun. Angular checks use a conservative twice-half-angle tangent bound.',
+  )
+type PoseLimits = z.output<typeof poseLimits>
 const kinds = ['fixed', 'ball', 'hinge', 'slider'] as const
 const motion = z.strictObject({ velocity: vec, spin: vec })
 const mount = z.strictObject({
@@ -91,8 +102,12 @@ const sample = z.strictObject({
 export function jointStatements(
   observation: JointSolve,
   index: number,
-  version: JointVersion = latestJointVersion,
+  version: JointVersion = defaultJointVersion,
+  bounds?: PoseLimits,
 ) {
+  if ((version === 8) !== (bounds !== undefined))
+    throw Error('Joint pose limits require version 8 and vice versa')
+  if (bounds !== undefined) poseLimits.parse(bounds)
   const legacy = version === 1
   const requiresMounts = version >= 3
   const requiresSetup = version >= 4
@@ -113,6 +128,7 @@ export function jointStatements(
     }
   }
   const values = [seconds]
+  if (bounds) values.push(bounds.maxLinearMm, bounds.maxAngularRad)
   const controls = joints.map((r) => {
     if (
       r.a === r.b ||
@@ -299,6 +315,16 @@ export function jointStatements(
         mounts.join(' ') +
         ' = true := by decide +kernel',
     )
+    if (bounds) {
+      const travel = r.control
+        ? [n(r.control.coordinate), ...(r.control.limits?.map(n) ?? ['0', '0'])]
+        : ['0', '0', '0']
+      const args = [...travel, rows[i], ...mounts].join(' ')
+      lines.push(
+        `theorem jointLinear${index}_${i} : Joint.linearBound ${s} ${n(bounds.maxLinearMm)} ${args} = true := by decide +kernel`,
+        `theorem jointAngular${index}_${i} : Joint.angularBound ${s} ${n(bounds.maxAngularRad)} ${args} = true := by decide +kernel`,
+      )
+    }
     if (r.setup) {
       const { anchor, axis, placements } = r.setup
       const initial = placements.map(
@@ -371,11 +397,17 @@ export function jointStatements(
 }
 
 // Generate Lean only from validated numeric values, fixed tags and indices.
-export async function jointSource(samples: JointSolve[], version: JointVersion = latestJointVersion) {
+export async function jointSource(
+  samples: JointSolve[],
+  version: JointVersion = defaultJointVersion,
+  bounds?: PoseLimits,
+) {
   jointVersion.parse(version)
   if (!Array.isArray(samples) || !samples.length || samples.length > 512)
     throw Error('Expected 1 to 512 joint solves')
-  const lines = Array.from(samples, (sample, index) => jointStatements(sample, index, version)).flat()
+  const lines = Array.from(samples, (sample, index) =>
+    jointStatements(sample, index, version, bounds),
+  ).flat()
   const specs = await Promise.all(
     (['Contact', 'Balance', 'Carrier', 'Inertia', 'Mechanical', 'Motor', 'Joint'] as const).map(
       specification,
@@ -385,12 +417,15 @@ export async function jointSource(samples: JointSolve[], version: JointVersion =
   if (samples.some((sample) => sample.joints.some((j) => j.control?.exponential)))
     specs.push(await specification('VelocityDrive'), await specification('ExponentialControl'))
   if (version >= 3) specs.push(await specification('JointGeometry'))
+  if (bounds) specs.push(await specification('JointPose'))
   if (version >= 4) specs.push(await specification('JointSetup'))
   if (version >= 5 && samples.some((sample) => sample.bodies.some((b) => b.rotationAxis)))
     specs.push(await specification('RotationReaction'), await specification('ConstrainedJoint'))
   return [...specs.map((spec, i) => (i ? spec.replace(/^import Std\n/, '') : spec)), ...lines].join('\n')
 }
 
-export async function verifyJointSolves(samples: JointSolve[]) {
-  return checkContactSource(await jointSource(samples))
+export async function verifyJointSolves(samples: JointSolve[], bounds?: PoseLimits) {
+  return checkContactSource(
+    await jointSource(samples, bounds ? latestJointVersion : defaultJointVersion, bounds),
+  )
 }

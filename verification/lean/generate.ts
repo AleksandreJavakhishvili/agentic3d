@@ -128,6 +128,7 @@ for (const source of [
   'JointInertia',
   'ConstrainedJoint',
   'JointGeometry',
+  'JointPose',
   'JointSetup',
   'InertiaSymmetry',
   'CompoundImpact',
