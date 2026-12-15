@@ -291,3 +291,70 @@ test(
     }
   },
 )
+
+test(
+  'a pinned motion can cross zero compression without inventing a pressure center',
+  lean,
+  async (t) => {
+    const studio = openStudio()
+    t.after(() => studio.close())
+    const keys = [16, 16, 16, 15, 12].map((z, i) => ({ time: i / 8, value: [0, 0, z] }))
+    const scene = {
+      ...carriage,
+      animation: { duration: 1, loop: false, tracks: [{ target: 'parts.base.position', keys }] },
+    }
+    const { revision } = await studio.call('replace', {
+      base: (await studio.call('inspect', {})).revision,
+      label: 'Unloading',
+      scene: JSON.parse(JSON.stringify(scene)),
+    })
+    const args = {
+      revision,
+      objects: ['left', 'right'],
+      planeZ: 0,
+      loads: [{ object: 'base', kg: 2 }],
+      times: keys.map((k) => k.time),
+      inertial: {
+        gravityMmS2: [-1, 0, -64] as [number, number, number],
+        staticFriction: 1,
+        checkFriction: true,
+      },
+    }
+    const result = await studio.call('audit_support', args)
+    const proof = result.frictionProof
+    if (proof?.status !== 'verified') assert.fail(JSON.stringify(proof))
+    assert.equal(result.passed, false)
+    assert.deepEqual(
+      result.timeline.map((r) => r.reaction?.normalN),
+      [0.128, 0, -0.128],
+    )
+    assert.deepEqual(proof.noCompression, [0.25, 0.375])
+    assert.deepEqual(proof.unchecked, [])
+    const packet = JSON.parse(await readFile(proof.observations, 'utf8'))
+    assert.equal('loadXY' in packet.samples[1], false)
+    assert.deepEqual(packet.samples[1].momentAtReferenceNmm, [0, 0.032, 0])
+    const replayed = await studio.call('audit_support', {
+      ...args,
+      inertial: {
+        ...args.inertial,
+        checkFriction: { sha256: proof.sha256, leanSha256: proof.leanSha256 },
+      },
+    })
+    assert.equal(replayed.frictionProof?.status, 'verified')
+    for (const alter of [
+      (p: typeof packet) => (p.samples[1].normalN = -1e-12),
+      (p: typeof packet) => (p.samples[1].momentAtReferenceNmm[1] = 0),
+      (p: typeof packet) => (p.motion.frames[2].points[0][2] -= 1e-12),
+      (p: typeof packet) => (p.motion.frames[2].points[0][2] += 1e-12),
+    ]) {
+      const copy = structuredClone(packet)
+      alter(copy)
+      const rejected = await verifySupportFriction(copy)
+      if (rejected.status !== 'rejected') assert.fail(JSON.stringify(rejected))
+      assert.equal(rejected.failedCheck, 'supportMotion')
+      assert.equal(rejected.failedSample, 1)
+    }
+    packet.samples[1].normalN = 1
+    await assert.rejects(supportFrictionSource(packet))
+  },
+)

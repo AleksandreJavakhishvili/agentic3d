@@ -115,19 +115,37 @@ def overturns (edge : List Point) (pressure net moment torque : Vec)
     decide (net.z > 0 ∧ edgeMoment p q exactMoment < 0)
   | _ => false
 
--- Sum m(a-g) using a nonuniform second difference. Take moments
--- directly about the reported pressure center to check both horizontal
--- components without dividing by the vertical reaction.
-def accepts (w : SupportEvidence.Demand) (t0 t1 t2 plane : Int)
-    (gravity intrinsic : Vec) (loads : List Load) (edge : List Point) : Bool :=
-  let s := w.s
+-- A set of unilateral contacts cannot supply a downward resultant.
+-- Zero total normal force requires every contact to be unloaded.
+theorem unilateral (ns : List Int) (h : ∀ n ∈ ns, 0 ≤ n) :
+    0 ≤ ns.sum ∧ (ns.sum = 0 → ∀ n ∈ ns, n = 0) := by
+  induction ns with
+  | nil => simp
+  | cons n ns ih =>
+    have head := h n (by simp)
+    have rest := ih (fun x hx => h x (by simp [hx]))
+    rw [List.sum_cons]
+    refine ⟨Int.add_nonneg head rest.1, ?_⟩
+    intro eq x hx
+    rcases List.mem_cons.mp hx with he | ht
+    · have := rest.1
+      omega
+    · have := rest.1
+      exact rest.2 (by omega) x ht
+
+-- All reactions use the same nonuniform acceleration and spin checks.
+-- Compare the sign separately so component tolerance cannot turn a
+-- positive reaction into an unloaded or tensile one (or vice versa).
+private def check (s : Int) (required momentAtPoint : Vec) (point : Point)
+    (t0 t1 t2 plane : Int) (gravity intrinsic : Vec) (loads : List Load)
+    (edge : List Point) : Bool :=
   let l := t1-t0
   let r := t2-t1
   let d := l*r*(l+r)
   let forceUnit := 1000*s*s*d
   let spinUnit := 1000*s^9*(l+r)^2
   let zero : Vec := ⟨0,0,0⟩
-  let pressure : Vec := ⟨w.center.x,w.center.y,plane⟩
+  let pressure : Vec := ⟨point.x,point.y,plane⟩
   let force := fun b : Load =>
     let delta := sub (mul l (sub b.after b.center)) (mul r (sub b.center b.before))
     mul b.mass (sub (mul (2*s*s) delta) (mul d gravity))
@@ -135,13 +153,31 @@ def accepts (w : SupportEvidence.Demand) (t0 t1 t2 plane : Int)
   let moment := loads.foldl (fun m b => add m (cross (sub b.center pressure) (force b))) zero
   let rotations := loads.filterMap Load.rotor
   let torque := rotations.foldl (fun m b => add m (spin s l r b)) zero
-  decide (s > 0 ∧ l > 0 ∧ r > 0 ∧ loads.length > 0 ∧ w.normal > 0) &&
+  decide (s > 0 ∧ l > 0 ∧ r > 0 ∧ loads.length > 0 ∧ net.z.sign = required.z.sign) &&
     loads.all (fun b => decide (b.mass > 0)) &&
     rotations.all (fun b => arc s l b.before b.toPose b.incoming &&
       arc s r b.toPose b.after b.outgoing) &&
     overturns edge pressure net moment torque (forceUnit*s) spinUnit &&
     agrees spinUnit torque (mul (1000*s^8*(l+r)^2) intrinsic) &&
-    agrees forceUnit net (mul (1000*s*d) ⟨w.shear.x,w.shear.y,w.normal⟩) &&
-    agrees (forceUnit*s) (add moment (mul forceUnit intrinsic)) ⟨0,0,forceUnit*w.yaw⟩
+    agrees forceUnit net (mul (1000*s*d) required) &&
+    agrees (forceUnit*s) (add moment (mul forceUnit intrinsic)) (mul forceUnit momentAtPoint)
+
+-- A pressure center has no residual horizontal moment.
+def accepts (w : Demand) (t0 t1 t2 plane : Int)
+    (gravity intrinsic : Vec) (loads : List Load) (edge : List Point) : Bool :=
+  decide (w.normal > 0) &&
+    check w.s ⟨w.shear.x,w.shear.y,w.normal⟩ ⟨0,0,w.yaw⟩ w.center
+      t0 t1 t2 plane gravity intrinsic loads edge
+
+-- No pressure center exists for the support audit when the normal is
+-- nonpositive. Use the first mass projected onto the plane as reference.
+def noCompression (s : Int) (required momentAtReference : Vec) (t0 t1 t2 plane : Int)
+    (gravity intrinsic : Vec) (loads : List Load) : Bool :=
+  match loads with
+  | [] => false
+  | first :: _ =>
+    decide (required.z ≤ 0) &&
+      check s required momentAtReference ⟨first.center.x,first.center.y⟩
+        t0 t1 t2 plane gravity intrinsic loads []
 
 end SupportMotion

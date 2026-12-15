@@ -174,9 +174,16 @@ test(
     }
     const { scene, times } = acceleratingPair(true)
     const falling = await load(t, scene)
-    const result = await falling.studio.call('audit_support', { ...pairAudit, times, review: true })
+    const result = await falling.studio.call('audit_support', {
+      ...pairAudit,
+      times,
+      review: true,
+      inertial: { ...pairAudit.inertial, checkFriction: Boolean(process.env.TEST_LEAN) },
+    })
     await page.goto(pathToFileURL(result.review!).href)
     assert.match(await page.locator('#margin').innerText(), /No compression/)
+    if (process.env.TEST_LEAN)
+      assert.equal(await page.locator('#proof').innerText(), 'Lean verified zero normal load')
     assert.equal(await page.locator('#worst').isDisabled(), true)
     assert.equal(await page.locator('#status').innerText(), 'Failed')
   },
@@ -362,22 +369,39 @@ test('free fall has no compressive reaction or defined pressure center', async (
   assert.equal(row.marginMm, null)
   assert.equal(row.loadXY, null)
   assert.equal(row.edgeMomentNmm, null)
+  if (process.env.TEST_LEAN) {
+    const proof = (
+      await studio.call('audit_support', {
+        ...pairAudit,
+        times,
+        inertial: { ...pairAudit.inertial, checkFriction: true },
+      })
+    ).frictionProof
+    assert.equal(proof?.status, 'verified')
+    assert.deepEqual(proof?.noCompression, times.slice(1, -1))
+    assert.deepEqual(proof?.unchecked, [])
+  }
+})
+
+test('missing support area leaves positive reactions unchecked', async (t) => {
+  const { scene, times } = acceleratingPair()
+  const { studio } = await load(t, scene)
+  const detached = { ...pairAudit, planeZ: 0, times }
   const checked = await studio.call('audit_support', {
-    ...pairAudit,
-    times,
+    ...detached,
     inertial: { ...pairAudit.inertial, checkFriction: true },
   })
   assert.equal(checked.passed, false)
   assert.deepEqual(checked.frictionProof, {
     status: 'noEvidence',
+    noCompression: [],
     tipping: [],
     unchecked: times.slice(1, -1),
     samples: [],
   })
   await assert.rejects(
     studio.call('audit_support', {
-      ...pairAudit,
-      times,
+      ...detached,
       inertial: { ...pairAudit.inertial, checkFriction: { sha256: '0'.repeat(64) } },
     }),
     /No support evidence/,
@@ -666,3 +690,48 @@ test('yaw can exhaust grip with zero shear and a centered load', async (t) => {
   assert.equal(limit.timeline[0].friction?.status, 'feasible')
   assert.equal((await studio.call('inspect', {})).revision, revision)
 })
+
+for (const backend of ['native', 'rapier'] as const)
+  test(
+    backend + ' separates unloaded, tensile and supported demands on one falling trajectory',
+    async (t) => {
+      // Binary fractions isolate the zero-force boundary from timestep rounding.
+      const { studio, revision } = await load(t, {
+        ...carriage,
+        animation: undefined,
+        parts: { ...carriage.parts, base: { ...carriage.parts.base, position: [0, 0, 16] } },
+        physics: {
+          backend,
+          dt: 1 / 128,
+          gravity: [0, 0, -64],
+          bodies: { base: { type: 'dynamic', shape: 'box', mass: 2 } },
+        },
+      })
+      const checkFriction = Boolean(process.env.TEST_LEAN)
+      for (const [g, normal] of [
+        [-64, 0],
+        [-32, -0.064],
+        [-96, 0.064],
+      ]) {
+        const result = await studio.call('audit_support', {
+          revision,
+          objects: ['left', 'right'],
+          planeZ: 0,
+          loads: [{ object: 'base', inertiaKgMm2: 'fitted' }],
+          times: [0, 0.5],
+          maxStep: 0.125,
+          inertial: { gravityMmS2: [0, 0, g], staticFriction: 1, checkFriction },
+        })
+        assert.equal(result.passed, normal > 0)
+        assert.deepEqual(
+          result.timeline.map((r) => r.reaction!.normalN),
+          [normal, normal, normal],
+        )
+        if (checkFriction) {
+          assert.equal(result.frictionProof?.status, 'verified')
+          assert.deepEqual(result.frictionProof?.unchecked, [])
+          assert.deepEqual(result.frictionProof?.noCompression, normal > 0 ? [] : [0.125, 0.25, 0.375])
+        }
+      }
+    },
+  )

@@ -1059,7 +1059,7 @@ Each sample uses exact integer multiples of a shared power of two for all finite
 
 ## Reconstructing support loads from motion
 
-Version 2 adds [SupportMotion.lean](lean/SupportMotion.lean) to the individual friction checks. Look for `version: 2` in the verifier result. An older version 1 packet checks friction against supplied force and moment demands only. Source hashes depend on the checker revision. Regenerating version 2 observations can also change packet hashes when tipping rows were previously unchecked.
+Version 2 adds [SupportMotion.lean](lean/SupportMotion.lean) to the individual friction checks. Look for `version: 2` in the verifier result. An older version 1 packet checks friction against supplied force and moment demands only. Source hashes depend on the checker revision. Regenerating version 2 observations can also change packet hashes when tipping or nonpositive reactions were previously unchecked.
 
 Each version 2 packet includes gravity, support height, masses, optional local inertia tensors, sample labels and a shared table of world positions and orientations. The first and last frames provide the bounds for the first and last differences. The [encoder](../src/support-motion.ts) requires strictly increasing times and accounts for each interior frame exactly once, either as a submitted observation or as unchecked. It converts ticks to seconds with the recorded timestep and checks alignment of physics samples. All three poses used by each statement come from this table.
 
@@ -1067,7 +1067,7 @@ For each submitted row the kernel independently computes the following quantitie
 
 1. For intervals L and R in seconds and displacements Δ₋ and Δ₊, acceleration is 2(LΔ₊ − RΔ₋)/(LR(L + R)). Each mass contributes m(a − g)/1000 N when coordinates are millimeters. The checker compares the sum with the recorded horizontal and vertical forces.
 2. For rotating loads, the encoder derives world angular velocities from consecutive orientations using the same shortest-arc rule as the simulator. Lean checks each velocity against both endpoint orientations before using the local tensor and sample times. It calculates the weighted central spin, angular acceleration and torque Iα + ω × (Iω) in body axes, rotates back to world axes and checks the summed intrinsic torque.
-3. Lean sums arm × force about the reported pressure center on the support plane and adds the checked intrinsic torque. The X and Y moments must vanish and the Z moment must agree with the reported yaw. This tests the pressure location without repeating the runtime division by normal force.
+3. For positive normal demand Lean sums arm × force about the reported pressure center on the support plane and adds the checked intrinsic torque. The X and Y moments must vanish and the Z moment must agree with the reported yaw. This tests the pressure location without repeating the runtime division by normal force.
 
 For each interval, [SupportMotion.arc](lean/SupportMotion.lean) computes the relative world rotation as the final quaternion times the conjugate of the initial one. It chooses the sign with positive scalar component and rejects ambiguous rotations with absolute scalar component at or below 5 × 10⁻⁸. It compares this rotation to the quaternion exponential of v = Δt ω / 2, checking each component within 10⁻¹¹. A squared half-angle cap of 2.467401100273 (approximately π²/4) rules out additional turns in the reported rate.
 
@@ -1085,3 +1085,25 @@ The [rotor replay](../docs/MODELING.md#reproduce-a-missed-turn) includes both su
 The theorem `SupportMotion.contactMoment` reduces a contact's contribution about this edge to its signed determinant times normal force. In-plane shear drops out. `SupportMotion.compressiveMoment` proves that a finite sum of such moments for compressive contacts on the supported side cannot be negative. The result excludes equilibrium on that footprint under the sampled demand. Actual fall dynamics, compliance and changes to the contact patch remain outside its scope.
 
 [Regression tests](../tests/support-certificate.test.ts) add a vertex beyond the proposed line and move the underlying load onto or just inside the edge while retaining a reported pressure center just outside it. Even when the discrepancy fits the ordinary 10⁻⁸ N mm tolerance, the sign check rejects the altered evidence.
+
+### Nonpositive normal reactions
+
+For all version 2 samples, [SupportMotion.lean](lean/SupportMotion.lean) requires the exact sign of the reconstructed vertical force to match the sign of the reported value. Component tolerances still apply to magnitudes. This can reject a near-zero value if floating-point rounding changed its sign. The statement is about the recorded samples. Differentiating noisy or widely spaced positions can still misestimate the underlying acceleration.
+
+A `noCompression` sample records the three force components, intrinsic torque and total moment about the vertical projection of the first load center onto the support plane. It has no pressure point or contact polygon. Lean checks the force, angular motion and full moment at this reference, including shear acting above the plane. The theorem `SupportMotion.unilateral` proves that nonnegative contact forces cannot sum to a negative normal reaction and can sum to zero only when each normal force is zero. This finding requires no friction coefficient, although the enclosing friction audit still records one. Adhesion and mechanical restraints are outside this contact model.
+
+Run the [native and Rapier regression](../tests/support-audit.test.ts) from the studio directory.
+
+```sh
+TEST_LEAN=1 node --import tsx --test --test-name-pattern='falling trajectory' tests/support-audit.test.ts
+```
+
+Both solvers drop a 2 kg box at −64 mm/s² using 1/128 s ticks. The audit evaluates the same sampled trajectory under three assumed gravities. The normal demand is 2 × (−64 − g) / 1000 N.
+
+| Assumed g in mm/s² | Required normal force | Support finding |
+| --- | --- | --- |
+| −64 | 0 N | Unloaded |
+| −32 | −0.064 N | Downward pull required |
+| −96 | +0.064 N | Compressive support feasible |
+
+The latter two are hypothetical load calculations. Changing the audit gravity leaves the simulated trajectory intact. A [mixed trajectory test](../tests/support-certificate.test.ts) checks all three signs in one pinned replay and rejects altered force, moment and position readings.

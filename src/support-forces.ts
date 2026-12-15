@@ -147,7 +147,11 @@ export function inertialReaction(
   if (!moment.toArray().every(Number.isFinite)) throw Error('Invalid reaction moment')
   const shearXYN: [number, number] = [force.x, force.y]
   const totals = { ...demand, shearXYN, ...(spin && { spinTorqueNmm: spin.toArray() }) }
-  if (force.z <= 0) return { loadXY: null, reaction: { ...totals, yawMomentNmm: null } }
+  if (force.z <= 0)
+    return {
+      loadXY: null,
+      reaction: { ...totals, yawMomentNmm: null, momentAtReferenceNmm: moment.toArray() },
+    }
   // At the pressure center the resultant has no residual X or Y moment.
   const dx = -moment.y / force.z,
     dy = moment.x / force.z

@@ -21,12 +21,13 @@ export async function supportReview(
   limit: number,
   rows: Sample[],
   polygons: number[][][],
-  evidence?: { status: string; samples: number[]; tipping: number[] },
+  evidence?: { status: string; samples: number[]; tipping: number[]; noCompression: number[] },
 ) {
   const proof = evidence && {
     status: evidence.status,
     samples: evidence.samples,
     tipping: evidence.tipping,
+    noCompression: evidence.noCompression,
   }
   const data = JSON.stringify({ axis, limit, rows, polygons, proof }).replaceAll('<', '\\u003c')
   const html = `<!doctype html>
@@ -73,7 +74,10 @@ function show(i){
  el('status').style.color=color;el('status').textContent=bad?'Failed':'Passed'
  if(proof){
    const checked=proof.status==='verified' && proof.samples.includes(row.sample)
-   el('proof').textContent=checked?(proof.tipping.includes(row.sample)?'Lean verified tipping':'Lean verified contact evidence'):'No verified evidence for this sample'
+   let finding='contact evidence'
+   if(proof.tipping.includes(row.sample))finding='tipping'
+   if(proof.noCompression.includes(row.sample))finding=row.reaction.normalN<0?'downward pull required':'zero normal load'
+   el('proof').textContent=checked?'Lean verified '+finding:'No verified evidence for this sample'
  }
  el('time').textContent=row.sample+' '+axis+' · '+(i+1)+' / '+rows.length
  el('margin').textContent=(row.loadXY===null?'No compression':row.marginMm===null?'No footprint area':row.marginMm.toFixed(3)+' mm margin')+' · '+limit+' mm required'
@@ -82,7 +86,7 @@ function show(i){
  if(row.reaction)details.push(row.reaction.normalN.toFixed(3)+' N normal',row.reaction.shearN.toFixed(3)+' N shear')
  if(row.reaction?.spinTorqueNmm)details.push('Spin torque ['+row.reaction.spinTorqueNmm.map(v=>v.toFixed(3)).join(', ')+'] N mm')
  if(row.reaction?.yawMomentNmm!=null)details.push(row.reaction.yawMomentNmm.toFixed(3)+' N mm yaw demand')
- if(row.failures.includes('noCompression'))details.push('No compressive reaction')
+ if(row.failures.includes('noCompression'))details.push(row.reaction.normalN<0?'Support would need to pull downward':'Zero normal load')
  if(row.edgeMomentNmm!=null)details.push(row.edgeMomentNmm.toFixed(3)+' N mm about limiting edge')
  if(row.friction?.status==='feasible')details.push('Combined friction check passed')
  if(row.failures.includes('twist'))details.push('Insufficient friction for shear and twist together')

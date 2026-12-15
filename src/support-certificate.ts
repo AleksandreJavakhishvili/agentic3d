@@ -38,13 +38,25 @@ const sampleSchema = z.strictObject({
   staticFriction: z.number().nonnegative(),
   evidence,
 })
-const observedSample = sampleSchema.extend({
+const supportedSample = sampleSchema.extend({
   spinTorqueNmm: vectorSchema,
   evidence: z.union([
     evidence,
     z.strictObject({ status: z.literal('tipping'), edgeXY: z.tuple([xy, xy]) }),
   ]),
 })
+const observedSample = z.union([
+  supportedSample,
+  z.strictObject({
+    sample: sampleSchema.shape.sample,
+    normalN: z.number().nonpositive(),
+    shearXYN: xy,
+    momentAtReferenceNmm: vectorSchema,
+    spinTorqueNmm: vectorSchema,
+    staticFriction: sampleSchema.shape.staticFriction,
+    evidence: z.strictObject({ status: z.literal('noCompression') }),
+  }),
+])
 export type SupportObservation = z.input<typeof sampleSchema>
 export type MotionObservation = z.input<typeof observedSample>
 const schema = z.strictObject({
@@ -78,6 +90,25 @@ function statement(
   index: number,
   window?: ReturnType<typeof motionWindows>[number],
 ) {
+  if ('momentAtReferenceNmm' in sample) {
+    if (!window) throw Error('Nonpositive reaction requires sampled motion')
+    const { normalN, shearXYN, momentAtReferenceNmm, spinTorqueNmm } = sample
+    const force = [...shearXYN, normalN]
+    const encoded = literals([...window.values, ...force, ...momentAtReferenceNmm, ...spinTorqueNmm])
+    const args = [
+      encoded.scale,
+      encoded.vector(force),
+      encoded.vector(momentAtReferenceNmm),
+      window.encode(encoded, spinTorqueNmm),
+    ]
+    return (
+      'theorem supportMotion' +
+      index +
+      ' : SupportMotion.noCompression ' +
+      args.join(' ') +
+      ' = true := by decide +kernel'
+    )
+  }
   const { polygonXY, loadXY, normalN, shearXYN, yawMomentNmm, staticFriction, evidence: f } = sample
   const values = [...polygonXY.flat(), ...loadXY, normalN, ...shearXYN, yawMomentNmm, staticFriction]
   if (f.status === 'feasible') {
@@ -143,7 +174,7 @@ function statement(
 async function compile(packet: unknown) {
   const parsed = versions.parse(packet)
   const { samples, axis, unchecked } = parsed
-  if (samples.reduce((n, s) => n + s.polygonXY.length, 0) > 2048)
+  if (samples.reduce((n, s) => n + ('polygonXY' in s ? s.polygonXY.length : 0), 0) > 2048)
     throw Error('Support proof exceeds 2048 vertices')
   const windows =
     parsed.version === 2
@@ -185,7 +216,7 @@ export async function exportSupportProof(
 ) {
   if (!samples.length) {
     if (typeof check === 'object') throw Error('No support evidence for pinned replay')
-    return { status: 'noEvidence' as const, unchecked, samples: [], tipping: [] }
+    return { status: 'noEvidence' as const, unchecked, samples: [], tipping: [], noCompression: [] }
   }
   const packet = { version: 2, axis, unchecked, samples, motion }
   const data = JSON.stringify(packet)
@@ -210,6 +241,7 @@ export async function exportSupportProof(
     leanSha256,
     unchecked,
     samples: samples.map((s) => s.sample),
+    noCompression: samples.filter((s) => s.evidence.status === 'noCompression').map((s) => s.sample),
     tipping: samples.filter((s) => s.evidence.status === 'tipping').map((s) => s.sample),
   }
 }

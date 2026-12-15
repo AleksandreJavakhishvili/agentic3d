@@ -259,7 +259,24 @@ export async function auditSupport(scene: Scene, args: Options) {
     const reaction = dynamic?.reaction
     let friction: ReturnType<typeof checkFootprintFriction> | undefined
     const tippingEdge = marginMm !== null && marginMm < -1e-9 && areaMm2 > 0 ? limitingEdgeXY : undefined
+    const spinTorqueNmm = reaction?.spinTorqueNmm ?? ([0, 0, 0] as [number, number, number])
     if (
+      checking &&
+      reaction &&
+      reaction.staticFriction !== undefined &&
+      reaction.yawMomentNmm === null
+    ) {
+      const { normalN, shearXYN, staticFriction, momentAtReferenceNmm } = reaction
+      observations.push({
+        sample,
+        normalN,
+        shearXYN,
+        staticFriction,
+        spinTorqueNmm,
+        momentAtReferenceNmm,
+        evidence: { status: 'noCompression' },
+      })
+    } else if (
       reaction &&
       reaction.staticFriction !== undefined &&
       reaction.yawMomentNmm !== null &&
@@ -280,7 +297,7 @@ export async function auditSupport(scene: Scene, args: Options) {
           throw Error('Support proof exceeds 256 vertices per sample')
         const common = {
           sample,
-          spinTorqueNmm: reaction.spinTorqueNmm ?? ([0, 0, 0] as [number, number, number]),
+          spinTorqueNmm,
           polygonXY,
           loadXY,
           normalN,
