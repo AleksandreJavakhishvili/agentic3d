@@ -248,7 +248,7 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| motion::schedule::run(p))
     }
     #[no_mangle]
-    pub extern "C" fn rolling_v2() -> i32 {
+    pub extern "C" fn rolling_v3() -> i32 {
         PACKET.with_borrow_mut(|p| motion::rolling::run(p))
     }
     #[no_mangle]
@@ -464,8 +464,8 @@ pub fn schedule_v2(packet: Packet<'_>) -> i32 {
     motion::schedule::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
-#[napi_derive::napi(js_name = "rolling_v2")]
-pub fn rolling_v2(packet: Packet<'_>) -> i32 {
+#[napi_derive::napi(js_name = "rolling_v3")]
+pub fn rolling_v3(packet: Packet<'_>) -> i32 {
     motion::rolling::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]

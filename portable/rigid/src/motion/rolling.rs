@@ -12,7 +12,7 @@ fn tangent(v: V, n: V) -> V {
 }
 
 pub fn run(p: &mut [f64]) -> i32 {
-    // h, active rows, then radius (zero for a cylinder), normal, predicted
+    // h, active rows, then signed radius (+ sphere, - cylinder, 0 midpoint only), normal, predicted
     // velocity/spin, solved velocity/spin, acceleration, position, quaternion, friction.
     const ROW: usize = 27;
     let Some((header, rows)) = p.split_first_chunk_mut::<2>() else {
@@ -27,10 +27,10 @@ pub fn run(p: &mut [f64]) -> i32 {
         return -1;
     }
     for r in rows.chunks_exact_mut(ROW).take(count as usize) {
-        if !r.iter().all(|v| v.is_finite()) || r[0] < 0. || r[26] < 0. {
+        if !r.iter().all(|v| v.is_finite()) || r[26] < 0. {
             return -1;
         }
-        let radius = r[0];
+        let radius = r[0].abs();
         let n = vec3(&r[1..]);
         if (norm2(n) - 1.).abs() > 1e-6 {
             return -1;
@@ -44,7 +44,15 @@ pub fn run(p: &mut [f64]) -> i32 {
         let dv = tangent(sub(velocity, predicted), n);
         let mut displacement = scale(dv, h * 0.5);
         let mut rotation = scale(dw, h * 0.5);
-        if radius > 0. {
+        let axis = rotate(q, [0., 0., 1.]);
+        let cylinder = r[0] <= 0.;
+        let inverse_k = if cylinder { 2. } else { 2.5 };
+        let adjustment = || {
+            if radius == 0.
+                || (cylinder && (dot(&axis, &n).abs() > 1e-8 || length(cross(axis, before)) > 1e-8))
+            {
+                return None;
+            }
             let acceleration = vec3(&r[16..]);
             let start = add(predicted, acceleration, -h);
             let slip = |v, w| tangent(add(v, cross(w, n), -radius), n);
@@ -58,7 +66,7 @@ pub fn run(p: &mut [f64]) -> i32 {
                     || dot(&start, &n).abs() > 1e-8
                     || dot(&velocity, &n).abs() > 1e-8
                 {
-                    continue;
+                    return None;
                 }
                 let a = tangent(acceleration, n);
                 let speed = length(initial);
@@ -67,38 +75,43 @@ pub fn run(p: &mut [f64]) -> i32 {
                 } else if length(a) > 0. {
                     scale(a, 1. / length(a))
                 } else {
-                    continue;
+                    return None;
                 };
                 if length(cross(direction, a)) > 1e-8 * length(a).max(1.) {
-                    continue;
+                    return None;
                 }
                 let kinetic = scale(direction, -load * r[26]);
-                // For a solid sphere, contact speed changes by 7/2 times
+                // With I = k m R², slip changes by (1 + 1/k) times
                 // the center's velocity change due to friction.
-                let braking = 3.5 * load * r[26] - dot(&direction, &a);
+                let braking = (1. + inverse_k) * load * r[26] - dot(&direction, &a);
                 let slide = if braking > 0. {
                     (speed / braking).min(h)
                 } else {
                     h
                 };
-                let rolling = scale(a, -1. / 3.5);
+                let rolling = scale(a, -1. / (1. + inverse_k));
                 if slide < h && length(rolling) > load * r[26] {
-                    continue;
+                    return None;
                 }
                 let expected = add(scale(kinetic, slide), rolling, h - slide);
                 if length(sub(dv, expected)) > 1e-8
-                    || length(add(dw, cross(n, dv), 2.5 / radius)) > 1e-8
+                    || length(add(dw, cross(n, dv), inverse_k / radius)) > 1e-8
                 {
-                    continue;
+                    return None;
                 }
                 // The first phase acts earlier than the mean impulse. Its
                 // extra displacement is (a1-a2) t1 t2 / 2.
-                let extra = scale(sub(kinetic, rolling), slide * (h - slide) * 0.5);
-                displacement = add(displacement, extra, 1.);
-                rotation = add(rotation, cross(n, extra), -2.5 / radius);
+                return Some(scale(sub(kinetic, rolling), slide * (h - slide) * 0.5));
             }
-        } else {
-            let axis = rotate(q, [0., 0., 1.]);
+            Some([0.; 3])
+        };
+        if let Some(extra) = adjustment() {
+            displacement = add(displacement, extra, 1.);
+            rotation = add(rotation, cross(n, extra), -inverse_k / radius);
+        } else if !cylinder {
+            continue;
+        }
+        if cylinder {
             rotation = scale(axis, dot(&rotation, &axis));
         }
         let position = add(vec3(&r[19..]), displacement, 1.);

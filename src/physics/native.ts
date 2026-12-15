@@ -216,11 +216,11 @@ export const backend: PhysicsBackend = {
     const pushed = new Set<Body>()
     type ContactRow = ReturnType<typeof constraint>
     const relax = contactRelaxation()
-    function solveContacts(constraints: ContactRow[], supported: Set<Body>) {
+    function solveContacts(constraints: ContactRow[], supported: Set<Body>, preloadPair = false) {
       if (!constraints.length) return
       const limit = hasAngularContacts ? 256 : 32
       // Preload normals before friction so transient corner slip cannot torque a stack.
-      const preload = Math.min(480, 18 * supported.size ** 2)
+      const preload = Math.min(480, 18 * Math.max(supported.size ** 2, preloadPair ? 1 : 0))
       const pending = relax(constraints, limit, stats, preload)
       if (!pending) return
       const extra = Math.min(512, Math.floor(12288 / constraints.length))
@@ -330,6 +330,7 @@ export const backend: PhysicsBackend = {
       const supported = new Set<Body>()
       const resolved = new Set<number>()
       const gaps: (Gap & { row: ContactRow })[] = []
+      let preloadPair = false
       rolling.reset()
       const gravityThreshold = 2 * g.length() * h
       for (let pass = 0; pass < (hasAngularContacts ? 24 : 6); pass++) {
@@ -374,6 +375,8 @@ export const backend: PhysicsBackend = {
                   (a.radius ? mu > 0 && !a.moment?.lengthSq() && onFace(n, b) : c.points.length === 2)
                 // Keep existing sliding replays on endpoint timing unless the scene
                 // opts into resolving transitions within a step.
+                // Balance the two support loads before applying friction at either end.
+                if (steady && a.cylinder && mu > 0 && contactTiming === 'entry') preloadPair = true
                 rolling.observe(a, steady ? n : undefined, contactTiming === 'entry' ? mu : 0)
               }
               if (c.points.length >= 3) {
@@ -428,9 +431,9 @@ export const backend: PhysicsBackend = {
           if (coupled) linked.push(group)
           else for (const row of group) independent.push(row)
         }
-        solveContacts(independent, supported)
+        solveContacts(independent, supported, preloadPair)
         mounts.velocity(h, linked, integrationStep - 1, subdivision, end, divisions, onJointResidual)
-      } else solveContacts(constraints, supported)
+      } else solveContacts(constraints, supported, preloadPair)
       audit?.finish()
       rolling.apply(h)
       for (const b of supported) {

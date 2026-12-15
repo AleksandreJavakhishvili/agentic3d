@@ -9,16 +9,24 @@ import input from '../examples/requests/check-drum.json' with { type: 'json' }
 import { ballisticSchema } from '../src/physics/ballistic.js'
 
 const { marble, tray } = base.physics.bodies
-function slide(speed: number) {
+function slide(speed: number, shape: 'sphere' | 'cylinder' = 'sphere') {
   return evaluate({
     ...base,
-    parts: { ...base.parts, marble: { ...base.parts.marble, position: [-40, 0, 6] } },
+    parts: {
+      ...base.parts,
+      marble: {
+        ...base.parts.marble,
+        shape,
+        rotation: shape === 'cylinder' ? [-90, 0, 0] : [0, 0, 0],
+        position: [-40, 0, 6],
+      },
+    },
     physics: {
       ...base.physics,
       dt: 1 / 100,
       gravity: [0, 0, -100],
       bodies: {
-        marble: { ...marble, velocity: [speed, 0, 0], friction: 0.2, restitution: 0 },
+        marble: { ...marble, shape, velocity: [speed, 0, 0], friction: 0.2, restitution: 0 },
         tray: { ...tray, friction: 0.2, restitution: 0 },
       },
     },
@@ -42,6 +50,17 @@ test('sustained sphere slide, including transition halfway through a tick', asyn
     const angle = ((Math.sign(speed) * 50) / 6) * transition * (1 - transition / 2)
     const q = result.frames[1].motion!.marble.orientation
     assert.ok(Math.abs(Math.abs(q[1]) - Math.abs(Math.sin(angle / 2))) < 1e-8)
+  }
+})
+test('sideways cylinder balances both supports and transitions on or between ticks', async () => {
+  for (const speed of [30, 30.3, -12.3]) {
+    const result = await simulate(slide(speed, 'cylinder'), 100, 100, { ballistic, observe: ['marble'] })
+    assert.ok(result.ballistic!.passed, JSON.stringify(result.ballistic!.firstMismatch))
+    const t = Math.abs(speed) / 60
+    const angle = ((Math.sign(speed) * 40) / 6) * t * (1 - t / 2)
+    const [x, y, z, w] = result.frames[1].motion!.marble.orientation
+    // Undo the initial quarter turn around X before checking signed roll.
+    assert.ok(Math.abs(2 * Math.atan2(y + z, w - x) - angle) < 1e-8)
   }
 })
 test('drum reference detects wrong spin independently of center and velocity', async (t) => {

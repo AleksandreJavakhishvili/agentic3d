@@ -115,7 +115,7 @@ For sustained contact replace the `plane` option with `rolling`. The [drum reque
 )
 ```
 
-The verifier works with either backend. For native spheres, `physics.contactTiming: "entry"` also corrects the simulated distance and rotation through straight sliding and a transition to rolling inside a step. This requires a single stationary box face, sustained contact and no external torque. If the measured impulses disagree with straight Coulomb sliding, the solver leaves the pose correction out. Default sphere timing retains the original sliding behavior for replay compatibility.
+The verifier works with either backend. For native spheres and sideways solid cylinders, `physics.contactTiming: "entry"` also corrects the simulated distance and rotation through straight sliding and a transition to rolling inside a step. This requires a single stationary box face, sustained contact and no external torque. If the measured impulses disagree with straight Coulomb sliding, the solver skips the transition adjustment. Cylinders retain their ordinary midpoint update. Default timing retains the original sliding behavior for replay compatibility.
 
 The watch starts from the measured center, velocity and spin. Specify the expected radius in millimetres and the effective contact coefficient. The normal points from the stationary support toward the body. The infinite plane passes one radius below the initial center. The checker assumes continuous support and constant gravity. It cannot verify the location or extent of the actual supporting geometry.
 

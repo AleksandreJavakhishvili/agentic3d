@@ -1681,7 +1681,7 @@ test('a glancing rebound hits the narrow target only with mixed surface friction
 
 test('rolling pose batch preserves sliding motion and matches the no-slip midpoint on both hosts', () => {
   const run = (module?: WebAssembly.Module) => {
-    const batch = fixedBatch('rolling_v2', 2 + 27 * 3, module)
+    const batch = fixedBatch('rolling_v3', 2 + 27 * 3, module)
     batch.packet.set([0.01, 3])
     for (let i = 0; i < 3; i++) {
       const row = 2 + 27 * i
@@ -1791,12 +1791,48 @@ test('slip reference and sustained slide correction match across native and WASM
     assert.equal(check.run(), 0)
     assert.equal(p[22], 0)
     assert.deepEqual([...p.slice(42)], [0, 0, 1])
-    const pose = fixedBatch('rolling_v2', 29, module)
+    const pose = fixedBatch('rolling_v3', 29, module)
     pose.packet.set([
       0.5, 1, 2, 0, 0, 1, 7, 0, -5, 0, 0, 0, 6, 0, 0, 0, 1.25, 0, 0, 0, -10, 3.5, 0, 2, 0, 0, 0, 1, 0.2,
     ])
     assert.equal(pose.run(), 1)
     assert.equal(pose.packet[21], 3.25)
     assert.ok(Math.abs(pose.packet[25] - Math.sin(0.15625)) < 1e-12)
+    // Cylinder with 1.5 mm/s slip reaches rolling at 0.25 s.
+    const c = Math.SQRT1_2
+    pose.packet.set([
+      0.5,
+      1,
+      -2,
+      0,
+      0,
+      1,
+      1.5,
+      0,
+      -5,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0.5,
+      0,
+      0,
+      0,
+      -10,
+      0.75,
+      0,
+      2,
+      -c,
+      0,
+      0,
+      c,
+      0.2,
+    ])
+    assert.equal(pose.run(), 1)
+    assert.equal(pose.packet[21], 0.5625)
+    assert.ok(Math.abs(pose.packet[25] - c * Math.sin(0.09375)) < 1e-12)
   }
 })

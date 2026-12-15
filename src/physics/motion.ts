@@ -318,12 +318,13 @@ export function rollingBatch(capacity: number) {
         slots.set(b, -1)
         return
       }
-      batch ??= fixedBatch('rolling_v2', 2 + stride * capacity)
+      batch ??= fixedBatch('rolling_v3', 2 + stride * capacity)
       const at = 2 + stride * active.length
       const p = batch.packet
       slots.set(b, at)
       active.push(b)
-      p[at] = b.radius || 0
+      const { x, y } = b.instance.half
+      p[at] = b.radius || (b.cylinder && friction > 0 && !b.moment?.lengthSq() ? -Math.max(x, y) : 0)
       p[at + 26] = friction
       normal.toArray(p, at + 1)
       b.velocity.toArray(p, at + 4)

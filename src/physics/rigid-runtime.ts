@@ -7,7 +7,7 @@ type FixedKernel =
   | 'strand_v1'
   | 'sphere_v1'
   | 'motion_v1'
-  | 'rolling_v2'
+  | 'rolling_v3'
   | 'rolling_reference_v1'
   | 'ballistic_v1'
   | 'bounds_v1'
