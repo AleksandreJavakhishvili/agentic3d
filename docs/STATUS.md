@@ -4,6 +4,8 @@ The studio, native renderers, model exchange, animation, two physics backends an
 
 ## Platform evidence
 
+Walking tests cover upright riders on pitching and rolling platforms, steep slope release and offset compound supports on both backends.
+
 [Tide Dial](GAME.md#tide-dial) uses the shared walking controller to carry a rider on an animated rotating deck. The winning replay reaches the procedural diamond at tick 122 with native physics and Rapier. The standalone package also runs offline in Chrome.
 
 [Motion sampling](MODELING.md#reproduce-a-missed-turn) guards inertial loads against aliased rotation from authored animation, simulated bodies and game replays. Agents can use `maxStep` to refine support and mesh gap audits without manually generating time arrays.

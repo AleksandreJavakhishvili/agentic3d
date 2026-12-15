@@ -23,7 +23,7 @@ Native plus the shared engine layers covers 18 of the 20 rows at the scopes belo
 | Filter collisions by layer | Change membership and filtering in live worlds. [Layer tests](../tests/collision-layers.test.ts) |
 | Detect and inspect contacts | Query pairs and stop at a contact or motion threshold. [Monitoring](../tests/physics-monitor.test.ts) |
 | Detect nonblocking trigger volumes | Fitted rigid shapes, substep transitions and relative linear sweeps on both backends. [Sensor tests](../tests/sensors.test.ts) |
-| Drive a walking character | Steps, slope limits, ground snap, wall slides, lifts, [rotating platforms](GAME.md#tide-dial) and jumps. [Walking tests](../tests/walk.test.ts) |
+| Drive a walking character | Steps, slope limits, ground snap, wall slides, lifts, [rotating and tilting platforms](GAME.md#tide-dial) and jumps. [Walking tests](../tests/walk.test.ts) |
 | Drive a wheeled vehicle | Raycast suspension, steering, braking, grip and dynamic ground reaction. [Vehicle tests](../tests/vehicle.test.ts) |
 | Cast rays | Query primitive surfaces. [Ray tests](../tests/physics-rays.test.ts) |
 | Sweep convex probes | Linear casts against all rigid collider types at their sampled poses. [Shape tests](../tests/shape-casts.test.ts) |

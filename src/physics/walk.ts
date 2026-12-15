@@ -2,7 +2,7 @@ import { Line3, Vector3 } from 'three'
 import { z } from 'zod'
 import type { PhysicsInput } from '../physics.js'
 import { collider } from './collider.js'
-import { sweepConvex } from './convex-cast.js'
+import { sweepConvex, type Convex } from './convex-cast.js'
 import { fitted } from './shape-casts.js'
 import { canCollide } from './layers.js'
 
@@ -40,30 +40,56 @@ type Instance = PhysicsInput['instances'][number]
 type Footprint = ReturnType<typeof collider>
 const vertical = (z: number) => new Vector3(0, 0, z)
 
-// Keep the rider upright. Its center stays fixed in the moving platform's
-// coordinates after walking. Sweep short chords so a wall on the arc
-// cannot be bypassed simply because both endpoint poses are clear.
-function platformPath(
-  platform: Instance,
+type Platform = { instance: Instance; body: Footprint }
+
+// Find the first contact from above the moving piece at a fixed world XY.
+// The probe stays upright, including when the deck pitches beneath it.
+function seat(
+  platform: Platform,
+  pose: ReturnType<NonNullable<Instance['drive']>>,
   position: Vector3,
+  rider: Convex,
+  skin: number,
+) {
+  const { instance, body } = platform
+  const { rotation } = pose
+  const center = instance.center.clone().applyQuaternion(rotation).add(pose.position)
+  const surface = fitted({ ...body, rotation })
+  const range = rider.bound + surface.bound + skin * 5
+  const top = position.clone().setZ(center.z + range)
+  const hit = sweepConvex(rider, top, vertical(-1), surface, center, 2 * range)
+  if (!hit?.normal || hit.normal[2] <= 1e-7) return
+  return { height: top.z - hit.distance + skin / hit.normal[2], up: hit.normal[2] }
+}
+
+// Transport the point directly below the center on the contact plane.
+// Using the center itself as the pivot makes tall walkers creep sideways.
+function platformPath(
+  platform: Platform,
+  position: Vector3,
+  normal: Vector3,
+  rider: Convex,
   start: number,
   end: number,
-  tolerance: number,
+  skin: number,
 ) {
-  const { drive, turn } = platform
+  const { drive, turn } = platform.instance
   if (!drive || !turn) return []
+  const tolerance = 5 * skin
   const initial = drive(start)
   const inverse = initial.rotation.invert()
-  const local = position.clone().sub(initial.position).applyQuaternion(inverse)
+  const height = (rider.support(normal).dot(normal) + rider.radius + skin) / normal.z
+  const local = position.clone().sub(vertical(height)).sub(initial.position).applyQuaternion(inverse)
   const path: Vector3[] = []
-  function at(time: number) {
-    const pose = drive!(time)
+  const at = (time: number) => {
+    const pose = drive(time)
     const delta = pose.rotation.clone().multiply(inverse)
-    // Pitch and roll require a new support-height calculation.
-    if (Math.hypot(delta.x, delta.y) > 1e-8) return
-    return local.clone().applyQuaternion(pose.rotation).add(pose.position)
+    const point = local.clone().applyQuaternion(pose.rotation).add(pose.position)
+    if (Math.hypot(delta.x, delta.y) <= 1e-8) return point.add(vertical(height))
+    const contact = seat(platform, pose, point, rider, skin)
+    if (contact) return point.setZ(contact.height)
   }
-  function split(a: number, p: Vector3, b: number, q: Vector3, depth: number): boolean {
+  const split = (a: number, p: Vector3, b: number, q: Vector3, depth: number): boolean => {
     if (depth > 16 || path.length >= 1024)
       throw Error('Platform travel exceeds walking sweep budget. Reduce dt or speed.')
     const mid = (a + b) / 2
@@ -74,7 +100,7 @@ function platformPath(
       ? p.distanceTo(point)
       : chord.closestPointToPoint(point, true, new Vector3()).distanceTo(point)
     // Authored travel also detects a whole turn hidden between equal poses.
-    if (turn!(b) - turn!(a) > 45 || error > tolerance)
+    if (turn(b) - turn(a) > 45 || error > tolerance)
       return split(a, p, mid, point, depth + 1) && split(mid, point, b, q, depth + 1)
     path.push(q)
     return true
@@ -85,8 +111,9 @@ function platformPath(
 
 function advance(
   body: Footprint,
-  obstacles: { name: string; body: Footprint }[],
-  carry: (name: string, position: Vector3, tolerance: number) => Vector3[],
+  obstacles: Platform[],
+  start: number,
+  end: number,
   config: z.output<typeof walkSchema>,
   state: WalkState,
   input: WalkInput,
@@ -102,12 +129,17 @@ function advance(
     ball: body.ball ? body.ball - skin : undefined,
   })
   const slope = Math.cos((config.maxSlope * Math.PI) / 180)
-  const targets = obstacles.map(({ name, body }) => ({ name, center: body.center, shape: fitted(body) }))
+  const targets = obstacles.map((platform) => ({
+    name: platform.instance.owner,
+    platform,
+    center: platform.body.center,
+    shape: fitted(platform.body),
+  }))
   function cast(start: Vector3, travel: Vector3, skip?: string) {
     const range = travel.length()
     if (!range) return
     const direction = travel.clone().divideScalar(range)
-    let best: { distance: number; normal: Vector3; name: string } | undefined
+    let best: { distance: number; normal: Vector3; name: string; platform: Platform } | undefined
     for (const target of targets) {
       if (target.name === skip) continue
       const hit = sweepConvex(
@@ -121,7 +153,8 @@ function advance(
       if (!hit || (best && hit.distance >= best.distance)) continue
       if (!hit.normal) throw Error('Walking collider overlaps ' + target.name)
       const normal = new Vector3(...hit.normal)
-      if (normal.dot(direction) < -1e-7) best = { distance: hit.distance, normal, name: target.name }
+      if (normal.dot(direction) < -1e-7)
+        best = { distance: hit.distance, normal, name: target.name, platform: target.platform }
     }
     if (!best) return
     const fraction = Math.max(0, (best.distance - skin / -best.normal.dot(direction)) / range)
@@ -182,6 +215,7 @@ function advance(
     dz > 0 ? dz : Math.min(dz, -tolerance - (grounded && !jump ? config.snapDistance : 0)),
   )
   const verticalHit = cast(position, travel)
+  let support = dz <= 0 ? verticalHit : undefined
   if (verticalHit && dz <= 0 && verticalHit.walkable) {
     position.addScaledVector(travel, verticalHit.fraction)
     state.verticalSpeed = 0
@@ -200,6 +234,7 @@ function advance(
         if (stop) {
           state.verticalSpeed = 0
           if (stop.walkable) {
+            support = stop
             state.grounded = true
             state.ground = stop.name
           }
@@ -207,15 +242,31 @@ function advance(
       } else state.verticalSpeed = 0
     } else position.z += dz
   }
-  if (state.ground) {
-    for (const point of carry(state.ground, position, tolerance)) {
-      const travel = point.sub(position)
-      const wall = cast(position, travel, state.ground)
-      position.addScaledVector(travel, wall?.fraction ?? 1)
-      if (wall) {
-        state.blocked = true
-        break
+  if (support?.platform.instance.turn && support.platform.instance.drive) {
+    const { platform, normal, name } = support
+    if (state.grounded) {
+      for (const point of platformPath(platform, position, normal, shape, start, end, skin)) {
+        const travel = point.sub(position)
+        const wall = cast(position, travel, name)
+        position.addScaledVector(travel, wall?.fraction ?? 1)
+        if (wall) {
+          state.blocked = true
+          break
+        }
       }
+    }
+    // Recheck the finite face at the actual destination, including a
+    // truncated path or a steep surface sliding under an airborne walker.
+    const contact = seat(platform, support.platform.instance.drive(end), position, shape, skin)
+    if (contact && contact.height > position.z + tolerance) {
+      const rise = vertical(contact.height - position.z)
+      const ceiling = cast(position, rise, name)
+      if (ceiling) throw Error('Walking character trapped above ' + name)
+      position.add(rise)
+    }
+    if (!contact || contact.up < slope - 1e-7 || position.z - contact.height > tolerance) {
+      state.grounded = false
+      state.ground = null
     }
   }
   return position.sub(body.center)
@@ -234,9 +285,6 @@ export function walkingSystem(
       : [],
   )
   if (!walkers.length) return
-  const platforms = new Map(
-    instances.filter((b) => b.turn && b.owner === b.name).map((b) => [b.name, b]),
-  )
   const pending = new Map<string, WalkInput>()
   return {
     move(name: string, input: WalkInput) {
@@ -262,23 +310,20 @@ export function walkingSystem(
       seconds: number,
     ) {
       const shapes = instances.map((b) => collider(b, poses[b.name]))
-      function carry(name: string, position: Vector3, tolerance: number) {
-        const platform = platforms.get(name)
-        return platform ? platformPath(platform, position, start, seconds, tolerance) : []
-      }
       for (const { i, name, target, config, state } of walkers) {
         if (first) state.stepped = state.blocked = false
         if (disabled.has(name)) continue
         const obstacles = instances.flatMap((b, j) =>
           i !== j && !b.config.sensor && !disabled.has(b.name) && canCollide(groups[i], groups[j])
-            ? [{ name: b.owner, body: shapes[j] }]
+            ? [{ instance: b, body: shapes[j] }]
             : [],
         )
         const input = pending.get(name) ?? { x: 0, y: 0 }
         const delta = advance(
           shapes[i],
           obstacles,
-          carry,
+          start,
+          seconds,
           config,
           state,
           { ...input, jump: first && input.jump },

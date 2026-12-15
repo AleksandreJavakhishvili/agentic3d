@@ -384,3 +384,83 @@ test(
     await verifyOfflineWin(t, evaluate(tide), ride)
   },
 )
+
+for (const backend of ['native', 'rapier']) {
+  test(
+    backend + ' upright riders follow rising and falling decks through the footprint, without drift',
+    async (t) => {
+      for (const [axis, degrees] of [
+        [1, 25],
+        [1, -25],
+        [0, 30],
+      ]) {
+        const s = turntable(backend, 0, {}, 2)
+        const value = [0, 0, 0]
+        value[axis] = degrees
+        s.animation.tracks[0].keys = [
+          { time: 0, value: [0, 0, 0] },
+          { time: 0.5, value },
+          { time: 1, value: [0, 0, 0] },
+        ]
+        const w = await openPhysics(evaluate(s))
+        t.after(() => w.free())
+        for (let i = 1; i <= 100; i++) {
+          const [x, y, z] = run(w, 1)
+          const angle = (((degrees * Math.min(i, 100 - i)) / 50) * Math.PI) / 180
+          // Rotate the deck-local point (-10,0,1) about the deck origin.
+          // On a slope the uphill edge of the radius-2 foot touches first.
+          near(x, axis === 1 ? -10 * Math.cos(angle) + Math.sin(angle) : -10)
+          near(y, axis === 0 ? -Math.sin(angle) : 0)
+          near(
+            z,
+            -1 +
+              Math.cos(angle) +
+              (axis === 1 ? 10 * Math.sin(angle) : 0) +
+              4 +
+              2 * Math.abs(Math.tan(angle)),
+          )
+          assert.equal(w.characters()!.player.ground, 'floor')
+        }
+      }
+    },
+  )
+  test(backend + ' loses support and slides when a driven deck exceeds the slope limit', async (t) => {
+    const s = turntable(backend, 0)
+    s.animation.tracks[0].keys[1].value = [0, 60, 0]
+    const w = await openPhysics(evaluate(s))
+    t.after(() => w.free())
+    const [x] = run(w, 75)
+    assert.equal(w.characters()!.player.grounded, true)
+    run(w, 1)
+    assert.equal(w.characters()!.player.ground, null)
+    assert.ok(run(w, 24)[0] > x)
+    assert.equal(w.characters()!.player.grounded, false)
+  })
+  test(backend + ' supports a rider on the moving child of a compound', async (t) => {
+    const s = turntable(backend, 0)
+    s.animation.tracks[0].keys[1].value = [0, 20, 0]
+    const w = await openPhysics(
+      evaluate({
+        ...s,
+        parts: {
+          ...s.parts,
+          floor: box([0, 0, -1], [2, 2, 2]),
+          wing: { ...box([-10, 0, 0], [12, 12, 2]), parent: 'floor' },
+        },
+        physics: {
+          ...s.physics,
+          bodies: {
+            ...s.physics.bodies,
+            floor: { ...s.physics.bodies.floor, compound: { wing: 'box' } },
+          },
+        },
+      }),
+    )
+    t.after(() => w.free())
+    const [x, , z] = run(w, 100)
+    const angle = Math.PI / 9
+    near(x, -10 * Math.cos(angle) + Math.sin(angle))
+    near(z, 3 + Math.cos(angle) + 10 * Math.sin(angle) + 2 * Math.tan(angle))
+    assert.equal(w.characters()!.player.ground, 'floor')
+  })
+}
