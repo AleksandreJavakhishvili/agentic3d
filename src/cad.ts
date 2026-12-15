@@ -8,7 +8,7 @@ import type { Frame } from './types.js'
 
 type CadMesh = Pick<Frame['model']['meshes'][string], 'positions' | 'indices'> & {
   faces?: number[][][]
-  sweep?: boolean
+  triangulatedSolid?: boolean
 }
 
 type Counts = { solids: number; surfaces: number; triangles: number }
@@ -55,7 +55,7 @@ export async function exportCad(
     const key = 'procedural-' + asset
     if (!meshes.has(key)) {
       const { positions, indices } = shapeGeometry(shape)
-      meshes.set(key, { positions, indices, sweep: true })
+      meshes.set(key, { positions, indices, triangulatedSolid: true })
     }
     complete.set(group[0], key)
     for (const name of group.slice(1)) skip.add(name)
@@ -77,7 +77,7 @@ export async function exportCad(
         ) {
           const profile = scene.shapes?.[part.asset]
           // Face indices still address the normalized vertices after normal splitting.
-          if (profile?.kind === 'sweep') data.sweep = true
+          if (profile?.kind === 'sweep' || profile?.kind === 'heightfield') data.triangulatedSolid = true
           if (profile?.kind === 'extrude') data.faces = extrusionTopology(profile).faces
         }
         meshes.set(mesh, data)

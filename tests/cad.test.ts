@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { STLLoader } from 'three/addons/loaders/STLLoader.js'
 import allegra from '../examples/allegra.json' with { type: 'json' }
+import terrain from '../examples/terrain.json' with { type: 'json' }
 import assembly from '../examples/assembly.json' with { type: 'json' }
 import wedges from '../examples/mesh.json' with { type: 'json' }
 import form from '../examples/form.json' with { type: 'json' }
@@ -162,6 +163,37 @@ test('STEP preserves through holes and beveled rims as planar solid faces', asyn
     // Integrate both bevels and apply the part's 1.5x stretch along X.
     const expected = 1.5 * (88 * 4 - 56 * bevel ** 2 - (8 / 3) * bevel ** 3)
     assert.ok(Math.abs(imported.volume - expected) < 1e-6, String(imported.volume))
+  }
+})
+
+test('STEP terrain retains the volume under both cell diagonals after shading splits', async () => {
+  // Each triangle covers 1200 mm². Its mean height is the average of
+  // the three vertex heights. The two triangles here have equal means.
+  for (const [diagonal, mean] of [
+    ['rising', 7],
+    ['falling', 5],
+  ] as const) {
+    const frame = evaluate({
+      ...terrain,
+      shapes: {
+        basin: {
+          kind: 'heightfield',
+          heights: [
+            [0.75, 0.25],
+            [0.25, 0.75],
+          ],
+          diagonal,
+          creaseAngle: 0,
+        },
+      },
+    })
+    const file = await exportCad(frame, 9, 'step', 'stone')
+    assert.equal(file.solids, 1)
+    assert.equal(file.surfaces, 0)
+    const imported = readStep(file.path)
+    assert.equal(imported.solids, 1)
+    close(imported.bounds, bounds(frame, 'stone'))
+    assert.ok(Math.abs(imported.volume - 2400 * mean) < 1e-6, String(imported.volume))
   }
 })
 

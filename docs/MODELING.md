@@ -39,7 +39,19 @@ The snippet assumes a material named `clay`. The cup stands on Z = 0. The genera
 | `lathe`      | `profile` of 2–128 [radius, Z] pairs       | `segments` 96 (8–256)                               |
 | `extrude`    | `polygon` of 3–128 [X, Y] pairs            | `depth` 1, `bevel` 0                                |
 | `sweep`      | `path` of 2–128 [X, Y, Z] points, `radius` | `segments` 32 (6–96)                                |
+| `heightfield` | `heights` rectangular grid of fractions | `diagonal` rising, optional `creaseAngle` in degrees |
 | `roundedBox` | none                                       | `size` [1, 1, 1], `radius` 0.1, `segments` 5 (1–16) |
+
+**Heightfield** builds a closed terrain tile with a flat underside and vertical walls. Supply 2–128 rows with 2–128 samples per row. Columns run from −X to +X and rows run from −Y to +Y at uniform spacing. Each sample is a fraction from 0.0001 to 1 of the part’s Z dimension above its bottom. The positive minimum keeps the walls from collapsing. Changing the highest sample leaves every other sample in place.
+
+For example, `{"kind":"heightfield","heights":[[0.75,0.25],[0.25,0.75]]}` with dimensions `[60,40,12]` and position `[0,0,6]` puts the bottom at Z = 0. The default `"diagonal":"rising"` joins the two 9 mm corners. Choosing `"falling"` joins the two 3 mm corners instead. Heights interpolate linearly inside each triangle. Use `"creaseAngle":0` for faceted shading. STEP exports the tile as a [checked solid](CAD.md).
+
+The [terraced basin](../examples/terrain.json) uses a fixed box proxy with `"contactSurface":"mesh"`. Request `"surface":"mesh"` on rays to measure the terrain. A downward ray from Z = 30 at the center travels 27 mm to the floor. The sphere has a 2 mm radius and settles with its center at Z ≈ 5 on both backends.
+
+```sh
+npm run -s open -- examples/terrain.json
+npm run -s x simulate '{"steps":240,"rays":[{"origin":[0,0,30],"direction":[0,0,-1],"maxDistance":40,"surface":"mesh","exclude":["ball"]}]}'
+```
 
 **Lathe** revolves a continuous outline around Z through one full turn. The ends connect horizontally to the axis automatically. Only the ends may have zero radius. For a vessel, follow the exterior up to the lip and return along the interior to the floor. Include both wall thickness and base thickness.
 

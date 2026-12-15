@@ -38,6 +38,7 @@ Coordinates are Z up in millimetres. The files contain geometry only.
   and every hole. Part dimensions scale the entire profile, including bevels.
   `creaseAngle` affects shading only. Export fails if the extrusion cannot
   form a valid solid.
+- **STEP heightfields** sew the top triangles, perimeter walls and base into a checked solid. The [terrain tests](../tests/cad.test.ts) reimport both diagonal choices and check volume and bounds. Dense grids increase sewing time and file size.
 - **STEP sweeps** sew the evaluated triangles of a complete procedural sweep into a checked solid. This preserves the polygonal cross-section. Large sweeps can take longer to export and produce large files. Complete material bands sharing one shape and an identical transform export as one object when they cover every span exactly once. A partial selection stays open. The same grouping applies to STL. Export fails if sewing or solid validation fails.
 - **Faceted STEP** covers arbitrary meshes, Allegra, elliptical cylinders and
   cones, stretched spheres and sheared primitives. The worker writes planar

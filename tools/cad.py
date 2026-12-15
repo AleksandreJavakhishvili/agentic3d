@@ -94,7 +94,7 @@ def planar_solid(mesh, matrix):
         return polygon.Wire()
 
     sewing = BRepBuilderAPI_Sewing()
-    if mesh.get('sweep'):
+    if mesh.get('triangulatedSolid'):
         indices = mesh['indices']
         faces = ([indices[i:i+3]] for i in range(0, len(indices), 3))
     else:
@@ -246,7 +246,7 @@ def step(path, objects, meshes):
     surfaces = []
     for obj in objects:
         mesh = meshes[obj['mesh']]
-        if 'faces' in mesh or mesh.get('sweep'):
+        if 'faces' in mesh or mesh.get('triangulatedSolid'):
             body = planar_solid(mesh, obj['matrix'])
         else:
             body = solid(obj) if 'shape' in obj or 'torus' in obj else None
