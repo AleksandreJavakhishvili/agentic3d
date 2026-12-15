@@ -12,6 +12,7 @@ type FixedKernel =
   | 'crush_v1'
   | 'crush_body_v1'
   | 'crush_body_v2'
+  | 'lattice_v1'
   | 'loft_v1'
   | 'pair_reference_v1'
   | 'rolling_reference_v1'

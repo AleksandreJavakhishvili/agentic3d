@@ -11,7 +11,7 @@ try {
   await page.waitForFunction(() => document.body.dataset.tick === '0', null, timeout)
   const stats = () =>
     page.evaluate(() =>
-      ['hit', 'crush', 'work'].map((id) => Number(document.getElementById(id)!.textContent)),
+      ['hit', 'crush', 'work', 'failed'].map((id) => Number(document.getElementById(id)!.textContent)),
     )
   const depths: number[] = []
   for (const key of ['2', '1', '3']) {
@@ -21,12 +21,30 @@ try {
     await page.waitForFunction(() => Number(document.body.dataset.tick) >= 560, null, timeout)
     await page.keyboard.up('w')
     const values = await stats()
-    assert.ok(values.every((v) => v > 0))
+    assert.ok(values.slice(0, 3).every((v) => v > 0))
     depths.push(values[1])
     console.log(
-      JSON.stringify({ lane: key, impactKmh: values[0], crushCm: values[1], workKJ: values[2] }),
+      JSON.stringify({
+        lane: key,
+        impactKmh: values[0],
+        crushCm: values[1],
+        workKJ: values[2],
+        failed: values[3],
+      }),
     )
-    if (key === '2') {
+    if (key === '1') {
+      assert.ok(values[3] > 0)
+      await page.keyboard.press('p')
+      await page.keyboard.press('b')
+      await page.waitForFunction(
+        () => document.querySelector('#mode')?.textContent === 'PAUSED',
+        null,
+        timeout,
+      )
+      assert.ok(await page.locator('#legend').isVisible())
+      await page.keyboard.press('b')
+    }
+    if (key !== '3') {
       await page.keyboard.press('v')
       await page.waitForFunction(
         () => document.querySelector('#mode')!.textContent === 'REPLAY END',

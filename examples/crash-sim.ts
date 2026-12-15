@@ -1,3 +1,4 @@
+import { hood, hoodPanel } from './hood.js'
 import { crushBody, type ImpactContact } from '../src/physics/crush.js'
 import R from '@dimforge/rapier3d-compat'
 export const dt = 1 / 120
@@ -67,7 +68,11 @@ export function range(wheels: Axle[], lane: number, rest = new Float32Array(0)) 
     motor.setWheelMaxSuspensionTravel(i, 0.16)
     motor.setWheelFrictionSlip(i, 2)
   })
-  const shell = crushBody(rest, {
+  const panel = hoodPanel()
+  const combined = new Float32Array(rest.length + 3 * hood.nodes.length)
+  combined.set(rest)
+  hood.nodes.forEach((node, i) => combined.set(node.position, rest.length + 3 * i))
+  const shell = crushBody(combined, {
     front: { ...longitudinal, inward: [0, -1, 0] },
     rear: { ...longitudinal, inward: [0, 1, 0], limitM: 0.65 },
     left: { ...side, inward: [1, 0, 0] },
@@ -182,8 +187,10 @@ export function range(wheels: Axle[], lane: number, rest = new Float32Array(0)) 
       nose.setTranslationWrtParent(center)
       nose.setMass(1380)
     }
+    const brokenLinks = panel.step(dt, damage?.work ? damage.positions.slice(rest.length) : undefined)
+    if (damage) damage.positions = damage.positions.subarray(0, rest.length)
     const [x, y] = strongest && damage ? damage.regions[strongest].contact : [0, 0]
-    return { impulse, post, x, y, speed: Math.hypot(before.x, before.y), strongest, damage }
+    return { brokenLinks, impulse, post, x, y, speed: Math.hypot(before.x, before.y), strongest, damage }
   }
-  return { world, motor, car, nose, targets, step, depths }
+  return { world, motor, car, nose, targets, step, depths, panel }
 }

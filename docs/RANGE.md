@@ -97,3 +97,13 @@ The original `crushZone` accepts a caller-supplied effective mass and estimates 
 ## Another interactive assembly
 
 Run `node --import tsx examples/ringside.ts` for ../Ringside/index.html and its editable scene.json. Drag or move the pointer, use arrows, Home to center, or Space to toggle motion. The original 383-part boxer scene uses real mesh parallax and procedural idle poses. It does not simulate punches.
+
+## Inspecting structural response
+
+Press B to inspect the hood and P to pause or resume. Cyan links are compressed, yellow links are stretched and red links mark failed connections. The link count remains visible in the inspection view during replay. The rendered panel uses the simulated node positions directly.
+
+The [hood](../examples/hood.ts) is one application of the SDK's `latticePanel` and `lattice` functions. A 13 × 15 grid carries axial, diagonal and second-neighbor links. The perimeter follows the collision deformation over 90 ms. The internal nodes move under the [Rust solver](../portable/rigid/src/lattice.rs) at 120 Hz. Axial link constraints use XPBD compliance, plastic flow beyond yield and irreversible tensile failure on selected links. A link can fail without deleting graphics triangles.
+
+For arbitrary structures pass nodes and links to `lattice`. Use metres, kilograms, seconds, stiffness in N/m, and dimensionless engineering strain. A zero mass marks a prescribed node. Call `pin` to set its next target and `step(dt)` to integrate. Read `snapshot()` for positions, velocities, current rest lengths, strains and failed links. The reported strain is measured before plastic flow and freezes at failure. The [tests](../tests/lattice.test.ts) check mass-weighted projection, yield, fracture, predicted collapse and native/WASM agreement.
+
+This prototype couples the rigid body to the hood in one direction. Panel loads do not feed back into vehicle motion. It has no panel self-contact or collision detection between links and the environment. The coefficients are illustrative.

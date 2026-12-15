@@ -1,3 +1,4 @@
+import { hoodView } from './hood-view.js'
 import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as T from 'three'
@@ -52,6 +53,8 @@ async function start() {
   const buckets = new Map<string, T.BufferGeometry[]>()
   const materials = new Map<string, T.MeshStandardMaterial>()
   for (const [id, mesh] of buildMeshes(new T.Scene(), frame)) {
+    // The deformable panel replaces the source assembly's rigid hood insert.
+    if (id === 'part3') continue
     const name = frame.model.objects[id].material
     mesh.updateMatrix()
     const key = owner[id] + '/' + name
@@ -75,6 +78,8 @@ async function start() {
     if (!group) shells.push(geo)
     ;(group ?? car).add(mesh)
   }
+  const panel = hoodView(car, materials.get('-1/auto_copper')!)
+  let paused = false
   const rest = Float32Array.from(shells.flatMap((g) => Array.from(g.attributes.position.array)))
   function deform(data: ArrayLike<number>) {
     let offset = 0
@@ -150,6 +155,7 @@ async function start() {
     lane = next
     sim = range(wheels, lane, rest)
     play = replay
+    paused = false
     if (!play) recording = []
     tick = peak = work = depth = angle = elevation = 0
     hit = -1
@@ -162,6 +168,15 @@ async function start() {
       .forEach((b) => b.classList.toggle('active', Number(b.dataset.lane) === lane))
   }
   const actions: Record<string, () => void> = {
+    p: () => {
+      paused = !paused
+    },
+    b: () => {
+      panel.wire.visible = !panel.wire.visible
+      el('structure').classList.toggle('active', panel.wire.visible)
+      el('legend').hidden = !panel.wire.visible
+      angle = elevation = 0
+    },
     r: () => reset(lane),
     v: () => reset(lane, true),
     t: () => {
@@ -173,6 +188,7 @@ async function start() {
       angle = elevation = 0
     },
   }
+  el('structure').onclick = actions.b
   for (const [i, id] of ['reset', 'watch', 'slow', 'view'].entries()) el(id).onclick = actions['rvtc'[i]]
   document.querySelectorAll<HTMLElement>('[data-lane]').forEach((b) => {
     b.onclick = actions[String(Number(b.dataset.lane) + 1)] = () => reset(Number(b.dataset.lane))
@@ -206,7 +222,7 @@ async function start() {
   }
   const key = (k: string) => Number(keys.has(k))
   function advance() {
-    if (play && tick >= recording.length) return
+    if (paused || (play && tick >= recording.length)) return
     const input = play
       ? recording[tick]
       : key('w') + 2 * key('s') + 4 * key('a') + 8 * key('d') + 16 * key(' ')
@@ -228,6 +244,7 @@ async function start() {
     tick++
   }
   function draw() {
+    el('failed').textContent = String(panel.update(sim.panel))
     car.position.copy(sim.car.translation())
     car.quaternion.copy(sim.car.rotation())
     hubs.forEach((hub, i) => {
@@ -255,15 +272,28 @@ async function start() {
     ).multiplyScalar(dist)
     camera.position.copy(car.position).add(offset)
     camera.lookAt(car.position.clone().add(new T.Vector3(0, view === 0 ? 1.1 - auto * 0.6 : 0, 0.18)))
+    if (panel.wire.visible) {
+      const focus = new T.Vector3(0, 1.36 - sim.depths.front * 0.45, 0.13)
+        .applyQuaternion(car.quaternion)
+        .add(car.position)
+      const bearing = angle + 0.54
+      const tilt = 0.84 + elevation * 0.55
+      offset
+        .set(Math.sin(bearing) * Math.cos(tilt), -Math.cos(bearing) * Math.cos(tilt), Math.sin(tilt))
+        .applyQuaternion(car.quaternion)
+        .multiplyScalar(3.1 / Math.min(1, camera.aspect))
+      camera.position.copy(focus).add(offset)
+      camera.lookAt(focus)
+    }
     sight.origin.copy(car.position)
-    sight.direction.copy(offset).normalize()
+    sight.direction.subVectors(camera.position, car.position).normalize()
     for (const { mesh, bounds, materials } of blockers) {
       // Static obstacles have no rotation. Keep the original local bounds.
       const localRay = sight.clone()
       localRay.origin.sub(mesh.position)
       const obstructs =
         localRay.intersectBox(bounds, intersection) !== null &&
-        intersection.distanceTo(localRay.origin) < dist
+        intersection.distanceTo(localRay.origin) < camera.position.distanceTo(car.position)
       for (const material of materials) {
         if (material.transparent === obstructs) continue
         material.transparent = obstructs
@@ -278,16 +308,18 @@ async function start() {
     el('crush').textContent = String(Math.round(depth * 100))
     el('hit').textContent = hit < 0 ? '—' : String(Math.round(peak * 3.6))
     el('work').textContent = String(Math.round(work / 1000))
-    el('mode').textContent = play
-      ? tick === recording.length
-        ? 'REPLAY END'
-        : 'REPLAY'
-      : !tick
-        ? 'READY'
-        : age >= 0
-          ? 'IMPACT'
-          : 'LIVE'
-    el('hint').hidden = tick > 0
+    el('mode').textContent = paused
+      ? 'PAUSED'
+      : play
+        ? tick === recording.length
+          ? 'REPLAY END'
+          : 'REPLAY'
+        : !tick
+          ? 'READY'
+          : age >= 0
+            ? 'IMPACT'
+            : 'LIVE'
+    el('hint').hidden = tick > 0 || panel.wire.visible
     document.body.dataset.tick = String(tick)
     renderer.render(scene, camera)
   }

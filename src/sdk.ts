@@ -1,3 +1,10 @@
+export {
+  lattice,
+  latticePanel,
+  type LatticeNode,
+  type LatticeLink,
+  type LatticeSpec,
+} from './physics/lattice.js'
 export { attachVehicleArt, staticSag, type VehicleArtOptions } from './vehicle-art.js'
 export {
   crushZone,
