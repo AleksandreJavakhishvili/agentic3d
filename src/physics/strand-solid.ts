@@ -99,8 +99,8 @@ export function strandSolids(
       ? { body: index, weight: -1, point, dynamic: instance.config.type === 'dynamic' }
       : undefined
     const scale = layer.settings.relativeMass ?? 1
-    const column = mu && reaction ? new Vector3() : undefined
-    const response = reaction?.response(n, root, target, scale, column)
+    const basis = mu || observe ? contactBasis(n) : undefined
+    const response = reaction?.response(n, root, target, scale, basis)
     function relative() {
       const v = new Vector3().fromArray(velocity!, 6 * i).multiplyScalar(p)
       if (side) v.addScaledVector(new Vector3().fromArray(velocity!, 6 * i + 3), q)
@@ -120,39 +120,38 @@ export function strandSolids(
       return v
     }
     const v = relative()
-    function measure(value: Vector3, axes: Vector3[]) {
-      return axes.map(
-        (axis) =>
-          (value.dot(axis) + (reaction?.response(axis, root, target, scale).speed ?? 0)) / input.dt,
-      ) as [number, number, number]
+    function measure(value: Vector3, axes: Vector3[], sample: typeof response) {
+      const speeds = [sample?.speed, sample?.tangents?.u, sample?.tangents?.v]
+      return axes.map((axis, i) => (value.dot(axis) + (speeds[i] ?? 0)) / input.dt) as [
+        number,
+        number,
+        number,
+      ]
     }
     const speed = v.dot(n) + (response?.speed ?? 0)
     const inv = p * p + q * q + (response?.inverseMass ?? 0)
     if (speed < 0 && inv > 1e-12) {
       let impulse = -speed / inv
       let direction = n
-      const basis = mu || observe ? contactBasis(n) : undefined
       const axes = observe && basis ? [n, basis.tangent, basis.bitangent] : undefined
-      const beforeMmS = axes ? measure(v, axes) : undefined
+      const beforeMmS = axes ? measure(v, axes, response) : undefined
       if (mu && basis) {
         const { tangent, bitangent } = basis
-        const cross = reaction ? new Vector3() : undefined
-        const u = reaction?.response(tangent, root, target, scale, cross)
-        const w = reaction?.response(bitangent, root, target, scale)
+        const matrix = response?.tangents
         const mobile = p * p + q * q
-        const first = v.dot(tangent) + (u?.speed ?? 0)
-        const second = v.dot(bitangent) + (w?.speed ?? 0)
+        const first = v.dot(tangent) + (matrix?.u ?? 0)
+        const second = v.dot(bitangent) + (matrix?.v ?? 0)
         const solution = frictionImpulse(
           speed,
           first,
           second,
           mu,
           inv,
-          column?.dot(tangent) ?? 0,
-          column?.dot(bitangent) ?? 0,
-          mobile + (u?.inverseMass ?? 0),
-          cross?.dot(bitangent) ?? 0,
-          mobile + (w?.inverseMass ?? 0),
+          matrix?.nu ?? 0,
+          matrix?.nv ?? 0,
+          mobile + (matrix?.uu ?? 0),
+          matrix?.uv ?? 0,
+          mobile + (matrix?.vv ?? 0),
         )
         if (solution.limited) frictionLimits++
         else if (solution.sliding) sliding++
@@ -180,7 +179,7 @@ export function strandSolids(
         observe({
           coefficient: mu,
           beforeMmS,
-          afterMmS: measure(relative(), axes),
+          afterMmS: measure(relative(), axes, reaction?.response(n, root, target, scale, basis)),
           impulsePerMassMmS: axes.map((axis) => (direction.dot(axis) * impulse) / input.dt) as [
             number,
             number,

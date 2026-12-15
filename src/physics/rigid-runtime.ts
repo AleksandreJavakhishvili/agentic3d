@@ -1,4 +1,6 @@
 type FixedKernel =
+  | 'point_response_v1'
+  | 'point_friction_v1'
   | 'fibers_v1'
   | 'pairs_v1'
   | 'link_sweep_v1'

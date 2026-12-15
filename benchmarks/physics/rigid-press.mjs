@@ -6,6 +6,7 @@ import { pressScene } from '../../examples/press.ts'
 import { evaluate, openPhysics } from '../../src/sdk.ts'
 const pairs = process.argv.includes('--pairs')
 const ccd = process.argv.includes('--ccd')
+const friction = process.argv.includes('--friction')
 const attached = process.argv.includes('--attached')
 function carrier() {
   const scene = brushScene()
@@ -24,6 +25,15 @@ function carrier() {
 }
 for (const count of attached ? [96, 1024] : pairs ? [96, 513] : [120, 513]) {
   const scene = attached ? carrier() : pairs ? pairedBrush() : pressScene(true)
+  if (friction) {
+    if (pairs || attached) throw Error('Use --friction with the press fixture')
+    delete scene.animation
+    scene.physics.gravity = [0, 0, 0]
+    scene.physics.strandNodeMassKg = 0.00001
+    scene.physics.bodies.shoe = { type: 'dynamic', shape: 'box', mass: 0.25, velocity: [6, 2, -10] }
+    scene.parts.shoe.position = [-4, 0, 16]
+    scene.fibers.brush.dynamics.solidFriction = 0.4
+  }
   for (const layer of Object.values(scene.fibers)) {
     layer.count = count
     if (ccd) layer.dynamics.ccd = true
@@ -46,6 +56,7 @@ for (const count of attached ? [96, 1024] : pairs ? [96, 513] : [120, 513]) {
               ...Object.keys(scene.fibers).map((name) => world.strandNodes(name)),
               world.strandState(),
               ...(attached ? [world.motion('carriage')] : []),
+              ...(friction ? [world.motion('shoe')] : []),
             ]),
           )
         }
@@ -59,6 +70,14 @@ for (const count of attached ? [96, 1024] : pairs ? [96, 513] : [120, 513]) {
     }
   }
   console.log(
-    JSON.stringify({ attached, pairs, ccd, count, medianMs: samples.sort((a, b) => a - b)[2], digest }),
+    JSON.stringify({
+      friction,
+      attached,
+      pairs,
+      ccd,
+      count,
+      medianMs: samples.sort((a, b) => a - b)[2],
+      digest,
+    }),
   )
 }

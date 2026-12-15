@@ -4,7 +4,11 @@ import { fixedBatch, motionLayout } from './rigid-runtime.js'
 
 // motion_v1 | h | N immutable mass records | N writable motion records
 const { properties, state } = motionLayout
-function mass(b: Body, p: Float64Array, at: number) {
+export function packInertia(
+  b: Pick<Body, 'spinAxis' | 'tensor' | 'inverseTensor' | 'radius' | 'invInertia'>,
+  p: Float64Array,
+  at: number,
+) {
   // A zero spin axis locks every rotation. An absent axis permits free rotation.
   p[at] = b.spinAxis?.lengthSq() === 0 ? 3 : b.tensor ? 2 : b.radius ? 1 : 0
   if (b.spinAxis) b.spinAxis.toArray(p, at + 1)
@@ -48,7 +52,7 @@ function motionBuffer(count: number) {
 let probe: ReturnType<typeof motionBuffer> | undefined
 export function advance(b: Body, h: number, applied?: number[]) {
   const { packet: preview, step } = (probe ??= motionBuffer(1))
-  mass(b, preview, 1)
+  packInertia(b, preview, 1)
   write(b, preview, 1 + properties)
   step(h)
   read(b, preview, 1 + properties, applied)
@@ -57,7 +61,7 @@ export function motionBatch(bodies: Body[]) {
   const base = 1 + properties * bodies.length
   if (!bodies.length) return () => {}
   const { packet: p, step } = motionBuffer(bodies.length)
-  bodies.forEach((b, i) => mass(b, p, 1 + properties * i))
+  bodies.forEach((b, i) => packInertia(b, p, 1 + properties * i))
   return (h: number, drift?: Map<string, JointDrift>, linked?: (b: Body) => boolean) => {
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i],

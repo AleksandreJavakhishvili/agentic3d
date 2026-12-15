@@ -19,6 +19,12 @@ for (const backend of ['native', 'rapier'] as const) {
     assert.equal(win.won, true)
     assert.equal(win.ticks, 44)
     assert.equal(win.score, 1)
+    const brush = win.strands!.brush
+    assert.equal(brush.carrierLoad!.body, 'pad')
+    const hit = brush.solidContact!
+    assert.ok(hit.impulseKgMmS!.shoe[0] < 0)
+    assert.ok(hit.friction!.sticking > 0)
+    assert.equal(hit.friction!.limitHits, 0)
     const rule = scene.game.rules[0]
     const anyBody = {
       ...scene,

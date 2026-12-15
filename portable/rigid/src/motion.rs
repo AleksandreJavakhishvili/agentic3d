@@ -3,7 +3,7 @@
 use super::{dot, LIMIT};
 pub(super) mod path;
 use super::geometry::{add, local, rotate, vec3, Q, V};
-const PROPS: usize = 22;
+pub(super) const PROPS: usize = 22;
 const STATE: usize = 26;
 
 fn turn(q: Q, spin: V, h: f64) -> Q {
@@ -39,6 +39,19 @@ fn tensor(p: &[f64], v: V, inverse: bool) -> V {
         std::array::from_fn(|i| v[i] / p[4 + i])
     }
 }
+pub(super) fn torque(p: &[f64], q: Q, moment: V) -> V {
+    if p[0] == 3. {
+        return [0.; 3];
+    }
+    let axis = vec3(&p[1..]);
+    if axis != [0.; 3] {
+        let u = local(q, axis);
+        let scale = dot(&axis, &moment) / dot(&u, &tensor(p, u, false));
+        axis.map(|a| a * scale)
+    } else {
+        rotate(q, tensor(p, local(q, moment), true))
+    }
+}
 fn step(p: &[f64], s: &mut [f64], h: f64) {
     if s[0] == 0. {
         return;
@@ -65,13 +78,7 @@ fn step(p: &[f64], s: &mut [f64], h: f64) {
         if moment == [0.; 3] {
             return spin;
         }
-        let acceleration = if locked {
-            let u = local(q, axis);
-            let scale = dot(&axis, &moment) / dot(&u, &tensor(p, u, false));
-            axis.map(|a| a * scale)
-        } else {
-            rotate(q, tensor(p, local(q, moment), true))
-        };
+        let acceleration = torque(p, q, moment);
         add(spin, acceleration, h / 2.)
     };
     let mut q: Q = s[10..14].try_into().unwrap();

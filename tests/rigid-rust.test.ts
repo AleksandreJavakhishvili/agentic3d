@@ -13,6 +13,7 @@ import { constraint, impulseRow } from '../src/physics/impulse.js'
 import {
   driveKernel,
   fixedBatch,
+  motionLayout,
   jointKernel,
   motionKernel,
   solveNormal,
@@ -29,6 +30,64 @@ import { replay } from '../src/game/session.js'
 import example from '../examples/physics.json' with { type: 'json' }
 
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+test('point response and friction match across native and browser kernels', () => {
+  const stride = 6 + motionLayout.properties + 13,
+    output = 13 + 2 * stride
+  function pair(name: 'point_response_v1' | 'point_friction_v1', size: number) {
+    const native = fixedBatch(name, size)
+    const browser = fixedBatch(name, size, wasm)
+    const p = native.packet
+    return {
+      p,
+      check(expected: number) {
+        browser.packet.set(p)
+        assert.equal(native.run(), expected)
+        assert.equal(browser.run(), expected)
+        assert.deepEqual(browser.packet, p)
+      },
+    }
+  }
+  const { p, check } = pair('point_response_v1', output + 9)
+  p.set([0.25, 1, 2, 3, 1, 0, 0, 0, 1, 0, 0, 0, 1])
+  // Opposite pins on a spinning sphere. As a couple they cause
+  // rotation without translation. A second body changes both terms.
+  for (const [offset, sign] of [
+    [13, 1],
+    [13 + stride, -1],
+  ]) {
+    p.set([0, 0.5 * sign, 0, 2 * sign, 0, 0.2, 1, 0, 0, 0, 0.125, 0.125, 0.125], offset)
+    p[offset + stride - 5] = 3
+    p[offset + stride - 1] = 1
+  }
+  check(0)
+  assert.equal(p[output], -1.5)
+  assert.equal(p[output + 3], 0.5)
+  assert.equal(p[output + 4], 0)
+  p[13 + stride] = 1
+  check(0)
+  assert.equal(p[output + 3], 0.35)
+  assert.equal(p[output + 4], 0.1)
+  p[13 + 2] = 1
+  check(0)
+  assert.equal(p[output + 6], -0.0625)
+  p[2] = 3
+  check(-1)
+  const friction = pair('point_friction_v1', 13)
+  for (const [mu, status] of [
+    [0.1, 1],
+    [10, 0],
+  ]) {
+    friction.p.set([-2, 1, 0.5, mu, 3, 0.5, -0.3, 2, 0.2, 1])
+    friction.check(status)
+    const [n, j, k] = friction.p.slice(10)
+    assert.ok(Math.abs(3 * n + 0.5 * j - 0.3 * k - 2) < 1e-12)
+    assert.ok(Math.hypot(j, k) <= mu * n + 1e-12)
+  }
+  friction.p[7] = 0
+  friction.check(2)
+  assert.deepEqual([...friction.p.slice(10)], [2 / 3, 0, 0])
+})
+
 test('two layers share carrier recoil and preserve the same history in Rust and WASM', () => {
   const row = 52,
     vel = row + layout.stride,

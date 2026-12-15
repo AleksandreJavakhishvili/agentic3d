@@ -1,6 +1,8 @@
 import { Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
-import { massProperties, torque } from './impulse.js'
+import { fixedBatch, motionLayout } from './rigid-runtime.js'
+import { packInertia } from './motion.js'
+import { massProperties } from './impulse.js'
 
 export type Root = { body: number; point: Vector3; weight: number; dynamic: boolean; layer?: string }
 
@@ -14,6 +16,9 @@ export function strandReaction(
   impact?: (layer: string, point: Vector3, push: Vector3) => void,
 ) {
   const properties = input.instances.map(({ config, half }) => massProperties(config, half))
+  const stride = 6 + motionLayout.properties + 13
+  const output = 13 + 2 * stride
+  const { packet: p, run } = fixedBatch('point_response_v1', output + 9)
   return {
     root(
       body: number | undefined,
@@ -36,41 +41,52 @@ export function strandReaction(
       left: Root | undefined,
       right: Root | undefined,
       scale: number,
-      change?: Vector3,
+      basis?: { tangent: Vector3; bitangent: Vector3 },
     ) {
       const roots = [left, right].filter((r): r is Root => !!r)
       const kg = nodeMassKg * scale
-      let speed = 0,
-        inverseMass = 0
-      for (const i of new Set(roots.filter((r) => r.dynamic).map((r) => r.body))) {
-        const motion = solver.motion(i)
-        const body = { ...motion, ...properties[i], inverse: motion.orientation.clone().invert() }
-        let weight = 0
-        const moment = new Vector3()
-        for (const root of roots)
-          if (root.body === i) {
-            weight += root.weight
-            moment.addScaledVector(root.point.clone().sub(body.position).cross(normal), root.weight)
-          }
-        speed += weight * normal.dot(body.velocity) + moment.dot(body.spin)
-        const spin = torque(body, moment)
-        inverseMass += weight * weight * body.invMass + moment.dot(spin)
-        // Off-axis entries of the contact response include rotation.
-        if (change) {
-          change.addScaledVector(normal, kg * weight * weight * body.invMass)
-          for (const root of roots)
-            if (root.body === i)
-              change.addScaledVector(
-                spin.clone().cross(root.point.clone().sub(body.position)),
-                kg * root.weight,
-              )
-        }
+      p[0] = input.dt
+      p[1] = kg
+      p[2] = 0
+      p[3] = basis ? 3 : 1
+      normal.toArray(p, 4)
+      basis?.tangent.toArray(p, 7)
+      basis?.bitangent.toArray(p, 10)
+      for (const root of roots) {
+        if (!root.dynamic) continue
+        const offset = 13 + stride * p[2]++
+        const props = properties[root.body]
+        p[offset] = root.body
+        p[offset + 1] = root.weight
+        root.point.toArray(p, offset + 2)
+        p[offset + 5] = props.invMass
+        packInertia(props, p, offset + 6)
+        const motion = solver.motion(root.body)
+        const state = offset + 6 + motionLayout.properties
+        motion.position.toArray(p, state)
+        motion.velocity.toArray(p, state + 3)
+        motion.spin.toArray(p, state + 6)
+        motion.orientation.toArray(p, state + 9)
       }
+      if (run() !== 0) throw Error('Invalid point response')
+      // Detach each response before another observation reuses the scratch.
+      const tangents = basis
+        ? {
+            u: p[output + 1],
+            v: p[output + 2],
+            uu: p[output + 4],
+            vv: p[output + 5],
+            nu: p[output + 6],
+            nv: p[output + 7],
+            uv: p[output + 8],
+          }
+        : undefined
       // The strand arrays store displacement per substep. The rigid
       // backend accepts world impulses in kg mm/s at world points in mm.
       return {
-        speed: speed * input.dt,
-        inverseMass: inverseMass * kg,
+        speed: p[output],
+        inverseMass: p[output + 3],
+        tangents,
         apply(impulse: number, direction = normal) {
           for (const root of roots) {
             const push = direction.clone().multiplyScalar((root.weight * impulse * kg) / input.dt)
