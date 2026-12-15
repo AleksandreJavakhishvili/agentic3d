@@ -1,7 +1,9 @@
 //! Fixed-first collider indices. A negative radius disables a row.
 //! Output pairs are sorted by moving row, then by global collider index.
 use std::cell::RefCell;
-const LIMIT: usize = 65536;
+mod packet;
+use packet::LIMIT;
+use geometry::dot;
 const PAD: f64 = 2e-8;
 #[derive(Default)]
 struct Sweep {
@@ -167,6 +169,7 @@ pub fn normal_v2(packet: Packet<'_>, refine: bool) -> i32 {
 
 #[cfg(target_arch = "wasm32")]
 mod solver_wasm {
+    use crate::packet::wasm::PACKET;
     #[no_mangle]
     pub extern "C" fn point_response_v1() -> i32 {
         PACKET.with_borrow_mut(|p| point::response(p))
@@ -242,14 +245,6 @@ mod solver_wasm {
     #[no_mangle]
     pub extern "C" fn visibility_v1() -> i32 {
         PACKET.with_borrow_mut(|p| visibility::run(p))
-    }
-    #[no_mangle]
-    pub extern "C" fn screen_lod_v1() -> i32 {
-        PACKET.with_borrow_mut(|p| grid_lod::screen(p))
-    }
-    #[no_mangle]
-    pub extern "C" fn grid_lod_v1() -> i32 {
-        PACKET.with_borrow_mut(|p| grid_lod::run(p))
     }
     #[no_mangle]
     pub extern "C" fn mesh_extents_v1() -> i32 {
@@ -340,17 +335,6 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| friction_solve(p, refine != 0))
     }
     use super::*;
-    thread_local! {static PACKET:RefCell<Vec<f64>>=const {RefCell::new(Vec::new())};}
-    #[no_mangle]
-    pub extern "C" fn packet_v1(len: usize) -> usize {
-        if len == 0 || len > 1 + 263 * LIMIT {
-            return 0;
-        }
-        PACKET.with_borrow_mut(|p| {
-            p.resize(len, 0.);
-            p.as_ptr() as usize
-        })
-    }
     #[no_mangle]
     pub extern "C" fn normal_v2(refine: i32) -> i32 {
         PACKET.with_borrow_mut(|p| solve(p, refine != 0))
@@ -412,11 +396,6 @@ fn response(a: &[f64], b: &[f64], shared: usize) -> f64 {
         }
     }
     value
-}
-
-#[inline(always)]
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 mod entry;

@@ -17,7 +17,18 @@ Open the HTML file, start the game and steer with WASD or the arrow keys. At 900
 
 The renderer builds one alternative per eligible shared mesh using the [grid and tube reducer](SHOT.md#bounded-detail-reduction) at a local error limit of 0.025 model units. Each draw submits current model-view transforms, bounding spheres and measured local errors to one Rust batch. The projection bound includes parent scaling, shear, camera focal length, renderer dimensions and, for perspective, depth and distance from the optical axis. Flight enters reduced detail below 80% of the requested limit and returns to full detail when the bound exceeds the limit. Orthographic views decide directly from the current frame so sparse agent observations are independent of earlier camera samples.
 
-The renderer retains full detail for unsupported geometry, meshes crossing the near or far plane and geometry with updated vertex positions. The limit covers projected positions. Material highlights, shadow silhouettes and object visibility at shared edges can change. The browser builds and retains both levels. A flight package with adaptive detail includes the rigid WASM module even without dynamics. In the measured Sunskip variant the file grew from 1,439,158 to 2,070,453 bytes. Triangle reductions alone do not establish a frame-rate gain.
+The renderer retains full detail for unsupported geometry, meshes crossing the near or far plane and geometry with updated vertex positions. The limit covers projected positions. Material highlights, shadow silhouettes and object visibility at shared edges can change. The browser builds and retains both levels.
+
+The game packager embeds the full Rust WASM module for browser physics or rigs. Otherwise adaptive detail uses a 32,914-byte module with just packet allocation, grid reduction and screen selection. Desktop sandbox simulation stays native. Both WASM builds share the same Rust implementations. Games without browser simulation, rigs or adaptive detail omit both modules.
+
+Run `node --import tsx benchmarks/game-detail.mjs` after building the Rust modules to compare the same Sunskip geometry with and without adaptive detail. The [recorded trial](../benchmarks/game-detail.json) used offline Chrome at 900 × 640 on an Apple M5 Max. One warm-up per mode preceded six alternating pairs. Startup measures navigation through the first synchronized pixel readback, including browser automation overhead. Each timed flight advances 180 frames at fixed 60 Hz input timestamps after ten additional warm-up frames. The script checks the first gate hit and the change in mesh selection. Frame times include one pixel readback each and exclude display pacing.
+
+| Mode | HTML bytes | Median startup | Median of per-run mean frame times |
+| --- | ---: | ---: | ---: |
+| Full geometry | 1,439,158 | 69.2 ms | 1.01 ms |
+| Adaptive | 1,483,065 | 72.9 ms | 1.02 ms |
+
+The earlier adaptive package embedded the entire solver and occupied 2,070,453 bytes. The smaller build saves 587,388 bytes. The two timing distributions overlap and this course showed no frame-time advantage.
 
 Inspect `document.querySelector('canvas').dataset.reducedMeshes` for the count selected among visible candidates before frustum culling. With adaptive detail enabled, sandbox `observe_game` and the selected frame of `audit_game` include `detail[objectId].sourceTriangles` and `selectedTriangles` for watched objects. The ID mask and beauty pass use the same selected geometry.
 

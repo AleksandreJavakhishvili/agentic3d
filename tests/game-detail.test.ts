@@ -8,7 +8,12 @@ import { detailFlight } from '../examples/sunskip-detail.js'
 import { buildMeshes } from '../src/game/meshes.js'
 import { updatePositions } from '../src/geometry-update.js'
 import { evaluate } from '../src/scene.js'
-import { playGame, packageGame } from '../src/game.js'
+import { readFileSync } from 'node:fs'
+import { skyChimes } from '../examples/sky-chimes.js'
+import { detailWasmFile, rigidWasmFile } from '../src/portable/files.js'
+import { fixedBatch } from '../src/physics/rigid-runtime.js'
+import { reduceGrid } from '../src/mesh-packet.js'
+import { gamePage, playGame, packageGame } from '../src/game.js'
 
 const frame = detailFlight()
 const canvas = () => ({ width: 900, height: 640, dataset: {} as DOMStringMap })
@@ -133,3 +138,60 @@ test(
     assert.ok(close.observations.detailRing.visiblePixels > 0)
   },
 )
+
+test('render-only WASM matches native and full WASM at near and distant gates', () => {
+  const detail = new WebAssembly.Module(readFileSync(detailWasmFile))
+  const full = new WebAssembly.Module(readFileSync(rigidWasmFile))
+  assert.deepEqual(
+    WebAssembly.Module.exports(detail)
+      .filter((x) => x.kind === 'function')
+      .map((x) => x.name)
+      .sort(),
+    ['grid_lod_v1', 'packet_v1', 'screen_lod_v1'],
+  )
+  const native = reduceGrid(frame.model, ['ring0'], 0.025)
+  assert.ok(native)
+  for (const module of [undefined, full, detail]) {
+    assert.deepEqual(reduceGrid(frame.model, ['ring0'], 0.025, 1, module), native)
+    const batch = fixedBatch('screen_lod_v1', 27, module)
+    for (const [depth, expected] of [
+      [100, 1],
+      [7, 0],
+    ]) {
+      batch.packet.set([
+        1.5,
+        800,
+        1,
+        0.08,
+        550,
+        ...new T.Matrix4().makeTranslation(0, 0, -depth).toArray(),
+        0,
+        0,
+        0,
+        5,
+        0.02,
+        0,
+      ])
+      assert.equal(batch.run(), 0)
+      assert.equal(batch.packet[26], expected)
+    }
+  }
+})
+
+test('game pages ship only the Rust kernels required in the browser', async () => {
+  const detail = readFileSync(detailWasmFile, 'base64')
+  const rigid = readFileSync(rigidWasmFile, 'base64')
+  const check = (html: string, expected: 'rigid' | 'detail' | 'none') => {
+    assert.equal(html.includes(detail), expected === 'detail')
+    assert.equal(html.includes(rigid), expected === 'rigid')
+  }
+  check(await gamePage(frame, 1), 'detail')
+  const exact = detailFlight()
+  delete exact.scene.game!.detailPixels
+  check(await gamePage(exact, 1), 'none')
+  const scene = skyChimes()
+  scene.game!.detailPixels = 1
+  const sandbox = evaluate(scene)
+  check(await gamePage(sandbox, 1), 'rigid')
+  check(await gamePage(sandbox, 1, undefined, true), 'detail')
+})

@@ -20,4 +20,8 @@ const addon = 'portable/target/release/agentic3d_rigid.node'
 const staged = addon + '.' + process.pid
 copyFileSync('portable/target/release/' + lib, staged)
 renameSync(staged, addon)
-execFileSync('cargo', [...args, '--target', 'wasm32-unknown-unknown'], { stdio: 'inherit' })
+execFileSync(
+  'cargo',
+  [...args, '--lib', '--example', 'agentic3d_detail', '--target', 'wasm32-unknown-unknown'],
+  { stdio: 'inherit' },
+)

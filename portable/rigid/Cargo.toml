@@ -22,3 +22,8 @@ strip = true
 
 [dependencies]
 libm = { version = "0.2.16", default-features = false }
+
+[[example]]
+name = "agentic3d_detail"
+path = "src/detail.rs"
+crate-type = ["cdylib"]

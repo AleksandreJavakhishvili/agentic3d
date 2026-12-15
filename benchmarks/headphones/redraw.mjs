@@ -1,6 +1,6 @@
 // Synchronized WebGL redraw, including one pixel readback. This is not FPS.
 import assert from 'node:assert/strict'
-import { startTiming, summarize } from './timing.mjs'
+import { startTiming, summarize } from '../timing.mjs'
 const { browser, results, measurePage } = await startTiming()
 async function measure(name) {
   return measurePage(name, async (page, url) => {

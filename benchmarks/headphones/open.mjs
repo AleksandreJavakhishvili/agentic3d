@@ -1,5 +1,5 @@
 // New pages on a warm browser, from disk through the first synchronized frame.
-import { startTiming, summarize } from './timing.mjs'
+import { startTiming, summarize } from '../timing.mjs'
 const { browser, results, measurePage } = await startTiming()
 async function open(name) {
   return measurePage(name, async (page, url) => {

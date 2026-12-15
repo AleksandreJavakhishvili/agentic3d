@@ -1,0 +1,52 @@
+{
+  "browser": "159.0.8154.59",
+  "samples": {
+    "adaptive": [
+      1.049,
+      1.013,
+      1.073,
+      0.984,
+      0.985,
+      1.021
+    ],
+    "adaptiveStartup": [
+      70.9,
+      69.9,
+      74.9,
+      70.6,
+      74.9,
+      78
+    ],
+    "exact": [
+      1.006,
+      0.995,
+      1.069,
+      1.027,
+      0.976,
+      1.011
+    ],
+    "exactStartup": [
+      68.7,
+      67.3,
+      76.9,
+      72.1,
+      68.7,
+      69.7
+    ]
+  },
+  "viewport": {
+    "width": 900,
+    "height": 640
+  },
+  "bytes": {
+    "adaptive": 1483065,
+    "exact": 1439158
+  },
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)",
+  "medianMs": {
+    "adaptive": 1.02,
+    "adaptiveStartup": 72.9,
+    "exact": 1.01,
+    "exactStartup": 69.2
+  }
+}

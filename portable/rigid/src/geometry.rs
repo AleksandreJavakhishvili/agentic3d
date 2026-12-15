@@ -124,3 +124,8 @@ pub(super) fn spread(points: &[V], eps: f64, selected: &mut [V; 4]) -> usize {
     }
     count
 }
+
+#[inline(always)]
+pub(super) fn dot(a: &[f64], b: &[f64]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
