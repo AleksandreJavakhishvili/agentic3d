@@ -612,3 +612,32 @@ A `loft` connects parallel XY profiles along local Z and closes both ends. Use i
 - The kernel rejects nonconvex sampled sections and corresponding edges that turn 90° or more between successive sampled loops. These checks cannot certify manufacturing quality or rule out all self-intersections. STEP output uses triangulated geometry.
 
 Build both bindings with `npm run rigid:build`. Run `node --import tsx examples/loft-coupe.ts ../Coupe` for a [procedural car](../examples/loft-coupe.ts) with a lofted body, canopy and roof. Its wheels are visual parts. The [driving example](../examples/canal-sprint.json) is separate.
+
+## Guided strand bundles
+
+Run `npm run rigid:build` before using `groom`. The native Rust and WebAssembly implementations generate tapered triangle tubes around cubic guide curves. Use a bundle for a lock of hair, a tassel or a curved brush. For short fur sampled across a surface or physically simulated bristles, use [surface fibers](#surface-fibers).
+
+From an assembly with the material `clay`, call the SDK as follows. The CLI and MCP accept the same argument object.
+
+```ts
+const { revision: base } = await studio.call('inspect', { select: [] })
+const layer = await studio.call('groom', {
+  base, label: 'Swept tuft', name: 'tuft', material: 'clay',
+  guides: [
+    [[0,0,0],[0,0,3],[1,1,5]],
+    [[2,0,0],[2,0,3],[4,1,5]],
+  ],
+  count: 40, radius: 0.03, width: 0.3, steps: 5,
+  wave: 0.06, turns: 1.5, clump: 0.65, seed: 12,
+})
+await studio.call('edit', {
+  base: layer.revision, label: 'Thicker tuft',
+  changes: { groomEdits: { tuft: { count: 60 } } },
+})
+```
+
+- Guides use XYZ millimetres in world coordinates or relative to an optional parent part. Place the first point slightly inside the supporting surface. Parent motion carries the bundle. There is no automatic attachment to a deforming mesh, collision detection or strand dynamics.
+- Supply 1–256 guides with the same number of points (2–64), ordered from root to tip. Avoid coincident points and abrupt reversals. Curves can intersect themselves or one another.
+- Each guide gets `count` strands. Width is the root disk radius. Clump controls convergence toward the tip. Wave is a radial displacement in mm. Turns sets its frequency. Preserve the seed and guide order when increasing density to retain existing roots.
+- Each strand uses `rings = steps × (points − 1)`. Allow at least four rings per wave turn. A strand uses `3 × rings + 1` vertices and `6 × rings − 2` triangles. Split into multiple bundles above 100,000 vertices. Native still rendering also limits total scene triangles to four million.
+- The scene stores guides and a fixed placement reference. Use `groomEdits` by shape ID to preview or commit a field change without sending all the curves. Replacing `guides` replaces the whole list. The SDK also exports `groomGeometry(settings, wasmModule?)` for raw local positions and indices.

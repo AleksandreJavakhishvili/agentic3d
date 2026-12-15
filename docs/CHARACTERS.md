@@ -45,3 +45,5 @@ Use the SDK for a continuous upper body. Start with empty parts, assets and shap
 These are TypeScript authoring tools. Fusion samples a static surface and retains the construction geometry. It does not simulate muscle movement or provide live skeletal skinning.
 
 Run `node --import tsx examples/ringside.ts` to rebuild the offline example. Run `node --import tsx --test tests/characters.test.ts` to check a separate pose, mirroring, persistence and invalid edits.
+
+For swept locks or curls use [guided strand bundles](MODELING.md#guided-strand-bundles). Follow the head with a parent transform. The [portrait study](../benchmarks/faceoff/hair.ts) shows how to derive guide curves from authored geometry.

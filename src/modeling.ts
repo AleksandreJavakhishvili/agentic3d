@@ -1,3 +1,4 @@
+import { groomMesh, groomShape, groomSize } from './groom.js'
 import { fixedBatch } from './physics/rigid-runtime.js'
 import { heightfield } from './heightfield.js'
 import { blendGeometry, blendGrid } from './blend.js'
@@ -486,6 +487,7 @@ export const shapeSchema = z
     heightfield,
     roundedBox,
     loft,
+    groomShape,
     cutSchema.extend({ kind: z.literal('diamond') }),
   ])
   .superRefine((s, ctx) => {
@@ -502,6 +504,9 @@ export const shapeSchema = z
           break
         case 'sweep':
           sections(s)
+          break
+        case 'groom':
+          groomSize(s)
           break
         case 'loft':
           loftSize(s)
@@ -522,7 +527,11 @@ export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
     return assetGeometry(cutGeometry(cut))
   }
   const { positions, indices }: Geometry =
-    shape.kind === 'loft' ? loftMesh(shape) : { positions: [], indices: [] }
+    shape.kind === 'groom'
+      ? groomMesh(shape)
+      : shape.kind === 'loft'
+        ? loftMesh(shape)
+        : { positions: [], indices: [] }
   const normals: number[] = []
   function vertex(p: Vector3, n?: Vector3) {
     if (n) normals.push(...n.toArray())
@@ -629,6 +638,7 @@ export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
   }
   const mesh: Geometry = { positions, indices, normals: normals.length ? normals : undefined }
   // Keep the height scale stable even when edits change the highest sample.
+  if (shape.kind === 'groom') mesh.reference = shape.reference
   if (shape.kind === 'heightfield') mesh.reference = { min: [0, 0, 0], extent: [1, 1, 1] }
   const result = assetGeometry(
     'creaseAngle' in shape && shape.creaseAngle !== undefined

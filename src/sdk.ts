@@ -1,3 +1,4 @@
+export { groom, groomGeometry } from './groom.js'
 export * from './characters/index.js'
 export {
   lattice,

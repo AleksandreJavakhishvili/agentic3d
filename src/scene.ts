@@ -55,6 +55,7 @@ export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
   const next = structuredClone(scene)
   const {
     heightEdits,
+    groomEdits,
     capBoundaries: caps,
     recomputeNormals: angles,
     solver,
@@ -76,6 +77,13 @@ export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
       else entries[name] = { ...(entries[name] as object), ...item }
     }
     Object.assign(next, { [key]: entries })
+  }
+  for (const [name, edits] of Object.entries(groomEdits ?? {})) {
+    if (fields.shapes && Object.hasOwn(fields.shapes, name))
+      throw Error('Cannot replace and patch the same groom: ' + name)
+    const shape = next.shapes?.[name]
+    if (shape?.kind !== 'groom') throw Error('Unknown groom ' + name)
+    Object.assign(shape, edits)
   }
   for (const [name, blocks] of Object.entries(heightEdits ?? {})) {
     if (fields.shapes && Object.hasOwn(fields.shapes, name))

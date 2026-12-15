@@ -1,3 +1,4 @@
+import { groomEdits } from './groom.js'
 import { heightEdits } from './heightfield.js'
 import { fusionSettings, fusionShape } from './fusion.js'
 import { fiberRecipe, fiberPatch } from './fibers.js'
@@ -147,6 +148,7 @@ export const patchSchema = sceneSchema
     fusions: z.record(id, fusionPatch.nullable()),
     subdivision: z.record(id, subdivisionSchema.nullable()),
     heightEdits,
+    groomEdits,
     capBoundaries: z
       .record(id, z.array(z.int().nonnegative()).min(1).max(64))
       .describe(

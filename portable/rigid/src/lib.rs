@@ -256,6 +256,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| relax::vehicle::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn groom_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| groom::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn loft_v1() -> i32 {
         PACKET.with_borrow_mut(|p| loft::run(p))
     }
@@ -429,6 +433,7 @@ mod ballistic;
 mod boxes;
 mod crossing;
 mod geometry;
+mod groom;
 mod loft;
 mod pair_reference;
 mod rolling_reference;
@@ -509,6 +514,11 @@ pub fn crush_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "vehicle_v3")]
 pub fn vehicle_v3(packet: Packet<'_>) -> i32 {
     relax::vehicle::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "groom_v1")]
+pub fn groom_v1(packet: Packet<'_>) -> i32 {
+    groom::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "loft_v1")]

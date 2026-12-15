@@ -20,6 +20,7 @@ import {
   reviewImpact,
   reviewImpactShape,
 } from './physics/certificate.js'
+import { groom, groomRequest } from './groom.js'
 import { growFibers, fiberShape } from './fibers.js'
 import { simulationStop, observedNames, energyOption } from './physics/monitor.js'
 import { joinSweeps, joinSweepsShape } from './join-sweeps.js'
@@ -225,6 +226,15 @@ export const commands = {
     'Evaluate inline scene JSON and write a single GLB without modifying the project or history.',
     { source: z.string().max(32000000).describe('Agentic3D scene JSON'), ...captureShape, ...output },
     (_, { source, ...options }) => compileGlb(evaluate(JSON.parse(source)), options),
+  ),
+  groom: command(
+    'Attach a seeded, editable bundle of tapered strands along root-to-tip guide curves for hair, fur or brushes. Static geometry follows its parent.',
+    { ...write, ...groomRequest },
+    (store, { base, label, ...request }) => {
+      const { changes, ...report } = groom(store.get(base).scene, request)
+      const { revision } = store.edit(base, label, changes)
+      return { revision, ...report }
+    },
   ),
   grow_fibers: command(
     'Grow seeded tapered strands over a part in local mm. Bake an attached mesh for fur, grass or bristles.',

@@ -132,7 +132,12 @@ function conflicts(original: Scene, current: Scene, desired: Scene, changes: Pat
   }
   if (original.generator !== current.generator) paths.add('/generator')
   for (const [group, value] of Object.entries(changes)) {
-    if (group === 'heightEdits') {
+    if (group === 'groomEdits') {
+      for (const [name, edits] of Object.entries(changes.groomEdits ?? {})) {
+        if (current.shapes?.[name]?.kind !== 'groom') check(['shapes', name])
+        else for (const key of Object.keys(edits)) check(['shapes', name, key])
+      }
+    } else if (group === 'heightEdits') {
       for (const [name, blocks] of Object.entries(changes.heightEdits ?? {})) {
         const a = original.shapes?.[name],
           b = current.shapes?.[name]

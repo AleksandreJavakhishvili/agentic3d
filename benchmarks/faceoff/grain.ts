@@ -50,3 +50,13 @@ const focusReview = reviewPair(
 )
 writeFileSync(join(out, 'focus.html'), focusReview.html)
 console.log({ lens, maxBlurPixels, focusMs: focused.elapsedMs, hashes: focusReview.hashes })
+
+const { addHair } = await import('./hair.js')
+const groomed = await traceImage(evaluate(addHair(frame.scene)), settings)
+writeFileSync(join(out, 'hair.png'), groomed.png)
+const hairReview = reviewPair(
+  { label: 'Original hair', png: focused.png },
+  { label: 'Guided strands', png: groomed.png },
+)
+writeFileSync(join(out, 'hair.html'), hairReview.html)
+console.log({ hairMs: groomed.elapsedMs, hashes: hairReview.hashes })

@@ -15,6 +15,7 @@ type FixedKernel =
   | 'lattice_v1'
   | 'two_bone_v1'
   | 'loft_v1'
+  | 'groom_v1'
   | 'pair_reference_v1'
   | 'rolling_reference_v1'
   | 'ballistic_v1'
