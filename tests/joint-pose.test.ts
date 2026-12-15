@@ -2,7 +2,8 @@ import './isolated.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
-import { evaluate, openStudio } from '../src/sdk.js'
+import { checkContactSource } from '../src/physics/certificate.js'
+import { evaluate, openStudio, openPhysics, jointSource, type JointSolve } from '../src/sdk.js'
 import { jointPacket } from '../src/physics/joint-packet.js'
 import rotor from '../examples/weighted-rotor.json' with { type: 'json' }
 import { conflictingMounts } from '../examples/joint-stress.js'
@@ -20,7 +21,7 @@ test('pose limits are pinned in joint observations and regenerated equations', a
   assert.ok(proof)
   const { packetId, sha256, leanSha256 } = proof
   const result = await studio.call('verify_joints', { packetId, sha256, leanSha256, check })
-  assert.equal(result.version, 8)
+  assert.equal(result.version, 9)
   assert.equal(result.sceneReplayed, true)
   assert.equal(result.status, check ? 'verified' : 'unchecked')
   assert.equal(result.poseChecks, 12)
@@ -138,7 +139,7 @@ test('review preserves observations and can tighten a previous certificate witho
   assert.equal(await readFile(parent.observations, 'utf8'), original)
   assert.deepEqual(JSON.parse(await readFile(second.observations, 'utf8')), {
     ...JSON.parse(original),
-    version: 8,
+    version: 9,
     poseLimits: tight,
   })
   const replay = await studio.call('verify_joints', {
@@ -152,3 +153,52 @@ test('review preserves observations and can tighten a previous certificate witho
   await writeFile(parent.scene, '{}')
   await assert.rejects(studio.call('review_joints', args), /scene digest mismatch/)
 })
+
+test(
+  'slider bounds survive rounded travel and compare exact distances at both stops',
+  { skip: !check },
+  async () => {
+    const samples: JointSolve[] = []
+    const world = await openPhysics(evaluate(conflictingMounts('axial')), {
+      onJointSolve: (s) => samples.push(s),
+    })
+    try {
+      world.step()
+    } finally {
+      world.free()
+    }
+    const sample = samples[0]
+    const slide = sample.joints.find((j) => j.type === 'slider')!
+    assert.equal(slide.control!.coordinate, 0)
+    // The displacement is smaller than the independent geometry check's 1e-8 mm tolerance.
+    const delta = 2 ** -28
+    slide.mounts![0].center[0] += delta
+    slide.armA[0] -= delta
+    const bounds = { maxLinearMm: 1e-10, maxAngularRad: 0 }
+    const legacy = await jointSource([sample], 8, bounds)
+    assert.equal((await checkContactSource(legacy)).status, 'verified')
+    const result = await checkContactSource(await jointSource([sample], 9, bounds))
+    assert.equal(result.status, 'rejected')
+    assert.equal(result.failedCheck, 'jointLinear')
+
+    // Exercise the segment predicate alone with a deliberately non-unit frame.
+    // The rotated axis is (3,4,0). At either end a 12-unit overrun and a
+    // 5-unit perpendicular displacement give distance 13.
+    const source = await jointSource([sample], 9, { ...bounds, maxLinearMm: delta })
+    const edges = `
+private def startMount : Joint.Mount :=
+  ⟨⟨0,0,0⟩, ⟨⟨0,0,0⟩,1⟩, ⟨0,0,0⟩, ⟨⟨0,0,1⟩,2⟩⟩
+private def checkSegment (x y radius : Int) :=
+  Joint.segmentBound 1 radius (-3) 3 startMount { startMount with center := ⟨x,y,0⟩ }
+example : checkSegment 13 9 13 = true := by decide +kernel
+example : checkSegment 13 9 12 = false := by decide +kernel
+example : checkSegment (-5) (-15) 13 = true := by decide +kernel
+example : checkSegment (-5) (-15) 12 = false := by decide +kernel
+example : checkSegment 4 (-3) 5 = true := by decide +kernel
+example : checkSegment 4 (-3) 4 = false := by decide +kernel
+example : checkSegment 0 0 0 = true := by decide +kernel
+`
+    const exact = await checkContactSource(source + edges)
+    assert.equal(exact.status, 'verified', JSON.stringify(exact))
+  },
+)

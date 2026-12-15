@@ -15,10 +15,11 @@ export const jointVersion = z.union([
   z.literal(6),
   z.literal(7),
   z.literal(8),
+  z.literal(9),
 ])
 export type JointVersion = z.infer<typeof jointVersion>
 export const defaultJointVersion = 7
-export const latestJointVersion = 8
+export const latestJointVersion = 9
 export const poseLimits = z
   .strictObject({
     maxLinearMm: z.number().nonnegative(),
@@ -105,8 +106,9 @@ export function jointStatements(
   version: JointVersion = defaultJointVersion,
   bounds?: PoseLimits,
 ) {
-  if ((version === 8) !== (bounds !== undefined))
-    throw Error('Joint pose limits require version 8 and vice versa')
+  const requiresPoseLimits = version >= 8
+  if (requiresPoseLimits !== (bounds !== undefined))
+    throw Error('Joint pose limits require version 8 or later and vice versa')
   if (bounds !== undefined) poseLimits.parse(bounds)
   const legacy = version === 1
   const requiresMounts = version >= 3
@@ -320,8 +322,12 @@ export function jointStatements(
         ? [n(r.control.coordinate), ...(r.control.limits?.map(n) ?? ['0', '0'])]
         : ['0', '0', '0']
       const args = [...travel, rows[i], ...mounts].join(' ')
+      const linear =
+        version >= 9 && r.type === 'slider' && r.limited
+          ? `Joint.segmentBound ${s} ${n(bounds.maxLinearMm)} ${[...travel.slice(1), ...mounts].join(' ')}`
+          : `Joint.linearBound ${s} ${n(bounds.maxLinearMm)} ${args}`
       lines.push(
-        `theorem jointLinear${index}_${i} : Joint.linearBound ${s} ${n(bounds.maxLinearMm)} ${args} = true := by decide +kernel`,
+        `theorem jointLinear${index}_${i} : ${linear} = true := by decide +kernel`,
         `theorem jointAngular${index}_${i} : Joint.angularBound ${s} ${n(bounds.maxAngularRad)} ${args} = true := by decide +kernel`,
       )
     }
@@ -418,6 +424,7 @@ export async function jointSource(
     specs.push(await specification('VelocityDrive'), await specification('ExponentialControl'))
   if (version >= 3) specs.push(await specification('JointGeometry'))
   if (bounds) specs.push(await specification('JointPose'))
+  if (version >= 9) specs.push(await specification('SliderPose'))
   if (version >= 4) specs.push(await specification('JointSetup'))
   if (version >= 5 && samples.some((sample) => sample.bodies.some((b) => b.rotationAxis)))
     specs.push(await specification('RotationReaction'), await specification('ConstrainedJoint'))

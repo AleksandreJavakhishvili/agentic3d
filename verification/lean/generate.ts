@@ -129,6 +129,7 @@ for (const source of [
   'ConstrainedJoint',
   'JointGeometry',
   'JointPose',
+  'SliderPose',
   'JointSetup',
   'InertiaSymmetry',
   'CompoundImpact',
@@ -308,6 +309,8 @@ example : Bent.contact Impact.scale 10 (2*Impact.scale) Impact.scale Impact.scal
 #print axioms Material.pairSymmetric
 #print axioms Material.reboundBounded
 #print axioms Joint.scalarMinimum
+#print axioms Joint.sliderProjection
+#print axioms Joint.sliderEndpoint
 #print axioms RotationReaction.noWork
 #print axioms Mechanical.parallelAxis
 #print axioms Support.edgeBalance
