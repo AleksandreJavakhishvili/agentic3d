@@ -5,22 +5,7 @@ use super::band::{eliminate, stride};
 
 const AXIS: usize = 22;
 use super::dot;
-fn response(a: &[f64], b: &[f64], shared: usize) -> f64 {
-    let linear = dot(&a[4..], &b[4..]);
-    let mut value = 0.;
-    for i in 0..2 {
-        if a[i] <= shared as f64 {
-            continue;
-        }
-        for j in 0..2 {
-            if a[i] == b[j] {
-                let term = a[2 + i] * linear + dot(&a[7 + 3 * i..], &b[13 + 3 * j..]);
-                value += if i == j { term } else { -term };
-            }
-        }
-    }
-    value
-}
+use super::response;
 
 #[derive(Clone, Copy)]
 enum Kind {

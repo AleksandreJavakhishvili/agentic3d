@@ -17,50 +17,6 @@ export function normalGroups<T extends Row>(rows: T[], omit?: ReadonlySet<Body>)
   )
 }
 
-// A tangential update must leave every normal speed unchanged, including
-// neighbors on either body. Include angular response even for parallel axes.
-function coupled(row: Row, other: Row) {
-  return (
-    'friction' in row &&
-    row.friction > 0 &&
-    (other.normal.response(row.u) !== 0 || other.normal.response(row.v) !== 0)
-  )
-}
-
-// Only rows with a shared dynamic endpoint can affect each other.
-// Store the symmetric graph for residual checks. Bound work even when
-// hundreds of contacts share one body and the graph becomes dense.
-function responses(rows: Row[]) {
-  const links = new Map<Body, number[]>()
-  const matrix = rows.map(() => new Map<number, number>())
-  let budget = Math.max(4096, 64 * rows.length) - rows.length
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i].normal
-    if (coupled(rows[i], rows[i])) return
-    matrix[i].set(i, row.response(row) + (rows[i].compliance ?? 0))
-    for (const body of [row.a, row.b]) {
-      if (!body.invMass) continue
-      const neighbors = links.get(body)
-      if (!neighbors) {
-        links.set(body, [i])
-        continue
-      }
-      for (const j of neighbors) {
-        if (--budget < 0) return
-        if (matrix[i].has(j)) continue
-        if (coupled(rows[i], rows[j]) || coupled(rows[j], rows[i])) return
-        const value = row.response(rows[j].normal)
-        if (value !== 0) {
-          matrix[i].set(j, value)
-          matrix[j].set(i, value)
-        }
-      }
-      neighbors.push(i)
-    }
-  }
-  return matrix
-}
-
 // Compliance adds a diagonal impulse cost to the velocity equation.
 // Contacts and cables cannot push past zero load. Bilateral links can.
 export function impulseResidual(row: Row) {
@@ -71,28 +27,42 @@ export function impulseResidual(row: Row) {
 // and unloaded ones can separate. Keep the live rows untouched until
 // the entire candidate satisfies unilateral contact.
 export function refineNormals(rows: Row[], stats?: { peakFactorEntries: number }) {
-  return prepareNormalRefinement(rows, stats)?.() ?? false
+  return normalBlock(rows, stats, false)?.() ?? false
 }
 
-// A prepared block has constant Jacobians. Encode once for both Rust bindings.
-// Layout: n, then (limit, hard lock, count, [column, value]...) per row,
-// then n each of current loads, residuals, corrections and active flags.
+// Joint iteration needs to know whether this group is eligible before
+// scheduling a refinement. One-shot calls can build and solve together.
 export function prepareNormalRefinement(rows: Row[], stats?: { peakFactorEntries: number }) {
+  return normalBlock(rows, stats, true)
+}
+function normalBlock(rows: Row[], stats: { peakFactorEntries: number } | undefined, prepare: boolean) {
   const n = rows.length
   if (n < 2) return
-  const matrix = responses(rows)
-  if (!matrix) return
-  const packet = new Float64Array(1 + 7 * n + 2 * matrix.reduce((sum, row) => sum + row.size, 0))
+  let size = 2 + 27 * n
+  for (const row of rows) if ('friction' in row && row.friction > 0) size += 38
+  const packet = new Float64Array(size)
+  const ids = new Map<Body, number>()
   packet[0] = n
-  let at = 1
-  for (const [i, row] of rows.entries()) {
-    packet[at++] = row.bilateral ? (row.maxImpulse ?? Infinity) : -1
-    packet[at++] = Number(row.bilateral && row.compliance === 0 && row.maxImpulse === undefined)
-    packet[at++] = matrix[i].size
-    for (const [j, v] of matrix[i]) {
-      packet[at++] = j
-      packet[at++] = v
+  let at = 2
+  for (const row of rows) {
+    row.normal.packAxis(packet, at, ids)
+    packet[at + 19] = row.bilateral ? (row.maxImpulse ?? Infinity) : -1
+    packet[at + 20] = Number(
+      row.bilateral === true && row.compliance === 0 && row.maxImpulse === undefined,
+    )
+    packet[at + 21] = row.compliance ?? 0
+    at += 23
+    if ('friction' in row && row.friction > 0) {
+      packet[at - 1] = 1
+      row.u.packAxis(packet, at, ids)
+      row.v.packAxis(packet, at + 19, ids)
+      at += 38
     }
+  }
+  if (prepare) {
+    packet[1] = 1
+    if (solveNormal(packet, false) < 0) return
+    packet[1] = 0
   }
   return () => {
     // Re-read velocities after applying each correction. Opposing impulses

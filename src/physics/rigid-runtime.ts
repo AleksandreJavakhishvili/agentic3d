@@ -20,7 +20,7 @@ type Native = Record<FixedKernel, (packet: Float64Array) => number> & {
   drive_v1: (packet: Float64Array) => number
   relax_v1: (packet: Float64Array) => number
   friction_v1: (packet: Float64Array, refine: boolean) => number
-  normal_v1: (packet: Float64Array, refine: boolean) => number
+  normal_v2: (packet: Float64Array, refine: boolean) => number
   sweep_v1: (input: Float64Array, fixed: number, out: Uint32Array) => number
 }
 declare const __AGENTIC3D_RIGID_WASM__: string
@@ -51,7 +51,7 @@ export function embeddedRigid() {
 }
 export const motionLayout = { properties: 22, state: 26 } as const
 const outputStart = {
-  normal_v1: (p: Float64Array) => p.length - 2 * p[0],
+  normal_v2: (p: Float64Array) => p.length - 2 * p[0],
   friction_v1: (p: Float64Array) => p.length - p[0],
   relax_v1: (p: Float64Array) => 5 + 66 * p[0],
   drive_v1: () => 5,
@@ -110,7 +110,7 @@ function wasmSolver(module: WebAssembly.Module, name: keyof typeof outputStart) 
     return result as number
   }
 }
-export const wasmNormal = (module: WebAssembly.Module) => wasmSolver(module, 'normal_v1')
+export const wasmNormal = (module: WebAssembly.Module) => wasmSolver(module, 'normal_v2')
 export const wasmFriction = (module: WebAssembly.Module) => wasmSolver(module, 'friction_v1')
 let friction: ReturnType<typeof wasmFriction> | undefined
 export function solveFriction(packet: Float64Array, refine: boolean) {
@@ -121,7 +121,7 @@ export function solveFriction(packet: Float64Array, refine: boolean) {
 let solver: ReturnType<typeof wasmNormal> | undefined
 export function solveNormal(packet: Float64Array, refine: boolean) {
   const module = embeddedRigid()
-  solver ??= module ? wasmNormal(module) : nativeRigid().normal_v1
+  solver ??= module ? wasmNormal(module) : nativeRigid().normal_v2
   return solver(packet, refine)
 }
 

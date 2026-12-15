@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readFileSync } from 'node:fs'
+import { payloadChain } from '../../examples/payload-chain.ts'
 import { evaluate } from '../../src/scene.ts'
 import { openPhysics } from '../../src/physics.ts'
 
@@ -51,7 +52,13 @@ async function compare(name, scene, steps, timed = false) {
         assert.deepEqual(world.diagnostics(), reference.diagnostics(), name + ' diagnostics at ' + i)
       }
     }
-    const report = { name, steps, contacts, compared: !!reference }
+    const report = {
+      name,
+      steps,
+      contacts,
+      normalBlocks: world.diagnostics().normalBlocks,
+      compared: !!reference,
+    }
     if (timed) {
       const runs = reference
         ? [
@@ -72,7 +79,7 @@ async function compare(name, scene, steps, timed = false) {
       if (reference) assert.deepEqual(world.transforms(), reference.transforms())
     }
     console.log(JSON.stringify(report))
-    return contacts
+    return report
   } finally {
     world.free()
     reference?.free()
@@ -108,4 +115,9 @@ for (let i = 0; i < 90; i += 2) {
   pairs.parts[child].position = [5, 0, 0]
   delete pairs.physics.bodies[child]
 }
-assert.ok(await compare('compound-curves', pairs, 40, true))
+assert.ok((await compare('compound-curves', pairs, 40, true)).contacts)
+for (const reverse of [false, true]) {
+  const { scene } = payloadChain(32, reverse)
+  const result = await compare(reverse ? 'payload-reverse' : 'payload-forward', scene, 9, true)
+  assert.ok(result.normalBlocks > 0)
+}

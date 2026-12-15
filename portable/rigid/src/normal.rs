@@ -114,53 +114,114 @@ impl Factor {
 }
 #[derive(Default)]
 pub struct Solver {
-    matrix: Vec<f64>,
+    geometry: Vec<f64>,
     rows: Vec<Row>,
     full: Option<Factor>,
 }
+// Tangential updates must preserve all normal speeds in this block.
+fn coupled(row: &[f64], other: &[f64]) -> bool {
+    row[23..]
+        .chunks_exact(19)
+        .any(|t| super::response(other, t, 0) != 0.)
+}
 impl Solver {
-    fn load(&mut self, matrix: &[f64], n: usize) -> Option<()> {
-        if self.matrix == matrix && self.rows.len() == n {
+    // Each row has a 19-value packed axis followed by cap, hard lock,
+    // compliance and a tangent flag. Only frictional rows carry two extra axes.
+    fn load(&mut self, geometry: &[f64], n: usize) -> Option<()> {
+        if self.rows.len() == n && self.geometry == geometry {
             return Some(());
         }
-        let mut input = matrix.iter().copied();
-        let mut rows = Vec::with_capacity(n);
+        let mut input = geometry;
+        let mut rows: Vec<Row> = Vec::with_capacity(n);
+        let mut axes = Vec::with_capacity(n);
+        let mut links = vec![Vec::<usize>::new(); 2 * n + 1];
+        let mut visited = vec![n; n];
+        let mut budget = 4096.max(64 * n) - n;
         for i in 0..n {
-            let cap = input.next()?;
-            let hard = input.next()? == 1.;
-            let count = input.next()? as usize;
-            if cap.is_nan() || count == 0 || count > n || count > input.len() / 2 {
+            let row = input.get(..23)?;
+            let (cap, hard, compliance) = (row[19], row[20], row[21]);
+            if cap.is_nan()
+                || !matches!(hard, 0. | 1.)
+                || !matches!(row[22], 0. | 1.)
+                || compliance < 0.
+                || !compliance.is_finite()
+            {
                 return None;
             }
-            let mut values = Vec::with_capacity(count);
-            for k in 0..count {
-                let j = input.next()? as usize;
-                let v = input.next()?;
-                if j >= n || !v.is_finite() || (k == 0 && (i != j || v <= 0.)) {
+            let len = 23 + 38 * row[22] as usize;
+            let axis = input.get(..len)?;
+            input = &input[len..];
+            if !axis[..19].iter().chain(&axis[23..]).all(|v| v.is_finite()) || coupled(axis, axis) {
+                return None;
+            }
+            let diagonal = super::response(axis, axis, 0) + compliance;
+            if !diagonal.is_finite() || diagonal <= 0. {
+                return None;
+            }
+            let mut values = vec![(i, diagonal)];
+            // Preserve endpoint and insertion order for identical residual sums.
+            for &id in &axis[..2] {
+                if id == 0. {
+                    continue;
+                }
+                if id.fract() != 0. || id < 0. {
                     return None;
                 }
-                values.push((j, v));
+                let neighbors = links.get_mut(id as usize)?;
+                for &j in neighbors.iter() {
+                    budget = budget.checked_sub(1)?;
+                    if j == i {
+                        return None;
+                    }
+                    if visited[j] == i {
+                        continue;
+                    }
+                    visited[j] = i;
+                    let other = axes[j];
+                    if coupled(axis, other) || coupled(other, axis) {
+                        return None;
+                    }
+                    let value = super::response(axis, other, 0);
+                    if !value.is_finite() {
+                        return None;
+                    }
+                    if value != 0. {
+                        values.push((j, value));
+                        rows[j].values.push((i, value));
+                    }
+                }
+                neighbors.push(i);
             }
-            rows.push(Row { cap, hard, values });
+            rows.push(Row {
+                cap,
+                hard: hard == 1.,
+                values,
+            });
+            axes.push(axis);
         }
-        if input.len() != 0 {
+        if !input.is_empty() {
             return None;
         }
         self.rows = rows;
-        self.matrix = matrix.to_vec();
+        self.geometry.clear();
+        self.geometry.extend_from_slice(geometry);
         self.full = None;
         Some(())
     }
     pub fn run(&mut self, packet: &mut [f64], refine: bool) -> Option<usize> {
         let n = *packet.first()? as usize;
         if !(2..=super::LIMIT).contains(&n)
-            || packet.len() < 9 * n + 1
-            || packet.len() > 1 + 7 * n + 2 * 4096.max(128 * n)
+            || packet[0] != n as f64
+            || !(2 + 27 * n..=2 + 65 * n).contains(&packet.len())
+            || !matches!(packet[1], 0. | 1.)
         {
             return None;
         }
-        let (matrix, state) = packet.split_at_mut(packet.len() - 4 * n);
-        self.load(&matrix[1..], n)?;
+        let (header, state) = packet.split_at_mut(packet.len() - 4 * n);
+        self.load(&header[2..], n)?;
+        if header[1] == 1. {
+            return Some(0);
+        }
         let (current, state) = state.split_at_mut(n);
         let (residual, state) = state.split_at_mut(n);
         let (delta, mask) = state.split_at_mut(n);
@@ -265,22 +326,45 @@ impl Solver {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn chain(n: usize) -> Vec<f64> {
+        let mut p = vec![0.; 2 + 27 * n];
+        p[0] = n as f64;
+        for i in 0..n {
+            let row = &mut p[2 + i * 23..];
+            row[..5].copy_from_slice(&[(i + 1) as f64, (i + 2) as f64, 1., 1., 1.]);
+            row[19] = -1.;
+        }
+        p
+    }
     #[test]
     fn release_and_reload() {
-        // Two contacts coupled through the center body.
-        let mut p = [
-            2., -1., 0., 2., 0., 2., 1., -1., -1., 0., 2., 1., 2., 0., -1., 0., 0., 3., -2., 0.,
-            0., 0., 0.,
-        ];
+        let mut p = chain(2);
+        p[50] = 3.;
+        p[51] = -2.;
         let mut s = Solver::default();
         assert!(s.run(&mut p, false).is_some());
-        assert!((p[19] - 1.5).abs() < 1e-12);
-        assert_eq!(&p[20..], &[0., 1., 0.]);
-        p[18] = -1.;
+        assert!((p[52] - 1.5).abs() < 1e-12);
+        assert_eq!(&p[53..], &[0., 1., 0.]);
+        p[51] = -1.;
         assert!(s.run(&mut p, false).is_some());
-        assert!((p[19] - 5. / 3.).abs() < 1e-12 && (p[20] - 1. / 3.).abs() < 1e-12);
-        p[4] = 3.;
+        assert!((p[52] - 5. / 3.).abs() < 1e-12 && (p[53] - 1. / 3.).abs() < 1e-12);
+        p[2] = 5.;
         assert!(s.run(&mut p, false).is_none());
         assert!(s.run(&mut [], false).is_none());
+    }
+    #[test]
+    fn reject_dense_and_malformed_layouts() {
+        let mut s = Solver::default();
+        let mut p = chain(150);
+        for i in 0..150 {
+            p[2 + i * 23] = 1.;
+        }
+        assert!(s.run(&mut p, false).is_none());
+        let mut p = chain(2);
+        p[24] = 1.;
+        assert!(s.run(&mut p, false).is_none());
+        p[24] = 0.;
+        p[6] = f64::NAN;
+        assert!(s.run(&mut p, false).is_none());
     }
 }

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { Quaternion, Vector3 } from 'three'
+import { prepareNormalRefinement, refineNormals } from '../src/physics/normal-block.js'
 import { sphere } from '../verification/central.js'
 import { layout } from '../src/physics/strand-contact.js'
 import { minimumRise } from '../src/physics/strand-solid.js'
@@ -671,54 +672,76 @@ test('native and wasm normal solves agree on sparse chains, caps and redundant h
     return peak
   }
   for (const n of [2, 17, 511, 3]) {
-    const data = [n]
+    const at = 2 + 23 * n
+    const packet = new Float64Array(at + 4 * n)
+    packet[0] = n
     for (let i = 0; i < n; i++) {
-      data.push(-1, 0, 1 + Number(i > 0) + Number(i < n - 1), i, 2)
-      if (i > 0) data.push(i - 1, -1)
-      if (i < n - 1) data.push(i + 1, -1)
+      packet.set([i + 1, i + 2, 1, 1, 1], 2 + 23 * i)
+      packet[2 + 23 * i + 19] = -1
     }
-    const packet = new Float64Array(data.length + 4 * n)
-    packet.set(data)
-    packet[data.length + n] = 1
+    packet[at + n] = 1
     assert.equal(compare(packet), 2 * n - 1)
-    for (let i = 0; i < n; i++)
-      assert.ok(Math.abs(packet[data.length + 2 * n + i] - (n - i) / (n + 1)) < 1e-10)
-    packet[data.length + n] = 1e-8
+    for (let i = 0; i < n; i++) assert.ok(Math.abs(packet[at + 2 * n + i] - (n - i) / (n + 1)) < 1e-10)
+    packet[at + n] = 1e-8
     assert.equal(compare(packet, true), 2 * n - 1)
   }
-  const lock = new Float64Array([
-    2,
-    Infinity,
-    1,
-    2,
-    0,
-    1,
-    1,
-    1,
-    Infinity,
-    1,
-    2,
-    1,
-    1,
-    0,
-    1,
-    0,
-    0,
-    1,
-    1,
-    0,
-    0,
-    0,
-    0,
-  ])
+  const lock = new Float64Array(56)
+  lock[0] = 2
+  for (const i of [2, 25]) {
+    lock.set([1, 0, 1, 0, 1], i)
+    lock.set([Infinity, 1], i + 19)
+  }
+  lock.set([1, 1], 50)
   assert.equal(compare(lock), 3)
-  lock[18] = 2
+  lock[51] = 2
   assert.equal(compare(lock), -1)
-  lock[1] = 0.25
-  lock[2] = 0
-  lock[7] = lock[14] = 0
-  assert.equal(compare(lock), 3)
+  lock[21] = 0.25
+  lock[22] = 0
+  lock[25] = 2
+  assert.equal(compare(lock), 2) // Independent rows have no off-diagonal entry.
   assert.deepEqual([...lock.slice(-4)], [0.25, 2, 0, 1])
+})
+
+test('three touching unit masses share velocity through a two-contact normal block', () => {
+  for (const prepared of [false, true])
+    for (const friction of [0, 0.4]) {
+      const bodies = [sphere(1, -3), sphere(1, 0), sphere(1, 0)]
+      const rows = [0, 1].map((i) =>
+        constraint(bodies[i], bodies[i + 1], new Vector3(), new Vector3(1, 0, 0), friction, 0, 0),
+      )
+      const stats = { peakFactorEntries: 0 }
+      const solved = prepared ? prepareNormalRefinement(rows, stats)?.() : refineNormals(rows, stats)
+      assert.equal(solved, true)
+      assert.equal(stats.peakFactorEntries, 3)
+      for (const body of bodies) assert.ok(Math.abs(body.velocity.x + 1) < 1e-12)
+    }
+})
+
+test('normal preparation checks both tangent directions and invalidates cached geometry', () => {
+  const browser = wasmNormal(wasm)
+  for (const run of [solveNormal, browser]) {
+    const p = new Float64Array(94)
+    p.set([2, 1])
+    p.set([1, 0, 1, 0, 1], 2)
+    p.set([-1, 0, 0, 1], 21)
+    p.set([1, 0, 1, 0, 0, 1, 0], 25)
+    p.set([1, 0, 1, 0, 0, 0, 1], 44)
+    p.set([2, 1, 1, 1, 1], 63)
+    p[82] = -1
+    assert.equal(run(p, false), 0)
+    for (const offset of [68, 69]) {
+      p[offset] = 1
+      assert.equal(run(p, false), -1)
+      p[offset] = 0
+    }
+    p[1] = 0
+    p[88] = 1
+    assert.equal(run(p, false), 3)
+    assert.ok(Math.abs(p[90] - 2) < 1e-12)
+    p[84] = 1
+    assert.equal(run(p, false), 3)
+    assert.ok(Math.abs(p[90] - 1.5) < 1e-12)
+  }
 })
 
 test('the shared response reconstructs off-axis linear and angular coupling for either endpoint', () => {
@@ -734,6 +757,23 @@ test('the shared response reconstructs off-axis linear and angular coupling for 
     impulseRow(b, a, rb, ra, new Vector3(3, -1, 1).normalize()),
   ]
 
+  rows[0].correct(2)
+  rows[1].correct(-3)
+  // Both endpoints are shared in reverse order. Each cross term must
+  // contribute once. Recover the applied loads from measured velocities.
+  const normal = new Float64Array(56)
+  normal[0] = 2
+  const bodies = new Map<typeof a, number>()
+  for (const [i, row] of rows.entries()) {
+    row.packAxis(normal, 2 + 23 * i, bodies)
+    normal[21 + 23 * i] = Infinity
+    normal[50 + i] = row.speed()
+  }
+  const copyNormal = normal.slice()
+  assert.equal(solveNormal(normal, false), 3)
+  assert.equal(wasmNormal(wasm)(copyNormal, false), 3)
+  assert.deepEqual(copyNormal, normal)
+  assert.ok(Math.abs(normal[52] - 2) < 1e-12 && Math.abs(normal[53] + 3) < 1e-12)
   const browser = wasmFriction(wasm)
   for (const hub of [a, b]) {
     const packet = new Float64Array(4 + 25 * 2)
@@ -742,7 +782,7 @@ test('the shared response reconstructs off-axis linear and angular coupling for 
     for (const [i, row] of rows.entries()) {
       row.packAxis(packet, 4 + 22 * i, ids)
       packet[4 + 22 * i + 20] = Infinity
-      packet[50 + i] = -(2 * row.response(rows[0]) - 3 * row.response(rows[1]))
+      packet[50 + i] = -row.speed()
     }
     const copy = packet.slice()
     assert.ok(solveFriction(packet, false) > 0)

@@ -155,17 +155,6 @@ class ImpulseRow {
       1 /
       ((angular ? 0 : a.invMass + b.invMass) + this.crossA.dot(this.spinA) + this.crossB.dot(this.spinB))
   }
-  // Relative speed induced here by one unit of impulse on another row.
-  // Both linear and angular responses change sign at the second endpoint.
-  response(other: ImpulseRow) {
-    const dot = this.axis.dot(other.axis)
-    let value = 0
-    if (this.a === other.a) value += this.a.invMass * dot + this.crossA.dot(other.spinA)
-    if (this.a === other.b) value -= this.a.invMass * dot + this.crossA.dot(other.spinB)
-    if (this.b === other.a) value -= this.b.invMass * dot + this.crossB.dot(other.spinA)
-    if (this.b === other.b) value += this.b.invMass * dot + this.crossB.dot(other.spinB)
-    return value
-  }
   // Raw Jacobian and inverse inertia products for the Rust block solver.
   packAxis(packet: Float64Array, at: number, ids: Map<Body, number>) {
     const id = (body: Body) => {
