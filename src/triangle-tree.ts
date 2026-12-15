@@ -59,13 +59,17 @@ export function refit(node: Tree) {
   }
 }
 
+export function indexedSurface({ positions, indices }: Geometry) {
+  const points: Vector3[] = []
+  for (let i = 0; i < positions.length; i += 3) points.push(new Vector3().fromArray(positions, i))
+  return surface({ points, indices }, 'mesh')
+}
+
 // Mesh-space queries share vertex storage, splitting only branches a ray
 // visits. Use the same traversal order as the diamond reference tracer for
 // exact edge ties. An exclusive epsilon skips self hits during reflection.
-export function triangleTree({ positions, indices }: Geometry) {
-  const points: Vector3[] = []
-  for (let i = 0; i < positions.length; i += 3) points.push(new Vector3().fromArray(positions, i))
-  const root = surface({ points, indices }, 'mesh rays')
+export function triangleTree(geometry: Geometry) {
+  const root = indexedSurface(geometry)
   const point = new Vector3()
   function hit(ray: Ray, epsilon = -1) {
     let nearest: Face | undefined

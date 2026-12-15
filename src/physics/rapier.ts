@@ -15,7 +15,20 @@ function comparePairs([a, b]: [string, string], [c, d]: [string, string]) {
   return compareNames(a, c) || compareNames(b, d)
 }
 
-function collider({ config, assembly, half: { x, y, z } }: PhysicsInput['instances'][number]) {
+function collider({
+  config,
+  assembly,
+  contactMesh,
+  half: { x, y, z },
+}: PhysicsInput['instances'][number]) {
+  if (contactMesh)
+    return RAPIER.ColliderDesc.trimesh(
+      new Float32Array(contactMesh.positions),
+      new Uint32Array(contactMesh.indices),
+      RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES_TWO_SIDED |
+        RAPIER.TriMeshFlags.DELETE_DEGENERATE_TRIANGLES |
+        RAPIER.TriMeshFlags.DELETE_DUPLICATE_TRIANGLES,
+    )
   const rotation = assembly?.rotation.clone() ?? new Quaternion()
   switch (config.shape) {
     case 'box':

@@ -109,7 +109,17 @@ const contact = {
   restitutionCurve: restitutionCurve.optional(),
 }
 const body = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('fixed'), compound, ...contact }),
+  z.strictObject({
+    type: z.literal('fixed'),
+    compound,
+    ...contact,
+    contactSurface: z
+      .literal('mesh')
+      .optional()
+      .describe(
+        'Use the fixed triangle surface for rigid contacts. Requires a box proxy and no sensor or compound.',
+      ),
+  }),
   z.strictObject({ type: z.literal('kinematic'), compound, walk: walkSchema.optional(), ...contact }),
   z.strictObject({
     type: z.literal('dynamic'),
@@ -285,10 +295,28 @@ function prepare(frame: Frame) {
     const box = bounds(frame.model.meshes[mesh])
     const center = box.getCenter(new Vector3()).multiply(scale)
     const half = box.getSize(new Vector3()).multiply(scale).multiplyScalar(0.5)
-    if (!half.toArray().every((v) => Number.isFinite(v) && v > 0))
+    const meshSurface = config.type === 'fixed' && config.contactSurface === 'mesh'
+    if (
+      !half.toArray().every((v) => Number.isFinite(v) && (v > 0 || (meshSurface && v === 0))) ||
+      half.toArray().filter((x) => x > 0).length < 2
+    )
       throw Error('Invalid physics dimensions for ' + name)
+    let contactMesh: { positions: number[]; indices: number[] } | undefined
+    if (meshSurface) {
+      if (config.shape !== 'box' || config.sensor || config.compound || owners.has(name))
+        throw Error('Mesh contacts require a standalone fixed box proxy without sensor: ' + name)
+      if (parsed.contactTiming) throw Error('Mesh contacts do not support contactTiming entry')
+      const geometry = frame.model.meshes[mesh]
+      contactMesh = {
+        positions: geometry.positions.map(
+          (x, i) => x * scale.getComponent(i % 3) - center.getComponent(i % 3),
+        ),
+        indices: geometry.indices,
+      }
+    }
     return {
       name,
+      ...(contactMesh && { contactMesh }),
       assembly: undefined as DynamicPiece | undefined,
       owner: owners.get(name) ?? name,
       config: bodies[name],

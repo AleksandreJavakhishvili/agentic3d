@@ -77,6 +77,8 @@ export function rigidCrossings(
     let witness: SweepHit | undefined
     function check(x: Path, y: Path) {
       if (x.body.instance.owner === y.body.instance.owner || !y.enabled || (!x.ccd && !y.ccd)) return
+      // A mesh proxy only bounds the surface. Its box entry is not an impact.
+      if (x.body.instance.contactMesh || y.body.instance.contactMesh) return
       const distance = x.position.distanceToSquared(y.position)
       const radius = x.body.radius + y.body.radius
       if (distance <= (radius + 1e-8) ** 2 || distance > (x.bound + y.bound + 1e-8) ** 2) return

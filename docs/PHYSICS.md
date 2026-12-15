@@ -302,7 +302,26 @@ Mesh hits add `triangle`, a zero-based face number in the evaluated mesh of `hit
 
 The [mesh reader](../src/physics/mesh-ray.ts) indexes each mesh on first use and shares the index across instances and frames within a world. A prepared query reads current rigid poses, disabled bodies and filters. Only rigid bodies and their compound members participate. Visual children without colliders, cloth and fibers are excluded.
 
-Use mesh mode with `castRays`, `prepareRays`, sampled `ray` breakpoints and [rule probes](SANDBOX.md#rule-probes). Contact response, shape casts and continuous `rayTransit` detection still use fitted primitives. A mesh clearance reading alone cannot establish that a simulated object will fit through the opening.
+Use mesh mode with `castRays`, `prepareRays`, sampled `ray` breakpoints and [rule probes](SANDBOX.md#rule-probes). Rigid contact response uses fitted primitives by default. Enable the mesh separately for physical contact.
+
+### Fixed mesh contacts
+
+Set `{"type":"fixed","shape":"box","contactSurface":"mesh"}` on a standalone body. Both backends collide moving rigid bodies with the evaluated triangles on either side, including open planes. A triangle surface has no solid interior. Sensors, compound mesh bodies and `contactTiming: "entry"` are unsupported.
+
+In [Ring drop](../examples/ring-drop.json), two spheres start at the same height. One passes through the opening while the other rebounds from the rim. Stop at the first rim impact on tick 12.
+
+```sh
+(
+  set -e
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/ring-drop.json >/dev/null
+  npm run -s x simulate '{"steps":40,"stride":40,"stop":{"kind":"contact","phase":"begin","pair":["form","rim"]}}'
+)
+```
+
+Native finds the nearest triangle for a sphere and clips triangles against boxes or inscribed 64-sided cylinder prisms. It retains the deepest contact patch and merges aligned ties. Rapier uses its triangle collider with two-sided internal edge correction. Expect differences at corners and seams. In the [rim tests](../tests/mesh-contact.test.ts), a Rapier box moving at 50 mm/s rebounded at about 53 mm/s at unit restitution. Avoid using this setup for energy measurements.
+
+Shape casts, walking, continuous `rayTransit`, fiber collisions and default rays still use the box proxy. Select `surface: "mesh"` for sampled rays. Native CCD can subdivide travel but lacks exact mesh crossing times and can miss fast or grazing hits. Reduce the timestep and check convergence. Primitive geometry certificates reject mesh impacts.
 
 ### Mounted sensors and fan scans
 

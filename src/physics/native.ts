@@ -1,3 +1,4 @@
+import { meshContact } from './mesh-contact.js'
 import { solverTime } from './solver-time.js'
 import { nativeJoints } from './native-joints.js'
 import { colliderGroups, compoundMass } from './compound.js'
@@ -52,6 +53,12 @@ function makeBody(instance: Instance, aggregate = false) {
 }
 export type Body = ReturnType<typeof makeBody>
 function contact(a: Body, b: Body, includePoints = true, supportGap = 0): Manifold | undefined {
+  if (b.instance.contactMesh) return meshContact(a, b)
+  if (a.instance.contactMesh) {
+    const hit = meshContact(b, a)
+    if (hit) hit.n.negate()
+    return hit
+  }
   if (a.radius || b.radius) {
     const [sphere, other] = a.radius ? [a, b] : [b, a]
     const c = sphereContact(sphere.position, sphere.radius, other)
@@ -468,6 +475,7 @@ export const backend: PhysicsBackend = {
                   !a.spinAxis &&
                   !mounts?.attached(a) &&
                   !rolling.has(a) &&
+                  !b.instance.contactMesh &&
                   b.instance.config.shape === 'box' &&
                   !b.invMass &&
                   !b.instance.drive &&

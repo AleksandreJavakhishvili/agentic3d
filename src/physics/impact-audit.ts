@@ -254,7 +254,11 @@ export function impactAudit(
     const partA = colliderA ?? a,
       partB = colliderB ?? b
     const geometry =
-      onContact?.geometryTick === clock.tick && colliderA && colliderB
+      onContact?.geometryTick === clock.tick &&
+      colliderA &&
+      colliderB &&
+      !colliderA.instance.contactMesh &&
+      !colliderB.instance.contactMesh
         ? freezeGeometry(colliderA, colliderB, contact.overlap)
         : undefined
     const event: Event = { ...clock, pair: [partA.instance.name, partB.instance.name] }

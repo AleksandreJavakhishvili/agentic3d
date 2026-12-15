@@ -693,6 +693,10 @@ export function contactCertificate({ check, ...filter }: Filter, steps: number) 
     geometry?: () => ContactGeometry,
   ) {
     if (!matches(sample, filter)) return
+    if (filter.geometry && !geometry)
+      throw Error(
+        'Selected contact has no primitive geometry certificate. Mesh contact geometry is unsupported.',
+      )
     if (samples.length === limit)
       throw Error(
         filter.balances
