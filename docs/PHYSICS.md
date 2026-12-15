@@ -1394,7 +1394,11 @@ The native exponential setting passed all three cases at four substeps. The orig
 | 1.04 kg | 426.5 | Brake on tick 30 | 132 |
 | 5 kg | 1614.5 | 260 simulation ticks without braking | 237 |
 
-Each recording is compared against the current solver with **that case's masses**. Both brake recordings won, and the 1.04 kg case also checked presses on ticks 38–40. Matching the baseline does not guarantee a win if that baseline lost. Check `outcome.status` separately. Returned cases include any mass overrides, slider reference mass (`massKg`) or hinge inertia (`inertiaKgMm2`). When a retimed input fails, pass the returned `actionComparison.replay` directly as a tuning case to reproduce the input and its masses.
+Each recording is compared against the current solver with **that case's masses**. Both brake recordings won, and the 1.04 kg case also checked presses on ticks 38–40. By default a matching loss can pass. This example sets `requireWin: true` on each recording so a loss or unfinished round adds a `win` failure. The existing score, status and timing checks still apply.
+
+With `requireWin`, every valid retiming must also reach its press and win. The tuner checks the baseline even when `checkMotion` is off and charges one extra replay per valid press for this audit. `actionComparison.missedWins` lists intervals where the tested solver failed to win or finished before the press. This includes losses shared by both solvers. `lostWins` lists only wins the original solver achieved and the alternative lost. Conflicting presses remain excluded. Check `conflicts` before claiming coverage. To find a viable range first, run the [cross-payload brake search](SANDBOX.md#find-a-winning-input-across-payloads).
+
+Returned cases include any mass overrides, slider reference mass (`massKg`) or hinge inertia (`inertiaKgMm2`). When a retimed input fails, pass the returned `actionComparison.replay` directly as a tuning case to reproduce the input, its masses and the win requirement. To recheck whether the press was reached, retain the original range request.
 
 The proposed edit changes only the solver. To use a particular payload in other commands, pass `changes.massesKg` alongside the solver patch. For example, with Weighted Rotor open, package the heavier winning replay without changing the saved project.
 

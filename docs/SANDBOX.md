@@ -515,9 +515,25 @@ The character wins on ticks 49–67 at all four resolutions, matching the [indep
 
 - `from` and `through` are inclusive, one-based recording ticks. `hold` defaults to one tick and must fit the recording even at the last candidate. The movement axes and recording length stay fixed.
 - A recording with no press gains one. With one existing press the command replaces it. With multiple presses, set `press` to the one-based press number. A press lasts until release, even across changes of direction. Other presses keep their original ticks. Candidates overlapping or adjoining them appear in `conflicts` and do not count toward `tested`.
-- Each level tests one backend and substep count. The search includes the authored settings and every combination with the additional `backends` and `substeps` you request. Each `baseline` omits the chosen press. Check whether it already succeeds before concluding that the press mattered. By default `hit` is the win tick. An optional zero-based `rule` targets its first firing at or after the press, even if the game later loses. A null hit means the target was missed.
+- Each level tests one backend, substep count and payload. The search includes the authored settings and every combination with the additional `backends` and `substeps` you request. Each `baseline` omits the chosen press. Check whether it already succeeds before concluding that the press mattered. By default `hit` is the win tick. An optional zero-based `rule` targets its first firing at or after the press, even if the game later loses. A null hit means the target was missed.
 - `shared` intersects the successful press ticks across levels. The command chooses the earlier midpoint of the widest interval, preferring the first interval on a tie. Both `selected` and `replay` are null if no candidate succeeds everywhere. These results apply only to the tested inputs and physics settings.
 - The limit is 256 candidate ticks and 240,000 total replay ticks including controls, calculated before early finishes or conflicts. Narrow the range or shorten the recording if needed.
+
+#### Find a winning input across payloads
+
+Add up to eight `payloads` maps to `time_action`. Every map overrides the total mass in kg of named dynamic bodies for one additional set of runs. The command starts each set from the same scene after applying any `changes`. The original masses are always included. Each additional set repeats all backend and resolution combinations, including their control replays, and counts against the tick budget. The corresponding levels identify the overrides in `massesKg`.
+
+```sh
+(
+  export AGENTIC3D_HOME="$(mktemp -d)"
+  npm run -s open -- examples/weighted-rotor.json >/dev/null
+  npm run -s x time_action - < examples/requests/rotor-window.json
+)
+```
+
+The [brake search](../examples/requests/rotor-window.json) checks ticks 22–39. The original pair of 1 kg weights wins across that entire interval. The 0.96 kg pair wins on ticks 22–36, and the 1.04 kg pair wins on ticks 28–39. Their intersection is 28–36. The selected press on tick 32 wins on ticks 130, 128 and 132 respectively. All three controls lose.
+
+The returned `replay` contains only the shared controls. To package one additional payload use `{revision, changes: {...changes, massesKg: {...changes?.massesKg, ...level.massesKg}}, replay}`. To require a solver to win on every tested press, see [payload tuning](PHYSICS.md#tune-one-solver-for-several-payloads).
 
 ## Plan and drive a route
 
