@@ -30,7 +30,7 @@ jobs:
         working-directory: candidate
       - name: Check image boundaries and comparison logic
         working-directory: candidate
-        run: TEST_RENDER=1 node --import tsx --test tests/denoise.test.ts tests/bvh.test.ts tests/check-benchmark.test.ts
+        run: TEST_RENDER=1 node --import tsx --test tests/denoise.test.ts tests/bvh.test.ts tests/lighting.test.ts tests/check-benchmark.test.ts
       - name: Compare on the same CPU
         shell: bash
         run: |

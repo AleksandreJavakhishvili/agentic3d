@@ -16,3 +16,23 @@ From studio run `node --import tsx benchmarks/exposure/review.ts` on a Metal Mac
 Run `node --import tsx benchmarks/exposure/pair.ts` to view the preserved [metered portrait](portrait.png) alongside the original Blender result. Two new agent reviewers independently evaluated anonymous side-by-side sheets in opposite orders with the original art prompt. Both favored Agentic3D for face, grip, stance and overall. Both favored Blender for lighting and materials, citing cleaner surfaces, highlights and fewer seams. Framing split.
 
 This compares the revised filter and automatic exposure against an unchanged Blender image. The original [round six](../pip/round6/README.md) remains the one-shot comparison. Different reviewers and two engine changes prevent attributing the preference shift to exposure alone. No fresh authoring or token comparison was made.
+
+## Studio lighting search
+
+Run from the repository root on a Metal Mac. The output directory receives four interactive comparisons, four PNGs, the winning scene files and the preview gallery. Pass `--cpu` to use CPU tracing.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+node --import tsx benchmarks/exposure/studio.ts > "$AGENTIC3D_HOME/results.json"
+```
+
+The search uses the same masks as the exposure study. Each preview is 256 pixels tall with 32 samples. The eight candidates include the original and its metered exposure, followed by six camera-relative panel arrangements. The control is the best preview retaining the original lights. The [recorded Metal run](studio-metal.json) compares the control and winner again at 1,024 pixels tall with 128 samples and no further edits. Both use filmic output, progressive sampling and denoising.
+
+| Subject | Selected arrangement | Final contrast | Final score |
+| --- | --- | ---: | ---: |
+| Pip | Left strip | 51.3 → 53.2 | 98.26 → 97.87 |
+| Lamp | Left strip | 47.1 → 51.8 | 99.65 → 99.76 |
+| Allegra | Right side light | 33.0 → 52.4 | 90.01 → 99.05 |
+| Carriage | Original lights | 56.4 → 56.4 | 95.89 → 95.89 |
+
+Allegra exceeded the contrast target of 45 with one clipped pixel among 411,882 metered pixels. Pip's preview advantage reversed when the larger image moved farther from the target mean luma. These scores measure brightness, contrast, clipping and shadow shortfall. They cannot establish aesthetic preference or one-shot authoring quality.

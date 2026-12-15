@@ -21,13 +21,15 @@ export async function renderTrial(
   revision: number,
   options: TraceOptions & { label: string },
   cached?: Radiance,
+  meter?: (radiance: Radiance) => number,
 ) {
   const start = performance.now()
   const radiance = cached ?? (await traceRadiance(frame, options))
+  const exposure = meter ? meter(radiance) : frame.scene.exposure
   const {
     rgba,
     result: { png: bytes, ...info },
-  } = encodeImage(radiance, frame.scene.exposure, start)
+  } = encodeImage(radiance, exposure, start)
   const metrics = measurePixels({ data: rgba, width: options.width, height: options.height })
   await mkdir(folder, { recursive: true })
   const dir = await mkdtemp(join(folder, 'r' + revision + '-'))
@@ -44,10 +46,10 @@ export async function renderTrial(
     revision,
     id: basename(dir),
     time: Date.now(),
-    scene: frame.scene,
+    scene: { ...frame.scene, exposure },
     metrics,
   }
   await writeFile(join(dir, 'pending.json'), JSON.stringify(metadata))
   await rename(join(dir, 'pending.json'), join(dir, 'shot.json'))
-  return { radiance, rgba, result: { revision, renderId: metadata.id, png, metrics, ...info } }
+  return { radiance, exposure, rgba, result: { revision, renderId: metadata.id, png, metrics, ...info } }
 }

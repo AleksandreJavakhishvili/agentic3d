@@ -16,6 +16,18 @@ To accept a recommendation, pass `{ base: result.revision, label: 'Lighting stud
 to `edit`. Skip the edit when `changes` is empty. If the revision has advanced, review
 the new scene before applying a patch.
 
+## Search for studio lights
+
+Run a camera-relative lighting search from the CLI, SDK or MCP with `strategy` set to `studio`.
+
+```sh
+npm run -s x optimize_lighting '{"strategy":"studio","budget":8,"width":384,"height":256,"samples":32,"sampler":"progressive","toneMapping":"filmic","denoise":true}'
+```
+
+The first trial preserves the original scene. A second trial uses the same trace if metering recommends a different exposure. Remaining trials add a key, fill and rim light to the existing lights. The key moves through a broad softbox, narrow strip and stronger side light on the camera’s left, then the same three on the right. Panel placement follows the camera target and span at search time. The returned panels are fixed in world space. The optimizer skips layouts outside scene coordinates and chooses unused light names.
+
+Each new arrangement receives one trace. Exposure search uses up to 8,192 visible pixels and includes the shadow penalty. The final preview score uses the full mask. Pass `objects` or `region` when a background or large base would dominate the subject. A small score gain can disappear when the resolution or sample count changes. Inspect the [full-resolution comparison](../benchmarks/exposure/README.md#studio-lighting-search) before choosing a final setup.
+
 ## Reusing exposure trials
 
 Set `backend` to `auto` (default), `cpu` or `metal`. Each candidate reports the backend used. A search retains the linear image for each distinct set of lights until that search finishes. Exposure changes repeat display mapping, scoring and gallery output. Changed light geometry, color or power requires a new trace. The result reports `nativeTraces` and each candidate has a `reusedRadiance` flag. For a reused shot, native diagnostics refer to the original trace and elapsed time covers the new display conversion and PNG encoding. See [measurements](BENCHMARK.md#frame-preparation-and-repeated-rendering).
@@ -89,7 +101,7 @@ loss = abs(meanLuma - targetLuma) / 255
 score = 100 / (1 + loss)
 ```
 
-Camera fill scoring adds `metrics.shadowDeficit` to the loss before computing the score.
+Camera fill and studio scoring add `metrics.shadowDeficit` to the loss before computing the score.
 Each pixel below 40% of `targetLuma` contributes its fractional shortfall from that
 threshold, from zero at the threshold to one at black. The metric averages over
 all metered pixels and is zero when the target is zero. This favors visible detail

@@ -1,5 +1,6 @@
 import { exposureChoice, meterShape, silhouette, scoreLight } from './metering.js'
 import { isDeepStrictEqual } from 'node:util'
+import { basis } from './optics.js'
 import { Vector3 } from 'three'
 import { z } from 'zod'
 import { qualityShape, type Radiance } from './tracer.js'
@@ -12,9 +13,9 @@ export const lightingShape = {
   ...qualityShape,
   ...meterShape,
   strategy: z
-    .enum(['camera-fill', 'exposure'])
+    .enum(['camera-fill', 'exposure', 'studio'])
     .optional()
-    .describe('Try camera fill or automatically adjust exposure with one trace'),
+    .describe('Compare camera-relative studio panels, camera fill or single-trace exposure'),
   budget: z.int().min(1).max(8).default(5).describe('Maximum gallery candidates including the baseline'),
   width: z.int().min(64).max(640).default(320),
   height: z.int().min(64).max(640).default(240),
@@ -54,6 +55,67 @@ function cameraFill({ camera, lights, exposure }: Scene) {
   return { id, light }
 }
 
+// Positions follow the camera even when its target is far from the origin.
+// Scale power with distance squared so a change of scene units preserves light.
+function* studioRigs({ camera, lights }: Scene) {
+  const { right, up, forward } = basis(camera.eye, camera.target)
+  const target = new Vector3(...camera.target)
+  const distance = camera.span * 1.35
+  const size = (scale: number) => Math.max(0.01, Math.min(1000, scale * distance))
+  const names = ['studioKey', 'studioFill', 'studioRim'].map((name) => {
+    let id = name
+    for (let i = 1; Object.hasOwn(lights, id); i++) id = name + i
+    return id
+  })
+  const existing = Object.values(lights).reduce(
+    (sum, l) =>
+      sum +
+      l.power / Math.max(camera.span ** 2 * 0.01, target.distanceToSquared(new Vector3(...l.position))),
+    0,
+  )
+  const power = Math.min(1e6, Math.max(6, existing * 2) * distance ** 2)
+  const styles = [
+    { name: 'soft', rise: 0.95, front: 0.84, width: 1, fill: 0.48, rim: 0.65, gain: 1 },
+    { name: 'strip', rise: 0.48, front: 0.84, width: 0.2, fill: 0.16, rim: 1, gain: 1 },
+    { name: 'side', rise: 0.48, front: 0.48, width: 0.38, fill: 0.05, rim: 0.45, gain: 5 },
+  ]
+  for (const side of [-1, 1])
+    for (const style of styles) {
+      const rig: Scene['lights'] = {}
+      function panel(
+        index: number,
+        x: number,
+        y: number,
+        z: number,
+        w: number,
+        h: number,
+        strength: number,
+      ) {
+        const direction = right
+          .clone()
+          .multiplyScalar(x * side)
+          .addScaledVector(up, y)
+          .addScaledVector(forward, -z)
+          .normalize()
+        const position = target.clone().addScaledVector(direction, distance).toArray()
+        if (position.some((v) => Math.abs(v) > 10000)) return
+        rig[names[index]] = {
+          position,
+          target: [...camera.target],
+          size: size(w),
+          height: size(h),
+          power: Math.min(1e6, power * strength * style.gain),
+          color: '#ffffff',
+        }
+      }
+      panel(0, 1, style.rise, style.front, style.width, 1.15, 1)
+      panel(1, -1, 0.12, 1.25, 1.1, 1, style.fill)
+      panel(2, -1, 0.88, -0.7, 0.28, 1.2, style.rim)
+      if (Object.keys(rig).length === 3)
+        yield { lights: rig, label: style.name + (side < 0 ? ' left' : ' right') }
+    }
+}
+
 export async function optimizeLighting(
   input: Scene,
   revision: number,
@@ -64,10 +126,12 @@ export async function optimizeLighting(
   const frame = evaluate(input)
   const { scene } = frame
   const mask = silhouette(frame, width, height, settings)
-  const useFill = settings.strategy === 'camera-fill'
+  const studio = settings.strategy === 'studio'
+  const useFill = settings.strategy === 'camera-fill' || studio
   // The search only varies lights and exposure. All other scene fields and
   // sampling settings are fixed for this call. Exposure is applied after tracing.
   const rigs = new Map<string, Radiance>()
+  let nativeTraces = 0
   async function trial(changes: Changes, label: string) {
     const candidate = Object.keys(changes).length ? relight(frame, changes) : frame
     const key = JSON.stringify(candidate.scene.lights)
@@ -75,6 +139,7 @@ export async function optimizeLighting(
     const {
       rgba,
       radiance,
+      exposure,
       result: { png },
     } = await renderTrial(
       candidate,
@@ -92,11 +157,17 @@ export async function optimizeLighting(
         label: 'Lighting · ' + label,
       },
       cached,
+      studio && changes.lights
+        ? (r) => exposureChoice(mask, r, scene.exposure, settings, true)
+        : undefined,
     )
-    rigs.set(key, radiance)
+    if (!cached) nativeTraces++
+    // The studio search never revisits an added rig. Release those buffers
+    // after scoring instead of retaining six full linear images.
+    if (!studio || !changes.lights) rigs.set(key, radiance)
     const { metrics, score } = scoreLight(mask, rgba, settings, useFill)
     return {
-      changes,
+      changes: exposure === candidate.scene.exposure ? changes : { ...changes, exposure },
       png,
       metrics,
       backend: radiance.backend,
@@ -124,13 +195,19 @@ export async function optimizeLighting(
   }
   const correction = (from = best) =>
     Math.max(-3, Math.min(3, (targetLuma - from.metrics.meanLuma) / 45))
-  if (settings.strategy === 'exposure') {
+  if (settings.strategy === 'exposure' || studio) {
     if (budget > 1) {
       const radiance = rigs.get(JSON.stringify(scene.lights))!
-      const exposure = exposureChoice(mask, radiance, scene.exposure, settings)
+      const exposure = exposureChoice(mask, radiance, scene.exposure, settings, studio)
       if (exposure !== scene.exposure) await consider({ exposure }, 'automatic exposure')
     }
-    return { revision, settings, ...best, candidates, nativeTraces: rigs.size }
+    if (studio && candidates.length < budget) {
+      for (const { lights, label } of studioRigs(scene)) {
+        await consider({ lights }, label)
+        if (candidates.length >= budget) break
+      }
+    }
+    return { revision, settings, ...best, candidates, nativeTraces }
   }
   if (useFill) {
     // Correct each rig independently, even when the first fill trial overshoots.
@@ -170,5 +247,5 @@ export async function optimizeLighting(
     if (candidates.length >= budget) break
     await exposureStep(step)
   }
-  return { revision, settings, ...best, candidates, nativeTraces: rigs.size }
+  return { revision, settings, ...best, candidates, nativeTraces }
 }

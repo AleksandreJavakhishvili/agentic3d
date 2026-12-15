@@ -127,7 +127,13 @@ export function scoreLight(
 }
 
 // Reuse a bounded set of radiance samples, then verify on the full mask.
-export function exposureChoice(mask: Uint8Array, radiance: Radiance, initial: number, settings: Meter) {
+export function exposureChoice(
+  mask: Uint8Array,
+  radiance: Radiance,
+  initial: number,
+  settings: Meter,
+  shadows = false,
+) {
   const count = mask.reduce((a, v) => a + v, 0)
   const indices = new Uint32Array(Math.min(count, 8192))
   let seen = 0,
@@ -138,7 +144,8 @@ export function exposureChoice(mask: Uint8Array, radiance: Radiance, initial: nu
     seen++
   }
   const subset = new Uint8Array(indices.length).fill(1)
-  const score = (ev: number) => scoreLight(subset, radiance.develop(ev, indices).data, settings).score
+  const score = (ev: number) =>
+    scoreLight(subset, radiance.develop(ev, indices).data, settings, shadows).score
   let best = initial,
     high = score(initial)
   function consider(ev: number) {

@@ -255,3 +255,44 @@ test(
     }
   },
 )
+
+test(
+  'studio meters each new rig in one trace and all patches replay with the saved exposure',
+  { skip: !process.env.TEST_RENDER },
+  async () => {
+    const { scene } = evaluate(example)
+    scene.lights.studioKey = structuredClone(scene.lights.key)
+    scene.lights.studioKey.power = 0
+    const original = structuredClone(scene)
+    const settings = {
+      backend: 'cpu',
+      budget: 8,
+      width: 96,
+      height: 64,
+      samples: 4,
+      denoise: true,
+      toneMapping: 'filmic',
+      sampler: 'progressive',
+    } as const
+    const result = await optimizeLighting(scene, 1, { ...settings, strategy: 'studio' })
+    assert.deepEqual(scene, original)
+    assert.equal(result.candidates.length, 8)
+    assert.equal(result.nativeTraces, 7)
+    assert.equal(result.candidates[1].reusedRadiance, true)
+    assert.equal(result.score, Math.max(...result.candidates.map((c) => c.score)))
+    for (const c of result.candidates.slice(2)) {
+      const model = evaluate(patch(scene, patchSchema.parse(c.changes)))
+      assert.deepEqual(model.scene.lights.studioKey, original.lights.studioKey)
+      for (const id of ['studioKey1', 'studioFill', 'studioRim']) {
+        assert.deepEqual(model.scene.lights[id].target, scene.camera.target)
+        assert.ok(model.scene.lights[id].power > 0)
+      }
+      const shot = JSON.parse(readFileSync(join(dirname(c.png), 'shot.json'), 'utf8'))
+      assert.deepEqual(shot.scene, model.scene)
+      assert.equal(c.reusedRadiance, false)
+      assert.ok(c.metrics.shadowDeficit !== undefined)
+    }
+    const selected = evaluate(patch(scene, patchSchema.parse(result.changes)))
+    assert.deepEqual((await traceImage(selected, settings)).png, readFileSync(result.png))
+  },
+)
