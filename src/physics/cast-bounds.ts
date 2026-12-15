@@ -94,8 +94,9 @@ export function castBounds(
   d: Vector3,
   target: Convex,
   center: Vector3,
+  relativeScale = 1,
 ): CastBounds {
-  return search(probe, origin, d, target, center)
+  return search(probe, origin, d, target, center, undefined, relativeScale)
 }
 
 function search<T = never>(
@@ -105,6 +106,7 @@ function search<T = never>(
   target: Convex,
   center: Vector3,
   visit?: (n: Vector3, point: Vector3) => T | null,
+  relativeScale = 1,
 ): CastBounds | T {
   const offset = center.clone().sub(origin)
   const u = new Vector3()
@@ -113,7 +115,7 @@ function search<T = never>(
   const v = new Vector3().crossVectors(d, u)
   const size = Math.max(1, offset.length() + probe.bound + target.bound)
   const eps = 256 * Number.EPSILON * size
-  const tolerance = Math.max(1e-8, eps * 16)
+  const tolerance = Math.max(1e-8 * Math.min(1, relativeScale), eps * 16)
   // Artificial columns seed a feasible basis. They are never accepted as witnesses.
   const h = size * 1e5
   const vertices = [new Vector3(size, 0, h), new Vector3(-size, size, h), new Vector3(-size, -size, h)]

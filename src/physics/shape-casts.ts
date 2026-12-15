@@ -28,6 +28,14 @@ export const castsSchema = z
     z
       .strictObject({
         ...castFields,
+        durationSeconds: z
+          .number()
+          .positive()
+          .max(60)
+          .optional()
+          .describe(
+            'Time to travel maxDistance. Extrapolate target centers at current velocity with fixed orientations. Omit for a frozen scene.',
+          ),
         verify: z
           .boolean()
           .optional()
@@ -49,10 +57,11 @@ export const castsSchema = z
   .min(1)
   .max(32)
   .describe(
-    'Sweep convex shapes against rigid bodies at the current pose. Returns nearest hits in order or null for misses.',
+    'Sweep convex shapes against rigid bodies. Returns nearest hits in order or null for misses.',
   )
 export type ShapeCast = z.input<typeof castsSchema>[number]
-export type ShapeHit = CastContact & HitIdentity & { bounds?: CastBounds; order?: CastOrder }
+type ShapeHitWithoutIdentity = CastContact & { timeSeconds?: number; bounds?: CastBounds }
+export type ShapeHit = ShapeHitWithoutIdentity & HitIdentity & { order?: CastOrder }
 type Separation = NonNullable<ReturnType<typeof sweepSeparation>>
 export type CastOrder =
   | { status: 'first'; others: number; limiting?: HitIdentity & Separation }
@@ -125,27 +134,73 @@ function movingShape(query: Query, source?: Collider) {
   return moving
 }
 
-function hits(queries: Query[], world: QueryWorld): (ShapeHit | null)[] {
+type CastWorld = QueryWorld & { velocityAt(name: string, center: Vector3): Vector3 }
+
+// Solve in the translating target frame. Keep the time scale tied to the
+// full query even when an earlier candidate shortens the remaining search.
+function targetPath(q: Query, direction: Vector3, world: CastWorld, name: string, center: Vector3) {
+  if (q.durationSeconds === undefined) return
+  const travel = world.velocityAt(name, center).multiplyScalar(q.durationSeconds)
+  if (travel.x === 0 && travel.y === 0 && travel.z === 0) return
+  const delta = direction.clone().multiplyScalar(q.maxDistance).sub(travel)
+  const length = Math.hypot(delta.x, delta.y, delta.z)
+  if (!Number.isFinite(length)) throw Error('Nonfinite relative cast path')
+  const fraction = (mm: number) => (length ? mm / length : 0)
+  return {
+    relativeScale: length / q.maxDistance,
+    axis: length ? delta.set(delta.x / length, delta.y / length, delta.z / length) : direction,
+    range: (mm: number) => length * (mm / q.maxDistance),
+    distance: (mm: number) => q.maxDistance * fraction(mm),
+    point: (p: [number, number, number], mm: number) =>
+      new Vector3(...p).addScaledVector(travel, fraction(mm)).toArray(),
+  }
+}
+
+function worldBounds(bounds: CastBounds, path: ReturnType<typeof targetPath>): CastBounds {
+  if (!path || bounds.status !== 'bounded') return bounds
+  return {
+    ...bounds,
+    lowerMm: path.distance(bounds.lowerMm),
+    upperMm: path.distance(bounds.upperMm),
+    witnessPoint: path.point(bounds.witnessPoint, bounds.upperMm),
+  }
+}
+
+function hits(queries: Query[], world: CastWorld): (ShapeHit | null)[] {
   return queryBatch(
     queries,
     world,
     (query, origin, direction, source) => {
       const moving = movingShape(query, source)
-      return (target, range) => {
+      return (target, range, name) => {
         const fixed = fitted(target)
-        const hit = sweepConvex(moving, origin, direction, fixed, target.center, range)
-        if (!hit || !query.verify) return hit
-        const bounds: CastBounds = hit.initialContact
-          ? { status: 'unresolved', reason: 'initial contact', iterations: 0 }
-          : castBounds(moving, origin, direction, fixed, target.center)
-        return { ...hit, bounds }
+        const path = targetPath(query, direction, world, name, target.center)
+        const axis = path?.axis ?? direction
+        const hit = sweepConvex(moving, origin, axis, fixed, target.center, path?.range(range) ?? range)
+        if (!hit) return null
+        const result: ShapeHitWithoutIdentity = hit
+        if (path) {
+          if (hit.point) result.point = path.point(hit.point, hit.distance)
+          result.distance = path.distance(hit.distance)
+          result.center = origin.clone().addScaledVector(direction, result.distance).toArray()
+        }
+        if (query.durationSeconds !== undefined)
+          result.timeSeconds = query.durationSeconds * (result.distance / query.maxDistance)
+        if (query.verify)
+          result.bounds = hit.initialContact
+            ? { status: 'unresolved', reason: 'initial contact', iterations: 0 }
+            : worldBounds(
+                castBounds(moving, origin, axis, fixed, target.center, path?.relativeScale),
+                path,
+              )
+        return result
       }
     },
     (q) => !q.shape,
   )
 }
 
-export function castShapes(queries: ShapeCast[], world: QueryWorld) {
+export function castShapes(queries: ShapeCast[], world: CastWorld) {
   return hits(castsSchema.parse(queries), world)
 }
 
@@ -153,7 +208,7 @@ export type MissCheck = { pairs: number } & (
   { status: 'empty' | 'disabled' } | (HitIdentity & ({ status: 'unresolved' } | Separation))
 )
 
-export function castReport(queries: ShapeCast[], world: QueryWorld) {
+export function castReport(queries: ShapeCast[], world: CastWorld) {
   const parsed = castsSchema.parse(queries)
   const castHits = hits(parsed, world)
   const checks = parsed.flatMap((q, i) => {
@@ -185,10 +240,24 @@ export function castReport(queries: ShapeCast[], world: QueryWorld) {
           if (hit && (hit.part ?? hit.body) === name && hit.sourcePart === sourcePart) return null
           q.pairs++
           const fixed = fitted(target)
-          const s = sweepSeparation(moving, origin, direction, fixed, target.center, q.limit)
+          const path = targetPath(q, direction, world, name, target.center)
+          const axis = path?.axis ?? direction
+          const s = sweepSeparation(
+            moving,
+            origin,
+            axis,
+            fixed,
+            target.center,
+            path?.range(q.limit) ?? q.limit,
+          )
           // Rank by gap. An unseparated pair takes precedence over any positive gap.
           if (s) return { distance: s.gapMm, check: s }
-          const bounds = hit ? castBounds(moving, origin, direction, fixed, target.center) : undefined
+          const bounds = hit
+            ? worldBounds(
+                castBounds(moving, origin, axis, fixed, target.center, path?.relativeScale),
+                path,
+              )
+            : undefined
           return { distance: 0, check: { status: 'unresolved' as const, bounds } }
         }
       },

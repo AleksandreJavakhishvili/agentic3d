@@ -291,6 +291,30 @@ function closeTo(actual: number, expected: number, epsilon = 1e-5) {
   assert.ok(Math.abs(actual - expected) < epsilon, actual + ' vs ' + expected)
 }
 for (const backend of ['native', 'rapier']) {
+  test(backend + ' timed cast uses the instantaneous velocity of each compound member', async (t) => {
+    const scene = dumbbell(backend)
+    Object.assign(scene.physics.bodies.root, { angularVelocity: [0, 0, 1] })
+    const w = await openPhysics(evaluate(scene))
+    t.after(() => w.free())
+    const { castHits } = w.castReport(
+      [0, 6].map((x) => ({
+        origin: [x, 5, 0],
+        direction: [0, -1, 0],
+        maxDistance: 8,
+        durationSeconds: 1,
+        shape: { type: 'sphere', radius: 1 },
+        verify: true,
+      })),
+    )
+    for (const [i, hit] of castHits.entries()) {
+      assert.equal(hit?.body, 'root')
+      assert.equal(hit.part, i ? 'end' : undefined)
+      closeTo(hit.timeSeconds!, 3 / (i ? 11 : 5))
+      closeTo(hit.point![1], 1 + (i ? 3 : -3) * hit.timeSeconds!)
+      assert.equal(hit.order?.status, 'first')
+    }
+  })
+
   test(backend + ' one center, one angular response and one energy contribution', async (t) => {
     const w = await openPhysics(evaluate(dumbbell(backend)), { energy: true })
     t.after(() => w.free())

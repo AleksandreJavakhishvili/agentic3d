@@ -624,3 +624,149 @@ test('mixed obstacles match analytic first entries from both sides', async (t) =
   }
   assert.equal(seen.size, 3)
 })
+
+for (const backend of ['native', 'rapier']) {
+  test(backend + ' timed casts recover world witnesses for crossing and parallel motion', async (t) => {
+    const w = await openPhysics(evaluate({ ...example, physics: { ...example.physics, backend } }))
+    t.after(() => w.free())
+    const q: ShapeCast = {
+      ...path,
+      origin: [-14, -26, 50],
+      direction: [0, 1, 0],
+      maxDistance: 52,
+      durationSeconds: 0.2,
+      verify: true,
+    }
+    const parallel: ShapeCast = {
+      ...q,
+      direction: [1, 0, 0],
+      origin: [-51, 0, 50],
+      exclude: ['tray', 'stop'],
+    }
+    const {
+      castHits: [snapshot, crossing, along, overlap, overtaken, receding],
+      castMisses,
+    } = w.castReport([
+      { ...q, durationSeconds: undefined },
+      q,
+      parallel,
+      { ...parallel, origin: [-45, 0, 50] },
+      { ...parallel, origin: [-25, 0, 50], maxDistance: 26 },
+      { ...parallel, maxDistance: 26 },
+    ])
+    assert.equal(snapshot, null)
+    assert.equal(crossing?.order?.status, 'first')
+    const d = 26 - 8 / Math.SQRT2
+    const bounds = checkBounds(crossing, d)
+    near(crossing!.timeSeconds!, d / 260)
+    near(crossing!.center[1], d - 26)
+    for (const p of [crossing!.point!, bounds.witnessPoint]) {
+      near(p[0], -14 - 2 / Math.SQRT2)
+      near(p[1], -6 / Math.SQRT2)
+    }
+    assert.equal(along, null)
+    const clearance = castMisses![2]
+    assert.ok(clearance?.status === 'separated')
+    near(clearance.gapMm, 3)
+    assert.equal(overlap?.timeSeconds, 0)
+    assert.equal(overlap?.initialContact, true)
+    near(overtaken!.timeSeconds!, 7 / 130)
+    checkBounds(overtaken, 7)
+    assert.equal(receding, null)
+    assert.equal(castMisses![5]?.status, 'separated')
+    for (const durationSeconds of [0, -1, 61, Infinity])
+      assert.throws(() => w.castShapes([{ ...q, durationSeconds }]))
+  })
+
+  test(
+    backend + ' ranks moving obstacles by time and checks each competitor over the same interval',
+    async (t) => {
+      const part = (x: number) => ({ ...example.parts.marble, position: [x, 0, 0] })
+      const body = (v: number) => ({ ...example.physics.bodies.marble, velocity: [v, 0, 0] })
+      const w = await openPhysics(
+        evaluate({
+          ...example,
+          parts: { a: part(18), b: part(48), c: part(78) },
+          physics: { backend, bodies: { a: body(10), b: body(-80), c: body(-155) } },
+        }),
+      )
+      t.after(() => w.free())
+      const q: ShapeCast = { ...path, origin: [0, 0, 0], durationSeconds: 1, verify: true }
+      const {
+        castHits: [first, tie],
+        castMisses,
+      } = w.castReport([{ ...q, exclude: ['c'] }, q, { ...q, exclude: ['b', 'c'], maxDistance: 19 }])
+      assert.equal(first?.body, 'b')
+      near(first.timeSeconds!, 0.4)
+      checkBounds(first, 8)
+      assert.equal(first.order?.status, 'first')
+      if (first.order?.status === 'first') near(first.order.limiting!.gapMm, 6)
+      assert.equal(tie?.order?.status, 'ambiguous')
+      if (tie?.order?.status === 'ambiguous') {
+        const b = tie.order.competitor.bounds
+        assert.ok(b.status === 'bounded' && b.lowerMm <= 8 && b.upperMm >= 8)
+      }
+      assert.equal(castMisses![2]?.status, 'separated')
+    },
+  )
+}
+
+test('timed sweeps against multiple moving spheres match quadratic roots in seconds', async (t) => {
+  const random = sequence(349)
+  const vector = (span: number): XYZ => [0, 0, 0].map(() => span * (random() - 0.5)) as XYZ
+  const targets = Array.from({ length: 8 }, (_, i) => ({
+    name: 's' + i,
+    position: vector(60),
+    velocity: vector(80),
+  }))
+  const w = await openPhysics(
+    evaluate({
+      ...example,
+      parts: Object.fromEntries(
+        targets.map((b) => [b.name, { ...example.parts.marble, position: b.position }]),
+      ),
+      physics: {
+        backend: 'native',
+        bodies: Object.fromEntries(
+          targets.map((b) => [b.name, { ...example.physics.bodies.marble, velocity: b.velocity }]),
+        ),
+      },
+    }),
+  )
+  t.after(() => w.free())
+  let hits = 0
+  for (let i = 0; i < 1000; i++) {
+    const origin = vector(80),
+      direction = vector(1),
+      durationSeconds = 0.1 + random()
+    const velocity = new Vector3(...direction).setLength(60 / durationSeconds)
+    let earliest = Infinity,
+      name
+    for (const b of targets) {
+      const p = new Vector3(...origin).sub(new Vector3(...b.position))
+      const v = velocity.clone().sub(new Vector3(...b.velocity))
+      const a = v.lengthSq(),
+        half = p.dot(v),
+        c = p.lengthSq() - 64
+      const time = c <= 0 ? 0 : (-half - Math.sqrt(half * half - a * c)) / a
+      if (time >= 0 && time <= durationSeconds && time < earliest) {
+        earliest = time
+        name = b.name
+      }
+    }
+    const {
+      castHits: [hit],
+      castMisses,
+    } = w.castReport([{ ...path, origin, direction, durationSeconds, maxDistance: 60, verify: true }])
+    assert.equal(hit?.body, name)
+    if (hit) {
+      hits++
+      near(hit.timeSeconds!, earliest)
+      if (earliest > 0) {
+        checkBounds(hit, (60 * earliest) / durationSeconds)
+        assert.equal(hit.order?.status, 'first')
+      }
+    } else assert.equal(castMisses![0]?.status, 'separated')
+  }
+  assert.ok(hits > 50 && hits < 950)
+})

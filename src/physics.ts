@@ -589,7 +589,17 @@ export async function openPhysics(
     return matrices
   }
   function queryWorld() {
-    return { instances, poses: transforms(), groups: activeGroups, disabled, index }
+    return {
+      instances,
+      poses: transforms(),
+      groups: activeGroups,
+      disabled,
+      index,
+      velocityAt(name: string, center: Vector3) {
+        const { position, spin, velocity } = solver.motion(indices.get(name)!)
+        return new Vector3().crossVectors(spin, center.clone().sub(position)).add(velocity)
+      },
+    }
   }
   function withAttachments(matrices: Transforms) {
     if (hasCompounds) for (const b of instances) if (b.owner !== b.name) delete matrices[b.name]
