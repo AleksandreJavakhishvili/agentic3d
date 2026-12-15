@@ -10,9 +10,9 @@ use super::{
 pub(crate) mod strand;
 pub(crate) mod sweep;
 
-struct Hit {
-    normal: V,
-    depth: f64,
+pub(super) struct Hit {
+    pub(super) normal: V,
+    pub(super) depth: f64,
 }
 struct Solid {
     shape: Shape,
@@ -26,7 +26,7 @@ enum Shape {
     Cylinder(f64, f64),
 }
 
-fn cylinder([x, y, z]: V, r: f64, h: f64) -> Hit {
+pub(super) fn cylinder([x, y, z]: V, r: f64, h: f64) -> Hit {
     let radial = hypot(x, y);
     let side = radial - r;
     let cap = z.abs() - h;

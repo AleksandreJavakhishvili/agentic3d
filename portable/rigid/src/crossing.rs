@@ -4,6 +4,7 @@ use crate::{
     dot,
     geometry::{vec3, V},
 };
+mod cylinder;
 mod poly;
 mod sphere;
 #[derive(Clone, Copy)]
@@ -141,7 +142,21 @@ impl Sweep {
 
 // mode | position, velocity, quadratic displacement | shape data | time
 pub fn run(p: &mut [f64]) -> i32 {
-    if p.len() != 24 || !p[..23].iter().all(|x| x.is_finite()) {
+    if p.len() != 24 {
+        return -1;
+    }
+    // Validate only the active shape fields. A rejected query must not
+    // poison the next, shorter query sharing the scratch allocation.
+    let end_input = match p[0] {
+        0. => 13,
+        1. | 2. | 3. => 16,
+        4. | 5. => 22,
+        6. | 7. => 23,
+        8. | 9. => 15,
+        10. | 11. | 12. => 21,
+        _ => return -1,
+    };
+    if !p[..end_input].iter().all(|x| x.is_finite()) {
         return -1;
     }
     let path = Path {
@@ -167,6 +182,29 @@ pub fn run(p: &mut [f64]) -> i32 {
         4. | 5. if p[10..13].iter().all(|&x| x >= 0.) => poly::triangle(path, &p[10..], p[0] == 5.),
         6. | 7. if [16, 17, 21, 22].iter().all(|&i| p[i] >= 0.) => {
             poly::skew(path, &p[10..], p[0] == 7.)
+        }
+        8. | 9. if p[10..15].iter().all(|&x| x >= 0.) => {
+            let margin = if p[12] == 0. { crate::PAD } else { 1e-8 };
+            match cylinder::advance(path, p[0] == 9., margin, cylinder::aligned(&p[10..])) {
+                Ok(time) => time,
+                Err(()) => return -2,
+            }
+        }
+        10. | 11. | 12. if p[10] >= 0. && p[11] >= 0. => {
+            let plane = cylinder::oblique(&p[10..]);
+            if p[0] == 12. {
+                let (gap, n) = plane(path.p);
+                if !gap.is_finite() {
+                    return -1;
+                }
+                p[4..7].copy_from_slice(&n);
+                p[23] = gap;
+                return 1;
+            }
+            match cylinder::advance(path, p[0] == 11., 1e-8, plane) {
+                Ok(time) => time,
+                Err(()) => return -2,
+            }
         }
         _ => return -1,
     };

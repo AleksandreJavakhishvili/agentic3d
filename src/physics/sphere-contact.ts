@@ -38,17 +38,6 @@ function solve(run: () => number) {
   return code > 0
 }
 
-// Cylinder sweep queries supply a local point and consume the normal in place.
-export function cylinderDistance(n: Vector3, r: number, halfHeight: number) {
-  const { packet: p, run } = buffer()
-  p[0] = 3
-  p[8] = r
-  p[10] = halfHeight
-  n.toArray(p, 13)
-  solve(run)
-  n.fromArray(p, 21)
-  return -p[24]
-}
 export function sphereContact(
   position: Vector3,
   radius: number,

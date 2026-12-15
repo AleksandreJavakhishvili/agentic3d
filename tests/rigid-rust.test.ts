@@ -913,3 +913,30 @@ test('native and WebAssembly crossings share curved paths, cast distances and as
   check([6, 0, 4, 0, 0, -4, 0, 0, 0, 0, ...prism])
   check([7, 0, 4, 0, 0, -4, 0, 0, 0, 0, ...prism], 0.5)
 })
+
+test('cylinder support planes advance and report local clearance on both Rust targets', () => {
+  const host = fixedBatch('crossing_v1', 24)
+  const browser = fixedBatch('crossing_v1', 24, wasm)
+  function solve(mode: number, data: number[], expected: number) {
+    host.packet.fill(0)
+    host.packet.set([mode, 4, 0, 0, -8, 0, 0, 0, 0, 0, 1, 1, ...data])
+    browser.packet.set(host.packet)
+    assert.equal(host.run(), 1)
+    assert.equal(browser.run(), 1)
+    assert.deepEqual(host.packet, browser.packet)
+    assert.ok(Math.abs(host.packet[23] - expected) < 1e-13)
+  }
+  solve(8, [0.5, 0, 0], 2.5 / 8)
+  solve(9, [0, 1, 1], 0.25)
+  const s = Math.SQRT1_2
+  const tilted = [s, s, 0, -s, s, 0, 0, 0, 1]
+  solve(10, tilted, (3 - Math.SQRT2) / 8)
+  solve(12, tilted, 3 - Math.SQRT2)
+  assert.deepEqual([...host.packet.slice(4, 7)], [1, 0, 0])
+  host.packet[20] = NaN
+  assert.equal(host.run(), -1)
+  host.packet[0] = 8
+  host.packet[4] = -8 // Restore velocity after the gap query returned its normal.
+  host.packet.fill(0, 12, 15)
+  assert.equal(host.run(), 1)
+})

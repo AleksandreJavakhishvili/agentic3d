@@ -1,19 +1,20 @@
-import type { Vector3 } from 'three'
+import { Vector3 } from 'three'
 import { fixedBatch } from './rigid-runtime.js'
 
-// Synchronous scratch. Only the hit time escapes a query.
+// Synchronous scratch. Copy each hit time or normal before the next query.
 let scratch: ReturnType<typeof fixedBatch> | undefined
-function prepare(mode: number, p: Vector3 | undefined, v: Vector3, a: Vector3) {
+const zero = new Vector3()
+function prepare(mode: number, p: Vector3, v = zero, a = zero) {
   const row = (scratch ??= fixedBatch('crossing_v1', 24)).packet
   row[0] = mode
-  if (p) p.toArray(row, 1)
-  else row.fill(0, 1, 4)
+  p.toArray(row, 1)
   v.toArray(row, 4)
   a.toArray(row, 7)
   return row
 }
 function hit() {
   const result = scratch!.run()
+  if (result === -2) throw Error('Cylinder crossing did not converge. Reduce dt or increase substeps.')
   if (result < 0) throw Error('Invalid continuous collision query')
   if (result) return scratch!.packet[23]
 }
@@ -25,7 +26,7 @@ export function triangleEntry(
   v: Vector3,
   a: Vector3,
 ) {
-  const row = prepare(cylinder ? 5 : 4, undefined, v, a)
+  const row = prepare(cylinder ? 5 : 4, zero, v, a)
   half.toArray(row, 10)
   for (let i = 0; i < 3; i++) points[i].toArray(row, 13 + i * 3)
   return hit()
@@ -81,4 +82,49 @@ export function boxEntry(p: Vector3, v: Vector3, a: Vector3, r: number, half: Ve
 // Shape casts supply their own endpoint policy and distance limit.
 export function boxPathEntry(p: Vector3, v: Vector3, a: Vector3, r: number, half: Vector3, limit = 1) {
   return crossing(1, p, v, a, r, 0, limit, half)
+}
+
+export function cylinderEntry(
+  p: Vector3,
+  v: Vector3,
+  a: Vector3,
+  radius: number,
+  halfHeight: number,
+  rounding = 0,
+  xExtent = 0,
+  yExtent = 0,
+  entry = false,
+) {
+  const row = prepare(entry ? 9 : 8, p, v, a)
+  row[10] = radius
+  row[11] = halfHeight
+  row[12] = rounding
+  row[13] = xExtent
+  row[14] = yExtent
+  return hit()
+}
+
+function boxCylinderShape(row: Float64Array, half: Vector3, edges: Vector3[]) {
+  row[10] = Math.max(half.x, half.y)
+  row[11] = half.z
+  for (let i = 0; i < 3; i++) edges[i].toArray(row, 12 + 3 * i)
+}
+
+export function obliqueCylinder(
+  p: Vector3,
+  v: Vector3,
+  a: Vector3,
+  half: Vector3,
+  edges: Vector3[],
+  entry: boolean,
+) {
+  boxCylinderShape(prepare(entry ? 11 : 10, p, v, a), half, edges)
+  return hit()
+}
+
+// Gap mode returns the local normal in the unused velocity field.
+export function obliqueGap(p: Vector3, half: Vector3, edges: Vector3[]) {
+  boxCylinderShape(prepare(12, p), half, edges)
+  const gap = hit()!
+  return { gap, n: new Vector3().fromArray(scratch!.packet, 4) }
 }

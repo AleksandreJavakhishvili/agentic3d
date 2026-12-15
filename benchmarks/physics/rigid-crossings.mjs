@@ -7,11 +7,27 @@ import { sphereEntry, boxEntry, boxPathEntry } from '../../src/physics/crossing-
 import { skewCylinderEntry, skewDirection } from '../../src/physics/cylinder-pair.ts'
 import { meshEntry } from '../../src/physics/mesh-contact.ts'
 
-const current = { sphereEntry, boxEntry, boxPathEntry, skewCylinderEntry, meshEntry }
+import { cylinderEntry, cylinderCrossing } from '../../src/physics/cylinder-crossing.ts'
+
+// The host transforms paths in place when the box is oblique.
+function tilted(api) {
+  return (a, b, p, v, curve, entry) => api(a, b, p.clone(), v.clone(), curve.clone(), entry)
+}
+const current = {
+  cylinderEntry,
+  tilted: tilted(cylinderCrossing),
+  sphereEntry,
+  boxEntry,
+  boxPathEntry,
+  skewCylinderEntry,
+  meshEntry,
+}
 async function prior(dir) {
   const read = (name) => import(pathToFileURL(resolve(dir, 'src/physics', name + '.ts')).href)
   return {
     ...(await read('sphere-entry')),
+    cylinderEntry: (await read('cylinder-crossing')).cylinderEntry,
+    tilted: tilted((await read('cylinder-crossing')).cylinderCrossing),
     ...(await read('cylinder-pair')),
     ...(await read('mesh-contact')),
   }
@@ -76,12 +92,25 @@ for (let i = 0; i < 4000; i++) {
   second.instance.contactMesh = { positions: [-4, -3, 0, 4, -3, 0, 0, 4, 0], indices: [0, 1, 2] }
   first.cylinder = i % 4 < 2
   compare('meshEntry', second, first, v, a)
+  compare(
+    'cylinderEntry',
+    p,
+    v,
+    a,
+    half.x,
+    half.z,
+    i % 2 ? r : 0,
+    i % 2 ? 0 : half.y,
+    i % 2 ? 0 : r,
+    entry,
+  )
+  compare('tilted', first, { ...second, cylinder: false }, p, v, a, entry)
 }
 for (const row of Object.values(report)) assert.ok(row.hits > 0 && row.hits < row.queries)
 console.log(JSON.stringify({ compared: !!reference, report }))
 assert.deepEqual(
   Object.values(report).map((row) => row.hits),
-  [66, 360, 794, 428, 448],
+  [66, 360, 794, 428, 448, 344, 447],
 )
 const solvers = reference ? [reference, current] : [current]
 const trials = solvers.map(() => [])
