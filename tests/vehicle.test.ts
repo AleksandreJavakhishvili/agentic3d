@@ -165,3 +165,21 @@ test('wheel attachments follow compression and reject conflicting ownership', as
 test('Canal Sprint runs offline', { skip: !process.env.TEST_CHROME }, async (t) => {
   await verifyOfflineWin(t, evaluate(game), demo)
 })
+
+test('an airborne chassis shares the wheel batch with a single grounded wheel', async (t) => {
+  const scene = car()
+  scene.physics.bodies.car.vehicle.wheels = [{ mount: [0, 0, 0], steer: false, driven: true }]
+  const frame = evaluate({
+    ...scene,
+    parts: { ...scene.parts, air: { ...scene.parts.car, position: [50, 0, 100] } },
+    physics: { ...scene.physics, bodies: { ...scene.physics.bodies, air: scene.physics.bodies.car } },
+  })
+  const world = await openPhysics(frame)
+  t.after(() => world.free())
+  world.step()
+  const state = world.vehicleState()
+  assert.ok(state)
+  assert.equal(state.air.wheels[0].ground, null)
+  assert.equal(state.car.wheels[0].ground, 'road')
+  assert.ok(state.car.wheels[0].normalN > 0)
+})

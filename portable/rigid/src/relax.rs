@@ -1,6 +1,7 @@
 //! Sequential projected impulses for independent rigid contact groups.
 //! The caller submits all iterations together, including optional normal preload.
 use super::dot;
+pub mod vehicle;
 
 // Common axis-aligned contact frames in stacks. Only specialize a
 // complete batch if every omitted coefficient is exactly zero.
@@ -77,6 +78,20 @@ fn apply(indices: Option<Sparse>, body: &mut [f64], row: &[f64], side: usize, lo
     }
 }
 #[inline(always)]
+fn endpoints<'a>(row: &[f64], bodies: &'a mut [f64]) -> (&'a mut [f64], &'a mut [f64]) {
+    let a = 6 * (row[0] as usize - 1);
+    let b = 6 * (row[1] as usize - 1);
+    // Split once so the compiler knows writes to either endpoint
+    // cannot affect the other endpoint.
+    if a < b {
+        let (lo, hi) = bodies.split_at_mut(b);
+        (&mut lo[a..a + 6], &mut hi[..6])
+    } else {
+        let (lo, hi) = bodies.split_at_mut(a);
+        (&mut hi[..6], &mut lo[b..b + 6])
+    }
+}
+#[inline(always)]
 fn contact(
     pattern: Option<Pattern>,
     row: &[f64],
@@ -85,17 +100,7 @@ fn contact(
     friction: bool,
     omega: f64,
 ) -> f64 {
-    let a = 6 * (row[0] as usize - 1);
-    let b = 6 * (row[1] as usize - 1);
-    // Split once so the compiler knows writes to either endpoint
-    // cannot affect the other endpoint.
-    let (left, right) = if a < b {
-        let (lo, hi) = bodies.split_at_mut(b);
-        (&mut lo[a..a + 6], &mut hi[..6])
-    } else {
-        let (lo, hi) = bodies.split_at_mut(a);
-        (&mut hi[..6], &mut lo[b..b + 6])
-    };
+    let (left, right) = endpoints(row, bodies);
     let normal = if let Some([n, _, _]) = pattern {
         left[n.linear] * row[4 + n.linear] - right[n.linear] * row[4 + n.linear]
     } else {

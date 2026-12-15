@@ -8,6 +8,8 @@ import type { PhysicsInput, Solver } from '../physics.js'
 import { addLoad, type Loads } from './forces.js'
 import { impulseRow, bodyProperties, torque } from './impulse.js'
 import { xyz, type QueryWorld } from './query.js'
+import type { BodyIds } from './relax.js'
+import { fixedBatch } from './rigid-runtime.js'
 import { castRays, type RayQuery } from './rays.js'
 
 const positive = z.number().positive().max(1e9)
@@ -109,8 +111,14 @@ export function vehicles(frame: Frame, { instances, dt, gravity }: PhysicsInput)
   const g = new Vector3(...gravity)
   const commands = new Map<string, Input>()
 
+  // One reusable packet for all cars. At most two distinct endpoints per wheel.
+  const stride = 70
+  const capacity = cars.reduce((n, car) => n + car.wheels.length, 0)
+  const batch = fixedBatch('vehicle_v1', 2 + (stride + 12) * capacity)
   function step(solver: Solver, world: QueryWorld, external: Loads | undefined, last: boolean) {
-    const bodies = instances.map((b, i) => {
+    const packet = batch.packet
+    const ids: BodyIds = new Map()
+    function predict(i: number) {
       const motion = solver.motion(i)
       const body = { ...motion, ...props[i], inverse: motion.orientation.clone().invert() }
       if (body.invMass) {
@@ -122,14 +130,22 @@ export function vehicles(frame: Frame, { instances, dt, gravity }: PhysicsInput)
         }
       }
       return body
-    })
+    }
+    const bodies = new Map<number, ReturnType<typeof predict>>()
+    function prepare(i: number) {
+      const cached = bodies.get(i)
+      if (cached) return cached
+      const body = predict(i)
+      bodies.set(i, body)
+      return body
+    }
     const loads: Loads = new Map()
     for (const [i, load] of external ?? [])
       loads.set(i, { force: load.force.clone(), moment: load.moment.clone() })
     const contacts = []
     for (const car of cars) {
       const { index, name, wheels, spec, powered } = car
-      const a = bodies[index]
+      const a = prepare(index)
       const input = (car.input = world.disabled.has(name) ? idle : (commands.get(name) ?? idle))
       const up = new Vector3(0, 0, 1).applyQuaternion(a.orientation)
       const rays: RayQuery[] = wheels.map((w) => ({
@@ -151,7 +167,7 @@ export function vehicles(frame: Frame, { instances, dt, gravity }: PhysicsInput)
         const cosine = normal.dot(up)
         if (cosine <= 1e-4) continue
         const j = world.index(hit.body),
-          b = bodies[j]
+          b = prepare(j)
         const point = new Vector3(...hit.point)
         const ra = point.clone().sub(a.position),
           rb = point.clone().sub(b.position)
@@ -171,43 +187,63 @@ export function vehicles(frame: Frame, { instances, dt, gravity }: PhysicsInput)
         const grip = spec.grip * instances[j].config.friction
         const drive = wheel.driven ? (input.throttle * spec.driveN * 1000 * dt) / powered : 0
         const brake = (input.brake * spec.brakeN * 1000 * dt) / wheels.length
+        const at: number = 2 + stride * contacts.length
+        // Include moving platforms even when their inverse mass is zero.
+        // Airborne cars have no constraints and need no velocity slots.
+        if (!ids.has(a)) ids.set(a, ids.size + 1)
+        if (!ids.has(b)) ids.set(b, ids.size + 1)
+        suspension.packAxis(packet, at, ids)
+        rolling.packAxis(packet, at + 22, ids)
+        sideways.packAxis(packet, at + 44, ids)
+        packet[at + 19] = suspension.mass
+        packet[at + 20] = gain
+        packet[at + 21] = bias
+        packet[at + 41] = rolling.mass
+        packet[at + 42] = drive
+        packet[at + 43] = brake
+        packet[at + 63] = sideways.mass
+        packet[at + 64] = grip
         contacts.push({
-          solve() {
-            // Implicit spring and damper. Account for the speed change caused
-            // by this row and all other wheels before committing any impulses.
-            const old = suspension.total()
-            const next = old + (bias - gain * suspension.speed() - old) / (1 + gain / suspension.mass)
-            suspension.apply(Math.max(0, next))
-            const limit = grip * suspension.total()
-            const longitudinal = brake ? Math.max(-brake, Math.min(brake, rolling.predict())) : drive
-            const lateral = sideways.predict()
-            const magnitude = Math.hypot(longitudinal, lateral)
-            const scale = magnitude > limit ? limit / magnitude : 1
-            rolling.applyPair(longitudinal * scale, sideways, lateral * scale)
-          },
-          commit() {
-            const push = normal
-              .clone()
-              .multiplyScalar(suspension.total())
-              .addScaledVector(forward, rolling.total())
-              .addScaledVector(right, sideways.total())
-            if (push.lengthSq()) {
-              // Spread the impulse across the substep, like gravity. A kick
-              // at the start would bias the static suspension height.
-              const force = push.divideScalar(dt)
-              addLoad(loads, index, force, ra)
-              if (b.invMass) addLoad(loads, j, force.negate(), rb)
-            }
-            state.normalN = suspension.total() / (1000 * dt)
-            state.driveN = rolling.total() / (1000 * dt)
-            state.lateralN = sideways.total() / (1000 * dt)
-            state.rollRad -= (rolling.speed() * dt) / spec.radius
-          },
+          at,
+          index,
+          j,
+          normal,
+          forward,
+          right,
+          ra,
+          rb,
+          state,
+          radius: spec.radius,
+          mobile: b.invMass,
         })
       }
     }
-    for (let pass = 0; pass < 16; pass++) for (const contact of contacts) contact.solve()
-    for (const contact of contacts) contact.commit()
+    if (contacts.length) {
+      packet[0] = contacts.length
+      packet[1] = ids.size
+      for (const [body, id] of ids) {
+        const at = 2 + stride * contacts.length + 6 * (id - 1)
+        body.velocity.toArray(packet, at)
+        body.spin.toArray(packet, at + 3)
+      }
+      if (batch.run() !== contacts.length) throw Error('Invalid wheel solver packet')
+      for (const { at, index, j, normal, forward, right, ra, rb, state, radius, mobile } of contacts) {
+        const push = normal
+          .multiplyScalar(packet[at + 66])
+          .addScaledVector(forward, packet[at + 67])
+          .addScaledVector(right, packet[at + 68])
+        if (push.lengthSq()) {
+          // Spread the impulse across the substep to preserve static ride height.
+          const force = push.divideScalar(dt)
+          addLoad(loads, index, force, ra)
+          if (mobile) addLoad(loads, j, force.negate(), rb)
+        }
+        state.normalN = packet[at + 66] / (1000 * dt)
+        state.driveN = packet[at + 67] / (1000 * dt)
+        state.lateralN = packet[at + 68] / (1000 * dt)
+        state.rollRad -= (packet[at + 69] * dt) / radius
+      }
+    }
     if (last) commands.clear()
     return loads
   }

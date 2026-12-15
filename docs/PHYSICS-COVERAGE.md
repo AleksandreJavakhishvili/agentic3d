@@ -283,6 +283,8 @@ The largest airborne height error across 384 trials was below 0.00021 mm in this
 
 ## Reproduce the vehicle checks
 
+The [vehicle kernel](../portable/rigid/src/relax/vehicle.rs) runs 16 coupled passes per substep in Rust on the host or WebAssembly in offline games. Both native and Rapier scenes use it. TypeScript prepares wheel rays and contact axes, submits one reusable buffer for all grounded wheels and applies the resulting loads. The solver shares predicted endpoint velocities across vehicles and moving platforms, then reads wheel roll speed after all passes. Run `npm run rigid:build` after changing the kernel. Run `TEST_CHROME=1 node --import tsx --test tests/vehicle.test.ts` for handling, moving platforms, partial ground contact and offline replay.
+
 Run `node --import tsx benchmarks/physics/vehicle.mjs`. The [reference](../benchmarks/physics/vehicle.mjs) uses a symmetric chassis on flat ground. With mass m, gravity magnitude g in m/s², N identical springs and stiffness k in N/m, static compression is mg/(Nk) metres. Under constant straight drive below the traction limit the speed change is Ft/m. The script checks these predictions with one and four substeps on both backends and checks the friction bound during a turn.
 
 The largest errors in the local run were below 0.000006 mm for ride height and 0.0004 mm/s for speed. These numerical checks cover this rig and force regime. Both backends use the same wheel controller.
