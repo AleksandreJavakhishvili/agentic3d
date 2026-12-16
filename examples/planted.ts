@@ -1,4 +1,4 @@
-// A two-leg weight shift. The legs have no keys. Ankles stay in the boots.
+// A two-leg weight shift. Legs, boots and soles share two world-space ankle targets.
 import { mkdirSync, writeFileSync, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Matrix4, Vector3, Mesh, AnimationMixer } from 'three'
@@ -29,28 +29,41 @@ for (const side of [-1, 1]) {
   oval(id + 'Ear', 'gold', [side * 92, 0, 0], [28, 62, 68], 'head')
   oval(id + 'Arm', 'mint', [side * 78, -12, 3], [42, 52, 83], 'body')
   oval(id + 'Hand', 'ivory', [side * 5, -7, -33], [45, 50, 47], id + 'Arm')
-  oval(id + 'Boot', 'gold', [x, -11, 26], [72, 104, 50])
-  parts[id + 'Sole'] = {
-    shape: 'cylinder',
-    material: 'ink',
-    position: [x, -11, 6],
-    dimensions: [67, 98, 12],
-  }
   const { sculpt } = characterSculpt(model, { prefix: id })
+  // Geometry uses one bind frame with the ankle at the origin. Each mesh
+  // is recentered during sculpting, so shift its landmarks by the same amount.
   const leg = sculpt('leg', 'ink', 28, 42, (a, t) => {
-    const radius = 15 + 2 * t
-    return [radius * Math.cos(a), radius * Math.sin(a), 156 * t - 78]
+    const radius = 14 + 2 * t
+    return [radius * Math.cos(a), radius * Math.sin(a), 140 * t]
   })
-  parts[leg].parent = 'body'
-  parts[leg].position = [x * 0.75, 0, -117]
-  rigs[leg] = {
-    root: [0, 0, 78],
-    joint: [0, 0, 0],
-    tip: [0, 0, -78],
-    targetSpace: 'world',
-    target: [x, 0, 32],
-    pole: [0, -150, 0],
-    blend: 54,
+  const boot = sculpt('boot', 'gold', 28, 16, (a, t) => {
+    const size = Math.sqrt(1 - (0.98 * t) ** 2)
+    return [36 * size * Math.cos(a), -11 * (1 - t) + 52 * size * Math.sin(a), -34 + 34 * t]
+  })
+  const sole = sculpt('sole', 'ink', 28, 1, (a, t) => [
+    34 * Math.cos(a),
+    -11 + 50 * Math.sin(a),
+    -44 + 12 * t,
+  ])
+  for (const name of [leg, boot, sole]) {
+    const center = new Vector3(...parts[name].position)
+    const local = (z: number, y = 0): P => new Vector3(0, y, z).sub(center).toArray()
+    parts[name].parent = 'body'
+    parts[name].position = center
+      .clone()
+      .add(new Vector3(x * 0.75, 0, -179))
+      .toArray()
+    rigs[name] = {
+      root: local(140),
+      joint: local(70),
+      tip: local(0),
+      targetSpace: 'world',
+      target: [x, 0, 44],
+      tipRotation: [0, 0, 0],
+      tipBlend: 34,
+      pole: local(70, -150),
+      blend: 36,
+    }
   }
 }
 parts.floor = { shape: 'box', position: [0, 0, -10], dimensions: [4000, 4000, 20], material: 'floor' }
@@ -126,20 +139,41 @@ const frame = evaluate({
   },
 })
 const times = Array.from({ length: 49 }, (_, i) => i / 24)
-let maxSlipMm = 0
-for await (const f of motionFrames(frame.scene, times)) {
-  for (const [id, rig] of Object.entries(rigs)) {
-    const obj = f.model.objects[id]
-    const positions = f.model.meshes[obj.mesh].positions
-    // The last two vertices are the center points of the end caps.
-    const tip = new Vector3()
-      .fromArray(positions, positions.length - 6)
-      .applyMatrix4(new Matrix4().fromArray(obj.matrix))
-    maxSlipMm = Math.max(maxSlipMm, tip.distanceTo(new Vector3(...rig.target)))
+// Inspect the ankle cap and all 28 rim vertices, including heel and toe.
+function slip(id: string, positions: number[], matrix: Matrix4, exported = false) {
+  const [x, y, z] = rigs[id].target
+  const point = new Vector3()
+  function error(index: number, expected: Vector3) {
+    point.fromArray(positions, 3 * index).applyMatrix4(matrix)
+    if (exported) point.set(point.x, -point.z, point.y).multiplyScalar(1000)
+    return point.distanceTo(expected)
   }
+  if (id.endsWith('_leg')) return error(positions.length / 3 - 2, new Vector3(x, y, z))
+  if (!id.endsWith('_sole')) return 0
+  let peak = 0
+  for (let i = 0; i < 28; i++) {
+    const a = (2 * Math.PI * i) / 28
+    peak = Math.max(peak, error(i, new Vector3(x + 34 * Math.cos(a), y - 11 + 50 * Math.sin(a), z - 44)))
+  }
+  return peak
 }
-if (maxSlipMm > 1e-8) throw Error('Ankle drift ' + maxSlipMm)
-console.log({ maxSlipMm })
+async function measureSlip(scene: Scene) {
+  let maxSlipMm = 0
+  for await (const f of motionFrames(scene, times)) {
+    for (const id of Object.keys(rigs)) {
+      const obj = f.model.objects[id]
+      const positions = f.model.meshes[obj.mesh].positions
+      maxSlipMm = Math.max(maxSlipMm, slip(id, positions, new Matrix4().fromArray(obj.matrix)))
+    }
+  }
+  return maxSlipMm
+}
+const unconstrained = structuredClone(frame.scene)
+for (const rig of Object.values(unconstrained.rigs!)) delete rig.tipRotation
+const positionOnlyMm = await measureSlip(unconstrained)
+const maxSlipMm = await measureSlip(frame.scene)
+if (maxSlipMm > 1e-8 || positionOnlyMm < 1) throw Error('Unexpected sole displacement')
+console.log({ positionOnlyMm, maxSlipMm })
 writeFileSync(join(dir, 'planted.json'), JSON.stringify(frame.scene))
 const bytes = await glb(frame, { motion: { fps: 24 } })
 writeFileSync(join(dir, 'planted.glb'), bytes)
@@ -147,33 +181,28 @@ writeFileSync(join(dir, 'planted.glb'), bytes)
 const loaded = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
 const mixer = new AnimationMixer(loaded.scene)
 mixer.clipAction(loaded.animations[0]).play()
-const limbs = Object.entries(rigs).map(([id, rig]) => {
+const limbs = Object.keys(rigs).map((id) => {
   const leg = loaded.scene.getObjectByName(id)
   if (!(leg instanceof Mesh) || !leg.geometry.index) throw Error('Missing indexed leg ' + id)
   const positions = new Array<number>(3 * leg.geometry.attributes.position.count)
   const check = selfContactSampler({ positions, indices: Array.from(leg.geometry.index.array) })
-  return { leg, rig, check, positions }
+  return { leg, id, check, positions }
 })
 let exportedSlipMm = 0
 for (let i = 0; i <= 192; i++) {
   mixer.setTime(i / 96)
   loaded.scene.updateMatrixWorld()
-  for (const { leg, rig, check, positions } of limbs) {
+  for (const { leg, id, check, positions } of limbs) {
     const point = new Vector3()
     for (let v = 0; v < positions.length / 3; v++)
       leg.getVertexPosition(v, point).toArray(positions, 3 * v)
     const contact = check()
     if (contact.pairs || contact.collapsed)
       throw Error('Exported leg contact at ' + i / 96 + ' s on ' + leg.name)
-    const tip = point
-      .fromArray(positions, positions.length - 6)
-      .applyMatrix4(leg.matrixWorld)
-      .multiplyScalar(1000)
-    const [x, y, z] = rig.target
-    exportedSlipMm = Math.max(exportedSlipMm, tip.distanceTo(new Vector3(x, z, -y)))
+    exportedSlipMm = Math.max(exportedSlipMm, slip(id, positions, leg.matrixWorld, true))
   }
 }
-if (exportedSlipMm > 0.001) throw Error('Exported ankle drift ' + exportedSlipMm)
+if (exportedSlipMm > 0.001) throw Error('Exported ankle or sole drift ' + exportedSlipMm)
 console.log({ exportedSlipMm })
 const studio = openStudio()
 try {
@@ -187,6 +216,32 @@ try {
     if (audit.results[0].selfContact?.failedSamples) throw Error('Contact in ' + name)
     console.log(name, audit.results)
   }
+  // Illustrative point masses at upper body part centers. No load or
+  // rotational inertia is inferred for the flexible legs.
+  const support = await studio.call('audit_support', {
+    revision,
+    objects: ['left_sole', 'right_sole'],
+    planeZ: 0,
+    times,
+    loads: [
+      { object: 'body', kg: 2 },
+      { object: 'head', kg: 1 },
+      ...['left', 'right'].flatMap((side) => [
+        { object: side + 'Arm', kg: 0.2 },
+        { object: side + 'Hand', kg: 0.1 },
+      ]),
+    ],
+    inertial: { gravityMmS2: [0, 0, -9810], staticFriction: 0.6 },
+    review: true,
+  })
+  writeFileSync(join(dir, 'support.json'), JSON.stringify({ ...support, review: undefined }, null, 2))
+  copyFileSync(support.review!, join(dir, 'support.html'))
+  console.log({
+    support: support.passed,
+    samples: support.sampleCount,
+    minimumMarginMm: Math.min(...support.timeline.map((r) => r.marginMm ?? -Infinity)),
+  })
+  if (!support.passed) throw Error('Support audit failed at ' + support.firstFailure)
   const movie = await studio.call('movie', {
     revision,
     width: 512,

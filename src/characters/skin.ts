@@ -15,24 +15,35 @@ function sampler(
   audit: boolean,
   module?: WebAssembly.Module,
 ) {
-  const batches = new Map<boolean, ReturnType<typeof fixedBatch>>()
+  const batches = new Map<number, ReturnType<typeof fixedBatch>>()
   return (rig: Rig, matrix?: readonly number[]) => {
     const world = rig.targetSpace === 'world'
-    const at = world ? 17 : 0
-    let batch = batches.get(world)
+    const at = rig.tipRotation ? 22 : world ? 17 : 0
+    let batch = batches.get(at)
     if (!batch) {
       batch = fixedBatch(
-        world ? 'skin_world_v1' : audit ? 'skin_audit_v1' : 'skin_v1',
+        rig.tipRotation
+          ? 'skin_oriented_v1'
+          : world
+            ? 'skin_world_v1'
+            : audit
+              ? 'skin_audit_v1'
+              : 'skin_v1',
         at + 19 + positions.length,
         module,
       )
       if (audit) batch.packet.set(positions, at + 19)
-      batches.set(world, batch)
+      batches.set(at, batch)
     }
+    if (rig.tipRotation) {
+      batch.packet.set(rig.tipRotation)
+      batch.packet[3] = rig.tipBlend ?? 0
+      batch.packet[4] = Number(world)
+    }
+    if (at) batch.packet[at - 17] = Number(audit)
     if (world) {
       if (matrix?.length !== 16) throw Error('World target requires a part matrix')
-      batch.packet[0] = Number(audit)
-      batch.packet.set(matrix, 1)
+      batch.packet.set(matrix, at - 16)
     }
     batch.packet.set(header(rig, dimensions), at)
     if (!audit) batch.packet.set(positions, at + 19)

@@ -18,6 +18,7 @@ type FixedKernel =
   | 'crush_body_v2'
   | 'lattice_v1'
   | 'two_bone_v1'
+  | 'skin_oriented_v1'
   | 'skin_world_v1'
   | 'self_contact_v1'
   | 'skin_v1'

@@ -16,5 +16,7 @@ export function solveTwoBone(
 export function checkChain(code: number) {
   if (code === -2) throw Error('Target outside reachable range')
   if (code === -3) throw Error('Ambiguous bend. Move target off root and pole off the reach axis.')
+  if (code === -4)
+    throw Error('tipBlend must be shorter than the lower segment projected onto the bind bisector')
   if (code !== 0) throw Error('Invalid two-bone lengths or points')
 }

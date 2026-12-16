@@ -47,20 +47,24 @@ The example writes an editable project, a 24 fps MP4 and a GLB with sampled morp
 
 For other limbs or articulated objects, author a rig keyed by a top-level mesh part ID. The same asset can have several independent poses. Keep the mesh visual and attach it to a physics parent if needed. Sandbox replay, timeline sampling and GLB baking use the same positions. The SDK also offers `skinSampler(positions, dimensions, wasmModule)(rig)` for normalized mesh positions and dimensions in mm. The module argument is optional on desktop.
 
-The Rust kernel solves the joint and blends two rotations around it. The blend plane bisects the two directed segments. The `blend` value sets its half-width in mm. Each sample starts from the original vertices and preserves triangle indices. A tight bend can crease or overlap on the inside. This technique does not simulate tissue, joint limits, self-contact or collision shapes. It supports one two-segment chain per mesh and has no independent twist control.
+The Rust kernel solves the joint and blends two rotations around it. The blend plane bisects the two directed segments. The `blend` value sets its half-width in mm. Each sample starts from the original vertices and preserves triangle indices. A tight bend can crease or overlap on the inside. This technique does not simulate tissue, joint limits, self-contact or collision shapes. It supports one two-segment chain per mesh. An optional end rotation controls the hand, foot or attached tool.
 
 ## Keep a hand or ankle in place
 
 Set `rigs.NAME.targetSpace` to `world` and supply `target` in world millimetres. With a constant target, moving or rotating the parent bends the chain to keep its tip on that point. Animate the same target to move between holds. Root, joint, tip and pole remain mesh-local. Omit the field or choose `local` for the original behavior. The SDK sampler accepts the part's column-major world matrix as the second argument to the returned function for a world target.
 
-The [weight shift example](../examples/planted.ts) has no leg keys. The character crouches and shifts sideways while the ankles stay inside stationary boots. The example measures the actual deformed end caps at 49 authored samples and checks the exported GLB with a separate player at 193 times. It writes the editable JSON, animated GLB and a 24 fps MP4.
+For a flat planted foot set `tipRotation: [0, 0, 0]` with `targetSpace: "world"` on a mesh authored with its sole in the XY plane. The rotation specifies where the bind mesh axes point, using XYZ Euler degrees in the same space as the target. Key `rigs.NAME.tipRotation` to tilt or turn the end. Omit the field or set it to null to let the lower segment determine the orientation. A rotation track takes precedence over a static setting.
+
+`tipBlend` is the distance over which the lower segment transitions to the end rotation in local mm, measured back from the tip along the bind bisector. The default is half the lower segment's projection on that axis. A custom length must be positive and shorter than that projection. The solver limits the joint blend to the remaining distance. Points at and beyond the tip plane move rigidly around the target. Sharp rotations can crease the transition. Check `audit_skin` with `selfContact: true` and review the silhouette, particularly near a half turn where the shortest rotation can change direction.
+
+The [weight shift example](../examples/planted.ts) has no leg keys. The character crouches and shifts sideways. Both boots and soles inherit the torso motion and use the same rig landmarks as the legs. The example measures both ankle caps and 28 sole rim vertices per foot at 49 times. With position alone the maximum error was 57.987 mm. With orientation enabled it was below 0.000001 mm. An independent GLB player measured less than 0.000004 mm at 193 times including between baked samples. The example writes editable JSON, animated GLB, a 24 fps MP4 and support reports in HTML and JSON.
 
 ```sh
 npm run rigid:build
 AGENTIC3D_HOME=$(mktemp -d) node --import tsx examples/planted.ts /tmp/planted
 ```
 
-The shared Rust kernel resolves the point after parent placement and simulation. It rejects unreachable targets. For scenes with physics, world-space skin audits replay up to 60 seconds. [Tests](../tests/world-rig.test.ts) check a common trajectory on three limb proportions and check reach failures, random seeks, simulation, export and WebAssembly. A single anchored point leaves foot orientation unconstrained. The example has no balance controller, contact forces or self-collision. GLB playback interpolates baked samples, so verify drift between samples for each clip.
+The shared Rust kernel resolves the point after parent placement and simulation. It rejects unreachable targets. For scenes with physics, world-space skin audits replay up to 60 seconds. [Tests](../tests/world-rig.test.ts) check a common trajectory on three limb proportions and check reach failures, random seeks, simulation, export and WebAssembly. The example uses `audit_support` to estimate reactions from six illustrative upper-body point masses totaling 3.6 kg and a static friction coefficient of 0.6. The estimated load stayed at least 15.18 mm inside the footprint over 47 interior samples. This check omits leg mass, spin inertia and actuator limits. The motion is prescribed and the audit does not control balance. GLB playback interpolates baked samples, so verify drift between samples for each clip.
 
 ## Check local folding before export
 

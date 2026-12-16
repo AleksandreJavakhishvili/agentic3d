@@ -26,7 +26,7 @@ const interpolation = z.enum(['step', 'linear', 'smoothstep']).optional()
 const track = z.union([
   z.strictObject({
     target: z.union([
-      z.string().regex(/^rigs\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.(target|pole)$/),
+      z.string().regex(/^rigs\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.(target|pole|tipRotation)$/),
       z.enum(['camera.eye', 'camera.target']),
       z
         .string()
@@ -190,7 +190,7 @@ export function sampleTrack(
     b = right.value
   if (typeof a === 'number' && typeof b === 'number') return linear(a, b, t)
   if (typeof a === 'number' || typeof b === 'number') throw Error('Inconsistent keys for ' + target)
-  const mix = target.endsWith('.rotation') ? angle : linear
+  const mix = target.endsWith('.rotation') || target.endsWith('.tipRotation') ? angle : linear
   return a.map((v, j) => mix(v, b[j], t)) as Vector
 }
 
@@ -243,7 +243,7 @@ export function rigSampler(scene: Scene) {
       const [, id, field] = track.target.split('.')
       const value = sampleTrack(track, time)
       if (typeof value === 'number') throw Error('Expected a rig vector')
-      rigs[id][field === 'pole' ? 'pole' : 'target'] = [...value]
+      rigs[id][field === 'pole' || field === 'tipRotation' ? field : 'target'] = [...value]
     }
     return { rigs }
   }

@@ -86,6 +86,18 @@ export const rigSchema = z
     tip: vec,
     target: vec,
     targetSpace: z.enum(['local', 'world']).optional(),
+    tipRotation: vec
+      .nullable()
+      .optional()
+      .describe(
+        'XYZ degrees of the bind mesh axes at the tip in targetSpace. Null follows the lower segment.',
+      ),
+    tipBlend: size
+      .nullable()
+      .optional()
+      .describe(
+        'Length in mm for the transition to tipRotation. Defaults to half the projected lower segment.',
+      ),
     pole: vec,
     blend: size,
   })

@@ -2,7 +2,7 @@ import './isolated.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Vector3, Matrix4 } from 'three'
+import { Vector3, Matrix4, Euler } from 'three'
 import { rigidWasmFile } from '../src/portable/files.js'
 import { evaluate, skinSampler, glb, motionFrames } from '../src/sdk.js'
 import { frameSampler } from '../src/scene.js'
@@ -164,4 +164,98 @@ test('one target track transfers across different limb proportions without lengt
       assert.ok(tip.distanceTo(new Vector3(...r.target)) < 1e-10)
     }
   }
+})
+
+test('the oriented end follows XYZ rotation through a moving parent even across the angle seam', () => {
+  const scene = structuredClone(input)
+  scene.animation.tracks.push({
+    target: 'rigs.front.tipRotation',
+    keys: [
+      { time: 0, value: [10, 15, 170] },
+      { time: 1, value: [10, 15, -170] },
+    ],
+  })
+  const rest = evaluate(scene)
+  const sample = frameSampler(rest)
+  for (const t of [0.5, 1, 0, 0.25]) {
+    const f = sample(t)
+    const r = f.scene.rigs!.front
+    const m = new Matrix4().fromArray(f.model.objects.front.matrix)
+    const rotation = new Euler(
+      ...([10, 15, 170 + 20 * t].map((x) => (x * Math.PI) / 180) as [number, number, number]),
+    )
+    const points = f.model.meshes['rig-front'].positions
+    for (const i of [1, 2, 4, 5]) {
+      const original = new Vector3()
+        .fromArray(rest.model.meshes['asset-wedge'].positions, i * 3)
+        .multiply(new Vector3(14, 5, 6))
+      const expected = original
+        .sub(new Vector3(...r.tip))
+        .applyEuler(rotation)
+        .add(new Vector3(...target))
+      assert.ok(
+        new Vector3()
+          .fromArray(points, i * 3)
+          .applyMatrix4(m)
+          .distanceTo(expected) < 1e-10,
+      )
+    }
+  }
+})
+
+test('world orientation compensates half turns, part dimensions and oblique rotations on both bindings', () => {
+  const points = [0.5, 0, 0, 0.5, 0.5, 0, 0.5, 0, 0.5, 0.35, 0.2, 0.25]
+  const dims: [number, number, number] = [14, 6, 4]
+  const native = skinSampler(points, dims)
+  const web = skinSampler(points, dims, wasm)
+  for (const angles of [
+    [0, 0, 0],
+    [Math.PI, 0, 0],
+    [0, Math.PI, 0],
+    [0, 0, Math.PI],
+    [2, 1, -2],
+    [1, 2, 2],
+  ]) {
+    const matrix = new Matrix4().makeRotationFromEuler(new Euler(...angles)).setPosition(50, 24, -16)
+    const goal = new Vector3(4, 0, 0).applyMatrix4(matrix)
+    matrix.scale(new Vector3(...dims))
+    const rig = {
+      root: [-7, 0, 0],
+      joint: [0, 0, 0],
+      tip: [7, 0, 0],
+      target: goal.toArray(),
+      pole: [0, 8, 0],
+      blend: 2,
+      tipBlend: 3,
+      targetSpace: 'world',
+      tipRotation: [0, 0, 0],
+    } as Parameters<typeof native>[0]
+    const result = native(rig, matrix.elements)
+    assert.deepEqual(result, web(rig, matrix.elements))
+    for (const [i, offset] of [
+      [0, [0, 0, 0]],
+      [1, [0, 3, 0]],
+      [2, [0, 0, 2]],
+    ] as const) {
+      const actual = new Vector3().fromArray(result, i * 3).applyMatrix4(matrix)
+      assert.ok(actual.distanceTo(goal.clone().add(new Vector3(...offset))) < 1e-10)
+    }
+    assert.throws(() => native({ ...rig, tipBlend: 8 }, matrix.elements), /tipBlend/)
+  }
+})
+
+test('local rotation works at rest and clearing it restores lower-segment motion', () => {
+  const sample = skinSampler([0.5, 0.5, 0], [2, 2, 2])
+  const rig: Parameters<typeof sample>[0] = {
+    root: [-1, 0, 0],
+    joint: [0, 0, 0],
+    tip: [1, 0, 0],
+    target: [1, 0, 0],
+    pole: [0, 1, 0],
+    blend: 0.5,
+    tipRotation: [90, 0, 0],
+  }
+  const result = sample(rig)
+  assert.ok(new Vector3(...result).distanceTo(new Vector3(0.5, 0, 0.5)) < 1e-10)
+  assert.deepEqual(sample({ ...rig, tipRotation: null }), [0.5, 0.5, 0])
 })

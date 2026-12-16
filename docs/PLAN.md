@@ -2,7 +2,7 @@
 
 [Original objective and follow-up](GOAL.md) · [Evidence and limits](STATUS.md)
 
-[Character authoring](CHARACTERS.md) supports static upper bodies, saved arm landmarks, two-link inverse kinematics, mesh skinning and sampled deformation audits. World-space tip targets now follow [moving parent poses](CHARACTERS.md#keep-a-hand-or-ankle-in-place) with a shared Rust solver. Tests transfer a trajectory across three limb proportions. [Skin audits](CHARACTERS.md#check-local-folding-before-export) can now exclude blend widths that produce sampled triangle self-contact. Next, check foot orientation and balance, then compare motion quality, correction time and agent costs on matched character briefs.
+[Character authoring](CHARACTERS.md) supports static upper bodies, saved arm landmarks, two-link inverse kinematics, mesh skinning and sampled deformation audits. World-space tip targets now follow [moving parent poses](CHARACTERS.md#keep-a-hand-or-ankle-in-place) with a shared Rust solver. Tests transfer a trajectory across three limb proportions. [Skin audits](CHARACTERS.md#check-local-folding-before-export) can now exclude blend widths that produce sampled triangle self-contact. The planted example checks rigged soles with keyed or fixed tip orientation support and estimates the support margin for a prescribed weight shift. Next, close the loop between reach, balance and motion correction, then compare motion quality, correction time and agent costs on matched character briefs.
 
 ## Runtime migration
 
