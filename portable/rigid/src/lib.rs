@@ -475,6 +475,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| walk::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn walk_push_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| walk::run_push(p))
+    }
+    #[no_mangle]
     pub extern "C" fn controller_v1() -> i32 {
         PACKET.with_borrow_mut(|p| controller::run(p))
     }
@@ -1063,6 +1067,11 @@ pub fn game_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "walk_v1")]
 pub fn walk_v1(packet: Packet<'_>) -> i32 {
     walk::run(packet)
+}
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "walk_push_v1")]
+pub fn walk_push_v1(packet: Packet<'_>) -> i32 {
+    walk::run_push(packet)
 }
 #[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "controller_v1")]

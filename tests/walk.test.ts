@@ -645,6 +645,39 @@ for (const backend of ['native', 'rapier']) {
 for (const backend of ['native', 'rapier']) {
   for (const mesh of [false, true]) {
     const label = backend + (mesh ? ' mesh' : ' primitive')
+    test(label + ' diagonal lift carries only after contact and measures only the push', async (t) => {
+      const time = 10 / (2400 + Math.sqrt(2400 ** 2 + 2 * 1000 * 5))
+      for (const n of [1, 4, 8]) {
+        const lift = movingGate(backend, n, [-10, 0, 2], [2, 6, 26], [20, 20, 2], 12, false, mesh)
+        const w = await openPhysics(lift)
+        t.after(() => w.free())
+        const [x, y, z] = run(w, 1)
+        // Gravity advances before the sweep, bounding touchdown error by
+        // the free-fall distance left in the substep containing contact.
+        const t1 = Math.ceil(time * n / 0.01) * 0.01 / n
+        const error = 500 * (t1 ** 2 - time ** 2)
+        assert.ok(Math.abs(x - (2 - 1200 * time)) <= error / 2 + 1e-6, String(x))
+        assert.ok(Math.abs(y - (6 - 600 * time)) <= error / 4 + 1e-6, String(y))
+        near(z, 31)
+        const actor = w.characters()!.player
+        assert.equal(actor.ground, 'gate')
+        const hit = actor.pushes![0]
+        near(hit.deltaMm[0], 0)
+        near(hit.deltaMm[1], 0)
+        near(hit.distanceMm, hit.deltaMm[2])
+        near(hit.distanceMm, 3 + 2400 * t1 - (8 - 500 * t1 ** 2))
+      }
+    })
+    test(label + ' diagonal side contact does not lift a walker', async (t) => {
+      const gate = movingGate(backend, 1, [-20, 0, 5], [-2, 0, 7], [2, 20, 10], 4, false, mesh)
+      const w = await openPhysics(gate)
+      t.after(() => w.free())
+      const [x, , z] = run(w, 1)
+      near(x, 1)
+      near(z, 4)
+      assert.equal(w.characters()!.player.ground, 'floor')
+      near(w.characters()!.player.pushes![0].distanceMm, 11)
+    })
     test(label + ' fast lift catches an airborne walker and reports support', async (t) => {
       // The lift closes a 5 mm gap at 2400 mm/s while the walker
       // accelerates down at 1000 mm/s². Solve 5 = 2400t + 500t².

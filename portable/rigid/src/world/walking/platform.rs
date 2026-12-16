@@ -3,7 +3,7 @@
 use super::super::{arc, Rigid, Shape, World};
 use crate::{
     geometry::{add, dot, length, lerp, local, multiply, rotate, scale, short_arc_spin, sub, Q, V},
-    walk::{Command, Hit, Motion},
+    walk::{translation_push, Command, Hit, Motion, Push},
 };
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -129,7 +129,7 @@ pub(super) fn push(
         }
         let (angle, spin) = short_arc_spin(start.orientation, pose.orientation, 1.);
         if angle < 1e-12 {
-            if let Some(correction) = translation(
+            if let Some(push) = translation(
                 probe,
                 &Rigid {
                     body: start,
@@ -139,14 +139,7 @@ pub(super) fn push(
                 travel,
                 command.skin,
             )? {
-                displace(
-                    path.id,
-                    correction,
-                    travel[2] != 0.,
-                    motion,
-                    command,
-                    &mut cast,
-                )?;
+                displace(path.id, push, motion, command, &mut cast)?;
             }
             continue;
         }
@@ -183,7 +176,17 @@ pub(super) fn push(
                 rotate(yaw([0., 0., 0., 1.], -0.5 * step), n)
             };
             let correction = scale(axis, -gap / dot(&axis, &n));
-            displace(path.id, correction, false, motion, command, &mut cast)?;
+            displace(
+                path.id,
+                Push {
+                    correction,
+                    vertical: false,
+                    carry: [0.; 3],
+                },
+                motion,
+                command,
+                &mut cast,
+            )?;
         }
     }
     Ok(())
@@ -201,10 +204,8 @@ fn translation(
     position: V,
     travel: V,
     skin: f64,
-) -> Result<Option<V>> {
-    let range = length(travel);
-    let vertical = travel[0] == 0. && travel[1] == 0.;
-    if range < 1e-9 || (!vertical && travel[2] != 0.) {
+) -> Result<Option<Push>> {
+    if length(travel) < 1e-9 {
         return Ok(None);
     }
     let mut rider = probe.clone();
@@ -212,33 +213,28 @@ fn translation(
     let Some((time, n)) = arc::cast(&rider, initial, travel)? else {
         return Ok(None);
     };
-    let closing = -dot(&travel, &n);
-    if (vertical && closing < range * (1. - 1e-7)) || (!vertical && n[2].abs() > 1e-6) {
-        return Ok(None);
-    }
-    let axis = if vertical {
-        [0., 0., -travel[2].signum()]
-    } else {
-        n
-    };
-    Ok(Some(scale(axis, closing * (1. - time) + skin)))
+    Ok(translation_push(travel, n, time, skin))
 }
 
 fn displace(
     id: usize,
-    correction: V,
-    vertical: bool,
+    Push {
+        correction,
+        vertical,
+        carry,
+    }: Push,
     motion: &mut Motion,
     command: &Command,
     cast: &mut impl FnMut(V, V) -> Result<Option<Hit>>,
 ) -> Result<()> {
     let skin = command.skin;
-    let fraction = cast(motion.position, correction)?.map_or(1., |hit| hit.fraction);
-    if (1. - fraction) * length(correction) > skin * 0.1 {
+    let movement = add(correction, carry, 1.);
+    let fraction = cast(motion.position, movement)?.map_or(1., |hit| hit.fraction);
+    if (1. - fraction) * length(movement) > skin * 0.1 {
         return Err("Walking character trapped by moving obstacle");
     }
     let delta = scale(correction, fraction);
-    motion.position = add(motion.position, delta, 1.);
+    motion.position = add(motion.position, movement, fraction);
     motion.pushes.push((id, delta));
     let rising = vertical && delta[2] > 0.;
     motion.blocked |= !rising;

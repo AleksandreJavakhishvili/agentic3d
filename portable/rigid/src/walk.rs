@@ -258,9 +258,94 @@ pub(crate) fn run(p: &mut [f64]) -> i32 {
     }
 }
 
+/// Only the normal correction counts as a push. A flat lift also carries
+/// the rider sideways for the portion of the interval after touchdown.
+pub(crate) struct Push {
+    pub correction: V,
+    pub carry: V,
+    pub vertical: bool,
+}
+
+pub(crate) fn translation_push(relative: V, normal: V, fraction: f64, skin: f64) -> Option<Push> {
+    let closing = -dot(&relative, &normal);
+    if closing <= 1e-7 * length(relative) {
+        return None;
+    }
+    let vertical = normal[2].abs() >= 1. - 1e-7;
+    if !vertical && normal[2].abs() > 1e-6 {
+        return None;
+    }
+    let axis = if vertical {
+        [0., 0., normal[2].signum()]
+    } else {
+        normal
+    };
+    let approach = -dot(&relative, &axis);
+    if approach <= 0. {
+        return None;
+    }
+    // The shape cast used an inset probe. Recover first contact at the
+    // original surface, clamping transport to the current interval.
+    let depth = approach * (1. - fraction) + skin;
+    let carry = if axis[2] == 1. {
+        scale([relative[0], relative[1], 0.], -(depth / approach).min(1.))
+    } else {
+        [0.; 3]
+    };
+    Some(Push {
+        correction: scale(axis, depth),
+        carry,
+        vertical,
+    })
+}
+
+// walk_push_v1: relative travel xyz, unit normal xyz, cast fraction, skin.
+// Output slots 8..14 hold correction and carry. 0 misses, 1 side, 2 vertical.
+pub(crate) fn run_push(p: &mut [f64]) -> i32 {
+    if p.len() < 14
+        || !p[..8].iter().all(|v| v.is_finite())
+        || !(0. ..=1.).contains(&p[6])
+        || p[7] <= 0.
+        || (norm2(vec3(&p[3..])) - 1.).abs() > 1e-6
+    {
+        return -1;
+    }
+    let Some(push) = translation_push(vec3(p), vec3(&p[3..]), p[6], p[7]) else {
+        return 0;
+    };
+    p[8..11].copy_from_slice(&push.correction);
+    p[11..14].copy_from_slice(&push.carry);
+    if push.vertical {
+        2
+    } else {
+        1
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagonal_push_packet_separates_lift_motion_and_carry() {
+        let mut p = [0.; 14];
+        p[..8].copy_from_slice(&[-8., 4., -16., 0., 0., 1., 0.5, 0.125]);
+        assert_eq!(run_push(&mut p), 2);
+        assert_eq!(&p[8..], &[0., 0., 8.125, 4.0625, -2.03125, 0.]);
+        p[5] = -1.;
+        assert_eq!(run_push(&mut p), 0);
+        p[2] = 16.;
+        assert_eq!(run_push(&mut p), 2);
+        assert_eq!(&p[8..], &[0., 0., -8.125, 0., 0., 0.]);
+        p[5] = 0.;
+        assert_eq!(run_push(&mut p), -1);
+        p[3] = 1.;
+        assert_eq!(run_push(&mut p), 1);
+        assert_eq!(&p[8..], &[4.125, 0., 0., 0., 0., 0.]);
+        assert_eq!(run_push(&mut p[..13]), -1);
+        p[6] = f64::NAN;
+        assert_eq!(run_push(&mut p), -1);
+    }
 
     fn jump(dt: f64) -> Command {
         Command {

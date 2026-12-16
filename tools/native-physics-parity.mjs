@@ -1,3 +1,4 @@
+import { diagonalLift } from '../verification/diagonal-lift.mjs'
 // Run the standalone binary with no PATH. The comparison process uses the
 // full SDK and its addon, with identical authored time steps and materials.
 import assert from 'node:assert/strict'
@@ -242,6 +243,17 @@ async function checkTrace(scene, inputs, trace, positionTolerance = 1e-8) {
     } else assert.equal(camera, undefined)
   }
   return actual
+}
+const nativePush = addon.walk_push_v1
+const walkPush = fixedBatch('walk_push_v1', 14, wasm)
+let pushContacts = 0
+addon.walk_push_v1 = (packet) => {
+  walkPush.packet.set(packet)
+  const status = nativePush(packet)
+  assert.equal(walkPush.run(), status)
+  compare(walkPush.packet, packet, 'walking push')
+  pushContacts++
+  return status
 }
 const nativeController = addon.controller_v1
 let controllerTicks = 0
@@ -652,6 +664,16 @@ try {
   const loop = await checkTrace(tide, [{ x: 0, y: 0, ticks: 450 }], { ...follow, stride: 5 })
   assert.equal(loop.samples.at(-1).characters.rider.ground, 'dial')
   compare(loop.samples.at(-1).objects.rider.matrix.slice(12, 15), [0, 12, 3], 'after loop')
+  for (const substeps of [1, 4, 8]) {
+    const lift = diagonalLift()
+    lift.physics.substeps = substeps
+    const run = await checkTrace(lift, [{ x: 0, y: 0, ticks: 1 }], {
+      watch: ['pip'], stop: { kind: 'walkPush', entity: 'pip' },
+    })
+    assert.equal(run.samples.at(-1).characters.pip.ground, 'gate')
+    assert.equal(run.samples.at(-1).status, 'won')
+  }
+  assert.ok(pushContacts > 0)
   const gateScene = JSON.parse(readFileSync(new URL('../verification/swing-gate.json', import.meta.url)))
   const gateWatch = { entity: 'pip', source: 'gate', minDistanceMm: 10 }
   gateScene.parts.gate.position = [-25, 0, 5]
@@ -987,10 +1009,11 @@ try {
     assert.equal(stopped.timeline.length, 0)
   }
   console.log(
-    JSON.stringify({ scenes: base, ticks, intervals, impulses, controllerTicks, transitions, peak }),
+    JSON.stringify({ scenes: base, ticks, intervals, impulses, controllerTicks, pushContacts, transitions, peak }),
   )
 } finally {
   addon.game_v1 = nativeGame
+  addon.walk_push_v1 = nativePush
   addon.controller_v1 = nativeController
   addon.impulse_v1 = nativeImpulse
   addon.world_v4 = nativeStep

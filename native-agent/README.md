@@ -275,7 +275,7 @@ jq --slurpfile scene examples/tide-dial.json '. + {scene:$scene[0]}' examples/re
 
 Give a solid root box, cylinder or sphere a matching kinematic body without `walk`. Animate `parts.ID.position` or `parts.ID.rotation`. Attach decorations as children. The player splits movement at keys and loop boundaries and samples intermediate turns to carry the rider. A replay sample freezes the transforms and removes the tracks.
 
-A gate translating horizontally or turning about world Z can push a walker. Vertical lifts work too. Read the current tick's corrections in `characters[id].pushes`. A blocked correction reports a trapped walker. The standalone player can miss pushes involving changes in tilt or simultaneous vertical and horizontal movement. Moving meshes and animated dynamic worlds still require the SDK.
+A gate can translate diagonally or turn about world Z. A rising flat deck carries the walker sideways for the remaining part of the sweep after landing. The push log measures the upward correction alone. Read the current tick's corrections in `characters[id].pushes`. A blocked correction reports a trapped walker. The standalone player can miss pushes involving changes in tilt, sloped faces or simultaneous rotation and vertical movement. Moving meshes and animated dynamic worlds still require the SDK.
 
 [The swing gate test](../verification/swing-gate.json) turns 360 degrees in one tick. Looking at the final gate alone would miss the entire collision. The solver samples yaw at most half a degree apart and shortens the intervals further based on obstacle travel and walker size. This approximation can miss grazing contacts. It rejects more than 4,096 yaw samples per obstacle and movement segment.
 

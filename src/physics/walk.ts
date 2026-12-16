@@ -188,6 +188,7 @@ function platformPath(
 
 function advance(
   solver: ReturnType<typeof fixedBatch>,
+  pushSolver: ReturnType<typeof fixedBatch>,
   body: Footprint,
   obstacles: Platform[],
   start: number,
@@ -310,12 +311,12 @@ function advance(
       state.ground = null
     }
   }
-  function displace(push: Vector3, owner: string) {
-    const stop = cast(position, push, owner)
-    if (stop && (1 - stop.fraction) * push.length() > skin * 0.1)
+  function displace(push: Vector3, owner: string, movement = push) {
+    const stop = cast(position, movement, owner)
+    if (stop && (1 - stop.fraction) * movement.length() > skin * 0.1)
       throw Error('Walking character trapped by ' + owner)
     pushes.add(owner, substep, push, stop?.fraction ?? 1)
-    position.addScaledVector(push, stop?.fraction ?? 1)
+    position.addScaledVector(movement, stop?.fraction ?? 1)
   }
   // In the obstacle's initial frame, a stationary walker travels in
   // reverse. Map only the normal correction back into world coordinates.
@@ -328,27 +329,25 @@ function advance(
     const owner = platform.instance.owner
     const range = relative.length()
     if (range < 1e-9) return false
-    const verticalOnly = relative.x === 0 && relative.y === 0
-    if (!verticalOnly && relative.z !== 0) return false
-    const axis = relative.divideScalar(range)
+    const axis = relative.clone().divideScalar(range)
     const hit = sweepPlatform(platform, platform.body, shape, origin, axis, range)
     if (!hit?.normal) return false
-    const normal = new Vector3(...hit.normal)
-    const closing = -normal.dot(axis)
-    if (closing <= 1e-7) return false
-    if (verticalOnly ? closing < 1 - 1e-7 : Math.abs(normal.z) > 1e-6) return false
-    const depth = (range - hit.distance) * closing + skin
-    const push = verticalOnly ? vertical(-Math.sign(axis.z)) : normal.clone()
+    const fraction = Math.max(0, Math.min(1, hit.distance / range))
+    pushSolver.packet.set([relative.x, relative.y, relative.z, ...hit.normal, fraction, skin])
+    const kind = pushSolver.run()
+    if (kind < 0) throw Error('Invalid walking push contact')
+    if (!kind) return false
+    const push = new Vector3().fromArray(pushSolver.packet, 8)
     if (yaw) {
-      // Integrate the changing world normal at the midpoint of contact.
-      // Preserve the required separation along the final face normal.
-      const final = normal.applyQuaternion(yaw.to)
-      const midpoint = yaw.from.slerp(yaw.to, 0.5 * (1 + hit.distance / range))
+      const final = new Vector3(...hit.normal).applyQuaternion(yaw.to)
+      const midpoint = yaw.from.slerp(yaw.to, 0.5 * (1 + fraction))
+      const depth = push.length()
       push.applyQuaternion(midpoint)
       push.multiplyScalar(depth / push.dot(final))
-    } else push.multiplyScalar(depth)
-    displace(push, owner)
-    if (verticalOnly) {
+    }
+    const movement = new Vector3().fromArray(pushSolver.packet, 11).add(push)
+    displace(push, owner, movement)
+    if (kind === 2) {
       const rising = push.z > 0
       state.blocked ||= !rising
       const floor = rising ? undefined : cast(position, vertical(-tolerance), owner)
@@ -494,6 +493,7 @@ export function walkingSystem(
   )
   if (!walkers.length) return
   const solver = fixedBatch('walk_v1', 105)
+  const pushSolver = fixedBatch('walk_push_v1', 14)
   const driven = instances.filter(
     (b, j) => b.turn && !b.config.sensor && walkers.some(({ i }) => canCollide(groups[i], groups[j])),
   )
@@ -563,6 +563,7 @@ export function walkingSystem(
             face = state.groundTriangle
           const delta = advance(
             solver,
+            pushSolver,
             shapes[i],
             obstacles,
             a,
