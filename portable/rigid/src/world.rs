@@ -1,6 +1,7 @@
-//! Discrete primitive worlds for hosts that own no solver state. Collision
+//! Primitive worlds for hosts that own no solver state. Collision
 //! pages, frame preparation, island recovery and rolling use the same kernels
 //! as the addon. Body indices stay stable for the lifetime of a world.
+mod continuous;
 use crate::{
     contact_frame::{self, AXIS, BODY, HEADER, POLICY, RECORD as FRAME_ROW},
     contacts::{self, MATERIAL, RECORD, STRIDE},
@@ -19,6 +20,7 @@ pub enum Shape {
 #[derive(Clone, Copy)]
 pub struct Body {
     pub shape: Shape,
+    pub ccd: bool,
     pub half: V,
     pub position: V,
     pub orientation: Q,
@@ -38,7 +40,7 @@ struct Rigid {
     travel: V,
     supported: bool,
     hits: usize,
-    rolling: Option<[f64; 10]>,
+    rolling: Option<[f64; 11]>,
 }
 impl Rigid {
     fn new(body: Body) -> Result<Self, &'static str> {
@@ -155,7 +157,8 @@ impl Rigid {
         if let Some(pre) = self.rolling.filter(|_| self.hits == 1) {
             let mut p = [0.; 29];
             p[..2].copy_from_slice(&[h, 1.]);
-            p[2..12].copy_from_slice(&pre);
+            p[2..12].copy_from_slice(&pre[..10]);
+            p[28] = pre[10];
             p[12..15].copy_from_slice(&b.velocity);
             p[15..18].copy_from_slice(&b.spin);
             p[18..21].copy_from_slice(&g);
@@ -188,6 +191,8 @@ impl Rigid {
 #[derive(Default)]
 pub struct Diagnostics {
     pub passes: usize,
+    pub sphere_splits: usize,
+    pub substeps: usize,
     pub limit_hits: usize,
     pub normal_blocks: usize,
     pub friction_blocks: usize,
@@ -199,6 +204,11 @@ pub struct World {
     fixed: usize,
     gravity: V,
     angular: bool,
+    continuous: bool,
+    entry: bool,
+    grid: Vec<f64>,
+    sweep: Vec<f64>,
+    touched: Vec<f64>,
     collision: Vec<f64>,
     solve: Vec<f64>,
     ids: Vec<usize>,
@@ -210,6 +220,9 @@ pub struct World {
 impl World {
     /// Fixed bodies first, then moving bodies. Pair order affects projected impulses.
     pub fn new(input: Vec<Body>, gravity: V) -> Result<Self, &'static str> {
+        Self::with_timing(input, gravity, false)
+    }
+    pub fn with_timing(input: Vec<Body>, gravity: V, entry: bool) -> Result<Self, &'static str> {
         let n = input.len();
         let fixed = input.iter().take_while(|b| b.mass.is_none()).count();
         if n > 256
@@ -220,6 +233,10 @@ impl World {
             return Err("Expected up to 256 bodies, fixed first, with at least one dynamic body");
         }
         let angular = input[fixed..].iter().any(|b| b.shape != Shape::Sphere);
+        let continuous = input.iter().any(|b| b.ccd);
+        if (continuous || entry) && (angular || input[..fixed].iter().any(|b| b.ccd)) {
+            return Err("Standalone CCD and entry timing require spherical moving bodies and fixed obstacles without CCD");
+        }
         let bodies = input
             .into_iter()
             .map(Rigid::new)
@@ -229,6 +246,11 @@ impl World {
             fixed,
             gravity,
             angular,
+            continuous,
+            entry,
+            grid: vec![],
+            sweep: vec![],
+            touched: vec![],
             collision: vec![],
             solve: vec![],
             ids: vec![0; n],
@@ -242,9 +264,13 @@ impl World {
     }
     pub fn contacts(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
         let n = self.bodies.len();
-        self.seen
-            .iter()
-            .map(move |&key| (key as usize / n, key as usize % n))
+        (if self.continuous {
+            &self.touched
+        } else {
+            &self.seen
+        })
+        .iter()
+        .map(move |&key| (key as usize / n, key as usize % n))
     }
     fn constrain(&mut self, i: usize, j: usize, event: &[f64], h: f64) -> Result<(), &'static str> {
         let count = event[2] as usize;
@@ -283,11 +309,14 @@ impl World {
         }
         if packet[26] == 1. {
             let a = &mut self.bodies[i];
-            let mut pre = [0.; 10];
+            let mut pre = [0.; 11];
+            if self.entry {
+                pre[10] = mu;
+            }
             pre[0] = a.radius;
             pre[1..4].copy_from_slice(&event[4..7]);
             pre[4..7].copy_from_slice(&a.body.velocity);
-            pre[7..].copy_from_slice(&a.body.spin);
+            pre[7..10].copy_from_slice(&a.body.spin);
             a.rolling = Some(pre);
         }
         let rows = &packet[POLICY + HEADER + count * 3..];
@@ -314,13 +343,43 @@ impl World {
         }
         Ok(())
     }
-    /// Advance one discrete substep. Reuse buffers across ticks.
+    /// Advance one authored substep, including all adaptive collision intervals.
     pub fn step(&mut self, h: f64) -> Result<(), &'static str> {
+        self.step_observed(h, |_, _| Ok(()))
+    }
+    /// Observe each accepted interval at its normalized endpoint.
+    pub fn step_observed(
+        &mut self,
+        h: f64,
+        mut observe: impl FnMut(&Self, f64) -> Result<(), &'static str>,
+    ) -> Result<(), &'static str> {
         if !(h.is_finite() && h > 0.) {
             return Err("Invalid time interval");
         }
+        if !self.continuous {
+            self.integrate(h, h)?;
+            return observe(self, 1.);
+        }
+        self.touched.clear();
+        self.schedule(h)?;
+        loop {
+            self.split()?;
+            self.integrate(self.grid[14], h)?;
+            self.touched.extend_from_slice(&self.seen);
+            observe(self, self.grid[15])?;
+            if self.grid[13] == self.grid[5] {
+                break;
+            }
+            self.command(2., 1.)?;
+        }
+        self.touched.sort_unstable_by(f64::total_cmp);
+        self.touched.dedup();
+        Ok(())
+    }
+    fn integrate(&mut self, h: f64, dt: f64) -> Result<(), &'static str> {
         let n = self.bodies.len();
         let fixed = self.fixed;
+        self.stats.substeps += 1;
         for b in &mut self.bodies[fixed..] {
             b.advance(h, self.gravity);
         }
@@ -333,7 +392,7 @@ impl World {
         let base = contacts::HEADER + STRIDE * n + contacts::sweep_capacity(n, fixed);
         self.collision.resize(base, 0.);
         self.collision[..contacts::HEADER].fill(0.);
-        self.collision[..5].copy_from_slice(&[fixed as f64, n as f64, 0., 0.5 * g * h * h, h]);
+        self.collision[..5].copy_from_slice(&[fixed as f64, n as f64, 0., 0.5 * g * dt * dt, h]);
         for (i, b) in self.bodies.iter().enumerate() {
             b.collider(
                 &mut self.collision

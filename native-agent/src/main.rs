@@ -98,7 +98,7 @@ fn tools() -> Vec<Value> {
         "text":{"type":"string","minLength":1,"maxLength":8000000}
     }),&["base","label","name","text"]);
     let changes = json!({"type":"object","properties":{"assets":assets,"physics":{"type":["object","null"]},"animation":{"type":["object","null"]},"parameters":{"type":"object"},"shapes":{"type":"object"},"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
-    add("simulate","Step a saved native discrete rigid scene (box, sphere, cylinder, ccd:false). Returns poses, velocities, contacts, solver counters and a final render patch when within scene bounds. Read only.",
+    add("simulate","Step a saved native rigid scene (CCD for moving spheres, set ccd:false for discrete boxes and cylinders). Returns poses, velocities, contacts, solver counters and a final render patch when within scene bounds. Read only.",
         json!({"revision":rev,"changes":changes,"steps":{"type":"integer","minimum":1,"maximum":10000},"stride":{"type":"integer","minimum":1,"maximum":10000,"description":"Sample every N ticks. Defaults to the last tick. Initial and final frames always included."}}),&["steps"]);
     let seconds = json!({"type":"number","minimum":0,"description":"Playback seconds"});
     add(

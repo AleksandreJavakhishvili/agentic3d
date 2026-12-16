@@ -5,6 +5,12 @@ use agentic3d_rigid::world::{Body, Shape as Collider, World};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Timing {
+    Entry,
+}
+
 fn dt() -> f64 {
     1. / 120.
 }
@@ -22,6 +28,8 @@ fn friction() -> f64 {
 #[serde(deny_unknown_fields)]
 pub(super) struct Config {
     backend: String,
+    #[serde(default, rename = "contactTiming", deserialize_with = "present")]
+    timing: Option<Timing>,
     #[serde(default = "gravity")]
     gravity: Vector,
     #[serde(default = "dt")]
@@ -83,11 +91,6 @@ impl Config {
                     _ => return Err(format!("Unsupported collider for {name}")),
                 };
                 let mass = if kind == "dynamic" {
-                    if spec.ccd != Some(false) {
-                        return Err(format!(
-                            "{name} requires explicit ccd:false for discrete simulation"
-                        ));
-                    }
                     Some(spec.mass.unwrap_or(1.))
                 } else {
                     if spec.mass.is_some()
@@ -101,6 +104,7 @@ impl Config {
                 };
                 bodies.push(Body {
                     shape,
+                    ccd: mass.is_some() && spec.ccd.unwrap_or(true),
                     mass,
                     half: part.dimensions.map(|v| 0.5 * v),
                     position: part.position,
@@ -116,7 +120,10 @@ impl Config {
         if bodies.len() != self.bodies.len() {
             return Err("Expected fixed or dynamic body".into());
         }
-        Ok((names, World::new(bodies, self.gravity)?))
+        Ok((
+            names,
+            World::with_timing(bodies, self.gravity, self.timing.is_some())?,
+        ))
     }
 }
 
@@ -133,6 +140,13 @@ fn angles([x, y, z, w]: [f64; 4]) -> Vector {
         ((2. * (y * z + x * w)).atan2(1. - 2. * (x * x + z * z)), 0.)
     };
     [rx, sy.clamp(-1., 1.).asin(), rz].map(f64::to_degrees)
+}
+
+pub(super) fn budget(world: &World, n: usize) -> Result<(), &'static str> {
+    if world.stats.substeps * n * n > 20_000_000 {
+        return Err("Adaptive simulation work budget exceeded");
+    }
+    Ok(())
 }
 
 pub(super) struct Run<'a> {
@@ -191,7 +205,7 @@ pub(crate) fn simulate(
         contacts.clear();
         if tick > 0 {
             for _ in 0..config.substeps {
-                world.step(h)?;
+                world.step_observed(h, |w, _| budget(w, names.len()))?;
                 for (a, b) in world.contacts() {
                     let mut pair = [names[a], names[b]];
                     pair.sort();
@@ -248,7 +262,7 @@ pub(crate) fn simulate(
     Ok(
         json!({"revision":revision,"backend":"native","steps":steps,"dt":config.dt,"substeps":config.substeps,"frames":frames,"contactSpans":spans,
       "changes":patch,
-      "diagnostics":{"velocityPasses":d.passes,"velocityLimitHits":d.limit_hits,"normalBlocks":d.normal_blocks,"frictionBlocks":d.friction_blocks,"frictionBudgetHits":d.budget_hits}}),
+      "diagnostics":{"substeps":d.substeps,"sphereSplits":d.sphere_splits,"velocityPasses":d.passes,"velocityLimitHits":d.limit_hits,"normalBlocks":d.normal_blocks,"frictionBlocks":d.friction_blocks,"frictionBudgetHits":d.budget_hits}}),
     )
 }
 
@@ -262,7 +276,7 @@ mod tests {
             ("/physics/backend", json!("rapier")),
             ("/physics/bodies/marble/shape", json!("box")),
             ("/physics/bodies/tray/type", json!("kinematic")),
-            ("/physics/bodies/marble/ccd", json!(true)),
+            ("/physics/bodies/marble/ccd", json!("unknown")),
             ("/physics/bodies/marble/mass", json!(0)),
             ("/physics/substeps", json!(9)),
         ] {
@@ -275,7 +289,33 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("ccd");
-        assert!(simulate(1, &scene, 1, 1).is_err());
+        assert!(simulate(1, &scene, 1, 1).is_ok());
+    }
+    #[test]
+    fn continuous_hit_includes_the_rebound_within_one_tick() {
+        let mut scene: Value = serde_json::from_str(TRAY).unwrap();
+        scene["physics"]["gravity"] = json!([0, 0, 0]);
+        scene["physics"]["contactTiming"] = json!("entry");
+        scene["physics"]["substeps"] = json!(1);
+        scene["parts"]["marble"]["position"] = json!([-40, 0, 10]);
+        let bodies = &mut scene["physics"]["bodies"];
+        bodies["stop"]["restitution"] = json!(1);
+        bodies["marble"]["velocity"] = json!([18000, 0, 0]);
+        bodies["marble"]["restitution"] = json!(1);
+        let discrete = simulate(1, &scene, 1, 1).unwrap();
+        assert!(discrete["contactSpans"].as_array().unwrap().is_empty());
+        scene["physics"]["bodies"]["marble"]["ccd"] = json!(true);
+        let hit = simulate(1, &scene, 1, 1).unwrap();
+        let end = &hit["frames"][1]["motion"]["marble"];
+        assert_eq!(hit["diagnostics"]["sphereSplits"], 1);
+        assert_eq!(hit["contactSpans"][0]["pair"], json!(["marble", "stop"]));
+        assert!((end["centerMm"][0].as_f64().unwrap() + 14.).abs() < 1e-9);
+        assert_eq!(end["velocityMmS"][0], -18000.);
+        scene["physics"]["bodies"]["marble"]["velocity"] = json!([500000, 0, 0]);
+        assert!(simulate(1, &scene, 1, 1).unwrap_err().contains("512"));
+        scene["parts"]["marble"]["shape"] = json!("box");
+        scene["physics"]["bodies"]["marble"]["shape"] = json!("box");
+        assert!(simulate(1, &scene, 1, 1).unwrap_err().contains("spherical"));
     }
     #[test]
     fn out_of_bounds_motion_preserves_samples_without_a_render_patch() {

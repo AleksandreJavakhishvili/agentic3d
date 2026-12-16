@@ -38,7 +38,7 @@ async function checkClip(asset, scene, result) {
   const [clip] = gltf.animations
   const moving = Object.values(scene.physics.bodies).filter((b) => b.type === 'dynamic')
   assert.equal(clip.tracks.length, moving.length * 2)
-  for (const track of clip.tracks) assert.equal(track.times.length, result.steps * result.substeps + 1)
+  for (const track of clip.tracks) assert.equal(track.times.length, result.diagnostics.substeps + 1)
   const mixer = new AnimationMixer(gltf.scene)
   const action = mixer.clipAction(clip).setLoop(LoopOnce, 1)
   action.clampWhenFinished = true
@@ -108,6 +108,39 @@ try {
     scene.physics.bodies.marble.velocity = [0, 0, 0]
     await check(scene, 80)
   }
+  for (const timing of [undefined, 'entry']) {
+    const scene = structuredClone(tray)
+    scene.physics.bodies.marble.ccd = true
+    if (timing) scene.physics.contactTiming = timing
+    await check(scene, 90)
+  }
+  const fast = structuredClone(tray)
+  fast.physics.gravity = [0, 0, 0]
+  fast.physics.substeps = 1
+  fast.physics.contactTiming = 'entry'
+  fast.parts.marble.position = [-40, 0, 10]
+  Object.assign(fast.physics.bodies.marble, { velocity: [18000, 0, 0], ccd: true, restitution: 1 })
+  fast.physics.bodies.stop.restitution = 1
+  await check(fast, 1)
+  // The stop face is at 54 mm. The ball centre travels from -40 to 48
+  // before the perfectly elastic impact, then returns 62 mm within tick 1.
+  const fastClip = await loadGlb(run('export_glb', { motion: { steps: 1 } }).asset)
+  const translation = fastClip.animations[0].tracks.find((t) => t.name.endsWith('.position'))
+  const impact = translation.times.indexOf(Math.fround(88 / 18000))
+  assert.ok(impact > 0 && impact < translation.times.length - 1)
+  assert.equal(translation.values[impact * 3], 48)
+  assert.equal(translation.values.at(-3), -14)
+  for (const shape of ['sphere', 'cylinder']) {
+    const scene = structuredClone(fast)
+    scene.physics.bodies.stop.shape = scene.parts.stop.shape = shape
+    scene.parts.stop.dimensions = [12, 12, 12]
+    await check(scene, 1)
+  }
+  const pair = structuredClone(fast)
+  pair.physics.bodies.stop = { ...pair.physics.bodies.marble, velocity: [-18000, 0, 0] }
+  pair.parts.stop.shape = 'sphere'
+  pair.parts.stop.dimensions = [12, 12, 12]
+  await check(pair, 1)
   // More than 64 simultaneous contacts exercises paging and sweep ordering.
   const dense = structuredClone(tray)
   delete dense.parts.stop

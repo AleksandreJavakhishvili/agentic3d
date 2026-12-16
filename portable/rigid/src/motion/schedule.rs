@@ -5,8 +5,8 @@
 //! Times are in grid cells except base and duration (seconds).
 use super::{torque, vec3, PROPS};
 use crate::{dot, LIMIT};
-const HEADER: usize = 16;
-const BODY: usize = PROPS + 24;
+pub(crate) const HEADER: usize = 16;
+pub(crate) const BODY: usize = PROPS + 24;
 const MOTOR: usize = 12;
 const MAX: f64 = 512.;
 

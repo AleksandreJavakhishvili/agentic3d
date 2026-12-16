@@ -201,22 +201,35 @@ pub(super) fn encode(
                 return Err("Animation exceeds one million GLB samples".into());
             }
             let mut times = Vec::new();
-            for i in 0..count {
-                if i > 0 {
-                    run.world.step(run.h)?
-                }
-                times.push((i as f64 * run.h) as f32);
-                for ((_, positions, rotations, previous), body) in tracks
-                    .iter_mut()
-                    .zip(run.world.bodies().filter(|b| b.mass.is_some()))
-                {
-                    let v = body.position.map(|x| x as f32);
-                    if !v.iter().all(|x| x.is_finite()) {
-                        return Err("Physics exceeds GLB coordinate precision".into());
+            let mut record =
+                |world: &agentic3d_rigid::world::World, time: f64| -> Result<(), &'static str> {
+                    crate::scene::physics::budget(world, run.names.len())?;
+                    if (times.len() + 1) * tracks.len() * 2 > 1_000_000 {
+                        return Err("Animation exceeds one million GLB samples");
                     }
-                    positions.extend(v);
-                    rotations.extend(continuous(body.orientation, previous));
-                }
+                    let stamp = time as f32;
+                    if times.last().is_some_and(|&t| t >= stamp) {
+                        return Err("GLB time precision exhausted at adaptive collision");
+                    }
+                    times.push(stamp);
+                    for ((_, positions, rotations, previous), body) in tracks
+                        .iter_mut()
+                        .zip(world.bodies().filter(|b| b.mass.is_some()))
+                    {
+                        let v = body.position.map(|x| x as f32);
+                        if !v.iter().all(|x| x.is_finite()) {
+                            return Err("Physics exceeds GLB coordinate precision");
+                        }
+                        positions.extend(v);
+                        rotations.extend(continuous(body.orientation, previous));
+                    }
+                    Ok(())
+                };
+            record(&run.world, 0.)?;
+            for i in 0..count - 1 {
+                run.world.step_observed(run.h, |world, fraction| {
+                    record(world, (i as f64 + fraction) * run.h)
+                })?;
             }
             let input = buffer.motion_stream(&times, 1);
             for (name, positions, rotations, _) in tracks {

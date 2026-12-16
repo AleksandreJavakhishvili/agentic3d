@@ -416,7 +416,7 @@ fn simulate_and_render_saved_physics_without_node() {
         json!({"jsonrpc":"2.0","method":"tools/call","id":1,"params":{"name":"simulate","arguments":args}}).to_string()
     };
     let mut bad = scene["physics"].clone();
-    bad["bodies"]["marble"]["ccd"] = json!(true);
+    bad["bodies"]["marble"]["ccd"] = json!("invalid");
     let replies = run(
         &home,
         &[],

@@ -7,11 +7,11 @@ use crate::{
     hypot, LIMIT, PAD, SCRATCH,
 };
 
-const STRIDE: usize = 21;
-const CCD: u32 = 1;
+pub(crate) const STRIDE: usize = 21;
+pub(crate) const CCD: u32 = 1;
 const MESH: u32 = 2;
 const ARC: u32 = 4;
-const CYLINDER: u32 = 8;
+pub(crate) const CYLINDER: u32 = 8;
 const SLOP: f64 = 1e-8;
 
 // center, orientation, half sizes, linear and quadratic travel, sphere radius,
