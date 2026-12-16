@@ -8,6 +8,8 @@ mod plate;
 pub(crate) use generators::{describe_generators, normalize};
 pub mod glb;
 pub mod render;
+#[cfg(feature = "desktop")]
+mod viewport;
 pub use asset::obj::import_obj;
 use asset::Asset;
 use serde::de::{self, MapAccess, Visitor};

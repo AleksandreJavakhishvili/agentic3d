@@ -1,6 +1,32 @@
 # Agentic3D for macOS, Windows and Linux
 
-## Package a standalone game
+## Native Rust player
+
+Build the optional windowed player with Rust and a C++20 compiler. No Node, Electron or browser is required. Run these commands from the repository root in a graphical session. Use the .exe suffix on Windows. Linux uses X11. The macOS arm64 window and keyboard have been tested locally.
+
+```sh
+cargo build --locked --release --manifest-path native-agent/Cargo.toml --features desktop
+native-agent/target/release/agentic3d play examples/cargo-push.json
+```
+
+Hold the right arrow to push the crate into the dock. Arrow keys or WASD move, Space sends an action, P pauses, R restarts and Escape closes the game. On macOS, use P before switching apps. The simulation uses the scene's fixed timestep and caps accumulated time after a display stall.
+
+Pass a recording to play it in the window and close on completion. An optional final argument saves the last frame to a new PNG. The process prints the same outcome, event log and final positions as [headless replay](../native-agent/README.md#replay-a-game-without-node).
+
+```sh
+native-agent/target/release/agentic3d play examples/cargo-push.json examples/replays/cargo-push.json cargo-win.png
+```
+
+To create a local macOS app with a bundled scene, install jq and use a new output path. The script builds the player, checks one idle tick and signs the bundle locally. This build is ad hoc signed and has no notarization.
+
+```sh
+tools/package-native-game.sh examples/cargo-push.json "Cargo Push.app"
+open "Cargo Push.app"
+```
+
+The player supports the same rigid sandbox subset as `replay_game`. It uses a 960 × 640 CPU rasterizer, the authored orthographic camera, the strongest light as a directional source and a shadow map. Materials use opaque preview shading. Glass transmission, multiple lights and depth of field require the offline renderer. The preview accepts up to 500,000 triangles and one million instanced vertices. Run `cargo test --locked --manifest-path native-agent/Cargo.toml --features desktop` for display-independent depth, movement, restart and replay tests.
+
+## Package a standalone game with Electron
 
 Install Node 24 and stable Rust on the target host. Run `npm ci` and `node node_modules/electron/install.js` to install dependencies and the matching Electron binary. Run `rustup target add wasm32-unknown-unknown` once. A sandbox scene and optional input recording produce an offline app. For a reproducible example, run
 

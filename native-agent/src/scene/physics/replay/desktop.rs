@@ -1,0 +1,236 @@
+//! Optional native desktop front end. Input is sampled on the fixed simulation
+//! clock. The display can skip frames without changing recorded commands.
+use super::{duration, load, Axes, Object, Session, Value};
+use crate::scene::viewport::{View, HEIGHT, WIDTH};
+use font8x8::{UnicodeFonts, BASIC_FONTS};
+use minifb::{Key, KeyRepeat, Window, WindowOptions};
+use std::{fs, io::BufWriter, path::PathBuf, time::Instant};
+
+pub(crate) fn bundled() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    if dir.file_name()? != "MacOS" || dir.parent()?.file_name()? != "Contents" {
+        return None;
+    }
+    let file = dir.parent()?.join("Resources/game.json");
+    file.is_file().then_some(file)
+}
+fn read(path: PathBuf) -> Result<Value, String> {
+    let file = fs::File::open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if file.metadata().map_err(|e| e.to_string())?.len() > crate::MAX_SOURCE as u64 {
+        return Err("Game file exceeds 32 MB".into());
+    }
+    serde_json::from_reader(std::io::BufReader::new(file)).map_err(|e| e.to_string())
+}
+fn text(pixels: &mut [u32], x: usize, y: usize, scale: usize, color: u32, message: &str) {
+    for (i, ch) in message.chars().enumerate() {
+        let left = x + i * 9 * scale;
+        if left + 8 * scale > WIDTH || y + 8 * scale > HEIGHT {
+            break;
+        }
+        let glyph = BASIC_FONTS
+            .get(ch)
+            .unwrap_or_else(|| BASIC_FONTS.get('?').unwrap());
+        for (j, bits) in glyph.iter().enumerate() {
+            for k in 0..8 {
+                if bits & (1 << k) == 0 {
+                    continue;
+                }
+                for r in 0..scale {
+                    let offset = (y + j * scale + r) * WIDTH + left + k * scale;
+                    pixels[offset..offset + scale].fill(color);
+                }
+            }
+        }
+    }
+}
+fn hud(pixels: &mut [u32], name: &str, s: &Session, paused: bool) {
+    let (state, color) = match s.status {
+        "won" => ("WON", 0x65e7c3),
+        "lost" => ("LOST", 0xff816f),
+        _ if paused => ("PAUSED", 0xffcf69),
+        _ => ("LIVE", 0x65e7c3),
+    };
+    pixels[..WIDTH * 64].fill(0x101e30);
+    pixels[WIDTH * (HEIGHT - 54)..].fill(0x101e30);
+    text(
+        pixels,
+        28,
+        24,
+        2,
+        0xf3f7ff,
+        &name.chars().take(28).collect::<String>(),
+    );
+    text(pixels, 565, 24, 2, color, state);
+    text(
+        pixels,
+        710,
+        28,
+        1,
+        0xb6cbe2,
+        &format!("SCORE  {} / {}", s.state.score, s.game.goal),
+    );
+    text(
+        pixels,
+        28,
+        HEIGHT - 33,
+        1,
+        0xd1e3f6,
+        &s.game.instructions.chars().take(67).collect::<String>(),
+    );
+    text(
+        pixels,
+        655,
+        HEIGHT - 33,
+        1,
+        0x94b1d1,
+        "P  PAUSE   R  RESET   ESC  EXIT",
+    );
+}
+fn capture(path: &str, pixels: &[u32]) -> Result<(), String> {
+    let out = fs::File::create_new(path).map_err(|e| format!("{path}: {e}"))?;
+    let mut encoder = png::Encoder::new(BufWriter::new(out), WIDTH as u32, HEIGHT as u32);
+    encoder.set_color(png::ColorType::Rgb);
+    let mut w = encoder.write_header().map_err(|e| e.to_string())?;
+    let rgb: Vec<_> = pixels
+        .iter()
+        .flat_map(|v| [(v >> 16) as u8, (v >> 8) as u8, *v as u8])
+        .collect();
+    w.write_image_data(&rgb).map_err(|e| e.to_string())?;
+    w.finish().map_err(|e| e.to_string())
+}
+fn axis(window: &Window, negative: [Key; 2], positive: [Key; 2]) -> f64 {
+    let pressed = |keys: [Key; 2]| keys.into_iter().any(|k| window.is_key_down(k)) as u8 as f64;
+    pressed(positive) - pressed(negative)
+}
+pub(crate) fn launch(args: &[String]) -> Result<(), String> {
+    if args.len() > 3 {
+        return Err("Use play SCENE [RECORDING [PNG]]".into());
+    }
+    let path = args
+        .first()
+        .map(PathBuf::from)
+        .or_else(bundled)
+        .ok_or("Missing game path")?;
+    let (scene, game) = load(read(path)?)?;
+    let mut commands = Vec::new();
+    if let Some(file) = args.get(1) {
+        let recording = read(file.into())?;
+        let inputs: Vec<Object<Axes>> =
+            serde_json::from_value(recording["inputs"].clone()).map_err(|e| e.to_string())?;
+        if !(1..=10000).contains(&duration(&inputs)?) {
+            return Err("Expected 1..10000 ticks".into());
+        }
+        for Object(input) in inputs {
+            commands.resize(
+                commands.len() + input.ticks as usize,
+                (input.axes()?, input.action),
+            );
+        }
+    }
+    let steps = commands.len().max(1) as u64;
+    let mut session = Session::new(&scene, &game, steps)?;
+    let mut view = View::new(&scene)?;
+    let mut window = Window::new(&scene.name, WIDTH, HEIGHT, WindowOptions::default())
+        .map_err(|e| e.to_string())?;
+    window.set_target_fps(60);
+    let mut last = Instant::now();
+    let dt = session.run.config.dt;
+    let mut elapsed = 0.;
+    let mut paused = false;
+    let mut edge = false;
+    while window.is_open() && !window.is_key_down(Key::Escape) {
+        let now = Instant::now();
+        // minifb 0.28 reports both macOS main-window transitions as inactive.
+        // Keep manual pause available there.
+        let active = cfg!(target_os = "macos") || window.is_active() || !commands.is_empty();
+        if window.is_key_pressed(Key::R, KeyRepeat::No) {
+            session = Session::new(&scene, &game, steps)?;
+            elapsed = 0.;
+            paused = false;
+            edge = false;
+        }
+        if window.is_key_pressed(Key::P, KeyRepeat::No) {
+            paused = !paused;
+        }
+        if active && !paused && session.status == "playing" {
+            elapsed += now.duration_since(last).as_secs_f64().min(0.1);
+            edge |= window.is_key_pressed(Key::Space, KeyRepeat::No);
+            let axes = [
+                axis(&window, [Key::Left, Key::A], [Key::Right, Key::D]),
+                axis(&window, [Key::Down, Key::S], [Key::Up, Key::W]),
+            ];
+            // Live play has no finite recording duration. Bound work per display
+            // frame instead of exhausting the entire replay budget over time.
+            if commands.is_empty() {
+                session.run.world.stats.substeps = 0;
+                session.work = 0;
+            }
+            while elapsed >= dt && session.status == "playing" {
+                let (xy, action) = if commands.is_empty() {
+                    (axes, edge || window.is_key_down(Key::Space))
+                } else if let Some(&cmd) = commands.get(session.tick as usize) {
+                    cmd
+                } else {
+                    break;
+                };
+                session.step(xy, action)?;
+                edge = false;
+                elapsed -= dt;
+            }
+        } else {
+            edge = false;
+        }
+        last = now;
+        view.draw(&session.run.names, &session.run.world)?;
+        hud(&mut view.pixels, &scene.name, &session, paused || !active);
+        window
+            .update_with_buffer(&view.pixels, WIDTH, HEIGHT)
+            .map_err(|e| e.to_string())?;
+        if !commands.is_empty() && (session.tick == steps || session.status != "playing") {
+            if let Some(path) = args.get(2) {
+                capture(path, &view.pixels)?;
+            }
+            break;
+        }
+    }
+    if !commands.is_empty() && session.status == "playing" && session.tick < steps {
+        return Err("Window closed before playback finished".into());
+    }
+    println!("{}", session.report());
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scene::physics::replay;
+    use serde_json::json;
+    #[test]
+    fn live_input_reaches_the_recorded_pose_and_restart_restores_pixels() {
+        let source: Value =
+            serde_json::from_str(include_str!("../../../../../examples/cargo-push.json")).unwrap();
+        let expected =
+            replay::play(&json!({"scene":source,"inputs":[{"x":1,"y":0,"ticks":240}]})).unwrap();
+        let (scene, game) = load(source).unwrap();
+        let mut session = Session::new(&scene, &game, 1).unwrap();
+        let mut view = View::new(&scene).unwrap();
+        view.draw(&session.run.names, &session.run.world).unwrap();
+        let start = view.pixels.clone();
+        let tug = HEIGHT / 2 * WIDTH + 305;
+        let red = |color: u32| color >> 16;
+        assert!(red(start[tug]) > 180);
+        for _ in 0..240 {
+            session.step([1., 0.], false).unwrap();
+        }
+        assert_eq!(session.report(), expected);
+        view.draw(&session.run.names, &session.run.world).unwrap();
+        assert!(red(view.pixels[tug]) < 80);
+        assert!(red(view.pixels[HEIGHT / 2 * WIDTH + 605]) > 180);
+        let reset = Session::new(&scene, &game, 1).unwrap();
+        view.draw(&reset.run.names, &reset.run.world).unwrap();
+        assert_eq!(reset.tick, 0);
+        assert!(reset.events.0.is_empty());
+        assert!(start == view.pixels);
+    }
+}

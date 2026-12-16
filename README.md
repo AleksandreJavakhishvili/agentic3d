@@ -129,7 +129,9 @@ npm run study
 npm run dev
 ```
 
-For a standalone sandbox game, run `npm run desktop:game -- examples/return-trip.json examples/replays/return-trip.json`. See [desktop game packaging](docs/DESKTOP.md).
+To play Cargo Push directly in a native Rust window, run `cargo run --release --locked --manifest-path native-agent/Cargo.toml --features desktop -- play examples/cargo-push.json`. Hold the right arrow to dock the crate. See [native desktop](docs/DESKTOP.md#native-rust-player) for supported games and macOS packaging.
+
+For the full Electron sandbox host, run `npm run desktop:game -- examples/return-trip.json examples/replays/return-trip.json`. See [desktop game packaging](docs/DESKTOP.md).
 
 For desktop builds, ensure the Electron binary has been downloaded with `node node_modules/electron/install.js` if npm skipped its install script. Run `npm run desktop` and `npm run desktop:test`. This local build is ad hoc signed. See [desktop details](docs/DESKTOP.md).
 

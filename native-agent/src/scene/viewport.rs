@@ -1,0 +1,270 @@
+//! Fixed-camera, orthographic CPU preview. Meshes and world transforms are
+//! shared with the offline renderer. Only the lighting and raster pass differ.
+use super::{
+    asset::{cross, unit},
+    color, evaluate,
+    render::{basis, fill_normals},
+    world_pose, Frame, Pose, Scene, Vector,
+};
+use crate::display::srgb;
+use agentic3d_rigid::world::World;
+use std::collections::BTreeMap;
+
+pub(super) const WIDTH: usize = 960;
+pub(super) const HEIGHT: usize = 640;
+const SHADOW: usize = 512;
+fn dot(a: Vector, b: Vector) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+struct Projection {
+    axes: [Vector; 3],
+    center: Vector,
+    scale: f64,
+    width: usize,
+    height: usize,
+}
+impl Projection {
+    fn project(&self, p: Vector) -> Vector {
+        let delta = std::array::from_fn(|k| p[k] - self.center[k]);
+        let [x, y, z] = self.axes.map(|a| dot(delta, a) * self.scale);
+        [self.width as f64 * 0.5 + x, self.height as f64 * 0.5 - y, z]
+    }
+}
+#[derive(Clone, Copy)]
+struct Vertex {
+    screen: Vector,
+    shadow: Vector,
+    rgb: Vector,
+}
+pub(super) struct View<'a> {
+    frame: Frame<'a>,
+    scene: &'a Scene,
+    camera: Projection,
+    light: Projection,
+    light_rgb: Vector,
+    depth: Vec<f64>,
+    shadow: Vec<f64>,
+    pub pixels: Vec<u32>,
+    vertices: Vec<Vertex>,
+    indices: Vec<[usize; 3]>,
+}
+impl<'a> View<'a> {
+    pub fn new(scene: &'a Scene) -> Result<Self, String> {
+        let mut frame = evaluate(scene, None)?;
+        let mut triangles = 0;
+        let mut vertices = 0;
+        for part in &frame.instances {
+            let mesh = &frame.meshes[&part.mesh];
+            triangles += mesh.indices.len() / 3;
+            vertices += mesh.positions.len();
+        }
+        if triangles > 500000 || vertices > 1000000 {
+            return Err("Desktop preview exceeds mesh budget".into());
+        }
+        for mesh in frame.meshes.values_mut() {
+            fill_normals(mesh);
+        }
+        let c = &scene.camera.0;
+        let camera = Projection {
+            axes: basis(c.eye, c.target, 0.)?,
+            center: c.target,
+            scale: HEIGHT as f64 / c.span,
+            width: WIDTH,
+            height: HEIGHT,
+        };
+        let key = scene
+            .lights
+            .values()
+            .max_by(|a, b| a.power.total_cmp(&b.power));
+        let (axes, light_rgb) = if let Some(l) = key {
+            let rgb = color(&l.color)?;
+            let strength = (l.power / 4000.).sqrt().min(3.);
+            (
+                basis(l.position, l.target, l.roll)?,
+                std::array::from_fn(|k| rgb[k] * strength),
+            )
+        } else {
+            (basis([-1., -1., 2.], [0.; 3], 0.)?, [1.; 3])
+        };
+        let light = Projection {
+            axes,
+            center: c.target,
+            scale: SHADOW as f64 / (c.span * 2.),
+            width: SHADOW,
+            height: SHADOW,
+        };
+        Ok(Self {
+            scene,
+            frame,
+            camera,
+            light,
+            light_rgb,
+            depth: vec![0.; WIDTH * HEIGHT],
+            shadow: vec![0.; SHADOW * SHADOW],
+            pixels: vec![0; WIDTH * HEIGHT],
+            vertices: Vec::with_capacity(vertices),
+            indices: Vec::with_capacity(triangles),
+        })
+    }
+    pub fn draw(&mut self, names: &[&'a str], world: &World) -> Result<(), String> {
+        self.vertices.clear();
+        self.indices.clear();
+        let mut poses = BTreeMap::new();
+        for (&name, b) in names.iter().zip(world.bodies()) {
+            poses.insert(
+                name,
+                Some(Pose {
+                    origin: b.position,
+                    axes: b.axes(),
+                }),
+            );
+        }
+        let half = unit(std::array::from_fn(|k| {
+            -self.light.axes[2][k] - self.camera.axes[2][k]
+        }))
+        .unwrap_or_default();
+        for part in &self.frame.instances {
+            let mesh = &self.frame.meshes[&part.mesh];
+            let pose = world_pose(&part.name, &self.scene.parts, &mut poses)?;
+            let mat = &self.scene.materials[part.material];
+            let base = color(&mat.color)?;
+            let start = self.vertices.len();
+            for i in 0..mesh.positions.len() {
+                let (p, n) = mesh.vertex_world(i, pose, part.dimensions);
+                let diffuse = (-dot(n, self.light.axes[2])).max(0.);
+                let spec = dot(n, half).max(0.).powf(8. + 80. * (1. - mat.roughness));
+                let mut rgb = [0.; 3];
+                for k in 0..3 {
+                    let value = base[k] * (0.28 + 0.1 * n[2] + 0.83 * diffuse * self.light_rgb[k])
+                        + spec * if mat.kind == "metal" { 0.5 } else { 0.06 };
+                    rgb[k] = srgb(value * 2f64.powf(self.scene.exposure))? as f64;
+                }
+                self.vertices.push(Vertex {
+                    screen: self.camera.project(p),
+                    shadow: self.light.project(p),
+                    rgb,
+                });
+            }
+            for t in mesh.indices.chunks_exact(3) {
+                self.indices
+                    .push([t[0], t[1], t[2]].map(|i| start + i as usize));
+            }
+        }
+        self.shadow.fill(f64::INFINITY);
+        self.depth.fill(f64::INFINITY);
+        self.pixels.fill(0x0b1422);
+        for &ids in &self.indices {
+            raster(
+                &self.light,
+                ids.map(|i| self.vertices[i].shadow),
+                &mut self.shadow,
+                |_, _| {},
+            );
+        }
+        for &ids in &self.indices {
+            let v = ids.map(|i| self.vertices[i]);
+            // Compare each shadow tap to the receiver plane at the sample
+            // center. A fixed bias alone leaves stripes on oblique surfaces.
+            let [nx, ny, nz] = cross(v[0].shadow, v[1].shadow, v[2].shadow);
+            let slope = if nz.abs() > 1e-9 {
+                [-nx / nz, -ny / nz]
+            } else {
+                [0.; 2]
+            };
+
+            raster(
+                &self.camera,
+                v.map(|a| a.screen),
+                &mut self.depth,
+                |idx, w| {
+                    let interpolate = |a: Vector, b: Vector, c: Vector| -> Vector {
+                        std::array::from_fn(|k| a[k] * w[0] + b[k] * w[1] + c[k] * w[2])
+                    };
+                    let [x, y, z] = interpolate(v[0].shadow, v[1].shadow, v[2].shadow);
+                    let mut shade = 1.;
+                    if x >= 1. && y >= 1. && x < (SHADOW - 1) as f64 && y < (SHADOW - 1) as f64 {
+                        for row in y as usize - 1..=y as usize + 1 {
+                            let row_z = z + slope[1] * (row as f64 + 0.5 - y);
+                            for col in x as usize - 1..=x as usize + 1 {
+                                let receiver = row_z + slope[0] * (col as f64 + 0.5 - x);
+                                if receiver > self.shadow[row * SHADOW + col] + 0.03 {
+                                    shade -= 0.045;
+                                }
+                            }
+                        }
+                    }
+                    let [r, g, b] =
+                        interpolate(v[0].rgb, v[1].rgb, v[2].rgb).map(|c| (c * shade) as u32);
+                    self.pixels[idx] = (r << 16) | (g << 8) | b;
+                },
+            );
+        }
+        Ok(())
+    }
+}
+
+// Orthographic projection preserves barycentric weights in screen space.
+fn raster(
+    view: &Projection,
+    [a, b, c]: [Vector; 3],
+    depth: &mut [f64],
+    mut write: impl FnMut(usize, Vector),
+) {
+    let det = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+    if det.abs() < 1e-10 {
+        return;
+    }
+    let bound = |k: usize, max: usize| {
+        (a[k].min(b[k]).min(c[k]) as usize)..(a[k].max(b[k]).max(c[k]).ceil() as usize).min(max)
+    };
+    for y in bound(1, view.height) {
+        let dy = y as f64 + 0.5 - c[1];
+        for x in bound(0, view.width) {
+            let dx = x as f64 + 0.5 - c[0];
+            let u = ((b[1] - c[1]) * dx + (c[0] - b[0]) * dy) / det;
+            let v = ((c[1] - a[1]) * dx + (a[0] - c[0]) * dy) / det;
+            let w = 1. - u - v;
+            if u.min(v).min(w) < -1e-9 {
+                continue;
+            }
+            let z = u * a[2] + v * b[2] + w * c[2];
+            let idx = y * view.width + x;
+            if z < depth[idx] {
+                depth[idx] = z;
+                write(idx, [u, v, w]);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn depth_clipping_and_reversed_winding() {
+        let projection = Projection {
+            axes: [[0.; 3]; 3],
+            center: [0.; 3],
+            scale: 1.,
+            width: 4,
+            height: 4,
+        };
+        let mut depth = [f64::INFINITY; 16];
+        let mut pixels = [0; 16];
+        for (z, tag) in [(4., 1), (1., 2), (3., 3)] {
+            let mut triangle = [[-1., -1., z], [4., -1., z], [-1., 4., z]];
+            if tag == 2 {
+                triangle.reverse();
+            }
+            raster(&projection, triangle, &mut depth, |i, w| {
+                assert!((w.iter().sum::<f64>() - 1.).abs() < 1e-12);
+                pixels[i] = tag;
+            });
+        }
+        assert_eq!(pixels[0], 2);
+        assert_eq!(pixels[15], 0);
+        raster(&projection, [[1.; 3]; 3], &mut depth, |_, _| {
+            panic!("degenerate triangle")
+        });
+    }
+}

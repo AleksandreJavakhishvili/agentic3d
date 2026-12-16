@@ -35,6 +35,11 @@ pub struct Body {
     pub restitution: f64,
 }
 impl Body {
+    /// World-space directions of the three local body axes.
+    pub fn axes(&self) -> [V; 3] {
+        [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]].map(|axis| rotate(self.orientation, axis))
+    }
+
     fn pose(&self, row: &mut [f64]) {
         row[..3].copy_from_slice(&self.position);
         row[3..7].copy_from_slice(&self.orientation);

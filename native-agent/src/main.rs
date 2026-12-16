@@ -271,6 +271,12 @@ fn read_input(limit: usize) -> Result<String, String> {
 fn main() -> Result<(), String> {
     let args = env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
+        #[cfg(feature = "desktop")]
+        [cmd, rest @ ..] if cmd == "play" => scene::physics::replay::desktop::launch(rest),
+        #[cfg(feature = "desktop")]
+        [] if scene::physics::replay::desktop::bundled().is_some() => {
+            scene::physics::replay::desktop::launch(&[])
+        }
         [] => serve().map_err(|e| e.to_string()),
         [cmd] if cmd == "compile_glb" => {
             let source = read_input(MAX_SOURCE)?;

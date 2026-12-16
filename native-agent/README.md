@@ -78,6 +78,10 @@ jq '{revision:2,steps:20,stride:1,changes:{physics:(.physics |
     examples/native-tray.json | "$agent" simulate - | jq '.frames[2].motion.marble'
 ```
 
+## Play in a native window
+
+The optional [desktop build](../docs/DESKTOP.md#native-rust-player) runs the same Rust session interactively with keyboard controls, a software 3D viewport and recording playback. Default CLI and MCP builds omit window dependencies.
+
 ## Replay a game without Node
 
 Use `replay_game` through CLI or MCP with an inline scene and input runs. It reads no project history and writes no files. For example, run this from the repository root after building the release executable.

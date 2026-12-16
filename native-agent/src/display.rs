@@ -112,7 +112,7 @@ fn filmic(rgb: [f64; 3]) -> [f64; 3] {
     [r, g, b].map(|x| white - chroma * ((peak - x) / peak))
 }
 
-fn srgb(x: f64) -> Result<u8, String> {
+pub(crate) fn srgb(x: f64) -> Result<u8, String> {
     if !x.is_finite() {
         return Err("Nonfinite display value".into());
     }

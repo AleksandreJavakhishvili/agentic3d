@@ -14,7 +14,7 @@ fn response() -> f64 {
     10.
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone, Copy)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Settings {
     speed: f64,

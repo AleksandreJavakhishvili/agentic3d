@@ -20,7 +20,7 @@ unsafe extern "C" {
         capacity: usize,
     ) -> u32;
 }
-fn basis(position: Vector, target: Vector, roll: f64) -> Result<[Vector; 3], String> {
+pub(super) fn basis(position: Vector, target: Vector, roll: f64) -> Result<[Vector; 3], String> {
     let forward =
         unit(std::array::from_fn(|i| target[i] - position[i])).ok_or("Invalid view direction")?;
     let axis = if forward[2].abs() > 0.999999 {
@@ -35,7 +35,7 @@ fn basis(position: Vector, target: Vector, roll: f64) -> Result<[Vector; 3], Str
     Ok([right, cross([0.; 3], right, forward), forward])
 }
 
-fn fill_normals(g: &mut Geometry) {
+pub(super) fn fill_normals(g: &mut Geometry) {
     if !g.normals.is_empty() {
         return;
     }
@@ -50,6 +50,24 @@ fn fill_normals(g: &mut Geometry) {
     }
     for n in &mut g.normals {
         *n = unit(n.map(f64::from)).unwrap_or_default().map(|x| x as f32);
+    }
+}
+impl Geometry {
+    pub(super) fn vertex_world(
+        &self,
+        i: usize,
+        pose: super::Pose,
+        dimensions: Vector,
+    ) -> (Vector, Vector) {
+        let delta = pose.rotate(std::array::from_fn(|k| {
+            self.positions[i][k] as f64 * dimensions[k]
+        }));
+        let position = std::array::from_fn(|k| pose.origin[k] + delta[k]);
+        let normal = unit(pose.rotate(std::array::from_fn(|k| {
+            self.normals[i][k] as f64 / dimensions[k]
+        })))
+        .unwrap_or_default();
+        (position, normal)
     }
 }
 fn word(x: f64) -> u32 {
@@ -117,14 +135,8 @@ fn encode(scene: &Scene, source: &Value, options: &Settings) -> Result<Vec<u32>,
         fill_normals(mesh);
         let material = materials[part.material] as f64;
         for &i in &mesh.indices {
-            let p = mesh.positions[i as usize];
-            let n = mesh.normals[i as usize];
-            let delta = pose.rotate(std::array::from_fn(|k| p[k] as f64 * part.dimensions[k]));
-            let position: Vector = std::array::from_fn(|k| pose.origin[k] + delta[k]);
+            let (position, normal) = mesh.vertex_world(i as usize, pose, part.dimensions);
             bottom = bottom.min(position[2]);
-            let normal =
-                unit(pose.rotate(std::array::from_fn(|k| n[k] as f64 / part.dimensions[k])))
-                    .unwrap_or_default();
             data[cursor..cursor + 4].copy_from_slice(&vec4(position, material));
             let dst = cursor + vertices * 4;
             data[dst..dst + 4].copy_from_slice(&vec4(normal, 0.));
