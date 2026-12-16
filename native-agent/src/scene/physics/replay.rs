@@ -1,0 +1,260 @@
+//! Read-only game replay over the same rigid Run used by simulate and GLB.
+use super::{
+    control::{Axes, Settings},
+    json, parse, present, valid_load, At, BTreeMap, BTreeSet, Deserialize, Object, Point, Run,
+    Value, Vector,
+};
+use agentic3d_rigid::game::{Decision, State, Status};
+use std::collections::VecDeque;
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Game {
+    mode: String,
+    player: String,
+    instructions: String,
+    goal: i64,
+    entities: BTreeMap<String, Object<Entity>>,
+    rules: Vec<Object<Rule>>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Entity {
+    #[serde(default, deserialize_with = "present")]
+    controller: Option<Object<Settings>>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct Rule {
+    on: Trigger,
+    #[serde(default)]
+    once: bool,
+    #[serde(default, deserialize_with = "present")]
+    min_score: Option<i64>,
+    #[serde(default, deserialize_with = "present")]
+    touching: Option<[String; 2]>,
+    actions: Vec<Action>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, tag = "type", rename_all = "lowercase")]
+enum Trigger {
+    Contact { entity: String, other: String },
+    Timer { ticks: u64 },
+    Action {},
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, tag = "type", rename_all = "lowercase")]
+enum Action {
+    Score {
+        amount: i32,
+    },
+    Finish {
+        status: String,
+    },
+    Impulse {
+        target: String,
+        vector: Vector,
+        #[serde(default, deserialize_with = "present")]
+        at: Option<At>,
+    },
+}
+fn pair<'a>(a: &'a str, b: &'a str) -> [&'a str; 2] {
+    if a < b {
+        [a, b]
+    } else {
+        [b, a]
+    }
+}
+#[derive(Default)]
+struct Events(VecDeque<Value>);
+impl Events {
+    fn emit(&mut self, tick: u64, kind: &str, entity: &str, other: Option<&str>) {
+        if self.0.len() == 128 {
+            self.0.pop_front();
+        }
+        let mut e = json!({"type":kind,"tick":tick,"entity":entity});
+        if let Some(b) = other {
+            e["other"] = json!(b);
+        }
+        self.0.push_back(e);
+    }
+}
+pub(crate) fn play(args: &Value) -> Result<Value, String> {
+    let mut source = args["scene"].clone();
+    let game = source
+        .as_object_mut()
+        .and_then(|s| s.remove("game"))
+        .ok_or("Expected scene.game")?;
+    let Object(game): Object<Game> =
+        serde_json::from_value(game).map_err(|e| format!("Unsupported game: {e}"))?;
+    if game.mode != "sandbox"
+        || !(1..=180).contains(&game.instructions.trim().encode_utf16().count())
+        || !(1..=1000000).contains(&game.goal)
+        || game.rules.len() > 256
+    {
+        return Err("Expected sandbox game with instructions, goal and at most 256 rules".into());
+    }
+    let inputs: Vec<Object<Axes>> =
+        serde_json::from_value(args["inputs"].clone()).map_err(|e| e.to_string())?;
+    let mut steps = 0;
+    for Object(input) in &inputs {
+        input.axes()?;
+        steps += input.ticks;
+    }
+    let scene = parse(&source.to_string())?;
+    let mut run = Run::new(&scene, steps, None)?;
+    let ids: BTreeMap<_, _> = run
+        .names
+        .iter()
+        .copied()
+        .enumerate()
+        .map(|(i, name)| (name, i))
+        .collect();
+    let dynamic = |name: &str| {
+        run.config
+            .bodies
+            .get(name)
+            .is_some_and(|b| b.kind == "dynamic")
+    };
+    if !dynamic(&game.player) {
+        return Err("Expected dynamic player".into());
+    }
+    let mut drivers = Vec::new();
+    for (name, Object(entity)) in game.entities {
+        if !scene.parts.contains_key(&name) {
+            return Err(format!("Unknown entity {name}"));
+        }
+        if let Some(Object(settings)) = entity.controller {
+            drivers.push(settings.bind(
+                *ids.get(name.as_str()).ok_or("Missing controller body")?,
+                &run.world,
+            )?);
+        }
+    }
+    let valid_pair = |a: &str, b: &str| a != b && ids.contains_key(a) && ids.contains_key(b);
+    for Object(rule) in &game.rules {
+        let valid = match &rule.on {
+            Trigger::Contact { entity, other } => valid_pair(entity, other),
+            Trigger::Timer { ticks } => (1..=10000000).contains(ticks),
+            Trigger::Action {} => true,
+        };
+        if !valid
+            || rule
+                .touching
+                .as_ref()
+                .is_some_and(|[a, b]| !valid_pair(a, b))
+            || rule
+                .min_score
+                .is_some_and(|s| s.unsigned_abs() > 9007199254740991)
+            || !(1..=32).contains(&rule.actions.len())
+        {
+            return Err("Invalid game rule".into());
+        }
+        for action in &rule.actions {
+            let valid = match action {
+                Action::Score { amount } => (-10000..=10000).contains(amount),
+                Action::Finish { status } => matches!(status.as_str(), "won" | "lost"),
+                Action::Impulse { target, vector, at } => {
+                    dynamic(target) && valid_load(*vector, *at)
+                }
+            };
+            if !valid {
+                return Err("Invalid game action".into());
+            }
+        }
+    }
+    let mut events = Events::default();
+    let mut state = State::default();
+    let mut previous = BTreeSet::new();
+    let mut tick = 0;
+    let mut status = "playing";
+    let mut work = 0;
+    'play: for Object(input) in inputs {
+        let axes = input.axes()?;
+        for _ in 0..input.ticks {
+            tick += 1;
+            let pressed = state.begin(input.action);
+            for driver in &mut drivers {
+                driver.apply(&mut run.world, run.config.dt, axes)?;
+            }
+            let contacts = run.advance(tick)?;
+            for &[a, b] in contacts.difference(&previous) {
+                events.emit(tick, "contact", a, Some(b));
+            }
+            if pressed {
+                events.emit(tick, "action", &game.player, None);
+            }
+            'rules: for (index, Object(rule)) in game.rules.iter().enumerate() {
+                let source = match &rule.on {
+                    Trigger::Contact { entity, other } => {
+                        let p = pair(entity, other);
+                        if !contacts.contains(&p) || previous.contains(&p) {
+                            continue;
+                        }
+                        entity
+                    }
+                    Trigger::Timer { ticks } if tick % ticks == 0 => &game.player,
+                    Trigger::Action {} if pressed => &game.player,
+                    _ => continue,
+                };
+                let touching = rule
+                    .touching
+                    .as_ref()
+                    .is_none_or(|[a, b]| contacts.contains(&pair(a, b)));
+                if state.gate(index as u8, rule.min_score.unwrap_or(i64::MIN), touching)
+                    != Decision::Fired
+                {
+                    continue;
+                }
+                if rule.once {
+                    state.spend(index as u8);
+                }
+                if matches!(rule.on, Trigger::Timer { .. }) {
+                    events.emit(tick, "timer", source, None);
+                }
+                for action in &rule.actions {
+                    work += 1;
+                    if work > 1000000 {
+                        return Err("Game action budget exceeded".into());
+                    }
+                    match action {
+                        Action::Score { amount } => {
+                            state.award(*amount);
+                            events.emit(tick, "score", source, None);
+                        }
+                        Action::Finish { status } => {
+                            state.finish(if status == "won" {
+                                Status::Won
+                            } else {
+                                Status::Lost
+                            });
+                            break 'rules;
+                        }
+                        Action::Impulse { target, vector, at } => {
+                            run.world.impulse(
+                                ids[target.as_str()],
+                                *vector,
+                                at.map(Point::from),
+                            )?;
+                            events.emit(tick, "impulse", target, None);
+                        }
+                    }
+                }
+            }
+            previous = contacts;
+            status = match state.end(game.goal) {
+                Status::Won => "won",
+                Status::Lost => "lost",
+                Status::Playing => continue,
+            };
+            events.emit(tick, status, &game.player, None);
+            break 'play;
+        }
+    }
+    let mut positions = json!({});
+    for (name, body) in run.names.iter().zip(run.world.bodies()) {
+        positions[*name] = json!(body.position);
+    }
+    Ok(
+        json!({"status":status,"ticks":tick,"score":state.score,"events":events.0,"centersMm":positions}),
+    )
+}

@@ -78,9 +78,25 @@ jq '{revision:2,steps:20,stride:1,changes:{physics:(.physics |
     examples/native-tray.json | "$agent" simulate - | jq '.frames[2].motion.marble'
 ```
 
+## Replay a game without Node
+
+Use `replay_game` through CLI or MCP with an inline scene and input runs. It reads no project history and writes no files. For example, run this from the repository root after building the release executable.
+
+```sh
+jq --slurpfile replay examples/replays/cargo-push.json \
+  '{scene:., inputs:$replay[0].inputs}' examples/cargo-push.json |
+  native-agent/target/release/agentic3d replay_game -
+```
+
+The tug first contacts the crate at tick 29. At tick 165 the crate touches the dock, scores one point and wins. The result contains `status`, `ticks`, `score`, the last 128 `events` and final body positions in `centersMm`. Setting the recording's x axis to zero leaves the game playing after all 240 ticks.
+
+The standalone player accepts unanimated native rigid assemblies with a dynamic player. Its sandbox fields are `mode`, `player`, `instructions`, `goal`, `entities` and `rules`. Each entity can have a directional controller. Every controller receives the same input. Use 1–10,000 ticks total and 1–600 per input run. An optional boolean `action` triggers on a new press. Contact rules fire when a pair first touches, and timer rules fire on multiples of their period.
+
+Rules support `once`, `minScore` and `touching`, with score, finish and impulse actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, sensors, other actions, cameras that follow the player and vehicle or walking controllers.
+
 ## Replay directional input
 
-Pass the same recording to `simulate` and `export_glb` using CLI or MCP. This example extracts the physics scene and the tug controller from Cargo Push. The tug reaches the crate at tick 29 and the crate reaches the dock at tick 165. The native simulation continues for all 240 ticks because scoring and win rules belong to the game host.
+Pass the same recording to `simulate` and `export_glb` using CLI or MCP. This example extracts the physics scene and the tug controller from Cargo Push. The tug reaches the crate at tick 29 and the crate reaches the dock at tick 165. This physics-only export runs all 240 ticks. Use `replay_game` above to stop at a win or loss.
 
 ```sh
 export AGENTIC3D_HOME="$(mktemp -d)"

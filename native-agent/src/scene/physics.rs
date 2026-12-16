@@ -1,4 +1,5 @@
 pub(crate) mod control;
+pub(crate) mod replay;
 use super::{
     json, parse, present, quaternion, records, Names, Object, Scene, Shape, Value, Vector,
 };
@@ -177,6 +178,15 @@ impl<'a> Schedule<'a> {
     }
 }
 
+fn valid_load(vector: Vector, at: Option<At>) -> bool {
+    let valid = |v: Vector| v.iter().all(|x| x.abs() <= 1e6);
+    valid(vector)
+        && !at.is_some_and(|v| {
+            !valid(match v {
+                At::World(p) | At::Local(p) => p,
+            })
+        })
+}
 impl Config {
     pub(super) fn world<'a>(&'a self, scene: &Scene) -> Result<(Vec<&'a str>, World), String> {
         if self.backend != "native" || scene.generator != "assembly" || scene.animation.is_some() {
@@ -247,7 +257,7 @@ impl Config {
         if self.forces.len() > 4096 || self.impulses.len() > 4096 {
             return Err("Expected at most 4096 forces and 4096 impulses".into());
         }
-        let valid = |v: Vector| v.iter().all(|x| x.abs() <= 1e6);
+
         let forces = self
             .forces
             .iter()
@@ -261,12 +271,7 @@ impl Config {
                 || start == 0
                 || end < start
                 || end > 9007199254740991
-                || !valid(vector)
-                || at.is_some_and(|v| {
-                    !valid(match v {
-                        At::World(p) | At::Local(p) => p,
-                    })
-                })
+                || !valid_load(vector, at)
             {
                 return Err(format!("Invalid load schedule or dynamic target {target}"));
             }
@@ -333,6 +338,20 @@ impl<'a> Run<'a> {
         }
         self.schedule.prepare(&mut self.world, tick)
     }
+    fn advance(&mut self, tick: u64) -> Result<BTreeSet<[&'a str; 2]>, &'static str> {
+        self.prepare_tick(tick)?;
+        let mut contacts = BTreeSet::new();
+        for _ in 0..self.config.substeps {
+            self.world
+                .step_observed(self.h, |w, _| budget(w, self.names.len()))?;
+            for (a, b) in self.world.contacts() {
+                let mut pair = [self.names[a], self.names[b]];
+                pair.sort();
+                contacts.insert(pair);
+            }
+        }
+        Ok(contacts)
+    }
     pub fn substeps(&self) -> u64 {
         u64::from(self.config.substeps)
     }
@@ -352,7 +371,7 @@ pub(crate) fn simulate(
     let mut run = Run::new(&scene, steps, control)?;
     let names = run.names.clone();
     let config = run.config;
-    let h = run.h;
+
     if names.len() as u64 * (1 + steps.div_ceil(stride)) > 10000 {
         return Err("Simulation sample budget exceeded. Increase stride.".into());
     }
@@ -363,18 +382,8 @@ pub(crate) fn simulate(
     let mut pairs = 0;
 
     for tick in 0..=steps {
-        contacts.clear();
         if tick > 0 {
-            run.prepare_tick(tick)?;
-            let world = &mut run.world;
-            for _ in 0..config.substeps {
-                world.step_observed(h, |w, _| budget(w, names.len()))?;
-                for (a, b) in world.contacts() {
-                    let mut pair = [names[a], names[b]];
-                    pair.sort();
-                    contacts.insert(pair);
-                }
-            }
+            contacts = run.advance(tick)?;
         }
         // Track contiguous contact ticks independently of pose decimation.
         for &pair in &contacts {

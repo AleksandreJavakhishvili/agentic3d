@@ -457,3 +457,63 @@ fn simulate_and_render_saved_physics_without_node() {
     );
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn play_inline_sandbox_without_node() {
+    let home = workspace();
+    let source: Value =
+        serde_json::from_str(include_str!("../../examples/cargo-push.json")).unwrap();
+    let route: Value =
+        serde_json::from_str(include_str!("../../examples/replays/cargo-push.json")).unwrap();
+    let args = json!({"scene":source,"inputs":route["inputs"]});
+    let cli: Value =
+        serde_json::from_str(&run(&home, &["replay_game", "-"], &args.to_string())).unwrap();
+    assert_eq!(cli["status"], "won");
+    assert_eq!(cli["ticks"], 165);
+    assert_eq!(cli["score"], 1);
+    assert_eq!(cli["events"][0]["tick"], 29);
+    assert_eq!(cli["events"][3]["type"], "won");
+    let request = |arguments: Value| {
+        json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"replay_game","arguments":arguments}}).to_string()
+    };
+    let mut requests = Vec::new();
+    for (path, bad) in [
+        ("/scene/game/player", json!("dock")),
+        ("/scene/game/rules/0/on/other", json!("missing")),
+        ("/scene/game/rules/0/on", json!({"type":"timer","ticks":0})),
+        (
+            "/scene/game/rules/0/actions/0",
+            json!({"type":"reset","target":"tug"}),
+        ),
+        ("/inputs/0/ticks", json!(601)),
+        ("/inputs/0/x", json!(1.1)),
+    ] {
+        let mut invalid = args.clone();
+        *invalid.pointer_mut(path).unwrap() = bad;
+        requests.push(request(invalid));
+    }
+    let mut idle = args.clone();
+    idle["inputs"][0]["x"] = json!(0);
+    requests.push(request(idle));
+    requests.push(request(args));
+    let output = run(&home, &[], &requests.join("\n"));
+    let lines: Vec<Value> = output
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(lines.len(), requests.len());
+    for line in &lines[..6] {
+        assert_eq!(line["result"]["isError"], true);
+    }
+    let read = |i: usize| {
+        serde_json::from_str::<Value>(lines[i]["result"]["content"][0]["text"].as_str().unwrap())
+            .unwrap()
+    };
+    let idle = read(6);
+    assert_eq!(idle["status"], "playing");
+    assert_eq!(idle["ticks"], 240);
+    assert_eq!(idle["score"], 0);
+    assert_eq!(read(7), cli);
+    assert_eq!(fs::read_dir(&home).unwrap().count(), 0);
+    fs::remove_dir_all(home).unwrap();
+}

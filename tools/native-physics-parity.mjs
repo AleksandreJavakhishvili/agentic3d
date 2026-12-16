@@ -118,6 +118,24 @@ const addon = nativeRigid(),
   nativeStep = addon.world_v3
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
 const browser = variableBatch('world_v3', wasm)
+const nativeGame = addon.game_v1
+const gameKernel = fixedBatch('game_v1', 16, wasm)
+let transitions = 0
+addon.game_v1 = (packet) => {
+  gameKernel.packet.set(packet)
+  assert.equal(nativeGame(packet), 0)
+  assert.equal(gameKernel.run(), 0)
+  assert.deepEqual(gameKernel.packet, packet)
+  transitions++
+  return 0
+}
+function checkGame(scene, inputs, snapshot) {
+  const { status, ticks, score, events, transforms } = snapshot
+  const { centersMm, ...report } = run('replay_game', { scene, inputs })
+  assert.deepEqual(report, { status, ticks, score, events })
+  for (const [name, body] of Object.entries(scene.physics.bodies))
+    if (body.type === 'dynamic') compare(centersMm[name], transforms[name].slice(12, 15), name)
+}
 const nativeController = addon.controller_v1
 let controllerTicks = 0
 const directional = fixedBatch('controller_v1', 8, wasm)
@@ -384,6 +402,7 @@ try {
         ticks++
         return false
       })
+      checkGame(cargo, sequence, session.snapshot())
       if (sequence === inputs) {
         assert.equal(session.snapshot().status, 'won')
         assert.equal(result.contactSpans.find((s) => s.pair.join('/') === 'crate/dock').firstStep, 165)
@@ -393,8 +412,56 @@ try {
     }
   }
   assert.equal(controllerTicks, 250)
-  console.log(JSON.stringify({ scenes: base - 1, ticks, intervals, impulses, controllerTicks, peak }))
+  const timed = structuredClone(cargo)
+  timed.game.goal = 3
+  timed.game.rules = [
+    {
+      on: { type: 'action' },
+      actions: [
+        { type: 'score', amount: 1 },
+        { type: 'impulse', target: 'crate', vector: [3, 0, 0] },
+      ],
+    },
+    {
+      on: { type: 'timer', ticks: 1 },
+      once: true,
+      minScore: 1,
+      actions: [{ type: 'score', amount: 1 }],
+    },
+    {
+      on: { type: 'timer', ticks: 1 },
+      touching: ['crate', 'dock'],
+      actions: [{ type: 'finish', status: 'won' }],
+    },
+    {
+      on: { type: 'timer', ticks: 1 },
+      minScore: 3,
+      actions: [
+        { type: 'finish', status: 'lost' },
+        { type: 'score', amount: 20 },
+      ],
+    },
+  ]
+  const taps = [
+    { x: 0, y: 0, action: true, ticks: 3 },
+    { x: 0, y: 0, ticks: 2 },
+    { x: 0, y: 0, action: true, ticks: 10 },
+  ]
+  const play = await createSession(evaluate(timed))
+  try {
+    runInputs(play, taps)
+    assert.deepEqual(play.outcome(), { ticks: 6, score: 3, status: 'lost' })
+    checkGame(timed, taps, play.snapshot())
+    ticks += 6
+  } finally {
+    play.free()
+  }
+  assert.ok(transitions > 500)
+  console.log(
+    JSON.stringify({ scenes: base, ticks, intervals, impulses, controllerTicks, transitions, peak }),
+  )
 } finally {
+  addon.game_v1 = nativeGame
   addon.controller_v1 = nativeController
   addon.impulse_v1 = nativeImpulse
   addon.world_v3 = nativeStep

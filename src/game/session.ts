@@ -1,3 +1,4 @@
+import { gameState } from './state.js'
 import { fixedBatch } from '../physics/rigid-runtime.js'
 import { rigSampler } from '../animation.js'
 import { rigMotion } from '../characters/skin.js'
@@ -156,14 +157,12 @@ export async function createSession(frame: Frame, observer?: Observer) {
   }
   const { dt } = world
   let closed = false,
-    pressed = false,
-    ticks = 0,
-    score = 0
+    ticks = 0
+  const rules = gameState(game.goal)
   let status: 'playing' | 'won' | 'lost' = 'playing'
   let poses = transforms()
   const hidden = new Set<string>(),
-    inside = new Set<string>(),
-    spent = new Set<number>()
+    inside = new Set<string>()
   const player = bodies[game.player]
   const vehicle = player.type === 'dynamic' && player.vehicle
   const walking = player.type === 'kinematic' && player.walk
@@ -204,8 +203,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       throw Error('Invalid input axis')
     ticks++
     let snap = false
-    const action = !!input.action && !pressed
-    pressed = !!input.action
+    const action = rules.begin(!!input.action)
     if (directional) {
       const p = directional.packet
       p[0] = dt
@@ -329,13 +327,11 @@ export async function createSession(frame: Frame, observer?: Observer) {
           break
         }
       }
-      let decision: RuleDecision = spent.has(index)
-        ? 'once'
-        : minScore !== undefined && score < minScore
-          ? 'minScore'
-          : required && !contacts.has(pairKey(...required))
-            ? 'touching'
-            : 'fired'
+      let decision: RuleDecision = rules.gate(
+        index,
+        minScore,
+        !required || contacts.has(pairKey(...required)),
+      )
       // Query after earlier actions, so a door opened in this tick immediately
       // stops blocking later rules. A disabled source cannot establish clearance.
       let result: ProbeResult | undefined
@@ -362,17 +358,18 @@ export async function createSession(frame: Frame, observer?: Observer) {
         push,
       )
       if (decision !== 'fired') continue
-      if (once) spent.add(index)
+      if (once) rules.spend(index)
       const source = 'entity' in on ? on.entity : (transit?.hit.body ?? game.player)
       if (on.type === 'timer') emit('timer', source)
       for (const a of actions) {
         switch (a.type) {
           case 'score':
-            score += a.amount
+            rules.award(a.amount)
             emit('score', source)
             break
           case 'finish':
-            status = a.status
+            rules.finish(a.status)
+            status = rules.end()
             break
           case 'reset':
             world.reset(a.target)
@@ -420,7 +417,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
       if (status !== 'playing') break
     }
     follow?.advance(point(tracked), snap)
-    if (status === 'playing' && score >= game.goal) status = 'won'
+    status = rules.end()
     if (status !== 'playing') emit(status, game.player)
   }
   let hiddenCache: readonly string[] | undefined
@@ -443,7 +440,7 @@ export async function createSession(frame: Frame, observer?: Observer) {
     return hiddenCache
   }
   function outcome() {
-    return { ticks, status, score }
+    return { ticks, status, score: rules.score }
   }
   function snapshot() {
     return {
