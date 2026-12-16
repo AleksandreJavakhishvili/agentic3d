@@ -11,8 +11,8 @@ use crate::{dot, drive, friction, normal, packet_index as index, LIMIT};
 // Then six velocities per body, followed by motor descriptors and terms.
 // Motor: axis, diagonal, gain, demand, speed, external load, effort,
 // applied, stopped, load estimate, limit flag and (axis, weight) count.
-const HEADER: usize = 10;
-const ROW: usize = 24;
+pub(crate) const HEADER: usize = 10;
+pub(crate) const ROW: usize = 24;
 const MOTOR: usize = 12;
 
 struct Motor {

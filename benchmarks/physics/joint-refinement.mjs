@@ -8,6 +8,20 @@ if (!process.argv[2]) throw Error('Pass a baseline studio checkout')
 const old = await import(pathToFileURL(resolve(process.argv[2], 'src/physics.ts')).href)
 const hosts = [old.openPhysics, openPhysics]
 
+async function medians(run) {
+  const samples = [[], []]
+  for (let i = 0; i < 20; i++) {
+    for (const index of i % 2 ? [1, 0] : [0, 1]) {
+      const { ms } = await run(index)
+      if (i >= 6) samples[index].push(ms)
+    }
+  }
+  return samples.map((values) => {
+    values.sort((a, b) => a - b)
+    return +((values[6] + values[7]) / 2).toFixed(3)
+  })
+}
+
 for (const count of [4, 32]) {
   const { scene, names } = payloadChain(count)
   const frame = evaluate(scene)
@@ -32,17 +46,7 @@ for (const count of [4, 32]) {
   assert.deepEqual(after.trace, before.trace)
   assert.deepEqual(after.stats, before.stats)
   assert.ok(after.stats.normalBlocks > 0)
-  const samples = [[], []]
-  for (let i = 0; i < 20; i++) {
-    for (const index of i % 2 ? [1, 0] : [0, 1]) {
-      const { ms } = await run(index)
-      if (i >= 6) samples[index].push(ms)
-    }
-  }
-  const [previous, current] = samples.map((values) => {
-    values.sort((a, b) => a - b)
-    return +((values[6] + values[7]) / 2).toFixed(3)
-  })
+  const [previous, current] = await medians(run)
   console.log(
     JSON.stringify({
       count,
@@ -142,7 +146,23 @@ if (process.argv.includes('--projection')) {
       }
       const { jointDriftBlocks, jointProjectionLimitHits } = worlds[1].diagnostics()
       assert.ok(kind === 'rotor' ? jointDriftBlocks > 0 : jointProjectionLimitHits > 0)
-      console.log(JSON.stringify({ kind, ticks, jointDriftBlocks, jointProjectionLimitHits }))
+      let medianMs
+      if (kind === 'rotor') {
+        const [previous, current] = await medians(async (index) => {
+          const trial = await hosts[index](frame)
+          try {
+            const start = performance.now()
+            for (let i = 0; i < ticks; i++) trial.step()
+            const ms = performance.now() - start
+            assert.equal(trial.diagnostics().jointDriftBlocks, jointDriftBlocks)
+            return { ms }
+          } finally {
+            trial.free()
+          }
+        })
+        medianMs = { previous, current }
+      }
+      console.log(JSON.stringify({ kind, ticks, jointDriftBlocks, jointProjectionLimitHits, medianMs }))
     } finally {
       for (const w of worlds) w.free()
     }

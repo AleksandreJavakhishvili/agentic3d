@@ -137,9 +137,13 @@ function chain(dt = 0.25) {
   }
   return p
 }
-function sweep(input: Float64Array, status: number) {
+function sweep(
+  input: Float64Array,
+  status: number,
+  kernel: 'projection_v1' | 'projection_v2' = 'projection_v1',
+) {
   const results = [undefined, wasm].map((module) => {
-    const batch = fixedBatch('projection_v1', input.length, module)
+    const batch = fixedBatch(kernel, input.length, module)
     batch.packet.set(input)
     assert.equal(batch.run(), status)
     return batch.packet.slice()
@@ -224,5 +228,57 @@ test('batched stops use the current hinge twist or slider travel without velocit
       kind === 2 ? 2 * Math.atan2(result[moving + 26], result[moving + 29]) : result[moving + 23]
     assert.ok(Math.abs(travel - 0.25) < 1e-12)
     assert.deepEqual(result.slice(moving + 30, moving + 36), new Float64Array(6))
+  }
+})
+
+function coupledChain(dt: number) {
+  const input = chain(dt)
+  const p = new Float64Array(input.length + 4 * 3 + 6)
+  p.set(input)
+  for (let i = 0; i < 3; i++) p[input.length + i * 4 + 3] = 1
+  return p
+}
+test('one Rust call repairs coupled chains with or without physical drift', () => {
+  for (const dt of [0, 0.25]) {
+    const result = sweep(coupledChain(dt), 0, 'projection_v2')
+    const counters = result.slice(-6)
+    assert.deepEqual(Array.from(counters.slice(0, 3)), dt ? [1, 0, 0] : [0, 1, 0])
+    assert.ok(counters[3] > 0)
+    assert.equal(result[4], 0)
+    for (let i = 0; i < 3; i++) {
+      const at = body + i * stride
+      assert.ok(Math.abs(result[at + 23] - 2) < 1e-12)
+      assert.ok(Math.abs(result[at + 30] - (dt ? (2 - 2 * i) / dt : 0)) < 1e-12)
+    }
+  }
+})
+test('rejected coupled solve leaves sequential poses intact and reports the fallback', () => {
+  const p = coupledChain(0)
+  p[body + 22] = p[body + 2 * stride + 22] = 0
+  const result = sweep(p, 0, 'projection_v2')
+  const v1 = p.slice(0, -18)
+  const sequential = sweep(sweep(v1, 2), 0)
+  assert.deepEqual(result.slice(0, v1.length), sequential)
+  assert.deepEqual(Array.from(result.slice(-6, -3)), [0, 0, 1])
+})
+test('disabled and disconnected endpoints cannot produce spurious coupled corrections', () => {
+  const p = coupledChain(0.25)
+  p[body + 36] = 0
+  const result = sweep(p, 0, 'projection_v2')
+  assert.deepEqual(Array.from(result.slice(-6)), [0, 0, 0, 0, 0, 0])
+  assert.equal(result[body + 23], 0)
+  assert.equal(result[body + stride + 23], 3)
+})
+test('v2 requires a complete clock start, initial orientations and counter storage', () => {
+  const p = coupledChain(0.1)
+  sweep(p.slice(0, -1), -1, 'projection_v2')
+  for (const [at, value] of [
+    [3, 4],
+    [p.length - 15, 0],
+    [p.length - 12, NaN],
+  ]) {
+    const invalid = p.slice()
+    invalid[at] = value
+    sweep(invalid, -1, 'projection_v2')
   }
 })

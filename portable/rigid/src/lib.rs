@@ -479,6 +479,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| joint::mount::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn projection_v2() -> i32 {
+        PACKET.with_borrow_mut(|p| joint::projection::run_v2(p))
+    }
+    #[no_mangle]
     pub extern "C" fn projection_v1() -> i32 {
         PACKET.with_borrow_mut(|p| joint::projection::run(p))
     }
@@ -1003,6 +1007,11 @@ pub fn coupled_v2(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "mount_v1")]
 pub fn mount_v1(packet: Packet<'_>) -> i32 {
     joint::mount::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "projection_v2")]
+pub fn projection_v2(packet: Packet<'_>) -> i32 {
+    joint::projection::run_v2(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "projection_v1")]

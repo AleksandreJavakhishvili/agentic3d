@@ -32,6 +32,33 @@ fn endpoint(dest: &mut [f64], body: &[f64], anchor: &[f64]) {
     dest[33..40].copy_from_slice(anchor);
 }
 
+mod refinement;
+pub(crate) use refinement::run_v2;
+
+fn geometry(
+    j: &[f64],
+    bodies: &[f64],
+    a: usize,
+    b: usize,
+    geom: &mut [f64; 240],
+) -> Result<(usize, f64), i32> {
+    geom[0] = j[0];
+    endpoint(&mut geom[1..], &bodies[a..], &j[7..14]);
+    endpoint(&mut geom[41..], &bodies[b..], &j[14..21]);
+    let status = mount::run(geom);
+    if status != 0 {
+        return Err(status);
+    }
+    let locks = geom[95] as usize;
+    let value = if j[0] == 3. {
+        geom[94]
+    } else if j[4] == 1. {
+        hinge(geom[90], geom[93])
+    } else {
+        0.
+    };
+    Ok((locks, value))
+}
 fn sweep(p: &mut [f64]) -> Result<i32, i32> {
     if p.len() < 6 {
         return Err(-1);
@@ -96,21 +123,7 @@ fn sweep(p: &mut [f64]) -> Result<i32, i32> {
                 repeat[group] = 0.;
                 continue;
             }
-            geom[0] = j[0];
-            endpoint(&mut geom[1..], &bodies[a..], &j[7..14]);
-            endpoint(&mut geom[41..], &bodies[b..], &j[14..21]);
-            let status = mount::run(&mut geom);
-            if status != 0 {
-                return Err(status);
-            }
-            let locks = geom[95] as usize;
-            let value = if j[0] == 3. {
-                geom[94]
-            } else if j[4] == 1. {
-                hinge(geom[90], geom[93])
-            } else {
-                0.
-            };
+            let (locks, value) = geometry(j, bodies, a, b, &mut geom)?;
             for k in 0..locks {
                 correction[10 + k] = geom[228 + 2 * k];
             }

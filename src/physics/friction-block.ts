@@ -19,8 +19,7 @@ export function refineFriction(contacts: Contact[], stats?: Stats, joints: Elast
   return correctRows(joints, contacts, stats, undefined, [], true)
 }
 
-// Displacements use the same solver on proxy bodies without recording
-// live reactions. The interval only enters the nonlinear motor law.
+// The interval only enters the nonlinear motor law.
 export function correctRows(
   rows: (ElasticRow & { record?: () => void })[],
   contacts: Contact[],
@@ -82,7 +81,6 @@ export function correctRows(
   }
   if (!code) return false
   readVelocities(ids, p, velocities)
-  if (h === undefined && !forceFriction) return true
   for (const [i, axis] of axes.entries()) axis.seedApplied(p[10 + 24 * i + 22])
   for (const row of rows) row.record?.()
   at = start

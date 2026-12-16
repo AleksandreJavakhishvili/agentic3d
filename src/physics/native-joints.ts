@@ -1,7 +1,6 @@
 import type { projectionCounters } from './joint-residual.js'
 import { contactGroups, type jointContacts } from './contact-groups.js'
 import { correctRows, type CoupledMotor } from './friction-block.js'
-import type { ElasticRow } from './normal-block.js'
 import { packInertia } from './motion.js'
 import { fixedBatch, variableBatch } from './rigid-runtime.js'
 import { indexContacts, packContactAxes, packContactState, readContacts, type BodyIds } from './relax.js'
@@ -47,8 +46,6 @@ function restingRows(contacts: ReturnType<typeof constraint>[]) {
 
 type Change = { linear: Vector3; first: Vector3; second: Vector3 }
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
-
-let displacementBatch: ReturnType<typeof variableBatch> | undefined
 
 function writeBody(body: Body, p: Float64Array, pose: number, speed: number) {
   body.position.toArray(p, pose)
@@ -121,19 +118,10 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     }
     // Use the original mount Jacobian for a simultaneous correction.
     // ImpulseRow pushes its first body positively, hence the reversed order.
-    function equation(
-      left: Body,
-      right: Body,
-      target: number,
-      sign = 0,
-      prior = 0,
-      maxImpulse?: number,
-    ) {
+    function equation(target: number, sign = 0, prior = 0, maxImpulse?: number) {
       const direction = new Vector3().fromArray(basis, start + (angular ? 6 : 0))
       if (sign < 0) direction.negate()
-      const normal = angular
-        ? angularRow(right, left, direction)
-        : impulseRow(right, left, rb, armA, direction)
+      const normal = angular ? angularRow(b, a, direction) : impulseRow(b, a, rb, armA, direction)
       normal.seedApplied(prior)
       return {
         normal,
@@ -217,22 +205,20 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       motor!.maxEffort * axial!.diagonal,
     )
   }
-  // With a time interval these are velocity rows. Without one, solve
-  // displacements on proxy bodies, including any existing penetration.
-  function equations(left: Body, right: Body, h?: number) {
-    const rows = locked.map((r) => r.equation(left, right, h ? 0 : -r.error))
-    if (h && axial && driveCap) {
+  function equations(h: number) {
+    const rows = locked.map((r) => r.equation(0))
+    if (axial && driveCap) {
       // Rust updates the nonlinear tangent on each trial.
       const target = integrated ? 0 : driveTarget / driveGain
-      const r = axial.equation(left, right, target, 0, applied / axial.diagonal, driveCap)
+      const r = axial.equation(target, 0, applied / axial.diagonal, driveCap)
       r.compliance = integrated ? 0 : axial.diagonal / (h * driveGain)
       rows.push(r)
     }
-    if (axial && limits && !(h && mode && !driveCap)) {
-      const load = h ? stopped / axial.diagonal : 0
+    if (axial && limits && !(mode && !driveCap)) {
+      const load = stopped / axial.diagonal
       rows.push(
-        axial.equation(left, right, h ? lower(h) : limits[0] - value, 1, Math.max(0, load)),
-        axial.equation(left, right, h ? -upper(h) : value - limits[1], -1, Math.max(0, -load)),
+        axial.equation(lower(h), 1, Math.max(0, load)),
+        axial.equation(-upper(h), -1, Math.max(0, -load)),
       )
     }
     return rows
@@ -566,75 +552,6 @@ function jointIterations() {
   }
 }
 
-function jointGroups(constraints: ReturnType<typeof block>[]) {
-  return contactGroups(constraints, (c) => [c.a, c.b].filter((body) => body.invMass))
-}
-
-// Solve J dq = -error on temporary bodies. Only a curvature solve has
-// a starting inertia and a corresponding physical velocity correction.
-function solveDisplacements(
-  stats: ProjectionStats,
-  build: (proxy: (body: Body) => Body) => ElasticRow[],
-  drift?: { initial: Map<Body, Quaternion>; h: number },
-) {
-  const copies = new Map<Body, Body>()
-  function proxy(body: Body) {
-    let copy = copies.get(body)
-    if (!copy) {
-      copy = { ...body, velocity: new Vector3(), spin: new Vector3() }
-      if (drift) {
-        copy.orientation = drift.initial.get(body)!
-        copy.inverse = copy.orientation.clone().invert()
-      }
-      copies.set(body, copy)
-    }
-    return copy
-  }
-  const rows = build(proxy)
-  if (!correctRows(rows, [], stats)) {
-    stats.jointProjectionFallbacks++
-    return
-  }
-  const batch = (displacementBatch ??= variableBatch('displace_v1'))
-  let count = 0
-  for (const body of copies.keys()) if (body.invMass) count++
-  if (!count) return
-  const p = batch.resize(1 + 19 * count)
-  p[0] = drift?.h ?? 0
-  let at = 1
-  for (const [body, copy] of copies) {
-    if (!body.invMass) continue
-    writeBody(body, p, at, at + 7)
-    copy.velocity.toArray(p, at + 13)
-    copy.spin.toArray(p, at + 16)
-    at += 19
-  }
-  // Commit only after the whole group passes the curvature check.
-  if (batch.run() !== 0) {
-    stats.jointProjectionFallbacks++
-    return
-  }
-  if (drift) stats.jointDriftBlocks++
-  else stats.jointPoseBlocks++
-  at = 1
-  for (const body of copies.keys()) {
-    if (!body.invMass) continue
-    readBody(body, batch.packet, at, at + 7)
-    at += 19
-  }
-}
-
-function needsCorrection(c: JointBlock) {
-  return c.poseError > 1e-10 || c.locked.some((row) => Math.abs(row.error) > 1e-10)
-}
-
-function refinePose(constraints: JointBlock[], stats: ProjectionStats) {
-  for (const group of jointGroups(constraints)) {
-    if (group.length < 2 || !group.some(needsCorrection)) continue
-    solveDisplacements(stats, (proxy) => group.flatMap((c) => c.equations(proxy(c.a), proxy(c.b))))
-  }
-}
-
 // Keep all constraints that share moving bodies in the same system.
 // Fixed supports do not couple otherwise independent mechanisms.
 function refineLocked(
@@ -668,7 +585,7 @@ function correctIsland(group: JointBlock[], h: number, contacts: Contact[], stat
   for (const c of group) {
     const motor = c.coupledMotor(rows.length)
     if (motor) motors.push(motor)
-    rows.push(...c.equations(c.a, c.b, h))
+    rows.push(...c.equations(h))
   }
   return correctRows(rows, contacts, stats, h, motors)
 }
@@ -799,7 +716,6 @@ export function nativeJoints(
     }
   }
   const motorStart = new Map<Mount, number>()
-  const start = new Map<Mount, JointBlock>()
   // A shared body can move again when the next mount is projected.
   // Accumulate those curvature impulses until the pose-only refinement.
   // Keep stops and inherited gap repairs out of the extra velocity passes.
@@ -807,36 +723,16 @@ export function nativeJoints(
     (group) => group.length > 1,
   )
   for (const group of coupled) for (const pair of group) pair.group = group[0].group
-  const initial = new Map<Body, Quaternion>()
-  for (const group of coupled)
-    for (const { a, b } of group)
-      for (const body of [a, b]) if (!initial.has(body)) initial.set(body, new Quaternion())
-
-  // Heavy payloads can leave a substantial residual after sequential
-  // passes. Use current errors with the same starting Jacobian and inertia
-  // as the earlier impulses. Stop repairs stay in the pose-only solve.
-  function refineDrift(group: typeof pairs, h: number) {
-    const blocks = group.map((p) => p.acquire())
-    if (blocks.some((c) => c.poseError) || !blocks.some(needsCorrection)) return
-    solveDisplacements(
-      stats,
-      (proxy) =>
-        group.flatMap(({ j, a, b }, index) =>
-          start
-            .get(j)!
-            .locked.map((r, i) => r.equation(proxy(a), proxy(b), -blocks[index].locked[i].error)),
-        ),
-      { initial, h },
-    )
-  }
-  // Retain topology, inertia and drift rows in one world-owned Rust packet.
-  // Only poses and velocities change across a coupled refinement boundary.
+  // v2 keeps topology, drift-start rows and orientations resident for
+  // both simultaneous refinements. Only completed sweeps reach the host.
   const bodies = [...new Set(pairs.flatMap(({ a, b }) => [a, b]))]
   const bodyWidth = 38,
     mountWidth = 154
   const bodyStart = 6 + pairs.length,
     jointStart = bodyStart + bodyWidth * bodies.length
-  const sweep = fixedBatch('projection_v1', jointStart + mountWidth * pairs.length)
+  const orientations = jointStart + mountWidth * pairs.length
+  const counters = orientations + 4 * bodies.length
+  const sweep = fixedBatch('projection_v2', counters + 6)
   function initializeProjection() {
     const p = sweep.packet
     p[0] = bodies.length
@@ -873,37 +769,28 @@ export function nativeJoints(
     let p = sweep.packet
     p[2] = h
     p[3] = 0
-    for (;;) {
-      let at = bodyStart
-      for (const b of bodies) {
-        writeBody(b, p, at + 23, at + 30)
-        p[at + 36] = Number(b.enabled)
-        at += bodyWidth
-      }
-      const status = sweep.run()
-      // No solver allocation occurs during a sweep. Reacquire the view
-      // on return nevertheless, as a Wasm memory growth detaches it.
-      p = sweep.packet
-      if (status < 0) checkMount(status, pairs[p[5]]?.j.name ?? 'projection')
-      at = bodyStart
-      for (const b of bodies) {
-        if (b.enabled) readBody(b, p, at + 23, at + 30)
-        at += bodyWidth
-      }
-      if (status === 0) {
-        stats.jointProjectionPasses += p[3]
-        stats.jointProjectionLimitHits += p[4]
-        return
-      }
-      if (status === 1) {
-        for (const group of coupled) if (p[6 + group[0].group]) refineDrift(group, h)
-      } else if (status === 2) {
-        refinePose(
-          pairs.filter(({ a, b }) => a.enabled && b.enabled).map(({ acquire }) => acquire()),
-          stats,
-        )
-      } else throw Error('Invalid projection phase')
+    let at = bodyStart
+    for (const b of bodies) {
+      writeBody(b, p, at + 23, at + 30)
+      p[at + 36] = Number(b.enabled)
+      at += bodyWidth
     }
+    const status = sweep.run()
+    p = sweep.packet
+    checkMount(status, pairs[p[5]]?.j.name ?? 'projection')
+    at = bodyStart
+    for (const b of bodies) {
+      if (b.enabled) readBody(b, p, at + 23, at + 30)
+      at += bodyWidth
+    }
+    stats.jointProjectionPasses += p[3]
+    stats.jointProjectionLimitHits += p[4]
+    stats.jointDriftBlocks += p[counters]
+    stats.jointPoseBlocks += p[counters + 1]
+    stats.jointProjectionFallbacks += p[counters + 2]
+    stats.peakFactorEntries = Math.max(stats.peakFactorEntries, p[counters + 3])
+    stats.peakFrictionEntries = Math.max(stats.peakFrictionEntries, p[counters + 4])
+    stats.frictionBudgetHits += p[counters + 5]
   }
   const snapshot = typeof observations === 'object' ? observations.start : undefined
   const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
@@ -967,18 +854,23 @@ export function nativeJoints(
         for (const { j, a, b, acquire } of predictors)
           if (a.enabled && b.enabled) motorStart.set(j, acquire().axialSpeed!())
       }
-      for (const [body, orientation] of initial) orientation.copy(body.orientation)
       kick(h / 2)
-      start.clear()
-      const constraints = pairs
-        .filter(({ a, b }) => a.enabled && b.enabled)
-        .map(({ j, acquire }) => {
+      const packet = sweep.packet
+      const constraints: JointBlock[] = []
+      let at = jointStart + 21
+      for (const { a, b, acquire } of pairs) {
+        packet[at] = 0
+        if (a.enabled && b.enabled) {
           const c = acquire()
-          // Re-enabling a separated mount can leave a large inherited gap.
-          // Repair that gap without converting it into kinetic energy.
-          if (c.locked.every((r) => Math.abs(r.error) < 1e-6)) start.set(j, c)
-          return c
-        })
+          constraints.push(c)
+          // Re-enabled mounts can inherit a gap. Repair the pose only.
+          if (c.locked.every((r) => Math.abs(r.error) < 1e-6)) {
+            packet[at] = c.basis.length / 22
+            packet.set(c.basis, at + 1)
+          }
+        }
+        at += mountWidth
+      }
       iterate(
         h,
         constraints.map((c) => c.velocityBlock(h)),
@@ -988,16 +880,10 @@ export function nativeJoints(
         (plan) => refineLocked(plan, h, constraints, [], stats),
       )
       kick(-h / 2)
-      const packet = sweep.packet
-      let at = jointStart + 21
-      for (const { j } of pairs) {
-        const basis = start.get(j)?.basis
-        packet[at] = basis ? basis.length / 22 : 0
-        if (basis) packet.set(basis, at + 1)
-        at += mountWidth
-      }
-      for (let i = 0; i < bodies.length; i++)
+      for (let i = 0; i < bodies.length; i++) {
         packet[bodyStart + i * bodyWidth + 37] = bodies[i].spin.length()
+        bodies[i].orientation.toArray(packet, orientations + 4 * i)
+      }
     },
     attached: (a: Body) => attached.has(a.instance.owner),
     exclusions: excluded,

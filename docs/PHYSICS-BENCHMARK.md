@@ -497,7 +497,7 @@ Compared with `2d33808`, the four joint fixtures matched exactly over 480 reacti
 
 ### Joint projection scheduling
 
-The shared [Rust loop](../portable/rigid/src/joint/projection.rs) updates all enabled mounts in order. A world keeps one buffer with inertia, local frames, limits, body states and the starting constraint rows. A full sequential solve crosses the host boundary once unless it needs a coupled refinement. After pass 4 the solver can request a coupled drift correction. After pass 16 it can request a pose correction. The host assembles these rows and returns the corrected states to the same buffer. Rust stops at a peak error below 10⁻¹⁰ or after 24 passes. It rechecks the last pose before recording a limit hit.
+The shared [Rust loop](../portable/rigid/src/joint/projection.rs) updates all enabled mounts in order. A world keeps one buffer with inertia, local frames, limits, body states and the starting constraint rows. The original `projection_v1` sequential solve crosses the host boundary once unless it needs a coupled refinement. After pass 4 the solver can request a coupled drift correction. After pass 16 it can request a pose correction. With v1 the host assembles these rows and returns the corrected states to the same buffer. The [v2 path](#coupled-joint-projection) performs both refinements inside Rust. Rust stops at a peak error below 10⁻¹⁰ or after 24 passes. It rechecks the last pose before recording a limit hit.
 
 A separated mount can inherit a gap when it becomes active. Its first repair leaves velocities unchanged. Shared bodies can receive repeated curvature impulses only when every joint in the group has a valid drift start and each endpoint spins through less than 0.25 radians at its initial speed over the interval. A travel stop suppresses further curvature impulses for the group.
 
@@ -519,6 +519,31 @@ Local ten-tick carriage medians on Apple M5 Max, in milliseconds. Each run alter
 | 32 | 24.566 | 21.729 | 25.797 | 22.137 | 25.589 | 21.804 |
 
 These timings cover this workload on one machine. A separate run concurrent with the full test suite measured 119.897 → 118.088 ms with 32 payloads. Other workloads and machine load can substantially change the difference.
+
+### Coupled joint projection
+
+The production `projection_v2` binding keeps the entire projection in [one Rust call](../portable/rigid/src/joint/projection/refinement.rs). It appends four initial quaternion components per body and six diagnostic counters to the sequential packet. The host supplies starting axes and orientation before integration. It reads back the completed poses, velocities and counters after all passes.
+
+At pass four the solver pairs current errors with the original unmodified constraint directions and the starting inverse inertia. Drift correction changes physical velocities. At pass sixteen it recomputes the directions and inverse inertia at the current pose and adds both sides of travel limits. This repair only moves the pose. Fixed supports and disabled links never join otherwise independent systems. If a drift correction would turn any body more than 0.5 radians, the solver discards the correction for the entire connected group and continues the sequential solve.
+
+Build the addon in this checkout and a checkout of `6cf3d3c`. Set `prior` to the latter directory. The WebAssembly check runs in a separate Node process to isolate cached bindings.
+
+```sh
+npm run rigid:build
+node --import tsx benchmarks/physics/projection-parity.mjs
+node --import tsx benchmarks/physics/joint-refinement.mjs "$prior" --projection
+node --import tsx benchmarks/physics/replay-parity.mjs "$prior"
+```
+
+Native and WebAssembly agreed on transforms, joint states and diagnostics over 128 ticks. The earlier host and the new native build matched on all 477 drift solves in the 120-tick weighted rotor, the three conflicting fixtures, 480 reaction records across four joint types and all 1,480 game ticks.
+
+Local medians on Apple M5 Max in milliseconds for three runs. Each alternated builds, discarded six warmup pairs and measured fourteen pairs. World construction and destruction are excluded. The weighted rotor exercises frequent simultaneous corrections. The carriage cases show little change.
+
+| Workload | Previous 1 | Rust 1 | Previous 2 | Rust 2 | Previous 3 | Rust 3 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Weighted rotor, 120 ticks | 125.324 | 85.689 | 126.778 | 84.741 | 125.530 | 84.479 |
+| Four payloads, 10 ticks | 3.113 | 3.221 | 3.440 | 3.448 | 3.193 | 3.174 |
+| 32 payloads, 10 ticks | 21.444 | 20.673 | 21.506 | 21.016 | 21.917 | 22.743 |
 
 ### Rotating beams and ball sensors
 
