@@ -266,3 +266,144 @@ footer {
     display: none;
   }
 }
+#compare h2 {
+  margin-bottom: 18px;
+}
+#compare a,
+#sculta a {
+  color: var(--lime);
+}
+.intro {
+  max-width: 69ch;
+  font-size: 18px;
+}
+.cases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 30px 0 24px;
+}
+.cases button {
+  width: auto;
+  height: auto;
+  border-radius: 24px;
+  padding: 10px 18px;
+  font-size: 15px;
+}
+.cases button[aria-pressed='true'] {
+  color: #121415;
+  background: var(--lime);
+  border-color: var(--lime);
+}
+.pair:not([hidden]),
+.render-test,
+#sculta {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1.38fr) minmax(340px, 1fr);
+  gap: 5%;
+}
+.pair h3,
+.render-test h3 {
+  margin-top: 0;
+}
+.pair video,
+.portraits {
+  width: 100%;
+  aspect-ratio: 1080/604;
+  background: #202327;
+  border-radius: 14px;
+}
+.portraits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+}
+.portraits span {
+  display: block;
+  padding: 10px 14px 0;
+  font-size: 14px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+}
+th,
+td {
+  padding: 10px 0 10px 6px;
+  border-bottom: 1px solid var(--line);
+}
+th {
+  font-weight: 500;
+}
+thead {
+  color: var(--muted);
+  font-size: 13px;
+}
+tr th:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.method {
+  font-size: 14px;
+  line-height: 1.5;
+}
+#compare > .method {
+  margin: 26px 0 0;
+  max-width: 80ch;
+}
+.render-test {
+  border-top: 1px solid var(--line);
+  margin-top: 36px;
+  padding-top: 36px;
+}
+#sculta h2 {
+  margin-bottom: 16px;
+}
+@media (max-width: 800px) {
+  .pair:not([hidden]),
+  .render-test,
+  #sculta {
+    grid-template-columns: 100%;
+    gap: 24px;
+  }
+  .cases button {
+    font-size: 14px;
+    padding: 9px 12px;
+  }
+}
+@media (max-width: 480px) {
+  header {
+    height: auto;
+    padding: 16px 0;
+    flex-direction: column;
+    align-items: start;
+    gap: 12px;
+  }
+  nav {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .logo svg {
+    display: block;
+    width: 24px;
+    height: 24px;
+  }
+  .cases {
+    gap: 4px;
+  }
+  .cases button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  td,
+  th {
+    font-size: 13px;
+    padding-left: 3px;
+  }
+}

@@ -30,3 +30,16 @@ if (navigator.clipboard) {
     setTimeout(() => (copy.textContent = 'Copy'), 2000)
   }
 }
+
+const cases = document.querySelectorAll('.cases button')
+for (const choice of cases) {
+  choice.onclick = () => {
+    for (const button of cases) {
+      const active = button === choice
+      button.setAttribute('aria-pressed', String(active))
+      const panel = document.getElementById(button.getAttribute('aria-controls'))
+      panel.hidden = !active
+      if (!active) panel.querySelector('video')?.pause()
+    }
+  }
+}
