@@ -13,7 +13,7 @@ import { id } from './id.js'
 import { footprintShape, measureSupport, playbackFootprint } from './support.js'
 import {
   frictionDemand,
-  inertialReaction,
+  inertialReactionBatch,
   rigidOrientation,
   physicalInertia,
   type LoadPose,
@@ -253,6 +253,9 @@ export async function auditSupport(
   const unchecked: number[] = []
   const polygonLimit = args.review ? 256 : 4096
   const module = 'frames' in source ? source.module : undefined
+  const reactionAt = args.inertial
+    ? inertialReactionBatch(masses, args.planeZ, args.inertial, module)
+    : undefined
   const footprint =
     !sharing && 'frames' in source ? playbackFootprint(args, polygonLimit, module) : undefined
   const bounds = boundsReader()
@@ -307,10 +310,9 @@ export async function auditSupport(
       center: mean,
     }
     const current: Pose = pending ?? pose
-    let dynamic: ReturnType<typeof inertialReaction> | undefined
-    if (args.inertial) {
-      if (previous && pending)
-        dynamic = inertialReaction(previous, pending, pose, masses, args.planeZ, args.inertial)
+    let dynamic: ReturnType<NonNullable<typeof reactionAt>> | undefined
+    if (reactionAt) {
+      if (previous && pending) dynamic = reactionAt(previous, pending, pose)
       previous = pending && {
         seconds: pending.seconds,
         points: pending.points,

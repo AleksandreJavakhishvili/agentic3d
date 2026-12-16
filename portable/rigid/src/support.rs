@@ -3,6 +3,7 @@
 mod capacity;
 pub mod friction;
 pub mod keyframes;
+pub mod reaction;
 mod shares;
 use crate::geometry::V;
 use crate::mesh_packet::{integer, meshes, take, transform};

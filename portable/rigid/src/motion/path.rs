@@ -3,41 +3,22 @@
 //! Row: local center, sweep radius, live center and initial orientation,
 //! target pivot and orientation, pivot origin, spin, sweep distance,
 //! sampled center, output orientation, velocity and travel.
-use super::{add, dot, multiply, normalize, rotate, turn, vec3, LIMIT, Q, V};
+use super::{normalize, turn, LIMIT};
+use crate::geometry::{add, length, quat, rotate, short_arc_spin, vec3};
 
 const ROW: usize = 38;
-fn norm(v: V) -> f64 {
-    dot(&v, &v).sqrt()
-}
-fn quat(v: &[f64]) -> Q {
-    [v[0], v[1], v[2], v[3]]
-}
 
 fn prepare(r: &mut [f64], dt: f64) {
     let offset = vec3(r);
     let start = vec3(&r[4..]);
     let q = quat(&r[7..]);
     let target = quat(&r[14..]);
-    let [x, y, z, w] = q;
-    let delta = multiply(target, [-x, -y, -z, w]);
-    let axis = vec3(&delta);
-    let length = norm(axis);
-    let angle = 2. * libm::atan2(length, delta[3].abs());
-    let speed = if delta[3] < 0. {
-        -angle / dt
-    } else {
-        angle / dt
-    };
-    let spin = if length == 0. {
-        [0.; 3]
-    } else {
-        axis.map(|x| x * (1. / length) * speed)
-    };
+    let (angle, spin) = short_arc_spin(q, target, dt);
     let end = add(vec3(&r[11..]), rotate(target, offset), 1.);
     let origin = add(start, rotate(q, offset), -1.);
     r[18..21].copy_from_slice(&origin);
     r[21..24].copy_from_slice(&spin);
-    r[24] = norm(add(start, end, -1.)) + angle * r[3];
+    r[24] = length(add(start, end, -1.)) + angle * r[3];
 }
 fn sample(r: &mut [f64], dt: f64, u: f64, commit: bool) {
     let start = quat(&r[7..]);

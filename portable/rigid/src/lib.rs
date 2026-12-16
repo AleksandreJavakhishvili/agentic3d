@@ -2,8 +2,8 @@
 //! Output pairs are sorted by moving row, then by global collider index.
 use std::cell::RefCell;
 mod packet;
-use packet::LIMIT;
 use geometry::dot;
+use packet::LIMIT;
 /// A finite integer in the inclusive range 0..=max.
 fn packet_index(x: f64, max: usize) -> Option<usize> {
     (x >= 0. && x <= max as f64 && x.fract() == 0.).then_some(x as usize)
@@ -379,6 +379,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| support::motion(p))
     }
     #[no_mangle]
+    pub extern "C" fn support_reaction_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| support::reaction::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn support_keys_v1() -> i32 {
         PACKET.with_borrow_mut(|p| support::keyframes::run(p))
     }
@@ -527,22 +531,22 @@ pub fn friction_v1(packet: Packet<'_>, refine: bool) -> i32 {
     friction_solve(packet, refine)
 }
 
-mod crush;
-mod ik;
 mod chain;
 mod contact_fit;
-mod skin;
-mod self_contact;
-mod triangle_tree;
-mod surface_gap;
-mod visibility;
+mod crush;
+mod grid_lod;
+mod ik;
+mod lattice;
 mod mesh_packet;
 mod playback;
-mod route;
-mod grid_lod;
-mod support;
-mod lattice;
 mod relax;
+mod route;
+mod self_contact;
+mod skin;
+mod support;
+mod surface_gap;
+mod triangle_tree;
+mod visibility;
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "relax_v1")]
 pub fn relax_v1(packet: Packet<'_>) -> i32 {
@@ -849,6 +853,11 @@ pub fn support_balance_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "support_motion_v1")]
 pub fn support_motion_v1(packet: Packet<'_>) -> i32 {
     support::motion(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "support_reaction_v1")]
+pub fn support_reaction_v1(packet: Packet<'_>) -> i32 {
+    support::reaction::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "support_keys_v1")]

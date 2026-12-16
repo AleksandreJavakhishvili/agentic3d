@@ -29,7 +29,7 @@ pub(crate) fn normalize(q: Q) -> Q {
 fn tensor(p: &[f64], v: V, inverse: bool) -> V {
     if p[0] == 2. {
         let m = &p[if inverse { 13 } else { 4 }..];
-        std::array::from_fn(|i| m[i] * v[0] + m[i + 3] * v[1] + m[i + 6] * v[2])
+        crate::geometry::mat_vec(m, v)
     } else if inverse {
         std::array::from_fn(|i| v[i] * p[4 + i])
     } else {

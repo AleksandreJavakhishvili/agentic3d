@@ -31,6 +31,10 @@ pub(super) fn cross([x, y, z]: V, [u, v, w]: V) -> V {
 pub(super) fn lerp(a: V, b: V, t: f64) -> V {
     add(a, sub(b, a), t)
 }
+// Column-major matrix times a column vector.
+pub(super) fn mat_vec(m: &[f64], v: V) -> V {
+    std::array::from_fn(|i| m[i] * v[0] + m[i + 3] * v[1] + m[i + 6] * v[2])
+}
 pub(super) fn local([x, y, z, w]: Q, v: V) -> V {
     rotate([-x, -y, -z, w], v)
 }
@@ -57,6 +61,29 @@ pub(super) fn multiply([x, y, z, w]: Q, [a, b, c, d]: Q) -> Q {
         z * d + w * c + x * b - y * a,
         w * d - x * a - y * b - z * c,
     ]
+}
+
+pub(super) fn quat(v: &[f64]) -> Q {
+    [v[0], v[1], v[2], v[3]]
+}
+
+pub(super) fn short_arc_spin(q: Q, target: Q, dt: f64) -> (f64, V) {
+    let [x, y, z, w] = q;
+    let delta = multiply(target, [-x, -y, -z, w]);
+    let axis = vec3(&delta);
+    let length = length(axis);
+    let angle = 2. * libm::atan2(length, delta[3].abs());
+    let speed = if delta[3] < 0. {
+        -angle / dt
+    } else {
+        angle / dt
+    };
+    let spin = if length == 0. {
+        [0.; 3]
+    } else {
+        axis.map(|x| x * (1. / length) * speed)
+    };
+    (angle, spin)
 }
 
 pub(super) fn unit(q: Q) -> Q {

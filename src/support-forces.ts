@@ -1,4 +1,5 @@
-import { Matrix3, Matrix4, Quaternion, Vector3 } from 'three'
+import { Matrix4, Quaternion, Vector3 } from 'three'
+import { fixedBatch } from './physics/rigid-runtime.js'
 import { shortArcSpin } from './physics/impulse.js'
 
 export function frictionDemand(normalN: number, shearN: number, staticFriction?: number) {
@@ -6,6 +7,15 @@ export function frictionDemand(normalN: number, shearN: number, staticFriction?:
   const requiredFriction = normalN > 0 ? shearN / normalN : null
   if (requiredFriction !== null && !Number.isFinite(requiredFriction))
     throw Error('Invalid friction ratio')
+  return frictionReport(normalN, shearN, requiredFriction, staticFriction)
+}
+
+function frictionReport(
+  normalN: number,
+  shearN: number,
+  requiredFriction: number | null,
+  staticFriction?: number,
+) {
   return {
     normalN,
     shearN,
@@ -73,90 +83,80 @@ export function intervalSpins(
   return { incoming: a, outgoing: b }
 }
 
-// Estimate world angular velocity at the central sample using the
-// opposite interval as weight. Euler's equation uses the central body axes.
-function spinTorque(
-  before: Quaternion,
-  current: Quaternion,
-  after: Quaternion,
-  left: number,
-  right: number,
-  inertia: number[],
+type Mass = { kg: number; inertiaKgMm2?: number[] }
+type InertialOptions = { gravityMmS2: number[]; staticFriction?: number }
+
+const header = 21
+const row = 32
+const reactionErrors = [
+  'Invalid reaction packet',
+  'Invalid sample spacing',
+  'Ambiguous half-turn. Sample rotation more frequently',
+  'Invalid equilibrium force',
+  'Invalid friction ratio',
+  'Invalid reaction moment',
+  'Invalid inertial projection',
+]
+
+// The audit owns one packet. Mass properties and gravity stay fixed while
+// the three poses advance. Copy outputs so earlier reports remain independent.
+export function inertialReactionBatch(
+  masses: Mass[],
+  planeZ: number,
+  { gravityMmS2, staticFriction }: InertialOptions,
+  module?: WebAssembly.Module,
 ) {
-  const { incoming: a, outgoing: b } = intervalSpins(before, current, after, left, right)
-  const inverse = current.clone().invert()
-  const omega = a
-    .clone()
-    .lerp(b, left / (left + right))
-    .applyQuaternion(inverse)
-  const alpha = b
-    .sub(a)
-    .multiplyScalar(2 / (left + right))
-    .applyQuaternion(inverse)
-  const tensor = new Matrix3().fromArray(inertia)
-  const gyro = omega.clone().cross(omega.applyMatrix3(tensor))
-  // kg mm²/s² to N mm
-  return alpha.applyMatrix3(tensor).add(gyro).applyQuaternion(current).multiplyScalar(0.001)
+  const batch = fixedBatch('support_reaction_v1', header + row * masses.length, module)
+  batch.packet[3] = planeZ
+  batch.packet.set(gravityMmS2, 4)
+  const spinning = masses.some((m) => m.inertiaKgMm2)
+  masses.forEach(({ kg, inertiaKgMm2 }, i) => {
+    const at = header + row * i
+    batch.packet[at] = kg
+    if (inertiaKgMm2) {
+      batch.packet[at + 1] = 1
+      batch.packet.set(inertiaKgMm2, at + 2)
+    }
+  })
+  function write(pose: LoadPose, slot: number) {
+    const packet = batch.packet
+    packet[slot] = pose.seconds
+    for (let i = 0; i < masses.length; i++) {
+      const at = header + row * i
+      pose.points[i].toArray(packet, at + 11 + slot * 3)
+      if (packet[at + 1]) pose.orientations[i]!.toArray(packet, at + 20 + slot * 4)
+    }
+  }
+  return (before: LoadPose, current: LoadPose, after: LoadPose) => {
+    write(before, 0)
+    write(current, 1)
+    write(after, 2)
+    const code = batch.run()
+    if (code !== 0) throw Error(reactionErrors[-code - 1] ?? 'Invalid reaction packet')
+    const p = batch.packet
+    const demand = frictionReport(p[9], p[10], p[9] > 0 ? p[11] : null, staticFriction)
+    const shearXYN: [number, number] = [p[7], p[8]]
+    const spinTorqueNmm: [number, number, number] = [p[15], p[16], p[17]]
+    const totals = { ...demand, shearXYN, ...(spinning && { spinTorqueNmm }) }
+    if (p[9] <= 0) {
+      const momentAtReferenceNmm: [number, number, number] = [p[12], p[13], p[14]]
+      return {
+        loadXY: null,
+        reaction: { ...totals, yawMomentNmm: null, momentAtReferenceNmm },
+      }
+    }
+    const loadXY: [number, number] = [p[18], p[19]]
+    return { loadXY, reaction: { ...totals, yawMomentNmm: p[20] } }
+  }
 }
 
-// Each point can accelerate independently. Combining the positions first
-// would discard the couple from opposite forces applied at different heights.
 export function inertialReaction(
   before: LoadPose,
   current: LoadPose,
   after: LoadPose,
-  masses: { kg: number; inertiaKgMm2?: number[] }[],
+  masses: Mass[],
   planeZ: number,
-  { gravityMmS2, staticFriction }: { gravityMmS2: number[]; staticFriction?: number },
+  options: InertialOptions,
 ) {
-  const left = current.seconds - before.seconds,
-    right = after.seconds - current.seconds
-  if (!(left > 0 && right > 0)) throw Error('Invalid sample spacing')
-  const origin = new Vector3(current.points[0].x, current.points[0].y, planeZ)
-  let spin: Vector3 | undefined
-  const force = new Vector3(),
-    moment = new Vector3()
-  for (const [i, p] of current.points.entries()) {
-    const incoming = p.clone().sub(before.points[i]).divideScalar(left)
-    const acceleration = after.points[i]
-      .clone()
-      .sub(p)
-      .divideScalar(right)
-      .sub(incoming)
-      .multiplyScalar(2 / (left + right))
-    const reaction = acceleration.sub(new Vector3(...gravityMmS2)).multiplyScalar(masses[i].kg / 1000)
-    force.add(reaction)
-    moment.add(p.clone().sub(origin).cross(reaction))
-    const inertia = masses[i].inertiaKgMm2
-    if (inertia) {
-      spin ??= new Vector3()
-      spin.add(
-        spinTorque(
-          before.orientations[i]!,
-          current.orientations[i]!,
-          after.orientations[i]!,
-          left,
-          right,
-          inertia,
-        ),
-      )
-    }
-  }
-  if (spin) moment.add(spin)
-  const demand = frictionDemand(force.z, Math.hypot(force.x, force.y), staticFriction)
-  if (!moment.toArray().every(Number.isFinite)) throw Error('Invalid reaction moment')
-  const shearXYN: [number, number] = [force.x, force.y]
-  const totals = { ...demand, shearXYN, ...(spin && { spinTorqueNmm: spin.toArray() }) }
-  if (force.z <= 0)
-    return {
-      loadXY: null,
-      reaction: { ...totals, yawMomentNmm: null, momentAtReferenceNmm: moment.toArray() },
-    }
-  // At the pressure center the resultant has no residual X or Y moment.
-  const dx = -moment.y / force.z,
-    dy = moment.x / force.z
-  const loadXY: [number, number] = [origin.x + dx, origin.y + dy]
-  const yawMomentNmm = moment.z - dx * force.y + dy * force.x
-  if (![...loadXY, yawMomentNmm].every(Number.isFinite)) throw Error('Invalid inertial projection')
-  return { loadXY, reaction: { ...totals, yawMomentNmm } }
+  return inertialReactionBatch(masses, planeZ, options)(before, current, after)
 }

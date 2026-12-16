@@ -6,6 +6,10 @@ The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase,
 
 ## Platform evidence
 
+The [animation support solver](../portable/rigid/src/support/reaction.rs) now shares one native and WebAssembly implementation for force, shear, spin torque, pressure center and yaw moment. The [tests](../tests/support-forces.test.ts) cover uneven intervals, mixed loads, loss of compression and ambiguous half turns. TypeScript still drives sampling and report generation. For stationary contacts on decoded GLBs the [footprint check](../tests/stationary-support.test.ts) reuses a hull while recalculating the load margin and limiting edge. A mesh or transform change triggers fresh geometry. Per-part load allocation uses the full contact patches.
+
+The [published comparisons](https://aleksandrejavakhishvili.github.io/agentic3d/#compare) separate agent time and token usage from renderer timings and [Sculta MCP measurements](COMPARISON.md).
+
 A [216-rate sweep](../benchmarks/reports/README.md#checking-every-integer-rate) rejected two clips that passed narrower checks. The accepted robot and mechanical feeder clips passed every tested rate under their specified loads. The SDK, CLI and MCP expose the same check. The feeder can now recover automatically at 192 fps in one revision request with timing fixed. These sampled results are sensitive to both key density and observation timing.
 
 The [rolling checks](../tests/rolling-reference.test.ts) cover a drum on a slope and a sphere sliding into pure rolling. In the 100 Hz sphere run with 35 mm/s initial speed, the peak position error decreased from 0.05 mm with default timing to below 0.000001 mm with native entry timing after accounting for friction during sliding. Changing only the drum reference radius from 10.5 to 11 mm failed the spin check on tick 1 while center and velocity stayed within tolerance.
