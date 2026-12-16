@@ -148,6 +148,7 @@ export function fixedBatch(name: FixedKernel, size: number, module = embeddedRig
 
 type VariableKernel =
   | 'world_v1'
+  | 'world_v2'
   | 'islands_v1'
   | 'relax_v2'
   | 'relax_v1'

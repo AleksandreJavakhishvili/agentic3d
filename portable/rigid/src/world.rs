@@ -7,7 +7,7 @@ pub(crate) mod packet;
 use crate::{
     contact_frame::{self, AXIS, BODY, HEADER, POLICY, RECORD as FRAME_ROW},
     contacts::{self, MATERIAL, RECORD, STRIDE},
-    geometry::{length, vec3, Q, V},
+    geometry::{add, cross, length, rotate, scale, sub, vec3, Q, V},
     motion, relax,
 };
 
@@ -46,6 +46,9 @@ struct Rigid {
     props: [f64; 22],
     inverse: f64,
     groups: u32,
+    acceleration: V,
+    moment: V,
+    constrained: bool,
     radius: f64,
     bound: f64,
     travel: V,
@@ -109,6 +112,9 @@ impl Rigid {
             props,
             inverse: inv,
             groups: 65537,
+            acceleration: [0.; 3],
+            moment: [0.; 3],
+            constrained: false,
             radius,
             bound,
             travel: [0.; 3],
@@ -117,7 +123,7 @@ impl Rigid {
             rolling: None,
         })
     }
-    fn advance(&mut self, h: f64, g: V) {
+    fn advance(&mut self, h: f64) {
         let b = &mut self.body;
         let mut s = [0.; 26];
         s[0] = 1.;
@@ -125,7 +131,8 @@ impl Rigid {
         s[4..7].copy_from_slice(&b.velocity);
         s[7..10].copy_from_slice(&b.spin);
         s[10..14].copy_from_slice(&b.orientation);
-        s[14..17].copy_from_slice(&g);
+        s[14..17].copy_from_slice(&self.acceleration);
+        s[17..20].copy_from_slice(&self.moment);
         motion::step(&self.props, &mut s, h);
         b.position = vec3(&s[1..]);
         b.velocity = vec3(&s[4..]);
@@ -221,6 +228,7 @@ pub struct World {
     bodies: Vec<Rigid>,
     fixed: usize,
     gravity: V,
+    loaded: bool,
     angular: bool,
     continuous: bool,
     entry: bool,
@@ -237,7 +245,85 @@ pub struct World {
     pub stats: Diagnostics,
 }
 
+#[derive(Default, Clone, Copy)]
+pub struct Load {
+    pub force: V,
+    pub moment: V,
+}
+pub enum Point {
+    Local(V),
+    World(V),
+}
+impl Load {
+    /// Accumulate in kg mm / s², using the pose at the authored tick boundary.
+    pub fn add_force(&mut self, body: &Body, newtons: V, local: bool, point: Option<Point>) {
+        let mut force = scale(newtons, 1000.);
+        if local {
+            force = rotate(body.orientation, force)
+        }
+        self.force = add(self.force, force, 1.);
+        if let Some(point) = point {
+            let offset = match point {
+                Point::Local(v) => rotate(body.orientation, v),
+                Point::World(v) => sub(v, body.position),
+            };
+            self.moment = add(self.moment, cross(offset, force), 1.);
+        }
+    }
+}
+
 impl World {
+    /// Replace all world-space loads. They persist across adaptive subdivisions
+    /// until replaced at the next tick. An empty slice restores free motion.
+    pub fn set_loads(&mut self, loads: &[Load]) -> Result<(), &'static str> {
+        if !loads.is_empty() && loads.len() != self.bodies.len() {
+            return Err("Expected one load per body");
+        }
+        for (i, b) in self.bodies.iter().enumerate() {
+            let l = loads.get(i).copied().unwrap_or_default();
+            if (i < self.fixed && (l.force != [0.; 3] || l.moment != [0.; 3]))
+                || !length(add(self.gravity, l.force, b.inverse)).is_finite()
+                || !length(l.moment).is_finite()
+            {
+                return Err("Invalid load on rigid body");
+            }
+        }
+        self.loaded = !loads.is_empty();
+        for (i, b) in self.bodies.iter_mut().enumerate().skip(self.fixed) {
+            let l = loads.get(i).copied().unwrap_or_default();
+            b.acceleration = add(self.gravity, l.force, b.inverse);
+            b.moment = l.moment;
+        }
+        Ok(())
+    }
+    /// Constrain spin to one world axis (0..2), or lock it entirely (3).
+    pub fn restrict_rotation(&mut self, index: usize, axis: usize) -> Result<(), &'static str> {
+        let b = self.bodies.get_mut(index).ok_or("Missing rigid body")?;
+        if b.inverse == 0.
+            || axis > 3
+            || b.body
+                .spin
+                .iter()
+                .enumerate()
+                .any(|(i, &v)| i != axis && v != 0.)
+        {
+            return Err("Invalid rotation axis or initial angular velocity");
+        }
+        b.constrained = true;
+        b.props[0] = if axis == 3 {
+            3.
+        } else if b.radius > 0. {
+            1.
+        } else {
+            0.
+        };
+        b.props[1..4].fill(0.);
+        if axis < 3 {
+            b.props[1 + axis] = 1.
+        }
+        Ok(())
+    }
+
     /// Fixed bodies first, then moving bodies. Pair order affects projected impulses.
     pub fn new(input: Vec<Body>, gravity: V) -> Result<Self, &'static str> {
         Self::with_timing(input, gravity, false)
@@ -257,14 +343,18 @@ impl World {
         if input[..fixed].iter().any(|b| b.ccd) {
             return Err("CCD belongs on dynamic bodies");
         }
-        let bodies = input
+        let mut bodies: Vec<Rigid> = input
             .into_iter()
             .map(Rigid::new)
             .collect::<Result<_, _>>()?;
+        for b in &mut bodies[fixed..] {
+            b.acceleration = gravity;
+        }
         Ok(Self {
             bodies,
             fixed,
             gravity,
+            loaded: false,
             angular,
             continuous,
             entry,
@@ -280,6 +370,9 @@ impl World {
             resting: vec![],
             stats: Diagnostics::default(),
         })
+    }
+    pub fn body(&self, index: usize) -> Option<&Body> {
+        self.bodies.get(index).map(|b| &b.body)
     }
     pub fn bodies(&self) -> impl Iterator<Item = &Body> {
         self.bodies.iter().map(|r| &r.body)
@@ -322,9 +415,9 @@ impl World {
             b.endpoint(&mut frame[4 + BODY * side..4 + BODY * (side + 1)]);
         }
         let b = &self.bodies[j];
-        if b.inverse == 0. && b.body.shape == Shape::Box {
+        if b.inverse == 0. && b.body.shape == Shape::Box && !self.bodies[i].constrained {
             policy[20] = match self.bodies[i].body.shape {
-                Shape::Sphere if mu > 0. => 1.,
+                Shape::Sphere if mu > 0. && self.bodies[i].moment == [0.; 3] => 1.,
                 Shape::Cylinder => 2.,
                 _ => 0.,
             };
@@ -340,7 +433,11 @@ impl World {
             if self.entry {
                 pre[10] = mu;
             }
-            pre[0] = if self.entry && mu > 0. && a.body.shape == Shape::Cylinder {
+            pre[0] = if self.entry
+                && mu > 0.
+                && a.body.shape == Shape::Cylinder
+                && a.moment == [0.; 3]
+            {
                 -a.body.half[0].max(a.body.half[1])
             } else {
                 a.radius
@@ -412,7 +509,7 @@ impl World {
         let fixed = self.fixed;
         self.stats.substeps += 1;
         for b in &mut self.bodies[fixed..] {
-            b.advance(h, self.gravity);
+            b.advance(h);
         }
         self.ids.fill(0);
         self.members.clear();
@@ -430,7 +527,13 @@ impl World {
                 &mut self.collision
                     [contacts::HEADER + i * STRIDE..contacts::HEADER + (i + 1) * STRIDE],
                 i,
-                2. * g * h,
+                if b.inverse > 0. {
+                    2. * length(b.acceleration) * h
+                } else if self.loaded {
+                    0.
+                } else {
+                    2. * g * h
+                },
             );
         }
         for _ in 0..if self.angular { 24 } else { 6 } {
@@ -522,7 +625,7 @@ impl World {
             }
         }
         for b in &mut self.bodies[fixed..] {
-            b.finish(h, self.gravity)?;
+            b.finish(h, b.acceleration)?;
         }
         Ok(())
     }

@@ -30,7 +30,8 @@ impl World {
             if b.radius == 0. {
                 s[1] = b.bound
             }
-            s[2..5].copy_from_slice(&self.gravity);
+            s[2..5].copy_from_slice(&b.acceleration);
+            s[9..12].copy_from_slice(&b.moment);
             s[5..9].copy_from_slice(&b.body.orientation);
             s[12..15].copy_from_slice(&b.body.velocity);
             s[15..18].copy_from_slice(&b.body.spin);
@@ -67,7 +68,7 @@ impl World {
             let body = &b.body;
             let travel = scale(body.velocity, h);
             let fall = if body.mass.is_some() {
-                scale(self.gravity, 0.5 * h * h)
+                scale(b.acceleration, 0.5 * h * h)
             } else {
                 [0.; 3]
             };
@@ -111,7 +112,6 @@ impl World {
                     self.bounds[i],
                     self.bounds[j],
                     h,
-                    self.gravity,
                     self.entry,
                 )? {
                     if (t, key) < best {

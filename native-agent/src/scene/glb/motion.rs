@@ -201,9 +201,10 @@ pub(super) fn encode(
                 return Err("Animation exceeds one million GLB samples".into());
             }
             let mut times = Vec::new();
+            let body_count = run.names.len();
             let mut record =
                 |world: &agentic3d_rigid::world::World, time: f64| -> Result<(), &'static str> {
-                    crate::scene::physics::budget(world, run.names.len())?;
+                    crate::scene::physics::budget(world, body_count)?;
                     if (times.len() + 1) * tracks.len() * 2 > 1_000_000 {
                         return Err("Animation exceeds one million GLB samples");
                     }
@@ -226,7 +227,11 @@ pub(super) fn encode(
                     Ok(())
                 };
             record(&run.world, 0.)?;
+            let substeps = run.substeps();
             for i in 0..count - 1 {
+                if i % substeps == 0 {
+                    run.prepare_tick(1 + i / substeps)?
+                }
                 run.world.step_observed(run.h, |world, fraction| {
                     record(world, (i as f64 + fraction) * run.h)
                 })?;

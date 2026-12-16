@@ -1,7 +1,7 @@
 use super::{
     json, parse, present, quaternion, records, Names, Object, Scene, Shape, Value, Vector,
 };
-use agentic3d_rigid::world::{Body, Shape as Collider, World};
+use agentic3d_rigid::world::{Body, Load, Point, Shape as Collider, World};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,6 +28,8 @@ fn friction() -> f64 {
 #[serde(deny_unknown_fields)]
 pub(super) struct Config {
     backend: String,
+    #[serde(default)]
+    forces: Vec<Force>,
     #[serde(default, rename = "contactTiming", deserialize_with = "present")]
     timing: Option<Timing>,
     #[serde(default = "gravity")]
@@ -53,11 +55,101 @@ struct Spec {
     #[serde(default, deserialize_with = "present")]
     ccd: Option<bool>,
     #[serde(default, deserialize_with = "present")]
+    rotation_axis: Option<Axis>,
+    #[serde(default, deserialize_with = "present")]
     velocity: Option<Vector>,
     #[serde(default, deserialize_with = "present")]
     angular_velocity: Option<Vector>,
     #[serde(default, deserialize_with = "present")]
     mass: Option<f64>,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum Axis {
+    X,
+    Y,
+    Z,
+    Locked,
+}
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum At {
+    Local(Vector),
+    World(Vector),
+}
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+enum Space {
+    Local,
+    #[default]
+    World,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Force {
+    target: String,
+    start: u64,
+    end: u64,
+    newtons: Vector,
+    #[serde(default)]
+    space: Space,
+    #[serde(default, deserialize_with = "present")]
+    at: Option<At>,
+}
+struct Schedule<'a> {
+    forces: Vec<(usize, &'a Force)>,
+    loads: Vec<Load>,
+}
+impl<'a> Schedule<'a> {
+    fn new(config: &'a Config, names: &[&str]) -> Self {
+        let mut forces: Vec<_> = config
+            .forces
+            .iter()
+            .map(|force| {
+                (
+                    names
+                        .iter()
+                        .position(|&n| n == force.target)
+                        .expect("validated dynamic target"),
+                    force,
+                )
+            })
+            .collect();
+        // Simultaneous forces sum in activation order, then authoring order.
+        forces.sort_by_key(|(_, f)| f.start);
+        Self {
+            forces,
+            loads: vec![Load::default(); names.len()],
+        }
+    }
+    fn prepare(&mut self, world: &mut World, tick: u64) -> Result<(), &'static str> {
+        if self.forces.is_empty() {
+            return Ok(());
+        }
+        self.loads.fill(Load::default());
+        let mut active = false;
+        for &(index, f) in &self.forces {
+            if f.start > tick {
+                break;
+            }
+            if f.end < tick {
+                continue;
+            }
+            let at = f.at.map(|v| match v {
+                At::Local(p) => Point::Local(p),
+                At::World(p) => Point::World(p),
+            });
+            self.loads[index].add_force(
+                world.body(index).ok_or("Unknown force target")?,
+                f.newtons,
+                matches!(f.space, Space::Local),
+                at,
+            );
+            active = true;
+        }
+        world.set_loads(if active { &self.loads } else { &[] })
+    }
 }
 
 impl Config {
@@ -95,6 +187,7 @@ impl Config {
                 } else {
                     if spec.mass.is_some()
                         || spec.ccd.is_some()
+                        || spec.rotation_axis.is_some()
                         || spec.velocity.is_some()
                         || spec.angular_velocity.is_some()
                     {
@@ -120,10 +213,38 @@ impl Config {
         if bodies.len() != self.bodies.len() {
             return Err("Expected fixed or dynamic body".into());
         }
-        Ok((
-            names,
-            World::with_timing(bodies, self.gravity, self.timing.is_some())?,
-        ))
+        let mut world = World::with_timing(bodies, self.gravity, self.timing.is_some())?;
+        for (i, &name) in names.iter().enumerate() {
+            if let Some(axis) = self.bodies[name].rotation_axis {
+                world.restrict_rotation(i, axis as usize)?
+            }
+        }
+        if self.forces.len() > 4096 {
+            return Err("Expected at most 4096 forces".into());
+        }
+        for force in &self.forces {
+            let valid = |v: Vector| v.iter().all(|x| x.abs() <= 1e6);
+            if !self
+                .bodies
+                .get(&force.target)
+                .is_some_and(|b| b.kind == "dynamic")
+                || force.start == 0
+                || force.end < force.start
+                || force.end > 9007199254740991
+                || !valid(force.newtons)
+                || force.at.is_some_and(|v| {
+                    !valid(match v {
+                        At::World(p) | At::Local(p) => p,
+                    })
+                })
+            {
+                return Err(format!(
+                    "Invalid force schedule or dynamic target {}",
+                    force.target
+                ));
+            }
+        }
+        Ok((names, world))
     }
 }
 
@@ -154,6 +275,7 @@ pub(super) struct Run<'a> {
     pub world: World,
     config: &'a Config,
     pub h: f64,
+    schedule: Schedule<'a>,
 }
 impl<'a> Run<'a> {
     pub fn new(scene: &'a Scene, steps: u64) -> Result<Self, String> {
@@ -165,11 +287,15 @@ impl<'a> Run<'a> {
             return Err("Simulation budget exceeded. Reduce bodies or steps.".into());
         }
         Ok(Self {
+            schedule: Schedule::new(config, &names),
             names,
             world,
             config,
             h: config.dt / f64::from(config.substeps),
         })
+    }
+    pub fn prepare_tick(&mut self, tick: u64) -> Result<(), &'static str> {
+        self.schedule.prepare(&mut self.world, tick)
     }
     pub fn substeps(&self) -> u64 {
         u64::from(self.config.substeps)
@@ -189,6 +315,7 @@ pub(crate) fn simulate(
     let Run {
         names,
         mut world,
+        mut schedule,
         config,
         h,
     } = Run::new(&scene, steps)?;
@@ -204,6 +331,7 @@ pub(crate) fn simulate(
     for tick in 0..=steps {
         contacts.clear();
         if tick > 0 {
+            schedule.prepare(&mut world, tick)?;
             for _ in 0..config.substeps {
                 world.step_observed(h, |w, _| budget(w, names.len()))?;
                 for (a, b) in world.contacts() {
@@ -290,6 +418,39 @@ mod tests {
             .unwrap()
             .remove("ccd");
         assert!(simulate(1, &scene, 1, 1).is_ok());
+    }
+    #[test]
+    fn force_expires_on_tick_boundary_and_axis_lock_preserves_translation() {
+        let mut scene: Value = serde_json::from_str(TRAY).unwrap();
+        let p = &mut scene["physics"];
+        p["gravity"] = json!([0, 0, 0]);
+        p["dt"] = json!(0.01);
+        p["substeps"] = json!(4);
+        let ball = &mut p["bodies"]["marble"];
+        ball["velocity"] = json!([0, 0, 0]);
+        ball["mass"] = json!(2);
+        ball["rotationAxis"] = json!("z");
+        p["forces"] = json!([{"target":"marble","start":2,"end":3,"newtons":[2,0,0],"at":{"world":[-40,3,55]}}]);
+        let report = simulate(1, &scene, 4, 1).unwrap();
+        let end = &report["frames"][4]["motion"]["marble"];
+        // 1000 mm/s² for 20 ms, followed by 10 ms of free drift.
+        assert!((end["centerMm"][0].as_f64().unwrap() + 39.6).abs() < 1e-10);
+        assert_eq!(end["velocityMmS"], json!([20., 0., 0.]));
+        // Torque z = -6000 kg mm²/s². Solid sphere inertia = 28.8 kg mm².
+        assert!((end["spinRadS"][2].as_f64().unwrap() + 120. / 28.8).abs() < 1e-10);
+        assert_eq!(end["spinRadS"][1], 0.);
+        scene["physics"]["bodies"]["marble"]["rotationAxis"] = json!("locked");
+        let locked = simulate(1, &scene, 4, 1).unwrap();
+        let fixed = &locked["frames"][4]["motion"]["marble"];
+        assert_eq!(fixed["centerMm"], end["centerMm"]);
+        assert_eq!(fixed["spinRadS"], json!([0., 0., 0.]));
+        for invalid in [
+            json!({"start":1,"end":2,"target":"tray","newtons":[1,0,0]}),
+            json!({"start":3,"end":2,"target":"marble","newtons":[1,0,0]}),
+        ] {
+            scene["physics"]["forces"] = json!([invalid]);
+            assert!(simulate(1, &scene, 1, 1).is_err());
+        }
     }
     #[test]
     fn continuous_hit_includes_the_rebound_within_one_tick() {

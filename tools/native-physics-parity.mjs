@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { evaluate } from '../src/scene.ts'
+import { intervalLayout } from '../src/physics/world.ts'
 import { openPhysics } from '../src/physics.ts'
 import { nativeRigid, variableBatch } from '../src/physics/rigid-runtime.ts'
 import { rigidWasmFile } from '../src/portable/files.ts'
@@ -113,17 +114,23 @@ async function check(scene, steps) {
 // This process owns its addon. Mirror every real session packet into the
 // browser module and reject silent fallbacks, including after memory growth.
 const addon = nativeRigid(),
-  nativeStep = addon.world_v1
-const browser = variableBatch('world_v1', new WebAssembly.Module(readFileSync(rigidWasmFile)))
+  nativeStep = addon.world_v2
+const browser = variableBatch('world_v2', new WebAssembly.Module(readFileSync(rigidWasmFile)))
 let intervals = 0
-addon.world_v1 = (packet) => {
+addon.world_v2 = (packet) => {
   browser.resize(packet.length).set(packet)
   const count = nativeStep(packet)
   assert.ok(count >= 0)
   assert.equal(browser.run(), count)
   compare(
-    browser.packet.subarray(0, 22 + 22 * packet[0] + count + 2 * packet[21]),
-    packet.subarray(0, 22 + 22 * packet[0] + count + 2 * packet[21]),
+    browser.packet.subarray(
+      0,
+      intervalLayout.header + intervalLayout.stride * packet[0] + count + 2 * packet[21],
+    ),
+    packet.subarray(
+      0,
+      intervalLayout.header + intervalLayout.stride * packet[0] + count + 2 * packet[21],
+    ),
     'wasm',
   )
   intervals++
@@ -231,6 +238,37 @@ try {
   roller.physics.bodies.marble.ccd = true
   roller.physics.contactTiming = 'entry'
   await check(roller, 45)
+  // World and local forces share tick boundaries, even with multiple
+  // authored substeps. The second force starts before the first expires.
+  for (const axis of [undefined, 'locked', 'z', 'y', 'x']) {
+    const scene = structuredClone(tray)
+    scene.name = 'Off-centre load ' + (axis ?? 'free')
+    const spec = scene.physics.bodies.marble
+    spec.ccd = true
+    scene.parts.marble.shape = spec.shape = 'box'
+    if (axis) spec.rotationAxis = axis
+    scene.physics.forces = [
+      {
+        target: 'marble',
+        start: 4,
+        end: 10,
+        newtons: [0.015, 0, 0],
+        space: 'local',
+        at: { local: [0, 2, 1] },
+      },
+      { target: 'marble', start: 2, end: 6, newtons: [0.01, 0.005, 0], at: { world: [-28, 1, 47] } },
+    ]
+    await check(scene, 12)
+  }
+  const accelerated = structuredClone(tray)
+  accelerated.physics.gravity = [0, 0, 0]
+  accelerated.physics.bodies.marble.ccd = true
+  accelerated.physics.bodies.marble.velocity = [0, 0, 0]
+  accelerated.parts.marble.position = [-40, 0, 10]
+  accelerated.physics.contactTiming = 'entry'
+  accelerated.physics.forces = [{ target: 'marble', start: 1, end: 1, newtons: [32, 0, 0] }]
+  const pushed = await check(accelerated, 3)
+  assert.equal(pushed.contactSpans[0].firstStep, 1)
   // More than 64 simultaneous contacts exercises paging and sweep ordering.
   const dense = structuredClone(tray)
   delete dense.parts.stop
@@ -256,6 +294,6 @@ try {
   }
   console.log(JSON.stringify({ scenes: base - 1, ticks, intervals, peak }))
 } finally {
-  addon.world_v1 = nativeStep
+  addon.world_v2 = nativeStep
   rmSync(home, { recursive: true, force: true })
 }

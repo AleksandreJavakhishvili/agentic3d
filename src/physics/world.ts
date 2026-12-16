@@ -1,10 +1,11 @@
+import type { Loads } from './forces.js'
 import type { Body } from './native.js'
 import { variableBatch } from './rigid-runtime.js'
 
 // Shared with portable/rigid/src/world/packet.rs. Host state is authoritative
 // at interval boundaries, including resets, layer edits and scripted impulses.
-const header = 22
-const stride = 22
+export const intervalLayout = { header: 23, stride: 29 } as const
+const { header, stride } = intervalLayout
 const sums = [
   'substeps',
   'sphereSplits',
@@ -23,6 +24,7 @@ const sums = [
 type Stats = Record<(typeof sums)[number] | 'peakFactorEntries' | 'peakFrictionEntries', number>
 
 export function rigidInterval(
+  source: Body[],
   fixed: Body[],
   moving: Body[],
   dt: number,
@@ -38,18 +40,16 @@ export function rigidInterval(
     !moving.length ||
     n > 256 ||
     bodies.some(
-      ({ instance: i, spinAxis }) =>
-        i.drive ||
-        i.assembly ||
-        i.contactMesh ||
-        i.owner !== i.name ||
-        spinAxis ||
-        i.config.restitutionCurve,
+      ({ instance: i }) =>
+        i.drive || i.assembly || i.contactMesh || i.owner !== i.name || i.config.restitutionCurve,
     )
   )
     return
+  // Loads use authoring order. Contact packets put fixed bodies first.
+  const indices = new Map(source.map((b, i) => [b, i]))
+  const loadIndex = bodies.map((b) => indices.get(b)!)
   const output = header + n * stride
-  const kernel = variableBatch('world_v1')
+  const kernel = variableBatch('world_v2')
   kernel.resize(output + (3 * n * (n - 1)) / 2)
   kernel.packet.set([n, dt, Number(entry), ...gravity])
   bodies.forEach(({ instance: { config, half } }, i) => {
@@ -61,9 +61,12 @@ export function rigidInterval(
     p[at + 5] = Number(config.type === 'dynamic' && config.ccd)
     p[at + 6] = config.friction
     p[at + 7] = config.restitution
+    if (config.type === 'dynamic' && config.rotationAxis)
+      p[at + 22] = { x: 1, y: 2, z: 3, locked: 4 }[config.rotationAxis]
   })
-  return () => {
+  return (external?: Loads) => {
     const p = kernel.packet
+    p[22] = Number(!!external?.size)
     for (let i = 0; i < n; i++) {
       const b = bodies[i],
         at = header + i * stride
@@ -73,6 +76,13 @@ export function rigidInterval(
       b.orientation.toArray(p, at + 12)
       b.velocity.toArray(p, at + 16)
       b.spin.toArray(p, at + 19)
+      if (external?.size) {
+        const load = external.get(loadIndex[i])
+        if (load) {
+          load.force.toArray(p, at + 23)
+          load.moment.toArray(p, at + 26)
+        } else p.fill(0, at + 23, at + 29)
+      }
     }
     const count = kernel.run()
     // A rejected packet leaves the host untouched. The detailed path

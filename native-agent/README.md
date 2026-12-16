@@ -52,6 +52,21 @@ jq '{revision:2,steps:90,stride:10,changes:{physics:(.physics | .contactTiming="
 - Use `revision` to pin the input or omit it for the latest revision. Simulation leaves history unchanged. Returned `changes` sets the final transforms and removes physics for a static snapshot. Reapply any temporary input overrides alongside these changes. If a final position exceeds the scene bounds, `changes` is null.
 - Limits include 256 bodies, 10,000 body-frame samples and 20 million for bodies² × actual integration intervals.
 
+### Apply scheduled forces
+
+Each item in `physics.forces` names a dynamic `target`, inclusive `start` and `end` ticks starting at 1, and a `newtons` vector. Set `space` to `local` to turn the vector with the body. The default is `world`. An optional `at` specifies either a `local` offset from the centre of mass or a `world` position in mm. The solver samples the pose at the start of each tick and holds the resulting force and torque through every subdivision. Up to 4,096 scheduled forces may overlap.
+
+For the saved tray, this example starts the marble at rest, pushes it for six ticks and restricts spin to the world Y axis. Set `rotationAxis` to `x`, `y`, `z` or `locked`, or omit it for unrestricted rotation. A lock still permits translation.
+
+```sh
+jq '{revision:2,changes:{physics:(.physics |
+    .bodies.marble += {velocity:[0,0,0],rotationAxis:"y",ccd:true} |
+    .forces=[{target:"marble",start:1,end:6,newtons:[0.04,0,0],at:{local:[0,0,2]}}])}}' \
+    examples/native-tray.json > "$AGENTIC3D_HOME/push.json"
+jq '. + {steps:90,stride:6}' "$AGENTIC3D_HOME/push.json" | "$agent" simulate - | jq '.contactSpans'
+jq '. + {motion:{steps:90}}' "$AGENTIC3D_HOME/push.json" | "$agent" export_glb -
+```
+
 ## Sample and export motion
 
 The [copper vane](../examples/animation.json) rises and turns through 360 degrees over four seconds. Its camera zooms and its key light brightens. [Download the moving GLB](vane.glb) or generate it in a new workspace.

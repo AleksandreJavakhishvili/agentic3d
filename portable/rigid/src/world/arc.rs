@@ -23,15 +23,17 @@ impl Bounds {
             ..Self::default()
         };
         if b.radius > 0.
-            || w == [0.; 3]
-            || (b.body.shape == Shape::Cylinder
-                && norm2(cross(b.body.axis(), w)) <= 1e-26 * norm2(w))
+            || (b.moment == [0.; 3]
+                && (w == [0.; 3]
+                    || (b.body.shape == Shape::Cylinder
+                        && norm2(cross(b.body.axis(), w)) <= 1e-26 * norm2(w))))
         {
             return out;
         }
         let mut s = [0.; 10];
         s[..4].copy_from_slice(&b.body.orientation);
         s[4..7].copy_from_slice(&w);
+        s[7..10].copy_from_slice(&b.moment);
         let (speed, angular) = motion::bounds::bounds(&b.props, &s, h);
         out.speed = if entry && speed * b.bound < 1e-10 {
             0.
@@ -107,7 +109,6 @@ struct Search<'a> {
     a: &'a Rigid,
     b: &'a Rigid,
     h: f64,
-    g: V,
     margin: f64,
     curve: f64,
     speed: f64,
@@ -118,7 +119,7 @@ impl Search<'_> {
         let at = |body: &Rigid| {
             let mut probe = body.clone();
             if t > 0. && probe.inverse > 0. {
-                probe.advance(t * self.h, self.g)
+                probe.advance(t * self.h)
             }
             probe.body
         };
@@ -243,7 +244,6 @@ pub(super) fn entry(
     x: Bounds,
     y: Bounds,
     h: f64,
-    g: V,
     entry: bool,
 ) -> Result<Option<f64>> {
     let (a, b) =
@@ -268,7 +268,6 @@ pub(super) fn entry(
         a,
         b,
         h,
-        g,
         margin,
         curve: x.curvature + y.curvature,
         speed: x.speed + y.speed,

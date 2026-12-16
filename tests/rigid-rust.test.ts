@@ -619,6 +619,23 @@ test('native Rust and WASM match independent pair enumeration and the legacy swe
   }
 })
 
+function verifyDesktopGame(scene: unknown, demo: unknown) {
+  if (process.env.TEST_DESKTOP) {
+    const file = join(home, 'scene.json'),
+      replayFile = join(home, 'replay.json')
+    writeFileSync(file, JSON.stringify(scene))
+    writeFileSync(replayFile, JSON.stringify(demo))
+    execFileSync(
+      process.execPath,
+      ['--import', 'tsx', 'tools/desktop.mjs', '--game', file, replayFile, home],
+      { stdio: 'inherit' },
+    )
+    execFileSync(process.execPath, ['tools/desktop-game-test.mjs', home, '--native'], {
+      stdio: 'inherit',
+    })
+  }
+}
+
 test('a 65-body contact win runs in the native addon and packaged WASM game', async (t) => {
   const parts: Record<string, unknown> = {},
     bodies: Record<string, unknown> = {}
@@ -667,20 +684,55 @@ test('a 65-body contact win runs in the native addon and packaged WASM game', as
   assert.equal(result.status, 'won')
   assert.equal(result.ticks, 20)
   if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, demo)
-  if (process.env.TEST_DESKTOP) {
-    const file = join(home, 'scene.json'),
-      replayFile = join(home, 'replay.json')
-    writeFileSync(file, JSON.stringify(scene))
-    writeFileSync(replayFile, JSON.stringify(demo))
-    execFileSync(
-      process.execPath,
-      ['--import', 'tsx', 'tools/desktop.mjs', '--game', file, replayFile, home],
-      { stdio: 'inherit' },
-    )
-    execFileSync(process.execPath, ['tools/desktop-game-test.mjs', home, '--native'], {
-      stdio: 'inherit',
-    })
+  verifyDesktopGame(scene, demo)
+})
+
+test('a timed force wins after coasting with rotation locked', async (t) => {
+  const scene = {
+    ...example,
+    name: 'Coast to the stop',
+    parts: {
+      player: { shape: 'box', material: 'brass', dimensions: [4, 4, 4], position: [-20, 0, 0] },
+      stop: { shape: 'box', material: 'slate', dimensions: [4, 10, 10], position: [4, 0, 0] },
+    },
+    physics: {
+      backend: 'native',
+      gravity: [0, 0, 0],
+      dt: 0.01,
+      substeps: 2,
+      bodies: {
+        player: { shape: 'box', type: 'dynamic', rotationAxis: 'locked', mass: 1 },
+        stop: { shape: 'box', type: 'fixed' },
+      },
+      forces: [{ target: 'player', start: 2, end: 3, newtons: [5, 0, 0], at: { local: [0, 1, 0] } }],
+    },
+    game: {
+      mode: 'sandbox',
+      player: 'player',
+      instructions: 'Reach the stop.',
+      entities: {},
+      goal: 1,
+      rules: [
+        {
+          on: { type: 'contact', entity: 'player', other: 'stop' },
+          actions: [{ type: 'score', amount: 1 }],
+        },
+      ],
+    },
   }
+  const demo = { inputs: [{ ticks: 40, x: 0, y: 0 }] }
+  const frame = evaluate(scene)
+  const result = await replay(frame, demo.inputs)
+  assert.equal(result.status, 'won')
+  // One idle tick, two accelerating ticks (1 mm), 19 coasting ticks (19 mm).
+  assert.equal(result.ticks, 22)
+  const control = await replay(
+    evaluate({ ...scene, physics: { ...scene.physics, forces: [] } }),
+    demo.inputs,
+  )
+  assert.notEqual(control.status, 'won')
+  if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, demo)
+  verifyDesktopGame(scene, demo)
 })
 
 test('native and wasm normal solves agree on sparse chains, caps and redundant hard locks', () => {

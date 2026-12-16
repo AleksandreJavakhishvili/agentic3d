@@ -4,19 +4,22 @@
 //! Rows: shape, half xyz, mass (0 fixed), CCD, friction, bounce, layers,
 //! position xyz, orientation xyzw, velocity xyz and spin xyz.
 //! Tail: contact keys then resting (key, friction) pairs.
-use super::{Body, Shape, World};
+use super::{Body, Load, Shape, World};
 use crate::{geometry::vec3, packet_index};
 const HEADER: usize = 22;
 const ROW: usize = 22;
-fn step(packet: &mut [f64]) -> Option<usize> {
-    let (h, data) = packet.split_at_mut_checked(HEADER)?;
+// v2 appends a load-present flag to the header, then a rotation code
+// (0 free, 1..3 x/y/z, 4 locked), force xyz and moment xyz to each row.
+fn step(packet: &mut [f64], extended: bool) -> Option<usize> {
+    let (h, data) = packet.split_at_mut_checked(HEADER + extended as usize)?;
+    let width = if extended { ROW + 7 } else { ROW };
     let n = packet_index(h[0], 256)?;
-    if n == 0 || data.len() != ROW * n + 3 * n * (n - 1) / 2 {
+    if n == 0 || data.len() != width * n + 3 * n * (n - 1) / 2 {
         return None;
     }
-    let (rows, tail) = data.split_at_mut(ROW * n);
+    let (rows, tail) = data.split_at_mut(width * n);
     let mut input = Vec::with_capacity(n);
-    for r in rows.chunks_exact(ROW) {
+    for r in rows.chunks_exact(width) {
         input.push(Body {
             shape: match r[0] {
                 0. => Shape::Box,
@@ -36,12 +39,31 @@ fn step(packet: &mut [f64]) -> Option<usize> {
         });
     }
     let mut world = World::with_timing(input, vec3(&h[3..]), packet_index(h[2], 1)? != 0).ok()?;
-    for (b, r) in world.bodies.iter_mut().zip(rows.chunks_exact(ROW)) {
+    for (b, r) in world.bodies.iter_mut().zip(rows.chunks_exact(width)) {
         b.groups = packet_index(r[8], u32::MAX as usize)? as u32;
+    }
+    if extended {
+        let active = packet_index(h[HEADER], 1)? == 1;
+        let mut loads = Vec::new();
+        for (i, row) in rows.chunks_exact(width).enumerate() {
+            let axis = packet_index(row[ROW], 4)?;
+            if axis != 0 {
+                world.restrict_rotation(i, axis - 1).ok()?
+            }
+            if active {
+                loads.push(Load {
+                    force: vec3(&row[ROW + 1..]),
+                    moment: vec3(&row[ROW + 4..]),
+                })
+            }
+        }
+        if active {
+            world.set_loads(&loads).ok()?
+        }
     }
     world.step(h[1]).ok()?;
     let stats = &world.stats;
-    h[6..].copy_from_slice(
+    h[6..HEADER].copy_from_slice(
         &[
             stats.substeps,
             stats.sphere_splits,
@@ -62,7 +84,7 @@ fn step(packet: &mut [f64]) -> Option<usize> {
         ]
         .map(|v| v as f64),
     );
-    for (b, r) in world.bodies().zip(rows.chunks_exact_mut(ROW)) {
+    for (b, r) in world.bodies().zip(rows.chunks_exact_mut(width)) {
         r[9..12].copy_from_slice(&b.position);
         r[12..16].copy_from_slice(&b.orientation);
         r[16..19].copy_from_slice(&b.velocity);
@@ -83,7 +105,11 @@ fn step(packet: &mut [f64]) -> Option<usize> {
     Some(count)
 }
 pub(crate) fn run(packet: &mut [f64]) -> i32 {
-    step(packet).map_or(-1, |n| n as i32)
+    step(packet, false).map_or(-1, |n| n as i32)
+}
+
+pub(crate) fn run_v2(packet: &mut [f64]) -> i32 {
+    step(packet, true).map_or(-1, |n| n as i32)
 }
 
 #[cfg(test)]

@@ -219,7 +219,17 @@ export const backend: PhysicsBackend = {
     const resting = new Map<number, [Body, Body, number]>()
     const interval =
       !audit && !onImpact && !onContact && !mounts && !sheets.size
-        ? rigidInterval(fixed, moving, dt, gravity, contactTiming === 'entry', contacts, resting, stats)
+        ? rigidInterval(
+            bodies,
+            fixed,
+            moving,
+            dt,
+            gravity,
+            contactTiming === 'entry',
+            contacts,
+            resting,
+            stats,
+          )
         : undefined
     const pushed = new Set<Body>()
     type ContactRow = ReturnType<typeof constraint>
@@ -465,7 +475,7 @@ export const backend: PhysicsBackend = {
         selfContacts.clear()
         if (pushed.size) resolvePush()
         pushed.clear()
-        if (!external?.size && !probe && !interior && interval?.()) return
+        if (!probe && !interior && interval?.(external)) return
         for (const b of mobile) {
           b.acceleration.copy(g)
           b.moment = undefined
