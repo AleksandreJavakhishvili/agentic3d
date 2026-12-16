@@ -322,9 +322,14 @@ impl Config {
                     .get(name)
                     .ok_or_else(|| format!("Unknown physics part {name}"))?;
                 let mesh = spec.contact_surface.is_some();
-                if mesh && (kind != "fixed" || spec.sensor || spec.shape != Shape::Box) {
+                if mesh
+                    && (kind == "dynamic"
+                        || spec.walk.is_some()
+                        || spec.sensor
+                        || spec.shape != Shape::Box)
+                {
                     return Err(format!(
-                        "Mesh walking requires a fixed solid box proxy for {name}"
+                        "Mesh walking requires a fixed or animated solid box proxy for {name}"
                     ));
                 }
                 if part.parent.is_some()

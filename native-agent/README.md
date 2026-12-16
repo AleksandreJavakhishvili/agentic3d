@@ -273,9 +273,9 @@ jq --slurpfile scene examples/tide-dial.json '. + {scene:$scene[0]}' examples/re
   native-agent/target/release/agentic3d replay_game - | jq '{status,ticks,score}'
 ```
 
-Give a solid root box, cylinder or sphere a matching kinematic body without `walk`. Animate `parts.ID.position` or `parts.ID.rotation`. Attach decorations as children. The player splits movement at keys and loop boundaries and samples intermediate turns to carry the rider. A replay sample freezes the transforms and removes the tracks.
+Give a solid root box, cylinder or sphere a matching kinematic body without `walk`. For an indexed or procedural platform, use [triangle contacts](#move-a-triangle-surface). Animate `parts.ID.position` or `parts.ID.rotation`. Attach decorations as children. The player splits movement at keys and loop boundaries and samples intermediate turns to carry the rider. A replay sample freezes the transforms and removes the tracks.
 
-A gate can translate diagonally or turn about world Z. A rising flat deck carries the walker sideways for the remaining part of the sweep after landing. For an unobstructed ballistic fall onto a flat lift rising at constant speed, [contact timing](../docs/PHYSICS.md#walking-characters) accounts for gravity and the initial fall speed. The push log measures the upward correction in the landing substep. Later transport counts as riding, so keep substeps fixed when tuning push thresholds. Read the current tick's corrections in `characters[id].pushes`. A blocked correction reports a trapped walker. The standalone player can miss pushes involving changes in tilt, sloped faces or simultaneous rotation and vertical movement. Moving meshes and animated dynamic worlds still require the SDK.
+A gate can translate diagonally or turn about world Z. A rising flat deck carries the walker sideways for the remaining part of the sweep after landing. For an unobstructed ballistic fall onto a flat lift rising at constant speed, [contact timing](../docs/PHYSICS.md#walking-characters) accounts for gravity and the initial fall speed. The push log measures the upward correction in the landing substep. Later transport counts as riding, so keep substeps fixed when tuning push thresholds. Read the current tick's corrections in `characters[id].pushes`. A blocked correction reports a trapped walker. The standalone player can miss pushes involving changes in tilt, sloped faces or simultaneous rotation and vertical movement. Animated worlds with dynamic bodies still require the SDK.
 
 [The swing gate test](../verification/swing-gate.json) turns 360 degrees in one tick. Looking at the final gate alone would miss the entire collision. The solver samples yaw at most half a degree apart and shortens the intervals further based on obstacle travel and walker size. This approximation can miss grazing contacts. It rejects more than 4,096 yaw samples per obstacle and movement segment.
 
@@ -299,9 +299,30 @@ jq '
   jq '{breakpoint,timeline}'
 ```
 
+### Move a triangle surface
+
+Give a solid root part the settings `{"type":"kinematic","shape":"box","contactSurface":"mesh"}` and animate its position or rotation. The Rust player builds the triangle tree in local coordinates once. Each sweep tests only candidate triangles at the current pose. Walkers follow the actual surface, including cutouts and ramps. Sensors still use the box. The mesh must keep its shape throughout the animation.
+
+The [turning bridge](../verification/turning-bridge.mjs) carries the rider from `[-50,0,5]` to `[0,-50,5]` over 60 ticks while keeping triangle 0 underfoot. Run this from the repository root. Change the starting position to `[1,0,13]` to fall through the opening and lose at tick 19.
+
+```sh
+jq '
+  .parts.pip.position = [-50,0,5] |
+  .physics.bodies.deck.type = "kinematic" |
+  .animation = {duration:1,loop:false,tracks:[{
+    target:"parts.deck.rotation",
+    keys:[{time:0,value:[0,0,0]},{time:1,value:[0,0,90]}]
+  }]} |
+  {scene:.,inputs:[{x:0,y:0,ticks:60}]}
+' examples/skywell.json | native-agent/target/release/agentic3d replay_game - |
+  jq '{status,ticks,position:.centersMm.pip,walker:.characters.pip}'
+```
+
+**Compatibility** — Rust-generated boxes now use the SDK's face order (+X, −X, +Y, −Y, +Z, −Z) and diagonals. Review existing native triangle filters on box primitives. The top face now uses IDs 8 and 9, previously 10 and 11. Indexed meshes retain their original triangle IDs.
+
 ### Stop on a landing
 
-In a walking scene, give a fixed root part the body settings `{"type":"fixed","shape":"box","contactSurface":"mesh"}`. Its triangles define the walkable surface. Holes stay open and either winding works. Walking casts use a bounding volume hierarchy and return the original zero-based face index in `characters[id].groundTriangle`. Indexed assets keep double precision for collision queries. Boxes use separating axes, cylinders use an inscribed 64-sided prism, and a sphere tests triangle faces, edges and vertices. Rigid sensors still query the box proxy. This mode supports worlds with walkers and fixed bodies. Use the SDK when dynamic rigid bodies also need mesh contacts.
+In a walking scene, give a fixed root part the body settings `{"type":"fixed","shape":"box","contactSurface":"mesh"}`. Its triangles define the walkable surface. Holes stay open and either winding works. Walking casts use a bounding volume hierarchy and return the original zero-based face index in `characters[id].groundTriangle`. Indexed assets keep double precision for collision queries. Boxes use separating axes, cylinders use an inscribed 64-sided prism, and a sphere tests triangle faces, edges and vertices. Rigid sensors still query the box proxy. This mode supports walkers, fixed bodies and animated platforms. Use the SDK when dynamic rigid bodies also need mesh contacts.
 
 A support watch identifies a walking `entity` and a `phase` of `begin` or `end`. Omit `ground` to detect changes between grounded and airborne states. Give a ground ID to monitor one solid, or add `triangles` to group 1–256 faces of a mesh into a region. Moving between faces in one region keeps the same support. A departure reports the previous face. A landing reports the new face. The first matching substep is recorded and the tick finishes before sampling.
 

@@ -1,3 +1,4 @@
+import { turningBridge } from '../verification/turning-bridge.mjs'
 import { diagonalLift } from '../verification/diagonal-lift.mjs'
 // Run the standalone binary with no PATH. The comparison process uses the
 // full SDK and its addon, with identical authored time steps and materials.
@@ -699,6 +700,25 @@ try {
   })
   assert.equal(pushedTrace.breakpoint.tick, 1)
   assert.equal(pushedTrace.samples.at(-1).status, 'won')
+  for (const position of [[-50, 0, 5], [1, 0, 13], [33, 0, 18]]) {
+    const rotated = await checkTrace(turningBridge(position), [{ ticks: 60, x: 0, y: 0 }], {
+      stride: 1, watch: ['pip', 'deck'],
+    })
+    const last = rotated.samples.at(-1)
+    if (position[0] === 1) {
+      assert.equal(last.status, 'lost')
+      assert.equal(last.characters.pip.ground, null)
+    } else {
+      assert.equal(last.characters.pip.ground, 'deck')
+      assert.equal(last.characters.pip.groundTriangle, position[0] < 0 ? 0 : 10)
+    }
+  }
+  const meshLift = diagonalLift()
+  meshLift.physics.bodies.gate.contactSurface = 'mesh'
+  const liftContact = await checkTrace(meshLift, [{ x: 0, y: 0, ticks: 1 }], {
+    stop: { kind: 'support', phase: 'begin', entity: 'pip', ground: 'gate', triangles: [8, 9] },
+  })
+  assert.equal(liftContact.breakpoint.triangle, 8)
   const sky = JSON.parse(readFileSync(new URL('../examples/skywell.json', import.meta.url)))
   const bridge = JSON.parse(readFileSync(new URL('../examples/replays/skywell.json', import.meta.url)))
   const landing = { entity: 'pip', phase: 'begin', ground: 'deck', triangles: [10, 11] }

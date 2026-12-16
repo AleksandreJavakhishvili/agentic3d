@@ -1,6 +1,7 @@
 //! Transport the foot point with the support, keeping the walker upright.
 //! The host supplies poses along the authored path, including long turns.
-use super::super::{arc, Rigid, Shape, World};
+use super::super::{Rigid, Shape, World};
+use super::surface::Target;
 use crate::{
     geometry::{add, dot, length, lerp, local, multiply, rotate, scale, short_arc_spin, sub, Q, V},
     walk::{lift_fraction, translation_push, Command, Hit, Motion, Push},
@@ -29,30 +30,41 @@ impl PlatformPose {
 }
 impl World {
     pub fn move_platform(&mut self, id: usize, pose: PlatformPose) -> Result<()> {
-        if id >= self.fixed
-            || self.spawns.contains_key(&id)
-            || self.walk_surfaces.contains_key(&id)
-            || self.fixed != self.bodies.len()
-        {
-            return Err("Expected a primitive platform in a walking world");
+        if id >= self.fixed || self.spawns.contains_key(&id) || self.fixed != self.bodies.len() {
+            return Err("Expected a solid platform in a walking world");
         }
         pose.apply(&mut self.bodies[id])
     }
 }
 
-fn seat(probe: &mut Rigid, platform: &Rigid, p: V, skin: f64) -> Result<Option<(f64, V)>> {
-    let range = probe.bound + platform.bound + 5. * skin;
+fn seat(
+    surface: Target<'_>,
+    probe: &mut Rigid,
+    platform: &Rigid,
+    p: V,
+    skin: f64,
+) -> Result<Option<(f64, Hit)>> {
+    let range = probe.bound + surface.bound() + 5. * skin;
     probe.body.position = [p[0], p[1], platform.body.position[2] + range];
-    let Some((t, n)) = arc::cast(probe, platform, [0., 0., -2. * range])? else {
+    let Some(hit) = surface.cast_below(probe, platform, [0., 0., -2. * range], p[2] + 5. * skin)?
+    else {
         return Ok(None);
     };
+    let n = hit.normal;
     if n[2] <= 1e-7 {
         return Ok(None);
     }
-    Ok(Some((
-        probe.body.position[2] - t * 2. * range + skin / n[2],
-        n,
-    )))
+    let height = probe.body.position[2] - hit.fraction * 2. * range + skin / n[2];
+    if surface.mesh.is_some() {
+        probe.body.position[2] = height;
+        if surface
+            .penetration(probe, platform)?
+            .is_some_and(|(gap, _)| gap < -1e-9)
+        {
+            return Err("Walking character trapped inside platform");
+        }
+    }
+    Ok(Some((height, hit)))
 }
 
 // Undo the part of the predicted fall that took place after contact,
@@ -88,19 +100,23 @@ fn catch_lift(
 }
 
 pub(super) fn carry(
+    surface: Target<'_>,
     probe: &Rigid,
     speed: f64,
-    initial: &Rigid,
     path: &PlatformPath,
     command: &Command,
     motion: &mut Motion,
     mut cast: impl FnMut(V, V) -> Result<Option<Hit>>,
 ) -> Result<()> {
+    let initial = surface.initial;
     if let [pose] = path.poses.as_slice() {
         if pose.orientation == initial.body.orientation && motion.normal[2] >= 1. - 1e-7 {
             let travel = sub(initial.body.position, pose.position);
             if let Some(push) = catch_lift(probe, speed, travel, -travel[2], command, motion) {
-                return displace(path.id, push, motion, command, &mut cast);
+                let face = motion.triangle;
+                displace(path.id, push, motion, command, &mut cast)?;
+                motion.triangle = face;
+                return Ok(());
             }
         }
     }
@@ -116,7 +132,7 @@ pub(super) fn carry(
         pose.apply(&mut platform)?;
         let mut target = add(pose.position, rotate(pose.orientation, anchor), 1.);
         target[2] += offset;
-        let Some((height, _)) = seat(&mut rider, &platform, target, skin)? else {
+        let Some((height, _)) = seat(surface, &mut rider, &platform, target, skin)? else {
             break;
         };
         target[2] = height;
@@ -133,14 +149,15 @@ pub(super) fn carry(
         .ok_or("Empty platform path")?
         .apply(&mut platform)?;
     motion.grounded = false;
-    if let Some((height, n)) = seat(&mut rider, &platform, p, skin)? {
+    if let Some((height, hit)) = seat(surface, &mut rider, &platform, p, skin)? {
         if height > p[2] + tolerance {
             if cast(p, [0., 0., height - p[2]])?.is_some() {
                 return Err("Walking character trapped above platform");
             }
             p[2] = height;
         }
-        motion.grounded = n[2] >= command.min_up - 1e-7 && p[2] - height <= tolerance;
+        motion.triangle = hit.triangle;
+        motion.grounded = hit.normal[2] >= command.min_up - 1e-7 && p[2] - height <= tolerance;
     }
     motion.position = p;
     Ok(())
@@ -148,14 +165,15 @@ pub(super) fn carry(
 
 // Resolve each authored pose in sequence, including turns whose endpoints coincide.
 pub(super) fn push(
+    surface: Target<'_>,
     probe: &Rigid,
     speed: f64,
-    initial: &Rigid,
     path: &PlatformPath,
     command: &Command,
     motion: &mut Motion,
     mut cast: impl FnMut(V, V) -> Result<Option<Hit>>,
 ) -> Result<()> {
+    let initial = surface.initial;
     let mut platform = initial.clone();
     let mut budget = 4096usize;
     for &pose in &path.poses {
@@ -165,13 +183,14 @@ pub(super) fn push(
         // A bounding sphere covers the whole turn. Expand it by the
         // translation distance so fast crossings still reach the solver.
         if length(sub(start.position, motion.position))
-            > initial.bound + probe.bound + 2. * command.skin + length(travel)
+            > surface.bound() + probe.bound + 2. * command.skin + length(travel)
         {
             continue;
         }
         let (angle, spin) = short_arc_spin(start.orientation, pose.orientation, 1.);
         if angle < 1e-12 {
-            if let Some(mut push) = translation(
+            if let Some((mut push, face)) = translation(
+                surface,
                 probe,
                 &Rigid {
                     body: start,
@@ -192,7 +211,11 @@ pub(super) fn push(
                         push = ride;
                     }
                 }
+                let rising = push.vertical && push.correction[2] > 0.;
                 displace(path.id, push, motion, command, &mut cast)?;
+                if rising {
+                    motion.triangle = face;
+                }
             }
             continue;
         }
@@ -203,21 +226,24 @@ pub(super) fn push(
         }
         let radius = probe.body.half.into_iter().fold(f64::INFINITY, f64::min);
         let count = (angle.to_degrees() * 2.)
-            .max(2. * (length(travel) + angle * platform.bound) / radius)
+            .max(2. * (length(travel) + angle * surface.bound()) / radius)
             .ceil() as usize;
         budget = budget
             .checked_sub(count)
             .ok_or("Rotating push exceeds walking sweep budget")?;
         let mut gate = platform.clone();
-        let mut walker = probe.clone();
-        walker.body.half = walker.body.half.map(|x| x + command.skin);
+        let mut full = probe.body;
+        full.half = full.half.map(|x| x + command.skin);
+        let mut walker = Rigid::new(full)?;
         let step = spin[2] / count as f64;
         for i in 1..=count {
             let t = i as f64 / count as f64;
             gate.body.position = lerp(start.position, pose.position, t);
             gate.body.orientation = yaw(start.orientation, spin[2] * t);
             walker.body.position = motion.position;
-            let (gap, n) = arc::separation(&walker, &gate)?;
+            let Some((gap, n)) = surface.penetration(&walker, &gate)? else {
+                continue;
+            };
             if gap >= -1e-10 || n[2].abs() > 1e-6 {
                 continue;
             }
@@ -252,21 +278,22 @@ fn yaw(q: Q, angle: f64) -> Q {
 
 // Sweep the walker in the moving obstacle’s frame.
 fn translation(
+    surface: Target<'_>,
     probe: &Rigid,
     initial: &Rigid,
     position: V,
     travel: V,
     skin: f64,
-) -> Result<Option<Push>> {
+) -> Result<Option<(Push, Option<usize>)>> {
     if length(travel) < 1e-9 {
         return Ok(None);
     }
     let mut rider = probe.clone();
     rider.body.position = position;
-    let Some((time, n)) = arc::cast(&rider, initial, travel)? else {
+    let Some(hit) = surface.cast(&rider, initial, travel)? else {
         return Ok(None);
     };
-    Ok(translation_push(travel, n, time, skin))
+    Ok(translation_push(travel, hit.normal, hit.fraction, skin).map(|push| (push, hit.triangle)))
 }
 
 fn displace(

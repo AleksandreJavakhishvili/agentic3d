@@ -1,6 +1,6 @@
 pub(super) mod platform;
 pub(super) mod surface;
-use super::{arc, Rigid, World};
+use super::{Rigid, World};
 use crate::{
     geometry::{dot, length, V},
     walk::{Command, Hit, Motion},
@@ -32,7 +32,13 @@ impl World {
         let mut body = actor.body;
         body.half = body.half.map(|x| x - command.skin);
         let mut probe = Rigid::new(body)?;
-        let mut budget = 200_000usize;
+        let budget = std::cell::Cell::new(200_000usize);
+        let surface = |id| surface::Target {
+            id,
+            initial: &self.bodies[id],
+            mesh: self.walk_surfaces.get(&id),
+            budget: &budget,
+        };
         let rider = probe.clone();
         let mut cast =
             |origin: V, d: V, skip: Option<usize>| -> Result<Option<Hit>, &'static str> {
@@ -46,29 +52,17 @@ impl World {
                     if id == j || skip == Some(j) || target.sensor || !actor.allows_pair(target) {
                         continue;
                     }
-                    if let Some(mesh) = self.walk_surfaces.get(&j) {
-                        if let Some(hit) = mesh.cast(j, &probe.body, probe.bound, d, &mut budget)? {
-                            if best.is_none_or(|h| hit.fraction < h.fraction) {
-                                best = Some(hit);
-                            }
-                        }
-                        continue;
-                    }
-                    let r = probe.bound + target.bound;
+                    let shape = surface(j);
+                    let r = probe.bound + shape.bound();
                     if (0..3).any(|k| {
                         let x = target.body.position[k] - origin[k];
                         x < d[k].min(0.) - r || x > d[k].max(0.) + r
                     }) {
                         continue;
                     }
-                    if let Some((fraction, normal)) = arc::cast(&probe, target, d)? {
-                        if best.is_none_or(|h| fraction < h.fraction) {
-                            best = Some(Hit {
-                                fraction,
-                                normal,
-                                id: j,
-                                triangle: None,
-                            });
+                    if let Some(hit) = shape.cast(&probe, target, d)? {
+                        if best.is_none_or(|h| hit.fraction < h.fraction) {
+                            best = Some(hit);
                         }
                     }
                 }
@@ -81,9 +75,9 @@ impl World {
         if motion.grounded {
             if let Some(path) = paths.iter().find(|p| Some(p.id) == motion.support) {
                 platform::carry(
+                    surface(path.id),
                     &rider,
                     vertical_speed,
-                    &self.bodies[path.id],
                     path,
                     command,
                     &mut motion,
@@ -101,9 +95,9 @@ impl World {
                 continue;
             }
             platform::push(
+                surface(path.id),
                 &rider,
                 vertical_speed,
-                platform,
                 path,
                 command,
                 &mut motion,

@@ -1,3 +1,4 @@
+import { turningBridge } from '../verification/turning-bridge.mjs'
 import { diagonalLift } from '../verification/diagonal-lift.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -215,19 +216,27 @@ try {
     on: { type: 'walkPush', entity: 'pip', source: 'gate', minDistanceMm: 80 },
     actions: [{ type: 'score', amount: 1 }],
   }]
-  async function firstTick(scene) {
-    const inputs = [{ x: 0, y: 0, ticks: 1 }]
-    const sweep = call('export_game', { scene, winningInputs: inputs })
+  async function playFixture(scene, ticks = 1, status = 'won') {
+    const inputs = [{ x: 0, y: 0, ticks }]
+    const sweep = call('export_game', status === 'won' ? { scene, winningInputs: inputs } : { scene })
     assert.ok(!sweep.isError, sweep.content[0].text)
     const asset = JSON.parse(sweep.content[0].text).asset
     await page.goto(pathToFileURL(asset).href + (gpu ? '' : '?renderer=cpu'))
     await page.waitForFunction(() => window.agentic3d?.replay !== undefined)
     const first = await page.evaluate((runs) => window.agentic3d.replay(runs), inputs)
-    assert.equal(first.status, 'won')
-    assert.equal(first.score, 1)
+    assert.equal(first.status, status)
+    if (status === 'won') assert.equal(first.score, 1)
     return first
   }
-  const lift = await firstTick(diagonalLift())
+  const deck = await playFixture(turningBridge([-50, 0, 5]), 60, 'playing')
+  assert.equal(deck.characters.pip.groundTriangle, 0)
+  assert.ok(Math.abs(deck.centersMm.pip[1] + 50) < 1e-7)
+  const fall = await playFixture(turningBridge([1, 0, 13]), 60, 'lost')
+  assert.equal(fall.ticks, 19)
+  const liftScene = diagonalLift()
+  liftScene.physics.bodies.gate.contactSurface = 'mesh'
+  const lift = await playFixture(liftScene)
+  assert.equal(lift.characters.pip.groundTriangle, 8)
   // In tick units, solve 5 = 24t + 0.0625t².
   const rise = 24 * (1 - 10 / (24 + Math.sqrt(24 ** 2 + 4 * 0.0625 * 5)))
   const expected = [-10 + rise / 2, rise / 4, 31]
@@ -235,7 +244,8 @@ try {
   const push = lift.characters.pip.pushes[0]
   assert.ok(Math.abs(push.distanceMm - rise) < 1e-7)
   assert.equal(lift.characters.pip.ground, 'gate')
-  const first = await firstTick(gate)
+  gate.physics.bodies.gate.contactSurface = 'mesh'
+  const first = await playFixture(gate)
   const [x, y] = first.centersMm.pip
   const slide = Math.sqrt(91) + 3 * (2 * Math.PI - Math.acos(0.3))
   assert.ok(Math.abs(x + 3) < 0.002 && Math.abs(y - slide) < 0.002)

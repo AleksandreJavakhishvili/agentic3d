@@ -1160,9 +1160,17 @@ fn gate_crossing_and_lift_catch_between_ticks() {
 
 #[test]
 fn gate_turn_checks_clearance_and_frictionless_slide() {
+    for mesh in [false, true] {
+        check_gate_turn(mesh);
+    }
+}
+fn check_gate_turn(mesh: bool) {
     let home = workspace();
     let mut scene: Value =
         serde_json::from_str(include_str!("../../verification/swing-gate.json")).unwrap();
+    if mesh {
+        scene["physics"]["bodies"]["gate"]["contactSurface"] = json!("mesh");
+    }
     for shape in ["cylinder", "box"] {
         scene["parts"]["pip"]["shape"] = json!(shape);
         scene["physics"]["bodies"]["pip"]["shape"] = json!(shape);
@@ -1291,6 +1299,45 @@ fn push_threshold_observes_whole_tick_through_reset() {
         let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"replay_game","arguments":args}});
         let response: Value = serde_json::from_str(&run(&home, &[], &request.to_string())).unwrap();
         assert_eq!(response["result"]["isError"], true, "{response}");
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn moving_mesh_preserves_offset_and_floor_under_overhang() {
+    let home = workspace();
+    let mut scene: Value =
+        serde_json::from_str(include_str!("../../examples/skywell.json")).unwrap();
+    // Both decks are beyond the proxy because the asset shares a reference
+    // frame with other parts. A top-down cast must ignore the upper deck.
+    scene["assets"]["bridge"] = json!({
+        "reference":{"min":[-10,-10,0],"extent":[20,20,20]},
+        "positions":[100,-10,0,120,-10,0,120,10,0,100,10,0,
+                     100,-10,20,120,-10,20,120,10,20,100,10,20],
+        "indices":[0,1,2,0,2,3,4,5,6,4,6,7]
+    });
+    scene["parts"]["deck"]["position"] = json!([0, 0, 10]);
+    scene["parts"]["deck"]["dimensions"] = json!([20, 20, 20]);
+    scene["physics"]["bodies"]["deck"]["type"] = json!("kinematic");
+    scene["animation"] = json!({"duration":1,"loop":false,"tracks":[{
+        "target":"parts.deck.position",
+        "keys":[{"time":0,"value":[0,0,10]},{"time":1,"value":[0,30,16]}]
+    }]});
+    for (z, triangle) in [(5, 0), (25, 2)] {
+        scene["parts"]["pip"]["position"] = json!([110, 0, z]);
+        let args = json!({"scene":scene,"inputs":[{"x":0,"y":0,"ticks":60}]});
+        let result: Value =
+            serde_json::from_str(&run(&home, &["replay_game", "-"], &args.to_string())).unwrap();
+        assert_eq!(
+            result["characters"]["pip"]["groundTriangle"], triangle,
+            "{result}"
+        );
+        for (i, expected) in [110., 30., z as f64 + 6.].into_iter().enumerate() {
+            assert!(
+                (result["centersMm"]["pip"][i].as_f64().unwrap() - expected).abs() < 1e-7,
+                "{result}"
+            );
+        }
     }
     fs::remove_dir_all(home).unwrap();
 }

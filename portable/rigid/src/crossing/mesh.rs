@@ -83,6 +83,11 @@ impl Face {
     }
 }
 
+pub(crate) fn sphere_gap(points: [V; 3], radius: f64) -> (f64, V) {
+    let closest = Face(points).closest([0.; 3]);
+    (length(closest) - radius, scale(normalized(closest), -1.))
+}
+
 pub(crate) fn sphere_cast(
     points: [V; 3],
     travel: V,

@@ -481,18 +481,20 @@ impl Geometry {
     }
 
     fn cube(&mut self) {
-        for axis in 0..3 {
-            for sign in [-1., 1.] {
+        // Triangle IDs are part of the scene contract for mesh support rules.
+        // Follow the SDK face order (+X,-X,+Y,-Y,+Z,-Z) and diagonals.
+        for (axis, u, v) in [(0, 2, 1), (1, 0, 2), (2, 0, 1)] {
+            for sign in [1., -1.] {
                 let mut n = [0.; 3];
                 n[axis] = sign;
                 let i = self.positions.len() as u32;
-                for (a, b) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
+                for (a, b) in [(-1., 1.), (1., 1.), (-1., -1.), (1., -1.)] {
                     let mut p = n;
-                    p[(axis + 1) % 3] = a;
-                    p[(axis + 2) % 3] = b * sign;
+                    p[u] = a * [-sign, 1., sign][axis];
+                    p[v] = b * [1., -sign, 1.][axis];
                     self.vertex(p.map(|x| x * 0.5), n);
                 }
-                self.indices.extend([i, i + 1, i + 2, i, i + 2, i + 3]);
+                self.indices.extend([i, i + 2, i + 1, i + 2, i + 3, i + 1]);
             }
         }
     }
