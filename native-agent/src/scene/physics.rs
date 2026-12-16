@@ -51,6 +51,10 @@ pub(super) struct Config {
 struct Spec {
     #[serde(rename = "type")]
     kind: String,
+    #[serde(default, deserialize_with = "present")]
+    layer: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    collides_with: Option<Vec<String>>,
     shape: Shape,
     #[serde(default = "friction")]
     friction: f64,
@@ -215,8 +219,65 @@ fn valid_load(vector: Vector, at: Option<At>) -> bool {
             })
         })
 }
+// Resolve names only after all prefab colliders have been placed.
+pub(super) struct Layers<'a>(BTreeMap<&'a str, u16>);
+
+impl Spec {
+    fn layer(&self) -> &str {
+        self.layer.as_deref().unwrap_or("default")
+    }
+}
+
+impl<'a> Layers<'a> {
+    fn new(bodies: &'a Names<Spec>) -> Result<Self, String> {
+        let names: BTreeSet<_> = bodies.values().map(Spec::layer).collect();
+        if names.len() > 16 || names.iter().any(|name| !super::valid_name(name)) {
+            return Err("Expected at most 16 valid collision layers".into());
+        }
+        Ok(Self(
+            names
+                .into_iter()
+                .enumerate()
+                .map(|(i, name)| (name, 1 << i))
+                .collect(),
+        ))
+    }
+
+    fn mask(&self, spec: &Spec, allowed: Option<&[String]>) -> Result<u16, String> {
+        let mut mask = u16::MAX;
+        if let Some(names) = allowed.or(spec.collides_with.as_deref()) {
+            mask = 0;
+            for name in names {
+                let bit = self
+                    .0
+                    .get(name.as_str())
+                    .ok_or_else(|| format!("Unknown collision layer {name}"))?;
+                if mask & bit != 0 {
+                    return Err(format!("Duplicate collision layer {name}"));
+                }
+                mask |= bit;
+            }
+        }
+        Ok(mask)
+    }
+
+    fn apply(
+        &self,
+        world: &mut World,
+        index: usize,
+        spec: &Spec,
+        allowed: Option<&[String]>,
+    ) -> Result<(), String> {
+        world.set_collision_groups(index, self.0[spec.layer()], self.mask(spec, allowed)?)?;
+        Ok(())
+    }
+}
+
 impl Config {
-    pub(super) fn world<'a>(&'a self, scene: &Scene) -> Result<(Vec<&'a str>, World), String> {
+    pub(super) fn world<'a>(
+        &'a self,
+        scene: &Scene,
+    ) -> Result<(Vec<&'a str>, World, Layers<'a>), String> {
         if self.backend != "native" || scene.generator != "assembly" || scene.animation.is_some() {
             return Err(
                 "Standalone physics requires backend native and an unanimated assembly".into(),
@@ -276,8 +337,10 @@ impl Config {
         if bodies.len() != self.bodies.len() {
             return Err("Expected fixed or dynamic body".into());
         }
+        let layers = Layers::new(&self.bodies)?;
         let mut world = World::with_timing(bodies, self.gravity, self.timing.is_some())?;
         for (i, &name) in names.iter().enumerate() {
+            layers.apply(&mut world, i, &self.bodies[name], None)?;
             if let Some(axis) = self.bodies[name].rotation_axis {
                 world.restrict_rotation(i, axis as usize)?
             }
@@ -304,7 +367,7 @@ impl Config {
                 return Err(format!("Invalid load schedule or dynamic target {target}"));
             }
         }
-        Ok((names, world))
+        Ok((names, world, layers))
     }
 }
 
@@ -347,6 +410,7 @@ pub(super) fn body_poses<'a>(names: &[&'a str], world: &World) -> BTreeMap<&'a s
 pub(super) struct Run<'a> {
     pub names: Vec<&'a str>,
     pub world: World,
+    layers: Layers<'a>,
     config: &'a Config,
     pub h: f64,
     schedule: Schedule<'a>,
@@ -359,7 +423,7 @@ impl<'a> Run<'a> {
         control: Option<control::Recording>,
     ) -> Result<Self, String> {
         let Object(config) = scene.physics.as_ref().ok_or("Missing physics settings")?;
-        let (names, world) = config.world(scene)?;
+        let (names, world, layers) = config.world(scene)?;
         let n = names.len() as u64;
         if !(1..=10000).contains(&steps) || n * n * steps * u64::from(config.substeps) > 20_000_000
         {
@@ -370,6 +434,7 @@ impl<'a> Run<'a> {
             schedule: Schedule::new(config, &names),
             names,
             world,
+            layers,
             config,
             h: config.dt / f64::from(config.substeps),
         })
@@ -486,6 +551,29 @@ pub(crate) fn simulate(
 mod tests {
     use super::*;
     const TRAY: &str = include_str!("../../../examples/native-tray.json");
+    #[test]
+    fn collision_layers_use_all_sixteen_bits_and_reject_overflow() {
+        let mut specs = Names::new();
+        for i in 0..=16 {
+            let name = format!("layer{i:02}");
+            let body =
+                serde_json::from_value(json!({"type":"fixed","shape":"box","layer":name})).unwrap();
+            specs.insert(name, body);
+        }
+        assert!(Layers::new(&specs).is_err());
+        specs.remove("layer16");
+        let layers = Layers::new(&specs).unwrap();
+        let body = &specs["layer00"];
+        assert_eq!(layers.mask(body, None).unwrap(), u16::MAX);
+        assert_eq!(layers.mask(body, Some(&[])).unwrap(), 0);
+        assert_eq!(
+            layers
+                .mask(body, Some(&["layer15".into(), "layer00".into()]))
+                .unwrap(),
+            0x8001
+        );
+    }
+
     #[test]
     fn controller_targets_and_input_limits() {
         let scene: Value = serde_json::from_str(TRAY).unwrap();

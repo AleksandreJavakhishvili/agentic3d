@@ -308,6 +308,18 @@ impl World {
         }
         Ok(())
     }
+    /// Update membership and accepted layers without changing pose or velocity.
+    /// The next step checks both bodies' masks, including continuous contacts.
+    pub fn set_collision_groups(
+        &mut self,
+        index: usize,
+        membership: u16,
+        mask: u16,
+    ) -> Result<(), &'static str> {
+        let body = self.bodies.get_mut(index).ok_or("Missing rigid body")?;
+        body.groups = (u32::from(membership) << 16) | u32::from(mask);
+        Ok(())
+    }
     /// Constrain spin to one world axis (0..2), or lock it entirely (3).
     pub fn restrict_rotation(&mut self, index: usize, axis: usize) -> Result<(), &'static str> {
         let b = self.bodies.get_mut(index).ok_or("Missing rigid body")?;

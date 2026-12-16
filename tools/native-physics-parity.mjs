@@ -133,7 +133,14 @@ addon.game_v1 = (packet) => {
 }
 function checkGame(scene, inputs, snapshot) {
   const { status, ticks, score, events, transforms } = snapshot
-  const { centersMm, camera, hidden = [], ...report } = run('replay_game', { scene, inputs })
+  const {
+    centersMm,
+    camera,
+    collisionOverrides,
+    hidden = [],
+    ...report
+  } = run('replay_game', { scene, inputs })
+  assert.deepEqual(collisionOverrides, snapshot.collisionOverrides)
   assert.deepEqual(hidden, snapshot.hidden)
   if (snapshot.camera) {
     for (const key of ['eye', 'target']) compare(camera[key], snapshot.camera[key], 'camera.' + key)
@@ -164,6 +171,7 @@ async function checkTrace(scene, inputs, trace) {
     for (const [name, item] of Object.entries(objects)) {
       compare(item.matrix, expectedObjects[name].matrix, name + ' matrix at ' + sample.tick)
       assert.equal(item.visible, expectedObjects[name].visible)
+      assert.deepEqual(item.collidesWith, expectedObjects[name].collidesWith)
     }
     if (expectedCamera) {
       for (const key of ['eye', 'target']) compare(camera[key], expectedCamera[key], 'trace ' + key)
@@ -552,6 +560,38 @@ try {
       flight.free()
     }
   }
+  const prism = JSON.parse(readFileSync(new URL('../examples/prism-lock.json', import.meta.url)))
+  const unlock = JSON.parse(
+    readFileSync(new URL('../examples/replays/prism-lock.json', import.meta.url)),
+  )
+  const locks = await createSession(evaluate(prism))
+  try {
+    const prefix = []
+    for (const command of unlock.inputs) {
+      prefix.push(command)
+      runInputs(locks, [command])
+      checkGame(prism, prefix, locks.snapshot())
+    }
+    assert.deepEqual(locks.outcome(), { status: 'won', ticks: 422, score: 3 })
+  } finally {
+    locks.free()
+  }
+  const switched = await checkTrace(prism, unlock.inputs, {
+    watch: ['pearl', 'coral_lamp', 'foam_lamp'],
+    stride: 1,
+  })
+  assert.deepEqual(switched.samples[121].objects.pearl.collidesWith, ['default', 'foam'])
+  assert.deepEqual(switched.samples[347].objects.pearl.collidesWith, ['default', 'coral'])
+  assert.equal(switched.samples.at(-1).objects.pearl.collidesWith, undefined)
+  const filtered = structuredClone(scene)
+  filtered.physics.bodies.crate.layer = 'cargo'
+  filtered.physics.bodies.tug.collidesWith = ['default']
+  filtered.physics.bodies.tug.velocity = [200, 0, 0]
+  const pass = await check(filtered, 25)
+  assert.deepEqual(pass.contactSpans, [])
+  filtered.physics.bodies.tug.collidesWith = ['cargo']
+  const allowedPush = await check(filtered, 25)
+  assert.deepEqual(allowedPush.contactSpans[0].pair, ['crate', 'tug'])
   const lantern = JSON.parse(readFileSync(new URL('../examples/lantern-run.json', import.meta.url)))
   const lanternRun = JSON.parse(
     readFileSync(new URL('../examples/replays/lantern-run.json', import.meta.url)),
@@ -662,6 +702,7 @@ try {
   for (const [scene, recording, tick] of [
     [cargo, inputs, 29],
     [glide, route.inputs, 205],
+    [prism, unlock.inputs, 121],
     [lantern, lanternRun.inputs, 0],
     [lantern, lanternRun.inputs, 165],
     [lantern, lanternRun.inputs, 660],

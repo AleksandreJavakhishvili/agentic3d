@@ -15,6 +15,8 @@ For a timing game, run `native-agent/target/release/agentic3d play examples/glid
 
 Run `native-agent/target/release/agentic3d play examples/lantern-run.json` to roll the pearl between lanes and collect four lanterns. The camera follows along X. Append `examples/replays/lantern-run.json` for the winning route.
 
+Run `native-agent/target/release/agentic3d play examples/prism-lock.json` to try [collision layers](../native-agent/README.md#change-collision-layers-during-play). Hold Right and tap Space while pressing against each colored barrier. Release Space between barriers. Reach the gold star to finish.
+
 Pass a recording to play it in the window and close on completion. An optional final argument saves the last frame to a new PNG. The process prints the same outcome, event log and final positions as [headless replay](../native-agent/README.md#replay-a-game-without-node).
 
 ```sh

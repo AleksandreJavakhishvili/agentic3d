@@ -763,3 +763,60 @@ fn saved_games_validate_before_commit_and_replay_pinned_revisions() {
     assert_eq!(export["instances"], 87);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn collision_filters_validate_switch_and_restore() {
+    let home = workspace();
+    let scene: Value =
+        serde_json::from_str(include_str!("../../examples/prism-lock.json")).unwrap();
+    let mut args: Value =
+        serde_json::from_str(include_str!("../../examples/replays/prism-lock.json")).unwrap();
+    args["scene"] = scene;
+    let play = |a: &Value| {
+        serde_json::from_str::<Value>(&run(&home, &["replay_game", "-"], &a.to_string())).unwrap()
+    };
+    let result = play(&args);
+    assert_eq!(result["status"], "won");
+    assert_eq!(result["ticks"], 422);
+    assert!(result.get("collisionOverrides").is_none());
+    args["trace"] = json!({"stop":{"kind":"event","type":"collisions","entity":"pearl"}});
+    let trace = play(&args);
+    assert_eq!(trace["breakpoint"]["tick"], 121);
+    assert_eq!(
+        trace["samples"].as_array().unwrap().last().unwrap()["objects"]["pearl"]["collidesWith"],
+        json!(["default", "foam"])
+    );
+
+    let mut cargo: Value =
+        serde_json::from_str(include_str!("../../examples/cargo-push.json")).unwrap();
+    cargo["physics"]["bodies"]["crate"]["collidesWith"] = json!([]);
+    cargo["game"]["rules"] = json!([
+        {"once":true,"on":{"type":"timer","ticks":1},"actions":[{"type":"collisions","target":"crate","collidesWith":["default"]}]},
+        {"once":true,"on":{"type":"timer","ticks":2},"actions":[{"type":"collisions","target":"crate"}]}
+    ]);
+    let restored = play(&json!({"scene":cargo,"inputs":[{"x":1,"y":0,"ticks":60}]}));
+    assert_eq!(restored["centersMm"]["crate"][0], -14.);
+    assert!(restored["centersMm"]["tug"][0].as_f64().unwrap() > -20.);
+    assert!(restored.get("collisionOverrides").is_none());
+    for (key, bad) in [
+        ("/scene/physics/bodies/pearl/layer", json!("constructor")),
+        ("/scene/physics/bodies/pearl/layer", json!("bad name")),
+        ("/scene/game/rules/0/actions/0/target", json!("finish")),
+        (
+            "/scene/game/rules/0/actions/0/collidesWith",
+            json!(["unknown"]),
+        ),
+        (
+            "/scene/game/rules/0/actions/0/collidesWith",
+            json!(["foam", "foam"]),
+        ),
+        ("/scene/game/rules/0/actions/0/collidesWith", Value::Null),
+    ] {
+        let mut invalid = args.clone();
+        *invalid.pointer_mut(key).unwrap() = bad;
+        let req = json!({"jsonrpc":"2.0","method":"tools/call","id":1,"params":{"name":"replay_game","arguments":invalid}});
+        let reply: Value = serde_json::from_str(&run(&home, &[], &req.to_string())).unwrap();
+        assert_eq!(reply["result"]["isError"], true, "{key}");
+    }
+    fs::remove_dir_all(home).unwrap();
+}

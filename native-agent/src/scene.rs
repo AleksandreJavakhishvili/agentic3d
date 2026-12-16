@@ -40,6 +40,24 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Object<T> {
     }
 }
 
+fn valid_name(name: &str) -> bool {
+    !(name.len() > 64
+        || !name.starts_with(|c: char| c.is_ascii_alphabetic())
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        || matches!(
+            name,
+            "constructor"
+                | "hasOwnProperty"
+                | "isPrototypeOf"
+                | "propertyIsEnumerable"
+                | "toLocaleString"
+                | "toString"
+                | "valueOf"
+        ))
+}
+
 fn records<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Names<T>, D::Error> {
     struct Records<T>(PhantomData<T>);
     impl<'de, T: Deserialize<'de>> Visitor<'de> for Records<T> {
@@ -50,23 +68,7 @@ fn records<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Names
         fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Self::Value, M::Error> {
             let mut out = Names::new();
             while let Some(name) = map.next_key::<String>()? {
-                if name.len() > 64
-                    || !name.starts_with(|c: char| c.is_ascii_alphabetic())
-                    || !name
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-                    || matches!(
-                        name.as_str(),
-                        "constructor"
-                            | "hasOwnProperty"
-                            | "isPrototypeOf"
-                            | "propertyIsEnumerable"
-                            | "toLocaleString"
-                            | "toString"
-                            | "valueOf"
-                    )
-                    || out.contains_key(&name)
-                {
+                if !valid_name(&name) || out.contains_key(&name) {
                     return Err(de::Error::custom(format!(
                         "invalid or duplicate name: {name}"
                     )));

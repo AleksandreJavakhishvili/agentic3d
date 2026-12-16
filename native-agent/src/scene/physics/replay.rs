@@ -70,6 +70,11 @@ enum Trigger {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, tag = "type", rename_all = "lowercase")]
 enum Action {
+    Collisions {
+        target: String,
+        #[serde(rename = "collidesWith", default, deserialize_with = "present")]
+        allowed: Option<Vec<String>>,
+    },
     Reset {
         target: String,
     },
@@ -137,6 +142,7 @@ struct Session<'a> {
     game: &'a Game,
     scene: &'a super::Scene,
     camera: Option<follow::Tracker<'a>>,
+    overrides: BTreeMap<&'a str, &'a [String]>,
     disabled: indexmap::IndexSet<&'a str>,
     watches: IndexMap<&'a str, Watch<'a>>,
     run: Run<'a>,
@@ -253,6 +259,15 @@ impl<'a> Session<'a> {
             }
             for action in &rule.actions {
                 let valid = match action {
+                    Action::Collisions { target, allowed } => {
+                        let spec = run
+                            .config
+                            .bodies
+                            .get(target)
+                            .ok_or("Missing collision target")?;
+                        run.layers.mask(spec, allowed.as_deref())?;
+                        true
+                    }
                     Action::Reset { target } if dynamic(target) => {
                         run.world.remember_spawn(ids[target.as_str()])?;
                         true
@@ -283,6 +298,7 @@ impl<'a> Session<'a> {
         }
         Ok(Self {
             camera,
+            overrides: BTreeMap::new(),
             disabled: Default::default(),
             game,
             scene,
@@ -308,6 +324,7 @@ impl<'a> Session<'a> {
             run,
             camera,
             disabled,
+            overrides,
             scene,
             watches,
             game,
@@ -383,6 +400,20 @@ impl<'a> Session<'a> {
                     return Err("Game action budget exceeded".into());
                 }
                 match action {
+                    Action::Collisions { target, allowed } => {
+                        run.layers.apply(
+                            &mut run.world,
+                            ids[target.as_str()],
+                            &run.config.bodies[target],
+                            allowed.as_deref(),
+                        )?;
+                        if let Some(names) = allowed {
+                            overrides.insert(target.as_str(), names);
+                        } else {
+                            overrides.remove(target.as_str());
+                        }
+                        events.emit(tick, "collisions", target, None);
+                    }
                     Action::Reset { target } => {
                         let id = ids[target.as_str()];
                         run.world.reset_body(id)?;
@@ -489,6 +520,9 @@ impl<'a> Session<'a> {
         }
         let mut report = json!({"status":status,"ticks":tick,"score":state.score,"events":events.history,"centersMm":positions});
         self.report_camera(&mut report);
+        if !self.overrides.is_empty() {
+            report["collisionOverrides"] = json!(self.overrides);
+        }
         let hidden = self.hidden();
         if !hidden.is_empty() {
             report["hidden"] = json!(hidden);

@@ -96,7 +96,21 @@ The tug first contacts the crate at tick 29. At tick 165 the crate touches the d
 
 The standalone player accepts unanimated native rigid assemblies with a dynamic player. It accepts `mode`, `player`, `instructions`, `goal`, `entities`, `rules`, `follow` and `invisibleMeshes`. Each entity can have a directional controller. Every controller receives the same input. Use 1–10,000 ticks total and 1–600 per input run. An optional boolean `action` triggers on a new press. Contact rules fire when a pair first touches, and timer rules fire on multiples of their period.
 
-Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, rigid collider sensors, physical body enable/disable, other actions and vehicle or walking controllers.
+Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, collisions, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, rigid collider sensors, physical body enable/disable, other actions and vehicle or walking controllers.
+
+### Change collision layers during play
+
+A rigid body belongs to one named `layer` (default `default`). Use up to 16 layer names across the expanded assembly. Omit `collidesWith` on a body to allow every layer or use an empty list to ignore all physical contacts. Both bodies must allow each other. This also applies to simulation and baked physics motion.
+
+A game action like `{"type":"collisions","target":"pearl","collidesWith":["default","foam"]}` changes which layers the body accepts starting with the next physics step. Omitting the list in an action restores the body's authored filter. The body keeps moving and stays visible. Game reports include active `collisionOverrides`. Each watched body with an override has a `collidesWith` list in its trace sample.
+
+Try the [Prism Lock](../examples/prism-lock.json) recording from the repository root. It changes the filter at ticks 121 and 347 and restores it at the finish on tick 422. Remove `stop` to follow both switches.
+
+```sh
+jq --slurpfile scene examples/prism-lock.json \
+  '. + {scene:$scene[0],trace:{watch:["pearl","coral_lamp","foam_lamp"],stop:{kind:"event",type:"collisions",entity:"pearl"}}}' \
+  examples/replays/prism-lock.json | native-agent/target/release/agentic3d replay_game -
+```
 
 ### Save a game and replay a revision
 

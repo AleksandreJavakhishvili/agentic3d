@@ -4,8 +4,20 @@ use super::{json, present, Decision, Deserialize, Object, Session, Value};
 use crate::scene::world_pose;
 
 const EVENTS: &[&str] = &[
-    "enter", "exit", "action", "contact", "timer", "score", "reset", "impulse", "force", "enabled",
-    "disabled", "won", "lost",
+    "enter",
+    "exit",
+    "action",
+    "contact",
+    "timer",
+    "score",
+    "reset",
+    "impulse",
+    "force",
+    "enabled",
+    "disabled",
+    "collisions",
+    "won",
+    "lost",
 ];
 const DECISIONS: &[&str] = &["fired", "once", "minScore", "touching"];
 
@@ -192,6 +204,9 @@ impl Trace {
         for name in &self.watch {
             let pose = world_pose(name, &s.scene.parts, &mut poses)?;
             objects[name] = json!({"matrix":pose.matrix(s.scene.parts[name].dimensions),"visible":!hidden.contains(name.as_str())});
+            if let Some(layers) = s.overrides.get(name.as_str()) {
+                objects[name]["collidesWith"] = json!(layers);
+            }
         }
         let mut sample =
             json!({"tick":s.tick,"status":s.status,"score":s.state.score,"objects":objects});
