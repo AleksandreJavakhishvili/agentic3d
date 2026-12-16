@@ -35,6 +35,8 @@ pub(crate) fn normalize(scene: &mut Value) -> Result<(), String> {
         for shape in shapes.values_mut() {
             if shape["kind"] == "plate" {
                 super::plate::defaults(shape);
+            } else if shape["kind"] == "roundedBox" {
+                super::rounded_box::defaults(shape);
             } else if shape["kind"] == "diamond" {
                 let obj = shape.as_object_mut().unwrap();
                 obj.entry("cut").or_insert(json!("round"));
@@ -118,12 +120,15 @@ pub(crate) fn describe_generators() -> Value {
 pub(super) enum Profile {
     Diamond(Diamond),
     Plate(super::plate::Plate),
+    #[serde(rename = "roundedBox")]
+    RoundedBox(super::rounded_box::RoundedBox),
 }
 impl Profile {
     pub(super) fn geometry(&self) -> Result<Geometry, String> {
         match self {
             Self::Diamond(d) => d.geometry(),
             Self::Plate(p) => p.geometry(),
+            Self::RoundedBox(b) => b.geometry(),
         }
     }
 }

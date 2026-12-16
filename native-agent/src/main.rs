@@ -147,7 +147,7 @@ fn tools() -> Vec<Value> {
         ),
         (
             "replace",
-            "Commit a complete scene with sandbox game, assembly, eternity-band or torus generator, diamond cuts, drilled plates or indexed assets.",
+            "Commit a complete scene with sandbox game, assembly, eternity-band or torus generator, diamond cuts, rounded boxes, drilled plates or indexed assets.",
             "scene",
             json!({"type":"object"}),
         ),

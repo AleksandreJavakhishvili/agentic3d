@@ -6,6 +6,7 @@ mod asset;
 mod generators;
 mod plate;
 mod prefab;
+mod rounded_box;
 pub(crate) use generators::{describe_generators, normalize};
 pub mod glb;
 pub mod render;

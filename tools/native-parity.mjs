@@ -15,7 +15,8 @@ try {
   scene.parts.foot.rotation = [12, 34, 56]
   scene.parts.shade.parent = 'foot'
   scene.parts.shade.rotation = [28, 79, 11]
-  const bin = 'native-agent/target/release/agentic3d' + (process.platform === 'win32' ? '.exe' : '')
+  const profile = process.argv.includes('--debug') ? 'debug' : 'release'
+  const bin = `native-agent/target/${profile}/agentic3d` + (process.platform === 'win32' ? '.exe' : '')
   const compile = (scene) =>
     JSON.parse(
       execFileSync(bin, ['compile_glb'], {
@@ -167,7 +168,13 @@ try {
     size: [60, 60, 5],
     bores: [{ diameter: 4, pattern: { columns: 4, rows: 3, pitch: [9, 8] } }],
   }
-  for (const fixture of [scene, band, torus, cuts, flange, grid]) {
+  const orchard = JSON.parse(readFileSync('examples/orchard.json', 'utf8'))
+  const rounded = {
+    ...cuts,
+    shapes: { tile: { kind: 'roundedBox' } },
+    parts: { base: { ...orchard.parts.base, material: 'stone' } },
+  }
+  for (const fixture of [scene, band, torus, cuts, flange, grid, rounded, orchard]) {
     const native = compile(fixture)
     const frame = evaluate(fixture)
     const expected = new Map()
@@ -194,17 +201,29 @@ try {
             bounds: [...bounds.min, ...bounds.max],
             material: p.getMaterial().getName(),
           }
+          const part = fixture.parts?.[n.getName()]
+          if (fixture.shapes?.[part?.asset]?.kind === 'roundedBox') {
+            actual.geometry = [
+              p.getIndices().getArray(),
+              a.getArray(),
+              p.getAttribute('NORMAL').getArray(),
+            ]
+          }
           if (reference) expected.set(n.getName(), actual)
           else {
             const first = expected.get(n.getName())
             assert(first, n.getName())
+            assert.deepEqual(first.geometry, actual.geometry)
             assert.equal(first.count, actual.count)
             assert.equal(first.material, actual.material)
             actual.bounds.forEach((v, i) => assert(Math.abs(v - first.bounds[i]) < 1e-8, n.getName()))
             expected.delete(n.getName())
           }
         })
-      if (reference) assert.equal(expected.size, Object.keys(frame.model.objects).length)
+      if (reference) {
+        assert.equal(expected.size, Object.keys(frame.model.objects).length)
+        if (fixture === rounded || fixture === orchard) assert(expected.get('base')?.geometry)
+      }
       reference = false
     }
     assert.equal(expected.size, 0)
