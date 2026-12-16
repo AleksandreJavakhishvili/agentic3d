@@ -53,15 +53,16 @@ function inspect(scene, name) {
     drift: () => points.reduce((m, v, i) => Math.max(m, rest[i].distanceTo(world(v))), 0),
   }
 }
-export async function score(path, keys = original) {
+export async function score(path, keys = original, fps = 24) {
+  const hz = fps * 10
   const data = readFileSync(path)
   const { issues } = await validator.validateBytes(data)
   if (issues.numErrors) throw Error(JSON.stringify(issues.messages.slice(0, 3)))
   const { scene, animations } = await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer, '')
   if (animations.length !== 1) throw Error('Expected one clip, got ' + animations.length)
   for (const track of animations[0].tracks) {
-    if (track.times.length !== 49 || track.times.some((v, i) => Math.abs(v - i / 24) > 1e-6))
-      throw Error('Expected 49 samples at 24 fps on ' + track.name)
+    if (track.times.length !== 2 * fps + 1 || track.times.some((v, i) => Math.abs(v - i / fps) > 1e-6))
+      throw Error('Expected two seconds sampled at ' + fps + ' fps on ' + track.name)
   }
   const mixer = new AnimationMixer(scene)
   const action = mixer.clipAction(animations[0]).setLoop(LoopOnce, 1)
@@ -87,22 +88,22 @@ export async function score(path, keys = original) {
   }
   const knees = { left: [], right: [] }
   const contactFailures = new Set()
-  for (let i = 0; i <= 480; i++) {
-    pose(i / 240)
+  for (let i = 0; i <= 2 * hz; i++) {
+    pose(i / hz)
     const body = center('body')
     const head = center('head')
     const eyeLine = center('rightEye').sub(center('leftEye'))
     const yaw = Math.atan2(eyeLine.y, eyeLine.x)
-    if (i % 120 === 0) {
-      const index = i / 120
+    if (i % (hz / 2) === 0) {
+      const index = i / (hz / 2)
       peak('bodyTargetMm', body.distanceTo(new Vector3(...keys[index])))
       peak('yawTargetDeg', Math.abs((yaw * 180) / Math.PI - [0, -20, 0, 20, 0][index]))
     }
     for (const [id, m] of Object.entries(meshes)) {
-      if (i === 480) peak('loopVertexMm', m.drift())
+      if (i === 2 * hz) peak('loopVertexMm', m.drift())
       const part = parts[id]
       const rest = new Vector3(...part.position)
-      if (i === 0 || i === 480) peak('restCenterMm', m.center().distanceTo(rest))
+      if (i === 0 || i === 2 * hz) peak('restCenterMm', m.center().distanceTo(rest))
       if (i === 0)
         peak('restBoundsMm', m.bounds.getSize(new Vector3()).distanceTo(new Vector3(...part.dimensions)))
       const size = m.size()
@@ -129,7 +130,7 @@ export async function score(path, keys = original) {
       peak('backwardKneeMm', Math.max(0, knee.y - (hip.y + ankle.y) / 2))
       const history = knees[side]
       history.push(knee)
-      if (i) peak('kneeSpeedMmS', knee.distanceTo(history[i - 1]) * 240)
+      if (i) peak('kneeSpeedMmS', knee.distanceTo(history[i - 1]) * hz)
       for (const [name, a, b] of [
         ['Thigh', hip, knee],
         ['Shin', knee, ankle],
@@ -146,7 +147,7 @@ export async function score(path, keys = original) {
     }
   }
   stats.failedContactSamples = contactFailures.size
-  stats.sampleCount = 481
+  stats.sampleCount = 2 * hz + 1
   return stats
 }
 if (process.argv[1] === fileURLToPath(file('score.mjs'))) {

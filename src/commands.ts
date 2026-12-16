@@ -1,3 +1,4 @@
+import { smoothMotion, smoothMotionShape } from './smooth-motion.js'
 import { fitExcursion, fitExcursionShape } from './fit-excursion.js'
 import { routeLimb, routeLimbShape } from './characters/route-limb.js'
 import { routeMotion, routeMotionShape } from './route-motion.js'
@@ -157,6 +158,17 @@ function command<S extends z.ZodRawShape, R>(
     schema,
     run: async (store: Store, args: unknown) => fn(store, schema.parse(args)),
   }
+}
+function motionRevision<T extends { changes: { animation: NonNullable<Scene['animation']> } | null }>(
+  store: Store,
+  base: number,
+  label: string,
+  preview: boolean,
+  { changes, ...report }: T,
+) {
+  const committed = !preview && changes !== null
+  const revision = committed ? store.edit(base, label, changes).revision : base
+  return { revision, committed, ...report }
 }
 async function solverProposal<T extends { changes: { solver: z.input<typeof solverSettings> } | null }>(
   store: Store,
@@ -892,14 +904,30 @@ export const commands = {
       }
     },
   ),
+  smooth_motion: command(
+    'Smooth evenly keyed part tracks through their original poses. Require exported geometry, clearance or support checks. Preview by default.',
+    { ...write, ...smoothMotionShape, preview: z.boolean().default(true) },
+    async (store, { base, label, preview, ...input }) => {
+      return motionRevision(
+        store,
+        base,
+        label,
+        preview,
+        await smoothMotion(store.get(base).scene, input),
+      )
+    },
+  ),
   fit_excursion: command(
     'Match the world travel of a rigid point to a fraction of a reference movement. Use solve to reposition linked limbs while keeping planted endpoints. Preserve boundary keys, check the GLB and optionally commit a passing edit.',
     { ...write, ...fitExcursionShape, preview: z.boolean().default(true) },
     async (store, { base, label, preview, ...input }) => {
-      const { changes, ...report } = await fitExcursion(store.get(base).scene, input)
-      const committed = !preview && changes !== null
-      const revision = !preview && changes ? store.edit(base, label, changes).revision : base
-      return { revision, committed, ...report }
+      return motionRevision(
+        store,
+        base,
+        label,
+        preview,
+        await fitExcursion(store.get(base).scene, input),
+      )
     },
   ),
   animate_chains: command(

@@ -1,6 +1,10 @@
 // Revising a gesture or squat? fitExcursion scales keyed motion and solves
 // attached limbs with solve: [{parts: [root, link, joint, link2, end], bend}].
 // Set fade: 0 for uniform gain. See benchmarks/sway/reduction/solve.mjs.
+// If support fails between keys, fit at the source fps first. Then call
+// smoothMotion({...scene,...fit.changes}, {fps,geometry,support}) at a
+// higher multiple. Export only passing changes with selected.options.
+export { smoothMotion } from './smooth-motion.js'
 export { fitExcursion } from './fit-excursion.js'
 export { routeLimb } from './characters/route-limb.js'
 export { routeMotion } from './route-motion.js'

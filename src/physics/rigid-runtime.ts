@@ -22,6 +22,7 @@ type FixedKernel =
   | 'chain_motion_v1'
   | 'skin_oriented_v1'
   | 'amplitude_v1'
+  | 'resample_v1'
   | 'contact_fit_v1'
   | 'contact_swing_v1'
   | 'skin_world_v1'

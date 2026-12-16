@@ -292,6 +292,24 @@ List joint, link, joint, link, joint in order. Give the bend direction in world 
 
 Each driven track must already have linear keys at both window boundaries. Align those times to the bake rate with at least one interior sample. The solver preserves both anchor poses and keys outside the window. Exclude driven channels from `controls`. Use `animateChains` first for a new linkage without keys. To require sampled physical support as well, pass the same `support` object as `optimizeMotion`, including `rates`, support objects, load estimates and inertial settings. Every requested rate must pass on the full clip. Inspect `trials[].observations` for the first failing time, count and minimum margin at each rate. A failure before the edit window may require revisiting the source. See the [multi-rate example](../benchmarks/sway/reduction/README.md#physical-support-follow-up).
 
+### Smooth motion through fixed poses
+
+Use `smooth_motion` or SDK `smoothMotion` to insert intermediate poses on uniformly keyed part position and rotation tracks. For example, after a successful 24 fps gesture fit, check a 72 fps delivery using the same support and geometry requirements.
+
+```ts
+const revised = { ...scene, ...fit.changes }
+const result = await smoothMotion(revised, { fps: 72, geometry, support })
+if (result.changes && result.selected) {
+  const bytes = await glb(evaluate({ ...revised, ...result.changes }), result.selected.options)
+}
+```
+
+Supply at least one of `geometry`, `support`, `gaps` or `selfContact` as for `optimizeMotion`. The command takes `base` and `label`. Preview is the default. Set `preview: false` to save only a passing candidate. A failed check returns diagnostics without editable changes.
+
+Choose `controls` explicitly to leave other tracks alone. The default selects part positions and rotations with three or more keys. Selected tracks must be linear, uniformly spaced over the full clip, and use unwrapped Euler increments up to 180 degrees. The output rate must be a higher whole multiple of each selected rate, up to 240 fps, 1,024 keys per track and 16,384 keys total. Apply before retiming or simulation.
+
+Rust evaluates a periodic cubic for loops with equal endpoint values and a natural cubic for open tracks. Each original key remains exact. Curves can overshoot between keys and independently interpolated joints may separate. Check clearance and limb connections as well as support. The output uses ordinary linear keys so the result remains portable. See the [robot experiment](../benchmarks/sway/reduction/README.md#smoothing-through-the-original-keys).
+
 ### Check travel and camera angle
 
 Use these rules in `audit_motion`, `auditGlbMotion` or the geometry settings of `optimize_motion`. The [conductor study](../benchmarks/encore/README.md) uses the same checks on two independent exports.

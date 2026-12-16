@@ -1,0 +1,66 @@
+{
+  "result.glb": {
+    "playback": {
+      "tracks": 12,
+      "validationWarnings": 0,
+      "durationS": 2,
+      "bytes": 100068,
+      "sha256": "1e4fa1dca84b95a81f0647db9b58af5214fd26e029b4a218f2d811db1eedb3dc",
+      "bodyTargetMm": 0.0000030577124302883617,
+      "yawTargetDeg": 5.662111313142759e-7,
+      "restCenterMm": 8.689635541710323e-14,
+      "restBoundsMm": 6.355287432313019e-14,
+      "sizeMm": 8.526512829121202e-14,
+      "bodyAttachmentMm": 6.135506694409735e-14,
+      "faceAttachmentMm": 8.10921975650084e-14,
+      "plantDriftMm": 0,
+      "backwardKneeMm": 0,
+      "linkGapMm": 0.006850475624190752,
+      "bakedGapMm": 0.000013981787155413551,
+      "kneeSpeedMmS": 139.07293728562925,
+      "loopVertexMm": 0,
+      "failedContactSamples": 0,
+      "sampleCount": 1441,
+      "bodyMaxMm": 0.000010231824818297153,
+      "firstBoundsMm": 0.000016019999105006417
+    },
+    "margins": {
+      "24": 24.678147455388515,
+      "48": 23.98490833956367,
+      "120": 20.151454606302618,
+      "240": 6.8703278708643
+    }
+  },
+  "engine.glb": {
+    "playback": {
+      "tracks": 12,
+      "validationWarnings": 0,
+      "durationS": 2,
+      "bytes": 100068,
+      "sha256": "4074a94126a8fbced5156fbcb482eea4ea0f98b36fb217aab8064ed7cf401b87",
+      "bodyTargetMm": 0.0000030577124302883617,
+      "yawTargetDeg": 5.662111313142759e-7,
+      "restCenterMm": 8.689635541710323e-14,
+      "restBoundsMm": 6.355287432313019e-14,
+      "sizeMm": 8.526512829121202e-14,
+      "bodyAttachmentMm": 6.135506694409735e-14,
+      "faceAttachmentMm": 7.944109290391274e-14,
+      "plantDriftMm": 0,
+      "backwardKneeMm": 0,
+      "linkGapMm": 0.00705187246380276,
+      "bakedGapMm": 0.0004563398844144078,
+      "kneeSpeedMmS": 139.0722303710392,
+      "loopVertexMm": 0,
+      "failedContactSamples": 0,
+      "sampleCount": 1441,
+      "bodyMaxMm": 0.000010230764408053464,
+      "firstBoundsMm": 0.00001601762188961227
+    },
+    "margins": {
+      "24": 24.678147451049913,
+      "48": 23.968124405859328,
+      "120": 20.079927154414545,
+      "240": 6.7869582398829635
+    }
+  }
+}

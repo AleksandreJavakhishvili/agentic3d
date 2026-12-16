@@ -50,3 +50,19 @@ blender -b --factory-startup --python-exit-code 1 -P "$d/blender/generate.py"
 node --import tsx "$d/solve.mjs"
 node "$d/check.mjs"
 ```
+
+## Smoothing through the original keys
+
+The [interpolation experiment](smooth.mjs) uses the original Agentic3D agent's submitted 70% revision. It keeps all 49 authored poses on each track and evaluates the original support settings at ten observation rates. These include the four original rates and six additional rates through 299 Hz. The [report](smooth.json) records all attempts, including failures. This follow-up changes the export rate and is separate from the timed 24 fps assignment.
+
+| Export | Failing samples at 240 Hz | Minimum margin at 240 Hz |
+|---|---:|---:|
+| Original linear, 24 fps | 32 | −490.00 mm |
+| Same linear motion, 72 fps | 32 | −490.00 mm |
+| Same linear motion, 240 fps | 32 | −490.03 mm |
+| Cubic resampling, 48 fps | 15 | −12.54 mm |
+| [Cubic resampling, 72 fps](smooth.glb) | 0 | 6.79 mm |
+
+The 72 fps cubic result passed all ten rates with a smallest observed margin of 4.18 mm at 299 Hz. The independent geometry check at 720 Hz measured zero planted-foot drift and a peak joint gap of 0.0071 mm. The source cubic is twice continuously differentiable. The exported GLB still interpolates linearly between denser samples. Velocities can still jump there. These sampled passes give no guarantee at arbitrary rates or with different load assumptions. A [regression test](../../../tests/smooth-motion.test.ts) using only body and head point masses rejects 72 fps and passes at 96 fps.
+
+Reproduce with `node --import tsx benchmarks/sway/reduction/smooth.mjs` from the repository root. See also the [65% revision](../transfer/README.md) with a fresh agent.

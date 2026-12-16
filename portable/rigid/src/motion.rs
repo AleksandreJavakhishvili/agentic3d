@@ -4,6 +4,7 @@ use super::{dot, LIMIT};
 pub(super) mod amplitude;
 pub(super) mod bounds;
 pub(super) mod path;
+pub(super) mod resample;
 pub(super) mod rolling;
 pub(super) mod schedule;
 use super::geometry::{add, local, multiply, rotate, vec3, Q, V};
