@@ -9,7 +9,9 @@ output{max-width:80vw;white-space:pre-wrap}
 </style>
 <output>Loading game…</output><canvas hidden></canvas>
 <script type="module">
-const out=document.querySelector('output'), canvas=document.querySelector('canvas')
+@WEBGPU@
+const out=document.querySelector('output')
+let canvas=document.querySelector('canvas')
 const fail=e=>{out.textContent=String(e); canvas.hidden=true}
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
 try {
@@ -28,10 +30,29 @@ try {
   document.title=JSON.parse(new TextDecoder().decode(scene)).name
   canvas.width=width
   canvas.height=height
-  const ctx=canvas.getContext('2d',{alpha:false})
+  let ctx,gpu
   const keys=new Set()
   let paused=false,edge=false,last=0,time=0,finished=false,dirty=true
+  function fallback(reason){
+    if(ctx)return
+    if(reason)console.warn('Using CPU rendering',String(reason))
+    gpu?.close()
+    gpu=null
+    const replacement=canvas.cloneNode(false)
+    canvas.replaceWith(replacement)
+    canvas=replacement
+    ctx=canvas.getContext('2d',{alpha:false})
+    dirty=true
+  }
+  if(navigator.gpu && new URLSearchParams(location.search).get('renderer')!=='cpu' && api.prepare_gpu){
+    try{gpu=await webGPU(canvas,api,check,message,fallback)}
+    catch(e){fallback(e)}
+  }else fallback()
   function draw(){
+    if(gpu){
+      try{gpu.draw(paused);dirty=false;return}
+      catch(e){fallback(e)}
+    }
     const ptr=check(api.draw_game(paused))
     ctx.putImageData(new ImageData(new Uint8ClampedArray(api.memory.buffer,ptr,width*height*4),width,height),0,0)
     dirty=false
@@ -54,6 +75,7 @@ try {
     dirty=true
   }
   window.agentic3d={
+    get renderer(){return gpu?'webgpu':'cpu'},
     report(){check(api.game_report());return JSON.parse(message())},
     replay(inputs){
       send(new TextEncoder().encode(JSON.stringify(inputs)))

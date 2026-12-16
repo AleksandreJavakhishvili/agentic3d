@@ -171,10 +171,25 @@ native-agent/target/debug/agentic3d package_web examples/orchard.json native-age
 
 Open the HTML directly. Move with arrows or WASD, use Space for actions, P to pause or resume, R to restart. Losing focus pauses play. Substitute `--revision ID` for the JSON path to embed a saved game. Use the trusted player built from the same checkout. Packaging embeds executable WASM, scene data and input/display JavaScript. The file needs no server, Node, TypeScript runtime or external assets.
 
-The native rigid game subset shares simulation, camera, rules, HUD and the 960 × 640 software viewport with desktop. Browser frame rate depends on CPU speed. There is no GPU or touchscreen mode in this export. Keep using the sandbox exporter for other game types.
+The native rigid game subset shares simulation, camera, rules, HUD and the 960 × 640 viewport with desktop. Compatible browsers use WebGPU automatically. The desktop and browser GPU paths use the same WGSL shader and Rust code for lighting, indexed geometry, instance transforms and visible draw ranges. They render a 512 × 512 key shadow map and use 4× MSAA. The browser uploads mesh data once, updates instance and camera buffers on each draw and refreshes the HUD only when it changes.
+
+Check `window.agentic3d.renderer` for `webgpu` or `cpu`. Add `?renderer=cpu` to the file URL to force software rendering. If hardware initialization fails or the device is lost, the player switches to CPU rendering without resetting the Rust game. The agent preview PNG uses the CPU path. GPU highlights, shadow filtering and edge coverage can differ. The player requires a keyboard. Keep using the sandbox exporter for other game types.
 
 For automated review, call `window.agentic3d.report()` or `window.agentic3d.replay(inputs)` in the page. Replay starts at tick zero, pauses on the resulting frame and returns the Rust report. Supply the inputs array from a recording. Each run accepts x and y in [-1,1], 1–600 ticks and optional boolean action, up to 10,000 total ticks. Invalid recordings leave the current session intact.
 
 For headless CLI and MCP packaging, [configure the Rust exporter](../native-agent/README.md#export-a-playable-game-through-mcp).
 
-After the builds above and `npm ci`, run `node tools/web-player-parity.mjs` with Chrome installed. It opens four local files offline, checks events, scores and terminal ticks against the native CLI, compares each body center within 0.000001 mm and exercises reset, pause and invalid inputs. It compares the native winning PNG with the browser canvas using a mean absolute channel error below 0.1 on a 0–255 scale. This checks specific recordings, without guaranteeing identical floating point results for arbitrary games.
+After the builds above and `npm ci`, run `node tools/web-player-parity.mjs` with Chrome installed. It forces CPU rendering and opens five local files offline, checks events, scores and terminal ticks against the native CLI, compares each body center within 0.000001 mm and exercises reset, pause and invalid inputs. It compares the native winning PNG with the browser canvas using a mean absolute channel error below 0.1 on a 0–255 scale. This checks specific recordings, without guaranteeing identical floating point results for arbitrary games.
+
+Run `node tools/web-player-parity.mjs --gpu` on a WebGPU machine to require hardware rendering. This compares browser screenshots to the same reference PNGs with a mean absolute channel error below 5, checks the follow camera in Lantern Run and forces device loss after winning Moon Orchard. The recovered frame must satisfy the CPU tolerance.
+
+Add `--timing` to either command to measure Moon Orchard with idle input in headless Chrome. After eight warmup callbacks, the test counts animation frame callbacks and simulation ticks over at least 2.5 seconds. This includes browser scheduling and is limited by display cadence. It does not measure GPU execution time or guarantee every submitted frame reached a physical display. The player caps elapsed time at 100 ms per frame, so slow software rendering can also slow game time.
+
+One local run on Apple M5 Max with Chrome 159.0.8154.59 at 960 × 640 produced the following measurements.
+
+| Renderer | Elapsed | Callbacks | Callbacks/s | Simulation ticks |
+|---|---:|---:|---:|---:|
+| WebGPU | 2.517 s | 151 | 60.0 | 301 |
+| CPU | 2.633 s | 18 | 6.8 | 216 |
+
+All five games matched native winning ticks, scores and events in both modes. The winning images had mean absolute channel errors from 0.30 to 1.55 on WebGPU and zero on CPU. The forced GPU loss check preserved the Moon Orchard report and recovered the native preview.

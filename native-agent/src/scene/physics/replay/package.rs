@@ -68,6 +68,7 @@ pub(super) fn build(
         return Err("Expected WebAssembly player".into());
     }
     let html = include_str!("../../../player.html")
+        .replace("@WEBGPU@", include_str!("../../../webgpu.js"))
         .replace("@PLAYER@", &STANDARD.encode(wasm))
         .replace("@SCENE@", &STANDARD.encode(data));
     let outcome = json!({"status":session.status,"ticks":session.tick,"score":session.state.score});

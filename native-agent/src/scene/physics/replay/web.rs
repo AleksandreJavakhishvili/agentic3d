@@ -2,7 +2,7 @@
 //! geometry and the framebuffer. Dropping the instance releases all storage.
 use super::{load, overlay::browser_frame, Game, Session};
 use crate::scene::{
-    viewport::{View, HEIGHT, WIDTH},
+    viewport::{View, WebBuffers, FOOTER, HEADER, HEIGHT, WIDTH},
     Scene,
 };
 use std::{cell::RefCell, sync::OnceLock};
@@ -12,6 +12,8 @@ struct Player {
     session: Session<'static>,
     view: View<'static>,
     rgba: Vec<u8>,
+    gpu: Option<Box<WebBuffers>>,
+    last_hud: Option<(&'static str, i64, bool)>,
 }
 thread_local! {
     static PLAYER: RefCell<Option<Player>> = const { RefCell::new(None) };
@@ -58,6 +60,8 @@ pub fn start_game() -> usize {
         let player = Player {
             session: Session::new(scene, game, 1)?,
             view: View::new(scene)?,
+            gpu: None,
+            last_hud: None,
             rgba: vec![255; WIDTH * HEIGHT * 4],
         };
         let dt = player.session.run.config.dt;
@@ -124,6 +128,55 @@ pub fn draw_game(paused: bool) -> usize {
         browser_frame(&mut p.view, &p.session, paused)?;
         for (rgb, pixel) in p.view.pixels.iter().zip(p.rgba.chunks_exact_mut(4)) {
             pixel[..3].copy_from_slice(&rgb.to_be_bytes()[1..]);
+        }
+        Ok(p.rgba.as_ptr() as usize)
+    })
+}
+
+#[no_mangle]
+pub fn prepare_gpu() -> usize {
+    with_player(|p| {
+        let buffers = WebBuffers::new(&p.view)?;
+        let layout = buffers.layout();
+        p.gpu = Some(buffers);
+        BUFFER.with_borrow_mut(|buf| *buf = layout.to_string().into_bytes());
+        Ok(1)
+    })
+}
+
+// Return count plus one, reserving zero for errors even with all objects hidden.
+#[no_mangle]
+pub fn gpu_frame() -> usize {
+    with_player(|p| {
+        let s = &p.session;
+        if let Some(camera) = &s.camera {
+            p.view.set_target(camera.translate(s.scene.camera.0.target));
+        }
+        let gpu = p.gpu.as_mut().ok_or("Missing GPU buffers")?;
+        Ok(1 + gpu.update(&mut p.view, &s.run.names, &s.run.world, &s.hidden())?)
+    })
+}
+
+#[no_mangle]
+pub fn gpu_overlay(paused: bool, bgra: bool) -> usize {
+    with_player(|p| {
+        let s = &p.session;
+        let key = (s.status, s.state.score, paused);
+        if p.last_hud == Some(key) {
+            return Ok(1);
+        }
+        p.last_hud = Some(key);
+        super::overlay::hud(&mut p.view.pixels, &s.scene.name, s, paused, true);
+        for range in [0..WIDTH * HEADER, WIDTH * (HEIGHT - FOOTER)..WIDTH * HEIGHT] {
+            for i in range {
+                let rgb = p.view.pixels[i];
+                let pixel = &mut p.rgba[4 * i..4 * i + 3];
+                if bgra {
+                    pixel.copy_from_slice(&rgb.to_le_bytes()[..3]);
+                } else {
+                    pixel.copy_from_slice(&rgb.to_be_bytes()[1..]);
+                }
+            }
         }
         Ok(p.rgba.as_ptr() as usize)
     })

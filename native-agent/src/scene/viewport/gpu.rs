@@ -1,9 +1,9 @@
 //! Retained indexed geometry with one instanced draw per mesh.
 mod present;
+use super::draw_data::{DrawData, Shot};
 use super::{Pose, View, HEIGHT, SHADOW, WIDTH};
 use bytemuck::cast_slice;
 use present::Presenter;
-use std::{collections::BTreeMap, ops::Range};
 use wgpu::{self as w, util::DeviceExt};
 
 const FORMAT: w::TextureFormat = w::TextureFormat::Bgra8Unorm;
@@ -15,17 +15,11 @@ const SIZE: w::Extent3d = w::Extent3d {
 };
 const _: () = assert!((WIDTH * 4) % w::COPY_BYTES_PER_ROW_ALIGNMENT as usize == 0);
 const SAMPLES: u32 = 4;
-struct Batch {
-    indices: Range<u32>,
-    instances: Range<u32>,
-}
 struct Pass {
     pipeline: w::RenderPipeline,
     group: w::BindGroup,
     depth: w::TextureView,
 }
-type Row = [f32; 4];
-type Shot = [Row; 7 + super::MAX_LIGHTS * 3];
 pub(super) struct Renderer {
     presenter: Option<Presenter>,
     instance: w::Instance,
@@ -37,10 +31,7 @@ pub(super) struct Renderer {
     vertices: w::Buffer,
     indices: w::Buffer,
     instances: w::Buffer,
-    order: Vec<usize>,
-    batches: Vec<Batch>,
-    rows: Vec<[Row; 5]>,
-    shot: Shot,
+    data: DrawData,
     uniform: w::Buffer,
     color: w::TextureView,
     output: w::Texture,
@@ -156,33 +147,7 @@ impl Renderer {
             usage: w::BufferUsages::UNIFORM | w::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let projection = |p: &super::Projection| {
-            let mut rows = [[0.; 4]; 3];
-            for (i, axis) in p.axes.iter().enumerate() {
-                rows[i][..3].copy_from_slice(&axis.map(|x| x as f32));
-            }
-            rows[0][3] = (2. * p.scale / p.width as f64) as f32;
-            rows[1][3] = (2. * p.scale / p.height as f64) as f32;
-            rows
-        };
-        let [x, y, z] = projection(&view.camera);
-        let [a, b, c] = projection(&view.light);
-        let mut shot: Shot = [[0.; 4]; 7 + super::MAX_LIGHTS * 3];
-        shot[..6].copy_from_slice(&[x, y, z, a, b, c]);
-        shot[6] = [
-            view.scene.exposure.exp2() as f32,
-            view.lights.len() as f32,
-            0.,
-            0.,
-        ];
-        for (rows, light) in shot[7..].chunks_exact_mut(3).zip(&view.lights) {
-            for (row, values) in rows
-                .iter_mut()
-                .zip([light.direction, light.half, light.rgb])
-            {
-                row[..3].copy_from_slice(&values.map(|v| v as f32));
-            }
-        }
+        let (data, points, faces) = DrawData::new(view)?;
         let shadow_size = w::Extent3d {
             width: SHADOW as u32,
             height: SHADOW as u32,
@@ -253,43 +218,6 @@ impl Renderer {
             usage: w::BufferUsages::COPY_DST | w::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut groups = BTreeMap::<_, Vec<usize>>::new();
-        for (i, item) in view.frame.instances.iter().enumerate() {
-            groups.entry(item.mesh).or_default().push(i);
-        }
-        let (mut points, mut faces, mut batches, mut rows, mut order) =
-            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        for (mesh, items) in groups {
-            let geometry = &view.frame.meshes[&mesh];
-            let first = faces.len() as u32;
-            let offset = points.len() as u32;
-            faces.extend(geometry.indices.iter().map(|i| i + offset));
-            points.extend(
-                geometry
-                    .positions
-                    .iter()
-                    .zip(&geometry.normals)
-                    .map(|(&p, &n)| [p, n]),
-            );
-            let start = rows.len() as u32;
-            for i in items {
-                let part = &view.frame.instances[i];
-                let mat = &view.scene.materials[part.material];
-                let mut data = [[0f32; 4]; 5];
-                for (row, d) in data.iter_mut().zip(part.dimensions) {
-                    row[3] = d as f32;
-                }
-                data[3][3] = if mat.kind == "metal" { 0.5 } else { 0.06 };
-                data[4] = super::color(&mat.color)?.map(|x| x as f32);
-                data[4][3] = mat.roughness as f32;
-                order.push(i);
-                rows.push(data);
-            }
-            batches.push(Batch {
-                indices: first..faces.len() as u32,
-                instances: start..rows.len() as u32,
-            });
-        }
         let upload = |contents: &[u8], usage| {
             device.create_buffer_init(&w::util::BufferInitDescriptor {
                 label: None,
@@ -300,15 +228,15 @@ impl Renderer {
         let vertices = upload(cast_slice(&points), w::BufferUsages::VERTEX);
         let indices = upload(cast_slice(&faces), w::BufferUsages::INDEX);
         let instances = upload(
-            cast_slice(&rows),
+            cast_slice(&data.rows),
             w::BufferUsages::VERTEX | w::BufferUsages::COPY_DST,
         );
         eprintln!(
             "Agentic3D viewport: {:?} on {}, instances={}, mesh batches={}",
             info.backend,
             info.name,
-            order.len(),
-            batches.len()
+            data.rows.len(),
+            data.batches.len()
         );
         Ok(Self {
             presenter: None,
@@ -321,10 +249,7 @@ impl Renderer {
             vertices,
             indices,
             instances,
-            order,
-            batches,
-            rows,
-            shot,
+            data,
             uniform,
             color,
             output,
@@ -344,29 +269,11 @@ impl Renderer {
         hud_changed: bool,
         capture: bool,
     ) -> Result<(), String> {
-        let mut extent = 1f32;
-        for (data, &index) in self.rows.iter_mut().zip(&self.order) {
-            let Some(pose) = transforms[index] else {
-                continue;
-            };
-            for (row, axis) in data.iter_mut().zip(pose.axes) {
-                row[..3].copy_from_slice(&axis.map(|x| x as f32));
-            }
-            for k in 0..3 {
-                data[3][k] = (pose.origin[k] - center[k]) as f32;
-            }
-            extent = extent.max(
-                data[3][..3].iter().map(|v| v.abs()).sum::<f32>()
-                    + data[..3].iter().map(|v| v[3]).sum::<f32>(),
-            );
-        }
-        for i in [2, 5] {
-            self.shot[i][3] = 0.49 / extent;
-        }
+        self.data.update(center, transforms);
         self.queue
-            .write_buffer(&self.uniform, 0, cast_slice(&self.shot));
+            .write_buffer(&self.uniform, 0, cast_slice(&self.data.shot));
         self.queue
-            .write_buffer(&self.instances, 0, cast_slice(&self.rows));
+            .write_buffer(&self.instances, 0, cast_slice(&self.data.rows));
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let frame = match &mut self.presenter {
             Some(presenter) => presenter.acquire(&self.device)?,
@@ -413,21 +320,8 @@ impl Renderer {
             pass.set_vertex_buffer(0, self.vertices.slice(..));
             pass.set_vertex_buffer(1, self.instances.slice(..));
             pass.set_index_buffer(self.indices.slice(..), w::IndexFormat::Uint32);
-            for batch in &self.batches {
-                // Keep the static instance buffer layout across visibility changes.
-                // Skip hidden spans in both the shadow and color passes.
-                let mut start = batch.instances.start;
-                for i in batch.instances.clone() {
-                    if transforms[self.order[i as usize]].is_none() {
-                        if start < i {
-                            pass.draw_indexed(batch.indices.clone(), 0, start..i);
-                        }
-                        start = i + 1;
-                    }
-                }
-                if start < batch.instances.end {
-                    pass.draw_indexed(batch.indices.clone(), 0, start..batch.instances.end);
-                }
+            for &[first, end, start, limit] in &self.data.draws {
+                pass.draw_indexed(first..end, 0, start..limit);
             }
         }
         if let Some(presenter) = &mut self.presenter {

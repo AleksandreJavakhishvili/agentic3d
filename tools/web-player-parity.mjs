@@ -18,21 +18,32 @@ function call(name, args) {
     JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) + '\n'
   return JSON.parse(execFileSync(cli, [], { env, input, maxBuffer: 5000000 })).result
 }
+const gpu = process.argv.includes('--gpu')
 async function compareFrame(page, png) {
-  return page.evaluate(async (base64) => {
-    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
-    const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
-    const canvas = document.querySelector('canvas')
-    if (image.width !== canvas.width || image.height !== canvas.height) throw Error('Preview size mismatch')
-    const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')
-    ctx.drawImage(image, 0, 0)
-    const pixels = (c) => c.getImageData(0, 0, image.width, image.height).data
-    const actual = pixels(canvas.getContext('2d')),
-      preview = pixels(ctx)
-    let total = 0
-    for (let i = 0; i < actual.length; i++) total += Math.abs(actual[i] - preview[i])
-    return total / (image.width * image.height * 3)
-  }, png)
+  const capture = gpu ? (await page.screenshot()).toString('base64') : null
+  return page.evaluate(
+    async ([png, capture]) => {
+      const canvas = document.querySelector('canvas')
+      const { width, height } = canvas
+      async function pixels(data) {
+        let ctx
+        if (data) {
+          const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+          const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+          if (image.width !== width || image.height !== height) throw Error('Preview size mismatch')
+          ctx = new OffscreenCanvas(width, height).getContext('2d')
+          ctx.drawImage(image, 0, 0)
+        } else ctx = canvas.getContext('2d')
+        return ctx.getImageData(0, 0, width, height).data
+      }
+      const actual = await pixels(capture),
+        preview = await pixels(png)
+      let total = 0
+      for (let i = 0; i < actual.length; i++) total += Math.abs(actual[i] - preview[i])
+      return total / (width * height * 3)
+    },
+    [png, capture],
+  )
 }
 try {
   const listed = (player) =>
@@ -42,10 +53,21 @@ try {
   assert.equal(listed(''), false)
   assert.equal(listed(wasm), true)
   assert.equal(call('export_game', {}).isError, true)
-  const page = await browser.newPage({ offline: true })
+  const page = await browser.newPage({ offline: true, viewport: { width: 960, height: 640 } })
+  if (gpu) {
+    await page.addInitScript(() => {
+      const request = GPUAdapter.prototype.requestDevice
+      GPUAdapter.prototype.requestDevice = async function (...args) {
+        const device = await request.apply(this, args)
+        window.loseDevice = () => device.destroy()
+        return device
+      }
+    })
+    page.on('console', (msg) => console.log(msg.text().slice(0, 200)))
+  }
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  for (const name of ['orchard', 'tempo', 'prism-lock', 'glide-relay']) {
+  for (const name of ['orchard', 'tempo', 'prism-lock', 'glide-relay', 'lantern-run']) {
     const file = 'examples/' + name + '.json'
     const scene = read(file)
     const { inputs } = read('examples/replays/' + name + '.json')
@@ -85,9 +107,32 @@ try {
     assert.equal(createHash('sha256').update(bytes).digest('hex'), receipt.sha256)
     assert.equal(exported.content[1].data, readFileSync(receipt.png).toString('base64'))
     assert.deepEqual(receipt.frame, { status: expected.status, ticks: expected.ticks, score: expected.score })
-    await page.goto(pathToFileURL(output).href)
+    await page.goto(pathToFileURL(output).href + (gpu ? '' : '?renderer=cpu'))
     await page.waitForFunction(() => !document.querySelector('output').textContent.includes('Loading'))
     assert.equal(await page.locator('output').textContent(), '')
+    assert.equal(await page.evaluate(() => window.agentic3d.renderer), gpu ? 'webgpu' : 'cpu')
+    if (name === 'orchard' && process.argv.includes('--timing')) {
+      const timing = await page.evaluate(async () => {
+        const next = () => new Promise((resolve) => requestAnimationFrame(resolve))
+        for (let i = 0; i < 8; i++) await next()
+        const start = await next()
+        const tick = window.agentic3d.report().ticks
+        let end = start,
+          count = 0
+        while (end - start < 2500) {
+          end = await next()
+          count++
+        }
+        return {
+          renderer: window.agentic3d.renderer,
+          elapsedMs: end - start,
+          callbacks: count,
+          callbacksPerSecond: (count * 1000) / (end - start),
+          ticks: window.agentic3d.report().ticks - tick,
+        }
+      })
+      console.log(timing)
+    }
     const result = await page.evaluate((commands) => window.agentic3d.replay(commands), inputs)
     for (const key of ['events', 'status', 'ticks', 'score'])
       assert.deepEqual(result[key], expected[key], name + ' ' + key)
@@ -102,7 +147,16 @@ try {
     assert.equal(await page.title(), source.changes?.name ?? scene.name)
     const error = await compareFrame(page, exported.content[1].data)
     console.log(name, result.status, result.ticks, result.score, 'mean channel error', error)
-    assert.ok(error < 0.1)
+    assert.ok(error < (gpu ? 5 : 0.1))
+    if (gpu && name === 'orchard') {
+      await page.evaluate(() => window.loseDevice())
+      await page.waitForFunction(() => window.agentic3d.renderer === 'cpu')
+      assert.deepEqual(await page.evaluate(() => window.agentic3d.report()), result)
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+      )
+      assert.ok((await compareFrame(page, exported.content[1].data)) < 0.1)
+    }
     await page.keyboard.press('r')
     await page.keyboard.down('ArrowRight')
     await page.waitForFunction(() => window.agentic3d.report().ticks >= 5)

@@ -1,5 +1,7 @@
 //! Fixed-camera orthographic preview. Meshes and world transforms are
 //! shared with the offline renderer. Only the lighting and raster pass differ.
+#[cfg(any(feature = "gpu", target_arch = "wasm32"))]
+mod draw_data;
 #[cfg(feature = "gpu")]
 mod gpu;
 use super::{
@@ -240,6 +242,25 @@ impl<'a> View<'a> {
         self.camera.center = target;
         self.light.center = target;
     }
+    fn poses(
+        &mut self,
+        names: &[&'a str],
+        world: &World,
+        hidden: &indexmap::IndexSet<&str>,
+    ) -> Result<(), String> {
+        let mut poses = super::physics::body_poses(names, world);
+        self.transforms.clear();
+        for part in &self.frame.instances {
+            self.transforms
+                .push(if hidden.contains(part.name.as_ref()) {
+                    None
+                } else {
+                    Some(world_pose(&part.name, &self.scene.parts, &mut poses)?)
+                });
+        }
+
+        Ok(())
+    }
     pub fn frame(
         &mut self,
         names: &[&'a str],
@@ -252,16 +273,7 @@ impl<'a> View<'a> {
         let _ = (hud_changed, capture);
         self.vertices.clear();
         self.indices.clear();
-        let mut poses = super::physics::body_poses(names, world);
-        self.transforms.clear();
-        for part in &self.frame.instances {
-            self.transforms
-                .push(if hidden.contains(part.name.as_ref()) {
-                    None
-                } else {
-                    Some(world_pose(&part.name, &self.scene.parts, &mut poses)?)
-                });
-        }
+        self.poses(names, world, hidden)?;
         #[cfg(feature = "gpu")]
         if let Some(renderer) = &mut self.gpu {
             return renderer.draw(
@@ -440,5 +452,49 @@ mod tests {
         raster(&projection, [[1.; 3]; 3], &mut depth, |_, _| {
             panic!("degenerate triangle")
         });
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(super) struct WebBuffers {
+    data: draw_data::DrawData,
+    points: Vec<[[f32; 3]; 2]>,
+    faces: Vec<u32>,
+}
+#[cfg(target_arch = "wasm32")]
+impl WebBuffers {
+    pub fn new(view: &View) -> Result<Box<Self>, String> {
+        let (data, points, faces) = draw_data::DrawData::new(view)?;
+        Ok(Box::new(Self {
+            data,
+            points,
+            faces,
+        }))
+    }
+    // The draw list has capacity for one range per instance. Its pointer,
+    // the uniform in this box and the instance allocation never move.
+    pub fn layout(&self) -> serde_json::Value {
+        fn buffer<T>(values: &[T]) -> [usize; 2] {
+            [values.as_ptr() as usize, std::mem::size_of_val(values)]
+        }
+        serde_json::json!({
+            "vertices":buffer(&self.points),"indices":buffer(&self.faces),
+            "instances":buffer(&self.data.rows),"uniform":buffer(&self.data.shot),
+            "draws":self.data.draws.as_ptr() as usize,"shadow":SHADOW,"header":HEADER,"footer":FOOTER,
+            "shader":include_str!("viewport/preview.wgsl")
+        })
+    }
+    pub fn update<'a>(
+        &mut self,
+        view: &mut View<'a>,
+        names: &[&'a str],
+        world: &World,
+        hidden: &indexmap::IndexSet<&str>,
+    ) -> Result<usize, String> {
+        self.points = Vec::new();
+        self.faces = Vec::new();
+        view.poses(names, world, hidden)?;
+        self.data.update(view.camera.center, &view.transforms);
+        Ok(self.data.draws.len())
     }
 }

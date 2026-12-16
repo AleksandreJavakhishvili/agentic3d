@@ -1,6 +1,6 @@
 # Agentic3D implementation plan
 
-[Offline Rust game packaging](DESKTOP.md#offline-rust-games-in-the-browser) shares the native session, replay validation and CPU viewport with WebAssembly. Four recorded games check platform parity. GPU browser rendering and broader sandbox support remain open.
+[Offline Rust game packaging](DESKTOP.md#offline-rust-games-in-the-browser) shares the native session, replay validation, CPU viewport and GPU draw data with WebAssembly. Five recorded games check platform parity. Hardware testing covers WebGPU and recovery after device loss. Broader sandbox support remains open.
 
 [Original objective and follow-up](GOAL.md) · [Evidence and limits](STATUS.md)
 
