@@ -1029,3 +1029,64 @@ fn walk_and_reset_a_saved_character_without_node() {
     assert_eq!(report["centersMm"]["pip"], json!([-59., 0., 5.]));
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn mesh_support_regions_trigger_once_and_validate_face_ids() {
+    let home = workspace();
+    let mut scene: Value =
+        serde_json::from_str(include_str!("../../examples/skywell.json")).unwrap();
+    let route: Value =
+        serde_json::from_str(include_str!("../../examples/replays/skywell.json")).unwrap();
+    scene["game"]["goal"] = json!(2);
+    scene["game"]["rules"] = json!([{
+        "on":{"type":"support","entity":"pip","ground":"deck","phase":"begin","triangles":[10,11]},
+        "actions":[{"type":"score","amount":1}]
+    }]);
+    let cli = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    cli(
+        "replace",
+        json!({"base":1,"label":"Skywell","scene":scene,"select":[]}),
+    );
+    let stopped = cli(
+        "simulate",
+        json!({"revision":2,"steps":100,"stride":100,"stop":{"kind":"support","entity":"pip","phase":"begin","ground":"deck"}}),
+    );
+    assert_eq!(stopped["breakpoint"]["tick"], 1);
+    assert_eq!(stopped["breakpoint"]["triangle"], 0);
+    assert_eq!(stopped["frames"][1]["step"], 1);
+    assert_eq!(stopped["diagnostics"]["substeps"], 1);
+    let mut args = json!({"scene":scene,"inputs":route["inputs"],"trace":{"stride":120}});
+    let trace: Value =
+        serde_json::from_str(&run(&home, &["replay_game", "-"], &args.to_string())).unwrap();
+    assert_eq!(trace["rules"][0]["fired"], 1);
+    let row = trace["timeline"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["kind"] == "rule")
+        .unwrap();
+    assert_eq!(row["tick"], 68);
+    assert_eq!(
+        row["support"],
+        json!({"entity":"pip","phase":"begin","ground":"deck","triangle":11,"substep":1})
+    );
+    for bad in [
+        json!({"ground":"deck","triangles":[12]}),
+        json!({"ground":"deck","triangles":[]}),
+        json!({"triangles":[1]}),
+        json!({"ground":"star"}),
+        json!({"ground":"pip"}),
+    ] {
+        args["trace"]["stop"] = bad;
+        let stop = &mut args["trace"]["stop"];
+        stop["kind"] = json!("support");
+        stop["phase"] = json!("begin");
+        stop["entity"] = json!("pip");
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"replay_game","arguments":args}});
+        let response: Value = serde_json::from_str(&run(&home, &[], &request.to_string())).unwrap();
+        assert_eq!(response["result"]["isError"], true, "{response}");
+    }
+    fs::remove_dir_all(home).unwrap();
+}

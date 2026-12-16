@@ -148,7 +148,7 @@ pub(super) fn triangle_points(
     sweep.hit(entry)
 }
 
-pub(super) struct Solid {
+pub(crate) struct Solid {
     half: V,
     prism: Option<Prism>,
 }

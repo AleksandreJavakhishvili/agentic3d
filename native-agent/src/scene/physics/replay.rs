@@ -51,6 +51,7 @@ struct Rule {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, tag = "type", rename_all = "lowercase")]
 enum Trigger {
+    Support(super::walking::Watch),
     Enter {
         entity: String,
         #[serde(default, deserialize_with = "present")]
@@ -294,6 +295,10 @@ impl<'a> Session<'a> {
         let valid_pair = |a: &str, b: &str| a != b && solid(a) && solid(b);
         for (index, Object(rule)) in game.rules.iter().enumerate() {
             let valid = match &rule.on {
+                Trigger::Support(watch) => {
+                    watch.validate(&run)?;
+                    true
+                }
                 Trigger::Enter { entity, other } | Trigger::Exit { entity, other }
                     if run.config.bodies.get(entity).is_some_and(|b| b.sensor) =>
                 {
@@ -459,7 +464,15 @@ impl<'a> Session<'a> {
                 })
         };
         'rules: for (index, Object(rule)) in game.rules.iter().enumerate() {
+            let mut support = None;
             let source = match &rule.on {
+                Trigger::Support(watch) => {
+                    support = watch.hit(run);
+                    if support.is_none() {
+                        continue;
+                    }
+                    &watch.entity
+                }
                 Trigger::Enter { entity, other } if boundary(entity, other, true) => entity,
                 Trigger::Exit { entity, other } if boundary(entity, other, false) => entity,
                 Trigger::Impact { entity, .. } if run.impacts.hits.contains_key(&index) => entity,
@@ -485,6 +498,7 @@ impl<'a> Session<'a> {
                     index,
                     decision,
                     run.impacts.hits.get(&index),
+                    support,
                     &run.names,
                 );
             }

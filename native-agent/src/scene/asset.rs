@@ -42,7 +42,7 @@ fn triple(v: &[f64], i: u32) -> Vector {
     [v[k], v[k + 1], v[k + 2]]
 }
 impl Asset {
-    pub(super) fn geometry(&self) -> Result<Geometry, String> {
+    fn bounds(&self) -> Result<Bounds, String> {
         let n = self.positions.len();
         if !(9..=3 * MAX_VERTICES).contains(&n)
             || !n.is_multiple_of(3)
@@ -81,19 +81,27 @@ impl Asset {
                 extent: std::array::from_fn(|k| max[k] - min[k]),
             }
         };
-        let positions: Vec<[f32; 3]> = self
-            .positions
-            .chunks_exact(3)
-            .map(|v| {
-                std::array::from_fn(|k| {
-                    if extent[k] == 0. {
-                        0.
-                    } else {
-                        ((v[k] - min[k]) / extent[k] - 0.5) as f32
-                    }
-                })
+        Ok(Bounds { min, extent })
+    }
+    fn centered(&self, Bounds { min, extent }: Bounds) -> impl Iterator<Item = Vector> + '_ {
+        self.positions.chunks_exact(3).map(move |v| {
+            std::array::from_fn(|k| {
+                if extent[k] == 0. {
+                    0.
+                } else {
+                    (v[k] - min[k]) / extent[k] - 0.5
+                }
             })
-            .collect();
+        })
+    }
+    pub(super) fn surface(&self) -> Result<(Vec<Vector>, &[u32]), String> {
+        Ok((self.centered(self.bounds()?).collect(), &self.indices))
+    }
+    pub(super) fn geometry(&self) -> Result<Geometry, String> {
+        let n = self.positions.len();
+        let bounds = self.bounds()?;
+        let extent = bounds.extent;
+        let positions: Vec<[f32; 3]> = self.centered(bounds).map(|p| p.map(|x| x as f32)).collect();
         for (index, t) in self.indices.chunks_exact(3).enumerate() {
             let point = |i: u32| {
                 positions

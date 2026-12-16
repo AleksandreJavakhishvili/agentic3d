@@ -49,8 +49,16 @@ pub(super) struct Config {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Surface {
+    Mesh,
+}
+
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Spec {
+    #[serde(default, deserialize_with = "present")]
+    contact_surface: Option<Surface>,
     #[serde(default, deserialize_with = "present")]
     walk: Option<Object<walking::Settings>>,
     #[serde(default)]
@@ -306,7 +314,13 @@ impl Config {
                     .parts
                     .get(name)
                     .ok_or_else(|| format!("Unknown physics part {name}"))?;
-                if part.parent.is_some() || part.shape != spec.shape {
+                let mesh = spec.contact_surface.is_some();
+                if mesh && (kind != "fixed" || spec.sensor || spec.shape != Shape::Box) {
+                    return Err(format!(
+                        "Mesh walking requires a fixed solid box proxy for {name}"
+                    ));
+                }
+                if part.parent.is_some() || (!mesh && part.shape != spec.shape) {
                     return Err(format!("Expected matching root primitive for {name}"));
                 }
                 let shape = match spec.shape {
@@ -366,6 +380,28 @@ impl Config {
         let mut world = World::with_walkers(bodies, self.gravity, self.timing.is_some(), &walkers)?;
         for (i, &name) in names.iter().enumerate() {
             layers.apply(&mut world, i, &self.bodies[name], None)?;
+            if self.bodies[name].contact_surface.is_some() {
+                let part = &scene.parts[name];
+                let asset = part.asset.as_deref().unwrap_or_default();
+                if part.shape == Shape::Mesh {
+                    let (points, indices) = scene
+                        .assets
+                        .get(asset)
+                        .ok_or("Missing walking mesh")?
+                        .surface()?;
+                    world.set_walk_surface(i, &points, indices)?;
+                } else {
+                    let geometry = match part.shape {
+                        Shape::Procedural => scene
+                            .shapes
+                            .get(asset)
+                            .ok_or("Missing walking shape")?
+                            .geometry()?,
+                        _ => super::Geometry::new(part.shape),
+                    };
+                    world.set_walk_surface(i, &geometry.positions, &geometry.indices)?;
+                }
+            }
             if let Some(axis) = self.bodies[name].rotation_axis {
                 world.restrict_rotation(i, axis as usize)?
             }
@@ -437,6 +473,7 @@ pub(super) struct Run<'a> {
     pub world: World,
     impacts: impact::Recorder,
     pub(super) walkers: BTreeMap<usize, walking::State>,
+    transitions: Vec<walking::Change>,
     walk_input: Option<(usize, [f64; 2], bool)>,
     sensors: agentic3d_rigid::world::Sensors,
     layers: Layers<'a>,
@@ -476,6 +513,7 @@ impl<'a> Run<'a> {
                         .then_some((i, walking::State::default()))
                 })
                 .collect(),
+            transitions: vec![],
             walk_input: None,
             sensors,
             playback: control.map(|c| c.bind(&names, &world, steps)).transpose()?,
@@ -532,20 +570,39 @@ impl<'a> Run<'a> {
     }
 }
 
+pub(crate) fn support_schema() -> Value {
+    let name = json!({"type":"string","minLength":1,"maxLength":64});
+    json!({"type":"object","additionalProperties":false,"properties":{"kind":{"const":"support"},"entity":name,"ground":name,"phase":{"enum":["begin","end"]},"triangles":{"type":"array","minItems":1,"maxItems":256,"items":{"type":"integer","minimum":0}}},"required":["kind","entity","phase"]})
+}
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum Stop {
+    Support(walking::Watch),
+}
+
 pub(crate) fn simulate(
     revision: i64,
     source: &Value,
     steps: u64,
     stride: u64,
     control: Option<control::Recording>,
-    impact_log: Option<&Value>,
+    options: Option<&Value>,
 ) -> Result<Value, String> {
     if !(1..=10000).contains(&steps) || !(1..=10000).contains(&stride) {
         return Err("Expected steps and stride in 1..10000".into());
     }
     let scene = parse(&source.to_string())?;
     let mut run = Run::new(&scene, steps, control)?;
-    if let Some(options) = impact_log {
+    let stop = options
+        .and_then(|v| v.get("stop"))
+        .map(|v| {
+            let Stop::Support(watch) = Stop::deserialize(v).map_err(|e| e.to_string())?;
+            watch.validate(&run)?;
+            Ok::<_, String>(watch)
+        })
+        .transpose()?;
+    let mut breakpoint = None;
+    if let Some(options) = options.and_then(|v| v.get("impactLog")) {
         run.impacts.start(options, &run.names)?;
     }
     let names = run.names.clone();
@@ -563,6 +620,7 @@ pub(crate) fn simulate(
     for tick in 0..=steps {
         if tick > 0 {
             contacts = run.advance(tick)?;
+            breakpoint = stop.as_ref().and_then(|watch| watch.breakpoint(&run, tick));
         }
         // Track contiguous contact ticks independently of pose decimation.
         for &pair in &contacts {
@@ -578,7 +636,7 @@ pub(crate) fn simulate(
             latest.insert(pair, spans.len());
             spans.push((pair, tick, tick));
         }
-        if tick % stride != 0 && tick != steps {
+        if tick % stride != 0 && tick != steps && breakpoint.is_none() {
             continue;
         }
         pairs += contacts.len() + run.sensors.overlaps().len() + run.sensors.events().len();
@@ -594,6 +652,9 @@ pub(crate) fn simulate(
             json!({"step":tick,"time":tick as f64*config.dt,"motion":motion,"contacts":contacts});
         run.report_observations(&mut frame);
         frames.push(frame);
+        if breakpoint.is_some() {
+            break;
+        }
     }
     let world = &run.world;
     let mut parts = json!({});
@@ -616,6 +677,9 @@ pub(crate) fn simulate(
     let mut report = json!({"revision":revision,"backend":"native","steps":steps,"dt":config.dt,"substeps":config.substeps,"frames":frames,"contactSpans":spans,
       "changes":patch,
       "diagnostics":{"substeps":d.substeps,"sphereSplits":d.sphere_splits,"boxSplits":d.box_splits,"cylinderSplits":d.cylinder_splits,"velocityPasses":d.passes,"velocityLimitHits":d.limit_hits,"normalBlocks":d.normal_blocks,"frictionBlocks":d.friction_blocks,"frictionBudgetHits":d.budget_hits}});
+    if stop.is_some() {
+        report["breakpoint"] = json!(breakpoint);
+    }
     run.impacts.finish(&mut report);
     Ok(report)
 }

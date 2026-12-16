@@ -44,11 +44,15 @@ impl Settings {
 pub(crate) struct State {
     speed: f64,
     ground: Option<usize>,
+    triangle: Option<usize>,
     stepped: bool,
     blocked: bool,
 }
 impl Run<'_> {
     pub(crate) fn walk_interval(&mut self, local: u8) -> Result<(), &'static str> {
+        if local == 0 {
+            self.transitions.clear();
+        }
         for (&id, state) in &mut self.walkers {
             if local == 0 {
                 state.stepped = false;
@@ -83,9 +87,20 @@ impl Run<'_> {
                 axes,
                 jump: jump && local == 0,
             };
+            let before = state.contact();
             let motion = self.world.walk(id, &command, state.speed)?;
             state.speed = motion.vertical_speed;
             state.ground = motion.support.filter(|_| motion.grounded);
+            state.triangle = motion.triangle.filter(|_| motion.grounded);
+            let after = state.contact();
+            if before != after {
+                self.transitions.push(Change {
+                    actor: id,
+                    before,
+                    after,
+                    substep: local + 1,
+                });
+            }
             state.stepped |= motion.stepped;
             state.blocked |= motion.blocked;
         }
@@ -97,6 +112,92 @@ impl Run<'_> {
                 "grounded":s.ground.is_some(),"ground":s.ground.map(|i|self.names[i]),
                 "verticalSpeed":s.speed,"blocked":s.blocked,"stepped":s.stepped
             });
+            if let Some(index) = s.triangle {
+                output["characters"][self.names[id]]["groundTriangle"] = json!(index);
+            }
         }
+    }
+}
+
+type Contact = Option<(usize, Option<usize>)>;
+impl State {
+    fn contact(&self) -> Contact {
+        self.ground.map(|id| (id, self.triangle))
+    }
+}
+pub(super) struct Change {
+    actor: usize,
+    before: Contact,
+    after: Contact,
+    substep: u8,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Watch {
+    pub entity: String,
+    phase: String,
+    #[serde(default, deserialize_with = "super::present")]
+    ground: Option<String>,
+    #[serde(default, deserialize_with = "super::present")]
+    triangles: Option<Vec<usize>>,
+}
+impl Watch {
+    pub fn breakpoint(&self, run: &Run, tick: u64) -> Option<Value> {
+        let mut hit = self.hit(run)?;
+        hit["kind"] = json!("support");
+        hit["tick"] = json!(tick);
+        Some(hit)
+    }
+    pub fn validate(&self, run: &Run) -> Result<(), String> {
+        if !matches!(self.phase.as_str(), "begin" | "end")
+            || !run
+                .config
+                .bodies
+                .get(&self.entity)
+                .is_some_and(|b| b.walk.is_some())
+        {
+            return Err("Expected walking character and support phase begin or end".into());
+        }
+        if let Some(name) = &self.ground {
+            if name == &self.entity || !run.config.bodies.get(name).is_some_and(|b| !b.sensor) {
+                return Err("Expected a different solid ground body".into());
+            }
+        }
+        if let Some(faces) = &self.triangles {
+            let count = run
+                .names
+                .iter()
+                .position(|&n| self.ground.as_deref() == Some(n))
+                .and_then(|id| run.world.walk_triangle_count(id))
+                .ok_or("Support triangles require a mesh ground")?;
+            if !(1..=256).contains(&faces.len()) || faces.iter().any(|&f| f >= count) {
+                return Err("Expected 1 to 256 valid ground triangles".into());
+            }
+        }
+        Ok(())
+    }
+    pub fn hit(&self, run: &Run) -> Option<Value> {
+        let inside = |contact: Contact| {
+            contact.is_some_and(|(id, face)| {
+                self.ground.as_ref().is_none_or(|n| n == run.names[id])
+                    && self
+                        .triangles
+                        .as_ref()
+                        .is_none_or(|list| face.is_some_and(|f| list.contains(&f)))
+            })
+        };
+        let begin = self.phase == "begin";
+        let change = run.transitions.iter().find(|c| {
+            run.names[c.actor] == self.entity
+                && inside(c.before) != begin
+                && inside(c.after) == begin
+        })?;
+        let (ground, face) = if begin { change.after } else { change.before }?;
+        let mut hit = json!({"entity":self.entity,"phase":self.phase,"ground":run.names[ground],"substep":change.substep});
+        if let Some(f) = face {
+            hit["triangle"] = json!(f);
+        }
+        Some(hit)
     }
 }

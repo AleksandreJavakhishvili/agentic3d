@@ -83,6 +83,33 @@ impl Face {
     }
 }
 
+pub(crate) fn sphere_cast(
+    points: [V; 3],
+    travel: V,
+    radius: f64,
+) -> Result<Option<(f64, V)>, &'static str> {
+    let face = Face(points);
+    let gap = length(face.closest([0.; 3])) - radius;
+    if gap < -1e-9 {
+        return Err("Walking sphere overlaps mesh");
+    }
+    let mut first = if gap <= 1e-10 { 0. } else { 1. + 1e-12 };
+    face.sphere_time(
+        Path {
+            p: [0.; 3],
+            v: travel,
+            a: [0.; 3],
+        },
+        radius,
+        &mut first,
+    );
+    if first > 1. {
+        return Ok(None);
+    }
+    let p = scale(travel, first);
+    Ok(Some((first, normalized(sub(p, face.closest(p))))))
+}
+
 // Header | positions | indices | candidate ids | face order and BVH bounds.
 // Modes: 0 build, 1 nearby, 2 nearest sphere contact, 3 translating sweep,
 // 4 polygon manifold (world pose at 9 and 24, up to four points at 6),

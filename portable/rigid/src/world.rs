@@ -278,6 +278,7 @@ pub struct World {
     resting: Vec<(usize, f64)>,
     // Interval-only addon worlds never allocate spawn storage.
     spawns: BTreeMap<usize, Body>,
+    walk_surfaces: BTreeMap<usize, walking::surface::Surface>,
     pub stats: Diagnostics,
 }
 
@@ -444,6 +445,7 @@ impl World {
             seen: vec![],
             resting: vec![],
             spawns,
+            walk_surfaces: BTreeMap::new(),
             stats: Diagnostics::default(),
         })
     }
@@ -806,6 +808,66 @@ mod tests {
             mass: Some(1.),
             friction: 0.5,
             restitution: 0.,
+        }
+    }
+
+    #[test]
+    fn two_sided_mesh_landing_keeps_source_face_after_tree_sort() {
+        let command = crate::walk::Command {
+            dt: 0.02,
+            gravity: -10.,
+            skin: 1e-4,
+            min_up: 0.7,
+            speed: 10.,
+            step_height: 0.,
+            snap: 0.,
+            jump_speed: 0.,
+            ballistic: true,
+            axes: [0.; 2],
+            jump: false,
+        };
+        let deck = Body {
+            position: [10., 0., 2.],
+            half: [8., 8., 1.],
+            velocity: [0.; 3],
+            spin: [0.; 3],
+            mass: None,
+            ..moving_box()
+        };
+        let vertices = [
+            [-0.5, -0.5, 0.],
+            [0.5, -0.5, 0.],
+            [0.5, 0.5, 0.],
+            [-0.5, 0.5, 0.],
+        ];
+        for shape in [Shape::Box, Shape::Sphere, Shape::Cylinder] {
+            for winding in [[0, 1, 2, 0, 2, 3], [2, 1, 0, 3, 2, 0]] {
+                let actor = Body {
+                    shape,
+                    position: [10., 0., 6.],
+                    half: [1.; 3],
+                    ..deck
+                };
+                let mut world =
+                    World::with_walkers(vec![deck, actor], [0., 0., -10.], false, &[1]).unwrap();
+                assert!(world.set_walk_surface(0, &vertices, &[0, 1, 4]).is_err());
+                assert!(world.set_walk_surface(0, &vertices, &[0, 1, 1]).is_err());
+                world
+                    .set_walk_surface(0, &vertices, &winding.repeat(6))
+                    .unwrap();
+                let hit = world.walk(1, &command, -300.).unwrap();
+                assert!(hit.grounded);
+                assert_eq!(hit.support, Some(0));
+                assert_eq!(hit.triangle, Some(0));
+                assert!((hit.position[2] - 3.).abs() < 1e-9);
+                world.bodies[1].body.position = [10., 0., -2.];
+                let up = world.walk(1, &command, 300.).unwrap();
+                assert!(up.blocked && !up.grounded);
+                assert!(up.position[2] <= 1. && up.position[2] > 0.99);
+                world.bodies[1].body.position = [22., 0., 6.];
+                let miss = world.walk(1, &command, -300.).unwrap();
+                assert!(!miss.grounded && miss.position[2] < 0.);
+            }
         }
     }
 

@@ -1,6 +1,6 @@
 # Agentic3D implementation plan
 
-[Offline Rust game packaging](DESKTOP.md#offline-rust-games-in-the-browser) shares the native session, replay validation, CPU viewport and GPU draw data with WebAssembly. Seven recorded games check platform parity, including [Signal Run](../examples/signal-run.json) with [nonblocking primitive sensors](../native-agent/README.md#inspect-a-shape-sensor). Hardware testing covers WebGPU and recovery after device loss. [Live recordings](DESKTOP.md#record-and-rewind-a-game) transfer between the Rust player, WebAssembly and headless replay. Broader sandbox support remains open.
+[Offline Rust game packaging](DESKTOP.md#offline-rust-games-in-the-browser) shares the native session, replay validation, CPU viewport and GPU draw data with WebAssembly. Eight recorded games check platform parity, including [Signal Run](../examples/signal-run.json) with [nonblocking primitive sensors](../native-agent/README.md#inspect-a-shape-sensor). Hardware testing covers WebGPU and recovery after device loss. [Live recordings](DESKTOP.md#record-and-rewind-a-game) transfer between the Rust player, WebAssembly and headless replay. Broader sandbox support remains open.
 
 [Original objective and follow-up](GOAL.md) · [Evidence and limits](STATUS.md)
 
@@ -8,7 +8,7 @@
 
 ## Runtime migration
 
-[Walking motion](PHYSICS.md#walking-characters) runs in Rust for SDK, browser and standalone desktop games. [Beacon Steps](../native-agent/README.md#walk-and-search-for-a-jump) checks primitive casts, landing state, sensors and jump search. Triangle casts and support events for Skywell, plus animated platform transport and pushes for Tide Dial, remain open in the standalone host.
+[Walking motion](PHYSICS.md#walking-characters) runs in Rust for SDK, browser and standalone desktop games. [Beacon Steps](../native-agent/README.md#walk-and-search-for-a-jump) checks primitive casts, landing state, sensors and jump search. [Skywell](../native-agent/README.md#stop-on-a-landing) checks two-sided triangle casts and support regions across a gap. Animated platform transport and pushes for Tide Dial remain open in the standalone host.
 
 [Action timing search](../native-agent/README.md#find-a-reliable-action-tick) runs in the Rust CLI and MCP for native sandbox games. Full result comparisons against SDK trials cover changing mass and substeps, conflicting presses, missing wins and rule targets. Cross-backend search still uses the SDK.
 

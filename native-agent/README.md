@@ -63,7 +63,7 @@ jq '{revision:2,steps:90,stride:10,changes:{physics:(.physics | .contactTiming="
   "$agent" simulate - | jq '{contactSpans,diagnostics}'
 ```
 
-- Set `ccd:false` on every moving body for discrete stepping. A pair still uses CCD if either body enables it. Discrete steps can miss fast collisions. Rotational sweeps use bounded numerical searches. Very short departures from an initial contact can fall between probes, and a failed search returns an error. Use the full host for mesh collisions, joints, compounds, cloth and Rapier.
+- Set `ccd:false` on every moving body for discrete stepping. A pair still uses CCD if either body enables it. Discrete steps can miss fast collisions. Rotational sweeps use bounded numerical searches. Very short departures from an initial contact can fall between probes, and a failed search returns an error. Use the full host for dynamic mesh collisions, joints, compounds, cloth and Rapier.
 - `diagnostics.substeps` counts actual integration intervals including adaptive subdivisions. `sphereSplits`, `cylinderSplits` and `boxSplits` count extra sweep cuts. Pairs containing a sphere count as sphere cuts, followed by cylinder pairs and then box pairs. The exporter records every accepted endpoint. Simulations requiring over 512 intervals per authored substep fail explicitly. Reduce `dt` or increase `substeps` in that case.
 - Default gravity is [0, 0, -9810] mm/s². Set `dt` in seconds (default 1/120, range 0.001 to 1/30) and `substeps` from 1 to 8 (default 1). Dynamic mass defaults to 1 kg. Initial linear and angular velocities use mm/s and rad/s.
 - Supply `steps` from 1 to 10,000. Optional `stride` defaults to the step count. Frames include the initial and final poses. Inclusive `contactSpans` cover every tick even between frames. Orientations use XYZW quaternions.
@@ -262,7 +262,24 @@ jq '{scene:.,inputs:[{x:1,y:0,ticks:147}],from:44,through:72,substeps:[1,2,4,8]}
 
 Ticks 49–67 win at all four resolutions. The selected press at tick 58 reaches the beacon at tick 117. The [SDK comparison](../tools/native-physics-parity.mjs) checks the complete search result, successful and missed crossings, sensor events and sampled poses.
 
-The standalone controller sweeps against primitive poses at the start of each walking update. Moving characters resolve in body order. Dynamic bodies see the updated character as an immovable obstacle during integration. Use the SDK for animated platform transport, triangle surfaces, support triggers and platform pushes.
+The standalone controller sweeps against primitive poses at the start of each walking update. Moving characters resolve in body order. Dynamic bodies see the updated character as an immovable obstacle during integration. Use the SDK for animated platform transport and platform pushes.
+
+### Stop on a landing
+
+In an unanimated walking scene, give a fixed root part the body settings `{"type":"fixed","shape":"box","contactSurface":"mesh"}`. Its triangles define the walkable surface. Holes stay open and either winding works. Walking casts use a bounding volume hierarchy and return the original zero-based face index in `characters[id].groundTriangle`. Indexed assets keep double precision for collision queries. Boxes use separating axes, cylinders use an inscribed 64-sided prism, and a sphere tests triangle faces, edges and vertices. Rigid sensors still query the box proxy. This mode supports worlds with walkers and fixed bodies. Use the SDK when dynamic rigid bodies also need mesh contacts.
+
+A support watch identifies a walking `entity` and a `phase` of `begin` or `end`. Omit `ground` to detect changes between grounded and airborne states. Give a ground ID to monitor one solid, or add `triangles` to group 1–256 faces of a mesh into a region. Moving between faces in one region keeps the same support. A departure reports the previous face. A landing reports the new face. The first matching substep is recorded and the tick finishes before sampling.
+
+Use `stop` in `simulate`, `trace.stop` in `replay_game`, or replace `kind` with `type` in a game rule's `on` field. This example stops after landing on the far side of the gap in [Skywell](../examples/skywell.json).
+
+```sh
+jq --slurpfile scene examples/skywell.json \
+  '. + {scene:$scene[0],trace:{stride:100,stop:{kind:"support",entity:"pip",phase:"begin",ground:"deck",triangles:[10,11]}}}' \
+  examples/replays/skywell.json | native-agent/target/release/agentic3d replay_game - |
+  jq '{breakpoint,ticks:[.samples[].tick]}'
+```
+
+The recording leaves the deck on tick 37, lands on face 11 at tick 68 and wins at tick 89 if played through. The stop above returns samples at ticks 0 and 68. For `simulate`, `steps` is the requested limit and the last frame's `step` is the actual stopping tick. A requested stop returns `breakpoint: null` when no transition matches.
 
 ### Inspect a shape sensor
 

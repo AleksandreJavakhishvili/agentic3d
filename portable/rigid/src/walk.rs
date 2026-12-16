@@ -10,6 +10,7 @@ pub struct Hit {
     pub fraction: f64,
     pub normal: V,
     pub id: usize,
+    pub triangle: Option<usize>,
 }
 pub struct Motion {
     pub position: V,
@@ -18,6 +19,7 @@ pub struct Motion {
     pub blocked: bool,
     pub grounded: bool,
     pub support: Option<usize>,
+    pub triangle: Option<usize>,
 }
 pub struct Command {
     pub dt: f64,
@@ -174,6 +176,7 @@ impl Command {
             stepped,
             grounded: landed,
             support: support.map(|s| s.id),
+            triangle: support.and_then(|s| s.triangle),
         })
     }
 }
@@ -220,6 +223,7 @@ pub(crate) fn run(p: &mut [f64]) -> i32 {
         let fraction = p[offset];
         let normal = vec3(&p[offset + 1..]);
         let hit = Hit {
+            triangle: None,
             fraction,
             normal,
             id,
@@ -278,12 +282,14 @@ mod tests {
             .advance([0.; 3], 0., |p, d| -> Result<_, ()> {
                 if d[2] < 0. && p[2] == 0. {
                     return Ok(Some(Hit {
+                        triangle: None,
                         fraction: 0.,
                         normal: vertical(1.),
                         id: 0,
                     }));
                 }
                 Ok((d[2] >= 3.75).then_some(Hit {
+                    triangle: None,
                     fraction: 3.75 / d[2],
                     normal: vertical(-1.),
                     id: 1,

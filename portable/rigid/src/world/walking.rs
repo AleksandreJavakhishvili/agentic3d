@@ -1,3 +1,4 @@
+pub(super) mod surface;
 use super::{arc, Rigid, World};
 use crate::{
     geometry::{dot, length, V},
@@ -21,6 +22,7 @@ impl World {
         let mut body = actor.body;
         body.half = body.half.map(|x| x - command.skin);
         let mut probe = Rigid::new(body)?;
+        let mut budget = 200_000usize;
         let cast = |origin: V, d: V| -> Result<Option<Hit>, &'static str> {
             let distance = length(d);
             if distance == 0. {
@@ -30,6 +32,14 @@ impl World {
             let mut best: Option<Hit> = None;
             for (j, target) in self.bodies.iter().enumerate() {
                 if id == j || target.sensor || !actor.allows_pair(target) {
+                    continue;
+                }
+                if let Some(mesh) = self.walk_surfaces.get(&j) {
+                    if let Some(hit) = mesh.cast(j, &probe.body, probe.bound, d, &mut budget)? {
+                        if best.is_none_or(|h| hit.fraction < h.fraction) {
+                            best = Some(hit);
+                        }
+                    }
                     continue;
                 }
                 let r = probe.bound + target.bound;
@@ -45,6 +55,7 @@ impl World {
                             fraction,
                             normal,
                             id: j,
+                            triangle: None,
                         });
                     }
                 }

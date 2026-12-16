@@ -617,6 +617,27 @@ try {
   assert.deepEqual(window.shared, [{ from: 49, through: 67 }])
   assert.equal(window.selected, 58)
   assert.equal(run('replay_game', { scene: beacon, ...window.replay }).status, 'won')
+  const sky = JSON.parse(readFileSync(new URL('../examples/skywell.json', import.meta.url)))
+  const bridge = JSON.parse(readFileSync(new URL('../examples/replays/skywell.json', import.meta.url)))
+  const landing = { entity: 'pip', phase: 'begin', ground: 'deck', triangles: [10, 11] }
+  const sparse = { stride: 100, stop: { kind: 'support', ...landing } }
+  const path = await checkTrace(sky, bridge.inputs, { stride: 1, watch: ['pip'] })
+  assert.equal(path.samples.at(-1).tick, 89)
+  assert.equal(path.samples.at(-1).status, 'won')
+  const fall = await checkTrace(sky, [{ x: 1, y: 0, ticks: 120 }], { stride: 1, watch: ['pip'] })
+  assert.equal(fall.samples.at(-1).status, 'lost')
+  sky.game.rules = [{ on: { type: 'support', ...landing }, actions: [{ type: 'score', amount: 1 }] }]
+  for (const substeps of [1, 4]) {
+    sky.physics.substeps = substeps
+    const landed = await checkTrace(sky, bridge.inputs, sparse)
+    assert.equal(landed.breakpoint.tick, 68)
+    assert.equal(landed.breakpoint.triangle, 11)
+    assert.equal(landed.samples.at(-1).status, 'won')
+    const departure = await checkTrace(sky, bridge.inputs, {
+      stride: 100, stop: { kind: 'support', entity: 'pip', phase: 'end' },
+    })
+    assert.equal(departure.breakpoint.tick, 37)
+  }
   const signal = JSON.parse(readFileSync(new URL('../examples/signal-run.json', import.meta.url)))
   const pads = JSON.parse(readFileSync(new URL('../examples/replays/signal-run.json', import.meta.url)))
   const puck = await checkTrace(signal, pads.inputs, { stride: 1, watch: ['disc'] })
