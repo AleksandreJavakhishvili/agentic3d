@@ -36,6 +36,7 @@ type FixedKernel =
   | 'trajectory_v1'
   | 'trajectory_v2'
   | 'trajectory_v3'
+  | 'trajectory_v4'
   | 'morph_v1'
   | 'playback_v1'
   | 'pin_source_v1'

@@ -439,3 +439,96 @@ test('a velocity mismatch can reject a visually close bake and insert a missing 
     await optimizeMotion(pulse, { trajectory: path, candidates: [1], maxRefinements: 1 }, wasm),
   )
 })
+
+test('closure alone misses a velocity reversal and one additional source key repairs it', async () => {
+  const moving = evaluate({
+    ...frame.scene,
+    animation: {
+      duration: 1,
+      loop: true,
+      tracks: [
+        {
+          target: 'parts.carriage.position',
+          keys: [0, 1, 2, -1, 0].map((x, i) => ({ time: i / 4, value: [x, 0, 0] })),
+        },
+      ],
+    },
+  })
+  const path = {
+    objects: ['carriage'],
+    hz: 4,
+    toleranceMm: 5,
+    kinematics: { loop: { maxGapMm: 0.001, maxVelocityJumpMmS: 0.01 } },
+  }
+  const bytes = await glb(moving, { motion: { fps: 2 }, shot: false })
+  const audit = await auditGlbTrajectory(moving, bytes, path)
+  assert.deepEqual(audit, await auditGlbTrajectory(moving, bytes, path, wasm))
+  const join = audit.results[0].kinematics!.loop!
+  assert.ok(join.gapMm.passed)
+  assert.ok(join.velocityJumpMmS.source.passed)
+  assert.ok(Math.abs(join.velocityJumpMmS.delivered.value - 8) < 1e-5)
+  assert.equal(audit.passed, false)
+  const search = await optimizeMotion(moving, { trajectory: path, candidates: [2], maxRefinements: 1 })
+  assert.deepEqual(search.selected?.options.motion.extraTimes, [0.75])
+  assert.equal(search.results[0].passed, false)
+})
+test('a reset exactly at the last key cannot hide an open authored loop', async () => {
+  const moving = evaluate({
+    ...frame.scene,
+    animation: {
+      duration: 1,
+      loop: true,
+      tracks: [
+        {
+          target: 'parts.carriage.position',
+          keys: [0, 1, 2].map((x, i) => ({ time: i / 2, value: [x, 0, 0] })),
+        },
+      ],
+    },
+  })
+  const path = {
+    objects: ['carriage'],
+    hz: 4,
+    toleranceMm: 5,
+    kinematics: { loop: { maxGapMm: 0.001, maxVelocityJumpMmS: 100 } },
+  }
+  const bytes = await glb(moving, { motion: { fps: 2 }, shot: false })
+  const audit = await auditGlbTrajectory(moving, bytes, path)
+  const join = audit.results[0].kinematics!.loop!
+  assert.ok(join.gapMm.delivered.passed)
+  assert.ok(Math.abs(join.gapMm.source.value - 2) < 1e-9)
+  assert.equal(audit.passed, false)
+  const search = await optimizeMotion(moving, { trajectory: path, candidates: [2], maxRefinements: 3 })
+  assert.equal(search.selected, null)
+  assert.equal(search.results.length, 1)
+})
+
+test('loop checks sample the last held STEP before a float32 endpoint reset', async () => {
+  const moving = evaluate({
+    ...frame.scene,
+    animation: {
+      duration: 0.3,
+      loop: false,
+      tracks: [
+        {
+          target: 'parts.carriage.position',
+          interpolation: 'step',
+          keys: [0, 1, 2, 0].map((x, i) => ({ time: i / 10, value: [x, 0, 0] })),
+        },
+      ],
+    },
+  })
+  const bytes = await glb(moving, { motion: { fps: 10, interpolation: 'STEP' }, shot: false })
+  const path = {
+    objects: ['carriage'],
+    hz: 10,
+    toleranceMm: 5,
+    kinematics: { loop: { maxGapMm: 0.01, maxVelocityJumpMmS: 100 } },
+  }
+  const audit = await auditGlbTrajectory(moving, bytes, path)
+  assert.deepEqual(audit, await auditGlbTrajectory(moving, bytes, path, wasm))
+  const join = audit.results[0].kinematics!.loop!
+  assert.ok(Math.abs(join.gapMm.delivered.value - 2) < 1e-5)
+  assert.equal(join.gapMm.source.value, 2)
+  assert.equal(audit.passed, false)
+})

@@ -483,7 +483,23 @@ Rust measures all vertices in world space after deformation, up to one million p
 
 With this option enabled the regular grid divides the clip into at least two equal intervals, rounding the requested interval count up. Use the reported effective `hz` to compare runs. Velocity uses successive positions and reports the interval end. Acceleration uses successive velocities and reports their shared boundary. Extra key and pin samples still count toward geometry and contact checks. They stay out of the differences to avoid artificial spikes from nearly coincident times.
 
-These estimates depend on sampling rate. Short excursions may be missed, STEP jumps can produce large differences, and no estimate spans the loop seam. A peak alone does not establish physical plausibility. In the [walking regression](../benchmarks/walk-repair/walk-repair.json), the right sole’s peak sampled source acceleration fell from 9,216 to about 4,083 mm/s² at 96 Hz after repairing the injected slips.
+These estimates depend on sampling rate. Short excursions may be missed, STEP jumps can produce large differences, and the default check ends at the last pose. A peak alone does not establish physical plausibility. In the [walking regression](../benchmarks/walk-repair/walk-repair.json), the right sole’s peak sampled source acceleration fell from 9,216 to about 4,083 mm/s² at 96 Hz after repairing the injected slips.
+
+### Check the loop seam
+
+To test a clip intended for repeated playback, pass this option to `audit_trajectory` or use it in the trajectory settings for `optimize_motion`.
+
+```ts
+const trajectory = {
+  objects: ['left_leg', 'right_leg'],
+  hz: 96,
+  kinematics: { loop: { maxGapMm: 0.001, maxVelocityJumpMmS: 32 } },
+}
+```
+
+Rust compares every selected vertex at the start with both the final pose and the pose immediately before it. This catches a STEP reset hidden by matching endpoints. It also compares the incoming and outgoing velocity vectors over adjacent sample intervals. Smooth acceleration can produce a measurable difference, so choose limits for your sampling rate and motion. The check assumes a wrap even if the player normally stops. Review the source first if the motion intentionally travels through space.
+
+In the [planted example](../benchmarks/walk-repair/loop-search.json), two extra poses near the restart reduced the peak sampled velocity change from 57.74 to 15.13 mm/s at 24 fps. All 58 contact checks passed. The file was 44% smaller than the passing 48 fps export, with higher peak position error across the clip (0.333 vs 0.087 mm). Set a position tolerance too when that tradeoff matters.
 
 ### Check a planted vertex
 

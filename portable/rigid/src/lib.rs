@@ -327,6 +327,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| mesh_packet::trajectory_rates(p))
     }
     #[no_mangle]
+    pub extern "C" fn trajectory_v4() -> i32 {
+        PACKET.with_borrow_mut(|p| mesh_packet::trajectory_loop(p))
+    }
+    #[no_mangle]
     pub extern "C" fn pin_source_v1() -> i32 {
         PACKET.with_borrow_mut(|p| playback::interval::pins::source_errors(p))
     }
@@ -760,6 +764,11 @@ pub fn trajectory_v2(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "trajectory_v3")]
 pub fn trajectory_v3(packet: Packet<'_>) -> i32 {
     mesh_packet::trajectory_rates(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "trajectory_v4")]
+pub fn trajectory_v4(packet: Packet<'_>) -> i32 {
+    mesh_packet::trajectory_loop(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "pin_source_v1")]

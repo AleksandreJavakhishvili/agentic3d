@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { characterSculpt, type CharacterAssembly, type P } from '../src/characters/sculpt.js'
 import {
   auditGlbTrajectory,
+  optimizeMotion,
   balanceExport,
   retimeAnimation,
   auditGlbSupport,
@@ -549,6 +550,26 @@ async function exportChecked(name: string, source: typeof frame) {
   console.log({ name, exportedSlipMm, rustSlipMm })
   writeFileSync(join(dir, name + '.glb'), bytes)
 }
+// Compare two uniform rates with inserting samples on either side of
+// the restart. The 32 mm/s threshold is a fixture-specific review limit.
+const loopTrajectory = {
+  objects: [...new Set(pins.map((p) => p.object))],
+  pins,
+  hz: 96,
+  kinematics: { loop: { maxGapMm: 0.001, maxVelocityJumpMmS: 32 } },
+}
+const loopSearch = await optimizeMotion(frame, {
+  candidates: [24, 48],
+  maxRefinements: 2,
+  trajectory: loopTrajectory,
+})
+if (!loopSearch.selected) throw Error('No acceptable loop')
+const loopBytes = await glb(frame, loopSearch.selected.options)
+const loopCheck = await auditGlbTrajectory(frame, loopBytes, loopTrajectory)
+if (!loopCheck.passed || loopCheck.sha256 !== loopSearch.selected.sha256)
+  throw Error('Loop delivery changed')
+writeFileSync(join(dir, 'planted-loop.glb'), loopBytes)
+writeFileSync(join(dir, 'loop-search.json'), JSON.stringify(loopSearch, null, 2))
 await exportChecked('planted', frame)
 writeFileSync(
   join(dir, 'sliding.glb'),

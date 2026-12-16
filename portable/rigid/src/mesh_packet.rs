@@ -161,6 +161,11 @@ pub fn trajectory_timed(packet: &mut [f64]) -> i32 {
 pub fn trajectory_rates(packet: &mut [f64]) -> i32 {
     trajectory_packet(packet, 3)
 }
+// v4 uses the same layout, with a final left-limit grid point and an
+// extra endpoint pose. Append position and velocity seam measurements.
+pub fn trajectory_loop(packet: &mut [f64]) -> i32 {
+    trajectory_packet(packet, 4)
+}
 fn trajectory_packet(packet: &mut [f64], version: u8) -> i32 {
     let Some(result) = trajectory_error(packet, version) else {
         return -1;
@@ -182,8 +187,8 @@ fn trajectory_error(mut p: &[f64], version: u8) -> Option<Vec<f64>> {
         return None;
     }
     let timed = version >= 2;
-    let mut rates = if version == 3 {
-        Some(kinematics::Rates::read(&mut p, count, steps)?)
+    let mut rates = if version >= 3 {
+        Some(kinematics::Rates::read(&mut p, count, steps, version == 4)?)
     } else {
         None
     };

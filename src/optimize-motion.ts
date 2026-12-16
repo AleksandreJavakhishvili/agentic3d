@@ -70,7 +70,12 @@ function refinementTime(
   if (path?.contacts.some((c) => !c.source.passed)) return
   const rates = path?.results.flatMap((r) => (r.kinematics ? [r.kinematics] : [])) ?? []
   const motionTimes: number[] = []
-  for (const { velocityMmS, accelerationMmS2, hz } of rates) {
+  for (const { velocityMmS, accelerationMmS2, hz, loop } of rates) {
+    if (loop) {
+      if (!loop.gapMm.source.passed || !loop.velocityJumpMmS.source.passed) return
+      if (!loop.velocityJumpMmS.passed || !loop.gapMm.passed)
+        motionTimes.push(times.at(-1)! - 1 / hz, 1 / hz)
+    }
     for (const measure of [accelerationMmS2, velocityMmS]) {
       if (!measure.source.passed) return
       for (const peak of [measure.error, measure.delivered]) {
