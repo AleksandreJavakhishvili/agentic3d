@@ -311,7 +311,11 @@ Each limited support retains its original unconstrained force interval. Its `ove
 | `overload` | No split respects every cap at this load and moment | Fail |
 | `unsupported` or `unresolved` | No supported load or the solver could not verify a split | Fail |
 
-On a pass, `exampleN` and `centerXY` provide one simultaneous solution. On overload or an unresolved capacity search, any reported example is unconstrained. The review marks overload samples in orange along the top of the force chart. A conditional result gives no guarantee that a real mechanism will choose the displayed split. The normal-force and friction checks solve separate problems. They do not certify a single distribution satisfying both or model spring stiffness.
+On a pass, `exampleN` and `centerXY` provide one simultaneous solution. On overload or an unresolved capacity search, any reported example is unconstrained. The review marks overload samples in orange along the top of the force chart. A conditional result gives no guarantee that a real mechanism will choose the displayed split. The ranges describe normal forces alone. The solver does not model spring stiffness.
+
+With load sharing or force limits and a nonzero twist demand, the Rust solver searches for contact forces that simultaneously balance the load, shear and twist under a shared static friction coefficient. It runs on native and WebAssembly. For zero twist, shear can be distributed in proportion to normal force.
+
+When this joint search runs, inspect `jointFriction`. A `feasible` result gives contact forces in `friction.contacts` grouped by `object`. The displayed per-support loads and centers come from those same forces. An `infeasible` result with feasible normal caps triggers `limitedFriction`. An `unresolved` result means the numerical search could not decide. The solver uses a normalized tolerance of 1e-9. These results apply at sampled times. The optional Lean check covers the uncapped friction problem only.
 
 Rust constructs the set of attainable centers of pressure by querying extreme points. For each direction it ranks each patch's furthest vertex, allocates the force in rank order up to each limit, then adds the resulting center to a convex hull. A convex combination that reproduces the load gives a candidate split. Rust checks each limit and the resultant force and moments. Insufficient total capacity or a separating direction establishes overload. Numerical stalls and the 128-query limit return unresolved.
 

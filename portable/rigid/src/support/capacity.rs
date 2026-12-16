@@ -22,24 +22,38 @@ fn extreme(patches: &[Vec<Point>], caps: &[f64], p: Point, n: Point) -> Option<E
         }
         ranked.push((i, q, score));
     }
-    ranked.sort_by(|a, b| b.2.total_cmp(&a.2));
     let mut selected = Extreme {
         point: [0.; 2],
-        contributions: Vec::new(),
+        contributions: allocate(ranked, caps)?,
     };
-    let mut left = 1f64;
-    for (i, q, _) in ranked {
-        let f = caps[i].min(left);
-        selected.contributions.push((i, f, q));
+    for &(_, f, q) in &selected.contributions {
         for k in 0..2 {
             selected.point[k] += f * q[k];
         }
+    }
+    selected
+        .point
+        .iter()
+        .all(|v| v.is_finite())
+        .then_some(selected)
+}
+
+pub(super) fn allocate<T>(
+    mut ranked: Vec<(usize, T, f64)>,
+    caps: &[f64],
+) -> Option<Vec<(usize, f64, T)>> {
+    ranked.sort_by(|a, b| b.2.total_cmp(&a.2));
+    let mut result = Vec::new();
+    let mut left = 1f64;
+    for (i, q, _) in ranked {
+        let f = caps[i].min(left);
+        result.push((i, f, q));
         left -= f;
         if left <= 0. {
             break;
         }
     }
-    (left <= 1e-12 && selected.point.iter().all(|v| v.is_finite())).then_some(selected)
+    (left <= 1e-12).then_some(result)
 }
 
 fn coordinates(poly: &[Point], p: Point) -> Option<Vec<f64>> {

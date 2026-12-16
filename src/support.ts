@@ -55,6 +55,7 @@ export function measureSupport(
   module?: WebAssembly.Module,
   normalN?: number,
   limits?: Record<string, number>,
+  includePatches = false,
 ) {
   if (!Number.isInteger(polygonLimit) || polygonLimit < 0 || polygonLimit > 4096)
     throw Error('Invalid polygon limit')
@@ -66,22 +67,23 @@ export function measureSupport(
   }
   const sharing = normalN !== undefined && normalN > 0 && !!loadXY
   const caps =
-    sharing && limits
-      ? objects.map((name) => Math.min(1, (limits[name] ?? normalN) / normalN))
+    sharing && (limits || includePatches)
+      ? objects.map((name) => Math.min(1, (limits?.[name] ?? normalN) / normalN))
       : undefined
   const offset = 7 + objects.length
+  const patchOutput = includePatches && !!caps
   const start = offset + (sharing ? 1 + 5 * objects.length : 0) + Number(!!caps)
   const batch = meshPacket(model, objects, {
     kernel: 'support_v1',
     prefix: [
       planeZ,
       tolerance,
-      caps ? 3 : sharing ? 2 : Number(!!loadXY),
+      patchOutput ? 4 : caps ? 3 : sharing ? 2 : Number(!!loadXY),
       ...(loadXY ?? [0, 0]),
       polygonLimit,
     ],
     suffix: caps,
-    minSize: start + 2 * polygonLimit,
+    minSize: start + 2 * polygonLimit + (patchOutput ? objects.length + 1024 : 0),
     module,
   })
   if (batch.run() !== 0) throw Error('Invalid support geometry')
@@ -111,9 +113,20 @@ export function measureSupport(
           }
         })
       : undefined
+  let cursor = start
+  const patches =
+    patchOutput && reactions
+      ? objects.map((object, i) => {
+          const length = out[cursor++]
+          const points = Array.from({ length }, (_, k) => point(cursor + 2 * k))
+          cursor += length * 2
+          return { object, points, cap: caps[i] }
+        })
+      : undefined
   const limitingEdgeXY: [XY, XY] | undefined = loadXY && vertices >= 3 ? [point(3), point(5)] : undefined
   return {
     parts,
+    patches,
     ...(sharing && { reactions, unresolved: out[offset] === -1 }),
     ...(caps && { capacityCode: out[start - 1] }),
     allSeated: parts.every((p) => p.state === 'contact'),
@@ -122,7 +135,7 @@ export function measureSupport(
     vertices,
     polygonXY:
       vertices <= polygonLimit
-        ? Array.from({ length: vertices }, (_, i) => point(start + 2 * i))
+        ? Array.from({ length: vertices }, (_, i) => point(cursor + 2 * i))
         : undefined,
     marginMm: limitingEdgeXY ? out[2] : null,
   }

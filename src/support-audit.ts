@@ -312,18 +312,34 @@ export async function auditSupport(
       if (!loadXY.every(Number.isFinite)) throw Error('Invalid equilibrium projection')
     }
     const forces = dynamic?.reaction ?? equilibrium
-    const { parts, areaMm2, marginMm, polygonXY, limitingEdgeXY, reactions, unresolved, capacityCode } =
-      measureSupport(
-        frame,
-        {
-          ...args,
-          loadXY: loadXY ?? undefined,
-        },
-        args.review ? 256 : 4096,
-        'frames' in source ? source.module : undefined,
-        sharing ? forces?.normalN : undefined,
-        args.normalLimitsN,
-      )
+    const module = 'frames' in source ? source.module : undefined
+    const couple =
+      sharing &&
+      dynamic?.reaction.staticFriction !== undefined &&
+      !!dynamic.reaction.yawMomentNmm &&
+      !dynamic.reaction.sliding
+    const {
+      parts,
+      areaMm2,
+      marginMm,
+      polygonXY,
+      limitingEdgeXY,
+      reactions,
+      unresolved,
+      capacityCode,
+      patches,
+    } = measureSupport(
+      frame,
+      {
+        ...args,
+        loadXY: loadXY ?? undefined,
+      },
+      args.review ? 256 : 4096,
+      module,
+      sharing ? forces?.normalN : undefined,
+      args.normalLimitsN,
+      couple,
+    )
     if (observer?.footprint && loadXY && areaMm2 > 0) {
       if (!polygonXY || polygonXY.length > 256)
         throw Error('Motion correction requires at most 256 hull vertices per sample')
@@ -383,9 +399,36 @@ export async function auditSupport(
       const { normalN, shearXYN, yawMomentNmm, staticFriction } = reaction
       if (marginMm >= 0 && !reaction.sliding && yawMomentNmm !== 0) {
         friction = polygonXY
-          ? checkFootprintFriction(polygonXY, loadXY, normalN, shearXYN, yawMomentNmm, staticFriction)
+          ? checkFootprintFriction(
+              polygonXY,
+              loadXY,
+              normalN,
+              shearXYN,
+              yawMomentNmm,
+              staticFriction,
+              module,
+              capacityCode === 1 ? patches : undefined,
+            )
           : { status: 'unresolved' }
-        if (friction.status === 'infeasible') failures.push('twist')
+        if (friction.status === 'feasible' && reactions && patches && capacityCode === 1) {
+          // Report the same allocation that produced the traction witness.
+          for (const row of reactions) {
+            let sum = 0,
+              x = 0,
+              y = 0
+            for (const c of friction.contacts)
+              if (c.object === row.object) {
+                const f = c.forceN[2]
+                sum += f
+                x += f * c.pointXY[0]
+                y += f * c.pointXY[1]
+              }
+            row.exampleN = sum
+            row.centerXY = sum > 0 ? [x / sum, y / sum] : null
+          }
+        }
+        if (friction.status === 'infeasible')
+          failures.push(args.normalLimitsN && capacityCode === 1 ? 'limitedFriction' : 'twist')
         if (friction.status === 'unresolved') failures.push('frictionUnresolved')
       }
       if (checking) {
@@ -401,11 +444,25 @@ export async function auditSupport(
           yawMomentNmm,
           staticFriction,
         }
+        // Lean verifies the uncapped outer hull only. A capped separator
+        // cannot establish impossibility for that broader problem.
+        const outer =
+          patches && capacityCode === 1 && friction
+            ? checkFootprintFriction(
+                polygonXY,
+                loadXY,
+                normalN,
+                shearXYN,
+                yawMomentNmm,
+                staticFriction,
+                module,
+              )
+            : friction
         const evidence = tippingEdge
           ? { status: 'tipping' as const, edgeXY: tippingEdge }
           : reaction.sliding
             ? { status: 'infeasible' as const }
-            : (friction ?? proportionalContacts(polygonXY, loadXY, normalN, shearXYN))
+            : (outer ?? proportionalContacts(polygonXY, loadXY, normalN, shearXYN))
         if (evidence.status === 'unresolved') unchecked.push(sample)
         else if (evidence.status === 'feasible') {
           const { status, contacts, radiusMm } = evidence
@@ -436,7 +493,10 @@ export async function auditSupport(
         normalLoads: normalLoads ?? null,
         normalLoadStatus: normalLoads ? 'feasible' : unresolved ? 'unresolved' : 'unsupported',
       }),
-      ...(friction && { friction }),
+      ...(friction && {
+        friction,
+        ...(patches && capacityCode === 1 && { jointFriction: friction.status }),
+      }),
       limitingEdgeXY,
       ...(forces && { loadXY, edgeMomentNmm }),
       ...(dynamic && { reaction: dynamic.reaction }),

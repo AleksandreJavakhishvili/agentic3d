@@ -276,6 +276,36 @@ if (!playback.passed || playback.sha256 !== balance.selected.sha256)
 for (const row of playback.timeline) {
   const loads = row.normalLoads
   if (!loads || !row.reaction || !row.loadXY) throw Error('Missing reaction split at ' + row.sample)
+  const { shearXYN, yawMomentNmm, staticFriction } = row.reaction
+  if (
+    row.jointFriction !== 'feasible' ||
+    row.friction?.status !== 'feasible' ||
+    yawMomentNmm == null ||
+    staticFriction == null
+  )
+    throw Error('Missing traction at ' + row.sample)
+  let fx = 0,
+    fy = 0,
+    yaw = 0
+  const feet = new Map<string, number>()
+  for (const {
+    object,
+    pointXY: [x, y],
+    forceN: [u, v, w],
+  } of row.friction.contacts) {
+    if (!object || w < 0 || Math.hypot(u, v) > staticFriction * w + 1e-8)
+      throw Error('Invalid contact at ' + row.sample)
+    feet.set(object, (feet.get(object) ?? 0) + w)
+    fx += u
+    fy += v
+    yaw += (x - row.loadXY[0]) * v - (y - row.loadXY[1]) * u
+  }
+  if (
+    Math.hypot(fx - shearXYN[0], fy - shearXYN[1]) > 1e-6 ||
+    Math.abs(yaw - yawMomentNmm) > 1e-5 ||
+    loads.some((load) => Math.abs((feet.get(load.object) ?? 0) - load.exampleN) > 1e-8)
+  )
+    throw Error('Unbalanced traction at ' + row.sample)
   const total = loads.reduce((sum, r) => sum + r.exampleN, 0)
   if (Math.abs(total - row.reaction.normalN) > 1e-8) throw Error('Unbalanced normal force')
   for (const axis of [0, 1]) {

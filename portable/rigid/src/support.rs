@@ -1,6 +1,7 @@
 //! Horizontal support on indexed, affine triangle instances. A support
 //! polygon spans separated patches, including the space between feet.
 mod capacity;
+pub mod friction;
 pub mod keyframes;
 mod shares;
 use crate::geometry::V;
@@ -79,7 +80,7 @@ fn measure(mut input: &[f64]) -> Option<Vec<f64>> {
         return None;
     }
     // Flag 3 adds normalized per-instance limits before the mesh records.
-    let caps = if header[2] == 3. {
+    let caps = if matches!(header[2], 3. | 4.) {
         let limits = take(&mut input, count)?;
         if limits.iter().any(|v| !(0.0..=1.0).contains(v)) {
             return None;
@@ -170,6 +171,13 @@ fn measure(mut input: &[f64]) -> Option<Vec<f64>> {
             } else {
                 out[index] = -1.;
             }
+        }
+    }
+    // Flag 4 appends local contact hulls for the joint friction check.
+    if header[2] == 4. && out[7 + count] == 1. {
+        for patch in patches {
+            out.push(patch.len() as f64);
+            out.extend(patch.into_iter().flatten());
         }
     }
     if polygon.len() <= limit {

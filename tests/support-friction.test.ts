@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { rigidWasmFile } from '../src/portable/files.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkFootprintFriction as check } from '../src/support-friction.js'
@@ -99,5 +101,60 @@ test('recover forces for 10,000 rectangle loads and 1,000 irregular patches', ()
       t += a * q - b * r
     }
     verify(polygon, [x / n, y / n], n, [u, v], t - (x * v - y * u) / n, 1)
+  }
+})
+
+test('native and WebAssembly enforce the same patch limits under shear and yaw', () => {
+  const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+  const patches = [
+    {
+      object: 'left',
+      cap: 0.41,
+      points: [
+        [-12, -9],
+        [-8, -9],
+        [-8, 9],
+        [-12, 9],
+      ] as XY[],
+    },
+    {
+      object: 'right',
+      cap: 1,
+      points: [
+        [8, -9],
+        [12, -9],
+        [12, 9],
+        [8, 9],
+      ] as XY[],
+    },
+  ]
+  for (const mu of [0.86, 1.2]) {
+    const shear: XY = [0.02, 0.01]
+    const yaw = 4 * Math.PI
+    const actual = check(rectangle, [0, 0], 1, shear, yaw, mu, undefined, patches)
+    const web = check(rectangle, [0, 0], 1, shear, yaw, mu, wasm, patches)
+    assert.equal(actual.status, mu === 0.86 ? 'infeasible' : 'feasible')
+    assert.equal(web.status, actual.status)
+    for (const result of [actual, web]) {
+      if (result.status !== 'feasible') continue
+      const totals = [0, 0, 0, 0, 0, 0]
+      for (const patch of patches) {
+        let normal = 0
+        for (const {
+          object,
+          pointXY,
+          forceN: [u, v, f],
+        } of result.contacts) {
+          if (object !== patch.object) continue
+          assert.ok(patch.points.includes(pointXY))
+          assert.ok(f >= 0 && Math.hypot(u, v) <= mu * f + 1e-12)
+          const [x, y] = pointXY
+          normal += f
+          ;[u, v, f, x * f, y * f, x * v - y * u].forEach((a, i) => (totals[i] += a))
+        }
+        assert.ok(normal <= patch.cap + 1e-10)
+      }
+      ;[...shear, 1, 0, 0, yaw].forEach((v, i) => assert.ok(Math.abs(totals[i] - v) < 1e-7))
+    }
   }
 })

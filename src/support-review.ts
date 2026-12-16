@@ -23,6 +23,7 @@ type Sample = {
     | null
   normalLoadStatus?: string
   capacityStatus?: string
+  jointFriction?: string
   contacts: number
   friction?: { status: string }
   failures: string[]
@@ -67,7 +68,7 @@ button:disabled{opacity:.4}button:enabled{cursor:pointer}footer{margin:16px 0;fo
 <small>One possible split over time · click to inspect a sample</small>
 <canvas id="bands" width="1440" height="160" aria-label="Illustrative normal load fractions over the clip"></canvas>
 <div id="forces"></div>
-<small>Each range is independent. These limits use vertical force and tipping moments only. Shear and twist may restrict the split further.</small></div>
+<small>Each range is independent. These limits use vertical force and tipping moments only. When grip is checked, the passing split also satisfies shear and twist. Lean evidence covers the uncapped footprint only.</small></div>
 <p id="detail" aria-live="polite"></p>
 <footer>The outline shows the convex contact footprint. The thick segment marks the limiting edge. The dot marks the load on the plane. The faint line tracks its path. Under acceleration a white ring marks the center of mass in plan view. Motion estimates use interior samples. Rotation contributes when inertia is supplied. A ring alone indicates no compressive load.</footer>
 <script>
@@ -105,6 +106,8 @@ function reactions(i){
  if(current.capacityStatus){
    const note=document.createElement('p')
    note.textContent=({within:'All normal load splits respect the limits.',conditional:'A compliant split exists. Other splits may overload a support.',overload:'No split meets all limits. Showing an unconstrained example.',unresolved:'Joint limits unresolved. Showing an unconstrained example.'})[current.capacityStatus]
+   if(current.jointFriction==='infeasible')note.textContent='Normal limits alone pass. Required shear and twist cannot be supplied within these limits.'
+   if(current.jointFriction==='unresolved')note.textContent='Normal limits alone pass. Combined grip remains unresolved.'
    note.style.color=current.capacityStatus==='within'?'#83ebcc':'#ffc68c'
    list.append(note)
  }
@@ -153,6 +156,7 @@ function show(i){
  if(row.failures.includes('noCompression'))details.push(row.reaction.normalN<0?'Support would need to pull downward':'Zero normal load')
  if(row.edgeMomentNmm!=null)details.push(row.edgeMomentNmm.toFixed(3)+' N mm about limiting edge')
  if(row.friction?.status==='feasible')details.push('Combined friction check passed')
+ if(row.failures.includes('limitedFriction'))details.push('No split meets force limits and grip together')
  if(row.failures.includes('twist'))details.push('Insufficient friction for shear and twist together')
  if(row.failures.includes('frictionUnresolved'))details.push('Friction check unresolved')
  if(row.failures.includes('sliding'))details.push('Insufficient static friction')

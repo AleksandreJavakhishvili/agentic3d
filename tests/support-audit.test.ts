@@ -848,3 +848,37 @@ test('normal limits gate the simultaneous split and keep the original reaction r
   })
   assert.equal(blocked.selected, null)
 })
+
+test('a pressure cap and a yaw demand can pass separately and fail together', async (t) => {
+  const { studio, revision } = await load(t, carriage)
+  const normalLimitsN = { left: 0.41 }
+  const twist = twistingLoad(0.86)
+  const pressureOnly = await studio.call('audit_support', { revision, ...twistingLoad(), normalLimitsN })
+  assert.equal(pressureOnly.passed, true)
+  assert.equal((await studio.call('audit_support', { revision, ...twist })).passed, true)
+  const combined = await studio.call('audit_support', { revision, ...twist, normalLimitsN })
+  const row = combined.timeline[0]
+  assert.equal(row.capacityStatus, 'conditional')
+  assert.equal(row.jointFriction, 'infeasible')
+  assert.deepEqual(row.failures, ['limitedFriction'])
+  assert.equal(combined.passed, false)
+  const feasible = await studio.call('audit_support', { revision, ...twistingLoad(1.2), normalLimitsN })
+  const sample = feasible.timeline[0]
+  assert.ok(feasible.passed)
+  const friction = sample.friction
+  if (friction?.status !== 'feasible') assert.fail('Expected a shared traction witness')
+  let yaw = 0
+  for (const load of sample.normalLoads!) {
+    const forces: typeof friction.contacts = friction.contacts.filter((c) => c.object === load.object)
+    assert.ok(Math.abs(forces.reduce((n, c) => n + c.forceN[2], 0) - load.exampleN) < 1e-10)
+    assert.ok(load.exampleN <= (load.limitN ?? 1) + 1e-9)
+    for (const {
+      pointXY: [x, y],
+      forceN: [u, v, f],
+    } of forces) {
+      assert.ok(Math.hypot(u, v) <= 1.2 * f + 1e-12)
+      yaw += x * v - y * u
+    }
+  }
+  assert.ok(Math.abs(yaw - 4 * Math.PI) < 1e-7)
+})
