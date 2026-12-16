@@ -105,19 +105,27 @@ test('check all rates before committing a motion edit and retain both failure wi
     /higher source-rate multiple/,
   )
   const exhausted = await studio.call('fit_excursion', {
+    retryFailedRateFirst: true,
     ...args,
-    support: { ...model, rates: [239] },
+    support: { ...model, rates: { fromHz: 235, toHz: 239 } },
     maxBakeFps: 192,
     maxAttempts: 4,
     summaryOnly: false,
   })
   assert(!exhausted.committed && !exhausted.passed)
+  assert.equal(exhausted.trials.at(-1)?.rejectedAt?.requestedHz, 239)
   assert.deepEqual(
     exhausted.trials.map((t) => t.fps),
     [72, 72, 72, 96],
   )
   assert.equal((await studio.call('inspect', {})).revision, base)
-  const saved = await studio.call('fit_excursion', { ...args, support, maxBakeFps: 192, maxAttempts: 8 })
+  const saved = await studio.call('fit_excursion', {
+    ...args,
+    support,
+    retryFailedRateFirst: true,
+    maxBakeFps: 192,
+    maxAttempts: 8,
+  })
   assert.equal(saved.options.motion.fps, saved.summary.fps)
   assert.equal(saved.summary.timeScale, undefined)
   assert(saved.committed && saved.passed)
@@ -140,4 +148,31 @@ test('check all rates before committing a motion edit and retain both failure wi
   assert.equal(selected.selected?.sha256, saved.sha256)
   const attempt = selected.results[0]
   assert('supportSweep' in attempt && attempt.supportSweep?.uniqueGrids === 5)
+})
+
+test('a passing retry probe still checks other grids and never changes the winning file', async () => {
+  const frame = evaluate(scene)
+  const args = {
+    candidates: [12, 18, 30, 24],
+    support: { ...model, minMargin: 14.1, rates: { fromHz: 24, toHz: 30 } },
+  }
+  const full = await optimizeMotion(frame, args)
+  const fast = { ...args, retryFailedRateFirst: true }
+  const result = await optimizeMotion(frame, fast)
+  assert.deepEqual(result, await optimizeMotion(frame, fast, wasm))
+  assert.equal(result.selected?.options.motion.fps, 24)
+  assert.deepEqual(result.selected, full.selected)
+  const [initial, repeat, moved, accepted] = result.results
+  assert.deepEqual(initial, full.results[0])
+  assert('rejectedAt' in repeat && repeat.rejectedAt?.requestedHz === 30)
+  assert(!repeat.passed && !repeat.supportSweep && repeat.observations.length === 1)
+  const baseline = full.results[1]
+  assert('supportSweep' in baseline)
+  assert.deepEqual(repeat.rejectedAt, baseline.supportSweep?.worstMargin)
+  // At 30 fps the former worst grid now passes, but lower rates still fail.
+  assert('supportSweep' in moved && moved.supportSweep?.failedGrids && !moved.passed)
+  assert.deepEqual(moved, full.results[2])
+  assert.deepEqual(accepted, full.results[3])
+  assert('supportSweep' in accepted && accepted.supportSweep?.uniqueGrids === 7)
+  await assert.rejects(optimizeMotion(frame, { ...fast, support: { ...model, rates: [24] } }), /range/)
 })

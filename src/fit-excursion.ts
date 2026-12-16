@@ -1,5 +1,5 @@
 import { balanceExportShape, retimeAnimation } from './balance-export.js'
-import { observeSupportRates, requestedRates } from './support-rates.js'
+import { supportSearch, requestedRates } from './support-rates.js'
 import { motionSummary } from './motion-summary.js'
 import { compareGlbMotion, compareMotionShape } from './compare-motion.js'
 import { resampleControls } from './smooth-motion.js'
@@ -73,6 +73,7 @@ export const fitExcursionShape = {
       'Require original world poses or scaled motion. With smoothing the original is baked at the source rate.',
     ),
   support: optimizeMotionShape.support,
+  retryFailedRateFirst: optimizeMotionShape.retryFailedRateFirst,
   solve: chainMotionShape.chains
     .optional()
     .describe('Re-solve existing two-link tracks inside the edit window and check their GLB joints.'),
@@ -139,7 +140,7 @@ function prepare(
 }
 
 type Ranges = Record<'x' | 'y' | 'z', number>
-type SupportReport = Awaited<ReturnType<typeof observeSupportRates>>
+type SupportReport = Awaited<ReturnType<ReturnType<typeof supportSearch>>>
 type Attempt = {
   fps?: number
   timeScale?: number
@@ -154,6 +155,7 @@ type Attempt = {
   comparison?: Awaited<ReturnType<typeof compareGlbMotion>>
   observations?: SupportReport['observations']
   sweep?: SupportReport['sweep']
+  rejectedAt?: SupportReport['rejectedAt']
 }
 // Probe the proportional estimate first. Refine a measured crossing when
 // possible. Otherwise split an unexplored interval, including nonmonotone rigs.
@@ -267,6 +269,7 @@ export async function fitExcursionGlb(
       higherRates.push(fps)
     if (!higherRates.length) throw Error('maxBakeFps must allow a higher source-rate multiple')
   }
+  const observe = supportSearch(support, settings.retryFailedRateFirst, module)
   const rotating = rotationSubjects(support)
   const chains = [...(geometry?.chains ?? []), ...(solve ?? []).map((c) => c.parts)]
   const adjust = prepare(animation, settings, module)
@@ -299,7 +302,8 @@ export async function fitExcursionGlb(
       geometry: measurements.get(trial),
       ...(trial.comparison && { comparison: motionSummary(trial.comparison) }),
       ...(trial.sweep && { sweep: trial.sweep }),
-      ...(!trial.sweep && trial.observations && { support: trial.observations }),
+      ...(trial.rejectedAt && { rejectedAt: trial.rejectedAt }),
+      ...(!trial.sweep && !trial.rejectedAt && trial.observations && { support: trial.observations }),
     }
   }
   let referenceMm = 0
@@ -454,7 +458,8 @@ export async function fitExcursionGlb(
         }
       }
       if (support) {
-        const report = await observeSupportRates(bytes, support, module)
+        const report = await observe(bytes)
+        if (report.rejectedAt) trial.rejectedAt = report.rejectedAt
         trial.observations = report.observations
         if (report.sweep) trial.sweep = report.sweep
         if (!report.passed) {

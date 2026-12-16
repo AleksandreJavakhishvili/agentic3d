@@ -64,3 +64,22 @@ The results concern these encoded motions and mass assumptions. The observations
 ```sh
 AGENTIC3D_HOME=$(mktemp -d) node --import tsx benchmarks/reports/sweeps.mjs
 ```
+
+### Checking a previous failure first
+
+[Reproduction script](retry-cost.mjs) · [Individual measurements](retry-cost.json)
+
+The two-second feeder edit above took eight attempts in each mode. With `retryFailedRateFirst: true`, the 72 fps attempt identified a margin failure at 239 Hz. The next four exports each failed a fresh check at that rate. The 192 fps export passed that check and all 215 remaining rates. Both modes produced the same 54,576-byte GLB and the same final audit.
+
+| Search mode | Support grids evaluated | Support samples | Median elapsed |
+|---|---:|---:|---:|
+| Full range per candidate | 1,296 | 339,552 | 6.36 s |
+| Previous failure first | 436 | 115,092 | 2.26 s |
+
+Measured on Apple M5 Max, Node 24.22.1. The script warms up the edit without support checks, then alternates the order of four paired runs in one process. Elapsed time covers the full SDK edit including export and verification. The measured 2.81× speedup applies to this edit. Savings depend on failures recurring at the same rate. Neither agent token costs nor other engines were measured.
+
+Run from studio with the rigid runtime built.
+
+```sh
+AGENTIC3D_HOME=$(mktemp -d) node --import tsx benchmarks/reports/retry-cost.mjs
+```

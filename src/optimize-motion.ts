@@ -13,7 +13,7 @@ import {
   selfSweepOptions,
 } from './playback-audit.js'
 import { aspectSchema } from './shot.js'
-import { observeSupportRates, supportRates } from './support-rates.js'
+import { supportSearch, supportRates } from './support-rates.js'
 import { captureShape } from './timeline.js'
 import type { Frame } from './types.js'
 
@@ -45,6 +45,12 @@ export const optimizeMotionShape = {
     ),
   geometry: z.strictObject(playbackShape).optional(),
   support: supportRates.optional(),
+  retryFailedRateFirst: z
+    .boolean()
+    .default(false)
+    .describe(
+      'For support ranges, recheck a prior failing rate first. A repeated failure returns only rejectedAt. Passing candidates always complete the full range.',
+    ),
 }
 const options = z.strictObject(optimizeMotionShape)
 
@@ -115,6 +121,7 @@ export async function optimizeMotion(
     selfContact,
     maxRefinements,
     support,
+    retryFailedRateFirst,
     trajectory,
     duration,
     ...capture
@@ -132,6 +139,7 @@ export async function optimizeMotion(
       })
     : undefined
   const rotating = rotationSubjects(support, trajectory?.objects)
+  const observe = supportSearch(support, retryFailedRateFirst, module)
   const results = []
   type Pin = Awaited<ReturnType<typeof auditGlbTrajectory>>['contacts'][number]
   let sourceFailure: Pin | undefined
@@ -162,11 +170,7 @@ export async function optimizeMotion(
       const worst = path?.results.reduce((a, b) => (a.maxErrorMm >= b.maxErrorMm ? a : b))
       const holds = path?.contacts.filter((c) => c.minRiseMm === undefined) ?? []
       const failed = audit?.results.filter((r) => r.failures) ?? []
-      const {
-        passed: supported,
-        observations,
-        sweep: supportSweep,
-      } = await observeSupportRates(bytes, support, module)
+      const { passed: supported, observations, sweep: supportSweep, rejectedAt } = await observe(bytes)
       const candidate = {
         ...attempt,
         bytes: bytes.byteLength,
@@ -208,6 +212,7 @@ export async function optimizeMotion(
         firstGeometryFailure: failed[0] ?? null,
         observations,
         ...(supportSweep && { supportSweep }),
+        ...(rejectedAt && { rejectedAt }),
       }
       results.push(candidate)
       if (

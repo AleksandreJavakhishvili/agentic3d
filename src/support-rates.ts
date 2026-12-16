@@ -46,20 +46,34 @@ export async function auditGlbSupportRates(
   input: z.input<typeof rateAuditOptions>,
   module?: WebAssembly.Module,
 ) {
-  const { rates, summaryOnly, ...checks } = rateAuditOptions.parse(input)
+  const { summaryOnly, ...support } = rateAuditOptions.parse(input)
+  const audit = await prepareRates(bytes, support, module)
+  return audit.finish(summaryOnly)
+}
+
+async function prepareRates(
+  bytes: Uint8Array,
+  { rates, ...checks }: Checks,
+  module?: WebAssembly.Module,
+) {
   const playback = await prepareGlbSupport(
     bytes,
     { ...checks, review: false, summaryOnly: true },
     module,
   )
   const requested = requestedRates(rates)
+  // Validate every rate before screening. Different durations can collapse
+  // different sets of requested rates onto one playback grid.
   const counts = requested.map((hz) => playbackIntervals(playback.duration, hz))
+  const canonical = new Map<number, number>()
+  for (const [i, count] of counts.entries()) {
+    if (!canonical.has(count)) canonical.set(count, requested[i])
+  }
   const grids = new Map<number, Grid>()
-  const rows: Grid[] = []
-  for (const [index, requestedHz] of requested.entries()) {
-    const intervals = counts[index]
+  async function check(intervals: number) {
     let grid = grids.get(intervals)
     if (!grid) {
+      const requestedHz = canonical.get(intervals)!
       const r = await playback.check(requestedHz)
       grid = {
         requestedHz,
@@ -73,48 +87,69 @@ export async function auditGlbSupportRates(
       }
       grids.set(intervals, grid)
     }
-    if (!summaryOnly) rows.push({ ...grid, requestedHz })
+    return grid
   }
-  const unique = [...grids.values()]
-  const failed = unique.filter((r) => !r.passed)
-  const summary = {
-    requestedRates: requested.length,
-    uniqueGrids: unique.length,
-    checkedSamples: unique.reduce((n, r) => n + r.sampleCount, 0),
-    failedGrids: failed.length,
-    firstFailure:
-      failed.sort((a, b) => (a.firstFailure ?? Infinity) - (b.firstFailure ?? Infinity))[0] ?? null,
-    worstMargin:
-      unique
-        .filter((r) => r.minimumMarginMm !== null)
-        .sort((a, b) => a.minimumMarginMm! - b.minimumMarginMm!)[0] ?? null,
+  async function finish(summaryOnly: boolean) {
+    // Preserve requested order for tied witnesses, even after a probe.
+    const unique: Grid[] = []
+    for (const intervals of canonical.keys()) unique.push(await check(intervals))
+    const rows = summaryOnly
+      ? []
+      : requested.map((requestedHz, i) => ({
+          ...grids.get(counts[i])!,
+          requestedHz,
+        }))
+    const failed = unique.filter((r) => !r.passed)
+    const summary = {
+      requestedRates: requested.length,
+      uniqueGrids: unique.length,
+      checkedSamples: unique.reduce((n, r) => n + r.sampleCount, 0),
+      failedGrids: failed.length,
+      firstFailure:
+        failed.sort((a, b) => (a.firstFailure ?? Infinity) - (b.firstFailure ?? Infinity))[0] ?? null,
+      worstMargin:
+        unique
+          .filter((r) => r.minimumMarginMm !== null)
+          .sort((a, b) => a.minimumMarginMm! - b.minimumMarginMm!)[0] ?? null,
+    }
+    return {
+      passed: !failed.length,
+      duration: playback.duration,
+      sha256: sha256(bytes),
+      summary,
+      observations: rows,
+    }
   }
-  return {
-    passed: !failed.length,
-    duration: playback.duration,
-    sha256: sha256(bytes),
-    summary,
-    observations: rows,
-  }
+
+  return { finish, probe: (hz: number) => check(counts[requested.indexOf(hz)]) }
 }
 
-// Keep the existing explicit-rate evidence. For ranges retain only the two
-// witnesses in candidate reports so response size stays bounded.
-export async function observeSupportRates(
-  bytes: Uint8Array,
+// Reuse only the requested rate within one search. Each new delivery must
+// supply its own evidence and every accepted candidate needs the full audit.
+export function supportSearch(
   support: Checks | undefined,
+  retryFailedRateFirst: boolean,
   module?: WebAssembly.Module,
 ) {
-  if (!support) return { passed: true, observations: [] as Observation[] }
-  const range = !Array.isArray(support.rates)
-  const { passed, summary, observations } = await auditGlbSupportRates(
-    bytes,
-    { ...support, summaryOnly: range },
-    module,
-  )
-  if (range) {
-    const witnesses = new Set([summary.firstFailure, summary.worstMargin])
-    return { passed, sweep: summary, observations: [...witnesses].filter((r): r is Grid => !!r) }
+  if (retryFailedRateFirst && (!support || Array.isArray(support.rates)))
+    throw Error('retryFailedRateFirst requires a support rate range')
+  let previousHz: number | undefined
+  return async (bytes: Uint8Array) => {
+    if (!support) return { passed: true, observations: [] as Observation[] }
+    const range = !Array.isArray(support.rates)
+    const audit = await prepareRates(bytes, support, module)
+    if (previousHz !== undefined) {
+      const rejectedAt = await audit.probe(previousHz)
+      if (!rejectedAt.passed) return { passed: false, rejectedAt, observations: [rejectedAt] }
+    }
+    const { passed, summary, observations } = await audit.finish(range)
+    if (range) {
+      const { firstFailure, worstMargin } = summary
+      if (retryFailedRateFirst && firstFailure)
+        previousHz = (worstMargin?.passed === false ? worstMargin : firstFailure).requestedHz
+      const witnesses = new Set([firstFailure, worstMargin])
+      return { passed, sweep: summary, observations: [...witnesses].filter((r): r is Grid => !!r) }
+    }
+    return { passed, observations: observations.map(({ requestedHz, reasons, ...r }) => r) }
   }
-  return { passed, observations: observations.map(({ requestedHz, reasons, ...r }) => r) }
 }

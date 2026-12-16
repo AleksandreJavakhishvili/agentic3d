@@ -85,3 +85,16 @@ export function request({
     },
   }
 }
+
+export function feederEdit(rates) {
+  const feeder = runs.find((r) => r.kind === 'feeder')
+  const support = {
+    objects: ['frontLeft', 'frontRight', 'backLeft', 'backRight'],
+    planeZ: 0,
+    loads: [{ object: 'carriage', kg: 1 }],
+    inertial: { gravityMmS2: [0, 0, -9810] },
+    minMargin: 15,
+    rates,
+  }
+  return { scene: feeder.scene, input: { ...request(feeder), support } }
+}

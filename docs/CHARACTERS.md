@@ -448,6 +448,8 @@ Compare more than one sampling rate, including one that falls between exported k
 
 Use `audit_support_rates` on a saved revision or `auditGlbSupportRates` on the exact delivery bytes. Use the same `rates` field in the support settings of `fit_excursion`, `optimize_motion` and `balance_export` to require every grid to pass before accepting the delivery.
 
+For `fit_excursion` and `optimize_motion`, set top-level `retryFailedRateFirst: true` with a `support.rates` range to [reduce repeated work](../benchmarks/reports/README.md#checking-a-previous-failure-first). After a full sweep fails, the next candidate checks the failing rate with the lowest margin first, falling back to the earliest failure if the lowest margin passed. A repeat failure returns `rejectedAt` with the new measurement and omits the sweep totals. A passing probe counts toward the full sweep. The search remembers only a requested rate within this call. Use the default false for exhaustive rejection diagnostics or explicit rate lists.
+
 ```js
 import { readFileSync } from 'node:fs'
 import { auditGlbSupportRates } from './src/sdk.js'

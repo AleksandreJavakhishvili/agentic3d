@@ -1,0 +1,46 @@
+{
+  "cpu": "Apple M5 Max",
+  "node": "v24.22.1",
+  "sha256": "ef8221e954e130b21b76975d0e4c4c4ba8505d911141cc6d2dd26eaa7a1f68d4",
+  "exhaustive": {
+    "grids": 1296,
+    "samples": 339552,
+    "rejectedEarly": [],
+    "elapsedMs": [
+      6046,
+      6419,
+      6298,
+      6577
+    ],
+    "medianMs": 6358.5
+  },
+  "screened": {
+    "grids": 436,
+    "samples": 115092,
+    "rejectedEarly": [
+      {
+        "fps": 96,
+        "hz": 239
+      },
+      {
+        "fps": 120,
+        "hz": 239
+      },
+      {
+        "fps": 144,
+        "hz": 239
+      },
+      {
+        "fps": 168,
+        "hz": 239
+      }
+    ],
+    "elapsedMs": [
+      2221,
+      2276,
+      2265,
+      2256
+    ],
+    "medianMs": 2260.5
+  }
+}
