@@ -1,3 +1,4 @@
+import { fixedBatch } from './rigid-runtime.js'
 import { walkPushLog, type WalkPush, type WalkPushQuery } from './walk-push.js'
 import { contact, type ContactBody } from './pair-contact.js'
 import type { supportMonitor } from './support.js'
@@ -186,6 +187,7 @@ function platformPath(
 }
 
 function advance(
+  solver: ReturnType<typeof fixedBatch>,
   body: Footprint,
   obstacles: Platform[],
   start: number,
@@ -237,110 +239,48 @@ function advance(
   }
   const position = body.center.clone()
   const tolerance = skin * 5
-  const floor = cast(position, vertical(-tolerance))
-  const grounded = !!floor?.walkable && state.verticalSpeed <= 0
-  const jump = grounded && input.jump && config.jumpSpeed > 0
-  if (jump) state.verticalSpeed = config.jumpSpeed
-  else if (grounded) state.verticalSpeed = 0
-  let remaining = new Vector3(input.x, input.y, 0)
-  remaining.multiplyScalar((config.speed * dt) / Math.max(1, remaining.length()))
-  for (let pass = 0; pass < 4 && remaining.lengthSq() > 1e-16; pass++) {
-    const hit = cast(position, remaining)
-    if (!hit) {
-      position.add(remaining)
-      break
-    }
-    position.addScaledVector(remaining, hit.fraction)
-    remaining.multiplyScalar(1 - hit.fraction)
-    const n = hit.normal
-    if (hit.walkable) {
-      // Preserve the commanded XY speed while following a ramp.
-      remaining.z = -(remaining.x * n.x + remaining.y * n.y) / n.z
-      continue
-    }
-    if (grounded && !jump && config.stepHeight > 0 && Math.abs(n.z) < 1e-5) {
-      const rise = vertical(config.stepHeight + tolerance)
-      const high = position.clone().add(rise)
-      const across = remaining.clone().setZ(0)
-      const landing = high.clone().add(across)
-      const down = vertical(-config.stepHeight - 2 * tolerance)
-      if (!cast(position, rise) && !cast(high, across)) {
-        const top = cast(landing, down)
-        if (top?.walkable) {
-          landing.addScaledVector(down, top.fraction)
-          if (landing.z > position.z + skin && landing.z - position.z <= config.stepHeight + skin) {
-            position.copy(landing)
-            state.stepped = true
-            break
-          }
-        }
-      }
-    }
-    state.blocked = true
-    const wall = n.clone().setZ(0).normalize()
-    remaining.addScaledVector(wall, -remaining.dot(wall))
-    if (wall.lengthSq() === 0) break
+  // walk_v1 requests shape casts from the current world. Keep each
+  // contact's platform and triangle on this side of the ABI.
+  const hits: ReturnType<typeof cast>[] = []
+  solver.packet.set([
+    dt,
+    gravity,
+    skin,
+    slope,
+    config.speed,
+    config.stepHeight,
+    config.snapDistance,
+    config.jumpSpeed,
+    Number(config.flight === 'ballistic'),
+    input.x,
+    input.y,
+    Number(!!input.jump),
+    position.x,
+    position.y,
+    position.z,
+    state.verticalSpeed,
+    0,
+  ])
+  for (;;) {
+    const code = solver.run()
+    if (code === 0) break
+    if (code !== 1 || hits.length >= 20) throw Error('Invalid Rust walking motion')
+    const { packet } = solver
+    const hit = cast(new Vector3().fromArray(packet, 97), new Vector3().fromArray(packet, 100))
+    const offset = 17 + 4 * hits.length
+    packet[offset] = hit?.fraction ?? -1
+    hit?.normal.toArray(packet, offset + 1)
+    hits.push(hit)
+    packet[16] = hits.length
   }
-  // Integrate uniform gravity from the initial speed. Split at the apex
-  // so a ceiling above both endpoints still blocks a short jump.
-  state.ground = null
-  state.grounded = false
-  const initialSpeed = state.verticalSpeed
-  const acceleration = grounded && !jump ? 0 : gravity
-  state.verticalSpeed += acceleration * dt
-  const ballistic = config.flight === 'ballistic'
-  let dz = ballistic ? (initialSpeed + state.verticalSpeed) * 0.5 * dt : state.verticalSpeed * dt
-  const ascending = ballistic && initialSpeed > 0
-  if (ascending) {
-    const passesApex = state.verticalSpeed < 0
-    const rise = vertical(passesApex ? -(initialSpeed ** 2) / (2 * acceleration) : dz)
-    const ceiling = cast(position, rise)
-    if (ceiling) {
-      // Solve h = v t + a t²/2 on the ascending branch. Use the
-      // rationalized root so small clearances retain their precision.
-      const height = rise.z * ceiling.fraction
-      const impactSpeed = Math.sqrt(Math.max(0, initialSpeed ** 2 + 2 * acceleration * height))
-      const remainingTime = Math.max(0, dt - (2 * height) / (initialSpeed + impactSpeed))
-      position.z += height
-      state.blocked = true
-      state.verticalSpeed = acceleration * remainingTime
-      dz = 0.5 * state.verticalSpeed * remainingTime
-    } else if (passesApex) {
-      position.add(rise)
-      dz = state.verticalSpeed ** 2 / (2 * acceleration)
-    }
-  }
-  const travel = vertical(
-    dz > 0 ? dz : Math.min(dz, -tolerance - (grounded && !jump ? config.snapDistance : 0)),
-  )
-  const verticalHit = ascending && dz > 0 ? undefined : cast(position, travel)
-  let support = dz <= 0 ? verticalHit : undefined
-  if (verticalHit && dz <= 0 && verticalHit.walkable) {
-    position.addScaledVector(travel, verticalHit.fraction)
-    state.verticalSpeed = 0
-    state.grounded = true
-    state.ground = verticalHit.name
-  } else if (dz !== 0) {
-    if (verticalHit && Math.abs(travel.z * verticalHit.fraction) <= Math.abs(dz)) {
-      position.addScaledVector(travel, verticalHit.fraction)
-      state.blocked = true
-      if (dz < 0 && verticalHit.normal.z > 0) {
-        // Project only the unused fall onto a steep face. Sweep that slide
-        // too, so a floor or wall at the foot of the slope arrests it.
-        const slide = vertical(dz - travel.z * verticalHit.fraction).projectOnPlane(verticalHit.normal)
-        const stop = cast(position, slide)
-        position.addScaledVector(slide, stop?.fraction ?? 1)
-        if (stop) {
-          state.verticalSpeed = 0
-          if (stop.walkable) {
-            support = stop
-            state.grounded = true
-            state.ground = stop.name
-          }
-        }
-      } else state.verticalSpeed = 0
-    } else position.z += dz
-  }
+  const result = solver.packet
+  position.fromArray(result, 97)
+  state.verticalSpeed = result[100]
+  state.stepped ||= !!result[101]
+  state.blocked ||= !!result[102]
+  state.grounded = !!result[103]
+  const support = hits[result[104]]
+  state.ground = state.grounded && support ? support.name : null
   let groundTriangle = support?.triangle
   if (support?.platform.instance.turn && support.platform.instance.drive) {
     const { platform, normal, name } = support
@@ -553,6 +493,7 @@ export function walkingSystem(
       : [],
   )
   if (!walkers.length) return
+  const solver = fixedBatch('walk_v1', 105)
   const driven = instances.filter(
     (b, j) => b.turn && !b.config.sensor && walkers.some(({ i }) => canCollide(groups[i], groups[j])),
   )
@@ -621,6 +562,7 @@ export function walkingSystem(
           const previous = state.ground,
             face = state.groundTriangle
           const delta = advance(
+            solver,
             shapes[i],
             obstacles,
             a,

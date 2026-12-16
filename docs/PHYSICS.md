@@ -689,6 +689,12 @@ The second pass uses the same pose, filters and compound members. It first tries
 
 ## Walking characters
 
+The SDK uses one [Rust movement controller](../portable/rigid/src/walk.rs) for native and Rapier worlds. It handles analog movement, ramp following, wall slides, clearance above steps, jump arcs, ceiling hits, steep descents and ground snapping. Ballistic jumps split at the apex and fall for the remaining time after a ceiling hit. The legacy semi-implicit mode remains available for older recordings.
+
+Rust callers supply a shape cast to `Command::advance`. Return the first opposing hit with its fraction of travel, unit world normal and a stable contact ID. The result includes the new center, vertical speed, step and blocking flags and a support ID. Check `grounded` separately because a steep surface can be observed without supporting the character.
+
+The [SDK adapter](../src/physics/walk.ts) uses `walk_v1` through the native addon or WebAssembly. It caches up to 20 cast replies per movement segment and passes the same segment inputs back to Rust as each reply arrives. Each query runs once. The SDK still supplies collision geometry, support metadata, platform transport and obstacle pushes. Walking games currently require the SDK host.
+
 After each walk and carry step, a reverse sweep checks the motion of animated obstacles. It detects obstacles that cross the entire walker in one substep.
 
 - A horizontal translation can push the walker along the normal of a vertical face. The controller then rechecks ground support.

@@ -15,6 +15,7 @@ type FixedKernel =
   | 'sphere_v1'
   | 'game_v1'
   | 'controller_v1'
+  | 'walk_v1'
   | 'impulse_v1'
   | 'motion_v1'
   | 'rolling_v3'
