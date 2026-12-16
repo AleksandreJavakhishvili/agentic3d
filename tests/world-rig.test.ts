@@ -2,9 +2,18 @@ import './isolated.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { Vector3, Matrix4, Euler } from 'three'
+import { AnimationMixer, LoopOnce, Mesh, Vector3, Matrix4, Euler } from 'three'
 import { rigidWasmFile } from '../src/portable/files.js'
-import { evaluate, skinSampler, glb, motionFrames } from '../src/sdk.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import {
+  auditGlbTrajectory,
+  optimizeMotion,
+  auditGlbMotion,
+  evaluate,
+  skinSampler,
+  glb,
+  motionFrames,
+} from '../src/sdk.js'
 import { frameSampler } from '../src/scene.js'
 import { auditSkin } from '../src/characters/audit.js'
 import { skinAuditSampler } from '../src/characters/skin.js'
@@ -258,4 +267,55 @@ test('local rotation works at rest and clearing it restores lower-segment motion
   const result = sample(rig)
   assert.ok(new Vector3(...result).distanceTo(new Vector3(0.5, 0, 0.5)) < 1e-10)
   assert.deepEqual(sample({ ...rig, tipRotation: null }), [0.5, 0.5, 0])
+})
+
+test('four morph weights follow independent playback between baked parent poses', async () => {
+  const frame = evaluate(input)
+  const sample = frameSampler(frame)
+  const trajectory = { objects: ['front'], hz: 32, toleranceMm: 0.01 }
+  for (const interpolation of ['LINEAR', 'STEP'] as const) {
+    const bytes = await glb(frame, { motion: { fps: 4, interpolation } })
+    const result = await auditGlbTrajectory(frame, bytes, trajectory)
+    assert.deepEqual(result, await auditGlbTrajectory(frame, bytes, trajectory, wasm))
+    await assert.rejects(auditGlbMotion(bytes, { loop: ['front'] }), /rigid/)
+    const { scene, animations } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
+    const mixer = new AnimationMixer(scene)
+    const action = mixer.clipAction(animations[0]).setLoop(LoopOnce, 1)
+    action.clampWhenFinished = true
+    action.play()
+    const front = scene.getObjectByName('front') as Mesh
+    let peak = 0,
+      worstTime = 0
+    for (let i = 0; i <= 32; i++) {
+      const time = i / 32
+      mixer.setTime(time)
+      scene.updateMatrixWorld(true)
+      const { model } = sample(time)
+      const positions = model.meshes['rig-front'].positions
+      const matrix = new Matrix4().fromArray(model.objects.front.matrix)
+      for (let k = 0; k < positions.length; k += 3) {
+        const v = front.getVertexPosition(k / 3, new Vector3()).applyMatrix4(front.matrixWorld)
+        const source = new Vector3().fromArray(positions, k).applyMatrix4(matrix)
+        const distance = source.distanceTo(new Vector3(v.x, -v.z, v.y).multiplyScalar(1000))
+        if (distance > peak) {
+          peak = distance
+          worstTime = time
+        }
+      }
+    }
+    assert.ok(peak > 0.01)
+    assert.ok(Math.abs(result.results[0].maxErrorMm - peak) < 1e-5, JSON.stringify({ peak, result }))
+    assert.equal(result.results[0].worstTime, worstTime)
+  }
+  const search = await optimizeMotion(frame, { candidates: [1, 4, 16, 32], trajectory })
+  assert.equal(search.selected?.options.motion.fps, 16)
+  assert.deepEqual(
+    search.results.map((r) => r.passed),
+    [false, false, true, true],
+  )
+  const rigid = evaluate({ ...input, rigs: {} })
+  const dropped = await glb(rigid, { motion: { fps: 32 } })
+  assert.equal((await auditGlbTrajectory(frame, dropped, trajectory)).passed, false)
+  const added = await glb(frame, { motion: { fps: 32 } })
+  assert.equal((await auditGlbTrajectory(rigid, added, trajectory)).passed, false)
 })

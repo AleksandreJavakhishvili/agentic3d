@@ -97,7 +97,7 @@ function rulesFor({ chains, planted, contacts, waypoints, loop }: z.output<typeo
 }
 
 // Measure local indexed geometry once. Reuse the same bounds kernel as product exports.
-function localBounds(nodes: Map<string, Node>, module?: WebAssembly.Module) {
+function localBounds(nodes: Map<string, Node>, module?: WebAssembly.Module, allowMorph = false) {
   const model: IndexedModel = { objects: Object.create(null), meshes: Object.create(null) }
   const meshIds = new Map<Mesh, string>()
   for (const [id, node] of nodes) {
@@ -108,7 +108,7 @@ function localBounds(nodes: Map<string, Node>, module?: WebAssembly.Module) {
       node.getSkin() ||
       primitives.length !== 1 ||
       primitive.getMode() !== 4 ||
-      primitive.listTargets().length
+      (!allowMorph && primitive.listTargets().length)
     )
       throw Error('Expected a rigid triangle mesh with one primitive: ' + id)
     const pos = primitive.getAttribute('POSITION')
@@ -133,7 +133,12 @@ function localBounds(nodes: Map<string, Node>, module?: WebAssembly.Module) {
   }
 }
 
-async function decodePlayback(bytes: Uint8Array, selected: Set<string>, module?: WebAssembly.Module) {
+async function decodePlayback(
+  bytes: Uint8Array,
+  selected: Set<string>,
+  module?: WebAssembly.Module,
+  allowMorph = false,
+) {
   const io = new NodeIO().registerExtensions([
     KHRLightsPunctual,
     KHRMaterialsIOR,
@@ -158,7 +163,7 @@ async function decodePlayback(bytes: Uint8Array, selected: Set<string>, module?:
     for (let n: Node | null = object; n && !nodes.has(n); n = n.getParentNode()) path.push(n)
     for (const n of path.reverse()) nodes.set(n, nodes.size + 1)
   }
-  const { bounds, model } = localBounds(objects, module)
+  const { bounds, model } = localBounds(objects, module, allowMorph)
   const tracks = new Map<Node, Map<string, AnimationSampler>>()
   const keys = new Set([0])
   const inputs = new Set<Accessor>()
@@ -180,7 +185,7 @@ async function decodePlayback(bytes: Uint8Array, selected: Set<string>, module?:
       }
     }
     if (!nodes.has(node)) continue
-    if (path === 'weights' || sampler.getInterpolation() === 'CUBICSPLINE')
+    if ((path === 'weights' && !allowMorph) || sampler.getInterpolation() === 'CUBICSPLINE')
       throw Error('Expected LINEAR or STEP rigid transforms')
     const fields = tracks.get(node) ?? new Map<string, AnimationSampler>()
     if (fields.has(path)) throw Error('Duplicate animation channel')
@@ -225,7 +230,51 @@ async function decodePlayback(bytes: Uint8Array, selected: Set<string>, module?:
     const index = (id: string) => nodes.get(objects.get(id)!)!
     return { chunks, index }
   }
-  return { duration, keys, model, packet }
+  const morphs = new Map<
+    string,
+    { targets: Float32Array[]; times: ArrayLike<number>; values: ArrayLike<number>; step: boolean }
+  >()
+  let budget = 2_000_000
+  if (allowMorph)
+    for (const [id, node] of objects) {
+      const mesh = node.getMesh()!
+      const primitive = mesh.listPrimitives()[0]
+      const list = primitive.listTargets()
+      const sampler = tracks.get(node)?.get('weights')
+      if (!list.length && !sampler) continue
+      const count = primitive.getAttribute('POSITION')!.getCount()
+      budget -= count * list.length
+      if (!list.length || list.length > 128 || budget < 0)
+        throw Error('Invalid morph target count: ' + id)
+      const targets = list.map((target) => {
+        const pos = target.getAttribute('POSITION')
+        const data = pos?.getArray()
+        if (
+          !pos ||
+          !(data instanceof Float32Array) ||
+          pos.getNormalized() ||
+          pos.getType() !== 'VEC3' ||
+          pos.getCount() !== count
+        )
+          throw Error('Invalid morph positions: ' + id)
+        return data
+      })
+      const rest = node.getWeights().length ? node.getWeights() : mesh.getWeights()
+      const times = sampler?.getInput()?.getArray() ?? [0]
+      const output = sampler?.getOutput()
+      const values = sampler ? output?.getArray() : rest.length ? rest : Array(list.length).fill(0)
+      if (
+        !values ||
+        values.length !== times.length * list.length ||
+        (sampler &&
+          (output?.getType() !== 'SCALAR' ||
+            output.getNormalized() ||
+            !(values instanceof Float32Array)))
+      )
+        throw Error('Invalid morph weights: ' + id)
+      morphs.set(id, { targets, times, values, step: sampler?.getInterpolation() === 'STEP' })
+    }
+  return { duration, keys, model, packet, morphs }
 }
 
 function play(chunks: ArrayLike<number>[], module?: WebAssembly.Module, reserve = 0) {
@@ -253,8 +302,9 @@ export async function playbackFrames(
   grid: number | number[],
   module?: WebAssembly.Module,
   rotating = new Set<string>(),
+  allowMorph = false,
 ) {
-  const { duration, model, packet } = await decodePlayback(bytes, selected, module)
+  const { duration, model, packet, morphs } = await decodePlayback(bytes, selected, module, allowMorph)
   const intervals = typeof grid === 'number' ? Math.round(duration * grid) : grid.length - 1
   if (typeof grid === 'number' && (intervals < 2 || intervals >= 600))
     throw Error('Choose a playback rate yielding 3–600 samples')
@@ -290,6 +340,7 @@ export async function playbackFrames(
   return {
     samples,
     frames: frames(),
+    morphs,
     axis: 'seconds' as const,
     duration,
     hz: intervals / duration,

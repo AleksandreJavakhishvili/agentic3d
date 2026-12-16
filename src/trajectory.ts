@@ -53,37 +53,68 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
   if (times.length > 4096 || times.length * objects.length > 76800)
     throw Error('Too many source comparison poses')
   let remaining = 64_000_000
+  let dynamicBudget = 2_000_000
   const sources = objects.map((name) => {
-    if (!Object.hasOwn(frame.model.objects, name) || deforms(scene, name))
-      throw Error('Expected a visible rigid source mesh: ' + name)
+    if (!Object.hasOwn(frame.model.objects, name))
+      throw Error('Expected a visible rigid or deforming source mesh: ' + name)
     const mesh = frame.model.objects[name].mesh
     const positions = frame.model.meshes[mesh].positions
     remaining -= (positions.length / 3) * times.length
     if (remaining < 0) throw Error('Trajectory exceeds 64 million vertex samples')
-    return { name, mesh, positions, matrices: new Float64Array(times.length * 16) }
+    const dynamic = deforms(scene, name)
+    if (dynamic) dynamicBudget -= (positions.length / 3) * times.length
+    if (dynamicBudget < 0) throw Error('Trajectory exceeds two million deforming vertex samples')
+    const sampled = dynamic ? new Float64Array(positions.length * times.length) : null
+    return { name, mesh, positions, sampled, matrices: new Float64Array(times.length * 16) }
   })
   if (!scene.physics) rotationObserver(scene, objects, times, false)
   let index = 0
   for await (const { model } of timeline(scene, capture).frames(times)) {
-    for (const { name, mesh, matrices } of sources) {
+    for (const { name, mesh, positions, sampled, matrices } of sources) {
       const obj = model.objects[name]
       if (!obj || obj.mesh !== mesh) throw Error('Source mesh hidden or replaced: ' + name)
+      if (sampled) {
+        const pose = model.meshes[mesh].positions
+        if (pose.length !== positions.length) throw Error('Source vertex count changed: ' + name)
+        sampled.set(pose, index * positions.length)
+      }
       matrices.set(obj.matrix, index * 16)
     }
     index++
   }
   if (index !== times.length) throw Error('Incomplete source trajectory')
   return async (bytes: Uint8Array, module?: WebAssembly.Module) => {
-    const clip = await playbackFrames(bytes, new Set(objects), times, module, new Set(objects))
+    const clip = await playbackFrames(bytes, new Set(objects), times, module, new Set(objects), true)
     const poses = [...clip.frames]
-    const results = sources.map(({ name, positions, matrices }) => {
+    const results = sources.map(({ name, positions, sampled, matrices }) => {
       const delivered = poses[0].model
       const points = delivered.meshes[delivered.objects[name].mesh].positions
       if (points.length !== positions.length) throw Error('Vertex count changed: ' + name)
       const offset = 3 + 2 * positions.length
-      const task = fixedBatch('trajectory_v1', offset + times.length * 32, module)
+      const morph = clip.morphs.get(name)
+      const suffix: ArrayLike<number>[] = []
+      if (sampled || morph) suffix.push([Number(!!sampled), morph?.targets.length ?? 0])
+      if (sampled) suffix.push(sampled.subarray(positions.length))
+      if (morph)
+        suffix.push(
+          times,
+          ...morph.targets,
+          [morph.times.length, Number(morph.step)],
+          morph.times,
+          morph.values,
+        )
+      let cursor = offset + times.length * 32
+      const task = fixedBatch(
+        'trajectory_v1',
+        suffix.reduce((size, chunk) => size + chunk.length, cursor),
+        module,
+      )
+      for (const chunk of suffix) {
+        task.packet.set(chunk, cursor)
+        cursor += chunk.length
+      }
       task.packet.set([positions.length / 3, times.length, toleranceMm])
-      task.packet.set(positions, 3)
+      task.packet.set(sampled?.subarray(0, positions.length) ?? positions, 3)
       task.packet.set(points, 3 + positions.length)
       for (const [i, { model }] of poses.entries()) {
         task.packet.set(matrices.subarray(i * 16, i * 16 + 16), offset + i * 32)

@@ -33,7 +33,7 @@ pub fn transform(m: &[f64], p: &[f64]) -> V {
     std::array::from_fn(|i| m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i])
 }
 
-// Compare a rigid instance across two clips. Local points correspond by
+// Compare an instance across two clips. Local points correspond by
 // vertex index. Each pose contains the source and delivery world matrices.
 // [vertex count, steps, tolerance, source xyz, delivered xyz, poses...]
 // Output: peak mm, worst step, worst vertex, failing poses, first failure.
@@ -59,11 +59,49 @@ fn trajectory_error(mut p: &[f64]) -> Option<[f64; 5]> {
     }
     let source = take(&mut p, count * 3)?;
     let delivered = take(&mut p, count * 3)?;
-    if p.len() != steps * 32 || !p.iter().all(|x| x.is_finite()) {
+    let matrices = take(&mut p, steps * 32)?;
+    if !matrices.iter().chain(p.iter()).all(|x| x.is_finite()) {
         return None;
     }
+    // Optional suffix: source varies, target count, remaining source poses,
+    // then (if morphing) sample times, position deltas, and weight track.
+    let mut poses = &[][..];
+    let mut morph = None;
+    if !p.is_empty() {
+        let flags = take(&mut p, 2)?;
+        let targets = integer(flags[1])?;
+        if integer(flags[0])? > 1 || targets > 128 {
+            return None;
+        }
+        if flags[0] == 1. {
+            poses = take(&mut p, (steps - 1) * count * 3)?;
+        }
+        if targets > 0 {
+            let times = take(&mut p, steps)?;
+            if times[0] < 0. || times.windows(2).any(|w| w[0] >= w[1]) {
+                return None;
+            }
+            let deltas = take(&mut p, targets.checked_mul(count * 3)?)?;
+            let track = Track::channels(&mut p, targets)?;
+            morph = Some((times, deltas, track));
+        }
+        if !p.is_empty() {
+            return None;
+        }
+    }
+    let mut active = Vec::new();
+    let mut remaining = 128_000_000usize;
     let mut result = [0.; 5];
-    for (step, pair) in p.chunks_exact(32).enumerate() {
+    for (step, pair) in matrices.chunks_exact(32).enumerate() {
+        let source = if step == 0 || poses.is_empty() {
+            source
+        } else {
+            take(&mut poses, count * 3)?
+        };
+        if let Some((times, _, track)) = &morph {
+            track.weights(times[step], &mut active);
+            remaining = remaining.checked_sub(active.len().checked_mul(count)?)?;
+        }
         let mut peak = 0.;
         for (vertex, (a, b)) in source
             .chunks_exact(3)
@@ -71,7 +109,16 @@ fn trajectory_error(mut p: &[f64]) -> Option<[f64; 5]> {
             .enumerate()
         {
             let a = transform(pair, a);
-            let b = transform(&pair[16..], b);
+            let b = if let Some((_, deltas, _)) = &morph {
+                let mut point = crate::geometry::vec3(b);
+                for &(k, w) in &active {
+                    let start = (k * count + vertex) * 3;
+                    point = crate::geometry::add(point, crate::geometry::vec3(&deltas[start..]), w);
+                }
+                transform(&pair[16..], &point)
+            } else {
+                transform(&pair[16..], b)
+            };
             let squared = (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2);
             if !squared.is_finite() {
                 return None;
@@ -213,9 +260,79 @@ pub fn extents(p: &mut [f64]) -> i32 {
     }
     0
 }
+pub(crate) struct Track<'a> {
+    pub(crate) times: &'a [f64],
+    pub(crate) values: &'a [f64],
+    pub(crate) step: bool,
+}
+impl<'a> Track<'a> {
+    pub(crate) fn channels(p: &mut &'a [f64], width: usize) -> Option<Self> {
+        let h = take(p, 2)?;
+        let n = integer(h[0])?;
+        if n == 0 || n > 100000 || integer(h[1])? > 1 {
+            return None;
+        }
+        let times = take(p, n)?;
+        if times[0] < 0. || times.windows(2).any(|w| w[0] >= w[1]) {
+            return None;
+        }
+        let values = take(p, n * width)?;
+        Some(Self {
+            times,
+            values,
+            step: h[1] != 0.,
+        })
+    }
+    pub(crate) fn interval(&self, time: f64) -> (usize, usize, f64) {
+        let j = self.times.partition_point(|&t| t <= time);
+        let i = j.saturating_sub(1);
+        if j == 0 || j == self.times.len() || self.step {
+            return (i, i, 0.);
+        }
+        (
+            i,
+            j,
+            (time - self.times[i]) / (self.times[j] - self.times[i]),
+        )
+    }
+    // Weights are scalar channels, even when there are four targets.
+    pub(crate) fn weights(&self, time: f64, out: &mut Vec<(usize, f64)>) {
+        let (i, j, t) = self.interval(time);
+        let width = self.values.len() / self.times.len();
+        out.clear();
+        for k in 0..width {
+            let w = self.values[i * width + k] * (1. - t) + self.values[j * width + k] * t;
+            if w != 0. {
+                out.push((k, w));
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn morph_weights_are_independent_scalars() {
+        let mut p = vec![1., 3., 0., 0., 0., 0., 0., 0., 0.];
+        for _ in 0..6 {
+            p.extend([
+                1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.,
+            ]);
+        }
+        p.extend([1., 4., 1., 0., 0., 2., 0., 0.]); // source poses after time zero
+        p.extend([0., 0.5, 1.]);
+        for x in 1..=4 {
+            p.extend([x as f64, 0., 0.]);
+        }
+        let flag = p.len() + 1;
+        p.extend([2., 0., 0., 1., 0., 0., 0., 0., 0., 0., 0., 0.5]);
+        assert_eq!(trajectory_error(&p), Some([0.; 5]));
+        p[flag] = 1.;
+        assert_eq!(trajectory_error(&p), Some([1., 1., 0., 1., 1.]));
+        p.pop();
+        assert_eq!(trajectory_error(&p), None);
+    }
     #[test]
     fn trajectory_matches_vertex_and_step() {
         let mut p = vec![2., 2., 0.1, 0., 0., 0., 1., 0., 0., 0., 0., 0., 1., 0., 0.];

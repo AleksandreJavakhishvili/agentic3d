@@ -817,7 +817,7 @@ export const commands = {
     },
   ),
   audit_trajectory: command(
-    'Compare source vertices to the rigid GLB at regular intervals and authored key times. Report per-object peak error and first failure in seconds.',
+    'Compare source vertices to the rigid or morph-animated GLB at regular intervals and authored key times. Report per-object peak error and first failure in seconds.',
     {
       ...variantRead,
       ...captureShape,
@@ -842,7 +842,7 @@ export const commands = {
     },
   ),
   optimize_motion: command(
-    'Find the smallest passing rigid GLB among candidate bake rates. Check geometry, source trajectories or multi-rate support. Returns reproducible export options and hashes without saving.',
+    'Find the smallest passing GLB among candidate bake rates. Check source trajectories, rigid geometry or rigid multi-rate support. Returns reproducible export options and hashes without saving.',
     { ...variantRead, ...optimizeMotionShape },
     async (store, { revision, changes, ...input }) => {
       const record = store.get(revision)

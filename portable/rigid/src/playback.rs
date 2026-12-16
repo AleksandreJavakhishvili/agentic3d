@@ -4,35 +4,18 @@ use crate::geometry::{add, length, rotate, scale, sub, vec3, V};
 use crate::mesh_packet::{integer, take};
 use crate::motion::normalize;
 
-struct Track<'a> {
-    times: &'a [f64],
-    values: &'a [f64],
-    step: bool,
-}
+use crate::mesh_packet::Track;
 impl<'a> Track<'a> {
-    fn read(p: &mut &'a [f64], width: usize) -> Option<Self> {
-        let h = take(p, 2)?;
-        let n = integer(h[0])?;
-        if n == 0 || n > 100000 || integer(h[1])? > 1 {
-            return None;
-        }
-        let times = take(p, n)?;
-        if times[0] < 0. || times.windows(2).any(|w| w[0] >= w[1]) {
-            return None;
-        }
-        let values = take(p, n * width)?;
-        if width == 4
-            && values
-                .chunks_exact(4)
-                .any(|q| (q.iter().map(|v| v * v).sum::<f64>() - 1.).abs() > 0.001)
+    fn rotation(p: &mut &'a [f64]) -> Option<Self> {
+        let track = Self::channels(p, 4)?;
+        if track
+            .values
+            .chunks_exact(4)
+            .any(|q| (q.iter().map(|v| v * v).sum::<f64>() - 1.).abs() > 0.001)
         {
             return None;
         }
-        Some(Self {
-            times,
-            values,
-            step: h[1] != 0.,
-        })
+        Some(track)
     }
     // Bound angular travel through every intervening quaternion knot.
     // Comparing only the two observation poses can miss a full turn.
@@ -53,14 +36,12 @@ impl<'a> Track<'a> {
         travel
     }
     fn sample<const N: usize>(&self, time: f64) -> [f64; N] {
-        let j = self.times.partition_point(|&t| t <= time);
-        let i = j.saturating_sub(1);
+        let (i, j, t) = self.interval(time);
         let a: [f64; N] = std::array::from_fn(|k| self.values[i * N + k]);
-        if j == 0 || j == self.times.len() || self.step {
+        if i == j {
             return a;
         }
         let b = &self.values[j * N..][..N];
-        let t = (time - self.times[i]) / (self.times[j] - self.times[i]);
         let (mut l, mut r) = (1. - t, t);
         if N == 4 {
             let dot: f64 = a.iter().zip(b).map(|(x, y)| x * y).sum();
@@ -172,9 +153,9 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
             parent,
             center: add(lo, half, 1.),
             half,
-            position: Track::read(&mut p, 3)?,
-            rotation: Track::read(&mut p, 4)?,
-            size: Track::read(&mut p, 3)?,
+            position: Track::channels(&mut p, 3)?,
+            rotation: Track::rotation(&mut p)?,
+            size: Track::channels(&mut p, 3)?,
         });
     }
     // Kind 6 stores [sample index, point index]. Target centers in
