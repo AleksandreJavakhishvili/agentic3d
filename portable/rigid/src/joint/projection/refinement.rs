@@ -1,12 +1,7 @@
 //! v2 appends pre-drift orientations (four words per body) and six counters
 //! to the v1 sweep. Both refinement boundaries stay inside the same call.
 use super::{geometry, index, pose, sweep, BODY, JOINT, LIMIT, ROW, TOL};
-use crate::{
-    geometry::{quat, vec3},
-    islands,
-    motion::torque,
-    relax::coupled,
-};
+use crate::{geometry::quat, islands, joint::jacobian, relax::coupled};
 
 #[derive(Default)]
 struct Workspace {
@@ -112,28 +107,20 @@ impl Workspace {
                     // Remaining mount entries are orthogonalized and cannot
                     // be used to assemble the simultaneous displacement solve.
                     let r = &basis[k.min(locks) * ROW..];
-                    let mut row = [0.; coupled::ROW];
-                    row[..2].copy_from_slice(&ids);
-                    row[4..7].copy_from_slice(&vec3(r).map(|x| sign * x));
-                    for (side, id) in [b, a].into_iter().enumerate() {
-                        let body = &bodies[id * BODY..];
-                        let q = if drift {
-                            quat(&initial[id * 4..])
-                        } else {
-                            quat(&body[26..])
-                        };
-                        let cross = if side == 0 {
-                            vec3(&r[6..]).map(|x| sign * x)
-                        } else {
-                            vec3(&r[3..]).map(|x| -sign * x)
-                        };
-                        row[2 + side] = body[22];
-                        let at = 7 + side * 3;
-                        row[at..at + 3].copy_from_slice(&cross);
-                        if body[22] != 0. {
-                            row[at + 6..at + 9].copy_from_slice(&torque(body, q, cross));
-                        }
-                    }
+                    let mut row = jacobian(
+                        r,
+                        sign,
+                        ids,
+                        [b, a].map(|id| {
+                            let body = &bodies[id * BODY..];
+                            let q = if drift {
+                                quat(&initial[id * 4..])
+                            } else {
+                                quat(&body[26..])
+                            };
+                            (body[22], body, q)
+                        }),
+                    );
                     row[19] = target;
                     row[20] = cap;
                     self.system.extend(row);

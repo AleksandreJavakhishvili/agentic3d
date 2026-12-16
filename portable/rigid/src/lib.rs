@@ -495,6 +495,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| joint::pose::displace(p))
     }
     #[no_mangle]
+    pub extern "C" fn joint_v4() -> i32 {
+        PACKET.with_borrow_mut(|p| joint::run_v4(p))
+    }
+    #[no_mangle]
     pub extern "C" fn joint_v3() -> i32 {
         PACKET.with_borrow_mut(|p| joint::run_v3(p))
     }
@@ -1028,6 +1032,12 @@ pub fn project_v1(packet: Packet<'_>) -> i32 {
 pub fn displace_v1(packet: Packet<'_>) -> i32 {
     joint::pose::displace(packet)
 }
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "joint_v4")]
+pub fn joint_v4(packet: Packet<'_>) -> i32 {
+    joint::run_v4(packet)
+}
+
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "joint_v3")]
 pub fn joint_v3(packet: Packet<'_>) -> i32 {

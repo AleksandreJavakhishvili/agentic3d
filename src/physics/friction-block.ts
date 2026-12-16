@@ -6,30 +6,12 @@ import { packVelocities, readVelocities, type BodyIds } from './relax.js'
 type Contact = ReturnType<typeof constraint>
 type ContactRow = Contact['normal']
 type Stats = { peakFactorEntries?: number; peakFrictionEntries: number; frictionBudgetHits: number }
-export type CoupledMotor = {
-  values: number[]
-  terms: { row: ContactRow; weight: number }[]
-  commit: (p: Float64Array, at: number) => void
-}
 let corrections: ReturnType<typeof variableBatch> | undefined
 
 // Contact-only callers have already chosen the bordered solve, even
 // if the coefficient of friction happens to be zero.
-export function refineFriction(contacts: Contact[], stats?: Stats, joints: ElasticRow[] = []) {
-  return correctRows(joints, contacts, stats, undefined, [], true)
-}
-
-// The interval only enters the nonlinear motor law.
-export function correctRows(
-  rows: (ElasticRow & { record?: () => void })[],
-  contacts: Contact[],
-  stats: Stats | undefined,
-  h?: number,
-  motors: CoupledMotor[] = [],
-  forceFriction = false,
-) {
+export function refineFriction(contacts: Contact[], stats?: Stats, rows: ElasticRow[] = []) {
   if (!rows.length && !contacts.length) return false
-  const extra = motors.reduce((n, m) => n + m.values.length + 2 * m.terms.length, 0)
   const axes = [...rows.map((r) => r.normal), ...contacts.flatMap((c) => [c.normal, c.u, c.v])]
   const ids: BodyIds = new Map()
   const index = (body: ContactRow['a']) => {
@@ -42,8 +24,8 @@ export function correctRows(
   const velocities = 10 + 24 * axes.length
   const start = velocities + 6 * ids.size
   const batch = (corrections ??= variableBatch('coupled_v2'))
-  let p = batch.resize(start + extra)
-  p.set([rows.length, contacts.length, ids.size, h ?? 1, Number(forceFriction), 0, 0, 0, 0, 0])
+  let p = batch.resize(start)
+  p.set([rows.length, contacts.length, ids.size, 1, 1, 0, 0, 0, 0, 0])
   for (const [i, axis] of axes.entries()) {
     const at = 10 + 24 * i
     axis.packIndexedAxis(p, at, ids.get(axis.a)!, ids.get(axis.b)!)
@@ -58,18 +40,6 @@ export function correctRows(
     p[at + 23] = 0
   }
   packVelocities(ids, p, velocities)
-  let at = start
-  if (motors.length) {
-    const slots = new Map(axes.map((axis, i) => [axis, i]))
-    for (const motor of motors) {
-      p.set(motor.values, at)
-      at += motor.values.length
-      for (const { row, weight } of motor.terms) {
-        p[at++] = slots.get(row)!
-        p[at++] = weight
-      }
-    }
-  }
   const code = batch.run()
   if (code < 0) throw Error('Invalid coupled correction packet')
   p = batch.packet
@@ -82,11 +52,5 @@ export function correctRows(
   if (!code) return false
   readVelocities(ids, p, velocities)
   for (const [i, axis] of axes.entries()) axis.seedApplied(p[10 + 24 * i + 22])
-  for (const row of rows) row.record?.()
-  at = start
-  for (const motor of motors) {
-    motor.commit(p, at)
-    at += motor.values.length + 2 * motor.terms.length
-  }
   return true
 }

@@ -173,3 +173,52 @@ test('a contact reopened by a lock schedules the mixed pair and excludes a separ
     assert.equal(batch.packet[offset + 8 + 6], 0)
   }
 })
+
+test('v4 resolves oblique locks and publishes the balancing reactions without host intervention', () => {
+  const offset = 9 + 2 * 37
+  const state = offset + 12
+  const caps = state + 22 + 2
+  const input = new Float64Array(caps + 2 + 52 + 5)
+  input.set([0, 2, 2, 1, 0, 16, 0, offset, 0])
+  // A moving unit mass starts at (0,1). The two nonorthogonal locks need
+  // impulses (4/3,0) and (-4/3,-1) to bring it to rest simultaneously.
+  for (const [i, axis] of [
+    [1, 0, 0],
+    [0.8, 0.6, 0],
+  ].entries()) {
+    const at = 9 + i * 37
+    input.set([1, 2, 0, 1, 1, 0, -1, 1], at)
+    input.set(axis, at + 15)
+    input.set(axis, at + 15 + 9)
+    input[at + 15 + 18] = 1
+  }
+  input[offset + 7] = 1
+  input[caps + 2 + 25] = input[caps + 2 + 51] = 1
+  const results = []
+  for (const module of [undefined, wasm]) {
+    const batch = variableBatch('joint_v4', module)
+    batch.resize(input.length).set(input)
+    assert.equal(batch.run(), 0)
+    const p = batch.packet
+    assert.ok(Math.hypot(...p.slice(offset + 6, offset + 9)) < 1e-12)
+    assert.ok(Math.abs(p[state + 3] - 4 / 3) < 1e-12)
+    assert.ok(Math.abs(p[state + 14] + 4 / 3) < 1e-12)
+    assert.ok(Math.abs(p[state + 15] + 1) < 1e-12)
+    results.push(p.slice())
+    for (const [i, value] of [
+      [4, 1],
+      [5, 128],
+      [9 + 14, 1],
+      [caps, -1],
+      [caps + 2, NaN],
+    ]) {
+      const packet = batch.resize(input.length)
+      packet.set(input)
+      packet[i] = value
+      assert.equal(batch.run(), -1)
+    }
+    batch.resize(input.length - 1).set(input.slice(0, -1))
+    assert.equal(batch.run(), -1)
+  }
+  assert.deepEqual(results[0], results[1])
+})

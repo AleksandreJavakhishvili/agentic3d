@@ -370,7 +370,7 @@ Native and WebAssembly group counts, permutations and classifications matched an
 
 ## Coupled correction schedule
 
-The native and WebAssembly bindings use `joint_v3`. After the first 16 passes the solver checks locked speeds, motor and active stop residuals, normal separation and the projected friction impulse. Predicted drives can send mode 3 to check a limit without applying the stop before drift. Fixed endpoints still affect relative speed but cannot connect components. A component needs at least two rows, a joint and an unresolved row. The original ordered island traversal supplies the schedule. The host passes selected rows to the coupled solver and records accepted reactions.
+The previous native and WebAssembly bindings used `joint_v3`. After the first 16 passes the solver checks locked speeds, motor and active stop residuals, normal separation and the projected friction impulse. Predicted drives can send mode 3 to check a limit without applying the stop before drift. Fixed endpoints still affect relative speed but cannot connect components. A component needs at least two rows, a joint and an unresolved row. The original ordered island traversal supplies the schedule. In v3 the host passed selected rows to the coupled solver and recorded accepted reactions.
 
 The packet appends one output count and one slot per joint and contact after the v2 trailer. The first count slots contain one-based row indices in joint then contact index space. A negative index starts a component. Unused slots are scratch. The remaining velocity passes return an empty schedule. The two older entry points retain their formats.
 
@@ -382,6 +382,32 @@ TEST_LEAN=1 node --import tsx --test tests/payload-chain.test.ts
 ```
 
 Against the saved previous addon and host, all 633 steps across 15 contact cases matched and all 1,480 replay ticks matched across the three games. Both carriage sizes retained 63 normal blocks. A ten-tick median on four payloads went from 3.973 to 4.100 ms and on 32 from 32.695 to 31.638 ms. These mixed timings support no general speed claim. The direct binding tests check interleaved components, a contact reopened by a joint, fixed supports, stale output counts and truncated packets. Lean checks selected observations on the four-payload example. It does not prove the scheduler.
+
+## Coupled velocity correction
+
+The production `joint_v4` binding runs the full velocity interval in Rust. After pass 16, the [solver](../portable/rigid/src/joint.rs) groups unresolved rows. The [velocity correction](../portable/rigid/src/joint/velocity.rs) constructs unprojected axes using the same Jacobian helper as pose correction. It maps active contacts into each connected system, solves for motor impulses, stops and friction, and only publishes accepted corrections. Contacts can continue through pass 128 without returning control to the host. Single isolated mounts without contacts use one pass.
+
+Relative to v2, contact word 65 marks sustained contact. Joint word 14 requests load feedback instead of carrying a term count. Rust computes the weights from contact axes and the projected drive response in endpoint order. The trailer adds the unscaled impulse cap per joint, 22 inertia fields and a quaternion per body, followed by five output counters for accepted normal and friction groups, peak normal and friction factor entries and friction budget rejections. The older bindings remain available for comparison.
+
+For a baseline, build the addon at `1fbfe03` in a separate checkout with the same Node dependencies and set `prior` to that directory. Build this checkout with `npm run rigid:build`. Run from the studio directory.
+
+```sh
+node --import tsx --test tests/joint-refinement.test.ts tests/joint-impact.test.ts tests/exponential-joint.test.ts
+node --import tsx benchmarks/physics/projection-parity.mjs
+node --import tsx benchmarks/physics/rigid-contacts.mjs "$prior"
+node --import tsx benchmarks/physics/replay-parity.mjs "$prior"
+node --import tsx benchmarks/physics/joint-refinement.mjs "$prior" --projection
+```
+
+The [timing harness](../benchmarks/physics/joint-refinement.mjs) alternates builds, discards six warmups per build and reports medians from fourteen samples. Each cell below lists three consecutive run medians in milliseconds on an Apple M5 Max with Node 24.22.1. These times include the rest of each simulation step.
+
+| Workload | Previous host | Rust v4 |
+|---|---:|---:|
+| 4 payloads, 10 ticks | 2.121 / 2.093 / 2.148 | 1.716 / 1.788 / 1.753 |
+| 32 payloads, 10 ticks | 14.859 / 14.846 / 14.627 | 12.364 / 12.393 / 12.248 |
+| Weighted rotor, 120 ticks | 56.734 / 55.413 / 55.100 | 51.087 / 49.443 / 49.012 |
+
+The prior build matched across 633 contact steps, 480 single-mount reaction records and 1,480 game ticks. Both payload sizes retained 63 normal corrections. Native and Wasm matched across 139 ticks including an oblique frictional impact and a reversing sustained carriage. The [binding test](../tests/joint-refinement.test.ts) checks the reactions against a two-lock momentum balance. These checks cover discrete samples and specific fixtures.
 
 ## Coupled motor trials
 
@@ -409,7 +435,7 @@ The 15 contact cases matched over 633 steps and the three game replays matched a
 
 ## Automatic friction layout
 
-The native and WebAssembly `coupled_v2` entry points handle contact-only friction refinement and coupled joint correction. They share the same [layout planner](../portable/rigid/src/friction/layout.rs), solver and rejection rules. The host packs joint axes followed by contact triples. Header slot 4 selects the bordered solve directly when requested. Slot 5 and axis slot 23 are reserved zeros. The original `coupled_v1` accepts an explicit permutation for comparison.
+The native and WebAssembly `coupled_v2` entry points handle contact-only friction refinement and coupled joint correction. They share the same [layout planner](../portable/rigid/src/friction/layout.rs), solver and rejection rules. The packet contains joint axes followed by contact triples. The v4 joint solver prepares this packet internally. Header slot 4 selects the bordered solve directly when requested. Slot 5 and axis slot 23 are reserved zeros. The original `coupled_v1` accepts an explicit permutation for comparison.
 
 The automatic path waits until friction or a failed sparse correction requires a bordered solve. It keeps the three axes of each contact contiguous and traverses the remaining local connections in breadth-first order after each hub selection. Fixed supports contribute velocity without linking islands. A local body between two hubs also moves into the border to avoid a singular local block. The planner and matrix allocator use the same work limit. Rejection leaves velocities, load estimates and reaction impulses intact.
 

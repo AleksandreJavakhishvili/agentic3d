@@ -5,7 +5,7 @@ import { fixedBatch, motionLayout } from './rigid-runtime.js'
 // motion_v1 | h | N immutable mass records | N writable motion records
 const { properties, state } = motionLayout
 export function packInertia(
-  b: Pick<Body, 'spinAxis' | 'tensor' | 'inverseTensor' | 'radius' | 'invInertia'>,
+  b: Pick<Body, 'tensor' | 'inverseTensor' | 'radius' | 'invInertia'> & { spinAxis?: Body['spinAxis'] },
   p: Float64Array,
   at: number,
 ) {

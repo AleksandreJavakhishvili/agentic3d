@@ -136,15 +136,12 @@ class ImpulseRow {
     ra: Vector3,
     rb: Vector3,
     private readonly axis: Vector3,
-    angular?: Vector3,
   ) {
-    this.crossA = angular ?? new Vector3().crossVectors(ra, axis)
-    this.crossB = angular ?? new Vector3().crossVectors(rb, axis)
+    this.crossA = new Vector3().crossVectors(ra, axis)
+    this.crossB = new Vector3().crossVectors(rb, axis)
     this.spinA = torque(a, this.crossA)
     this.spinB = torque(b, this.crossB)
-    this.mass =
-      1 /
-      ((angular ? 0 : a.invMass + b.invMass) + this.crossA.dot(this.spinA) + this.crossB.dot(this.spinB))
+    this.mass = 1 / (a.invMass + b.invMass + this.crossA.dot(this.spinA) + this.crossB.dot(this.spinB))
   }
   // Raw Jacobian and inverse inertia products for the Rust block solver.
   packAxis(packet: Float64Array, at: number, ids: Map<Body, number>) {
@@ -170,15 +167,6 @@ class ImpulseRow {
   speed(a = this.a, b = this.b) {
     const { axis, crossA, crossB } = this
     return a.velocity.dot(axis) - b.velocity.dot(axis) + a.spin.dot(crossA) - b.spin.dot(crossB)
-  }
-  // Dot a unit contact impulse with the endpoint response to a joint
-  // impulse. Reciprocity gives the change in the joint's free speed.
-  project(body: Body, linear: Vector3, angular: Vector3, sign: number) {
-    if (!body.invMass || (body !== this.a && body !== this.b)) return 0
-    const first = body === this.a
-    const coupling =
-      sign * body.invMass * linear.dot(this.axis) + angular.dot(first ? this.crossA : this.crossB)
-    return first ? coupling : -coupling
   }
   record(load: { linear: Vector3; angular: Vector3 }, first: boolean) {
     const impulse = first ? this.accumulated : -this.accumulated
@@ -235,10 +223,6 @@ class ImpulseRow {
 }
 export function impulseRow(a: Body, b: Body, ra: Vector3, rb: Vector3, axis: Vector3) {
   return new ImpulseRow(a, b, ra, rb, axis)
-}
-export function angularRow(a: Body, b: Body, axis: Vector3) {
-  const zero = new Vector3()
-  return new ImpulseRow(a, b, zero, zero, zero, axis)
 }
 export function contactBasis(n: Vector3) {
   const tangent = new Vector3()

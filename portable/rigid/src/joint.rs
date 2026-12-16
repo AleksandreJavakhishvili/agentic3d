@@ -4,9 +4,38 @@ use super::{dot, drive, packet_index as index, relax, LIMIT};
 pub(crate) mod mount;
 pub(crate) mod pose;
 pub(crate) mod projection;
+mod velocity;
 const ROW: usize = 22;
 const META: usize = 15;
 const STATE: usize = 11;
+
+// Simultaneous rows act positively on B. Only the original nine
+// Jacobian entries survive orthogonalization unchanged.
+fn jacobian(
+    r: &[f64],
+    sign: f64,
+    ids: [f64; 2],
+    endpoints: [(f64, &[f64], crate::geometry::Q); 2],
+) -> [f64; relax::coupled::ROW] {
+    use crate::{geometry::vec3, motion::torque};
+    let mut row = [0.; relax::coupled::ROW];
+    row[..2].copy_from_slice(&ids);
+    row[4..7].copy_from_slice(&vec3(r).map(|x| sign * x));
+    for (side, (mass, inertia, q)) in endpoints.into_iter().enumerate() {
+        let cross = if side == 0 {
+            vec3(&r[6..]).map(|x| sign * x)
+        } else {
+            vec3(&r[3..]).map(|x| -sign * x)
+        };
+        row[2 + side] = mass;
+        let at = 7 + side * 3;
+        row[at..at + 3].copy_from_slice(&cross);
+        if mass != 0. {
+            row[at + 6..at + 9].copy_from_slice(&torque(inertia, q, cross));
+        }
+    }
+    row
+}
 
 fn speed(row: &[f64], a: &[f64], b: &[f64]) -> f64 {
     dot(row, b) - dot(row, a) + dot(&row[3..], &a[3..]) + dot(&row[6..], &b[3..])
@@ -28,7 +57,7 @@ struct Joint<'a> {
     meta: &'a [f64],
     locks: &'a [f64],
     axis: Option<&'a [f64]>,
-    terms: &'a [f64],
+    terms: std::borrow::Cow<'a, [f64]>,
 }
 impl Joint<'_> {
     fn lock(&self, state: &mut [f64], bodies: &mut [f64]) -> f64 {
@@ -156,7 +185,12 @@ fn measure_free(joints: &[Joint], bodies: &[f64], states: &mut [f64]) {
     }
 }
 
-fn solve(p: &mut [f64], mut trailer: Option<&mut [f64]>, plan: Option<&mut [f64]>) -> Option<i32> {
+fn solve(
+    p: &mut [f64],
+    mut trailer: Option<&mut [f64]>,
+    plan: Option<&mut [f64]>,
+    mut correction: Option<&mut [f64]>,
+) -> Option<i32> {
     if p.len() < 9 || !p.iter().all(|v| v.is_finite()) {
         return None;
     }
@@ -206,8 +240,22 @@ fn solve(p: &mut [f64], mut trailer: Option<&mut [f64]>, plan: Option<&mut [f64]
         let a = index(meta[0], m)?;
         let b = index(meta[1], m)?;
         let locked = index(meta[4], 6)?;
-        let axial = index(meta[5], if plan.is_some() { 3 } else { 2 })? != 0;
-        let pairs = index(meta[14], 6 * n)?;
+        let axial = index(
+            meta[5],
+            if plan.is_some() || correction.is_some() {
+                3
+            } else {
+                2
+            },
+        )? != 0;
+        let pairs = if correction.is_some() {
+            if index(meta[14], 1)? == 1 && meta[5] != 2. {
+                return None;
+            }
+            0
+        } else {
+            index(meta[14], 6 * n)?
+        };
         if a == 0 || b == 0 || a == b || meta[6] > meta[7] || meta[10] < 0. || meta[13] < 0. {
             return None;
         }
@@ -227,7 +275,7 @@ fn solve(p: &mut [f64], mut trailer: Option<&mut [f64]>, plan: Option<&mut [f64]
             meta,
             locks,
             axis: axial.then_some(axis),
-            terms,
+            terms: terms.into(),
         });
         data = rest;
     }
@@ -236,6 +284,9 @@ fn solve(p: &mut [f64], mut trailer: Option<&mut [f64]>, plan: Option<&mut [f64]
     }
     if let Some(extra) = trailer.as_deref_mut() {
         extra[..2].fill(0.);
+    }
+    if correction.is_some() {
+        velocity::contact_weights(&mut joints, axes, m)?;
     }
     let (loads, rest) = state.split_at_mut(4 * n);
     let (bodies, states) = rest.split_at_mut(m * 6);
@@ -266,6 +317,27 @@ fn solve(p: &mut [f64], mut trailer: Option<&mut [f64]>, plan: Option<&mut [f64]
         for (j, s) in joints.iter().zip(states.chunks_exact_mut(STATE)) {
             j.step(h, s, bodies, loads);
         }
+        if pass == 15 && count > 0 && count + n >= 2 {
+            if let Some(extra) = correction.take() {
+                let mut flags = vec![0.; count + n];
+                let used = schedule(&mut flags, h, &joints, axes, states, loads, bodies)?;
+                if used > 0 {
+                    velocity::correct(
+                        &flags[..used],
+                        h,
+                        &joints,
+                        axes,
+                        states,
+                        loads,
+                        bodies,
+                        extra,
+                    )?;
+                    for load in loads.chunks_exact_mut(4) {
+                        load[3] = 0.;
+                    }
+                }
+            }
+        }
         if n > 0 && pass >= 15 && settled {
             result = pass as i32 + 1;
             break;
@@ -273,34 +345,52 @@ fn solve(p: &mut [f64], mut trailer: Option<&mut [f64]>, plan: Option<&mut [f64]
     }
     if let Some(plan) = plan {
         let (used, flags) = plan.split_first_mut()?;
-        *used = 0.;
-        if end == 16 && count > 0 && count + n >= 2 {
-            for (i, joint) in joints.iter().enumerate() {
-                flags[i] = joint.unresolved(h, &states[i * STATE..], bodies) as u8 as f64;
-            }
-            for (i, row) in axes.chunks_exact(66).enumerate() {
-                flags[count + i] = relax::unresolved(row, &loads[4 * i..], bodies) as u8 as f64;
-            }
-            if flags.iter().any(|&x| x != 0.) {
-                *used = super::islands::corrections(flags, count, |i| {
-                    let row = if i < count {
-                        joints[i].meta
-                    } else {
-                        &axes[66 * (i - count)..]
-                    };
-                    [
-                        if row[2] != 0. { row[0] } else { 0. },
-                        if row[3] != 0. { row[1] } else { 0. },
-                    ]
-                })? as f64;
-            }
-        }
+        *used = if end == 16 {
+            schedule(flags, h, &joints, axes, states, loads, bodies)? as f64
+        } else {
+            0.
+        };
     }
     Some(result)
 }
 
+fn schedule(
+    flags: &mut [f64],
+    h: f64,
+    joints: &[Joint],
+    axes: &[f64],
+    states: &[f64],
+    loads: &[f64],
+    bodies: &[f64],
+) -> Option<usize> {
+    let count = joints.len();
+    let n = axes.len() / 66;
+    if count > 0 && count + n >= 2 {
+        for (i, joint) in joints.iter().enumerate() {
+            flags[i] = joint.unresolved(h, &states[i * STATE..], bodies) as u8 as f64;
+        }
+        for (i, row) in axes.chunks_exact(66).enumerate() {
+            flags[count + i] = relax::unresolved(row, &loads[4 * i..], bodies) as u8 as f64;
+        }
+        if flags.iter().any(|&x| x != 0.) {
+            return super::islands::corrections(flags, count, |i| {
+                let row = if i < count {
+                    joints[i].meta
+                } else {
+                    &axes[66 * (i - count)..]
+                };
+                [
+                    if row[2] != 0. { row[0] } else { 0. },
+                    if row[3] != 0. { row[1] } else { 0. },
+                ]
+            });
+        }
+    }
+    Some(0)
+}
+
 pub fn run(p: &mut [f64]) -> i32 {
-    match solve(p, None, None) {
+    match solve(p, None, None, None) {
         Some(result) if p.iter().all(|x| x.is_finite()) => result,
         _ => -1,
     }
@@ -309,7 +399,7 @@ pub fn run(p: &mut [f64]) -> i32 {
 // v2 uses header[6] for the range count. The trailer holds the solved
 // block count, peak factor entries and sorted (first, length) pairs.
 pub fn run_v2(packet: &mut [f64]) -> i32 {
-    resident(packet, None)
+    resident(packet, None, None)
 }
 
 // v3 appends a schedule length and one slot per joint and contact.
@@ -324,10 +414,44 @@ pub fn run_v3(packet: &mut [f64]) -> i32 {
         return -1;
     };
     let (base, plan) = packet.split_at_mut(end);
-    resident(base, Some(plan))
+    resident(base, Some(plan), None)
 }
 
-fn resident(packet: &mut [f64], plan: Option<&mut [f64]>) -> i32 {
+// v4 appends physical drive caps (before diagonal scaling), 22 inertia
+// and four orientation values per body, then five correction counters.
+pub fn run_v4(packet: &mut [f64]) -> i32 {
+    if packet.len() < 9 || packet[4] != 0. {
+        return -1;
+    }
+    let (Some(n), Some(m), Some(j)) = (
+        index(packet[0], LIMIT),
+        index(packet[1], 2 * LIMIT),
+        index(packet[2], LIMIT),
+    ) else {
+        return -1;
+    };
+    let end = if n > 0 {
+        128.
+    } else if j > 1 {
+        16.
+    } else {
+        1.
+    };
+    if packet[5] != end {
+        return -1;
+    }
+    let Some(start) = packet.len().checked_sub(j + 26 * m + 5) else {
+        return -1;
+    };
+    let (base, extra) = packet.split_at_mut(start);
+    if !extra[..j + 26 * m].iter().all(|x| x.is_finite()) || extra[..j].iter().any(|&x| x < 0.) {
+        return -1;
+    }
+    extra[j + 26 * m..].fill(0.);
+    resident(base, None, Some(extra))
+}
+
+fn resident(packet: &mut [f64], plan: Option<&mut [f64]>, correction: Option<&mut [f64]>) -> i32 {
     if packet.len() < 11 || packet[8] != 0. {
         return -1;
     }
@@ -341,7 +465,7 @@ fn resident(packet: &mut [f64], plan: Option<&mut [f64]>) -> i32 {
         return -1;
     }
     let (p, extra) = packet.split_at_mut(offset);
-    match solve(p, Some(extra), plan) {
+    match solve(p, Some(extra), plan, correction) {
         Some(code) if p.iter().all(|x| x.is_finite()) => code,
         _ => -1,
     }
@@ -384,7 +508,7 @@ mod tests {
                 meta: &p[9..24],
                 locks: &p[24..46],
                 axis: Some(&p[46..68]),
-                terms: &[],
+                terms: std::borrow::Cow::Borrowed(&[]),
             }
             .unresolved(1., state, bodies)
         };

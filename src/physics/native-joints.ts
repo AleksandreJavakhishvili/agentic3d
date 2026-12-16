@@ -1,6 +1,5 @@
 import type { projectionCounters } from './joint-residual.js'
 import { contactGroups, type jointContacts } from './contact-groups.js'
-import { correctRows, type CoupledMotor } from './friction-block.js'
 import { packInertia } from './motion.js'
 import { fixedBatch, variableBatch } from './rigid-runtime.js'
 import { indexContacts, packContactAxes, packContactState, readContacts, type BodyIds } from './relax.js'
@@ -10,13 +9,12 @@ import type { PhysicsInput, Solver } from '../physics.js'
 import type { Body } from './native.js'
 import { motion, placement, jointAudit, type JointObserver, type Reaction } from './joint-audit.js'
 import type { Assembly } from './assembly-certificate.js'
-import { torque, spinMomentum, type constraint, impulseRow, angularRow } from './impulse.js'
+import { torque, spinMomentum, type constraint } from './impulse.js'
 import { hingeAngle, jointRotationError } from './joints.js'
 
 type Observer = Parameters<NonNullable<Solver['observeMotors']>>[0]
 type Mount = NonNullable<PhysicsInput['joints']>[number]
 type Contact = ReturnType<typeof constraint>
-type ContactRow = Contact['normal']
 type JointBlock = ReturnType<typeof block>
 type RefinementStats = {
   normalBlocks: number
@@ -26,23 +24,6 @@ type RefinementStats = {
   frictionBudgetHits: number
 }
 type ProjectionStats = RefinementStats & typeof projectionCounters
-
-type ContactIndex = Map<ContactRow['a'], ContactRow[]>
-
-function restingRows(contacts: ReturnType<typeof constraint>[]) {
-  const rows: ContactIndex = new Map()
-  for (const c of contacts) {
-    if (!c.sustained) continue
-    for (const endpoint of [c.normal.a, c.normal.b]) {
-      if (!endpoint.invMass) continue
-      let group = rows.get(endpoint)
-      if (!group) rows.set(endpoint, (group = []))
-      group.push(c.normal)
-      if (c.friction) group.push(c.u, c.v)
-    }
-  }
-  return rows
-}
 
 type Change = { linear: Vector3; first: Vector3; second: Vector3 }
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
@@ -116,28 +97,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     function speed() {
       return product(0, b.velocity) - product(0, a.velocity) + product(3, a.spin) + product(6, b.spin)
     }
-    // Use the original mount Jacobian for a simultaneous correction.
-    // ImpulseRow pushes its first body positively, hence the reversed order.
-    function equation(target: number, sign = 0, prior = 0, maxImpulse?: number) {
-      const direction = new Vector3().fromArray(basis, start + (angular ? 6 : 0))
-      if (sign < 0) direction.negate()
-      const normal = angular ? angularRow(b, a, direction) : impulseRow(b, a, rb, armA, direction)
-      normal.seedApplied(prior)
-      return {
-        normal,
-        target,
-        compliance: 0,
-        maxImpulse,
-        bilateral: sign === 0,
-        record() {
-          const change = normal.total() - prior
-          if (reaction) (angular ? reaction.couple : reaction.linear).addScaledVector(direction, change)
-          if (maxImpulse !== undefined) applied = normal.total() * diagonal
-          if (sign) stopped += sign * change * diagonal
-        },
-      }
-    }
-    return { diagonal, speed, error, angular, equation }
+    return { diagonal, speed, error, angular }
   }
   function axialRow(i: number) {
     const start = i * 22
@@ -188,12 +148,8 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     const speed = axial.speed()
     return speed - clamp(speed, lower(h), upper(h))
   }
-  // The scalar drive uses speed change. A coupled row uses physical
-  // impulse, so its compliance includes the projected inverse mass.
   let driveGain = 0,
-    driveTarget = 0,
     driveCap = 0
-  let restingKick: ContactTerms | undefined
   let driveLoad = 0,
     driveSpeed = 0
   function proposal(h: number, free: number, load = driveLoad) {
@@ -205,24 +161,6 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       motor!.maxEffort * axial!.diagonal,
     )
   }
-  function equations(h: number) {
-    const rows = locked.map((r) => r.equation(0))
-    if (axial && driveCap) {
-      // Rust updates the nonlinear tangent on each trial.
-      const target = integrated ? 0 : driveTarget / driveGain
-      const r = axial.equation(target, 0, applied / axial.diagonal, driveCap)
-      r.compliance = integrated ? 0 : axial.diagonal / (h * driveGain)
-      rows.push(r)
-    }
-    if (axial && limits && !(mode && !driveCap)) {
-      const load = stopped / axial.diagonal
-      rows.push(
-        axial.equation(lower(h), 1, Math.max(0, load)),
-        axial.equation(-upper(h), -1, Math.max(0, -load)),
-      )
-    }
-    return rows
-  }
   let projectedSpeed: number | undefined
   const speedBefore = observe && motor && axial ? axial.speed() : 0
   let applied = 0,
@@ -232,33 +170,6 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     basis,
     a,
     b,
-    coupledMotor(first: number) {
-      if (!integrated || !driveCap || !axial || !motor) return
-      const terms = restingKick ?? []
-      return {
-        values: [
-          first + locked.length,
-          axial.diagonal,
-          driveGain,
-          driveTarget,
-          driveSpeed,
-          axialAcceleration(axial.response),
-          motor.maxEffort * axial.diagonal,
-          applied,
-          stopped,
-          driveLoad,
-          Number(!!limits),
-          terms.length,
-        ],
-        terms,
-        commit(p: Float64Array, at: number) {
-          applied = p[at + 7]
-          stopped = p[at + 8]
-          driveLoad = p[at + 9]
-        },
-      }
-    },
-    equations,
     excess,
     get rotationError() {
       return jointRotationError(relative, config.type)
@@ -381,21 +292,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
           speedAfter: axial.speed(),
         })
     },
-    contactLoad(contacts?: ContactIndex) {
-      if (!axial || mode !== 'sustained' || !contacts) return
-      const { linear, first, second } = axial.response
-      const terms: { row: ContactRow; weight: number }[] = []
-      function collect(body: Body, angular: Vector3, sign: number) {
-        for (const row of contacts?.get(body) ?? []) {
-          const weight = row.project(body, linear, angular, sign)
-          if (weight) terms.push({ row, weight })
-        }
-      }
-      collect(a, first, -1)
-      collect(b, second, 1)
-      if (terms.length) return terms
-    },
-    velocityBlock(h: number, target?: number, terms?: ContactTerms) {
+    velocityBlock(h: number, target?: number) {
       // Predicted drives enforce stops during drift and the final solve.
       const axis =
         axial && (limits || target !== undefined) && !(target === undefined && mode) ? axial : undefined
@@ -412,16 +309,13 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       const coupled = !!(axis && motor && integrated && target !== undefined)
       driveCap = axis && motor && target !== undefined ? motor.maxEffort * h : 0
       driveGain = gain
-      driveTarget = drive
       driveSpeed = target ?? 0
-      restingKick = coupled ? terms : undefined
-      const load = restingKick ?? []
       return {
         a,
         b,
-        needsSlots: load.length > 0,
-        size: 15 + 22 * (locked.length + Number(!!observed)) + 2 * load.length,
-        pack(p: Float64Array, at: number, ids: BodyIds, slots: Map<ContactRow, number>) {
+        cap: driveCap,
+        size: 15 + 22 * (locked.length + Number(!!observed)),
+        pack(p: Float64Array, at: number, ids: BodyIds) {
           p.set(
             [
               ids.get(a)!,
@@ -438,18 +332,13 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
               driveSpeed,
               coupled ? axialAcceleration(axis!.response) : 0,
               coupled ? motor!.maxEffort * axis!.diagonal : 0,
-              load.length,
+              Number(coupled && mode === 'sustained'),
             ],
             at,
           )
           at += 15
           const length = 22 * (locked.length + Number(!!observed))
           p.set(length === basis.length ? basis : basis.subarray(0, length), at)
-          at += length
-          for (const { row, weight } of load) {
-            p[at++] = slots.get(row)!
-            p[at++] = weight
-          }
         },
         write(p: Float64Array, at: number) {
           p[at] = applied
@@ -477,34 +366,22 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
   }
 }
 
-type ContactTerms = { row: ContactRow; weight: number }[]
 type VelocityBlock = ReturnType<JointBlock['velocityBlock']>
 
-// Batch a complete interval. Only the coupled block corrections interrupt
-// the Rust iteration loop. Write their corrected velocities back on resume.
+// One call owns the complete interval, including simultaneous corrections.
 function jointIterations() {
   let batch: ReturnType<typeof variableBatch> | undefined
-  const slots = new Map<ContactRow, number>()
   return (
     h: number,
     blocks: VelocityBlock[],
     contacts: Contact[],
     refinements: number[],
     stats: RefinementStats & { velocityPasses: number; velocityLimitHits: number },
-    correct: (plan: Float64Array) => void,
   ) => {
     if (!blocks.length && !contacts.length) return
-    batch ??= variableBatch('joint_v3')
+    batch ??= variableBatch('joint_v4')
     const ids: BodyIds = new Map()
     indexContacts(contacts, ids)
-    if (contacts.length && blocks.some((block) => block.needsSlots)) {
-      for (let i = 0; i < contacts.length; i++) {
-        const c = contacts[i]
-        slots.set(c.normal, i * 4)
-        slots.set(c.u, i * 4 + 1)
-        slots.set(c.v, i * 4 + 2)
-      }
-    }
     const geometry = 9 + 66 * contacts.length
     let loads = geometry
     for (const block of blocks) {
@@ -514,80 +391,49 @@ function jointIterations() {
     }
     const jointState = loads + 4 * contacts.length + 6 * ids.size
     const trailer = jointState + 11 * blocks.length
-    const plan = trailer + 2 + refinements.length
-    let packet = batch.resize(plan + 1 + blocks.length + contacts.length)
+    const caps = trailer + 2 + refinements.length
+    const inertia = caps + blocks.length
+    const counters = inertia + 26 * ids.size
+    let packet = batch.resize(counters + 5)
     packet.set(refinements, trailer + 2)
-    const first = contacts.length || blocks.length > 1 ? 16 : 1
-    packet.set([contacts.length, ids.size, blocks.length, h, 0, first, refinements.length / 2, loads, 0])
+    const end = contacts.length ? 128 : blocks.length > 1 ? 16 : 1
+    packet.set([contacts.length, ids.size, blocks.length, h, 0, end, refinements.length / 2, loads, 0])
+    for (const [body, id] of ids) {
+      const at = inertia + 26 * (id - 1)
+      packInertia(body, packet, at)
+      body.orientation.toArray(packet, at + 22)
+    }
     let offset = geometry
     for (const block of blocks) {
-      block.pack(packet, offset, ids, slots)
+      block.pack(packet, offset, ids)
       offset += block.size
     }
-    if (slots.size) slots.clear()
-    // Refinements change impulses and velocities but preserve contact axes.
     packContactAxes(contacts, ids, packet, 9)
-    for (let i = 0; i < blocks.length; i++) blocks[i].write(packet, jointState + 11 * i)
-    for (;;) {
-      packContactState(contacts, ids, packet, loads)
-      const result = batch.run()
-      packet = batch.packet
-      if (result < 0) throw Error('Invalid rigid joint iteration packet')
-      readContacts(contacts, ids, packet, loads)
-      stats.normalBlocks += packet[trailer]
-      stats.peakFactorEntries = Math.max(stats.peakFactorEntries, packet[trailer + 1])
-      for (let i = 0; i < blocks.length; i++) blocks[i].read(packet, jointState + 11 * i)
-      if (packet[plan]) correct(packet.subarray(plan + 1, plan + 1 + packet[plan]))
-      if (!contacts.length) return
-      if (result || packet[5] === 128) {
-        stats.velocityPasses += result || 128
-        if (!result) stats.velocityLimitHits++
-        return
-      }
-      for (let i = 0; i < blocks.length; i++) blocks[i].write(packet, jointState + 11 * i)
-      packet[4] = 16
-      packet[5] = 128
-      packet[8] = 0
+    for (let i = 0; i < contacts.length; i++) packet[9 + 66 * i + 65] = Number(contacts[i].sustained)
+    for (let i = 0; i < blocks.length; i++) {
+      packet[caps + i] = blocks[i].cap
+      blocks[i].write(packet, jointState + 11 * i)
+    }
+    packContactState(contacts, ids, packet, loads)
+    const result = batch.run()
+    packet = batch.packet
+    if (result < 0) throw Error('Invalid rigid joint iteration packet')
+    readContacts(contacts, ids, packet, loads)
+    stats.normalBlocks += packet[trailer] + packet[counters]
+    stats.frictionBlocks += packet[counters + 1]
+    stats.peakFactorEntries = Math.max(
+      stats.peakFactorEntries,
+      packet[trailer + 1],
+      packet[counters + 2],
+    )
+    stats.peakFrictionEntries = Math.max(stats.peakFrictionEntries, packet[counters + 3])
+    stats.frictionBudgetHits += packet[counters + 4]
+    for (let i = 0; i < blocks.length; i++) blocks[i].read(packet, jointState + 11 * i)
+    if (contacts.length) {
+      stats.velocityPasses += result || 128
+      if (!result) stats.velocityLimitHits++
     }
   }
-}
-
-// Keep all constraints that share moving bodies in the same system.
-// Fixed supports do not couple otherwise independent mechanisms.
-function refineLocked(
-  plan: Float64Array,
-  h: number,
-  constraints: JointBlock[],
-  contacts: Contact[],
-  stats: RefinementStats,
-) {
-  // Signed one-based indices into joints followed by contacts. Negative
-  // entries start a component in the solver's breadth-first order.
-  let at = 0
-  while (at < plan.length) {
-    const group: JointBlock[] = [],
-      hits: Contact[] = []
-    do {
-      const index = Math.abs(plan[at++]) - 1
-      if (index < constraints.length) group.push(constraints[index])
-      else hits.push(contacts[index - constraints.length])
-    } while (at < plan.length && plan[at] > 0)
-    if (!correctIsland(group, h, hits, stats)) continue
-    if (stats && hits.length) {
-      if (hits.some((c) => c.friction > 0)) stats.frictionBlocks++
-      else stats.normalBlocks++
-    }
-  }
-}
-function correctIsland(group: JointBlock[], h: number, contacts: Contact[], stats: RefinementStats) {
-  const rows: ReturnType<JointBlock['equations']> = []
-  const motors: CoupledMotor[] = []
-  for (const c of group) {
-    const motor = c.coupledMotor(rows.length)
-    if (motor) motors.push(motor)
-    rows.push(...c.equations(h))
-  }
-  return correctRows(rows, contacts, stats, h, motors)
 }
 
 // A projection, final velocity solve and the next preparation can share
@@ -877,7 +723,6 @@ export function nativeJoints(
         [],
         [],
         stats,
-        (plan) => refineLocked(plan, h, constraints, [], stats),
       )
       kick(-h / 2)
       for (let i = 0; i < bodies.length; i++) {
@@ -913,32 +758,20 @@ export function nativeJoints(
             assembly,
           )
         : undefined
-      const resting = sustained && contacts.length ? restingRows(contacts) : undefined
       const blocks = active.map(({ j, acquire }) => {
         const constraint = acquire(observer, !!sink)
         return {
           joint: j,
           constraint,
           target: targets.get(j.name),
-          contactLoad: constraint.contactLoad(resting),
         }
       })
       iterate(
         h,
-        blocks.map(({ constraint, target, contactLoad }) =>
-          constraint.velocityBlock(h, target, contactLoad),
-        ),
+        blocks.map(({ constraint, target }) => constraint.velocityBlock(h, target)),
         contacts,
         refinements,
         stats,
-        (plan) =>
-          refineLocked(
-            plan,
-            h,
-            blocks.map((b) => b.constraint),
-            contacts,
-            stats,
-          ),
       )
       if (record)
         for (const { joint, constraint } of blocks) {
