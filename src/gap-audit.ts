@@ -1,7 +1,7 @@
 import { auditFrames, sampleShape } from './audit-frames.js'
 import { z } from 'zod'
 import { id } from './id.js'
-import { surfaceGaps, type surfaceGap } from './surface-gap.js'
+import { surfaceGaps, surfaceWitness, type surfaceGap } from './surface-gap.js'
 import { playbackFrames } from './playback-audit.js'
 import { sha256 } from './digest.js'
 import type { Model, Scene } from './types.js'
@@ -31,6 +31,8 @@ export function auditGaps(scene: Scene, args: z.output<typeof options>) {
 }
 export const glbGapOptions = z.strictObject({
   pairs: gapAuditShape.pairs,
+  continuous: z.boolean().default(false),
+  maxDepth: z.int().min(0).max(20).default(10),
   hz: z.number().positive().max(1000).default(120),
 })
 export async function auditGlbGaps(
@@ -38,11 +40,41 @@ export async function auditGlbGaps(
   input: z.input<typeof glbGapOptions>,
   module?: WebAssembly.Module,
 ) {
-  const { pairs, hz } = glbGapOptions.parse(input)
+  const { pairs, hz, continuous, maxDepth } = glbGapOptions.parse(input)
   const ids = new Set(pairs.flatMap((p) => [p.first, p.second]))
   const playback = await playbackFrames(bytes, ids, hz, module)
   const result = await measure(playback, pairs, module)
-  return { ...result, hz: playback.hz, duration: playback.duration, sha256: sha256(bytes) }
+  const sweep = continuous
+    ? intervalReport(playback.gapIntervals(pairs, maxDepth), pairs, maxDepth)
+    : undefined
+  return {
+    ...result,
+    ...(sweep && { continuous: sweep }),
+    passed: result.passed && (sweep?.passed ?? true),
+    hz: playback.hz,
+    duration: playback.duration,
+    sha256: sha256(bytes),
+  }
+}
+function intervalReport(out: Float64Array, pairs: z.output<typeof rule>[], maxDepth: number) {
+  const results = pairs.map((limits, i) => {
+    const j = 15 * i
+    const status = out[j] > 0 ? 'clear' : out[j] < 0 ? 'violation' : 'unresolved'
+    const sample = out[j + 4]
+    return {
+      limits,
+      status,
+      evaluations: out[j + 1],
+      ...(status !== 'clear' && {
+        interval: [out[j + 2], out[j + 3]],
+        ...(sample >= 0 && {
+          movementBoundMm: out[j + 5],
+          witness: { sample, ...surfaceWitness(out, j + 6, limits) },
+        }),
+      }),
+    }
+  })
+  return { maxDepth, passed: results.every((r) => r.status === 'clear'), results }
 }
 type Pose = { model: Model }
 async function measure(

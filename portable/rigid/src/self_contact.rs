@@ -98,7 +98,7 @@ fn check(mut input: &[f64]) -> Result<[f64; 4], i32> {
     {
         return Err(-1);
     }
-    let (mut faces, collapsed) = surface(xyz, indices);
+    let (mut faces, collapsed) = surface(xyz, indices, false);
     let mut nodes = Vec::new();
     let root = build(&mut nodes, &mut faces, 0);
     let mut q = Query {

@@ -481,7 +481,7 @@ test('GLB clearance uses moving morph vertices on native and WebAssembly', async
     },
   })
   const bytes = await glb(frame, { motion: { fps: 4 } })
-  const options = { hz: 8, pairs: [{ first: 'front', second: 'probe', min: 0.1 }] }
+  const options = { continuous: true, hz: 8, pairs: [{ first: 'front', second: 'probe', min: 0.1 }] }
   const report = await auditGlbGaps(bytes, options)
   assert.deepEqual(report, await auditGlbGaps(bytes, options, wasm))
   const { closest, farthest } = report.results[0]

@@ -5,7 +5,7 @@ use crate::geometry::{add, cross, dot, norm2, sub, V};
 use crate::mesh_packet::{integer, meshes, take, transform};
 use crate::triangle_tree::{build, surface, Bounds, Face, Node};
 
-struct Tree {
+pub(crate) struct Tree {
     xyz: Vec<f64>,
     faces: Vec<Face>,
     nodes: Vec<Node>,
@@ -32,6 +32,7 @@ impl Best {
     // minima (including endpoints). Run both ways for each face pair.
     fn project(&mut self, a: [V; 3], b: [V; 3], i: usize, j: usize, reverse: bool) {
         let n = cross(sub(b[1], b[0]), sub(b[2], b[0]));
+        let normal_sq = norm2(n);
         let inside =
             |p: V| (0..3).all(|k| dot(&n, &cross(sub(b[(k + 1) % 3], b[k]), sub(p, b[k]))) >= 0.);
         for k in 0..3 {
@@ -53,13 +54,19 @@ impl Best {
                     self.record(p, q, i, j)
                 }
             };
-            let q = add(p, n, -h / norm2(n));
-            if inside(q) {
-                consider(q)
+            if normal_sq > 0. {
+                let q = add(p, n, -h / normal_sq);
+                if inside(q) {
+                    consider(q)
+                }
             }
             for l in 0..3 {
                 let d = sub(b[(l + 1) % 3], b[l]);
-                let t = (dot(&sub(p, b[l]), &d) / norm2(d)).clamp(0., 1.);
+                let t = if norm2(d) > 0. {
+                    (dot(&sub(p, b[l]), &d) / norm2(d)).clamp(0., 1.)
+                } else {
+                    0.
+                };
                 consider(add(b[l], d, t));
             }
         }
@@ -127,6 +134,34 @@ impl Best {
     }
 }
 
+impl Tree {
+    pub(crate) fn new(xyz: Vec<f64>, indices: &[f64], include_collapsed: bool) -> Option<Self> {
+        if xyz.iter().any(|x| !x.is_finite() || x.abs() > 1e30) {
+            return None;
+        }
+        let (mut faces, _) = surface(&xyz, indices, include_collapsed);
+        if faces.is_empty() {
+            return None;
+        }
+        let mut nodes = Vec::new();
+        build(&mut nodes, &mut faces, 0);
+        Some(Self { xyz, faces, nodes })
+    }
+    pub(crate) fn distance(&self, b: &Tree, budget: &mut usize) -> Option<[f64; 9]> {
+        let a = self;
+        let mut best = Best {
+            sq: f64::INFINITY,
+            result: [0.; 9],
+        };
+        best.visit(a, b, a.nodes.len() - 1, b.nodes.len() - 1, budget)?;
+        if !best.sq.is_finite() {
+            return None;
+        }
+        best.result[0] = best.sq.sqrt();
+        Some(best.result)
+    }
+}
+
 fn solve(mut p: &[f64]) -> Option<Vec<f64>> {
     let h = take(&mut p, 3)?;
     let count = integer(h[0])?;
@@ -147,16 +182,7 @@ fn solve(mut p: &[f64]) -> Option<Vec<f64>> {
             .chunks_exact(3)
             .flat_map(|v| transform(&row[2..], v))
             .collect();
-        if xyz.iter().any(|x| !x.is_finite() || x.abs() > 1e30) {
-            return None;
-        }
-        let (mut faces, _) = surface(&xyz, indices);
-        if faces.is_empty() {
-            return None;
-        }
-        let mut nodes = Vec::new();
-        build(&mut nodes, &mut faces, 0);
-        trees.push(Tree { xyz, faces, nodes })
+        trees.push(Tree::new(xyz, indices, false)?);
     }
     let mut out = Vec::new();
     let mut budget = 20_000_000usize;
@@ -166,16 +192,7 @@ fn solve(mut p: &[f64]) -> Option<Vec<f64>> {
         }
         let a = trees.get(integer(pair[0])?)?;
         let b = trees.get(integer(pair[1])?)?;
-        let mut best = Best {
-            sq: f64::INFINITY,
-            result: [0.; 9],
-        };
-        best.visit(a, b, a.nodes.len() - 1, b.nodes.len() - 1, &mut budget)?;
-        if !best.sq.is_finite() {
-            return None;
-        }
-        best.result[0] = best.sq.sqrt();
-        out.extend(best.result)
+        out.extend(a.distance(b, &mut budget)?)
     }
     Some(out)
 }

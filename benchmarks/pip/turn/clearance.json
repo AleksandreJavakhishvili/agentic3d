@@ -1405,6 +1405,228 @@
       }
     }
   ],
+  "continuous": {
+    "maxDepth": 10,
+    "passed": true,
+    "results": [
+      {
+        "limits": {
+          "first": "head_67",
+          "second": "brush_11",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "head_67",
+          "second": "brush_12",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "whiskerFan_90",
+          "second": "brush_11",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "whiskerFan_90",
+          "second": "brush_12",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "whiskerFan_91",
+          "second": "brush_11",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "whiskerFan_91",
+          "second": "brush_12",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "whiskerFan_92",
+          "second": "brush_11",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "whiskerFan_92",
+          "second": "brush_12",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "cheek_93",
+          "second": "brush_11",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "cheek_93",
+          "second": "brush_12",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "ear_86",
+          "second": "brush_11",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "ear_86",
+          "second": "brush_12",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "head_67",
+          "second": "envelope_44",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "head_67",
+          "second": "mitten_57",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "head_67",
+          "second": "mitten_63",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "cheek_75",
+          "second": "envelope_44",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "cheek_75",
+          "second": "mitten_57",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "cheek_75",
+          "second": "mitten_63",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "cheek_93",
+          "second": "envelope_44",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "cheek_93",
+          "second": "mitten_57",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "cheek_93",
+          "second": "mitten_63",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "muzzle_104",
+          "second": "envelope_44",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "muzzle_104",
+          "second": "mitten_57",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      },
+      {
+        "limits": {
+          "first": "muzzle_104",
+          "second": "mitten_63",
+          "min": 0.1
+        },
+        "status": "clear",
+        "evaluations": 151
+      }
+    ]
+  },
   "hz": 96,
   "duration": 1.5625,
   "sha256": "4abc9fc2d63ae988d4feb0af57d7e696f8a3ecbcc0d752de75dc768f503d808e"

@@ -102,6 +102,7 @@ const trajectory = {
 const clearances = (moving, obstacles) =>
   moving.flatMap((first) => obstacles.map((second) => ({ first, second, min: 0.1 })))
 const gaps = {
+  continuous: true,
   hz: 96,
   pairs: [
     ...clearances(
@@ -201,6 +202,8 @@ const report = {
   restDriftMm: binding.driftMm,
   attachmentCount: children.length,
   contactPins: pins.length,
+  boundedPairs: clearance.continuous.results.filter((r) => r.status === 'clear').length,
+  intervalEvaluations: clearance.continuous.results.reduce((n, r) => n + r.evaluations, 0),
   gapMeasurements: clearance.samples.length * gaps.pairs.length,
   closest,
   samples,

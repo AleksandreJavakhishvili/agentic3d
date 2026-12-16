@@ -73,7 +73,7 @@ pub(super) fn build(nodes: &mut Vec<Node>, faces: &mut [Face], start: usize) -> 
     nodes.len() - 1
 }
 
-pub(super) fn surface(xyz: &[f64], indices: &[f64]) -> (Vec<Face>, usize) {
+pub(super) fn surface(xyz: &[f64], indices: &[f64], include_collapsed: bool) -> (Vec<Face>, usize) {
     let mut faces = Vec::with_capacity(indices.len() / 3);
     let mut collapsed = 0;
     for (id, idx) in indices.chunks_exact(3).enumerate() {
@@ -86,7 +86,9 @@ pub(super) fn surface(xyz: &[f64], indices: &[f64]) -> (Vec<Face>, usize) {
         let [u, v, _] = edges(points);
         if norm2(cross(u, v)) == 0. {
             collapsed += 1;
-            continue;
+            if !include_collapsed {
+                continue;
+            }
         }
         for p in points {
             face.bounds.include(p)

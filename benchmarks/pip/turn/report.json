@@ -2,6 +2,8 @@
   "restDriftMm": 3.552713678800501e-15,
   "attachmentCount": 61,
   "contactPins": 130,
+  "boundedPairs": 24,
+  "intervalEvaluations": 3624,
   "gapMeasurements": 3624,
   "closest": {
     "sample": 0.5416666666666666,

@@ -24,16 +24,20 @@ export function surfaceGaps(
     minSize: pairs.length * 9,
   })
   if (task.run()) throw Error('No measurable surface or gap query exceeds mesh budget')
-  const out = task.packet
+  return pairs.map((pair, i) => surfaceWitness(task.packet, 9 * i, pair))
+}
+export function surfaceWitness(
+  out: ArrayLike<number>,
+  j: number,
+  { first, second }: { first: string; second: string },
+) {
   const point = (j: number): [number, number, number] => [out[j], out[j + 1], out[j + 2]]
-  return pairs.map(({ first, second }, i) => {
-    const j = 9 * i
-    return {
-      distance: out[j],
-      first: { name: first, triangle: out[j + 1], point: point(j + 3) },
-      second: { name: second, triangle: out[j + 2], point: point(j + 6) },
-    }
-  })
+
+  return {
+    distance: out[j],
+    first: { name: first, triangle: out[j + 1], point: point(j + 3) },
+    second: { name: second, triangle: out[j + 2], point: point(j + 6) },
+  }
 }
 export function surfaceGap(model: Model, first: string, second: string) {
   return surfaceGaps(model, [{ first, second }])[0]

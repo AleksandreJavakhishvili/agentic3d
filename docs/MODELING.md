@@ -251,6 +251,7 @@ Use `audit_glb_gaps` to check a baked animation through the CLI or MCP. The SDK 
 import { readFileSync } from 'node:fs'
 import { auditGlbGaps } from './src/sdk.js'
 const gaps = {
+  continuous: true,
   hz: 96,
   pairs: [{ first: 'muzzle_104', second: 'envelope_44', min: 0.1 }],
 }
@@ -262,7 +263,11 @@ For an open project, call `studio.call('audit_glb_gaps', { revision, motion: { f
 
 The native and WebAssembly kernels share the triangle search with source gap checks. The GLB reader interpolates rigid transforms and morph targets. The audit includes both endpoints, rounds the requested frequency to whole intervals, and reports the actual rate. Choose 3–600 poses and at most 4,096 pair measurements. The Rust kernel skips collapsed triangles, requires measurable surfaces, and limits each pose to six million position and index entries across instances and twenty million search steps.
 
-These are unsigned surface distances. Use a positive minimum to reject contact and surface crossings. Closed shells can contain one another without touching. The check covers only selected pairs at sampled times. Use separate checks for intended joins and consider denser sampling for fast movement.
+These are unsigned surface distances. Use a positive minimum to reject contact and surface crossings. Closed shells can contain one another without touching. Only listed pairs are checked. Without `continuous`, the result covers sampled times only.
+
+With `continuous: true`, Rust additionally splits playback at transform and morph keys. Within each interval it measures the midpoint gap and bounds how far either surface can move from that pose. The bound includes parent rotation, translation, scale and linear morph blending. STEP tracks hold until the next key. The last pose is evaluated separately. The interval search keeps collapsed triangles as segments or points so that the same vertices participate throughout.
+
+Inspect `continuous.results` for each pair. A `clear` result means the numerical bounds fit the requested limits. A `violation` includes a measured witness in seconds and mm. An `unresolved` interval means the search could not establish clearance. Both latter states reject the candidate. Subdivision stops at `maxDepth` (default 10, range 0–20), 65,536 pair evaluations or a shared work budget. Fast motion near a tight limit can exhaust this budget even on valid clips. The sampled extrema remain observations. These floating-point bounds apply to the supported LINEAR and STEP playback model and have no formal proof.
 
 ## Mesh fusion
 

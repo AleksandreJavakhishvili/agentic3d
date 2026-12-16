@@ -115,6 +115,45 @@ const ID: Frame = Frame {
     origin: [0.; 3],
     axes: [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
 };
+pub(crate) mod interval;
+
+fn read_nodes<'a>(p: &mut &'a [f64], count: usize) -> Option<Vec<Node<'a>>> {
+    let mut nodes = Vec::new();
+    for i in 0..count {
+        let record = take(p, 7)?;
+        let parent = integer(record[0])?;
+        let lo = vec3(&record[1..]);
+        let hi = vec3(&record[4..]);
+        let half = scale(sub(hi, lo), 0.5);
+        if parent > i || half.iter().any(|v| *v < 0.) {
+            return None;
+        }
+        nodes.push(Node {
+            parent,
+            center: add(lo, half, 1.),
+            half,
+            position: Track::channels(p, 3)?,
+            rotation: Track::rotation(p)?,
+            size: Track::channels(p, 3)?,
+        });
+    }
+    Some(nodes)
+}
+fn place(parent: Frame, n: &Node, time: f64) -> Option<Frame> {
+    let origin = parent.at(parent.origin, n.position.sample(time));
+    let q = normalize(n.rotation.sample(time));
+    let s = n.size.sample::<3>(time);
+    let axes = std::array::from_fn(|k| parent.at([0.; 3], rotate(q, scale(ID.axes[k], s[k]))));
+    if origin
+        .iter()
+        .chain(axes.iter().flatten())
+        .any(|x| !x.is_finite() || x.abs() > 1e20)
+        || axes.iter().any(|&v| length(v) == 0.)
+    {
+        return None;
+    }
+    Some(Frame { origin, axes })
+}
 // [node count, sample count, rule count, tolerance mm, sample times...],
 // nodes [parent (0 = root), min, max, three (count, step, times, values)],
 // rules [kind, object, joint A, joint B] using one-based indices.
@@ -139,25 +178,7 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
     if times[0] != 0. || times.windows(2).any(|w| w[0] >= w[1]) {
         return None;
     }
-    let mut nodes = Vec::new();
-    for i in 0..count {
-        let record = take(&mut p, 7)?;
-        let parent = integer(record[0])?;
-        let lo = vec3(&record[1..]);
-        let hi = vec3(&record[4..]);
-        let half = scale(sub(hi, lo), 0.5);
-        if parent > i || half.iter().any(|v| *v < 0.) {
-            return None;
-        }
-        nodes.push(Node {
-            parent,
-            center: add(lo, half, 1.),
-            half,
-            position: Track::channels(&mut p, 3)?,
-            rotation: Track::rotation(&mut p)?,
-            size: Track::channels(&mut p, 3)?,
-        });
-    }
+    let nodes = read_nodes(&mut p, count)?;
     // Kind 6 stores [sample index, point index]. Target centers in
     // authoring millimetres (Z up) follow the fixed-size rules.
     let records = take(&mut p, 4 * rules)?;
@@ -193,20 +214,7 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
                 travel[i + 1] = travel[n.parent] + n.rotation.angular_travel(times[step - 1], time);
             }
             let parent = world[n.parent];
-            let origin = parent.at(parent.origin, n.position.sample(time));
-            let q = normalize(n.rotation.sample(time));
-            let s = n.size.sample::<3>(time);
-            let axes =
-                std::array::from_fn(|k| parent.at([0.; 3], rotate(q, scale(ID.axes[k], s[k]))));
-            if origin
-                .iter()
-                .chain(axes.iter().flatten())
-                .any(|x| !x.is_finite() || x.abs() > 1e20)
-                || axes.iter().any(|&v| length(v) == 0.)
-            {
-                return None;
-            }
-            world[i + 1] = Frame { origin, axes };
+            world[i + 1] = place(parent, n, time)?;
         }
         if step == 0 {
             start.copy_from_slice(&world);

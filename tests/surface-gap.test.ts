@@ -286,3 +286,87 @@ test('GLB clearance detects a shortcut through a rigid obstacle and rejects the 
   const rejected = await studio.call('optimize_motion', { revision, candidates: [1], gaps })
   assert.equal(rejected.selected, null)
 })
+
+test('interval clearance catches a crossing missed by the grid and respects STEP holds', async () => {
+  const scene = {
+    ...example,
+    parts: { moving: block, obstacle: block },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.moving.position',
+          keys: [
+            { time: 0, value: [-5, 0, 0] },
+            { time: 1, value: [15, 0, 0] },
+          ],
+        },
+      ],
+    },
+  }
+  const frame = evaluate(scene)
+  const bytes = await glb(frame, { motion: { fps: 1 }, shot: false })
+  const gaps = { pairs: [{ first: 'moving', second: 'obstacle', min: 0.1 }], hz: 2, continuous: true }
+  assert.equal((await auditGlbGaps(bytes, { ...gaps, continuous: false })).passed, true)
+  const limited = await auditGlbGaps(bytes, { ...gaps, maxDepth: 0 })
+  assert.equal(limited.passed, false)
+  assert.equal(limited.continuous?.results[0].status, 'unresolved')
+  const report = await auditGlbGaps(bytes, gaps)
+  assert.equal(report.passed, false)
+  const hit = report.continuous!.results[0]
+  assert.equal(hit.status, 'violation')
+  assert.equal(hit.witness?.sample, 0.25)
+  assert.ok(hit.witness!.distance < 0.1)
+  assert.deepEqual(
+    report,
+    await auditGlbGaps(bytes, gaps, new WebAssembly.Module(readFileSync(rigidWasmFile))),
+  )
+  const held = await glb(frame, { motion: { fps: 1, interpolation: 'STEP' }, shot: false })
+  assert.equal((await auditGlbGaps(held, gaps)).passed, true)
+  const studio = openStudio()
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Crossing',
+    scene: JSON.parse(JSON.stringify(scene)),
+  })
+  const optimized = await studio.call('optimize_motion', { revision, candidates: [1], gaps })
+  assert.equal(optimized.selected, null)
+  assert.ok('gaps' in optimized.results[0])
+  assert.equal(optimized.results[0].gaps?.continuous?.results[0].status, 'violation')
+})
+test('interval clearance follows the parent arc', async () => {
+  const frame = evaluate({
+    ...example,
+    parts: {
+      pivot: block,
+      moving: { ...block, parent: 'pivot', position: [10, 0, 0] },
+      obstacle: { ...block, position: [8.660254, 5, 0] },
+      anchor: { ...block, dimensions: [0.1, 0.1, 0.1], position: [-8.660254, -5, 0] },
+    },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.pivot.rotation',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 1, value: [0, 0, 120] },
+          ],
+        },
+      ],
+    },
+  })
+  const bytes = await glb(frame, { motion: { fps: 1 }, shot: false })
+  const report = await auditGlbGaps(bytes, {
+    pairs: [
+      { first: 'moving', second: 'obstacle', min: 0.1 },
+      { first: 'moving', second: 'anchor', max: 18.6 },
+    ],
+    hz: 2,
+    continuous: true,
+  })
+  assert.equal(report.results[1].failures, 0)
+  assert.equal(report.continuous?.results[1].status, 'violation')
+  assert.equal(report.results[0].failures, 0)
+  assert.equal(report.continuous?.results[0].status, 'violation')
+})

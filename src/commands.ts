@@ -901,7 +901,7 @@ export const commands = {
     },
   ),
   audit_glb_gaps: command(
-    'Measure unsigned surface distances on sampled GLB playback. Use a positive minimum to reject contacts and crossings.',
+    'Measure unsigned surface distances on GLB playback. Set continuous to check between samples and reject unresolved intervals. Use a positive minimum to reject contacts and crossings.',
     { ...playbackInput, ...glbGapOptions.shape },
     async (store, args) => {
       const { revision, bytes, checks } = await bakeForAudit(store, args)

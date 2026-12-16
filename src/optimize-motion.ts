@@ -102,7 +102,12 @@ export async function optimizeMotion(
         bytes: bytes.byteLength,
         sha256: audit?.sha256 ?? path?.sha256 ?? distances?.sha256 ?? sha256(bytes),
         ...(distances && {
-          gaps: { passed: distances.passed, hz: distances.hz, results: distances.results },
+          gaps: {
+            passed: distances.passed,
+            hz: distances.hz,
+            results: distances.results,
+            ...(distances.continuous && { continuous: distances.continuous }),
+          },
         }),
         passed:
           (distances?.passed ?? true) &&

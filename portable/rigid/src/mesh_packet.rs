@@ -33,7 +33,13 @@ pub fn transform(m: &[f64], p: &[f64]) -> V {
     std::array::from_fn(|i| m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i])
 }
 
-fn blend(base: &[f64], deltas: &[f64], active: &[(usize, f64)], count: usize, vertex: usize) -> V {
+pub(crate) fn blend(
+    base: &[f64],
+    deltas: &[f64],
+    active: &[(usize, f64)],
+    count: usize,
+    vertex: usize,
+) -> V {
     let mut point = crate::geometry::vec3(base);
     for &(k, w) in active {
         let start = (k * count + vertex) * 3;
