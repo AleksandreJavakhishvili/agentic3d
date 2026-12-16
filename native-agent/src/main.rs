@@ -98,8 +98,13 @@ fn tools() -> Vec<Value> {
         "text":{"type":"string","minLength":1,"maxLength":8000000}
     }),&["base","label","name","text"]);
     let changes = json!({"type":"object","properties":{"assets":assets,"physics":{"type":["object","null"]},"animation":{"type":["object","null"]},"parameters":{"type":"object"},"shapes":{"type":"object"},"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
+    let axis = json!({"type":"number","minimum":-1,"maximum":1});
+    let control = json!({"type":"object","description":"Directional control for one dynamic body. Input ticks must sum to steps.","properties":{
+        "target":{"type":"string"},"speed":{"type":"number","exclusiveMinimum":0,"maximum":10000},"response":{"type":"number","exclusiveMinimum":0,"maximum":60,"default":10},
+        "inputs":{"type":"array","minItems":1,"maxItems":10000,"items":{"type":"object","properties":{"ticks":{"type":"integer","minimum":1,"maximum":600},"x":axis,"y":axis,"action":{"const":false}},"required":["ticks","x","y"],"additionalProperties":false}}
+    },"required":["target","speed","inputs"],"additionalProperties":false});
     add("simulate","Step a saved native rigid scene (spheres, boxes and cylinders with CCD, scheduled forces, impulses and rotation locks). Returns poses, velocities, contacts, solver counters and a final render patch when within scene bounds. Read only.",
-        json!({"revision":rev,"changes":changes,"steps":{"type":"integer","minimum":1,"maximum":10000},"stride":{"type":"integer","minimum":1,"maximum":10000,"description":"Sample every N ticks. Defaults to the last tick. Initial and final frames always included."}}),&["steps"]);
+        json!({"revision":rev,"changes":changes,"control":control,"steps":{"type":"integer","minimum":1,"maximum":10000},"stride":{"type":"integer","minimum":1,"maximum":10000,"description":"Sample every N ticks. Defaults to the last tick. Initial and final frames always included."}}),&["steps"]);
     let seconds = json!({"type":"number","minimum":0,"description":"Playback seconds"});
     add(
         "sample",
@@ -110,7 +115,7 @@ fn tools() -> Vec<Value> {
     add(
         "export_glb",
         "Export GLB without the shot. Use motion.fps for authored tracks, motion.steps for native physics at every substep, or time for a still. Default is the authored rest pose.",
-        json!({"revision":rev,"changes":changes,"time":seconds,"motion":{"type":"object","maxProperties":1,"properties":{"fps":{"type":"integer","minimum":1,"maximum":240},"steps":{"type":"integer","minimum":1,"maximum":10000}},"additionalProperties":false}}),
+        json!({"revision":rev,"changes":changes,"time":seconds,"motion":{"type":"object","oneOf":[{"required":["steps"],"not":{"required":["fps"]}},{"not":{"anyOf":[{"required":["steps"]},{"required":["control"]}]}}],"properties":{"control":control,"fps":{"type":"integer","minimum":1,"maximum":240},"steps":{"type":"integer","minimum":1,"maximum":10000}},"additionalProperties":false}}),
         &[],
     );
     add("render","Trace a sampled scene with the native CPU renderer. Optional changes affect only the saved shot.",scene::render::schema(&rev,&changes),&[]);

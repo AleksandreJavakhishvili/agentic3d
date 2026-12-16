@@ -185,8 +185,8 @@ pub(super) fn encode(
                 add(name, rotation, input, output, mode);
             }
         }
-        Motion::Physics(steps) => {
-            let mut run = crate::scene::physics::Run::new(scene, steps)?;
+        Motion::Physics(steps, control) => {
+            let mut run = crate::scene::physics::Run::new(scene, steps, control)?;
             let count = steps * run.substeps() + 1;
             // One shared clock for every moving part. Preserve substep impacts
             // without converting the solver's quaternions through Euler angles.

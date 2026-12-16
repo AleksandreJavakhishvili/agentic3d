@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { createSession, runInputs } from '../src/game/session.ts'
 import { evaluate } from '../src/scene.ts'
 import { intervalLayout } from '../src/physics/world.ts'
 import { openPhysics } from '../src/physics.ts'
@@ -117,6 +118,18 @@ const addon = nativeRigid(),
   nativeStep = addon.world_v3
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
 const browser = variableBatch('world_v3', wasm)
+const nativeController = addon.controller_v1
+let controllerTicks = 0
+const directional = fixedBatch('controller_v1', 8, wasm)
+addon.controller_v1 = (packet) => {
+  directional.packet.set(packet)
+  const status = nativeController(packet)
+  assert.equal(status, 0)
+  assert.equal(directional.run(), status)
+  compare(directional.packet, packet, 'directional')
+  controllerTicks++
+  return status
+}
 const nativeImpulse = addon.impulse_v1
 const impulse = fixedBatch('impulse_v1', 42, wasm)
 let impulses = 0
@@ -342,8 +355,47 @@ try {
     for (const body of Object.values(scene.physics.bodies)) body.ccd = false
     await check(scene, 3)
   }
-  console.log(JSON.stringify({ scenes: base - 1, ticks, intervals, impulses, peak }))
+  const cargo = JSON.parse(readFileSync(new URL('../examples/cargo-push.json', import.meta.url)))
+  const { inputs } = JSON.parse(
+    readFileSync(new URL('../examples/replays/cargo-push.json', import.meta.url)),
+  )
+  const { game, ...scene } = cargo
+  base = run('replace', { base, scene, label: scene.name, select: [] }).revision
+  const target = game.player
+  for (const sequence of [
+    inputs,
+    [
+      { x: 1, y: -1, ticks: 25 },
+      { x: -0.25, y: 0.4, ticks: 40 },
+      { x: 0, y: 0, ticks: 20 },
+    ],
+  ]) {
+    const control = { target, ...game.entities[target].controller, inputs: sequence }
+    const steps = sequence.reduce((sum, r) => sum + r.ticks, 0)
+    const result = run('simulate', { steps, stride: 1, control })
+    const { asset } = run('export_glb', { motion: { steps, control } })
+    await checkClip(asset, scene, result)
+    const session = await createSession(evaluate(cargo))
+    try {
+      runInputs(session, sequence, (tick) => {
+        const state = session.snapshot()
+        for (const name of [target, 'crate'])
+          compare(state.transforms[name].slice(12, 15), result.frames[tick].motion[name].centerMm, name)
+        ticks++
+        return false
+      })
+      if (sequence === inputs) {
+        assert.equal(session.snapshot().status, 'won')
+        assert.equal(result.contactSpans.find((s) => s.pair.join('/') === 'crate/dock').firstStep, 165)
+      }
+    } finally {
+      session.free()
+    }
+  }
+  assert.equal(controllerTicks, 250)
+  console.log(JSON.stringify({ scenes: base - 1, ticks, intervals, impulses, controllerTicks, peak }))
 } finally {
+  addon.controller_v1 = nativeController
   addon.impulse_v1 = nativeImpulse
   addon.world_v3 = nativeStep
   rmSync(home, { recursive: true, force: true })

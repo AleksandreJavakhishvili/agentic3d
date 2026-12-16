@@ -1,3 +1,4 @@
+pub(crate) mod control;
 use super::{
     json, parse, present, quaternion, records, Names, Object, Scene, Shape, Value, Vector,
 };
@@ -302,9 +303,14 @@ pub(super) struct Run<'a> {
     config: &'a Config,
     pub h: f64,
     schedule: Schedule<'a>,
+    playback: Option<control::Playback>,
 }
 impl<'a> Run<'a> {
-    pub fn new(scene: &'a Scene, steps: u64) -> Result<Self, String> {
+    pub fn new(
+        scene: &'a Scene,
+        steps: u64,
+        control: Option<control::Recording>,
+    ) -> Result<Self, String> {
         let Object(config) = scene.physics.as_ref().ok_or("Missing physics settings")?;
         let (names, world) = config.world(scene)?;
         let n = names.len() as u64;
@@ -313,6 +319,7 @@ impl<'a> Run<'a> {
             return Err("Simulation budget exceeded. Reduce bodies or steps.".into());
         }
         Ok(Self {
+            playback: control.map(|c| c.bind(&names, &world, steps)).transpose()?,
             schedule: Schedule::new(config, &names),
             names,
             world,
@@ -321,6 +328,9 @@ impl<'a> Run<'a> {
         })
     }
     pub fn prepare_tick(&mut self, tick: u64) -> Result<(), &'static str> {
+        if let Some(player) = &mut self.playback {
+            player.apply(&mut self.world, self.config.dt)?;
+        }
         self.schedule.prepare(&mut self.world, tick)
     }
     pub fn substeps(&self) -> u64 {
@@ -333,18 +343,16 @@ pub(crate) fn simulate(
     source: &Value,
     steps: u64,
     stride: u64,
+    control: Option<control::Recording>,
 ) -> Result<Value, String> {
     if !(1..=10000).contains(&steps) || !(1..=10000).contains(&stride) {
         return Err("Expected steps and stride in 1..10000".into());
     }
     let scene = parse(&source.to_string())?;
-    let Run {
-        names,
-        mut world,
-        mut schedule,
-        config,
-        h,
-    } = Run::new(&scene, steps)?;
+    let mut run = Run::new(&scene, steps, control)?;
+    let names = run.names.clone();
+    let config = run.config;
+    let h = run.h;
     if names.len() as u64 * (1 + steps.div_ceil(stride)) > 10000 {
         return Err("Simulation sample budget exceeded. Increase stride.".into());
     }
@@ -357,7 +365,8 @@ pub(crate) fn simulate(
     for tick in 0..=steps {
         contacts.clear();
         if tick > 0 {
-            schedule.prepare(&mut world, tick)?;
+            run.prepare_tick(tick)?;
+            let world = &mut run.world;
             for _ in 0..config.substeps {
                 world.step_observed(h, |w, _| budget(w, names.len()))?;
                 for (a, b) in world.contacts() {
@@ -388,6 +397,7 @@ pub(crate) fn simulate(
         if pairs > 20000 {
             return Err("Contact output budget exceeded. Increase stride.".into());
         }
+        let world = &run.world;
         let mut motion = json!({});
         for (&name, b) in names.iter().zip(world.bodies()) {
             motion[name] = json!({"centerMm":b.position,"orientation":b.orientation,"velocityMmS":b.velocity,"spinRadS":b.spin});
@@ -396,6 +406,7 @@ pub(crate) fn simulate(
             json!({"step":tick,"time":tick as f64*config.dt,"motion":motion,"contacts":contacts}),
         );
     }
+    let world = &run.world;
     let mut parts = json!({});
     for (&name, b) in names.iter().zip(world.bodies()) {
         if b.mass.is_some() {
@@ -425,6 +436,32 @@ mod tests {
     use super::*;
     const TRAY: &str = include_str!("../../../examples/native-tray.json");
     #[test]
+    fn controller_targets_and_input_limits() {
+        let scene: Value = serde_json::from_str(TRAY).unwrap();
+        let input = json!({"target":"marble","speed":80,"inputs":[{"x":1,"y":0,"ticks":3}]});
+        let play = |v| simulate(1, &scene, 3, 1, Some(serde_json::from_value(v).unwrap()));
+        let result = play(input.clone()).unwrap();
+        assert_ne!(
+            result["frames"][1]["motion"]["marble"],
+            simulate(1, &scene, 3, 1, None).unwrap()["frames"][1]["motion"]["marble"]
+        );
+        for (path, value) in [
+            ("/target", json!("tray")),
+            ("/target", json!("missing")),
+            ("/speed", json!(0)),
+            ("/inputs/0/ticks", json!(2)),
+            ("/inputs/0/ticks", json!(4)),
+            ("/inputs/0/x", json!(1.01)),
+        ] {
+            let mut bad = input.clone();
+            *bad.pointer_mut(path).unwrap() = value;
+            assert!(play(bad).is_err(), "{path}");
+        }
+        let mut action = input;
+        action["inputs"][0]["action"] = json!(true);
+        assert!(play(action).is_err());
+    }
+    #[test]
     fn unsupported_or_ambiguous_settings_are_rejected() {
         for (path, value) in [
             ("/physics/backend", json!("rapier")),
@@ -436,14 +473,14 @@ mod tests {
         ] {
             let mut scene: Value = serde_json::from_str(TRAY).unwrap();
             *scene.pointer_mut(path).unwrap() = value;
-            assert!(simulate(1, &scene, 1, 1).is_err(), "{path}");
+            assert!(simulate(1, &scene, 1, 1, None).is_err(), "{path}");
         }
         let mut scene: Value = serde_json::from_str(TRAY).unwrap();
         scene["physics"]["bodies"]["marble"]
             .as_object_mut()
             .unwrap()
             .remove("ccd");
-        assert!(simulate(1, &scene, 1, 1).is_ok());
+        assert!(simulate(1, &scene, 1, 1, None).is_ok());
     }
     #[test]
     fn force_expires_on_tick_boundary_and_axis_lock_preserves_translation() {
@@ -457,7 +494,7 @@ mod tests {
         ball["mass"] = json!(2);
         ball["rotationAxis"] = json!("z");
         p["forces"] = json!([{"target":"marble","start":2,"end":3,"newtons":[2,0,0],"at":{"world":[-40,3,55]}}]);
-        let report = simulate(1, &scene, 4, 1).unwrap();
+        let report = simulate(1, &scene, 4, 1, None).unwrap();
         let end = &report["frames"][4]["motion"]["marble"];
         // 1000 mm/s² for 20 ms, followed by 10 ms of free drift.
         assert!((end["centerMm"][0].as_f64().unwrap() + 39.6).abs() < 1e-10);
@@ -466,7 +503,7 @@ mod tests {
         assert!((end["spinRadS"][2].as_f64().unwrap() + 120. / 28.8).abs() < 1e-10);
         assert_eq!(end["spinRadS"][1], 0.);
         scene["physics"]["bodies"]["marble"]["rotationAxis"] = json!("locked");
-        let locked = simulate(1, &scene, 4, 1).unwrap();
+        let locked = simulate(1, &scene, 4, 1, None).unwrap();
         let fixed = &locked["frames"][4]["motion"]["marble"];
         assert_eq!(fixed["centerMm"], end["centerMm"]);
         assert_eq!(fixed["spinRadS"], json!([0., 0., 0.]));
@@ -475,7 +512,7 @@ mod tests {
             json!({"start":3,"end":2,"target":"marble","newtons":[1,0,0]}),
         ] {
             scene["physics"]["forces"] = json!([invalid]);
-            assert!(simulate(1, &scene, 1, 1).is_err());
+            assert!(simulate(1, &scene, 1, 1, None).is_err());
         }
     }
     #[test]
@@ -489,23 +526,23 @@ mod tests {
         bodies["stop"]["restitution"] = json!(1);
         bodies["marble"]["velocity"] = json!([18000, 0, 0]);
         bodies["marble"]["restitution"] = json!(1);
-        let discrete = simulate(1, &scene, 1, 1).unwrap();
+        let discrete = simulate(1, &scene, 1, 1, None).unwrap();
         assert!(discrete["contactSpans"].as_array().unwrap().is_empty());
         scene["physics"]["bodies"]["marble"]["ccd"] = json!(true);
-        let hit = simulate(1, &scene, 1, 1).unwrap();
+        let hit = simulate(1, &scene, 1, 1, None).unwrap();
         let end = &hit["frames"][1]["motion"]["marble"];
         assert_eq!(hit["diagnostics"]["sphereSplits"], 1);
         assert_eq!(hit["contactSpans"][0]["pair"], json!(["marble", "stop"]));
         assert!((end["centerMm"][0].as_f64().unwrap() + 14.).abs() < 1e-9);
         assert_eq!(end["velocityMmS"][0], -18000.);
         scene["physics"]["bodies"]["marble"]["velocity"] = json!([500000, 0, 0]);
-        assert!(simulate(1, &scene, 1, 1).unwrap_err().contains("512"));
+        assert!(simulate(1, &scene, 1, 1, None).unwrap_err().contains("512"));
     }
     #[test]
     fn out_of_bounds_motion_preserves_samples_without_a_render_patch() {
         let mut scene: Value = serde_json::from_str(TRAY).unwrap();
         scene["physics"]["bodies"]["marble"]["velocity"] = json!([0, 0, 20000]);
-        let result = simulate(1, &scene, 120, 120).unwrap();
+        let result = simulate(1, &scene, 120, 120, None).unwrap();
         assert!(result["changes"].is_null());
         assert!(
             result["frames"][1]["motion"]["marble"]["centerMm"][2]

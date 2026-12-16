@@ -1,3 +1,4 @@
+import { fixedBatch } from '../physics/rigid-runtime.js'
 import { rigSampler } from '../animation.js'
 import { rigMotion } from '../characters/skin.js'
 import { validateWalkPush, type WalkPushQuery, type WalkPush } from '../physics/walk-push.js'
@@ -174,6 +175,15 @@ export async function createSession(frame: Frame, observer?: Observer) {
     if (body.type === 'dynamic') velocities.set(id, new Vector3(...body.velocity))
   }
   for (const [id, c] of components) if (c.controller) clearVelocity(id)
+  const controllers = [...velocities.keys()]
+  const directional = controllers.length
+    ? fixedBatch('controller_v1', 3 + controllers.length * 5)
+    : undefined
+  controllers.forEach((id, index) => {
+    const body = bodies[id]
+    const { speed, response } = game.entities[id].controller!
+    if (body.type === 'dynamic') directional!.packet.set([speed, response, body.mass], 3 + index * 5)
+  })
   const overrides = new Map<string, string[]>()
   const events: GameEvent[] = []
   let touching = new Set<string>()
@@ -196,19 +206,20 @@ export async function createSession(frame: Frame, observer?: Observer) {
     let snap = false
     const action = !!input.action && !pressed
     pressed = !!input.action
-    const length = Math.max(1, Math.hypot(input.x, input.y))
-    for (const [id, velocity] of velocities) {
-      if (hidden.has(id)) continue
-      const controller = game.entities[id].controller!
-      const body = bodies[id]
-      if (body.type !== 'dynamic') continue
-      const force = body.mass * (1 - Math.exp(-dt * controller.response))
-      const target = controller.speed / length
-      world.impulse(id, [
-        (input.x * target - velocity.x) * force,
-        (input.y * target - velocity.y) * force,
-        0,
-      ])
+    if (directional) {
+      const p = directional.packet
+      p[0] = dt
+      p[1] = input.x
+      p[2] = input.y
+      for (const [i, id] of controllers.entries()) {
+        const v = velocities.get(id)!
+        p[6 + i * 5] = v.x
+        p[7 + i * 5] = v.y
+      }
+      if (directional.run() !== 0) throw Error('Invalid directional controller')
+      const result = directional.packet
+      for (const [i, id] of controllers.entries())
+        if (!hidden.has(id)) world.impulse(id, [result[6 + i * 5], result[7 + i * 5], 0])
     }
     if (vehicle && !hidden.has(game.player))
       world.driveVehicle(game.player, { throttle: input.y, steer: input.x, brake: input.action ? 1 : 0 })

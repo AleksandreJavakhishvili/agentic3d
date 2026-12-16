@@ -91,7 +91,7 @@ pub fn compile(source: &str) -> Result<(Vec<u8>, usize, usize), String> {
 
 pub enum Motion {
     Authored(u32),
-    Physics(u64),
+    Physics(u64, Option<super::physics::control::Recording>),
 }
 
 pub fn export(source: &str, playback: Option<Motion>) -> Result<(Vec<u8>, usize, usize), String> {

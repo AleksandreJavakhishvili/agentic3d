@@ -14,7 +14,7 @@ Keep heavy computation in Rust for native desktop and WebAssembly builds. Share 
 
 Native and WebAssembly builds share Rust mesh clipping, support hulls, signed load margins and minimum horizontal corrections. The [headphone study](../benchmarks/headphones/README.md#floor-contact) records how contact tolerance affects two designs.
 
-[Cargo Push](../examples/cargo-push.json) exercises live controller impulses and momentum transfer to a heavier crate. The [replay](../examples/replays/cargo-push.json) holds right until the crate meets the dock. The [game test](../tests/rigid-rust.test.ts) also checks that idle input cannot win. The shared Rust solver handles impulses and pre-step face contact response for eligible scenes. Controller mapping and game rules remain in the host.
+[Cargo Push](../examples/cargo-push.json) exercises live controller impulses and momentum transfer to a heavier crate. The [replay](../examples/replays/cargo-push.json) holds right until the crate meets the dock. The [game test](../tests/rigid-rust.test.ts) also checks that idle input cannot win. The shared Rust solver handles impulses and pre-step face contact response for eligible scenes. The Rust directional controller maps analog axes to impulses for desktop and WebAssembly. The [standalone agent](../native-agent/README.md#replay-directional-input) can simulate and bake a directional recording without Node. Input capture, session orchestration and game rules remain in the host. The parity suite compares each controlled body and the pushed crate against the standalone simulation through the winning tick and a separate braking sequence.
 
 ## Vehicle and interactive scene progress
 

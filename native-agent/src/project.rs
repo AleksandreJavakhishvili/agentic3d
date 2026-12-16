@@ -163,6 +163,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                 &scene,
                 steps as u64,
                 stride as u64,
+                scene::physics::control::recording(args)?,
             )?);
         }
         if name != "export_glb" || args.get("time").is_some() {
@@ -184,14 +185,20 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                 if args.get("time").is_some() {
                     return Err("Use time or motion, not both".into());
                 }
-                if !motion
-                    .as_object()
-                    .is_some_and(|m| m.len() <= 1 && m.keys().all(|k| k == "fps" || k == "steps"))
-                {
+                if !motion.as_object().is_some_and(|m| {
+                    if m.contains_key("steps") {
+                        m.keys().all(|k| k == "steps" || k == "control")
+                    } else {
+                        m.keys().all(|k| k == "fps")
+                    }
+                }) {
                     return Err("Expected motion with either fps or steps".into());
                 }
                 if let Some(steps) = number(motion, "steps")? {
-                    Some(scene::glb::Motion::Physics(steps as u64))
+                    Some(scene::glb::Motion::Physics(
+                        steps as u64,
+                        scene::physics::control::recording(motion)?,
+                    ))
                 } else {
                     Some(scene::glb::Motion::Authored(
                         number(motion, "fps")?

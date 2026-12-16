@@ -78,6 +78,25 @@ jq '{revision:2,steps:20,stride:1,changes:{physics:(.physics |
     examples/native-tray.json | "$agent" simulate - | jq '.frames[2].motion.marble'
 ```
 
+## Replay directional input
+
+Pass the same recording to `simulate` and `export_glb` using CLI or MCP. This example extracts the physics scene and the tug controller from Cargo Push. The tug reaches the crate at tick 29 and the crate reaches the dock at tick 165. The native simulation continues for all 240 ticks because scoring and win rules belong to the game host.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+jq '{base:1,label:.name,scene:del(.game),select:[]}' examples/cargo-push.json | "$agent" replace -
+jq --slurpfile replay examples/replays/cargo-push.json '
+  .game.player as $target | $replay[0].inputs as $inputs |
+  {steps:($inputs | map(.ticks) | add),
+   control:(.game.entities[$target].controller + {$target,$inputs})}
+' examples/cargo-push.json > "$AGENTIC3D_HOME/run.json"
+"$agent" simulate - < "$AGENTIC3D_HOME/run.json" | jq '.contactSpans'
+jq '{motion:.}' "$AGENTIC3D_HOME/run.json" | "$agent" export_glb -
+```
+
+Use one dynamic target with speed in mm/s (0 to 10,000, excluding zero) and response in inverse seconds (0 to 60, excluding zero, default 10). Each run holds x and y in [-1, 1] for 1–600 ticks. Durations must total `steps`. Use zero axes to brake. The controller limits diagonal speed and uses displacement over the previous tick to measure velocity after collisions. It applies one impulse per tick before scheduled impulses and forces. This path rejects action presses and supports directional movement only.
+
 ## Sample and export motion
 
 The [copper vane](../examples/animation.json) rises and turns through 360 degrees over four seconds. Its camera zooms and its key light brightens. [Download the moving GLB](vane.glb) or generate it in a new workspace.
