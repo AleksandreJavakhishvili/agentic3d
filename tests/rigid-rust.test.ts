@@ -31,6 +31,8 @@ import { rigidWasmFile } from '../src/portable/files.js'
 import { verifyOfflineWin } from './offline-win.js'
 import { evaluate, openPhysics } from '../src/sdk.js'
 import { replay } from '../src/game/session.js'
+import cargo from '../examples/cargo-push.json' with { type: 'json' }
+import route from '../examples/replays/cargo-push.json' with { type: 'json' }
 import example from '../examples/physics.json' with { type: 'json' }
 
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
@@ -685,6 +687,17 @@ test('a 65-body contact win runs in the native addon and packaged WASM game', as
   assert.equal(result.ticks, 20)
   if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, demo)
   verifyDesktopGame(scene, demo)
+})
+
+test('held directional input transmits impulses to a heavier crate', async (t) => {
+  const frame = evaluate(cargo)
+  const result = await replay(frame, route.inputs)
+  assert.equal(result.status, 'won')
+  assert.equal(result.ticks, 165)
+  const idle = await replay(frame, [{ ticks: 240, x: 0, y: 0 }])
+  assert.notEqual(idle.status, 'won')
+  if (process.env.TEST_CHROME) await verifyOfflineWin(t, frame, route)
+  verifyDesktopGame(cargo, route)
 })
 
 test('a timed force wins after coasting with rotation locked', async (t) => {

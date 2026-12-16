@@ -13,6 +13,7 @@ type FixedKernel =
   | 'link_sweep_v1'
   | 'strand_v1'
   | 'sphere_v1'
+  | 'impulse_v1'
   | 'motion_v1'
   | 'rolling_v3'
   | 'vehicle_v3'
@@ -149,6 +150,7 @@ export function fixedBatch(name: FixedKernel, size: number, module = embeddedRig
 type VariableKernel =
   | 'world_v1'
   | 'world_v2'
+  | 'world_v3'
   | 'islands_v1'
   | 'relax_v2'
   | 'relax_v1'

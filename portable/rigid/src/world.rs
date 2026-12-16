@@ -3,6 +3,7 @@
 //! as the addon. Body indices stay stable for the lifetime of a world.
 mod arc;
 mod continuous;
+pub(crate) mod impulse;
 pub(crate) mod packet;
 use crate::{
     contact_frame::{self, AXIS, BODY, HEADER, POLICY, RECORD as FRAME_ROW},
@@ -49,6 +50,7 @@ struct Rigid {
     acceleration: V,
     moment: V,
     constrained: bool,
+    pushed: bool,
     radius: f64,
     bound: f64,
     travel: V,
@@ -115,6 +117,7 @@ impl Rigid {
             acceleration: [0.; 3],
             moment: [0.; 3],
             constrained: false,
+            pushed: false,
             radius,
             bound,
             travel: [0.; 3],
@@ -379,7 +382,7 @@ impl World {
     }
     pub fn contacts(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
         let n = self.bodies.len();
-        (if self.continuous {
+        (if self.continuous || !self.touched.is_empty() {
             &self.touched
         } else {
             &self.seen
@@ -484,11 +487,17 @@ impl World {
         if !(h.is_finite() && h > 0.) {
             return Err("Invalid time interval");
         }
+        self.touched.clear();
+        self.transmit(h)?;
         if !self.continuous {
             self.integrate(h, h)?;
+            if !self.touched.is_empty() {
+                self.touched.extend_from_slice(&self.seen);
+                self.touched.sort_unstable_by(f64::total_cmp);
+                self.touched.dedup();
+            }
             return observe(self, 1.);
         }
-        self.touched.clear();
         self.schedule(h)?;
         loop {
             self.split()?;
@@ -511,12 +520,9 @@ impl World {
         for b in &mut self.bodies[fixed..] {
             b.advance(h);
         }
-        self.ids.fill(0);
-        self.members.clear();
+        self.reset_constraints();
         self.seen.clear();
         self.resting.clear();
-        self.solve.clear();
-        self.solve.resize(5, 0.);
         let g = length(self.gravity);
         let base = contacts::HEADER + STRIDE * n + contacts::sweep_capacity(n, fixed);
         self.collision.resize(base, 0.);
@@ -586,6 +592,19 @@ impl World {
                 break;
             }
         }
+        self.solve_constraints()?;
+        for b in &mut self.bodies[fixed..] {
+            b.finish(h, b.acceleration)?;
+        }
+        Ok(())
+    }
+    fn reset_constraints(&mut self) {
+        self.ids.fill(0);
+        self.members.clear();
+        self.solve.clear();
+        self.solve.resize(5, 0.);
+    }
+    fn solve_constraints(&mut self) -> Result<(), &'static str> {
         let count = (self.solve.len() - 5) / 66;
         if count > 0 {
             let supported = self.bodies.iter().filter(|b| b.supported).count();
@@ -623,9 +642,6 @@ impl World {
                 b.velocity = vec3(v);
                 b.spin = vec3(&v[3..]);
             }
-        }
-        for b in &mut self.bodies[fixed..] {
-            b.finish(h, b.acceleration)?;
         }
         Ok(())
     }

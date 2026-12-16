@@ -30,6 +30,8 @@ pub(super) struct Config {
     backend: String,
     #[serde(default)]
     forces: Vec<Force>,
+    #[serde(default)]
+    impulses: Vec<Impulse>,
     #[serde(default, rename = "contactTiming", deserialize_with = "present")]
     timing: Option<Timing>,
     #[serde(default = "gravity")]
@@ -97,33 +99,59 @@ struct Force {
     #[serde(default, deserialize_with = "present")]
     at: Option<At>,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Impulse {
+    target: String,
+    step: u64,
+    vector: Vector,
+    #[serde(default, deserialize_with = "present")]
+    at: Option<At>,
+}
+impl From<At> for Point {
+    fn from(v: At) -> Self {
+        match v {
+            At::Local(p) => Point::Local(p),
+            At::World(p) => Point::World(p),
+        }
+    }
+}
 struct Schedule<'a> {
+    impulses: std::iter::Peekable<std::vec::IntoIter<(usize, &'a Impulse)>>,
     forces: Vec<(usize, &'a Force)>,
     loads: Vec<Load>,
 }
 impl<'a> Schedule<'a> {
     fn new(config: &'a Config, names: &[&str]) -> Self {
+        let ids: BTreeMap<_, _> = names
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, name)| (name, i))
+            .collect();
+        let mut impulses: Vec<_> = config
+            .impulses
+            .iter()
+            .map(|f| (ids[f.target.as_str()], f))
+            .collect();
+        impulses.sort_by_key(|(_, f)| f.step);
         let mut forces: Vec<_> = config
             .forces
             .iter()
-            .map(|force| {
-                (
-                    names
-                        .iter()
-                        .position(|&n| n == force.target)
-                        .expect("validated dynamic target"),
-                    force,
-                )
-            })
+            .map(|f| (ids[f.target.as_str()], f))
             .collect();
         // Simultaneous forces sum in activation order, then authoring order.
         forces.sort_by_key(|(_, f)| f.start);
         Self {
             forces,
+            impulses: impulses.into_iter().peekable(),
             loads: vec![Load::default(); names.len()],
         }
     }
     fn prepare(&mut self, world: &mut World, tick: u64) -> Result<(), &'static str> {
+        while let Some((index, impulse)) = self.impulses.next_if(|(_, i)| i.step == tick) {
+            world.impulse(index, impulse.vector, impulse.at.map(Point::from))?;
+        }
         if self.forces.is_empty() {
             return Ok(());
         }
@@ -136,15 +164,11 @@ impl<'a> Schedule<'a> {
             if f.end < tick {
                 continue;
             }
-            let at = f.at.map(|v| match v {
-                At::Local(p) => Point::Local(p),
-                At::World(p) => Point::World(p),
-            });
             self.loads[index].add_force(
                 world.body(index).ok_or("Unknown force target")?,
                 f.newtons,
                 matches!(f.space, Space::Local),
-                at,
+                f.at.map(Point::from),
             );
             active = true;
         }
@@ -219,29 +243,31 @@ impl Config {
                 world.restrict_rotation(i, axis as usize)?
             }
         }
-        if self.forces.len() > 4096 {
-            return Err("Expected at most 4096 forces".into());
+        if self.forces.len() > 4096 || self.impulses.len() > 4096 {
+            return Err("Expected at most 4096 forces and 4096 impulses".into());
         }
-        for force in &self.forces {
-            let valid = |v: Vector| v.iter().all(|x| x.abs() <= 1e6);
-            if !self
-                .bodies
-                .get(&force.target)
-                .is_some_and(|b| b.kind == "dynamic")
-                || force.start == 0
-                || force.end < force.start
-                || force.end > 9007199254740991
-                || !valid(force.newtons)
-                || force.at.is_some_and(|v| {
+        let valid = |v: Vector| v.iter().all(|x| x.abs() <= 1e6);
+        let forces = self
+            .forces
+            .iter()
+            .map(|f| (&f.target, f.start, f.end, f.newtons, f.at));
+        let impulses = self
+            .impulses
+            .iter()
+            .map(|i| (&i.target, i.step, i.step, i.vector, i.at));
+        for (target, start, end, vector, at) in forces.chain(impulses) {
+            if !self.bodies.get(target).is_some_and(|b| b.kind == "dynamic")
+                || start == 0
+                || end < start
+                || end > 9007199254740991
+                || !valid(vector)
+                || at.is_some_and(|v| {
                     !valid(match v {
                         At::World(p) | At::Local(p) => p,
                     })
                 })
             {
-                return Err(format!(
-                    "Invalid force schedule or dynamic target {}",
-                    force.target
-                ));
+                return Err(format!("Invalid load schedule or dynamic target {target}"));
             }
         }
         Ok((names, world))

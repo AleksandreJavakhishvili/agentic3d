@@ -10,9 +10,15 @@ const HEADER: usize = 22;
 const ROW: usize = 22;
 // v2 appends a load-present flag to the header, then a rotation code
 // (0 free, 1..3 x/y/z, 4 locked), force xyz and moment xyz to each row.
-fn step(packet: &mut [f64], extended: bool) -> Option<usize> {
-    let (h, data) = packet.split_at_mut_checked(HEADER + extended as usize)?;
-    let width = if extended { ROW + 7 } else { ROW };
+// v3 adds a count of resting pairs in the input tail and per-body push flags.
+fn step(packet: &mut [f64], version: usize) -> Option<usize> {
+    let extended = version >= 2;
+    let (h, data) = packet.split_at_mut_checked(HEADER + version - 1)?;
+    let width = match version {
+        1 => ROW,
+        2 => ROW + 7,
+        _ => ROW + 8,
+    };
     let n = packet_index(h[0], 256)?;
     if n == 0 || data.len() != width * n + 3 * n * (n - 1) / 2 {
         return None;
@@ -61,6 +67,30 @@ fn step(packet: &mut [f64], extended: bool) -> Option<usize> {
             world.set_loads(&loads).ok()?
         }
     }
+    if version == 3 {
+        let count = packet_index(h[HEADER + 1], n * (n - 1) / 2)?;
+        if count > 0 {
+            for (b, row) in world.bodies.iter_mut().zip(rows.chunks_exact(width)) {
+                b.pushed = packet_index(row[ROW + 7], 1)? != 0;
+            }
+            let mut unique = std::collections::BTreeSet::new();
+            for pair in tail.chunks_exact(2).take(count) {
+                let key = packet_index(pair[0], n * n - 1)?;
+                let (i, j) = (key / n, key % n);
+                if i < world.fixed
+                    || i >= j
+                    || !unique.insert(key)
+                    || !pair[1].is_finite()
+                    || pair[1] < 0.
+                    || world.bodies[i].body.restitution != 0.
+                    || world.bodies[j].body.restitution != 0.
+                {
+                    return None;
+                }
+                world.resting.push((key, pair[1]));
+            }
+        }
+    }
     world.step(h[1]).ok()?;
     let stats = &world.stats;
     h[6..HEADER].copy_from_slice(
@@ -105,11 +135,15 @@ fn step(packet: &mut [f64], extended: bool) -> Option<usize> {
     Some(count)
 }
 pub(crate) fn run(packet: &mut [f64]) -> i32 {
-    step(packet, false).map_or(-1, |n| n as i32)
+    step(packet, 1).map_or(-1, |n| n as i32)
 }
 
 pub(crate) fn run_v2(packet: &mut [f64]) -> i32 {
-    step(packet, true).map_or(-1, |n| n as i32)
+    step(packet, 2).map_or(-1, |n| n as i32)
+}
+
+pub(crate) fn run_v3(packet: &mut [f64]) -> i32 {
+    step(packet, 3).map_or(-1, |n| n as i32)
 }
 
 #[cfg(test)]

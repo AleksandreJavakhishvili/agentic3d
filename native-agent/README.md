@@ -67,6 +67,17 @@ jq '. + {steps:90,stride:6}' "$AGENTIC3D_HOME/push.json" | "$agent" simulate - |
 jq '. + {motion:{steps:90}}' "$AGENTIC3D_HOME/push.json" | "$agent" export_glb -
 ```
 
+### Apply impulses
+
+Use `physics.impulses` for instantaneous momentum changes. Each entry specifies a one-based `step`, a dynamic `target`, a world `vector` in kg mm/s and optionally an application point `at` with the same conventions as forces. Up to 4,096 impulses run once each, in authoring order within each tick, before the tick's force schedule. The solver transfers pushes through existing inelastic face contacts before moving the bodies.
+
+```sh
+jq '{revision:2,steps:20,stride:1,changes:{physics:(.physics |
+    .bodies.marble.velocity=[0,0,0] |
+    .impulses=[{target:"marble",step:2,vector:[2,0,0],at:{local:[0,1,0]}}])}}' \
+    examples/native-tray.json | "$agent" simulate - | jq '.frames[2].motion.marble'
+```
+
 ## Sample and export motion
 
 The [copper vane](../examples/animation.json) rises and turns through 360 degrees over four seconds. Its camera zooms and its key light brightens. [Download the moving GLB](vane.glb) or generate it in a new workspace.

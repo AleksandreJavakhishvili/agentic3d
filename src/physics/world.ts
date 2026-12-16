@@ -1,10 +1,12 @@
 import type { Loads } from './forces.js'
 import type { Body } from './native.js'
-import { variableBatch } from './rigid-runtime.js'
+import type { Vector3 } from 'three'
+import { packInertia } from './motion.js'
+import { fixedBatch, variableBatch } from './rigid-runtime.js'
 
 // Shared with portable/rigid/src/world/packet.rs. Host state is authoritative
 // at interval boundaries, including resets, layer edits and scripted impulses.
-export const intervalLayout = { header: 23, stride: 29 } as const
+export const intervalLayout = { header: 24, stride: 30 } as const
 const { header, stride } = intervalLayout
 const sums = [
   'substeps',
@@ -49,7 +51,7 @@ export function rigidInterval(
   const indices = new Map(source.map((b, i) => [b, i]))
   const loadIndex = bodies.map((b) => indices.get(b)!)
   const output = header + n * stride
-  const kernel = variableBatch('world_v2')
+  const kernel = variableBatch('world_v3')
   kernel.resize(output + (3 * n * (n - 1)) / 2)
   kernel.packet.set([n, dt, Number(entry), ...gravity])
   bodies.forEach(({ instance: { config, half } }, i) => {
@@ -64,14 +66,23 @@ export function rigidInterval(
     if (config.type === 'dynamic' && config.rotationAxis)
       p[at + 22] = { x: 1, y: 2, z: 3, locked: 4 }[config.rotationAxis]
   })
-  return (external?: Loads) => {
+  return (pushed: ReadonlySet<Body>, external?: Loads) => {
     const p = kernel.packet
     p[22] = Number(!!external?.size)
+    p[23] = pushed.size ? resting.size : 0
+    if (p[23]) {
+      let at = output
+      for (const [key, [, , mu]] of resting) {
+        p[at++] = key
+        p[at++] = mu
+      }
+    }
     for (let i = 0; i < n; i++) {
       const b = bodies[i],
         at = header + i * stride
       if (!b.enabled) return false
       p[at + 8] = b.groups
+      if (p[23]) p[at + 29] = Number(pushed.has(b))
       b.position.toArray(p, at + 9)
       b.orientation.toArray(p, at + 12)
       b.velocity.toArray(p, at + 16)
@@ -119,4 +130,23 @@ export function rigidInterval(
     }
     return true
   }
+}
+
+// Impulses are synchronous. Observers may read velocity before step().
+let impulseKernel: ReturnType<typeof fixedBatch> | undefined
+export function applyImpulse(b: Body, delta: number[], point?: Vector3, moment?: Vector3) {
+  const kernel = (impulseKernel ??= fixedBatch('impulse_v1', 42))
+  const p = kernel.packet
+  packInertia(b, p, 0)
+  p[22] = b.invMass
+  b.orientation.toArray(p, 23)
+  b.velocity.toArray(p, 27)
+  b.spin.toArray(p, 30)
+  p.set(delta, 33)
+  p.fill(0, 36)
+  moment?.toArray(p, 36)
+  if (point) point.clone().sub(b.position).toArray(p, 39)
+  if (kernel.run() !== 0) throw Error('Invalid rigid impulse')
+  b.velocity.fromArray(kernel.packet, 27)
+  b.spin.fromArray(kernel.packet, 30)
 }

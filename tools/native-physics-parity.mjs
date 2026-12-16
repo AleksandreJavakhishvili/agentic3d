@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { evaluate } from '../src/scene.ts'
 import { intervalLayout } from '../src/physics/world.ts'
 import { openPhysics } from '../src/physics.ts'
-import { nativeRigid, variableBatch } from '../src/physics/rigid-runtime.ts'
+import { fixedBatch, nativeRigid, variableBatch } from '../src/physics/rigid-runtime.ts'
 import { rigidWasmFile } from '../src/portable/files.ts'
 import { bentScenes } from '../verification/bent.ts'
 import { loadGlb } from './load-verified-glb.mjs'
@@ -114,10 +114,23 @@ async function check(scene, steps) {
 // This process owns its addon. Mirror every real session packet into the
 // browser module and reject silent fallbacks, including after memory growth.
 const addon = nativeRigid(),
-  nativeStep = addon.world_v2
-const browser = variableBatch('world_v2', new WebAssembly.Module(readFileSync(rigidWasmFile)))
+  nativeStep = addon.world_v3
+const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+const browser = variableBatch('world_v3', wasm)
+const nativeImpulse = addon.impulse_v1
+const impulse = fixedBatch('impulse_v1', 42, wasm)
+let impulses = 0
+addon.impulse_v1 = (packet) => {
+  impulse.packet.set(packet)
+  const status = nativeImpulse(packet)
+  assert.equal(status, 0)
+  assert.equal(impulse.run(), status)
+  compare(impulse.packet, packet, 'impulse')
+  impulses++
+  return status
+}
 let intervals = 0
-addon.world_v2 = (packet) => {
+addon.world_v3 = (packet) => {
   browser.resize(packet.length).set(packet)
   const count = nativeStep(packet)
   assert.ok(count >= 0)
@@ -269,6 +282,43 @@ try {
   accelerated.physics.forces = [{ target: 'marble', start: 1, end: 1, newtons: [32, 0, 0] }]
   const pushed = await check(accelerated, 3)
   assert.equal(pushed.contactSpans[0].firstStep, 1)
+  const kick = structuredClone(tray)
+  kick.name = 'Off-centre impulses'
+  kick.physics.gravity = [0, 0, 0]
+  kick.physics.bodies.marble.velocity = [0, 0, 0]
+  kick.physics.bodies.marble.mass = 2
+  kick.physics.impulses = [
+    { target: 'marble', step: 4, vector: [0, 2, 0], at: { local: [2, 0, 0] } },
+    { target: 'marble', step: 2, vector: [20, 0, 0], at: { world: [-40, 3, 50] } },
+    { target: 'marble', step: 2, vector: [4, 0, 0] },
+  ]
+  const first = await check(kick, 6)
+  const hit = first.frames[2].motion.marble
+  assert.equal(hit.velocityMmS[0], 12)
+  assert.ok(Math.abs(hit.spinRadS[2] + 60 / 28.8) < 1e-10)
+  const push = structuredClone(pair)
+  push.name = 'Face contact push'
+  delete push.parts.tray
+  delete push.physics.bodies.tray
+  push.parts.stop.position = [-28, 0, 10]
+  for (const name of ['stop', 'marble']) {
+    push.parts[name].shape = 'box'
+    Object.assign(push.physics.bodies[name], {
+      shape: 'box',
+      restitution: 0,
+      velocity: [0, 0, 0],
+      mass: 1,
+      rotationAxis: 'locked',
+    })
+  }
+  push.physics.impulses = [{ target: 'marble', step: 2, vector: [120, 0, 0] }]
+  const transfer = await check(push, 4)
+  for (const name of ['marble', 'stop']) {
+    const body = transfer.frames[2].motion[name]
+    assert.ok(Math.abs(body.velocityMmS[0] - 60) < 1e-9)
+    assert.ok(Math.abs(body.centerMm[0] - push.parts[name].position[0] - 0.5) < 1e-9)
+  }
+  assert.equal(impulses, 8)
   // More than 64 simultaneous contacts exercises paging and sweep ordering.
   const dense = structuredClone(tray)
   delete dense.parts.stop
@@ -292,8 +342,9 @@ try {
     for (const body of Object.values(scene.physics.bodies)) body.ccd = false
     await check(scene, 3)
   }
-  console.log(JSON.stringify({ scenes: base - 1, ticks, intervals, peak }))
+  console.log(JSON.stringify({ scenes: base - 1, ticks, intervals, impulses, peak }))
 } finally {
-  addon.world_v2 = nativeStep
+  addon.impulse_v1 = nativeImpulse
+  addon.world_v3 = nativeStep
   rmSync(home, { recursive: true, force: true })
 }

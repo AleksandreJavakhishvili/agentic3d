@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "name": "Cargo Push",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "brass": { "kind": "metal", "color": "#f0ad40", "roughness": 0.26 },
+    "deck": { "kind": "matte", "roughness": 0.55, "color": "#182d49" },
+    "cargo": { "kind": "matte", "roughness": 0.55, "color": "#ff614c" },
+    "dock": { "kind": "matte", "roughness": 0.55, "color": "#49d7bc" }
+  },
+  "parts": {
+    "deck": { "shape": "box", "material": "deck", "dimensions": [126, 66, 4], "position": [0, 0, -2] },
+    "top": { "shape": "box", "material": "dock", "dimensions": [126, 2, 3], "position": [0, 32, 1.5] },
+    "bottom": {
+      "shape": "box",
+      "material": "dock",
+      "dimensions": [126, 2, 3],
+      "position": [0, -32, 1.5]
+    },
+    "left": { "shape": "box", "material": "deck", "dimensions": [2, 62, 6], "position": [-62, 0, 3] },
+    "right": { "shape": "box", "material": "deck", "dimensions": [2, 62, 6], "position": [62, 0, 3] },
+    "tug": { "shape": "box", "material": "brass", "dimensions": [14, 14, 8], "position": [-40, 0, 4] },
+    "crate": {
+      "shape": "box",
+      "material": "cargo",
+      "dimensions": [16, 16, 12],
+      "position": [-14, 0, 6]
+    },
+    "dock": { "shape": "box", "material": "dock", "dimensions": [5, 24, 9], "position": [54, 0, 4.5] }
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.01,
+    "gravity": [0, 0, 0],
+    "bodies": {
+      "top": { "shape": "box", "type": "fixed" },
+      "bottom": { "shape": "box", "type": "fixed" },
+      "left": { "shape": "box", "type": "fixed" },
+      "right": { "shape": "box", "type": "fixed" },
+      "dock": { "shape": "box", "type": "fixed" },
+      "tug": { "shape": "box", "type": "dynamic", "rotationAxis": "locked" },
+      "crate": { "shape": "box", "type": "dynamic", "rotationAxis": "locked", "mass": 3 }
+    }
+  },
+  "game": {
+    "mode": "sandbox",
+    "player": "tug",
+    "instructions": "Use the arrow keys to push the coral crate into the mint dock.",
+    "entities": { "tug": { "controller": { "speed": 50, "response": 15 } } },
+    "goal": 1,
+    "rules": [
+      {
+        "on": { "type": "contact", "entity": "crate", "other": "dock" },
+        "actions": [{ "type": "score", "amount": 1 }]
+      }
+    ]
+  },
+  "camera": { "eye": [0, -90, 170], "target": [0, 0, 0], "span": 146 },
+  "lights": { "key": { "position": [-50, -80, 145], "power": 4000, "size": 75, "color": "#fff1db" } },
+  "exposure": 0
+}

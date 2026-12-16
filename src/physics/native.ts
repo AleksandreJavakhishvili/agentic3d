@@ -1,4 +1,4 @@
-import { rigidInterval } from './world.js'
+import { applyImpulse, rigidInterval } from './world.js'
 import { jointContacts } from './contact-groups.js'
 import { advance, tickSchedule, motionBatch, rollingBatch, kinematicPaths } from './motion.js'
 import { independentContacts } from './relax.js'
@@ -21,7 +21,6 @@ import {
   contactStorage,
   impulseRow,
   massProperties,
-  torque,
   bodyProperties,
 } from './impulse.js'
 import type { Manifold } from './contact.js'
@@ -443,11 +442,8 @@ export const backend: PhysicsBackend = {
       },
       impulse(i, delta, point, moment) {
         const b = carrier(bodies[i])
+        applyImpulse(b, delta, point, moment)
         pushed.add(b)
-        const push = new Vector3(...delta)
-        b.velocity.addScaledVector(push, b.invMass)
-        if (moment) b.spin.add(torque(b, moment))
-        if (point) b.spin.add(torque(b, point.clone().sub(b.position).cross(push)))
       },
       reset(i) {
         const b = carrier(bodies[i])
@@ -473,9 +469,12 @@ export const backend: PhysicsBackend = {
         contacts.clear()
         clothContacts.clear()
         selfContacts.clear()
+        if (!probe && !interior && interval?.(pushed, external)) {
+          pushed.clear()
+          return
+        }
         if (pushed.size) resolvePush()
         pushed.clear()
-        if (!probe && !interior && interval?.(external)) return
         for (const b of mobile) {
           b.acceleration.copy(g)
           b.moment = undefined
