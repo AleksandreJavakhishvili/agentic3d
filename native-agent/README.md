@@ -181,7 +181,29 @@ Tick zero shows the initial state. Omit `tick` to request the end of the recordi
 
 The project keeps the authored scene. Without `replay`, static exports and renders start at the authored pose. Use only one of `replay`, animation time sampling or motion export. A replay already freezes the scene, so omit `freeze`. The separate simulation and motion export commands use explicit physics inputs.
 
-### Inspect gameplay in one pass
+### Find a reliable action tick
+
+Use `time_action` through CLI or MCP to retime one button press while keeping movement and other presses fixed. Give it an inline scene or a revision, with optional temporary changes. The example searches the second thrust in Glide Relay, testing both 1 and 4 physics substeps at the authored 1 kg mass and a 1.02 kg replacement.
+
+```sh
+agent=native-agent/target/release/agentic3d
+jq --slurpfile scene examples/glide-relay.json \
+  '. + {scene:$scene[0],press:2,from:426,through:445,substeps:[4],payloads:[{glider:1.02}]}' \
+  examples/replays/glide-relay.json | "$agent" time_action - > timing.json
+jq '{shared,selected,levels}' timing.json
+jq --slurpfile scene examples/glide-relay.json \
+  '.replay + {scene:$scene[0]}' timing.json | "$agent" replay_game -
+```
+
+Ticks 426–441 win at the original mass. Only 426–430 also win at the higher mass. The tool selects tick 428. The `replay.inputs` array can also go straight into `export_game.winningInputs`. For a temporary variant pass the same changes again. Search never commits a revision.
+
+- `from` and `through` are inclusive one-based start ticks. `hold` defaults to one tick. Choose a one-based `press` when the recording has multiple presses. With no presses the search inserts one. Conflicting starts overlap another press or leave no intervening release.
+- By default each candidate must win at or after the proposed press. Pass a zero-based `rule` to require that rule to fire at or after the press. A hit need not be caused by the press. Compare each level's baseline with the chosen press removed.
+- The authored resolution and masses are always tested. Add up to eight `substeps` values in 1–8 and eight `payloads` maps of dynamic body names to positive total mass in kg. Each payload is independent. This command supports the native rigid backend. Use the SDK to compare Rapier.
+- The earliest widest common interval wins ties. The selected tick rounds down at a half tick. If there is no common interval, both `selected` and `replay` are null. Success covers the specified tests only.
+- Searches allow 256 candidate starts, 10,000 ticks per recording and 240,000 planned replay ticks including baselines and all configurations. The aggregate limit is 100 million body-count squared × substep ticks. Each run also has the usual physics budget.
+
+## Inspect gameplay in one pass
 
 Supply `trace` to `replay_game` for a timeline and sampled world transforms. Omitting it preserves the final outcome report. This example stops after the first contact involving the tug, even though the tug appears as the second participant. Inspect the final sample at tick 29.
 

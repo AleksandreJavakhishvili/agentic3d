@@ -152,7 +152,7 @@ fn preview(mut scene: Value, args: &Value) -> Result<Value> {
 
 pub fn run(name: &str, args: &Value) -> Result<Value> {
     let rev = number(args, "revision")?;
-    if matches!(name, "replay_game" | "export_game") {
+    if matches!(name, "replay_game" | "export_game" | "time_action") {
         let source = match (rev, args.get("scene")) {
             (Some(id), None) => revision_scene(id)?,
             (None, Some(scene)) if scene.is_object() => scene.clone(),
@@ -160,6 +160,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         };
         let source = preview(source, args)?;
         let mut result = match name {
+            "time_action" => scene::physics::replay::timing::search(source, args)?,
             #[cfg(feature = "web-export")]
             "export_game" => scene::physics::replay::package::export(source, args)?,
             _ => scene::physics::replay::play(source, args)?,

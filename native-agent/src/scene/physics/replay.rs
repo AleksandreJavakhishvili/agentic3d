@@ -9,8 +9,9 @@ use indexmap::IndexMap;
 use std::collections::VecDeque;
 mod follow;
 mod sensor;
-#[cfg(any(feature = "desktop", target_arch = "wasm32", test))]
 mod tape;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod timing;
 pub(crate) mod trace;
 use sensor::{Sensor, Watch};
 #[derive(Deserialize)]
@@ -128,6 +129,8 @@ fn event(tick: u64, kind: &str, entity: &str, other: Option<&str>) -> Value {
 }
 #[derive(Default)]
 struct Events {
+    watch_rule: Option<usize>,
+    fired: Option<u64>,
     history: VecDeque<Value>,
     trace: Option<Box<trace::Trace>>,
 }
@@ -450,6 +453,9 @@ impl<'a> Session<'a> {
             }
             if decision != Decision::Fired {
                 continue;
+            }
+            if events.watch_rule == Some(index) && events.fired.is_none() {
+                events.fired = Some(tick);
             }
             if rule.once {
                 state.spend(index as u8);

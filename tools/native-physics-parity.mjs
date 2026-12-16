@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { freezeGame } from '../src/game/capture.ts'
+import { timeAction } from '../src/game/time-action.ts'
 import { traceGame } from '../src/game/trace.ts'
 import { createSession, runInputs } from '../src/game/session.ts'
 import { evaluate } from '../src/scene.ts'
@@ -585,6 +586,31 @@ try {
   const route = JSON.parse(
     readFileSync(new URL('../examples/replays/glide-relay.json', import.meta.url)),
   )
+  // Move one press while preserving the other and intersect successes across
+  // physics resolutions and total body masses. Compare the complete report.
+  const timing = {
+    ...route,
+    press: 2,
+    from: 426,
+    through: 445,
+    substeps: [4, 1, 4],
+    payloads: [{ glider: 1.02 }],
+  }
+  const frame = evaluate(glide)
+  for (const options of [
+    timing,
+    { ...timing, from: 431, through: 433 },
+    { ...route, from: 58, through: 72, press: 2, hold: 3, rule: 0 },
+    { inputs: [{ x: 0, y: 0, ticks: 10 }], from: 3, through: 6, rule: 0 },
+  ]) {
+    const result = run('time_action', { scene: glide, ...options })
+    assert.deepEqual(result, await timeAction(frame, options))
+    if (options === timing) {
+      assert.deepEqual(result.shared, [{ from: 426, through: 430 }])
+      assert.equal(result.selected, 428)
+      assert.equal(run('replay_game', { scene: glide, ...result.replay }).status, 'won')
+    }
+  }
   for (const [sequence, outcome] of [
     [route.inputs, { ticks: 475, score: 2, status: 'won' }],
     [[{ x: 0, y: 0, ticks: 560 }], { ticks: 560, score: 0, status: 'lost' }],

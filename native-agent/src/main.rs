@@ -65,7 +65,7 @@ fn tools() -> Vec<Value> {
     let mut tools = Vec::new();
     let mut add = |name: &str, description: &str, properties: Value, required: &[&str]| {
         let mut schema = json!({"type":"object","properties":properties,"required":required,"additionalProperties":false});
-        if matches!(name, "replay_game" | "export_game") {
+        if matches!(name, "replay_game" | "export_game" | "time_action") {
             schema["oneOf"] = json!([{"required":["revision"]},{"required":["scene"]}]);
         }
         if name == "sample" {
@@ -108,6 +108,13 @@ fn tools() -> Vec<Value> {
     let axis = json!({"type":"number","minimum":-1,"maximum":1});
     let inputs = json!({"type":"array","minItems":1,"maxItems":10000,"description":"1..10000 ticks total","items":{"type":"object","properties":{"ticks":{"type":"integer","minimum":1,"maximum":600},"x":axis,"y":axis,"action":{"type":"boolean"}},"required":["ticks","x","y"],"additionalProperties":false}});
     let replay = json!({"type":"object","description":"Freeze a sandbox at tick (default end). Exclusive with time, freeze and motion.","properties":{"inputs":inputs,"tick":{"type":"integer","minimum":0,"maximum":10000}},"required":["inputs"],"additionalProperties":false});
+    let tick = json!({"type":"integer","minimum":1,"maximum":10000});
+    add("time_action","Find a winning press tick or target a fired rule across native substeps and payloads. Replace a one-based press or insert one when absent. Returns the midpoint replay of the widest common interval.",
+    json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"inputs":inputs,
+    "from":tick,"through":tick,"hold":tick,"press":tick,"rule":{"type":"integer","minimum":0,"maximum":255},
+    "substeps":{"type":"array","maxItems":8,"items":{"type":"integer","minimum":1,"maximum":8}},
+    "backends":{"type":"array","maxItems":2,"items":{"const":"native"}},
+    "payloads":{"type":"array","maxItems":8,"items":{"type":"object","additionalProperties":{"type":"number","exclusiveMinimum":0}}}}),&["inputs","from","through"]);
     add("replay_game","Play a native sandbox from exactly one inline scene or saved revision. Optional changes are temporary. Returns outcome, centers and last 128 events. Supply trace to return sampled object matrices, rule counts and a paged timeline instead. Stops after the matching tick.",
       json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"trace":scene::physics::replay::trace::schema(),"inputs":inputs}),&["inputs"]);
     #[cfg(feature = "web-export")]

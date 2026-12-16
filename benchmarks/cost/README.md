@@ -153,3 +153,22 @@ The same script saves each game once and repeats the trace against its revision.
 | Total | 8,289 | 3,973 | 4,464 |
 
 When the games are already saved, referencing them reduced serialized MCP tokens by 46.1%. Saving and tracing once took 8,437 tokens, slightly more than one inline trace per game. At the same message sizes two traces per game cost 12,901 tokens including setup versus 16,578 inline. This extrapolation assumes identical recordings and response sizes. For one-off checks the inline command also avoids creating a project.
+
+## Action timing search
+
+The [Glide Relay search](../../native-agent/README.md#find-a-reliable-action-tick) evaluated 20 candidate presses and one baseline across four physics configurations. Each run checked that the full Rust CLI report matched the SDK, including the baseline, every success interval and the selected recording. Both implementations used the Agentic3D native rigid solver. The SDK orchestrated the tests in TypeScript using its Rust addon.
+
+| Host | Median for 84 simulations |
+|---|---:|
+| Rust CLI, new process per search | 76.7 ms |
+| SDK, warm Node process | 299.8 ms |
+
+On an Apple M5 Max, the Rust command finished this search 3.91× faster. [Samples](action-search.json) cover ten alternating trials per host after one warmup each. CLI timing includes process launch, input transfer and output parsing. The SDK starts with an evaluated scene, excluding Node startup and scene evaluation. This measures elapsed time for one workload. It provides no estimate of total agent tokens, project cost or performance relative to Blender.
+
+Run from the repository root after installing dependencies.
+
+```sh
+npm run rigid:build
+cargo build --locked --release --manifest-path native-agent/Cargo.toml
+node --import tsx benchmarks/cost/action-search.mjs
+```

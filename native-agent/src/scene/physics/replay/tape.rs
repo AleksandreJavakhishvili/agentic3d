@@ -1,12 +1,14 @@
 //! Exact controls consumed at each fixed tick. Keep the future while seeking,
 //! then replace it on the first successful live step from an earlier tick.
-use super::{duration, json, Axes, Object, Session, Value};
+#[cfg(any(feature = "desktop", target_arch = "wasm32", test))]
+use super::Session;
+use super::{duration, json, Axes, Object, Value};
 
 const LIMIT: usize = 10_000;
-type Input = ([f64; 2], bool);
+pub(super) type Input = ([f64; 2], bool);
 
 #[derive(Default)]
-pub(super) struct Tape(Vec<Input>);
+pub(super) struct Tape(pub(super) Vec<Input>);
 
 impl Tape {
     pub fn parse(inputs: Vec<Object<Axes>>) -> Result<Self, String> {
@@ -35,6 +37,7 @@ impl Tape {
         self.0.get(tick as usize).copied()
     }
 
+    #[cfg(any(feature = "desktop", target_arch = "wasm32", test))]
     pub fn step(&mut self, s: &mut Session, axes: [f64; 2], action: bool) -> Result<(), String> {
         let before = s.tick;
         s.step(axes, action)?;
@@ -45,6 +48,7 @@ impl Tape {
         Ok(())
     }
 
+    #[cfg(any(feature = "desktop", target_arch = "wasm32", test))]
     // Replaying from zero also restores solver caches, pressed keys, spent
     // rules, camera tracking and pending timed forces. Commit only on success.
     pub fn seek(&self, s: &mut Session, tick: u64) -> Result<(), String> {

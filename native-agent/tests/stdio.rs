@@ -877,3 +877,78 @@ fn impact_rules_keep_first_hit_even_outside_log_page() {
     assert_eq!(first["impact"], result["impactLog"]["events"][0]);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn time_action_retimes_a_saved_game_without_node_or_edits() {
+    let home = workspace();
+    let scene: Value =
+        serde_json::from_str(include_str!("../../examples/glide-relay.json")).unwrap();
+    let inputs = json!([
+        {"x":0,"y":0,"ticks":2,"action":true},
+        {"x":0.5,"y":0,"ticks":2,"action":true},
+        {"x":0,"y":0,"ticks":4},
+        {"x":0,"y":0,"ticks":1,"action":true},
+        {"x":0,"y":0,"ticks":5}
+    ]);
+    let call = |cmd: &str, args: Value| {
+        let line = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":cmd,"arguments":args}});
+        let response: Value = serde_json::from_str(&run(&home, &[], &line.to_string())).unwrap();
+        response["result"].clone()
+    };
+    let ok = |cmd: &str, args: Value| {
+        let result = call(cmd, args);
+        assert_ne!(result["isError"], true, "{result}");
+        serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap()).unwrap()
+    };
+    ok(
+        "replace",
+        json!({"scene":scene,"label":"Timing","base":1,"select":[]}),
+    );
+    let before = ok("inspect", json!({}));
+    let args = json!({"revision":2,"inputs":inputs,"rule":0,"press":1,"hold":2,"from":1,"through":13,"substeps":[2,2,1],"payloads":[{"glider":1.1}]});
+    let result = ok("time_action", args.clone());
+    assert_eq!(result["revision"], 2);
+    assert_eq!(result["conflicts"], json!([{"from":7,"through":10}]));
+    assert_eq!(
+        result["shared"],
+        json!([{"from":1,"through":6},{"from":11,"through":13}])
+    );
+    assert_eq!(result["selected"], 3);
+    assert_eq!(result["levels"].as_array().unwrap().len(), 4);
+    for level in result["levels"].as_array().unwrap() {
+        assert_eq!(level["baseline"]["hit"], 9);
+        assert_eq!(level["selected"]["hit"], 3);
+    }
+    let mut gated = scene["game"].clone();
+    gated["rules"][0]["minScore"] = json!(1);
+    let mut variant = args.clone();
+    variant["changes"] = json!({"game":gated});
+    let miss = ok("time_action", variant);
+    assert_eq!(miss["selected"], Value::Null);
+    assert_eq!(miss["replay"], Value::Null);
+    assert_eq!(miss["shared"], json!([]));
+    for invalid in [
+        json!({"press":0}),
+        json!({"press":3}),
+        json!({"press":null}),
+        json!({"from":0}),
+        json!({"hold":3}),
+        json!({"through":0}),
+        json!({"rule":4}),
+        json!({"payloads":[{"missing":1}]}),
+        json!({"payloads":[{"glider":0}]}),
+        json!({"backends":["rapier"]}),
+        json!({"substeps":[9]}),
+        json!({"scene":scene}),
+        json!({"inputs":[{"ticks":600,"x":0,"y":0}],"through":257}),
+        json!({"inputs":[{"ticks":600,"x":0,"y":0}],"through":200}),
+    ] {
+        let mut bad = args.clone();
+        bad.as_object_mut()
+            .unwrap()
+            .extend(invalid.as_object().unwrap().clone());
+        assert_eq!(call("time_action", bad.clone())["isError"], true, "{bad}");
+    }
+    assert_eq!(before, ok("inspect", json!({})));
+    fs::remove_dir_all(home).unwrap();
+}
