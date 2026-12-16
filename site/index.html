@@ -135,9 +135,8 @@
           <small>BENCHMARKS / 02</small>
           <h2 id="sculta-title">Agentic3D vs Sculta</h2>
           <p>
-            We asked both MCP servers to export 512 named boxes. Sculta started faster and used less
-            memory. With the servers already running, Agentic3D finished faster and wrote a 70% smaller
-            GLB.
+            Agentic3D’s standalone Rust exporter used 3.28 MiB to export 512 named boxes. It exposes one
+            MCP tool. The full Agentic3D Node server wrote the smallest file.
           </p>
           <p>
             For compact modeling scripts and dimensioned drawings, explore
@@ -151,9 +150,8 @@
         <div>
           <!-- SCULTA -->
           <p class="method">
-            Two runs of median timings on the same Mac. Both passed the geometry checks. Sculta returns
-            more diagnostics. Peak memory was measured separately. The tool lists cover different
-            operations.
+            Medians from six cold and twenty warm exports on one Mac. All three servers passed geometry
+            checks. Sculta returns more diagnostics. Peak memory was measured separately.
           </p>
         </div>
       </section>

@@ -1,5 +1,25 @@
 # Repeated box assemblies to GLB
 
+## Native assembly export
+
+A separate paired run on the same Mac compared the full Node source host, pinned Sculta and the standalone Rust CLI serving MCP. In the results, `Agentic3D` means the Rust executable and `Source` means Node with tsx. Only the static assembly exporter has moved to the native agent. The Node harness launches each executable directly. See the [timing samples](results/mcp-bdf8553-native.json) and [peak RSS samples](results/mcp-bdf8553-native-rss.json).
+
+For 512 boxes the Rust process used 3.28 MiB median peak RSS versus 160.39 MiB for Node source and 9.87 MiB for Sculta. Each cold figure covers six launches. Warm results use 20 calls after five warmups. This compares different server scopes and diagnostics. It does not isolate language overhead or predict rendering or physics performance. The Rust GLB uses explicit part matrices and is larger than the full host’s output. The [bundled Node build](AGENT-BUILD.md) is a separate measurement.
+
+After preparing the pinned checkout and Node dependencies below, run from the project root on macOS.
+
+```sh
+cargo build --release --locked --manifest-path native-agent/Cargo.toml
+export AGENTIC3D_MCP_ENTRY=native-agent/target/release/agentic3d
+node --import tsx tools/compare.ts "$SCULTA" --paired
+node --import tsx tools/compare.ts "$SCULTA" --paired-rss
+node --import tsx tools/native-parity.mjs
+```
+
+Set `SCULTA` to the pinned checkout path. The parity check validates GLBs from both Agentic3D hosts and checks material names, index counts and world bounds for the lamp with a rotated parent.
+
+## Earlier full Node source runs
+
 Sculta [bdf8553](https://github.com/wrong-nebula/sculta/tree/bdf85539a2b458ba50e2acd92ec8a15d3bbc048b) had lower cold medians at every size in both runs. With persistent workers, Sculta had lower medians at 8 boxes and Agentic3D at 256 and 512. The ordering at 64 boxes changed between runs. Agentic3D produced smaller GLBs throughout. At 512 boxes its files were 69.8% smaller.
 
 Both runs used the production MCP entry points. Agentic3D received `compile_glb` with `shot: false` and wrote to a fresh workspace export directory. Sculta received `eval` and wrote to the specified path. This measures a particular file export workflow. It cannot establish general modeling performance, rendering quality or performance on other hardware.

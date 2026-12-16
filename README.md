@@ -4,9 +4,9 @@
 
 [Project page and playable demos](https://aleksandrejavakhishvili.github.io/agentic3d/) · [Download the preview](https://github.com/AleksandreJavakhishvili/agentic3d/releases/tag/v0.2.0-alpha.1) · [Release notes](docs/RELEASE.md)
 
-Agentic3D is a local 3D creation environment operated by external agents. The CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or [desktop viewer](docs/DESKTOP.md). Two native renderers run independently of third-party 3D applications.
+Agentic3D is a local 3D creation environment operated by external agents. The full CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or [desktop viewer](docs/DESKTOP.md). Two native renderers run independently of third-party 3D applications.
 
-For a short working script, see [Author an assembly](docs/COMPOSE.md) or call `authoring_guide` via CLI, SDK or MCP. [Agent and renderer measurements](benchmarks/cost/README.md) include the comparison scripts.
+For static primitive assemblies, the [standalone Rust CLI and MCP server](native-agent/README.md) run without Node. For a short working script, see [Author an assembly](docs/COMPOSE.md) or call `authoring_guide` via CLI, SDK or MCP. [Agent and renderer measurements](benchmarks/cost/README.md) include the comparison scripts.
 
 ## Agentic3D vs Blender
 
@@ -37,7 +37,20 @@ Choose Agentic3D when an agent needs to carry a project from modeling through [c
 
 [Sculta](https://github.com/wrong-nebula/sculta#features) is a strong choice for a compact Rust modeling tool with semantic edge selectors, manifold booleans and dimensioned SVG drawings. Agentic3D offers [procedural shapes and mesh operations](docs/MODELING.md) and STEP export for supported solids. We haven’t demonstrated equivalent CAD coverage.
 
-### Direct MCP measurements
+### Native Rust export
+
+One paired test on an Apple M5 Max exported 512 named boxes. The Rust server exposes only static assembly export. The Node source server loads the full command registry. Sculta returns more diagnostics. All three passed the same geometry checks.
+
+| Median | Agentic3D Rust | Agentic3D Node source | Sculta |
+|---|---:|---:|---:|
+| Cold start + export | 4.39 ms | 402.16 ms | 13.27 ms |
+| Running server + export | 1.21 ms | 2.78 ms | 7.94 ms |
+| Cold peak RSS | 3.28 MiB | 160.39 MiB | 9.87 MiB |
+| GLB size | 57,916 bytes | 40,524 bytes | 133,968 bytes |
+
+[Measurements and reproduction steps](docs/COMPARISON.md#native-assembly-export). For procedural modeling, try the [editable flange](examples/flange.json) and [hole patterns with clearance checks](docs/MODELING.md#perforated-plates) through the full host.
+
+### Earlier full Node source measurements
 
 Both servers exported the same 512 named boxes on an Apple M5 Max during concurrent development activity. Both passed checks for scale, placement, winding and faces. Each timing shows the medians from two runs. Lower values are better.
 

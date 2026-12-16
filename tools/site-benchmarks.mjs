@@ -39,31 +39,20 @@ const seconds = (ms) => (ms / 1000).toFixed(3) + ' s'
 async function scultaTable() {
   const report = async (name) =>
     JSON.parse(await readFile('docs/results/mcp-bdf8553-' + name + '.json', 'utf8'))
-  const [first, second, memory, schemas] = await Promise.all(['1', '2', 'rss', 'discovery'].map(report))
-  const engines = ['Agentic3D', 'Sculta']
+  const [timing, memory] = await Promise.all(['native', 'native-rss'].map(report))
+  const engines = ['Agentic3D', 'Source', 'Sculta']
   const row = (label, get) => [label, ...engines.map(get)]
   const entry = (run, engine, mode) =>
     run.results.find((r) => r.count === 512 && r.engine === engine && r.mode === mode)
-  const timings = (mode) =>
-    row(mode === 'cold' ? 'Cold (ms)' : 'Warm (ms)', (engine) =>
-      [first, second]
-        .map((run) => entry(run, engine, mode).medianMs.toFixed(mode === 'cold' ? 1 : 2))
-        .join(' / '),
-    )
   return table(
     '512-box GLB export',
-    ['Metric', ...engines],
+    ['Metric', 'Rust', 'Node', 'Sculta'],
     [
-      timings('cold'),
-      timings('warm'),
-      row('GLB bytes', (engine) => entry(first, engine, 'warm').bytes.toLocaleString('en-US')),
-      row('RSS (MiB)', (engine) =>
-        (entry(memory, engine, 'cold').medianPeakRssBytes / 2 ** 20).toFixed(1),
-      ),
-      row('List tokens', (engine) => {
-        const { tokens, names } = schemas.listings.find((list) => list.engine === engine)
-        return tokens.toLocaleString('en-US') + ' (' + names.length + ' tools)'
-      }),
+      row('Cold (ms)', (e) => entry(timing, e, 'cold').medianMs.toFixed(2)),
+      row('Warm (ms)', (e) => entry(timing, e, 'warm').medianMs.toFixed(2)),
+      row('GLB bytes', (e) => entry(timing, e, 'warm').bytes.toLocaleString('en-US')),
+      row('RSS (MiB)', (e) => (entry(memory, e, 'cold').medianPeakRssBytes / 2 ** 20).toFixed(2)),
+      row('Reply bytes', (e) => entry(timing, e, 'warm').responseBytes.toLocaleString('en-US')),
     ],
   )
 }
