@@ -16,10 +16,17 @@ export function chordError(curvature: number, width: number) {
 
 // Add the difference between an arm's circular arc and its endpoint
 // chord to the measured center motion. This keeps both sampled poses exact.
-export function orbit(start: Collider, end: Collider) {
+export function pivotTurn(start: Collider, end: Collider) {
   const arm = start.arm
   if (!arm || sameOrientation(start.rotation, end.rotation)) return
   const turn = end.rotation.clone().multiply(start.inverse).normalize()
+  return { arm, turn }
+}
+
+export function orbit(start: Collider, end: Collider) {
+  const pivot = pivotTurn(start, end)
+  if (!pivot) return
+  const { arm, turn } = pivot
   const chord = arm.clone().applyQuaternion(turn).sub(arm)
   const speed = angle(turn) * arm.length()
   const curvature = angle(turn) * speed

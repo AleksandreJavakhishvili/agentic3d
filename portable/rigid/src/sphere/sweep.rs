@@ -4,13 +4,13 @@ use super::{add, dot, local, rotate, sub, vec3, Shape, Solid, Q, V};
 use crate::entry::PRECISION;
 use crate::geometry::{length, lerp};
 
-struct Rotation {
+pub(super) struct Rotation {
     a: Q,
     b: Q,
     angle: f64,
 }
 impl Rotation {
-    fn new(a: Q, mut b: Q) -> Self {
+    pub(super) fn new(a: Q, mut b: Q) -> Self {
         let d = dot(&a, &b) + a[3] * b[3];
         if d < 0. {
             b = b.map(|x| -x)
@@ -22,7 +22,7 @@ impl Rotation {
         }
     }
     // Follow the shortest arc at constant angular speed to respect the travel bound.
-    fn at(&self, t: f64) -> Q {
+    pub(super) fn at(&self, t: f64) -> Q {
         if self.a == self.b {
             return self.a;
         }
@@ -134,7 +134,15 @@ pub fn run(p: &mut [f64]) -> i32 {
             || (span_clear(a.left, b.left, w * (b.va - a.va + 2. * arc))
                 && span_clear(a.right, b.right, w * (b.vb - a.vb + 2. * arc)))
     };
-    let result = crate::entry::first(sample, clear, |s| s.gap, start, end, 42);
+    let result = crate::entry::first(
+        sample,
+        clear,
+        |s| s.gap,
+        start,
+        end,
+        42,
+        crate::entry::LINK_BITS,
+    );
     let Ok((lower, hit)) = result else { return -1 };
     let Some((time, hit)) = hit else {
         return if lower.is_finite() { 2 } else { 0 };

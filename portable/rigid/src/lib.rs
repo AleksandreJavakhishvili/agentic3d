@@ -207,6 +207,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| sphere::sweep::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn segment_arc_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| sphere::arc::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn strand_v1() -> i32 {
         PACKET.with_borrow_mut(|p| sphere::strand::run(p))
     }
@@ -487,6 +491,11 @@ pub fn pairs_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "link_sweep_v1")]
 pub fn link_sweep_v1(packet: Packet<'_>) -> i32 {
     sphere::sweep::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "segment_arc_v1")]
+pub fn segment_arc_v1(packet: Packet<'_>) -> i32 {
+    sphere::arc::run(packet)
 }
 
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]

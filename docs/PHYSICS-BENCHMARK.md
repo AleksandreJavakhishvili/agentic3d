@@ -494,3 +494,11 @@ The 174 doubles in `project_v1` include a 16-value header, two position and quat
 For a coupled correction the host passes `displace_v1` a drift interval and a 19-value record per dynamic body containing pose, velocity, translation and rotation increment. An excessive rotation during drift (over 0.5 rad) rejects the group. The host discards the entire scratch buffer on failure and continues sequential passes. Pose-only repair caps each rotation at 0.5 rad. The host still schedules up to 24 passes and chooses when to request coupled refinement.
 
 Compared with `2d33808`, the four joint fixtures matched exactly over 480 reaction records. The three game replays matched across 1,480 ticks. Two alternating runs measured median time over ten ticks with four payloads at 4.079 → 3.882 ms and 5.061 → 4.679 ms. With 32 payloads the results were 29.628 → 29.765 ms and 31.037 → 30.305 ms. Other validation ran on the same host. The larger case showed no consistent speed advantage.
+
+### Rotating beams and ball sensors
+
+The shared Rust [segment search](../portable/rigid/src/sphere/arc.rs) receives a 54-double packet per candidate. It interpolates shortest-arc motion, accounts for offset pivots and searches left first with a 38-bit time tolerance. The [interval search](../portable/rigid/src/entry.rs) also serves strands at 24 bits. If the search budget expires without a sufficiently tight bracket the caller gets an explicit error. Initially overlapping pairs belong to the endpoint checks. Uniform-radius segments use a clamped projection against spheres.
+
+Use the [contact setup](#contact-packet-transfer) with revision `95f329f` and run `node --import tsx benchmarks/physics/segment-arc.mjs "$prior"`. To reproduce the original kernel timings build the matching native addon in each checkout. The benchmark alternates the hosts, discards three warmups and takes seven samples each. It times the segment queries only.
+
+Across 144 moving sphere, cylinder and box cases both builds found 108 hits. Entry fractions matched and maximum distance change was below 3 × 10⁻¹⁴ mm. Two local median times fell from 11.49 to 6.02 ms and 11.36 to 6.05 ms per batch. Separate [binding tests](../tests/segment-arc.test.ts) check analytical contact points, rotating offset sensors and target arcs on native and WebAssembly.

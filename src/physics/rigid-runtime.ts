@@ -6,6 +6,7 @@ type FixedKernel =
   | 'point_friction_v1'
   | 'fibers_v1'
   | 'pairs_v1'
+  | 'segment_arc_v1'
   | 'link_sweep_v1'
   | 'strand_v1'
   | 'sphere_v1'

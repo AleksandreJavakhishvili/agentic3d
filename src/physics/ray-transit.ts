@@ -1,4 +1,4 @@
-import { orbit } from './rotation-sweep.js'
+import { pivotTurn } from './rotation-sweep.js'
 import { segmentArc } from './segment-arc.js'
 import { Quaternion, Vector3 } from 'three'
 import { collider, sameOrientation } from './collider.js'
@@ -90,12 +90,12 @@ export function rayTransit(options?: TransitOptions, watches: readonly TransitWa
           const midpoint = origin.clone().addScaledVector(direction, half)
           const motion = new Vector3()
           let turn: Quaternion | undefined
-          let sourcePath: ReturnType<typeof orbit>
+          let sourcePath: ReturnType<typeof pivotTurn>
           if (source) {
             const next = end.get(q.from!)!
             if (q.space === 'local' && !sameOrientation(next.rotation, source.rotation))
               turn = next.rotation.clone().multiply(source.inverse).normalize()
-            sourcePath = orbit(source, next)
+            sourcePath = pivotTurn(source, next)
             motion.subVectors(next.center, source.center)
           }
           const offset = turn ? origin.clone().sub(source!.center) : new Vector3()

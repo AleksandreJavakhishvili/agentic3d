@@ -7,6 +7,7 @@ use super::{
     hypot,
 };
 
+pub(crate) mod arc;
 pub(crate) mod strand;
 pub(crate) mod sweep;
 
@@ -147,6 +148,16 @@ impl Solid {
             let slope = dot(&hit.normal, &delta) + r - tip;
             Some((hit, t, slope))
         };
+        // A uniform link against a sphere minimizes center distance.
+        // Tapered profiles still need the derivative of the varying radius.
+        if r == tip && matches!(self.shape, Shape::Sphere(_)) {
+            let square = dot(&delta, &delta);
+            if square == 0. {
+                return sample(0.);
+            }
+            let t = dot(&sub(self.center, start), &delta) / square;
+            return sample(t.clamp(0., 1.));
+        }
         let left = sample(0.)?;
         if left.2 >= 0. {
             return Some(left);

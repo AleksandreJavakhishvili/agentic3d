@@ -1,5 +1,5 @@
 import { segmentArc } from './segment-arc.js'
-import { orbit, rotatingOverlap } from './rotation-sweep.js'
+import { pivotTurn, rotatingOverlap } from './rotation-sweep.js'
 import { Vector3 } from 'three'
 import type { Scene } from '../types.js'
 import type { PhysicsInput } from '../physics.js'
@@ -86,7 +86,7 @@ export function sensorSystem(
                           origin: start.center,
                           motion: end.center.clone().sub(start.center),
                           thickness: start.ball,
-                          sourcePath: orbit(start, end),
+                          sourcePath: pivotTurn(start, end),
                         },
                         target,
                         next,

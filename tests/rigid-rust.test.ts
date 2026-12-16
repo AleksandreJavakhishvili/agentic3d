@@ -350,6 +350,22 @@ test('native and WASM agree for rotated solids and interior tapered contacts', (
   p.set([1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 52, Infinity, -2, 1, 0, 0.25, 2, 1, 0, 0.25])
   assert.equal(compare(), 1)
   assert.deepEqual([...p.slice(21)], [0, 1, 0, 0.25, 0.5, 0])
+  // The constant-radius sphere case is exact even without bisection.
+  p[11] = 0
+  for (const [start, end, expected] of [
+    [-1, 3, 0.25],
+    [1, 3, 0],
+    [-3, -1, 1],
+    [1, 1, 0],
+  ]) {
+    p[13] = start
+    p[17] = end
+    assert.equal(compare(), 1)
+    assert.equal(p[25], expected)
+    assert.equal(p[24], 1.25 - Math.hypot(start + (end - start) * expected, 1))
+  }
+  p[13] = -2
+  p[17] = 2
   p[11] = -1
   p[12] = 0
   assert.equal(compare(), 0)

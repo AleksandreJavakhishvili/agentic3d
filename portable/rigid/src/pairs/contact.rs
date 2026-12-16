@@ -115,8 +115,16 @@ impl Links {
                 // u(1-u) times squared travel at fixed link coordinates.
                 let sample = |time| Some(old.at(delta, time).minimum(r, b).0 + tol);
                 let clear = |a: f64, b: f64, w: f64| a.sqrt() + b.sqrt() >= w * travel;
-                let (lower, hit) = entry::first(sample, clear, |x| x, start, end.0 + tol, 24)
-                    .expect("infallible link sample");
+                let (lower, hit) = entry::first(
+                    sample,
+                    clear,
+                    |x| x,
+                    start,
+                    end.0 + tol,
+                    24,
+                    entry::LINK_BITS,
+                )
+                .expect("infallible link sample");
                 result.fraction = hit.map(|h| h.0);
                 result.limited = lower.is_finite()
                     && result.fraction.is_none_or(|f| f - lower > entry::PRECISION);
