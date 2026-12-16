@@ -304,6 +304,51 @@ pub(crate) struct Push {
     pub vertical: bool,
 }
 
+/// Project sampled penetration onto a walker's allowed escape direction.
+/// Floors and ceilings preserve XY. Steep walls slide horizontally.
+/// A round walker on a yawing gate follows the mid-arc normal.
+pub(crate) fn turn_push(n: V, depth: f64, min_up: f64, yaw_step: f64) -> Option<Push> {
+    if depth <= 1e-10 {
+        return None;
+    }
+    let vertical = n[2] >= min_up - 1e-7 || n[2] <= -std::f64::consts::FRAC_1_SQRT_2;
+    let axis = if vertical {
+        [0., 0., n[2].signum()]
+    } else {
+        let (s, c) = libm::sincos(-0.5 * yaw_step);
+        [n[0] * c - n[1] * s, n[0] * s + n[1] * c, 0.]
+    };
+    let across = dot(&axis, &n);
+    if across <= 1e-12 {
+        return None;
+    }
+    Some(Push {
+        correction: scale(axis, depth / across),
+        vertical,
+        carry: [0.; 3],
+    })
+}
+
+// Normal, penetration, cosine of maximum slope, signed yaw step -> correction.
+pub(crate) fn run_turn(p: &mut [f64]) -> i32 {
+    if p.len() < 9
+        || !p[..6].iter().all(|v| v.is_finite())
+        || !(0. ..=1.).contains(&p[4])
+        || (norm2(vec3(p)) - 1.).abs() > 1e-6
+    {
+        return -1;
+    }
+    let Some(push) = turn_push(vec3(p), p[3], p[4], p[5]) else {
+        return 0;
+    };
+    p[6..9].copy_from_slice(&push.correction);
+    if push.vertical {
+        2
+    } else {
+        1
+    }
+}
+
 pub(crate) fn translation_push(relative: V, normal: V, fraction: f64, skin: f64) -> Option<Push> {
     let closing = -dot(&relative, &normal);
     if closing <= 1e-7 * length(relative) {
@@ -363,6 +408,24 @@ pub(crate) fn run_push(p: &mut [f64]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn turning_face_clears_depth_on_floor_wall_and_ceiling() {
+        for (n, kind) in [
+            ([0.6, 0., 0.8], 2),
+            ([0.8, 0., 0.6], 1),
+            ([0., 0.6, -0.8], 2),
+        ] {
+            let mut packet = [0.; 9];
+            packet[..3].copy_from_slice(&n);
+            packet[3] = 2.;
+            packet[4] = 0.7;
+            assert_eq!(run_turn(&mut packet), kind);
+            let delta = vec3(&packet[6..]);
+            assert!((dot(&n, &delta) - 2.).abs() < 1e-12);
+            assert_eq!(delta[2] == 0., kind == 1);
+        }
+    }
 
     #[test]
     fn falling_lift_uses_relative_speed_and_gravity() {

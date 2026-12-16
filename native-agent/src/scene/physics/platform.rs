@@ -153,7 +153,11 @@ impl<'a> Timeline<'a> {
                     .zip(right)
                     .map(|(x, y)| (x - y).abs())
                     .sum();
-                count = travel.ceil().max(1.) as usize;
+                // Bisect on the same time grid as the SDK. The endpoint of
+                // a partial turn can also be the maximum walkable slope.
+                count = (travel.ceil().max(1.) as usize)
+                    .checked_next_power_of_two()
+                    .ok_or("Platform rotation budget exceeded")?;
             }
             budget = budget
                 .checked_sub(count)

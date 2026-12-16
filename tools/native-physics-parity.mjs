@@ -1,3 +1,4 @@
+import { tiltingPlatform, landingHeight } from '../verification/tilting-platform.mjs'
 import { turningBridge } from '../verification/turning-bridge.mjs'
 import { diagonalLift } from '../verification/diagonal-lift.mjs'
 // Run the standalone binary with no PATH. The comparison process uses the
@@ -260,6 +261,7 @@ function verifyWalkingKernel(name, size) {
   return { count: () => calls, restore: () => { addon[name] = native } }
 }
 const pushesChecked = verifyWalkingKernel('walk_push_v1', 14)
+const turnsChecked = verifyWalkingKernel('walk_turn_v1', 9)
 const liftsChecked = verifyWalkingKernel('walk_lift_v1', 8)
 const nativeController = addon.controller_v1
 let controllerTicks = 0
@@ -687,6 +689,37 @@ try {
     }
   }
   assert.ok(pushesChecked.count() > 0 && liftsChecked.count() > 0)
+  for (const mesh of [false, true]) {
+    const ceiling = tiltingPlatform({ mesh, angle: -20 })
+    ceiling.parts.gate.position[2] = 15
+    const pressed = await checkTrace(ceiling, [{ x: 0, y: 0, ticks: 1 }], { watch: ['pip'] })
+    const below = pressed.samples.at(-1)
+    compare(below.objects.pip.matrix.slice(12, 15), [-10, 0, 16 - landingHeight(20, 0)], 'tilting ceiling')
+    assert.equal(below.characters.pip.blocked, true)
+    assert.equal(below.characters.pip.ground, null)
+    for (const { angle, rise, roll } of [
+      { angle: 20, rise: 0, roll: false },
+      { angle: 20, rise: 1, roll: true },
+      { angle: 180, rise: 0, roll: false },
+    ]) {
+      const deck = tiltingPlatform({ mesh, angle, rise, roll })
+      const trace = await checkTrace(deck, [{ x: 0, y: 0, ticks: 1 }], {
+        watch: ['pip'], stop: { kind: 'walkPush', entity: 'pip' },
+      })
+      const final = trace.samples.at(-1)
+      assert.equal(trace.breakpoint.source, 'gate')
+      if (angle === 180) {
+        assert.equal(final.characters.pip.grounded, false)
+        assert.equal(final.characters.pip.ground, null)
+      } else {
+        const height = landingHeight(angle, rise)
+        compare(final.objects.pip.matrix.slice(12, 15), roll ? [0, 10, height] : [-10, 0, height], 'tilting deck')
+        assert.equal(final.characters.pip.ground, 'gate')
+        if (mesh) assert.ok([8, 9].includes(final.characters.pip.groundTriangle))
+      }
+    }
+  }
+  assert.ok(turnsChecked.count() > 0)
   const gateScene = JSON.parse(readFileSync(new URL('../verification/swing-gate.json', import.meta.url)))
   const gateWatch = { entity: 'pip', source: 'gate', minDistanceMm: 10 }
   gateScene.parts.gate.position = [-25, 0, 5]
@@ -1041,11 +1074,12 @@ try {
     assert.equal(stopped.timeline.length, 0)
   }
   console.log(
-    JSON.stringify({ scenes: base, ticks, intervals, impulses, controllerTicks, pushContacts: pushesChecked.count(), liftChecks: liftsChecked.count(), transitions, peak }),
+    JSON.stringify({ scenes: base, ticks, intervals, impulses, controllerTicks, pushContacts: pushesChecked.count(), liftChecks: liftsChecked.count(), turnChecks: turnsChecked.count(), transitions, peak }),
   )
 } finally {
   addon.game_v1 = nativeGame
   pushesChecked.restore()
+  turnsChecked.restore()
   liftsChecked.restore()
   addon.controller_v1 = nativeController
   addon.impulse_v1 = nativeImpulse

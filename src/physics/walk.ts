@@ -186,10 +186,17 @@ function platformPath(
   return finish && split(start, position, end, finish, 0) ? path : []
 }
 
+function walkKernels() {
+  return {
+    solver: fixedBatch('walk_v1', 105),
+    pushSolver: fixedBatch('walk_push_v1', 14),
+    liftSolver: fixedBatch('walk_lift_v1', 8),
+    turnSolver: fixedBatch('walk_turn_v1', 9),
+  }
+}
+
 function advance(
-  solver: ReturnType<typeof fixedBatch>,
-  pushSolver: ReturnType<typeof fixedBatch>,
-  liftSolver: ReturnType<typeof fixedBatch>,
+  { solver, pushSolver, liftSolver, turnSolver }: ReturnType<typeof walkKernels>,
   body: Footprint,
   obstacles: Platform[],
   start: number,
@@ -301,8 +308,11 @@ function advance(
     const { platform, normal, name } = support
     const { drive, turn } = support.platform.instance
     const travel = drive(start).position.clone().sub(drive(end).position)
-    const caught = state.grounded && normal.z >= 1 - 1e-7 && turn(start) === turn(end)
-      && catchLift(travel, -travel.z, name)
+    const caught =
+      state.grounded &&
+      normal.z >= 1 - 1e-7 &&
+      turn(start) === turn(end) &&
+      catchLift(travel, -travel.z, name)
     if (state.grounded && !caught) {
       for (const point of platformPath(platform, position, normal, shape, start, end, skin)) {
         const travel = point.sub(position)
@@ -394,30 +404,30 @@ function advance(
       const inverse = initial.rotation.clone().invert()
       type Pose = ReturnType<typeof drive>
       const zero = new Vector3()
-      const box: ContactBody | undefined = body.box
-        ? {
-            instance: { half: body.half, config: { shape: 'box' } },
-            position,
-            orientation: body.rotation,
-            inverse: body.inverse,
-            radius: 0,
-            cylinder: false,
-            bound: body.half.length(),
-            velocity: zero,
-            spin: zero,
-          }
-        : undefined
+      const actor: ContactBody = {
+        instance: {
+          half: body.half,
+          config: { shape: body.box ? 'box' : body.ball ? 'sphere' : 'cylinder' },
+        },
+        position,
+        orientation: body.rotation,
+        inverse: body.inverse,
+        radius: body.ball ?? 0,
+        cylinder: !body.ball && !body.box,
+        bound: body.half.length(),
+        velocity: zero,
+        spin: zero,
+      }
+      let lifted = false
       let budget = 4096
       const arc = (a: number, b: number, left: Pose, right: Pose, depth: number) => {
         if (--budget < 0 || depth > 24)
           throw Error('Rotating push exceeds walking sweep budget. Increase physics substeps.')
         const degrees = turn(b) - turn(a)
-        const travel = box
-          ? left.position.distanceTo(right.position) +
-            ((degrees * Math.PI) / 180) *
-              (platform.body.half.length() + platform.instance.center.length())
-          : 0
-        if (degrees > 0.5 || (box && travel > 0.5 * Math.min(body.half.x, body.half.y, body.half.z))) {
+        const travel =
+          left.position.distanceTo(right.position) +
+          ((degrees * Math.PI) / 180) * (platform.body.half.length() + platform.instance.center.length())
+        if (degrees > 0.5 || travel > 0.5 * Math.min(body.half.x, body.half.y, body.half.z)) {
           const mid = (a + b) / 2
           const sample = drive(mid)
           arc(a, mid, left, sample, depth + 1)
@@ -426,13 +436,12 @@ function advance(
         }
         const from = left.rotation.clone().multiply(inverse)
         const to = right.rotation.clone().multiply(inverse)
-        if (Math.hypot(from.x, from.y, to.x, to.y) > 1e-9 || left.position.z !== right.position.z) return
-        if (box) {
-          // A fixed world box changes projected width in the gate frame.
-          // Resolve the actual overlap at the end of each short arc.
+        const tilted = Math.hypot(from.x, from.y, to.x, to.y) > 1e-9
+        if (body.box || tilted || left.position.z !== right.position.z) {
+          // Sample the actual overlap as the projected footprint changes.
           const { instance } = platform
           const hit = contact(
-            box,
+            actor,
             {
               instance,
               position: instance.center.clone().applyQuaternion(right.rotation).add(right.position),
@@ -446,9 +455,27 @@ function advance(
             },
             false,
           )
-          if (!hit || hit.overlap <= 0 || Math.abs(hit.n.z) > 1e-6) return
-          displace(hit.n.multiplyScalar(hit.overlap), owner)
-          state.blocked = displaced = true
+          if (!hit || hit.overlap <= 1e-10) return
+          turnSolver.packet.set([hit.n.x, hit.n.y, hit.n.z, hit.overlap, slope, 0])
+          const kind = turnSolver.run()
+          if (kind < 0) throw Error('Invalid rotating platform contact')
+          if (!kind) return
+          const correction = new Vector3().fromArray(turnSolver.packet, 6)
+          displace(correction, owner)
+          if (kind === 1) state.blocked = displaced = true
+          else if (correction.z > 0) {
+            lifted = true
+            state.verticalSpeed = 0
+          } else {
+            lifted = false
+            state.blocked = true
+            state.verticalSpeed = Math.min(state.verticalSpeed, 0)
+            const floor = cast(position, vertical(-tolerance), owner)
+            state.grounded = !!floor?.walkable
+            state.ground = floor?.walkable ? floor.name : null
+            groundTriangle = floor?.triangle
+            if (state.grounded) state.verticalSpeed = 0
+          }
           return
         }
         const origin = position
@@ -467,6 +494,14 @@ function advance(
       }
       const until = beforeBoundary(start, end)
       if (turn(until) > turn(start)) arc(start, until, initial, drive(until), 0)
+      if (lifted) {
+        const final = seat(platform, drive(end), position, shape, skin)
+        state.grounded =
+          !!final && final.up >= slope - 1e-7 && Math.abs(final.height - position.z) <= tolerance
+        state.ground = state.grounded ? owner : null
+        groundTriangle = final?.triangle
+        continue
+      }
     }
     if (!displaced) continue
     if (state.grounded && support) {
@@ -512,9 +547,7 @@ export function walkingSystem(
       : [],
   )
   if (!walkers.length) return
-  const solver = fixedBatch('walk_v1', 105)
-  const pushSolver = fixedBatch('walk_push_v1', 14)
-  const liftSolver = fixedBatch('walk_lift_v1', 8)
+  const kernels = walkKernels()
   const driven = instances.filter(
     (b, j) => b.turn && !b.config.sensor && walkers.some(({ i }) => canCollide(groups[i], groups[j])),
   )
@@ -583,9 +616,7 @@ export function walkingSystem(
           const previous = state.ground,
             face = state.groundTriangle
           const delta = advance(
-            solver,
-            pushSolver,
-            liftSolver,
+            kernels,
             shapes[i],
             obstacles,
             a,

@@ -483,6 +483,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| walk::run_lift(p))
     }
     #[no_mangle]
+    pub extern "C" fn walk_turn_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| walk::run_turn(p))
+    }
+    #[no_mangle]
     pub extern "C" fn controller_v1() -> i32 {
         PACKET.with_borrow_mut(|p| controller::run(p))
     }
@@ -1081,6 +1085,11 @@ pub fn walk_push_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "walk_lift_v1")]
 pub fn walk_lift_v1(packet: Packet<'_>) -> i32 {
     walk::run_lift(packet)
+}
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "walk_turn_v1")]
+pub fn walk_turn_v1(packet: Packet<'_>) -> i32 {
+    walk::run_turn(packet)
 }
 #[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "controller_v1")]

@@ -11,7 +11,7 @@ use super::geometry::{add, local, multiply, rotate, vec3, Q, V};
 pub(super) const PROPS: usize = 22;
 const STATE: usize = 26;
 
-fn turn(q: Q, spin: V, h: f64) -> Q {
+pub(crate) fn turn(q: Q, spin: V, h: f64) -> Q {
     let speed = dot(&spin, &spin).sqrt();
     if speed == 0. {
         return q;

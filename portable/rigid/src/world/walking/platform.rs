@@ -3,8 +3,8 @@
 use super::super::{Rigid, Shape, World};
 use super::surface::Target;
 use crate::{
-    geometry::{add, dot, length, lerp, local, multiply, rotate, scale, short_arc_spin, sub, Q, V},
-    walk::{lift_fraction, translation_push, Command, Hit, Motion, Push},
+    geometry::{add, length, lerp, local, rotate, scale, short_arc_spin, sub, Q, V},
+    walk::{lift_fraction, translation_push, turn_push, Command, Hit, Motion, Push},
 };
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -221,13 +221,13 @@ pub(super) fn push(
         }
         // The walker keeps its world orientation. Limit the angle and
         // the distance any point of the obstacle can travel between tests.
-        if travel[2] != 0. || spin[0].hypot(spin[1]) > 1e-9 {
-            continue;
-        }
         let radius = probe.body.half.into_iter().fold(f64::INFINITY, f64::min);
-        let count = (angle.to_degrees() * 2.)
+        let intervals = (angle.to_degrees() * 2.)
             .max(2. * (length(travel) + angle * surface.bound()) / radius)
             .ceil() as usize;
+        let count = intervals
+            .checked_next_power_of_two()
+            .ok_or("Rotating push exceeds walking sweep budget")?;
         budget = budget
             .checked_sub(count)
             .ok_or("Rotating push exceeds walking sweep budget")?;
@@ -235,45 +235,37 @@ pub(super) fn push(
         let mut full = probe.body;
         full.half = full.half.map(|x| x + command.skin);
         let mut walker = Rigid::new(full)?;
-        let step = spin[2] / count as f64;
+        let step = if walker.body.shape != Shape::Box && spin[0].hypot(spin[1]) < 1e-9 {
+            spin[2] / count as f64
+        } else {
+            0.
+        };
         for i in 1..=count {
             let t = i as f64 / count as f64;
             gate.body.position = lerp(start.position, pose.position, t);
-            gate.body.orientation = yaw(start.orientation, spin[2] * t);
+            gate.body.orientation = crate::motion::turn(start.orientation, spin, t);
             walker.body.position = motion.position;
             let Some((gap, n)) = surface.penetration(&walker, &gate)? else {
                 continue;
             };
-            if gap >= -1e-10 || n[2].abs() > 1e-6 {
-                continue;
+            if let Some(push) = turn_push(n, -gap, command.min_up, step) {
+                displace(path.id, push, motion, command, &mut cast)?;
             }
-            // The projected width of a box changes as the gate turns.
-            // For round walkers integrate the normal over the contact arc.
-            let axis = if walker.body.shape == Shape::Box {
-                n
-            } else {
-                rotate(yaw([0., 0., 0., 1.], -0.5 * step), n)
-            };
-            let correction = scale(axis, -gap / dot(&axis, &n));
-            displace(
-                path.id,
-                Push {
-                    correction,
-                    vertical: false,
-                    carry: [0.; 3],
-                },
-                motion,
-                command,
-                &mut cast,
-            )?;
         }
     }
+    // A turning face can lift the walker and then rotate away before
+    // the tick ends. Only the final contact can provide ongoing support.
+    if motion.grounded && motion.support == Some(path.id) {
+        let mut rider = probe.clone();
+        rider.body.position = motion.position;
+        let ground = surface
+            .cast(&rider, &platform, [0., 0., -5. * command.skin])?
+            .filter(|h| h.normal[2] >= command.min_up - 1e-7);
+        motion.grounded = ground.is_some();
+        motion.support = ground.map(|h| h.id);
+        motion.triangle = ground.and_then(|h| h.triangle);
+    }
     Ok(())
-}
-
-fn yaw(q: Q, angle: f64) -> Q {
-    let (sin, cos) = (angle * 0.5).sin_cos();
-    multiply([0., 0., sin, cos], q)
 }
 
 // Sweep the walker in the moving obstacle’s frame.

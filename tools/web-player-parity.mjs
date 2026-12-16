@@ -1,3 +1,4 @@
+import { tiltingPlatform, landingHeight } from '../verification/tilting-platform.mjs'
 import { turningBridge } from '../verification/turning-bridge.mjs'
 import { diagonalLift } from '../verification/diagonal-lift.mjs'
 import assert from 'node:assert/strict'
@@ -233,6 +234,10 @@ try {
   assert.ok(Math.abs(deck.centersMm.pip[1] + 50) < 1e-7)
   const fall = await playFixture(turningBridge([1, 0, 13]), 60, 'lost')
   assert.equal(fall.ticks, 19)
+  const tilted = await playFixture(tiltingPlatform({ mesh: true, rise: 1, roll: true }), 1, 'playing')
+  assert.ok(Math.abs(tilted.centersMm.pip[2] - landingHeight(20, 1)) < 1e-8)
+  assert.equal(tilted.characters.pip.ground, 'gate')
+  assert.equal(tilted.characters.pip.pushes[0].source, 'gate')
   const liftScene = diagonalLift()
   liftScene.physics.bodies.gate.contactSurface = 'mesh'
   const lift = await playFixture(liftScene)
