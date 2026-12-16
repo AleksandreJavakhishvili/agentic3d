@@ -6,7 +6,7 @@
     <title>Agentic3D — A local 3D studio for AI agents</title>
     <meta
       name="description"
-      content="Build models, test physics and publish playable scenes with your own AI agent. Explore Agentic3D renders, fly a drone and try a motor-driven game."
+      content="Build models, test physics and publish playable scenes with your own AI agent. Compare Agentic3D with Blender and Sculta, watch motion edits and fly a drone."
     />
     <meta name="theme-color" content="#121415" />
     <link rel="stylesheet" href="style.css" />
@@ -26,7 +26,7 @@
         >Agentic3D</a
       >
       <nav>
-        <a href="#play">Demos</a><a href="#start">Setup</a
+        <a href="#play">Demos</a><a href="#compare">Compare</a><a href="#start">Setup</a
         ><a href="https://github.com/AleksandreJavakhishvili/agentic3d">GitHub ↗</a>
       </nav>
     </header>
@@ -91,6 +91,71 @@
             >Physics coverage ↗</a
           >
         </article>
+      </section>
+      <section id="compare" aria-labelledby="comparison-title">
+        <small>BENCHMARKS / 01</small>
+        <h2 id="comparison-title">Agentic3D vs Blender</h2>
+        <p class="intro">
+          Two agents took the same brief, one per tool. See what each delivered and how much work it
+          took. Each task is one paired trial with Blender 4.5.3.
+        </p>
+        <div class="cases" role="group" aria-label="Choose a benchmark">
+          <button type="button" aria-pressed="true" aria-controls="gesture">Baton edit</button>
+          <button type="button" aria-pressed="false" aria-controls="squat">Robot motion</button>
+          <button type="button" aria-pressed="false" aria-controls="portrait">Boxer portrait</button>
+        </div>
+        <!-- BENCHMARKS -->
+        <p class="method">
+          Time includes the artist agent’s checks and retries. Tokens include cached input. Billing is
+          unknown. Both animations use a shared player with the same camera and lighting.
+        </p>
+        <div class="render-test">
+          <div>
+            <h3>Same scene, different hardware</h3>
+            <p>
+              Agentic3D finished first on Metal. Blender Cycles finished first on CPU. Both rendered
+              265,676 triangles at 960 × 600 with 64 samples per pixel on an Apple M5 Max.
+            </p>
+            <a
+              href="https://github.com/AleksandreJavakhishvili/agentic3d/tree/main/benchmarks/cost#ringside-renderer-control"
+              >Renderer test and raw timings ↗</a
+            >
+          </div>
+          <div>
+            <!-- TIMINGS -->
+            <p class="method">
+              Median of three warm renders including PNG output. Shading and denoising differ, so these
+              times don’t establish equal image quality.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section id="sculta" aria-labelledby="sculta-title">
+        <div>
+          <small>BENCHMARKS / 02</small>
+          <h2 id="sculta-title">Agentic3D vs Sculta</h2>
+          <p>
+            We asked both MCP servers to export 512 named boxes. Sculta started faster and used less
+            memory. With the servers already running, Agentic3D finished faster and wrote a 70% smaller
+            GLB.
+          </p>
+          <p>
+            For compact modeling scripts and dimensioned drawings, explore
+            <a href="https://github.com/wrong-nebula/sculta#features">Sculta ↗</a>. For verified
+            animation edits, physics replay and playable exports, try Agentic3D.
+          </p>
+          <a href="https://github.com/AleksandreJavakhishvili/agentic3d/blob/main/docs/COMPARISON.md"
+            >All four sizes, methodology and raw data ↗</a
+          >
+        </div>
+        <div>
+          <!-- SCULTA -->
+          <p class="method">
+            Two runs of median timings on the same Mac. Both passed the geometry checks. Sculta returns
+            more diagnostics. Peak memory was measured separately. The tool lists cover different
+            operations.
+          </p>
+        </div>
       </section>
       <section id="play">
         <small>PLAY / WEBGL 2 + WEBASSEMBLY</small>

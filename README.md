@@ -8,6 +8,53 @@ Agentic3D is a local 3D creation environment operated by external agents. The CL
 
 For a short working script, see [Author an assembly](docs/COMPOSE.md) or call `authoring_guide` via CLI, SDK or MCP. [Agent and renderer measurements](benchmarks/cost/README.md) include the comparison scripts.
 
+## Agentic3D vs Blender
+
+[Watch the paired animations and compare portraits](https://aleksandrejavakhishvili.github.io/agentic3d/#compare)
+
+Agentic3D did best on a targeted motion edit. Blender used fewer tokens for the robot revision, and both blind AI reviewers preferred its boxer portrait overall. Each row covers one pair of fresh agents given the same creative brief with tool-specific launch instructions.
+
+| Task | Agentic3D time · tokens | Blender 4.5.3 time · tokens | What happened |
+|---|---:|---:|---|
+| [Soften a conductor’s second beat](benchmarks/encore/gesture/README.md) | **56.34 s · 109,931** | 121.83 s · 193,028 | Both hit 54%. Agentic3D changed two metal finishes on first delivery. Blender preserved them. |
+| [Revise a robot squat](benchmarks/sway/reduction/README.md) | 74.18 s · 149,373 | **73.31 s · 85,267** | Both passed with zero sampled foot drift and a 0.061 mm peak joint gap. |
+| [Model and render two boxers](benchmarks/faceoff/README.md) | 625.21 s · 1,792,534 | **587.86 s · 1,166,686** | Reviewers favored Blender’s anatomy and lighting, and Agentic3D’s glove construction and composition. |
+
+Times include the artists’ own checks. Total tokens include cached input and don’t establish billed cost. The conductor trial gave Agentic3D a native scene and a dedicated edit command, while Blender received a baked animation. The video includes a later material correction outside the timing. In separate character studies the reviewers preferred [Blender on the first brief](benchmarks/encore/README.md) and [Agentic3D on the repeat](benchmarks/encore/repeat/README.md).
+
+### Rendering the same scene
+
+| Warm render including PNG | Agentic3D | Blender Cycles |
+|---|---:|---:|
+| Apple Metal | **0.222 s** | 2.010 s |
+| CPU | 8.485 s | **4.652 s** |
+
+[Three-run medians on Apple M5 Max](benchmarks/cost/README.md#ringside-renderer-control) for the same 265,676 triangles, camera and lights at 960 × 600 and 64 samples per pixel. Startup and scene translation are excluded. The renderers use different shading, color and denoising pipelines. These timings don’t establish equal image quality.
+
+## Agentic3D vs Sculta
+
+Choose Agentic3D when an agent needs to carry a project from modeling through [camera and light export](docs/SHOT.md), [animation checks](docs/CHARACTERS.md), [physics replay](docs/PHYSICS.md) and [offline games](docs/SANDBOX.md). The runtime uses native Rust and WebAssembly for simulation kernels. The CLI, MCP server, SDK and parts of the simulation loop still use TypeScript.
+
+[Sculta](https://github.com/wrong-nebula/sculta#features) is a strong choice for a compact Rust modeling tool with semantic edge selectors, manifold booleans and dimensioned SVG drawings. Agentic3D offers [procedural shapes and mesh operations](docs/MODELING.md) and STEP export for supported solids. We haven’t demonstrated equivalent CAD coverage.
+
+### Direct MCP measurements
+
+Both servers exported the same 512 named boxes on an Apple M5 Max during concurrent development activity. Both passed checks for scale, placement, winding and faces. Each timing shows the medians from two runs. Lower values are better.
+
+| Metric | Agentic3D | Sculta | Lower result |
+|---|---:|---:|---|
+| Cold start + GLB export | 410.06 / 421.91 ms | **13.01 / 13.10 ms** | Sculta |
+| Running server + GLB export | **2.88 / 2.97 ms** | 7.89 / 7.94 ms | Agentic3D |
+| GLB file size | **40,524 bytes** | 133,968 bytes | Agentic3D |
+| Median peak RSS, cold process | 160.0 MiB | **9.8 MiB** | Sculta |
+| MCP discovery, o200k_base | 1,750 tokens (5 tools) | 1,129 tokens (4 tools) | Sculta’s listing was shorter |
+
+Agentic3D exported 2.67–2.74× faster with the servers running at 512 boxes and wrote a 69.8% smaller file. Sculta won the 8-box warm test. The 64-box ordering varied. Agentic3D won both warm runs at 256 and 512 boxes. Sculta returned more diagnostics per export. Agentic3D’s compact tool selection includes a schema lookup helper. Discovery counts measure the serialized listing, not model completions. [Reproduce the comparison and inspect the raw results](docs/COMPARISON.md).
+
+### What remains untested
+
+[Sculta’s own Blender 5.3 study](https://github.com/wrong-nebula/sculta/tree/bdf85539a2b458ba50e2acd92ec8a15d3bbc048b#benchmarks) reports 84,551 completion tokens for Sculta versus 294,661 for Blender and 95.5% versus 79.1% pass by attempt three across 67 paired trials. Agentic3D hasn’t run that suite. We also lack a matched installation-size measurement. Comparing a single Rust binary with a full studio installation would omit dependencies.
+
 ## Drone Park
 
 Run `npm run drone` to build the offline quadcopter trainer, Motion Lab and a 100-case weather comparison. [Controls, flight replay and simulation commands](docs/DRONES.md).

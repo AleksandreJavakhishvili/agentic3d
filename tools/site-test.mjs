@@ -9,12 +9,32 @@ try {
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(url)
+  assert.equal(await page.locator('#sculta tbody tr').count(), 5)
+  assert.equal(await page.locator('#compare table').count(), 4)
   for (const width of [320, 390, 820, 1360]) {
     await page.setViewportSize({ width, height: 840 })
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       String(width),
     )
+    for (const id of ['squat', 'portrait', 'gesture']) {
+      const button = page.locator(`[aria-controls="${id}"]`)
+      await button.click()
+      assert.equal(await button.getAttribute('aria-pressed'), 'true')
+      assert.equal(await page.locator('.pair:visible').count(), 1)
+      assert.ok(await page.locator('#' + id).isVisible())
+      assert.ok(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        id + ' ' + width,
+      )
+      if (width === 820 && id !== 'portrait') {
+        await page.locator('#' + id + ' video').evaluate(async (el) => {
+          await el.play()
+          el.pause()
+          if (el.videoWidth !== 1080) throw Error('Wrong video source')
+        })
+      }
+    }
     for (const alt of ['Red panda', 'Glazed teal', 'Gold openwork']) {
       await page.getByRole('button', { name: 'Next render' }).click()
       const img = page.getByRole('img', { name: new RegExp(alt) })

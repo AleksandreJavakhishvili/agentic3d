@@ -1,4 +1,5 @@
 // Build only from checked-in assets and fresh game bundles. Never serve a project store.
+import { buildComparisons } from './site-benchmarks.mjs'
 import { readFile, cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,6 +17,7 @@ const studio = openStudio()
 try {
   await mkdir(out, { recursive: true })
   await cp('site', out, { recursive: true })
+  await buildComparisons(out)
   await writeFile(join(out, '.nojekyll'), '')
   const game = await packageGame(evaluate(trip), 1, replay)
   const drone = await studio.call('package_drone', droneSchema.parse(flight))
