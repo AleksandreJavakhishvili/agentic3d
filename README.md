@@ -6,7 +6,7 @@
 
 Agentic3D is a local 3D creation environment operated by external agents. The full CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or [desktop viewer](docs/DESKTOP.md). Two native renderers run independently of third-party 3D applications.
 
-For static assemblies and [OBJ imports](native-agent/README.md#indexed-assets-and-obj), the [standalone Rust CLI and MCP server](native-agent/README.md) run without Node. For a short working script, see [Author an assembly](docs/COMPOSE.md) or call `authoring_guide` via CLI, SDK or MCP. [Agent and renderer measurements](benchmarks/cost/README.md) include the comparison scripts.
+For static assemblies, [CPU rendering](native-agent/README.md#render-a-saved-revision) and [OBJ imports](native-agent/README.md#indexed-assets-and-obj), the [standalone Rust CLI and MCP server](native-agent/README.md) run without Node. For a short working script, see [Author an assembly](docs/COMPOSE.md) or call `authoring_guide` via CLI, SDK or MCP. [Agent and renderer measurements](benchmarks/cost/README.md) include the comparison scripts.
 
 ## Agentic3D vs Blender
 
@@ -39,7 +39,7 @@ Choose Agentic3D when an agent needs to carry a project from modeling through [c
 
 ### Native Rust export
 
-One paired test on an Apple M5 Max exported 512 named boxes. The tested Rust server exposed nine tools, including OBJ import, mesh audits and versioned assembly edits. Inline export leaves SQLite unopened. The Node source server loads the full command registry. Sculta returns more diagnostics. All three passed the same geometry checks.
+One paired test on an Apple M5 Max exported 512 named boxes. The [tested Rust build](https://github.com/AleksandreJavakhishvili/agentic3d/tree/b543eee/native-agent) exposed nine tools, including OBJ import, mesh audits and versioned assembly edits. Inline export leaves SQLite unopened. The Node source server loads the full command registry. Sculta returns more diagnostics. All three passed the same geometry checks.
 
 | Median | Agentic3D Rust | Agentic3D Node source | Sculta |
 |---|---:|---:|---:|

@@ -2,6 +2,10 @@
 
 ## Native assembly export
 
+After linking the CPU renderer into the eleven-tool host, the same 512-box inline export measured 4.25 ms cold, 1.28 ms warm and 3.86 MiB peak RSS on the Mac. The benchmark executes no render and opens no SQLite connection in the Rust process. See the [timings](results/mcp-bdf8553-render-host.json) and [memory measurements](results/mcp-bdf8553-render-host-rss.json). For image comparisons, use the [CPU render checks](../tools/native-render-parity.mjs).
+
+### Nine-tool build
+
 A separate paired run on the same Mac compared the full Node source host, pinned Sculta and the standalone Rust CLI serving MCP. In the results, `Agentic3D` means the Rust executable and `Source` means Node with tsx. This build includes nine tools and bundled SQLite. Inline compilation does not open a project. The Node harness launches each executable directly. See the [timing samples](results/mcp-bdf8553-mesh.json) and [peak RSS samples](results/mcp-bdf8553-mesh-rss.json).
 
 For 512 boxes the Rust process used 3.75 MiB median peak RSS versus 160.16 MiB for Node source and 9.81 MiB for Sculta. Each cold figure covers six launches. Warm results use 20 calls after five warmups. This compares different server scopes and diagnostics. It does not isolate language overhead or predict rendering or physics performance. The Rust GLB uses explicit part matrices and is larger than the full host’s output. The [bundled Node build](AGENT-BUILD.md) is a separate measurement.

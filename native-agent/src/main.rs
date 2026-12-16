@@ -1,5 +1,7 @@
-mod glb;
+mod display;
+use base64::{engine::general_purpose::STANDARD, Engine};
 mod project;
+mod scene;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -14,7 +16,7 @@ fn compile(source: &str) -> Result<Value, String> {
     if source.len() > MAX_SOURCE {
         return Err("Scene exceeds 32 MB".into());
     }
-    let (bytes, instances, meshes) = glb::compile(source)?;
+    let (bytes, instances, meshes) = scene::glb::compile(source)?;
     let asset = save(&bytes).map_err(|e| format!("Cannot write GLB: {e}"))?;
     Ok(json!({"asset":asset,"bytes":bytes.len(),"instances":instances,"meshes":meshes}))
 }
@@ -25,25 +27,29 @@ fn home() -> io::Result<PathBuf> {
     Ok(env::current_dir()?.join(home))
 }
 fn save(bytes: &[u8]) -> io::Result<PathBuf> {
-    let root = home()?.join("exports");
+    let dir = output_dir("exports", "compile")?;
+    let asset = dir.join("model.glb");
+    if let Err(e) = fs::write(&asset, bytes) {
+        let _ = fs::remove_file(&asset);
+        let _ = fs::remove_dir(dir);
+        return Err(e);
+    }
+    Ok(asset)
+}
+fn output_dir(folder: &str, prefix: &str) -> io::Result<PathBuf> {
+    let root = home()?.join(folder);
     fs::create_dir_all(&root)?;
     let time = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
     for n in 0..100 {
-        let dir = root.join(format!("compile-{}-{time}-{n}", std::process::id()));
+        let dir = root.join(format!("{prefix}-{}-{time}-{n}", std::process::id()));
         match fs::create_dir(&dir) {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
             r => r?,
         }
-        let asset = dir.join("model.glb");
-        if let Err(e) = fs::write(&asset, bytes) {
-            let _ = fs::remove_file(&asset);
-            let _ = fs::remove_dir(dir);
-            return Err(e);
-        }
-        return Ok(asset);
+        return Ok(dir);
     }
     Err(io::ErrorKind::AlreadyExists.into())
 }
@@ -90,12 +96,20 @@ fn tools() -> Vec<Value> {
         "base":rev,"label":label,"name":{"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
         "text":{"type":"string","minLength":1,"maxLength":8000000}
     }),&["base","label","name","text"]);
+    let changes = json!({"type":"object","properties":{"assets":assets,"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
+    add("render","Trace a static assembly with the native CPU renderer. Optional changes affect only the saved shot.",scene::render::schema(&rev,&changes),&[]);
+    add(
+        "renders",
+        "List saved PNGs and metrics for a revision, optionally including exact scene snapshots.",
+        json!({"revision":rev,"includeScene":{"type":"boolean","default":false}}),
+        &[],
+    );
     for (name, description, field, schema) in [
         (
             "edit",
             "Merge static assembly fields. Set a named part to null to delete it.",
             "changes",
-            json!({"type":"object","properties":{"assets":assets,"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false}),
+            changes,
         ),
         (
             "replace",
@@ -172,7 +186,19 @@ fn rpc(line: &[u8]) -> Option<Value> {
         "ping" => json!({}),
         "tools/list" => json!({"tools":tools()}),
         "tools/call" => match call(params) {
-            Ok(v) => json!({"content":[{"type":"text","text":v.to_string()}]}),
+            Ok(v) => {
+                let mut content = vec![json!({"type":"text","text":v.to_string()})];
+                if params["name"] == "render" {
+                    if let Some(path) = v["png"].as_str() {
+                        if fs::metadata(path).is_ok_and(|m| m.len() < 3_000_000) {
+                            if let Ok(bytes) = fs::read(path) {
+                                content.push(json!({"type":"image","mimeType":"image/png","data":STANDARD.encode(bytes)}));
+                            }
+                        }
+                    }
+                }
+                json!({"content":content})
+            }
             Err(e) => json!({"isError":true,"content":[{"type":"text","text":e}]}),
         },
         _ => return Some(error(id, -32601, "Method not found")),

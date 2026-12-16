@@ -212,3 +212,51 @@ fn obj_import_preview_and_placement_without_node() {
     assert_eq!(result(3)["instances"], 6);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn native_render_is_reviewable_without_node() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let home = workspace();
+    let call = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, &args.to_string()], "")).unwrap()
+    };
+    let request = |arguments: Value| json!({"jsonrpc":"2.0","method":"tools/call","id":1,"params":{"name":"render","arguments":arguments}});
+    let options = json!({"width":80,"height":64,"samples":4,"sampleSeed":9,"denoise":true,
+ "toneMapping":"filmic","sampler":"progressive","changes":{"exposure":-2,"environment":{"yaw":40,"strength":0.8}}});
+    let messages = format!(
+        "{}\n{}\n{}\n",
+        request(json!({"samples":0})),
+        request(json!({"backend":"metal"})),
+        request(options.clone())
+    );
+    let replies: Vec<Value> = run(&home, &[], &messages)
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(replies.len(), 3);
+    for r in &replies[..2] {
+        assert_eq!(r["result"]["isError"], true)
+    }
+    let content = &replies[2]["result"]["content"];
+    let info: Value = serde_json::from_str(content[0]["text"].as_str().unwrap()).unwrap();
+    let bytes = fs::read(info["png"].as_str().unwrap()).unwrap();
+    assert_eq!(content[1]["mimeType"], "image/png");
+    assert_eq!(
+        STANDARD
+            .decode(content[1]["data"].as_str().unwrap())
+            .unwrap(),
+        bytes
+    );
+    assert_eq!(info["sampling"]["total"], 80 * 64 * 4);
+    let gallery = call("renders", json!({"includeScene":true}));
+    assert_eq!(gallery.as_array().unwrap().len(), 1);
+    assert_eq!(gallery[0]["scene"]["exposure"], -2);
+    assert_eq!(gallery[0]["id"], info["renderId"]);
+    assert!(call("renders", json!({}))[0].get("scene").is_none());
+    let scene = call("inspect", json!({}));
+    assert_eq!(scene["revision"], 1);
+    assert_eq!(scene["scene"]["exposure"], 0.65);
+    let other = call("render", options);
+    assert_eq!(fs::read(other["png"].as_str().unwrap()).unwrap(), bytes);
+    fs::remove_dir_all(home).unwrap();
+}

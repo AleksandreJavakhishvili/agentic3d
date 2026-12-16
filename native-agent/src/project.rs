@@ -1,4 +1,4 @@
-use crate::{compile, glb, home, MAX_SOURCE};
+use crate::{compile, home, scene, MAX_SOURCE};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -50,8 +50,8 @@ fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
     for (key, value) in changes.as_object().ok_or("Expected changes object")? {
         match key.as_str() {
             "name" | "exposure" => scene[key] = value.clone(),
-            "assets" | "camera" | "parts" | "materials" | "lights" => {
-                if key == "assets" && scene.get(key).is_none() {
+            "environment" | "assets" | "camera" | "parts" | "materials" | "lights" => {
+                if matches!(key.as_str(), "assets" | "environment") && scene.get(key).is_none() {
                     scene
                         .as_object_mut()
                         .ok_or("Expected scene object")?
@@ -59,7 +59,7 @@ fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
                 }
                 let entries = scene[key].as_object_mut().ok_or("Missing assembly field")?;
                 for (name, item) in value.as_object().ok_or("Expected patch object")? {
-                    if key == "camera" || key == "assets" {
+                    if matches!(key.as_str(), "camera" | "assets" | "environment") {
                         entries.insert(name.clone(), item.clone());
                     } else if key == "parts" && item.is_null() {
                         entries.remove(name);
@@ -130,6 +130,23 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     let rev = number(args, "revision")?;
     let select = pointers(args)?;
     let db = open()?;
+    if name == "renders" {
+        let (id, _) = read(&db, rev)?;
+        let include = args
+            .get("includeScene")
+            .map(|v| v.as_bool().ok_or("Expected boolean includeScene"))
+            .transpose()?
+            .unwrap_or(false);
+        return scene::render::list(id, include);
+    }
+    if name == "render" {
+        let (id, source) = read(&db, rev)?;
+        let mut scene = serde_json::from_str(&source)?;
+        if let Some(changes) = args.get("changes") {
+            scene = patch(scene, changes)?
+        }
+        return Ok(scene::render::run(id, scene, args)?);
+    }
     if name == "audit_meshes" {
         let (id, mut source) = read(&db, rev)?;
         if let Some(changes) = args.get("changes") {
@@ -158,7 +175,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             .get("asset")
             .map(|v| v.as_str().ok_or("Invalid asset name"))
             .transpose()?;
-        return Ok(glb::audit(
+        return Ok(scene::audit(
             &source,
             id,
             asset,
@@ -191,7 +208,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             return Ok(receipt);
         }
         let mut result = response(id, serde_json::from_str(&source)?, select);
-        match glb::counts(&source) {
+        match scene::counts(&source) {
             Ok((objects, triangles)) => {
                 result["objects"] = json!(objects);
                 result["triangles"] = json!(triangles);
@@ -209,7 +226,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     let mut scene = match name {
         "import_obj" => {
             let key = args["name"].as_str().ok_or("Expected asset name")?;
-            let asset = glb::import_obj(args["text"].as_str().ok_or("Expected OBJ text")?)?;
+            let asset = scene::import_obj(args["text"].as_str().ok_or("Expected OBJ text")?)?;
             imported = Some((key, asset["indices"].as_array().unwrap().len() / 3));
             patch(
                 serde_json::from_str(&read(&db, Some(base))?.1)?,
@@ -231,7 +248,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     if source.len() > MAX_SOURCE {
         return Err("Scene exceeds 32 MB".into());
     }
-    glb::counts(&source)?;
+    scene::counts(&source)?;
     let changes=db.execute(
         "INSERT INTO revisions(label,scene) SELECT ?,? WHERE (SELECT max(revision) FROM revisions)=?",
         params![label,source,base],

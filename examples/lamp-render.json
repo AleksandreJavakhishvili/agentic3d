@@ -1,0 +1,19 @@
+{
+  "label": "Copper and opal",
+  "width": 640,
+  "height": 512,
+  "samples": 128,
+  "sampleSeed": 13,
+  "toneMapping": "filmic",
+  "sampler": "progressive",
+  "denoise": true,
+  "adaptive": true,
+  "changes": {
+    "environment": { "strength": 0.5, "yaw": 20 },
+    "camera": { "eye": [20, -36, 10], "span": 20 },
+    "lights": {
+      "key": { "height": 7, "roll": 34 },
+      "rim": { "position": [-12, 19, 17], "size": 9, "height": 24, "power": 2150, "color": "#fff4e5" }
+    }
+  }
+}

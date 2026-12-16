@@ -1,0 +1,268 @@
+use serde_json::{json, Value};
+
+pub fn develop(
+    mut pixels: Vec<[f32; 4]>,
+    width: u32,
+    height: u32,
+    samples: u32,
+    exposure: f64,
+    options: &Value,
+) -> Result<(Vec<u8>, Value), String> {
+    if pixels.is_empty() || pixels.len() as u64 != u64::from(width) * u64::from(height) {
+        return Err("Incomplete render".into());
+    }
+    let adaptive = options["adaptive"] == true;
+    let denoise = options["denoise"] == true;
+    let use_filmic = options["toneMapping"] == "filmic";
+    let mut minimum = samples;
+    let mut maximum = 0;
+    let mut total = 0u64;
+    for pixel in &mut pixels {
+        let count = if adaptive {
+            f64::from(pixel[3])
+        } else {
+            f64::from(samples)
+        };
+        if count.fract() != 0.0 || count < 1.0 || count > f64::from(samples) {
+            return Err("Invalid native sample count".into());
+        }
+        let count = count as u32;
+        minimum = minimum.min(count);
+        maximum = maximum.max(count);
+        total += u64::from(count);
+        pixel[3] = count as f32;
+        // Native backends scale even early-stopped pixels to the full sample sum.
+        for channel in &mut pixel[..3] {
+            if !channel.is_finite() {
+                return Err("Nonfinite radiance".into());
+            }
+            if denoise {
+                *channel = (f64::from(*channel) / f64::from(samples)).max(0.0) as f32;
+            }
+        }
+    }
+
+    if denoise {
+        let mut fine = vec![[0.0; 4]; pixels.len()];
+        filter(&pixels, &mut fine, width as usize, 1, 0.13, 0.065);
+        filter(&fine, &mut pixels, width as usize, 2, 0.018, 0.012);
+    }
+
+    let factor = 0.73 * exposure.exp2() / if denoise { 1.0 } else { f64::from(samples) };
+    let size = pixels.len() as f64;
+    let mut rgba = Vec::with_capacity(pixels.len() * 4);
+    let mut highlights = 0usize;
+    let mut shadows = 0usize;
+    let mut sum = 0.0;
+    for [r, g, b, _] in pixels {
+        let rgb = [r, g, b].map(|v| f64::from(v) * factor);
+        let [r, g, b] = if use_filmic {
+            filmic(rgb)
+        } else {
+            rgb.map(standard)
+        };
+        let (r, g, b) = (srgb(r)?, srgb(g)?, srgb(b)?);
+        rgba.extend_from_slice(&[r, g, b, 255]);
+        let peak = r.max(g).max(b);
+        highlights += usize::from(peak >= 254);
+        shadows += usize::from(peak <= 2);
+        sum += luma(r.into(), g.into(), b.into());
+    }
+    let info = json!({
+        "metrics": {
+            "width": width, "height": height, "meanLuma": sum / size,
+            "highlightFraction": highlights as f64 / size,
+            "shadowFraction": shadows as f64 / size,
+        },
+        "sampling": {
+            "minimum": minimum, "maximum": maximum,
+            "mean": total as f64 / size, "total": total,
+        },
+    });
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+    writer.write_image_data(&rgba).map_err(|e| e.to_string())?;
+    writer.finish().map_err(|e| e.to_string())?;
+    Ok((bytes, info))
+}
+
+fn luma(r: f64, g: f64, b: f64) -> f64 {
+    0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+fn standard(x: f64) -> f64 {
+    let x = x.clamp(0.0, f64::INFINITY);
+    let mapped = x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14);
+    mapped.clamp(0.0, 1.0)
+}
+
+fn filmic(rgb: [f64; 3]) -> [f64; 3] {
+    let [r, g, b] = rgb.map(|x| if x > 0.0 { x.min(1e10) } else { 0.0 });
+    let peak = r.max(g).max(b);
+    if peak == 0.0 {
+        return [0.0; 3];
+    }
+    let signal = peak * (peak + 0.09);
+    let white = signal / (signal + 0.235 * peak + 0.111);
+    let common = r.min(g).min(b);
+    let chroma = white / (1.0 + 0.85 * common + 0.1 * peak * luma(r, g, b));
+    [r, g, b].map(|x| white - chroma * ((peak - x) / peak))
+}
+
+fn srgb(x: f64) -> Result<u8, String> {
+    if !x.is_finite() {
+        return Err("Nonfinite display value".into());
+    }
+    let encoded = if x <= 0.0031308 {
+        12.92 * x
+    } else {
+        1.055 * x.powf(1.0 / 2.4) - 0.055
+    };
+    Ok((255.0 * encoded).round() as u8)
+}
+
+// Match denoise.ts: accumulate in double precision and round to f32 between passes.
+fn filter(
+    src: &[[f32; 4]],
+    dst: &mut [[f32; 4]],
+    width: usize,
+    step: usize,
+    bandwidth: f64,
+    floor: f64,
+) {
+    let height = src.len() / width;
+    // Only the first pass sees independent samples.
+    let confidence = |count: f64| {
+        if step == 1 && count != 0.0 {
+            count
+        } else {
+            1.0
+        }
+    };
+    for y in 0..height {
+        for x in 0..width {
+            let i = y * width + x;
+            let [r, g, b, count] = src[i].map(f64::from);
+            let energy = r * r + g * g + b * b;
+            let mut total = 4.0 * confidence(count);
+            let mut delta = [0.0; 3];
+            let top = y.checked_sub(step).unwrap_or(y);
+            let left = x.checked_sub(step).unwrap_or(x);
+            for ny in (top..=(y + step).min(height - 1)).step_by(step) {
+                for nx in (left..=(x + step).min(width - 1)).step_by(step) {
+                    if nx == x && ny == y {
+                        continue;
+                    }
+                    let [nr, ng, nb, samples] = src[ny * width + nx].map(f64::from);
+                    let (dr, dg, db) = (nr - r, ng - g, nb - b);
+                    let distance = (dr * dr + dg * dg + db * db)
+                        / (bandwidth * (energy + nr * nr + ng * ng + nb * nb + floor));
+                    let squared = distance * distance;
+                    let spatial = if nx != x && ny != y { 1.0 } else { 2.0 };
+                    let weight = spatial * confidence(samples) / (1.0 + squared * squared);
+                    total += weight;
+                    delta[0] += weight * dr;
+                    delta[1] += weight * dg;
+                    delta[2] += weight * db;
+                }
+            }
+            dst[i] = [
+                (r + delta[0] / total) as f32,
+                (g + delta[1] / total) as f32,
+                (b + delta[2] / total) as f32,
+                src[i][3],
+            ];
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decode(bytes: &[u8], width: u32, height: u32) -> Vec<u8> {
+        let mut reader = png::Decoder::new(bytes).read_info().unwrap();
+        let mut rgba = vec![0; reader.output_buffer_size()];
+        let frame = reader.next_frame(&mut rgba).unwrap();
+        assert_eq!((frame.width, frame.height), (width, height));
+        assert_eq!(frame.color_type, png::ColorType::Rgba);
+        assert_eq!(frame.bit_depth, png::BitDepth::Eight);
+        rgba
+    }
+
+    #[test]
+    fn defaults_ignore_alpha_and_measure_encoded_channels() {
+        let pixels = vec![
+            [-1.0, 0.0, 0.001, f32::NAN],
+            [1.0, 0.5, 0.1, 0.0],
+            [10.0, 0.0, 0.0, 1.0],
+        ];
+        let (png, info) = develop(pixels, 3, 1, 2, 1.0, &json!({})).unwrap();
+        assert_eq!(
+            decode(&png, 3, 1),
+            [0, 0, 1, 255, 222, 189, 80, 255, 255, 0, 0, 255]
+        );
+        assert_eq!(
+            info["sampling"],
+            json!({"minimum":2,"maximum":2,"mean":2.0,"total":6})
+        );
+        let metrics = &info["metrics"];
+        assert_eq!(metrics["width"], 3);
+        assert_eq!(metrics["height"], 1);
+        assert_eq!(metrics["highlightFraction"], 1.0 / 3.0);
+        assert_eq!(metrics["shadowFraction"], 1.0 / 3.0);
+        let expected = (0.2126 * 477.0 + 0.7152 * 189.0 + 0.0722 * 81.0) / 3.0;
+        assert!((metrics["meanLuma"].as_f64().unwrap() - expected).abs() < 1e-12);
+    }
+
+    #[test]
+    fn filmic_uses_full_sample_sum_for_stopped_pixels() {
+        let pixels = vec![[4.0, 2.0, 0.0, 1.0], [4.0, 2.0, 0.0, 4.0]];
+        let options = json!({"toneMapping":"filmic","adaptive":true});
+        let (png, info) = develop(pixels, 1, 2, 4, 0.0, &options).unwrap();
+        assert_eq!(decode(&png, 1, 2), [215, 160, 39, 255, 215, 160, 39, 255]);
+        assert_eq!(
+            info["sampling"],
+            json!({"minimum":1,"maximum":4,"mean":2.5,"total":5})
+        );
+    }
+
+    #[test]
+    fn denoise_weights_by_count_then_filters_at_distance_two() {
+        let pixels = vec![
+            [0.04, 0.0, 0.0, 1.0],
+            [0.072, 0.0, 0.0, 4.0],
+            [0.1, 0.0, 0.0, 2.0],
+            [0.14, 0.0, 0.0, 3.0],
+            [0.18, 0.0, 0.0, 1.0],
+            [0.12, 0.0, 0.0, 4.0],
+        ];
+        let options = json!({"adaptive":true,"denoise":true});
+        let (png, _) = develop(pixels, 3, 2, 4, 0.0, &options).unwrap();
+        let rgba = decode(&png, 3, 2);
+        assert_eq!(
+            rgba.iter().step_by(4).copied().collect::<Vec<_>>(),
+            [23, 22, 23, 28, 28, 28]
+        );
+    }
+
+    #[test]
+    fn rejects_incomplete_frames_invalid_counts_and_nonfinite_radiance() {
+        let options = json!({"adaptive":true});
+        let render = |pixels| develop(pixels, 1, 1, 4, 0.0, &options).unwrap_err();
+        assert_eq!(render(vec![]), "Incomplete render");
+        for count in [0.0, 1.5, 5.0, f32::NAN] {
+            assert_eq!(
+                render(vec![[0.0, 0.0, 0.0, count]]),
+                "Invalid native sample count"
+            );
+        }
+        assert_eq!(
+            render(vec![[0.0, f32::INFINITY, 0.0, 1.0]]),
+            "Nonfinite radiance"
+        );
+    }
+}

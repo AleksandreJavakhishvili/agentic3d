@@ -1,6 +1,6 @@
 # Native Agentic3D
 
-The standalone Rust executable supports versioned static assembly authoring and export through the CLI and MCP stdio. Run these commands from the repository root with a Rust toolchain. No npm installation is needed.
+The standalone Rust executable supports versioned static assembly authoring, CPU rendering and export through the CLI and MCP stdio. Run these commands from the repository root with Rust and a C++20 compiler. Cargo builds the project’s CPU renderer into the executable. No npm installation is needed.
 
 ```sh
 cargo test --locked --manifest-path native-agent/Cargo.toml
@@ -12,9 +12,28 @@ Use the absolute executable path with no arguments for an MCP server. On Windows
 
 Use version 1 assemblies with empty parameters, named box, cylinder, cone, sphere and mesh parts, parent transforms and simple matte, metal or glass materials. The [lamp](../examples/assembly.json) exercises three primitive types. Coordinates are in millimetres. The output uses glTF metres and Y up. Camera and lights are validated and excluded from the GLB. Limit source to 32 MB.
 
+## Render a saved revision
+
+![Copper and opal lamp rendered by the native CPU backend](lamp.png)
+
+From a fresh workspace, render the initial lamp with the [saved studio settings](../examples/lamp-render.json). The example uses a third rectangular light, a progressive sampler with a fixed seed, adaptive sampling up to 128 samples per pixel, denoising and filmic tone mapping.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+"$agent" render - < examples/lamp-render.json
+"$agent" renders '{"revision":1,"includeScene":true}'
+```
+
+The `render` tool reads a revision, applies optional temporary `changes` and writes a PNG and a scene snapshot under `renders/r<revision>-…`. The receipt includes the file path, display luminance, clipping fractions and sample counts. MCP also returns the image inline for PNGs smaller than 3 MB. Both hosts read the same gallery through `renders`. A render leaves the revision history untouched.
+
+The Rust host evaluates transforms, packs geometry and area lights, calls the shared C++ ray tracer in memory and develops the linear image in Rust. Both `auto` and `cpu` select CPU. The limit is four million triangles per frame. The display supports standard and filmic curves. Glass dispersion, grain, aperture and environment rotation affect native images. Static GLB export omits the studio shot and those render effects.
+
+After installing full host dependencies and building both hosts, run `node --import tsx tools/native-render-parity.mjs` from the repository root. It compares CPU output and gallery snapshots on four trials. Small pixel differences can result from differences in mesh tessellation and floating-point arithmetic.
+
 ## Shared project history
 
-The CLI and MCP server expose the same nine tools. Run `agentic3d help` for schemas. Supply a JSON object after the tool name or use `-` to read the arguments from stdin. The inline `compile_glb` shortcut above works independently of SQLite.
+The CLI and MCP server expose the same eleven tools. Run `agentic3d help` for schemas. Supply a JSON object after the tool name or use `-` to read the arguments from stdin. The inline `compile_glb` shortcut above works independently of SQLite.
 
 Use a new directory to try this example. When opening an existing project, set both hosts to the same absolute `AGENTIC3D_HOME`. Both use `studio.sqlite`. The first host to open an empty workspace seeds revision 1. Rust starts with the lamp and the full host starts with a ring.
 
@@ -32,7 +51,7 @@ Use `replace` with `base`, `label` and a complete `scene` to start a different a
 
 Omit `select` for the scene or use up to 32 JSON pointers. Large selected values above 512 bytes return a byte count and SHA-256 digest of the host’s compact JSON representation. Key order and numeric formatting can affect digests.
 
-History and inspection work for other scene types too. Inspection reports `unsupported` when geometry counts are unavailable. Use the [full host](../docs/AGENT-BUILD.md) for procedural scenes, simulation, animation and rendering. There is no implicit Node fallback. The [interoperability test](../tools/native-parity.mjs) exercises both hosts on the same temporary database.
+History and inspection work for other scene types too. Inspection reports `unsupported` when geometry counts are unavailable. Use the [full host](../docs/AGENT-BUILD.md) for procedural scenes, simulation, animation and Metal rendering. There is no implicit Node fallback. The [interoperability test](../tools/native-parity.mjs) exercises both hosts on the same temporary database.
 
 ## Indexed assets and OBJ
 

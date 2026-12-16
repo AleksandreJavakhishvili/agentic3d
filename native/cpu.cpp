@@ -368,7 +368,8 @@ struct Input {
 };
 struct Frame { U width,height,samples; bool adaptive, progressive; U scramble; };
 
-Frame load(Input& in,Scene& scene) {
+template<class Reader>
+Frame load(Reader& in,Scene& scene) {
     U header[6];
     in.words(header,6);
     auto [nt,nm,nl,w,h,s]=header;
@@ -407,6 +408,13 @@ Frame load(Input& in,Scene& scene) {
             scene.lights.push_back({p.v,unit(r.v),unit(u.v),n,color.v,p.w,r.w});
     }
     return {w,h,s,adaptive,progressive,scramble};
+}
+
+void buildScene(Scene& scene) {
+    if (!scene.bvh.tris.empty()) {
+        scene.bvh.nodes.resize(1);
+        scene.bvh.build(0,0,U(scene.bvh.tris.size()));
+    }
 }
 
 unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels) {
@@ -485,10 +493,7 @@ try {
     Input in(argv[1]);
     Frame frame=load(in,scene);
     auto buildStart=Clock::now();
-    if (!scene.bvh.tris.empty()) {
-        scene.bvh.nodes.resize(1);
-        scene.bvh.build(0,0,U(scene.bvh.tris.size()));
-    }
+    buildScene(scene);
     auto built=Clock::now();
     std::vector<F4> pixels(size_t(frame.width)*frame.height);
     auto ready=Clock::now();

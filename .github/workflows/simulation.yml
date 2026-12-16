@@ -21,6 +21,9 @@ jobs:
       - run: npm run rigid:build
       - run: cargo build --release --locked --manifest-path native-agent/Cargo.toml
       - run: node --import tsx tools/native-parity.mjs
+      - name: Compare native and full host CPU renders
+        if: runner.os != 'Windows'
+        run: node --import tsx tools/native-render-parity.mjs
       - run: cargo test --locked --manifest-path portable/rigid/Cargo.toml --target-dir portable/target --lib
       - run: node --import tsx --test tests/rigid-rust.test.ts
       - run: node --import tsx --test tests/mesh-contact.test.ts tests/mesh-crossing.test.ts tests/terrain-grid.test.ts

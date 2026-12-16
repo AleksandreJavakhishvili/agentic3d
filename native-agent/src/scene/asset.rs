@@ -26,14 +26,14 @@ pub(super) struct Asset {
     reference: Option<Object<Bounds>>,
 }
 
-fn cross(a: Vector, b: Vector, c: Vector) -> Vector {
+pub(super) fn cross(a: Vector, b: Vector, c: Vector) -> Vector {
     std::array::from_fn(|i| {
         let j = (i + 1) % 3;
         let k = (i + 2) % 3;
         (b[j] - a[j]) * (c[k] - a[k]) - (b[k] - a[k]) * (c[j] - a[j])
     })
 }
-fn unit(n: Vector) -> Option<Vector> {
+pub(super) fn unit(n: Vector) -> Option<Vector> {
     let len = n[0].hypot(n[1]).hypot(n[2]);
     (len > 0.).then(|| n.map(|x| x / len))
 }
