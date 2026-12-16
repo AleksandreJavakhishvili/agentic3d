@@ -169,7 +169,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     let dimension =
         |default| json!({"type":"integer","minimum":64,"maximum":4096,"default":default});
     json!({
-    "revision":revision,"changes":changes,
+    "revision":revision,"changes":changes,"time":{"type":"number","minimum":0},"freeze":{"type":"boolean"},
     "label":{"type":"string","minLength":1,"maxLength":64,"default":"Studio render"},
     "width":dimension(800),"height":dimension(600),
     "samples":{"type":"integer","minimum":1,"maximum":512,"default":16},

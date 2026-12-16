@@ -20,7 +20,10 @@ try {
     const wedges = JSON.parse(readFileSync('examples/mesh.json', 'utf8'))
     db.commit(base.revision, 'Shared mesh', wedges)
     db.commit(2, 'Band', JSON.parse(readFileSync('examples/allegra.json', 'utf8')))
+    db.commit(3, 'Copper vane', JSON.parse(readFileSync('examples/animation.json', 'utf8')))
     for (const trial of [
+      { revision: 4, time: 1.25, samples: 8 },
+      { revision: 4, time: 5.25, freeze: true, samples: 8 },
       {
         revision: 3,
         samples: 16,
@@ -80,7 +83,7 @@ try {
         gallery.find((s) => s.id === b.renderId).scene,
       )
     }
-    assert.equal(db.head(), 3)
+    assert.equal(db.head(), 4)
   } finally {
     db.close()
   }

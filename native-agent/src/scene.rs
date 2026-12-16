@@ -1,4 +1,6 @@
 //! Shared scene validation, geometry and world transforms.
+mod animation;
+pub(crate) use animation::sample;
 mod asset;
 mod generators;
 pub(crate) use generators::{describe_generators, normalize};
@@ -93,6 +95,8 @@ struct Scene {
     exposure: f64,
     #[serde(default, deserialize_with = "present")]
     environment: Option<Object<Environment>>,
+    #[serde(default, deserialize_with = "present")]
+    animation: Option<Object<animation::Clip>>,
 }
 
 #[derive(Deserialize)]
@@ -226,6 +230,9 @@ fn coordinates(v: Vector) -> bool {
 
 impl Scene {
     fn validate(&self) -> Result<(), String> {
+        if let Some(Object(clip)) = &self.animation {
+            clip.validate(self)?;
+        }
         if self.version != 1 {
             return Err("expected version 1 scene".into());
         }

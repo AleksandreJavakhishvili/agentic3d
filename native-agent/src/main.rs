@@ -12,11 +12,11 @@ use std::{
 };
 
 const MAX_SOURCE: usize = 32_000_000;
-fn compile(source: &str) -> Result<Value, String> {
+fn compile(source: &str, fps: Option<u32>) -> Result<Value, String> {
     if source.len() > MAX_SOURCE {
         return Err("Scene exceeds 32 MB".into());
     }
-    let (bytes, instances, meshes) = scene::glb::compile(source)?;
+    let (bytes, instances, meshes) = scene::glb::export(source, fps)?;
     let asset = save(&bytes).map_err(|e| format!("Cannot write GLB: {e}"))?;
     Ok(json!({"asset":asset,"bytes":bytes.len(),"instances":instances,"meshes":meshes}))
 }
@@ -85,12 +85,7 @@ fn tools() -> Vec<Value> {
         json!({"limit":{"type":"integer","minimum":1,"maximum":500,"default":30}}),
         &[],
     );
-    add(
-        "export_glb",
-        "Export a saved static scene without the shot.",
-        json!({"revision":rev}),
-        &[],
-    );
+
     let assets = json!({"type":"object","description":"Named indexed meshes. Supply the complete asset with flat XYZ positions, triangle indices and optional normals."});
     add("audit_meshes","Check indexed assets for boundary edges, winding conflicts and opposing normals. Optional asset replacements are temporary.",json!({
         "revision":rev,"asset":{"type":"string"},"offset":{"type":"integer","minimum":0},
@@ -102,8 +97,21 @@ fn tools() -> Vec<Value> {
         "base":rev,"label":label,"name":{"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
         "text":{"type":"string","minLength":1,"maxLength":8000000}
     }),&["base","label","name","text"]);
-    let changes = json!({"type":"object","properties":{"assets":assets,"parameters":{"type":"object"},"shapes":{"type":"object"},"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
-    add("render","Trace a static scene with the native CPU renderer. Optional changes affect only the saved shot.",scene::render::schema(&rev,&changes),&[]);
+    let changes = json!({"type":"object","properties":{"assets":assets,"animation":{"type":["object","null"]},"parameters":{"type":"object"},"shapes":{"type":"object"},"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
+    let seconds = json!({"type":"number","minimum":0,"description":"Playback seconds"});
+    add(
+        "sample",
+        "Read an animated pose. Freeze removes animation. Use select for revision and fields only.",
+        json!({"revision":rev,"changes":changes,"time":seconds,"select":select,"freeze":{"type":"boolean"}}),
+        &["time"],
+    );
+    add(
+        "export_glb",
+        "Export GLB without the shot. Use motion for rigid part tracks or time for a still. Default is the authored rest pose.",
+        json!({"revision":rev,"changes":changes,"time":seconds,"motion":{"type":"object","properties":{"fps":{"type":"integer","minimum":1,"maximum":240,"default":30}},"additionalProperties":false}}),
+        &[],
+    );
+    add("render","Trace a sampled scene with the native CPU renderer. Optional changes affect only the saved shot.",scene::render::schema(&rev,&changes),&[]);
     add(
         "renders",
         "List saved PNGs and metrics for a revision, optionally including exact scene snapshots.",
@@ -113,13 +121,13 @@ fn tools() -> Vec<Value> {
     for (name, description, field, schema) in [
         (
             "edit",
-            "Merge static scene fields. Set a named part to null to delete it.",
+            "Merge scene fields and replace animation tracks as a set. Set a named part to null to delete it.",
             "changes",
             changes,
         ),
         (
             "replace",
-            "Commit a complete static scene with assembly, eternity-band or torus generator, diamond shapes or indexed assets.",
+            "Commit a complete scene with assembly, eternity-band or torus generator, diamond shapes or indexed assets.",
             "scene",
             json!({"type":"object"}),
         ),
@@ -149,7 +157,7 @@ fn call(params: &Value) -> Result<Value, String> {
         if args.shot {
             return Err("Native export requires shot:false".into());
         }
-        return compile(&args.source);
+        return compile(&args.source, None);
     }
     let tool = tools()
         .into_iter()
@@ -254,7 +262,7 @@ fn main() -> Result<(), String> {
         [] => serve().map_err(|e| e.to_string()),
         [cmd] if cmd == "compile_glb" => {
             let source = read_input(MAX_SOURCE)?;
-            println!("{}", compile(&source)?);
+            println!("{}", compile(&source, None)?);
             Ok(())
         }
         [cmd] if cmd == "help" => {

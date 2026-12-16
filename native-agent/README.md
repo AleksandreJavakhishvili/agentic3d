@@ -1,6 +1,6 @@
 # Native Agentic3D
 
-The standalone Rust executable supports versioned static scene authoring, CPU rendering and export through the CLI and MCP stdio. Run these commands from the repository root with Rust and a C++20 compiler. Cargo builds the project’s CPU renderer into the executable. No npm installation is needed.
+The standalone Rust executable supports versioned scene authoring, rigid animation, CPU rendering and export through the CLI and MCP stdio. Run these commands from the repository root with Rust and a C++20 compiler. Cargo builds the project’s CPU renderer into the executable. No npm installation is needed.
 
 ```sh
 cargo test --locked --manifest-path native-agent/Cargo.toml
@@ -11,6 +11,28 @@ native-agent/target/release/agentic3d compile_glb < examples/assembly.json
 Use the absolute executable path with no arguments for an MCP server. On Windows use the .exe suffix. Set `AGENTIC3D_HOME` to a writable directory. The default is `.local` under the working directory. Both interfaces create a unique directory under `exports` for each successful export and return a JSON receipt with the asset path, byte count, instances and distinct geometries. The server accepts one JSON-RPC message per line. Pass `{"source":"<scene JSON>","shot":false}` to `compile_glb`. The CLI reads the scene directly and always omits the shot.
 
 Use version 1 assemblies with empty parameters, named box, cylinder, cone, sphere and mesh parts, parent transforms and simple matte, metal or glass materials. The [lamp](../examples/assembly.json) exercises three primitive types. Coordinates are in millimetres. The output uses glTF metres and Y up. Camera and lights are validated and excluded from the GLB. Limit source to 32 MB.
+
+## Sample and export motion
+
+The [copper vane](../examples/animation.json) rises and turns through 360 degrees over four seconds. Its camera zooms and its key light brightens. [Download the moving GLB](vane.glb) or generate it in a new workspace.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+printf '{"base":1,"label":"Copper vane","scene":%s,"select":[]}' "$(cat examples/animation.json)" | "$agent" replace -
+"$agent" sample '{"time":1,"select":["/parts/vane/rotation","/camera/span"]}'
+"$agent" render '{"time":1.25,"width":512,"height":360,"samples":64}'
+"$agent" export_glb '{"motion":{"fps":60}}'
+```
+
+At one second the vane has turned 90 degrees and the camera span is 19.5 mm. The CLI and MCP share these commands.
+
+- `sample` accepts nonnegative playback seconds. Omit `select` for the scene with its animation intact. Set `freeze:true` to remove tracks from the sampled scene, up to 60 seconds. The returned scene can be saved with `replace`.
+- `render` samples the same clock at time zero by default. It applies part position and rotation, camera eye, target, span, aperture and focus distance, light position and power, and exposure. Use `changes` to preview a replacement animation. An `edit` with `"animation":null` removes it from the next revision.
+- `export_glb` defaults to the authored rest pose. Supply `time` for a single pose or `motion` for one entire clip. Only part transforms travel with the GLB. Camera, lights, exposure and player looping settings stay in the project. The exporter preserves parent pivots independently of mesh dimensions.
+- The source sampler handles step, linear, smoothstep, smootherstep, uniform cubic B-spline position controls, loops and composed timing delays. The GLB keeps step keys and approximates curved motion with linear samples and quaternion interpolation. The sampling rate defaults to 30 and accepts 1–240 fps. The exporter retains authored key times, adds samples for large rotations and rejects colliding float32 timestamps or more than a million samples across tracks.
+
+The [playback test](../tools/native-motion-parity.mjs) validates the GLB, samples two clips in Three.js and compares world matrices against the full host. This covers the tested poses and leaves continuous-time error between samples unbounded.
 
 ## Generate and render jewelry
 
@@ -69,7 +91,7 @@ Use `replace` with `base`, `label` and a complete `scene` to start a different s
 
 Omit `select` for the scene or use up to 32 JSON pointers. Large selected values above 512 bytes return a byte count and SHA-256 digest of the host’s compact JSON representation. Key order and numeric formatting can affect digests.
 
-History and inspection work for other scene types too. Inspection reports `unsupported` when geometry counts are unavailable. Use the [full host](../docs/AGENT-BUILD.md) for other procedural shapes, simulation, animation and Metal rendering. There is no implicit Node fallback. The [interoperability test](../tools/native-parity.mjs) exercises both hosts on the same temporary database.
+History and inspection work for other scene types too. Inspection reports `unsupported` when geometry counts are unavailable. Use the [full host](../docs/AGENT-BUILD.md) for other procedural shapes, physics replay, skinned animation and Metal rendering. There is no implicit Node fallback. The [interoperability test](../tools/native-parity.mjs) exercises both hosts on the same temporary database.
 
 ## Indexed assets and OBJ
 

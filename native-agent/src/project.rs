@@ -49,7 +49,10 @@ fn read(db: &Connection, rev: Option<i64>) -> Result<(i64, String)> {
 fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
     for (key, value) in changes.as_object().ok_or("Expected changes object")? {
         match key.as_str() {
-            "name" | "exposure" => scene[key] = value.clone(),
+            "animation" if value.is_null() => {
+                scene.as_object_mut().ok_or("Expected object")?.remove(key);
+            }
+            "animation" | "name" | "exposure" => scene[key] = value.clone(),
             "parameters" | "shapes" | "environment" | "assets" | "camera" | "parts"
             | "materials" | "lights" => {
                 if matches!(key.as_str(), "parts" | "shapes" | "assets" | "environment")
@@ -145,13 +148,53 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             .unwrap_or(false);
         return scene::render::list(id, include);
     }
-    if name == "render" {
+    if matches!(name, "sample" | "render" | "export_glb") {
         let (id, source) = read(&db, rev)?;
         let mut scene = serde_json::from_str(&source)?;
         if let Some(changes) = args.get("changes") {
             scene = patch(scene, changes)?
         }
         scene::normalize(&mut scene)?;
+        if name != "export_glb" || args.get("time").is_some() {
+            scene::sample(&mut scene, args)?;
+        }
+        if name == "sample" {
+            scene::counts(&scene.to_string())?;
+            return Ok(if select.is_some() {
+                response(id, scene, select)
+            } else {
+                scene
+            });
+        }
+        if name == "export_glb" {
+            if args.get("time").is_some() {
+                scene.as_object_mut().unwrap().remove("animation");
+            }
+            let fps = if let Some(motion) = args.get("motion") {
+                if args.get("time").is_some() {
+                    return Err("Use time or motion, not both".into());
+                }
+                if !motion
+                    .as_object()
+                    .is_some_and(|m| m.keys().all(|k| k == "fps"))
+                {
+                    return Err("Expected motion with optional fps".into());
+                }
+                Some(
+                    number(motion, "fps")?
+                        .unwrap_or(30)
+                        .try_into()
+                        .ok()
+                        .filter(|n: &u32| *n <= 240)
+                        .ok_or("Invalid fps")?,
+                )
+            } else {
+                None
+            };
+            let mut receipt = compile(&scene.to_string(), fps)?;
+            receipt["revision"] = json!(id);
+            return Ok(receipt);
+        }
         return Ok(scene::render::run(id, scene, args)?);
     }
     if name == "audit_meshes" {
@@ -207,13 +250,8 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         })?;
         return Ok(Value::Array(rows.collect::<rusqlite::Result<Vec<_>>>()?));
     }
-    if name == "inspect" || name == "export_glb" {
+    if name == "inspect" {
         let (id, source) = read(&db, rev)?;
-        if name == "export_glb" {
-            let mut receipt = compile(&source)?;
-            receipt["revision"] = json!(id);
-            return Ok(receipt);
-        }
         let mut result = response(id, serde_json::from_str(&source)?, select);
         match scene::counts(&source) {
             Ok((objects, triangles)) => {

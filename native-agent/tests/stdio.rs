@@ -288,3 +288,38 @@ fn jewelry_without_node() {
     assert_eq!(export["instances"], 230);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn animated_revision_without_node() {
+    let home = workspace();
+    let cli = |tool: &str, args: Value| -> Value {
+        serde_json::from_str(&run(&home, &[tool, "-"], &args.to_string())).unwrap()
+    };
+    let scene: Value = serde_json::from_str(include_str!("../../examples/animation.json")).unwrap();
+    cli("replace", json!({"base":1,"label":"Vane","scene":scene}));
+    let pose = cli(
+        "sample",
+        json!({"time":5,"select":["/parts/vane/rotation","/camera/span"]}),
+    );
+    assert_eq!(pose["revision"], 2);
+    assert_eq!(pose["fields"]["/parts/vane/rotation"]["value"][2], 90.);
+    assert_eq!(pose["fields"]["/camera/span"]["value"], 19.5);
+    let still = cli("sample", json!({"time":2,"freeze":true}));
+    assert!(still.get("animation").is_none());
+    assert_eq!(still["parts"]["vane"]["position"][2], 7.);
+    let animated = cli("export_glb", json!({"motion":{"fps":30}}));
+    let rest = cli("export_glb", json!({}));
+    assert!(animated["bytes"].as_u64() > rest["bytes"].as_u64());
+    let shot = cli(
+        "render",
+        json!({"time":1,"width":80,"height":64,"samples":1}),
+    );
+    assert_eq!(shot["revision"], 2);
+    let saved = cli(
+        "edit",
+        json!({"base":2,"label":"Remove motion","changes":{"animation":null}}),
+    );
+    assert!(saved["scene"].get("animation").is_none());
+    assert_eq!(cli("inspect", json!({"revision":2}))["scene"], scene);
+    fs::remove_dir_all(home).unwrap();
+}
