@@ -129,6 +129,8 @@ npm run study
 npm run dev
 ```
 
+[Harbor Porter](native-agent/README.md#ride-and-push-a-crate) combines a walking character, an animated ferry and a dynamic crate. Ride to the pier and push the cargo to the mint dock. The same input recording runs in the native Rust host and the offline WebAssembly player.
+
 To play Cargo Push directly in a native Rust window, run `cargo run --release --locked --manifest-path native-agent/Cargo.toml --features desktop -- play examples/cargo-push.json`. Hold the right arrow to dock the crate. See [native desktop](docs/DESKTOP.md#native-rust-player) for supported games and macOS packaging. The optional [GPU viewport](docs/DESKTOP.md#gpu-rendering) supports instanced meshes, shadow mapping and 4× MSAA. The [CPU/GPU comparison](docs/DESKTOP.md#reproduce-the-viewport-comparison) includes timings and image differences.
 
 Agents can [find a reliable action tick](native-agent/README.md#find-a-reliable-action-tick) across body masses and solver settings in one Rust call. In a [Glide Relay benchmark](benchmarks/cost/README.md#action-timing-search), 84 simulations took 76.7 ms through the CLI and 299.8 ms through the SDK on an Apple M5 Max. Both chose the same winning tick.

@@ -689,7 +689,11 @@ The second pass uses the same pose, filters and compound members. It first tries
 
 ## Driven contacts
 
-The standalone Rust host drives animated boxes, spheres and cylinders with prescribed linear and angular velocities. The driver has infinite mass. The solver uses velocity at the contact point, including angular velocity crossed with the offset from the center. In animated dynamic scenes the host uses entry timing with CCD by default. Disabling CCD can miss fast impacts. Use primitive colliders and keep walking controllers and triangle surfaces out of these scenes.
+The standalone Rust host drives animated boxes, spheres and cylinders with prescribed linear and angular velocities. The driver has infinite mass. The solver uses velocity at the contact point, including angular velocity crossed with the offset from the center. In animated dynamic scenes the host uses entry timing with CCD by default. Disabling CCD can miss fast impacts. Use primitive colliders when dynamic bodies share the scene with walkers or platforms.
+
+In the standalone Rust player and WebAssembly build, a walker can push a dynamic body. Each controller cast resolves the walker position before rigid drift. Side contacts see the commanded horizontal speed plus platform transport. Vertical contacts use the resolved vertical displacement per interval. A walker acts as an unlimited motor, so crate mass changes the impulse needed to reach the motor speed. The crate cannot knock the walker backward. Contacts use sampled walker poses and can lag a moving crate by one controller interval. Increase substeps for fast motion. Avoid squeezing cargo against a solid wall. The SDK's separate walker orchestration has no parity guarantee for mixed scenes.
+
+[Harbor Porter](../native-agent/README.md#ride-and-push-a-crate) exercises ferry transport and contact rules. A frictionless variation checks that crates of 1, 3 and 8 kg receive impulses of 50, 150 and 400 kg·mm/s respectively and coast 10 mm in 0.2 seconds after release.
 
 Keys and loop boundaries divide the physics substep. The solver uses a constant velocity and shortest quaternion arc per segment, subdividing long authored turns to preserve revolutions. Impact timestamps refer to the original tick. Curved tracks are approximations. Increase substeps for easing and compound rotations. Use continuous paths with matching loop endpoints because abrupt changes can sweep the collider rapidly across the scene.
 

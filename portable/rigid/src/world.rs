@@ -69,6 +69,9 @@ struct Rigid {
     radius: f64,
     bound: f64,
     travel: V,
+    // A walker resolves its pose by casting before rigid drift. Contacts
+    // still see the motor speed, including when a crate blocks the cast.
+    walker_drive: Option<V>,
     supported: bool,
     hits: usize,
     rolling: Option<[f64; 11]>,
@@ -138,6 +141,7 @@ impl Rigid {
             radius,
             bound,
             travel: [0.; 3],
+            walker_drive: None,
             supported: false,
             hits: 0,
             rolling: None,
@@ -201,13 +205,16 @@ impl Rigid {
             self.bound,
         ]);
     }
+    fn contact_velocity(&self) -> V {
+        self.walker_drive.unwrap_or(self.body.velocity)
+    }
     fn endpoint(&self, p: &mut [f64]) {
         p[..22].copy_from_slice(&self.props);
         p[22] = self.inverse;
         p[23..27].copy_from_slice(&self.body.orientation);
         p[27..30].copy_from_slice(&self.body.position);
         p[30] = self.radius;
-        p[31..34].copy_from_slice(&self.body.velocity);
+        p[31..34].copy_from_slice(&self.contact_velocity());
         p[34..37].copy_from_slice(&self.body.spin);
     }
     fn finish(&mut self, h: f64, g: V) -> Result<(), &'static str> {
@@ -480,6 +487,7 @@ impl World {
     fn clear_contacts(&mut self, index: usize) {
         let n = self.bodies.len();
         let b = &mut self.bodies[index];
+        b.walker_drive = None;
         b.travel = [0.; 3];
         b.hits = 0;
         b.supported = false;
@@ -494,6 +502,9 @@ impl World {
 
     pub fn body(&self, index: usize) -> Option<&Body> {
         self.bodies.get(index).map(|b| &b.body)
+    }
+    pub fn has_dynamics(&self) -> bool {
+        self.fixed < self.bodies.len()
     }
     pub fn bodies(&self) -> impl Iterator<Item = &Body> {
         self.bodies.iter().map(|r| &r.body)
@@ -537,7 +548,7 @@ impl World {
         }
         let b = &self.bodies[j];
         if b.inverse == 0.
-            && b.body.velocity == [0.; 3]
+            && b.contact_velocity() == [0.; 3]
             && b.body.spin == [0.; 3]
             && b.body.shape == Shape::Box
             && !self.bodies[i].constrained
@@ -781,7 +792,7 @@ impl World {
             p.resize(speed, 0.);
             for &id in &self.members {
                 let b = &self.bodies[id].body;
-                p.extend(b.velocity);
+                p.extend(self.bodies[id].contact_velocity());
                 p.extend(b.spin);
             }
             let end = p.len();
@@ -797,6 +808,9 @@ impl World {
             self.stats.friction_peak = self.stats.friction_peak.max(p[end + 5] as usize);
             self.stats.budget_hits += p[end + 6] as usize;
             for (&id, v) in self.members.iter().zip(p[speed..end].chunks_exact(6)) {
+                if id < self.fixed {
+                    continue;
+                }
                 let b = &mut self.bodies[id].body;
                 b.velocity = vec3(v);
                 b.spin = vec3(&v[3..]);

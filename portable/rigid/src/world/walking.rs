@@ -2,7 +2,7 @@ pub(super) mod platform;
 pub(super) mod surface;
 use super::{Rigid, World};
 use crate::{
-    geometry::{dot, length, V},
+    geometry::{add, dot, length, sub, V},
     walk::{Command, Hit, Motion},
 };
 
@@ -72,6 +72,7 @@ impl World {
                 Ok(best)
             };
         let mut motion = command.advance(body.position, vertical_speed, |p, d| cast(p, d, None))?;
+        let untransported = motion.position;
         if motion.grounded {
             if let Some(path) = paths.iter().find(|p| Some(p.id) == motion.support) {
                 platform::carry(
@@ -106,6 +107,20 @@ impl World {
         }
         if !length(motion.position).is_finite() || !motion.vertical_speed.is_finite() {
             return Err("Invalid walking pose");
+        }
+        if self.has_dynamics() {
+            // Side contacts see the requested motor speed plus any platform
+            // transport. Vertical contact speed follows the resolved rise/fall.
+            let mut drive = add(
+                command.horizontal_motion(1.),
+                sub(motion.position, untransported),
+                1. / command.dt,
+            );
+            drive[2] = (motion.position[2] - body.position[2]) / command.dt;
+            if !length(drive).is_finite() {
+                return Err("Invalid walker contact velocity");
+            }
+            self.bodies[id].walker_drive = Some(drive);
         }
         self.bodies[id].body.position = motion.position;
         Ok(motion)

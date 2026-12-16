@@ -1,0 +1,204 @@
+{
+  "version": 1,
+  "name": "Harbor Porter",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "brass": {"kind": "metal", "color": "#f0ad40", "roughness": 0.26},
+    "deck": {"kind": "matte", "roughness": 0.55, "color": "#182d49"},
+    "cargo": {"kind": "matte", "roughness": 0.55, "color": "#ff614c"},
+    "dock": {"kind": "matte", "roughness": 0.55, "color": "#49d7bc"},
+    "ink": {"color": "#101b30", "kind": "matte", "roughness": 0.42},
+    "sea": {"color": "#225671", "kind": "matte", "roughness": 0.42},
+    "ivory": {"color": "#ffedc7", "kind": "matte", "roughness": 0.42},
+    "sky": {"color": "#68b2cf", "kind": "matte", "roughness": 0.42},
+    "rust": {"color": "#c24433", "kind": "matte", "roughness": 0.42},
+    "gold": {"color": "#ffba32", "kind": "matte", "roughness": 0.42}
+  },
+  "parts": {
+    "deck": {"shape": "box", "material": "deck", "position": [16, 0, -2], "dimensions": [94, 54, 4]},
+    "ferry": {"shape": "box", "material": "sea", "position": [-68, 0, -2], "dimensions": [30, 32, 4]},
+    "water": {"shape": "box", "material": "sea", "position": [0, 0, -14], "dimensions": [180, 82, 1]},
+    "south": {"shape": "box", "material": "sky", "position": [16, -26, 1.5], "dimensions": [94, 2, 3]},
+    "southFloat": {"shape": "box", "material": "dock", "position": [0, -14, 0], "dimensions": [29, 2, 5], "parent": "ferry"},
+    "southStripe0": {"shape": "box", "material": "ivory", "position": [-24, -21, 0.05], "dimensions": [6, 1, 0.1]},
+    "southStripe1": {"shape": "box", "material": "ivory", "position": [-12, -21, 0.05], "dimensions": [6, 1, 0.1]},
+    "southStripe2": {"shape": "box", "material": "ivory", "position": [0, -21, 0.05], "dimensions": [6, 1, 0.1]},
+    "southStripe3": {"shape": "box", "material": "ivory", "position": [12, -21, 0.05], "dimensions": [6, 1, 0.1]},
+    "southStripe4": {"shape": "box", "material": "ivory", "position": [24, -21, 0.05], "dimensions": [6, 1, 0.1]},
+    "southStripe5": {"shape": "box", "material": "ivory", "position": [36, -21, 0.05], "dimensions": [6, 1, 0.1]},
+    "southStripe6": {"shape": "box", "material": "ivory", "position": [48, -21, 0.05], "dimensions": [6, 1, 0.1]},
+    "southPile0": {"shape": "cylinder", "material": "ink", "position": [-24, -26, -6], "dimensions": [5, 5, 17]},
+    "southCap0": {"shape": "cylinder", "material": "gold", "position": [-24, -26, 3], "dimensions": [5.25, 5.25, 1]},
+    "southPile1": {"shape": "cylinder", "material": "ink", "position": [16, -26, -6], "dimensions": [5, 5, 17]},
+    "southCap1": {"shape": "cylinder", "material": "gold", "position": [16, -26, 3], "dimensions": [5.25, 5.25, 1]},
+    "southPile2": {"shape": "cylinder", "material": "ink", "position": [56, -26, -6], "dimensions": [5, 5, 17]},
+    "southCap2": {"shape": "cylinder", "material": "gold", "position": [56, -26, 3], "dimensions": [5.25, 5.25, 1]},
+    "north": {"shape": "box", "material": "sky", "position": [16, 26, 1.5], "dimensions": [94, 2, 3]},
+    "northFloat": {"shape": "box", "material": "dock", "position": [0, 14, 0], "dimensions": [29, 2, 5], "parent": "ferry"},
+    "northStripe0": {"shape": "box", "material": "ivory", "position": [-24, 21, 0.05], "dimensions": [6, 1, 0.1]},
+    "northStripe1": {"shape": "box", "material": "ivory", "position": [-12, 21, 0.05], "dimensions": [6, 1, 0.1]},
+    "northStripe2": {"shape": "box", "material": "ivory", "position": [0, 21, 0.05], "dimensions": [6, 1, 0.1]},
+    "northStripe3": {"shape": "box", "material": "ivory", "position": [12, 21, 0.05], "dimensions": [6, 1, 0.1]},
+    "northStripe4": {"shape": "box", "material": "ivory", "position": [24, 21, 0.05], "dimensions": [6, 1, 0.1]},
+    "northStripe5": {"shape": "box", "material": "ivory", "position": [36, 21, 0.05], "dimensions": [6, 1, 0.1]},
+    "northStripe6": {"shape": "box", "material": "ivory", "position": [48, 21, 0.05], "dimensions": [6, 1, 0.1]},
+    "northPile0": {"shape": "cylinder", "material": "ink", "position": [-24, 26, -6], "dimensions": [5, 5, 17]},
+    "northCap0": {"shape": "cylinder", "material": "gold", "position": [-24, 26, 3], "dimensions": [5.25, 5.25, 1]},
+    "northPile1": {"shape": "cylinder", "material": "ink", "position": [16, 26, -6], "dimensions": [5, 5, 17]},
+    "northCap1": {"shape": "cylinder", "material": "gold", "position": [16, 26, 3], "dimensions": [5.25, 5.25, 1]},
+    "northPile2": {"shape": "cylinder", "material": "ink", "position": [56, 26, -6], "dimensions": [5, 5, 17]},
+    "northCap2": {"shape": "cylinder", "material": "gold", "position": [56, 26, 3], "dimensions": [5.25, 5.25, 1]},
+    "plank0": {"shape": "box", "material": "sky", "position": [-12, 0, 2], "dimensions": [5.6, 25, 0.15], "parent": "ferry"},
+    "plank1": {"shape": "box", "material": "sky", "position": [-6, 0, 2], "dimensions": [5.6, 25, 0.15], "parent": "ferry"},
+    "plank2": {"shape": "box", "material": "sky", "position": [0, 0, 2], "dimensions": [5.6, 25, 0.15], "parent": "ferry"},
+    "plank3": {"shape": "box", "material": "sky", "position": [6, 0, 2], "dimensions": [5.6, 25, 0.15], "parent": "ferry"},
+    "plank4": {"shape": "box", "material": "sky", "position": [12, 0, 2], "dimensions": [5.6, 25, 0.15], "parent": "ferry"},
+    "tug": {"shape": "box", "material": "gold", "position": [-68, 0, 5], "dimensions": [12, 12, 10]},
+    "visor": {"shape": "box", "material": "ink", "position": [1, -5.8, 1], "dimensions": [10, 1, 4], "parent": "tug"},
+    "cap": {"shape": "cylinder", "material": "brass", "position": [0, 0, 5], "dimensions": [11, 11, 3], "parent": "tug"},
+    "lamp": {"shape": "cylinder", "material": "dock", "position": [0, 0, 7], "dimensions": [4, 4, 2], "parent": "tug"},
+    "eye0": {"shape": "box", "material": "dock", "position": [-1, -6.4, 1], "dimensions": [1.5, 0.6, 2], "parent": "tug"},
+    "wheel0": {"shape": "sphere", "material": "ink", "position": [-4, -5, -3], "dimensions": [4, 4, 4], "parent": "tug"},
+    "eye1": {"shape": "box", "material": "dock", "position": [4, -6.4, 1], "dimensions": [1.5, 0.6, 2], "parent": "tug"},
+    "wheel1": {"shape": "sphere", "material": "ink", "position": [4, -5, -3], "dimensions": [4, 4, 4], "parent": "tug"},
+    "crate": {"shape": "box", "material": "cargo", "position": [-13, 0, 6], "dimensions": [16, 16, 12]},
+    "strap0": {"shape": "box", "material": "ivory", "position": [-5, 0, 0.1], "dimensions": [1.5, 16.25, 12.1], "parent": "crate"},
+    "strap1": {"shape": "box", "material": "ivory", "position": [5, 0, 0.1], "dimensions": [1.5, 16.25, 12.1], "parent": "crate"},
+    "label": {"shape": "box", "material": "rust", "position": [0, 0, 6], "dimensions": [6, 7, 0.2], "parent": "crate"},
+    "seal": {"shape": "cylinder", "material": "ivory", "position": [0, 0, 6.2], "dimensions": [3, 3, 0.3], "parent": "crate"},
+    "dock": {"shape": "box", "material": "dock", "position": [54, 0, 4.5], "dimensions": [5, 24, 9]},
+    "slot": {"shape": "box", "material": "ink", "position": [54, 0, 9], "dimensions": [3, 19, 0.3]},
+    "beacon0": {"shape": "box", "material": "dock", "position": [54, -6, 9.3], "dimensions": [2, 3, 0.4]},
+    "beacon1": {"shape": "box", "material": "dock", "position": [54, 0, 9.3], "dimensions": [2, 3, 0.4]},
+    "beacon2": {"shape": "box", "material": "dock", "position": [54, 6, 9.3], "dimensions": [2, 3, 0.4]},
+    "end": {"shape": "box", "material": "sky", "position": [62, 0, 2], "dimensions": [2, 50, 4]}
+  },
+  "physics": {
+    "backend": "native",
+    "dt": 0.01,
+    "gravity": [
+      0,
+      0,
+      -250
+    ],
+    "bodies": {
+      "deck": {
+        "type": "fixed",
+        "shape": "box",
+        "friction": 0.12
+      },
+      "ferry": {
+        "type": "kinematic",
+        "shape": "box"
+      },
+      "south": {
+        "type": "fixed",
+        "shape": "box"
+      },
+      "north": {
+        "type": "fixed",
+        "shape": "box"
+      },
+      "tug": {
+        "type": "kinematic",
+        "shape": "box",
+        "walk": {
+          "speed": 50,
+          "jumpSpeed": 72
+        },
+        "friction": 0
+      },
+      "crate": {
+        "type": "dynamic",
+        "shape": "box",
+        "rotationAxis": "locked",
+        "mass": 3,
+        "friction": 0.15
+      },
+      "dock": {
+        "type": "fixed",
+        "shape": "box"
+      },
+      "end": {
+        "type": "fixed",
+        "shape": "box"
+      }
+    }
+  },
+  "game": {
+    "mode": "sandbox",
+    "player": "tug",
+    "instructions": "Ride the ferry to the pier. Use arrow keys to push the coral crate to the mint dock. Space jumps.",
+    "entities": {},
+    "goal": 1,
+    "rules": [
+      {
+        "on": {
+          "type": "contact",
+          "entity": "crate",
+          "other": "dock"
+        },
+        "actions": [
+          {
+            "type": "score",
+            "amount": 1
+          }
+        ]
+      }
+    ]
+  },
+  "camera": {
+    "eye": [
+      -32,
+      -112,
+      156
+    ],
+    "target": [
+      -9,
+      0,
+      0
+    ],
+    "span": 169
+  },
+  "lights": {
+    "key": {
+      "position": [
+        -50,
+        -80,
+        145
+      ],
+      "power": 4000,
+      "size": 75,
+      "color": "#fff1db"
+    }
+  },
+  "exposure": 0,
+  "animation": {
+    "duration": 0.5,
+    "loop": false,
+    "tracks": [
+      {
+        "target": "parts.ferry.position",
+        "keys": [
+          {
+            "time": 0,
+            "value": [
+              -68,
+              0,
+              -2
+            ]
+          },
+          {
+            "time": 0.5,
+            "value": [
+              -46,
+              0,
+              -2
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

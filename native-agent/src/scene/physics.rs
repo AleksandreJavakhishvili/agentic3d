@@ -395,7 +395,7 @@ impl Config {
             .collect();
         // A prescribed driver can cross a stationary body within one step.
         // Its speed is independent of the dynamic CCD subdivision schedule.
-        let entry = self.timing.is_some() || (scene.animation.is_some() && walkers.is_empty());
+        let entry = self.timing.is_some() || scene.animation.is_some();
         let mut world = World::with_walkers(bodies, self.gravity, entry, &walkers)?;
         for (i, &name) in names.iter().enumerate() {
             layers.apply(&mut world, i, &self.bodies[name], None)?;

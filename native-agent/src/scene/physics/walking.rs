@@ -81,7 +81,7 @@ impl Run<'_> {
         }
         Ok(())
     }
-    fn segment(
+    pub(super) fn segment(
         &mut self,
         local: u8,
         first: bool,

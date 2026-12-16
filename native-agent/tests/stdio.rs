@@ -1386,3 +1386,43 @@ fn driven_contacts_match_linear_and_angular_impact_equations() {
     }
     std::fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn porter_rides_then_pushes_and_can_release_the_crate() {
+    let home = workspace();
+    let mut scene: Value =
+        serde_json::from_str(include_str!("../../examples/porter.json")).unwrap();
+    let replay: Value =
+        serde_json::from_str(include_str!("../../examples/replays/porter.json")).unwrap();
+    let play = |args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &["replay_game", "-"], &args.to_string()))
+            .unwrap()
+    };
+    let win = play(json!({"scene":scene,"inputs":replay["inputs"]}));
+    assert_eq!(win["status"], "won");
+    assert_eq!(win["ticks"], 284);
+    assert_eq!(win["centersMm"]["crate"][0], 43.5);
+    // With friction removed the released crate must coast at
+    // the motor speed. A centered, inelastic hit gives impulse m * v.
+    scene["physics"]["bodies"]["deck"]["friction"] = json!(0);
+    scene["physics"]["bodies"]["crate"]["friction"] = json!(0);
+    for mass in [1., 3., 8.] {
+        scene["physics"]["bodies"]["crate"]["mass"] = json!(mass);
+        let out = play(
+            json!({"scene":scene,"inputs":[{"ticks":50,"x":0,"y":0},{"ticks":38,"x":1,"y":0},{"ticks":20,"x":0,"y":0}],
+            "trace":{"watch":["tug","crate"],"stride":1,"impactLog":{"pair":["crate","tug"],"limit":5}}}),
+        );
+        let frames = &out["samples"];
+        let x = |tick: usize, id: &str| frames[tick]["objects"][id]["matrix"][12].as_f64().unwrap();
+        assert_eq!(x(50, "tug"), -46.);
+        assert_eq!(x(88, "crate"), -13.);
+        assert!((x(108, "crate") + 3.).abs() < 1e-8);
+        assert_eq!(x(108, "tug"), -27.);
+        let log = &out["impactLog"];
+        assert_eq!(log["total"], 1);
+        let hit = &log["events"][0];
+        assert_eq!(hit["tick"], 88);
+        assert!((hit["normalImpulseKgMmS"].as_f64().unwrap() - mass * 50.).abs() < 1e-8);
+    }
+    std::fs::remove_dir_all(home).unwrap();
+}

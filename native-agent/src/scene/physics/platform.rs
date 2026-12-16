@@ -50,12 +50,9 @@ impl<'a> Timeline<'a> {
             return Ok(None);
         };
         if config.bodies.values().any(|b| b.kind == "dynamic")
-            && config
-                .bodies
-                .values()
-                .any(|b| b.walk.is_some() || b.contact_surface.is_some())
+            && config.bodies.values().any(|b| b.contact_surface.is_some())
         {
-            return Err("Animated dynamic worlds require primitive solids without walkers".into());
+            return Err("Animated dynamic worlds require primitive solids".into());
         }
         let mut bindings = BTreeMap::new();
         let mut keys = vec![0.];
@@ -196,7 +193,7 @@ impl super::Run<'_> {
         index: u64,
         mut step: impl FnMut(&mut Self, f64, f64) -> Result<(), &'static str>,
     ) -> Result<(), &'static str> {
-        if self.timeline.is_none() || !self.walkers.is_empty() {
+        if self.timeline.is_none() || !self.world.has_dynamics() {
             self.walk_interval(index)?;
             return step(self, 0., 1.);
         }
@@ -204,11 +201,13 @@ impl super::Run<'_> {
         let end = (index + 1) as f64 * self.h;
         let mut a = start;
         let mut left = 0.;
+        let local = (index % self.substeps()) as u8;
         for b in self.timeline.as_ref().unwrap().segments(start, end)? {
             let counts = self.timeline.as_ref().unwrap().counts(a, b)?;
             // The samples use powers of two. Keep turns below a half
             // revolution and evaluate every driver on the same clock.
             let count = (counts.into_iter().max().unwrap_or(1) / 64).max(1);
+            let mut previous = a;
             for j in 1..=count {
                 let t = if j == count {
                     b
@@ -216,6 +215,10 @@ impl super::Run<'_> {
                     a + (b - a) * (j as f64 / count as f64)
                 };
                 let right = (t - start) / (end - start);
+                if !self.walkers.is_empty() {
+                    let paths = self.timeline.as_ref().unwrap().paths(previous, t)?;
+                    self.segment(local, left == 0., self.h * (right - left), &paths)?;
+                }
                 let timeline = self.timeline.as_ref().unwrap();
                 let time = timeline.clip.time(t);
                 let targets = timeline
@@ -231,6 +234,7 @@ impl super::Run<'_> {
                 for (id, pose) in targets {
                     self.world.move_platform(id, pose)?;
                 }
+                previous = t;
                 left = right;
             }
             a = b;

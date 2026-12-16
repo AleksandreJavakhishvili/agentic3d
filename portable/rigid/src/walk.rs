@@ -41,6 +41,10 @@ fn vertical(z: f64) -> V {
 }
 
 impl Command {
+    pub(crate) fn horizontal_motion(&self, dt: f64) -> V {
+        let d = [self.axes[0], self.axes[1], 0.];
+        scale(d, self.speed * dt / length(d).max(1.))
+    }
     pub fn advance<E>(
         &self,
         mut p: V,
@@ -57,8 +61,7 @@ impl Command {
         }
         let mut stepped = false;
         let mut blocked = false;
-        let mut d = [self.axes[0], self.axes[1], 0.];
-        d = scale(d, self.speed * self.dt / length(d).max(1.));
+        let mut d = self.horizontal_motion(self.dt);
         for _ in 0..4 {
             if norm2(d) <= 1e-16 {
                 break;

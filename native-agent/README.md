@@ -264,6 +264,18 @@ Ticks 49–67 win at all four resolutions. The selected press at tick 58 reaches
 
 The standalone controller sweeps against primitive poses at the start of each walking update. Moving characters resolve in body order. Dynamic bodies see the updated character as an immovable obstacle during integration. Use the SDK for animated platform transport and platform pushes.
 
+### Ride and push a crate
+
+In [Harbor Porter](../examples/porter.json), wait for the ferry to arrive, then hold Right to push the coral crate to the mint dock. Use the arrow keys to steer and Space to jump. Run the same scene with the Rust player or inspect the contact from an agent.
+
+```sh
+cargo run --locked --release --manifest-path native-agent/Cargo.toml --features gpu -- play examples/porter.json
+jq -s '{scene:.[0],inputs:.[1].inputs,trace:{watch:["tug","crate"],stride:10,impactLog:{pair:["crate","tug"],limit:1}}}' \
+  examples/porter.json examples/replays/porter.json | native-agent/target/release/agentic3d replay_game - | jq '.impactLog.events[0]'
+```
+
+The [recording](../examples/replays/porter.json) rides for 50 ticks. The first push occurs on tick 88 at 50 mm/s and the crate reaches the dock on tick 284. See [motor behavior](../docs/PHYSICS.md#driven-contacts) for the limits of the kinematic approximation.
+
 ### Drive a rigid body
 
 Animate the position or rotation of a solid root primitive with a kinematic body. Give its collision partner a dynamic body with CCD enabled. The Rust player, simulation command and physics GLB exporter share the same stepping code. Use the [return paddle](../verification/paddle.json) to check the first impact.
@@ -286,7 +298,7 @@ jq --slurpfile scene examples/tide-dial.json '. + {scene:$scene[0]}' examples/re
 
 Give a solid root box, cylinder or sphere a matching kinematic body without `walk`. For an indexed or procedural platform, use [triangle contacts](#move-a-triangle-surface). Animate `parts.ID.position` or `parts.ID.rotation`. Attach decorations as children. The player splits movement at keys and loop boundaries and samples intermediate turns to carry the rider. A replay sample freezes the transforms and removes the tracks.
 
-A platform can translate diagonally and rotate about any axis. A rising flat deck carries the walker sideways for the remaining part of the sweep after landing. For an unobstructed ballistic fall onto a flat lift rising at constant speed, [contact timing](../docs/PHYSICS.md#walking-characters) accounts for gravity and the initial fall speed. The push log measures the upward correction in the landing substep. Later transport counts as riding, so keep substeps fixed when tuning push thresholds. Read the current tick's corrections in `characters[id].pushes`. A blocked correction reports a trapped walker. The standalone player can miss grazing contacts and pushes from a sloped face that translates without rotating. Use separate scenes for animated walkers and animated rigid body experiments.
+A platform can translate diagonally and rotate about any axis. A rising flat deck carries the walker sideways for the remaining part of the sweep after landing. For an unobstructed ballistic fall onto a flat lift rising at constant speed, [contact timing](../docs/PHYSICS.md#walking-characters) accounts for gravity and the initial fall speed. The push log measures the upward correction in the landing substep. Later transport counts as riding, so keep substeps fixed when tuning push thresholds. Read the current tick's corrections in `characters[id].pushes`. A blocked correction reports a trapped walker. The standalone player can miss grazing contacts and pushes from a sloped face that translates without rotating. For mixed primitive scenes see [Harbor Porter](#ride-and-push-a-crate).
 
 [The swing gate test](../verification/swing-gate.json) turns 360 degrees in one tick. Looking at the final gate alone would miss the entire collision. The solver samples yaw at most half a degree apart and shortens the intervals further based on obstacle travel and walker size. This approximation can miss grazing contacts. It rejects more than 4,096 rotation samples per obstacle and movement segment.
 
