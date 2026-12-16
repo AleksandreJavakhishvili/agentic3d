@@ -1,8 +1,10 @@
 import { auditFrames, sampleShape } from './audit-frames.js'
 import { z } from 'zod'
 import { id } from './id.js'
-import { gapReader, type surfaceGap } from './surface-gap.js'
-import type { Scene } from './types.js'
+import { surfaceGaps, type surfaceGap } from './surface-gap.js'
+import { playbackFrames } from './playback-audit.js'
+import { sha256 } from './digest.js'
+import type { Model, Scene } from './types.js'
 
 const rule = z.strictObject({
   first: id,
@@ -24,9 +26,34 @@ type Summary = {
   firstFailure?: Witness
 }
 
-export async function auditGaps(scene: Scene, args: z.output<typeof options>) {
-  const { pairs } = args
-  const { frames, axis, samples } = auditFrames(scene, args)
+export function auditGaps(scene: Scene, args: z.output<typeof options>) {
+  return measure(auditFrames(scene, args), args.pairs)
+}
+export const glbGapOptions = z.strictObject({
+  pairs: gapAuditShape.pairs,
+  hz: z.number().positive().max(1000).default(120),
+})
+export async function auditGlbGaps(
+  bytes: Uint8Array,
+  input: z.input<typeof glbGapOptions>,
+  module?: WebAssembly.Module,
+) {
+  const { pairs, hz } = glbGapOptions.parse(input)
+  const ids = new Set(pairs.flatMap((p) => [p.first, p.second]))
+  const playback = await playbackFrames(bytes, ids, hz, module)
+  const result = await measure(playback, pairs, module)
+  return { ...result, hz: playback.hz, duration: playback.duration, sha256: sha256(bytes) }
+}
+type Pose = { model: Model }
+async function measure(
+  {
+    frames,
+    axis,
+    samples,
+  }: { frames: AsyncIterable<Pose> | Iterable<Pose>; axis: string; samples: number[] },
+  pairs: z.output<typeof rule>[],
+  module?: WebAssembly.Module,
+) {
   if (pairs.length * samples.length > 4096) throw Error('Maximum 4096 pair measurements per audit')
   const results: Summary[] = pairs.map((limits) => {
     if (limits.min === undefined && limits.max === undefined)
@@ -36,14 +63,11 @@ export async function auditGaps(scene: Scene, args: z.output<typeof options>) {
   })
   let index = 0
   for await (const { model } of frames) {
-    const read = gapReader(model)
     const sample = samples[index++]
-    for (const result of results) {
-      const { first, second, min = 0, max = Infinity } = result.limits
-      for (const name of [first, second])
-        if (!Object.hasOwn(model.objects, name))
-          throw Error('Unknown or hidden object ' + name + ' at ' + axis + ' ' + sample)
-      const point = { sample, ...read(first, second) }
+    const gaps = surfaceGaps(model, pairs, module)
+    for (const [i, result] of results.entries()) {
+      const { min = 0, max = Infinity } = result.limits
+      const point = { sample, ...gaps[i] }
       if (!result.closest || point.distance < result.closest.distance) result.closest = point
       if (!result.farthest || point.distance > result.farthest.distance) result.farthest = point
       if (point.distance < min || point.distance > max) {

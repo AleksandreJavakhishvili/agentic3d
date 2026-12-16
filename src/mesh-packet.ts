@@ -14,7 +14,13 @@ export function meshPacket(
   model: IndexedModel,
   names: string[],
   options: {
-    kernel: 'mesh_drift_v1' | 'grid_lod_v1' | 'mesh_extents_v1' | 'support_v1' | 'visibility_v1'
+    kernel:
+      | 'surface_gap_v1'
+      | 'mesh_drift_v1'
+      | 'grid_lod_v1'
+      | 'mesh_extents_v1'
+      | 'support_v1'
+      | 'visibility_v1'
     prefix?: number[]
     suffix?: ArrayLike<number>
     minSize?: number

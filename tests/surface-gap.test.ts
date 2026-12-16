@@ -1,9 +1,11 @@
 import './isolated.js'
+import { readFileSync } from 'node:fs'
+import { rigidWasmFile } from '../src/portable/files.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Euler, Matrix4, Vector3 } from 'three'
 import { surfaceGap } from '../src/surface-gap.js'
-import { openStudio, evaluate } from '../src/sdk.js'
+import { openStudio, evaluate, auditGlbGaps, glb } from '../src/sdk.js'
 import tea from '../examples/subdivision.json' with { type: 'json' }
 import example from '../examples/mesh.json' with { type: 'json' }
 
@@ -231,4 +233,56 @@ test('audit samples the player against scenery at requested sandbox ticks', asyn
       (await studio.call('surface_gap', { ...pair, replay: { inputs, tick: w.sample } })).distance,
     )
   await assert.rejects(studio.call('audit_gaps', { pairs, replay: { inputs, ticks: [61] } }), /ticks/)
+})
+
+test('GLB clearance detects a shortcut through a rigid obstacle and rejects the smaller bake', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const scene = {
+    ...example,
+    parts: { moving: block, obstacle: block },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.moving.position',
+          keys: [
+            { time: 0, value: [-6, 0, 0] },
+            { time: 0.5, value: [0, 6, 0] },
+            { time: 1, value: [6, 0, 0] },
+          ],
+        },
+      ],
+    },
+  }
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Detour',
+    scene: JSON.parse(JSON.stringify(scene)),
+  })
+  const pairs = [{ first: 'moving', second: 'obstacle', min: 1 }]
+  const gaps = { pairs, hz: 8 }
+  assert.equal(
+    (await studio.call('audit_gaps', { revision, pairs, times: [0, 1], maxStep: 1 / 8 })).passed,
+    true,
+  )
+  const options = { motion: { fps: 1 }, shot: false }
+  const coarse = await studio.call('audit_glb_gaps', { ...options, ...gaps, revision })
+  assert.equal(coarse.passed, false)
+  const hit = coarse.results[0].closest!
+  assert.equal(hit.distance, 0)
+  assert.ok(hit.sample > 0 && hit.sample < 1)
+  const bytes = await glb(evaluate(scene), options)
+  assert.deepEqual(coarse, {
+    revision,
+    ...(await auditGlbGaps(bytes, gaps, new WebAssembly.Module(readFileSync(rigidWasmFile)))),
+  })
+  const chosen = await studio.call('optimize_motion', { revision, candidates: [1, 2], gaps })
+  assert.equal(chosen.selected?.options.motion.fps, 2)
+  assert.deepEqual(
+    chosen.results.map((r) => r.passed),
+    [false, true],
+  )
+  const rejected = await studio.call('optimize_motion', { revision, candidates: [1], gaps })
+  assert.equal(rejected.selected, null)
 })

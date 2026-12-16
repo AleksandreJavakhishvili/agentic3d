@@ -29,6 +29,7 @@ type FixedKernel =
   | 'screen_lod_v1'
   | 'grid_lod_v1'
   | 'mesh_extents_v1'
+  | 'surface_gap_v1'
   | 'mesh_drift_v1'
   | 'trajectory_v1'
   | 'morph_v1'

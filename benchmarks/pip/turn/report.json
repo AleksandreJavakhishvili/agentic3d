@@ -2,6 +2,29 @@
   "restDriftMm": 3.552713678800501e-15,
   "attachmentCount": 61,
   "contactPins": 130,
+  "gapMeasurements": 3624,
+  "closest": {
+    "sample": 0.5416666666666666,
+    "distance": 4.869189240244892,
+    "first": {
+      "name": "muzzle_104",
+      "triangle": 97,
+      "point": [
+        2.6235706734425968,
+        -15.97133410111078,
+        46.09042217900066
+      ]
+    },
+    "second": {
+      "name": "envelope_44",
+      "triangle": 3912,
+      "point": [
+        3.374634044234891,
+        -16.719537765220515,
+        41.33804393780568
+      ]
+    }
+  },
   "samples": 376,
   "maxDriftMm": 1.2821931812016153e-7,
   "maxAngleRad": 4.2146848510894035e-8,

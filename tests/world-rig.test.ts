@@ -7,6 +7,7 @@ import { rigidWasmFile } from '../src/portable/files.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import {
   auditGlbSupport,
+  auditGlbGaps,
   auditGlbTrajectory,
   optimizeMotion,
   fitContacts,
@@ -464,4 +465,46 @@ test('GLB support uses the moving mesh and rejects fixed inertia on a morphing l
     }),
     /rigid mesh/,
   )
+})
+
+test('GLB clearance uses moving morph vertices on native and WebAssembly', async () => {
+  const frame = evaluate({
+    ...input,
+    parts: {
+      ...input.parts,
+      probe: {
+        shape: 'box',
+        dimensions: [1, 100, 100],
+        position: [20, -4, -3],
+        material: input.parts.front.material,
+      },
+    },
+  })
+  const bytes = await glb(frame, { motion: { fps: 4 } })
+  const options = { hz: 8, pairs: [{ first: 'front', second: 'probe', min: 0.1 }] }
+  const report = await auditGlbGaps(bytes, options)
+  assert.deepEqual(report, await auditGlbGaps(bytes, options, wasm))
+  const { closest, farthest } = report.results[0]
+  assert.ok(farthest!.distance - closest!.distance > 0.01)
+  // The probe spans the whole moving mesh in Y and Z. Its near face
+  // makes the true clearance a simple independent vertex extremum.
+  const { scene, animations } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
+  const mixer = new AnimationMixer(scene)
+  const action = mixer.clipAction(animations[0]).setLoop(LoopOnce, 1)
+  action.clampWhenFinished = true
+  action.play()
+  const mesh = scene.getObjectByName('front') as Mesh
+  const distances = report.samples.map((time) => {
+    mixer.setTime(time)
+    scene.updateMatrixWorld(true)
+    const point = new Vector3()
+    let right = -Infinity
+    for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+      mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld)
+      right = Math.max(right, point.x)
+    }
+    return 19.5 - 1000 * right
+  })
+  assert.ok(Math.abs(Math.min(...distances) - closest!.distance) < 1e-5)
+  assert.ok(Math.abs(Math.max(...distances) - farthest!.distance) < 1e-5)
 })

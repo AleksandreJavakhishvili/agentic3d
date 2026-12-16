@@ -379,6 +379,8 @@ The walking example compares that local correction with a uniform stretch to exa
 
 ### Select a motion export
 
+Include [surface gap limits](MODELING.md#check-clearance-after-export) when attachments pass near other meshes. For example, `gaps: { hz: 96, pairs: [{ first: 'visor', second: 'collar', min: 0.2 }] }` checks for 0.2 mm of clearance on each candidate. Use either `balance_export` or `optimize_motion`.
+
 Use `optimize_motion` with a revision or call `optimizeMotion(frame, options)` from the SDK. Supply up to 16 distinct integer bake rates from 1 to 240 fps. The optimizer tests the encoded bytes for each rate. It returns the smallest passing file's size, SHA-256 and export options. Equal sizes favor the lower rate. If all fail, `selected` is null. The command leaves history untouched.
 
 ```js

@@ -1,3 +1,4 @@
+import { auditGlbGaps, glbGapOptions } from './gap-audit.js'
 import { prepareTrajectory, trajectoryShape } from './trajectory.js'
 import { rotationObserver } from './audit-frames.js'
 import { MotionSamplingError, sampleTimes } from './clip.js'
@@ -27,6 +28,7 @@ export const optimizeMotionShape = {
     .strictObject(trajectoryShape)
     .optional()
     .describe('Check selected vertices against source motion independently of bake rate.'),
+  gaps: glbGapOptions.optional(),
   geometry: z.strictObject(playbackShape).optional(),
   support: z
     .strictObject(glbSupportShape)
@@ -49,9 +51,9 @@ export async function optimizeMotion(
   input: z.input<typeof options>,
   module?: WebAssembly.Module,
 ) {
-  const { candidates, geometry, support, trajectory, duration, ...capture } = options.parse(input)
-  if (!geometry && !support && !trajectory)
-    throw Error('Choose geometry or support checks or a source trajectory')
+  const { candidates, geometry, gaps, support, trajectory, duration, ...capture } = options.parse(input)
+  if (!geometry && !gaps && !support && !trajectory)
+    throw Error('Choose geometry or support checks, gap limits or a source trajectory')
   const compare = trajectory
     ? await prepareTrajectory(frame, {
         ...trajectory,
@@ -75,6 +77,7 @@ export async function optimizeMotion(
         rotationObserver(frame.scene, rotating, sampleTimes(settings.duration, fps), false)
       }
       const bytes = await glb(frame, { ...capture, motion })
+      const distances = gaps ? await auditGlbGaps(bytes, gaps, module) : undefined
       const audit = geometry ? await auditGlbMotion(bytes, geometry, module) : undefined
       const path = await compare?.(bytes, module)
       const worst = path?.results.reduce((a, b) => (a.maxErrorMm >= b.maxErrorMm ? a : b))
@@ -97,8 +100,15 @@ export async function optimizeMotion(
       const candidate = {
         fps,
         bytes: bytes.byteLength,
-        sha256: audit?.sha256 ?? path?.sha256 ?? sha256(bytes),
-        passed: failed.length === 0 && (path?.passed ?? true) && observations.every((o) => o.passed),
+        sha256: audit?.sha256 ?? path?.sha256 ?? distances?.sha256 ?? sha256(bytes),
+        ...(distances && {
+          gaps: { passed: distances.passed, hz: distances.hz, results: distances.results },
+        }),
+        passed:
+          (distances?.passed ?? true) &&
+          failed.length === 0 &&
+          (path?.passed ?? true) &&
+          observations.every((o) => o.passed),
         ...(path && {
           trajectory: {
             passed: path.passed,

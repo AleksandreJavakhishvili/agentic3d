@@ -39,7 +39,7 @@ import { auditGlbSupport, playbackOptions, auditSupport, supportAuditShape } fro
 import { support, supportShape } from './support.js'
 import { describeBoundaries } from './boundaries.js'
 import { editableFusion, fuseParts, fusionShape } from './fusion.js'
-import { auditGaps, gapAuditShape } from './gap-audit.js'
+import { auditGlbGaps, glbGapOptions, auditGaps, gapAuditShape } from './gap-audit.js'
 import { surfaceGap, fitGap } from './surface-gap.js'
 import { subdivide } from './subdivision.js'
 import { compareRenders } from './render-review.js'
@@ -199,6 +199,27 @@ const output = {
   shot: z.boolean().optional(),
   product: productSchema.optional(),
   aspect: aspectSchema.optional(),
+}
+const playbackInput = {
+  ...variantRead,
+  ...captureShape,
+  motion: bakeSchema,
+  shot: output.shot,
+  aspect: output.aspect,
+}
+async function bakeForAudit<T extends z.output<z.ZodObject<typeof playbackInput>>>(
+  store: Store,
+  { revision, changes, motion, shot, aspect, replay, simulation, ...checks }: T,
+) {
+  const record = store.get(revision)
+  const bytes = await glb(evaluate(variant(record.scene, changes)), {
+    motion,
+    shot,
+    aspect,
+    replay,
+    simulation,
+  })
+  return { revision: record.revision, bytes, checks }
 }
 export const commands = {
   authoring_guide: command(
@@ -869,7 +890,7 @@ export const commands = {
     },
   ),
   optimize_motion: command(
-    'Find the smallest passing GLB among candidate bake rates. Check source trajectories, rigid geometry or multi-rate support. Returns reproducible export options and hashes without saving.',
+    'Find the smallest passing GLB among candidate bake rates. Check trajectories, surface gaps, rigid geometry or multi-rate support. Returns reproducible export options and hashes without saving.',
     { ...variantRead, ...optimizeMotionShape },
     async (store, { revision, changes, ...input }) => {
       const record = store.get(revision)
@@ -879,48 +900,28 @@ export const commands = {
       }
     },
   ),
+  audit_glb_gaps: command(
+    'Measure unsigned surface distances on sampled GLB playback. Use a positive minimum to reject contacts and crossings.',
+    { ...playbackInput, ...glbGapOptions.shape },
+    async (store, args) => {
+      const { revision, bytes, checks } = await bakeForAudit(store, args)
+      return { revision, ...(await auditGlbGaps(bytes, checks)) }
+    },
+  ),
   audit_glb_support: command(
     'Replay rigid or morph-animated GLB supports and estimate reactions with explicit masses. Rotational inertia requires rigid loads. Compare different bake and observation rates.',
-    {
-      ...variantRead,
-      ...captureShape,
-      motion: bakeSchema,
-      shot: output.shot,
-      aspect: output.aspect,
-      ...playbackOptions.shape,
-    },
-    async (store, { revision, changes, motion, replay, simulation, shot, aspect, ...checks }) => {
-      const record = store.get(revision)
-      const bytes = await glb(evaluate(variant(record.scene, changes)), {
-        motion,
-        replay,
-        simulation,
-        shot,
-        aspect,
-      })
-      return { revision: record.revision, ...(await auditGlbSupport(bytes, checks)) }
+    { ...playbackInput, ...playbackOptions.shape },
+    async (store, args) => {
+      const { revision, bytes, checks } = await bakeForAudit(store, args)
+      return { revision, ...(await auditGlbSupport(bytes, checks)) }
     },
   ),
   audit_motion: command(
     'Bake and replay a GLB in memory. Check rigid link endpoints, timed contacts, waypoints and loop closure between exported keys. Returns the GLB digest and errors in mm.',
-    {
-      ...variantRead,
-      ...captureShape,
-      motion: bakeSchema,
-      shot: output.shot,
-      aspect: output.aspect,
-      ...playbackShape,
-    },
-    async (store, { revision, changes, motion, replay, simulation, shot, aspect, ...checks }) => {
-      const record = store.get(revision)
-      const bytes = await glb(evaluate(variant(record.scene, changes)), {
-        motion,
-        replay,
-        simulation,
-        shot,
-        aspect,
-      })
-      return { revision: record.revision, ...(await auditGlbMotion(bytes, checks)) }
+    { ...playbackInput, ...playbackShape },
+    async (store, args) => {
+      const { revision, bytes, checks } = await bakeForAudit(store, args)
+      return { revision, ...(await auditGlbMotion(bytes, checks)) }
     },
   ),
   audit_gaps: command(

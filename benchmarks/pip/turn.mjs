@@ -10,6 +10,7 @@ import {
   bindParts,
   balanceExport,
   auditGlbSupport,
+  auditGlbGaps,
   glb,
 } from '../../src/sdk.js'
 import { patch } from '../../src/scene.js'
@@ -96,7 +97,24 @@ const trajectory = {
   toleranceMm: 0.15,
   pins,
 }
-const checks = { sourceHz: 96, refineStep: 1 / 192, support, trajectory, candidates: [96, 120] }
+// Require separation only for surfaces that should never meet. The
+// collar, hat and other intended connections are outside this gate.
+const clearances = (moving, obstacles) =>
+  moving.flatMap((first) => obstacles.map((second) => ({ first, second, min: 0.1 })))
+const gaps = {
+  hz: 96,
+  pairs: [
+    ...clearances(
+      ['head_67', 'whiskerFan_90', 'whiskerFan_91', 'whiskerFan_92', 'cheek_93', 'ear_86'],
+      ['brush_11', 'brush_12'],
+    ),
+    ...clearances(
+      ['head_67', 'cheek_75', 'cheek_93', 'muzzle_104'],
+      ['envelope_44', 'mitten_57', 'mitten_63'],
+    ),
+  ],
+}
+const checks = { gaps, sourceHz: 96, refineStep: 1 / 192, support, trajectory, candidates: [96, 120] }
 const local = await balanceExport(scene, {
   ...checks,
   timeWindow: { failureRadius: 0.125 },
@@ -114,6 +132,11 @@ const final = evaluate(patch(scene, local.changes))
 const bytes = await glb(final, local.selected.options)
 writeFileSync(join(dir, 'turn.glb'), bytes)
 writeFileSync(join(dir, 'turn.json'), JSON.stringify(final.scene))
+const clearance = await auditGlbGaps(bytes, gaps)
+if (!clearance.passed || clearance.sha256 !== local.selected.sha256)
+  throw Error('Playback clearance regression')
+save('clearance.json', clearance)
+const closest = clearance.results.map((r) => r.closest).sort((a, b) => a.distance - b.distance)[0]
 const { rates, ...gate } = support
 const observations = []
 for (const hz of rates) {
@@ -178,6 +201,8 @@ const report = {
   restDriftMm: binding.driftMm,
   attachmentCount: children.length,
   contactPins: pins.length,
+  gapMeasurements: clearance.samples.length * gaps.pairs.length,
+  closest,
   samples,
   maxDriftMm,
   maxAngleRad,

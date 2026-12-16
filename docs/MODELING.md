@@ -243,6 +243,27 @@ The marble starts 44 mm above the tray. Its first sampled failure occurs at 0.05
 
 The reported `passed` flag covers only the listed samples. A gap may open or close between them. Use a small positive tolerance for approximate contact. As with `surface_gap`, overlapping surfaces can give zero and nested shells can give positive distances.
 
+### Check clearance after export
+
+Use `audit_glb_gaps` to check a baked animation through the CLI or MCP. The SDK can check the same GLB bytes directly. For example, after running the [Pip benchmark](../benchmarks/pip/README.md#head-turn-and-support-benchmark), check the muzzle against the envelope.
+
+```js
+import { readFileSync } from 'node:fs'
+import { auditGlbGaps } from './src/sdk.js'
+const gaps = {
+  hz: 96,
+  pairs: [{ first: 'muzzle_104', second: 'envelope_44', min: 0.1 }],
+}
+const result = await auditGlbGaps(readFileSync('../Pip turn/turn.glb'), gaps)
+console.log(result.sha256, result.results[0].closest)
+```
+
+For an open project, call `studio.call('audit_glb_gaps', { revision, motion: { fps: 96 }, shot: false, ...gaps })`. Add the same `gaps` object to `optimize_motion` or `balance_export` to reject failing exports automatically. A coarse bake can cut across a bend in the source trajectory. Inspect each candidate’s `gaps.results` for failing pairs, times, triangle indices and nearest world points.
+
+The native and WebAssembly kernels share the triangle search with source gap checks. The GLB reader interpolates rigid transforms and morph targets. The audit includes both endpoints, rounds the requested frequency to whole intervals, and reports the actual rate. Choose 3–600 poses and at most 4,096 pair measurements. The Rust kernel skips collapsed triangles, requires measurable surfaces, and limits each pose to six million position and index entries across instances and twenty million search steps.
+
+These are unsigned surface distances. Use a positive minimum to reject contact and surface crossings. Closed shells can contain one another without touching. The check covers only selected pairs at sampled times. Use separate checks for intended joins and consider denser sampling for fast movement.
+
 ## Mesh fusion
 
 Use `fuse_parts` to join closed parts that should share a continuous surface. It works on evaluated triangles from primitives, procedural shapes and indexed assets, including subdivision. The CLI, SDK and MCP use the same command. It writes a new revision and replaces the selected placements with one world-space mesh. Keep the base revision for edits to the original shapes. Restore it with `restore` and fuse again to change the join.

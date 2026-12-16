@@ -1,3 +1,4 @@
+export { auditGlbGaps } from './gap-audit.js'
 export { bindParts } from './bind-parts.js'
 export { playbackTime, sourceTime } from './animation-clock.js'
 export { balanceExport, retimeAnimation } from './balance-export.js'

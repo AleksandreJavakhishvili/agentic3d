@@ -267,6 +267,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| skin::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn surface_gap_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| surface_gap::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn self_contact_v1() -> i32 {
         PACKET.with_borrow_mut(|p| self_contact::run(p))
     }
@@ -473,6 +477,8 @@ mod chain;
 mod contact_fit;
 mod skin;
 mod self_contact;
+mod triangle_tree;
+mod surface_gap;
 mod visibility;
 mod mesh_packet;
 mod playback;
@@ -636,6 +642,11 @@ pub fn chain_motion_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "skin_v1")]
 pub fn skin_v1(packet: Packet<'_>) -> i32 {
     skin::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "surface_gap_v1")]
+pub fn surface_gap_v1(packet: Packet<'_>) -> i32 {
+    surface_gap::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "self_contact_v1")]
