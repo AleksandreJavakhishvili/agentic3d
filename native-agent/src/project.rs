@@ -187,6 +187,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                 steps as u64,
                 stride as u64,
                 scene::physics::control::recording(args)?,
+                args.get("impactLog"),
             )?);
         }
         let replay = if let Some(recording) = args.get("replay") {

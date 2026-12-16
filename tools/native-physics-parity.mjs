@@ -39,6 +39,22 @@ function compare(actual, expected, label) {
     assert.ok(error < 1e-8, label + ' ' + i + ' ' + actual[i] + ' vs ' + expected[i])
   }
 }
+function compareImpact(actual, expected) {
+  const exact = { ...actual }
+  for (const key of [
+    'normal',
+    'pointMm',
+    'impulseKgMmS',
+    'closingMmS',
+    'normalImpulseKgMmS',
+    'fraction',
+    'seconds',
+  ]) {
+    compare([actual[key]].flat(), [expected[key]].flat(), key)
+    exact[key] = expected[key]
+  }
+  assert.deepEqual(exact, expected)
+}
 async function checkClip(asset, scene, result) {
   const gltf = await loadGlb(asset)
   const [clip] = gltf.animations
@@ -63,11 +79,15 @@ async function checkClip(asset, scene, result) {
 async function check(scene, steps) {
   const saved = run('replace', { base, label: scene.name, scene, select: [] })
   base = saved.revision
-  const result = run('simulate', { revision: base, steps, stride: 1 })
+  const result = run('simulate', { revision: base, steps, stride: 1, impactLog: { limit: 1000 } })
   const { asset } = run('export_glb', { revision: base, motion: { steps } })
   await checkClip(asset, scene, result)
   // An impact audit deliberately exercises the separately orchestrated host.
-  const world = await openPhysics(evaluate(scene), { auditImpacts: true })
+  const receipts = []
+  const world = await openPhysics(evaluate(scene), {
+    auditImpacts: true,
+    onImpact: (hit) => receipts.push(hit),
+  })
   const game = await openPhysics(evaluate(scene))
   const before = intervals
   try {
@@ -104,6 +124,9 @@ async function check(scene, steps) {
       assert.ok(Math.abs(q.dot(new Quaternion(...expected.orientation))) > 1 - 1e-10)
       compare(part.position, expected.centerMm, 'final position')
     }
+    assert.equal(result.impactLog.total, receipts.length, scene.name)
+    assert.equal(result.impactLog.events.length, Math.min(1000, receipts.length))
+    result.impactLog.events.forEach((hit, i) => compareImpact(hit, receipts[i]))
     assert.equal(intervals - before, steps * result.substeps, scene.name)
     for (const [name, value] of Object.entries(game.diagnostics()))
       assert.deepEqual(value, world.diagnostics()[name], name)
@@ -161,7 +184,22 @@ async function checkTrace(scene, inputs, trace) {
   })
   const { samples, ...summary } = actual
   const { samples: reference, ...full } = expected
-  assert.deepEqual(summary, full)
+  if (trace.impactLog) {
+    const hits = (report) => [
+      ...report.impactLog.events,
+      ...report.timeline.map((entry) => entry.impact).filter(Boolean),
+      ...(report.breakpoint?.impact ? [report.breakpoint.impact] : []),
+    ]
+    const copy = structuredClone(summary)
+    const observed = hits(copy)
+    const referenceHits = hits(full)
+    assert.equal(observed.length, referenceHits.length)
+    observed.forEach((hit, i) => {
+      compareImpact(hit, referenceHits[i])
+      Object.assign(hit, referenceHits[i])
+    })
+    assert.deepEqual(copy, full)
+  } else assert.deepEqual(summary, full)
   assert.equal(samples.length, reference.length)
   for (const [i, sample] of samples.entries()) {
     const { objects, camera, ...outcome } = sample
@@ -560,6 +598,22 @@ try {
       flight.free()
     }
   }
+  const tempo = JSON.parse(readFileSync(new URL('../examples/tempo.json', import.meta.url)))
+  const strikes = JSON.parse(readFileSync(new URL('../examples/replays/tempo.json', import.meta.url)))
+  const rhythm = await checkTrace(tempo, strikes.inputs, {
+    stride: 250,
+    impactLog: { offset: 1, limit: 1 },
+  })
+  assert.equal(rhythm.samples.at(-1).tick, 543)
+  assert.equal(rhythm.impactLog.nextOffset, 2)
+  const amber = await checkTrace(tempo, strikes.inputs, {
+    stop: { kind: 'rule', index: 1, decision: 'fired' },
+    impactLog: { minClosingMmS: 45, limit: 1 },
+  })
+  assert.equal(amber.breakpoint.tick, 391)
+  assert.equal(amber.impactLog.total, 1)
+  const pushes = await checkTrace(cargo, inputs, { impactLog: { pair: ['crate', 'tug'], limit: 500 } })
+  assert.ok(pushes.impactLog.events.some((hit) => hit.subdivision === 0))
   const prism = JSON.parse(readFileSync(new URL('../examples/prism-lock.json', import.meta.url)))
   const unlock = JSON.parse(
     readFileSync(new URL('../examples/replays/prism-lock.json', import.meta.url)),

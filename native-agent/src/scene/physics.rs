@@ -1,4 +1,5 @@
 pub(crate) mod control;
+pub(crate) mod impact;
 pub(crate) mod replay;
 use super::{
     json, parse, present, quaternion, records, Names, Object, Pose, Scene, Shape, Value, Vector,
@@ -410,6 +411,7 @@ pub(super) fn body_poses<'a>(names: &[&'a str], world: &World) -> BTreeMap<&'a s
 pub(super) struct Run<'a> {
     pub names: Vec<&'a str>,
     pub world: World,
+    impacts: impact::Recorder,
     layers: Layers<'a>,
     config: &'a Config,
     pub h: f64,
@@ -435,6 +437,7 @@ impl<'a> Run<'a> {
             names,
             world,
             layers,
+            impacts: Default::default(),
             config,
             h: config.dt / f64::from(config.substeps),
         })
@@ -448,9 +451,9 @@ impl<'a> Run<'a> {
     fn advance(&mut self, tick: u64) -> Result<BTreeSet<[&'a str; 2]>, &'static str> {
         self.prepare_tick(tick)?;
         let mut contacts = BTreeSet::new();
-        for _ in 0..self.config.substeps {
-            self.world
-                .step_observed(self.h, |w, _| budget(w, self.names.len()))?;
+        self.impacts.hits.clear();
+        for local in 0..self.config.substeps {
+            self.step_interval(tick, local)?;
             for (a, b) in self.world.contacts() {
                 let mut pair = [self.names[a], self.names[b]];
                 pair.sort();
@@ -470,12 +473,16 @@ pub(crate) fn simulate(
     steps: u64,
     stride: u64,
     control: Option<control::Recording>,
+    impact_log: Option<&Value>,
 ) -> Result<Value, String> {
     if !(1..=10000).contains(&steps) || !(1..=10000).contains(&stride) {
         return Err("Expected steps and stride in 1..10000".into());
     }
     let scene = parse(&source.to_string())?;
     let mut run = Run::new(&scene, steps, control)?;
+    if let Some(options) = impact_log {
+        run.impacts.start(options, &run.names)?;
+    }
     let names = run.names.clone();
     let config = run.config;
 
@@ -540,11 +547,11 @@ pub(crate) fn simulate(
         .all(|b| super::coordinates(b.position))
         .then(|| json!({"parts":parts,"physics":null}));
     let d = &world.stats;
-    Ok(
-        json!({"revision":revision,"backend":"native","steps":steps,"dt":config.dt,"substeps":config.substeps,"frames":frames,"contactSpans":spans,
+    let mut report = json!({"revision":revision,"backend":"native","steps":steps,"dt":config.dt,"substeps":config.substeps,"frames":frames,"contactSpans":spans,
       "changes":patch,
-      "diagnostics":{"substeps":d.substeps,"sphereSplits":d.sphere_splits,"boxSplits":d.box_splits,"cylinderSplits":d.cylinder_splits,"velocityPasses":d.passes,"velocityLimitHits":d.limit_hits,"normalBlocks":d.normal_blocks,"frictionBlocks":d.friction_blocks,"frictionBudgetHits":d.budget_hits}}),
-    )
+      "diagnostics":{"substeps":d.substeps,"sphereSplits":d.sphere_splits,"boxSplits":d.box_splits,"cylinderSplits":d.cylinder_splits,"velocityPasses":d.passes,"velocityLimitHits":d.limit_hits,"normalBlocks":d.normal_blocks,"frictionBlocks":d.friction_blocks,"frictionBudgetHits":d.budget_hits}});
+    run.impacts.finish(&mut report);
+    Ok(report)
 }
 
 #[cfg(test)]
@@ -578,11 +585,20 @@ mod tests {
     fn controller_targets_and_input_limits() {
         let scene: Value = serde_json::from_str(TRAY).unwrap();
         let input = json!({"target":"marble","speed":80,"inputs":[{"x":1,"y":0,"ticks":3}]});
-        let play = |v| simulate(1, &scene, 3, 1, Some(serde_json::from_value(v).unwrap()));
+        let play = |v| {
+            simulate(
+                1,
+                &scene,
+                3,
+                1,
+                Some(serde_json::from_value(v).unwrap()),
+                None,
+            )
+        };
         let result = play(input.clone()).unwrap();
         assert_ne!(
             result["frames"][1]["motion"]["marble"],
-            simulate(1, &scene, 3, 1, None).unwrap()["frames"][1]["motion"]["marble"]
+            simulate(1, &scene, 3, 1, None, None).unwrap()["frames"][1]["motion"]["marble"]
         );
         for (path, value) in [
             ("/target", json!("tray")),
@@ -612,14 +628,14 @@ mod tests {
         ] {
             let mut scene: Value = serde_json::from_str(TRAY).unwrap();
             *scene.pointer_mut(path).unwrap() = value;
-            assert!(simulate(1, &scene, 1, 1, None).is_err(), "{path}");
+            assert!(simulate(1, &scene, 1, 1, None, None).is_err(), "{path}");
         }
         let mut scene: Value = serde_json::from_str(TRAY).unwrap();
         scene["physics"]["bodies"]["marble"]
             .as_object_mut()
             .unwrap()
             .remove("ccd");
-        assert!(simulate(1, &scene, 1, 1, None).is_ok());
+        assert!(simulate(1, &scene, 1, 1, None, None).is_ok());
     }
     #[test]
     fn force_expires_on_tick_boundary_and_axis_lock_preserves_translation() {
@@ -633,7 +649,7 @@ mod tests {
         ball["mass"] = json!(2);
         ball["rotationAxis"] = json!("z");
         p["forces"] = json!([{"target":"marble","start":2,"end":3,"newtons":[2,0,0],"at":{"world":[-40,3,55]}}]);
-        let report = simulate(1, &scene, 4, 1, None).unwrap();
+        let report = simulate(1, &scene, 4, 1, None, None).unwrap();
         let end = &report["frames"][4]["motion"]["marble"];
         // 1000 mm/s² for 20 ms, followed by 10 ms of free drift.
         assert!((end["centerMm"][0].as_f64().unwrap() + 39.6).abs() < 1e-10);
@@ -642,7 +658,7 @@ mod tests {
         assert!((end["spinRadS"][2].as_f64().unwrap() + 120. / 28.8).abs() < 1e-10);
         assert_eq!(end["spinRadS"][1], 0.);
         scene["physics"]["bodies"]["marble"]["rotationAxis"] = json!("locked");
-        let locked = simulate(1, &scene, 4, 1, None).unwrap();
+        let locked = simulate(1, &scene, 4, 1, None, None).unwrap();
         let fixed = &locked["frames"][4]["motion"]["marble"];
         assert_eq!(fixed["centerMm"], end["centerMm"]);
         assert_eq!(fixed["spinRadS"], json!([0., 0., 0.]));
@@ -651,7 +667,7 @@ mod tests {
             json!({"start":3,"end":2,"target":"marble","newtons":[1,0,0]}),
         ] {
             scene["physics"]["forces"] = json!([invalid]);
-            assert!(simulate(1, &scene, 1, 1, None).is_err());
+            assert!(simulate(1, &scene, 1, 1, None, None).is_err());
         }
     }
     #[test]
@@ -665,23 +681,25 @@ mod tests {
         bodies["stop"]["restitution"] = json!(1);
         bodies["marble"]["velocity"] = json!([18000, 0, 0]);
         bodies["marble"]["restitution"] = json!(1);
-        let discrete = simulate(1, &scene, 1, 1, None).unwrap();
+        let discrete = simulate(1, &scene, 1, 1, None, None).unwrap();
         assert!(discrete["contactSpans"].as_array().unwrap().is_empty());
         scene["physics"]["bodies"]["marble"]["ccd"] = json!(true);
-        let hit = simulate(1, &scene, 1, 1, None).unwrap();
+        let hit = simulate(1, &scene, 1, 1, None, None).unwrap();
         let end = &hit["frames"][1]["motion"]["marble"];
         assert_eq!(hit["diagnostics"]["sphereSplits"], 1);
         assert_eq!(hit["contactSpans"][0]["pair"], json!(["marble", "stop"]));
         assert!((end["centerMm"][0].as_f64().unwrap() + 14.).abs() < 1e-9);
         assert_eq!(end["velocityMmS"][0], -18000.);
         scene["physics"]["bodies"]["marble"]["velocity"] = json!([500000, 0, 0]);
-        assert!(simulate(1, &scene, 1, 1, None).unwrap_err().contains("512"));
+        assert!(simulate(1, &scene, 1, 1, None, None)
+            .unwrap_err()
+            .contains("512"));
     }
     #[test]
     fn out_of_bounds_motion_preserves_samples_without_a_render_patch() {
         let mut scene: Value = serde_json::from_str(TRAY).unwrap();
         scene["physics"]["bodies"]["marble"]["velocity"] = json!([0, 0, 20000]);
-        let result = simulate(1, &scene, 120, 120, None).unwrap();
+        let result = simulate(1, &scene, 120, 120, None, None).unwrap();
         assert!(result["changes"].is_null());
         assert!(
             result["frames"][1]["motion"]["marble"]["centerMm"][2]

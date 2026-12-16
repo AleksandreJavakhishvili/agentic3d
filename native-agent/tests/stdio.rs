@@ -820,3 +820,60 @@ fn collision_filters_validate_switch_and_restore() {
     }
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn impact_rules_keep_first_hit_even_outside_log_page() {
+    let home = workspace();
+    let mut scene: Value = serde_json::from_str(include_str!("../../examples/tempo.json")).unwrap();
+    let mut args: Value =
+        serde_json::from_str(include_str!("../../examples/replays/tempo.json")).unwrap();
+    let replay = |v: &Value| {
+        serde_json::from_str::<Value>(&run(&home, &["replay_game", "-"], &v.to_string())).unwrap()
+    };
+    args["scene"] = scene.clone();
+    args["trace"] = json!({"stride":250,"offset":1000,"stop":{"kind":"rule","index":1},"impactLog":{"minClosingMmS":45,"limit":1}});
+    let stopped = replay(&args);
+    assert_eq!(stopped["impactLog"]["total"], 1);
+    assert_eq!(stopped["timeline"], json!([]));
+    let hit = &stopped["breakpoint"]["impact"];
+    assert_eq!(hit["tick"], 391);
+    assert!((23.0..24.0).contains(&hit["closingMmS"].as_f64().unwrap()));
+    args["trace"]["impactLog"] =
+        json!({"pair":["echo","pulse"],"maxClosingMmS":34,"minClosingMmS":16});
+    assert_eq!(replay(&args)["impactLog"]["events"], json!([hit]));
+    for bad in [
+        json!({"limit":0}),
+        json!({"pair":["pulse","pulse"]}),
+        json!({"pair":["unknown","pulse"]}),
+        json!({"minClosingMmS":2,"maxClosingMmS":1}),
+        json!({"unknown":3}),
+        Value::Null,
+    ] {
+        args["trace"]["impactLog"] = bad;
+        let req = json!({"jsonrpc":"2.0","method":"tools/call","id":1,"params":{"name":"replay_game","arguments":args}});
+        let reply: Value = serde_json::from_str(&run(&home, &[], &req.to_string())).unwrap();
+        assert_eq!(reply["result"]["isError"], true);
+    }
+    for (name, x) in [("beat", 7.04), ("echo", -7.04)] {
+        scene["parts"][name]["position"] = json!([x, 0, 4]);
+        scene["physics"]["bodies"][name]["restitution"] = json!(1);
+    }
+    scene["physics"]["bodies"]["pulse"]["velocity"] = json!([36, 0, 0]);
+    scene["physics"]["bodies"]["pulse"]["restitution"] = json!(1);
+    scene["game"]["entities"] = json!({});
+    let rule = |load| json!({"on":{"type":"impact","entity":"beat","other":"pulse","minNormalImpulseKgMmS":load},"actions":[{"type":"score","amount":1}]});
+    scene["game"]["rules"] = json!([rule(71), rule(73)]);
+    let result =
+        replay(&json!({"scene":scene,"inputs":[{"x":0,"y":0,"ticks":1}],"trace":{"impactLog":{}}}));
+    assert_eq!(result["impactLog"]["total"], 4);
+    assert_eq!(result["rules"][0]["fired"], 1);
+    assert_eq!(result["rules"][1]["fired"], 0);
+    let first = result["timeline"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["kind"] == "rule")
+        .unwrap();
+    assert_eq!(first["impact"], result["impactLog"]["events"][0]);
+    fs::remove_dir_all(home).unwrap();
+}

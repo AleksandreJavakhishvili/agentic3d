@@ -115,7 +115,7 @@ fn tools() -> Vec<Value> {
         "inputs":{"type":"array","minItems":1,"maxItems":10000,"items":{"type":"object","properties":{"ticks":{"type":"integer","minimum":1,"maximum":600},"x":axis,"y":axis,"action":{"const":false}},"required":["ticks","x","y"],"additionalProperties":false}}
     },"required":["target","speed","inputs"],"additionalProperties":false});
     add("simulate","Step a saved native rigid scene (spheres, boxes and cylinders with CCD, scheduled forces, impulses and rotation locks). Returns poses, velocities, contacts, solver counters and a final render patch when within scene bounds. Read only.",
-        json!({"revision":rev,"changes":changes,"control":control,"steps":{"type":"integer","minimum":1,"maximum":10000},"stride":{"type":"integer","minimum":1,"maximum":10000,"description":"Sample every N ticks. Defaults to the last tick. Initial and final frames always included."}}),&["steps"]);
+        json!({"revision":rev,"changes":changes,"control":control,"impactLog":scene::physics::impact::schema(),"steps":{"type":"integer","minimum":1,"maximum":10000},"stride":{"type":"integer","minimum":1,"maximum":10000,"description":"Sample every N ticks. Defaults to the last tick. Initial and final frames always included."}}),&["steps"]);
     let seconds = json!({"type":"number","minimum":0,"description":"Playback seconds"});
     add(
         "sample",

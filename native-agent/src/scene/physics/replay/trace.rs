@@ -24,6 +24,7 @@ const DECISIONS: &[&str] = &["fired", "once", "minScore", "touching"];
 pub(crate) fn schema() -> Value {
     let name = json!({"type":"string","minLength":1,"maxLength":64});
     json!({"type":"object","additionalProperties":false,"not":{"required":["stride","sampleTicks"]},"properties":{
+        "impactLog":super::super::impact::schema(),
         "sampleTicks":{"type":"array","minItems":1,"maxItems":4096,"items":{"type":"integer","minimum":0,"maximum":10000}},
         "watch":{"type":"array","minItems":1,"maxItems":16,"items":name},
         "stride":{"type":"integer","minimum":1,"default":30},
@@ -63,6 +64,8 @@ fn limit() -> usize {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Options {
+    #[serde(default, rename = "impactLog", deserialize_with = "present")]
+    impact_log: Option<Value>,
     #[serde(default, deserialize_with = "present")]
     watch: Option<Vec<String>>,
     #[serde(default, rename = "sampleTicks", deserialize_with = "present")]
@@ -88,9 +91,12 @@ pub(super) struct Trace {
 }
 
 impl Trace {
-    pub fn new(value: &Value, s: &Session, steps: u64) -> Result<Self, String> {
+    pub fn new(value: &Value, s: &mut Session, steps: u64) -> Result<Self, String> {
         let Object(mut options): Object<Options> =
             serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+        if let Some(log) = options.impact_log.take() {
+            s.run.impacts.start(&log, &s.run.names)?;
+        }
         let mut watch = options
             .watch
             .take()
@@ -179,7 +185,14 @@ impl Trace {
             e
         });
     }
-    pub fn rule(&mut self, tick: u64, index: usize, result: Decision) {
+    pub fn rule(
+        &mut self,
+        tick: u64,
+        index: usize,
+        result: Decision,
+        impact: Option<&super::super::impact::Hit>,
+        names: &[&str],
+    ) {
         let slot = match result {
             Decision::Fired => 0,
             Decision::Once => 1,
@@ -192,10 +205,13 @@ impl Trace {
             &self.options.stop,
             Some(Stop::Rule { index: i, decision: d }) if *i == index && d == decision
         );
-        self.record(
-            matched,
-            || json!({"kind":"rule","tick":tick,"index":index,"decision":decision}),
-        );
+        self.record(matched, || {
+            let mut item = json!({"kind":"rule","tick":tick,"index":index,"decision":decision});
+            if let Some(hit) = impact {
+                item["impact"] = hit.json(names);
+            }
+            item
+        });
     }
     fn sample(&mut self, s: &Session) -> Result<(), String> {
         let mut poses = super::super::body_poses(&s.run.names, &s.run.world);

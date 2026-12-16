@@ -58,6 +58,12 @@ enum Trigger {
         #[serde(default, deserialize_with = "present")]
         other: Option<String>,
     },
+    Impact {
+        entity: String,
+        other: String,
+        #[serde(flatten)]
+        bounds: super::impact::Bounds,
+    },
     Contact {
         entity: String,
         other: String,
@@ -236,12 +242,29 @@ impl<'a> Session<'a> {
             }
         }
         let valid_pair = |a: &str, b: &str| a != b && ids.contains_key(a) && ids.contains_key(b);
-        for Object(rule) in &game.rules {
+        for (index, Object(rule)) in game.rules.iter().enumerate() {
             let valid = match &rule.on {
                 Trigger::Enter { entity, other } | Trigger::Exit { entity, other } => watches
                     .get(entity.as_str())
                     .is_some_and(|w| other.as_deref().is_none_or(|a| a == w.actor)),
                 Trigger::Contact { entity, other } => valid_pair(entity, other),
+                Trigger::Impact {
+                    entity,
+                    other,
+                    bounds,
+                } => {
+                    if !valid_pair(entity, other) || !(dynamic(entity) || dynamic(other)) {
+                        return Err(
+                            "Impact requires distinct rigid bodies including a dynamic body".into(),
+                        );
+                    }
+                    run.impacts.bind(
+                        index,
+                        [ids[entity.as_str()], ids[other.as_str()]],
+                        *bounds,
+                    )?;
+                    true
+                }
                 Trigger::Timer { ticks } => (1..=10000000).contains(ticks),
                 Trigger::Action {} => true,
             };
@@ -366,6 +389,7 @@ impl<'a> Session<'a> {
             let source = match &rule.on {
                 Trigger::Enter { entity, .. } if watches[entity.as_str()].entered => entity,
                 Trigger::Exit { entity, .. } if watches[entity.as_str()].exited => entity,
+                Trigger::Impact { entity, .. } if run.impacts.hits.contains_key(&index) => entity,
                 Trigger::Contact { entity, other } => {
                     let p = pair(entity, other);
                     if !contacts.contains(&p) || previous.contains(&p) {
@@ -383,7 +407,13 @@ impl<'a> Session<'a> {
                 .is_none_or(|[a, b]| contacts.contains(&pair(a, b)));
             let decision = state.gate(index as u8, rule.min_score.unwrap_or(i64::MIN), touching);
             if let Some(trace) = &mut events.trace {
-                trace.rule(tick, index, decision);
+                trace.rule(
+                    tick,
+                    index,
+                    decision,
+                    run.impacts.hits.get(&index),
+                    &run.names,
+                );
             }
             if decision != Decision::Fired {
                 continue;
@@ -545,7 +575,7 @@ pub(crate) fn play(source: Value, args: &Value) -> Result<Value, String> {
     let steps = duration(&inputs)?;
     let mut session = Session::new(&scene, &game, steps)?;
     if let Some(options) = args.get("trace") {
-        session.events.trace = Some(Box::new(trace::Trace::new(options, &session, steps)?));
+        session.events.trace = Some(Box::new(trace::Trace::new(options, &mut session, steps)?));
     }
     Ok(advance(&mut session, &inputs, steps)?.unwrap_or_else(|| session.report()))
 }
@@ -561,7 +591,9 @@ fn advance(
             session.step(axes, input.action)?;
             if let Some(mut trace) = session.events.trace.take() {
                 if trace.after_step(session, steps)? {
-                    return Ok(Some(trace.finish(session.run.config.dt)));
+                    let mut report = trace.finish(session.run.config.dt);
+                    session.run.impacts.finish(&mut report);
+                    return Ok(Some(report));
                 }
                 session.events.trace = Some(trace);
             }

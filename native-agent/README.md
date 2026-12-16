@@ -98,6 +98,23 @@ The standalone player accepts unanimated native rigid assemblies with a dynamic 
 
 Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, collisions, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, rigid collider sensors, physical body enable/disable, other actions and vehicle or walking controllers.
 
+### Measure impacts and trigger game rules
+
+Use `impactLog` in `simulate` or `trace.impactLog` in `replay_game`. It records solved impulses even between sampled poses. Set `pair` to two distinct body names in either order. Use inclusive `minClosingMmS`, `maxClosingMmS`, `minNormalImpulseKgMmS` and `maxNormalImpulseKgMmS` bounds. Pages have their own `offset` and `limit` (1–1000, default 100), with `total` and `nextOffset` in the response.
+
+The same bounds work in an [impact rule](../docs/SANDBOX.md#impact-rules). The first qualifying response per rule per tick determines eligibility. The trace retains that impact with the rule decision even if the log page excludes it. At least one of the two bodies must be dynamic.
+
+This example stops when the second pad scores and keeps only high-speed hits in the log.
+
+```sh
+jq --slurpfile scene examples/tempo.json \
+  '. + {scene:$scene[0],trace:{stride:250,impactLog:{minClosingMmS:45},stop:{kind:"rule",index:1}}}' \
+  examples/replays/tempo.json | native-agent/target/release/agentic3d replay_game - |
+  jq '{breakpoint,impactLog}'
+```
+
+The breakpoint contains the amber hit at tick 391 (about 23.58 mm/s). The filtered log contains only the earlier mint hit. Each response reports the impulse on the first listed body, including friction, the sum of compressive normal loads, their weighted contact center, and the greatest incoming normal speed among loaded points. Times refer to solver intervals. Subdivision zero indicates momentum transferred through existing face contacts before motion. Resting support may generate positive impulses too. Use a positive minimum closing speed to exclude stationary loads.
+
 ### Change collision layers during play
 
 A rigid body belongs to one named `layer` (default `default`). Use up to 16 layer names across the expanded assembly. Omit `collidesWith` on a body to allow every layer or use an empty list to ignore all physical contacts. Both bodies must allow each other. This also applies to simulation and baked physics motion.

@@ -3,6 +3,8 @@
 //! as the addon. Body indices stay stable for the lifetime of a world.
 mod arc;
 mod continuous;
+mod impact;
+pub use impact::Impact;
 pub(crate) mod impulse;
 pub(crate) mod packet;
 use crate::{
@@ -248,6 +250,8 @@ pub struct World {
     touched: Vec<f64>,
     collision: Vec<f64>,
     solve: Vec<f64>,
+    observing: bool,
+    observed: Vec<impact::Contact>,
     ids: Vec<usize>,
     members: Vec<usize>,
     seen: Vec<f64>,
@@ -388,6 +392,8 @@ impl World {
             touched: vec![],
             collision: vec![],
             solve: vec![],
+            observing: false,
+            observed: vec![],
             ids: vec![0; n],
             members: vec![],
             seen: vec![],
@@ -509,6 +515,13 @@ impl World {
                 return Err("Contact limit exceeded");
             }
             let src = &rows[k * FRAME_ROW..];
+            if self.observing {
+                self.observed.push(impact::Contact {
+                    point: vec3(&event[8 + 3 * k..]),
+                    approach: src[49],
+                    count,
+                });
+            }
             let mut row = [0.; 66];
             for (dst, axis) in row.chunks_exact_mut(22).zip(src.chunks_exact(AXIS)) {
                 dst[..4].copy_from_slice(&[
@@ -535,19 +548,36 @@ impl World {
     pub fn step_observed(
         &mut self,
         h: f64,
-        mut observe: impl FnMut(&Self, f64) -> Result<(), &'static str>,
+        observe: impl FnMut(&Self, f64) -> Result<(), &'static str>,
     ) -> Result<(), &'static str> {
+        self.step_reporting(h, observe, None)
+    }
+    /// Stream impulses in solve order. Subdivision zero is a pre-drift push.
+    pub fn step_reporting(
+        &mut self,
+        h: f64,
+        mut observe: impl FnMut(&Self, f64) -> Result<(), &'static str>,
+        mut impacts: Option<&mut dyn FnMut(Impact)>,
+    ) -> Result<(), &'static str> {
+        self.observing = impacts.is_some();
+        self.observed.clear();
         if !(h.is_finite() && h > 0.) {
             return Err("Invalid time interval");
         }
         self.touched.clear();
         self.transmit(h)?;
+        if let Some(send) = impacts.as_mut() {
+            self.report_impacts(0, 0., send);
+        }
         if !self.continuous {
             self.integrate(h, h)?;
             if !self.touched.is_empty() {
                 self.touched.extend_from_slice(&self.seen);
                 self.touched.sort_unstable_by(f64::total_cmp);
                 self.touched.dedup();
+            }
+            if let Some(send) = impacts.as_mut() {
+                self.report_impacts(1, 1., send);
             }
             return observe(self, 1.);
         }
@@ -556,6 +586,9 @@ impl World {
             self.split()?;
             self.integrate(self.grid[14], h)?;
             self.touched.extend_from_slice(&self.seen);
+            if let Some(send) = impacts.as_mut() {
+                self.report_impacts(self.grid[12] as usize, self.grid[15], send);
+            }
             observe(self, self.grid[15])?;
             if self.grid[13] == self.grid[5] {
                 break;
@@ -654,6 +687,7 @@ impl World {
     fn reset_constraints(&mut self) {
         self.ids.fill(0);
         self.members.clear();
+        self.observed.clear();
         self.solve.clear();
         self.solve.resize(5, 0.);
     }
