@@ -393,29 +393,7 @@ export async function playbackFrames(
     gapIntervals(pairs: { first: string; second: string; min?: number; max?: number }[], depth: number) {
       const { chunks, index } = packet([0, duration], pairs.length, depth)
       const names = [...selected]
-      const keys = Object.keys(meshes)
-      chunks.push([keys.length, names.length])
-      for (const key of keys) {
-        const { positions, indices } = meshes[key]
-        chunks.push([positions.length, indices.length], positions, indices)
-      }
-      for (const name of names) {
-        const morph = morphs.get(name)
-        chunks.push([index(name), keys.indexOf(model.objects[name].mesh), morph?.targets.length ?? 0])
-        if (morph)
-          chunks.push(
-            ...morph.targets,
-            [morph.times.length, Number(morph.step)],
-            morph.times,
-            morph.values,
-          )
-      }
-      for (const p of pairs)
-        chunks.push([names.indexOf(p.first), names.indexOf(p.second), p.min ?? 0, p.max ?? -1])
-      const size = 15 * pairs.length
-      const batch = playbackPacket('gap_intervals_v1', chunks, module, size)
-      if (batch.run()) throw Error('Invalid interval playback geometry or channels')
-      return batch.packet.slice(0, size)
+      return intervalPacket(chunks, model, names, index, pairs, module, morphs)
     },
     morphs,
     axis: 'seconds' as const,
@@ -423,6 +401,35 @@ export async function playbackFrames(
     hz: intervals / duration,
     module,
   }
+}
+
+export function intervalPacket(
+  chunks: ArrayLike<number>[],
+  model: IndexedModel,
+  names: string[],
+  index: (name: string) => number,
+  pairs: { first: string; second: string; min?: number; max?: number }[],
+  module?: WebAssembly.Module,
+  morphs?: Awaited<ReturnType<typeof decodePlayback>>['morphs'],
+) {
+  const keys = [...new Set(names.map((name) => model.objects[name].mesh))]
+  chunks.push([keys.length, names.length])
+  for (const key of keys) {
+    const { positions, indices } = model.meshes[key]
+    chunks.push([positions.length, indices.length], positions, indices)
+  }
+  for (const name of names) {
+    const morph = morphs?.get(name)
+    chunks.push([index(name), keys.indexOf(model.objects[name].mesh), morph?.targets.length ?? 0])
+    if (morph)
+      chunks.push(...morph.targets, [morph.times.length, Number(morph.step)], morph.times, morph.values)
+  }
+  for (const p of pairs)
+    chunks.push([names.indexOf(p.first), names.indexOf(p.second), p.min ?? 0, p.max ?? -1])
+  const size = 15 * pairs.length
+  const batch = playbackPacket('gap_intervals_v1', chunks, module, size)
+  if (batch.run()) throw Error('Invalid interval playback geometry or channels')
+  return batch.packet.slice(0, size)
 }
 
 export async function auditGlbMotion(

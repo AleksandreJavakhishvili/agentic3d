@@ -269,6 +269,34 @@ With `continuous: true`, Rust additionally splits playback at transform and morp
 
 Inspect `continuous.results` for each pair. A `clear` result means the numerical bounds fit the requested limits. A `violation` includes a measured witness in seconds and mm. An `unresolved` interval means the search could not establish clearance. Both latter states reject the candidate. Subdivision stops at `maxDepth` (default 10, range 0–20), 65,536 pair evaluations or a shared work budget. Fast motion near a tight limit can exhaust this budget even on valid clips. To retry a failed bake at the witness time, use [local export refinement](CHARACTERS.md#restore-motion-lost-during-export). The sampled extrema remain observations. These floating-point bounds apply to the supported LINEAR and STEP playback model and have no formal proof.
 
+### Route an assembly around moving obstacles
+
+Use `route_motion` from CLI or MCP, or call `routeMotion(frame, options)` in the SDK. The tool distinguishes collisions in authored movement from shortcuts introduced while exporting. The [lamp example](../examples/route-motion.ts) moves a five-part assembly across a sliding rail. Reproduce it in a disposable project.
+
+```sh
+AGENTIC3D_HOME=$(mktemp -d) node --import tsx examples/route-motion.ts "../Lamp transfer" --movie
+```
+
+The example writes editable source and corrected scenes, both GLBs, a report and optional MP4 previews. The original lamp foot, stem and socket violate the rail clearance. Moving the foot up by at most 5.6 mm carries the entire assembly over the rail. All ten selected pairs clear 1 mm throughout corrected source and delivered playback. The 12 fps export needed two extra keys to bring peak sampled vertex error from 0.210 mm to 0.0144 mm. The movies show authored motion. The GLB measurements apply to the bytes identified by the selected SHA-256.
+
+```js
+const result = await studio.call('route_motion', {
+  revision, root: 'foot',
+  pairs: ['foot', 'stem', 'socket', 'globe', 'shade'].flatMap(first =>
+    ['rail', 'floor'].map(second => ({ first, second, min: 1 }))),
+  directions: ['+z', '-z'],
+  maxShiftMm: 6, maxOffsetSpeedMmS: 12, paddingMm: 0.1,
+  hz: 48, candidates: [12, 24], maxRefinements: 4,
+  trajectory: { objects: ['foot', 'stem', 'socket', 'globe', 'shade'], hz: 96, toleranceMm: 0.1 }
+})
+```
+
+Each pair lists a moving mesh on the root or a descendant first and an independent obstacle second. Select every pair that matters. Use a top-level root with a linear position track. Selected parts and ancestors may translate independently and have static rotations. Animated orientation, deformation of checked parts, simulation, loops and retimed clocks are unsupported. Clips may span up to 60 seconds. The planner accepts up to 600 distinct input times and 4,096 combinations of input times and pairs. Supply an optional `window: { start, end }` in seconds to lock the path outside that interval. Both boundary offsets remain zero.
+
+Rust checks the triangles over the original key intervals. If it observes a violation, it sweeps world-axis bounding boxes and computes displacement limits for each candidate direction. Forward and backward passes limit the speed of the added offset. The planner tries the smallest peak shift first, breaking ties in direction order. By default it considers both signs of all three axes. A single route uses one signed axis. Box bounds are conservative and can rule out a viable path. The displacement limit applies to the correction, and the original position track contributes its own velocity. This is a kinematic correction with piecewise linear ramps and no acceleration or force limit.
+
+The source and GLB both use the numerical interval check above. `hz` controls the additional sampled GLB check. Optional `trajectory` and `support` gates apply to the proposed motion. Inspect `before`, `after`, `attempts` and `delivery`. Only `corrected` returns a patch. Apply it with `edit` using the inspected revision as base, then export the resulting revision with `delivery.selected.options`. For `unchanged`, export directly with those options. An unresolved source check without a measured violation returns `unresolved`. A failed search returns `failed`. No status changes history automatically.
+
 ## Mesh fusion
 
 Use `fuse_parts` to join closed parts that should share a continuous surface. It works on evaluated triangles from primitives, procedural shapes and indexed assets, including subdivision. The CLI, SDK and MCP use the same command. It writes a new revision and replaces the selected placements with one world-space mesh. Keep the base revision for edits to the original shapes. Restore it with `restore` and fuse again to change the join.

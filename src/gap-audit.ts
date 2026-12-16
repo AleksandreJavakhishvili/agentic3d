@@ -56,7 +56,7 @@ export async function auditGlbGaps(
     sha256: sha256(bytes),
   }
 }
-function intervalReport(out: Float64Array, pairs: z.output<typeof rule>[], maxDepth: number) {
+export function intervalReport(out: Float64Array, pairs: z.output<typeof rule>[], maxDepth: number) {
   const results = pairs.map((limits, i) => {
     const j = 15 * i
     const status = out[j] > 0 ? 'clear' : out[j] < 0 ? 'violation' : 'unresolved'

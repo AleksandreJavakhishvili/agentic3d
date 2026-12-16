@@ -1,3 +1,4 @@
+import { routeMotion, routeMotionShape } from './route-motion.js'
 import { bindParts, bindPartsShape } from './bind-parts.js'
 import { balanceExport, balanceExportShape } from './balance-export.js'
 import { fitContacts, fitContactsShape } from './characters/fit-contacts.js'
@@ -816,6 +817,14 @@ export const commands = {
     async (store, { revision, ...input }) => {
       const record = store.get(revision)
       return { revision: record.revision, ...(await fitContacts(evaluate(record.scene), input)) }
+    },
+  ),
+  route_motion: command(
+    'Preview a bounded detour for a linearly translating assembly around moving obstacles. Return changes only after checking source poses and continuous GLB clearance.',
+    { ...read, ...routeMotionShape },
+    async (store, { revision, ...input }) => {
+      const record = store.get(revision)
+      return { revision: record.revision, ...(await routeMotion(evaluate(record.scene), input)) }
     },
   ),
   balance_export: command(

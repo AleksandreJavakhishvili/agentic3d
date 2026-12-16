@@ -36,6 +36,7 @@ type FixedKernel =
   | 'morph_v1'
   | 'playback_v1'
   | 'gap_intervals_v1'
+  | 'route_v1'
   | 'support_v1'
   | 'support_friction_v1'
   | 'support_balance_v1'

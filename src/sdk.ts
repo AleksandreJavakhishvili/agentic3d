@@ -1,3 +1,4 @@
+export { routeMotion } from './route-motion.js'
 export { auditGlbGaps } from './gap-audit.js'
 export { bindParts } from './bind-parts.js'
 export { playbackTime, sourceTime } from './animation-clock.js'
