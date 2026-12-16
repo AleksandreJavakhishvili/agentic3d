@@ -1,3 +1,4 @@
+import { fitContacts, fitContactsShape } from './characters/fit-contacts.js'
 import { auditGlbTrajectory, trajectoryShape } from './trajectory.js'
 import { optimizeMotion, optimizeMotionShape } from './optimize-motion.js'
 import { animateChains, chainMotionShape } from './chain-motion.js'
@@ -776,6 +777,14 @@ export const commands = {
       const record = store.get(a.revision)
       const scene = variant(record.scene, a.changes)
       return { revision: record.revision, bodies: inspectMass(evaluate(scene), a.bodies) }
+    },
+  ),
+  fit_contacts: command(
+    'Preview whole-clip world target and tip orientation edits from fixed surface anchors. Check exported motion and sampled skin before returning changes.',
+    { ...read, ...fitContactsShape },
+    async (store, { revision, ...input }) => {
+      const record = store.get(revision)
+      return { revision: record.revision, ...(await fitContacts(evaluate(record.scene), input)) }
     },
   ),
   balance_motion: command(

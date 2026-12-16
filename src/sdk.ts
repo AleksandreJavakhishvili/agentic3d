@@ -1,3 +1,4 @@
+export { fitContacts } from './characters/fit-contacts.js'
 export { auditGlbTrajectory } from './trajectory.js'
 export { optimizeMotion } from './optimize-motion.js'
 export { auditGlbSupport } from './support-audit.js'

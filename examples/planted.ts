@@ -9,9 +9,11 @@ import {
   evaluate,
   glb,
   openStudio,
+  fitContacts,
   motionFrames,
   selfContactSampler,
 } from '../src/sdk.js'
+import { patch } from '../src/scene.js'
 import type { Scene } from '../src/types.js'
 
 const dir = process.argv[2]
@@ -196,9 +198,22 @@ const positionOnlyMm = await measureSlip(unconstrained)
 const maxSlipMm = await measureSlip(frame.scene)
 if (maxSlipMm > 1e-8 || positionOnlyMm < 1) throw Error('Unexpected sole displacement')
 console.log({ positionOnlyMm, maxSlipMm })
+const repair = await fitContacts(evaluate(unconstrained), {
+  groups: ['left', 'right'].map((side) => ({
+    object: side + '_sole',
+    followers: [side + '_leg', side + '_boot'],
+    anchors: anchors(side + '_sole').map(({ vertex, anchorMm }) => ({ vertex, anchorMm })),
+  })),
+  motion: { fps: 24 },
+  hz: 96,
+  contactToleranceMm: 0.001,
+})
+writeFileSync(join(dir, 'contact-repair.json'), JSON.stringify(repair, null, 2))
+if (repair.status !== 'corrected') throw Error('Contact repair failed: ' + repair.status)
+console.log({ before: repair.before.source.driftMm, after: repair.after.delivered.driftMm })
 writeFileSync(join(dir, 'planted.json'), JSON.stringify(frame.scene))
 async function exportChecked(name: string, source: typeof frame) {
-  const bytes = await glb(source, { motion: { fps: 24 } })
+  const bytes = await glb(source, { motion: { fps: 24 }, shot: false })
   // Check baked motion between authored samples using a separate glTF player.
   const loaded = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
   const mixer = new AnimationMixer(loaded.scene)
@@ -238,6 +253,11 @@ async function exportChecked(name: string, source: typeof frame) {
   writeFileSync(join(dir, name + '.glb'), bytes)
 }
 await exportChecked('planted', frame)
+writeFileSync(
+  join(dir, 'sliding.glb'),
+  await glb(evaluate(unconstrained), { motion: { fps: 24 }, shot: false }),
+)
+await exportChecked('repaired', evaluate(patch(unconstrained, repair.changes)))
 const studio = openStudio()
 try {
   const { revision } = await studio.call('replace', {

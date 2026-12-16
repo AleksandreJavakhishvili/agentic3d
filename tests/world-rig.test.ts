@@ -8,6 +8,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import {
   auditGlbTrajectory,
   optimizeMotion,
+  fitContacts,
+  openStudio,
   auditGlbMotion,
   evaluate,
   skinSampler,
@@ -335,4 +337,49 @@ test('pinning a deforming tip distinguishes baked slip from source drift', async
   assert.equal(result.selected?.options.motion.fps, 16)
   assert.ok(Math.abs(report.contacts[0].delivered.slideMm - 0.028531) < 1e-6)
   assert.equal(result.results[0].passed, false)
+})
+
+test('contact fit recovers the end pose, verifies export and only edits on request', async (t) => {
+  const frame = evaluate(input)
+  const anchors = [1, 2, 4, 5].map((vertex) => ({
+    vertex,
+    anchorMm: [4, vertex === 2 || vertex === 5 ? 2.5 : -2.5, vertex >= 4 ? 3 : -3] as [
+      number,
+      number,
+      number,
+    ],
+  }))
+  const group = { object: 'front', anchors }
+  const options = { groups: [group], motion: { fps: 16 }, hz: 32, contactToleranceMm: 0.01 }
+  const fit = await fitContacts(frame, options)
+  assert.equal(fit.status, 'corrected', JSON.stringify(fit))
+  assert.deepEqual(await fitContacts(frame, options, wasm), fit)
+  assert.ok(fit.before.source.driftMm > 1)
+  assert.ok(fit.after.delivered.driftMm < 0.01)
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Sliding',
+    scene: frame.scene,
+  })
+  const preview = await studio.call('fit_contacts', { revision, ...options })
+  assert.deepEqual(preview.changes, fit.changes)
+  assert.equal((await studio.call('inspect', {})).revision, revision)
+  const saved = await studio.call('edit', { base: revision, label: 'Plant', changes: fit.changes })
+  const stable = await studio.call('fit_contacts', { revision: saved.revision, ...options })
+  assert.equal(stable.status, 'stable')
+  assert.equal(stable.changes, null)
+  const invalid = structuredClone(options)
+  invalid.groups[0].anchors[3].anchorMm[0] += 1
+  const failure = await fitContacts(frame, invalid)
+  assert.equal(failure.status, 'inconsistent')
+  assert.equal(failure.changes, null)
+  await assert.rejects(
+    fitContacts(frame, { ...options, groups: [{ ...group, anchors: Array(3).fill(anchors[0]) }] }),
+    /noncollinear/,
+  )
+  const coarse = await fitContacts(frame, { ...options, motion: { fps: 1 } })
+  assert.equal(coarse.status, 'failed')
+  assert.equal(coarse.changes, null)
 })

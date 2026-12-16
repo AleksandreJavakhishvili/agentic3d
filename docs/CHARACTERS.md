@@ -330,3 +330,33 @@ const slipped = check.contacts.filter(contact => !contact.passed)
 Each of up to 256 pins uses the source vertex at the start of its window as a fixed world anchor. Supply `anchorMm: [x, y, z]` to check an absolute location instead. The grid includes both boundaries and the midpoint in seconds. Rust reports separate source and delivered peaks for 3D distance, XY slide, rise and drop in Z. The worst time refers to 3D distance. The pin tolerance defaults to the trajectory tolerance. Both clips must pass. If the source fails, revise the pose or contact window before increasing the export rate. If only delivery fails, the optimizer can try a denser bake. These sampled checks assume fixed contacts on a stationary surface.
 
 Run `AGENTIC3D_HOME=$(mktemp -d) node --import tsx examples/planted.ts /tmp/planted --no-movies` to check both ankles and all 56 sole rim points. Each GLB has a matching `-contacts.json` report. The example compares maximum drift with an independent Three.js player.
+
+### Repair a planted hand or foot
+
+Use `fit_contacts` through CLI or MCP, or `fitContacts(frame, input)` through the SDK, when the same end of a rig should stay planted for the whole clip. Choose at least three noncollinear bind vertices on the rigid end of the mesh. Supply the intended world positions in millimetres. For the left sole in the planted example, four rim points constrain both the ankle and the foot orientation.
+
+```ts
+const preview = await studio.call('fit_contacts', {
+  revision,
+  groups: [{
+    object: 'left_sole',
+    followers: ['left_boot', 'left_leg'],
+    anchors: [
+      { vertex: 0, anchorMm: [-14, -11, 0] },
+      { vertex: 7, anchorMm: [-48, 39, 0] },
+      { vertex: 14, anchorMm: [-82, -11, 0] },
+      { vertex: 21, anchorMm: [-48, -61, 0] },
+    ],
+  }],
+  motion: {fps: 24}, hz: 96, contactToleranceMm: 0.001,
+})
+if (preview.status === 'corrected') {
+  await studio.call('edit', {base: revision, label: 'Plant left foot', changes: preview.changes})
+}
+```
+
+Rust builds local and world frames from two independent directions, aligns their axes, then uses the mean offset across anchors to locate the tip. The maximum residual checks consistency. Followers receive the same world target and orientation. Only include meshes sharing the same anatomical pivot and bind axes. Existing target or tip rotation tracks cause an error.
+
+The preview checks contact and trajectory fidelity on a GLB with shot metadata disabled. A proposed change must also pass sampled skin determinant and per-mesh self-contact checks. There is a limit of 600 uniform skin samples. The trajectory grid additionally checks authored key times and the contact midpoint. Separate meshes can still intersect. No changes are returned for stable input, inconsistent anchors, failed playback checks or invalid sampled deformation. A coarse bake may require a higher fps. Unreachable poses raise errors.
+
+The planted example removes both ankle orientation constraints, recovers the poses from the sole rims and exports `sliding.glb`, `repaired.glb` and `contact-repair.json`. The report includes hashes, worst contact drift, per-object export errors and the proposed edits. This exercise uses known fixed anchors. Alternating stance and swing intervals require time-varying controls.
