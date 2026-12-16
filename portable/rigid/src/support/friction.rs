@@ -26,7 +26,7 @@ struct Atom {
 }
 
 // Project the origin onto the active affine span by twice-orthogonalized QR.
-fn affine(active: &[Atom]) -> Option<[f64; 6]> {
+fn affine(active: &[Atom]) -> Option<([f64; 6], V)> {
     let origin = active[0].delta;
     let mut q = [[0.; 5]; 5];
     let mut r = [[0.; 5]; 5];
@@ -56,11 +56,21 @@ fn affine(active: &[Atom]) -> Option<[f64; 6]> {
         }
     }
     w[0] = 1. - w[1..].iter().sum::<f64>();
-    Some(w)
+    // Near a boundary the weighted deltas nearly cancel. Reproject onto
+    // the normal space so rounding along the active span cannot steer the
+    // next search back to a nearly dependent contact.
+    let mut projected = origin;
+    for _ in 0..2 {
+        for &axis in &q[..active.len() - 1] {
+            let t = dot(projected, axis);
+            add(&mut projected, axis, -t);
+        }
+    }
+    Some((w, projected))
 }
-fn reduce(active: &mut Vec<Atom>) -> Option<()> {
+fn reduce(active: &mut Vec<Atom>) -> Option<V> {
     while !active.is_empty() {
-        let w = affine(active)?;
+        let (w, projected) = affine(active)?;
         let mut step = 1.;
         let mut remove = None;
         for (i, a) in active.iter().enumerate() {
@@ -78,7 +88,7 @@ fn reduce(active: &mut Vec<Atom>) -> Option<()> {
         if let Some(i) = remove {
             active.remove(i);
         } else {
-            return Some(());
+            return Some(projected);
         }
     }
     None
@@ -203,14 +213,15 @@ fn solve(mut data: &[f64]) -> Option<Vec<f64>> {
             delta,
             contacts,
         });
-        reduce(&mut active)?;
-        direction = [0.; 5];
+        direction = reduce(&mut active)?;
+        // Verify the actual contact combination independently of the search direction.
+        let mut combined = [0.; 5];
         let mut sum = 0.;
         for a in &active {
-            add(&mut direction, a.delta, a.weight);
+            add(&mut combined, a.delta, a.weight);
             sum += a.weight;
         }
-        let residual = dot(direction, direction).sqrt();
+        let residual = dot(combined, combined).sqrt();
         if residual <= EPS && (sum - 1.).abs() <= EPS {
             let mut out = vec![1., residual, 0., 0., 0., 0., 0., 0.];
             for a in &active {

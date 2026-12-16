@@ -67,6 +67,18 @@ test('a separating plane excludes combined shear and twist even when each alone 
   }
 })
 
+test('recover saturated traction just inside a rectangle edge', () => {
+  // Keep the Linux failure independent of platform rounding in the random load generator.
+  verify(
+    rectangle,
+    [9.073996192984158, 8.999999973676507],
+    0.41701885346477274,
+    [0.3335754397324142, -0.1349663186970319],
+    -1.549491576725285,
+    1,
+  )
+})
+
 test('recover forces for 10,000 rectangle loads and 1,000 irregular patches', () => {
   let seed = 5
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
