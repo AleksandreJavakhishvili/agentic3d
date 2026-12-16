@@ -16,6 +16,12 @@ export const trajectoryShape = {
     .min(1)
     .max(128)
     .refine((ids) => new Set(ids).size === ids.length, 'Select distinct objects'),
+  pinDepth: z
+    .int()
+    .min(0)
+    .max(20)
+    .optional()
+    .describe('Subdivision limit for continuous GLB pin checks. Defaults to 14.'),
   pins: z
     .array(
       z.strictObject({
@@ -55,7 +61,15 @@ const options = z.strictObject({
 
 // Prepare once so every candidate is judged against the same source poses.
 export async function prepareTrajectory(frame: Frame, input: z.input<typeof options>) {
-  const { objects, pins = [], hz, toleranceMm, duration, ...capture } = options.parse(input)
+  const {
+    objects,
+    pins = [],
+    pinDepth = 14,
+    hz,
+    toleranceMm,
+    duration,
+    ...capture
+  } = options.parse(input)
   const { scene } = frame
   const end = bakeSettings(scene, { duration }, capture).duration
   const grid = new Set(sampleTimes(end, hz))
@@ -143,6 +157,26 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
           minRiseMm === undefined ? driftMm <= limit : dropMm <= limit && riseMm + limit >= minRiseMm,
       }
     }
+    const rules = sources.flatMap(({ name, positions, sampled, matrices, constraints }) =>
+      constraints.map((pin) => {
+        const step = times.indexOf(pin.start)
+        const offset = (sampled ? step * positions.length : 0) + 3 * pin.vertex
+        return {
+          object: name,
+          data: [
+            pin.vertex,
+            pin.start,
+            pin.end === end ? clip.duration : Math.min(pin.end, clip.duration),
+            pin.toleranceMm ?? toleranceMm,
+            Number(pin.minRiseMm !== undefined),
+            Number(!!pin.anchorMm),
+            ...(pin.anchorMm ?? (sampled ?? positions).slice(offset, offset + 3)),
+            ...matrices.subarray(step * 16, step * 16 + 16),
+          ],
+        }
+      }),
+    )
+    const intervals = rules.length ? clip.pinIntervals(rules, pinDepth) : []
     const contacts = []
     const results = []
     for (const { name, positions, sampled, matrices, constraints } of sources) {
@@ -195,12 +229,14 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
         const limit = pin.toleranceMm ?? toleranceMm
         const source = measurement(task.packet, 5 + i * 14, limit, pin.minRiseMm)
         const delivered = measurement(task.packet, 12 + i * 14, limit, pin.minRiseMm)
+        const continuous: (typeof intervals)[number] = intervals[contacts.length]
         contacts.push({
+          continuous,
           ...pin,
           toleranceMm: limit,
           source,
           delivered,
-          passed: source.passed && delivered.passed,
+          passed: source.passed && delivered.passed && continuous.status === 'clear',
         })
       }
       results.push({

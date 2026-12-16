@@ -292,7 +292,7 @@ async function decodePlayback(
 }
 
 function playbackPacket(
-  kernel: 'self_sweep_v1' | 'gap_intervals_v1' | 'playback_v1' | 'morph_v1',
+  kernel: 'pin_intervals_v1' | 'self_sweep_v1' | 'gap_intervals_v1' | 'playback_v1' | 'morph_v1',
   chunks: ArrayLike<number>[],
   module: WebAssembly.Module | undefined,
   reserve: number,
@@ -404,6 +404,22 @@ export async function playbackFrames(
   return {
     samples,
     frames: frames(),
+    pinIntervals(rules: { object: string; data: number[] }[], depth: number) {
+      const { chunks, index } = packet([0, duration], rules.length, depth)
+      const names = [...new Set(rules.map((r) => r.object))]
+      appendShapes(chunks, model, names, index, morphs)
+      for (const { object, data } of rules) chunks.push([names.indexOf(object), ...data])
+      const batch = playbackPacket('pin_intervals_v1', chunks, module, 0)
+      if (batch.run()) throw Error('Invalid continuous pin geometry or channels')
+      return rules.map((_, i) => {
+        const [code, a, b, time, errorMm, boundMm] = batch.packet.subarray(i * 6, i * 6 + 6)
+        return {
+          status:
+            code > 0 ? ('clear' as const) : code < 0 ? ('violation' as const) : ('unresolved' as const),
+          ...(code <= 0 && { interval: [a, b], ...(time >= 0 && { sample: time, errorMm, boundMm }) }),
+        }
+      })
+    },
     gapIntervals(pairs: { first: string; second: string; min?: number; max?: number }[], depth: number) {
       const { chunks, index } = packet([0, duration], pairs.length, depth)
       const names = [...selected]
@@ -481,13 +497,11 @@ export async function auditGlbSelfContact(
   }
 }
 
-export function intervalPacket(
+function appendShapes(
   chunks: ArrayLike<number>[],
   model: IndexedModel,
   names: string[],
   index: (name: string) => number,
-  pairs: { first: string; second: string; min?: number; max?: number }[],
-  module?: WebAssembly.Module,
   morphs?: Map<string, MorphTrack>,
 ) {
   const keys = [...new Set(names.map((name) => model.objects[name].mesh))]
@@ -501,6 +515,17 @@ export function intervalPacket(
     chunks.push([index(name), keys.indexOf(model.objects[name].mesh), morph?.targets.length ?? 0])
     if (morph) appendMorph(chunks, morph)
   }
+}
+export function intervalPacket(
+  chunks: ArrayLike<number>[],
+  model: IndexedModel,
+  names: string[],
+  index: (name: string) => number,
+  pairs: { first: string; second: string; min?: number; max?: number }[],
+  module?: WebAssembly.Module,
+  morphs?: Map<string, MorphTrack>,
+) {
+  appendShapes(chunks, model, names, index, morphs)
   for (const p of pairs)
     chunks.push([names.indexOf(p.first), names.indexOf(p.second), p.min ?? 0, p.max ?? -1])
   const size = 15 * pairs.length

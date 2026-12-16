@@ -213,12 +213,8 @@ export async function fitContacts(
       source: worst('source'),
       delivered: worst('delivered'),
       geometry: report.results,
-      ...(moving
-        ? {
-            swings: report.contacts.filter((c) => c.minRiseMm),
-            firstFailure: report.contacts.find((c) => !c.passed) ?? null,
-          }
-        : {}),
+      firstFailure: report.contacts.find((c) => !c.passed) ?? null,
+      ...(moving && { swings: report.contacts.filter((c) => c.minRiseMm) }),
     }
   }
   const before = await check(frame)

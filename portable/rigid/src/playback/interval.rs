@@ -2,6 +2,7 @@
 //! channels are continuous inside [a,b), including constant STEP channels.
 //! Evaluate b separately as the start of the next interval or final pose.
 use super::*;
+pub mod pins;
 use crate::mesh_packet::{blend, meshes};
 use crate::surface_gap::Tree;
 
@@ -196,7 +197,14 @@ impl Search<'_> {
 
 // Standard playback header and node tracks, then mesh records, per-object
 // node/mesh indices with optional morph tracks, and pairs with limits.
-fn solve(mut p: &[f64]) -> Option<Vec<[f64; 15]>> {
+struct Scene<'a> {
+    nodes: Vec<Node<'a>>,
+    shapes: Vec<Shape<'a>>,
+    keys: Vec<f64>,
+    rules: usize,
+    depth: usize,
+}
+fn decode<'a>(mut p: &'a [f64], limit: usize) -> Option<(Scene<'a>, &'a [f64])> {
     if !p.iter().all(|x| x.is_finite()) {
         return None;
     }
@@ -205,7 +213,7 @@ fn solve(mut p: &[f64]) -> Option<Vec<[f64; 15]>> {
     let rules = integer(h[2])?;
     let depth = integer(h[3])?;
     if !(1..=4096).contains(&count)
-        || !(1..=64).contains(&rules)
+        || !(1..=limit).contains(&rules)
         || depth > 20
         || h[1] != 2.
         || h[4] != 0.
@@ -252,6 +260,35 @@ fn solve(mut p: &[f64]) -> Option<Vec<[f64; 15]>> {
             weights,
         })
     }
+    keys.sort_unstable_by(f64::total_cmp);
+    keys.dedup();
+    if keys.last() != Some(&h[5]) || keys.len() > 30001 {
+        return None;
+    }
+    Some((
+        Scene {
+            nodes,
+            shapes,
+            keys,
+            rules,
+            depth,
+        },
+        p,
+    ))
+}
+fn solve(p: &[f64]) -> Option<Vec<[f64; 15]>> {
+    let (
+        Scene {
+            nodes,
+            shapes,
+            mut keys,
+            rules,
+            depth,
+        },
+        mut p,
+    ) = decode(p, 64)?;
+    let duration = *keys.last()?;
+    let objects = shapes.len();
     let mut pairs = Vec::new();
     for _ in 0..rules {
         let r = take(&mut p, 4)?;
@@ -271,11 +308,6 @@ fn solve(mut p: &[f64]) -> Option<Vec<[f64; 15]>> {
             max: if r[3] < 0. { f64::INFINITY } else { r[3] },
         })
     }
-    keys.sort_unstable_by(f64::total_cmp);
-    keys.dedup();
-    if keys.last() != Some(&h[5]) || keys.len() > 30001 {
-        return None;
-    }
     let mut row = [0.; 15];
     row[0] = 1.;
     let mut search = Search {
@@ -287,7 +319,7 @@ fn solve(mut p: &[f64]) -> Option<Vec<[f64; 15]>> {
         remaining: 65536,
     };
     // A repeated final knot includes the last instant even after a STEP.
-    keys.push(h[5]);
+    keys.push(duration);
     for w in keys.windows(2) {
         if search.visit(w[0], w[1], depth, u64::MAX).is_none() {
             if search.budget != 0 {
@@ -297,7 +329,7 @@ fn solve(mut p: &[f64]) -> Option<Vec<[f64; 15]>> {
             for row in &mut search.rows {
                 if row[0] > 0. {
                     row[0] = 0.;
-                    row[3] = h[5];
+                    row[3] = duration;
                     row[4] = -1.;
                 }
             }

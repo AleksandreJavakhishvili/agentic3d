@@ -77,6 +77,7 @@ function refinementTime(
     ) ?? []),
     ...intervals.filter((r) => r.status === 'violation').map((r) => r.witness?.sample),
     ...(report?.results.map((r) => r.firstFailure?.sample) ?? []),
+    ...(path?.contacts.map((c) => c.continuous.sample) ?? []),
     ...(path?.contacts
       .filter((c) => !c.passed)
       .map((c) =>

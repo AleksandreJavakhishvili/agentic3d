@@ -5,6 +5,9 @@
   "passed": true,
   "contacts": [
     {
+      "continuous": {
+        "status": "clear"
+      },
       "object": "arm",
       "vertex": 592,
       "start": 0,
@@ -38,6 +41,9 @@
       "passed": true
     },
     {
+      "continuous": {
+        "status": "clear"
+      },
       "object": "arm",
       "vertex": 768,
       "start": 0,
@@ -71,6 +77,9 @@
       "passed": true
     },
     {
+      "continuous": {
+        "status": "clear"
+      },
       "object": "arm",
       "vertex": 780,
       "start": 0,

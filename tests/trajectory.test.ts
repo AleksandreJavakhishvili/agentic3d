@@ -1,4 +1,5 @@
 import './isolated.js'
+import { NodeIO } from '@gltf-transform/core'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
@@ -156,4 +157,133 @@ test('a faithful export still fails a sliding source contact between off-grid bo
       error,
     )
   }
+})
+
+test('parent rotation slips a pinned child between three clean source and delivery samples', async () => {
+  const [x, y] = [4, 3] // First corner of the 8 × 6 mm box after scale.
+  const moving = evaluate({
+    ...frame.scene,
+    animation: {
+      duration: 1,
+      loop: false,
+      tracks: [
+        {
+          target: 'parts.hub.rotation',
+          keys: [0, 0.5, 1].map((time) => ({ time, value: [0, 0, time === 0.5 ? 90 : 0] })),
+        },
+        {
+          target: 'parts.hub.position',
+          keys: [0, 0.5, 1].map((time) => ({
+            time,
+            value: time === 0.5 ? [x + y, y - x, 0] : [0, 0, 0],
+          })),
+        },
+      ],
+    },
+  })
+  const bytes = await glb(moving, { shot: false, motion: { fps: 2 } })
+  const input = {
+    objects: ['hand'],
+    hz: 2,
+    toleranceMm: 0.1,
+    pins: [{ object: 'hand', vertex: 0, start: 0, end: 1 }],
+  }
+  const report = await auditGlbTrajectory(moving, bytes, input)
+  assert.deepEqual(report, await auditGlbTrajectory(moving, bytes, input, wasm))
+  const { source, delivered, continuous } = report.contacts[0]
+  assert.equal(report.sampleCount, 3)
+  assert.equal(source.passed, true)
+  assert.equal(delivered.passed, true)
+  assert.equal(report.passed, false)
+  assert.equal(continuous.status, 'violation')
+  assert.equal(continuous.sample, 0.25)
+  assert.ok(Math.abs(continuous.errorMm! - 5 * (1 - Math.SQRT1_2)) < 1e-5)
+  const loose = { ...input, toleranceMm: 1.5 }
+  assert.equal((await auditGlbTrajectory(moving, bytes, loose)).passed, true)
+  const limited = await auditGlbTrajectory(moving, bytes, { ...loose, pinDepth: 0 })
+  assert.equal(limited.contacts[0].continuous.status, 'unresolved')
+  assert.equal(limited.passed, false)
+  const search = await optimizeMotion(moving, { trajectory: input, candidates: [2] })
+  assert.equal(search.selected, null)
+})
+
+test('a short STEP excursion is checked at its first instant, including the closing pin boundary', async () => {
+  const still = evaluate({
+    ...frame.scene,
+    animation: {
+      duration: 1,
+      loop: false,
+      tracks: [
+        { target: 'parts.carriage.position', keys: [0, 1].map((time) => ({ time, value: [0, 0, 0] })) },
+      ],
+    },
+  })
+  const io = new NodeIO()
+  const doc = await io.readBinary(await glb(frame, { motion: { fps: 4 }, shot: false }))
+  const channel = doc
+    .getRoot()
+    .listAnimations()[0]
+    .listChannels()
+    .find((c) => c.getTargetNode()?.getName() === 'carriage' && c.getTargetPath() === 'translation')!
+  const sampler = channel.getSampler()!
+  sampler.setInterpolation('STEP')
+  sampler.setInput(
+    sampler
+      .getInput()!
+      .clone()
+      .setArray(new Float32Array([0, 0.25, 0.2501, 1])),
+  )
+  sampler.setOutput(
+    sampler
+      .getOutput()!
+      .clone()
+      .setArray(new Float32Array([0, 0, 0, 0, 0, -2, 0, 0, 0, 0, 0, 0])),
+  )
+  const bytes = await io.writeBinary(doc)
+  const pin = { object: 'carriage', vertex: 0, start: 0, end: 1 }
+  const input = {
+    objects: ['carriage'],
+    hz: 2,
+    toleranceMm: 0.1,
+    pins: [pin, { ...pin, end: 0.2499 }, { ...pin, minRiseMm: 0.05 }],
+  }
+  const audit = await auditGlbTrajectory(still, bytes, input)
+  assert.deepEqual(audit, await auditGlbTrajectory(still, bytes, input, wasm))
+  const [full, before, swing] = audit.contacts
+  const [through] = (await auditGlbTrajectory(still, bytes, { ...input, pins: [{ ...pin, end: 0.25 }] }))
+    .contacts
+  assert.ok(full.source.passed && full.delivered.passed)
+  assert.equal(full.continuous.sample, 0.25)
+  assert.equal(before.passed, true)
+  assert.equal(through.continuous.status, 'violation')
+  assert.equal(through.continuous.sample, 0.25)
+  assert.equal(swing.continuous.status, 'violation')
+  assert.ok(Math.abs(swing.continuous.errorMm! - 2) < 1e-5)
+})
+
+test('linear swing clearance ignores lateral speed even without subdivision', async () => {
+  const swing = evaluate({
+    ...frame.scene,
+    animation: {
+      loop: false,
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.carriage.position',
+          keys: [0, 0.5, 1].map((time) => ({ time, value: [1000 * time, 0, time === 0.5 ? 2 : 0] })),
+        },
+      ],
+    },
+  })
+  const bytes = await glb(swing, { motion: { fps: 2 }, shot: false })
+  const input = {
+    objects: ['carriage'],
+    hz: 2,
+    pinDepth: 0,
+    toleranceMm: 0.001,
+    pins: [{ object: 'carriage', vertex: 0, start: 0, end: 1, minRiseMm: 2 }],
+  }
+  const audit = await auditGlbTrajectory(swing, bytes, input)
+  assert.equal(audit.contacts[0].continuous.status, 'clear')
+  assert.ok(audit.passed)
 })
