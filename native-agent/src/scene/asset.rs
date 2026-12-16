@@ -175,3 +175,15 @@ impl Asset {
  "edges":{"boundary":boundary,"nonManifold":manifold,"windingConflicts":conflicts},"normals":normals})
     }
 }
+
+impl From<agentic3d_geometry::Mesh> for Asset {
+    fn from(mesh: agentic3d_geometry::Mesh) -> Self {
+        let flatten = |points: Vec<[f32; 3]>| points.into_iter().flatten().map(f64::from).collect();
+        Self {
+            positions: flatten(mesh.positions),
+            normals: Some(flatten(mesh.normals)),
+            indices: mesh.indices,
+            reference: None,
+        }
+    }
+}

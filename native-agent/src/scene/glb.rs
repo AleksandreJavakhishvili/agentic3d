@@ -1,4 +1,4 @@
-use super::{color, geometry_map, parse, world_pose, Geometry};
+use super::{color, evaluate, parse, Geometry};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 #[derive(Default)]
@@ -88,7 +88,7 @@ pub fn compile(source: &str) -> Result<(Vec<u8>, usize, usize), String> {
         return Err("scene source too large".into());
     }
     let scene = parse(source)?;
-    let geometry = geometry_map(&scene)?;
+    let frame = evaluate(&scene, None)?;
     let title = scene.name.trim();
     let mut buffer = Buffer::default();
     let mut geometries = BTreeMap::new();
@@ -96,24 +96,25 @@ pub fn compile(source: &str) -> Result<(Vec<u8>, usize, usize), String> {
     let mut surfaces = BTreeMap::new();
     let mut materials = Vec::new();
     let mut meshes = Vec::new();
-    let mut poses = BTreeMap::new();
+
     let mut glass = false;
-    let mut nodes = Vec::with_capacity(scene.parts.len() + 1);
+    let mut nodes = Vec::with_capacity(frame.instances.len() + 1);
     let q = std::f64::consts::FRAC_1_SQRT_2;
     nodes.push(
         json!({"name":title,"scale":[0.001,0.001,0.001],"rotation":[-q,0,0,q],
-        "children":(1..=scene.parts.len()).collect::<Vec<_>>()}),
+        "children":(1..=frame.instances.len()).collect::<Vec<_>>()}),
     );
-    for (name, part) in &scene.parts {
-        let pose = world_pose(name, &scene.parts, &mut poses)?;
-        let key = (part.key(), part.material.as_str());
+    for part in &frame.instances {
+        let name = &part.name;
+        let pose = &part.pose;
+        let key = (part.mesh, part.material);
         let mesh = if let Some(&index) = variants.get(&key) {
             index
         } else {
-            let material = if let Some(&id) = surfaces.get(&part.material) {
+            let material = if let Some(&id) = surfaces.get(part.material) {
                 id
             } else {
-                let m = &scene.materials[&part.material];
+                let m = &scene.materials[part.material];
                 let mut surface = json!({"name":part.material,"pbrMetallicRoughness":{
                     "baseColorFactor":color(&m.color)?,"roughnessFactor":m.roughness,
                     "metallicFactor":u8::from(m.kind=="metal")}});
@@ -123,13 +124,13 @@ pub fn compile(source: &str) -> Result<(Vec<u8>, usize, usize), String> {
                         "KHR_materials_ior":{"ior":m.ior.unwrap_or(1.5)}});
                 }
                 let id = materials.len();
-                surfaces.insert(&part.material, id);
+                surfaces.insert(part.material, id);
                 materials.push(surface);
                 id
             };
             let mut primitive = geometries
-                .entry(part.key())
-                .or_insert_with(|| buffer.geometry(&geometry[&part.key()]))
+                .entry(part.mesh)
+                .or_insert_with(|| buffer.geometry(&frame.meshes[&part.mesh]))
                 .clone();
             primitive["material"] = json!(material);
             let index = meshes.len();
@@ -147,5 +148,5 @@ pub fn compile(source: &str) -> Result<(Vec<u8>, usize, usize), String> {
     if glass {
         doc["extensionsUsed"] = json!(["KHR_materials_transmission", "KHR_materials_ior"]);
     }
-    Ok((buffer.pack(doc)?, scene.parts.len(), geometries.len()))
+    Ok((buffer.pack(doc)?, frame.instances.len(), geometries.len()))
 }

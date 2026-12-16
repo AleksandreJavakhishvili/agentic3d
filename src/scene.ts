@@ -1,3 +1,4 @@
+import { generatedGeometry } from './generated-geometry.js'
 import { rigMotion } from './characters/skin.js'
 import { writeHeights } from './heightfield.js'
 import { fusionAsset } from './fusion.js'
@@ -16,26 +17,14 @@ import { assetGeometry } from './assets.js'
 import { z } from 'zod'
 import { sceneSchema, patchSchema, torusParameters } from './schema.js'
 import { serialize } from './geometry.js'
-import {
-  BoxGeometry,
-  CylinderGeometry,
-  SphereGeometry,
-  ConeGeometry,
-  Matrix4,
-  Vector3,
-  TorusGeometry,
-} from 'three'
+import { BoxGeometry, CylinderGeometry, SphereGeometry, ConeGeometry, Matrix4, Vector3 } from 'three'
 import { ring, ringParameters } from './ring.js'
 import type { Frame, Geometry, Model, Scene } from './types.js'
 
 function torus(params: Record<string, number>): Model {
   const { radius, tube } = torusParameters.parse(params)
   if (tube >= radius) throw Error('Tube must be smaller than radius')
-  const g = new TorusGeometry(radius, tube, 48, 128)
-  return {
-    meshes: { form: serialize(g) },
-    objects: { form: { mesh: 'form', material: 'surface', matrix: new Matrix4().toArray() } },
-  }
+  return generatedGeometry(1, [radius, tube])
 }
 const generators = {
   assembly: { schema: z.strictObject({}), generate: (): Model => ({ meshes: {}, objects: {} }) },

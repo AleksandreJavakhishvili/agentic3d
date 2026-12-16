@@ -1,6 +1,6 @@
 # Native Agentic3D
 
-The standalone Rust executable supports versioned static assembly authoring, CPU rendering and export through the CLI and MCP stdio. Run these commands from the repository root with Rust and a C++20 compiler. Cargo builds the project’s CPU renderer into the executable. No npm installation is needed.
+The standalone Rust executable supports versioned static scene authoring, CPU rendering and export through the CLI and MCP stdio. Run these commands from the repository root with Rust and a C++20 compiler. Cargo builds the project’s CPU renderer into the executable. No npm installation is needed.
 
 ```sh
 cargo test --locked --manifest-path native-agent/Cargo.toml
@@ -11,6 +11,24 @@ native-agent/target/release/agentic3d compile_glb < examples/assembly.json
 Use the absolute executable path with no arguments for an MCP server. On Windows use the .exe suffix. Set `AGENTIC3D_HOME` to a writable directory. The default is `.local` under the working directory. Both interfaces create a unique directory under `exports` for each successful export and return a JSON receipt with the asset path, byte count, instances and distinct geometries. The server accepts one JSON-RPC message per line. Pass `{"source":"<scene JSON>","shot":false}` to `compile_glb`. The CLI reads the scene directly and always omits the shot.
 
 Use version 1 assemblies with empty parameters, named box, cylinder, cone, sphere and mesh parts, parent transforms and simple matte, metal or glass materials. The [lamp](../examples/assembly.json) exercises three primitive types. Coordinates are in millimetres. The output uses glTF metres and Y up. Camera and lights are validated and excluded from the GLB. Limit source to 32 MB.
+
+## Generate and render jewelry
+
+![Native CPU render of the band with pale blue stones](band.png)
+
+Run this from the repository root after building the executable. It starts a fresh history, imports the [Allegra scene](../examples/allegra.json) into revision 2 and renders a [temporary blue variation](../examples/band-render.json). The GLB uses the saved materials. The last command creates revision 3 with a larger inner diameter.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+"$agent" generators
+printf '{"base":1,"label":"Band","scene":%s,"select":[]}' "$(cat examples/allegra.json)" | "$agent" replace -
+"$agent" render - < examples/band-render.json
+"$agent" export_glb '{"revision":2}'
+"$agent" edit '{"base":2,"label":"Resize","changes":{"parameters":{"innerDiameter":18}},"select":[]}'
+```
+
+The CLI and MCP tool `generators` return the parameter schemas. Use `eternity-band` with materials `metal` and `stone`, or `torus` with `surface` and a tube radius smaller than the main radius. Generated names are reserved. The band repeats round brilliants across three rows. For individual cuts, add a named shape such as `"shapes":{"gem":{"kind":"diamond","cut":"pear"}}` and reference it from a part with `"shape":"procedural","asset":"gem"`. Available cuts are round, oval, pear, cushion, princess and emerald. All accept the band's table ratio and crown and pavilion angles.
 
 ## Render a saved revision
 
@@ -47,11 +65,11 @@ agent=native-agent/target/release/agentic3d
 "$agent" history '{"limit":3}'
 ```
 
-Use `replace` with `base`, `label` and a complete `scene` to start a different assembly. An edit merges named parts, lights and materials, updates camera fields or replaces the name and exposure. A null part removes it. Every write validates the resulting assembly and requires the current revision as its base. If another agent commits first, inspect again and reconcile the changes. Restore appends a revision and retains the original.
+Use `replace` with `base`, `label` and a complete `scene` to start a different scene. An edit replaces individual parameters or shape definitions, merges named parts, lights and materials, updates camera fields or replaces the name and exposure. A null part removes it. Every write validates the resulting scene and requires the current revision as its base. If another agent commits first, inspect again and reconcile the changes. Restore appends a revision and retains the original.
 
 Omit `select` for the scene or use up to 32 JSON pointers. Large selected values above 512 bytes return a byte count and SHA-256 digest of the host’s compact JSON representation. Key order and numeric formatting can affect digests.
 
-History and inspection work for other scene types too. Inspection reports `unsupported` when geometry counts are unavailable. Use the [full host](../docs/AGENT-BUILD.md) for procedural scenes, simulation, animation and Metal rendering. There is no implicit Node fallback. The [interoperability test](../tools/native-parity.mjs) exercises both hosts on the same temporary database.
+History and inspection work for other scene types too. Inspection reports `unsupported` when geometry counts are unavailable. Use the [full host](../docs/AGENT-BUILD.md) for other procedural shapes, simulation, animation and Metal rendering. There is no implicit Node fallback. The [interoperability test](../tools/native-parity.mjs) exercises both hosts on the same temporary database.
 
 ## Indexed assets and OBJ
 

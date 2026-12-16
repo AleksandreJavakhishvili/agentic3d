@@ -3,9 +3,17 @@
 version = 4
 
 [[package]]
+name = "agentic3d-geometry"
+version = "0.1.0"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "agentic3d-rigid"
 version = "0.1.0"
 dependencies = [
+ "agentic3d-geometry",
  "libm",
  "napi",
  "napi-build",

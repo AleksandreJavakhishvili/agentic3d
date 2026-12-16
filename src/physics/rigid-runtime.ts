@@ -56,6 +56,7 @@ type FixedKernel =
   | 'skin_audit_v1'
   | 'loft_v1'
   | 'plate_v1'
+  | 'geometry_v1'
   | 'groom_v1'
   | 'pair_reference_v1'
   | 'rolling_reference_v1'

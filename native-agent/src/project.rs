@@ -50,8 +50,11 @@ fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
     for (key, value) in changes.as_object().ok_or("Expected changes object")? {
         match key.as_str() {
             "name" | "exposure" => scene[key] = value.clone(),
-            "environment" | "assets" | "camera" | "parts" | "materials" | "lights" => {
-                if matches!(key.as_str(), "assets" | "environment") && scene.get(key).is_none() {
+            "parameters" | "shapes" | "environment" | "assets" | "camera" | "parts"
+            | "materials" | "lights" => {
+                if matches!(key.as_str(), "parts" | "shapes" | "assets" | "environment")
+                    && scene.get(key).is_none()
+                {
                     scene
                         .as_object_mut()
                         .ok_or("Expected scene object")?
@@ -59,7 +62,10 @@ fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
                 }
                 let entries = scene[key].as_object_mut().ok_or("Missing assembly field")?;
                 for (name, item) in value.as_object().ok_or("Expected patch object")? {
-                    if matches!(key.as_str(), "camera" | "assets" | "environment") {
+                    if matches!(
+                        key.as_str(),
+                        "parameters" | "shapes" | "camera" | "assets" | "environment"
+                    ) {
                         entries.insert(name.clone(), item.clone());
                     } else if key == "parts" && item.is_null() {
                         entries.remove(name);
@@ -145,6 +151,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         if let Some(changes) = args.get("changes") {
             scene = patch(scene, changes)?
         }
+        scene::normalize(&mut scene)?;
         return Ok(scene::render::run(id, scene, args)?);
     }
     if name == "audit_meshes" {
@@ -244,6 +251,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     if let Some(title) = scene["name"].as_str() {
         scene["name"] = json!(title.trim())
     }
+    scene::normalize(&mut scene)?;
     let source = serde_json::to_string(&scene)?;
     if source.len() > MAX_SOURCE {
         return Err("Scene exceeds 32 MB".into());

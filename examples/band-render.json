@@ -1,0 +1,11 @@
+{
+  "width": 720,
+  "height": 512,
+  "samples": 128,
+  "sampleSeed": 13,
+  "toneMapping": "filmic",
+  "sampler": "progressive",
+  "denoise": true,
+  "adaptive": true,
+  "changes": { "materials": { "stone": { "color": "#c5e5ff", "dispersion": 0.044 } } }
+}

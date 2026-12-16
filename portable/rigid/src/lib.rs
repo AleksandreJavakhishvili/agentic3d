@@ -419,6 +419,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| loft::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn geometry_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| agentic3d_geometry::geometry_v1(p))
+    }
+    #[no_mangle]
     pub extern "C" fn plate_v1() -> i32 {
         PACKET.with_borrow_mut(|p| plate::run(p))
     }
@@ -908,6 +912,11 @@ pub fn groom_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "loft_v1")]
 pub fn loft_v1(packet: Packet<'_>) -> i32 {
     loft::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "geometry_v1")]
+pub fn geometry_v1(packet: Packet<'_>) -> i32 {
+    agentic3d_geometry::geometry_v1(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "plate_v1")]

@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { Vector3, Matrix4 } from 'three'
 import { ring, ringParameters } from '../src/ring.js'
 
 test('strict, bounded parameters with usable defaults', () => {
   const defaults = ringParameters.parse({})
-  assert.deepEqual(ring({}), ring(defaults))
+  const model = ring({})
+  assert.deepEqual(model, ring(defaults))
+  // Saved Three.js meshes from before the Rust migration.
+  assert.equal(
+    createHash('sha256').update(JSON.stringify(model.meshes)).digest('hex'),
+    'b61a6d24fc6c3ee9aab4e54f86bdc8fdc5a9a83cb22dbec8e888b939d09fa2a8',
+  )
   assert.throws(() => ring({ unknown: 1 }))
   for (const key of Object.keys(defaults)) {
     for (const value of [-100, 100, NaN, Infinity]) assert.throws(() => ring({ [key]: value }))

@@ -29,8 +29,11 @@ fn run(home: &Path, args: &[&str], input: &str) -> String {
 }
 
 fn workspace() -> std::path::PathBuf {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
     let home = std::env::temp_dir().join(format!(
-        "agentic3d-native-{}-{}",
+        "agentic3d-native-{}-{}-{}",
+        NEXT.fetch_add(1, Ordering::Relaxed),
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -258,5 +261,30 @@ fn native_render_is_reviewable_without_node() {
     assert_eq!(scene["scene"]["exposure"], 0.65);
     let other = call("render", options);
     assert_eq!(fs::read(other["png"].as_str().unwrap()).unwrap(), bytes);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn jewelry_without_node() {
+    let home = workspace();
+    let cli = |tool: &str, args: Value| -> Value {
+        serde_json::from_str(&run(&home, &[tool, "-"], &args.to_string())).unwrap()
+    };
+    let scene: Value = serde_json::from_str(include_str!("../../examples/allegra.json")).unwrap();
+    let saved = cli("replace", json!({"base":1,"label":"Band","scene":scene}));
+    assert_eq!(saved["scene"]["parameters"]["innerDiameter"], 16.5);
+    assert!(saved["scene"].get("shapes").is_none());
+    assert_eq!(cli("inspect", json!({"select":[]}))["objects"], 180);
+    let change = cli(
+        "edit",
+        json!({"base":2,"label":"Resize","changes":{"parameters":{"innerDiameter":22}}}),
+    );
+    assert_eq!(change["revision"], 3);
+    assert_eq!(cli("inspect", json!({"select":[]}))["objects"], 230);
+    let shot = cli("render", json!({"width":80,"height":64,"samples":1}));
+    assert!(Path::new(shot["png"].as_str().unwrap()).is_file());
+    let export: Value =
+        serde_json::from_str(&run(&home, &["compile_glb"], &change["scene"].to_string())).unwrap();
+    assert_eq!(export["instances"], 230);
     fs::remove_dir_all(home).unwrap();
 }

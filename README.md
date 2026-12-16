@@ -6,7 +6,7 @@
 
 Agentic3D is a local 3D creation environment operated by external agents. The full CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or [desktop viewer](docs/DESKTOP.md). Two native renderers run independently of third-party 3D applications.
 
-For static assemblies, [CPU rendering](native-agent/README.md#render-a-saved-revision) and [OBJ imports](native-agent/README.md#indexed-assets-and-obj), the [standalone Rust CLI and MCP server](native-agent/README.md) run without Node. For a short working script, see [Author an assembly](docs/COMPOSE.md) or call `authoring_guide` via CLI, SDK or MCP. [Agent and renderer measurements](benchmarks/cost/README.md) include the comparison scripts.
+For static assemblies, [parametric bands, diamond cuts and tori](native-agent/README.md#generate-and-render-jewelry), [CPU rendering](native-agent/README.md#render-a-saved-revision) and [OBJ imports](native-agent/README.md#indexed-assets-and-obj), the [standalone Rust CLI and MCP server](native-agent/README.md) run without Node. For a short working script, see [Author an assembly](docs/COMPOSE.md) or call `authoring_guide` via CLI, SDK or MCP. [Agent and renderer measurements](benchmarks/cost/README.md) include the comparison scripts.
 
 ## Agentic3D vs Blender
 
@@ -33,7 +33,7 @@ Times include the artists’ own checks. Total tokens include cached input and d
 
 ## Agentic3D vs Sculta
 
-Choose Agentic3D when an agent needs to carry a project from modeling through [camera and light export](docs/SHOT.md), [animation checks](docs/CHARACTERS.md), [physics replay](docs/PHYSICS.md) and [offline games](docs/SANDBOX.md). The runtime uses native Rust and WebAssembly for simulation kernels. The CLI, MCP server, SDK and parts of the simulation loop still use TypeScript.
+Choose Agentic3D when an agent needs to carry a project from modeling through [camera and light export](docs/SHOT.md), [animation checks](docs/CHARACTERS.md), [physics replay](docs/PHYSICS.md) and [offline games](docs/SANDBOX.md). The runtime uses native Rust and WebAssembly for simulation kernels. The full host still uses TypeScript for its CLI, MCP server, SDK and parts of the simulation loop. The standalone Rust host covers a growing subset of these tools.
 
 [Sculta](https://github.com/wrong-nebula/sculta#features) is a strong choice for a compact Rust modeling tool with semantic edge selectors, manifold booleans and dimensioned SVG drawings. Agentic3D offers [procedural shapes and mesh operations](docs/MODELING.md) and STEP export for supported solids. We haven’t demonstrated equivalent CAD coverage.
 

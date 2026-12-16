@@ -1,5 +1,7 @@
-//! Shared assembly validation, geometry and world transforms.
+//! Shared scene validation, geometry and world transforms.
 mod asset;
+mod generators;
+pub(crate) use generators::{describe_generators, normalize};
 pub mod glb;
 pub mod render;
 pub use asset::obj::import_obj;
@@ -81,7 +83,9 @@ struct Scene {
     materials: Names<Material>,
     #[serde(default, deserialize_with = "records")]
     assets: Names<Asset>,
-    #[serde(deserialize_with = "records")]
+    #[serde(default, deserialize_with = "records")]
+    shapes: Names<generators::Diamond>,
+    #[serde(default, deserialize_with = "records")]
     parts: Names<Part>,
     camera: Object<Camera>,
     #[serde(deserialize_with = "records")]
@@ -164,6 +168,8 @@ enum Shape {
     Cylinder,
     Cone,
     Mesh,
+    Procedural,
+    Generated(usize),
 }
 
 impl TryFrom<String> for Shape {
@@ -175,6 +181,7 @@ impl TryFrom<String> for Shape {
             "cylinder" => Ok(Self::Cylinder),
             "cone" => Ok(Self::Cone),
             "mesh" => Ok(Self::Mesh),
+            "procedural" => Ok(Self::Procedural),
             _ => Err(format!("unsupported shape: {value}")),
         }
     }
@@ -219,10 +226,12 @@ fn coordinates(v: Vector) -> bool {
 
 impl Scene {
     fn validate(&self) -> Result<(), String> {
-        if self.version != 1 || self.generator != "assembly" || !self.parameters.is_empty() {
-            return Err("expected version 1 assembly with empty parameters".into());
+        if self.version != 1 {
+            return Err("expected version 1 scene".into());
         }
-        if !(1..=80).contains(&self.name.trim().encode_utf16().count()) || self.parts.is_empty() {
+        if !(1..=80).contains(&self.name.trim().encode_utf16().count())
+            || (self.parts.is_empty() && self.generator == "assembly")
+        {
             return Err("assembly requires a name and at least one part".into());
         }
         if let Some(Object(env)) = &self.environment {
@@ -286,6 +295,14 @@ impl Scene {
                     .is_some_and(|key| self.assets.contains_key(key))
                 {
                     return Err(format!("Missing mesh asset for {name}"));
+                }
+            } else if p.shape == Shape::Procedural {
+                if !p
+                    .asset
+                    .as_ref()
+                    .is_some_and(|key| self.shapes.contains_key(key))
+                {
+                    return Err(format!("Missing procedural asset for {name}"));
                 }
             } else if p.asset.is_some() {
                 return Err(format!("Unexpected asset on primitive {name}"));
@@ -391,7 +408,9 @@ impl Geometry {
     fn new(shape: Shape) -> Self {
         let mut g = Geometry::default();
         match shape {
-            Shape::Mesh => unreachable!("custom meshes use source geometry"),
+            Shape::Mesh | Shape::Generated(_) | Shape::Procedural => {
+                unreachable!("custom meshes use source geometry")
+            }
             Shape::Box => g.cube(),
             Shape::Sphere => g.sphere(),
             Shape::Cylinder | Shape::Cone => g.cylinder(shape == Shape::Cone),
@@ -494,33 +513,97 @@ fn parse(source: &str) -> Result<Scene, String> {
     Ok(scene)
 }
 
-// Validate unused assets too, so a later edit cannot activate invalid geometry.
-fn geometry_map(scene: &Scene) -> Result<BTreeMap<Key<'_>, Geometry>, String> {
-    let mut result = BTreeMap::new();
+struct Instance<'a> {
+    name: std::borrow::Cow<'a, str>,
+    mesh: Key<'a>,
+    material: &'a str,
+    pose: Pose,
+    dimensions: Vector,
+}
+
+struct Frame<'a> {
+    meshes: BTreeMap<Key<'a>, Geometry>,
+    instances: Vec<Instance<'a>>,
+}
+
+fn evaluate<'a>(scene: &'a Scene, source: Option<&'a Value>) -> Result<Frame<'a>, String> {
+    let mut meshes = BTreeMap::new();
+    let mut instances = Vec::with_capacity(scene.parts.len());
+    if let Some(model) = generators::generate(scene)? {
+        for (i, g) in model.meshes.into_iter().enumerate() {
+            meshes.insert((Shape::Generated(i), None), g.into());
+        }
+        for item in model.instances {
+            if scene.parts.contains_key(&item.name) {
+                return Err(format!("Duplicate generated object {}", item.name));
+            }
+            let material = match scene.generator.as_str() {
+                "torus" => "surface",
+                _ if item.mesh == 1 => "stone",
+                _ => "metal",
+            };
+            if !scene.materials.contains_key(material) {
+                return Err(format!("Missing material {material}"));
+            }
+            instances.push(Instance {
+                name: item.name.into(),
+                mesh: (Shape::Generated(item.mesh), None),
+                material,
+                pose: Pose {
+                    origin: item.origin,
+                    axes: item.axes,
+                },
+                dimensions: item.dimensions,
+            });
+        }
+    }
     for (name, asset) in &scene.assets {
-        result.insert(
+        meshes.insert(
             (Shape::Mesh, Some(name.as_str())),
             asset.geometry().map_err(|e| format!("Asset {name}: {e}"))?,
         );
     }
-    for part in scene.parts.values() {
-        result
+    for (name, shape) in &scene.shapes {
+        meshes.insert((Shape::Procedural, Some(name.as_str())), shape.geometry()?);
+    }
+    let mut poses = BTreeMap::new();
+    let mut append = |name: &'a String| -> Result<(), String> {
+        let part = &scene.parts[name];
+        let pose = world_pose(name, &scene.parts, &mut poses)?;
+        meshes
             .entry(part.key())
             .or_insert_with(|| Geometry::new(part.shape));
+        instances.push(Instance {
+            name: name.as_str().into(),
+            mesh: part.key(),
+            material: &part.material,
+            pose,
+            dimensions: part.dimensions,
+        });
+        Ok(())
+    };
+    // Preserve authored traversal order for the ray tracer's acceleration structure.
+    if let Some(parts) = source.and_then(|s| s["parts"].as_object()) {
+        for name in parts.keys() {
+            append(name)?
+        }
+    } else {
+        for name in scene.parts.keys() {
+            append(name)?
+        }
     }
-    Ok(result)
+    Ok(Frame { meshes, instances })
 }
 
 pub fn counts(source: &str) -> Result<(usize, usize), String> {
     let scene = parse(source)?;
-    let geometry = geometry_map(&scene)?;
-    let mut poses = BTreeMap::new();
-    let mut triangles = 0;
-    for (name, part) in &scene.parts {
-        world_pose(name, &scene.parts, &mut poses)?;
-        triangles += geometry[&part.key()].indices.len() / 3;
-    }
-    Ok((scene.parts.len(), triangles))
+    let frame = evaluate(&scene, None)?;
+    let triangles = frame
+        .instances
+        .iter()
+        .map(|part| frame.meshes[&part.mesh].indices.len() / 3)
+        .sum();
+    Ok((frame.instances.len(), triangles))
 }
 
 pub fn audit(
@@ -586,6 +669,31 @@ mod tests {
             assert!(offset + view["byteLength"].as_u64().unwrap() <= word(end) as u64);
         }
         doc
+    }
+
+    #[test]
+    fn generator_constraints_apply_to_inline_exports() {
+        let mut band: Value =
+            serde_json::from_str(include_str!("../../examples/allegra.json")).unwrap();
+        for parameters in [
+            json!({"tableRatio":0.9}),
+            json!({"innerDiameter":13}),
+            json!({"radius":7}),
+        ] {
+            band["parameters"] = parameters;
+            assert!(compile(&band.to_string()).is_err());
+        }
+        band["parameters"] = json!({});
+        band["parts"]["shank"] =
+            json!({"shape":"box","material":"metal","position":[0,0,0],"dimensions":[1,1,1]});
+        assert!(compile(&band.to_string())
+            .unwrap_err()
+            .contains("Duplicate generated object"));
+        let mut torus = scene();
+        torus["generator"] = json!("torus");
+        torus["materials"]["surface"] = torus["materials"]["clay"].clone();
+        torus["parameters"] = json!({"radius":2,"tube":2});
+        assert!(compile(&torus.to_string()).is_err());
     }
 
     #[test]
@@ -697,7 +805,7 @@ mod tests {
     fn rejects_invalid_and_unsupported_scenes() {
         for (path, value) in [
             ("/version", json!(2)),
-            ("/generator", json!("torus")),
+            ("/generator", json!("unknown")),
             ("/parameters", json!({"x":1})),
             ("/parts", json!({})),
             ("/parts/base/shape", json!("mesh")),
@@ -713,7 +821,7 @@ mod tests {
             *s.pointer_mut(path).unwrap() = value;
             assert!(compile(&s.to_string()).is_err(), "{s}");
         }
-        for key in ["physics", "animation", "shapes", "interchange"] {
+        for key in ["physics", "animation", "subdivision", "interchange"] {
             let mut s = scene();
             s[key] = json!({});
             assert!(compile(&s.to_string()).is_err(), "{key}");

@@ -19,7 +19,16 @@ try {
   try {
     const wedges = JSON.parse(readFileSync('examples/mesh.json', 'utf8'))
     db.commit(base.revision, 'Shared mesh', wedges)
+    db.commit(2, 'Band', JSON.parse(readFileSync('examples/allegra.json', 'utf8')))
     for (const trial of [
+      {
+        revision: 3,
+        samples: 16,
+        changes: {
+          parameters: { innerDiameter: 18 },
+          materials: { stone: { color: '#c5e5ff', dispersion: 0.044 } },
+        },
+      },
       { revision: 1, samples: 8 },
       {
         revision: 2,
@@ -71,7 +80,7 @@ try {
         gallery.find((s) => s.id === b.renderId).scene,
       )
     }
-    assert.equal(db.head(), 2)
+    assert.equal(db.head(), 3)
   } finally {
     db.close()
   }

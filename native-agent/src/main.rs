@@ -66,10 +66,16 @@ fn tools() -> Vec<Value> {
     let mut add = |name: &str, description: &str, properties: Value, required: &[&str]| {
         tools.push(json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}}));
     };
-    add("compile_glb","Export inline static v1 assembly JSON (box, cylinder, cone, sphere, indexed mesh) without camera or history.",json!({"source":{"type":"string","maxLength":MAX_SOURCE},"shot":{"type":"boolean","const":false}}),&["source","shot"]);
+    add("compile_glb","Export inline static v1 scene JSON (box, cylinder, cone, sphere, indexed mesh) without camera or history.",json!({"source":{"type":"string","maxLength":MAX_SOURCE},"shot":{"type":"boolean","const":false}}),&["source","shot"]);
+    add(
+        "generators",
+        "List available procedural generators and parameter limits.",
+        json!({}),
+        &[],
+    );
     add(
         "inspect",
-        "Read latest or specified revision. Geometry counts require a supported assembly.",
+        "Read latest or specified revision. Geometry counts require a supported scene.",
         json!({"revision":rev,"select":select}),
         &[],
     );
@@ -81,7 +87,7 @@ fn tools() -> Vec<Value> {
     );
     add(
         "export_glb",
-        "Export a saved static assembly without the shot.",
+        "Export a saved static scene without the shot.",
         json!({"revision":rev}),
         &[],
     );
@@ -96,8 +102,8 @@ fn tools() -> Vec<Value> {
         "base":rev,"label":label,"name":{"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
         "text":{"type":"string","minLength":1,"maxLength":8000000}
     }),&["base","label","name","text"]);
-    let changes = json!({"type":"object","properties":{"assets":assets,"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
-    add("render","Trace a static assembly with the native CPU renderer. Optional changes affect only the saved shot.",scene::render::schema(&rev,&changes),&[]);
+    let changes = json!({"type":"object","properties":{"assets":assets,"parameters":{"type":"object"},"shapes":{"type":"object"},"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
+    add("render","Trace a static scene with the native CPU renderer. Optional changes affect only the saved shot.",scene::render::schema(&rev,&changes),&[]);
     add(
         "renders",
         "List saved PNGs and metrics for a revision, optionally including exact scene snapshots.",
@@ -107,13 +113,13 @@ fn tools() -> Vec<Value> {
     for (name, description, field, schema) in [
         (
             "edit",
-            "Merge static assembly fields. Set a named part to null to delete it.",
+            "Merge static scene fields. Set a named part to null to delete it.",
             "changes",
             changes,
         ),
         (
             "replace",
-            "Commit a complete static assembly with primitives or indexed assets.",
+            "Commit a complete static scene with assembly, eternity-band or torus generator, diamond shapes or indexed assets.",
             "scene",
             json!({"type":"object"}),
         ),
@@ -160,6 +166,9 @@ fn call(params: &Value) -> Result<Value, String> {
         if args.get(key).is_none() {
             return Err(format!("Missing {key}"));
         }
+    }
+    if name == "generators" {
+        return Ok(scene::describe_generators());
     }
     project::run(name, args).map_err(|e| e.to_string())
 }

@@ -1,7 +1,7 @@
 //! Pack evaluated world-space triangles for the shared CPU ray tracer.
 use super::{
     asset::{cross, unit},
-    color, geometry_map, parse, world_pose, Geometry, Scene, Vector,
+    color, evaluate, parse, Geometry, Scene, Vector,
 };
 use serde_json::{json, Value};
 use std::{
@@ -60,11 +60,11 @@ fn vec4(v: Vector, w: f64) -> [u32; 4] {
 }
 
 fn encode(scene: &Scene, source: &Value, options: &Settings) -> Result<Vec<u32>, String> {
-    let mut meshes = geometry_map(scene)?;
-    let vertices: usize = scene
-        .parts
-        .values()
-        .map(|p| meshes[&p.key()].indices.len())
+    let mut frame = evaluate(scene, Some(source))?;
+    let vertices: usize = frame
+        .instances
+        .iter()
+        .map(|p| frame.meshes[&p.mesh].indices.len())
         .sum();
     if vertices > 12_000_000 {
         return Err("Render exceeds four million triangles".into());
@@ -104,19 +104,18 @@ fn encode(scene: &Scene, source: &Value, options: &Settings) -> Result<Vec<u32>,
     let mut cursor = data.len();
     data.resize(cursor + vertices * 8, 0);
     let mut bottom = f64::INFINITY;
-    let mut poses = BTreeMap::new();
+
     let materials: BTreeMap<_, _> = scene
         .materials
         .keys()
         .enumerate()
-        .map(|(i, k)| (k, i))
+        .map(|(i, k)| (k.as_str(), i))
         .collect();
-    for name in source["parts"].as_object().unwrap().keys() {
-        let part = &scene.parts[name];
-        let pose = world_pose(name, &scene.parts, &mut poses)?;
-        let mesh = meshes.get_mut(&part.key()).unwrap();
+    for part in &frame.instances {
+        let pose = part.pose;
+        let mesh = frame.meshes.get_mut(&part.mesh).unwrap();
         fill_normals(mesh);
-        let material = materials[&part.material] as f64;
+        let material = materials[part.material] as f64;
         for &i in &mesh.indices {
             let p = mesh.positions[i as usize];
             let n = mesh.normals[i as usize];

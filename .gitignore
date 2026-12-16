@@ -16,3 +16,4 @@ portable/rigid/target/
 /benchmarks/sway/[ab][12]/start.json
 /benchmarks/sway/[ab][12]/result.json
 native-agent/target/
+portable/geometry/target/

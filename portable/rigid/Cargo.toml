@@ -21,6 +21,7 @@ codegen-units = 1
 strip = true
 
 [dependencies]
+agentic3d-geometry = { path = "../geometry" }
 libm = { version = "0.2.16", default-features = false }
 
 [[example]]
