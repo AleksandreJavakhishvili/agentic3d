@@ -1,0 +1,22 @@
+{
+  "tracks": 12,
+  "validationWarnings": 0,
+  "durationS": 2,
+  "bytes": 83912,
+  "sha256": "baccce279cd9cc6d9e531bb5343f1db7a24a710cc2c669d29421124c2e716077",
+  "bodyTargetMm": 5.2725191607037763e-14,
+  "yawTargetDeg": 5.662111313142759e-7,
+  "restCenterMm": 8.689635541710323e-14,
+  "restBoundsMm": 6.355287432313019e-14,
+  "sizeMm": 7.839627826911055e-7,
+  "bodyAttachmentMm": 6.135506694409735e-14,
+  "faceAttachmentMm": 8.556528537529814e-14,
+  "plantDriftMm": 0,
+  "backwardKneeMm": 0,
+  "linkGapMm": 0.06066538640606825,
+  "bakedGapMm": 0.00001414897875475817,
+  "kneeSpeedMmS": 138.4199062758854,
+  "loopVertexMm": 0,
+  "failedContactSamples": 0,
+  "sampleCount": 481
+}

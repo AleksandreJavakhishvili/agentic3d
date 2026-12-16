@@ -43,6 +43,39 @@ type Add = (
   kind: 'SCALAR' | 'VEC3' | 'VEC4',
 ) => number
 
+// Part dimensions scale only the mesh. Put its rigid frame above the mesh
+// so children follow its interpolated rotation without inheriting that scale.
+// Simulations and replay can move or hide nodes independently. Keep their
+// existing absolute channels, along with meshes deformed in world space.
+function rigidFrames(nodes: GLTF.INode[], frame: Frame, capture: CaptureSource) {
+  const meshes = nodes[0].children!
+  const parents = new Map<number, number>()
+  const pivots = new Map<number, number>()
+  const { scene } = frame
+  if (!capture.replay && !capture.simulation && !scene.physics && scene.parts) {
+    const ids = new Map(meshes.map((id) => [nodes[id].name!, id]))
+    for (const child of meshes) {
+      const name = nodes[child].name!
+      const ref = scene.parts[name]?.parent
+      if (!ref || deforms(scene, name) || deforms(scene, ref)) continue
+      const parent = ids.get(ref)
+      if (parent === undefined) continue
+      parents.set(child, parent)
+      if (!pivots.has(parent)) {
+        pivots.set(parent, nodes.push({ name: ref + ' pivot', children: [parent] }) - 1)
+      }
+    }
+    const roots: number[] = []
+    for (const mesh of meshes) {
+      const parent = parents.get(mesh)
+      const children = parent === undefined ? roots : nodes[pivots.get(parent)!].children!
+      children.push(pivots.get(mesh) ?? mesh)
+    }
+    nodes[0].children = roots
+  }
+  return { meshes, parents, pivots }
+}
+
 export async function bakeMotion(
   doc: GLTF.IGLTF,
   frame: Frame,
@@ -57,6 +90,7 @@ export async function bakeMotion(
   const { duration, fps, interpolation } = settings
   const times = sampleTimes(duration, fps)
   const nodes = doc.nodes!
+  const { meshes, parents, pivots } = rigidFrames(nodes, frame, capture)
   if (nodes.length * times.length > 1_000_000)
     throw Error('Motion exceeds one million node samples. Reduce duration or fps.')
   const tracks = new Map<number, Partial<Record<Path, Float32Array>>>()
@@ -88,6 +122,9 @@ export async function bakeMotion(
     p = new Vector3(),
     q = new Quaternion(),
     s = new Vector3(),
+    parentPosition = new Vector3(),
+    parentMatrix = new Matrix4(),
+    inverseRotation = new Quaternion(),
     check = new Matrix4()
   // Rule transitions can occur entirely between two sampled transforms.
   const switches = new Map<string, number[]>()
@@ -111,7 +148,7 @@ export async function bakeMotion(
   }
   const lastPose = new Map<number, number[]>()
   for await (const { model, scene } of source.frames(times, visibility)) {
-    for (const child of nodes[0].children!) {
+    for (const child of meshes) {
       const name = nodes[child].name!
       const object = model.objects[name]
       // Keep hidden nodes in the fixed GLB hierarchy. Hold their last transform
@@ -145,8 +182,19 @@ export async function bakeMotion(
       check.compose(p, q, s)
       if (m.elements.some((v, i) => Math.abs(v - check.elements[i]) > 1e-6 * Math.max(1, Math.abs(v))))
         throw Error('Cannot bake sheared transform for ' + name)
-      record(child, 'translation', p.toArray())
-      record(child, 'rotation', q.toArray())
+      const parent = parents.get(child)
+      if (parent !== undefined) {
+        const matrix = model.objects[nodes[parent].name!].matrix
+        parentMatrix.fromArray(matrix)
+        p.sub(parentPosition.setFromMatrixPosition(parentMatrix))
+        inverseRotation.setFromRotationMatrix(check.extractRotation(parentMatrix)).normalize().invert()
+        p.applyQuaternion(inverseRotation)
+        q.premultiply(inverseRotation).normalize()
+      }
+      const pivot = pivots.get(child)
+      if (pivot !== undefined) delete nodes[child].matrix
+      record(pivot ?? child, 'translation', p.toArray())
+      record(pivot ?? child, 'rotation', q.toArray())
       record(child, 'scale', s.toArray())
     }
     if (shot) {

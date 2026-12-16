@@ -1,0 +1,43 @@
+# Sway · matched animation task
+
+![First squat at half a second, Agentic3D left and Blender right](preview.png)
+
+Two independent agents received the [same brief](brief.txt), the same unrigged assembly and short tool-specific launch instructions. One used the Agentic3D SDK at 589fb82 with the native project. The other used Blender 4.5.3 with the corresponding static GLB. Both ran on the same machine with overlapping task windows. Each delivered an editable project, generator and animated GLB. The shared player uses Three.js with identical camera and lights. This comparison measures animation authoring and interchange. It does not compare render engines, model creation, or physical stability.
+
+## First deliveries
+
+| Metric | Agentic3D | Blender |
+|---|---:|---:|
+| Agent seconds | 68.463 | 61.083 |
+| Tool calls | 7 | 5 |
+| Uncached input | 18,807 | 16,217 |
+| Cached input | 102,167 | 67,924 |
+| Output | 2,295 | 2,141 |
+| Total tokens | 123,269 | 86,282 |
+| Illustrative weighted units | 0.04050 | 0.03371 |
+| Largest leg endpoint error, mm | 0.060665 | 0.060007 |
+| Largest face attachment error, mm | 0.022956 | 0.000019 |
+| Foot drift and loop closure error, mm | 0 | 0 |
+| GLB bytes | 99,336 | 240,116 |
+
+Both met the 0.5 mm endpoint limit at all 481 playback times. Blender took 7.38 fewer seconds and used 36,987 fewer tokens. This single pair cannot establish an average difference or a perceptual winner. The [usage counters](usage.json) cover one complete task each including the artists' own checks. They exclude fixture preparation, independent scoring, video production and subsequent engineering. The illustrative rates are 1, 0.1 and 5 units per million uncached input, cached input and output tokens. They are not billed prices. Both artists solved the link geometry procedurally. The Agentic3D artist wrote a custom GLB verification loop. A reusable check for exported joints could reduce that work.
+
+[Scores](scores.json) include file digests and validation warnings. [Scoring](score.mjs) uses a separate GLTFLoader and AnimationMixer, samples 0 through 2 seconds at 240 Hz and checks for one clip with 49 keys per track. It compares rigid cylinder cap centers against joint centers, world positions of all foot vertices against time zero, all vertex positions across the loop seam, and head turns using the eye line. Face error measures the difference between each face part center and its expected position rotating rigidly around the head. The checks assume rigid meshes with centered, axis-aligned local geometry. No continuous-time guarantee or human quality rating is implied.
+
+## Export improvement after the trial
+
+Agentic3D baked a separate world-space track for every attachment. Linear position interpolation cuts across a rotating parent's arc. The current exporter adds scale-free parent pivots to animated rigid assemblies. The [same project](agentic3d/result.json) now exports [12 tracks instead of 30](current.json), weighs 83,912 bytes and has less than 0.000001 mm measured face error. Link error is unchanged. The improvement is below a pixel in the paired video. Neither the original files nor the recorded agent costs include this change.
+
+## Reproduce
+
+From studio with dependencies installed and the rigid build available, use the following commands. Video generation also uses Chrome and ffmpeg.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+node --import tsx benchmarks/sway/prepare.ts
+node benchmarks/sway/score.mjs
+node --import tsx benchmarks/sway/reexport.mjs
+node benchmarks/sway/view.mjs /tmp/sway.mp4
+```
+
+The original artist scripts are archived for review. Run them in copies of the respective folders to preserve the measured files. The [Agentic3D script](agentic3d/generate.mjs) uses the original flat-node layout for its own checks and should run with commit 589fb82 from the artist folder using `node --import tsx generate.mjs`. Use the re-export command above for current builds. The [Blender script](blender/sway.py) runs with `blender -b --factory-startup -P sway.py` and regenerates the editable blend file locally. Blender is only needed to rerun that artist's script. Timing and token totals require new agent tasks to repeat.

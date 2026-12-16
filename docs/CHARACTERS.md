@@ -142,3 +142,7 @@ These are TypeScript authoring tools. Fusion samples a static surface and retain
 Run `node --import tsx examples/ringside.ts` to rebuild the offline example. Run `node --import tsx --test tests/characters.test.ts` to check a separate pose, mirroring, persistence and invalid edits.
 
 For swept locks or curls use [guided strand bundles](MODELING.md#guided-strand-bundles). Follow the head with a parent transform. The [portrait study](../benchmarks/faceoff/hair.ts) shows how to derive guide curves from authored geometry.
+
+## Rigid attachments during GLB playback
+
+Animated rigid assemblies export a scale-free pivot for each parent with attached rigid parts. A face, handle or wheel hub follows its parent between baked samples without inheriting the parent's mesh dimensions. Read world transforms through the GLB hierarchy when verifying a delivery. Animation channels may target a pivot above the named mesh. Physics scenes, game replays and deforming attachments retain their absolute bake paths. See the [matched character benchmark](../benchmarks/sway/README.md) for independent playback measurements.

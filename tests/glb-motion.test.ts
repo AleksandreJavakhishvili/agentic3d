@@ -237,3 +237,62 @@ test('sandbox follow camera bakes the tracked eye in metres', async () => {
   )
   await assert.rejects(glb(scene, { motion: {}, replay: { ...run, tick: 0 } }), /tick-zero/)
 })
+
+test('nested rigid attachments follow rotations between keys without parent dimensions', async () => {
+  const frame = evaluate({
+    ...animation,
+    parts: {
+      tip: { ...animation.parts.base, parent: 'arm', dimensions: [1, 2, 3], position: [0, 0, 6] },
+      arm: { ...animation.parts.vane, parent: 'vane', dimensions: [14, 2, 3], position: [10, 0, 0] },
+      vane: animation.parts.vane,
+    },
+    animation: {
+      duration: 1,
+      loop: false,
+      tracks: [
+        {
+          target: 'parts.vane.rotation',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 1, value: [0, 0, 120] },
+          ],
+        },
+        {
+          target: 'parts.arm.rotation',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 1, value: [0, 90, 0] },
+          ],
+        },
+      ],
+    },
+  })
+  const bytes = await glb(frame, { motion: { fps: 1 }, shot: false })
+  const { issues } = await validator.validateBytes(bytes)
+  assert.equal(issues.numErrors, 0, JSON.stringify(issues.messages.slice(0, 3)))
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
+  const { AnimationMixer, LoopOnce } = await import('three')
+  const { scene, animations } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
+  const mixer = new AnimationMixer(scene)
+  const action = mixer.clipAction(animations[0]).setLoop(LoopOnce, 1)
+  action.clampWhenFinished = true
+  action.play()
+  for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    mixer.setTime(t)
+    scene.updateMatrixWorld(true)
+    const tip = scene.getObjectByName('tip')!
+    const world = tip.getWorldPosition(new Vector3())
+    const expected = new Vector3(0, 0, 6)
+      .applyAxisAngle(new Vector3(0, 1, 0), (t * Math.PI) / 2)
+      .add(new Vector3(10, 0, 0))
+      .applyAxisAngle(new Vector3(0, 0, 1), (t * 2 * Math.PI) / 3)
+      .add(new Vector3(0, 0, 4))
+    assert.ok(new Vector3(world.x, -world.z, world.y).multiplyScalar(1000).distanceTo(expected) < 1e-5)
+    assert.ok(
+      tip
+        .getWorldScale(new Vector3())
+        .multiplyScalar(1000)
+        .distanceTo(new Vector3(1, 2, 3)) < 1e-5,
+    )
+  }
+})

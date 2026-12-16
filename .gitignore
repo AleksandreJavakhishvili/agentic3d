@@ -7,3 +7,5 @@ __pycache__/
 release/
 portable/target/
 /benchmarks/headphones/spin-*/spin.glb
+
+/benchmarks/sway/blender/result.blend*
