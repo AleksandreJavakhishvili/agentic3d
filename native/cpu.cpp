@@ -13,6 +13,16 @@
 #include <thread>
 #include <vector>
 
+// The standalone executable and Rust bridge inline different call sites.
+// Keep multiply-add rounding identical so grazing rays hit the same facets.
+#if defined(__clang__)
+#pragma clang fp contract(off)
+#elif defined(__GNUC__)
+#pragma GCC optimize ("fp-contract=off")
+#elif defined(_MSC_VER)
+#pragma fp_contract(off)
+#endif
+
 namespace {
 using U = std::uint32_t;
 #include "sampling.h"

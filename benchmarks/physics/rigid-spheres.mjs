@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { Quaternion, Vector3 } from 'three'
+import { Line3, Quaternion, Vector3 } from 'three'
 import * as current from '../../src/physics/sphere-contact.ts'
 const old = process.argv[2]
   ? await import(pathToFileURL(resolve(process.argv[2], 'src/physics/sphere-contact.ts')).href)
@@ -13,6 +13,7 @@ const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294
 const v = () => new Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5)
 const cases = []
 let hits = 0,
+  centered = 0,
   interior = 0
 for (let i = 0; i < 6000; i++) {
   const shape = ['sphere', 'box', 'cylinder'][i % 3]
@@ -37,6 +38,18 @@ for (let i = 0; i < 6000; i++) {
     assert.deepEqual(hit, old.sphereContact(...single))
     assert.deepEqual(contact, old.taperedContact(...link))
   }
+  if (shape === 'sphere' && r === tip) {
+    const axis = new Line3(start, end)
+    const expected = start.equals(end) ? 0 : axis.closestPointToPointParameter(position, true)
+    const distance = axis.at(expected, new Vector3()).distanceTo(position)
+    assert.ok(Math.abs(contact.t - expected) < 1e-12)
+    assert.ok(Math.abs(contact.overlap - (body.radius + r - distance)) < 1e-12)
+    // Iterative search used to count these exact endpoint contacts as interior.
+    if (!start.equals(end) && start.equals(position)) {
+      assert.ok(contact.t === 0)
+      centered++
+    }
+  }
   if (hit) hits++
   if (contact.t > 0 && contact.t < 1) interior++
   assert.ok(Math.abs(contact.n.length() - 1) < 1e-12)
@@ -48,7 +61,7 @@ for (let i = 0; i < 6000; i++) {
   }
   cases.push({ single, link })
 }
-assert.deepEqual({ hits, interior }, { hits: 1609, interior: 4237 })
+assert.deepEqual({ hits, interior, centered }, { hits: 1609, interior: 4232, centered: 5 })
 console.log(JSON.stringify({ queries: cases.length, hits, interior }))
 const implementations = old
   ? [
