@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Euler, Matrix4, Vector3 } from 'three'
 import { surfaceGap } from '../src/surface-gap.js'
-import { openStudio, evaluate, auditGlbGaps, glb } from '../src/sdk.js'
+import { openStudio, evaluate, auditGlbGaps, glb, optimizeMotion } from '../src/sdk.js'
 import tea from '../examples/subdivision.json' with { type: 'json' }
 import example from '../examples/mesh.json' with { type: 'json' }
 
@@ -287,7 +287,7 @@ test('GLB clearance detects a shortcut through a rigid obstacle and rejects the 
   assert.equal(rejected.selected, null)
 })
 
-test('interval clearance catches a crossing missed by the grid and respects STEP holds', async () => {
+test('interval clearance catches a crossing missed by the grid and respects STEP holds', async (t) => {
   const scene = {
     ...example,
     parts: { moving: block, obstacle: block },
@@ -324,12 +324,19 @@ test('interval clearance catches a crossing missed by the grid and respects STEP
   const held = await glb(frame, { motion: { fps: 1, interpolation: 'STEP' }, shot: false })
   assert.equal((await auditGlbGaps(held, gaps)).passed, true)
   const studio = openStudio()
+  t.after(() => studio.close())
   const { revision } = await studio.call('replace', {
     base: (await studio.call('inspect', {})).revision,
     label: 'Crossing',
     scene: JSON.parse(JSON.stringify(scene)),
   })
-  const optimized = await studio.call('optimize_motion', { revision, candidates: [1], gaps })
+  const optimized = await studio.call('optimize_motion', {
+    revision,
+    candidates: [1],
+    gaps,
+    maxRefinements: 2,
+  })
+  assert.ok(optimized.results.length > 1 && optimized.results.length <= 3)
   assert.equal(optimized.selected, null)
   assert.ok('gaps' in optimized.results[0])
   assert.equal(optimized.results[0].gaps?.continuous?.results[0].status, 'violation')
@@ -369,4 +376,68 @@ test('interval clearance follows the parent arc', async () => {
   assert.equal(report.continuous?.results[1].status, 'violation')
   assert.equal(report.results[0].failures, 0)
   assert.equal(report.continuous?.results[0].status, 'violation')
+})
+
+test('repair two shortcuts with source keys and reproduce the smallest passing export', async (t) => {
+  const scene = {
+    ...example,
+    parts: { moving: block, obstacle: block },
+    animation: {
+      duration: 5,
+      tracks: [
+        {
+          target: 'parts.moving.position',
+          keys: [
+            { time: 0, value: [-8, 0, 0] },
+            { time: 1, value: [-6, 0, 0] },
+            { time: 1.5, value: [0, 6, 0] },
+            { time: 2, value: [6, 0, 0] },
+            { time: 3, value: [6, 0, 0] },
+            { time: 3.5, value: [0, -6, 0] },
+            { time: 4, value: [-6, 0, 0] },
+            { time: 5, value: [-8, 0, 0] },
+          ],
+        },
+      ],
+    },
+  }
+  const frame = evaluate(scene)
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Two bends',
+    scene: JSON.parse(JSON.stringify(scene)),
+  })
+  const options = {
+    candidates: [1, 2],
+    maxRefinements: 2,
+    gaps: { hz: 2, continuous: true, pairs: [{ first: 'moving', second: 'obstacle', min: 1 }] },
+    trajectory: { objects: ['moving'], hz: 12, toleranceMm: 0.001 },
+  }
+  const { revision: rev, ...result } = await studio.call('optimize_motion', { revision, ...options })
+  assert.equal(rev, revision)
+  assert.deepEqual(
+    result.results.map((r) => r.passed),
+    [false, true, false, true],
+  )
+  assert.deepEqual(result.selected?.options.motion.extraTimes, [1.5, 3.5])
+  assert.equal(result.selected?.options.motion.fps, 1)
+  const dense = result.results[1]
+  assert.ok('bytes' in dense && result.selected!.bytes < dense.bytes)
+  const bytes = await glb(frame, result.selected!.options)
+  const audit = await auditGlbGaps(bytes, options.gaps)
+  assert.equal(audit.sha256, result.selected!.sha256)
+  assert.equal(audit.continuous?.passed, true)
+  const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+  const other = await optimizeMotion(frame, options, wasm)
+  assert.deepEqual(other.selected, result.selected)
+  assert.equal((await studio.call('inspect', {})).revision, revision)
+  for (const extraTimes of [[1], [5], [1.5, 1.5 + 1e-10], [6]]) {
+    await assert.rejects(glb(frame, { motion: { fps: 1, extraTimes } }), /distinct/)
+  }
+  await assert.rejects(
+    optimizeMotion(frame, { ...options, gaps: undefined, trajectory: undefined }),
+    /Specify gaps/,
+  )
 })

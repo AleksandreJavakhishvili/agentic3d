@@ -1,0 +1,138 @@
+{
+  "attempts": [
+    {
+      "fps": 64,
+      "extraTimes": [],
+      "bytes": 3382268,
+      "sha256": "aa3dd4c1e73ed6c654ae16dd6304f19090c65e45d73cb48a6ac0a1624a391da5",
+      "maxErrorMm": 0.24170671446080555,
+      "gaps": true,
+      "contacts": true,
+      "support": false,
+      "passed": false
+    },
+    {
+      "fps": 80,
+      "extraTimes": [],
+      "bytes": 3382768,
+      "sha256": "2f62cfeb3700366fe0cdd291f352065ee69a08453f1c7bd0755a889774b422af",
+      "maxErrorMm": 0.1588028395496632,
+      "gaps": true,
+      "contacts": true,
+      "support": true,
+      "passed": false
+    },
+    {
+      "fps": 96,
+      "extraTimes": [],
+      "bytes": 3383268,
+      "sha256": "4abc9fc2d63ae988d4feb0af57d7e696f8a3ecbcc0d752de75dc768f503d808e",
+      "maxErrorMm": 0.11983856242879327,
+      "gaps": true,
+      "contacts": true,
+      "support": true,
+      "passed": true
+    },
+    {
+      "fps": 64,
+      "extraTimes": [
+        0.5222222222222223
+      ],
+      "bytes": 3382324,
+      "sha256": "ddccb41634622e78151f82916ce0195ce9d720f4396a5b382ca1aca0c3b19f71",
+      "maxErrorMm": 0.23455639958799182,
+      "gaps": true,
+      "contacts": true,
+      "support": false,
+      "passed": false
+    },
+    {
+      "fps": 80,
+      "extraTimes": [
+        0.5055555555555555
+      ],
+      "bytes": 3382824,
+      "sha256": "80a71368ec2afb75c4039befac4db5ba12b40f0c29ea500db790ba13e109e0e7",
+      "maxErrorMm": 0.15735441352747384,
+      "gaps": true,
+      "contacts": true,
+      "support": true,
+      "passed": false
+    },
+    {
+      "fps": 64,
+      "extraTimes": [
+        0.5055555555555555,
+        0.5222222222222223
+      ],
+      "bytes": 3382364,
+      "sha256": "17069cee14494f4421c4b68b7f2a785dcfd86851df30f8fc00f02a8ed6e3768a",
+      "maxErrorMm": 0.19522658791442626,
+      "gaps": true,
+      "contacts": true,
+      "support": true,
+      "passed": false
+    },
+    {
+      "fps": 80,
+      "extraTimes": [
+        0.5055555555555555,
+        0.5166666666666667
+      ],
+      "bytes": 3382864,
+      "sha256": "7975601e95e719ae62bd40061e8febb7eb0f75c18c3a07fb8456b2d9493ca019",
+      "maxErrorMm": 0.12586115450057514,
+      "gaps": true,
+      "contacts": true,
+      "support": true,
+      "passed": true
+    },
+    {
+      "fps": 64,
+      "extraTimes": [
+        0.42777777777777776,
+        0.5055555555555555,
+        0.5222222222222223
+      ],
+      "bytes": 3382404,
+      "sha256": "c3ec70703fbb248630851217173abbe7669a550facd6f2053b0f7e6a4b5ef1d3",
+      "maxErrorMm": 0.19327037792012342,
+      "gaps": true,
+      "contacts": true,
+      "support": true,
+      "passed": false
+    },
+    {
+      "fps": 64,
+      "extraTimes": [
+        0.42777777777777776,
+        0.4444444444444444,
+        0.5055555555555555,
+        0.5222222222222223
+      ],
+      "bytes": 3382440,
+      "sha256": "56663ce8df0f3d7f452aa1278661177b6ea25527eec207555d772558165b8f58",
+      "maxErrorMm": 0.13949957762670662,
+      "gaps": true,
+      "contacts": true,
+      "support": true,
+      "passed": true
+    }
+  ],
+  "selected": {
+    "bytes": 3382440,
+    "sha256": "56663ce8df0f3d7f452aa1278661177b6ea25527eec207555d772558165b8f58",
+    "options": {
+      "shot": false,
+      "motion": {
+        "fps": 64,
+        "extraTimes": [
+          0.42777777777777776,
+          0.4444444444444444,
+          0.5055555555555555,
+          0.5222222222222223
+        ]
+      }
+    }
+  }
+}

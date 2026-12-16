@@ -130,10 +130,12 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
     )
     const poses = [...clip.frames]
     const measurement = (packet: Float64Array, offset: number, limit: number, minRiseMm?: number) => {
-      const [driftMm, index, slideMm, riseMm, dropMm] = packet.subarray(offset, offset + 5)
+      const [driftMm, index, slideMm, riseMm, dropMm, rise, drop] = packet.subarray(offset, offset + 7)
       return {
         driftMm,
         worstTime: times[index],
+        riseTime: times[rise],
+        dropTime: times[drop],
         slideMm,
         riseMm,
         dropMm,
@@ -168,13 +170,11 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
           times.indexOf(pin.end),
           Number(!!pin.anchorMm),
           ...(pin.anchorMm ?? [0, 0, 0]),
-          0,
-          0,
-          0,
+          ...Array(7).fill(0),
         ])
       let cursor = offset + times.length * 32
       const task = fixedBatch(
-        'trajectory_v1',
+        'trajectory_v2',
         suffix.reduce((size, chunk) => size + chunk.length, cursor),
         module,
       )
@@ -193,8 +193,8 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
       const [maxErrorMm, worst, vertex, failures, first] = task.packet
       for (const [i, pin] of constraints.entries()) {
         const limit = pin.toleranceMm ?? toleranceMm
-        const source = measurement(task.packet, 5 + i * 10, limit, pin.minRiseMm)
-        const delivered = measurement(task.packet, 10 + i * 10, limit, pin.minRiseMm)
+        const source = measurement(task.packet, 5 + i * 14, limit, pin.minRiseMm)
+        const delivered = measurement(task.packet, 12 + i * 14, limit, pin.minRiseMm)
         contacts.push({
           ...pin,
           toleranceMm: limit,

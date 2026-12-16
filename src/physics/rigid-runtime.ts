@@ -32,6 +32,7 @@ type FixedKernel =
   | 'surface_gap_v1'
   | 'mesh_drift_v1'
   | 'trajectory_v1'
+  | 'trajectory_v2'
   | 'morph_v1'
   | 'playback_v1'
   | 'gap_intervals_v1'

@@ -9,6 +9,14 @@ import type { Frame } from './types.js'
 export const bakeRate = z.int().min(1).max(240)
 export const bakeSchema = z.strictObject({
   fps: bakeRate.default(30),
+  extraTimes: z
+    .array(z.number().positive().max(60))
+    .min(1)
+    .max(128)
+    .optional()
+    .describe(
+      'Additional source pose times in seconds, strictly inside the clip and distinct from regular keys at GLB precision.',
+    ),
   duration: z.number().min(0.001).max(60).optional(),
   interpolation: z.enum(['LINEAR', 'STEP']).default('LINEAR'),
 })
@@ -19,7 +27,7 @@ export function bakeSettings(scene: Frame['scene'], options: BakeOptions, captur
 function settingsFor(scene: Frame['scene'], options: BakeOptions, defaultDuration: number) {
   if (!defaultDuration && options.duration === undefined)
     throw Error('A tick-zero capture has no duration. Export a single pose without motion.')
-  const { fps, duration, interpolation } = bakeSchema.parse({
+  const { fps, duration, interpolation, extraTimes } = bakeSchema.parse({
     ...options,
     duration: options.duration ?? defaultDuration,
   })
@@ -34,7 +42,23 @@ function settingsFor(scene: Frame['scene'], options: BakeOptions, defaultDuratio
           t === 'exposure' ||
           t.endsWith('.power'),
       ) ?? []
-  return { fps, duration: duration!, interpolation, staticTracks }
+  return { fps, duration: duration!, interpolation, staticTracks, ...(extraTimes && { extraTimes }) }
+}
+
+export function bakeTimes({ duration, fps, extraTimes }: ReturnType<typeof bakeSettings>) {
+  const times = sampleTimes(duration, fps)
+  if (!extraTimes) return times
+  const used = new Set(times.map(Math.fround))
+  for (const time of extraTimes) {
+    const knot = Math.fround(time)
+    if (knot >= Math.fround(duration) || used.has(knot))
+      throw Error(
+        'Extra bake times must be inside the clip and distinct from all other keys at GLB precision',
+      )
+    used.add(knot)
+    times.push(time)
+  }
+  return times.sort((a, b) => a - b)
 }
 
 type Path = 'translation' | 'rotation' | 'scale'
@@ -88,8 +112,8 @@ export async function bakeMotion(
 ) {
   const source = timeline(frame.scene, capture)
   const settings = settingsFor(frame.scene, options, source.duration)
-  const { duration, fps, interpolation } = settings
-  const times = sampleTimes(duration, fps)
+  const { duration, interpolation } = settings
+  const times = bakeTimes(settings)
   const nodes = doc.nodes!
   const { meshes, parents, pivots } = rigidFrames(nodes, frame, capture)
   if (nodes.length * times.length > 1_000_000)

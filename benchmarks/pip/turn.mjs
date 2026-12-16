@@ -9,6 +9,7 @@ import {
   evaluate,
   bindParts,
   balanceExport,
+  optimizeMotion,
   auditGlbSupport,
   auditGlbGaps,
   glb,
@@ -130,6 +131,34 @@ const scale = local.selected.duration / duration
 const uniform = await balanceExport(scene, { ...checks, timeScales: [scale] })
 save('uniform-search.json', uniform)
 const final = evaluate(patch(scene, local.changes))
+if (process.argv.includes('--refine')) {
+  const search = await optimizeMotion(final, {
+    candidates: [64, 80, 96],
+    maxRefinements: 4,
+    gaps,
+    support,
+    trajectory: { ...trajectory, pins: local.selected.pins },
+  })
+  const attempts = search.results.map((r) => ({
+    fps: r.fps,
+    extraTimes: r.extraTimes ?? [],
+    bytes: r.bytes,
+    sha256: r.sha256,
+    maxErrorMm: r.trajectory?.worst.maxErrorMm,
+    gaps: r.gaps?.passed,
+    contacts: r.trajectory?.firstFailedPin === null,
+    support: r.observations?.every((o) => o.passed),
+    passed: r.passed,
+    error: r.error,
+  }))
+  save('refinement.json', { attempts, selected: search.selected })
+  console.log(attempts)
+  if (!search.selected) throw Error('No passing bake')
+  const refined = await glb(final, search.selected.options)
+  if ((await auditGlbGaps(refined, gaps)).sha256 !== search.selected.sha256)
+    throw Error('Refined export differs from audited candidate')
+  writeFileSync(join(dir, 'refined.glb'), refined)
+}
 const bytes = await glb(final, local.selected.options)
 writeFileSync(join(dir, 'turn.glb'), bytes)
 writeFileSync(join(dir, 'turn.json'), JSON.stringify(final.scene))

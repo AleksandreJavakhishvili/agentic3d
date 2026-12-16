@@ -230,6 +230,8 @@ This separate follow-up starts from the round 3 Agentic3D scene. The script bind
 
 The original failed on twist at 0.385417 s. The local search stretched a 250 ms interval by 25% after a 12.5% increase failed. Both 96 and 120 fps bakes then passed. The selected 96 fps GLB held all 130 pad points within 0.001 mm and passed the support checks at 48, 96 and 120.32 Hz. A separate Three.js player measured all attachments relative to the head at 376 instants, including between keys. Peak drift was below 0.000001 mm. The uniform candidate failed before export.
 
+The optional `--refine` run compares 64, 80 and 96 fps on that same corrected source with up to four extra keys per rate. See the [nine attempts and selected export options](turn/refinement.json). The 64 fps bake initially failed support and reached 0.242 mm peak vertex error on the trajectory grid. Four extra poses between 0.428 and 0.522 s brought the error to 0.1395 mm and passed the 0.15 mm threshold, 130 contact pins, three support rates and 24 clearance pairs. The regular 96 fps bake reached 0.1198 mm. The selected `refined.glb` uses 105 pose times versus 151, saving 828 bytes on a 3.38 MB model. This search requires additional bakes. The original movie and support proofs still correspond to the regular export.
+
 The [clearance report](turn/clearance.json) measures 24 pairs over 151 poses of the selected GLB. Each candidate must retain at least 0.1 mm between the specified head details and the tail, envelope or mittens. The smallest of 3,624 measurements is 4.869 mm between the muzzle and envelope at 0.542 s. The report includes both nearest points and their triangle indices. The separate Rust interval check cleared all 24 pairs in 3,624 evaluations including the final instant. The 4.869 mm figure is a sampled minimum. Intended joins and unlisted pairs are outside this check.
 
 The assumed 60 g head uses uniform ellipsoid inertia and the remaining 40 g acts at the torso center. The horizontal support model uses a shared friction coefficient of 0.35. Lean checks the first failed source instant and the corresponding corrected pose from neighboring samples. These checks depend on the supplied masses, geometry and motion. They do not establish continuous stability, neck torque or real-world performance. The interval clearance check is numerical and separate from the Lean support proofs.
@@ -237,7 +239,7 @@ The assumed 60 g head uses uniform ellipsoid inertia and the remaining 40 g acts
 Run from studio after the rigid build. Omit the optional flags to skip the local Lean installation and movie renderer.
 
 ```sh
-AGENTIC3D_HOME=$(mktemp -d) node --import tsx benchmarks/pip/turn.mjs "../Pip turn" --lean --movie
+AGENTIC3D_HOME=$(mktemp -d) node --import tsx benchmarks/pip/turn.mjs "../Pip turn" --lean --movie --refine
 ```
 
 The output includes the editable project, baked GLB, both searches, a force scrubber and measurements. With Lean enabled, it also includes standalone proofs and their input packets.

@@ -401,6 +401,29 @@ Combine any of the trajectory, geometry and support checks. Geometry uses `audit
 
 To include spin torque, supply a nine-number `inertiaKgMm2` on a load. Use a symmetric physical tensor about the local bounds center, column-major in the GLB mesh axes at actual size. Omission gives a point mass. The sampled transform must preserve scale and be free of shear. Rust sums shortest quaternion arcs through intervening keys and ancestors. A total of at least half a turn between observations is ambiguous and requires closer sampling. The bound can reject cancelling parent and child rotations. For authored scenes without physics the optimizer also checks rotation travel before baking. Delivered data alone cannot recover rotations already lost during export.
 
+### Restore motion lost during export
+
+Set `maxRefinements` on `optimize_motion` or `balance_export` to allow 1–8 extra source poses per candidate rate. The default is zero. Supply `trajectory`, `gaps` or both. For example, compare the [Pip turn](../benchmarks/pip/README.md#head-turn-and-support-benchmark) ear and nose tracks with the following SDK call.
+
+```js
+const search = await optimizeMotion(frame, {
+  candidates: [64, 80, 96],
+  maxRefinements: 4,
+  trajectory: {
+    objects: ['ear_68', 'ear_86', 'buttonNose_105', 'crown_114'],
+    toleranceMm: 0.15,
+    hz: 180
+  }
+})
+if (search.selected) console.log(search.selected.options.motion)
+```
+
+The optimizer tries the regular grids first. A retry adds one time from a measured clearance violation, failed pin, peak vertex error or unresolved clearance interval, in that priority order. For example, a missing swing apex uses the source peak height time. A foot dipping below the anchor uses the exported peak drop time. Rust reports these times as `riseTime` and `dropTime` separately from the largest overall displacement at `worstTime`. Source pin failures stop refinement because inserting keys cannot repair the reference.
+
+Each retry samples the original source, bakes the entire clip and runs all requested checks again. Geometry and support remain acceptance checks. They do not trigger additional keys on their own. The results include failed attempts. Expect additional compute time. The optimizer selects the smallest passing file among those tried. A passing result only covers the specified checks.
+
+Pass the returned options through unchanged to reproduce the selected GLB. The optional `motion.extraTimes` array adds times in seconds to the regular grid for every baked transform and morph channel. Direct exports accept up to 128 additional times inside the clip, all distinct at float32 precision. The authored scene stays unchanged.
+
 ### Compare source and exported motion
 
 Use `audit_trajectory` with a saved revision to compare a proposed GLB against the source. Use `auditGlbTrajectory(frame, bytes, options)` to check an existing delivery. For an export search, supply `trajectory` on `optimize_motion` or `optimizeMotion`. The optimizer prepares the source poses once and evaluates every candidate against the same reference.

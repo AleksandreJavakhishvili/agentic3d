@@ -311,6 +311,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| mesh_packet::trajectory(p))
     }
     #[no_mangle]
+    pub extern "C" fn trajectory_v2() -> i32 {
+        PACKET.with_borrow_mut(|p| mesh_packet::trajectory_timed(p))
+    }
+    #[no_mangle]
     pub extern "C" fn gap_intervals_v1() -> i32 {
         PACKET.with_borrow_mut(|p| playback::interval::run(p))
     }
@@ -711,6 +715,11 @@ pub fn morph_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "trajectory_v1")]
 pub fn trajectory_v1(packet: Packet<'_>) -> i32 {
     mesh_packet::trajectory(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "trajectory_v2")]
+pub fn trajectory_v2(packet: Packet<'_>) -> i32 {
+    mesh_packet::trajectory_timed(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "gap_intervals_v1")]

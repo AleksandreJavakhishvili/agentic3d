@@ -111,7 +111,7 @@ struct Pin {
     first: usize,
     last: usize,
     anchor: Option<V>,
-    peaks: [[f64; 5]; 2],
+    peaks: [[f64; 7]; 2],
 }
 
 impl Pin {
@@ -132,6 +132,12 @@ impl Pin {
                 peak[1] = step as f64;
             }
             peak[2] = peak[2].max(lateral);
+            if step == self.first || z > peak[3] {
+                peak[5] = step as f64;
+            }
+            if step == self.first || -z > peak[4] {
+                peak[6] = step as f64;
+            }
             peak[3] = peak[3].max(z);
             peak[4] = peak[4].max(-z);
         }
@@ -144,14 +150,20 @@ impl Pin {
 // [vertex count, steps, tolerance, source xyz, delivered xyz, poses...]
 // Output: peak mm, worst step, worst vertex, failing poses, first failure.
 pub fn trajectory(packet: &mut [f64]) -> i32 {
-    let Some(result) = trajectory_error(packet) else {
+    trajectory_packet(packet, false)
+}
+pub fn trajectory_timed(packet: &mut [f64]) -> i32 {
+    trajectory_packet(packet, true)
+}
+fn trajectory_packet(packet: &mut [f64], timed: bool) -> i32 {
+    let Some(result) = trajectory_error(packet, timed) else {
         return -1;
     };
     packet[..result.len()].copy_from_slice(&result);
     0
 }
 
-fn trajectory_error(mut p: &[f64]) -> Option<Vec<f64>> {
+fn trajectory_error(mut p: &[f64], timed: bool) -> Option<Vec<f64>> {
     let h = take(&mut p, 3)?;
     let count = integer(h[0])?;
     let steps = integer(h[1])?;
@@ -194,11 +206,13 @@ fn trajectory_error(mut p: &[f64]) -> Option<Vec<f64>> {
     }
     // Optional contact records padded to hold both output measurements.
     // vertex, first, last, explicit anchor flag, xyz, three reserved zeros.
-    if p.len() % 10 != 0 || p.len() > 2560 {
+    // v2 adds a rise and drop step for each of source and delivery.
+    let width = if timed { 14 } else { 10 };
+    if p.len() % width != 0 || p.len() > 256 * width {
         return None;
     }
     let mut pins = Vec::<Pin>::new();
-    for row in p.chunks_exact(10) {
+    for row in p.chunks_exact(width) {
         let vertex = integer(row[0])?;
         let first = integer(row[1])?;
         let last = integer(row[2])?;
@@ -207,7 +221,7 @@ fn trajectory_error(mut p: &[f64]) -> Option<Vec<f64>> {
             || last >= steps
             || integer(row[3])? > 1
             || pins.last().is_some_and(|pin| pin.vertex > vertex)
-            || row[7..] != [0.; 3]
+            || row[7..].iter().any(|x| *x != 0.)
         {
             return None;
         }
@@ -216,7 +230,7 @@ fn trajectory_error(mut p: &[f64]) -> Option<Vec<f64>> {
             first,
             last,
             anchor: (row[3] == 1.).then(|| crate::geometry::vec3(&row[4..])),
-            peaks: [[0.; 5]; 2],
+            peaks: [[0.; 7]; 2],
         });
     }
     let mut active = Vec::new();
@@ -273,8 +287,11 @@ fn trajectory_error(mut p: &[f64]) -> Option<Vec<f64>> {
     result[0] = result[0].sqrt();
     let mut output = result.to_vec();
     for pin in pins {
-        for [squared, step, lateral, above, below] in pin.peaks {
+        for [squared, step, lateral, above, below, rise_step, drop_step] in pin.peaks {
             output.extend([squared.sqrt(), step, lateral.sqrt(), above, below]);
+            if timed {
+                output.extend([rise_step, drop_step]);
+            }
         }
     }
     Some(output)
@@ -464,11 +481,11 @@ mod tests {
         }
         let flag = p.len() + 1;
         p.extend([2., 0., 0., 1., 0., 0., 0., 0., 0., 0., 0., 0.5]);
-        assert_eq!(trajectory_error(&p), Some(vec![0.; 5]));
+        assert_eq!(trajectory_error(&p, false), Some(vec![0.; 5]));
         p[flag] = 1.;
-        assert_eq!(trajectory_error(&p), Some(vec![1., 1., 0., 1., 1.]));
+        assert_eq!(trajectory_error(&p, false), Some(vec![1., 1., 0., 1., 1.]));
         p.pop();
-        assert_eq!(trajectory_error(&p), None);
+        assert_eq!(trajectory_error(&p, false), None);
     }
     #[test]
     fn morph_stream_reconstructs_poses_and_validates_sizes() {
@@ -492,12 +509,18 @@ mod tests {
             first: 1,
             last: 2,
             anchor: Some([1., 2., 3.]),
-            peaks: [[0.; 5]; 2],
+            peaks: [[0.; 7]; 2],
         };
         pin.observe(0, [100.; 3], [100.; 3]).unwrap();
         pin.observe(1, [1., 2., 3.], [4., 6., -9.]).unwrap();
         pin.observe(2, [1., 2., 3.], [1., 2., 5.]).unwrap();
-        assert_eq!(pin.peaks, [[0., 1., 0., 0., 0.], [169., 1., 25., 2., 12.]]);
+        assert_eq!(
+            pin.peaks,
+            [
+                [0., 1., 0., 0., 0., 1., 1.],
+                [169., 1., 25., 2., 12., 2., 1.]
+            ]
+        );
     }
     #[test]
     fn trajectory_matches_vertex_and_step() {
@@ -511,6 +534,7 @@ mod tests {
         p[15 + 3 * 16] = 4.;
         let mut truncated = p[..p.len() - 1].to_vec();
         assert_eq!(trajectory(&mut truncated), -1);
+        assert_eq!(trajectory_timed(&mut p.clone()), 0);
         assert_eq!(trajectory(&mut p), 0);
         assert_eq!(&p[..5], &[3., 1., 1., 1., 1.]);
     }

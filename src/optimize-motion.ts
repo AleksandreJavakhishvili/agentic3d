@@ -1,11 +1,11 @@
 import { auditGlbGaps, glbGapOptions } from './gap-audit.js'
-import { prepareTrajectory, trajectoryShape } from './trajectory.js'
+import { prepareTrajectory, trajectoryShape, type auditGlbTrajectory } from './trajectory.js'
 import { rotationObserver } from './audit-frames.js'
-import { MotionSamplingError, sampleTimes } from './clip.js'
+import { MotionSamplingError } from './clip.js'
 import { z } from 'zod'
 import { sha256 } from './digest.js'
 import { glb } from './glb.js'
-import { bakeRate, bakeSchema, bakeSettings } from './glb-motion.js'
+import { bakeRate, bakeSchema, bakeSettings, bakeTimes } from './glb-motion.js'
 import { auditGlbMotion, playbackShape } from './playback-audit.js'
 import { aspectSchema } from './shot.js'
 import { auditGlbSupport, glbSupportShape } from './support-audit.js'
@@ -29,6 +29,14 @@ export const optimizeMotionShape = {
     .optional()
     .describe('Check selected vertices against source motion independently of bake rate.'),
   gaps: glbGapOptions.optional(),
+  maxRefinements: z
+    .int()
+    .min(0)
+    .max(8)
+    .default(0)
+    .describe(
+      'Maximum additional source keys per rate. Retry clearance or trajectory failures at measured witness times.',
+    ),
   geometry: z.strictObject(playbackShape).optional(),
   support: z
     .strictObject(glbSupportShape)
@@ -44,6 +52,36 @@ export const optimizeMotionShape = {
 }
 const options = z.strictObject(optimizeMotionShape)
 
+// A failing interval can expose a shortcut in an otherwise good bake.
+// Re-sample the original source, never the failed interpolated pose.
+function refinementTime(
+  report: Awaited<ReturnType<typeof auditGlbGaps>> | undefined,
+  path: Awaited<ReturnType<typeof auditGlbTrajectory>> | undefined,
+  times: number[],
+) {
+  const used = new Set(times.map(Math.fround))
+  if (path?.contacts.some((c) => !c.source.passed)) return
+  const intervals = report?.continuous?.results ?? []
+  const errors =
+    path?.results.filter((r) => r.failures).sort((a, b) => b.maxErrorMm - a.maxErrorMm) ?? []
+  const witnesses = [
+    ...intervals.filter((r) => r.status === 'violation').map((r) => r.witness?.sample),
+    ...(report?.results.map((r) => r.firstFailure?.sample) ?? []),
+    ...(path?.contacts
+      .filter((c) => !c.passed)
+      .map((c) =>
+        c.minRiseMm === undefined
+          ? c.delivered.worstTime
+          : c.delivered.dropMm > c.toleranceMm
+            ? c.delivered.dropTime
+            : c.source.riseTime,
+      ) ?? []),
+    ...errors.map((r) => r.worstTime),
+    ...intervals.filter((r) => r.status === 'unresolved').map((r) => r.witness?.sample),
+  ]
+  return witnesses.find((t) => t !== undefined && !used.has(Math.fround(t)))
+}
+
 // Keep selection independent of frame count. Key alignment can make a denser
 // bake fail where a smaller one passed, so binary search is unsound.
 export async function optimizeMotion(
@@ -51,7 +89,10 @@ export async function optimizeMotion(
   input: z.input<typeof options>,
   module?: WebAssembly.Module,
 ) {
-  const { candidates, geometry, gaps, support, trajectory, duration, ...capture } = options.parse(input)
+  const { candidates, geometry, gaps, maxRefinements, support, trajectory, duration, ...capture } =
+    options.parse(input)
+  if (maxRefinements && !gaps && !trajectory)
+    throw Error('Specify gaps or trajectory for local refinement')
   if (!geometry && !gaps && !support && !trajectory)
     throw Error('Choose geometry or support checks, gap limits or a source trajectory')
   const compare = trajectory
@@ -66,15 +107,18 @@ export async function optimizeMotion(
   if (trajectory)
     for (const name of trajectory.objects) if (!rotating.includes(name)) rotating.push(name)
   const results = []
-  let winner: { fps: number; bytes: number; sha256: string } | undefined
-  for (const fps of candidates) {
+  type Attempt = { fps: number; extraTimes?: number[] }
+  let winner: (Attempt & { bytes: number; sha256: string }) | undefined
+  const attempts: Attempt[] = candidates.map((fps) => ({ fps }))
+  for (const attempt of attempts) {
+    const { fps, extraTimes = [] } = attempt
     try {
-      const motion = { fps, duration }
+      const motion = { ...attempt, duration }
       // An authored full turn can disappear entirely during coarse baking.
       // Check the source before the GLB can lose those intermediate poses.
       if (rotating.length && !frame.scene.physics) {
         const settings = bakeSettings(frame.scene, motion, capture)
-        rotationObserver(frame.scene, rotating, sampleTimes(settings.duration, fps), false)
+        rotationObserver(frame.scene, rotating, bakeTimes(settings), false)
       }
       const bytes = await glb(frame, { ...capture, motion })
       const distances = gaps ? await auditGlbGaps(bytes, gaps, module) : undefined
@@ -98,7 +142,7 @@ export async function optimizeMotion(
         }
       }
       const candidate = {
-        fps,
+        ...attempt,
         bytes: bytes.byteLength,
         sha256: audit?.sha256 ?? path?.sha256 ?? distances?.sha256 ?? sha256(bytes),
         ...(distances && {
@@ -128,6 +172,18 @@ export async function optimizeMotion(
       }
       results.push(candidate)
       if (
+        (distances?.passed === false || path?.passed === false) &&
+        extraTimes.length < maxRefinements
+      ) {
+        const next = refinementTime(
+          distances,
+          path,
+          bakeTimes(bakeSettings(frame.scene, motion, capture)),
+        )
+        if (next !== undefined)
+          attempts.push({ fps, extraTimes: [...extraTimes, next].sort((a, b) => a - b) })
+      }
+      if (
         candidate.passed &&
         (!winner ||
           candidate.bytes < winner.bytes ||
@@ -136,7 +192,7 @@ export async function optimizeMotion(
         winner = candidate
     } catch (error) {
       if (!(error instanceof MotionSamplingError)) throw error
-      results.push({ fps, passed: false as const, error: error.message })
+      results.push({ ...attempt, passed: false as const, error: error.message })
     }
   }
   return {
@@ -145,7 +201,14 @@ export async function optimizeMotion(
       ? {
           bytes: winner.bytes,
           sha256: winner.sha256,
-          options: { ...capture, motion: { fps: winner.fps, duration } },
+          options: {
+            ...capture,
+            motion: {
+              fps: winner.fps,
+              duration,
+              ...(winner.extraTimes && { extraTimes: winner.extraTimes }),
+            },
+          },
         }
       : null,
     results,

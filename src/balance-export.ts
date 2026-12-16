@@ -29,6 +29,7 @@ export const balanceExportShape = {
   support: optimizeMotionShape.support.unwrap(),
   trajectory: optimizeMotionShape.trajectory,
   gaps: optimizeMotionShape.gaps,
+  maxRefinements: optimizeMotionShape.maxRefinements,
   candidates: optimizeMotionShape.candidates,
   reservesMm: z
     .array(z.number().positive())
@@ -83,6 +84,7 @@ export async function balanceExport(scene: Scene, input: z.input<typeof schema>)
     support,
     trajectory,
     gaps,
+    maxRefinements,
     candidates,
     reservesMm,
     timeScales,
@@ -176,6 +178,7 @@ export async function balanceExport(scene: Scene, input: z.input<typeof schema>)
         support: { ...checks, rates },
         trajectory: path,
         gaps,
+        maxRefinements,
         candidates,
       })
       if (!delivery.selected && timeScale === 1 && reserveMm === 0 && !window) {

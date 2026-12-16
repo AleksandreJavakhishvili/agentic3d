@@ -508,3 +508,42 @@ test('GLB clearance uses moving morph vertices on native and WebAssembly', async
   assert.ok(Math.abs(Math.min(...distances) - closest!.distance) < 1e-5)
   assert.ok(Math.abs(Math.max(...distances) - farthest!.distance) < 1e-5)
 })
+
+test('a missing swing apex is restored even when lateral travel peaks at landing', async () => {
+  const frame = evaluate({
+    ...mesh,
+    parts: { foot: { shape: 'box', material: 'clay', dimensions: [2, 2, 2], position: [0, 0, 0] } },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.foot.position',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 0.25, value: [4, 0, 1] },
+            { time: 1, value: [16, 0, 0] },
+          ],
+        },
+      ],
+    },
+  })
+  const pin = { object: 'foot', vertex: 0, start: 0, end: 1, minRiseMm: 1, toleranceMm: 0.001 }
+  const trajectory = { objects: ['foot'], pins: [pin], hz: 12, toleranceMm: 2 }
+  const settings = { trajectory, candidates: [1], maxRefinements: 1 }
+  const search = await optimizeMotion(frame, settings)
+  assert.deepEqual(search.selected?.options.motion.extraTimes, [0.25])
+  const initial = search.results[0]
+  assert.ok('trajectory' in initial)
+  const failure = initial.trajectory!.firstFailedPin!
+  assert.equal(failure.source.worstTime, 1)
+  assert.equal(failure.source.riseTime, 0.25)
+  assert.equal(failure.source.passed, true)
+  assert.equal(failure.delivered.passed, false)
+  assert.deepEqual(await optimizeMotion(frame, settings, wasm), search)
+  const impossible = await optimizeMotion(frame, {
+    ...settings,
+    trajectory: { ...trajectory, pins: [{ ...pin, minRiseMm: 2 }] },
+  })
+  assert.equal(impossible.selected, null)
+  assert.equal(impossible.results.length, 1)
+})
