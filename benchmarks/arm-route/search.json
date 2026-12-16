@@ -1027,6 +1027,18 @@
         "fps": 24,
         "bytes": 523752,
         "sha256": "f982119d7fb8d27714dc364cfa6d577b00a468b408ae84dcf3c91949e4953393",
+        "selfContact": {
+          "passed": true,
+          "maxDepth": 10,
+          "duration": 2,
+          "sha256": "f982119d7fb8d27714dc364cfa6d577b00a468b408ae84dcf3c91949e4953393",
+          "results": [
+            {
+              "object": "arm",
+              "status": "clear"
+            }
+          ]
+        },
         "gaps": {
           "passed": true,
           "hz": 48,
@@ -1127,6 +1139,18 @@
         "fps": 48,
         "bytes": 914348,
         "sha256": "64fdd291e44c09b538a9fbc7118fb12ed22cb20d7bdd9147f22c3894b911c9cf",
+        "selfContact": {
+          "passed": true,
+          "maxDepth": 10,
+          "duration": 2,
+          "sha256": "64fdd291e44c09b538a9fbc7118fb12ed22cb20d7bdd9147f22c3894b911c9cf",
+          "results": [
+            {
+              "object": "arm",
+              "status": "clear"
+            }
+          ]
+        },
         "gaps": {
           "passed": true,
           "hz": 48,

@@ -204,11 +204,23 @@ function prepare(frame: Frame, input: Options, module?: WebAssembly.Module) {
 }
 
 const checks = z.strictObject(routeCheckShape)
-export function verifyRoute(frame: Frame, input: z.output<typeof checks>, module?: WebAssembly.Module) {
+export function verifyRoute(
+  frame: Frame,
+  input: z.output<typeof checks>,
+  module?: WebAssembly.Module,
+  limb?: string,
+) {
   const { pairs, hz, maxDepth, candidates, maxRefinements, trajectory, support } = input
   return optimizeMotion(
     frame,
-    { gaps: { pairs, hz, maxDepth, continuous: true }, candidates, maxRefinements, trajectory, support },
+    {
+      selfContact: limb ? { objects: [limb], maxDepth } : undefined,
+      gaps: { pairs, hz, maxDepth, continuous: true },
+      candidates,
+      maxRefinements,
+      trajectory,
+      support,
+    },
     module,
   )
 }

@@ -230,10 +230,7 @@ async function decodePlayback(
     const index = (id: string) => nodes.get(objects.get(id)!)!
     return { chunks, index }
   }
-  const morphs = new Map<
-    string,
-    { targets: Float32Array[]; times: ArrayLike<number>; values: ArrayLike<number>; step: boolean }
-  >()
+  const morphs = new Map<string, MorphTrack>()
   let budget = 2_000_000
   if (allowMorph)
     for (const [id, node] of objects) {
@@ -274,11 +271,28 @@ async function decodePlayback(
         throw Error('Invalid morph weights: ' + id)
       morphs.set(id, { targets, times, values, step: sampler?.getInterpolation() === 'STEP' })
     }
-  return { duration, keys, model, packet, morphs }
+  function requireInvertibleScale() {
+    for (const node of nodes.keys()) {
+      const channel = tracks.get(node)?.get('scale')
+      const values = channel ? channel.getOutput()?.getArray() : node.getScale()
+      if (!values?.length || values.length % 3) throw Error('Invalid scale channel')
+      for (let i = 0; i < values.length; i++) {
+        if (
+          !Number.isFinite(values[i]) ||
+          values[i] === 0 ||
+          (i >= 3 &&
+            channel?.getInterpolation() !== 'STEP' &&
+            Math.sign(values[i]) !== Math.sign(values[i - 3]))
+        )
+          throw Error('Self-contact requires invertible scales: ' + node.getName())
+      }
+    }
+  }
+  return { duration, keys, model, packet, morphs, requireInvertibleScale }
 }
 
 function playbackPacket(
-  kernel: 'gap_intervals_v1' | 'playback_v1' | 'morph_v1',
+  kernel: 'self_sweep_v1' | 'gap_intervals_v1' | 'playback_v1' | 'morph_v1',
   chunks: ArrayLike<number>[],
   module: WebAssembly.Module | undefined,
   reserve: number,
@@ -403,6 +417,70 @@ export async function playbackFrames(
   }
 }
 
+type MorphTrack = {
+  targets: Float32Array[]
+  times: ArrayLike<number>
+  values: ArrayLike<number>
+  step: boolean
+}
+function appendMorph(chunks: ArrayLike<number>[], morph: MorphTrack) {
+  chunks.push(...morph.targets, [morph.times.length, Number(morph.step)], morph.times, morph.values)
+}
+export const selfSweepOptions = z.strictObject({
+  objects: z
+    .array(name)
+    .min(1)
+    .max(128)
+    .refine((a) => new Set(a).size === a.length, 'Choose distinct objects'),
+  maxDepth: z.int().min(0).max(20).default(12),
+})
+
+export async function auditGlbSelfContact(
+  bytes: Uint8Array,
+  input: z.input<typeof selfSweepOptions>,
+  module?: WebAssembly.Module,
+) {
+  const { objects, maxDepth } = selfSweepOptions.parse(input)
+  const { model, morphs, duration, requireInvertibleScale } = await decodePlayback(
+    bytes,
+    new Set(objects),
+    module,
+    true,
+  )
+  requireInvertibleScale()
+  const results = objects.map((object) => {
+    const { positions, indices } = model.meshes[model.objects[object].mesh]
+    const morph = morphs.get(object)
+    const chunks: ArrayLike<number>[] = [
+      [maxDepth, morph?.targets.length ?? 0, positions.length, indices.length],
+      positions,
+      indices,
+    ]
+    if (morph) appendMorph(chunks, morph)
+    else chunks.push([1, 1, 0])
+    const batch = playbackPacket('self_sweep_v1', chunks, module, 0)
+    if (batch.run()) throw Error('Invalid self-contact mesh or motion exceeds sweep limits: ' + object)
+    const [code, a, b, start, end, time] = batch.packet
+    const status = code > 0 ? 'clear' : code === 0 ? 'unresolved' : b < 0 ? 'collapse' : 'contact'
+    return {
+      object,
+      status,
+      ...(code <= 0 && {
+        interval: [start, end],
+        ...(a >= 0 && { faces: b >= 0 ? [a, b] : [a] }),
+        ...(time >= 0 && { sample: time }),
+      }),
+    }
+  })
+  return {
+    passed: results.every((r) => r.status === 'clear'),
+    maxDepth,
+    duration,
+    sha256: sha256(bytes),
+    results,
+  }
+}
+
 export function intervalPacket(
   chunks: ArrayLike<number>[],
   model: IndexedModel,
@@ -410,7 +488,7 @@ export function intervalPacket(
   index: (name: string) => number,
   pairs: { first: string; second: string; min?: number; max?: number }[],
   module?: WebAssembly.Module,
-  morphs?: Awaited<ReturnType<typeof decodePlayback>>['morphs'],
+  morphs?: Map<string, MorphTrack>,
 ) {
   const keys = [...new Set(names.map((name) => model.objects[name].mesh))]
   chunks.push([keys.length, names.length])
@@ -421,8 +499,7 @@ export function intervalPacket(
   for (const name of names) {
     const morph = morphs?.get(name)
     chunks.push([index(name), keys.indexOf(model.objects[name].mesh), morph?.targets.length ?? 0])
-    if (morph)
-      chunks.push(...morph.targets, [morph.times.length, Number(morph.step)], morph.times, morph.values)
+    if (morph) appendMorph(chunks, morph)
   }
   for (const p of pairs)
     chunks.push([names.indexOf(p.first), names.indexOf(p.second), p.min ?? 0, p.max ?? -1])

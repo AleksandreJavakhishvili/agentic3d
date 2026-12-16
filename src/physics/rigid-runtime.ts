@@ -25,6 +25,7 @@ type FixedKernel =
   | 'contact_swing_v1'
   | 'skin_world_v1'
   | 'self_contact_v1'
+  | 'self_sweep_v1'
   | 'skin_v1'
   | 'visibility_v1'
   | 'screen_lod_v1'

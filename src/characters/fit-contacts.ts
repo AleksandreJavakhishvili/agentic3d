@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { id } from '../id.js'
 import { sampleTimes } from '../clip.js'
 import { bakeSchema, bakeSettings } from '../glb-motion.js'
+import { auditGlbSelfContact } from '../playback-audit.js'
 import { glb } from '../glb.js'
 import { fixedBatch } from '../physics/rigid-runtime.js'
 import { evaluate, patch } from '../scene.js'
@@ -191,6 +192,7 @@ export async function fitContacts(
   const changes = { rigs, ...(moving && animation ? { animation: { ...animation, tracks } } : {}) }
   const check = async (f: Frame) => {
     const bytes = await glb(f, { motion, shot: false })
+    const selfContact = await auditGlbSelfContact(bytes, { objects }, module)
     const report = await auditGlbTrajectory(
       f,
       bytes,
@@ -204,7 +206,8 @@ export async function fitContacts(
       return { object: point.object, vertex: point.vertex, ...point[kind] }
     }
     return {
-      passed: report.passed,
+      passed: report.passed && selfContact.passed,
+      selfContact,
       sha256: report.sha256,
       samples: report.sampleCount,
       source: worst('source'),

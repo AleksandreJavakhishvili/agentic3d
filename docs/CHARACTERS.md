@@ -377,6 +377,22 @@ The SDK also accepts `retimeAnimation(scene, 1.125, { start: 0.625, end: 0.875 }
 
 The walking example compares that local correction with a uniform stretch to exactly the same 1.03125 seconds. Both use 64 and 96 fps candidates, the same support thresholds and 112 stance pins. The local 96 fps bake passes, while both uniform candidates miss contact tolerances. Inspect `local-timing.json`, `uniform-timing.json`, `local.json`, `local.glb` and `local.html` for the decisions and playback. This comparison tests one motion and those candidate rates.
 
+### Check self-contact between exported keys
+
+Use `audit_glb_self_contact` with `revision`, `motion`, `shot: false` and `objects` to check a fresh bake. To inspect an existing GLB through the SDK, call the checker directly.
+
+```ts
+const report = await auditGlbSelfContact(bytes, { objects: ['arm'], maxDepth: 12 })
+```
+
+Rust checks each LINEAR morph interval for triangle collapse and contact between faces with no shared vertex index. STEP uses only the held poses. A half-turn of the wrist can produce valid endpoints while the interpolated mesh flattens halfway through. The checker subdivides intervals when it cannot establish separation or rule out collapse. Choose a depth from 0 to 20, default 12.
+
+Only `clear` passes. Inspect `interval`, face indices in `faces` and the measured time in `sample` when available. A `contact` or `collapse` witness can occur after the earliest failure. An `unresolved` result means the numerical search ran out of depth or work without clearing the interval. It does not establish a collision.
+
+Use up to 128 distinct objects with one indexed triangle primitive each and invertible transforms throughout playback. The check covers rigid meshes and baked morphs. Bone animation needs baking first. Split seams with duplicate positions may register contact. Adjacent faces, pin drift and contact across objects need separate checks. The result applies to the encoded geometry and interpolation under floating-point arithmetic. Keep the source rig checks too.
+
+Set `selfContact: { objects: ['arm'] }` on `optimize_motion` or `balance_export` to require this check. The limb router includes it for the routed limb, and `fit_contacts` checks the selected objects before and after correction. See the [arm export results](../benchmarks/arm-route/search.json).
+
 ### Select a motion export
 
 Include [surface gap limits](MODELING.md#check-clearance-after-export) when attachments pass near other meshes. For example, `gaps: { continuous: true, hz: 96, pairs: [{ first: 'visor', second: 'collar', min: 0.2 }] }` checks for 0.2 mm of clearance on each candidate, including the motion between samples. Check the failing interval and nearest points before changing the pose. Use either `balance_export` or `optimize_motion`.
@@ -403,7 +419,7 @@ To include spin torque, supply a nine-number `inertiaKgMm2` on a load. Use a sym
 
 ### Restore motion lost during export
 
-Set `maxRefinements` on `optimize_motion` or `balance_export` to allow 1–8 extra source poses per candidate rate. The default is zero. Supply `trajectory`, `gaps` or both. For example, compare the [Pip turn](../benchmarks/pip/README.md#head-turn-and-support-benchmark) ear and nose tracks with the following SDK call.
+Set `maxRefinements` on `optimize_motion` or `balance_export` to allow 1–8 extra source poses per candidate rate. The default is zero. Supply at least one of `trajectory`, `gaps` and `selfContact`. For example, compare the [Pip turn](../benchmarks/pip/README.md#head-turn-and-support-benchmark) ear and nose tracks with the following SDK call.
 
 ```js
 const search = await optimizeMotion(frame, {
@@ -418,7 +434,7 @@ const search = await optimizeMotion(frame, {
 if (search.selected) console.log(search.selected.options.motion)
 ```
 
-The optimizer tries the regular grids first. A retry adds one time from a measured clearance violation, failed pin, peak vertex error or unresolved clearance interval, in that priority order. For example, a missing swing apex uses the source peak height time. A foot dipping below the anchor uses the exported peak drop time. Rust reports these times as `riseTime` and `dropTime` separately from the largest overall displacement at `worstTime`. Source pin failures stop refinement because inserting keys cannot repair the reference.
+The optimizer tries the regular grids first. A retry first tries the self-contact witness time or the midpoint of an unresolved face interval. Otherwise it adds one time from a measured clearance violation, failed pin, peak vertex error or unresolved clearance interval, in that priority order. For example, a missing swing apex uses the source peak height time. A foot dipping below the anchor uses the exported peak drop time. Rust reports these times as `riseTime` and `dropTime` separately from the largest overall displacement at `worstTime`. Source pin failures stop refinement because inserting keys cannot repair the reference.
 
 Each retry samples the original source, bakes the entire clip and runs all requested checks again. Geometry and support remain acceptance checks. They do not trigger additional keys on their own. The results include failed attempts. Expect additional compute time. The optimizer selects the smallest passing file among those tried. A passing result only covers the specified checks.
 

@@ -66,7 +66,12 @@ import {
 } from './motion.js'
 import { captureShape } from './timeline.js'
 import { glb } from './glb.js'
-import { auditGlbMotion, playbackShape } from './playback-audit.js'
+import {
+  auditGlbMotion,
+  playbackShape,
+  auditGlbSelfContact,
+  selfSweepOptions,
+} from './playback-audit.js'
 import { bakeSchema } from './glb-motion.js'
 import { compareRevisions, reviewEdit, revisionResponse, selectFields } from './revisions.js'
 import { qualityShape, renderDimensions } from './tracer.js'
@@ -916,6 +921,14 @@ export const commands = {
         revision: record.revision,
         ...(await optimizeMotion(evaluate(variant(record.scene, changes)), input)),
       }
+    },
+  ),
+  audit_glb_self_contact: command(
+    'Check selected animated GLB surfaces for collapse or nonadjacent triangle contact over every morph interval. Unresolved intervals fail.',
+    { ...playbackInput, ...selfSweepOptions.shape },
+    async (store, args) => {
+      const { revision, bytes, checks } = await bakeForAudit(store, args)
+      return { revision, ...(await auditGlbSelfContact(bytes, checks)) }
     },
   ),
   audit_glb_gaps: command(

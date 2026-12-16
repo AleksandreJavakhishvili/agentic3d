@@ -191,3 +191,53 @@ test('a moving shoulder and an existing pole preserve anchored contacts outside 
   assert.ok(chosen.trajectory.holds.maxSourceDriftMm < 1e-9)
   assert.ok(chosen.trajectory.holds.maxPlaybackDriftMm < 0.001)
 })
+
+test('export checks the interpolated wrist mesh, including a half-turn lost in a coarse bake', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const twist = {
+    ...scene,
+    rigs: { arm: { ...scene.rigs.arm, target: [5, 0, 0] } },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'rigs.arm.tipRotation',
+          keys: [
+            { time: 0, value: [-90, 0, 0] },
+            { time: 1, value: [90, 0, 0] },
+          ],
+        },
+      ],
+    },
+  }
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Wrist turn',
+    scene: JSON.parse(JSON.stringify(twist)),
+  })
+  const selfContact = { objects: ['arm'] }
+  const coarse = await studio.call('audit_glb_self_contact', {
+    revision,
+    ...selfContact,
+    motion: { fps: 1 },
+    shot: false,
+  })
+  assert.equal(coarse.results[0].status, 'unresolved')
+  assert.equal(coarse.results[0].interval?.[1], 0.5)
+  assert.equal(coarse.passed, false)
+  const result = await studio.call('optimize_motion', {
+    revision,
+    selfContact,
+    candidates: [1, 2],
+    maxRefinements: 1,
+  })
+  assert.deepEqual(
+    result.results.map((r) => r.passed),
+    [false, true, true],
+  )
+  const retry = result.results[2]
+  assert.ok(retry.extraTimes && Math.abs(retry.extraTimes[0] - 0.5) < 0.001)
+  assert.equal(result.results[0].passed, false)
+  assert.ok(result.selected)
+})

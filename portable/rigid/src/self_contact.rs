@@ -7,79 +7,105 @@ use crate::triangle_tree::{build, edges, surface, Face, Node};
 
 // Triangle SAT, including in-plane edge normals for coplanar triangles.
 // Translate before projecting to reduce cancellation far from the origin.
-fn touches(a: [V; 3], b: [V; 3]) -> bool {
-    let origin = a[0];
-    let a = a.map(|x| sub(x, origin));
-    let b = b.map(|x| sub(x, origin));
+pub(crate) mod sweep;
+type Triangle = [V; 3];
+
+fn axes(a: Triangle, b: Triangle, mut test: impl FnMut(V) -> bool) -> bool {
     let u = edges(a);
     let v = edges(b);
     let n = cross(u[0], u[1]);
     let m = cross(v[0], v[1]);
-    // Near coplanarity the signed projections can cancel almost completely.
-    // Bound dot-product roundoff before cancellation, in the translated frame.
-    let extent = a
-        .iter()
-        .chain(&b)
-        .flatten()
-        .fold(0f64, |s, x| s.max(x.abs()));
-    let overlaps = |axis: V| {
-        let interval = |points: [V; 3]| {
+    test(n)
+        && test(m)
+        && u.iter().all(|&x| v.iter().all(|&y| test(cross(x, y))))
+        && u.iter().all(|&x| test(cross(n, x)))
+        && v.iter().all(|&x| test(cross(m, x)))
+}
+
+struct Projection {
+    a: Triangle,
+    b: Triangle,
+    slack: f64,
+}
+impl Projection {
+    fn new(a: Triangle, b: Triangle) -> Self {
+        let origin = a[0];
+        let a = a.map(|x| sub(x, origin));
+        let b = b.map(|x| sub(x, origin));
+        let extent = a
+            .iter()
+            .chain(&b)
+            .flatten()
+            .fold(0f64, |s, x| s.max(x.abs()));
+        Self {
+            a,
+            b,
+            slack: 64. * f64::EPSILON * extent,
+        }
+    }
+    fn order(&self, axis: V) -> i8 {
+        let interval = |points: Triangle| {
             let [x, y, z] = points.map(|p| dot(&axis, &p));
             (x.min(y).min(z), x.max(y).max(z))
         };
-        let (l, r) = interval(a);
-        let (s, t) = interval(b);
-        let slack = 64. * f64::EPSILON * extent * axis.iter().map(|x| x.abs()).sum::<f64>();
-        l <= t + slack && s <= r + slack
-    };
-    overlaps(n)
-        && overlaps(m)
-        && u.iter().all(|&x| v.iter().all(|&y| overlaps(cross(x, y))))
-        && u.iter().all(|&x| overlaps(cross(n, x)))
-        && v.iter().all(|&y| overlaps(cross(m, y)))
+        let (l, r) = interval(self.a);
+        let (s, t) = interval(self.b);
+        let slack = self.slack * axis.iter().map(|x| x.abs()).sum::<f64>();
+        if l > t + slack {
+            1
+        } else if s > r + slack {
+            -1
+        } else {
+            0
+        }
+    }
+}
+fn touches(a: Triangle, b: Triangle) -> bool {
+    let projection = Projection::new(a, b);
+    axes(projection.a, projection.b, |axis| {
+        projection.order(axis) == 0
+    })
 }
 
 struct Query<'a> {
-    xyz: &'a [f64],
     faces: &'a [Face],
     nodes: &'a [Node],
-    budget: usize,
-    count: usize,
-    first: Option<(usize, usize)>,
 }
 impl Query<'_> {
-    fn visit(&mut self, i: usize, j: usize) -> Result<(), i32> {
+    fn visit(
+        &self,
+        i: usize,
+        j: usize,
+        budget: &mut usize,
+        test: &mut impl FnMut(&Face, &Face, &mut usize) -> Result<(), i32>,
+    ) -> Result<(), i32> {
         let (a, b) = (&self.nodes[i], &self.nodes[j]);
         if !a.bounds.overlaps(b.bounds) {
             return Ok(());
         }
         if i == j {
             if let Some([x, y]) = a.children {
-                self.visit(x, x)?;
-                self.visit(x, y)?;
-                return self.visit(y, y);
+                self.visit(x, x, budget, test)?;
+                self.visit(x, y, budget, test)?;
+                return self.visit(y, y, budget, test);
             }
         } else if let Some([x, y]) = a.children {
-            self.visit(x, j)?;
-            return self.visit(y, j);
+            self.visit(x, j, budget, test)?;
+            return self.visit(y, j, budget, test);
         } else if let Some([x, y]) = b.children {
-            self.visit(i, x)?;
-            return self.visit(i, y);
+            self.visit(i, x, budget, test)?;
+            return self.visit(i, y, budget, test);
         }
         for k in a.start..a.end {
             let left = &self.faces[k];
             for right in &self.faces[if i == j { k + 1 } else { b.start }..b.end] {
-                self.budget = self.budget.checked_sub(1).ok_or(-2)?;
+                *budget = budget.checked_sub(1).ok_or(-2)?;
                 if !left.bounds.overlaps(right.bounds)
                     || left.indices.iter().any(|v| right.indices.contains(v))
                 {
                     continue;
                 }
-                if touches(left.points(self.xyz), right.points(self.xyz)) {
-                    self.count += 1;
-                    let pair = (left.id.min(right.id), left.id.max(right.id));
-                    self.first = Some(self.first.map_or(pair, |old| old.min(pair)));
-                }
+                test(left, right, budget)?;
             }
         }
         Ok(())
@@ -101,17 +127,22 @@ fn check(mut input: &[f64]) -> Result<[f64; 4], i32> {
     let (mut faces, collapsed) = surface(xyz, indices, false);
     let mut nodes = Vec::new();
     let root = build(&mut nodes, &mut faces, 0);
-    let mut q = Query {
-        xyz,
+    let q = Query {
         faces: &faces,
         nodes: &nodes,
-        count: 0,
-        first: None,
-        budget: 20_000_000,
     };
-    q.visit(root, root)?;
-    let (a, b) = q.first.map_or((-1., -1.), |(a, b)| (a as f64, b as f64));
-    Ok([q.count as f64, a, b, collapsed as f64])
+    let mut count = 0;
+    let mut first: Option<(usize, usize)> = None;
+    q.visit(root, root, &mut 20_000_000, &mut |left, right, _| {
+        if touches(left.points(xyz), right.points(xyz)) {
+            count += 1;
+            let pair = (left.id.min(right.id), left.id.max(right.id));
+            first = Some(first.map_or(pair, |old| old.min(pair)));
+        }
+        Ok(())
+    })?;
+    let (a, b) = first.map_or((-1., -1.), |(a, b)| (a as f64, b as f64));
+    Ok([count as f64, a, b, collapsed as f64])
 }
 pub fn run(p: &mut [f64]) -> i32 {
     if p.len() < 6 {

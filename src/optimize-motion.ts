@@ -6,7 +6,12 @@ import { z } from 'zod'
 import { sha256 } from './digest.js'
 import { glb } from './glb.js'
 import { bakeRate, bakeSchema, bakeSettings, bakeTimes } from './glb-motion.js'
-import { auditGlbMotion, playbackShape } from './playback-audit.js'
+import {
+  auditGlbMotion,
+  playbackShape,
+  auditGlbSelfContact,
+  selfSweepOptions,
+} from './playback-audit.js'
 import { aspectSchema } from './shot.js'
 import { auditGlbSupport, glbSupportShape } from './support-audit.js'
 import { captureShape } from './timeline.js'
@@ -29,13 +34,14 @@ export const optimizeMotionShape = {
     .optional()
     .describe('Check selected vertices against source motion independently of bake rate.'),
   gaps: glbGapOptions.optional(),
+  selfContact: selfSweepOptions.optional(),
   maxRefinements: z
     .int()
     .min(0)
     .max(8)
     .default(0)
     .describe(
-      'Maximum additional source keys per rate. Retry clearance or trajectory failures at measured witness times.',
+      'Maximum additional source keys per rate. Retry clearance, self-contact or trajectory failures near the reported times.',
     ),
   geometry: z.strictObject(playbackShape).optional(),
   support: z
@@ -57,6 +63,7 @@ const options = z.strictObject(optimizeMotionShape)
 function refinementTime(
   report: Awaited<ReturnType<typeof auditGlbGaps>> | undefined,
   path: Awaited<ReturnType<typeof auditGlbTrajectory>> | undefined,
+  sweep: Awaited<ReturnType<typeof auditGlbSelfContact>> | undefined,
   times: number[],
 ) {
   const used = new Set(times.map(Math.fround))
@@ -65,6 +72,9 @@ function refinementTime(
   const errors =
     path?.results.filter((r) => r.failures).sort((a, b) => b.maxErrorMm - a.maxErrorMm) ?? []
   const witnesses = [
+    ...(sweep?.results.map(
+      (r) => r.sample ?? (r.interval && r.faces ? (r.interval[0] + r.interval[1]) / 2 : undefined),
+    ) ?? []),
     ...intervals.filter((r) => r.status === 'violation').map((r) => r.witness?.sample),
     ...(report?.results.map((r) => r.firstFailure?.sample) ?? []),
     ...(path?.contacts
@@ -89,12 +99,21 @@ export async function optimizeMotion(
   input: z.input<typeof options>,
   module?: WebAssembly.Module,
 ) {
-  const { candidates, geometry, gaps, maxRefinements, support, trajectory, duration, ...capture } =
-    options.parse(input)
-  if (maxRefinements && !gaps && !trajectory)
-    throw Error('Specify gaps or trajectory for local refinement')
-  if (!geometry && !gaps && !support && !trajectory)
-    throw Error('Choose geometry or support checks, gap limits or a source trajectory')
+  const {
+    candidates,
+    geometry,
+    gaps,
+    selfContact,
+    maxRefinements,
+    support,
+    trajectory,
+    duration,
+    ...capture
+  } = options.parse(input)
+  if (maxRefinements && !gaps && !selfContact && !trajectory)
+    throw Error('Specify gaps, self-contact or trajectory for local refinement')
+  if (!geometry && !gaps && !selfContact && !support && !trajectory)
+    throw Error('Choose geometry or support checks, gap limits, self-contact or a source trajectory')
   const compare = trajectory
     ? await prepareTrajectory(frame, {
         ...trajectory,
@@ -121,6 +140,7 @@ export async function optimizeMotion(
         rotationObserver(frame.scene, rotating, bakeTimes(settings), false)
       }
       const bytes = await glb(frame, { ...capture, motion })
+      const sweep = selfContact ? await auditGlbSelfContact(bytes, selfContact, module) : undefined
       const distances = gaps ? await auditGlbGaps(bytes, gaps, module) : undefined
       const audit = geometry ? await auditGlbMotion(bytes, geometry, module) : undefined
       const path = await compare?.(bytes, module)
@@ -145,7 +165,8 @@ export async function optimizeMotion(
       const candidate = {
         ...attempt,
         bytes: bytes.byteLength,
-        sha256: audit?.sha256 ?? path?.sha256 ?? distances?.sha256 ?? sha256(bytes),
+        sha256: audit?.sha256 ?? path?.sha256 ?? distances?.sha256 ?? sweep?.sha256 ?? sha256(bytes),
+        ...(sweep && { selfContact: sweep }),
         ...(distances && {
           gaps: {
             passed: distances.passed,
@@ -155,6 +176,7 @@ export async function optimizeMotion(
           },
         }),
         passed:
+          (sweep?.passed ?? true) &&
           (distances?.passed ?? true) &&
           failed.length === 0 &&
           (path?.passed ?? true) &&
@@ -180,12 +202,13 @@ export async function optimizeMotion(
       }
       results.push(candidate)
       if (
-        (distances?.passed === false || path?.passed === false) &&
+        (sweep?.passed === false || distances?.passed === false || path?.passed === false) &&
         extraTimes.length < maxRefinements
       ) {
         const next = refinementTime(
           distances,
           path,
+          sweep,
           bakeTimes(bakeSettings(frame.scene, motion, capture)),
         )
         if (next !== undefined)

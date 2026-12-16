@@ -159,7 +159,7 @@ export async function routeLimb(
       })
       continue
     }
-    const delivery = await verifyRoute(candidate, input, module)
+    const delivery = await verifyRoute(candidate, input, module, name)
     lastExport = delivery
     attempts.push({ degrees, status: delivery.passed ? 'passed' : 'export-failed' })
     if (delivery.passed)
