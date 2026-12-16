@@ -3,6 +3,7 @@ mod animation;
 pub(crate) use animation::sample;
 mod asset;
 mod generators;
+mod plate;
 pub(crate) use generators::{describe_generators, normalize};
 pub mod glb;
 pub mod render;
@@ -86,7 +87,7 @@ struct Scene {
     #[serde(default, deserialize_with = "records")]
     assets: Names<Asset>,
     #[serde(default, deserialize_with = "records")]
-    shapes: Names<generators::Diamond>,
+    shapes: Names<generators::Profile>,
     #[serde(default, deserialize_with = "records")]
     parts: Names<Part>,
     camera: Object<Camera>,
@@ -304,12 +305,15 @@ impl Scene {
                     return Err(format!("Missing mesh asset for {name}"));
                 }
             } else if p.shape == Shape::Procedural {
-                if !p
+                let profile = p
                     .asset
                     .as_ref()
-                    .is_some_and(|key| self.shapes.contains_key(key))
-                {
-                    return Err(format!("Missing procedural asset for {name}"));
+                    .and_then(|key| self.shapes.get(key))
+                    .ok_or_else(|| format!("Missing procedural asset for {name}"))?;
+                if let generators::Profile::Plate(plate) = profile {
+                    if plate.size != p.dimensions {
+                        return Err(format!("Plate dimensions must match size for {name}"));
+                    }
                 }
             } else if p.asset.is_some() {
                 return Err(format!("Unexpected asset on primitive {name}"));

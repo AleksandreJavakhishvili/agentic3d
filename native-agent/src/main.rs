@@ -127,7 +127,7 @@ fn tools() -> Vec<Value> {
         ),
         (
             "replace",
-            "Commit a complete scene with assembly, eternity-band or torus generator, diamond shapes or indexed assets.",
+            "Commit a complete scene with assembly, eternity-band or torus generator, diamond cuts, drilled plates or indexed assets.",
             "scene",
             json!({"type":"object"}),
         ),

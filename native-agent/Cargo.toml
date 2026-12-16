@@ -12,6 +12,7 @@ sha2 = "0.10"
 png = "0.17"
 base64 = "0.22"
 rusqlite = { version = "0.37", features = ["bundled"] }
+earcutr = "0.5"
 
 [profile.release]
 lto = true

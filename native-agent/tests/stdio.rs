@@ -323,3 +323,19 @@ fn animated_revision_without_node() {
     assert_eq!(cli("inspect", json!({"revision":2}))["scene"], scene);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn plate_without_node() {
+    let home = workspace();
+    let source = include_str!("../../examples/flange.json");
+    let scene: Value = serde_json::from_str(source).unwrap();
+    let save = json!({"base":1,"label":"Flange","scene":scene});
+    let saved: Value =
+        serde_json::from_str(&run(&home, &["replace", "-"], &save.to_string())).unwrap();
+    assert_eq!(saved["scene"]["shapes"], scene["shapes"]);
+    let export: Value = serde_json::from_str(&run(&home, &["export_glb", "{}"], "")).unwrap();
+    let direct: Value = serde_json::from_str(&run(&home, &["compile_glb"], source)).unwrap();
+    let bytes = |v: &Value| fs::read(v["asset"].as_str().unwrap()).unwrap();
+    assert_eq!(bytes(&direct), bytes(&export));
+    fs::remove_dir_all(home).unwrap();
+}

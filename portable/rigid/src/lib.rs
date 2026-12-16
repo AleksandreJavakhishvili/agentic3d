@@ -655,7 +655,7 @@ mod crossing;
 mod geometry;
 mod groom;
 mod loft;
-mod plate;
+use agentic3d_geometry::plate;
 mod pair_reference;
 mod rolling_reference;
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]

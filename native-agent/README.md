@@ -113,3 +113,16 @@ OBJ accepts triangles and planar convex faces with up to 256 corners. Negative i
 Inline assets use flat `positions` and zero-based `indices` arrays with optional per-vertex `normals`. Each axis is centered and fitted to the part dimensions. Flat axes stay flat. Set `reference` with `min` and `extent` to keep the normalization fixed across edits. Triangles must survive conversion to 32-bit positions.
 
 Use `audit_meshes` with optional `changes.assets` to preview replacements without committing. Results count boundary edges, edges shared by more than two faces, winding conflicts, and supplied normals facing away from a triangle. Split indices count as distinct edges. The default page has 16 assets, with `offset` and `limit` up to 64 per page. Repair plans and subdivision evaluation still require the full host.
+
+## Drill a plate
+
+The [flange](../examples/flange.json) has a central bore and eight holes on a pitch circle. Build the native binary as above, then run from the repository root.
+
+```sh
+agent=native-agent/target/release/agentic3d
+"$agent" compile_glb < examples/flange.json
+```
+
+Use a procedural part with a matching shape of kind `plate`. Its `size` and the part’s `dimensions` must agree in millimetres. Set `round` for a disk. Each bore accepts a single center, a pitch circle or a rectangular grid. The shared [layout code](../portable/geometry/src/plate.rs) checks clearance after beveling and reports the limiting pair when the requested `minWeb` fails. Each plate supports up to 32 holes and 1,024 vertices per layer.
+
+Use `replace` and `edit` to save and revise these shapes, then `render` or `export_glb` to review them. The dedicated `add_plate` helper and STEP export still need the full host. Cap triangulation can differ across hosts.

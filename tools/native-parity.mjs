@@ -137,7 +137,14 @@ try {
       material: 'stone',
     }
   }
-  for (const fixture of [scene, band, torus, cuts]) {
+  const flange = JSON.parse(readFileSync('examples/flange.json', 'utf8'))
+  const grid = structuredClone(flange)
+  grid.shapes.part1 = {
+    kind: 'plate',
+    size: [60, 60, 5],
+    bores: [{ diameter: 4, pattern: { columns: 4, rows: 3, pitch: [9, 8] } }],
+  }
+  for (const fixture of [scene, band, torus, cuts, flange, grid]) {
     const native = compile(fixture)
     const frame = evaluate(fixture)
     const expected = new Map()

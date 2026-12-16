@@ -33,7 +33,9 @@ pub(crate) fn normalize(scene: &mut Value) -> Result<(), String> {
     }
     if let Some(shapes) = scene.get_mut("shapes").and_then(Value::as_object_mut) {
         for shape in shapes.values_mut() {
-            if shape["kind"] == "diamond" {
+            if shape["kind"] == "plate" {
+                super::plate::defaults(shape);
+            } else if shape["kind"] == "diamond" {
                 let obj = shape.as_object_mut().unwrap();
                 obj.entry("cut").or_insert(json!("round"));
                 for &(key, value) in &BAND[2..5] {
@@ -75,7 +77,6 @@ impl From<Mesh> for Geometry {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct Diamond {
-    kind: String,
     #[serde(default, deserialize_with = "super::present")]
     cut: Option<String>,
     #[serde(default, deserialize_with = "super::present")]
@@ -87,9 +88,6 @@ pub(super) struct Diamond {
 }
 impl Diamond {
     pub(super) fn geometry(&self) -> Result<Geometry, String> {
-        if self.kind != "diamond" {
-            return Err(format!("Unsupported procedural shape {}", self.kind));
-        }
         let kind = CUTS
             .iter()
             .position(|&name| name == self.cut.as_deref().unwrap_or("round"))
@@ -113,4 +111,19 @@ pub(crate) fn describe_generators() -> Value {
         json!({"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":properties,"additionalProperties":false})
     }
     json!({"assembly":schema(&[],&[]),"eternity-band":schema(&BAND,&kernel::BAND_LIMITS),"torus":schema(&TORUS,&kernel::TORUS_LIMITS)})
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub(super) enum Profile {
+    Diamond(Diamond),
+    Plate(super::plate::Plate),
+}
+impl Profile {
+    pub(super) fn geometry(&self) -> Result<Geometry, String> {
+        match self {
+            Self::Diamond(d) => d.geometry(),
+            Self::Plate(p) => p.geometry(),
+        }
+    }
 }
