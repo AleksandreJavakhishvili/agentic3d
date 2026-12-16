@@ -1,3 +1,5 @@
+// fitExcursionGlb(scene, {...settings, referenceGlb: originalBytes, compare: {checks}})
+// returns accepted bytes and audit directly. Omit referenceGlb to bake the original scene.
 // compareGlbMotion(before, after, {checks:[{objects:['body'],start:1,gain:0.65}]})
 // checks original keys. Pass the same settings as fitExcursion's compare option.
 // Use geometry.bends to constrain joint direction during fitting.
@@ -9,7 +11,7 @@ export { compareGlbMotion } from './compare-motion.js'
 // and inserts cubic samples at a higher fps multiple. For support use rates:[...] instead of hz.
 // If passed, export glb(evaluate({...scene,...fit.changes}),fit.options).
 export { smoothMotion } from './smooth-motion.js'
-export { fitExcursion } from './fit-excursion.js'
+export { fitExcursion, fitExcursionGlb } from './fit-excursion.js'
 export { routeLimb } from './characters/route-limb.js'
 export { routeMotion } from './route-motion.js'
 export { auditGlbGaps } from './gap-audit.js'

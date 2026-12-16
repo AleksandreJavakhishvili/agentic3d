@@ -103,6 +103,7 @@ const geometry = {
 const initial = await animateChains(scene, { chains: solve, fps, ...geometry })
 assert(initial.passed, JSON.stringify(initial.audit.results.filter((r) => r.failures)))
 const source = { ...scene, ...initial.changes }
+writeFileSync(file('source.json'), JSON.stringify(source) + '\n')
 const before = await glb(evaluate(source), { motion: { fps }, shot: false })
 const compare = {
   checks: [

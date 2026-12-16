@@ -1,0 +1,11 @@
+{
+  "elapsedMs": 51490,
+  "model": "gpt-6.3-astra",
+  "calls": 6,
+  "records": 7,
+  "input": 130505,
+  "cached": 115473,
+  "uncached": 15032,
+  "output": 1619,
+  "total": 132124
+}

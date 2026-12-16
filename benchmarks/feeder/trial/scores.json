@@ -1,0 +1,13 @@
+{
+  "sha256": "f906c2c2035b39e1eaa60dbe471e634f062f5e65e8c1d8e7b034b26b2f001fb6",
+  "samples": 1441,
+  "minHeightMm": 36.68344116210939,
+  "gapMm": 0.008741710231658241,
+  "levelErrorMm": 1.4210854715202004e-14,
+  "driftMm": 0,
+  "firstMm": 77,
+  "orientationMm": 2.842170943040401e-14,
+  "keyErrorMm": 0.000009155273431815658,
+  "secondMm": 110,
+  "loopMm": 9.454420795963029e-7
+}

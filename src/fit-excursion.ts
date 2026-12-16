@@ -155,7 +155,21 @@ export async function fitExcursion(
   input: z.input<typeof schema>,
   module?: WebAssembly.Module,
 ) {
+  const { bytes, audit, ...report } = await fitExcursionGlb(scene, input, module)
+  return report
+}
+
+/** Return the exact accepted delivery and its geometry measurements without another bake. */
+export async function fitExcursionGlb(
+  scene: Scene,
+  { referenceGlb, ...input }: z.input<typeof schema> & { referenceGlb?: Uint8Array },
+  module?: WebAssembly.Module,
+) {
   const settings = schema.parse(input)
+  if (referenceGlb !== undefined && !settings.compare)
+    throw Error('Supply compare checks with referenceGlb')
+  let original: Uint8Array | undefined =
+    referenceGlb === undefined ? undefined : Uint8Array.from(referenceGlb)
   const {
     object,
     axis,
@@ -207,7 +221,6 @@ export async function fitExcursion(
     maxMm: Number.MAX_VALUE,
   }))
   const trials: Attempt[] = []
-  let original: Uint8Array | undefined
   let referenceMm = 0
   for (let i = 0; i < settings.maxAttempts; i++) {
     const gain = nextGain(trials, ratio)
@@ -309,6 +322,8 @@ export async function fitExcursion(
     }
     return {
       passed: true,
+      bytes,
+      audit,
       referenceMm: base,
       trials,
       options,
@@ -317,5 +332,5 @@ export async function fitExcursion(
       changes: i || smooth ? { animation: candidate } : null,
     }
   }
-  return { passed: false, referenceMm, trials, options, changes: null }
+  return { passed: false, bytes: null, audit: null, referenceMm, trials, options, changes: null }
 }

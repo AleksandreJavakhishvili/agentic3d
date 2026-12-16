@@ -311,6 +311,15 @@ The first rule preserves both poses through second one. The second expects 65% o
 
 Pass `compare` into `fitExcursion` to reject failing candidates. For saved projects use the read-only `compare_motion` command with `referenceRevision`, `referenceMotion`, `motion` and the comparison fields at top level. Delivery defaults to the current revision. Optional `revision` and `changes` select and preview a different delivery. Inspect each result's first failure, worst time and peak error alongside the two file hashes.
 
+When an agent already has the original file, use the SDK to check against those exact bytes and obtain the accepted delivery directly.
+
+```js
+const fit = await fitExcursionGlb(scene, { ...settings, referenceGlb: originalBytes, compare })
+if (fit.bytes) await writeFile('revision.glb', fit.bytes)
+```
+
+The supplied file defines the comparison grid and expected poses. The editable scene still supplies the controls and reference excursion. Omit `referenceGlb` to regenerate the comparison file from the scene. A passing result includes `audit` and `bytes` even when the scene already meets the request. Both fields are null on a failed fit. The regular revision command keeps the binary out of agent responses.
+
 Both files need equal positive duration and matching named indexed rigid meshes with corresponding local axes. The default grid combines reference keys with every rule boundary. Set `grid: 'both'` to include added delivery keys and `substeps` up to 120 to subdivide each interval. Limits are 128 groups, 512 object windows, 256 objects, 4096 times and 76800 object-time pairs. Samples may miss changes between them. Matching bounds do not establish mesh or material identity. See the [mechanical example](../benchmarks/feeder/README.md).
 
 ### Check which way a joint bends

@@ -2,7 +2,14 @@ import './isolated.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { evaluate, openStudio, fitExcursion, compareGlbMotion, glb } from '../src/sdk.js'
+import {
+  evaluate,
+  openStudio,
+  fitExcursion,
+  fitExcursionGlb,
+  compareGlbMotion,
+  glb,
+} from '../src/sdk.js'
 import { rigidWasmFile } from '../src/portable/files.js'
 import animation from '../examples/animation.json' with { type: 'json' }
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
@@ -165,4 +172,22 @@ test('reference keys, extra delivery keys and transformed object axes are distin
     compareGlbMotion(original, revised, { checks: [{ objects: ['slide'], mode: 'basis', gain: 2 }] }),
     /ignores translation/,
   )
+})
+test('deliver only bytes verified against the supplied reference file', async () => {
+  const referenceGlb = await glb(evaluate(scene), { shot: false, motion: { fps: 2 } })
+  const compare = { checks: [{ objects: ['slide'], start: 1, gain: 0.5 }] }
+  const options = { ...input, compare, referenceGlb, maxAttempts: 2 }
+  const fit = await fitExcursionGlb(scene, options)
+  assert(fit.bytes && fit.audit?.passed)
+  assert.deepEqual(await fitExcursionGlb(scene, options, wasm), fit)
+  assert.deepEqual(fit.bytes, await glb(evaluate({ ...scene, ...fit.changes }), fit.options))
+  const report = fit.trials.at(-1)!.comparison!
+  assert.equal(report.sampleCount, 5)
+  assert.equal(report.sha256, fit.audit.sha256)
+  assert.deepEqual(report, await compareGlbMotion(referenceGlb, fit.bytes, compare))
+  const rejected = await fitExcursionGlb(scene, { ...options, referenceGlb: fit.bytes })
+  assert.equal(rejected.trials.at(-1)?.reason, 'comparison')
+  assert(!rejected.passed && !rejected.changes && !rejected.bytes && !rejected.audit)
+  await assert.rejects(fitExcursionGlb(scene, { ...input, referenceGlb }), /compare checks/)
+  assert(!('bytes' in (await fitExcursion(scene, input))))
 })
