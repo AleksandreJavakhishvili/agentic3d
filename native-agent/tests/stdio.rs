@@ -583,3 +583,67 @@ fn direct_window_replay() {
     );
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn native_trace_uses_end_of_tick_breakpoints_and_independent_pages() {
+    let home = workspace();
+    let mut scene: Value =
+        serde_json::from_str(include_str!("../../examples/cargo-push.json")).unwrap();
+    scene["game"]["goal"] = json!(1000);
+    scene["game"]["rules"] = json!([{
+        "on":{"type":"timer","ticks":1},
+        "actions":[{"type":"score","amount":1}]
+    }]);
+    let args = json!({"scene":scene,"inputs":[{"x":0,"y":0,"ticks":200}],
+        "trace":{"watch":["crate","tug"],"sampleTicks":[200,97,0,2,97],"offset":1,"limit":2}});
+    let data: Value =
+        serde_json::from_str(&run(&home, &["replay_game", "-"], &args.to_string())).unwrap();
+    assert_eq!(data["count"], 600);
+    assert_eq!(data["nextOffset"], 3);
+    assert_eq!(data["rules"][0]["fired"], 200);
+    assert_eq!(data["timeline"][0]["type"], "timer");
+    assert_eq!(data["timeline"][1]["type"], "score");
+    assert_eq!(
+        data["samples"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["tick"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        vec![0, 2, 97, 200]
+    );
+    assert_eq!(data["samples"][2]["score"], 97);
+    let call = |trace: Value| {
+        let mut input = args.clone();
+        input["trace"] = trace;
+        json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"replay_game","arguments":input}}).to_string()
+    };
+    let requests = [
+        call(json!({"watch":["noSuchPart"]})),
+        call(json!({"stride":0})),
+        call(json!({"sampleTicks":[201]})),
+        call(json!({"stride":1,"sampleTicks":[2]})),
+        call(json!({"stop":{"kind":"rule","index":1}})),
+        call(json!({"watch":null})),
+        call(json!({"stop":{"kind":"event","type":"unknown"}})),
+        call(json!({"offset":3,"stop":{"kind":"rule","index":0}})),
+    ];
+    let output = run(&home, &[], &requests.join("\n"));
+    let mut replies: Vec<Value> = output
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(replies.len(), requests.len());
+    let success = replies.pop().unwrap();
+    for reply in replies {
+        assert_eq!(reply["result"]["isError"], true);
+    }
+    let report: Value =
+        serde_json::from_str(success["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(report["count"], 3);
+    assert_eq!(report["timeline"], json!([]));
+    assert_eq!(report["breakpoint"]["decision"], "fired");
+    assert_eq!(report["samples"][1]["score"], 1);
+    assert_eq!(report["samples"][1]["tick"], 1);
+    fs::remove_dir_all(home).unwrap();
+}

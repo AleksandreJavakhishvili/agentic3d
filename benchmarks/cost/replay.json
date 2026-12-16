@@ -1,0 +1,87 @@
+{
+  "encoding": "o200k_base",
+  "cargo-pushRepeated": {
+    "total": 4771,
+    "requests": [
+      616,
+      616,
+      616,
+      616,
+      616,
+      616
+    ],
+    "responses": [
+      153,
+      176,
+      176,
+      175,
+      174,
+      221
+    ]
+  },
+  "cargo-pushTrace": {
+    "total": 1481,
+    "requests": [
+      635
+    ],
+    "responses": [
+      846
+    ]
+  },
+  "glide-relayRepeated": {
+    "total": 10174,
+    "requests": [
+      1536,
+      1552,
+      1552,
+      1552,
+      1568,
+      1584
+    ],
+    "responses": [
+      90,
+      89,
+      123,
+      140,
+      170,
+      218
+    ]
+  },
+  "glide-relayTrace": {
+    "total": 2734,
+    "requests": [
+      1603
+    ],
+    "responses": [
+      1131
+    ]
+  },
+  "lantern-runRepeated": {
+    "total": 14088,
+    "requests": [
+      1818,
+      1845,
+      1872,
+      1924,
+      1978,
+      1992
+    ],
+    "responses": [
+      205,
+      344,
+      344,
+      466,
+      591,
+      709
+    ]
+  },
+  "lantern-runTrace": {
+    "total": 4074,
+    "requests": [
+      2011
+    ],
+    "responses": [
+      2063
+    ]
+  }
+}

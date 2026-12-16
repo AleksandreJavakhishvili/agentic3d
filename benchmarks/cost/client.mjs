@@ -6,15 +6,15 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const cwd = fileURLToPath(new URL('../../', import.meta.url))
-export async function withMcp(args, collect) {
+export async function withMcp(args, collect, command = process.execPath) {
   const client = new Client({ name: 'cost-benchmark', version: '1' })
   const home = mkdtempSync(join(tmpdir(), 'agentic3d-discovery-'))
   try {
     await client.connect(
       new StdioClientTransport({
-        command: process.execPath,
+        command,
         cwd,
-        args: ['--import', 'tsx', 'src/mcp.ts', ...args],
+        args: command === process.execPath ? ['--import', 'tsx', 'src/mcp.ts', ...args] : args,
         env: { AGENTIC3D_HOME: home, PATH: process.env.PATH ?? '' },
       }),
     )

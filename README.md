@@ -131,6 +131,8 @@ npm run dev
 
 To play Cargo Push directly in a native Rust window, run `cargo run --release --locked --manifest-path native-agent/Cargo.toml --features desktop -- play examples/cargo-push.json`. Hold the right arrow to dock the crate. See [native desktop](docs/DESKTOP.md#native-rust-player) for supported games and macOS packaging. The optional [GPU viewport](docs/DESKTOP.md#gpu-rendering) supports instanced meshes, shadow mapping and 4× MSAA. The [CPU/GPU comparison](docs/DESKTOP.md#reproduce-the-viewport-comparison) includes timings and image differences.
 
+Agents can [inspect gameplay in one Rust replay](native-agent/README.md#inspect-gameplay-in-one-pass), watch individual parts and stop on a contact or rule decision. In a [three-game benchmark](benchmarks/cost/README.md#native-replay-observations), collecting six observations per game took 3 calls and 8,289 serialized MCP tokens versus 18 calls and 29,033 tokens with repeated replays. These counts exclude model reasoning and tool discovery.
+
 For the full Electron sandbox host, run `npm run desktop:game -- examples/return-trip.json examples/replays/return-trip.json`. See [desktop game packaging](docs/DESKTOP.md).
 
 For desktop builds, ensure the Electron binary has been downloaded with `node node_modules/electron/install.js` if npm skipped its install script. Run `npm run desktop` and `npm run desktop:test`. This local build is ad hoc signed. See [desktop details](docs/DESKTOP.md).

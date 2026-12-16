@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { traceGame } from '../src/game/trace.ts'
 import { createSession, runInputs } from '../src/game/session.ts'
 import { evaluate } from '../src/scene.ts'
 import { intervalLayout } from '../src/physics/world.ts'
@@ -140,6 +141,35 @@ function checkGame(scene, inputs, snapshot) {
   assert.deepEqual(report, { status, ticks, score, events })
   for (const [name, body] of Object.entries(scene.physics.bodies))
     if (body.type === 'dynamic') compare(centersMm[name], transforms[name].slice(12, 15), name)
+}
+async function checkTrace(scene, inputs, trace) {
+  const actual = run('replay_game', { scene, inputs, trace })
+  const expected = await traceGame(evaluate(scene), {
+    inputs,
+    stride: 30,
+    offset: 0,
+    limit: 256,
+    ...trace,
+  })
+  const { samples, ...summary } = actual
+  const { samples: reference, ...full } = expected
+  assert.deepEqual(summary, full)
+  assert.equal(samples.length, reference.length)
+  for (const [i, sample] of samples.entries()) {
+    const { objects, camera, ...outcome } = sample
+    const { objects: expectedObjects, camera: expectedCamera, ...target } = reference[i]
+    assert.deepEqual(outcome, target)
+    assert.deepEqual(Object.keys(objects), Object.keys(expectedObjects))
+    for (const [name, item] of Object.entries(objects)) {
+      compare(item.matrix, expectedObjects[name].matrix, name + ' matrix at ' + sample.tick)
+      assert.equal(item.visible, expectedObjects[name].visible)
+    }
+    if (expectedCamera) {
+      for (const key of ['eye', 'target']) compare(camera[key], expectedCamera[key], 'trace ' + key)
+      assert.equal(camera.span, expectedCamera.span)
+    } else assert.equal(camera, undefined)
+  }
+  return actual
 }
 const nativeController = addon.controller_v1
 let controllerTicks = 0
@@ -612,6 +642,33 @@ try {
     play.free()
   }
   assert.ok(transitions > 500)
+  const firstContact = await checkTrace(cargo, inputs, {
+    watch: ['tug', 'crate'],
+    stride: 10,
+    stop: { kind: 'event', type: 'contact', entity: 'tug' },
+  })
+  assert.equal(firstContact.samples.at(-1).tick, 29)
+  await checkTrace(glide, route.inputs, {
+    watch: ['glider', 'nose', 'second'],
+    stride: 37,
+    offset: 4,
+    limit: 3,
+  })
+  await checkTrace(lantern, lanternRun.inputs, {
+    watch: ['pearl', 'lamp0_globe', 'lamp3_globe'],
+    stride: 41,
+  })
+  for (const decision of ['once', 'touching', 'minScore', 'fired']) {
+    const index = { once: 1, touching: 2, minScore: 3, fired: 0 }[decision]
+    const stopped = await checkTrace(timed, taps, {
+      stride: 30,
+      offset: 500,
+      limit: 1,
+      stop: { kind: 'rule', index, decision },
+    })
+    assert.equal(stopped.breakpoint.decision, decision)
+    assert.equal(stopped.timeline.length, 0)
+  }
   console.log(
     JSON.stringify({ scenes: base, ticks, intervals, impulses, controllerTicks, transitions, peak }),
   )

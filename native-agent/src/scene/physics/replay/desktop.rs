@@ -270,7 +270,7 @@ mod tests {
         let reset = Session::new(&scene, &game, 1).unwrap();
         view.draw(&reset.run.names, &reset.run.world).unwrap();
         assert_eq!(reset.tick, 0);
-        assert!(reset.events.0.is_empty());
+        assert!(reset.events.history.is_empty());
         assert!(start == view.pixels);
     }
 

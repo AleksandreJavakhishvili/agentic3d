@@ -9,6 +9,7 @@ use indexmap::IndexMap;
 use std::collections::VecDeque;
 mod follow;
 mod sensor;
+pub(crate) mod trace;
 use sensor::{Sensor, Watch};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -105,18 +106,28 @@ fn pair<'a>(a: &'a str, b: &'a str) -> [&'a str; 2] {
         [b, a]
     }
 }
+fn event(tick: u64, kind: &str, entity: &str, other: Option<&str>) -> Value {
+    let mut e = json!({"type":kind,"tick":tick,"entity":entity});
+    if let Some(b) = other {
+        e["other"] = json!(b);
+    }
+    e
+}
 #[derive(Default)]
-struct Events(VecDeque<Value>);
+struct Events {
+    history: VecDeque<Value>,
+    trace: Option<Box<trace::Trace>>,
+}
 impl Events {
     fn emit(&mut self, tick: u64, kind: &str, entity: &str, other: Option<&str>) {
-        if self.0.len() == 128 {
-            self.0.pop_front();
+        if let Some(trace) = &mut self.trace {
+            trace.event(tick, kind, entity, other);
+            return;
         }
-        let mut e = json!({"type":kind,"tick":tick,"entity":entity});
-        if let Some(b) = other {
-            e["other"] = json!(b);
+        if self.history.len() == 128 {
+            self.history.pop_front();
         }
-        self.0.push_back(e);
+        self.history.push_back(event(tick, kind, entity, other));
     }
 }
 #[cfg(feature = "desktop")]
@@ -346,9 +357,11 @@ impl<'a> Session<'a> {
                 .touching
                 .as_ref()
                 .is_none_or(|[a, b]| contacts.contains(&pair(a, b)));
-            if state.gate(index as u8, rule.min_score.unwrap_or(i64::MIN), touching)
-                != Decision::Fired
-            {
+            let decision = state.gate(index as u8, rule.min_score.unwrap_or(i64::MIN), touching);
+            if let Some(trace) = &mut events.trace {
+                trace.rule(tick, index, decision);
+            }
+            if decision != Decision::Fired {
                 continue;
             }
             if rule.once {
@@ -448,6 +461,12 @@ impl<'a> Session<'a> {
             .chain(self.game.invisible_meshes.iter().map(String::as_str))
             .collect()
     }
+    fn report_camera(&self, report: &mut Value) {
+        if let Some(camera) = &self.camera {
+            let c = &self.scene.camera.0;
+            report["camera"] = json!({"eye":camera.translate(c.eye),"target":camera.translate(c.target),"span":c.span});
+        }
+    }
     fn report(&self) -> Value {
         let Self {
             run,
@@ -461,11 +480,8 @@ impl<'a> Session<'a> {
         for (name, body) in run.names.iter().zip(run.world.bodies()) {
             positions[*name] = json!(body.position);
         }
-        let mut report = json!({"status":status,"ticks":tick,"score":state.score,"events":events.0,"centersMm":positions});
-        if let Some(camera) = &self.camera {
-            let c = &self.scene.camera.0;
-            report["camera"] = json!({"eye":camera.translate(c.eye),"target":camera.translate(c.target),"span":c.span});
-        }
+        let mut report = json!({"status":status,"ticks":tick,"score":state.score,"events":events.history,"centersMm":positions});
+        self.report_camera(&mut report);
         let hidden = self.hidden();
         if !hidden.is_empty() {
             report["hidden"] = json!(hidden);
@@ -487,10 +503,19 @@ pub(crate) fn play(args: &Value) -> Result<Value, String> {
         serde_json::from_value(args["inputs"].clone()).map_err(|e| e.to_string())?;
     let steps = duration(&inputs)?;
     let mut session = Session::new(&scene, &game, steps)?;
+    if let Some(options) = args.get("trace") {
+        session.events.trace = Some(Box::new(trace::Trace::new(options, &session, steps)?));
+    }
     'play: for Object(input) in inputs {
         let axes = input.axes()?;
         for _ in 0..input.ticks {
             session.step(axes, input.action)?;
+            if let Some(mut trace) = session.events.trace.take() {
+                if trace.after_step(&session, steps)? {
+                    return Ok(trace.finish(session.run.config.dt));
+                }
+                session.events.trace = Some(trace);
+            }
             if session.status != "playing" {
                 break 'play;
             }

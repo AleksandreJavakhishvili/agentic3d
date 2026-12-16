@@ -98,6 +98,25 @@ The standalone player accepts unanimated native rigid assemblies with a dynamic 
 
 Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, rigid collider sensors, physical body enable/disable, other actions and vehicle or walking controllers.
 
+### Inspect gameplay in one pass
+
+Supply `trace` to `replay_game` for a timeline and sampled world transforms. Omitting it preserves the final outcome report. This example stops after the first contact involving the tug, even though the tug appears as the second participant. Inspect the final sample at tick 29.
+
+```sh
+jq --slurpfile replay examples/replays/cargo-push.json \
+  '{scene:., inputs:$replay[0].inputs, trace:{
+    watch:["tug","crate"], stride:10, stop:{kind:"event",type:"contact",entity:"tug"}
+  }}' examples/cargo-push.json |
+  native-agent/target/release/agentic3d replay_game -
+```
+
+- Watch up to 16 part IDs, including children and expanded prefab parts. The player is the default. Each object includes visibility and a column-major world matrix. Entries 12–14 give XYZ in mm. Samples include tick, score, status and the camera when following a part.
+- Use `stride` (default 30) or `sampleTicks` (for example `[10,29,43,90,151,165]`). The trace includes tick zero and the final reached tick, sorts and deduplicates exact requests, and drops observations beyond an early stop. The requested recording may cover at most 4,096 watched poses.
+- Stop on an event or use `{"kind":"rule","index":0,"decision":"touching"}` to diagnose a missing contact prerequisite. Rule indices start at zero. Decisions are `fired` (default), `once`, `minScore` and `touching`. A breakpoint identifies the first match. The simulation finishes the tick before sampling.
+- The timeline interleaves events with rule decisions. Use `offset` and `limit` (default 256, maximum 2,048) and continue from `nextOffset` by resubmitting the recording. Paging leaves rule counts and breakpoint detection intact. Each call runs independently.
+
+See the [message size benchmark](../benchmarks/cost/README.md#native-replay-observations) for when batching helps.
+
 ### Track a player and collect objects
 
 [Lantern Run](../examples/lantern-run.json) places reusable lantern and stripe prefabs. Instance names prefix each local part ID with an underscore separator. A placement transforms root parts, preserves child transforms and can override materials by local ID. The native parser supports simple rigid bodies in prefabs. Joints and springs still require the full host.

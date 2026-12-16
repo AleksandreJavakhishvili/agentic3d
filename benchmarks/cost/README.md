@@ -120,3 +120,23 @@ In this run, `winnerOnly` reduced the exchange by 87.1%. These are serialized MC
 Run `BLENDER=/Applications/Blender.app/Contents/MacOS/Blender sh benchmarks/cost/run.sh ringside` on a supported Metal host. This control generates the existing two-character example with four area lights and an orthographic camera. The two renderers receive the same triangles, normals, material parameters, camera and panel geometry. Each uses its own shading, denoising and color pipeline. This does not measure character authoring.
 
 The [recorded run](ringside-timings.json) used 265,676 triangles at 960 × 600 and 64 samples per pixel on an Apple M5 Max. Medians of three warm trials were 0.222 s for Agentic3D and 2.010 s for Cycles on Metal, and 8.485 s for Agentic3D and 4.652 s for Cycles on CPU. The comparison times the two harness paths, including PNG output. Scene translation and process startup are excluded. System load was uncontrolled. These numbers do not establish equivalent visual quality or general speed.
+
+## Native replay observations
+
+A single [Rust trace](../../native-agent/README.md#inspect-gameplay-in-one-pass) can replace repeated calls that each send the same inline scene. The [benchmark](replay.mjs) requests the player's position, game status, score and any follow camera at six predetermined ticks per game. It checks those fields against six ordinary prefix replays, including the win. The trace also returns matrices, timeline entries and rule counts. The two interfaces provide different extra information.
+
+| Game | Six prefix replays | One trace |
+|---|---:|---:|
+| Cargo Push | 4,771 | 1,481 |
+| Glide Relay | 10,174 | 2,734 |
+| Lantern Run | 14,088 | 4,074 |
+| Total | 29,033 | 8,289 |
+
+[Counts by message](replay.json) use o200k_base for serialized MCP tool requests and responses. This is a 71.45% reduction across these three scripts. Most savings come from sending each scene once. Glide Relay's trace response alone was larger than all six ordinary responses combined. Use ordinary replay for a single final outcome. The study excludes schema discovery, transport envelopes, prompt history, cache pricing and agent reasoning. It cannot predict a billed cost or a comparison with another engine.
+
+Run from the repository root with npm dependencies installed.
+
+```sh
+cargo build --locked --release --manifest-path native-agent/Cargo.toml
+uv run benchmarks/cost/discovery.py replay
+```
