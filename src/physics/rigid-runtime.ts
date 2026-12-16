@@ -30,6 +30,7 @@ type FixedKernel =
   | 'support_v1'
   | 'support_balance_v1'
   | 'support_motion_v1'
+  | 'support_keys_v1'
   | 'skin_audit_v1'
   | 'loft_v1'
   | 'groom_v1'

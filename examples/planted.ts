@@ -175,35 +175,38 @@ const maxSlipMm = await measureSlip(frame.scene)
 if (maxSlipMm > 1e-8 || positionOnlyMm < 1) throw Error('Unexpected sole displacement')
 console.log({ positionOnlyMm, maxSlipMm })
 writeFileSync(join(dir, 'planted.json'), JSON.stringify(frame.scene))
-const bytes = await glb(frame, { motion: { fps: 24 } })
-writeFileSync(join(dir, 'planted.glb'), bytes)
-// Check baked motion between authored samples using a separate glTF player.
-const loaded = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
-const mixer = new AnimationMixer(loaded.scene)
-mixer.clipAction(loaded.animations[0]).play()
-const limbs = Object.keys(rigs).map((id) => {
-  const leg = loaded.scene.getObjectByName(id)
-  if (!(leg instanceof Mesh) || !leg.geometry.index) throw Error('Missing indexed leg ' + id)
-  const positions = new Array<number>(3 * leg.geometry.attributes.position.count)
-  const check = selfContactSampler({ positions, indices: Array.from(leg.geometry.index.array) })
-  return { leg, id, check, positions }
-})
-let exportedSlipMm = 0
-for (let i = 0; i <= 192; i++) {
-  mixer.setTime(i / 96)
-  loaded.scene.updateMatrixWorld()
-  for (const { leg, id, check, positions } of limbs) {
-    const point = new Vector3()
-    for (let v = 0; v < positions.length / 3; v++)
-      leg.getVertexPosition(v, point).toArray(positions, 3 * v)
-    const contact = check()
-    if (contact.pairs || contact.collapsed)
-      throw Error('Exported leg contact at ' + i / 96 + ' s on ' + leg.name)
-    exportedSlipMm = Math.max(exportedSlipMm, slip(id, positions, leg.matrixWorld, true))
+async function exportChecked(name: string, source: typeof frame) {
+  const bytes = await glb(source, { motion: { fps: 24 } })
+  // Check baked motion between authored samples using a separate glTF player.
+  const loaded = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
+  const mixer = new AnimationMixer(loaded.scene)
+  mixer.clipAction(loaded.animations[0]).play()
+  const limbs = Object.keys(rigs).map((id) => {
+    const leg = loaded.scene.getObjectByName(id)
+    if (!(leg instanceof Mesh) || !leg.geometry.index) throw Error('Missing indexed leg ' + id)
+    const positions = new Array<number>(3 * leg.geometry.attributes.position.count)
+    const check = selfContactSampler({ positions, indices: Array.from(leg.geometry.index.array) })
+    return { leg, id, check, positions }
+  })
+  let exportedSlipMm = 0
+  for (let i = 0; i <= 192; i++) {
+    mixer.setTime(i / 96)
+    loaded.scene.updateMatrixWorld()
+    for (const { leg, id, check, positions } of limbs) {
+      const point = new Vector3()
+      for (let v = 0; v < positions.length / 3; v++)
+        leg.getVertexPosition(v, point).toArray(positions, 3 * v)
+      const contact = check()
+      if (contact.pairs || contact.collapsed)
+        throw Error('Exported leg contact at ' + i / 96 + ' s on ' + leg.name)
+      exportedSlipMm = Math.max(exportedSlipMm, slip(id, positions, leg.matrixWorld, true))
+    }
   }
+  if (exportedSlipMm > 0.001) throw Error('Exported ankle or sole drift ' + exportedSlipMm)
+  console.log({ name, exportedSlipMm })
+  writeFileSync(join(dir, name + '.glb'), bytes)
 }
-if (exportedSlipMm > 0.001) throw Error('Exported ankle or sole drift ' + exportedSlipMm)
-console.log({ exportedSlipMm })
+await exportChecked('planted', frame)
 const studio = openStudio()
 try {
   const { revision } = await studio.call('replace', {
@@ -241,80 +244,99 @@ try {
     minimumMarginMm: Math.min(...support.timeline.map((r) => r.marginMm ?? -Infinity)),
   })
   if (!support.passed) throw Error('Support audit failed at ' + support.firstFailure)
-  // Introduce a root translation error while the ankle targets stay planted.
-  const biased = structuredClone(frame.scene)
-  const body = biased.animation!.tracks.find((t) => t.target === 'parts.body.position')!
-  for (const key of body.keys) {
-    if (!Array.isArray(key.value)) throw Error('Expected position vector')
-    key.value[1] += 24
-  }
-  const off = await studio.call('replace', { base: revision, label: 'Offset load', scene: biased })
-  const fit = await studio.call('balance_motion', {
-    ...audit,
-    revision: off.revision,
-    root: 'body',
-    minMargin: 5,
-    maxShiftMm: 25,
-  })
-  if (fit.status !== 'corrected') throw Error(JSON.stringify(fit))
-  const corrected = await studio.call('edit', {
-    base: fit.revision,
-    label: 'Restore balance',
-    changes: fit.changes,
-  })
-  const fixed = { ...biased, ...fit.changes }
-  const correctedSlipMm = await measureSlip(fixed)
-  if (correctedSlipMm > 1e-8) throw Error('Sole drift after correction')
-  for (const name of Object.keys(rigs)) {
-    const skin = await studio.call('audit_skin', {
-      revision: corrected.revision,
-      name,
-      times,
-      selfContact: true,
-    })
-    if (skin.results[0].selfContact?.failedSamples) throw Error('Contact after correction in ' + name)
-  }
-  for (const [name, rev] of [
-    ['offset', off.revision],
-    ['corrected', corrected.revision],
-  ] as const) {
-    const report = await studio.call('audit_support', {
+  const movies: [string, number][] = [['planted', revision]]
+  let baseRevision = revision
+  for (const mode of ['constant', 'keys'] as const) {
+    const sway = mode === 'keys'
+    const [original, result, reportName] = sway
+      ? ['sway', 'centered', 'key-correction']
+      : ['offset', 'corrected', 'correction']
+    const biased = structuredClone(frame.scene)
+    const body = biased.animation!.tracks.find((t) => t.target === 'parts.body.position')!
+    for (const key of body.keys) {
+      if (!Array.isArray(key.value)) throw Error('Expected position vector')
+      if (sway) key.value[1] = key.time === 0.5 ? 48 : key.time === 1.5 ? -65 : 0
+      else key.value[1] += 24
+    }
+    const off = await studio.call('replace', { base: baseRevision, label: original, scene: biased })
+    const input = {
       ...audit,
-      revision: rev,
+      revision: off.revision,
+      root: 'body',
       minMargin: 5,
-      review: true,
+      maxShiftMm: sway ? 35 : 25,
+    }
+    if (sway && (await studio.call('balance_motion', input)).status !== 'infeasible')
+      throw Error('Expected opposing errors')
+    const fit = await studio.call('balance_motion', {
+      ...input,
+      mode,
+      ...(sway && { refineStep: 1 / 240 }),
     })
-    if (report.passed !== (name === 'corrected')) throw Error('Unexpected ' + name + ' support result')
-    copyFileSync(report.review!, join(dir, name + '.html'))
+    if (fit.status !== 'corrected') throw Error(JSON.stringify(fit))
+    const corrected = await studio.call('edit', {
+      base: fit.revision,
+      label: result,
+      changes: fit.changes,
+    })
+    baseRevision = corrected.revision
+    const fixed = { ...biased, ...fit.changes }
+    const correctedSlipMm = await measureSlip(fixed)
+    if (correctedSlipMm > 1e-8) throw Error('Sole drift after correction')
+    for (const name of Object.keys(rigs)) {
+      const skin = await studio.call('audit_skin', {
+        revision: corrected.revision,
+        name,
+        times,
+        selfContact: true,
+      })
+      if (skin.results[0].selfContact?.failedSamples) throw Error('Contact after correction in ' + name)
+    }
+    for (const [name, rev] of [
+      [original, off.revision],
+      [result, corrected.revision],
+    ] as const) {
+      const report = await studio.call('audit_support', {
+        ...audit,
+        revision: rev,
+        minMargin: 5,
+        review: true,
+      })
+      if (report.passed !== (name === result)) throw Error('Unexpected ' + name + ' support result')
+      copyFileSync(report.review!, join(dir, name + '.html'))
+      movies.push([name, rev])
+      console.log({
+        name,
+        failures: report.failures,
+        margin: Math.min(...report.timeline.map((r) => r.marginMm ?? -Infinity)),
+      })
+    }
     console.log({
-      name,
-      failures: report.failures,
-      margin: Math.min(...report.timeline.map((r) => r.marginMm ?? -Infinity)),
+      mode,
+      shift: fit.shiftXY ?? fit.keyShifts,
+      correctedSlipMm,
+      refinedFailures: fit.refinedAfter?.failures,
     })
+    writeFileSync(join(dir, reportName + '.json'), JSON.stringify(fit, null, 2))
+    await exportChecked(result, evaluate(fixed))
   }
-  console.log({ shiftXY: fit.shiftXY, correctedSlipMm })
-  writeFileSync(join(dir, 'correction.json'), JSON.stringify(fit, null, 2))
-  writeFileSync(join(dir, 'corrected.glb'), await glb(evaluate(fixed), { motion: { fps: 24 } }))
-  for (const [name, rev] of [
-    ['planted', revision],
-    ['offset', off.revision],
-    ['corrected', corrected.revision],
-  ] as const) {
-    const movie = await studio.call('movie', {
-      revision: rev,
-      ...(name === 'planted'
-        ? {}
-        : { changes: { camera: { ...frame.scene.camera, eye: [1100, -240, 300] as P } } }),
-      width: 512,
-      height: 512,
-      fps: 24,
-      samples: 76,
-      sampler: 'progressive',
-      toneMapping: 'filmic',
-      denoise: true,
-    })
-    copyFileSync(movie.path, join(dir, name + '.mp4'))
-  }
+  if (!process.argv.includes('--no-movies'))
+    for (const [name, rev] of movies) {
+      const movie = await studio.call('movie', {
+        revision: rev,
+        ...(name === 'planted'
+          ? {}
+          : { changes: { camera: { ...frame.scene.camera, eye: [1100, -240, 300] as P } } }),
+        width: 512,
+        height: 512,
+        fps: 24,
+        samples: 76,
+        sampler: 'progressive',
+        toneMapping: 'filmic',
+        denoise: true,
+      })
+      copyFileSync(movie.path, join(dir, name + '.mp4'))
+    }
 } finally {
   studio.close()
 }

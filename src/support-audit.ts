@@ -107,11 +107,18 @@ function equilibriumForces(totalKg: number, input: NonNullable<Options['equilibr
   }
 }
 
-export type SupportSample = { polygon: [number, number][]; load: [number, number] }
+export type SupportSample = {
+  polygon: [number, number][]
+  load: [number, number]
+  accelerationFactor?: number
+}
 export async function auditSupport(
   scene: Scene,
   args: Options,
-  observer?: { footprint?: (sample: SupportSample) => void; pose?: (model: Frame['model']) => void },
+  observer?: {
+    footprint?: (sample: SupportSample) => void
+    pose?: (model: Frame['model'], seconds: number) => void
+  },
 ) {
   const { objects, loads, minMargin, minContacts = objects.length } = args
   if (new Set(objects).size !== objects.length) throw Error('Select distinct support objects')
@@ -173,7 +180,6 @@ export async function auditSupport(
   for await (const incoming of frames) {
     const time = samples[index]
     const { model } = incoming
-    observer?.pose?.(model)
     function instance(name: string) {
       if (!Object.hasOwn(model.objects, name))
         throw Error('Unknown or hidden object ' + name + ' at ' + axis + ' ' + time)
@@ -181,6 +187,7 @@ export async function auditSupport(
     }
     for (const name of objects) remaining -= model.meshes[instance(name).mesh].indices.length / 3
     if (remaining < 0) throw Error('Support audit exceeds 15 million sampled triangles')
+    observer?.pose?.(model, times[index])
     const mean = new Vector3(),
       points: Vector3[] = []
     const orientations: LoadPose['orientations'] = []
@@ -248,7 +255,13 @@ export async function auditSupport(
     if (observer?.footprint && loadXY && areaMm2 > 0) {
       if (!polygonXY || polygonXY.length > 256)
         throw Error('Motion correction requires at most 256 hull vertices per sample')
-      observer.footprint({ polygon: polygonXY, load: loadXY })
+      observer.footprint({
+        polygon: polygonXY,
+        load: loadXY,
+        accelerationFactor: dynamic
+          ? (totalKg * (center.z - args.planeZ)) / (1000 * dynamic.reaction.normalN)
+          : 0,
+      })
     }
     const edgeMomentNmm = forces && marginMm !== null ? marginMm * forces.normalN : null
     if (edgeMomentNmm !== null && !Number.isFinite(edgeMomentNmm)) throw Error('Invalid edge moment')

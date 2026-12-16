@@ -95,6 +95,18 @@ Only `corrected` returns changes. A clip may already be `balanced`, exceed the d
 
 In the example, 22 of 47 interior samples failed initially. A −13.810715 mm Y shift raised the worst estimated margin from −8.810715 mm to 5 mm. All 47 passed. Compare `offset.mp4` and `corrected.mp4` from the same side camera, or inspect the load paths in the corresponding offline HTML reports. The example also exports `correction.json` and `corrected.glb`.
 
+### Fit a sway that crosses opposite edges
+
+Set `mode: 'keys'` on the same command to adjust each position key. Use `refineStep` in seconds to check a second grid that includes every original sample and subdivides the gaps. For a 24 fps input use `refineStep: 1 / 240` to check ten subdivisions per interval. Each grid supports up to 600 times. The two grids share the support coordinate budget. With physics enabled, samples must align to simulation ticks.
+
+The solver fits the finer grid when that audit fails, otherwise the original grid. Both rechecks must pass before the tool offers changes. Inspect `refinedBefore` and `refinedAfter` alongside the original reports. If the coarse grid passes and the finer grid fails, the tool still attempts a repair. The default mode remains `constant`.
+
+The [Rust solver](../portable/rigid/src/support/keyframes.rs) uses Dykstra's algorithm to seek the smallest sum of squared XY offsets over independent keys. Each key is constrained to a disk of radius `maxShiftMm`. The first and last offsets of a loop share one variable, preserving the original difference across the seam. Key times, heights, interpolation and other tracks stay fixed. The result includes `keyShifts` in time order. A bounded iteration budget can return `unresolved` even if a solution exists.
+
+For inertial estimates the pressure center shifts by `d − M h d″ / (1000 N)` where d is the interpolated XY shift in mm, M is total mass in kg, h is mass-weighted height above the plane in mm and N is vertical reaction in newtons. Each acceleration uses the neighboring sample intervals, which may differ. This assumes every load translates with the root. The candidate replay separately checks reach and requested friction conditions. The optimizer does not solve for grip, torque limits or new foot placements.
+
+The planted example also exercises two opposing excursions at 0.5 and 1.5 seconds. A constant shift was infeasible. Compare `sway.mp4` to `centered.mp4` and inspect `key-correction.json` for the actual edits. The original had 18 failing samples at 24 Hz and 194 at 240 Hz. The corrected motion passed all 47 and 479 interior samples respectively. The worst estimated margins were 5.52 and 5.00 mm. A fit using only 96 Hz missed two violations at 240 Hz, so sample at the intended playback rate and recheck at a finer interval. These estimates depend on the sample spacing and chosen mass model. A separate GLB player measured a maximum ankle and sole error below 0.000005 mm across 193 playback times for the corrected sway. That playback check covers drift and self-contact within each rigged mesh. The support audit runs on the authored motion. Append `--no-movies` to the example command to reproduce the numerical checks and GLBs without rendering video.
+
 ## Check local folding before export
 
 Call `audit_skin` with a rig name and sample times in seconds. The first result uses the current blend width. Optional candidates are in local mm. Supply temporary changes to test a proposed animation without saving it.

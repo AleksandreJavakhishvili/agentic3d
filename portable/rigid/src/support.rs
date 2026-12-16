@@ -1,5 +1,6 @@
 //! Horizontal support on indexed, affine triangle instances. A support
 //! polygon spans separated patches, including the space between feet.
+pub mod keyframes;
 use crate::geometry::V;
 use crate::mesh_packet::{integer, meshes, take, transform};
 type Point = [f64; 2];

@@ -299,6 +299,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| support::motion(p))
     }
     #[no_mangle]
+    pub extern "C" fn support_keys_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| support::keyframes::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn skin_audit_v1() -> i32 {
         PACKET.with_borrow_mut(|p| skin::audit(p))
     }
@@ -651,6 +655,11 @@ pub fn support_balance_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "support_motion_v1")]
 pub fn support_motion_v1(packet: Packet<'_>) -> i32 {
     support::motion(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "support_keys_v1")]
+pub fn support_keys_v1(packet: Packet<'_>) -> i32 {
+    support::keyframes::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "skin_audit_v1")]

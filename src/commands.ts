@@ -774,7 +774,7 @@ export const commands = {
     },
   ),
   balance_motion: command(
-    'Preview a constant XY correction to an animated root carrying all loads over planted supports. Recheck sampled support and return edit changes only on success.',
+    'Preview a constant or per-key XY correction to an animated root carrying all loads over planted supports. Recheck sampled support and return edit changes only on success.',
     { ...read, ...balanceMotionShape },
     async (store, a) => {
       const record = store.get(a.revision)

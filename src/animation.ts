@@ -174,18 +174,24 @@ export function rotationTravel(animation: Animation, track: Animation['tracks'][
   }
 }
 
-export function sampleTrack(
-  { target, keys, interpolation = 'linear' }: Animation['tracks'][number],
+export function trackBasis(
+  { keys, interpolation = 'linear' }: Animation['tracks'][number],
   time: number,
-) {
+): [number, number, number] {
   const i = keys.findIndex((key) => key.time >= time)
-  if (i < 0) return keys[keys.length - 1].value
-  const right = keys[i]
-  if (!i || time === right.time) return right.value
-  const left = keys[i - 1]
-  if (interpolation === 'step') return left.value
-  const u = (time - left.time) / (right.time - left.time)
-  const t = progress(u, interpolation)
+  if (i < 0) return [keys.length - 1, keys.length - 1, 0]
+  if (!i || time === keys[i].time) return [i, i, 0]
+  if (interpolation === 'step') return [i - 1, i - 1, 0]
+  const u = (time - keys[i - 1].time) / (keys[i].time - keys[i - 1].time)
+  return [i - 1, i, progress(u, interpolation)]
+}
+
+export function sampleTrack(track: Animation['tracks'][number], time: number) {
+  const { target, keys } = track
+  const [l, r, t] = trackBasis(track, time)
+  if (l === r) return keys[l].value
+  const left = keys[l],
+    right = keys[r]
   const a = left.value,
     b = right.value
   if (typeof a === 'number' && typeof b === 'number') return linear(a, b, t)

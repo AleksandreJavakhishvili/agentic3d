@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { rigidWasmFile } from '../src/portable/files.js'
-import { solveMotion } from '../src/balance-motion.js'
+import { solveMotion, solveKeyMotion } from '../src/balance-motion.js'
 import { evaluate, openStudio } from '../src/sdk.js'
 import carriage from '../examples/carriage.json' with { type: 'json' }
 
@@ -62,7 +62,7 @@ test('agent previews, verifies and applies a bounded offset without retiming', a
     maxShiftMm: 10,
   })
   assert.equal(sliding.status, 'rejected')
-  assert.equal(sliding.changes, undefined)
+  assert.ok(!('changes' in sliding))
   assert.equal((await studio.call('inspect', {})).revision, revision)
   const edit = await studio.call('edit', {
     base: result.revision,
@@ -101,7 +101,7 @@ test('a root cannot fix its own balance by moving both supports', async (t) => {
   })
   assert.equal(result.status, 'movedSupport')
   assert.equal(result.driftMm, 4)
-  assert.equal(result.changes, undefined)
+  assert.ok(!('changes' in result))
 })
 
 test('shared instances retain independent world-space drift witnesses on native and WASM', () => {
@@ -117,4 +117,109 @@ test('shared instances retain independent world-space drift witnesses on native 
     assert.equal(vertexDrift(shifted, names, snapshot, module), 5)
     assert.throws(() => vertexDrift(model, names, snapshot.slice(1), module), /Mismatched/)
   }
+})
+
+test('inertial projection preserves the loop and fits both travel directions on two grids', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const scene = JSON.parse(JSON.stringify(carriage))
+  const track = scene.animation.tracks[0]
+  track.interpolation = 'smoothstep'
+  track.keys[0].value[0] = track.keys[2].value[0] = -15
+  track.keys[1].value[0] = 15
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Sway',
+    scene,
+  })
+  const input = {
+    revision,
+    root: 'sled',
+    objects: ['left', 'right'],
+    planeZ: 0,
+    minMargin: 2,
+    loads: [{ object: 'payload', kg: 1 }],
+    times: [0, 1, 2, 3, 4],
+    inertial: { gravityMmS2: [0, 0, -9810] as [number, number, number], staticFriction: 0.6 },
+    maxShiftMm: 10,
+    refineStep: 0.1,
+  }
+  const constant = await studio.call('balance_motion', input)
+  assert.equal(constant.status, 'infeasible')
+  const fit = await studio.call('balance_motion', { ...input, mode: 'keys' })
+  assert.equal(fit.status, 'corrected')
+  assert.ok(fit.after.passed && fit.refinedAfter?.passed)
+  assert.equal(fit.refinedAfter.sampleCount, 39)
+  const shifts = fit.keyShifts!
+  assert.deepEqual(shifts[0].shiftXY, shifts[2].shiftXY)
+  assert.ok(shifts[0].shiftXY[0] > 4 && shifts[1].shiftXY[0] < -5)
+  assert.equal(fit.changes.animation.tracks[0].interpolation, 'smoothstep')
+  const bounded = await studio.call('balance_motion', { ...input, mode: 'keys', maxShiftMm: 2 })
+  assert.equal(bounded.status, 'unresolved')
+  assert.ok(!('changes' in bounded))
+  assert.equal((await studio.call('inspect', {})).revision, revision)
+})
+
+test('native and WASM agree on unequal sample spacing and inertia', () => {
+  const animation = evaluate(JSON.parse(JSON.stringify(carriage))).scene.animation!
+  animation.loop = false
+  const track = animation.tracks[0]
+  track.keys[1].time = 1
+  track.keys[2].time = 3
+  const polygon: [number, number][] = [
+    [-4, -4],
+    [4, -4],
+    [4, 4],
+    [-4, 4],
+  ]
+  // Weights [-1/6,5/4,-1/12] include a quarter second squared of inertia.
+  const weights = [-1 / 6, 5 / 4, -1 / 12]
+  const norm = weights.reduce((s, w) => s + w * w, 0)
+  for (const module of [undefined, new WebAssembly.Module(readFileSync(rigidWasmFile))]) {
+    const fit = solveKeyMotion(
+      animation,
+      track,
+      [0, 1, 3],
+      [{ polygon, load: [6, 0], accelerationFactor: 0.25 }],
+      1,
+      5,
+      module,
+    )!
+    fit.forEach(({ shiftXY: [x, y] }, i) => {
+      assert.ok(Math.abs(x + (3 * weights[i]) / norm) < 1e-10)
+      assert.equal(y, 0)
+    })
+  }
+})
+
+test('refinement detects an unseen excursion even if both endpoints already pass', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Missed excursion',
+    scene: JSON.parse(JSON.stringify(carriage)),
+  })
+  const input = {
+    revision,
+    root: 'sled',
+    objects: ['left', 'right'],
+    planeZ: 0,
+    minMargin: 2,
+    loads: [{ object: 'payload', kg: 1 }],
+    times: [0, 4],
+    maxShiftMm: 22,
+    mode: 'keys' as const,
+  }
+  assert.equal((await studio.call('balance_motion', input)).status, 'balanced')
+  const fit = await studio.call('balance_motion', { ...input, refineStep: 0.25 })
+  assert.equal(fit.status, 'corrected')
+  assert.equal(fit.before.passed, true)
+  assert.equal(fit.refinedBefore?.passed, false)
+  assert.equal(fit.refinedAfter?.passed, true)
+  assert.deepEqual(
+    fit.keyShifts?.map((k) => k.shiftXY[0]),
+    [0, -20, 0],
+  )
+  assert.equal((await studio.call('inspect', {})).revision, revision)
 })
