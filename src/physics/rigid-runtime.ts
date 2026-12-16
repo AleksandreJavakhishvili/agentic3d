@@ -1,5 +1,6 @@
 type FixedKernel =
   | 'project_v1'
+  | 'projection_v1'
   | 'mount_v1'
   | 'spring_v1'
   | 'point_response_v1'

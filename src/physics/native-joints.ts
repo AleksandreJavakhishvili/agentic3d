@@ -48,7 +48,6 @@ function restingRows(contacts: ReturnType<typeof constraint>[]) {
 type Change = { linear: Vector3; first: Vector3; second: Vector3 }
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 
-let projectionBatch: ReturnType<typeof fixedBatch> | undefined
 let displacementBatch: ReturnType<typeof variableBatch> | undefined
 
 function writeBody(body: Body, p: Float64Array, pose: number, speed: number) {
@@ -85,12 +84,16 @@ function prepareMount(j: Mount, a: Body, b: Body) {
   }
   endpoint(a, j.offsetA, j.frameA, 1)
   endpoint(b, j.offsetB, j.frameB, 41)
-  const status = batch.run()
-  if (status === -2) throw Error('Singular joint ' + j.name)
-  if (status === -3) throw Error('Joint motion conflicts with rotationAxis: ' + j.name)
-  if (status === -4) throw Error('Hinge axis blocked by rotationAxis: ' + j.name)
-  if (status !== 0) throw Error('Invalid joint geometry: ' + j.name)
+  checkMount(batch.run(), j.name)
   return batch.packet
+}
+
+function checkMount(status: number, name: string) {
+  if (status === -5) throw Error('Invalid joint projection: ' + name)
+  if (status === -2) throw Error('Singular joint ' + name)
+  if (status === -3) throw Error('Joint motion conflicts with rotationAxis: ' + name)
+  if (status === -4) throw Error('Hinge axis blocked by rotationAxis: ' + name)
+  if (status !== 0) throw Error('Invalid joint geometry: ' + name)
 }
 
 function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) {
@@ -391,32 +394,6 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
           }),
           speedAfter: axial.speed(),
         })
-    },
-    project(start?: Float64Array, h = 0, projection?: { repeat: boolean }) {
-      const batch = (projectionBatch ??= fixedBatch('project_v1', 174))
-      const p = batch.packet
-      p[0] = count
-      p[1] = a.invMass
-      p[2] = b.invMass
-      p[3] = start ? h : 0
-      p[4] = limits ? 1 : 0
-      for (let i = 0; i < count; i++) p[10 + i] = locked[i].error
-      writeBody(a, p, 16, 30)
-      writeBody(b, p, 23, 36)
-      p.set(start ?? basis, 42)
-      if (limits) {
-        p[5] = value
-        p[6] = limits[0]
-        p[7] = limits[1]
-        // Stops use the current axis even during free drift.
-        if (start) p.set(basis.subarray(22 * count), 42 + 22 * count)
-      }
-      if (batch.run() !== 0) throw Error('Invalid joint projection: ' + j.name)
-      const result = batch.packet
-      readBody(a, result, 16, 30)
-      readBody(b, result, 23, 36)
-      if (projection && result[9]) projection.repeat = false
-      return result[8]
     },
     contactLoad(contacts?: ContactIndex) {
       if (!axial || mode !== 'sustained' || !contacts) return
@@ -748,7 +725,7 @@ export function nativeJoints(
   const attached = new Set(joints.flatMap(({ config }) => [config.a, config.b]))
   const excluded = new Map<string, Set<string>>()
   const targets = new Map<string, number>()
-  const pairs = joints.map((j) => {
+  const pairs = joints.map((j, index) => {
     const c = j.config
     if (!c.contacts) {
       for (const [x, y] of [
@@ -771,7 +748,7 @@ export function nativeJoints(
       predict: motor && 'velocity' in motor && motor.predictTravel,
       tolerance: motor?.settleSpeed,
       acquire: reusableBlock(j, a, b),
-      projection: { repeat: false },
+      group: index,
     }
   })
   const motors = pairs.filter((p) => p.motor)
@@ -829,7 +806,7 @@ export function nativeJoints(
   const coupled = contactGroups(pairs, ({ a, b }) => [a, b].filter((body) => body.invMass)).filter(
     (group) => group.length > 1,
   )
-  for (const group of coupled) for (const pair of group) pair.projection = group[0].projection
+  for (const group of coupled) for (const pair of group) pair.group = group[0].group
   const initial = new Map<Body, Quaternion>()
   for (const group of coupled)
     for (const { a, b } of group)
@@ -851,6 +828,82 @@ export function nativeJoints(
         ),
       { initial, h },
     )
+  }
+  // Retain topology, inertia and drift rows in one world-owned Rust packet.
+  // Only poses and velocities change across a coupled refinement boundary.
+  const bodies = [...new Set(pairs.flatMap(({ a, b }) => [a, b]))]
+  const bodyWidth = 38,
+    mountWidth = 154
+  const bodyStart = 6 + pairs.length,
+    jointStart = bodyStart + bodyWidth * bodies.length
+  const sweep = fixedBatch('projection_v1', jointStart + mountWidth * pairs.length)
+  function initializeProjection() {
+    const p = sweep.packet
+    p[0] = bodies.length
+    p[1] = pairs.length
+    const ids = new Map(bodies.map((body, i) => [body, i]))
+    bodies.forEach((body, i) => {
+      const at = bodyStart + i * bodyWidth
+      packInertia(body, p, at)
+      p[at + 22] = body.invMass
+    })
+    pairs.forEach(({ j, a, b, group }, i) => {
+      const at = jointStart + i * mountWidth
+      const limits = 'limits' in j.config ? j.config.limits : undefined
+      p.set(
+        [
+          mountKind[j.config.type],
+          ids.get(a)!,
+          ids.get(b)!,
+          group,
+          Number(!!limits),
+          limits?.[0] ?? 0,
+          limits?.[1] ?? 0,
+        ],
+        at,
+      )
+      j.offsetA.toArray(p, at + 7)
+      j.frameA.toArray(p, at + 10)
+      j.offsetB.toArray(p, at + 14)
+      j.frameB.toArray(p, at + 17)
+    })
+  }
+  initializeProjection()
+  function project(h = 0) {
+    let p = sweep.packet
+    p[2] = h
+    p[3] = 0
+    for (;;) {
+      let at = bodyStart
+      for (const b of bodies) {
+        writeBody(b, p, at + 23, at + 30)
+        p[at + 36] = Number(b.enabled)
+        at += bodyWidth
+      }
+      const status = sweep.run()
+      // No solver allocation occurs during a sweep. Reacquire the view
+      // on return nevertheless, as a Wasm memory growth detaches it.
+      p = sweep.packet
+      if (status < 0) checkMount(status, pairs[p[5]]?.j.name ?? 'projection')
+      at = bodyStart
+      for (const b of bodies) {
+        if (b.enabled) readBody(b, p, at + 23, at + 30)
+        at += bodyWidth
+      }
+      if (status === 0) {
+        stats.jointProjectionPasses += p[3]
+        stats.jointProjectionLimitHits += p[4]
+        return
+      }
+      if (status === 1) {
+        for (const group of coupled) if (p[6 + group[0].group]) refineDrift(group, h)
+      } else if (status === 2) {
+        refinePose(
+          pairs.filter(({ a, b }) => a.enabled && b.enabled).map(({ acquire }) => acquire()),
+          stats,
+        )
+      } else throw Error('Invalid projection phase')
+    }
   }
   const snapshot = typeof observations === 'object' ? observations.start : undefined
   const linked = new Set(pairs.flatMap(({ a, b }) => [a, b]).filter((b) => b.invMass))
@@ -935,11 +988,16 @@ export function nativeJoints(
         (plan) => refineLocked(plan, h, constraints, [], stats),
       )
       kick(-h / 2)
-      for (const group of coupled) {
-        group[0].projection.repeat = group.every(
-          ({ j, a, b }) => start.has(j) && Math.max(a.spin.length(), b.spin.length()) * h < 0.25,
-        )
+      const packet = sweep.packet
+      let at = jointStart + 21
+      for (const { j } of pairs) {
+        const basis = start.get(j)?.basis
+        packet[at] = basis ? basis.length / 22 : 0
+        if (basis) packet.set(basis, at + 1)
+        at += mountWidth
       }
+      for (let i = 0; i < bodies.length; i++)
+        packet[bodyStart + i * bodyWidth + 37] = bodies[i].spin.length()
     },
     attached: (a: Body) => attached.has(a.instance.owner),
     exclusions: excluded,
@@ -947,33 +1005,7 @@ export function nativeJoints(
     setTarget: (name: string, target: number) => {
       targets.set(name, target)
     },
-    project(h = 0) {
-      for (let pass = 0; pass < 24; pass++) {
-        stats.jointProjectionPasses++
-        let error = 0
-        for (const { j, a, b, acquire, projection } of pairs)
-          if (a.enabled && b.enabled)
-            error = Math.max(
-              error,
-              acquire().project(
-                h && (pass === 0 || (pass < 16 && projection.repeat)) ? start.get(j)?.basis : undefined,
-                h,
-                projection,
-              ),
-            )
-        if (error < 1e-10) return
-        if (pass === 3 && h)
-          for (const group of coupled) if (group[0].projection.repeat) refineDrift(group, h)
-        if (pass === 15 && pairs.length > 1)
-          refinePose(
-            pairs.filter(({ a, b }) => a.enabled && b.enabled).map(({ acquire }) => acquire()),
-            stats,
-          )
-      }
-      // The last pass may itself have resolved the remaining error.
-      if (pairs.some(({ a, b, acquire }) => a.enabled && b.enabled && needsCorrection(acquire())))
-        stats.jointProjectionLimitHits++
-    },
+    project,
     velocity(
       h: number,
       { contacts, refinements }: ReturnType<typeof jointContacts>,

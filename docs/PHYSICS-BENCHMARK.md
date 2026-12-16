@@ -491,9 +491,34 @@ The native and WebAssembly builds share [pose correction](../portable/rigid/src/
 
 The 174 doubles in `project_v1` include a 16-value header, two position and quaternion records, two linear and angular velocity records and space for six rows in mount order. The header holds lock count, inverse masses, drift interval, stop flag, axial coordinate and limits, two result slots for peak error and stop activation, then six lock errors. Free drift uses the initial directions with current errors. Travel stops use the current direction and affect pose alone. A stop ends repeated curvature impulses for the connected group.
 
-For a coupled correction the host passes `displace_v1` a drift interval and a 19-value record per dynamic body containing pose, velocity, translation and rotation increment. An excessive rotation during drift (over 0.5 rad) rejects the group. The host discards the entire scratch buffer on failure and continues sequential passes. Pose-only repair caps each rotation at 0.5 rad. The host still schedules up to 24 passes and chooses when to request coupled refinement.
+For a coupled correction the host passes `displace_v1` a drift interval and a 19-value record per dynamic body containing pose, velocity, translation and rotation increment. An excessive rotation during drift (over 0.5 rad) rejects the group. The host discards the entire scratch buffer on failure and continues sequential passes. Pose-only repair caps each rotation at 0.5 rad.
 
 Compared with `2d33808`, the four joint fixtures matched exactly over 480 reaction records. The three game replays matched across 1,480 ticks. Two alternating runs measured median time over ten ticks with four payloads at 4.079 → 3.882 ms and 5.061 → 4.679 ms. With 32 payloads the results were 29.628 → 29.765 ms and 31.037 → 30.305 ms. Other validation ran on the same host. The larger case showed no consistent speed advantage.
+
+### Joint projection scheduling
+
+The shared [Rust loop](../portable/rigid/src/joint/projection.rs) updates all enabled mounts in order. A world keeps one buffer with inertia, local frames, limits, body states and the starting constraint rows. A full sequential solve crosses the host boundary once unless it needs a coupled refinement. After pass 4 the solver can request a coupled drift correction. After pass 16 it can request a pose correction. The host assembles these rows and returns the corrected states to the same buffer. Rust stops at a peak error below 10⁻¹⁰ or after 24 passes. It rechecks the last pose before recording a limit hit.
+
+A separated mount can inherit a gap when it becomes active. Its first repair leaves velocities unchanged. Shared bodies can receive repeated curvature impulses only when every joint in the group has a valid drift start and each endpoint spins through less than 0.25 radians at its initial speed over the interval. A travel stop suppresses further curvature impulses for the group.
+
+To reproduce, build the addon with `npm run rigid:build` in this checkout and a separate checkout of `d47f7ae`. Set `prior` to that checkout's studio directory.
+
+```sh
+node --import tsx --test tests/joint-projection.test.ts tests/joint-residual.test.ts
+node --import tsx benchmarks/physics/joint-refinement.mjs "$prior" --projection
+node --import tsx benchmarks/physics/replay-parity.mjs "$prior"
+```
+
+The two versions agreed exactly on 480 joint reaction records and 1,480 game ticks. The weighted rotor matched at all 120 ticks with 477 coupled drift corrections. Three conflicting mount fixtures each hit the limit four times, matching the previous diagnostics. Native and WebAssembly packets also agreed on momentum, stop handling, disabled mounts and resuming after both coupled passes.
+
+Local ten-tick carriage medians on Apple M5 Max, in milliseconds. Each run alternates builds, warms up six pairs and measures fourteen pairs. The motor reverses on tick ten.
+
+| Payloads | Before, run 1 | After, run 1 | Before, run 2 | After, run 2 | Before, run 3 | After, run 3 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 3.583 | 3.138 | 4.034 | 3.335 | 3.717 | 3.180 |
+| 32 | 24.566 | 21.729 | 25.797 | 22.137 | 25.589 | 21.804 |
+
+These timings cover this workload on one machine. A separate run concurrent with the full test suite measured 119.897 → 118.088 ms with 32 payloads. Other workloads and machine load can substantially change the difference.
 
 ### Rotating beams and ball sensors
 

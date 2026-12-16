@@ -116,3 +116,35 @@ for (const type of ['ball', 'fixed', 'hinge', 'slider']) {
     for (const w of worlds) w.free()
   }
 }
+
+// Check the paths that resume after coupled drift and pose solves, including
+// genuinely incompatible anchors that exhaust the projection pass budget.
+if (process.argv.includes('--projection')) {
+  const { conflictingMounts } = await import('../../examples/joint-stress.ts')
+  const { default: rotor } = await import('../../examples/weighted-rotor.json', {
+    with: { type: 'json' },
+  })
+  for (const kind of ['rotor', 'linear', 'angular', 'axial']) {
+    const frame = evaluate(kind === 'rotor' ? rotor : conflictingMounts(kind))
+    const ticks = kind === 'rotor' ? 120 : 4
+    const worlds = []
+    try {
+      for (const open of hosts) worlds.push(await open(frame, { jointResiduals: true }))
+      for (let tick = 1; tick <= ticks; tick++) {
+        for (const w of worlds) w.step()
+        for (const method of ['transforms', 'jointState', 'diagnostics']) {
+          assert.deepEqual(
+            worlds[1][method](),
+            worlds[0][method](),
+            kind + ' ' + method + ' tick ' + tick,
+          )
+        }
+      }
+      const { jointDriftBlocks, jointProjectionLimitHits } = worlds[1].diagnostics()
+      assert.ok(kind === 'rotor' ? jointDriftBlocks > 0 : jointProjectionLimitHits > 0)
+      console.log(JSON.stringify({ kind, ticks, jointDriftBlocks, jointProjectionLimitHits }))
+    } finally {
+      for (const w of worlds) w.free()
+    }
+  }
+}

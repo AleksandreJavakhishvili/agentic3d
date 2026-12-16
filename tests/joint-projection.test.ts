@@ -112,3 +112,117 @@ test('rotation-locked sliders need only two transverse rows', () => {
   assert.equal(out[16], 1)
   assert.equal(out[23], 1)
 })
+
+// Two center-mounted ball joints share a dynamic middle body. Supplying
+// drift-start rows lets the first sixteen passes repair velocity as well.
+const body = 8,
+  stride = 38,
+  joint = body + 3 * stride,
+  mount = 154
+function chain(dt = 0.25) {
+  const p = new Float64Array(joint + 2 * mount)
+  p.set([3, 2, dt])
+  for (let i = 0; i < 3; i++) {
+    const at = body + i * stride
+    p.set([1, 1, 1], at + 4)
+    p[at + 22] = p[at + 29] = p[at + 36] = 1
+    p[at + 23] = 2 * i
+  }
+  for (let i = 0; i < 2; i++) {
+    const at = joint + i * mount
+    p.set([0, i, i + 1, 0], at)
+    p[at + 13] = p[at + 20] = 1
+    p[at + 21] = 3
+    p.set(fixture(dt).subarray(42), at + 22)
+  }
+  return p
+}
+function sweep(input: Float64Array, status: number) {
+  const results = [undefined, wasm].map((module) => {
+    const batch = fixedBatch('projection_v1', input.length, module)
+    batch.packet.set(input)
+    assert.equal(batch.run(), status)
+    return batch.packet.slice()
+  })
+  assert.deepEqual(results[0], results[1])
+  return results[0]
+}
+test('projection resumes at coupled refinement boundaries and conserves momentum', () => {
+  const drift = sweep(chain(), 1)
+  assert.equal(drift[3], 4)
+  const pose = sweep(drift, 2)
+  assert.equal(pose[3], 16)
+  const settled = sweep(pose, 0)
+  assert.ok(settled[3] > 16 && settled[3] < 24)
+  assert.equal(settled[4], 0)
+  let momentum = 0
+  for (let i = 0; i < 3; i++) {
+    const at = body + i * stride
+    assert.ok(Math.abs(settled[at + 23] - 2) < 1e-10)
+    assert.equal(settled[at + 30], pose[at + 30])
+    momentum += settled[at + 30]
+  }
+  assert.equal(momentum, 0)
+})
+test('inherited gaps, fast spin and disabled mounts suppress repeated drift', () => {
+  for (const index of [joint + 21, body + 37]) {
+    const p = chain()
+    p[index] = index === joint + 21 ? 0 : 1
+    const pose = sweep(p, 2)
+    assert.equal(pose[6], 0)
+    assert.equal(pose[3], 16)
+    if (index === joint + 21) assert.equal(pose[body + 30], 0)
+  }
+  const p = chain()
+  p[body + 36] = 0
+  const settled = sweep(p, 0)
+  assert.equal(settled[body + 23], 0)
+  assert.equal(settled[body + stride + 23], 3)
+  assert.equal(settled[body + 2 * stride + 23], 3)
+  assert.equal(settled[6], 0)
+})
+test('opposing fixed anchors hit the cap without converting gaps into momentum', () => {
+  const p = chain(0)
+  p[body + 22] = p[body + 2 * stride + 22] = 0
+  const result = sweep(sweep(p, 2), 0)
+  assert.equal(result[3], 24)
+  assert.equal(result[4], 1)
+  assert.equal(result[body + stride + 30], 0)
+})
+test('projection checks packet layout and invalid endpoint ids', () => {
+  const p = chain()
+  sweep(p.slice(1), -1)
+  for (const [at, value] of [
+    [3, 8],
+    [joint + 2, 0],
+    [joint + 1, 3],
+    [joint + 3, 2],
+    [body + 37, NaN],
+  ]) {
+    const copy = p.slice()
+    copy[at] = value
+    sweep(copy, -1)
+  }
+})
+
+test('batched stops use the current hinge twist or slider travel without velocity kicks', () => {
+  for (const kind of [2, 3]) {
+    const p = chain(0)
+    // Keep the first endpoint fixed and disable the second mount.
+    p[body + 22] = 0
+    p[body + 2 * stride + 36] = 0
+    p[joint] = kind
+    p.set([1, -0.25, 0.25], joint + 4)
+    const moving = body + stride
+    if (kind === 2) {
+      p[moving + 23] = 0
+      p[moving + 26] = Math.sin(0.4)
+      p[moving + 29] = Math.cos(0.4)
+    }
+    const result = sweep(p, 0)
+    const travel =
+      kind === 2 ? 2 * Math.atan2(result[moving + 26], result[moving + 29]) : result[moving + 23]
+    assert.ok(Math.abs(travel - 0.25) < 1e-12)
+    assert.deepEqual(result.slice(moving + 30, moving + 36), new Float64Array(6))
+  }
+})
