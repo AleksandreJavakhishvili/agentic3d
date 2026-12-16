@@ -77,23 +77,8 @@ type FixedKernel =
   | 'earliest_v2'
   | 'crossing_v1'
   | 'boxes_v1'
-type Native = Record<FixedKernel, (packet: Float64Array) => number> & {
-  islands_v1: (packet: Float64Array) => number
-  joint_v2: (packet: Float64Array) => number
-  normal_v3: (packet: Float64Array) => number
-  coupled_v2: (packet: Float64Array) => number
-  coupled_v1: (packet: Float64Array) => number
-  displace_v1: (packet: Float64Array) => number
-  contact_frame_v2: (packet: Float64Array) => number
-  contact_frame_v1: (packet: Float64Array) => number
-  joint_v6: (packet: Float64Array) => number
-  joint_v5: (packet: Float64Array) => number
-  joint_v4: (packet: Float64Array) => number
-  joint_v3: (packet: Float64Array) => number
-  joint_v1: (packet: Float64Array) => number
+type Native = Record<FixedKernel | VariableKernel, (packet: Float64Array) => number> & {
   drive_v1: (packet: Float64Array) => number
-  relax_v2: (packet: Float64Array) => number
-  relax_v1: (packet: Float64Array) => number
   friction_v1: (packet: Float64Array, refine: boolean) => number
   normal_v2: (packet: Float64Array, refine: boolean) => number
   sweep_v1: (input: Float64Array, fixed: number, out: Uint32Array) => number
@@ -162,6 +147,7 @@ export function fixedBatch(name: FixedKernel, size: number, module = embeddedRig
 }
 
 type VariableKernel =
+  | 'world_v1'
   | 'islands_v1'
   | 'relax_v2'
   | 'relax_v1'

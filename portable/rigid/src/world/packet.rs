@@ -1,0 +1,117 @@
+//! One complete rigid interval across the host boundary. All state travels
+//! in the packet so worlds can interleave and switch to an observed step.
+//! Header: n, dt, entry, gravity xyz, 15 counters and resting count.
+//! Rows: shape, half xyz, mass (0 fixed), CCD, friction, bounce, layers,
+//! position xyz, orientation xyzw, velocity xyz and spin xyz.
+//! Tail: contact keys then resting (key, friction) pairs.
+use super::{Body, Shape, World};
+use crate::{geometry::vec3, packet_index};
+const HEADER: usize = 22;
+const ROW: usize = 22;
+fn step(packet: &mut [f64]) -> Option<usize> {
+    let (h, data) = packet.split_at_mut_checked(HEADER)?;
+    let n = packet_index(h[0], 256)?;
+    if n == 0 || data.len() != ROW * n + 3 * n * (n - 1) / 2 {
+        return None;
+    }
+    let (rows, tail) = data.split_at_mut(ROW * n);
+    let mut input = Vec::with_capacity(n);
+    for r in rows.chunks_exact(ROW) {
+        input.push(Body {
+            shape: match r[0] {
+                0. => Shape::Box,
+                1. => Shape::Sphere,
+                2. => Shape::Cylinder,
+                _ => return None,
+            },
+            half: vec3(&r[1..]),
+            mass: (r[4] != 0.).then_some(r[4]),
+            ccd: packet_index(r[5], 1)? != 0,
+            friction: r[6],
+            restitution: r[7],
+            position: vec3(&r[9..]),
+            orientation: r[12..16].try_into().ok()?,
+            velocity: vec3(&r[16..]),
+            spin: vec3(&r[19..]),
+        });
+    }
+    let mut world = World::with_timing(input, vec3(&h[3..]), packet_index(h[2], 1)? != 0).ok()?;
+    for (b, r) in world.bodies.iter_mut().zip(rows.chunks_exact(ROW)) {
+        b.groups = packet_index(r[8], u32::MAX as usize)? as u32;
+    }
+    world.step(h[1]).ok()?;
+    let stats = &world.stats;
+    h[6..].copy_from_slice(
+        &[
+            stats.substeps,
+            stats.sphere_splits,
+            stats.box_splits,
+            stats.cylinder_splits,
+            stats.direct,
+            stats.sweeps,
+            stats.checks,
+            stats.narrow,
+            stats.passes,
+            stats.limit_hits,
+            stats.normal_blocks,
+            stats.friction_blocks,
+            stats.budget_hits,
+            stats.normal_peak,
+            stats.friction_peak,
+            world.resting.len(),
+        ]
+        .map(|v| v as f64),
+    );
+    for (b, r) in world.bodies().zip(rows.chunks_exact_mut(ROW)) {
+        r[9..12].copy_from_slice(&b.position);
+        r[12..16].copy_from_slice(&b.orientation);
+        r[16..19].copy_from_slice(&b.velocity);
+        r[19..22].copy_from_slice(&b.spin);
+    }
+    let mut count = 0;
+    for (i, j) in world.contacts() {
+        tail[count] = (i * n + j) as f64;
+        count += 1;
+    }
+    for ((key, mu), out) in world
+        .resting
+        .into_iter()
+        .zip(tail[count..].chunks_exact_mut(2))
+    {
+        out.copy_from_slice(&[key as f64, mu]);
+    }
+    Some(count)
+}
+pub(crate) fn run(packet: &mut [f64]) -> i32 {
+    step(packet).map_or(-1, |n| n as i32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layer_changes_and_invalid_rows_between_intervals() {
+        let mut packet = vec![0.; HEADER + 2 * ROW + 3];
+        packet[..2].copy_from_slice(&[2., 0.01]);
+        for row in packet[HEADER..].chunks_exact_mut(ROW) {
+            row[..4].copy_from_slice(&[1., 1., 1., 1.]);
+            row[15] = 1.;
+        }
+        let ball = HEADER + ROW;
+        packet[ball + 4] = 1.;
+        packet[ball + 9] = 1.5;
+        packet[ball + 8] = 65537.;
+        assert_eq!(run(&mut packet), 0);
+        assert_eq!(packet[ball + 9], 1.5);
+        packet[HEADER + 8] = 65537.;
+        assert_eq!(run(&mut packet), 1);
+        assert_eq!(packet[HEADER + 2 * ROW], 2.);
+        assert!((packet[ball + 9] - 2.).abs() < 1e-6);
+        packet[ball + 8] = -1.;
+        let before = packet.clone();
+        assert_eq!(run(&mut packet), -1);
+        assert_eq!(packet, before);
+        assert_eq!(run(&mut packet[..HEADER]), -1);
+    }
+}

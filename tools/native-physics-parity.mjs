@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { evaluate } from '../src/scene.ts'
 import { openPhysics } from '../src/physics.ts'
+import { nativeRigid, variableBatch } from '../src/physics/rigid-runtime.ts'
+import { rigidWasmFile } from '../src/portable/files.ts'
 import { bentScenes } from '../verification/bent.ts'
 import { loadGlb } from './load-verified-glb.mjs'
 import { AnimationMixer, LoopOnce, Euler, Quaternion, Vector3 } from 'three'
@@ -60,11 +62,18 @@ async function check(scene, steps) {
   const result = run('simulate', { revision: base, steps, stride: 1 })
   const { asset } = run('export_glb', { revision: base, motion: { steps } })
   await checkClip(asset, scene, result)
-  const world = await openPhysics(evaluate(scene))
+  // An impact audit deliberately exercises the separately orchestrated host.
+  const world = await openPhysics(evaluate(scene), { auditImpacts: true })
+  const game = await openPhysics(evaluate(scene))
+  const before = intervals
   try {
     assert.equal(result.frames.length, steps + 1)
     for (const [i, frame] of result.frames.entries()) {
-      if (i) world.step()
+      if (i) {
+        world.step()
+        game.step()
+      }
+      assert.deepEqual(game.contacts(), world.contacts())
       assert.equal(frame.step, i)
       assert.deepEqual(frame.contacts, world.contacts())
       const active = result.contactSpans
@@ -72,9 +81,12 @@ async function check(scene, steps) {
         .map((s) => s.pair)
       assert.deepEqual(active.sort(), world.contacts())
       for (const name of Object.keys(scene.physics.bodies)) {
-        const expected = world.motion(name)
+        const expected = world.motion(name),
+          observed = game.motion(name)
         for (const field of ['centerMm', 'orientation', 'velocityMmS', 'spinRadS']) {
-          compare(frame.motion[name][field], expected[field], [scene.name, i, name, field].join(' '))
+          const label = [scene.name, i, name, field].join(' ')
+          compare(frame.motion[name][field], expected[field], label)
+          compare(observed[field], expected[field], 'game ' + label)
         }
       }
     }
@@ -88,11 +100,34 @@ async function check(scene, steps) {
       assert.ok(Math.abs(q.dot(new Quaternion(...expected.orientation))) > 1 - 1e-10)
       compare(part.position, expected.centerMm, 'final position')
     }
+    assert.equal(intervals - before, steps * result.substeps, scene.name)
+    for (const [name, value] of Object.entries(game.diagnostics()))
+      assert.deepEqual(value, world.diagnostics()[name], name)
     ticks += steps
     return result
   } finally {
+    game.free()
     world.free()
   }
+}
+// This process owns its addon. Mirror every real session packet into the
+// browser module and reject silent fallbacks, including after memory growth.
+const addon = nativeRigid(),
+  nativeStep = addon.world_v1
+const browser = variableBatch('world_v1', new WebAssembly.Module(readFileSync(rigidWasmFile)))
+let intervals = 0
+addon.world_v1 = (packet) => {
+  browser.resize(packet.length).set(packet)
+  const count = nativeStep(packet)
+  assert.ok(count >= 0)
+  assert.equal(browser.run(), count)
+  compare(
+    browser.packet.subarray(0, 22 + 22 * packet[0] + count + 2 * packet[21]),
+    packet.subarray(0, 22 + 22 * packet[0] + count + 2 * packet[21]),
+    'wasm',
+  )
+  intervals++
+  return count
 }
 try {
   const tray = JSON.parse(readFileSync(new URL('../examples/native-tray.json', import.meta.url)))
@@ -219,7 +254,8 @@ try {
     for (const body of Object.values(scene.physics.bodies)) body.ccd = false
     await check(scene, 3)
   }
-  console.log(JSON.stringify({ scenes: base - 1, ticks, peak }))
+  console.log(JSON.stringify({ scenes: base - 1, ticks, intervals, peak }))
 } finally {
+  addon.world_v1 = nativeStep
   rmSync(home, { recursive: true, force: true })
 }

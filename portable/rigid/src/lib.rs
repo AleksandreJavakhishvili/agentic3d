@@ -464,6 +464,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| motion::bounds::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn world_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| world::packet::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn schedule_v3() -> i32 {
         PACKET.with_borrow_mut(|p| motion::schedule::run_v3(p))
     }
@@ -1018,6 +1022,11 @@ pub fn amplitude_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "bounds_v1")]
 pub fn bounds_v1(packet: Packet<'_>) -> i32 {
     motion::bounds::run(packet)
+}
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "world_v1")]
+pub fn world_v1(packet: Packet<'_>) -> i32 {
+    world::packet::run(packet)
 }
 #[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "schedule_v3")]

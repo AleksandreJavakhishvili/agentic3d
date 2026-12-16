@@ -76,7 +76,7 @@ impl World {
             row[13..16].copy_from_slice(&fall);
             row[16] = b.radius;
             row[17] = i as f64;
-            row[18] = 65537.;
+            row[18] = b.groups as f64;
             let bounds = arc::Bounds::new(b, h, fall, self.entry);
             self.bounds[i] = bounds;
             let mut flags = if body.ccd { sweep::CCD } else { 0 };

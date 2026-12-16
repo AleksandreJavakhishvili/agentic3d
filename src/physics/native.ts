@@ -1,3 +1,4 @@
+import { rigidInterval } from './world.js'
 import { jointContacts } from './contact-groups.js'
 import { advance, tickSchedule, motionBatch, rollingBatch, kinematicPaths } from './motion.js'
 import { independentContacts } from './relax.js'
@@ -216,6 +217,10 @@ export const backend: PhysicsBackend = {
     const supportGap = 0.5 * g.length() * dt * dt
     const contacts = new Map<number, [string, string]>()
     const resting = new Map<number, [Body, Body, number]>()
+    const interval =
+      !audit && !onImpact && !onContact && !mounts && !sheets.size
+        ? rigidInterval(fixed, moving, dt, gravity, contactTiming === 'entry', contacts, resting, stats)
+        : undefined
     const pushed = new Set<Body>()
     type ContactRow = ReturnType<typeof constraint>
     const solveContacts = independentContacts(hasAngularContacts, stats)
@@ -460,6 +465,7 @@ export const backend: PhysicsBackend = {
         selfContacts.clear()
         if (pushed.size) resolvePush()
         pushed.clear()
+        if (!external?.size && !probe && !interior && interval?.()) return
         for (const b of mobile) {
           b.acceleration.copy(g)
           b.moment = undefined

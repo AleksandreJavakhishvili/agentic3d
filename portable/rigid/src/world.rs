@@ -3,6 +3,7 @@
 //! as the addon. Body indices stay stable for the lifetime of a world.
 mod arc;
 mod continuous;
+pub(crate) mod packet;
 use crate::{
     contact_frame::{self, AXIS, BODY, HEADER, POLICY, RECORD as FRAME_ROW},
     contacts::{self, MATERIAL, RECORD, STRIDE},
@@ -44,6 +45,7 @@ struct Rigid {
     body: Body,
     props: [f64; 22],
     inverse: f64,
+    groups: u32,
     radius: f64,
     bound: f64,
     travel: V,
@@ -106,6 +108,7 @@ impl Rigid {
             body,
             props,
             inverse: inv,
+            groups: 65537,
             radius,
             bound,
             travel: [0.; 3],
@@ -138,7 +141,7 @@ impl Rigid {
         b.pose(p);
         p[10] = b.shape as u8 as f64;
         p[11] = i as f64;
-        p[12] = 65537.;
+        p[12] = self.groups as f64;
         p[13] = self.inverse;
         p[14..17].copy_from_slice(&self.travel);
         p[17..].copy_from_slice(&[
@@ -197,6 +200,12 @@ impl Rigid {
 
 #[derive(Default)]
 pub struct Diagnostics {
+    pub direct: usize,
+    pub sweeps: usize,
+    pub checks: usize,
+    pub narrow: usize,
+    pub normal_peak: usize,
+    pub friction_peak: usize,
     pub passes: usize,
     pub sphere_splits: usize,
     pub box_splits: usize,
@@ -224,6 +233,7 @@ pub struct World {
     ids: Vec<usize>,
     members: Vec<usize>,
     seen: Vec<f64>,
+    resting: Vec<(usize, f64)>,
     pub stats: Diagnostics,
 }
 
@@ -267,6 +277,7 @@ impl World {
             ids: vec![0; n],
             members: vec![],
             seen: vec![],
+            resting: vec![],
             stats: Diagnostics::default(),
         })
     }
@@ -286,6 +297,11 @@ impl World {
     fn constrain(&mut self, i: usize, j: usize, event: &[f64], h: f64) -> Result<(), &'static str> {
         let count = event[2] as usize;
         let mu = event[MATERIAL];
+        // Preserve the final interval's inelastic face contacts for a
+        // possible scripted push before the next step.
+        if count >= 3 && self.bodies[j].inverse > 0. && event[MATERIAL + 2] == 0. {
+            self.resting.push((i * self.bodies.len() + j, mu));
+        }
         let mut packet = [0.; POLICY + HEADER + (3 + FRAME_ROW + 2) * 16];
         let (policy, frame) = packet.split_at_mut(POLICY);
         policy[1] = count as f64;
@@ -401,6 +417,7 @@ impl World {
         self.ids.fill(0);
         self.members.clear();
         self.seen.clear();
+        self.resting.clear();
         self.solve.clear();
         self.solve.resize(5, 0.);
         let g = length(self.gravity);
@@ -424,7 +441,17 @@ impl World {
             self.collision[9] = self.seen.len() as f64;
             self.collision[base..output].copy_from_slice(&self.seen);
             loop {
+                let first_page = self.collision[5] < 0.;
                 let count = contacts::run(&mut self.collision);
+                if first_page {
+                    if self.collision[6] < 0. {
+                        self.stats.direct += 1
+                    } else {
+                        self.stats.sweeps += 1
+                    }
+                }
+                self.stats.checks += self.collision[7] as usize;
+                self.stats.narrow += self.collision[8] as usize;
                 if count < 0 {
                     return Err("Invalid collision pass");
                 }
@@ -485,6 +512,8 @@ impl World {
             self.stats.limit_hits += p[end + 1] as usize;
             self.stats.normal_blocks += p[end + 2] as usize;
             self.stats.friction_blocks += p[end + 3] as usize;
+            self.stats.normal_peak = self.stats.normal_peak.max(p[end + 4] as usize);
+            self.stats.friction_peak = self.stats.friction_peak.max(p[end + 5] as usize);
             self.stats.budget_hits += p[end + 6] as usize;
             for (&id, v) in self.members.iter().zip(p[speed..end].chunks_exact(6)) {
                 let b = &mut self.bodies[id].body;
