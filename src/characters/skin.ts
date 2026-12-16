@@ -9,17 +9,46 @@ function header({ root, joint, tip, target, pole, blend }: Rig, dimensions: Mesh
   return [...root, ...joint, ...tip, ...target, ...pole, blend, ...dimensions]
 }
 
+function sampler(
+  positions: number[],
+  dimensions: MeshPart['dimensions'],
+  audit: boolean,
+  module?: WebAssembly.Module,
+) {
+  const batches = new Map<boolean, ReturnType<typeof fixedBatch>>()
+  return (rig: Rig, matrix?: readonly number[]) => {
+    const world = rig.targetSpace === 'world'
+    const at = world ? 17 : 0
+    let batch = batches.get(world)
+    if (!batch) {
+      batch = fixedBatch(
+        world ? 'skin_world_v1' : audit ? 'skin_audit_v1' : 'skin_v1',
+        at + 19 + positions.length,
+        module,
+      )
+      if (audit) batch.packet.set(positions, at + 19)
+      batches.set(world, batch)
+    }
+    if (world) {
+      if (matrix?.length !== 16) throw Error('World target requires a part matrix')
+      batch.packet[0] = Number(audit)
+      batch.packet.set(matrix, 1)
+    }
+    batch.packet.set(header(rig, dimensions), at)
+    if (!audit) batch.packet.set(positions, at + 19)
+    checkChain(batch.run())
+    return batch.packet.subarray(at)
+  }
+}
+
 export function skinAuditSampler(
   positions: number[],
   dimensions: MeshPart['dimensions'],
   module?: WebAssembly.Module,
 ) {
-  const batch = fixedBatch('skin_audit_v1', 19 + positions.length, module)
-  batch.packet.set(positions, 19)
-  return (rig: Rig) => {
-    batch.packet.set(header(rig, dimensions))
-    checkChain(batch.run())
-    const [minimum, vertex, nonpositive, maximum] = batch.packet
+  const sample = sampler(positions, dimensions, true, module)
+  return (rig: Rig, matrix?: readonly number[]) => {
+    const [minimum, vertex, nonpositive, maximum] = sample(rig, matrix)
     return { minimum, vertex, nonpositive, maximum }
   }
 }
@@ -30,13 +59,8 @@ export function skinSampler(
   dimensions: MeshPart['dimensions'],
   module?: WebAssembly.Module,
 ) {
-  const batch = fixedBatch('skin_v1', 19 + positions.length, module)
-  return (rig: Rig) => {
-    batch.packet.set(header(rig, dimensions))
-    batch.packet.set(positions, 19)
-    checkChain(batch.run())
-    return Array.from(batch.packet.subarray(19))
-  }
+  const sample = sampler(positions, dimensions, false, module)
+  return (rig: Rig, matrix?: readonly number[]) => Array.from(sample(rig, matrix).subarray(19))
 }
 
 export function rigMotion(rest: Frame) {
@@ -62,7 +86,7 @@ export function rigMotion(rest: Frame) {
       if (!object) continue
       const mesh = 'rig-' + name
       frame.model.objects[name] = { ...object, mesh }
-      frame.model.meshes[mesh] = { positions: sample(frame.scene.rigs![name]), indices }
+      frame.model.meshes[mesh] = { positions: sample(frame.scene.rigs![name], object.matrix), indices }
     }
   }
 }

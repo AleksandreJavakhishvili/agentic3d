@@ -49,6 +49,19 @@ For other limbs or articulated objects, author a rig keyed by a top-level mesh p
 
 The Rust kernel solves the joint and blends two rotations around it. The blend plane bisects the two directed segments. The `blend` value sets its half-width in mm. Each sample starts from the original vertices and preserves triangle indices. A tight bend can crease or overlap on the inside. This technique does not simulate tissue, joint limits, self-contact or collision shapes. It supports one two-segment chain per mesh and has no independent twist control.
 
+## Keep a hand or ankle in place
+
+Set `rigs.NAME.targetSpace` to `world` and supply `target` in world millimetres. With a constant target, moving or rotating the parent bends the chain to keep its tip on that point. Animate the same target to move between holds. Root, joint, tip and pole remain mesh-local. Omit the field or choose `local` for the original behavior. The SDK sampler accepts the part's column-major world matrix as the second argument to the returned function for a world target.
+
+The [weight shift example](../examples/planted.ts) has no leg keys. The character crouches and shifts sideways while the ankles stay inside stationary boots. The example measures the actual deformed end caps at 49 authored samples and checks the exported GLB with a separate player at 193 times. It writes the editable JSON, animated GLB and a 24 fps MP4.
+
+```sh
+npm run rigid:build
+AGENTIC3D_HOME=$(mktemp -d) node --import tsx examples/planted.ts /tmp/planted
+```
+
+The shared Rust kernel resolves the point after parent placement and simulation. It rejects unreachable targets. For scenes with physics, world-space skin audits replay up to 60 seconds. [Tests](../tests/world-rig.test.ts) check a common trajectory on three limb proportions and check reach failures, random seeks, simulation, export and WebAssembly. A single anchored point leaves foot orientation unconstrained. The example has no balance controller, contact forces or self-collision. GLB playback interpolates baked samples, so verify drift between samples for each clip.
+
 ## Check local folding before export
 
 Call `audit_skin` with a rig name and sample times in seconds. The first result uses the current blend width. Optional candidates are in local mm. Supply temporary changes to test a proposed animation without saving it.

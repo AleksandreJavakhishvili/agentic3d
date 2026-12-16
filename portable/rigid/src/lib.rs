@@ -263,6 +263,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| skin::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn skin_world_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| skin::world(p))
+    }
+    #[no_mangle]
     pub extern "C" fn visibility_v1() -> i32 {
         PACKET.with_borrow_mut(|p| visibility::run(p))
     }
@@ -575,6 +579,11 @@ pub fn two_bone_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "skin_v1")]
 pub fn skin_v1(packet: Packet<'_>) -> i32 {
     skin::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "skin_world_v1")]
+pub fn skin_world_v1(packet: Packet<'_>) -> i32 {
+    skin::world(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "visibility_v1")]

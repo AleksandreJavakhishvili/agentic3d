@@ -255,15 +255,15 @@ export function validateLights(lights: Scene['lights']) {
 export function frameSampler(rest: Frame) {
   const sample = sceneSampler(rest.scene)
   const tracks = rest.scene.animation?.tracks ?? []
-  const skin = tracks.some((t) => t.target.startsWith('rigs.')) ? rigMotion(rest) : undefined
+  const anchored = Object.values(rest.scene.rigs ?? {}).some((r) => r.targetSpace === 'world')
+  const skin = anchored || tracks.some((t) => t.target.startsWith('rigs.')) ? rigMotion(rest) : undefined
   const moving = tracks.some((t) => !stageTrack(t.target) && !t.target.startsWith('rigs.'))
-  return (time: number): Frame => {
+  return (time: number, placeSimulation?: (frame: Frame) => void): Frame => {
     const scene = sample(time)
     const objects: Model['objects'] = {}
     for (const [name, obj] of Object.entries(rest.model.objects))
       objects[name] = { ...obj, matrix: obj.matrix.slice() }
     const frame = { scene, model: { meshes: rest.model.meshes, objects } }
-    skin?.(frame)
     if (scene.animation) validateLights(scene.lights)
     if (moving) {
       placeParts(scene, (name, _part, matrix) => {
@@ -272,6 +272,8 @@ export function frameSampler(rest: Frame) {
       validatePhysics(frame)
       validateGame(frame)
     }
+    placeSimulation?.(frame)
+    skin?.(frame)
     return frame
   }
 }

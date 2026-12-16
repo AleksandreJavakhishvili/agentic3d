@@ -784,9 +784,12 @@ export const commands = {
   audit_skin: command(
     'Measure local volume change and folds at rig vertices over animation times in seconds. Compare optional blend widths in mm without committing.',
     { ...variantRead, ...skinAuditShape },
-    (store, a) => {
+    async (store, a) => {
       const record = store.get(a.revision)
-      return { revision: record.revision, ...auditSkin(evaluate(variant(record.scene, a.changes)), a) }
+      return {
+        revision: record.revision,
+        ...(await auditSkin(evaluate(variant(record.scene, a.changes)), a)),
+      }
     },
   ),
   audit_gaps: command(

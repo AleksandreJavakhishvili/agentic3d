@@ -2,7 +2,7 @@
 
 [Original objective and follow-up](GOAL.md) · [Evidence and limits](STATUS.md)
 
-[Character authoring](CHARACTERS.md) supports static upper bodies, saved arm landmarks, two-link inverse kinematics, mesh skinning and sampled deformation audits. Next, validate motion across different body proportions and check self-contact.
+[Character authoring](CHARACTERS.md) supports static upper bodies, saved arm landmarks, two-link inverse kinematics, mesh skinning and sampled deformation audits. World-space tip targets now follow [moving parent poses](CHARACTERS.md#keep-a-hand-or-ankle-in-place) with a shared Rust solver. Tests transfer a trajectory across three limb proportions. Next, check self-contact, foot orientation and balance, then compare motion quality, correction time and agent costs on matched character briefs.
 
 ## Runtime migration
 

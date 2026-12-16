@@ -81,26 +81,27 @@ function streamMotion(
             observe?.(tick, world)
           }
           if (impactPair && !impact) throw Error('No native impact found at the requested tick')
-          frame = sample(impact?.seconds ?? time)
-          const transforms = impact?.transforms ?? world.transforms()
-          const deltas = new Map<string, Matrix4>()
-          for (const [child, parent] of attachments) {
-            const objects = frame.model.objects
-            let delta = deltas.get(parent)
-            if (!delta) {
-              delta = new Matrix4()
-                .fromArray(transforms[parent])
-                .multiply(new Matrix4().fromArray(objects[parent].matrix).invert())
-              deltas.set(parent, delta)
+          frame = sample(impact?.seconds ?? time, (frame) => {
+            const transforms = impact?.transforms ?? world.transforms()
+            const deltas = new Map<string, Matrix4>()
+            for (const [child, parent] of attachments) {
+              const objects = frame.model.objects
+              let delta = deltas.get(parent)
+              if (!delta) {
+                delta = new Matrix4()
+                  .fromArray(transforms[parent])
+                  .multiply(new Matrix4().fromArray(objects[parent].matrix).invert())
+                deltas.set(parent, delta)
+              }
+              objects[child].matrix = new Matrix4()
+                .fromArray(objects[child].matrix)
+                .premultiply(delta)
+                .toArray()
             }
-            objects[child].matrix = new Matrix4()
-              .fromArray(objects[child].matrix)
-              .premultiply(delta)
-              .toArray()
-          }
-          for (const [name, matrix] of Object.entries(transforms))
-            frame.model.objects[name].matrix = matrix.slice()
-          if (world.hasCloth) applyCloth(frame, world.clothPositions)
+            for (const [name, matrix] of Object.entries(transforms))
+              frame.model.objects[name].matrix = matrix.slice()
+            if (world.hasCloth) applyCloth(frame, world.clothPositions)
+          })
         } else frame = sample(time)
         yield deform(frame, world?.strandGeometry)
       }

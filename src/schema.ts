@@ -80,9 +80,17 @@ const part = z.strictObject({
   rotation: vec.optional().describe('XYZ degrees'),
 })
 export const rigSchema = z
-  .strictObject({ root: vec, joint: vec, tip: vec, target: vec, pole: vec, blend: size })
+  .strictObject({
+    root: vec,
+    joint: vec,
+    tip: vec,
+    target: vec,
+    targetSpace: z.enum(['local', 'world']).optional(),
+    pole: vec,
+    blend: size,
+  })
   .describe(
-    'Two-bone skin. Points are in local mm relative to mesh center. Blend is the half-width around the joint.',
+    'Two-bone skin. Points use mesh-local mm. Set targetSpace to world to pin the tip in world mm. Pole stays local. Blend is the half-width around the joint.',
   )
 export const armLandmarks = z.strictObject({
   shoulder: vec,

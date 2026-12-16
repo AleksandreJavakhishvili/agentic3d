@@ -1,3 +1,5 @@
+import { motionFrames } from '../motion.js'
+import { poseSampler } from '../animated-pose.js'
 import { z } from 'zod'
 import { rigSampler } from '../animation.js'
 import { id, rigSchema } from '../schema.js'
@@ -10,7 +12,7 @@ export const skinAuditShape = {
   blends: z.array(rigSchema.shape.blend).max(16).optional(),
 }
 const options = z.strictObject(skinAuditShape)
-export function auditSkin(frame: Frame, { name, times, blends }: z.output<typeof options>) {
+export async function auditSkin(frame: Frame, { name, times, blends }: z.output<typeof options>) {
   const { scene, model } = frame
   const rig = scene.rigs?.[name]
   if (!rig) throw Error('Missing rig ' + name)
@@ -22,16 +24,31 @@ export function auditSkin(frame: Frame, { name, times, blends }: z.output<typeof
     throw Error('Reduce skin audit times or blend widths to stay within 50 million vertex samples')
   const measure = skinAuditSampler(positions, part.dimensions)
   const sample = rigSampler(scene)
-  const poses = times.map((time) => ({ time, pose: sample(time).rigs?.[name] ?? rig }))
+  const world = rig.targetSpace === 'world' ? poseSampler(scene, new Set())(name) : undefined
+  // Replay once in chronological order even if the caller requests random seeks.
+  const simulated = new Map<number, number[]>()
+  if (world && scene.physics) {
+    const ordered = [...new Set(times)].sort((a, b) => a - b)
+    if (ordered.at(-1)! > 60) throw Error('World targets with physics require times through 60 seconds')
+    let index = 0
+    for await (const f of motionFrames(scene, ordered)) {
+      simulated.set(ordered[index++], f.model.objects[name].matrix)
+    }
+  }
+  const poses = times.map((time) => ({
+    time,
+    pose: sample(time).rigs?.[name] ?? rig,
+    matrix: simulated.get(time) ?? world?.at(time).toArray(),
+  }))
   const results = widths.map((blend) => {
     let minimum = Infinity,
       maximum = -Infinity,
       nonpositive = 0,
       vertex = 0,
       worstTime = 0
-    for (const { time, pose } of poses) {
+    for (const { time, pose, matrix } of poses) {
       try {
-        const result = measure({ ...pose, blend })
+        const result = measure({ ...pose, blend }, matrix)
         if (result.minimum < minimum) {
           minimum = result.minimum
           vertex = result.vertex

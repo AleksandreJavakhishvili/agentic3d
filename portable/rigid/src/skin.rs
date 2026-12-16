@@ -22,6 +22,42 @@ fn arc(a: V, b: V) -> Q {
     unit([x, y, z, w])
 }
 
+/// Mode (0 deform, 1 audit), column-major part matrix, then a skin_v1 packet.
+/// A mesh matrix scales each orthogonal axis by its own dimension. Remove
+/// that scale when projecting the world target into local millimetres.
+/// The bend pole stays attached to the part.
+pub fn world(packet: &mut [f64]) -> i32 {
+    if packet.len() < 39
+        || !matches!(packet[0], 0. | 1.)
+        || !packet[1..17].iter().all(|x| x.is_finite())
+    {
+        return -1;
+    }
+    let (header, p) = packet.split_at_mut(17);
+    let m = &header[1..];
+    let offset = sub(vec3(&p[9..]), vec3(&m[12..]));
+    let mut axes = [[0.; 3]; 3];
+    for i in 0..3 {
+        let axis = vec3(&m[4 * i..]);
+        let scale = length(axis);
+        if scale == 0. || !scale.is_finite() {
+            return -1;
+        }
+        axes[i] = axis.map(|v| v / scale);
+        if axes[..i]
+            .iter()
+            .any(|a| crate::dot(a, &axes[i]).abs() > 1e-6)
+        {
+            return -1;
+        }
+    }
+    let target = vec3(&p[9..]);
+    p[9..12].copy_from_slice(&axes.map(|axis| crate::dot(&axis, &offset)));
+    let status = if header[0] == 1. { audit(p) } else { run(p) };
+    p[9..12].copy_from_slice(&target);
+    status
+}
+
 pub fn run(p: &mut [f64]) -> i32 {
     solve::<false>(p)
 }
