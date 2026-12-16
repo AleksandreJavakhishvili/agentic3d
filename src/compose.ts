@@ -1,3 +1,4 @@
+import type { plateSchema } from './plate.js'
 import { saveScene, type DeliveryOptions } from './delivery.js'
 import type { z } from 'zod'
 import { id, sceneSchema } from './schema.js'
@@ -42,6 +43,14 @@ export function compose(name: string) {
     const radius = Math.min(maxRadius, Math.min(...size) * 0.499)
     if (radius === 0) return add('box', material, position, size, rotation)
     return add({ kind: 'roundedBox', size, radius }, material, position, size, rotation)
+  }
+  function plate(
+    material: string,
+    position: XYZ,
+    options: Omit<z.input<typeof plateSchema>, 'kind'>,
+    rotation?: XYZ,
+  ) {
+    return add({ ...options, kind: 'plate' }, material, position, options.size, rotation)
   }
   function sweep(path: XYZ[], radius: number | number[], caps?: SweepCaps) {
     const shape = shapeSchema.parse({
@@ -129,5 +138,5 @@ export function compose(name: string) {
     const { lens, ...settings } = options
     return saveScene(scene(eye, target, span, lens), settings, dir)
   }
-  return { mat, add, box, tube, bandedTube, skin, light, scene, save }
+  return { mat, add, box, plate, tube, bandedTube, skin, light, scene, save }
 }

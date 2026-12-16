@@ -1,3 +1,4 @@
+import { plateProfile, plateSchema } from './plate.js'
 import { groomMesh, groomShape, groomSize } from './groom.js'
 import { fixedBatch } from './physics/rigid-runtime.js'
 import { heightfield } from './heightfield.js'
@@ -269,7 +270,8 @@ function footprint({ polygon, holes = [], bevel, depth }: z.output<typeof extrud
 }
 
 // The CAD writer uses the same vertex ids as the mesh before shading splits.
-export function extrusionTopology(shape: z.output<typeof extrude>) {
+export function extrusionTopology(input: z.output<typeof extrude | typeof plateSchema>) {
+  const shape = input.kind === 'plate' ? plateProfile(input) : input
   const rings = footprint(shape)
   const positions: number[] = [],
     indices: number[] = [],
@@ -298,6 +300,9 @@ export function extrusionTopology(shape: z.output<typeof extrude>) {
     hi = top.flat()
   const caps = rings.map((r) => r.cap)
   const points = caps.flat()
+  // A nearly collinear bridge may collapse when normalized for the mesh.
+  const normalized = new Float32Array(assetGeometry({ positions, indices: [] }).positions)
+  const encoded = lo.map((i) => new Vector2(normalized[3 * i], normalized[3 * i + 1]))
   // Retry with a different sweep direction if aligned holes merge bridge edges.
   for (const angle of [0, 0.413, 1.17]) {
     const [outer, ...holes] = angle
@@ -306,8 +311,8 @@ export function extrusionTopology(shape: z.output<typeof extrude>) {
     const triangles = ShapeUtils.triangulateShape(outer, holes)
     if (
       triangles.length !== lo.length + 2 * holes.length - 2 ||
-      triangles.some(
-        ([a, b, c]) => difference(points[b], points[a]).cross(difference(points[c], points[a])) <= 0,
+      triangles.some(([a, b, c]) =>
+        [points, encoded].some((p) => difference(p[b], p[a]).cross(difference(p[c], p[a])) <= 0),
       )
     )
       continue
@@ -483,6 +488,7 @@ export const shapeSchema = z
     blend,
     lathe,
     extrude,
+    plateSchema,
     sweep,
     heightfield,
     roundedBox,
@@ -498,6 +504,9 @@ export const shapeSchema = z
           break
         case 'lathe':
           profile(s)
+          break
+        case 'plate':
+          plateProfile(s)
           break
         case 'extrude':
           footprint(s)
@@ -602,6 +611,7 @@ export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
       })
       break
     }
+    case 'plate':
     case 'extrude': {
       const mesh = extrusionTopology(shape)
       positions.push(...mesh.positions)

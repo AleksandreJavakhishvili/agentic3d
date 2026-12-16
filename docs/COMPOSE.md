@@ -1,5 +1,7 @@
 # Author an assembly
 
+For the [flange](../examples/flange.json), use `plate(material, position, options, rotation?)` from `compose`. The [pattern options](MODELING.md#perforated-plates) keep hole spacing and minimum web editable.
+
 For a fresh artist task, include the output of `npm run -s brief -- studies/radio/make.ts` in the initial message along with the requested script path and art direction. This command prints a runnable TypeScript example and API notes. It creates no files and needs no model or database. Use a path inside the repository with simple directory and file names. Run the finished script from its own directory, for example `cd studies/radio && node --import tsx make.ts`. Use a separate output directory per study to avoid replacing previous results.
 
 Save as `make.ts` in the studio root. Run `node --import tsx make.ts` in a disposable output directory or give `save` an existing destination directory as its fifth argument. Paths default to the working directory.

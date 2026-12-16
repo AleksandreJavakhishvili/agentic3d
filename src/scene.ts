@@ -184,6 +184,8 @@ function addParts(
     } else if (part.shape === 'procedural') {
       const profile = part.asset && scene.shapes?.[part.asset]
       if (!profile) throw Error('Missing procedural definition for ' + name)
+      if (profile.kind === 'plate' && profile.size.some((d, i) => d !== part.dimensions[i]))
+        throw Error('Plate dimensions must match its size to preserve bore diameters: ' + name)
       mesh = 'procedural-' + part.asset
       const source = procedural.get(mesh) ?? shapeGeometry(profile)
       procedural.set(mesh, source)

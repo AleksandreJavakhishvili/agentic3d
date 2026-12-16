@@ -79,7 +79,8 @@ export async function exportCad(
           // Face indices still address the normalized vertices after normal splitting.
           if (profile?.kind === 'sweep' || profile?.kind === 'heightfield' || profile?.kind === 'loft')
             data.triangulatedSolid = true
-          if (profile?.kind === 'extrude') data.faces = extrusionTopology(profile).faces
+          if (profile?.kind === 'extrude' || profile?.kind === 'plate')
+            data.faces = extrusionTopology(profile).faces
         }
         meshes.set(mesh, data)
       }

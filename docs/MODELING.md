@@ -38,6 +38,7 @@ The snippet assumes a material named `clay`. The cup stands on Z = 0. The genera
 | `blend`      | `strokes` of 1–32 tapered capsules         | `smooth` 0, `resolution` 48 (12–96)                 |
 | `lathe`      | `profile` of 2–128 [radius, Z] pairs       | `segments` 96 (8–256)                               |
 | `extrude`    | `polygon` of 3–128 [X, Y] pairs            | `depth` 1, `bevel` 0                                |
+| `plate`      | `size` [width, height, thickness], `bores` | `round` false, `segments` 24, `bevel` 0, `minWeb` 0 |
 | `sweep`      | `path` of 2–128 [X, Y, Z] points, `radius` | `segments` 32 (6–96)                                |
 | `heightfield` | `heights` rectangular grid of fractions | `diagonal` rising, optional `creaseAngle` in degrees |
 | `roundedBox` | none                                       | `size` [1, 1, 1], `radius` 0.1, `segments` 5 (1–16) |
@@ -119,6 +120,22 @@ npm run -s x render '{"width":1024,"height":1024,"samples":256,"denoise":true,"c
 **Rounded box** uses the three source side lengths and a common fillet radius strictly below half the shortest side. For a 2 mm fillet on a 90 × 55 × 8 mm part, set both `size` and `dimensions` to [90, 55, 8] and set `radius` to 2.
 
 All coordinates lie within ±10,000. Profile radii are nonnegative. Depth, box side lengths and tube and fillet radii range from 0.001 to 10,000. Segments are integers. Consecutive outline or path points must be at least 0.0001 apart. Very small features relative to the bounds can collapse at float32 precision and fail mesh generation.
+
+## Perforated plates
+
+Run `inspect` and substitute the current revision and an existing material. This preview places a 60 × 36 × 6 mm plate on Z = 0 with fifteen 6 mm through holes on a 10 mm grid and a 0.35 mm bevel.
+
+```sh
+npm run -s x add_plate '{"base":1,"label":"Grid plate","name":"grid","material":"clay","position":[0,0,3],"size":[60,36,6],"bevel":0.35,"minWeb":3,"bores":[{"diameter":6,"pattern":{"columns":5,"rows":3,"pitch":[10,10]}}]}'
+```
+
+Check `passed`, `webLowerBoundMm` and the limiting zero-based `hole` and `neighbor` (another index or `"boundary"`). The conservative web after bevel must be positive and at least `minWeb`. This grid leaves about 3.29 mm. Repeat with `"preview":false` to audit the mesh and save the editable shape and part under the same name. A failed clearance check leaves the revision unchanged.
+
+Each bore group is centered at local XY `at`, default `[0,0]`. Omit `pattern` for one hole. Grids advance along X first, then Y. For a disk use `"round":true` with equal width and height, such as `[60,60,6]`. A bolt circle such as `{"count":6,"pitchDiameter":40,"startDegrees":0}` runs counterclockwise from +X.
+
+In the SDK, pass the geometry options to `plateLayout({ kind: 'plate', ...options })` for a clearance report and, on success, an extrusion profile. After `const model = compose(name)`, register the material with `model.mat` and call `model.plate(material, position, options, rotation)`. Keep part dimensions equal to `size` when editing.
+
+Bore diameters span polygon vertices. Choose 8–128 `segments` in multiples of four. Allow up to 32 holes and 1,024 vertices per layer including the outline. Keep the bevel below half the thickness. STEP preserves the faceted bores and bevels as planar solid faces.
 
 ## Smooth unions
 

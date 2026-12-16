@@ -1,3 +1,4 @@
+export { plateLayout } from './plate.js'
 // auditGlbSupportRates(bytes,{...support,rates:{fromHz:24,toHz:120}}) checks all integer rates.
 // Use the same rates in fitExcursionGlb or optimizeMotion to reject failing deliveries.
 export { auditGlbSupportRates } from './support-rates.js'

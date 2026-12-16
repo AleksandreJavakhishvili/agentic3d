@@ -1,3 +1,4 @@
+import { plateSchema, plateLayout } from './plate.js'
 import { auditGlbSupportRates, rateAuditOptions } from './support-rates.js'
 import { motionSummary } from './motion-summary.js'
 import { compareGlbMotion, comparisonShape } from './compare-motion.js'
@@ -299,6 +300,39 @@ export const commands = {
     (store, { revision, ...options }) => packageDrone(store.get(revision), options),
   ),
 
+  add_plate: command(
+    'Check and add a rectangular or round plate with through holes, bolt circles or grids. All dimensions in mm. Reports the limiting hole and conservative web after bevel. Preview by default.',
+    {
+      ...write,
+      name: id,
+      material: id,
+      position: z.tuple([z.number(), z.number(), z.number()]).default([0, 0, 0]),
+      ...plateSchema.omit({ kind: true }).shape,
+      preview: z.boolean().default(true),
+    },
+    (store, { base, label, name, material, position, preview, ...options }) => {
+      const scene = store.get(base).scene
+      if (scene.parts?.[name] || scene.shapes?.[name]) throw Error('Plate name already used: ' + name)
+      const shape = { kind: 'plate' as const, ...options }
+      const layout = plateLayout(shape)
+      if (!layout.passed) return { ...layout, committed: false, revision: base }
+      const { profile, ...report } = layout
+      const part = {
+        shape: 'procedural' as const,
+        asset: name,
+        material,
+        position,
+        dimensions: shape.size,
+      }
+      const candidate = patch(scene, { shapes: { [name]: shape }, parts: { [name]: part } })
+      const { model } = evaluate(candidate)
+      const { triangles, edges, degenerate } = auditMesh(model.meshes[model.objects[name].mesh])
+      if (degenerate || edges.nonManifold || edges.boundary || edges.windingConflicts)
+        throw Error('Plate must be a closed consistently wound mesh')
+      const revision = preview ? base : store.commit(base, label, candidate).revision
+      return { ...report, triangles, committed: !preview, revision }
+    },
+  ),
   compile_glb: command(
     'Evaluate inline scene JSON and write a single GLB without modifying the project or history.',
     { source: z.string().max(32000000).describe('Agentic3D scene JSON'), ...captureShape, ...output },

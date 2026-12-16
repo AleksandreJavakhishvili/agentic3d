@@ -419,6 +419,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| loft::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn plate_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| plate::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn pair_reference_v1() -> i32 {
         PACKET.with_borrow_mut(|p| pair_reference::run(p))
     }
@@ -639,6 +643,7 @@ mod crossing;
 mod geometry;
 mod groom;
 mod loft;
+mod plate;
 mod pair_reference;
 mod rolling_reference;
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
@@ -903,6 +908,11 @@ pub fn groom_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "loft_v1")]
 pub fn loft_v1(packet: Packet<'_>) -> i32 {
     loft::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "plate_v1")]
+pub fn plate_v1(packet: Packet<'_>) -> i32 {
+    plate::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "pair_reference_v1")]

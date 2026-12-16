@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "shapes": {
+    "part1": {
+      "kind": "plate",
+      "size": [
+        60,
+        60,
+        5
+      ],
+      "round": true,
+      "bores": [
+        {
+          "diameter": 18,
+          "at": [
+            0,
+            0
+          ]
+        },
+        {
+          "diameter": 5,
+          "at": [
+            0,
+            0
+          ],
+          "pattern": {
+            "count": 8,
+            "pitchDiameter": 44,
+            "startDegrees": 0
+          }
+        }
+      ],
+      "segments": 24,
+      "bevel": 0.35,
+      "minWeb": 4
+    }
+  },
+  "name": "Mounting flange",
+  "generator": "assembly",
+  "parts": {
+    "part1": {
+      "shape": "procedural",
+      "asset": "part1",
+      "material": "copper",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        60,
+        60,
+        5
+      ]
+    }
+  },
+  "parameters": {},
+  "materials": {
+    "copper": {
+      "kind": "metal",
+      "color": "#ce885a",
+      "roughness": 0.3
+    }
+  },
+  "camera": {
+    "eye": [
+      0,
+      -60,
+      100
+    ],
+    "target": [
+      0,
+      0,
+      0
+    ],
+    "span": 75
+  },
+  "lights": {},
+  "exposure": 0
+}
