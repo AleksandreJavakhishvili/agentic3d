@@ -77,6 +77,7 @@ Object.assign(window,{T,GLTFLoader})`,
             }
           }
           scene.traverse((o) => {
+            if (o.isLight) o.visible = false
             if (o.isMesh) o.castShadow = true
           })
           const key = new T.DirectionalLight(0xfff5e9, 2.1)

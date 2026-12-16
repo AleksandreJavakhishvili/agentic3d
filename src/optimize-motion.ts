@@ -141,9 +141,7 @@ export async function optimizeMotion(
         simulation: capture.simulation,
       })
     : undefined
-  const rotating = support?.loads.filter((l) => l.inertiaKgMm2).map((l) => l.object) ?? []
-  if (trajectory)
-    for (const name of trajectory.objects) if (!rotating.includes(name)) rotating.push(name)
+  const rotating = rotationSubjects(support, trajectory?.objects)
   const results = []
   type Pin = Awaited<ReturnType<typeof auditGlbTrajectory>>['contacts'][number]
   let sourceFailure: Pin | undefined
@@ -174,21 +172,7 @@ export async function optimizeMotion(
       const worst = path?.results.reduce((a, b) => (a.maxErrorMm >= b.maxErrorMm ? a : b))
       const holds = path?.contacts.filter((c) => c.minRiseMm === undefined) ?? []
       const failed = audit?.results.filter((r) => r.failures) ?? []
-      const observations = []
-      if (support) {
-        const { rates, ...checks } = support
-        for (const hz of rates) {
-          const r = await auditGlbSupport(bytes, { ...checks, hz, summaryOnly: true }, module)
-          const worst = r.timeline.find((t) => t.sample === r.lowestMarginSample)
-          observations.push({
-            hz: r.hz,
-            passed: r.passed,
-            failures: r.failures,
-            firstFailure: r.firstFailure,
-            minimumMarginMm: worst?.marginMm ?? null,
-          })
-        }
-      }
+      const observations = await observeSupportRates(bytes, support, module)
       const candidate = {
         ...attempt,
         bytes: bytes.byteLength,
@@ -280,4 +264,37 @@ export async function optimizeMotion(
       : null,
     results,
   }
+}
+
+type SupportChecks = z.output<typeof optimizeMotionShape.support>
+export function rotationSubjects(support: SupportChecks, objects: string[] = []) {
+  return [
+    ...new Set([
+      ...(support?.loads.filter((l) => l.inertiaKgMm2).map((l) => l.object) ?? []),
+      ...objects,
+    ]),
+  ]
+}
+export async function observeSupportRates(
+  bytes: Uint8Array,
+  support: SupportChecks,
+  module?: WebAssembly.Module,
+) {
+  const observations = []
+  if (support) {
+    const { rates, ...checks } = support
+    for (const hz of rates) {
+      const r = await auditGlbSupport(bytes, { ...checks, hz, summaryOnly: true }, module)
+      const worst = r.timeline.find((t) => t.sample === r.lowestMarginSample)
+      observations.push({
+        hz: r.hz,
+        passed: r.passed,
+        failures: r.failures,
+        firstFailure: r.firstFailure,
+        minimumMarginMm: worst?.marginMm ?? null,
+      })
+    }
+  }
+
+  return observations
 }

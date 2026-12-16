@@ -75,6 +75,33 @@ export async function animateChains(
       tracks: [...animation.tracks.filter((t) => !replaced.has(t.target)), ...updates],
     }
   }
+  const { changes, frames, generatedTracks } = solveChains(scene, animation, chains, fps, module)
+  const bytes = await glb(evaluate({ ...scene, ...changes }), { shot: false, motion: { fps } })
+  const audit = await auditGlbMotion(bytes, { ...checks, chains: chains.map((c) => c.parts) }, module)
+  const deliveredSupport = support ? await auditGlbSupport(bytes, support, module) : undefined
+  return {
+    changes,
+    fps,
+    passed: audit.passed && (deliveredSupport?.passed ?? true),
+    ...(deliveredSupport && { support: deliveredSupport }),
+    frames,
+    generatedTracks,
+    audit,
+  }
+}
+
+export class ChainReachError extends Error {}
+
+// Generate source tracks independently of export so a revision can run
+// the same solver and check the final GLB once with all constraints.
+export function solveChains(
+  scene: Scene,
+  animation: NonNullable<Scene['animation']>,
+  chains: z.output<typeof chainMotionShape.chains>,
+  fps: number,
+  module?: WebAssembly.Module,
+  edit?: { start: number; end: number; controls: string[] },
+) {
   if (scene.physics) throw Error('Use authored part motion without simulation for chain baking')
   const source = evaluate({ ...scene, animation })
   const parts = source.scene.parts ?? {}
@@ -105,10 +132,33 @@ export async function animateChains(
   }
   if (animation.duration > 60 || animation.duration * fps > 1023)
     throw Error('Chain bake exceeds 60 seconds or 1024 samples')
-  const times = sampleTimes(animation.duration, fps)
+  const grid = sampleTimes(animation.duration, fps)
+  const times = edit ? grid.filter((t) => t >= edit.start && t <= edit.end) : grid
+  let preservedCount = 0
+  if (edit) {
+    if (edit.controls.some((c) => targets.has(c))) throw Error('Cannot fit a control driven by a chain')
+    if (times[0] !== edit.start || times.at(-1) !== edit.end || times.length < 3)
+      throw Error('Chain edit needs aligned bake boundaries and an interior sample')
+    for (const target of targets) {
+      const track = animation.tracks.find((t) => t.target === target)
+      if (
+        !track ||
+        (track.interpolation ?? 'linear') !== 'linear' ||
+        !track.keys.some((k) => k.time === edit.start) ||
+        !track.keys.some((k) => k.time === edit.end)
+      )
+        throw Error('Expected existing linear chain keys at both anchors: ' + target)
+      const outside = track.keys.filter((k) => k.time < edit.start || k.time > edit.end).length
+      if (outside + times.length > 1024) throw Error('Chain revision exceeds 1024 keys: ' + target)
+      preservedCount += outside
+    }
+  }
   const authoredTimes = times.map((t) => sourceTime(animation, t))
   const tracks = animation.tracks.filter((t) => !targets.has(t.target))
-  if (times.length * targets.size + tracks.reduce((n, t) => n + t.keys.length, 0) > 16384)
+  if (
+    preservedCount + times.length * targets.size + tracks.reduce((n, t) => n + t.keys.length, 0) >
+    16384
+  )
     throw Error('Chain bake exceeds 16384 keys')
   const sample = frameSampler(source)
   const jobs = chains.map(({ parts: ids, bend }) => {
@@ -144,18 +194,27 @@ export async function animateChains(
     try {
       checkChain(code)
     } catch (error) {
-      throw Error(ids[2] + ' at ' + times[batch.packet[0]] + ' s: ' + (error as Error).message)
+      const Failure = code === -2 || code === -3 ? ChainReachError : Error
+      throw new Failure(ids[2] + ' at ' + times[batch.packet[0]] + ' s: ' + (error as Error).message)
     }
     function write(id: string, channel: 'position' | 'rotation', start: number) {
-      tracks.push({
-        target: 'parts.' + id + '.' + channel,
-        interpolation: 'linear',
-        keys: authoredTimes.map((time, i) => {
-          const offset = header + i * row + start
-          const value: P = [batch.packet[offset], batch.packet[offset + 1], batch.packet[offset + 2]]
-          return { time, value }
-        }),
+      const target = 'parts.' + id + '.' + channel
+      const keys = authoredTimes.map((time, i) => {
+        const offset = header + i * row + start
+        const value: P = [batch.packet[offset], batch.packet[offset + 1], batch.packet[offset + 2]]
+        return { time, value }
       })
+      if (edit) {
+        // Never replace an anchor or an authored pose outside the edit.
+        const prior = animation.tracks.find((t) => t.target === target)!
+        const preserved = prior.keys.map(({ time, value }) => {
+          if (typeof value === 'number') throw Error('Expected a vector track: ' + target)
+          return { time, value }
+        })
+        keys.splice(keys.length - 1, 1, ...preserved.filter((k) => k.time >= edit.end))
+        keys.splice(0, 1, ...preserved.filter((k) => k.time <= edit.start))
+      }
+      tracks.push({ target, interpolation: 'linear', keys })
     }
     write(ids[2], 'position', 0)
     write(ids[1], 'position', 3)
@@ -163,17 +222,11 @@ export async function animateChains(
     write(ids[3], 'position', 9)
     write(ids[3], 'rotation', 12)
   }
-  const changes = { animation: { ...animation, tracks } }
-  const bytes = await glb(evaluate({ ...scene, ...changes }), { shot: false, motion: { fps } })
-  const audit = await auditGlbMotion(bytes, { ...checks, chains: chains.map((c) => c.parts) }, module)
-  const deliveredSupport = support ? await auditGlbSupport(bytes, support, module) : undefined
-  return {
-    changes,
-    fps,
-    passed: audit.passed && (deliveredSupport?.passed ?? true),
-    ...(deliveredSupport && { support: deliveredSupport }),
-    frames: times.length,
-    generatedTracks: targets.size,
-    audit,
+  if (edit) {
+    const order = new Map(animation.tracks.map((track, i) => [track.target, i]))
+    tracks.sort((a, b) => order.get(a.target)! - order.get(b.target)!)
   }
+  const changes = { animation: { ...animation, tracks } }
+
+  return { changes, frames: times.length, generatedTracks: targets.size }
 }

@@ -2,7 +2,7 @@ import './isolated.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { animateChains, evaluate, openStudio, optimizeMotion, glb } from '../src/sdk.js'
+import { fitExcursion, animateChains, evaluate, openStudio, optimizeMotion, glb } from '../src/sdk.js'
 import { rigidWasmFile } from '../src/portable/files.js'
 import animation from '../examples/animation.json' with { type: 'json' }
 import robot from '../benchmarks/sway/agentic3d/result.json' with { type: 'json' }
@@ -190,4 +190,70 @@ test('motion optimizer ranks by bytes, reproduces a selected export and preserve
   await assert.rejects(optimizeMotion(frame, { candidates: [2] }), /geometry or support/)
   await assert.rejects(optimizeMotion(frame, { ...settings, candidates: [1, 1] }), /distinct/)
   assert.equal((await studio.call('inspect', {})).revision, revision)
+})
+
+test('scale a body gesture and solve only the interior of both planted chains', async () => {
+  const source = evaluate(robot).scene
+  const input: Parameters<typeof fitExcursion>[1] = {
+    object: 'body',
+    controls: ['parts.body.position'],
+    reference: { start: 0, end: 1 },
+    window: { start: 1, end: 2 },
+    motion: { fps: 24 },
+    fade: 0,
+    ratio: 0.7,
+    tolerance: 0.0001,
+    solve: ['left', 'right'].map((side) => ({
+      parts: [side + 'Hip', side + 'Thigh', side + 'Knee', side + 'Shin', side + 'Ankle'],
+      bend: [0, -1, 0],
+    })),
+    geometry: { planted: ['leftSole', 'rightSole'], loop: Object.keys(source.parts!), toleranceMm: 0.5 },
+  }
+  const native = await fitExcursion(source, input)
+  assert(native.passed && native.changes)
+  assert.equal(native.sha256, (await fitExcursion(source, input, wasm)).sha256)
+  const guarded = await fitExcursion(source, {
+    ...input,
+    maxAttempts: 2,
+    support: {
+      objects: ['leftSole', 'rightSole'],
+      planeZ: 0,
+      loads: [
+        { object: 'body', kg: 2 },
+        { object: 'head', kg: 1 },
+      ],
+      rates: [24, 240],
+      minMargin: 2,
+      inertial: { gravityMmS2: [0, 0, -9810], staticFriction: 0.6 },
+    },
+  })
+  assert.deepEqual(
+    guarded.trials[1].observations?.map((r) => r.passed),
+    [true, false],
+  )
+  assert.equal(guarded.trials[1].reason, 'support')
+  assert.equal(guarded.changes, null)
+  const old = source.animation!.tracks
+  for (const [i, track] of native.changes.animation.tracks.entries()) {
+    assert.equal(track.target, old[i].target)
+    assert.deepEqual(track.keys.slice(0, 25), old[i].keys.slice(0, 25))
+    assert.deepEqual(track.keys.at(-1), old[i].keys.at(-1))
+    if (track.target === 'parts.head.rotation') assert.deepEqual(track, old[i])
+    else assert.notDeepEqual(track.keys[36], old[i].keys[36])
+  }
+  const noSolve = await fitExcursion(source, {
+    ...input,
+    solve: undefined,
+    maxAttempts: 2,
+    geometry: { chains: input.solve!.map((s) => s.parts), toleranceMm: 0.5 },
+  })
+  assert.equal(noSolve.trials[1].reason, 'geometry')
+  assert.equal(noSolve.changes, null)
+  const unreachable = await fitExcursion(source, { ...input, ratio: 4, maxAttempts: 2 })
+  assert.equal(unreachable.changes, null)
+  assert.match(unreachable.trials[1].reason!, /outside reachable/)
+  await assert.rejects(
+    fitExcursion(source, { ...input, controls: [...input.controls, 'parts.leftKnee.position'] }),
+    /driven by a chain/,
+  )
 })

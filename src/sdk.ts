@@ -1,3 +1,6 @@
+// Revising a gesture or squat? fitExcursion scales keyed motion and solves
+// attached limbs with solve: [{parts: [root, link, joint, link2, end], bend}].
+// Set fade: 0 for uniform gain. See benchmarks/sway/reduction/solve.mjs.
 export { fitExcursion } from './fit-excursion.js'
 export { routeLimb } from './characters/route-limb.js'
 export { routeMotion } from './route-motion.js'

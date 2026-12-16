@@ -1,0 +1,37 @@
+{
+  "gain": 0.7,
+  "ratio": 0.6999998546781993,
+  "travelMm": 29.39999389648437,
+  "passed": false,
+  "observations": [
+    {
+      "hz": 24,
+      "passed": true,
+      "failures": 0,
+      "firstFailure": null,
+      "minimumMarginMm": 24.67814615721628
+    },
+    {
+      "hz": 48,
+      "passed": true,
+      "failures": 0,
+      "firstFailure": null,
+      "minimumMarginMm": 17.388455703518297
+    },
+    {
+      "hz": 120,
+      "passed": false,
+      "failures": 7,
+      "firstFailure": 0.16666666666666666,
+      "minimumMarginMm": -9.572891510477373
+    },
+    {
+      "hz": 240,
+      "passed": false,
+      "failures": 32,
+      "firstFailure": 0.08333333333333333,
+      "minimumMarginMm": -489.99809539072646
+    }
+  ],
+  "reason": "support"
+}

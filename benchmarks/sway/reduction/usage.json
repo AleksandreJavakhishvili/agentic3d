@@ -1,0 +1,24 @@
+{
+  "agentic3d": {
+    "elapsedMs": 74184,
+    "model": "gpt-6.3-astra",
+    "calls": 8,
+    "records": 9,
+    "input": 146779,
+    "cached": 134740,
+    "uncached": 12039,
+    "output": 2594,
+    "total": 149373
+  },
+  "blender": {
+    "elapsedMs": 73307,
+    "model": "gpt-6.3-astra",
+    "calls": 5,
+    "records": 6,
+    "input": 82543,
+    "cached": 73262,
+    "uncached": 9281,
+    "output": 2724,
+    "total": 85267
+  }
+}

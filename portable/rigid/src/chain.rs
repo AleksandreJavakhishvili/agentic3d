@@ -33,7 +33,7 @@ fn link(m: &[f64], delta: V) -> Option<Link> {
 // from the preceding sample. Away from it take the nearer equivalent triple.
 fn angles(q: Q, prior: Option<V>) -> V {
     let [x, y, z] = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]].map(|v| rotate(q, v));
-    let c = z[1].hypot(z[2]);
+    let c = libm::hypot(z[1], z[2]);
     let pitch = libm::atan2(z[0], c).to_degrees();
     let raw = if c < 1e-10 {
         let last = prior.map_or(0., |p| p[2]);

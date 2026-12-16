@@ -277,6 +277,21 @@ The default point is the local bounds center and the default axis is world Z. Su
 
 The SDK measures each exported candidate, including optional geometry and visibility checks. It tries up to eight gains by default, at most sixteen. A miss within the budget does not prove impossibility. Inspect `trials`, then use `changes` and `options` to reproduce a passing edit. The command takes `base` and `label`, previews by default and saves only a changed passing result with `preview: false`. Sampling can miss extrema between frames.
 
+### Keep linked limbs attached during a revision
+
+For a planted character or mechanical linkage, add `solve` to `fitExcursion` or `fit_excursion`. Use `fade: 0` for a uniform correction. In the [robot example](../benchmarks/sway/reduction/solve.mjs) one body track drives two legs.
+
+```ts
+solve: [
+  { parts: ['leftHip', 'leftThigh', 'leftKnee', 'leftShin', 'leftAnkle'], bend: [0, -1, 0] },
+  { parts: ['rightHip', 'rightThigh', 'rightKnee', 'rightShin', 'rightAnkle'], bend: [0, -1, 0] },
+]
+```
+
+List joint, link, joint, link, joint in order. Give the bend direction in world axes. The solver follows the two endpoints, writes the middle position and both links' positions and rotations, then checks every solved chain in exported playback. Use `geometry.planted` to require fixed feet. Additional `geometry.chains` entries are checked only. An unreachable candidate records its joint and sample time in `trials`.
+
+Each driven track must already have linear keys at both window boundaries. Align those times to the bake rate with at least one interior sample. The solver preserves both anchor poses and keys outside the window. Exclude driven channels from `controls`. Use `animateChains` first for a new linkage without keys. To require sampled physical support as well, pass the same `support` object as `optimizeMotion`, including `rates`, support objects, load estimates and inertial settings. Every requested rate must pass on the full clip. Inspect `trials[].observations` for the first failing time, count and minimum margin at each rate. A failure before the edit window may require revisiting the source. See the [multi-rate example](../benchmarks/sway/reduction/README.md#physical-support-follow-up).
+
 ### Check travel and camera angle
 
 Use these rules in `audit_motion`, `auditGlbMotion` or the geometry settings of `optimize_motion`. The [conductor study](../benchmarks/encore/README.md) uses the same checks on two independent exports.

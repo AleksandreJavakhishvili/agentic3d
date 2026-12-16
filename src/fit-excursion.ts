@@ -1,6 +1,9 @@
+import { chainMotionShape, ChainReachError, solveChains } from './chain-motion.js'
 import { z } from 'zod'
 import { timeWindow } from './animation-clock.js'
-import { bakeSchema } from './glb-motion.js'
+import { optimizeMotionShape, observeSupportRates, rotationSubjects } from './optimize-motion.js'
+import { rotationObserver } from './audit-frames.js'
+import { bakeSchema, bakeSettings, bakeTimes } from './glb-motion.js'
 import { glb, interchangeSchema } from './glb.js'
 import { auditGlbMotion, excursionPoint, playbackShape } from './playback-audit.js'
 import { auditGlbVisibility, visibilityOptions } from './motion-visibility.js'
@@ -35,6 +38,10 @@ export const fitExcursionShape = {
     .describe('Fraction of the window at each edge over which to fade the correction.'),
   maxAttempts: z.int().min(1).max(16).default(8),
   motion: bakeSchema,
+  support: optimizeMotionShape.support,
+  solve: chainMotionShape.chains
+    .optional()
+    .describe('Re-solve existing two-link tracks inside the edit window and check their GLB joints.'),
   interchange: interchangeSchema.optional(),
   geometry: z
     .strictObject({
@@ -102,6 +109,7 @@ type Attempt = {
   travelMm: number | null
   passed: boolean
   reason?: string
+  observations?: Awaited<ReturnType<typeof observeSupportRates>>
 }
 // Probe the proportional estimate first. Refine a measured crossing when
 // possible. Otherwise split an unexplored interval, including nonmonotone rigs.
@@ -149,6 +157,9 @@ export async function fitExcursion(
     throw Error('Keep reference and edit windows disjoint')
   if (Math.max(reference.end, window.end) > Math.min(animation.duration, motion.duration ?? Infinity))
     throw Error('Both windows must fit within the exported animation')
+  const { solve, controls, support } = settings
+  const rotating = rotationSubjects(support)
+  const chains = [...(geometry?.chains ?? []), ...(solve ?? []).map((c) => c.parts)]
   const adjust = prepare(animation, settings, module)
   const options = { shot: false, motion, ...(interchange && { interchange }) }
   const excursions = [reference, window].map((interval) => ({
@@ -163,16 +174,28 @@ export async function fitExcursion(
   let referenceMm = 0
   for (let i = 0; i < settings.maxAttempts; i++) {
     const gain = nextGain(trials, ratio)
-    const candidate = i ? adjust(gain) : animation
+    let candidate = i ? adjust(gain) : animation
     if (!candidate) {
       trials.push({ gain, passed: false, travelMm: null, ratio: null, reason: 'control limits' })
       continue
     }
+    if (i && solve) {
+      try {
+        candidate = solveChains(scene, candidate, solve, motion.fps, module, { ...window, controls })
+          .changes.animation
+      } catch (error) {
+        if (!(error instanceof ChainReachError)) throw error
+        trials.push({ gain, passed: false, travelMm: null, ratio: null, reason: error.message })
+        continue
+      }
+    }
     const frame = evaluate({ ...scene, animation: candidate })
+    if (rotating.length && !frame.scene.physics)
+      rotationObserver(frame.scene, rotating, bakeTimes(bakeSettings(frame.scene, motion)), false)
     const bytes = await glb(frame, options)
     const audit = await auditGlbMotion(
       bytes,
-      { ...geometry, excursions: [...excursions, ...(geometry?.excursions ?? [])] },
+      { ...geometry, chains, excursions: [...excursions, ...(geometry?.excursions ?? [])] },
       module,
     )
     const [base, travelMm] = audit.results
@@ -200,6 +223,14 @@ export async function fitExcursion(
     }
     trials.push(trial)
     if (reason) continue
+    if (support) {
+      trial.observations = await observeSupportRates(bytes, support, module)
+      if (trial.observations.some((r) => !r.passed)) {
+        trial.passed = false
+        trial.reason = 'support'
+        continue
+      }
+    }
     let view
     if (visibility) {
       const sample = stageSampler(frame.scene)
