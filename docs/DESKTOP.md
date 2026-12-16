@@ -37,7 +37,21 @@ AGENTIC3D_VIEWPORT=gpu native-agent/target/release/agentic3d play examples/cargo
 tools/package-native-game.sh --gpu examples/cargo-push.json "Cargo Push GPU.app"
 ```
 
-Both paths use the same simulation, camera basis, geometry and hierarchical poses. The GPU stores each indexed mesh once, groups instances by mesh, and draws one batch per mesh in each pass. It uses a directional shadow map, per-pixel lighting and 4× MSAA. The resolved image returns to CPU memory for the existing window, HUD and PNG capture. Device loss during gameplay still requires restarting the player.
+Both paths use the same simulation, camera basis, geometry and hierarchical poses. The GPU stores each indexed mesh once, groups instances by mesh, and draws one batch per mesh in each pass. It uses a directional shadow map, per-pixel lighting and 4× MSAA. Device loss during gameplay still requires restarting the player.
+
+#### Direct presentation
+
+A GPU build defaults to `AGENTIC3D_PRESENT=auto`. On compatible BGRA surfaces the player resolves the antialiased image into the window and copies the two HUD strips from a GPU buffer. Only changes to the score, game status or pause state require refreshing that buffer. At 960 × 640, this avoids reading 2,457,600 bytes back to the CPU each frame. Asking for a PNG reads back the final frame once.
+
+Set `AGENTIC3D_PRESENT=direct` to require this path. If the surface cannot accept the HUD copies, automatic mode uses the GPU renderer with a CPU pixel buffer. Set `AGENTIC3D_PRESENT=readback` to select that fallback explicitly. These settings control presentation independently of the renderer. In a direct session the player reports the number of presented frames and HUD uploads to stderr on exit.
+
+On a machine with a graphical session and compatible GPU, run the following test to open three replays. It requires matching outcomes, byte-identical PNGs from both GPU presentation paths and no frame readback when capture is omitted.
+
+```sh
+cargo test --locked --manifest-path native-agent/Cargo.toml --features gpu --test stdio direct_window_replay -- --ignored
+```
+
+The direct path and fallback were tested on macOS arm64 using Metal. Direct presentation has yet to be verified on Windows and Linux.
 
 #### Reproduce the viewport comparison
 

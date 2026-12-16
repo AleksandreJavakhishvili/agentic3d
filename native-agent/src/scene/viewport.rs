@@ -14,6 +14,8 @@ use std::collections::BTreeMap;
 
 pub(super) const WIDTH: usize = 960;
 pub(super) const HEIGHT: usize = 640;
+pub(super) const HEADER: usize = 64;
+pub(super) const FOOTER: usize = 54;
 const SHADOW: usize = 512;
 fn dot(a: Vector, b: Vector) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -152,7 +154,56 @@ impl<'a> View<'a> {
             indices: Vec::new(),
         })
     }
+    /// Safety: the window must remain alive until this view drops.
+    pub unsafe fn attach(&mut self, window: &minifb::Window) -> Result<bool, String> {
+        let mode = std::env::var("AGENTIC3D_PRESENT").unwrap_or_else(|_| "auto".into());
+        if mode == "readback" {
+            return Ok(false);
+        }
+        if !matches!(mode.as_str(), "auto" | "direct") {
+            return Err("Expected AGENTIC3D_PRESENT=auto, direct or readback".into());
+        }
+        #[cfg(not(feature = "gpu"))]
+        {
+            let _ = window;
+            if mode == "direct" {
+                return Err("Direct presentation requires --features gpu".into());
+            }
+            Ok(false)
+        }
+        #[cfg(feature = "gpu")]
+        {
+            let result = match self.gpu.as_mut() {
+                Some(gpu) => unsafe { gpu.attach(window) },
+                None if mode == "auto" => return Ok(false),
+                None => Err("Direct presentation requires a hardware GPU".into()),
+            };
+            match result {
+                Ok(()) => {
+                    eprintln!("Agentic3D presentation: direct");
+                    Ok(true)
+                }
+                Err(e) if mode == "auto" => {
+                    eprintln!("Direct presentation unavailable ({e}), using readback");
+                    Ok(false)
+                }
+                Err(e) => Err(e),
+            }
+        }
+    }
+    #[cfg(test)]
     pub fn draw(&mut self, names: &[&'a str], world: &World) -> Result<(), String> {
+        self.frame(names, world, false, true)
+    }
+    pub fn frame(
+        &mut self,
+        names: &[&'a str],
+        world: &World,
+        hud_changed: bool,
+        capture: bool,
+    ) -> Result<(), String> {
+        #[cfg(not(feature = "gpu"))]
+        let _ = (hud_changed, capture);
         self.vertices.clear();
         self.indices.clear();
         let mut poses = BTreeMap::new();
@@ -172,7 +223,7 @@ impl<'a> View<'a> {
         }
         #[cfg(feature = "gpu")]
         if let Some(renderer) = &mut self.gpu {
-            return renderer.draw(&self.transforms, &mut self.pixels);
+            return renderer.draw(&self.transforms, &mut self.pixels, hud_changed, capture);
         }
         let half = unit(std::array::from_fn(|k| {
             -self.light.axes[2][k] - self.camera.axes[2][k]

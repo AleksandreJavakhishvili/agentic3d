@@ -517,3 +517,52 @@ fn play_inline_sandbox_without_node() {
     assert_eq!(fs::read_dir(&home).unwrap().count(), 0);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[cfg(feature = "gpu")]
+#[test]
+#[ignore = "opens three windows and requires a GPU that supports direct presentation"]
+fn direct_window_replay() {
+    let home = workspace();
+    let play = |mode: &str, capture: bool| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_agentic3d"));
+        command
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .env("AGENTIC3D_HOME", &home)
+            .env("AGENTIC3D_VIEWPORT", "gpu")
+            .env("AGENTIC3D_PRESENT", mode)
+            .args([
+                "play",
+                "../examples/cargo-push.json",
+                "../examples/replays/cargo-push.json",
+            ]);
+        if capture {
+            command.arg(home.join(format!("{mode}.png")));
+        }
+        let output = command.output().unwrap();
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{log}");
+        if mode == "direct" {
+            assert!(log.contains("presentation: direct"), "{log}");
+            assert_eq!(
+                log.matches("capture readback").count(),
+                usize::from(capture),
+                "{log}"
+            );
+            assert!(log.contains("frames, 2 HUD uploads"), "{log}");
+            assert!(!log.contains("presentation: 0 frames"), "{log}");
+        }
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let live = play("direct", false);
+    assert_eq!(live["status"], "won");
+    assert_eq!(live["ticks"], 165);
+    assert_eq!(live, play("direct", true));
+    assert_eq!(live, play("readback", true));
+    let direct = fs::read(home.join("direct.png")).unwrap();
+    let reference = fs::read(home.join("readback.png")).unwrap();
+    assert!(
+        direct == reference,
+        "Window capture changed the rendered frame or HUD"
+    );
+    fs::remove_dir_all(home).unwrap();
+}

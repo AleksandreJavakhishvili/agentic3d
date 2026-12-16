@@ -1,7 +1,8 @@
-//! Retained indexed geometry with one instanced draw per mesh. Read back the
-//! resolved image for the existing desktop HUD, window and PNG capture.
+//! Retained indexed geometry with one instanced draw per mesh.
+mod present;
 use super::{Pose, View, HEIGHT, SHADOW, WIDTH};
 use bytemuck::cast_slice;
+use present::Presenter;
 use std::{collections::BTreeMap, ops::Range};
 use wgpu::{self as w, util::DeviceExt};
 
@@ -25,6 +26,9 @@ struct Pass {
 }
 type Row = [f32; 4];
 pub(super) struct Renderer {
+    presenter: Option<Presenter>,
+    instance: w::Instance,
+    adapter: w::Adapter,
     device: w::Device,
     queue: w::Queue,
     camera: Pass,
@@ -229,7 +233,13 @@ impl Renderer {
         };
         let color = texture(&device, FORMAT, SIZE, SAMPLES, w::TextureUsages::empty())
             .create_view(&Default::default());
-        let output = texture(&device, FORMAT, SIZE, 1, w::TextureUsages::COPY_SRC);
+        let output = texture(
+            &device,
+            FORMAT,
+            SIZE,
+            1,
+            w::TextureUsages::COPY_SRC | w::TextureUsages::COPY_DST,
+        );
         let resolve = output.create_view(&Default::default());
         let readback = device.create_buffer(&w::BufferDescriptor {
             label: Some("Window pixels"),
@@ -295,6 +305,9 @@ impl Renderer {
             batches.len()
         );
         Ok(Self {
+            presenter: None,
+            instance,
+            adapter,
             device,
             queue,
             camera,
@@ -314,7 +327,17 @@ impl Renderer {
             readback,
         })
     }
-    pub(super) fn draw(&mut self, transforms: &[Pose], pixels: &mut [u32]) -> Result<(), String> {
+    pub(super) unsafe fn attach(&mut self, window: &minifb::Window) -> Result<(), String> {
+        self.presenter = Some(unsafe { Presenter::new(self, window) }?);
+        Ok(())
+    }
+    pub(super) fn draw(
+        &mut self,
+        transforms: &[Pose],
+        pixels: &mut [u32],
+        hud_changed: bool,
+        capture: bool,
+    ) -> Result<(), String> {
         let mut extent = 1f32;
         for (data, &index) in self.rows.iter_mut().zip(&self.order) {
             let pose = transforms[index];
@@ -337,9 +360,21 @@ impl Renderer {
         self.queue
             .write_buffer(&self.instances, 0, cast_slice(&self.rows));
         let mut encoder = self.device.create_command_encoder(&Default::default());
+        let frame = match &mut self.presenter {
+            Some(presenter) => presenter.acquire(&self.device)?,
+            None => None,
+        };
+        // Resolve MSAA straight into the drawable. When surface capture is
+        // unsupported, use the offscreen target just for the requested PNG.
+        let drawable = frame
+            .as_ref()
+            .map(|f| &f.texture)
+            .filter(|t| !capture || t.usage().contains(w::TextureUsages::COPY_SRC));
+        let target = drawable.unwrap_or(&self.output);
+        let surface_view = drawable.map(|t| t.create_view(&Default::default()));
         let colors = [Some(w::RenderPassColorAttachment {
             view: &self.color,
-            resolve_target: Some(&self.resolve),
+            resolve_target: Some(surface_view.as_ref().unwrap_or(&self.resolve)),
             ops: w::Operations {
                 load: w::LoadOp::Clear(w::Color {
                     r: 11. / 255.,
@@ -374,19 +409,47 @@ impl Renderer {
                 pass.draw_indexed(batch.indices.clone(), 0, batch.instances.clone());
             }
         }
-        encoder.copy_texture_to_buffer(
-            self.output.as_image_copy(),
-            w::TexelCopyBufferInfo {
-                buffer: &self.readback,
-                layout: w::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(WIDTH as u32 * 4),
-                    rows_per_image: None,
+        if let Some(presenter) = &mut self.presenter {
+            presenter.overlay(
+                &self.queue,
+                &mut encoder,
+                target,
+                hud_changed.then_some(pixels),
+            );
+            if let Some(f) = frame.as_ref().filter(|_| drawable.is_none()) {
+                encoder.copy_texture_to_texture(
+                    target.as_image_copy(),
+                    f.texture.as_image_copy(),
+                    SIZE,
+                );
+            }
+        }
+        let read = self.presenter.is_none() || capture;
+        if read {
+            encoder.copy_texture_to_buffer(
+                target.as_image_copy(),
+                w::TexelCopyBufferInfo {
+                    buffer: &self.readback,
+                    layout: w::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(WIDTH as u32 * 4),
+                        rows_per_image: None,
+                    },
                 },
-            },
-            SIZE,
-        );
+                SIZE,
+            );
+        }
+        drop(surface_view);
         self.queue.submit([encoder.finish()]);
+        if let Some(target) = frame {
+            target.present();
+        }
+        if !read {
+            return Ok(());
+        }
+        if self.presenter.is_some() {
+            eprintln!("Agentic3D presentation: capture readback");
+        }
         let slice = self.readback.slice(..);
         let (tx, rx) = std::sync::mpsc::channel();
         slice.map_async(w::MapMode::Read, move |result| {

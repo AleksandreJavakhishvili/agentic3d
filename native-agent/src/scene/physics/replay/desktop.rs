@@ -1,7 +1,7 @@
 //! Optional native desktop front end. Input is sampled on the fixed simulation
 //! clock. The display can skip frames without changing recorded commands.
 use super::{duration, load, Axes, Object, Session, Value};
-use crate::scene::viewport::{View, HEIGHT, WIDTH};
+use crate::scene::viewport::{View, FOOTER, HEADER, HEIGHT, WIDTH};
 use font8x8::{UnicodeFonts, BASIC_FONTS};
 use minifb::{Key, KeyRepeat, Window, WindowOptions};
 use std::{fs, io::BufWriter, path::PathBuf, time::Instant};
@@ -51,8 +51,8 @@ fn hud(pixels: &mut [u32], name: &str, s: &Session, paused: bool) {
         _ if paused => ("PAUSED", 0xffcf69),
         _ => ("LIVE", 0x65e7c3),
     };
-    pixels[..WIDTH * 64].fill(0x101e30);
-    pixels[WIDTH * (HEIGHT - 54)..].fill(0x101e30);
+    pixels[..WIDTH * HEADER].fill(0x101e30);
+    pixels[WIDTH * (HEIGHT - FOOTER)..].fill(0x101e30);
     text(
         pixels,
         28,
@@ -130,9 +130,13 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
     }
     let steps = commands.len().max(1) as u64;
     let mut session = Session::new(&scene, &game, steps)?;
-    let mut view = View::player(&scene)?;
     let mut window = Window::new(&scene.name, WIDTH, HEIGHT, WindowOptions::default())
         .map_err(|e| e.to_string())?;
+    // SAFETY: the view is local, declared after the window (drops first),
+    // and the window is never moved out or replaced during the session.
+    let mut view = View::player(&scene)?;
+    let direct = unsafe { view.attach(&window) }?;
+    let mut previous_hud = None;
     window.set_target_fps(60);
     let mut last = Instant::now();
     let dt = session.run.config.dt;
@@ -182,12 +186,29 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
             edge = false;
         }
         last = now;
-        view.draw(&session.run.names, &session.run.world)?;
-        hud(&mut view.pixels, &scene.name, &session, paused || !active);
-        window
-            .update_with_buffer(&view.pixels, WIDTH, HEIGHT)
-            .map_err(|e| e.to_string())?;
-        if !commands.is_empty() && (session.tick == steps || session.status != "playing") {
+        let finished =
+            !commands.is_empty() && (session.tick == steps || session.status != "playing");
+        let key = (session.status, session.state.score, paused || !active);
+        let changed = previous_hud != Some(key);
+        if direct && changed {
+            hud(&mut view.pixels, &scene.name, &session, key.2);
+            previous_hud = Some(key);
+        }
+        view.frame(
+            &session.run.names,
+            &session.run.world,
+            changed,
+            finished && args.len() == 3,
+        )?;
+        if direct {
+            window.update();
+        } else {
+            hud(&mut view.pixels, &scene.name, &session, key.2);
+            window
+                .update_with_buffer(&view.pixels, WIDTH, HEIGHT)
+                .map_err(|e| e.to_string())?;
+        }
+        if finished {
             if let Some(path) = args.get(2) {
                 capture(path, &view.pixels)?;
             }
