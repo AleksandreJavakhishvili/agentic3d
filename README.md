@@ -39,16 +39,16 @@ Choose Agentic3D when an agent needs to carry a project from modeling through [c
 
 ### Native Rust export
 
-One paired test on an Apple M5 Max exported 512 named boxes. The [tested Rust build](https://github.com/AleksandreJavakhishvili/agentic3d/tree/b543eee/native-agent) exposed nine tools, including OBJ import, mesh audits and versioned assembly edits. Inline export leaves SQLite unopened. The Node source server loads the full command registry. Sculta returns more diagnostics. All three passed the same geometry checks.
+One paired test on an Apple M5 Max exported 512 named boxes. The [tested Rust build](https://github.com/AleksandreJavakhishvili/agentic3d/tree/adf4c7f/native-agent) supports drilled plates, animation, CPU rendering and versioned assembly edits. Inline export leaves SQLite unopened. The Node source server loads the full command registry. Sculta returns more diagnostics. All three passed the same geometry checks.
 
 | Median | Agentic3D Rust | Agentic3D Node source | Sculta |
 |---|---:|---:|---:|
-| Cold start + export | 4.61 ms | 375.29 ms | 12.32 ms |
-| Running server + export | 1.24 ms | 2.73 ms | 8.15 ms |
-| Cold peak RSS | 3.75 MiB | 160.16 MiB | 9.81 MiB |
+| Cold start + export | 3.48 ms | 287.95 ms | 9.19 ms |
+| Running server + export | 0.93 ms | 1.94 ms | 5.55 ms |
+| Cold peak RSS | 4.05 MiB | 160.05 MiB | 9.77 MiB |
 | GLB size | 57,916 bytes | 40,524 bytes | 133,968 bytes |
 
-[Measurements and reproduction steps](docs/COMPARISON.md#native-assembly-export). For procedural modeling, try the [editable flange](examples/flange.json) and [hole patterns with clearance checks](docs/MODELING.md#perforated-plates) through the full host.
+[Measurements and reproduction steps](docs/COMPARISON.md#native-assembly-export). These results cover inline box export only. The two Agentic3D hosts load different features. For procedural modeling, [export the editable flange without Node](native-agent/README.md#drill-a-plate) or use the [full host’s plate helper](docs/MODELING.md#perforated-plates).
 
 ### Earlier full Node source measurements
 

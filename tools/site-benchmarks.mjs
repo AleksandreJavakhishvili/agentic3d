@@ -39,7 +39,7 @@ const seconds = (ms) => (ms / 1000).toFixed(3) + ' s'
 async function scultaTable() {
   const report = async (name) =>
     JSON.parse(await readFile('docs/results/mcp-bdf8553-' + name + '.json', 'utf8'))
-  const [timing, memory] = await Promise.all(['mesh', 'mesh-rss'].map(report))
+  const [timing, memory] = await Promise.all(['plate-host', 'plate-host-rss'].map(report))
   const engines = ['Agentic3D', 'Source', 'Sculta']
   const row = (label, get) => [label, ...engines.map(get)]
   const entry = (run, engine, mode) =>

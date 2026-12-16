@@ -2,6 +2,12 @@
 
 ## Native assembly export
 
+The [Rust host with plate support](https://github.com/AleksandreJavakhishvili/agentic3d/tree/adf4c7f/native-agent) exported 512 named boxes on an Apple M5 Max. Median peak RSS was 4.05 MiB for Rust, 160.05 MiB for the full Node source host and 9.77 MiB for Sculta. The [memory samples](results/mcp-bdf8553-plate-host-rss.json) cover six cold launches per server. The [timing samples](results/mcp-bdf8553-plate-host.json) cover six cold launches and twenty warm calls after five warmups. The harness alternates server order and verifies each GLB.
+
+Inline compilation skips database access in Rust. The Node source process loads tsx and the full command registry. Sculta includes additional diagnostics. These measurements combine runtime, dependencies and command scope. The workload exercises box export only. Plate triangulation, rendering and game simulation need separate benchmarks.
+
+### Earlier render host
+
 After linking the CPU renderer into the eleven-tool host, the same 512-box inline export measured 4.25 ms cold, 1.28 ms warm and 3.86 MiB peak RSS on the Mac. The benchmark executes no render and opens no SQLite connection in the Rust process. See the [timings](results/mcp-bdf8553-render-host.json) and [memory measurements](results/mcp-bdf8553-render-host-rss.json). For image comparisons, use the [CPU render checks](../tools/native-render-parity.mjs).
 
 ### Nine-tool build
