@@ -15,7 +15,15 @@ import { impactAudit } from './impact-audit.js'
 import { clothSystem } from './native-cloth.js'
 import { canCollide } from './layers.js'
 import { contactPass } from './contact-pass.js'
-import { constraint, impulseRow, massProperties, torque, bodyProperties } from './impulse.js'
+import {
+  type constraint,
+  contactRows,
+  contactStorage,
+  impulseRow,
+  massProperties,
+  torque,
+  bodyProperties,
+} from './impulse.js'
 import type { Manifold } from './contact.js'
 import { type Matrix3, Matrix4, Quaternion, Vector3 } from 'three'
 import type { PhysicsBackend, PhysicsInput } from '../physics.js'
@@ -255,7 +263,9 @@ export const backend: PhysicsBackend = {
       }
       if (exhausted) stats.velocityLimitHits++
     }
+    const frames = contactStorage()
     function resolvePush() {
+      frames.reset()
       if (pushLog) beginAudit(pushLog, 0, 0)
       const constraints: ReturnType<typeof constraint>[] = []
       const supported = new Set<Body>()
@@ -272,8 +282,9 @@ export const backend: PhysicsBackend = {
         if (!c || c.points.length < 3) continue
         contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
         const receipts = pushLog?.record(carrier(a), carrier(b), c, mu, 0, Infinity, a, b)
-        for (const point of c.points)
-          constraints.push(constraint(carrier(a), carrier(b), point, c.n, mu, 0, Infinity, receipts))
+        constraints.push(
+          ...contactRows(carrier(a), carrier(b), c.points, c.n, mu, 0, Infinity, receipts, frames),
+        )
         supported.add(carrier(a))
         supported.add(carrier(b))
       }
@@ -318,6 +329,7 @@ export const backend: PhysicsBackend = {
       end: number,
       divisions: number,
     ) {
+      frames.reset()
       resting.clear()
       travelPredictor?.predictTravel(h)
       stats.substeps++
@@ -385,15 +397,25 @@ export const backend: PhysicsBackend = {
                 if (a.invMass && !a.radius) supported.add(carrier(a))
                 if (b.invMass && !b.radius) supported.add(carrier(b))
               }
-              for (const point of c.points) {
-                const row = constraint(carrier(a), carrier(b), point, n, mu, null, threshold, receipts)
+              const rows = contactRows(
+                carrier(a),
+                carrier(b),
+                c.points,
+                n,
+                mu,
+                null,
+                threshold,
+                receipts,
+                frames,
+              )
+              for (const row of rows) {
                 // Estimate the starting gap along the current normal. A newly
                 // closed gap or incoming impact must keep its impulse timing.
                 if (mounts?.sustained && overlap - approach >= -1e-7) {
                   const kick = h * (a.acceleration.dot(n) - b.acceleration.dot(n))
                   row.sustained = Math.abs(row.approach - kick) <= 1e-8
                 }
-                if (row.sustained && pass === 0 && point === c.points[0]) {
+                if (row.sustained && pass === 0 && row === rows[0]) {
                   const first = carrier(a),
                     second = carrier(b)
                   gaps.push({

@@ -299,6 +299,34 @@ Measured locally at four substeps per tick, rounded to three significant digits.
 
 At 20 kg, the native speed error at four substeps fell from 3.27e-4 rad/s at commit `c38df00` to 4.57e-10 after solving the residual motion of linked bodies together. The primary native run still lags in angle. Exponential prediction reduced angular error while increasing speed error in this case. Inactive limits caused no speed change across the 24 pairs. These results measure accuracy over one second. The [brake sweep](PHYSICS.md#check-motion-throughout-an-action-range) exercises the predictor under a different load schedule.
 
+## Contact frame construction
+
+The [contact_frame_v1 kernel](../portable/rigid/src/contact_frame.rs) accepts one manifold per call. The first four values are the mode and world normal. Each 37-value endpoint contains 22 inertia fields, inverse mass, quaternion, center, sphere radius, velocity and spin. Mode 0 takes N world points followed by 50 output values per point. Each of three 16-value rows contains the axis, both moment arms crossed with that axis, both inverse inertia responses and effective mass. The last two values give the common tangent step and normal approach speed. Mode 1 takes explicit lever arms in the center slots and writes one 16-value row. This lets displacement correction use zero arms even on spheres.
+
+The [host](../src/physics/impulse.ts) copies the results into reusable per-world storage. All three rows retain offsets into that buffer through the final impact receipt. If the buffer grows, earlier rows keep the previous allocation. The host still packs solver inputs and classifies sustained contacts.
+
+Build the native addon and Wasm with `npm run rigid:build` in both this checkout and a trusted checkout of `1481186`. Set `prior` to that checkout and run
+
+```sh
+node --import tsx --test tests/rigid-rust.test.ts
+for run in 1 2 3; do node --import tsx benchmarks/physics/rigid-contacts.mjs "$prior"; done
+node --import tsx benchmarks/physics/replay-parity.mjs "$prior" --predict
+node --import tsx benchmarks/physics/replay-parity.mjs "$prior"
+node --import tsx benchmarks/physics/projection-parity.mjs
+```
+
+The [contact comparison](../benchmarks/physics/rigid-contacts.mjs) matched 633 steps over 15 cases. All 4,668 game replay ticks matched the prior implementation. Native and Wasm matched over 139 projection ticks. The [binding tests](../tests/rigid-rust.test.ts) check separate contact moments on a moving floor, radius-based lever arms, invalid inputs and receipt lifetime.
+
+Median milliseconds per 50 steps across three runs on the development Mac. Each run alternates host order and discards two warmups before timing seven samples. Compound and payload results varied in direction across runs.
+
+| Scene | Prior | Rust contact frames |
+|---|---:|---:|
+| 9 lanes | 5.504 | 4.138 |
+| 90 lanes | 44.467 | 31.336 |
+| Compound restitution curves | 103.880 | 105.560 |
+| Payload forward | 26.653 | 25.050 |
+| Payload reverse | 26.435 | 28.405 |
+
 ## Contact packet transfer
 
 The native host lends Rust a typed array. The WebAssembly host writes contact and joint batches directly into the Rust packet allocation. Each solver instance owns its own memory. A change in packet length requests a new view and solver calls refresh views after memory growth. A contact resolves its two endpoint indices once for all three axes. During a joint interval, normal refinement updates velocities and impulses while contact geometry and joint state remain in the packet. The host still builds constraints, reads results and coordinates coupled corrections.

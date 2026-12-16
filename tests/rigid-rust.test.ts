@@ -10,7 +10,7 @@ import { sphere } from '../verification/central.js'
 import { layout } from '../src/physics/strand-contact.js'
 import { minimumRise } from '../src/physics/strand-solid.js'
 import { contactRelaxation } from '../src/physics/relax.js'
-import { constraint, impulseRow } from '../src/physics/impulse.js'
+import { constraint, impulseRow, contactRows, contactStorage } from '../src/physics/impulse.js'
 import {
   variableBatch,
   driveKernel,
@@ -1918,5 +1918,84 @@ test('solver-owned packets survive size changes and stay isolated across nested 
     }
     for (const n of [0, -1, 1.5, NaN]) assert.throws(() => outer.resize(n), /dimensions/)
     assert.equal(outer.run(), 0)
+  }
+})
+
+test('manifold frames share a basis and retain separate moments for each contact point', () => {
+  const a = 4,
+    b = a + 37,
+    points = b + 37,
+    output = points + 6
+  const results = [undefined, wasm].map((module) => {
+    const batch = variableBatch('contact_frame_v1', module)
+    const p = batch.resize(output + 100)
+    p.fill(0)
+    p[3] = p[a + 26] = p[b + 26] = 1
+    p[a + 22] = 0.5
+    p.set([0.25, 0.25, 0.25], a + 4)
+    p[a + 33] = -3
+    p[a + 35] = 2
+    p[b + 33] = 1
+    p.set([2, 0, 0, -2, 0, 0], points)
+    assert.equal(batch.run(), 0)
+    // For the Z normal, the moments about Y are -2 and +2.
+    // The floor moves upward at 1, changing both relative velocities.
+    for (const sign of [1, -1]) {
+      const at = output + (sign === 1 ? 0 : 50)
+      assert.equal(p[at + 4], -2 * sign)
+      assert.equal(p[at + 10], -0.5 * sign)
+      assert.equal(p[at + 15], 1 / 1.5)
+      assert.equal(p[at + 17], -1)
+      assert.equal(p[at + 32], 1)
+      assert.equal(p[at + 48], 1)
+      assert.equal(p[at + 49], -4 - 4 * sign)
+    }
+    // A sphere always uses its radius along the normal for the lever arm.
+    p[a + 30] = 2
+    p[b + 30] = 1
+    assert.equal(batch.run(), 0)
+    assert.equal(p[output + 15], 2)
+    assert.equal(p[output + 48], 1 / 1.5)
+    assert.equal(p[output + 49], -4)
+    assert.deepEqual(p.slice(output, output + 50), p.slice(output + 50))
+    const result = p.slice(output)
+    p[a + 22] = -1
+    assert.equal(batch.run(), -1)
+    p[a + 22] = 0.5
+    p[3] = 0
+    assert.equal(batch.run(), -1)
+    assert.equal(batch.resize(3).length, 3)
+    assert.equal(batch.run(), -1)
+    return result
+  })
+  assert.deepEqual(results[0], results[1])
+})
+
+test('contact receipts survive scratch reuse and world storage growth', () => {
+  const storage = contactStorage()
+  for (const direction of [1, -1]) {
+    storage.reset()
+    const receipts: Array<() => Vector3> = []
+    const a = sphere(1, -2 * direction),
+      b = sphere(1, 0)
+    const [first] = contactRows(
+      a,
+      b,
+      [new Vector3()],
+      new Vector3(direction, 0, 0),
+      0,
+      0,
+      0,
+      receipts,
+      storage,
+    )
+    for (const count of [1, 4, 12, 1]) {
+      const points = Array.from({ length: count }, () => new Vector3())
+      contactRows(a, b, points, new Vector3(0, 1, 0), 0, 0, 0, undefined, storage)
+    }
+    assert.equal(first.normal.speed(), -2)
+    first()
+    assert.deepEqual(receipts[0]().toArray(), [direction, 0, 0])
+    assert.equal(first.normal.speed(), 0)
   }
 })

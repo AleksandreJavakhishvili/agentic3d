@@ -1,3 +1,5 @@
+import { variableBatch } from './rigid-runtime.js'
+import { packInertia } from './motion.js'
 import { atSpeed, type Restitution } from './restitution.js'
 import type { PhysicsInput, Solver } from '../physics.js'
 import { type Matrix3, Quaternion, Vector3 } from 'three'
@@ -115,33 +117,33 @@ export function massProperties(config: PhysicsInput['instances'][number]['config
     size: radius || (cylinder ? Math.min(r, z) : Math.min(x, y, z)),
   }
 }
-// Keep the same addition order as two Vector3.addScaledVector calls.
-function addPair(v: Vector3, u: Vector3, x: number, w: Vector3, y: number) {
-  v.x = v.x + u.x * x + w.x * y
-  v.y = v.y + u.y * x + w.y * y
-  v.z = v.z + u.z * x + w.z * y
-}
-// Keep the hot relaxation methods shared across rows. Contacts and
-// springs both read the same accumulated scalar impulse.
+// Keep the axis, two moments and two inverse-inertia products packed.
+// Each row references one immutable range until the solve and audit finish.
 class ImpulseRow {
-  private readonly crossA: Vector3
-  private readonly crossB: Vector3
-  private readonly spinA: Vector3
-  private readonly spinB: Vector3
-  readonly mass: number
   private accumulated = 0
   constructor(
     readonly a: Body,
     readonly b: Body,
-    ra: Vector3,
-    rb: Vector3,
-    private readonly axis: Vector3,
-  ) {
-    this.crossA = new Vector3().crossVectors(ra, axis)
-    this.crossB = new Vector3().crossVectors(rb, axis)
-    this.spinA = torque(a, this.crossA)
-    this.spinB = torque(b, this.crossB)
-    this.mass = 1 / (a.invMass + b.invMass + this.crossA.dot(this.spinA) + this.crossB.dot(this.spinB))
+    private readonly data: Float64Array,
+    private readonly at: number,
+  ) {}
+  get mass() {
+    return this.data[this.at + 15]
+  }
+  private dot(v: Vector3, offset: number) {
+    const i = this.at + offset,
+      p = this.data
+    return v.x * p[i] + v.y * p[i + 1] + v.z * p[i + 2]
+  }
+  private add(v: Vector3, offset: number, k: number) {
+    const i = this.at + offset,
+      p = this.data
+    v.x += p[i] * k
+    v.y += p[i + 1] * k
+    v.z += p[i + 2] * k
+  }
+  addReceipt(v: Vector3) {
+    this.add(v, 0, this.accumulated)
   }
   // Raw Jacobian and inverse inertia products for the Rust block solver.
   packAxis(packet: Float64Array, at: number, ids: Map<Body, number>) {
@@ -158,20 +160,15 @@ class ImpulseRow {
     packet[at + 1] = b
     packet[at + 2] = this.a.invMass
     packet[at + 3] = this.b.invMass
-    this.axis.toArray(packet, at + 4)
-    this.crossA.toArray(packet, at + 7)
-    this.crossB.toArray(packet, at + 10)
-    this.spinA.toArray(packet, at + 13)
-    this.spinB.toArray(packet, at + 16)
+    for (let k = 0; k < 15; k++) packet[at + 4 + k] = this.data[this.at + k]
   }
   speed(a = this.a, b = this.b) {
-    const { axis, crossA, crossB } = this
-    return a.velocity.dot(axis) - b.velocity.dot(axis) + a.spin.dot(crossA) - b.spin.dot(crossB)
+    return this.dot(a.velocity, 0) - this.dot(b.velocity, 0) + this.dot(a.spin, 3) - this.dot(b.spin, 6)
   }
   record(load: { linear: Vector3; angular: Vector3 }, first: boolean) {
     const impulse = first ? this.accumulated : -this.accumulated
-    load.linear.addScaledVector(this.axis, impulse)
-    load.angular.addScaledVector(first ? this.crossA : this.crossB, impulse)
+    this.add(load.linear, 0, impulse)
+    this.add(load.angular, first ? 3 : 6, impulse)
   }
   // Resume a row whose impulse is already present in the body velocities.
   seedApplied(impulse: number) {
@@ -191,13 +188,8 @@ class ImpulseRow {
     this.accumulated = next
     second.accumulated = other
     if (x === 0 && y === 0) return 0
-    const { a, b } = this
-    addPair(a.velocity, this.axis, x * a.invMass, second.axis, y * a.invMass)
-    addPair(a.spin, this.spinA, x, second.spinA, y)
-    if (b.invMass) {
-      addPair(b.velocity, this.axis, -x * b.invMass, second.axis, -y * b.invMass)
-      addPair(b.spin, this.spinB, -x, second.spinB, -y)
-    }
+    this.accumulate(x)
+    second.accumulate(y)
     return Math.max(Math.abs(x), Math.abs(y))
   }
   apply(next: number) {
@@ -213,16 +205,43 @@ class ImpulseRow {
   }
   accumulate(change: number, a = this.a, b = this.b) {
     if (change === 0) return 0
-    const { axis, spinA, spinB } = this
-    a.velocity.addScaledVector(axis, change * a.invMass)
-    b.velocity.addScaledVector(axis, -change * b.invMass)
-    a.spin.addScaledVector(spinA, change)
-    b.spin.addScaledVector(spinB, -change)
+    this.add(a.velocity, 0, change * a.invMass)
+    this.add(b.velocity, 0, -change * b.invMass)
+    this.add(a.spin, 9, change)
+    this.add(b.spin, 12, -change)
     return Math.abs(change)
   }
 }
+const bodyWords = 37,
+  header = 4 + 2 * bodyWords,
+  axisWords = 16,
+  frameWords = 3 * axisWords + 2
+let frames: ReturnType<typeof variableBatch> | undefined
+function endpoint(body: Body, center: Vector3, p: Float64Array, at: number) {
+  packInertia(body, p, at)
+  p[at + 22] = body.invMass
+  body.orientation.toArray(p, at + 23)
+  center.toArray(p, at + 27)
+  p[at + 30] = body.radius
+  body.velocity.toArray(p, at + 31)
+  body.spin.toArray(p, at + 34)
+}
+
+// Copy all three rows before reusing the scratch packet. An explicit pair
+// of lever arms requests just one axis for displacement or spring solves.
+function prepare(a: Body, b: Body, n: Vector3, points: Vector3[], ra?: Vector3, rb?: Vector3) {
+  const batch = (frames ??= variableBatch('contact_frame_v1'))
+  const p = batch.resize(header + (ra ? axisWords : (3 + frameWords) * points.length))
+  p[0] = Number(!!ra)
+  n.toArray(p, 1)
+  endpoint(a, ra ?? a.position, p, 4)
+  endpoint(b, rb ?? b.position, p, 4 + bodyWords)
+  for (let i = 0; i < points.length; i++) points[i].toArray(p, header + 3 * i)
+  if (batch.run() !== 0) throw Error('Invalid rigid contact frame')
+  return batch.packet
+}
 export function impulseRow(a: Body, b: Body, ra: Vector3, rb: Vector3, axis: Vector3) {
-  return new ImpulseRow(a, b, ra, rb, axis)
+  return new ImpulseRow(a, b, prepare(a, b, axis, [], ra, rb).slice(header), 0)
 }
 export function contactBasis(n: Vector3) {
   const tangent = new Vector3()
@@ -241,53 +260,89 @@ export function constraint(
   threshold: number,
   receipts?: Array<() => Vector3>,
 ) {
-  const ra = a.radius ? n.clone().multiplyScalar(-a.radius) : point.clone().sub(a.position)
-  const rb = b.radius ? n.clone().multiplyScalar(b.radius) : point.clone().sub(b.position)
-  const row = (axis: Vector3) => impulseRow(a, b, ra, rb, axis)
-  const normal = row(n)
-  const approach = normal.speed()
-  // Native worlds fill deferred targets in one batch before solving.
-  const target = law !== null && approach < -threshold ? -atSpeed(law, -approach) * approach : 0
-  const { tangent, bitangent } = contactBasis(n)
-  const u = row(tangent),
-    v = row(bitangent)
-  // Projecting onto a circular Coulomb disk requires the same step in
-  // both directions. Twice the inverse trace is invariant under rotation
-  // of the tangent basis and minimizes the spectral radius for a 2x2 SPD block.
-  const step = u.mass === v.mass ? u.mass : 2 / (1 / u.mass + 1 / v.mass)
-  // Read the accumulated rows only after the final relaxation pass.
-  receipts?.push(() =>
-    n
-      .clone()
-      .multiplyScalar(normal.total())
-      .addScaledVector(tangent, u.total())
-      .addScaledVector(bitangent, v.total()),
-  )
-  // Accumulated impulses can decrease when another contact takes the load.
-  const solve = (friction = true, omega = 1) => {
-    const trial = normal.predict(solve.target)
-    const load = Math.max(0, omega === 1 ? trial : normal.total() + omega * (trial - normal.total()))
-    const delta = normal.apply(load)
-    if (!mu || !friction) return delta
-    if (load === 0) return Math.max(delta, u.applyPair(0, v, 0))
-    const x = u.total() - step * u.speed(),
-      y = v.total() - step * v.speed()
-    // The sum of absolute values bounds the tangent impulse length.
-    // Keep a margin for rounding before bypassing the radial clamp.
-    const budget = load * mu
-    if (Math.abs(x) + Math.abs(y) < budget * (1 - 4 * Number.EPSILON))
-      return Math.max(delta, u.applyPair(x, v, y))
-    const length = Math.hypot(x, y)
-    const scale = length > 0 ? Math.min(1, budget / length) : 0
-    return Math.max(delta, u.applyPair(x * scale, v, y * scale))
+  return contactRows(a, b, [point], n, mu, law, threshold, receipts)[0]
+}
+
+// A world resets this storage only after all receipt callbacks have run.
+// On growth earlier rows keep their own buffer until the pass ends.
+export function contactStorage() {
+  let data = new Float64Array(0),
+    used = 0
+  return {
+    reset() {
+      used = 0
+    },
+    save(packet: Float64Array, start: number) {
+      const size = packet.length - start
+      if (used + size > data.length) {
+        data = new Float64Array(Math.max(4 * frameWords, 2 * data.length, size))
+        used = 0
+      }
+      const at = used
+      for (let i = start; i < packet.length; i++) data[used++] = packet[i]
+      return { data, at }
+    },
   }
-  solve.step = step
-  solve.u = u
-  solve.v = v
-  solve.normal = normal
-  solve.approach = approach
-  solve.target = target
-  solve.sustained = false
-  solve.friction = mu
-  return solve
+}
+
+export function contactRows(
+  a: Body,
+  b: Body,
+  points: Vector3[],
+  n: Vector3,
+  mu: number,
+  law: Restitution | null,
+  threshold: number,
+  receipts?: Array<() => Vector3>,
+  storage?: ReturnType<typeof contactStorage>,
+) {
+  if (!points.length) return []
+  const packet = prepare(a, b, n, points)
+  const start = header + 3 * points.length
+  const { data: p, at: base } = storage
+    ? storage.save(packet, start)
+    : { data: packet.slice(start), at: 0 }
+  return points.map((_, i) => {
+    const at = base + i * frameWords
+    const normal = new ImpulseRow(a, b, p, at)
+    const u = new ImpulseRow(a, b, p, at + axisWords)
+    const v = new ImpulseRow(a, b, p, at + 2 * axisWords)
+    const step = p[at + 48],
+      approach = p[at + 49]
+    const target = law !== null && approach < -threshold ? -atSpeed(law, -approach) * approach : 0
+    receipts?.push(() => {
+      const impulse = new Vector3()
+      normal.addReceipt(impulse)
+      u.addReceipt(impulse)
+      v.addReceipt(impulse)
+      return impulse
+    })
+    // Accumulated impulses can decrease when another contact takes the load.
+    const solve = (friction = true, omega = 1) => {
+      const trial = normal.predict(solve.target)
+      const load = Math.max(0, omega === 1 ? trial : normal.total() + omega * (trial - normal.total()))
+      const delta = normal.apply(load)
+      if (!mu || !friction) return delta
+      if (load === 0) return Math.max(delta, u.applyPair(0, v, 0))
+      const x = u.total() - step * u.speed(),
+        y = v.total() - step * v.speed()
+      // The sum of absolute values bounds the tangent impulse length.
+      // Keep a margin for rounding before bypassing the radial clamp.
+      const budget = load * mu
+      if (Math.abs(x) + Math.abs(y) < budget * (1 - 4 * Number.EPSILON))
+        return Math.max(delta, u.applyPair(x, v, y))
+      const length = Math.hypot(x, y)
+      const scale = length > 0 ? Math.min(1, budget / length) : 0
+      return Math.max(delta, u.applyPair(x * scale, v, y * scale))
+    }
+    solve.step = step
+    solve.u = u
+    solve.v = v
+    solve.normal = normal
+    solve.approach = approach
+    solve.target = target
+    solve.sustained = false
+    solve.friction = mu
+    return solve
+  })
 }
