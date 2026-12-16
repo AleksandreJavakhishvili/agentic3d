@@ -33,6 +33,67 @@ pub fn transform(m: &[f64], p: &[f64]) -> V {
     std::array::from_fn(|i| m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i])
 }
 
+// A zero reference length captures one [coordinate count, world xyz...] record
+// per instance. Otherwise compare matching vertices and return the peak drift.
+fn compare(mut input: &[f64]) -> Option<Vec<f64>> {
+    let header = take(&mut input, 3)?;
+    let count = integer(header[2])?;
+    let mut reference = take(&mut input, integer(header[0])?)?;
+    let capture = reference.is_empty();
+    let meshes = meshes(&mut input, integer(header[1])?)?;
+    let mut result = Vec::new();
+    let mut peak = 0f64;
+    let mut total = 0usize;
+    if count == 0 || count > 2048 {
+        return None;
+    }
+    for _ in 0..count {
+        let obj = take(&mut input, 18)?;
+        let (xyz, _) = meshes.get(integer(obj[0])?)?;
+        total = total.checked_add(xyz.len())?;
+        if xyz.is_empty() || total > 6_000_000 {
+            return None;
+        }
+        if capture {
+            result.push(xyz.len() as f64);
+        } else if integer(take(&mut reference, 1)?[0])? != xyz.len() {
+            return None;
+        }
+        for point in xyz.chunks_exact(3) {
+            let v = transform(&obj[2..], point);
+            if !v.iter().all(|x| x.is_finite()) {
+                return None;
+            }
+            if capture {
+                result.extend(v);
+            } else {
+                let r = take(&mut reference, 3)?;
+                let d = (v[0] - r[0]).hypot(v[1] - r[1]).hypot(v[2] - r[2]);
+                if !d.is_finite() {
+                    return None;
+                }
+                peak = peak.max(d);
+            }
+        }
+    }
+    if !reference.is_empty() {
+        return None;
+    }
+    if !capture {
+        result.push(peak);
+    }
+    Some(result)
+}
+
+pub fn drift(p: &mut [f64]) -> i32 {
+    let Some(out) = compare(p) else { return -1 };
+    if out.len() > p.len() {
+        return -1;
+    }
+    p[..out.len()].copy_from_slice(&out);
+    0
+}
+
 // Extremal points of an affine triangle lie at its vertices. Ignore any
 // unreferenced points kept by the author in the source asset.
 fn bounds(mut input: &[f64]) -> Option<Vec<[f64; 8]>> {
@@ -92,6 +153,28 @@ pub fn extents(p: &mut [f64]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compares_world_positions_and_rejects_truncated_reference() {
+        let mesh = [
+            3., 0., 2., 3., 4., 0., 1., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 10., 20.,
+            30., 1.,
+        ];
+        let mut packet = vec![0., 1., 1.];
+        packet.extend(mesh);
+        assert_eq!(drift(&mut packet), 0);
+        assert_eq!(&packet[..4], &[3., 12., 23., 34.]);
+        let mut shifted = vec![4., 1., 1.];
+        shifted.extend_from_slice(&packet[..4]);
+        shifted.extend(mesh);
+        shifted[4] += 3.;
+        shifted[6] -= 4.;
+        let mut broken = shifted.clone();
+        broken[0] = 3.;
+        assert_eq!(drift(&mut broken), -1);
+        assert_eq!(drift(&mut shifted), 0);
+        assert_eq!(shifted[0], 5.);
+    }
+
     #[test]
     fn indexed_bounds_exclude_unused_vertices_and_include_transform() {
         let mut p = [

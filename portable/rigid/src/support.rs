@@ -156,11 +156,24 @@ pub fn balance(p: &mut [f64]) -> i32 {
     let load = [p[0], p[1]];
     let polygon: Vec<Point> = p[3..].chunks_exact(2).map(|v| [v[0], v[1]]).collect();
     let mut inset = polygon.clone();
-    for (a, b) in edges(&polygon) {
+    if !clip(&mut inset, &polygon, p[2]) {
+        return -2;
+    }
+    let delta = displacement(&inset, load);
+    p[..2].copy_from_slice(&delta);
+    if delta.iter().all(|x| x.is_finite()) {
+        0
+    } else {
+        -1
+    }
+}
+
+fn clip(inset: &mut Vec<Point>, polygon: &[Point], margin: f64) -> bool {
+    for (a, b) in edges(polygon) {
         let mut clipped = Vec::new();
-        for (x, y) in edges(&inset) {
-            let u = distance(a, b, x) - p[2];
-            let v = distance(a, b, y) - p[2];
+        for (x, y) in edges(inset) {
+            let u = distance(a, b, x) - margin;
+            let v = distance(a, b, y) - margin;
             if u >= 0. {
                 clipped.push(x);
             }
@@ -170,12 +183,19 @@ pub fn balance(p: &mut [f64]) -> i32 {
             }
         }
         if clipped.is_empty() {
-            return -2;
+            return false;
         }
-        inset = clipped;
+        *inset = clipped;
     }
+
+    true
+}
+
+// Vector from the closest boundary point to the query.
+fn displacement(inset: &[Point], load: Point) -> Point {
+    let mut result = [f64::NAN; 2];
     let mut best = f64::INFINITY;
-    for (a, b) in edges(&inset) {
+    for (a, b) in edges(inset) {
         let (x, y) = (load[0] - a[0], load[1] - a[1]);
         let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
         let den = dx * dx + dy * dy;
@@ -188,18 +208,77 @@ pub fn balance(p: &mut [f64]) -> i32 {
         let d = delta[0].hypot(delta[1]);
         if d < best {
             best = d;
-            p[..2].copy_from_slice(&delta);
+            result = delta;
         }
     }
-    if best.is_finite() {
-        0
-    } else {
-        -1
-    }
+
+    result
 }
+
+// Each CCW footprint translated by minus the projected load is a region of
+// feasible root offsets. Intersect all samples before projecting zero once.
+// [margin, outX, outY, (vertexCount, loadX, loadY, xy...)*]
+pub fn motion(p: &mut [f64]) -> i32 {
+    if !(12..=3 + 600 * 515).contains(&p.len()) || p[0] < 0. || !p.iter().all(|v| v.is_finite()) {
+        return -1;
+    }
+    let mut region = vec![];
+    let mut rest = &p[3..];
+    let mut inside = true;
+    let mut count = 0;
+    while !rest.is_empty() {
+        count += 1;
+        let n = rest[0] as usize;
+        if count > 600 || !(3..=256).contains(&n) || n as f64 != rest[0] || rest.len() < 3 + 2 * n {
+            return -1;
+        }
+        let poly: Vec<Point> = rest[3..3 + 2 * n]
+            .chunks_exact(2)
+            .map(|xy| [xy[0] - rest[1], xy[1] - rest[2]])
+            .collect();
+        if edges(&poly).any(|(a, b)| !distance(a, b, [0.; 2]).is_finite()) {
+            return -1;
+        }
+        inside &= edges(&poly).all(|(a, b)| distance(a, b, [0.; 2]) >= p[0]);
+        if region.is_empty() {
+            region = poly.clone();
+        }
+        if !clip(&mut region, &poly, p[0]) {
+            return -2;
+        }
+        rest = &rest[3 + 2 * n..];
+    }
+    let [x, y] = if inside {
+        [0.; 2]
+    } else {
+        displacement(&region, [0.; 2])
+    };
+    if !x.is_finite() || !y.is_finite() {
+        return -1;
+    }
+    p[1] = -x;
+    p[2] = -y;
+    0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn intersect_motion_constraints() {
+        let mut p = vec![1., 0., 0.];
+        for load in [[6., 0.], [0., -5.]] {
+            p.push(4.);
+            p.extend(load);
+            p.extend([-4., -4., 4., -4., 4., 4., -4., 4.]);
+        }
+        assert_eq!(motion(&mut p), 0);
+        assert_eq!(p[1..3], [-3., 2.]);
+        p[15] = -6.;
+        assert_eq!(motion(&mut p), -2);
+        p.pop();
+        assert_eq!(motion(&mut p), -1);
+    }
     #[test]
     fn repeated_and_collinear_points() {
         assert_eq!(

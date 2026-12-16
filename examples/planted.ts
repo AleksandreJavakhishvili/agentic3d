@@ -218,8 +218,7 @@ try {
   }
   // Illustrative point masses at upper body part centers. No load or
   // rotational inertia is inferred for the flexible legs.
-  const support = await studio.call('audit_support', {
-    revision,
+  const audit = {
     objects: ['left_sole', 'right_sole'],
     planeZ: 0,
     times,
@@ -231,9 +230,9 @@ try {
         { object: side + 'Hand', kg: 0.1 },
       ]),
     ],
-    inertial: { gravityMmS2: [0, 0, -9810], staticFriction: 0.6 },
-    review: true,
-  })
+    inertial: { gravityMmS2: [0, 0, -9810] as P, staticFriction: 0.6 },
+  }
+  const support = await studio.call('audit_support', { ...audit, revision, review: true })
   writeFileSync(join(dir, 'support.json'), JSON.stringify({ ...support, review: undefined }, null, 2))
   copyFileSync(support.review!, join(dir, 'support.html'))
   console.log({
@@ -242,17 +241,80 @@ try {
     minimumMarginMm: Math.min(...support.timeline.map((r) => r.marginMm ?? -Infinity)),
   })
   if (!support.passed) throw Error('Support audit failed at ' + support.firstFailure)
-  const movie = await studio.call('movie', {
-    revision,
-    width: 512,
-    height: 512,
-    fps: 24,
-    samples: 76,
-    sampler: 'progressive',
-    toneMapping: 'filmic',
-    denoise: true,
+  // Introduce a root translation error while the ankle targets stay planted.
+  const biased = structuredClone(frame.scene)
+  const body = biased.animation!.tracks.find((t) => t.target === 'parts.body.position')!
+  for (const key of body.keys) {
+    if (!Array.isArray(key.value)) throw Error('Expected position vector')
+    key.value[1] += 24
+  }
+  const off = await studio.call('replace', { base: revision, label: 'Offset load', scene: biased })
+  const fit = await studio.call('balance_motion', {
+    ...audit,
+    revision: off.revision,
+    root: 'body',
+    minMargin: 5,
+    maxShiftMm: 25,
   })
-  copyFileSync(movie.path, join(dir, 'planted.mp4'))
+  if (fit.status !== 'corrected') throw Error(JSON.stringify(fit))
+  const corrected = await studio.call('edit', {
+    base: fit.revision,
+    label: 'Restore balance',
+    changes: fit.changes,
+  })
+  const fixed = { ...biased, ...fit.changes }
+  const correctedSlipMm = await measureSlip(fixed)
+  if (correctedSlipMm > 1e-8) throw Error('Sole drift after correction')
+  for (const name of Object.keys(rigs)) {
+    const skin = await studio.call('audit_skin', {
+      revision: corrected.revision,
+      name,
+      times,
+      selfContact: true,
+    })
+    if (skin.results[0].selfContact?.failedSamples) throw Error('Contact after correction in ' + name)
+  }
+  for (const [name, rev] of [
+    ['offset', off.revision],
+    ['corrected', corrected.revision],
+  ] as const) {
+    const report = await studio.call('audit_support', {
+      ...audit,
+      revision: rev,
+      minMargin: 5,
+      review: true,
+    })
+    if (report.passed !== (name === 'corrected')) throw Error('Unexpected ' + name + ' support result')
+    copyFileSync(report.review!, join(dir, name + '.html'))
+    console.log({
+      name,
+      failures: report.failures,
+      margin: Math.min(...report.timeline.map((r) => r.marginMm ?? -Infinity)),
+    })
+  }
+  console.log({ shiftXY: fit.shiftXY, correctedSlipMm })
+  writeFileSync(join(dir, 'correction.json'), JSON.stringify(fit, null, 2))
+  writeFileSync(join(dir, 'corrected.glb'), await glb(evaluate(fixed), { motion: { fps: 24 } }))
+  for (const [name, rev] of [
+    ['planted', revision],
+    ['offset', off.revision],
+    ['corrected', corrected.revision],
+  ] as const) {
+    const movie = await studio.call('movie', {
+      revision: rev,
+      ...(name === 'planted'
+        ? {}
+        : { changes: { camera: { ...frame.scene.camera, eye: [1100, -240, 300] as P } } }),
+      width: 512,
+      height: 512,
+      fps: 24,
+      samples: 76,
+      sampler: 'progressive',
+      toneMapping: 'filmic',
+      denoise: true,
+    })
+    copyFileSync(movie.path, join(dir, name + '.mp4'))
+  }
 } finally {
   studio.close()
 }

@@ -28,6 +28,7 @@ import { growFibers, fiberShape } from './fibers.js'
 import { simulationStop, observedNames, energyOption } from './physics/monitor.js'
 import { joinSweeps, joinSweepsShape } from './join-sweeps.js'
 import { readFile } from 'node:fs/promises'
+import { balanceMotion, balanceMotionShape } from './balance-motion.js'
 import { auditSupport, supportAuditShape } from './support-audit.js'
 import { support, supportShape } from './support.js'
 import { describeBoundaries } from './boundaries.js'
@@ -770,6 +771,14 @@ export const commands = {
       const record = store.get(a.revision)
       const scene = variant(record.scene, a.changes)
       return { revision: record.revision, bodies: inspectMass(evaluate(scene), a.bodies) }
+    },
+  ),
+  balance_motion: command(
+    'Preview a constant XY correction to an animated root carrying all loads over planted supports. Recheck sampled support and return edit changes only on success.',
+    { ...read, ...balanceMotionShape },
+    async (store, a) => {
+      const record = store.get(a.revision)
+      return { revision: record.revision, ...(await balanceMotion(record.scene, a)) }
     },
   ),
   audit_support: command(

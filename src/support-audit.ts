@@ -107,7 +107,12 @@ function equilibriumForces(totalKg: number, input: NonNullable<Options['equilibr
   }
 }
 
-export async function auditSupport(scene: Scene, args: Options) {
+export type SupportSample = { polygon: [number, number][]; load: [number, number] }
+export async function auditSupport(
+  scene: Scene,
+  args: Options,
+  observer?: { footprint?: (sample: SupportSample) => void; pose?: (model: Frame['model']) => void },
+) {
   const { objects, loads, minMargin, minContacts = objects.length } = args
   if (new Set(objects).size !== objects.length) throw Error('Select distinct support objects')
   if (minContacts > objects.length) throw Error('minContacts exceeds support count')
@@ -168,6 +173,7 @@ export async function auditSupport(scene: Scene, args: Options) {
   for await (const incoming of frames) {
     const time = samples[index]
     const { model } = incoming
+    observer?.pose?.(model)
     function instance(name: string) {
       if (!Object.hasOwn(model.objects, name))
         throw Error('Unknown or hidden object ' + name + ' at ' + axis + ' ' + time)
@@ -239,6 +245,11 @@ export async function auditSupport(scene: Scene, args: Options) {
       },
       args.review ? 256 : 4096,
     )
+    if (observer?.footprint && loadXY && areaMm2 > 0) {
+      if (!polygonXY || polygonXY.length > 256)
+        throw Error('Motion correction requires at most 256 hull vertices per sample')
+      observer.footprint({ polygon: polygonXY, load: loadXY })
+    }
     const edgeMomentNmm = forces && marginMm !== null ? marginMm * forces.normalN : null
     if (edgeMomentNmm !== null && !Number.isFinite(edgeMomentNmm)) throw Error('Invalid edge moment')
     if (args.review) {

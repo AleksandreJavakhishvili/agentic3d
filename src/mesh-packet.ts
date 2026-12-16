@@ -14,9 +14,9 @@ export function meshPacket(
   model: IndexedModel,
   names: string[],
   options: {
-    kernel: 'grid_lod_v1' | 'mesh_extents_v1' | 'support_v1' | 'visibility_v1'
+    kernel: 'mesh_drift_v1' | 'grid_lod_v1' | 'mesh_extents_v1' | 'support_v1' | 'visibility_v1'
     prefix?: number[]
-    suffix?: number[]
+    suffix?: ArrayLike<number>
     minSize?: number
     view?: Matrix4
     selected?: Set<string>
@@ -92,4 +92,27 @@ export function reduceGrid(
       indices: read(6 * n, 6 * n + count),
     },
   }
+}
+
+export function captureVertices(model: IndexedModel, names: string[], module?: WebAssembly.Module) {
+  const size = names.reduce((n, id) => n + 1 + model.meshes[model.objects[id].mesh].positions.length, 0)
+  const task = meshPacket(model, names, { kernel: 'mesh_drift_v1', prefix: [0], minSize: size, module })
+  if (task.run()) throw Error('Invalid vertex capture')
+  return task.packet.slice(0, size)
+}
+export function vertexDrift(
+  model: IndexedModel,
+  names: string[],
+  reference: Float64Array,
+  module?: WebAssembly.Module,
+) {
+  if (!reference.length) throw Error('Empty vertex reference')
+  const task = meshPacket(model, names, {
+    kernel: 'mesh_drift_v1',
+    prefix: [reference.length],
+    suffix: reference,
+    module,
+  })
+  if (task.run()) throw Error('Mismatched vertex samples')
+  return task.packet[0]
 }

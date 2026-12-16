@@ -66,6 +66,35 @@ AGENTIC3D_HOME=$(mktemp -d) node --import tsx examples/planted.ts /tmp/planted
 
 The shared Rust kernel resolves the point after parent placement and simulation. It rejects unreachable targets. For scenes with physics, world-space skin audits replay up to 60 seconds. [Tests](../tests/world-rig.test.ts) check a common trajectory on three limb proportions and check reach failures, random seeks, simulation, export and WebAssembly. The example uses `audit_support` to estimate reactions from six illustrative upper-body point masses totaling 3.6 kg and a static friction coefficient of 0.6. The estimated load stayed at least 15.18 mm inside the footprint over 47 interior samples. This check omits leg mass, spin inertia and actuator limits. The motion is prescribed and the audit does not control balance. GLB playback interpolates baked samples, so verify drift between samples for each clip.
 
+## Correct a balance error across a clip
+
+Use `balance_motion` when a single animated root carries the loads, and the supports should keep their authored world trajectories. Pass the same sampling and load model as `audit_support`. The command requires at least two times, or three for inertial estimation. It previews the correction without writing history. For the [weight shift example](../examples/planted.ts), add 24 mm to each body Y key to reproduce a posture that tips under the assumed loads.
+
+```ts
+const fit = await studio.call('balance_motion', {
+  revision, root: 'body', maxShiftMm: 25, minMargin: 5,
+  times: Array.from({length: 49}, (_, i) => i / 24),
+  objects: ['left_sole', 'right_sole'], planeZ: 0,
+  loads: [
+    {object: 'body', kg: 2}, {object: 'head', kg: 1},
+    {object: 'leftArm', kg: 0.2}, {object: 'leftHand', kg: 0.1},
+    {object: 'rightArm', kg: 0.2}, {object: 'rightHand', kg: 0.1}
+  ],
+  inertial: {gravityMmS2: [0, 0, -9810], staticFriction: 0.6}
+})
+if (fit.status === 'corrected') {
+  await studio.call('edit', {
+    base: fit.revision, label: 'Center the load', changes: fit.changes
+  })
+}
+```
+
+Rust intersects each support polygon inset by the requested margin and translated by the negative projected load. The nearest point to zero gives the smallest shared XY offset under the rigid load translation assumption. A constant offset preserves vertical motion, timing and root acceleration. The engine evaluates the proposed animation again, including reach, friction if requested, and the world positions of all named support vertices. More than 0.000001 mm of change at any sampled time, including inertial endpoints, disqualifies the correction. Select rigid soles rather than the whole deforming leg. The input budget is 256 hull vertices per sample and six million support coordinate values including per-instance counts.
+
+Only `corrected` returns changes. A clip may already be `balanced`, exceed the distance `limit`, lack compression or area (`missingSupport`), or have no common translation (`infeasible`). A zero shift with other failures returns `unchanged`. Failed rechecks return `movedSupport` or `rejected`. Unreachable rigs raise a pose error. Use `audit_support` on the candidate changes for a review or friction proof. Inspect skin and inter-object contacts separately. This is an offline correction for sampled, prescribed motion. Dynamic recovery steps and stability between samples remain open.
+
+In the example, 22 of 47 interior samples failed initially. A −13.810715 mm Y shift raised the worst estimated margin from −8.810715 mm to 5 mm. All 47 passed. Compare `offset.mp4` and `corrected.mp4` from the same side camera, or inspect the load paths in the corresponding offline HTML reports. The example also exports `correction.json` and `corrected.glb`.
+
 ## Check local folding before export
 
 Call `audit_skin` with a rig name and sample times in seconds. The first result uses the current blend width. Optional candidates are in local mm. Supply temporary changes to test a proposed animation without saving it.

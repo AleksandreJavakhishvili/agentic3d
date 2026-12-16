@@ -283,12 +283,20 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| mesh_packet::extents(p))
     }
     #[no_mangle]
+    pub extern "C" fn mesh_drift_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| mesh_packet::drift(p))
+    }
+    #[no_mangle]
     pub extern "C" fn support_v1() -> i32 {
         PACKET.with_borrow_mut(|p| support::run(p))
     }
     #[no_mangle]
     pub extern "C" fn support_balance_v1() -> i32 {
         PACKET.with_borrow_mut(|p| support::balance(p))
+    }
+    #[no_mangle]
+    pub extern "C" fn support_motion_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| support::motion(p))
     }
     #[no_mangle]
     pub extern "C" fn skin_audit_v1() -> i32 {
@@ -625,6 +633,11 @@ pub fn mesh_extents_v1(packet: Packet<'_>) -> i32 {
     mesh_packet::extents(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "mesh_drift_v1")]
+pub fn mesh_drift_v1(packet: Packet<'_>) -> i32 {
+    mesh_packet::drift(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "support_v1")]
 pub fn support_v1(packet: Packet<'_>) -> i32 {
     support::run(packet)
@@ -633,6 +646,11 @@ pub fn support_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "support_balance_v1")]
 pub fn support_balance_v1(packet: Packet<'_>) -> i32 {
     support::balance(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "support_motion_v1")]
+pub fn support_motion_v1(packet: Packet<'_>) -> i32 {
+    support::motion(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "skin_audit_v1")]
