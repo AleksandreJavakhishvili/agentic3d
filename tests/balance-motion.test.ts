@@ -223,3 +223,36 @@ test('refinement detects an unseen excursion even if both endpoints already pass
   )
   assert.equal((await studio.call('inspect', {})).revision, revision)
 })
+
+test('cubic inertial correction agrees across native and WASM with four active controls', () => {
+  const animation = evaluate(JSON.parse(JSON.stringify(carriage))).scene.animation!
+  animation.loop = false
+  const track = animation.tracks[0]
+  track.interpolation = 'bspline'
+  track.keys = [0, 1, 2, 3].map((time) => ({ time, value: [0, 0, 0] as [number, number, number] }))
+  const polygon: [number, number][] = [
+    [-4, -4],
+    [4, -4],
+    [4, 4],
+    [-4, 4],
+  ]
+  // At 1.5 the basis is [1,23,23,1]/48. Subtract 1/8 of
+  // the second difference on a grid with dt=0.5 s.
+  const w = [-2, 26, 26, -2].map((x) => x / 48)
+  const norm = w.reduce((s, x) => s + x * x, 0)
+  for (const module of [undefined, new WebAssembly.Module(readFileSync(rigidWasmFile))]) {
+    const fit = solveKeyMotion(
+      animation,
+      track,
+      [1, 1.5, 2],
+      [{ polygon, load: [6, 0], accelerationFactor: 0.125 }],
+      1,
+      5,
+      module,
+    )!
+    fit.forEach(({ shiftXY: [x, y] }, i) => {
+      assert.ok(Math.abs(x + (3 * w[i]) / norm) < 1e-9)
+      assert.equal(y, 0)
+    })
+  }
+})

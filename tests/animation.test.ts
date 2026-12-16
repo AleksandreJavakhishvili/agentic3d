@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import example from '../examples/animation.json' with { type: 'json' }
-import { animationSchema, rotationTravel, sampleScene, validateAnimation } from '../src/animation.js'
+import {
+  animationSchema,
+  rotationTravel,
+  sampleTrack,
+  sampleScene,
+  validateAnimation,
+} from '../src/animation.js'
 import { sceneSchema } from '../src/schema.js'
 
 const { animation, ...base } = example
@@ -203,4 +209,26 @@ test('a focus pull interpolates lens settings independently of composition', () 
   assert.equal(input.camera.aperture, undefined)
   assert.throws(() => animated([track('camera.focusDistance', 0, 1)]))
   assert.throws(() => animated([track('camera.aperture', -1, 0)]))
+})
+
+test('uniform cubic part positions preserve endpoints and blend across controls', () => {
+  const path = {
+    ...track('parts.vane.position', [1, 0, 0], [1, 6, 0], [1, 0, 0], [1, 0, 0]),
+    interpolation: 'bspline',
+  }
+  const t = animated([path]).animation.tracks[0]
+  assert.deepEqual(sampleTrack(t, 0), [1, 0, 0])
+  assert.deepEqual(sampleTrack(t, 4), [1, 0, 0])
+  const y = (time: number) => (sampleTrack(t, time) as number[])[1]
+  assert.ok(Math.abs(y(2) - 4) < 1e-12)
+  assert.ok(Math.abs(y(2.5) - 2.875) < 1e-12)
+  assert.ok(Math.abs(y(2.0001) + y(1.9999) - 2 * y(2)) < 2e-7)
+  assert.throws(() => animated([{ ...path, target: 'parts.vane.rotation' }]))
+  assert.equal(
+    animationSchema.safeParse({ duration: 4, tracks: [{ ...path, keys: path.keys.slice(0, 1) }] })
+      .success,
+    false,
+  )
+  path.keys[1].time = 1.6
+  assert.throws(() => animated([path]), /evenly spaced/)
 })

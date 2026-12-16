@@ -1,3 +1,4 @@
+export { fitBalance } from './balance-motion.js'
 export { animateChains } from './chain-motion.js'
 export { selfContactSampler } from './self-contact.js'
 export { groundAssembly, type GroundOptions } from './ground.js'

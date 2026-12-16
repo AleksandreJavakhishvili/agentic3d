@@ -52,6 +52,7 @@ Set `interpolation` on each track to control how scalar values and XYZ component
 
 - `linear` (default) changes at a constant rate within each interval.
 - `step` holds the current value until the next key, then switches immediately.
+- `bspline` blends up to four evenly spaced controls on a `parts.NAME.position` track. Supply at least two controls. The path passes through the endpoints and generally misses the interior controls. Position, velocity and acceleration are continuous across interior controls. Endpoint velocities may be nonzero and loop seams need separate checking. Use [waypoints](CHARACTERS.md#check-landings-and-moving-contacts) for precise placement checks.
 - `smootherstep` gives zero velocity and acceleration at both ends of each interval using `u³(10 − 15u + 6u²)`. This is useful when [rigid links](CHARACTERS.md#animate-rigid-two-link-chains) approach straight extension.
 - `smoothstep` eases in and out at every key. For a fraction `u` of the interval elapsed, the fraction of the change is `u²(3 − 2u)`.
 

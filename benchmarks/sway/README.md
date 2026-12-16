@@ -88,3 +88,22 @@ for run in a1 b1 a2 b2; do cp agentic3d/result.json "$run/start.json"; done
 node --import tsx benchmarks/sway/walk.mjs
 node benchmarks/sway/view.mjs --walk /tmp/walk.mp4
 ```
+
+## Balance during steps
+
+The [walk script](walk.mjs) fits the same four steps on two sets of leg proportions. The taller variant raises the bind hips and root controls by 30 mm. Both use a six-point upper-body model totaling 3.6 kg, gravity of 9810 mm/s², static friction coefficient 0.6, at least one grounded sole and 2 mm minimum support margin. Each cell below counts failed checks out of 479 interior samples at 240 Hz.
+
+| Thigh + shin | Original easing | Cubic path | After fitting | Lowest margin on separate 239 Hz grid |
+|---|---:|---:|---:|---:|
+| [60 + 60 mm](balanced.glb) | 139 | 78 | 0 | 2.067 mm |
+| [70 + 80 mm](tall.glb) | 169 | 68 | 0 | 2.069 mm |
+
+The maximum XY control adjustments were 11.96 and 10.41 mm. Both motions also passed all 95 interior checks at 48 Hz. The largest measured joint error in either GLB was 0.123 mm rounded up. Support estimates apply to authored poses and omit leg masses, spin inertia and actuator limits. The GLBs are checked for geometry and contacts. These measurements cannot establish continuous stability.
+
+![Two leg proportions at the same point in the walk](balance.png)
+
+```sh
+node --import tsx benchmarks/sway/walk.mjs --balanced
+node --import tsx benchmarks/sway/walk.mjs --tall
+node benchmarks/sway/view.mjs --balance /tmp/balance.mp4
+```

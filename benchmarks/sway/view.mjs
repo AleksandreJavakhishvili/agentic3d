@@ -5,14 +5,17 @@ import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-const walk = process.argv.includes('--walk')
+const balance = process.argv.includes('--balance')
+const walk = balance || process.argv.includes('--walk')
 const trial = process.argv.includes('--trial')
 const prefix = trial || walk ? '' : process.argv.includes('--revision') ? 'revision/' : ''
-const paths = walk
-  ? ['walk.glb', 'walk.glb']
-  : trial
-    ? ['a1/result.glb', 'b1/result.glb']
-    : ['agentic3d/result.glb', 'blender/result.glb']
+const paths = balance
+  ? ['balanced.glb', 'tall.glb']
+  : walk
+    ? ['walk.glb', 'walk.glb']
+    : trial
+      ? ['a1/result.glb', 'b1/result.glb']
+      : ['agentic3d/result.glb', 'blender/result.glb']
 const data = paths.map((path) =>
   readFileSync(new URL(prefix + path, import.meta.url)).toString('base64'),
 )
@@ -32,11 +35,11 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsa
 try {
   const page = await browser.newPage({ viewport: { width: 1080, height: 604 } })
   await page.setContent(
-    `<style>body{background:#132433;margin:0;color:#fff;font:600 20px system-ui;display:flex}section{width:540px;text-align:center}header{line-height:64px}canvas{display:block}</style><section><header>${walk ? 'Four steps · Front' : trial ? 'Custom calculations' : 'Agentic3D'}</header></section><section><header>${walk ? 'Side' : trial ? 'Agentic3D helper' : 'Blender'}</header></section>`,
+    `<style>body{background:#132433;margin:0;color:#fff;font:600 20px system-ui;display:flex}section{width:540px;text-align:center}header{line-height:64px}canvas{display:block}</style><section><header>${balance ? '60 + 60 mm links' : walk ? 'Four steps · Front' : trial ? 'Custom calculations' : 'Agentic3D'}</header></section><section><header>${balance ? '70 + 80 mm links' : walk ? 'Side' : trial ? 'Agentic3D helper' : 'Blender'}</header></section>`,
   )
   await page.addScriptTag({ content: outputFiles[0].text })
   await page.evaluate(
-    async ({ files, walk }) => {
+    async ({ files, walk, balance }) => {
       const { T, GLTFLoader } = window
       const shots = []
       for (const [i, file] of files.entries()) {
@@ -52,7 +55,8 @@ try {
         const camera = new T.OrthographicCamera(-0.232, 0.232, 0.232, -0.232, 0.01, 5)
         camera.position.set(0.48, 0.42, 1.1)
         if (walk) camera.position.set(i ? 1.2 : 0.32, 0.36, i ? 0.08 : 1.2)
-        camera.lookAt(0, 0.186, walk ? 0.08 : 0)
+        if (balance) camera.position.set(0.67, 0.39, 1.2)
+        camera.lookAt(0, balance ? 0.208 : 0.186, walk ? 0.08 : 0)
         const mixer = new T.AnimationMixer(scene)
         mixer.clipAction(animations[0]).play()
         scene.traverse((o) => {
@@ -87,14 +91,17 @@ try {
       }
       window.show = (t) => shots.forEach((shot) => shot(t))
     },
-    { files: data, walk },
+    { files: data, walk, balance },
   )
   for (let i = 0; i < 48; i++) {
     await page.evaluate((t) => window.show(t), i / 24)
     const png = await page.screenshot({ path: join(folder, i + '.png') })
     if (i === (walk ? 18 : 12))
       writeFileSync(
-        new URL(walk ? 'walk.png' : trial ? 'trial.png' : prefix + 'preview.png', import.meta.url),
+        new URL(
+          balance ? 'balance.png' : walk ? 'walk.png' : trial ? 'trial.png' : prefix + 'preview.png',
+          import.meta.url,
+        ),
         png,
       )
   }

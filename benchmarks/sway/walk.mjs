@@ -1,10 +1,25 @@
 // Four alternating steps with separate landing anchors. Dimensions in mm.
 import { readFileSync, writeFileSync } from 'node:fs'
-import { animateChains, evaluate, glb } from '../../src/sdk.js'
+import { animateChains, evaluate, fitBalance, glb } from '../../src/sdk.js'
 import { AnimationMixer, Box3, LoopOnce } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 const scene = JSON.parse(readFileSync(new URL('agentic3d/result.json', import.meta.url)))
 const sides = ['left', 'right']
+const tall = process.argv.includes('--tall')
+const balanced = tall || process.argv.includes('--balanced')
+const rise = tall ? 30 : 0
+if (tall) {
+  scene.parts.body.position[2] += rise
+  for (const side of sides) {
+    const thigh = scene.parts[side + 'Thigh'],
+      shin = scene.parts[side + 'Shin']
+    thigh.dimensions[2] = 70
+    shin.dimensions[2] = 80
+    shin.position[2] = 80
+    scene.parts[side + 'Knee'].position[2] = 120
+    thigh.position[2] = 155
+  }
+}
 const tracks = [],
   chains = [],
   contacts = []
@@ -62,8 +77,49 @@ for (const [i, side] of sides.entries()) {
     bend: [0, -1, 0],
   })
 }
+let animation = { duration: 2, loop: false, tracks }
+const support = {
+  mode: 'keys',
+  root: 'body',
+  objects: sides.map((s) => s + 'Sole'),
+  planeZ: 0,
+  minContacts: 1,
+  minMargin: 2,
+  maxShiftMm: 40,
+  times: Array.from({ length: 97 }, (_, i) => i / 48),
+  refineStep: 1 / 240,
+  loads: [
+    { object: 'body', kg: 2 },
+    { object: 'head', kg: 1 },
+    ...sides.flatMap((s) => [
+      { object: s + 'Arm', kg: 0.2 },
+      { object: s + 'Hand', kg: 0.1 },
+    ]),
+  ],
+  inertial: { gravityMmS2: [0, 0, -9810], staticFriction: 0.6 },
+}
+if (balanced) {
+  for (const key of tracks[0].keys) key.value[2] += rise
+  const baseline = await fitBalance({ ...scene, animation }, support)
+  tracks[0].interpolation = 'bspline'
+  const correction = await fitBalance({ ...scene, animation }, support)
+  if (correction.status !== 'corrected') throw Error(correction.status)
+  animation = correction.changes.animation
+  for (const report of [
+    baseline.refinedBefore,
+    correction.refinedBefore,
+    correction.after,
+    correction.refinedAfter,
+  ]) {
+    console.log(report.sampleCount, report.failures, Math.min(...report.timeline.map((t) => t.marginMm)))
+  }
+  console.log(
+    'peak control shift',
+    Math.max(...correction.keyShifts.map((k) => Math.hypot(...k.shiftXY))),
+  )
+}
 const fit = await animateChains(scene, {
-  animation: { duration: 2, loop: false, tracks },
+  animation,
   chains,
   contacts,
   waypoints: sides.map((side, i) => ({
@@ -100,5 +156,20 @@ for (let j = 0; j <= 480; j++) {
   }
 }
 if (peaks.some((v) => Math.abs(v - 16) > 0.001)) throw Error('Missed lift')
-writeFileSync(new URL('walk.glb', import.meta.url), bytes)
+if (balanced && (await fitBalance({ ...scene, ...fit.changes }, support)).status !== 'balanced')
+  throw Error('Support failed after IK')
+if (balanced) {
+  const check = await fitBalance(
+    { ...scene, ...fit.changes },
+    { ...support, refineStep: undefined, times: Array.from({ length: 479 }, (_, i) => i / 239) },
+  )
+  if (!check.before.passed) throw Error('Off-grid support failed')
+  console.log(
+    '239Hz',
+    check.before.failures,
+    check.before.timeline.map((t) => t.marginMm),
+  )
+}
+const filename = tall ? 'tall.glb' : balanced ? 'balanced.glb' : 'walk.glb'
+writeFileSync(new URL(filename, import.meta.url), bytes)
 console.log({ peaks, results: fit.audit.results })

@@ -24,6 +24,20 @@ function keys<T extends z.ZodType>(value: T) {
 
 const interpolation = z.enum(['step', 'linear', 'smoothstep', 'smootherstep']).optional()
 const track = z.union([
+  z
+    .strictObject({
+      target: z.string().regex(/^parts\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.position$/),
+      interpolation: z.literal('bspline'),
+      keys: keys(vector).min(2),
+    })
+    .refine(
+      ({ keys }) =>
+        keys.length >= 2 &&
+        keys.every(
+          (key, i) => Math.abs(key.time - keys[0].time - i * (keys[1].time - keys[0].time)) < 1e-9,
+        ),
+      'Use evenly spaced spline controls',
+    ),
   z.strictObject({
     target: z.union([
       z.string().regex(/^rigs\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.(target|pole|tipRotation)$/),
@@ -187,8 +201,53 @@ export function trackBasis(
   return [i - 1, i, progress(u, interpolation)]
 }
 
+// Uniform cubic B-spline. Extrapolate one phantom control on each side
+// to pass through both endpoints. Share the exact basis with balance fitting.
+export function splineBasis(keys: { time: number }[], time: number): [number, number][] {
+  const last = keys.length - 1
+  if (time <= keys[0].time || time >= keys[last].time) {
+    const k = time <= keys[0].time ? 0 : last
+    return [
+      [k, 1],
+      [k, 0],
+      [k, 0],
+      [k, 0],
+    ]
+  }
+  const x = ((time - keys[0].time) * last) / (keys[last].time - keys[0].time)
+  const i = Math.min(last - 1, Math.floor(x)),
+    u = x - i
+  let a = (1 - u) ** 3 / 6,
+    b = (4 - 6 * u * u + 3 * u ** 3) / 6,
+    d = u ** 3 / 6,
+    c = 1 - a - b - d
+  if (i === 0) {
+    b += 2 * a
+    c -= a
+    a = 0
+  }
+  if (i + 1 === last) {
+    c += 2 * d
+    b -= d
+    d = 0
+  }
+  return [
+    [Math.max(i - 1, 0), a],
+    [i, b],
+    [i + 1, c],
+    [Math.min(i + 2, last), d],
+  ]
+}
+
 export function sampleTrack(track: Animation['tracks'][number], time: number) {
   const { target, keys } = track
+  if (track.interpolation === 'bspline') {
+    const value: Vector = [0, 0, 0]
+    for (const [i, w] of splineBasis(track.keys, time)) {
+      for (let j = 0; j < 3; j++) value[j] += track.keys[i].value[j] * w
+    }
+    return value
+  }
   const [l, r, t] = trackBasis(track, time)
   if (l === r) return keys[l].value
   const left = keys[l],

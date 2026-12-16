@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { captureVertices, vertexDrift } from './mesh-packet.js'
-import { animationTime, trackBasis } from './animation.js'
+import { animationTime, splineBasis, trackBasis } from './animation.js'
 import { id } from './id.js'
 import { fixedBatch } from './physics/rigid-runtime.js'
 import { auditSupport, supportAuditShape, type SupportSample } from './support-audit.js'
@@ -68,7 +68,9 @@ export function solveKeyMotion(
   module?: WebAssembly.Module,
 ) {
   const count = track.keys.length
-  const size = 6 + times.length * 4 + samples.reduce((n, s) => n + 4 + s.polygon.length * 2, 0)
+  const spline = track.interpolation === 'bspline'
+  const width = spline ? 9 : 4
+  const size = 6 + times.length * width + samples.reduce((n, s) => n + 4 + s.polygon.length * 2, 0)
   const batch = fixedBatch('support_keys_v1', Math.max(count * 2, size), module)
   const p = batch.packet
   p.set([
@@ -77,13 +79,14 @@ export function solveKeyMotion(
     margin,
     limit,
     times.length,
-    Number(times.length !== samples.length),
+    Number(times.length !== samples.length) + (spline ? 2 : 0),
   ])
   let i = 6
   for (const time of times) {
     p[i++] = time
-    p.set(trackBasis(track, animationTime(animation, time)), i)
-    i += 3
+    const t = animationTime(animation, time)
+    p.set(spline ? splineBasis(track.keys, t).flat() : trackBasis(track, t), i)
+    i += width - 1
   }
   writeSamples(p, i, samples, true)
   p.fill(0, size)
@@ -94,6 +97,10 @@ export function solveKeyMotion(
     time: key.time,
     shiftXY: [batch.packet[2 * k], batch.packet[2 * k + 1]] as [number, number],
   }))
+}
+
+export function fitBalance(scene: Scene, input: z.input<typeof shape>) {
+  return balanceMotion(scene, shape.parse(input))
 }
 
 export async function balanceMotion(scene: Scene, args: z.output<typeof shape>) {
