@@ -6,7 +6,7 @@
 
 Agentic3D is a local 3D creation environment operated by external agents. The full CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or [desktop viewer](docs/DESKTOP.md). Two native renderers run independently of third-party 3D applications.
 
-For static primitive assemblies, the [standalone Rust CLI and MCP server](native-agent/README.md) run without Node. For a short working script, see [Author an assembly](docs/COMPOSE.md) or call `authoring_guide` via CLI, SDK or MCP. [Agent and renderer measurements](benchmarks/cost/README.md) include the comparison scripts.
+For static assemblies and [OBJ imports](native-agent/README.md#indexed-assets-and-obj), the [standalone Rust CLI and MCP server](native-agent/README.md) run without Node. For a short working script, see [Author an assembly](docs/COMPOSE.md) or call `authoring_guide` via CLI, SDK or MCP. [Agent and renderer measurements](benchmarks/cost/README.md) include the comparison scripts.
 
 ## Agentic3D vs Blender
 
@@ -39,13 +39,13 @@ Choose Agentic3D when an agent needs to carry a project from modeling through [c
 
 ### Native Rust export
 
-One paired test on an Apple M5 Max exported 512 named boxes. The Rust server exposes seven tools, including versioned assembly edits. Inline export leaves SQLite unopened. The Node source server loads the full command registry. Sculta returns more diagnostics. All three passed the same geometry checks.
+One paired test on an Apple M5 Max exported 512 named boxes. The tested Rust server exposed nine tools, including OBJ import, mesh audits and versioned assembly edits. Inline export leaves SQLite unopened. The Node source server loads the full command registry. Sculta returns more diagnostics. All three passed the same geometry checks.
 
 | Median | Agentic3D Rust | Agentic3D Node source | Sculta |
 |---|---:|---:|---:|
-| Cold start + export | 4.71 ms | 397.34 ms | 12.92 ms |
-| Running server + export | 1.22 ms | 2.55 ms | 7.68 ms |
-| Cold peak RSS | 3.72 MiB | 159.87 MiB | 9.77 MiB |
+| Cold start + export | 4.61 ms | 375.29 ms | 12.32 ms |
+| Running server + export | 1.24 ms | 2.73 ms | 8.15 ms |
+| Cold peak RSS | 3.75 MiB | 160.16 MiB | 9.81 MiB |
 | GLB size | 57,916 bytes | 40,524 bytes | 133,968 bytes |
 
 [Measurements and reproduction steps](docs/COMPARISON.md#native-assembly-export). For procedural modeling, try the [editable flange](examples/flange.json) and [hole patterns with clearance checks](docs/MODELING.md#perforated-plates) through the full host.

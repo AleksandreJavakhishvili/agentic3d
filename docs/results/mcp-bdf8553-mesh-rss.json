@@ -1,0 +1,55 @@
+{
+  "pin": "bdf85539a2b458ba50e2acd92ec8a15d3bbc048b",
+  "node": "v24.22.1",
+  "entry": "native-agent/target/release/agentic3d",
+  "results": [
+    {
+      "count": 512,
+      "mode": "cold",
+      "engine": "Source",
+      "bytes": 40524,
+      "responseBytes": 242,
+      "medianPeakRssBytes": 167944192,
+      "peakRssBytes": [
+        209698816,
+        166641664,
+        167100416,
+        167706624,
+        168361984,
+        168181760
+      ]
+    },
+    {
+      "count": 512,
+      "mode": "cold",
+      "engine": "Sculta",
+      "bytes": 133968,
+      "responseBytes": 101940,
+      "medianPeakRssBytes": 10289152,
+      "peakRssBytes": [
+        10272768,
+        10321920,
+        10272768,
+        10403840,
+        10272768,
+        10305536
+      ]
+    },
+    {
+      "count": 512,
+      "mode": "cold",
+      "engine": "Agentic3D",
+      "bytes": 57916,
+      "responseBytes": 263,
+      "medianPeakRssBytes": 3932160,
+      "peakRssBytes": [
+        3932160,
+        3948544,
+        3932160,
+        3932160,
+        3948544,
+        3932160
+      ]
+    }
+  ]
+}

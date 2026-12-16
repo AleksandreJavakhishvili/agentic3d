@@ -2,11 +2,11 @@
 
 ## Native assembly export
 
-A separate paired run on the same Mac compared the full Node source host, pinned Sculta and the standalone Rust CLI serving MCP. In the results, `Agentic3D` means the Rust executable and `Source` means Node with tsx. This build includes seven tools and bundled SQLite. Inline compilation does not open a project. The Node harness launches each executable directly. See the [timing samples](results/mcp-bdf8553-project.json) and [peak RSS samples](results/mcp-bdf8553-project-rss.json).
+A separate paired run on the same Mac compared the full Node source host, pinned Sculta and the standalone Rust CLI serving MCP. In the results, `Agentic3D` means the Rust executable and `Source` means Node with tsx. This build includes nine tools and bundled SQLite. Inline compilation does not open a project. The Node harness launches each executable directly. See the [timing samples](results/mcp-bdf8553-mesh.json) and [peak RSS samples](results/mcp-bdf8553-mesh-rss.json).
 
-For 512 boxes the Rust process used 3.72 MiB median peak RSS versus 159.87 MiB for Node source and 9.77 MiB for Sculta. Each cold figure covers six launches. Warm results use 20 calls after five warmups. This compares different server scopes and diagnostics. It does not isolate language overhead or predict rendering or physics performance. The Rust GLB uses explicit part matrices and is larger than the full host’s output. The [bundled Node build](AGENT-BUILD.md) is a separate measurement.
+For 512 boxes the Rust process used 3.75 MiB median peak RSS versus 160.16 MiB for Node source and 9.81 MiB for Sculta. Each cold figure covers six launches. Warm results use 20 calls after five warmups. This compares different server scopes and diagnostics. It does not isolate language overhead or predict rendering or physics performance. The Rust GLB uses explicit part matrices and is larger than the full host’s output. The [bundled Node build](AGENT-BUILD.md) is a separate measurement.
 
-The initial one-tool binary measured 3.28 MiB in a separate run ([timings](results/mcp-bdf8553-native.json), [memory](results/mcp-bdf8553-native-rss.json)). These runs include other build and system differences.
+The initial one-tool binary measured 3.28 MiB in a separate run ([timings](results/mcp-bdf8553-native.json), [memory](results/mcp-bdf8553-native-rss.json)). The seven-tool release measured 3.72 MiB ([timings](results/mcp-bdf8553-project.json), [memory](results/mcp-bdf8553-project-rss.json)). These runs include other build and system differences.
 
 After preparing the pinned checkout and Node dependencies below, run from the project root on macOS.
 
