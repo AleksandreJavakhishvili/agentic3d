@@ -331,7 +331,7 @@ Median milliseconds per 50 steps across three runs on the development Mac. Each 
 
 The [contact_frame_v2 binding](../portable/rigid/src/contact_frame.rs) prepares a manifold and evaluates each point before the solver changes velocities. It reuses the v1 layout after a 27-word header and a world-specific material table. Header inputs are the table length, point count, two material codes, time interval, speed cutoff, signed overlap, sustained-load enable flag, two travel vectors, two acceleration vectors, rolling candidate kind and support quaternion. Slots 25 and 26 return the support plane offset and rolling eligibility. Each active point receives a target speed and sustained flag after the frame rows. Unused capacity is ignored. The material table is copied once per world and refreshed on buffer growth.
 
-Collider travel and acceleration determine the starting gap and expected speed change. The carrier supplies the center, velocity and spin for each point, including on compound bodies. A sustained point needs an initial gap at most 1e-7 mm, an absolute difference of at most 1e-8 mm/s between approach and the acceleration contribution, and zero rebound target. Each point can differ on a spinning body. The host selects candidates using shape, attachment and drive information. Rust checks the support gap and normal speed, then requires a box face for a sphere or two rim contacts for a cylinder. The host still handles contact ordering, multiple supports, preload and dispatch.
+Collider travel and acceleration determine the starting gap and expected speed change. The carrier supplies the center, velocity and spin for each point, including on compound bodies. A sustained point needs an initial gap at most 1e-7 mm, an absolute difference of at most 1e-8 mm/s between approach and the acceleration contribution, and zero rebound target. Each point can differ on a spinning body. The host selects candidates using shape, attachment and drive information. Rust checks the support gap and normal speed, then requires a box face for a sphere or two rim contacts for a cylinder. The host still handles contact ordering, multiple supports and dispatch. Rust chooses the independent preload count.
 
 Repeat the [contact frame checks](#contact-frame-construction) with a built checkout of `5726b6f` as `prior`. Also run
 
@@ -342,9 +342,37 @@ node --import tsx benchmarks/physics/joint-refinement.mjs "$prior" --projection
 
 The prior build matched over 633 contact steps, 480 reaction records and 4,668 game ticks. Native and WebAssembly agreed on 139 projection ticks. [Direct tests](../tests/rigid-rust.test.ts) exercise mixed rebound and support within one manifold, threshold equality, curve lookup after growth, box edges, cylinder point counts and invalid packets. These checks establish replay fidelity. Timings varied by fixture.
 
+## Independent contact recovery
+
+The [Rust controller](../portable/rigid/src/relax/independent.rs) runs all independent velocity passes in one call. The host passes the contact count, body count, number of supported bodies, paired preload flag and angular contact flag. The `relax_v2` packet keeps the `relax_v1` geometry, accumulated impulses and velocities. Seven trailing outputs report velocity passes, exhaustion, accepted normal and friction corrections, the two peak factor sizes and friction budget rejections.
+
+Rust performs up to 480 normal preload passes followed by up to 32 velocity passes for sphere worlds or 256 for worlds with angular contacts. If convergence fails, Rust groups contacts in stable breadth-first order through moving endpoints and skips settled groups. Each unresolved group retains its prescribed support velocities. The solver attempts normal correction first. A change in normal load requires another projection for frictional contacts. If normal correction fails, frictional groups try the coupled solver while frictionless groups can use over-relaxation. Exhaustion increments once per independent batch even if multiple groups fail. The host still selects independent contacts, gathers support information and runs joint-linked solves separately.
+
+Build `6aac594` in a trusted separate checkout and set `prior` to that directory. Build both native and browser bindings in each checkout with `npm run rigid:build`. Run from the current checkout
+
+```sh
+node --import tsx benchmarks/physics/rigid-contacts.mjs "$prior" --recovery
+node --import tsx benchmarks/physics/replay-parity.mjs "$prior"
+node --import tsx benchmarks/physics/replay-parity.mjs "$prior" --predict
+node --import tsx benchmarks/physics/projection-parity.mjs
+TEST_CHROME=1 node --import tsx --test tests/rigid-rust.test.ts tests/motor-resolution.test.ts
+```
+
+The [extended comparison](../benchmarks/physics/rigid-contacts.mjs) matched the prior contacts, transforms and diagnostic counters over 726 steps across 46 cases. Each of 30 bent chains required a friction correction. Two incompatible moving supports triggered the expected limit once. The [binding tests](../tests/rigid-rust.test.ts) compare interleaved friction and normal groups, a trapped body sharing a wall with a free one, and invalid packet handling on native and WebAssembly. Game replays matched all 4,668 ticks and native and browser projection results matched across 139 ticks.
+
+Median milliseconds per 50 steps across three paired runs on the development Mac. These timings cover the whole simulation step. The extra recovery fixtures verify behavior separately. The results do not establish an overall speedup.
+
+| Scene | Prior | Rust recovery |
+|---|---:|---:|
+| 9 lanes | 3.007 | 2.885 |
+| 90 lanes | 24.419 | 24.462 |
+| Compound curves | 72.433 | 73.130 |
+| Payload forward | 20.343 | 18.528 |
+| Payload reverse | 19.114 | 19.729 |
+
 ## Contact packet transfer
 
-The native host lends Rust a typed array. The WebAssembly host writes contact and joint batches directly into the Rust packet allocation. Each solver instance owns its own memory. A change in packet length requests a new view and solver calls refresh views after memory growth. A contact resolves its two endpoint indices once for all three axes. During a joint interval, normal refinement updates velocities and impulses while contact geometry and joint state remain in the packet. The host still builds constraints, reads results and coordinates coupled corrections.
+The native host lends Rust a typed array. The WebAssembly host writes contact and joint batches directly into the Rust packet allocation. Each solver instance owns its own memory. A change in packet length requests a new view and solver calls refresh views after memory growth. A contact resolves its two endpoint indices once for all three axes. During a joint interval, normal refinement updates velocities and impulses while contact geometry and joint state remain in the packet. The host still packs constraints, dispatches independent and joint-linked groups separately and reads results.
 
 Run the following from the studio directory with the dependencies installed. The temporary directory contains the earlier host code and links to the current dependencies and compiled Rust solver. These commands use a POSIX shell.
 

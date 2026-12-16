@@ -543,6 +543,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| drive::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn relax_v2() -> i32 {
+        PACKET.with_borrow_mut(|p| relax::independent::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn relax_v1() -> i32 {
         PACKET.with_borrow_mut(|p| relax::run(p))
     }
@@ -596,6 +600,11 @@ mod support;
 mod surface_gap;
 mod triangle_tree;
 mod visibility;
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "relax_v2")]
+pub fn relax_v2(packet: Packet<'_>) -> i32 {
+    relax::independent::run(packet)
+}
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "relax_v1")]
 pub fn relax_v1(packet: Packet<'_>) -> i32 {

@@ -15,6 +15,25 @@ pub(crate) const HEADER: usize = 10;
 pub(crate) const ROW: usize = 24;
 const MOTOR: usize = 12;
 
+pub(crate) fn append_contact(
+    system: &mut Vec<f64>,
+    contact: &[f64],
+    pair: [f64; 2],
+    loads: &[f64],
+) {
+    for side in 0..3 {
+        let mut row = [0.; ROW];
+        row[..2].copy_from_slice(&pair);
+        let at = side * 22;
+        row[2..19].copy_from_slice(&contact[at + 2..at + 19]);
+        if side == 0 {
+            row[19..22].copy_from_slice(&[contact[21], contact[20], contact[41]])
+        }
+        row[22] = loads[side];
+        system.extend(row);
+    }
+}
+
 struct Motor {
     at: usize,
     row: usize,

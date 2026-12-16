@@ -1,6 +1,6 @@
 import { jointContacts } from './contact-groups.js'
 import { advance, tickSchedule, motionBatch, rollingBatch, kinematicPaths } from './motion.js'
-import { contactRelaxation } from './relax.js'
+import { independentContacts } from './relax.js'
 import { contact } from './pair-contact.js'
 import { solverTime } from './solver-time.js'
 import { projectionCounters } from './joint-residual.js'
@@ -9,7 +9,6 @@ import { colliderGroups, compoundMass } from './compound.js'
 import { pairRestitution } from './restitution.js'
 import { sphereContact } from './sphere-contact.js'
 import { rigidCrossings, type SweepHit } from './rigid-crossing.js'
-import { refineFriction } from './friction-block.js'
 import { normalGroups, refineNormals } from './normal-block.js'
 import { impactAudit } from './impact-audit.js'
 import { clothSystem } from './native-cloth.js'
@@ -219,45 +218,7 @@ export const backend: PhysicsBackend = {
     const resting = new Map<number, [Body, Body, number]>()
     const pushed = new Set<Body>()
     type ContactRow = ReturnType<typeof constraint>
-    const relax = contactRelaxation()
-    function solveContacts(constraints: ContactRow[], supported: Set<Body>, preloadPair = false) {
-      if (!constraints.length) return
-      const limit = hasAngularContacts ? 256 : 32
-      // Preload normals before friction so transient corner slip cannot torque a stack.
-      const preload = Math.min(480, 18 * Math.max(supported.size ** 2, preloadPair ? 1 : 0))
-      const pending = relax(constraints, limit, stats, preload)
-      if (!pending) return
-      const extra = Math.min(512, Math.floor(12288 / constraints.length))
-      let exhausted = false
-      for (const group of normalGroups(constraints)) {
-        if (!group.some((row) => pending.has(row))) continue
-        const friction = group.some((row) => row.friction > 0)
-        if (refineNormals(group, stats)) {
-          stats.normalBlocks++
-          // New normal loads change the friction disks. At least one
-          // projection must run even if the additional pass budget is zero.
-          if (friction) {
-            if (relax(group, Math.max(1, extra), stats)) exhausted = true
-            continue
-          }
-          if (
-            group.every(
-              ({ normal, target }) =>
-                Math.abs(Math.max(0, normal.predict(target)) - normal.total()) < 1e-11,
-            )
-          )
-            continue
-        }
-        if (friction && refineFriction(group, stats)) {
-          stats.frictionBlocks++
-          if (relax(group, 4, stats)) exhausted = true
-          continue
-        }
-        // Over-relaxation is only valid here for frictionless groups.
-        if (friction || relax(group, extra, stats, 0, 1.7)) exhausted = true
-      }
-      if (exhausted) stats.velocityLimitHits++
-    }
+    const solveContacts = independentContacts(hasAngularContacts, stats)
     const frames = contactStorage(collisions.materials)
     function resolvePush() {
       frames.reset()
@@ -283,7 +244,7 @@ export const backend: PhysicsBackend = {
         supported.add(carrier(a))
         supported.add(carrier(b))
       }
-      if (constraints.length) solveContacts(constraints, supported)
+      if (constraints.length) solveContacts(constraints, supported.size)
       pushLog?.finish()
     }
     type Gap = { a: Body; b: Body; n: Vector3; plane: number }
@@ -434,9 +395,9 @@ export const backend: PhysicsBackend = {
           mounts.isLinked,
           mounts.sustained && constraints.length > 1 ? mounts.drivingBodies() : undefined,
         )
-        solveContacts(islands.independent, supported, preloadPair)
+        solveContacts(islands.independent, supported.size, preloadPair)
         mounts.velocity(h, islands, integrationStep - 1, subdivision, end, divisions, onJointResidual)
-      } else solveContacts(constraints, supported, preloadPair)
+      } else solveContacts(constraints, supported.size, preloadPair)
       audit?.finish()
       rolling.apply(h)
       for (const b of supported) {

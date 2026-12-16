@@ -72,31 +72,64 @@ export function readVelocities(ids: BodyIds, packet: Float64Array, velocities: n
     body.spin.fromArray(packet, at + 3)
   }
 }
-// One dispatch per group, independent of iteration count. Keep fixed endpoint
-// velocities too, since moving platforms and drives contribute relative speed.
-export function contactRelaxation(module?: WebAssembly.Module) {
+type SolverStats = {
+  velocityPasses: number
+  velocityLimitHits: number
+  normalBlocks: number
+  frictionBlocks: number
+  peakFactorEntries: number
+  peakFrictionEntries: number
+  frictionBudgetHits: number
+}
+
+// Keep fixed endpoint velocities too, since moving platforms and drives
+// contribute relative speed even when they do not connect two islands.
+function contactPacket(name: 'relax_v1' | 'relax_v2', module?: WebAssembly.Module) {
   let batch: ReturnType<typeof variableBatch> | undefined
-  const ids = new Map<Body, number>()
-  return (rows: Contact[], limit: number, stats: { velocityPasses: number }, preload = 0, omega = 1) => {
-    const n = rows.length
-    if (!n) return
-    if (!limit) return new Set(rows)
-    batch ??= variableBatch('relax_v1', module)
+  const ids: BodyIds = new Map()
+  return (rows: Contact[], first: number, second: number, third: number) => {
+    batch ??= variableBatch(name, module)
     ids.clear()
     indexContacts(rows, ids)
-    const loads = 5 + 66 * n,
-      velocities = loads + 4 * n,
-      size = velocities + 6 * ids.size
-    const packet = batch.resize(size)
-    packet.set([n, ids.size, preload, limit, omega])
+    const n = rows.length,
+      loads = 5 + 66 * n,
+      end = loads + 4 * n + 6 * ids.size
+    const packet = batch.resize(end + (name === 'relax_v2' ? 7 : 0))
+    packet.set([n, ids.size, first, second, third])
     packContactAxes(rows, ids, packet, 5)
     packContactState(rows, ids, packet, loads)
-    const passes = batch.run()
-    if (passes < 0) throw Error('Invalid rigid contact relaxation packet')
-    stats.velocityPasses += passes || limit
-    const pending = passes ? undefined : new Set<Contact>()
+    const code = batch.run()
+    if (code < 0) throw Error('Invalid rigid contact relaxation packet')
+    const pending = name === 'relax_v1' && !code ? new Set<Contact>() : undefined
     readContacts(rows, ids, batch.packet, loads, pending)
     ids.clear()
+    return { code, pending, output: batch.packet, end }
+  }
+}
+
+export function independentContacts(angular: boolean, stats: SolverStats, module?: WebAssembly.Module) {
+  const run = contactPacket('relax_v2', module)
+  return (rows: Contact[], supported: number, pair = false) => {
+    if (!rows.length) return
+    const { output: p, end: i } = run(rows, supported, Number(pair), Number(angular))
+    stats.velocityPasses += p[i]
+    stats.velocityLimitHits += p[i + 1]
+    stats.normalBlocks += p[i + 2]
+    stats.frictionBlocks += p[i + 3]
+    stats.peakFactorEntries = Math.max(stats.peakFactorEntries, p[i + 4])
+    stats.peakFrictionEntries = Math.max(stats.peakFrictionEntries, p[i + 5])
+    stats.frictionBudgetHits += p[i + 6]
+  }
+}
+
+// Scalar sweeps remain independently testable against reference solutions.
+export function contactRelaxation(module?: WebAssembly.Module) {
+  const run = contactPacket('relax_v1', module)
+  return (rows: Contact[], limit: number, stats: { velocityPasses: number }, preload = 0, omega = 1) => {
+    if (!rows.length) return
+    if (!limit) return new Set(rows)
+    const { code, pending } = run(rows, preload, limit, omega)
+    stats.velocityPasses += code || limit
     return pending
   }
 }

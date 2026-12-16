@@ -142,6 +142,19 @@ fn contacts(axes: &[f64]) -> impl ExactSizeIterator<Item = Equation<'_>> + Clone
         compliance: 0.,
     })
 }
+pub(super) fn independent(axes: &[f64], loads: &mut [f64], bodies: &mut [f64]) -> Option<usize> {
+    if axes.len() < 132 {
+        return None;
+    }
+    let mut packet = assemble(contacts(axes));
+    correct(
+        &mut Solver::default(),
+        &mut packet,
+        contacts(axes),
+        loads,
+        bodies,
+    )
+}
 impl Block {
     pub(crate) fn prepare(first: usize, axes: &[f64]) -> Option<Self> {
         let mut packet = assemble(contacts(axes));

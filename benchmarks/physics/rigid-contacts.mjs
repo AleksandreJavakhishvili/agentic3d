@@ -7,8 +7,9 @@ import { payloadChain } from '../../examples/payload-chain.ts'
 import { evaluate } from '../../src/scene.ts'
 import { openPhysics } from '../../src/physics.ts'
 
-const old = process.argv[2]
-  ? (await import(pathToFileURL(resolve(process.argv[2], 'src/physics.ts')).href)).openPhysics
+const prior = process.argv.slice(2).find((arg) => arg !== '--recovery')
+const old = prior
+  ? (await import(pathToFileURL(resolve(prior, 'src/physics.ts')).href)).openPhysics
   : undefined
 const load = (name) =>
   JSON.parse(readFileSync(new URL('../../examples/' + name + '.json', import.meta.url), 'utf8'))
@@ -58,6 +59,8 @@ async function compare(name, scene, steps, timed = false, probe) {
       steps,
       contacts,
       normalBlocks: world.diagnostics().normalBlocks,
+      frictionBlocks: world.diagnostics().frictionBlocks,
+      velocityLimitHits: world.diagnostics().velocityLimitHits,
       ...(probe && {
         splits: ['sphereSplits', 'boxSplits', 'cylinderSplits'].map((k) => world.diagnostics()[k]),
       }),
@@ -157,3 +160,19 @@ for (let i = 0; i < 90; i++) {
   bodies['moving' + i].velocity = [0, 0.5, -1]
 }
 assert.ok((await compare('mixed-friction', sliding, 20, false, ['moving4', 'fixed4'])).contacts)
+
+// Exercise both the bordered correction and a physically inconsistent
+// island. Compare every tick, including the failed convergence diagnostics.
+if (process.argv.includes('--recovery')) {
+  const { bentScenes } = await import('../../verification/bent.ts')
+  const { incompatibleSupports } = await import('../../examples/incompatible-supports.ts')
+  for (const spin of [0, 100]) {
+    for (const { p, q, m, scene } of bentScenes(spin)) {
+      const result = await compare(`bend-${p}-${q}-${m}-${spin}`, scene, 3)
+      assert.equal(result.frictionBlocks, 1)
+      assert.equal(result.velocityLimitHits, 0)
+    }
+  }
+  const conflict = await compare('incompatible-supports', incompatibleSupports, 3)
+  assert.ok(conflict.velocityLimitHits > 0)
+}

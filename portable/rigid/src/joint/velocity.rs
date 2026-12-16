@@ -163,17 +163,7 @@ pub(super) fn correct(
             ];
             friction |= contact[20] > 0.;
             slots[i] = Some(count + 3 * k);
-            for side in 0..3 {
-                let mut row = [0.; WIDTH];
-                row[..2].copy_from_slice(&pair);
-                let at = side * 22;
-                row[2..19].copy_from_slice(&contact[at + 2..at + 19]);
-                if side == 0 {
-                    row[19..22].copy_from_slice(&[contact[21], contact[20], contact[41]])
-                }
-                row[22] = loads[i * 4 + side];
-                system.extend(row);
-            }
+            coupled::append_contact(&mut system, contact, pair, &loads[i * 4..]);
         }
         let start = system.len();
         system[..4].copy_from_slice(&[count as f64, hits.len() as f64, members.len() as f64, h]);

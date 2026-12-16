@@ -9,7 +9,7 @@ import { prepareNormalRefinement, refineNormals } from '../src/physics/normal-bl
 import { sphere } from '../verification/central.js'
 import { layout } from '../src/physics/strand-contact.js'
 import { minimumRise } from '../src/physics/strand-solid.js'
-import { contactRelaxation } from '../src/physics/relax.js'
+import { contactRelaxation, independentContacts } from '../src/physics/relax.js'
 import { constraint, impulseRow, contactRows, contactStorage } from '../src/physics/impulse.js'
 import {
   variableBatch,
@@ -2119,6 +2119,111 @@ test('contact policy rejects incomplete results and invalid motion before readin
       const packet = batch.resize(size)
       packet.set(input)
       packet[slot] = value
+      assert.equal(batch.run(), -1)
+    }
+  }
+})
+
+function independentStats() {
+  return {
+    velocityPasses: 0,
+    velocityLimitHits: 0,
+    normalBlocks: 0,
+    frictionBlocks: 0,
+    peakFactorEntries: 0,
+    peakFrictionEntries: 0,
+    frictionBudgetHits: 0,
+  }
+}
+
+test('independent recovery separates interleaved normal and friction islands on both hosts', () => {
+  function solve(module?: WebAssembly.Module) {
+    const stats = independentStats()
+    const resolve = independentContacts(false, stats, module)
+    const bodies = Array.from({ length: 2 }, () => [sphere(1, 120), sphere(0.001, 0), sphere(1, 0)])
+    const point = new Vector3(),
+      x = new Vector3(1, 0, 0)
+    const [[a, b, c], [d, e, f]] = bodies
+    const rows = [
+      constraint(b, a, point, x, 0, 1, 0),
+      constraint(e, d, point, x, 0.5, 1, 0),
+      constraint(c, b, point, x, 0, 1, 0),
+      constraint(f, e, point, new Vector3(0.96, 0.28, 0), 0.5, 1, 0),
+    ]
+    resolve(rows, 0)
+    assert.equal(stats.normalBlocks, 1)
+    assert.equal(stats.frictionBlocks, 1)
+    assert.equal(stats.velocityLimitHits, 0)
+    assert.ok(stats.peakFactorEntries > 0 && stats.peakFrictionEntries > 0)
+    const follower = 240 / 2.001
+    for (const [i, body] of bodies[0].entries())
+      assert.ok(Math.abs(body.velocity.x - (follower - (i ? 0 : 120))) < 1e-8)
+    for (const row of rows) assert.ok(Math.abs(row.normal.speed() - row.target) < 1e-8)
+    assert.ok(Math.abs(e.spin.z) > 1)
+    return {
+      stats,
+      loads: rows.map((r) => [r.normal.total(), r.u.total(), r.v.total()]),
+      motion: bodies.flat().map((b) => [...b.velocity.toArray(), ...b.spin.toArray()]),
+    }
+  }
+  assert.deepEqual(solve(wasm), solve())
+})
+
+test('incompatible supports report exhaustion once and leave other islands settled', () => {
+  for (const module of [undefined, wasm]) {
+    const stats = independentStats()
+    const solve = independentContacts(true, stats, module)
+    const wall = sphere(Infinity, 1),
+      other = sphere(Infinity, -1)
+    const free = sphere(1, 0),
+      trapped = sphere(1, 0)
+    const point = new Vector3(),
+      x = new Vector3(1, 0, 0)
+    const rows = [
+      constraint(trapped, wall, point, x, 0, 0, 0),
+      constraint(free, wall, point, x, 0, 0, 0),
+      constraint(other, trapped, point, x, 0, 0, 0),
+    ]
+    solve(rows, 2, true)
+    assert.equal(stats.velocityLimitHits, 1)
+    assert.equal(stats.velocityPasses, 256 + 512)
+    assert.equal(free.velocity.x, 1)
+    assert.equal(wall.velocity.x, 1)
+    assert.equal(other.velocity.x, -1)
+    assert.equal(rows[1].normal.total(), 1)
+    solve([rows[1]], 0)
+    assert.equal(stats.velocityLimitHits, 1)
+    assert.equal(stats.velocityPasses, 256 + 512 + 1)
+  }
+})
+
+test('independent contact solver validates mode flags, endpoint IDs and complete diagnostics', () => {
+  for (const module of [undefined, wasm]) {
+    const batch = variableBatch('relax_v2', module)
+    const packet = new Float64Array(5 + 70 + 12 + 7)
+    packet.set([1, 2, 0, 0, 0, 1, 2, 1, 0, 1])
+    packet[5 + 19] = 1
+    packet[5 + 70] = -3
+    batch.resize(packet.length).set(packet)
+    assert.equal(batch.run(), 0)
+    assert.equal(batch.packet[5 + 66], 3)
+    assert.deepEqual([...batch.packet.slice(-7)], [2, 0, 0, 0, 0, 0, 0])
+    for (const [slot, value] of [
+      [0, 0],
+      [1, 1],
+      [2, -1],
+      [3, 2],
+      [4, 0.5],
+      [5, 2],
+      [6, 0],
+      [75, NaN],
+    ]) {
+      batch.packet.set(packet)
+      batch.packet[slot] = value
+      assert.equal(batch.run(), -1)
+    }
+    for (const size of [1, 7, 11, packet.length - 1]) {
+      batch.resize(size).set(packet.subarray(0, size))
       assert.equal(batch.run(), -1)
     }
   }

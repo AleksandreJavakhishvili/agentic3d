@@ -92,6 +92,7 @@ type Native = Record<FixedKernel, (packet: Float64Array) => number> & {
   joint_v3: (packet: Float64Array) => number
   joint_v1: (packet: Float64Array) => number
   drive_v1: (packet: Float64Array) => number
+  relax_v2: (packet: Float64Array) => number
   relax_v1: (packet: Float64Array) => number
   friction_v1: (packet: Float64Array, refine: boolean) => number
   normal_v2: (packet: Float64Array, refine: boolean) => number
@@ -162,6 +163,7 @@ export function fixedBatch(name: FixedKernel, size: number, module = embeddedRig
 
 type VariableKernel =
   | 'islands_v1'
+  | 'relax_v2'
   | 'relax_v1'
   | 'joint_v1'
   | 'joint_v2'
