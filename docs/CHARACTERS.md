@@ -320,6 +320,10 @@ if (fit.bytes) await writeFile('revision.glb', fit.bytes)
 
 The supplied file defines the comparison grid and expected poses. The editable scene still supplies the controls and reference excursion. Omit `referenceGlb` to regenerate the comparison file from the scene. A passing result includes `audit` and `bytes` even when the scene already meets the request. Both fields are null on a failed fit. The regular revision command keeps the binary out of agent responses.
 
+For agent responses, print `fit.summary` or call `motionSummary(report)` on a playback audit or comparison. Set `summaryOnly: true` on `fit_excursion`, `audit_motion` or `compare_motion` to return a summary with the detailed trials or results array empty. This leaves validation and commit behavior unchanged.
+
+Each group reports its rule count and largest error in mm. Bend and projection groups also include the minimum measured distance. Failed groups identify the first failing object and time in seconds, which can differ from the largest error when tolerances vary. Sample counts refer to the full grid. Individual windows can cover fewer times. A rejected fit summarizes the closest measured ratio, with ties going to the earlier attempt. Only checks reached by that attempt appear. Use detailed results for individual windows and excursion distances.
+
 Both files need equal positive duration and matching named indexed rigid meshes with corresponding local axes. The default grid combines reference keys with every rule boundary. Set `grid: 'both'` to include added delivery keys and `substeps` up to 120 to subdivide each interval. Limits are 128 groups, 512 object windows, 256 objects, 4096 times and 76800 object-time pairs. Samples may miss changes between them. Matching bounds do not establish mesh or material identity. See the [mechanical example](../benchmarks/feeder/README.md).
 
 ### Check which way a joint bends

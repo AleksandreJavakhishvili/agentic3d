@@ -1,3 +1,6 @@
+// Print fit.summary for concise JSON evidence of travel, geometry errors by kind,
+// bend minima, comparison errors by mode, sample counts and support at each rate.
+export { motionSummary } from './motion-summary.js'
 // fitExcursionGlb(scene, {...settings, referenceGlb: originalBytes, compare: {checks}})
 // returns accepted bytes and audit directly. Omit referenceGlb to bake the original scene.
 // compareGlbMotion(before, after, {checks:[{objects:['body'],start:1,gain:0.65}]})

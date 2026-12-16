@@ -1,3 +1,4 @@
+import { motionSummary } from './motion-summary.js'
 import { compareGlbMotion, compareMotionShape } from './compare-motion.js'
 import { resampleControls } from './smooth-motion.js'
 import { chainTargets, chainMotionShape, ChainReachError, solveChains } from './chain-motion.js'
@@ -221,6 +222,24 @@ export async function fitExcursionGlb(
     maxMm: Number.MAX_VALUE,
   }))
   const trials: Attempt[] = []
+  // Report the closest measured attempt on rejection, even when subsequent
+  // probes go out of reach. Do not attach rejected bytes to the response.
+  let closest: Attempt | undefined
+  let geometrySummary: ReturnType<typeof motionSummary> | undefined
+  function summary(trial: Attempt) {
+    return {
+      passed: trial.passed,
+      attempts: trials.length,
+      ...(trial.reason && { reason: trial.reason }),
+      gain: trial.gain,
+      referenceMm: trial.referenceMm,
+      travelMm: trial.travelMm,
+      ratio: trial.ratio,
+      geometry: geometrySummary,
+      ...(trial.comparison && { comparison: motionSummary(trial.comparison) }),
+      ...(trial.observations && { support: trial.observations }),
+    }
+  }
   let referenceMm = 0
   for (let i = 0; i < settings.maxAttempts; i++) {
     const gain = nextGain(trials, ratio)
@@ -289,6 +308,10 @@ export async function fitExcursionGlb(
       ...(reason && { reason }),
     }
     trials.push(trial)
+    if (!closest || Math.abs(measured - ratio) < Math.abs(closest.ratio! - ratio)) {
+      closest = trial
+      geometrySummary = motionSummary(audit)
+    }
     if (reason) continue
     if (settings.compare) {
       original ??= await glb(evaluate(scene), {
@@ -320,7 +343,9 @@ export async function fitExcursionGlb(
         continue
       }
     }
+    if (trial !== closest) geometrySummary = motionSummary(audit)
     return {
+      summary: summary(trial),
       passed: true,
       bytes,
       audit,
@@ -332,5 +357,14 @@ export async function fitExcursionGlb(
       changes: i || smooth ? { animation: candidate } : null,
     }
   }
-  return { passed: false, bytes: null, audit: null, referenceMm, trials, options, changes: null }
+  return {
+    summary: summary(closest ?? trials[0]),
+    passed: false,
+    bytes: null,
+    audit: null,
+    referenceMm,
+    trials,
+    options,
+    changes: null,
+  }
 }

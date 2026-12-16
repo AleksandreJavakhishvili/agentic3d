@@ -1,0 +1,22 @@
+# Motion reports in two fresh agent tasks
+
+Four isolated sessions used the same model. Each pair received the same brief except for the output directory. The baseline used 28e1e4e. The repeat included SDK summaries, an SDK usage hint and support sample counts. Both repeat agents used the summary. Each generator prints its own evidence.
+
+| Task | Seconds | Tool calls | Cached input | Uncached input | Output | Total |
+|---|---:|---:|---:|---:|---:|---:|
+| [Feeder before](feeder/before/usage.json) | 59.754 | 7 | 149,326 | 19,161 | 2,027 | 170,514 |
+| [Feeder after](feeder/after/usage.json) | 41.175 | 5 | 104,724 | 16,135 | 1,320 | 122,179 |
+| [Robot before](sway/before/usage.json) | 69.222 | 8 | 164,753 | 16,981 | 2,486 | 184,220 |
+| [Robot after](sway/after/usage.json) | 52.552 | 5 | 97,403 | 12,672 | 1,665 | 111,740 |
+
+Total tokens fell from 354,734 to 233,919 (34.1%). Summed agent time fell from 128.976 to 93.727 seconds (27.3%). These totals include cached tokens and agent tool time. They do not measure billing or parallel wall time. Each condition ran once. Agent choices varied, including an extra support simulation with assumed mass in the first feeder session. The robot baseline used a tighter geometry tolerance. These results do not isolate causality or compare engines.
+
+The [feeder brief](feeder/before/brief.txt) changes the second stroke from 110 to 88 mm. The [robot brief](sway/before/brief.txt) scales second-squat displacement to 72%. Each pair delivered identical GLB bytes. The [checker](check.mjs) re-exports each scene, compares the files and uses independent Three.js playback at 1,441 times per clip with source-key checks. Peak link gaps were below 0.009 mm. A separate engine audit checked robot support at four rates and found a minimum margin of 6.78 mm or greater. These [sampled results](scores.json) do not establish continuous bounds.
+
+Run from studio with dependencies and the rigid runtime built. Regeneration uses the current SDK. Usage records come from the original isolated sessions via tools/agent-cost.mjs.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+for dir in benchmarks/reports/*/*/; do node --import tsx "${dir}generate.mjs"; done
+node --import tsx benchmarks/reports/check.mjs
+```

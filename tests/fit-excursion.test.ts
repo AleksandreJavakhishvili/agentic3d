@@ -191,3 +191,50 @@ test('deliver only bytes verified against the supplied reference file', async ()
   await assert.rejects(fitExcursionGlb(scene, { ...input, referenceGlb }), /compare checks/)
   assert(!('bytes' in (await fitExcursion(scene, input))))
 })
+
+test('compact command reports retain evidence and select the closest failed fit', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision: base } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Motion',
+    scene,
+  })
+  const args = { ...input, base, label: 'Fit', summaryOnly: true, preview: false }
+  const miss = await studio.call('fit_excursion', {
+    ...args,
+    compare: { checks: [{ objects: ['slide'] }] },
+  })
+  assert(!miss.passed && !miss.committed)
+  assert.deepEqual(miss.trials, [])
+  assert.equal(miss.summary.reason, 'comparison')
+  assert.equal(miss.summary.gain, 0.5)
+  assert.equal(miss.summary.attempts, 8)
+  assert.deepEqual(miss.summary.comparison?.checks.pose.firstFailure, { object: 'slide', time: 1.25 })
+  const checks = [{ objects: ['slide', 'marker'], start: 1, gain: 0.5 }]
+  const saved = await studio.call('fit_excursion', { ...args, compare: { checks } })
+  assert(saved.committed && saved.summary.passed)
+  assert(Math.abs(saved.summary.travelMm! - 5) < 1e-6)
+  assert.equal(saved.summary.geometry?.checks.loop.rules, 1)
+  assert.deepEqual(saved.trials, [])
+  const comparison = await studio.call('compare_motion', {
+    referenceRevision: base,
+    referenceMotion: input.motion,
+    motion: input.motion,
+    checks,
+    summaryOnly: true,
+  })
+  assert.deepEqual(comparison.results, [])
+  assert.deepEqual(comparison.summary, saved.summary.comparison)
+  const audit = await studio.call('audit_motion', {
+    motion: input.motion,
+    shot: false,
+    planted: ['marker', 'fixed'],
+    summaryOnly: true,
+  })
+  assert.deepEqual(audit.results, [])
+  assert.equal(audit.summary?.checks.planted.rules, 2)
+  assert.equal(audit.summary?.checks.planted.failedRules, 1)
+  assert.equal(audit.summary?.checks.planted.firstFailure?.object, 'marker')
+  assert.equal(audit.sha256, saved.sha256)
+})

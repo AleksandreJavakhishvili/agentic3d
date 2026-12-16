@@ -1,3 +1,4 @@
+import { motionSummary } from './motion-summary.js'
 import { compareGlbMotion, compareMotionShape } from './compare-motion.js'
 import { smoothMotion, smoothMotionShape } from './smooth-motion.js'
 import { fitExcursion, fitExcursionShape } from './fit-excursion.js'
@@ -184,6 +185,10 @@ async function solverProposal<T extends { changes: { solver: z.input<typeof solv
     : null
   return { revision: record.revision, ...report, edit }
 }
+const summaryOnly = z
+  .boolean()
+  .default(false)
+  .describe('Group errors by check and omit individual rows or trial history.')
 const revisionPage = {
   base: revision.describe('Saved revision to compare from'),
   offset: z.int().nonnegative().default(0),
@@ -920,15 +925,10 @@ export const commands = {
   ),
   fit_excursion: command(
     'Match the world travel of a rigid point to a fraction of a reference movement. Use solve for linked limbs and smooth for higher-rate playback through the authored poses. Check the GLB and optionally commit a passing edit.',
-    { ...write, ...fitExcursionShape, preview: z.boolean().default(true) },
-    async (store, { base, label, preview, ...input }) => {
-      return motionRevision(
-        store,
-        base,
-        label,
-        preview,
-        await fitExcursion(store.get(base).scene, input),
-      )
+    { ...write, ...fitExcursionShape, summaryOnly, preview: z.boolean().default(true) },
+    async (store, { base, label, preview, summaryOnly, ...input }) => {
+      const fit = await fitExcursion(store.get(base).scene, input)
+      return motionRevision(store, base, label, preview, summaryOnly ? { ...fit, trials: [] } : fit)
     },
   ),
   animate_chains: command(
@@ -1016,25 +1016,32 @@ export const commands = {
       referenceMotion: bakeSchema,
       motion: bakeSchema,
       ...compareMotionShape,
+      summaryOnly,
     },
-    async (store, { referenceRevision, referenceMotion, motion, revision, changes, ...checks }) => {
+    async (
+      store,
+      { referenceRevision, referenceMotion, motion, revision, changes, summaryOnly, ...checks },
+    ) => {
       const source = store.get(referenceRevision)
       const record = store.get(revision)
       const before = await glb(evaluate(source.scene), { motion: referenceMotion, shot: false })
       const after = await glb(evaluate(variant(record.scene, changes)), { motion, shot: false })
+      const report = await compareGlbMotion(before, after, checks)
       return {
         referenceRevision,
         revision: record.revision,
-        ...(await compareGlbMotion(before, after, checks)),
+        ...report,
+        ...(summaryOnly && { results: [], summary: motionSummary(report) }),
       }
     },
   ),
   audit_motion: command(
     'Bake and replay a GLB in memory. Check rigid link endpoints, timed contacts, waypoints, vertex travel, projected lengths and loop closure between exported keys. Returns the GLB digest and errors in mm.',
-    { ...playbackInput, ...playbackShape },
-    async (store, args) => {
+    { ...playbackInput, ...playbackShape, summaryOnly },
+    async (store, { summaryOnly, ...args }) => {
       const { revision, bytes, checks } = await bakeForAudit(store, args)
-      return { revision, ...(await auditGlbMotion(bytes, checks)) }
+      const report = await auditGlbMotion(bytes, checks)
+      return { revision, ...report, ...(summaryOnly && { results: [], summary: motionSummary(report) }) }
     },
   ),
   audit_gaps: command(

@@ -288,6 +288,7 @@ export async function observeSupportRates(
       const worst = r.timeline.find((t) => t.sample === r.lowestMarginSample)
       observations.push({
         hz: r.hz,
+        sampleCount: r.sampleCount,
         passed: r.passed,
         failures: r.failures,
         firstFailure: r.firstFailure,
