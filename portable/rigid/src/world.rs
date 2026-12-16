@@ -12,6 +12,8 @@ use crate::{
     motion, relax,
 };
 
+use std::collections::BTreeMap;
+
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u8)]
 pub enum Shape {
@@ -250,6 +252,8 @@ pub struct World {
     members: Vec<usize>,
     seen: Vec<f64>,
     resting: Vec<(usize, f64)>,
+    // Interval-only addon worlds never allocate spawn storage.
+    spawns: BTreeMap<usize, Body>,
     pub stats: Diagnostics,
 }
 
@@ -376,9 +380,41 @@ impl World {
             members: vec![],
             seen: vec![],
             resting: vec![],
+            spawns: BTreeMap::new(),
             stats: Diagnostics::default(),
         })
     }
+    /// Register a dynamic reset target at startup. The first snapshot wins.
+    pub fn remember_spawn(&mut self, index: usize) -> Result<(), &'static str> {
+        let b = self
+            .bodies
+            .get(index)
+            .filter(|b| b.inverse > 0.)
+            .ok_or("Spawn requires a dynamic body")?;
+        self.spawns.entry(index).or_insert(b.body);
+        Ok(())
+    }
+
+    /// Restore the registered pose and velocities, keeping rotation constraints,
+    /// collision groups and the loads set for this tick.
+    pub fn reset_body(&mut self, index: usize) -> Result<(), &'static str> {
+        let spawn = self.spawns.get(&index).ok_or("Missing rigid body spawn")?;
+        let n = self.bodies.len();
+        let b = &mut self.bodies[index];
+        b.body = *spawn;
+        b.travel = [0.; 3];
+        b.hits = 0;
+        b.supported = false;
+        b.rolling = None;
+        b.pushed = false;
+
+        let unrelated = |key: usize| key / n != index && key % n != index;
+        self.resting.retain(|&(key, _)| unrelated(key));
+        self.seen.retain(|&key| unrelated(key as usize));
+        self.touched.retain(|&key| unrelated(key as usize));
+        Ok(())
+    }
+
     pub fn body(&self, index: usize) -> Option<&Body> {
         self.bodies.get(index).map(|b| &b.body)
     }
@@ -649,5 +685,105 @@ impl World {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn moving_box() -> Body {
+        Body {
+            shape: Shape::Box,
+            ccd: false,
+            half: [1.; 3],
+            position: [1., 2., 3.],
+            orientation: [0., 0., 1., 0.],
+            velocity: [4., 5., 6.],
+            spin: [0., 0., 2.],
+            mass: Some(1.),
+            friction: 0.5,
+            restitution: 0.,
+        }
+    }
+
+    #[test]
+    fn reset_replays_spawn_with_current_constraints_groups_and_loads() {
+        let initial = moving_box();
+        let mut world = World::new(vec![initial], [0., 0., -10.]).unwrap();
+        world.remember_spawn(0).unwrap();
+        world.restrict_rotation(0, 2).unwrap();
+        world.bodies[0].groups = 0x20002;
+        let props = world.bodies[0].props;
+        world
+            .set_loads(&[Load {
+                force: [1.; 3],
+                moment: [0., 0., 3.],
+            }])
+            .unwrap();
+        let mut previous = None;
+        for _ in 0..2 {
+            world.step(0.1).unwrap();
+            let b = world.body(0).unwrap();
+            let state = (b.position, b.orientation, b.velocity, b.spin);
+            assert_ne!(b.position, initial.position);
+            assert_ne!(b.orientation, initial.orientation);
+            assert_eq!(*previous.get_or_insert(state), state);
+            world.impulse(0, [1.; 3], None).unwrap();
+            world.remember_spawn(0).unwrap();
+            world.reset_body(0).unwrap();
+            let b = &world.bodies[0];
+            assert_eq!(b.body.position, initial.position);
+            assert_eq!(b.body.orientation, initial.orientation);
+            assert_eq!(b.body.velocity, initial.velocity);
+            assert_eq!(b.body.spin, initial.spin);
+            assert!(b.constrained);
+            assert_eq!(b.props, props);
+            assert_eq!(b.groups, 0x20002);
+            assert_eq!(b.travel, [0.; 3]);
+            assert!(!b.pushed);
+        }
+    }
+
+    #[test]
+    fn reset_discards_only_contacts_and_pending_push_for_target() {
+        let mut world = World::new(vec![moving_box(); 3], [0.; 3]).unwrap();
+        world.remember_spawn(1).unwrap();
+        world.impulse(0, [1.; 3], None).unwrap();
+        world.impulse(1, [1.; 3], None).unwrap();
+        let b = &mut world.bodies[1];
+        b.hits = 2;
+        b.supported = true;
+        b.rolling = Some([1.; 11]);
+        // Packed pairs (0, 1), (0, 2), (1, 2).
+        world.resting = vec![(1, 0.1), (2, 0.2), (5, 0.3)];
+        world.seen = vec![1., 2., 5.];
+        world.touched = world.seen.clone();
+
+        world.reset_body(1).unwrap();
+        assert_eq!(world.resting, [(2, 0.2)]);
+        assert_eq!(world.seen, [2.]);
+        assert_eq!(world.contacts().collect::<Vec<_>>(), [(0, 2)]);
+        let b = &world.bodies[1];
+        assert_eq!(b.hits, 0);
+        assert!(!b.supported && b.rolling.is_none() && !b.pushed);
+        assert!(world.bodies[0].pushed);
+        assert_eq!(world.bodies[0].body.velocity, [5., 6., 7.]);
+    }
+
+    #[test]
+    fn reset_requires_a_registered_dynamic_body() {
+        let fixed = Body {
+            mass: None,
+            velocity: [0.; 3],
+            spin: [0.; 3],
+            ..moving_box()
+        };
+        let mut world = World::new(vec![fixed, moving_box()], [0.; 3]).unwrap();
+        assert!(world.remember_spawn(0).is_err());
+        assert!(world.remember_spawn(usize::MAX).is_err());
+        for index in [0, 1, usize::MAX] {
+            assert!(world.reset_body(index).is_err());
+        }
     }
 }
