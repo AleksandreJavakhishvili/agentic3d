@@ -152,3 +152,63 @@ fn competing_edits_are_atomic() {
     assert_eq!(wins, 1);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn obj_import_preview_and_placement_without_node() {
+    let home = workspace();
+    let mut input = String::new();
+    let mut request = |name: &str, arguments: Value| {
+        input.push_str(&json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":arguments}}).to_string());
+        input.push('\n');
+    };
+    let vertices = "v 1 2 3\nv 5 2 3\nv 5 4 3\nv 1 4 3\n";
+    let invalid = [
+        "f 1 2 1",
+        "f 1 3 2 4",
+        "f 1 2 5",
+        "f 1/ 2 3",
+        "v 1 4 5\nf 1 2 3 5",
+        "vn 1 0 0\nf 1//1 2 3",
+        "v 3 3 3\nf 1 2 5 3 4",
+        "call other.obj",
+    ];
+    for tail in invalid {
+        request(
+            "import_obj",
+            json!({"base":1,"label":"invalid","name":"panel","text":format!("{vertices}{tail}")}),
+        );
+    }
+    request(
+        "import_obj",
+        json!({"base":1,"label":"Panel","name":"panel","text":format!("{vertices}f -4 -3 -2 -1")}),
+    );
+    request("audit_meshes", json!({"asset":"panel"}));
+    request(
+        "edit",
+        json!({"base":2,"label":"Place panel","changes":{"parts":{"screen":{"shape":"mesh","asset":"panel","dimensions":[4,2,1],"position":[0,0,0],"material":"shell"}}},"select":[]}),
+    );
+    request("export_glb", json!({}));
+    let replies: Vec<Value> = run(&home, &[], &input)
+        .lines()
+        .map(|s| serde_json::from_str::<Value>(s).unwrap()["result"].clone())
+        .collect();
+    for r in &replies[..invalid.len()] {
+        assert_eq!(r["isError"], true)
+    }
+    let result = |i: usize| {
+        serde_json::from_str::<Value>(
+            replies[invalid.len() + i]["content"][0]["text"]
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        result(0),
+        json!({"name":"panel","triangles":2,"revision":2})
+    );
+    assert_eq!(result(1)["meshes"][0]["edges"]["boundary"], 4);
+    assert_eq!(result(2)["revision"], 3);
+    assert_eq!(result(3)["instances"], 6);
+    fs::remove_dir_all(home).unwrap();
+}

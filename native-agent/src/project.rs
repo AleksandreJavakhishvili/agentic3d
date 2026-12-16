@@ -50,10 +50,16 @@ fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
     for (key, value) in changes.as_object().ok_or("Expected changes object")? {
         match key.as_str() {
             "name" | "exposure" => scene[key] = value.clone(),
-            "camera" | "parts" | "materials" | "lights" => {
+            "assets" | "camera" | "parts" | "materials" | "lights" => {
+                if key == "assets" && scene.get(key).is_none() {
+                    scene
+                        .as_object_mut()
+                        .ok_or("Expected scene object")?
+                        .insert(key.clone(), json!({}));
+                }
                 let entries = scene[key].as_object_mut().ok_or("Missing assembly field")?;
                 for (name, item) in value.as_object().ok_or("Expected patch object")? {
-                    if key == "camera" {
+                    if key == "camera" || key == "assets" {
                         entries.insert(name.clone(), item.clone());
                     } else if key == "parts" && item.is_null() {
                         entries.remove(name);
@@ -124,6 +130,42 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     let rev = number(args, "revision")?;
     let select = pointers(args)?;
     let db = open()?;
+    if name == "audit_meshes" {
+        let (id, mut source) = read(&db, rev)?;
+        if let Some(changes) = args.get("changes") {
+            if !changes
+                .as_object()
+                .is_some_and(|fields| fields.keys().all(|key| key == "assets"))
+            {
+                return Err("Mesh preview accepts only assets".into());
+            }
+            source = patch(serde_json::from_str(&source)?, changes)?.to_string();
+        }
+        let offset = args
+            .get("offset")
+            .map(|v| {
+                v.as_u64()
+                    .filter(|n| *n <= 9007199254740991)
+                    .ok_or("Invalid offset")
+            })
+            .transpose()?
+            .unwrap_or(0);
+        let limit = number(args, "limit")?.unwrap_or(16);
+        if limit > 64 {
+            return Err("Invalid mesh limit".into());
+        }
+        let asset = args
+            .get("asset")
+            .map(|v| v.as_str().ok_or("Invalid asset name"))
+            .transpose()?;
+        return Ok(glb::audit(
+            &source,
+            id,
+            asset,
+            offset as usize,
+            limit as usize,
+        )?);
+    }
     if name == "history" {
         let limit = number(args, "limit")?.unwrap_or(30);
         if limit > 500 {
@@ -163,7 +205,17 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     if !(1..=120).contains(&label.encode_utf16().count()) {
         return Err("Expected a label of 1–120 characters".into());
     }
+    let mut imported = None;
     let mut scene = match name {
+        "import_obj" => {
+            let key = args["name"].as_str().ok_or("Expected asset name")?;
+            let asset = glb::import_obj(args["text"].as_str().ok_or("Expected OBJ text")?)?;
+            imported = Some((key, asset["indices"].as_array().unwrap().len() / 3));
+            patch(
+                serde_json::from_str(&read(&db, Some(base))?.1)?,
+                &json!({"assets":{(key):asset}}),
+            )?
+        }
         "edit" => patch(
             serde_json::from_str(&read(&db, Some(base))?.1)?,
             &args["changes"],
@@ -187,5 +239,9 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     if changes == 0 {
         return Err("Revision conflict. Inspect the latest revision before editing.".into());
     }
-    Ok(response(db.last_insert_rowid(), scene, select))
+    let revision = db.last_insert_rowid();
+    if let Some((name, triangles)) = imported {
+        return Ok(json!({"revision":revision,"name":name,"triangles":triangles}));
+    }
+    Ok(response(revision, scene, select))
 }

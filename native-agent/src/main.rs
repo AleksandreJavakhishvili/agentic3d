@@ -60,7 +60,7 @@ fn tools() -> Vec<Value> {
     let mut add = |name: &str, description: &str, properties: Value, required: &[&str]| {
         tools.push(json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}}));
     };
-    add("compile_glb","Export inline static v1 assembly JSON (box, cylinder, cone, sphere) without camera or history.",json!({"source":{"type":"string","maxLength":MAX_SOURCE},"shot":{"type":"boolean","const":false}}),&["source","shot"]);
+    add("compile_glb","Export inline static v1 assembly JSON (box, cylinder, cone, sphere, indexed mesh) without camera or history.",json!({"source":{"type":"string","maxLength":MAX_SOURCE},"shot":{"type":"boolean","const":false}}),&["source","shot"]);
     add(
         "inspect",
         "Read latest or specified revision. Geometry counts require a supported assembly.",
@@ -79,16 +79,27 @@ fn tools() -> Vec<Value> {
         json!({"revision":rev}),
         &[],
     );
+    let assets = json!({"type":"object","description":"Named indexed meshes. Supply the complete asset with flat XYZ positions, triangle indices and optional normals."});
+    add("audit_meshes","Check indexed assets for boundary edges, winding conflicts and opposing normals. Optional asset replacements are temporary.",json!({
+        "revision":rev,"asset":{"type":"string"},"offset":{"type":"integer","minimum":0},
+        "limit":{"type":"integer","minimum":1,"maximum":64,"default":16},
+        "changes":{"type":"object","properties":{"assets":assets},"additionalProperties":false}
+    }),&[]);
+    let label = json!({"type":"string","minLength":1,"maxLength":120});
+    add("import_obj","Commit inline OBJ triangles or planar convex polygons to a named mesh asset. Place it with edit.",json!({
+        "base":rev,"label":label,"name":{"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+        "text":{"type":"string","minLength":1,"maxLength":8000000}
+    }),&["base","label","name","text"]);
     for (name, description, field, schema) in [
         (
             "edit",
             "Merge static assembly fields. Set a named part to null to delete it.",
             "changes",
-            json!({"type":"object","properties":{"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false}),
+            json!({"type":"object","properties":{"assets":assets,"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false}),
         ),
         (
             "replace",
-            "Commit a complete static primitive assembly.",
+            "Commit a complete static assembly with primitives or indexed assets.",
             "scene",
             json!({"type":"object"}),
         ),
@@ -102,7 +113,7 @@ fn tools() -> Vec<Value> {
         add(
             name,
             description,
-            json!({"base":rev,"label":{"type":"string","minLength":1,"maxLength":120},"select":select,(field):schema}),
+            json!({"base":rev,"label":label,"select":select,(field):schema}),
             &["base", "label", field],
         );
     }

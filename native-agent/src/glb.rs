@@ -1,4 +1,7 @@
 //! Static assembly export, equivalent to compiling without a shot.
+mod asset;
+pub use asset::obj::import_obj;
+use asset::Asset;
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
@@ -74,6 +77,8 @@ struct Scene {
     parameters: BTreeMap<String, f64>,
     #[serde(deserialize_with = "records")]
     materials: Names<Material>,
+    #[serde(default, deserialize_with = "records")]
+    assets: Names<Asset>,
     #[serde(deserialize_with = "records")]
     parts: Names<Part>,
     camera: Object<Camera>,
@@ -108,9 +113,9 @@ struct Light {
     color: String,
 }
 
-// Optional numeric fields may be absent but may not be null.
-fn present<'de, D: Deserializer<'de>>(d: D) -> Result<Option<f64>, D::Error> {
-    f64::deserialize(d).map(Some)
+// Optional fields may be absent but may not be null.
+fn present<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<T>, D::Error> {
+    T::deserialize(d).map(Some)
 }
 
 #[derive(Deserialize)]
@@ -130,6 +135,7 @@ enum Shape {
     Sphere,
     Cylinder,
     Cone,
+    Mesh,
 }
 
 impl TryFrom<String> for Shape {
@@ -140,6 +146,7 @@ impl TryFrom<String> for Shape {
             "sphere" => Ok(Self::Sphere),
             "cylinder" => Ok(Self::Cylinder),
             "cone" => Ok(Self::Cone),
+            "mesh" => Ok(Self::Mesh),
             _ => Err(format!("unsupported shape: {value}")),
         }
     }
@@ -149,6 +156,8 @@ impl TryFrom<String> for Shape {
 #[serde(deny_unknown_fields)]
 struct Part {
     shape: Shape,
+    #[serde(default, deserialize_with = "present")]
+    asset: Option<String>,
     material: String,
     position: Vector,
     dimensions: Vector,
@@ -227,6 +236,17 @@ impl Scene {
             }
         }
         for (name, p) in &self.parts {
+            if p.shape == Shape::Mesh {
+                if !p
+                    .asset
+                    .as_ref()
+                    .is_some_and(|key| self.assets.contains_key(key))
+                {
+                    return Err(format!("Missing mesh asset for {name}"));
+                }
+            } else if p.asset.is_some() {
+                return Err(format!("Unexpected asset on primitive {name}"));
+            }
             if !coordinates(p.position)
                 || !coordinates(p.rotation)
                 || !p.dimensions.iter().all(|x| (0.001..=10000.).contains(x))
@@ -320,13 +340,14 @@ fn world_pose<'a>(
 struct Geometry {
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
-    indices: Vec<u16>,
+    indices: Vec<u32>,
 }
 
 impl Geometry {
     fn new(shape: Shape) -> Self {
         let mut g = Geometry::default();
         match shape {
+            Shape::Mesh => unreachable!("custom meshes use source geometry"),
             Shape::Box => g.cube(),
             Shape::Sphere => g.sphere(),
             Shape::Cylinder | Shape::Cone => g.cylinder(shape == Shape::Cone),
@@ -334,8 +355,8 @@ impl Geometry {
         g
     }
 
-    fn vertex(&mut self, p: Vector, n: Vector) -> u16 {
-        let index = self.positions.len() as u16;
+    fn vertex(&mut self, p: Vector, n: Vector) -> u32 {
+        let index = self.positions.len() as u32;
         self.positions.push(p.map(|x| x as f32));
         self.normals.push(n.map(|x| x as f32));
         index
@@ -346,7 +367,7 @@ impl Geometry {
             for sign in [-1., 1.] {
                 let mut n = [0.; 3];
                 n[axis] = sign;
-                let i = self.positions.len() as u16;
+                let i = self.positions.len() as u32;
                 for (a, b) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
                     let mut p = n;
                     p[(axis + 1) % 3] = a;
@@ -359,8 +380,8 @@ impl Geometry {
     }
 
     fn sphere(&mut self) {
-        const SEG: u16 = 48;
-        const ROWS: u16 = 32;
+        const SEG: u32 = 48;
+        const ROWS: u32 = 32;
         for row in 0..=ROWS {
             let (s, c) = (std::f64::consts::PI * row as f64 / ROWS as f64).sin_cos();
             for col in 0..SEG {
@@ -386,10 +407,10 @@ impl Geometry {
     }
 
     fn cylinder(&mut self, cone: bool) {
-        const SEG: u16 = 64;
+        const SEG: u32 = 64;
         let slope: f64 = if cone { 0.5 } else { 0. };
         let length = slope.hypot(1.);
-        let ring = |i: u16| (TAU * i as f64 / SEG as f64).sin_cos();
+        let ring = |i: u32| (TAU * i as f64 / SEG as f64).sin_cos();
         for i in 0..SEG {
             let (y, x) = ring(i);
             let n = [x / length, y / length, slope / length];
@@ -444,19 +465,36 @@ impl Buffer {
         self.stream(start, values.len(), false)
     }
 
-    fn geometry(&mut self, shape: Shape) -> Value {
-        let g = Geometry::new(shape);
+    fn geometry(&mut self, g: &Geometry) -> Value {
         let position = self.vectors(&g.positions);
-        // All four unit shapes have the same full XYZ extents.
-        self.accessors[position]["min"] = json!([-0.5, -0.5, -0.5]);
-        self.accessors[position]["max"] = json!([0.5, 0.5, 0.5]);
-        let normal = self.vectors(&g.normals);
+        let mut min = [f32::INFINITY; 3];
+        let mut max = [f32::NEG_INFINITY; 3];
+        for v in &g.positions {
+            for k in 0..3 {
+                min[k] = min[k].min(v[k]);
+                max[k] = max[k].max(v[k]);
+            }
+        }
+        self.accessors[position]["min"] = json!(min);
+        self.accessors[position]["max"] = json!(max);
+        let mut attributes = json!({"POSITION":position});
+        if !g.normals.is_empty() {
+            attributes["NORMAL"] = json!(self.vectors(&g.normals))
+        }
         let start = self.data.len();
-        for i in &g.indices {
-            self.data.extend(i.to_le_bytes());
+        let wide = g.positions.len() > u16::MAX as usize;
+        for &i in &g.indices {
+            if wide {
+                self.data.extend(i.to_le_bytes())
+            } else {
+                self.data.extend((i as u16).to_le_bytes())
+            }
         }
         let indices = self.stream(start, g.indices.len(), true);
-        json!({"attributes":{"POSITION":position,"NORMAL":normal},"indices":indices,"mode":4})
+        if wide {
+            self.accessors[indices]["componentType"] = json!(5125)
+        }
+        json!({"attributes":attributes,"indices":indices,"mode":4})
     }
 
     fn pack(self, mut doc: Value) -> Result<Vec<u8>, String> {
@@ -481,23 +519,76 @@ impl Buffer {
     }
 }
 
+type Key<'a> = (Shape, Option<&'a str>);
+impl Part {
+    fn key(&self) -> Key<'_> {
+        (self.shape, self.asset.as_deref())
+    }
+}
+
 fn parse(source: &str) -> Result<Scene, String> {
     let Object(scene): Object<Scene> = serde_json::from_str(source).map_err(|e| e.to_string())?;
     scene.validate()?;
     Ok(scene)
 }
+
+// Validate unused assets too, so a later edit cannot activate invalid geometry.
+fn geometry_map(scene: &Scene) -> Result<BTreeMap<Key<'_>, Geometry>, String> {
+    let mut result = BTreeMap::new();
+    for (name, asset) in &scene.assets {
+        result.insert(
+            (Shape::Mesh, Some(name.as_str())),
+            asset.geometry().map_err(|e| format!("Asset {name}: {e}"))?,
+        );
+    }
+    for part in scene.parts.values() {
+        result
+            .entry(part.key())
+            .or_insert_with(|| Geometry::new(part.shape));
+    }
+    Ok(result)
+}
+
 pub fn counts(source: &str) -> Result<(usize, usize), String> {
     let scene = parse(source)?;
+    let geometry = geometry_map(&scene)?;
     let mut poses = BTreeMap::new();
-    let mut sizes = BTreeMap::new();
     let mut triangles = 0;
     for (name, part) in &scene.parts {
         world_pose(name, &scene.parts, &mut poses)?;
-        triangles += *sizes
-            .entry(part.shape)
-            .or_insert_with(|| Geometry::new(part.shape).indices.len() / 3);
+        triangles += geometry[&part.key()].indices.len() / 3;
     }
     Ok((scene.parts.len(), triangles))
+}
+
+pub fn audit(
+    source: &str,
+    revision: i64,
+    asset: Option<&str>,
+    offset: usize,
+    limit: usize,
+) -> Result<Value, String> {
+    let scene = parse(source)?;
+    if asset.is_some_and(|name| !scene.assets.contains_key(name)) {
+        return Err("Unknown mesh asset".into());
+    }
+    let total = if asset.is_some() {
+        1
+    } else {
+        scene.assets.len()
+    };
+    let mut meshes = Vec::new();
+    for (name, data) in scene
+        .assets
+        .iter()
+        .filter(|(k, _)| asset.is_none_or(|a| a == k.as_str()))
+        .skip(offset)
+        .take(limit)
+    {
+        data.geometry()?;
+        meshes.push(data.audit(name));
+    }
+    Ok(json!({"revision":revision,"total":total,"meshes":meshes}))
 }
 
 pub fn compile(source: &str) -> Result<(Vec<u8>, usize, usize), String> {
@@ -505,6 +596,7 @@ pub fn compile(source: &str) -> Result<(Vec<u8>, usize, usize), String> {
         return Err("scene source too large".into());
     }
     let scene = parse(source)?;
+    let geometry = geometry_map(&scene)?;
     let title = scene.name.trim();
     let mut buffer = Buffer::default();
     let mut geometries = BTreeMap::new();
@@ -522,7 +614,7 @@ pub fn compile(source: &str) -> Result<(Vec<u8>, usize, usize), String> {
     );
     for (name, part) in &scene.parts {
         let pose = world_pose(name, &scene.parts, &mut poses)?;
-        let key = (part.shape, part.material.as_str());
+        let key = (part.key(), part.material.as_str());
         let mesh = if let Some(&index) = variants.get(&key) {
             index
         } else {
@@ -544,8 +636,8 @@ pub fn compile(source: &str) -> Result<(Vec<u8>, usize, usize), String> {
                 id
             };
             let mut primitive = geometries
-                .entry(part.shape)
-                .or_insert_with(|| buffer.geometry(part.shape))
+                .entry(part.key())
+                .or_insert_with(|| buffer.geometry(&geometry[&part.key()]))
                 .clone();
             primitive["material"] = json!(material);
             let index = meshes.len();
@@ -598,6 +690,48 @@ mod tests {
             assert!(offset + view["byteLength"].as_u64().unwrap() <= word(end) as u64);
         }
         doc
+    }
+
+    #[test]
+    fn custom_assets_validate_at_export_precision() {
+        let source = include_str!("../../examples/mesh.json");
+        let (bytes, instances, meshes) = compile(source).unwrap();
+        assert_eq!((instances, meshes), (2, 1));
+        assert_eq!(counts(source).unwrap(), (2, 16));
+        let doc = unpack(&bytes);
+        assert_eq!(doc["meshes"].as_array().unwrap().len(), 2);
+        assert_eq!(doc["accessors"].as_array().unwrap().len(), 2);
+        assert!(doc["meshes"][0]["primitives"][0]["attributes"]
+            .get("NORMAL")
+            .is_none());
+        let mut s: Value = serde_json::from_str(source).unwrap();
+        for invalid in [
+            json!({"positions":[0,0,0,1,0,0,1,1,0],"indices":[0,1,3]}),
+            json!({"positions":[0,0,0,1,0,0,1,1,0],"indices":[0,1,2],"normals":[1,0,0]}),
+            json!({"positions":[0,0,0,1,0,0,1,1,0],"indices":[0,1,2],"normals":[1,0,0,0,0,0,0,0,1]}),
+            json!({"positions":[0,0,0,1,0,0,1,1e-12,0,1,1,0],"indices":[0,1,2]}),
+        ] {
+            s["assets"]["unused"] = invalid;
+            assert!(counts(&s.to_string()).is_err());
+            assert!(compile(&s.to_string()).is_err());
+        }
+    }
+
+    #[test]
+    fn wide_indices_preserve_the_last_vertex() {
+        let mut scene: Value =
+            serde_json::from_str(include_str!("../../examples/mesh.json")).unwrap();
+        let mut points = vec![0; 65536 * 3];
+        points[3] = 1;
+        points[65535 * 3 + 1] = 1;
+        scene["assets"]["wedge"] = json!({"positions":points,"indices":[0,1,65535]});
+        let (bytes, _, _) = compile(&scene.to_string()).unwrap();
+        let doc = unpack(&bytes);
+        let index = &doc["accessors"][1];
+        assert_eq!(index["componentType"], 5125);
+        assert_eq!(doc["accessors"][0]["min"], json!([-0.5, -0.5, 0.0]));
+        assert_eq!(doc["accessors"][0]["max"], json!([0.5, 0.5, 0.0]));
+        assert_eq!(&bytes[bytes.len() - 4..], &65535u32.to_le_bytes());
     }
 
     #[test]
@@ -683,7 +817,7 @@ mod tests {
             *s.pointer_mut(path).unwrap() = value;
             assert!(compile(&s.to_string()).is_err(), "{s}");
         }
-        for key in ["physics", "animation", "assets", "interchange"] {
+        for key in ["physics", "animation", "shapes", "interchange"] {
             let mut s = scene();
             s[key] = json!({});
             assert!(compile(&s.to_string()).is_err(), "{key}");

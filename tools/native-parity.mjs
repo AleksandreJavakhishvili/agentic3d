@@ -52,6 +52,70 @@ try {
     const receipt = cli('export_glb', { revision: 2 })
     assert.deepEqual(readFileSync(receipt.asset), readFileSync(native.asset))
     assert.deepEqual(db.get(1).scene, initial.scene)
+    const wedges = JSON.parse(readFileSync('examples/mesh.json', 'utf8'))
+    cli('replace', { label: 'Twin wedges', base: 4, scene: wedges, select: [] })
+    const testMesh = {
+      positions: [0, 0, 0, 4, 0, 0, 4, 1, 0, 0, 1, 0],
+      indices: [0, 1, 2, 0, 3, 2],
+      normals: Array(4).fill([1, 2, 3]).flat(),
+      reference: { min: [0, 0, 0], extent: [8, 2, 1] },
+    }
+    const preview = { changes: { assets: { open: testMesh } } }
+    for (const options of [
+      {},
+      preview,
+      { ...preview, asset: 'open' },
+      { ...preview, offset: 1, limit: 1 },
+      { changes: { assets: { open: { ...testMesh, indices: [0, 1, 2, 0, 3, 2, 2, 1, 0] } } } },
+    ]) {
+      assert.deepEqual(cli('audit_meshes', options), await execute(db, 'audit_meshes', options))
+    }
+    assert.equal(db.head(), 5)
+    const changesMesh = { assets: { wedge: { ...testMesh, indices: [0, 1, 2, 0, 2, 3] } } }
+    cli('edit', { base: 5, label: 'Replace geometry', changes: changesMesh, select: [] })
+    for (const revision of [5, 6]) {
+      const { scene } = db.get(revision)
+      const receipt = cli('export_glb', { revision })
+      assert.equal(receipt.instances, 2)
+      assert.equal(receipt.meshes, 1)
+      const raw = readFileSync(receipt.asset)
+      const report = await validator.validateBytes(raw)
+      assert.equal(report.issues.numErrors, 0, JSON.stringify(report.issues))
+      const arrays = async (bytes) => {
+        const doc = await new NodeIO().readBinary(bytes)
+        return Object.fromEntries(
+          doc
+            .getRoot()
+            .listNodes()
+            .filter((n) => n.getMesh())
+            .map((n) => {
+              const p = n.getMesh().listPrimitives()[0]
+              return [
+                n.getName(),
+                [
+                  p.getIndices().getArray(),
+                  p.getAttribute('POSITION').getArray(),
+                  p.getAttribute('NORMAL')?.getArray(),
+                ],
+              ]
+            }),
+        )
+      }
+      assert.deepEqual(await arrays(raw), await arrays(await glb(evaluate(scene), { shot: false })))
+    }
+    const { importOBJ } = await import('../src/assets.ts')
+    const vertices = 'v 1 2 3\nv 5 2 3\nv 5 4 3\nv 1 4 3\n'
+    for (const tail of [
+      'mtllib missing.mtl\r\nf -4 -3 -2 -1 # quad',
+      'vt .5 1e-1\nvn 0 0 2\nvn 0 0 -1\nf 1/1/1 2/1/1 3/1/1\nf 3//-1 2//-1 1//-1',
+    ]) {
+      const text = vertices + tail
+      const receipt = cli('import_obj', { base: db.head(), label: 'Import', name: 'wedge', text })
+      const imported = importOBJ(text)
+      assert.equal(receipt.triangles, imported.indices.length / 3)
+      assert.deepEqual(db.get().scene.assets.wedge, imported)
+      assert.deepEqual(cli('audit_meshes'), await execute(db, 'audit_meshes', {}))
+    }
   } finally {
     db.close()
   }
