@@ -41,6 +41,12 @@ export const fitExcursionShape = {
     .max(0.5)
     .default(0.15)
     .describe('Fraction of the window at each edge over which to fade the correction.'),
+  retryWithoutFade: z
+    .boolean()
+    .default(false)
+    .describe(
+      'If a scaled edit fails comparison, retry without edge fading within the same attempt budget. All checks remain required.',
+    ),
   maxAttempts: z.int().min(1).max(16).default(8),
   motion: bakeSchema,
   smooth: z
@@ -105,9 +111,10 @@ function prepare(
     return { index, start, end, offset }
   })
   const batch = fixedBatch('amplitude_v1', packet.length, module)
-  return (gain: number) => {
+  return (gain: number, edgeFade = fade) => {
     batch.packet.set(packet)
     batch.packet[0] = gain
+    batch.packet[1] = edgeFade
     if (batch.run()) return null
     const next = structuredClone(animation)
     for (const { index, start, end, offset } of tracks) {
@@ -120,7 +127,10 @@ function prepare(
   }
 }
 
+type Ranges = Record<'x' | 'y' | 'z', number>
 type Attempt = {
+  rangesMm?: { reference: Ranges; window: Ranges }
+  fade: number
   gain: number
   ratio: number | null
   travelMm: number | null
@@ -232,20 +242,28 @@ export async function fitExcursionGlb(
       attempts: trials.length,
       ...(trial.reason && { reason: trial.reason }),
       gain: trial.gain,
+      fade: trial.fade,
       referenceMm: trial.referenceMm,
       travelMm: trial.travelMm,
       ratio: trial.ratio,
+      rangesMm: trial.rangesMm,
       geometry: geometrySummary,
       ...(trial.comparison && { comparison: motionSummary(trial.comparison) }),
       ...(trial.observations && { support: trial.observations }),
     }
   }
   let referenceMm = 0
+  let fade = settings.fade
+  let retryGain: number | undefined
+  let restart = 0
   for (let i = 0; i < settings.maxAttempts; i++) {
-    const gain = nextGain(trials, ratio)
-    let candidate = i ? adjust(gain) : animation
+    // Gain estimates made with a different fade no longer bracket this curve.
+    // The unchanged first trial is shared by both searches.
+    const gain = retryGain ?? nextGain(restart ? [trials[0], ...trials.slice(restart)] : trials, ratio)
+    retryGain = undefined
+    let candidate = i ? adjust(gain, fade) : animation
     if (!candidate) {
-      trials.push({ gain, passed: false, travelMm: null, ratio: null, reason: 'control limits' })
+      trials.push({ fade, gain, passed: false, travelMm: null, ratio: null, reason: 'control limits' })
       continue
     }
     if (i && solve) {
@@ -254,7 +272,7 @@ export async function fitExcursionGlb(
           .changes.animation
       } catch (error) {
         if (!(error instanceof ChainReachError)) throw error
-        trials.push({ gain, passed: false, travelMm: null, ratio: null, reason: error.message })
+        trials.push({ fade, gain, passed: false, travelMm: null, ratio: null, reason: error.message })
         continue
       }
     }
@@ -270,9 +288,10 @@ export async function fitExcursionGlb(
       { ...geometry, chains, excursions: [...excursions, ...(geometry?.excursions ?? [])] },
       module,
     )
-    const [base, travelMm] = audit.results
-      .filter((r) => r.kind === 'excursion')
-      .map((r) => r.excursionMm!)
+    const [source, edited] = audit.results.filter((r) => r.excursion)
+    const rangesMm = { reference: source.rangesMm!, window: edited.rangesMm! }
+    const base = rangesMm.reference[axis],
+      travelMm = rangesMm.window[axis]
     if (!i) {
       if (base < 1e-6) throw Error('Reference excursion is too small to define a ratio')
       referenceMm = base
@@ -281,8 +300,10 @@ export async function fitExcursionGlb(
     // an extremum between knots. Compare both spans on the same delivery.
     if (base < 1e-6) {
       trials.push({
+        fade,
         gain,
         referenceMm: base,
+        rangesMm,
         ratio: null,
         travelMm,
         passed: false,
@@ -300,8 +321,10 @@ export async function fitExcursionGlb(
             ? 'geometry'
             : undefined
     const trial: Attempt = {
+      fade,
       gain,
       ratio: measured,
+      rangesMm,
       referenceMm: base,
       travelMm,
       passed: !reason,
@@ -322,6 +345,18 @@ export async function fitExcursionGlb(
       if (!trial.comparison.passed) {
         trial.passed = false
         trial.reason = 'comparison'
+        if (
+          settings.retryWithoutFade &&
+          fade > 0 &&
+          gain !== 1 &&
+          trial.comparison.results.some(
+            (r) => r.failures && r.mode !== 'basis' && r.start < window.end && r.end > window.start,
+          )
+        ) {
+          fade = 0
+          restart = trials.length
+          retryGain = gain
+        }
         continue
       }
     }

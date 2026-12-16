@@ -277,6 +277,12 @@ The default point is the local bounds center and the default axis is world Z. Su
 
 The SDK measures each exported candidate, including optional geometry and visibility checks. It tries up to eight gains by default, at most sixteen. A miss within the budget does not prove impossibility. Inspect `trials`, then use `changes` and `options` to reproduce a passing edit. The command takes `base` and `label`, previews by default and saves only a changed passing result with `preview: false`. Sampling can miss extrema between frames.
 
+### Read travel and retry a tapered edit
+
+Read `fit.summary.rangesMm.reference` and `fit.summary.rangesMm.window` for the selected center or vertex. Each contains `{x, y, z}` in world millimetres. Each range is the sampled maximum minus the minimum on that axis. The extrema can occur at different times. The selected `axis` still controls the fitted ratio. Individual excursion rows from `auditGlbMotion` also provide `rangesMm`, alongside the selected `excursionMm`. Rebuild the native and WebAssembly modules with `npm run rigid:build` to use playback v2.
+
+A fade can match the peak travel while missing the requested intermediate positions. Use `fade: 0` when uniform scaling is required. If tapering is preferred but optional, set `retryWithoutFade: true` with a pose or center comparison. On a failed comparison overlapping the edit, the fitter can retry a non-unit gain with zero fade. Remaining probes use zero fade. The retry counts toward `maxAttempts` and must satisfy the same checks. A failed fit returns no delivery or revision. Inspect each trial’s `fade` or the selected `summary.fade`. See the [two recovery examples](../benchmarks/reports/README.md#recovering-from-a-rejected-edit).
+
 ### Keep linked limbs attached during a revision
 
 For a planted character or mechanical linkage, add `solve` to `fitExcursion` or `fit_excursion`. Use `fade: 0` for a uniform correction. In the [robot example](../benchmarks/sway/reduction/solve.mjs) one body track drives two legs.

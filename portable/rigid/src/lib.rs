@@ -355,6 +355,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| playback::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn playback_v2() -> i32 {
+        PACKET.with_borrow_mut(|p| playback::run_xyz(p))
+    }
+    #[no_mangle]
     pub extern "C" fn support_friction_v1() -> i32 {
         PACKET.with_borrow_mut(|p| support::friction::run(p))
     }
@@ -811,6 +815,11 @@ pub fn compare_poses_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "playback_v1")]
 pub fn playback_v1(packet: Packet<'_>) -> i32 {
     playback::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "playback_v2")]
+pub fn playback_v2(packet: Packet<'_>) -> i32 {
+    playback::run_xyz(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "support_friction_v1")]

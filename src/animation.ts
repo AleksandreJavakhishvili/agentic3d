@@ -12,7 +12,13 @@ export const focusDistance = z
   .min(0.001)
   .max(40000)
   .describe('Distance from eye to the sharp plane along the view axis in mm')
-const coordinate = z.number().min(-10000).max(10000)
+// JSON serializes -0 as 0. Normalize authored vector keys before a preview
+// so their binary animation streams survive a revision round trip.
+const coordinate = z
+  .number()
+  .min(-10000)
+  .max(10000)
+  .overwrite((v) => v + 0)
 const vector = z.tuple([coordinate, coordinate, coordinate])
 type Vector = z.infer<typeof vector>
 

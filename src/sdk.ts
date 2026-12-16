@@ -1,3 +1,5 @@
+// fit.summary.rangesMm.reference and .window give {x,y,z} peak-to-peak travel.
+// retryWithoutFade:true allows a failed displacement comparison to retry with fade:0.
 // Print fit.summary for concise JSON evidence of travel, geometry errors by kind,
 // bend minima, comparison errors by mode, sample counts and support at each rate.
 export { motionSummary } from './motion-summary.js'

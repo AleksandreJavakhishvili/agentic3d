@@ -20,3 +20,18 @@ export AGENTIC3D_HOME=$(mktemp -d)
 for dir in benchmarks/reports/*/*/; do node --import tsx "${dir}generate.mjs"; done
 node --import tsx benchmarks/reports/check.mjs
 ```
+
+## Recovering from a rejected edit
+
+[Recovery script](recovery.mjs) · [Detailed results](recovery.json)
+
+Run `node --import tsx benchmarks/reports/recovery.mjs` from studio after the independent checks above. This scripted regression reuses both tasks. It collects no new agent usage measurements.
+
+The initial candidate measured the original motion. The second candidate met the travel ratio but missed six source keys per tracked center because the default fade tapered the correction near each end. With `retryWithoutFade: true`, the third attempt applied the same gain uniformly and rechecked the delivery. Each file matched its independently checked counterpart byte for byte.
+
+| Tracked center | Peak error with fade, mm | Peak error after retry, mm |
+|---|---:|---:|
+| Robot body | 0.064177 | 0.00000916 |
+| Feeder carriage | 0.614560 | 0.00000611 |
+
+The tolerance was 0.01 mm at original keys. These values measure center displacement error. Joint gaps and support margins are separate checks. The script also records all three axis ranges from a single excursion per window.

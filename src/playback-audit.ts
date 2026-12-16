@@ -434,13 +434,13 @@ export async function decodePlayback(
 }
 
 function playbackPacket(
-  kernel: 'pin_intervals_v1' | 'self_sweep_v1' | 'gap_intervals_v1' | 'playback_v1' | 'morph_v1',
+  kernel: 'pin_intervals_v1' | 'self_sweep_v1' | 'gap_intervals_v1' | 'playback_v2' | 'morph_v1',
   chunks: ArrayLike<number>[],
   module: WebAssembly.Module | undefined,
   reserve: number,
 ) {
   const size = chunks.reduce((n, chunk) => n + chunk.length, reserve)
-  if (size > (kernel === 'playback_v1' ? 8_000_000 : 18_000_000))
+  if (size > (kernel === 'playback_v2' ? 8_000_000 : 18_000_000))
     throw Error('Playback packet exceeds size limit')
   const batch = fixedBatch(kernel, size, module)
   let offset = 0
@@ -451,7 +451,7 @@ function playbackPacket(
   return batch
 }
 function play(chunks: ArrayLike<number>[], module?: WebAssembly.Module, reserve = 0) {
-  const batch = playbackPacket('playback_v1', chunks, module, reserve)
+  const batch = playbackPacket('playback_v2', chunks, module, reserve)
   const code = batch.run()
   if (code === -2)
     throw new MotionSamplingError(
@@ -778,15 +778,20 @@ export async function auditGlbMotion(
   chunks.push(...points, ...spans, ...views, ...bends)
   const output = play(chunks, module)
   let nextSpan = 4 * rules.length,
-    nextView = nextSpan + spans.length,
+    nextView = nextSpan + 3 * spans.length,
     nextBend = nextView + views.length
+  // Playback v2 returns independent peak-to-peak ranges in authoring axes.
+  function excursionResult(axis: 'x' | 'y' | 'z') {
+    const rangesMm = { x: output[nextSpan++], y: output[nextSpan++], z: output[nextSpan++] }
+    return { rangesMm, excursionMm: rangesMm[axis] }
+  }
   const results = rules.map((r, i) => {
     const [maxErrorMm, worstTime, failures, first] = output.subarray(i * 4, i * 4 + 4)
     return {
       ...r,
       ...(r.bend ? { minBendMm: output[nextBend++] } : {}),
       ...(r.projection ? { minProjectedMm: output[nextView++] } : {}),
-      ...(r.excursion ? { excursionMm: output[nextSpan++] } : {}),
+      ...(r.excursion ? excursionResult(r.excursion.axis) : {}),
       maxErrorMm,
       worstTime,
       failures,

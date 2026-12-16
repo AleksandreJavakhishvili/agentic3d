@@ -1,0 +1,198 @@
+{
+  "sway": {
+    "sha256": "3066299d3dfd98e3ef804c5142d45557186e88b6a77c208231abe1c3f4710277",
+    "rejected": {
+      "start": 1,
+      "mode": "center",
+      "gain": 0.72,
+      "toleranceMm": 0.01,
+      "object": "body",
+      "end": 2,
+      "maxErrorMm": 0.0641768915568017,
+      "worstTime": 1.0833333730697632,
+      "failures": 6,
+      "firstFailure": 1.0416666269302368
+    },
+    "accepted": {
+      "passed": true,
+      "attempts": 3,
+      "gain": 0.72,
+      "fade": 0,
+      "referenceMm": 42.00056457519533,
+      "travelMm": 30.24015808105468,
+      "ratio": 0.7199940854822199,
+      "rangesMm": {
+        "reference": {
+          "x": 30,
+          "y": 12.000183231881232,
+          "z": 42.00056457519533
+        },
+        "window": {
+          "x": 21.60000038146973,
+          "y": 8.640049072204414,
+          "z": 30.24015808105468
+        }
+      },
+      "geometry": {
+        "passed": true,
+        "sampleCount": 1441,
+        "checks": {
+          "link": {
+            "rules": 4,
+            "maxErrorMm": 0.007051763739375153
+          },
+          "planted": {
+            "rules": 6,
+            "maxErrorMm": 0
+          },
+          "loop": {
+            "rules": 26,
+            "maxErrorMm": 0
+          },
+          "excursion": {
+            "rules": 2,
+            "maxErrorMm": 0
+          },
+          "bend": {
+            "rules": 2,
+            "maxErrorMm": 1.5407439555097887e-30,
+            "minBendMm": -1.5407439555097887e-30
+          }
+        }
+      },
+      "comparison": {
+        "passed": true,
+        "sampleCount": 49,
+        "checks": {
+          "pose": {
+            "rules": 26,
+            "maxErrorMm": 0.00001598163212069989
+          },
+          "center": {
+            "rules": 1,
+            "maxErrorMm": 0.000009156947175930326
+          },
+          "basis": {
+            "rules": 1,
+            "maxErrorMm": 3.1776437161565096e-14
+          }
+        }
+      },
+      "support": [
+        {
+          "hz": 24,
+          "sampleCount": 47,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "minimumMarginMm": 24.678147451049913
+        },
+        {
+          "hz": 48,
+          "sampleCount": 95,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "minimumMarginMm": 23.968124405859456
+        },
+        {
+          "hz": 120,
+          "sampleCount": 239,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "minimumMarginMm": 20.079927154415824
+        },
+        {
+          "hz": 240,
+          "sampleCount": 479,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "minimumMarginMm": 6.78695823988592
+        }
+      ]
+    }
+  },
+  "feeder": {
+    "sha256": "c3595e573166b30c0955cef272d3a19355148669a717dff145a0c4122322ba45",
+    "rejected": {
+      "start": 1,
+      "mode": "center",
+      "gain": 0.8,
+      "toleranceMm": 0.01,
+      "object": "carriage",
+      "end": 2,
+      "maxErrorMm": 0.6145599365234489,
+      "worstTime": 1.0833333730697632,
+      "failures": 6,
+      "firstFailure": 1.0416666269302368
+    },
+    "accepted": {
+      "passed": true,
+      "attempts": 3,
+      "gain": 0.8,
+      "fade": 0,
+      "referenceMm": 109.99999999999999,
+      "travelMm": 88,
+      "ratio": 0.8000000000000002,
+      "rangesMm": {
+        "reference": {
+          "x": 109.99999999999999,
+          "y": 1.5407439555097887e-30,
+          "z": 6.938893903907228e-15
+        },
+        "window": {
+          "x": 88,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "geometry": {
+        "passed": true,
+        "sampleCount": 1441,
+        "checks": {
+          "link": {
+            "rules": 2,
+            "maxErrorMm": 0.008707740110519493
+          },
+          "planted": {
+            "rules": 3,
+            "maxErrorMm": 0
+          },
+          "loop": {
+            "rules": 55,
+            "maxErrorMm": 0
+          },
+          "excursion": {
+            "rules": 2,
+            "maxErrorMm": 0
+          },
+          "bend": {
+            "rules": 1,
+            "maxErrorMm": 0,
+            "minBendMm": 36.68344116210938
+          }
+        }
+      },
+      "comparison": {
+        "passed": true,
+        "sampleCount": 49,
+        "checks": {
+          "pose": {
+            "rules": 55,
+            "maxErrorMm": 0
+          },
+          "center": {
+            "rules": 2,
+            "maxErrorMm": 0.000006103515630684342
+          },
+          "basis": {
+            "rules": 1,
+            "maxErrorMm": 0
+          }
+        }
+      }
+    }
+  }
+}

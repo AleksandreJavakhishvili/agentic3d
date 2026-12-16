@@ -182,7 +182,7 @@ fn bend_offset(root: V, middle: V, tip: V, pole: V) -> Option<f64> {
 // Kinds 3 and 4 replace joint indices with inclusive first/last sample
 // indices. Kind 4 also requires ground contact. Kind 5 prevents sinking
 // through the same ground plane anywhere in the clip.
-fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
+fn measure(mut p: &[f64], xyz: bool) -> Option<Vec<f64>> {
     if !p.iter().all(|v| v.is_finite()) {
         return None;
     }
@@ -231,15 +231,16 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
     let mut travel = vec![0.; count + 1];
     let mut world = vec![ID; count + 1];
     let mut start = world.clone();
+    let span_values = if xyz { 3 * spans } else { spans };
     let mut out = vec![
         0.;
         if capture {
             size
         } else {
-            4 * rules + spans + views + bends
+            4 * rules + span_values + views + bends
         }
     ];
-    let mut extrema = vec![(f64::INFINITY, f64::NEG_INFINITY); spans];
+    let mut extrema = vec![[(f64::INFINITY, f64::NEG_INFINITY); 3]; spans];
     let mut anchors = vec![ID; rules];
     let mut links = vec![(0usize, 1.); rules];
     for (step, &time) in times.iter().enumerate() {
@@ -367,18 +368,30 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
                         continue;
                     }
                     let point = vec3(&data[1..]);
-                    let value = f.at(f.origin, point)[[0, 2, 1][axis]];
-                    if !value.is_finite() {
-                        return None;
+                    // Convert once from glTF Y-up to authoring Z-up. Each
+                    // axis can reach its extrema at different sample times.
+                    let [x, y, z] = f.at(f.origin, point);
+                    for ((lo, hi), value) in extrema[i].iter_mut().zip([x, -z, y]) {
+                        if !value.is_finite() {
+                            return None;
+                        }
+                        *lo = lo.min(value);
+                        *hi = hi.max(value);
                     }
-                    let (lo, hi) = &mut extrema[i];
-                    *lo = lo.min(value);
-                    *hi = hi.max(value);
                     if step != last {
                         continue;
                     }
-                    let distance = (*hi - *lo) * 1000.;
-                    out[4 * rules + i] = distance;
+                    let ranges = extrema[i].map(|(lo, hi)| (hi - lo) * 1000.);
+                    if !ranges.iter().all(|v| v.is_finite()) {
+                        return None;
+                    }
+                    let distance = ranges[axis];
+                    if xyz {
+                        let offset = 4 * rules + 3 * i;
+                        out[offset..offset + 3].copy_from_slice(&ranges);
+                    } else {
+                        out[4 * rules + i] = distance;
+                    }
                     out[4 * r + 1] = time;
                     (data[4] - distance).max(distance - data[5]).max(0.) * 0.001
                 }
@@ -402,7 +415,7 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
                     if !value.is_finite() {
                         return None;
                     }
-                    let offset = 4 * rules + spans + i;
+                    let offset = 4 * rules + span_values + i;
                     if step == 0 || value < out[offset] {
                         out[offset] = value;
                         out[4 * r + 1] = time;
@@ -429,7 +442,7 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
                             world[b].center(&nodes[b - 1]),
                             vec3(&data[2..]),
                         )?;
-                    let offset = 4 * rules + spans + views + i;
+                    let offset = 4 * rules + span_values + views + i;
                     if step == 0 || value < out[offset] {
                         out[offset] = value;
                         out[4 * r + 1] = time;
@@ -457,7 +470,15 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
     Some(out)
 }
 pub fn run(p: &mut [f64]) -> i32 {
-    let Some(out) = measure(p) else { return -1 };
+    playback(p, false)
+}
+pub fn run_xyz(p: &mut [f64]) -> i32 {
+    playback(p, true)
+}
+fn playback(p: &mut [f64], xyz: bool) -> i32 {
+    let Some(out) = measure(p, xyz) else {
+        return -1;
+    };
     if out.is_empty() {
         return -2;
     }
@@ -467,6 +488,23 @@ pub fn run(p: &mut [f64]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn excursion_versions_share_thresholds_and_keep_world_axis_order() {
+        let mut packet = vec![1., 3., 1., 0., 0., 0.5, 1.];
+        packet.extend([0.; 7]); // point at root
+        packet.extend([3., 0., 0., 0.5, 1., 0., 0., 0., -2., 3., 1., 2., 0., -4.]);
+        packet.extend([1., 0., 0., 0., 0., 0., 1.]); // identity rotation
+        packet.extend([1., 0., 0., 1., 1., 1.]); // unit scale
+        packet.extend([8., 1., 0., 2.]);
+        packet.extend([1., 0., 0., 0., 0., 4900.]); // Y travels 5000 mm
+        let mut legacy = packet.clone();
+        assert_eq!(run(&mut legacy), 0);
+        assert_eq!(run_xyz(&mut packet), 0);
+        assert_eq!(legacy[..4], packet[..4]);
+        assert_eq!(legacy[4], 5000.);
+        assert_eq!(packet[0], 100.);
+        assert_eq!(&packet[4..7], &[4000., 5000., 3000.]);
+    }
     #[test]
     fn signed_bend_handles_unequal_links_and_ambiguous_poles() {
         let start = [1., 2., 3.];

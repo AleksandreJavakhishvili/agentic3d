@@ -238,3 +238,73 @@ test('compact command reports retain evidence and select the closest failed fit'
   assert.equal(audit.summary?.checks.planted.firstFailure?.object, 'marker')
   assert.equal(audit.sha256, saved.sha256)
 })
+
+test('retry a faded edit under the same comparison, geometry and attempt limits', async (t) => {
+  const dense = structuredClone(scene)
+  dense.animation!.tracks[0].keys = Array.from({ length: 17 }, (_, i) => {
+    const j = i % 8
+    const x = [0, 2, 4, 2, 0, -1, -2, -1][j]
+    const y = -[0, 2, 5, 8, 9, 8, 5, 2][j]
+    return { time: i / 8, value: [x, y, 10 - 2.5 * Math.abs(j - 4)] as [number, number, number] }
+  })
+  const options = {
+    ...input,
+    motion: { fps: 8 },
+    fade: 0.25,
+    maxAttempts: 3,
+    compare: {
+      checks: [
+        { objects: ['slide', 'marker'], end: 1 },
+        { objects: ['marker'], start: 1, gain: 0.5 },
+      ],
+    },
+  }
+  const miss = await fitExcursionGlb(dense, options)
+  assert(!miss.bytes && !miss.passed && miss.summary.reason === 'comparison')
+  const retry = { ...options, retryWithoutFade: true }
+  const fit = await fitExcursionGlb(dense, retry)
+  assert(fit.bytes && fit.passed)
+  assert.deepEqual(fit, await fitExcursionGlb(dense, retry, wasm))
+  assert.deepEqual(
+    fit.trials.map((t) => [t.fade, t.reason]),
+    [
+      [0.25, 'ratio'],
+      [0.25, 'comparison'],
+      [0, undefined],
+    ],
+  )
+  assert.equal(fit.summary.fade, 0)
+  const { reference, window } = fit.summary.rangesMm!
+  for (const [axis, value] of Object.entries({ x: 6, y: 9, z: 10 }) as ['x' | 'y' | 'z', number][]) {
+    assert(Math.abs(reference[axis] - value) < 0.00001)
+    assert(Math.abs(window[axis] - value / 2) < 0.00001)
+  }
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision: base } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Dense clip',
+    scene: dense,
+  })
+  const args = { ...retry, base, label: 'Retry', preview: false, summaryOnly: true }
+  for (const override of [
+    { maxAttempts: 2 },
+    { compare: { checks: [{ objects: ['slide'], start: 1, gain: 0.8 }] } },
+  ]) {
+    const rejected = await studio.call('fit_excursion', { ...args, ...override })
+    assert(!rejected.committed && !rejected.passed)
+    assert.equal((await studio.call('inspect', {})).revision, base)
+  }
+  const saved = await studio.call('fit_excursion', args)
+  assert(saved.committed)
+  assert.deepEqual(saved.summary, fit.summary)
+  assert(Object.is((dense.animation!.tracks[0].keys[0].value as number[])[1], -0))
+  const stored = await studio.call('audit_motion', {
+    revision: saved.revision,
+    motion: options.motion,
+    shot: false,
+    ...input.geometry,
+  })
+  assert.equal(stored.sha256, fit.sha256)
+  assert.equal(saved.sha256, fit.sha256)
+})
