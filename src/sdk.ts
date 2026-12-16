@@ -1,3 +1,4 @@
+export { routeLimb } from './characters/route-limb.js'
 export { routeMotion } from './route-motion.js'
 export { auditGlbGaps } from './gap-audit.js'
 export { bindParts } from './bind-parts.js'

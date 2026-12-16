@@ -496,6 +496,41 @@ The preview checks contact and trajectory fidelity on a GLB with shot metadata d
 
 The planted example removes both ankle orientation constraints, recovers the poses from the sole rims and exports `sliding.glb`, `repaired.glb` and `contact-repair.json`. The report includes hashes, worst contact drift, per-object export errors and the proposed edits. This exercise uses known fixed anchors. For alternating contacts, add a swing schedule as described below.
 
+### Steer a pinned limb around an obstacle
+
+Use `route_limb` through CLI or MCP or call `routeLimb(frame, input)` in the SDK. A world-target rig can bend its elbow or knee in different directions while keeping the endpoint fixed. The solver rotates the local pole around the line from the root to the current target. It preserves the existing target, tip rotation, segment lengths and parent motion. Pin actual surface vertices to test whether the hand or foot stays planted.
+
+[Original and corrected motion](../benchmarks/arm-route/comparison.mp4) · [Search results](../benchmarks/arm-route/search.json) · [Independent playback samples](../benchmarks/arm-route/trajectory.json)
+
+The [arm example](../examples/arm-route.ts) generates a sculpted arm and a moving ball. Run in a disposable project.
+
+```sh
+AGENTIC3D_HOME=$(mktemp -d) node --import tsx examples/arm-route.ts "../Arm route" --movie
+```
+
+The example saves two editable scenes, a corrected GLB, the search report, a separate trajectory audit and optional movies of the authored poses. Three wrist vertices are pinned to their original world positions. A 15° turn still intersects the ball. A 30° turn passes the 5 mm interval clearance check on the exported GLB. The 24 fps delivery measured under 0.000013 mm maximum pin drift and 0.196 mm peak vertex error on the 96 Hz grid. The example rechecks playback at 137 Hz independently.
+
+```js
+const result = await studio.call('route_limb', {
+  revision, name: 'arm', poleHz: 24,
+  anglesDeg: [15, -15, 30, -30, 45, -45],
+  pairs: [{ first: 'arm', second: 'ball', min: 5 }],
+  trajectory: {
+    objects: ['arm'], hz: 96, toleranceMm: 0.3,
+    pins: wristVertices.map(({ vertex, anchorMm }) => ({
+      object: 'arm', vertex, anchorMm, start: 0, end: 2, toleranceMm: 0.01
+    }))
+  },
+  candidates: [24, 48], hz: 48, maxRefinements: 2
+})
+```
+
+Supply at least one explicit fixed world anchor for the selected limb covering the entire edit window. Use several noncollinear points to constrain orientation. Each listed pair must have a positive minimum in mm. Only listed pairs are checked. Set `window: { start, end }` to limit the correction in seconds. The default covers the whole clip. Use an authored non-looping animation up to 60 seconds without simulation or retiming. The selected pole may be static or linearly animated.
+
+The search tries up to 16 signed angles in order of increasing magnitude. It uses the first and last sampled violations to time a smooth rise and return, then writes linear pole keys. The default control rate is the lower of 24 Hz and `trajectory.hz`. Use a higher trajectory rate than the control and export rates to inspect the movement between keys. The source gap and skin checks include control times, original keys and pin boundaries. Keep this grid within 600 poses and 4,096 pair measurements. Skin checks reject nonpositive vertex determinants, collapsed triangles and self-contact on the selected rig. These are sampled tests. The separate [continuous interval check](MODELING.md#check-clearance-after-export) covers the listed GLB surface gaps. This procedure does not verify joint torque, anatomical limits or continuous skin quality.
+
+Only `corrected` returns a proposed edit. Apply `changes` with the inspected base revision, then export with `delivery.selected.options`. A passing original returns `unchanged`. A sampled violation at or outside a locked window boundary returns `locked`. If the search fails, inspect `attempts` and the last delivery report when available. The command does not modify project history.
+
 ### Alternate stance and swing
 
 Add `swings` to a contact group to move its rig and followers between fixed placements. Start with the original anchors. Each swing specifies release and landing times in seconds, the requested lift in millimetres and the next set of world anchors for the same vertices. Other groups can follow different schedules.

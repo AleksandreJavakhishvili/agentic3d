@@ -125,6 +125,7 @@ export async function optimizeMotion(
       const audit = geometry ? await auditGlbMotion(bytes, geometry, module) : undefined
       const path = await compare?.(bytes, module)
       const worst = path?.results.reduce((a, b) => (a.maxErrorMm >= b.maxErrorMm ? a : b))
+      const holds = path?.contacts.filter((c) => c.minRiseMm === undefined) ?? []
       const failed = audit?.results.filter((r) => r.failures) ?? []
       const observations = []
       if (support) {
@@ -163,6 +164,13 @@ export async function optimizeMotion(
             passed: path.passed,
             sampleCount: path.sampleCount,
             worst,
+            ...(holds.length > 0 && {
+              holds: {
+                count: holds.length,
+                maxSourceDriftMm: Math.max(...holds.map((c) => c.source.driftMm)),
+                maxPlaybackDriftMm: Math.max(...holds.map((c) => c.delivered.driftMm)),
+              },
+            }),
             firstFailedPin: path.contacts.find((c) => !c.passed) ?? null,
           },
         }),

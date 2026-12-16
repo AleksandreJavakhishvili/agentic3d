@@ -18,6 +18,7 @@ type FixedKernel =
   | 'crush_body_v2'
   | 'lattice_v1'
   | 'two_bone_v1'
+  | 'swivel_v1'
   | 'chain_motion_v1'
   | 'skin_oriented_v1'
   | 'contact_fit_v1'

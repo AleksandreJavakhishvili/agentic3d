@@ -1,3 +1,4 @@
+import { routeLimb, routeLimbShape } from './characters/route-limb.js'
 import { routeMotion, routeMotionShape } from './route-motion.js'
 import { bindParts, bindPartsShape } from './bind-parts.js'
 import { balanceExport, balanceExportShape } from './balance-export.js'
@@ -817,6 +818,14 @@ export const commands = {
     async (store, { revision, ...input }) => {
       const record = store.get(revision)
       return { revision: record.revision, ...(await fitContacts(evaluate(record.scene), input)) }
+    },
+  ),
+  route_limb: command(
+    'Steer a two-link limb around obstacles with a world pin. Check sampled skin and clearance, pin drift and continuous GLB gaps before returning edits.',
+    { ...read, ...routeLimbShape },
+    async (store, { revision, ...input }) => {
+      const record = store.get(revision)
+      return { revision: record.revision, ...(await routeLimb(evaluate(record.scene), input)) }
     },
   ),
   route_motion: command(

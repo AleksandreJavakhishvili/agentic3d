@@ -24,10 +24,11 @@ type Summary = {
   closest?: Witness
   farthest?: Witness
   firstFailure?: Witness
+  lastFailure?: Witness
 }
 
-export function auditGaps(scene: Scene, args: z.output<typeof options>) {
-  return measure(auditFrames(scene, args), args.pairs)
+export function auditGaps(scene: Scene, args: z.output<typeof options>, module?: WebAssembly.Module) {
+  return measure(auditFrames(scene, args), args.pairs, module)
 }
 export const glbGapOptions = z.strictObject({
   pairs: gapAuditShape.pairs,
@@ -105,6 +106,7 @@ async function measure(
       if (point.distance < min || point.distance > max) {
         result.failures++
         result.firstFailure ??= point
+        result.lastFailure = point
       }
     }
   }

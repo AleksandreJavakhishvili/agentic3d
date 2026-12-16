@@ -1,0 +1,117 @@
+{
+  "sha256": "f982119d7fb8d27714dc364cfa6d577b00a468b408ae84dcf3c91949e4953393",
+  "sampleCount": 321,
+  "toleranceMm": 0.3,
+  "passed": true,
+  "contacts": [
+    {
+      "object": "arm",
+      "vertex": 592,
+      "start": 0,
+      "end": 2,
+      "anchorMm": [
+        271.83109322499456,
+        6.706618717930719,
+        -4.7197585374272535
+      ],
+      "toleranceMm": 0.01,
+      "source": {
+        "driftMm": 0,
+        "worstTime": 0,
+        "riseTime": 0,
+        "dropTime": 0,
+        "slideMm": 0,
+        "riseMm": 0,
+        "dropMm": 0,
+        "passed": true
+      },
+      "delivered": {
+        "driftMm": 0.000011290958688521676,
+        "worstTime": 0,
+        "riseTime": 0,
+        "dropTime": 0,
+        "slideMm": 3.9855670268575787e-7,
+        "riseMm": 0,
+        "dropMm": 0.000011283922219718079,
+        "passed": true
+      },
+      "passed": true
+    },
+    {
+      "object": "arm",
+      "vertex": 768,
+      "start": 0,
+      "end": 2,
+      "anchorMm": [
+        270.1061711757806,
+        -28.223052778653244,
+        18.566689126962046
+      ],
+      "toleranceMm": 0.01,
+      "source": {
+        "driftMm": 0,
+        "worstTime": 0,
+        "riseTime": 0,
+        "dropTime": 0,
+        "slideMm": 0,
+        "riseMm": 0,
+        "dropMm": 0,
+        "passed": true
+      },
+      "delivered": {
+        "driftMm": 0.000012726777303050916,
+        "worstTime": 0,
+        "riseTime": 0,
+        "dropTime": 0,
+        "slideMm": 0.000004358624600104654,
+        "riseMm": 0,
+        "dropMm": 0.000011957142305618618,
+        "passed": true
+      },
+      "passed": true
+    },
+    {
+      "object": "arm",
+      "vertex": 780,
+      "start": 0,
+      "end": 2,
+      "anchorMm": [
+        270.1061711757806,
+        29.993066382320013,
+        18.566689126962046
+      ],
+      "toleranceMm": 0.01,
+      "source": {
+        "driftMm": 0,
+        "worstTime": 0,
+        "riseTime": 0,
+        "dropTime": 0,
+        "slideMm": 0,
+        "riseMm": 0,
+        "dropMm": 0,
+        "passed": true
+      },
+      "delivered": {
+        "driftMm": 0.000012679906104223462,
+        "worstTime": 0,
+        "riseTime": 0,
+        "dropTime": 0,
+        "slideMm": 0.000004219806476025758,
+        "riseMm": 0,
+        "dropMm": 0.000011957142305618618,
+        "passed": true
+      },
+      "passed": true
+    }
+  ],
+  "results": [
+    {
+      "object": "arm",
+      "maxErrorMm": 0.19304814026707162,
+      "worstTime": 1.8102189781021898,
+      "vertex": 256,
+      "failures": 0,
+      "firstFailure": null
+    }
+  ]
+}

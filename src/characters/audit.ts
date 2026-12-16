@@ -22,6 +22,7 @@ const options = z.strictObject(skinAuditShape)
 export async function auditSkin(
   frame: Frame,
   { name, times, blends, selfContact }: z.output<typeof options>,
+  module?: WebAssembly.Module,
 ) {
   const { scene, model } = frame
   const rig = scene.rigs?.[name]
@@ -35,9 +36,9 @@ export async function auditSkin(
     throw Error('Reduce skin audit times or blend widths to stay within 50 million vertex samples')
   if (selfContact && (mesh.indices.length / 3) * times.length * widths.length > 10_000_000)
     throw Error('Reduce skin audit times or blend widths to stay within 10 million triangle samples')
-  const check = selfContact ? selfContactSampler(mesh) : undefined
-  const deform = selfContact ? skinView(positions, part.dimensions) : undefined
-  const measure = skinAuditSampler(positions, part.dimensions)
+  const check = selfContact ? selfContactSampler(mesh, module) : undefined
+  const deform = selfContact ? skinView(positions, part.dimensions, module) : undefined
+  const measure = skinAuditSampler(positions, part.dimensions, module)
   const sample = rigSampler(scene)
   const world = rig.targetSpace === 'world' ? poseSampler(scene, new Set())(name) : undefined
   // Replay once in chronological order even if the caller requests random seeks.

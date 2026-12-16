@@ -16,14 +16,23 @@ const axes = ['+z', '-z', '+y', '-y', '+x', '-x'] as const
 type Axis = (typeof axes)[number]
 const component = (axis: Axis) => 'xyz'.indexOf(axis[1])
 const sign = (axis: Axis) => (axis[0] === '+' ? 1 : -1)
-export const routeMotionShape = {
-  root: id.describe('Top-level part with a linear position track. Its descendants move with it.'),
+export const routeCheckShape = {
   pairs: gapAuditShape.pairs.element
     .omit({ max: true })
     .extend({ min: z.number().positive() })
     .array()
     .min(1)
     .max(64),
+  hz: glbGapOptions.shape.hz,
+  maxDepth: glbGapOptions.shape.maxDepth,
+  candidates: optimizeMotionShape.candidates,
+  maxRefinements: optimizeMotionShape.maxRefinements,
+  trajectory: optimizeMotionShape.trajectory,
+  support: optimizeMotionShape.support,
+}
+export const routeMotionShape = {
+  root: id.describe('Top-level part with a linear position track. Its descendants move with it.'),
+  ...routeCheckShape,
   directions: z
     .array(z.enum(axes))
     .min(1)
@@ -34,12 +43,6 @@ export const routeMotionShape = {
   maxShiftMm: z.number().positive().max(20000),
   maxOffsetSpeedMmS: z.number().positive().describe('Limit on added translation speed, in mm/s.'),
   paddingMm: z.number().positive().default(0.01),
-  hz: glbGapOptions.shape.hz,
-  maxDepth: glbGapOptions.shape.maxDepth,
-  candidates: optimizeMotionShape.candidates,
-  maxRefinements: optimizeMotionShape.maxRefinements,
-  trajectory: optimizeMotionShape.trajectory,
-  support: optimizeMotionShape.support,
 }
 const schema = z.strictObject(routeMotionShape)
 type Options = z.output<typeof schema>
@@ -200,28 +203,25 @@ function prepare(frame: Frame, input: Options, module?: WebAssembly.Module) {
   return { before, names, propose }
 }
 
+const checks = z.strictObject(routeCheckShape)
+export function verifyRoute(frame: Frame, input: z.output<typeof checks>, module?: WebAssembly.Module) {
+  const { pairs, hz, maxDepth, candidates, maxRefinements, trajectory, support } = input
+  return optimizeMotion(
+    frame,
+    { gaps: { pairs, hz, maxDepth, continuous: true }, candidates, maxRefinements, trajectory, support },
+    module,
+  )
+}
+
 export async function routeMotion(
   frame: Frame,
   args: z.input<typeof schema>,
   module?: WebAssembly.Module,
 ) {
   const input = schema.parse(args)
-  const { pairs, hz, candidates, maxRefinements, trajectory, support } = input
   const { before, names, propose } = prepare(frame, input, module)
-  const exportCheck = (candidate: Frame) =>
-    optimizeMotion(
-      candidate,
-      {
-        gaps: { pairs, hz, continuous: true, maxDepth: input.maxDepth },
-        candidates,
-        maxRefinements,
-        trajectory,
-        support,
-      },
-      module,
-    )
   if (before.passed) {
-    const delivery = await exportCheck(frame)
+    const delivery = await verifyRoute(frame, input, module)
     return {
       status: delivery.passed ? 'unchanged' : 'failed',
       before,
@@ -246,7 +246,7 @@ export async function routeMotion(
       attempts.push({ direction, peakMm, status: 'source-failed' })
       continue
     }
-    const delivery = await exportCheck(candidate)
+    const delivery = await verifyRoute(candidate, input, module)
     attempts.push({ direction, peakMm, status: delivery.passed ? 'passed' : 'export-failed' })
     if (delivery.passed)
       return { status: 'corrected', before, after, direction, peakMm, changes, delivery, attempts }

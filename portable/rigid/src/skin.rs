@@ -39,13 +39,12 @@ fn placed(packet: &mut [f64], end: Option<(Q, f64)>) -> i32 {
     }
     let (header, p) = packet.split_at_mut(17);
     let m = &header[1..];
-    let offset = sub(vec3(&p[9..]), vec3(&m[12..]));
     let Some(axes) = frame_axes(m, end.is_some()) else {
         return -1;
     };
     let end = end.map(|(q, width)| (multiply(inverse_frame(axes), q), width));
     let target = vec3(&p[9..]);
-    p[9..12].copy_from_slice(&axes.map(|axis| crate::dot(&axis, &offset)));
+    p[9..12].copy_from_slice(&crate::ik::local_target(axes, m, target));
     let status = if header[0] == 1. {
         solve::<true>(p, end)
     } else {
