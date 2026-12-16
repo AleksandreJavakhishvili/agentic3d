@@ -1,0 +1,191 @@
+use crate::{compile, glb, home, MAX_SOURCE};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{fs, time::Duration};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+const INITIAL: &str = include_str!("../../examples/assembly.json");
+
+fn open() -> Result<Connection> {
+    let dir = home()?;
+    fs::create_dir_all(&dir)?;
+    let db = Connection::open(dir.join("studio.sqlite"))?;
+    db.busy_timeout(Duration::from_secs(5))?;
+    // Existing projects only acquire a write lock for the conditional commit.
+    if db.table_exists(None, "revisions")?
+        && db.query_row("SELECT EXISTS(SELECT 1 FROM revisions)", [], |r| {
+            r.get::<_, bool>(0)
+        })?
+    {
+        return Ok(db);
+    }
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS revisions(
+        revision INTEGER PRIMARY KEY, created TEXT DEFAULT CURRENT_TIMESTAMP,
+        label TEXT NOT NULL, scene TEXT NOT NULL
+    )",
+    )?;
+    db.execute("INSERT OR IGNORE INTO revisions(revision,label,scene) SELECT 1,'Initial scene',? WHERE NOT EXISTS(SELECT 1 FROM revisions)",[INITIAL])?;
+    Ok(db)
+}
+fn read(db: &Connection, rev: Option<i64>) -> Result<(i64, String)> {
+    let row = if let Some(id) = rev {
+        db.query_row(
+            "SELECT revision,scene FROM revisions WHERE revision=?",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    } else {
+        db.query_row(
+            "SELECT revision,scene FROM revisions ORDER BY revision DESC LIMIT 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+    };
+    row.optional()?.ok_or_else(|| "Unknown revision".into())
+}
+
+fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
+    for (key, value) in changes.as_object().ok_or("Expected changes object")? {
+        match key.as_str() {
+            "name" | "exposure" => scene[key] = value.clone(),
+            "camera" | "parts" | "materials" | "lights" => {
+                let entries = scene[key].as_object_mut().ok_or("Missing assembly field")?;
+                for (name, item) in value.as_object().ok_or("Expected patch object")? {
+                    if key == "camera" {
+                        entries.insert(name.clone(), item.clone());
+                    } else if key == "parts" && item.is_null() {
+                        entries.remove(name);
+                    } else {
+                        let fields = item.as_object().ok_or("Expected named fields")?;
+                        let target = entries.entry(name).or_insert_with(|| json!({}));
+                        target
+                            .as_object_mut()
+                            .ok_or("Expected object")?
+                            .extend(fields.clone());
+                    }
+                }
+            }
+            _ => return Err(format!("Unsupported patch field {key}").into()),
+        }
+    }
+    Ok(scene)
+}
+
+fn pointers(args: &Value) -> Result<Option<Vec<String>>> {
+    let Some(value) = args.get("select") else {
+        return Ok(None);
+    };
+    let paths = serde_json::from_value::<Vec<String>>(value.clone())?;
+    if paths.len() > 32
+        || paths.iter().any(|p| {
+            !p.starts_with('/')
+                || p.encode_utf16().count() > 240
+                || p.split('~').skip(1).any(|s| !s.starts_with(['0', '1']))
+        })
+    {
+        return Err("Invalid scene JSON Pointer selection".into());
+    }
+    Ok(Some(paths))
+}
+fn response(revision: i64, scene: Value, select: Option<Vec<String>>) -> Value {
+    let Some(paths) = select else {
+        return json!({"revision":revision,"scene":scene});
+    };
+    let mut fields = json!({});
+    for path in paths {
+        fields[&path] = match scene.pointer(&path) {
+            None => json!({"missing":true}),
+            Some(v) => {
+                let bytes = v.to_string();
+                if bytes.len() > 512 {
+                    json!({"bytes":bytes.len(),"sha256":format!("{:x}",Sha256::digest(bytes.as_bytes()))})
+                } else {
+                    json!({"value":v})
+                }
+            }
+        }
+    }
+    json!({"revision":revision,"fields":fields})
+}
+
+fn number(args: &Value, key: &str) -> Result<Option<i64>> {
+    args.get(key)
+        .map(|n| {
+            n.as_i64()
+                .filter(|v| (1..=9007199254740991).contains(v))
+                .ok_or_else(|| format!("Invalid {key}").into())
+        })
+        .transpose()
+}
+
+pub fn run(name: &str, args: &Value) -> Result<Value> {
+    let rev = number(args, "revision")?;
+    let select = pointers(args)?;
+    let db = open()?;
+    if name == "history" {
+        let limit = number(args, "limit")?.unwrap_or(30);
+        if limit > 500 {
+            return Err("Invalid history limit".into());
+        }
+        let mut q = db.prepare(
+            "SELECT revision,created,label FROM revisions ORDER BY revision DESC LIMIT ?",
+        )?;
+        let rows = q.query_map([limit], |r| {
+            Ok(json!({
+                "revision":r.get::<_,i64>(0)?,
+                "created":r.get::<_,String>(1)?,
+                "label":r.get::<_,String>(2)?
+            }))
+        })?;
+        return Ok(Value::Array(rows.collect::<rusqlite::Result<Vec<_>>>()?));
+    }
+    if name == "inspect" || name == "export_glb" {
+        let (id, source) = read(&db, rev)?;
+        if name == "export_glb" {
+            let mut receipt = compile(&source)?;
+            receipt["revision"] = json!(id);
+            return Ok(receipt);
+        }
+        let mut result = response(id, serde_json::from_str(&source)?, select);
+        match glb::counts(&source) {
+            Ok((objects, triangles)) => {
+                result["objects"] = json!(objects);
+                result["triangles"] = json!(triangles);
+            }
+            Err(e) => result["unsupported"] = json!(e),
+        }
+        return Ok(result);
+    }
+    let base = number(args, "base")?.ok_or("Missing base")?;
+    let label = args["label"].as_str().ok_or("Missing label")?.trim();
+    if !(1..=120).contains(&label.encode_utf16().count()) {
+        return Err("Expected a label of 1–120 characters".into());
+    }
+    let mut scene = match name {
+        "edit" => patch(
+            serde_json::from_str(&read(&db, Some(base))?.1)?,
+            &args["changes"],
+        )?,
+        "replace" => args["scene"].clone(),
+        "restore" => serde_json::from_str(&read(&db, Some(rev.ok_or("Missing revision")?))?.1)?,
+        _ => return Err("Unknown project command".into()),
+    };
+    if let Some(title) = scene["name"].as_str() {
+        scene["name"] = json!(title.trim())
+    }
+    let source = serde_json::to_string(&scene)?;
+    if source.len() > MAX_SOURCE {
+        return Err("Scene exceeds 32 MB".into());
+    }
+    glb::counts(&source)?;
+    let changes=db.execute(
+        "INSERT INTO revisions(label,scene) SELECT ?,? WHERE (SELECT max(revision) FROM revisions)=?",
+        params![label,source,base],
+    )?;
+    if changes == 0 {
+        return Err("Revision conflict. Inspect the latest revision before editing.".into());
+    }
+    Ok(response(db.last_insert_rowid(), scene, select))
+}

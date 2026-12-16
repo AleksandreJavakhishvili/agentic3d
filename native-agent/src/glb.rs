@@ -481,12 +481,30 @@ impl Buffer {
     }
 }
 
+fn parse(source: &str) -> Result<Scene, String> {
+    let Object(scene): Object<Scene> = serde_json::from_str(source).map_err(|e| e.to_string())?;
+    scene.validate()?;
+    Ok(scene)
+}
+pub fn counts(source: &str) -> Result<(usize, usize), String> {
+    let scene = parse(source)?;
+    let mut poses = BTreeMap::new();
+    let mut sizes = BTreeMap::new();
+    let mut triangles = 0;
+    for (name, part) in &scene.parts {
+        world_pose(name, &scene.parts, &mut poses)?;
+        triangles += *sizes
+            .entry(part.shape)
+            .or_insert_with(|| Geometry::new(part.shape).indices.len() / 3);
+    }
+    Ok((scene.parts.len(), triangles))
+}
+
 pub fn compile(source: &str) -> Result<(Vec<u8>, usize, usize), String> {
     if source.len() > 32_000_000 {
         return Err("scene source too large".into());
     }
-    let Object(scene): Object<Scene> = serde_json::from_str(source).map_err(|e| e.to_string())?;
-    scene.validate()?;
+    let scene = parse(source)?;
     let title = scene.name.trim();
     let mut buffer = Buffer::default();
     let mut geometries = BTreeMap::new();

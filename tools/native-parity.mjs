@@ -21,6 +21,40 @@ try {
       env: { ...process.env, AGENTIC3D_HOME: home },
     }),
   )
+  const cli = (name, args = {}) =>
+    JSON.parse(
+      execFileSync(bin, [name, JSON.stringify(args)], { env: { ...process.env, AGENTIC3D_HOME: home } }),
+    )
+  const { Store } = await import('../src/store.ts')
+  const { execute } = await import('../src/commands.ts')
+  const db = new Store(join(home, 'studio.sqlite'))
+  try {
+    // Start with the full host's procedural ring and preserve it across a native replacement.
+    const initial = await execute(db, 'inspect', {})
+    assert.equal(initial.scene.generator, 'eternity-band')
+    assert(cli('inspect', { select: [] }).unsupported)
+    const saved = cli('replace', { base: 1, label: 'Lamp', scene })
+    assert.deepEqual(saved, db.get())
+    const select = ['/parts', '/parts/foot/rotation/1', '/parts/missing']
+    assert.deepEqual(cli('inspect', { select }), await execute(db, 'inspect', { select }))
+    const edited = db.edit(2, 'Full host', {
+      camera: { span: 30 },
+      materials: { shell: { roughness: 0.3 } },
+    })
+    assert.deepEqual(cli('inspect').scene, edited.scene)
+    const changes = {
+      parts: { shade: null, stem: { position: [3, 0, 0] } },
+      lights: { key: { power: 800 } },
+    }
+    const updated = cli('edit', { base: 3, label: 'Native', changes })
+    assert.deepEqual(updated.scene, (await execute(db, 'inspect', {})).scene)
+    assert.deepEqual(cli('history'), JSON.parse(JSON.stringify(db.history())))
+    const receipt = cli('export_glb', { revision: 2 })
+    assert.deepEqual(readFileSync(receipt.asset), readFileSync(native.asset))
+    assert.deepEqual(db.get(1).scene, initial.scene)
+  } finally {
+    db.close()
+  }
   const expected = new Map()
   let reference = true
   for (const bytes of [readFileSync(native.asset), await glb(evaluate(scene), { shot: false })]) {

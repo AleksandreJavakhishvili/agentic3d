@@ -1,4 +1,5 @@
 mod glb;
+mod project;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -17,11 +18,14 @@ fn compile(source: &str) -> Result<Value, String> {
     let asset = save(&bytes).map_err(|e| format!("Cannot write GLB: {e}"))?;
     Ok(json!({"asset":asset,"bytes":bytes.len(),"instances":instances,"meshes":meshes}))
 }
-fn save(bytes: &[u8]) -> io::Result<PathBuf> {
+fn home() -> io::Result<PathBuf> {
     let home = env::var_os("AGENTIC3D_HOME")
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| ".local".into());
-    let root = env::current_dir()?.join(home).join("exports");
+    Ok(env::current_dir()?.join(home))
+}
+fn save(bytes: &[u8]) -> io::Result<PathBuf> {
+    let root = home()?.join("exports");
     fs::create_dir_all(&root)?;
     let time = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -49,15 +53,90 @@ struct Args {
     source: String,
     shot: bool,
 }
+fn tools() -> Vec<Value> {
+    let rev = json!({"type":"integer","minimum":1,"maximum":9007199254740991_i64});
+    let select = json!({"type":"array","maxItems":32,"items":{"type":"string","maxLength":240,"pattern":"^(?:/(?:[^~/]|~[01])*)+$"},"description":"Scene JSON pointers. Use [] for metadata only."});
+    let mut tools = Vec::new();
+    let mut add = |name: &str, description: &str, properties: Value, required: &[&str]| {
+        tools.push(json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}}));
+    };
+    add("compile_glb","Export inline static v1 assembly JSON (box, cylinder, cone, sphere) without camera or history.",json!({"source":{"type":"string","maxLength":MAX_SOURCE},"shot":{"type":"boolean","const":false}}),&["source","shot"]);
+    add(
+        "inspect",
+        "Read latest or specified revision. Geometry counts require a supported assembly.",
+        json!({"revision":rev,"select":select}),
+        &[],
+    );
+    add(
+        "history",
+        "List revision labels and dates, newest first.",
+        json!({"limit":{"type":"integer","minimum":1,"maximum":500,"default":30}}),
+        &[],
+    );
+    add(
+        "export_glb",
+        "Export a saved static assembly without the shot.",
+        json!({"revision":rev}),
+        &[],
+    );
+    for (name, description, field, schema) in [
+        (
+            "edit",
+            "Merge static assembly fields. Set a named part to null to delete it.",
+            "changes",
+            json!({"type":"object","properties":{"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false}),
+        ),
+        (
+            "replace",
+            "Commit a complete static primitive assembly.",
+            "scene",
+            json!({"type":"object"}),
+        ),
+        (
+            "restore",
+            "Append a copy of a supported revision.",
+            "revision",
+            rev.clone(),
+        ),
+    ] {
+        add(
+            name,
+            description,
+            json!({"base":rev,"label":{"type":"string","minLength":1,"maxLength":120},"select":select,(field):schema}),
+            &["base", "label", field],
+        );
+    }
+    tools
+}
+
 fn call(params: &Value) -> Result<Value, String> {
-    if params["name"] != "compile_glb" {
-        return Err("Unknown native tool".into());
+    let name = params["name"].as_str().ok_or("Expected tool name")?;
+    let empty = json!({});
+    let args = params.get("arguments").unwrap_or(&empty);
+    if name == "compile_glb" {
+        let args = Args::deserialize(args).map_err(|e| e.to_string())?;
+        if args.shot {
+            return Err("Native export requires shot:false".into());
+        }
+        return compile(&args.source);
     }
-    let args = Args::deserialize(&params["arguments"]).map_err(|e| e.to_string())?;
-    if args.shot {
-        return Err("Native export requires shot:false".into());
+    let tool = tools()
+        .into_iter()
+        .find(|t| t["name"] == name)
+        .ok_or("Unknown native tool")?;
+    let schema = &tool["inputSchema"];
+    for key in args.as_object().ok_or("Expected arguments object")?.keys() {
+        if schema["properties"].get(key).is_none() {
+            return Err(format!("Unknown {name} argument {key}"));
+        }
     }
-    compile(&args.source)
+    for field in schema["required"].as_array().unwrap() {
+        let key = field.as_str().unwrap();
+        if args.get(key).is_none() {
+            return Err(format!("Missing {key}"));
+        }
+    }
+    project::run(name, args).map_err(|e| e.to_string())
 }
 fn error(id: &Value, code: i32, message: &str) -> Value {
     json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})
@@ -80,9 +159,7 @@ fn rpc(line: &[u8]) -> Option<Value> {
             json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"agentic3d-native","version":env!("CARGO_PKG_VERSION")}})
         }
         "ping" => json!({}),
-        "tools/list" => {
-            json!({"tools":[{"name":"compile_glb","description":"Export a static v1 assembly of boxes, cylinders, cones and spheres as a GLB, without camera or history. Supply inline scene JSON and shot=false.","inputSchema":{"type":"object","properties":{"source":{"type":"string","maxLength":MAX_SOURCE},"shot":{"type":"boolean","const":false}},"required":["source","shot"],"additionalProperties":false}}]})
-        }
+        "tools/list" => json!({"tools":tools()}),
         "tools/call" => match call(params) {
             Ok(v) => json!({"content":[{"type":"text","text":v.to_string()}]}),
             Err(e) => json!({"isError":true,"content":[{"type":"text","text":e}]}),
@@ -113,20 +190,42 @@ fn serve() -> io::Result<()> {
         }
     }
 }
+fn read_input(limit: usize) -> Result<String, String> {
+    let mut data = String::new();
+    io::stdin()
+        .take(limit as u64 + 1)
+        .read_to_string(&mut data)
+        .map_err(|e| e.to_string())?;
+    if data.len() > limit {
+        return Err("Input too large".into());
+    }
+    Ok(data)
+}
+
 fn main() -> Result<(), String> {
     let args = env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
         [] => serve().map_err(|e| e.to_string()),
         [cmd] if cmd == "compile_glb" => {
-            let mut source = String::new();
-            io::stdin()
-                .take(MAX_SOURCE as u64 + 1)
-                .read_to_string(&mut source)
-                .map_err(|e| e.to_string())?;
+            let source = read_input(MAX_SOURCE)?;
             println!("{}", compile(&source)?);
             Ok(())
         }
-        _ => Err("Use agentic3d for MCP stdio or agentic3d compile_glb < scene.json".into()),
+        [cmd] if cmd == "help" => {
+            println!("{}", json!({"tools":tools()}));
+            Ok(())
+        }
+        [cmd] | [cmd, _] => {
+            let input = match args.get(1).map(String::as_str) {
+                Some("-") => read_input(2 * MAX_SOURCE + 4096)?,
+                Some(raw) => raw.to_owned(),
+                None => "{}".to_owned(),
+            };
+            let args = serde_json::from_str::<Value>(&input).map_err(|e| e.to_string())?;
+            println!("{}", call(&json!({"name":cmd,"arguments":args}))?);
+            Ok(())
+        }
+        _ => Err("Use agentic3d help or agentic3d TOOL '[JSON object]'".into()),
     }
 }
 #[cfg(test)]
