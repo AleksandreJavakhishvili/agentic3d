@@ -1,3 +1,4 @@
+// With inertial support, timeScales:[1.125,1.25] permits slower retries after a support failure.
 // fit.summary.rangesMm.reference and .window give {x,y,z} peak-to-peak travel.
 // retryWithoutFade:true allows a failed displacement comparison to retry with fade:0.
 // Print fit.summary for concise JSON evidence of travel, geometry errors by kind,

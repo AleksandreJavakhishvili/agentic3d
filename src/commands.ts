@@ -1,5 +1,5 @@
 import { motionSummary } from './motion-summary.js'
-import { compareGlbMotion, compareMotionShape } from './compare-motion.js'
+import { compareGlbMotion, comparisonShape } from './compare-motion.js'
 import { smoothMotion, smoothMotionShape } from './smooth-motion.js'
 import { fitExcursion, fitExcursionShape } from './fit-excursion.js'
 import { routeLimb, routeLimbShape } from './characters/route-limb.js'
@@ -1015,7 +1015,7 @@ export const commands = {
       referenceRevision: revision,
       referenceMotion: bakeSchema,
       motion: bakeSchema,
-      ...compareMotionShape,
+      ...comparisonShape,
       summaryOnly,
     },
     async (

@@ -16,6 +16,7 @@ export async function pairedPlayer({
   cameraX = 0.48,
   fit = false,
   center = balance ? 0.208 : 0.186,
+  seconds = 2,
   still = walk ? 18 : 12,
 }) {
   const folder = mkdtempSync(join(tmpdir(), 'paired-'))
@@ -152,7 +153,7 @@ Object.assign(window,{T,GLTFLoader})`,
       },
       { files: data, walk, balance, series, half, cameraX, center, fit },
     )
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < 24 * seconds; i++) {
       await page.evaluate((t) => window.show(t), i / 24)
       const png = await page.screenshot({ path: join(folder, i + '.png') })
       if (i === still) writeFileSync(preview, png)

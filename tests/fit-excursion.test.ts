@@ -308,3 +308,78 @@ test('retry a faded edit under the same comparison, geometry and attempt limits'
   assert.equal(stored.sha256, fit.sha256)
   assert.equal(saved.sha256, fit.sha256)
 })
+
+test('support retries preserve the gain and remap contacts, waypoints, extra poses and source comparisons', async (t) => {
+  const support = {
+    objects: ['fixed'],
+    planeZ: -0.5,
+    loads: [{ object: 'slide', kg: 1 }],
+    rates: [4, 8],
+    inertial: { gravityMmS2: [0, 0, -200] as [number, number, number], staticFriction: 0.6 },
+  }
+  const checks = [
+    { objects: ['marker', 'slide'], end: 1 },
+    { objects: ['marker'], start: 1, gain: 0.5 },
+  ]
+  const locked = {
+    ...input,
+    motion: { fps: 4, extraTimes: [0.0625, 0.125] },
+    compare: { checks, grid: 'both' as const, substeps: 2 },
+    geometry: {
+      ...input.geometry,
+      contacts: [{ object: 'fixed', start: 0.5, end: 1.25 }],
+      waypoints: [{ object: 'slide', time: 1.5, centerMm: [0, 0, 5] as [number, number, number] }],
+    },
+    support,
+    maxAttempts: 3,
+  }
+  const args = { ...locked, timeScales: [2, 2] }
+  const rejected = await fitExcursionGlb(scene, locked)
+  assert(!rejected.bytes && rejected.summary.reason === 'support')
+  const fit = await fitExcursionGlb(scene, args)
+  assert.deepEqual(
+    fit.trials.map((t) => t.reason),
+    ['ratio', 'support', undefined],
+  )
+  assert(fit.bytes && fit.audit && fit.changes)
+  assert.deepEqual(fit, await fitExcursionGlb(scene, args, wasm))
+  assert.equal(fit.summary.timeScale, 2)
+  assert.equal(fit.changes.animation.duration, 4)
+  assert.deepEqual(fit.options.motion.extraTimes, [0.125])
+  assert.equal(fit.audit.results.find((r) => r.kind === 'waypoint')?.time, 3)
+  assert.equal(fit.audit.results.find((r) => r.kind === 'contact')?.start, 1)
+  assert.deepEqual(
+    fit.summary.support?.map((r) => r.sampleCount),
+    [15, 31],
+  )
+  assert.deepEqual(fit.bytes, await glb(evaluate({ ...scene, ...fit.changes }), fit.options))
+  const original = await glb(evaluate(scene), { motion: locked.motion, shot: false })
+  await assert.rejects(compareGlbMotion(original, fit.bytes, { checks }), /timeScale/)
+  await assert.rejects(compareGlbMotion(original, fit.bytes, { checks, timeScale: 1.5 }), /timeScale/)
+  for (const override of [{ maxAttempts: 2 }, { support: { ...support, rates: [4, 8, 16] } }]) {
+    const miss = await fitExcursionGlb(scene, { ...args, ...override })
+    assert(!miss.bytes && !miss.passed && !miss.changes)
+  }
+  await assert.rejects(fitExcursionGlb(scene, { ...args, support: undefined }), /inertial/)
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision: base } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Slide',
+    scene,
+  })
+  const command = { ...args, base, label: 'Slow', preview: false }
+  const miss = await studio.call('fit_excursion', { ...command, maxAttempts: 2 })
+  assert(!miss.committed && miss.revision === base)
+  const saved = await studio.call('fit_excursion', command)
+  assert(saved.committed && saved.sha256 === fit.sha256)
+  const report = await studio.call('compare_motion', {
+    ...locked.compare,
+    referenceRevision: base,
+    referenceMotion: locked.motion,
+    motion: saved.options.motion,
+    timeScale: 2,
+  })
+  assert.deepEqual(report.results, fit.trials.at(-1)?.comparison?.results)
+  assert.equal(report.sha256, saved.sha256)
+})

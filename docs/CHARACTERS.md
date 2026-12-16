@@ -283,6 +283,12 @@ Read `fit.summary.rangesMm.reference` and `fit.summary.rangesMm.window` for the 
 
 A fade can match the peak travel while missing the requested intermediate positions. Use `fade: 0` when uniform scaling is required. If tapering is preferred but optional, set `retryWithoutFade: true` with a pose or center comparison. On a failed comparison overlapping the edit, the fitter can retry a non-unit gain with zero fade. Remaining probes use zero fade. The retry counts toward `maxAttempts` and must satisfy the same checks. A failed fit returns no delivery or revision. Inspect each trial’s `fade` or the selected `summary.fade`. See the [two recovery examples](../benchmarks/reports/README.md#recovering-from-a-rejected-edit).
 
+### Allow a longer motion after a support failure
+
+For an authored clip with flexible timing, add `timeScales: [1.125, 1.25]` to `fit_excursion` or its SDK equivalent alongside inertial `support`. Omit it to keep timing fixed. A candidate that fails support can retry the same gain at increasing duration factors. The engine starts each retry from the same edited tracks. All gains, fade retries and timing retries share `maxAttempts`. It returns the first passing candidate. The scene must use the full authored duration without a simulation clock. Keep the longest clip within 60 seconds and at most 600 samples per requested support rate.
+
+The bake fps and observation rates stay fixed. The engine remaps contacts, excursion windows, waypoints and additional bake keys. It checks any requested comparisons at matching reference phases. Use `fit.summary.timeScale ?? 1` for the selected factor and `fit.options` for re-export. Support observations use playback seconds. Sampling phase can affect finite-difference acceleration. The [robot timing example](../benchmarks/reports/timing/README.md) tests extra observation rates and reproduces a failure missed by a sparse grid.
+
 ### Keep linked limbs attached during a revision
 
 For a planted character or mechanical linkage, add `solve` to `fitExcursion` or `fit_excursion`. Use `fade: 0` for a uniform correction. In the [robot example](../benchmarks/sway/reduction/solve.mjs) one body track drives two legs.
@@ -330,7 +336,7 @@ For agent responses, print `fit.summary` or call `motionSummary(report)` on a pl
 
 Each group reports its rule count and largest error in mm. Bend and projection groups also include the minimum measured distance. Failed groups identify the first failing object and time in seconds, which can differ from the largest error when tolerances vary. Sample counts refer to the full grid. Individual windows can cover fewer times. A rejected fit summarizes the closest measured ratio, with ties going to the earlier attempt. Only checks reached by that attempt appear. Use detailed results for individual windows and excursion distances.
 
-Both files need equal positive duration and matching named indexed rigid meshes with corresponding local axes. The default grid combines reference keys with every rule boundary. Set `grid: 'both'` to include added delivery keys and `substeps` up to 120 to subdivide each interval. Limits are 128 groups, 512 object windows, 256 objects, 4096 times and 76800 object-time pairs. Samples may miss changes between them. Matching bounds do not establish mesh or material identity. See the [mechanical example](../benchmarks/feeder/README.md).
+Both files need matching named indexed rigid meshes with corresponding local axes. By default their positive durations must match. For a uniformly retimed export, pass `timeScale` to `compareGlbMotion` or `compare_motion` with the expected delivery duration divided by reference duration. The engine checks this ratio and maps corresponding phases using both GLB endpoints. Windows, worst times and first failures use reference seconds. Local timing changes require a different mapping. The default grid combines reference keys with every rule boundary. Set `grid: 'both'` to include added delivery keys and `substeps` up to 120 to subdivide each interval. Limits are 128 groups, 512 object windows, 256 objects, 4096 times and 76800 object-time pairs. Samples may miss changes between them. Matching bounds do not establish mesh or material identity. See the [mechanical example](../benchmarks/feeder/README.md).
 
 ### Check which way a joint bends
 

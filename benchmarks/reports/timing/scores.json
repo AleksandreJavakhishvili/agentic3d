@@ -1,0 +1,293 @@
+{
+  "minMarginMm": 24,
+  "initial": [
+    {
+      "hz": 24,
+      "sampleCount": 47,
+      "passed": true,
+      "failures": 0,
+      "firstFailure": null,
+      "minimumMarginMm": 24.678147858319395
+    },
+    {
+      "hz": 48,
+      "sampleCount": 95,
+      "passed": true,
+      "failures": 0,
+      "firstFailure": null,
+      "minimumMarginMm": 24.59343331126499
+    },
+    {
+      "hz": 120,
+      "sampleCount": 239,
+      "passed": true,
+      "failures": 0,
+      "firstFailure": null,
+      "minimumMarginMm": 24.00133782169287
+    },
+    {
+      "hz": 235,
+      "sampleCount": 469,
+      "passed": false,
+      "failures": 2,
+      "firstFailure": 0.48936170212765956,
+      "minimumMarginMm": 23.737211383502697
+    },
+    {
+      "hz": 238,
+      "sampleCount": 475,
+      "passed": false,
+      "failures": 3,
+      "firstFailure": 0.4789915966386555,
+      "minimumMarginMm": 23.158234254548674
+    },
+    {
+      "hz": 239,
+      "sampleCount": 477,
+      "passed": false,
+      "failures": 4,
+      "firstFailure": 0.4686192468619247,
+      "minimumMarginMm": 23.33937601606125
+    }
+  ],
+  "intermediate": [
+    {
+      "hz": 24,
+      "sampleCount": 53,
+      "passed": true,
+      "failures": 0,
+      "firstFailure": null,
+      "minimumMarginMm": 26.07342007666188
+    },
+    {
+      "hz": 48,
+      "sampleCount": 107,
+      "passed": true,
+      "failures": 0,
+      "firstFailure": null,
+      "minimumMarginMm": 25.764671626869827
+    },
+    {
+      "hz": 120,
+      "sampleCount": 269,
+      "passed": true,
+      "failures": 0,
+      "firstFailure": null,
+      "minimumMarginMm": 25.631246121447784
+    },
+    {
+      "hz": 235.11111111111111,
+      "sampleCount": 528,
+      "passed": true,
+      "failures": 0,
+      "firstFailure": null,
+      "minimumMarginMm": 25.005059808254313
+    },
+    {
+      "hz": 238.22222222222223,
+      "sampleCount": 535,
+      "passed": false,
+      "failures": 1,
+      "firstFailure": 0.5625,
+      "minimumMarginMm": 23.9295550068626
+    },
+    {
+      "hz": 239.11111111111111,
+      "sampleCount": 537,
+      "passed": true,
+      "failures": 0,
+      "firstFailure": null,
+      "minimumMarginMm": 24.880217439123427
+    }
+  ],
+  "sparse": {
+    "fps": 96,
+    "minMarginMm": 18,
+    "fit": [
+      {
+        "hz": 24,
+        "sampleCount": 59,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "minimumMarginMm": 26.8024289864681
+      },
+      {
+        "hz": 48,
+        "sampleCount": 119,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "minimumMarginMm": 26.4333144831705
+      },
+      {
+        "hz": 120,
+        "sampleCount": 299,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "minimumMarginMm": 24.551180346130277
+      },
+      {
+        "hz": 239.2,
+        "sampleCount": 597,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "minimumMarginMm": 19.45054874820801
+      }
+    ],
+    "missed": {
+      "hz": 235,
+      "marginMm": 17.471883251597934
+    }
+  },
+  "accepted": {
+    "passed": true,
+    "attempts": 5,
+    "gain": 0.72,
+    "fade": 0,
+    "timeScale": 1.25,
+    "referenceMm": 42.00051879882815,
+    "travelMm": 30.24012756347655,
+    "ratio": 0.7199941436037754,
+    "rangesMm": {
+      "reference": {
+        "x": 30,
+        "y": 12.000165340068628,
+        "z": 42.00051879882815
+      },
+      "window": {
+        "x": 21.60000038146973,
+        "y": 8.640040187325207,
+        "z": 30.24012756347655
+      }
+    },
+    "geometry": {
+      "passed": true,
+      "sampleCount": 4801,
+      "checks": {
+        "link": {
+          "rules": 4,
+          "maxErrorMm": 0.00178205914852122
+        },
+        "planted": {
+          "rules": 6,
+          "maxErrorMm": 0
+        },
+        "loop": {
+          "rules": 26,
+          "maxErrorMm": 0
+        },
+        "excursion": {
+          "rules": 2,
+          "maxErrorMm": 0
+        },
+        "bend": {
+          "rules": 2,
+          "maxErrorMm": 1.5407439555097887e-30,
+          "minBendMm": -1.5407439555097887e-30
+        }
+      }
+    },
+    "comparison": {
+      "passed": true,
+      "sampleCount": 49,
+      "checks": {
+        "pose": {
+          "rules": 26,
+          "maxErrorMm": 0.000024078996284894694
+        },
+        "center": {
+          "rules": 1,
+          "maxErrorMm": 0.00001041781834180478
+        },
+        "basis": {
+          "rules": 1,
+          "maxErrorMm": 0.000009422363119196877
+        }
+      }
+    },
+    "support": [
+      {
+        "hz": 24,
+        "sampleCount": 59,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "minimumMarginMm": 26.84078673123594
+      },
+      {
+        "hz": 48,
+        "sampleCount": 119,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "minimumMarginMm": 26.751033814152514
+      },
+      {
+        "hz": 120,
+        "sampleCount": 299,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "minimumMarginMm": 25.881675027891106
+      },
+      {
+        "hz": 235.2,
+        "sampleCount": 587,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "minimumMarginMm": 24.64954616566865
+      },
+      {
+        "hz": 238,
+        "sampleCount": 594,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "minimumMarginMm": 25.18826685024576
+      },
+      {
+        "hz": 239.2,
+        "sampleCount": 597,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "minimumMarginMm": 25.593797011930405
+      }
+    ]
+  },
+  "playback": {
+    "tracks": 12,
+    "validationWarnings": 0,
+    "durationS": 2.5,
+    "bytes": 156528,
+    "sha256": "a405678c846f95abe26553c57eaf7fecb7735911bea40b45e53a47752097de59",
+    "bodyTargetMm": 0.00000551708622288565,
+    "yawTargetDeg": 5.662111348669896e-7,
+    "restCenterMm": 8.689635541710323e-14,
+    "restBoundsMm": 6.355287432313019e-14,
+    "sizeMm": 8.526512829121202e-14,
+    "bodyAttachmentMm": 6.135506694409735e-14,
+    "faceAttachmentMm": 7.964068616733058e-14,
+    "plantDriftMm": 0,
+    "backwardKneeMm": 0,
+    "linkGapMm": 0.0017820593402174832,
+    "bakedGapMm": 0.001228326829104317,
+    "kneeSpeedMmS": 111.3136935726655,
+    "loopVertexMm": 0,
+    "failedContactSamples": 0,
+    "sampleCount": 4801,
+    "bodyMaxMm": 0.00001106976625178702,
+    "firstBoundsMm": 0.000023463397488864332
+  },
+  "additional": {
+    "count": 216,
+    "worst": {
+      "hz": 235,
+      "marginMm": 24.64954616566865
+    }
+  }
+}

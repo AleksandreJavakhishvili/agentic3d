@@ -5,7 +5,7 @@ import { AnimationMixer, LoopOnce, Vector3, Box3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { score } from './score.mjs'
 const file = (s) => fileURLToPath(new URL(s, import.meta.url))
-async function sample(bytes) {
+async function sample(bytes, timeScale = 1) {
   const { scene, animations } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
   const mixer = new AnimationMixer(scene)
   const action = mixer.clipAction(animations[0]).setLoop(LoopOnce, 1).play()
@@ -15,7 +15,7 @@ async function sample(bytes) {
     if (o.isMesh) meshes.push(o)
   })
   return Array.from({ length: 49 }, (_, i) => {
-    mixer.setTime(i / 24)
+    mixer.setTime((timeScale * i) / 24)
     scene.updateMatrixWorld(true)
     const bounds = new Map(meshes.map((m) => [m.name, new Box3().setFromObject(m, true)]))
     const eyes = bounds
@@ -30,13 +30,13 @@ const doc = (b) => JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)))
 const original = readFileSync(file('agentic3d/result.glb'))
 const source = await sample(original)
 
-export async function checkRevision(path, gain, fps = 24) {
+export async function checkRevision(path, gain, fps = 24, timeScale = 1) {
   const rest = [0, 0, 200]
   const poses = [rest, [-30, 12, 158], rest, [30 * gain, 12 * gain, 200 - 42 * gain], rest]
-  const result = await score(path, poses, fps)
+  const result = await score(path, poses, fps, timeScale)
   const bytes = readFileSync(path)
   assert.deepEqual(doc(bytes).materials, doc(original).materials)
-  const frames = await sample(bytes)
+  const frames = await sample(bytes, timeScale)
   let bodyMaxMm = 0,
     firstBoundsMm = 0
   for (const [i, { bounds, body }] of frames.entries()) {

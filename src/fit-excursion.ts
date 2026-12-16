@@ -1,8 +1,10 @@
+import { balanceExportShape, retimeAnimation } from './balance-export.js'
 import { motionSummary } from './motion-summary.js'
 import { compareGlbMotion, compareMotionShape } from './compare-motion.js'
 import { resampleControls } from './smooth-motion.js'
 import { chainTargets, chainMotionShape, ChainReachError, solveChains } from './chain-motion.js'
 import { z } from 'zod'
+import { sampleTimes } from './clip.js'
 import { timeWindow } from './animation-clock.js'
 import { optimizeMotionShape, observeSupportRates, rotationSubjects } from './optimize-motion.js'
 import { rotationObserver } from './audit-frames.js'
@@ -47,6 +49,9 @@ export const fitExcursionShape = {
     .describe(
       'If a scaled edit fails comparison, retry without edge fading within the same attempt budget. All checks remain required.',
     ),
+  timeScales: balanceExportShape.timeScales.describe(
+    'After failed inertial support, retry the whole motion at these duration multipliers above 1 in ascending order. All trials share maxAttempts. Omit to lock timing.',
+  ),
   maxAttempts: z.int().min(1).max(16).default(8),
   motion: bakeSchema,
   smooth: z
@@ -129,6 +134,7 @@ function prepare(
 
 type Ranges = Record<'x' | 'y' | 'z', number>
 type Attempt = {
+  timeScale?: number
   rangesMm?: { reference: Ranges; window: Ranges }
   fade: number
   gain: number
@@ -159,6 +165,23 @@ function nextGain(trials: Attempt[], target: number) {
   for (const n of first > target ? [0, 2, 4] : [2, 4, 0]) if (fresh(n)) return n
   const { a, b } = gaps.sort((x, y) => y.b.gain - y.a.gain - (x.b.gain - x.a.gain))[0]
   return (a.gain + b.gain) / 2
+}
+
+// A requested extra pose can land exactly on a regular key after retiming.
+// Keep it once, using the same float precision as the GLB stream.
+function stretchBake(motion: Settings['motion'], duration: number, factor: number): Settings['motion'] {
+  const { extraTimes, ...regular } = motion
+  if (!extraTimes) return { ...regular, duration }
+  const used = new Set(sampleTimes(duration, motion.fps).map(Math.fround))
+  const extras = extraTimes
+    .map((t) => t * factor)
+    .filter((t) => {
+      const key = Math.fround(t)
+      if (used.has(key)) return false
+      used.add(key)
+      return true
+    })
+  return { ...regular, duration, ...(extras.length && { extraTimes: extras }) }
 }
 
 export async function fitExcursion(
@@ -201,6 +224,15 @@ export async function fitExcursionGlb(
   if (Math.max(reference.end, window.end) > Math.min(animation.duration, motion.duration ?? Infinity))
     throw Error('Both windows must fit within the exported animation')
   const { solve, controls, support, smooth } = settings
+  const scales = [...new Set(settings.timeScales)].sort((a, b) => a - b)
+  if (scales.length) {
+    if (!support?.inertial) throw Error('Timing retries require inertial support checks')
+    if (scene.physics || (motion.duration ?? animation.duration) !== animation.duration)
+      throw Error('Timing retries require a full authored clip without a simulation clock')
+    const longest = animation.duration * scales.at(-1)!
+    if (longest > 60 || support.rates.some((hz) => Math.round(Math.fround(longest) * hz) >= 600))
+      throw Error('Timing retries must fit within 60 seconds and 600 support samples per rate')
+  }
   const driven = chainTargets(solve ?? [])
   if (controls.some((t) => driven.has(t))) throw Error('Cannot fit a control driven by a chain')
   const targets = [...controls, ...driven]
@@ -222,7 +254,7 @@ export async function fitExcursionGlb(
   const rotating = rotationSubjects(support)
   const chains = [...(geometry?.chains ?? []), ...(solve ?? []).map((c) => c.parts)]
   const adjust = prepare(animation, settings, module)
-  const options = { shot: false, motion, ...(interchange && { interchange }) }
+  const originalOptions = { shot: false, motion, ...(interchange && { interchange }) }
   const excursions = [reference, window].map((interval) => ({
     ...interval,
     object,
@@ -243,6 +275,7 @@ export async function fitExcursionGlb(
       ...(trial.reason && { reason: trial.reason }),
       gain: trial.gain,
       fade: trial.fade,
+      ...(trial.timeScale && { timeScale: trial.timeScale }),
       referenceMm: trial.referenceMm,
       travelMm: trial.travelMm,
       ratio: trial.ratio,
@@ -256,10 +289,11 @@ export async function fitExcursionGlb(
   let fade = settings.fade
   let retryGain: number | undefined
   let restart = 0
-  for (let i = 0; i < settings.maxAttempts; i++) {
+  for (let i = 0; trials.length < settings.maxAttempts; i++) {
     // Gain estimates made with a different fade no longer bracket this curve.
     // The unchanged first trial is shared by both searches.
-    const gain = retryGain ?? nextGain(restart ? [trials[0], ...trials.slice(restart)] : trials, ratio)
+    const probes = (restart ? [trials[0], ...trials.slice(restart)] : trials).filter((t) => !t.timeScale)
+    const gain = retryGain ?? nextGain(probes, ratio)
     retryGain = undefined
     let candidate = i ? adjust(gain, fade) : animation
     if (!candidate) {
@@ -279,117 +313,155 @@ export async function fitExcursionGlb(
     if (smooth)
       candidate = resampleControls({ ...scene, animation: candidate }, motion.fps, targets, module)
         .changes.animation
-    const frame = evaluate({ ...scene, animation: candidate })
-    if (rotating.length && !frame.scene.physics)
-      rotationObserver(frame.scene, rotating, bakeTimes(bakeSettings(frame.scene, motion)), false)
-    const bytes = await glb(frame, options)
-    const audit = await auditGlbMotion(
-      bytes,
-      { ...geometry, chains, excursions: [...excursions, ...(geometry?.excursions ?? [])] },
-      module,
-    )
-    const [source, edited] = audit.results.filter((r) => r.excursion)
-    const rangesMm = { reference: source.rangesMm!, window: edited.rangesMm! }
-    const base = rangesMm.reference[axis],
-      travelMm = rangesMm.window[axis]
-    if (!i) {
-      if (base < 1e-6) throw Error('Reference excursion is too small to define a ratio')
-      referenceMm = base
-    }
-    // Periodic interpolation preserves every reference knot but can shift
-    // an extremum between knots. Compare both spans on the same delivery.
-    if (base < 1e-6) {
-      trials.push({
+    const authored = { ...scene, animation: candidate }
+    // Only a support failure unlocks the slower candidates for this gain.
+    const queue = [1]
+    for (const timeScale of queue) {
+      if (trials.length >= settings.maxAttempts) break
+      const slowed = timeScale !== 1
+      const frame = evaluate(slowed ? retimeAnimation(authored, timeScale) : authored)
+      const options = slowed
+        ? {
+            ...originalOptions,
+            motion: stretchBake(motion, frame.scene.animation!.duration, timeScale),
+          }
+        : originalOptions
+      const scaleWindow = <T extends { start: number; end: number }>(w: T) => ({
+        ...w,
+        start: w.start * timeScale,
+        end: w.end * timeScale,
+      })
+      if (rotating.length && !frame.scene.physics)
+        rotationObserver(
+          frame.scene,
+          rotating,
+          bakeTimes(bakeSettings(frame.scene, options.motion)),
+          false,
+        )
+      const bytes = await glb(frame, options)
+      const audit = await auditGlbMotion(
+        bytes,
+        {
+          ...geometry,
+          chains,
+          contacts: geometry?.contacts.map(scaleWindow),
+          waypoints: geometry?.waypoints.map((p) => ({ ...p, time: p.time * timeScale })),
+          excursions: [...excursions, ...(geometry?.excursions ?? [])].map(scaleWindow),
+        },
+        module,
+      )
+      const [source, edited] = audit.results.filter((r) => r.excursion)
+      const rangesMm = { reference: source.rangesMm!, window: edited.rangesMm! }
+      const base = rangesMm.reference[axis],
+        travelMm = rangesMm.window[axis]
+      if (!i && !slowed) {
+        if (base < 1e-6) throw Error('Reference excursion is too small to define a ratio')
+        referenceMm = base
+      }
+      // Periodic interpolation preserves every reference knot but can shift
+      // an extremum between knots. Compare both spans on the same delivery.
+      if (base < 1e-6) {
+        trials.push({
+          ...(slowed && { timeScale }),
+          fade,
+          gain,
+          referenceMm: base,
+          rangesMm,
+          ratio: null,
+          travelMm,
+          passed: false,
+          reason: 'reference too small',
+        })
+        continue
+      }
+      const measured = travelMm / base
+      const reason =
+        !smooth && Math.abs(base - referenceMm) > 1e-6
+          ? 'reference changed'
+          : Math.abs(measured - ratio) > tolerance
+            ? 'ratio'
+            : !audit.passed
+              ? 'geometry'
+              : undefined
+      const trial: Attempt = {
+        ...(slowed && { timeScale }),
         fade,
         gain,
-        referenceMm: base,
+        ratio: measured,
         rangesMm,
-        ratio: null,
+        referenceMm: base,
         travelMm,
-        passed: false,
-        reason: 'reference too small',
-      })
-      continue
-    }
-    const measured = travelMm / base
-    const reason =
-      !smooth && Math.abs(base - referenceMm) > 1e-6
-        ? 'reference changed'
-        : Math.abs(measured - ratio) > tolerance
-          ? 'ratio'
-          : !audit.passed
-            ? 'geometry'
-            : undefined
-    const trial: Attempt = {
-      fade,
-      gain,
-      ratio: measured,
-      rangesMm,
-      referenceMm: base,
-      travelMm,
-      passed: !reason,
-      ...(reason && { reason }),
-    }
-    trials.push(trial)
-    if (!closest || Math.abs(measured - ratio) < Math.abs(closest.ratio! - ratio)) {
-      closest = trial
-      geometrySummary = motionSummary(audit)
-    }
-    if (reason) continue
-    if (settings.compare) {
-      original ??= await glb(evaluate(scene), {
-        ...options,
-        motion: smooth ? { fps: solveRate } : motion,
-      })
-      trial.comparison = await compareGlbMotion(original, bytes, settings.compare, module)
-      if (!trial.comparison.passed) {
-        trial.passed = false
-        trial.reason = 'comparison'
-        if (
-          settings.retryWithoutFade &&
-          fade > 0 &&
-          gain !== 1 &&
-          trial.comparison.results.some(
-            (r) => r.failures && r.mode !== 'basis' && r.start < window.end && r.end > window.start,
-          )
-        ) {
-          fade = 0
-          restart = trials.length
-          retryGain = gain
+        passed: !reason,
+        ...(reason && { reason }),
+      }
+      trials.push(trial)
+      if (!closest || Math.abs(measured - ratio) < Math.abs(closest.ratio! - ratio)) {
+        closest = trial
+        geometrySummary = motionSummary(audit)
+      }
+      if (reason) continue
+      if (settings.compare) {
+        original ??= await glb(evaluate(scene), {
+          ...originalOptions,
+          motion: smooth ? { fps: solveRate } : motion,
+        })
+        trial.comparison = await compareGlbMotion(
+          original,
+          bytes,
+          { ...settings.compare, timeScale },
+          module,
+        )
+        if (!trial.comparison.passed) {
+          trial.passed = false
+          trial.reason = 'comparison'
+          if (slowed) continue
+          if (
+            settings.retryWithoutFade &&
+            fade > 0 &&
+            gain !== 1 &&
+            trial.comparison.results.some(
+              (r) => r.failures && r.mode !== 'basis' && r.start < window.end && r.end > window.start,
+            )
+          ) {
+            fade = 0
+            restart = trials.length
+            retryGain = gain
+          }
+          continue
         }
-        continue
       }
-    }
-    if (support) {
-      trial.observations = await observeSupportRates(bytes, support, module)
-      if (trial.observations.some((r) => !r.passed)) {
-        trial.passed = false
-        trial.reason = 'support'
-        continue
+      if (support) {
+        trial.observations = await observeSupportRates(bytes, support, module)
+        if (trial.observations.some((r) => !r.passed)) {
+          trial.passed = false
+          trial.reason = 'support'
+          if (!slowed) queue.push(...scales)
+          continue
+        }
       }
-    }
-    let view
-    if (visibility) {
-      const sample = stageSampler(frame.scene)
-      view = await auditGlbVisibility(bytes, visibility, module, (t) => sample(t).camera)
-      if (!view.passed) {
-        trial.reason = 'visibility'
-        trial.passed = false
-        continue
+      let view
+      if (visibility) {
+        const sample = stageSampler(frame.scene)
+        view = await auditGlbVisibility(bytes, visibility, module, (t) => sample(t).camera)
+        if (!view.passed) {
+          trial.reason = 'visibility'
+          trial.passed = false
+          continue
+        }
       }
-    }
-    if (trial !== closest) geometrySummary = motionSummary(audit)
-    return {
-      summary: summary(trial),
-      passed: true,
-      bytes,
-      audit,
-      referenceMm: base,
-      trials,
-      options,
-      sha256: audit.sha256,
-      bestCamera: view?.bestIndex,
-      changes: i || smooth ? { animation: candidate } : null,
+      if (trial !== closest) geometrySummary = motionSummary(audit)
+      return {
+        summary: summary(trial),
+        passed: true,
+        bytes,
+        audit,
+        referenceMm: base,
+        trials,
+        options,
+        sha256: audit.sha256,
+        bestCamera: view?.bestIndex,
+        changes: i || smooth || slowed ? { animation: frame.scene.animation! } : null,
+      }
     }
   }
   return {
@@ -399,7 +471,7 @@ export async function fitExcursionGlb(
     audit: null,
     referenceMm,
     trials,
-    options,
+    options: originalOptions,
     changes: null,
   }
 }

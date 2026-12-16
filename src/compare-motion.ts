@@ -35,7 +35,17 @@ export const compareMotionShape = {
     .describe('Sample original keys or both clips’ keys, plus window boundaries.'),
   substeps: z.int().min(1).max(120).default(1),
 }
-const schema = z.strictObject(compareMotionShape)
+export const comparisonShape = {
+  ...compareMotionShape,
+  timeScale: z
+    .number()
+    .positive()
+    .default(1)
+    .describe(
+      'Expected delivery duration divided by reference duration. Checks and reported times use reference seconds.',
+    ),
+}
+const schema = z.strictObject(comparisonShape)
 
 export async function compareGlbMotion(
   reference: Uint8Array,
@@ -43,16 +53,26 @@ export async function compareGlbMotion(
   input: z.input<typeof schema>,
   module?: WebAssembly.Module,
 ) {
-  const { checks, grid, substeps } = schema.parse(input)
+  const { checks, grid, substeps, timeScale } = schema.parse(input)
   const rows = checks.flatMap(({ objects, ...r }) => objects.map((object) => ({ ...r, object })))
   const names = new Set(rows.map((r) => r.object))
   if (names.size > 256 || rows.length > 512)
     throw Error('Compare at most 256 meshes and 512 object windows')
   const a = await decodePlayback(reference, names, module)
   const b = await decodePlayback(delivery, names, module)
-  if (a.duration !== b.duration || !a.duration) throw Error('Expected identical positive clip durations')
+  // Both endpoints are independently rounded to glTF FLOAT. Retain strict
+  // duration equality by default. Map the two actual endpoints exactly.
+  if (
+    !a.duration ||
+    !b.duration ||
+    (timeScale === 1
+      ? a.duration !== b.duration
+      : Math.abs(b.duration - a.duration * timeScale) > b.duration * 2 ** -22)
+  )
+    throw Error('Expected positive clip durations matching timeScale')
+  const scale = b.duration / a.duration
   const keys = new Set(a.keys)
-  if (grid === 'both') for (const t of b.keys) keys.add(t)
+  if (grid === 'both') for (const t of b.keys) keys.add(t === b.duration ? a.duration : t / scale)
   for (const row of rows) {
     const first = Math.fround(row.start),
       last = Math.fround(row.end ?? a.duration)
@@ -76,7 +96,9 @@ export async function compareGlbMotion(
     offset += 12
   }
   for (const clip of [a, b]) {
-    const matrices = clip.capture(times)
+    const matrices = clip.capture(
+      clip === a || scale === 1 ? times : times.map((t) => (t === a.duration ? b.duration : t * scale)),
+    )
     packet.set(matrices, offset)
     offset += matrices.length
   }
@@ -110,6 +132,7 @@ export async function compareGlbMotion(
   return {
     passed: results.every((r) => !r.failures),
     sampleCount: count,
+    ...(timeScale !== 1 && { timeScale }),
     referenceSha256: sha256(reference),
     sha256: sha256(delivery),
     results,

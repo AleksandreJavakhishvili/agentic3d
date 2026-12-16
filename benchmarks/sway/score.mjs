@@ -15,10 +15,12 @@ const original = [
 ]
 export const revisionTargets = [original[0], [-36, 12, 146], original[2], [24, 12, 170], original[4]]
 const up = new Vector3(0, 0, 1)
-export async function score(path, keys = original, fps = 24) {
+export async function score(path, keys = original, fps = 24, timeScale = 1) {
   const hz = fps * 10
+  const duration = 2 * timeScale
+  const steps = duration * hz
   const data = readFileSync(path)
-  const { meshes, pose, animations, issues } = await rigidPlayback(data, parts, fps)
+  const { meshes, pose, animations, issues } = await rigidPlayback(data, parts, fps, duration)
   const center = (k) => meshes[k].center()
   const stats = {
     tracks: animations[0].tracks.length,
@@ -33,22 +35,22 @@ export async function score(path, keys = original, fps = 24) {
   }
   const knees = { left: [], right: [] }
   const contactFailures = new Set()
-  for (let i = 0; i <= 2 * hz; i++) {
+  for (let i = 0; i <= steps; i++) {
     pose(i / hz)
     const body = center('body')
     const head = center('head')
     const eyeLine = center('rightEye').sub(center('leftEye'))
     const yaw = Math.atan2(eyeLine.y, eyeLine.x)
-    if (i % (hz / 2) === 0) {
-      const index = i / (hz / 2)
+    if (i % (steps / 4) === 0) {
+      const index = i / (steps / 4)
       peak('bodyTargetMm', body.distanceTo(new Vector3(...keys[index])))
       peak('yawTargetDeg', Math.abs((yaw * 180) / Math.PI - [0, -20, 0, 20, 0][index]))
     }
     for (const [id, m] of Object.entries(meshes)) {
-      if (i === 2 * hz) peak('loopVertexMm', m.drift())
+      if (i === steps) peak('loopVertexMm', m.drift())
       const part = parts[id]
       const rest = new Vector3(...part.position)
-      if (i === 0 || i === 2 * hz) peak('restCenterMm', m.center().distanceTo(rest))
+      if (i === 0 || i === steps) peak('restCenterMm', m.center().distanceTo(rest))
       if (i === 0)
         peak('restBoundsMm', m.bounds.getSize(new Vector3()).distanceTo(new Vector3(...part.dimensions)))
       const size = m.size()
@@ -92,7 +94,7 @@ export async function score(path, keys = original, fps = 24) {
     }
   }
   stats.failedContactSamples = contactFailures.size
-  stats.sampleCount = 2 * hz + 1
+  stats.sampleCount = steps + 1
   return stats
 }
 if (process.argv[1] === fileURLToPath(file('score.mjs'))) {

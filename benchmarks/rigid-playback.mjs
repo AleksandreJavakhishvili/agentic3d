@@ -39,15 +39,18 @@ function inspect(scene, name) {
     drift: () => points.reduce((m, v, i) => Math.max(m, rest[i].distanceTo(world(v))), 0),
   }
 }
-export async function rigidPlayback(data, parts, fps) {
+export async function rigidPlayback(data, parts, fps, duration = 2) {
   const { issues } = await validator.validateBytes(data)
   if (issues.numErrors) throw Error(JSON.stringify(issues.messages.slice(0, 3)))
   const { scene, animations } = await new GLTFLoader().parseAsync(Uint8Array.from(data).buffer, '')
   if (animations.length !== 1 || !animations[0].tracks.length)
     throw Error('Expected one clip, got ' + animations.length)
   for (const track of animations[0].tracks) {
-    if (track.times.length !== 2 * fps + 1 || track.times.some((v, i) => Math.abs(v - i / fps) > 1e-6))
-      throw Error('Expected two seconds sampled at ' + fps + ' fps on ' + track.name)
+    if (
+      track.times.length !== duration * fps + 1 ||
+      track.times.some((v, i) => Math.abs(v - i / fps) > 1e-6)
+    )
+      throw Error('Expected ' + duration + ' seconds sampled at ' + fps + ' fps on ' + track.name)
   }
   const mixer = new AnimationMixer(scene)
   const action = mixer.clipAction(animations[0]).setLoop(LoopOnce, 1)
