@@ -43,3 +43,37 @@ node benchmarks/sway/view.mjs /tmp/sway.mp4
 The original artist scripts are archived for review. Run them in copies of the respective folders to preserve the measured files. The [Agentic3D script](agentic3d/generate.mjs) uses the original flat-node layout for its own checks and should run with commit 589fb82 from the artist folder using `node --import tsx generate.mjs`. Use the re-export command above for current builds. The [Blender script](blender/sway.py) runs with `blender -b --factory-startup -P sway.py` and regenerates the editable blend file locally. Blender is only needed to rerun that artist's script. Timing and token totals require new agent tasks to repeat.
 
 The [matched revision](revision/README.md) measures how two fresh agents changed squat depth and verified the delivered animation.
+
+## Repeated Agentic3D revisions
+
+Four fresh agents used the same model, [starting project](agentic3d/result.json) and [revision brief](revision/brief.txt). A wrote custom leg calculations. B received a usage example for the new `animateChains` helper. The agents chose their own internal checks. Both approaches ran on a shared machine with overlapping tasks.
+
+| Run | Approach | Total tokens | Agent seconds | Worst link error (mm) |
+|---|---|---:|---:|---:|
+| A1 | Custom | 165,659 | 72.548 | 0.07932 |
+| B1 | Helper | 105,937 | 42.216 | 0.07775 |
+| A2 | Custom | 135,729 | 63.759 | 0.07775 |
+| B2 | Helper | 125,174 | 53.830 | 0.07775 |
+
+Three.js playback at 481 instants per exported GLB found zero plant drift and loop error in all four clips. The helper took 96.046 summed agent seconds versus 136.307 and 231,111 total tokens versus 301,388 including cached input. Uncached input fell 17.7% and output fell 26.2%. These figures include the effect of the usage hint. Two pairs on one robot give limited evidence about other tasks or tools. Time excludes development, launching agents and independent scoring. The [aggregate counters](trials.json) include illustrative cost scenarios with rates of 1, 0.1 and 5 per million uncached input, cached input and output tokens respectively.
+
+![First pair at the same playback time](trial.png)
+
+From the studio root, recheck the archived GLB hashes and playback and render the first pair with Chrome and ffmpeg.
+
+```sh
+node benchmarks/sway/trials.mjs
+node benchmarks/sway/view.mjs --trial /tmp/trial.mp4
+```
+
+To regenerate in a disposable checkout after building, run the commands below. The scripts replace measured files. Timing and usage require fresh agents. To collect their counters pass four session log paths to `trials.mjs` in A1, B1, A2, B2 order. Keep session logs private.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+cd benchmarks/sway
+for run in a1 b1 a2 b2; do cp agentic3d/result.json "$run/start.json"; done
+(cd a1 && node --import tsx scripts/generate.mts)
+(cd b1 && node --import tsx generate.mjs)
+(cd a2 && node --import tsx scripts/generate.mjs)
+(cd b2 && node --import tsx generate.mjs)
+```

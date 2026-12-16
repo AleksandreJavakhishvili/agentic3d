@@ -1,59 +1,8 @@
 //! Local mm root, joint, tip, target, pole, blend, dimensions, then normalized xyz triples.
-use crate::geometry::{add, cross, length, multiply, normalized, rotate, sub, vec3, Q, V};
-
-fn unit(q: Q) -> Q {
-    let d = q.iter().map(|x| x * x).sum::<f64>().sqrt();
-    q.map(|x| x / d)
-}
-fn arc(a: V, b: V) -> Q {
-    let [x, y, z] = cross(a, b);
-    let w = 1. + crate::dot(&a, &b);
-    if w < 1e-14 {
-        let [x, y, z] = normalized(cross(
-            a,
-            if a[0].abs() < 0.9 {
-                [1., 0., 0.]
-            } else {
-                [0., 1., 0.]
-            },
-        ));
-        return [x, y, z, 0.];
-    }
-    unit([x, y, z, w])
-}
-
-// Compose intrinsic XYZ rotations in degrees, as for authored part poses.
-fn xyz_rotation(degrees: V) -> Q {
-    let [(sx, cx), (sy, cy), (sz, cz)] = degrees.map(|v| libm::sincos(v.to_radians() * 0.5));
-    multiply(
-        multiply([sx, 0., 0., cx], [0., sy, 0., cy]),
-        [0., 0., sz, cz],
-    )
-}
-
-// The rows of the inverse rotation are the unit columns of the part matrix.
-// Choose the largest component to remain well-conditioned near a half turn.
-fn inverse_frame(m: [V; 3]) -> Q {
-    let d = [m[0][0], m[1][1], m[2][2]];
-    let trace = d[0] + d[1] + d[2];
-    if trace > 0. {
-        return unit([
-            m[2][1] - m[1][2],
-            m[0][2] - m[2][0],
-            m[1][0] - m[0][1],
-            1. + trace,
-        ]);
-    }
-    let i = (0..3).max_by(|&i, &j| d[i].total_cmp(&d[j])).unwrap();
-    let j = (i + 1) % 3;
-    let k = (i + 2) % 3;
-    let mut q = [0.; 4];
-    q[i] = 1. + d[i] - d[j] - d[k];
-    q[j] = m[i][j] + m[j][i];
-    q[k] = m[i][k] + m[k][i];
-    q[3] = m[k][j] - m[j][k];
-    unit(q)
-}
+use crate::geometry::{
+    add, arc, cross, frame_axes, inverse_frame, length, multiply, normalized, rotate, sub, unit,
+    vec3, xyz_rotation, Q,
+};
 
 // XYZ degrees, tip blend length (zero for automatic), world flag, then
 // the skin_world_v1 packet. For local targets the matrix is unused.
@@ -91,24 +40,9 @@ fn placed(packet: &mut [f64], end: Option<(Q, f64)>) -> i32 {
     let (header, p) = packet.split_at_mut(17);
     let m = &header[1..];
     let offset = sub(vec3(&p[9..]), vec3(&m[12..]));
-    let mut axes = [[0.; 3]; 3];
-    for i in 0..3 {
-        let axis = vec3(&m[4 * i..]);
-        let scale = length(axis);
-        if scale == 0. || !scale.is_finite() {
-            return -1;
-        }
-        axes[i] = axis.map(|v| v / scale);
-        if axes[..i]
-            .iter()
-            .any(|a| crate::dot(a, &axes[i]).abs() > 1e-6)
-        {
-            return -1;
-        }
-    }
-    if end.is_some() && crate::dot(&axes[2], &cross(axes[0], axes[1])) <= 0. {
+    let Some(axes) = frame_axes(m, end.is_some()) else {
         return -1;
-    }
+    };
     let end = end.map(|(q, width)| (multiply(inverse_frame(axes), q), width));
     let target = vec3(&p[9..]);
     p[9..12].copy_from_slice(&axes.map(|axis| crate::dot(&axis, &offset)));

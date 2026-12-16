@@ -14,6 +14,7 @@ const original = [
   [30, 12, 158],
   [0, 0, 200],
 ]
+export const revisionTargets = [original[0], [-36, 12, 146], original[2], [24, 12, 170], original[4]]
 const up = new Vector3(0, 0, 1)
 function position(v) {
   return new Vector3(v.x, -v.z, v.y).multiplyScalar(1000)
@@ -151,9 +152,7 @@ export async function score(path, keys = original) {
 if (process.argv[1] === fileURLToPath(file('score.mjs'))) {
   const revision = process.argv.includes('--revision')
   const prefix = revision ? 'revision/' : ''
-  const targets = revision
-    ? [original[0], [-36, 12, 146], original[2], [24, 12, 170], original[4]]
-    : original
+  const targets = revision ? revisionTargets : original
   const results = {}
   for (const id of ['agentic3d', 'blender'])
     results[id] = await score(file(prefix + id + '/result.glb'), targets)

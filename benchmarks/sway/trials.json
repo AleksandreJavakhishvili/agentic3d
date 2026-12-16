@@ -1,0 +1,184 @@
+{
+  "tasks": {
+    "a1": {
+      "counters": {
+        "elapsedMs": 72548,
+        "model": "gpt-6.3-astra",
+        "calls": 9,
+        "records": 10,
+        "input": 163283,
+        "cached": 151532,
+        "uncached": 11751,
+        "output": 2376,
+        "total": 165659
+      },
+      "playback": {
+        "tracks": 12,
+        "validationWarnings": 0,
+        "durationS": 2,
+        "bytes": 83912,
+        "sha256": "a999cd3024277677741925e90b10dbc2b503962d9ef53a39f1a9bc04e5e3c85e",
+        "bodyTargetMm": 6.83608952730234e-14,
+        "yawTargetDeg": 5.662111277615622e-7,
+        "restCenterMm": 8.689635541710323e-14,
+        "restBoundsMm": 6.355287432313019e-14,
+        "sizeMm": 0.0000012155435555882832,
+        "bodyAttachmentMm": 6.135506694409735e-14,
+        "faceAttachmentMm": 7.114303597610951e-14,
+        "plantDriftMm": 0,
+        "backwardKneeMm": 0,
+        "linkGapMm": 0.07931762344617037,
+        "bakedGapMm": 0.000014295351695457622,
+        "kneeSpeedMmS": 153.59619085472553,
+        "loopVertexMm": 0,
+        "failedContactSamples": 0,
+        "sampleCount": 481
+      }
+    },
+    "b1": {
+      "counters": {
+        "elapsedMs": 42216,
+        "model": "gpt-6.3-astra",
+        "calls": 6,
+        "records": 7,
+        "input": 104463,
+        "cached": 94323,
+        "uncached": 10140,
+        "output": 1474,
+        "total": 105937
+      },
+      "playback": {
+        "tracks": 12,
+        "validationWarnings": 0,
+        "durationS": 2,
+        "bytes": 83912,
+        "sha256": "844a496f36a095cfd40a7f153e857e635b0bd41895a0874c8b557592b31b4632",
+        "bodyTargetMm": 6.83608952730234e-14,
+        "yawTargetDeg": 5.662111277615622e-7,
+        "restCenterMm": 8.689635541710323e-14,
+        "restBoundsMm": 6.355287432313019e-14,
+        "sizeMm": 0.0000010030961163920438,
+        "bodyAttachmentMm": 6.135506694409735e-14,
+        "faceAttachmentMm": 7.418283949015283e-14,
+        "plantDriftMm": 0,
+        "backwardKneeMm": 0,
+        "linkGapMm": 0.07774865302013063,
+        "bakedGapMm": 0.00000946630145528825,
+        "kneeSpeedMmS": 159.97776865087687,
+        "loopVertexMm": 0,
+        "failedContactSamples": 0,
+        "sampleCount": 481
+      }
+    },
+    "a2": {
+      "counters": {
+        "elapsedMs": 63759,
+        "model": "gpt-6.3-astra",
+        "calls": 7,
+        "records": 8,
+        "input": 133595,
+        "cached": 120696,
+        "uncached": 12899,
+        "output": 2134,
+        "total": 135729
+      },
+      "playback": {
+        "tracks": 12,
+        "validationWarnings": 0,
+        "durationS": 2,
+        "bytes": 83912,
+        "sha256": "07e34e07a0f28f2c63be784876a30e3e15d366accb28886a5a60d9eb233ee25c",
+        "bodyTargetMm": 6.83608952730234e-14,
+        "yawTargetDeg": 5.662111277615622e-7,
+        "restCenterMm": 8.689635541710323e-14,
+        "restBoundsMm": 6.355287432313019e-14,
+        "sizeMm": 0.0000010030961163920438,
+        "bodyAttachmentMm": 6.135506694409735e-14,
+        "faceAttachmentMm": 7.418283949015283e-14,
+        "plantDriftMm": 0,
+        "backwardKneeMm": 0,
+        "linkGapMm": 0.07774865302013063,
+        "bakedGapMm": 0.00000946630145528825,
+        "kneeSpeedMmS": 159.97776865087687,
+        "loopVertexMm": 0,
+        "failedContactSamples": 0,
+        "sampleCount": 481
+      }
+    },
+    "b2": {
+      "counters": {
+        "elapsedMs": 53830,
+        "model": "gpt-6.3-astra",
+        "calls": 7,
+        "records": 8,
+        "input": 123321,
+        "cached": 113168,
+        "uncached": 10153,
+        "output": 1853,
+        "total": 125174
+      },
+      "playback": {
+        "tracks": 12,
+        "validationWarnings": 0,
+        "durationS": 2,
+        "bytes": 83912,
+        "sha256": "9579e0cccfb29d7dc3f5052e5c611c24802a1efd7c308cb51a6a49e6b2e6d57c",
+        "bodyTargetMm": 6.83608952730234e-14,
+        "yawTargetDeg": 5.662111277615622e-7,
+        "restCenterMm": 8.689635541710323e-14,
+        "restBoundsMm": 6.355287432313019e-14,
+        "sizeMm": 0.0000010030961163920438,
+        "bodyAttachmentMm": 6.135506694409735e-14,
+        "faceAttachmentMm": 7.418283949015283e-14,
+        "plantDriftMm": 0,
+        "backwardKneeMm": 0,
+        "linkGapMm": 0.07774865302013063,
+        "bakedGapMm": 0.00000946630145528825,
+        "kneeSpeedMmS": 159.97776865087687,
+        "loopVertexMm": 0,
+        "failedContactSamples": 0,
+        "sampleCount": 481
+      }
+    }
+  },
+  "totals": [
+    {
+      "elapsedMs": 136307,
+      "calls": 16,
+      "input": 296878,
+      "cached": 272228,
+      "uncached": 24650,
+      "output": 4510,
+      "total": 301388
+    },
+    {
+      "elapsedMs": 96046,
+      "calls": 13,
+      "input": 227784,
+      "cached": 207491,
+      "uncached": 20293,
+      "output": 3327,
+      "total": 231111
+    }
+  ],
+  "rates": [
+    1,
+    0.1,
+    5
+  ],
+  "costs": {
+    "observed": [
+      0.0744228,
+      0.05767710000000001
+    ],
+    "share": 0.9143391364345045,
+    "matched": [
+      0.07512554326823746,
+      0.05697435673176255
+    ],
+    "cold": [
+      0.319428,
+      0.244419
+    ]
+  }
+}

@@ -59,6 +59,82 @@ pub(super) fn multiply([x, y, z, w]: Q, [a, b, c, d]: Q) -> Q {
     ]
 }
 
+pub(super) fn unit(q: Q) -> Q {
+    let d = q.iter().map(|x| x * x).sum::<f64>().sqrt();
+    q.map(|x| x / d)
+}
+pub(super) fn arc(a: V, b: V) -> Q {
+    let [x, y, z] = cross(a, b);
+    let w = 1. + crate::dot(&a, &b);
+    if w < 1e-14 {
+        let [x, y, z] = normalized(cross(
+            a,
+            if a[0].abs() < 0.9 {
+                [1., 0., 0.]
+            } else {
+                [0., 1., 0.]
+            },
+        ));
+        return [x, y, z, 0.];
+    }
+    unit([x, y, z, w])
+}
+
+// Compose intrinsic XYZ rotations in degrees, as for authored part poses.
+pub(super) fn xyz_rotation(degrees: V) -> Q {
+    let [(sx, cx), (sy, cy), (sz, cz)] = degrees.map(|v| libm::sincos(v.to_radians() * 0.5));
+    multiply(
+        multiply([sx, 0., 0., cx], [0., sy, 0., cy]),
+        [0., 0., sz, cz],
+    )
+}
+
+// The rows of the inverse rotation are the unit columns of the part matrix.
+// Choose the largest component to remain well-conditioned near a half turn.
+pub(super) fn inverse_frame(m: [V; 3]) -> Q {
+    let d = [m[0][0], m[1][1], m[2][2]];
+    let trace = d[0] + d[1] + d[2];
+    if trace > 0. {
+        return unit([
+            m[2][1] - m[1][2],
+            m[0][2] - m[2][0],
+            m[1][0] - m[0][1],
+            1. + trace,
+        ]);
+    }
+    let i = (0..3).max_by(|&i, &j| d[i].total_cmp(&d[j])).unwrap();
+    let j = (i + 1) % 3;
+    let k = (i + 2) % 3;
+    let mut q = [0.; 4];
+    q[i] = 1. + d[i] - d[j] - d[k];
+    q[j] = m[i][j] + m[j][i];
+    q[k] = m[i][k] + m[k][i];
+    q[3] = m[k][j] - m[j][k];
+    unit(q)
+}
+
+pub(super) fn frame_axes(m: &[f64], right_handed: bool) -> Option<[V; 3]> {
+    let mut axes = [[0.; 3]; 3];
+    for i in 0..3 {
+        let axis = vec3(&m[4 * i..]);
+        let scale = length(axis);
+        if scale == 0. || !scale.is_finite() {
+            return None;
+        }
+        axes[i] = axis.map(|v| v / scale);
+        if axes[..i]
+            .iter()
+            .any(|a| crate::dot(a, &axes[i]).abs() > 1e-6)
+        {
+            return None;
+        }
+    }
+    if right_handed && crate::dot(&axes[2], &cross(axes[0], axes[1])) <= 0. {
+        return None;
+    }
+    Some(axes)
+}
+
 // Clip a cyclic polygon against a half-space. Callers supply either a
 // bounded stack buffer (box pairs) or reusable mesh scratch.
 pub(super) fn clip(

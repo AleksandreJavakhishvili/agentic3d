@@ -22,7 +22,7 @@ function keys<T extends z.ZodType>(value: T) {
     .max(1024)
 }
 
-const interpolation = z.enum(['step', 'linear', 'smoothstep']).optional()
+const interpolation = z.enum(['step', 'linear', 'smoothstep', 'smootherstep']).optional()
 const track = z.union([
   z.strictObject({
     target: z.union([
@@ -144,6 +144,7 @@ function linear(a: number, b: number, t: number) {
 
 function progress(u: number, mode?: string) {
   if (mode === 'step') return u >= 1 ? 1 : 0
+  if (mode === 'smootherstep') return u * u * u * (10 + u * (6 * u - 15))
   return mode === 'smoothstep' ? u * u * (3 - 2 * u) : u
 }
 

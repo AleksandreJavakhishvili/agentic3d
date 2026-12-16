@@ -5,8 +5,9 @@ import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-const prefix = process.argv.includes('--revision') ? 'revision/' : ''
-const paths = ['agentic3d/result.glb', 'blender/result.glb']
+const trial = process.argv.includes('--trial')
+const prefix = trial ? '' : process.argv.includes('--revision') ? 'revision/' : ''
+const paths = trial ? ['a1/result.glb', 'b1/result.glb'] : ['agentic3d/result.glb', 'blender/result.glb']
 const data = paths.map((path) =>
   readFileSync(new URL(prefix + path, import.meta.url)).toString('base64'),
 )
@@ -26,7 +27,7 @@ const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsa
 try {
   const page = await browser.newPage({ viewport: { width: 1080, height: 604 } })
   await page.setContent(
-    `<style>body{background:#132433;margin:0;color:#fff;font:600 20px system-ui;display:flex}section{width:540px;text-align:center}header{line-height:64px}canvas{display:block}</style><section><header>Agentic3D</header></section><section><header>Blender</header></section>`,
+    `<style>body{background:#132433;margin:0;color:#fff;font:600 20px system-ui;display:flex}section{width:540px;text-align:center}header{line-height:64px}canvas{display:block}</style><section><header>${trial ? 'Custom calculations' : 'Agentic3D'}</header></section><section><header>${trial ? 'Agentic3D helper' : 'Blender'}</header></section>`,
   )
   await page.addScriptTag({ content: outputFiles[0].text })
   await page.evaluate(async (files) => {
@@ -82,7 +83,7 @@ try {
   for (let i = 0; i < 48; i++) {
     await page.evaluate((t) => window.show(t), i / 24)
     const png = await page.screenshot({ path: join(folder, i + '.png') })
-    if (i === 12) writeFileSync(new URL(prefix + 'preview.png', import.meta.url), png)
+    if (i === 12) writeFileSync(new URL(trial ? 'trial.png' : prefix + 'preview.png', import.meta.url), png)
   }
   execFileSync('ffmpeg', [
     '-v',
@@ -100,7 +101,7 @@ try {
     '16',
     '-movflags',
     '+faststart',
-    process.argv.slice(2).find((s) => s !== '--revision') ?? 'sway.mp4',
+    process.argv.slice(2).find((s) => !s.startsWith('--')) ?? 'sway.mp4',
   ])
 } finally {
   await browser.close()

@@ -1,0 +1,145 @@
+import './isolated.js'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test from 'node:test'
+import { animateChains, evaluate, openStudio } from '../src/sdk.js'
+import { rigidWasmFile } from '../src/portable/files.js'
+import animation from '../examples/animation.json' with { type: 'json' }
+import robot from '../benchmarks/sway/agentic3d/result.json' with { type: 'json' }
+const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
+type P = [number, number, number]
+function part(position: P, dimensions: P = [2, 2, 2], parent?: string) {
+  return { shape: 'box', material: 'copper', position, dimensions, parent }
+}
+// A folding actuator on a rotating table. The links use local X and Y.
+const actuator = evaluate({
+  ...animation,
+  parts: {
+    table: part([20, -10, 5], [80, 45, 2]),
+    pin: part([0, 0, 3], [2, 2, 2], 'table'),
+    beam: part([15, 0, 3], [30, 2, 2], 'table'),
+    hinge: part([30, 0, 3], [2, 2, 2], 'table'),
+    piston: { ...part([40, 0, 3], [2, 20, 2], 'table'), rotation: [0, 0, -90] },
+    slide: part([50, 0, 3], [2, 2, 2], 'table'),
+  },
+  animation: {
+    duration: 1,
+    tracks: [
+      {
+        target: 'parts.slide.position',
+        interpolation: 'smootherstep',
+        keys: [
+          { time: 0, value: [50, 0, 3] },
+          { time: 1, value: [24, 0, 3] },
+        ],
+      },
+      {
+        target: 'parts.table.rotation',
+        keys: [
+          { time: 0, value: [0, 0, 0] },
+          { time: 1, value: [0, 0, 115] },
+        ],
+      },
+    ],
+  },
+}).scene
+const mechanism = {
+  parts: ['pin', 'beam', 'hinge', 'piston', 'slide'] as [string, string, string, string, string],
+  bend: [0, 0, 1] as P,
+}
+const input = { chains: [mechanism], fps: 30 }
+test('unequal links on a rotating parent agree in Rust native and WASM', async () => {
+  const original = structuredClone(actuator)
+  const native = await animateChains(actuator, input)
+  const web = await animateChains(actuator, input, wasm)
+  assert.deepEqual(actuator, original)
+  for (const result of [native, web]) {
+    assert.equal(result.generatedTracks, 5)
+    assert.equal(result.audit.passed, true)
+    assert.equal(result.audit.sampleCount, 301)
+    const track = result.changes.animation.tracks.find((t) => t.target === 'parts.hinge.position')!
+    const final = track.keys.at(-1)!.value as P
+    assert.ok(final[2] > 3)
+    assert.ok(Math.abs(Math.hypot(final[0], final[1], final[2] - 3) - 30) < 1e-7)
+    assert.ok(Math.abs(Math.hypot(final[0] - 24, final[1], final[2] - 3) - 20) < 1e-7)
+  }
+  assert.equal(native.audit.sha256, web.audit.sha256)
+})
+test('chain command previews, rejects a coarse bake and commits a passing revision', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision: base } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    scene: actuator,
+    label: 'Table',
+  })
+  const args = { ...input, base, label: 'Fold' }
+  const coarse = await studio.call('animate_chains', { ...args, preview: false, fps: 1 })
+  assert.equal(coarse.audit.passed, false)
+  assert.equal(coarse.committed, false)
+  const preview = await studio.call('animate_chains', args)
+  assert.equal(preview.audit.passed, true)
+  assert.equal(preview.committed, false)
+  assert.equal((await studio.call('inspect', {})).revision, base)
+  const saved = await studio.call('animate_chains', { ...args, preview: false })
+  assert.ok(saved.committed)
+  const playback = await studio.call('audit_motion', {
+    revision: saved.revision,
+    motion: { fps: 30 },
+    shot: false,
+    chains: [mechanism.parts],
+  })
+  assert.equal(playback.sha256, preview.audit.sha256)
+  await assert.rejects(studio.call('animate_chains', { ...args, preview: false }), /conflict/i)
+})
+test('five targets replace the prior leg solution without changing the head track', async () => {
+  const source = evaluate(robot).scene
+  const body: P[] = [
+    [0, 0, 200],
+    [-36, 12, 146],
+    [0, 0, 200],
+    [24, 12, 170],
+    [0, 0, 200],
+  ]
+  const result = await animateChains(source, {
+    tracks: [
+      {
+        target: 'parts.body.position',
+        interpolation: 'smootherstep',
+        keys: body.map((value, i) => ({ time: i / 2, value })),
+      },
+    ],
+    chains: ['left', 'right'].map((side) => ({
+      parts: [side + 'Hip', side + 'Thigh', side + 'Knee', side + 'Shin', side + 'Ankle'],
+      bend: [0, -1, 0],
+    })),
+    planted: ['leftSole', 'rightSole'],
+    loop: Object.keys(source.parts!),
+  })
+  assert.ok(result.audit.passed)
+  assert.equal(result.generatedTracks, 10)
+  assert.equal(result.changes.animation.tracks.length, 12)
+  const head = (a: typeof source.animation) => a!.tracks.find((t) => t.target === 'parts.head.rotation')
+  assert.deepEqual(head(result.changes.animation), head(source.animation))
+})
+test('rejects unreachable, ambiguous and cyclic inputs', async () => {
+  const move = (x: number) => ({
+    target: 'parts.slide.position',
+    keys: [{ time: 0, value: [x, 0, 3] as P }],
+  })
+  await assert.rejects(
+    animateChains(actuator, { ...input, tracks: [move(51)] }),
+    /hinge at 0 s: Target outside/,
+  )
+  await assert.rejects(
+    animateChains(actuator, { chains: [{ ...mechanism, bend: [1, 0, 0] }], tracks: [move(40)] }),
+    /Ambiguous bend/,
+  )
+  await assert.rejects(
+    animateChains(actuator, { chains: [mechanism, mechanism] }),
+    /Shared chain output/,
+  )
+  const invalid = structuredClone(actuator)
+  invalid.parts!.slide.parent = 'hinge'
+  await assert.rejects(animateChains(invalid, input), /Driven chain ancestor/)
+})

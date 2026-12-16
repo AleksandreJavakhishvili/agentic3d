@@ -1,3 +1,4 @@
+import { animateChains, chainMotionShape } from './chain-motion.js'
 import { deliverProduct, deliveryShape } from './delivery.js'
 import { groundAssembly, groundShape } from './ground.js'
 import { auditSkin, skinAuditShape } from './characters/audit.js'
@@ -801,6 +802,16 @@ export const commands = {
         revision: record.revision,
         ...(await auditSkin(evaluate(variant(record.scene, a.changes)), a)),
       }
+    },
+  ),
+  animate_chains: command(
+    'Bake rigid two-link chains from animated endpoints and check GLB playback. Preview by default. Set preview false to commit only a passing animation.',
+    { ...write, ...chainMotionShape, preview: z.boolean().default(true) },
+    async (store, { base, label, preview, ...args }) => {
+      const { changes, ...report } = await animateChains(store.get(base).scene, args)
+      const committed = !preview && report.audit.passed
+      const revision = committed ? store.edit(base, label, changes).revision : base
+      return { revision, committed, ...report }
     },
   ),
   audit_motion: command(

@@ -177,3 +177,41 @@ The SDK also accepts a rigid WebAssembly module as its third argument. Both bind
 - Supply one animation and uniquely named rigid meshes with a single indexed triangle primitive. Selected transforms support LINEAR and STEP. Skinned or morphing parts, zero-scale hiding and cubic curves are outside this audit. Use `audit_skin` for authored mesh deformation. The tool checks sampled geometry, without establishing stability, collision freedom or exact continuous-time contact.
 
 See the [matched revision](../benchmarks/sway/revision/README.md) and [negative controls](../tests/playback-audit.test.ts) for working examples.
+
+## Animate rigid two-link chains
+
+Use `animate_chains` to follow independent, animated joint centers with two rigid links. A folding actuator and a robot leg use the same command. In the [sway example](../benchmarks/sway/chains.mjs), five new body keys drive both hips while the ankle centers remain stationary. The solver retains the existing head turn.
+
+```ts
+const request = {
+  base: revision, label: 'Deeper left squat', fps: 24,
+  tracks: [{
+    target: 'parts.body.position', interpolation: 'smootherstep',
+    keys: [
+      { time: 0, value: [0, 0, 200] },
+      { time: 0.5, value: [-36, 12, 146] },
+      { time: 1, value: [0, 0, 200] },
+      { time: 1.5, value: [24, 12, 170] },
+      { time: 2, value: [0, 0, 200] },
+    ],
+  }],
+  chains: [
+    { parts: ['leftHip','leftThigh','leftKnee','leftShin','leftAnkle'], bend: [0,-1,0] },
+    { parts: ['rightHip','rightThigh','rightKnee','rightShin','rightAnkle'], bend: [0,-1,0] },
+  ],
+  planted: ['leftSole','rightSole'], loop: ['body','head'], toleranceMm: 0.5,
+} satisfies import('../src/sdk.js').Input<'animate_chains'>
+const preview = await studio.call('animate_chains', request)
+if (preview.audit.passed) {
+  const saved = await studio.call('animate_chains', { ...request, preview: false })
+  console.log(saved.revision, saved.committed)
+}
+```
+
+The default is preview. Set `preview: false` for a single revision-checked call that writes only on passing playback. The SDK function `animateChains(scene, options, wasmModule?)` takes the same motion options without base, label or preview. It returns the complete animation in `changes`, even for a failed playback audit. Check `audit.passed` before applying changes. Export with the same fps and `shot: false` to reproduce the digest. Use `tracks` to replace selected inputs on an existing animation, `animation` to supply a complete source clip, or omit both to solve the existing clip. Rerun after revising the endpoints. The result consists of editable tracks with no persistent solver dependency.
+
+Each chain names five distinct parts in order. Root and tip positions come from the sampled placement hierarchy. Rust infers the length of each centered, axis-aligned link from its largest authored dimension. Orient the links along the segments at rest to establish axial twist. The bend vector points in a world direction, unlike the pole point used by `solveTwoBone`. At each sample Rust solves the joint position and two link poses, then removes parent transforms before writing local keys. Existing tracks for those five channels are replaced. Use centered rigid geometry with matching bounds and dimensions. The GLB audit checks the encoded geometry independently.
+
+Driven links and middle joints can have independently animated parents, including parents with nonuniform dimensions. They cannot drive another chain input or output. The authoring command excludes physics scenes and deforming chain members. Unreachable or ambiguous samples raise an error with the middle joint and time. The default playback audit checks ten subdivisions per baked interval. A coarse bake can miss a target or exceed a joint tolerance between keys. Use a frame rate that samples intended key times and review the resulting motion. The audit checks link endpoints and requested planted or loop conditions. It does not check collisions, joint limits or dynamic stability.
+
+Run `node --import tsx benchmarks/sway/chains.mjs /tmp/sway.glb` from studio after building the rigid bindings. [Tests](../tests/chain-motion.test.ts) cover unequal link lengths, a rotating parent, the two runtime bindings and history protection.

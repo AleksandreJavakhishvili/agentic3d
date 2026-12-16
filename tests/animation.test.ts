@@ -86,6 +86,7 @@ for (const [interpolation, quarter] of [
   ['step', 0],
   ['linear', 2],
   ['smoothstep', 1.25],
+  ['smootherstep', 0.828125],
 ] as const) {
   test(interpolation + ' holds endpoints, hits exact keys and wraps in both directions', () => {
     const keys = [

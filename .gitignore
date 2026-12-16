@@ -11,3 +11,6 @@ portable/target/
 /benchmarks/sway/blender/result.blend*
 /benchmarks/sway/revision/blender/*.blend*
 /benchmarks/sway/revision/agentic3d/start.json
+
+/benchmarks/sway/[ab][12]/start.json
+/benchmarks/sway/[ab][12]/result.json

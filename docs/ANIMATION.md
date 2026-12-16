@@ -52,11 +52,12 @@ Set `interpolation` on each track to control how scalar values and XYZ component
 
 - `linear` (default) changes at a constant rate within each interval.
 - `step` holds the current value until the next key, then switches immediately.
+- `smootherstep` gives zero velocity and acceleration at both ends of each interval using `u³(10 − 15u + 6u²)`. This is useful when [rigid links](CHARACTERS.md#animate-rigid-two-link-chains) approach straight extension.
 - `smoothstep` eases in and out at every key. For a fraction `u` of the interval elapsed, the fraction of the change is `u²(3 − 2u)`.
 
 The sampler rejects other modes and rejects `interpolation` on individual keys or the animation object.
 
-For linear and smoothstep tracks, rotation uses the shorter arc on each axis for differences under 360°. From 350° to 10° the midpoint is 360°. Exactly 180° follows the signed difference. Differences of 360° or more preserve authored turns. To turn +270°, insert a 135° midpoint.
+For linear, smoothstep and smootherstep tracks, rotation uses the shorter arc on each axis for differences under 360°. From 350° to 10° the midpoint is 360°. Exactly 180° follows the signed difference. Differences of 360° or more preserve authored turns. To turn +270°, insert a 135° midpoint.
 
 ## TypeScript
 
