@@ -227,6 +227,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| crossing::mesh::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn contact_frame_v2() -> i32 {
+        PACKET.with_borrow_mut(|p| contact_frame::run_v2(p))
+    }
+    #[no_mangle]
     pub extern "C" fn contact_frame_v1() -> i32 {
         PACKET.with_borrow_mut(|p| contact_frame::run(p))
     }
@@ -696,6 +700,11 @@ pub fn cylinders_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "mesh_v2")]
 pub fn mesh_v2(packet: Packet<'_>) -> i32 {
     crossing::mesh::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "contact_frame_v2")]
+pub fn contact_frame_v2(packet: Packet<'_>) -> i32 {
+    contact_frame::run_v2(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "contact_frame_v1")]

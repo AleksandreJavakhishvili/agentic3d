@@ -1999,3 +1999,127 @@ test('contact receipts survive scratch reuse and world storage growth', () => {
     assert.equal(first.normal.speed(), 0)
   }
 })
+
+for (const module of [undefined, wasm]) {
+  const host = module ? 'Wasm' : 'native'
+  test(
+    host + ' contact response separates individual rebounds from sustained loads across buffer growth',
+    () => {
+      // The left surface coefficient rises from 0 to 1 over 0..8 mm/s.
+      const storage = contactStorage([2, 0, 0, 8, 1], module)
+      const a = { ...sphere(1, 0), radius: 0 },
+        b = sphere(Infinity, 0)
+      a.position.z = 3
+      b.position.z = -1
+      a.velocity.z = -3
+      a.spin.y = 1
+      const left = {
+        orientation: new Quaternion(),
+        travel: new Vector3(0, 0, -0.25),
+        acceleration: new Vector3(0, 0, -2),
+      }
+      const right = { orientation: new Quaternion(), travel: new Vector3(), acceleration: new Vector3() }
+      const input = {
+        left,
+        right,
+        lawA: -1,
+        lawB: 0.5,
+        h: 1,
+        threshold: 2,
+        overlap: 0.25,
+        sustained: true,
+        rolling: 0 as const,
+      }
+      function sample(count: number) {
+        storage.reset()
+        const points = Array.from({ length: count }, (_, i) => new Vector3(i % 2 ? -1 : 1, 0, 0))
+        return storage.classify(a, b, points, new Vector3(0, 0, 1), 0, undefined, input)
+      }
+      for (const count of [2, 9, 2]) {
+        const { rows, plane } = sample(count)
+        assert.equal(plane, 4.25)
+        assert.equal(rows.length, count)
+        assert.deepEqual(
+          rows.map((r) => [r.approach, r.target, r.sustained]),
+          Array.from({ length: count }, (_, i) => (i % 2 ? [-2, 0, true] : [-4, 2, false])),
+        )
+      }
+      input.threshold = 1
+      const rebound = sample(2).rows[1]
+      assert.equal(rebound.target, 0.75)
+      assert.equal(rebound.sustained, false)
+      input.threshold = 2
+      right.travel.z = 2e-7
+      assert.equal(sample(2).rows[1].sustained, false)
+      right.travel.z = 0
+      left.acceleration.z = -2 + 2e-8
+      assert.equal(sample(2).rows[1].sustained, false)
+      input.lawA = -2
+      assert.throws(() => sample(1), /Invalid rigid contact response/)
+    },
+  )
+
+  test(host + ' rolling needs a plane for a sphere or two points for a cylinder', () => {
+    const storage = contactStorage([], module)
+    const a = sphere(1, 0),
+      b = sphere(Infinity, 0)
+    const left = { orientation: new Quaternion(), travel: new Vector3(), acceleration: new Vector3() }
+    const right = { ...left, orientation: new Quaternion() }
+    function steady(rolling: 1 | 2, count = 1) {
+      storage.reset()
+      return storage.classify(
+        a,
+        b,
+        Array.from({ length: count }, () => new Vector3()),
+        new Vector3(0, 0, 1),
+        1,
+        undefined,
+        { left, right, lawA: 0, lawB: 0, h: 1, threshold: 1, overlap: 0, sustained: false, rolling },
+      ).steady
+    }
+    a.velocity.z = -1
+    assert.equal(steady(1), true)
+    right.orientation.setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 4)
+    assert.equal(steady(1), false)
+    a.radius = 0
+    assert.equal(steady(2), false)
+    assert.equal(steady(2, 2), true)
+    left.travel.z = -1e-7
+    assert.equal(steady(2, 2), false)
+  })
+}
+
+test('contact policy rejects incomplete results and invalid motion before reading a manifold', () => {
+  for (const module of [undefined, wasm]) {
+    const batch = variableBatch('contact_frame_v2', module)
+    const frame = 27,
+      size = frame + 78 + 3 + 50 + 2
+    const input = new Float64Array(size)
+    input[1] = input[4] = input[frame + 3] = input[frame + 4 + 22] = 1
+    input[frame + 4 + 26] = input[frame + 4 + 37 + 26] = 1
+    batch.resize(size).set(input)
+    assert.equal(batch.run(), 0)
+    for (const n of [1, 26, 27, frame + 78, size - 1]) {
+      batch.resize(n).set(input.subarray(0, n))
+      assert.equal(batch.run(), -1)
+    }
+    for (const [slot, value] of [
+      [0, -1],
+      [0, size],
+      [1, 0],
+      [1, 2],
+      [4, 0],
+      [5, -1],
+      [7, 2],
+      [10, NaN],
+      [20, 3],
+      [20, 1],
+      [frame, 1],
+    ]) {
+      const packet = batch.resize(size)
+      packet.set(input)
+      packet[slot] = value
+      assert.equal(batch.run(), -1)
+    }
+  }
+})

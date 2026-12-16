@@ -84,6 +84,7 @@ type Native = Record<FixedKernel, (packet: Float64Array) => number> & {
   coupled_v2: (packet: Float64Array) => number
   coupled_v1: (packet: Float64Array) => number
   displace_v1: (packet: Float64Array) => number
+  contact_frame_v2: (packet: Float64Array) => number
   contact_frame_v1: (packet: Float64Array) => number
   joint_v6: (packet: Float64Array) => number
   joint_v5: (packet: Float64Array) => number
@@ -165,6 +166,7 @@ type VariableKernel =
   | 'joint_v1'
   | 'joint_v2'
   | 'displace_v1'
+  | 'contact_frame_v2'
   | 'contact_frame_v1'
   | 'joint_v6'
   | 'joint_v5'

@@ -227,16 +227,29 @@ function endpoint(body: Body, center: Vector3, p: Float64Array, at: number) {
   body.spin.toArray(p, at + 34)
 }
 
+function writeFrame(
+  p: Float64Array,
+  at: number,
+  a: Body,
+  b: Body,
+  n: Vector3,
+  points: Vector3[],
+  ra?: Vector3,
+  rb?: Vector3,
+) {
+  p[at] = Number(!!ra)
+  n.toArray(p, at + 1)
+  endpoint(a, ra ?? a.position, p, at + 4)
+  endpoint(b, rb ?? b.position, p, at + 4 + bodyWords)
+  for (let i = 0; i < points.length; i++) points[i].toArray(p, at + header + 3 * i)
+}
+
 // Copy all three rows before reusing the scratch packet. An explicit pair
 // of lever arms requests just one axis for displacement or spring solves.
 function prepare(a: Body, b: Body, n: Vector3, points: Vector3[], ra?: Vector3, rb?: Vector3) {
   const batch = (frames ??= variableBatch('contact_frame_v1'))
   const p = batch.resize(header + (ra ? axisWords : (3 + frameWords) * points.length))
-  p[0] = Number(!!ra)
-  n.toArray(p, 1)
-  endpoint(a, ra ?? a.position, p, 4)
-  endpoint(b, rb ?? b.position, p, 4 + bodyWords)
-  for (let i = 0; i < points.length; i++) points[i].toArray(p, header + 3 * i)
+  writeFrame(p, 0, a, b, n, points, ra, rb)
   if (batch.run() !== 0) throw Error('Invalid rigid contact frame')
   return batch.packet
 }
@@ -263,23 +276,91 @@ export function constraint(
   return contactRows(a, b, [point], n, mu, law, threshold, receipts)[0]
 }
 
+type ColliderMotion = { orientation: Quaternion; travel: Vector3; acceleration: Vector3 }
+type ContactTiming = {
+  left: ColliderMotion
+  right: ColliderMotion
+  lawA: number
+  lawB: number
+  h: number
+  threshold: number
+  overlap: number
+  sustained: boolean
+  rolling: 0 | 1 | 2
+}
+
 // A world resets this storage only after all receipt callbacks have run.
 // On growth earlier rows keep their own buffer until the pass ends.
-export function contactStorage() {
+export function contactStorage(materials: readonly number[] = [], module?: WebAssembly.Module) {
+  const policy = 27,
+    frame = policy + materials.length
+  let kernel: ReturnType<typeof variableBatch> | undefined,
+    capacity = 0
   let data = new Float64Array(0),
     used = 0
   return {
     reset() {
       used = 0
     },
-    save(packet: Float64Array, start: number) {
-      const size = packet.length - start
+    // Curve codes and travel belong to colliders. Axes and angular speeds
+    // belong to the two carriers, which may own several colliders each.
+    classify(
+      a: Body,
+      b: Body,
+      points: Vector3[],
+      n: Vector3,
+      mu: number,
+      receipts: Array<() => Vector3> | undefined,
+      timing: ContactTiming,
+    ) {
+      if (!points.length) return { rows: [], plane: 0, steady: false }
+      if (!kernel || points.length > capacity) {
+        capacity = Math.max(4, points.length, capacity * 2)
+        kernel ??= variableBatch('contact_frame_v2', module)
+        kernel.resize(frame + header + capacity * (3 + frameWords + 2))
+        kernel.packet[0] = materials.length
+        kernel.packet.set(materials, policy)
+      }
+      const p = kernel.packet
+      p[1] = points.length
+      p[2] = timing.lawA
+      p[3] = timing.lawB
+      p[4] = timing.h
+      p[5] = timing.threshold
+      p[6] = timing.overlap
+      p[7] = Number(timing.sustained)
+      timing.left.travel.toArray(p, 8)
+      timing.right.travel.toArray(p, 11)
+      timing.left.acceleration.toArray(p, 14)
+      timing.right.acceleration.toArray(p, 17)
+      p[20] = timing.rolling
+      timing.right.orientation.toArray(p, 21)
+      writeFrame(p, frame, a, b, n, points)
+      if (kernel.run() !== 0) throw Error('Invalid rigid contact response')
+      const packet = kernel.packet
+      const start = frame + header + 3 * points.length
+      const size = points.length * frameWords
+      const rows = readRows(
+        a,
+        b,
+        points,
+        mu,
+        null,
+        timing.threshold,
+        receipts,
+        this.save(packet, start, size),
+        packet,
+        start + size,
+      )
+      return { rows, plane: packet[25], steady: !!packet[26] }
+    },
+    save(packet: Float64Array, start: number, size = packet.length - start) {
       if (used + size > data.length) {
         data = new Float64Array(Math.max(4 * frameWords, 2 * data.length, size))
         used = 0
       }
       const at = used
-      for (let i = start; i < packet.length; i++) data[used++] = packet[i]
+      for (let i = start; i < start + size; i++) data[used++] = packet[i]
       return { data, at }
     },
   }
@@ -299,9 +380,22 @@ export function contactRows(
   if (!points.length) return []
   const packet = prepare(a, b, n, points)
   const start = header + 3 * points.length
-  const { data: p, at: base } = storage
-    ? storage.save(packet, start)
-    : { data: packet.slice(start), at: 0 }
+  const saved = storage ? storage.save(packet, start) : { data: packet.slice(start), at: 0 }
+  return readRows(a, b, points, mu, law, threshold, receipts, saved)
+}
+
+function readRows(
+  a: Body,
+  b: Body,
+  points: Vector3[],
+  mu: number,
+  law: Restitution | null,
+  threshold: number,
+  receipts: Array<() => Vector3> | undefined,
+  { data: p, at: base }: { data: Float64Array; at: number },
+  results?: Float64Array,
+  offset = 0,
+) {
   return points.map((_, i) => {
     const at = base + i * frameWords
     const normal = new ImpulseRow(a, b, p, at)
@@ -309,7 +403,11 @@ export function contactRows(
     const v = new ImpulseRow(a, b, p, at + 2 * axisWords)
     const step = p[at + 48],
       approach = p[at + 49]
-    const target = law !== null && approach < -threshold ? -atSpeed(law, -approach) * approach : 0
+    const target = results
+      ? results[offset + 2 * i]
+      : law !== null && approach < -threshold
+        ? -atSpeed(law, -approach) * approach
+        : 0
     receipts?.push(() => {
       const impulse = new Vector3()
       normal.addReceipt(impulse)
@@ -341,7 +439,7 @@ export function contactRows(
     solve.normal = normal
     solve.approach = approach
     solve.target = target
-    solve.sustained = false
+    solve.sustained = !!results?.[offset + 2 * i + 1]
     solve.friction = mu
     return solve
   })

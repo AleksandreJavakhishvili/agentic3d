@@ -134,11 +134,6 @@ export const backend: PhysicsBackend = {
     const mobile = moving.filter((b) => b.instance.owner === b.instance.name).map(carrier)
     const advanceMobile = motionBatch(mobile)
     const rolling = rollingBatch(mobile.length)
-    const localNormal = new Vector3()
-    function onFace(n: Vector3, support: Body) {
-      const { x, y, z } = localNormal.copy(n).applyQuaternion(support.inverse)
-      return Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) > 1 - 1e-12
-    }
     const pieces = new Map<Body, Body[]>()
     for (const b of moving)
       if (b.instance.assembly) {
@@ -263,7 +258,7 @@ export const backend: PhysicsBackend = {
       }
       if (exhausted) stats.velocityLimitHits++
     }
-    const frames = contactStorage()
+    const frames = contactStorage(collisions.materials)
     function resolvePush() {
       frames.reset()
       if (pushLog) beginAudit(pushLog, 0, 0)
@@ -355,13 +350,12 @@ export const backend: PhysicsBackend = {
           supportGap,
           resolved,
           stats,
-          (a, b, key, c, first, threshold, correction, elastic, mu) => {
+          (a, b, key, c, first, threshold, correction, elastic, mu, lawA, lawB) => {
             if (!contacts.has(key))
               contacts.set(key, [a.instance.name, b.instance.name].sort() as [string, string])
             if (c.overlap > 1e-7) penetrations = true
             const { n, overlap } = c
             if (first) {
-              const approach = b.travel.dot(n) - a.travel.dot(n)
               const receipts = audit?.record(
                 carrier(a),
                 carrier(b),
@@ -375,17 +369,36 @@ export const backend: PhysicsBackend = {
               // Isolated rolling contact against a stationary plane. A sphere
               // touching an edge has no fixed supporting plane over the step.
               if ((b.radius || b.cylinder) && b.invMass) rolling.observe(b)
-              if ((a.radius || a.cylinder) && !a.instance.assembly) {
-                const steady =
-                  !a.spinAxis &&
-                  !mounts?.attached(a) &&
-                  !b.instance.contactMesh &&
-                  b.instance.config.shape === 'box' &&
-                  !b.invMass &&
-                  !b.instance.drive &&
-                  Math.abs(overlap + a.travel.dot(n)) < 1e-7 &&
-                  Math.abs(a.velocity.dot(n)) <= threshold &&
-                  (a.radius ? mu > 0 && !a.moment?.lengthSq() && onFace(n, b) : c.points.length === 2)
+              const observeRolling = !!(a.radius || a.cylinder) && !a.instance.assembly
+              const candidate =
+                observeRolling &&
+                !a.spinAxis &&
+                !mounts?.attached(a) &&
+                !b.instance.contactMesh &&
+                b.instance.config.shape === 'box' &&
+                !b.invMass &&
+                !b.instance.drive &&
+                (!a.radius || (mu > 0 && !a.moment?.lengthSq()))
+              const { rows, plane, steady } = frames.classify(
+                carrier(a),
+                carrier(b),
+                c.points,
+                n,
+                mu,
+                receipts,
+                {
+                  left: a,
+                  right: b,
+                  lawA,
+                  lawB,
+                  h,
+                  threshold,
+                  overlap,
+                  sustained: !!mounts?.sustained,
+                  rolling: candidate ? (a.radius ? 1 : 2) : 0,
+                },
+              )
+              if (observeRolling) {
                 // Keep existing sliding replays on endpoint timing unless the scene
                 // opts into resolving transitions within a step.
                 // Balance the two support loads before applying friction at either end.
@@ -397,38 +410,9 @@ export const backend: PhysicsBackend = {
                 if (a.invMass && !a.radius) supported.add(carrier(a))
                 if (b.invMass && !b.radius) supported.add(carrier(b))
               }
-              const rows = contactRows(
-                carrier(a),
-                carrier(b),
-                c.points,
-                n,
-                mu,
-                null,
-                threshold,
-                receipts,
-                frames,
-              )
-              for (const row of rows) {
-                // Estimate the starting gap along the current normal. A newly
-                // closed gap or incoming impact must keep its impulse timing.
-                if (mounts?.sustained && overlap - approach >= -1e-7) {
-                  const kick = h * (a.acceleration.dot(n) - b.acceleration.dot(n))
-                  row.sustained = Math.abs(row.approach - kick) <= 1e-8
-                }
-                if (row.sustained && pass === 0 && row === rows[0]) {
-                  const first = carrier(a),
-                    second = carrier(b)
-                  gaps.push({
-                    row,
-                    a: first,
-                    b: second,
-                    n,
-                    plane: overlap + (first.position.dot(n) - second.position.dot(n)),
-                  })
-                }
-                if (elastic) collisions.queueTarget(key, threshold, row)
-                constraints.push(row)
-              }
+              if (pass === 0 && rows[0]?.sustained)
+                gaps.push({ row: rows[0], a: carrier(a), b: carrier(b), n, plane })
+              for (const row of rows) constraints.push(row)
             }
             translate(a, n, correction * a.invMass)
             translate(b, n, -correction * b.invMass)

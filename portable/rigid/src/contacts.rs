@@ -151,6 +151,25 @@ fn pair_bounce(a: f64, b: f64, data: &[f64], speed: f64) -> Result<f64, ()> {
     Ok((coefficient(a, data, speed)? + coefficient(b, data, speed)?) / 2.)
 }
 
+pub(super) fn velocity_target(
+    a: f64,
+    b: f64,
+    materials: &[f64],
+    approach: f64,
+    threshold: f64,
+) -> Result<f64, ()> {
+    if !approach.is_finite() || !threshold.is_finite() || threshold < 0. {
+        return Err(());
+    }
+    let speed = -approach;
+    let bounce = pair_bounce(a, b, materials, speed.max(0.))?;
+    Ok(if speed > threshold {
+        bounce * speed
+    } else {
+        0.
+    })
+}
+
 // Velocity rows use the actual pre-impulse point speed, including spin.
 // [material words, active rows, materials..., (a, b, signed speed, threshold, target)...]
 // Retain spare row capacity between passes. A failed packet has no usable output.
@@ -170,14 +189,10 @@ pub fn targets(packet: &mut [f64]) -> i32 {
         return -1;
     }
     for row in rows.chunks_exact_mut(5).take(count as usize) {
-        let speed = -row[2];
-        if !speed.is_finite() || !row[3].is_finite() || row[3] < 0. {
-            return -1;
-        }
-        let Ok(bounce) = pair_bounce(row[0], row[1], materials, speed.max(0.)) else {
+        let Ok(target) = velocity_target(row[0], row[1], materials, row[2], row[3]) else {
             return -1;
         };
-        row[4] = if speed > row[3] { bounce * speed } else { 0. };
+        row[4] = target;
     }
     count as i32
 }

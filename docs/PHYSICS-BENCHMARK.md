@@ -303,7 +303,7 @@ At 20 kg, the native speed error at four substeps fell from 3.27e-4 rad/s at com
 
 The [contact_frame_v1 kernel](../portable/rigid/src/contact_frame.rs) accepts one manifold per call. The first four values are the mode and world normal. Each 37-value endpoint contains 22 inertia fields, inverse mass, quaternion, center, sphere radius, velocity and spin. Mode 0 takes N world points followed by 50 output values per point. Each of three 16-value rows contains the axis, both moment arms crossed with that axis, both inverse inertia responses and effective mass. The last two values give the common tangent step and normal approach speed. Mode 1 takes explicit lever arms in the center slots and writes one 16-value row. This lets displacement correction use zero arms even on spheres.
 
-The [host](../src/physics/impulse.ts) copies the results into reusable per-world storage. All three rows retain offsets into that buffer through the final impact receipt. If the buffer grows, earlier rows keep the previous allocation. The host still packs solver inputs and classifies sustained contacts.
+The [host](../src/physics/impulse.ts) copies the results into reusable per-world storage. All three rows retain offsets into that buffer through the final impact receipt. If the buffer grows, earlier rows keep the previous allocation. The host still packs solver inputs. The [v2 kernel](#contact-response-and-rolling-support) classifies sustained contacts.
 
 Build the native addon and Wasm with `npm run rigid:build` in both this checkout and a trusted checkout of `1481186`. Set `prior` to that checkout and run
 
@@ -326,6 +326,21 @@ Median milliseconds per 50 steps across three runs on the development Mac. Each 
 | Compound restitution curves | 103.880 | 105.560 |
 | Payload forward | 26.653 | 25.050 |
 | Payload reverse | 26.435 | 28.405 |
+
+## Contact response and rolling support
+
+The [contact_frame_v2 binding](../portable/rigid/src/contact_frame.rs) prepares a manifold and evaluates each point before the solver changes velocities. It reuses the v1 layout after a 27-word header and a world-specific material table. Header inputs are the table length, point count, two material codes, time interval, speed cutoff, signed overlap, sustained-load enable flag, two travel vectors, two acceleration vectors, rolling candidate kind and support quaternion. Slots 25 and 26 return the support plane offset and rolling eligibility. Each active point receives a target speed and sustained flag after the frame rows. Unused capacity is ignored. The material table is copied once per world and refreshed on buffer growth.
+
+Collider travel and acceleration determine the starting gap and expected speed change. The carrier supplies the center, velocity and spin for each point, including on compound bodies. A sustained point needs an initial gap at most 1e-7 mm, an absolute difference of at most 1e-8 mm/s between approach and the acceleration contribution, and zero rebound target. Each point can differ on a spinning body. The host selects candidates using shape, attachment and drive information. Rust checks the support gap and normal speed, then requires a box face for a sphere or two rim contacts for a cylinder. The host still handles contact ordering, multiple supports, preload and dispatch.
+
+Repeat the [contact frame checks](#contact-frame-construction) with a built checkout of `5726b6f` as `prior`. Also run
+
+```sh
+TEST_CHROME=1 node --import tsx --test tests/rigid-rust.test.ts tests/motor-resolution.test.ts
+node --import tsx benchmarks/physics/joint-refinement.mjs "$prior" --projection
+```
+
+The prior build matched over 633 contact steps, 480 reaction records and 4,668 game ticks. Native and WebAssembly agreed on 139 projection ticks. [Direct tests](../tests/rigid-rust.test.ts) exercise mixed rebound and support within one manifold, threshold equality, curve lookup after growth, box edges, cylinder point counts and invalid packets. These checks establish replay fidelity. Timings varied by fixture.
 
 ## Contact packet transfer
 

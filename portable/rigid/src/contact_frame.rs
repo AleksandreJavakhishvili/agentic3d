@@ -90,3 +90,79 @@ pub(crate) fn run(p: &mut [f64]) -> i32 {
         -1
     }
 }
+
+// One world keeps its immutable restitution table before the v1 frame.
+// Reserve capacity for larger manifolds, but inspect only active points.
+// Header: material words, points, two law codes, dt, cutoff, overlap,
+// sustained enabled, travels, accelerations, rolling candidate, support
+// orientation. Outputs: support plane, rolling eligibility.
+const POLICY: usize = 27;
+
+pub(crate) fn run_v2(packet: &mut [f64]) -> i32 {
+    use crate::{geometry::local, packet_index};
+    let Some((s, rest)) = packet.split_first_chunk_mut::<POLICY>() else {
+        return -1;
+    };
+    let Some(words) = packet_index(s[0], rest.len()) else {
+        return -1;
+    };
+    let (materials, buffer) = rest.split_at_mut(words);
+    let Some(cap) = buffer.len().checked_sub(HEADER) else {
+        return -1;
+    };
+    let Some(count) = packet_index(s[1], cap / (3 + RECORD + 2)) else {
+        return -1;
+    };
+    if count == 0
+        || !s[..25].iter().all(|x| x.is_finite())
+        || s[4] <= 0.
+        || s[5] < 0.
+        || !matches!(s[7], 0. | 1.)
+        || !matches!(s[20], 0. | 1. | 2.)
+        || (s[20] == 1. && quat(&s[21..]) == [0.; 4])
+        || buffer[0] != 0.
+    {
+        return -1;
+    }
+    let (frame, results) = buffer.split_at_mut(HEADER + count * (3 + RECORD));
+    if run(frame) != 0 {
+        return -1;
+    }
+    let n = vec3(&frame[1..]);
+    let (a, b) = frame[4..HEADER].split_at(BODY);
+    let travel = dot(&s[8..], &n);
+    let approach = dot(&s[11..], &n) - travel;
+    let kick = s[4] * (dot(&s[14..], &n) - dot(&s[17..], &n));
+    let supported = s[7] == 1. && s[6] - approach >= -1e-7;
+    s[25] = s[6] + (dot(&a[27..], &n) - dot(&b[27..], &n));
+    if ![travel, approach, kick, s[25]]
+        .iter()
+        .all(|x| x.is_finite())
+    {
+        return -1;
+    }
+    // A sphere at a box edge has no single supporting plane. A cylinder
+    // needs two rim contacts to balance the friction load.
+    let steady = (s[6] + travel).abs() < 1e-7
+        && dot(&a[31..], &n).abs() <= s[5]
+        && match s[20] {
+            1. => local(quat(&s[21..]), n)
+                .iter()
+                .any(|x| x.abs() > 1. - 1e-12),
+            2. => count == 2,
+            _ => false,
+        };
+    s[26] = steady as u8 as f64;
+    for (row, out) in frame[HEADER + 3 * count..]
+        .chunks_exact(RECORD)
+        .zip(results.chunks_exact_mut(2))
+    {
+        let Ok(target) = crate::contacts::velocity_target(s[2], s[3], materials, row[49], s[5])
+        else {
+            return -1;
+        };
+        out[0] = target;
+        out[1] = (supported && target == 0. && (row[49] - kick).abs() <= 1e-8) as u8 as f64;
+    }
+    0
+}
