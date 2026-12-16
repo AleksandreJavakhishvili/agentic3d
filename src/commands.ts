@@ -818,7 +818,7 @@ export const commands = {
     },
   ),
   fit_contacts: command(
-    'Fit contact poses and swings from surface anchors or repair animated world controls within a hold. Verify skin and exported motion before returning changes.',
+    'Fit contact poses and swings from surface anchors or repair repeated holds while checking existing swings. Verify skin and exported motion before returning changes.',
     { ...read, ...fitContactsShape },
     async (store, { revision, ...input }) => {
       const record = store.get(revision)

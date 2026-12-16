@@ -530,7 +530,7 @@ The planted example removes both ankle orientation constraints, recovers the pos
 
 ### Repair part of an animated stance
 
-Use a group with `hold` when a hand or foot should remain planted for part of an existing animation. Supply the full animation duration and a world-target rig with explicit tip orientation, either a fixed rotation or a track. Each rig can appear once per call. Keep `swings` empty for that group. The following example uses the left sole after it lands in [the walking scene](../examples/planted.ts).
+Use a group with `hold` when a hand or foot should remain planted for part of an existing animation. Supply the full animation duration and a world-target rig with explicit tip orientation, either a fixed rotation or a track. List each rig once. To repair repeated holds, add `swings` inside the same group. The following example uses the left sole after it lands in [the walking scene](../examples/planted.ts).
 
 ```ts
 const preview = await studio.call('fit_contacts', {
@@ -552,7 +552,21 @@ const preview = await studio.call('fit_contacts', {
 
 The fitter uses the measured source slip time to find the contributing position and rotation keys. It fits those keys and the hold boundaries to the anchors, then checks the new clip. It preserves existing keys outside the hold. Interpolation from adjacent keys into and out of the hold can change, so review those transitions. `repairs[].sample` uses playback seconds. `authoredTimes` lists changed control times before timing delays. The fitter tries up to eight passes and returns changes only after verification. A delivery-only failure leaves the controls untouched. Try a finer bake in that case.
 
-The [walking regression](../benchmarks/walk-repair/walk-repair.json) injects 3 mm of lateral slip at 1.375 seconds. It checks 28 sole points across 276 comparison times. Peak sampled drift in the repaired GLB is below 0.000007 mm. The example also checks the repaired file with `auditGlbSupport` at 96 Hz. Run the planted example above to generate `walk-repair.json` and `walk-repaired.glb`.
+For repeated holds, `hold` covers the entire repair window. Each release ends a stance and each landing starts the next one. The example below checks two planted positions of the same foot. Supply the same vertex indices at each placement.
+
+```ts
+const group = {
+  object: 'left_sole',
+  followers: ['left_leg', 'left_boot'],
+  hold: { start: 0, end: 2 },
+  anchors: initialRim,
+  swings: [{ release: 0.25, land: 0.875, liftMm: 18, anchors: landedRim }],
+}
+```
+
+The fitter solves a separate pose for every stance and repairs all slipping stances in each pass. Each repair identifies the affected window in `repairs[].hold`. It preserves keys strictly inside the swing. Changed boundary keys can affect the adjacent interpolation. Check `after.swings` for each vertex’s sampled rise and continuous GLB floor check. A failed transition blocks the entire patch. Omit `hold` to generate a new swing instead.
+
+The [walking regression](../benchmarks/walk-repair/walk-repair.json) injects 2 mm of lateral slip before release and 3 mm after landing on both feet. It checks 56 sole points across 337 comparison times. All four holds pass after repair. The recovered GLB matches the original walk byte for byte and passes `auditGlbSupport` at 96 Hz. Run the planted example above to generate `walk-repair.json` and `walk-repaired.glb`.
 
 ### Steer a pinned limb around an obstacle
 

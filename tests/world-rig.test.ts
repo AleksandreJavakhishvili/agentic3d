@@ -672,3 +672,84 @@ test('retimed holds insert boundary keys in authored seconds and preserve free m
     /full authored/,
   )
 })
+
+test('one repair handles three planted poses and verifies both authored swings', async () => {
+  const at = (x: number) =>
+    frontAnchors().map(({ vertex, anchorMm: [, y, z] }) => ({
+      vertex,
+      anchorMm: [x, y, z] as [number, number, number],
+    }))
+  const group = {
+    object: 'front',
+    hold: { start: 0, end: 1 },
+    anchors: at(4),
+    swings: [
+      { release: 0.125, land: 0.375, liftMm: 0.8, anchors: at(3.5) },
+      { release: 0.625, land: 0.875, liftMm: 0.8, anchors: at(4) },
+    ],
+  }
+  const options = { groups: [group], motion: { fps: 64 }, hz: 64, contactToleranceMm: 0.01 }
+  function walk(apex: number) {
+    const keys = [
+      [0, 4, 0],
+      [0.0625, 3.8, 0],
+      [0.125, 4, 0],
+      [0.25, 3.75, apex],
+      [0.375, 3.5, 0],
+      [0.5, 3.7, 0],
+      [0.625, 3.5, 0],
+      [0.75, 3.75, 1],
+      [0.875, 4, 0],
+      [0.9375, 3.7, 0],
+      [1, 4, 0],
+    ].map(([time, x, z]) => ({ time, value: [x, -2.5, z - 3] }))
+    return evaluate({
+      ...input,
+      rigs: { front: { ...input.rigs.front, tipRotation: [0, 0, 0] } },
+      animation: {
+        duration: 1,
+        tracks: [...input.animation.tracks, { target: 'rigs.front.target', keys }],
+      },
+    })
+  }
+  const frame = walk(1)
+  const repaired = await fitContacts(frame, options)
+  assert.equal(repaired.status, 'corrected', JSON.stringify(repaired).slice(0, 900))
+  assert.deepEqual(
+    repaired.repairs?.map((r) => [r.hold.start, r.sample, r.hold.end]),
+    [
+      [0, 0.0625, 0.125],
+      [0.375, 0.5, 0.625],
+      [0.875, 0.9375, 1],
+    ],
+  )
+  assert.deepEqual(repaired, await fitContacts(frame, options, wasm))
+  const track = repaired.changes.animation!.tracks[2]
+  for (const i of [3, 7]) assert.deepEqual(track.keys[i], frame.scene.animation!.tracks[2].keys[i])
+  assert.equal(repaired.after.swings?.length, 8)
+  for (const c of repaired.after.swings!) {
+    assert.ok(c.source.riseMm > 0.99 && c.delivered.riseMm > 0.99)
+    assert.equal(c.continuous.status, 'clear')
+  }
+  const stable = await fitContacts(
+    evaluate({ ...frame.scene, animation: repaired.changes.animation }),
+    options,
+  )
+  assert.equal(stable.status, 'stable')
+  for (const apex of [0.2, -0.1]) {
+    const blocked = await fitContacts(walk(apex), options)
+    assert.equal(blocked.status, 'failed')
+    assert.equal(blocked.changes, null)
+    assert.equal(blocked.after.slips?.length, 0)
+    assert.equal(blocked.after.firstFailure?.minRiseMm, 0.8)
+    if (apex < 0) assert.equal(blocked.after.firstFailure?.continuous.status, 'violation')
+  }
+  await assert.rejects(
+    fitContacts(frame, { ...options, groups: [{ ...group, hold: { start: 0.125, end: 1 } }] }),
+    /separated/,
+  )
+  await assert.rejects(
+    fitContacts(frame, { ...options, groups: [{ ...group, hold: { start: 0, end: 0.875 } }] }),
+    /separated/,
+  )
+})

@@ -6,7 +6,7 @@
       "passed": true,
       "maxDepth": 12,
       "duration": 2,
-      "sha256": "705a4a22eec628b875557fff9148d4c5ab27dc8594b7d068d1fc82fa6738f807",
+      "sha256": "05b4effea49440eb1644ff2ca32fd7ee5c945bdb8a87c268511166a21a275028",
       "results": [
         {
           "object": "left_sole",
@@ -19,33 +19,45 @@
         {
           "object": "left_boot",
           "status": "clear"
+        },
+        {
+          "object": "right_sole",
+          "status": "clear"
+        },
+        {
+          "object": "right_leg",
+          "status": "clear"
+        },
+        {
+          "object": "right_boot",
+          "status": "clear"
         }
       ]
     },
-    "sha256": "705a4a22eec628b875557fff9148d4c5ab27dc8594b7d068d1fc82fa6738f807",
-    "samples": 276,
+    "sha256": "05b4effea49440eb1644ff2ca32fd7ee5c945bdb8a87c268511166a21a275028",
+    "samples": 337,
     "source": {
-      "object": "left_sole",
-      "vertex": 27,
-      "driftMm": 3.000000000000007,
-      "worstTime": 1.375,
-      "riseTime": 0.875,
-      "dropTime": 0.875,
-      "slideMm": 3.000000000000007,
+      "object": "right_sole",
+      "vertex": 24,
+      "driftMm": 3.000000000000014,
+      "worstTime": 1.9375,
+      "riseTime": 1.875,
+      "dropTime": 1.875,
+      "slideMm": 3.000000000000014,
       "riseMm": 0,
       "dropMm": 0,
       "passed": false
     },
     "delivered": {
-      "object": "left_sole",
-      "vertex": 13,
-      "driftMm": 3.0000008154829567,
-      "worstTime": 1.375,
-      "riseTime": 0.875,
-      "dropTime": 0.8854166666666666,
-      "slideMm": 3.0000008154828715,
+      "object": "right_sole",
+      "vertex": 5,
+      "driftMm": 3.000000885598447,
+      "worstTime": 1.9375,
+      "riseTime": 1.875,
+      "dropTime": 1.875,
+      "slideMm": 3.0000008855983618,
       "riseMm": 0,
-      "dropMm": 7.152557230938328e-7,
+      "dropMm": 7.152557266465465e-7,
       "passed": false
     },
     "geometry": [
@@ -72,62 +84,2176 @@
         "vertex": 65,
         "failures": 0,
         "firstFailure": null
+      },
+      {
+        "object": "right_sole",
+        "maxErrorMm": 0.21285512274967008,
+        "worstTime": 1.7578125,
+        "vertex": 32,
+        "failures": 0,
+        "firstFailure": null
+      },
+      {
+        "object": "right_leg",
+        "maxErrorMm": 0.27698658751365995,
+        "worstTime": 1.3671875,
+        "vertex": 608,
+        "failures": 0,
+        "firstFailure": null
+      },
+      {
+        "object": "right_boot",
+        "maxErrorMm": 0.21286027495629684,
+        "worstTime": 1.3671875,
+        "vertex": 65,
+        "failures": 0,
+        "firstFailure": null
       }
     ],
     "slips": [
       {
         "object": "left_sole",
-        "sample": 1.375
+        "stance": 0,
+        "sample": 0.125
+      },
+      {
+        "object": "left_sole",
+        "stance": 1,
+        "sample": 1.4375
+      },
+      {
+        "object": "right_sole",
+        "stance": 2,
+        "sample": 0.625
+      },
+      {
+        "object": "right_sole",
+        "stance": 3,
+        "sample": 1.9375
       }
     ],
     "firstFailure": {
       "sourceAtSample": {
-        "sample": 0.8958333134651184,
-        "errorMm": 0.12499988079071045,
+        "sample": 0.02083333395421505,
+        "errorMm": 0.3333333432674408,
         "passed": false
       },
       "continuous": {
         "status": "violation",
         "interval": [
-          0.8958333134651184,
-          0.8958333134651184
+          0.02083333395421505,
+          0.02083333395421505
         ],
-        "sample": 0.8958333134651184,
-        "errorMm": 0.1250011920995479,
+        "sample": 0.02083333395421505,
+        "errorMm": 0.3333321623512262,
         "boundMm": 0
       },
       "object": "left_sole",
       "vertex": 0,
-      "start": 0.875,
-      "end": 2,
+      "start": 0,
+      "end": 0.25,
       "anchorMm": [
         -14,
-        -75,
+        -11,
         0
       ],
       "toleranceMm": 0.001,
       "source": {
-        "driftMm": 3,
-        "worstTime": 1.375,
-        "riseTime": 0.875,
-        "dropTime": 0.875,
-        "slideMm": 3,
+        "driftMm": 2,
+        "worstTime": 0.125,
+        "riseTime": 0,
+        "dropTime": 0,
+        "slideMm": 2,
         "riseMm": 0,
         "dropMm": 0,
         "passed": false
       },
       "delivered": {
-        "driftMm": 3.000000476838011,
-        "worstTime": 1.375,
-        "riseTime": 0.875,
-        "dropTime": 0.875,
-        "slideMm": 3.0000004768379256,
+        "driftMm": 1.9999987483026311,
+        "worstTime": 0.125,
+        "riseTime": 0,
+        "dropTime": 0,
+        "slideMm": 1.9999987483025032,
         "riseMm": 0,
-        "dropMm": 7.152557195411191e-7,
+        "dropMm": 7.152557301992601e-7,
         "passed": false
       },
       "passed": false
-    }
+    },
+    "swings": [
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 0,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -14,
+          -11,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999833106999,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999833106998,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557301992601e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 1,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -14.852450985817995,
+          0.12604669781572042,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998401125765,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999840112576,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 2,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -17.36705849131775,
+          10.694186955877907,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.999999999999986,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.999999999999986,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998957106264,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999895710626,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 3,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -21.417729596086986,
+          20.174490092936676,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999856824036,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999856824035,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557373046875e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 4,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -26.80134673680306,
+          28.091574123401493,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999997308750025,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999730875002,
+          "riseMm": 18.000000715255744,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 5,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -33.24795287000302,
+          34.048443395120955,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999924324262,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999924324261,
+          "riseMm": 18.000000715255744,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 6,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -40.434288245485305,
+          37.74639560909118,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998829077164,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999882907716,
+          "riseMm": 18.000000715255744,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 7,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -48,
+          39,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999833106996,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999833106996,
+          "riseMm": 18.000000715255744,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 8,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -55.56571175451469,
+          37.74639560909118,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998829077164,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999882907716,
+          "riseMm": 18.000000715255744,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 9,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -62.752047129996974,
+          34.048443395120955,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999924324261,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999924324261,
+          "riseMm": 18.000000715255744,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 10,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -69.19865326319695,
+          28.091574123401493,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999730875004,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999730875003,
+          "riseMm": 18.000000715255744,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 11,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -74.582270403913,
+          20.174490092936697,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998568240365,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.999998568240365,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557373046875e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 12,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -78.63294150868225,
+          10.69418695587791,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999895710626,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999895710626,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 13,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -81.147549014182,
+          0.12604669781570443,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999840112576,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999840112576,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 14,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -82,
+          -10.999999999999995,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999833106997,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999833106996,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557301992601e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 15,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -81.147549014182,
+          -22.126046697815692,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998261014234,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.999998261014234,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 16,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -78.63294150868225,
+          -32.694186955877896,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.9999977050337,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999770503369,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 17,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -74.58227040391301,
+          -42.17449009293669,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998093899585,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.999998093899585,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 18,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -69.19865326319695,
+          -50.091574123401486,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999999353389946,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999935338994,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 19,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -62.75204712999698,
+          -56.048443395120955,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999741889733,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999741889732,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 20,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -55.565711754514695,
+          -59.74639560909118,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999997833062785,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999783306278,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 21,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -48.00000000000001,
+          -61,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998331069975,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.999998331069975,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 22,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -40.43428824548535,
+          -59.746395609091195,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999783306277,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.999997833062764,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 23,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -33.24795287000303,
+          -56.04844339512096,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999741889732,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999741889732,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 24,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -26.801346736803065,
+          -50.09157412340149,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999999353389924,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999935338992,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 25,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -21.41772959608699,
+          -42.174490092936686,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.9999980938996,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999809389959,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 26,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -17.367058491317742,
+          -32.694186955877875,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999770503372,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999770503372,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 27,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -14.852450985818002,
+          -22.12604669781573,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999826101419,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.999998261014184,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 0,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          82,
+          -11,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000085122886,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000085122885,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557301992601e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 1,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          81.147549014182,
+          0.12604669781572042,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000092128464,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000092128462,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 2,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          78.63294150868225,
+          10.694186955877907,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000147726516,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000147726514,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 3,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          74.58227040391301,
+          20.174490092936676,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000108839923,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000108839922,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557373046875e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 4,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          69.19865326319695,
+          28.091574123401493,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999982890889,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.99999982890889,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557373046875e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 5,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          62.75204712999698,
+          34.048443395120955,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000176340151,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000176340151,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 6,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          55.565711754514695,
+          37.74639560909118,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000134923604,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000134923603,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 7,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          48,
+          39,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000085122886,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000085122885,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 8,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          40.43428824548531,
+          37.74639560909118,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000134923604,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000134923603,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 9,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          33.247952870003026,
+          34.048443395120955,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.0000017634015,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000176340149,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 10,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          26.801346736803062,
+          28.091574123401493,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999999828908905,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.999999828908905,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557373046875e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 11,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          21.417729596087,
+          20.174490092936697,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000108839924,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000108839924,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557373046875e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 12,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          17.367058491317753,
+          10.69418695587791,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000147726514,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000147726513,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 13,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          14.852450985817995,
+          0.12604669781570443,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000092128462,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000092128461,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 14,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          14,
+          -10.999999999999995,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000085122885,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000085122883,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557301992601e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 15,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          14.852450985817995,
+          -22.126046697815692,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.0000007811731,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000078117309,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 16,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          17.36705849131775,
+          -32.694186955877896,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000022519258,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000022519257,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 17,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          21.417729596086993,
+          -42.17449009293669,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000061405845,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000061405845,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 18,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          26.801346736803055,
+          -50.091574123401486,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000187354883,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000187354881,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 19,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          33.24795287000302,
+          -56.048443395120955,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.9999999390562,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.9999999390562,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 20,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          40.434288245485305,
+          -59.74639560909118,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000035322167,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000035322165,
+          "riseMm": 18.000000715255773,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 21,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          47.99999999999999,
+          -61,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000085122888,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000085122886,
+          "riseMm": 18.000000715255773,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 22,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          55.56571175451465,
+          -59.746395609091195,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000035322165,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000035322164,
+          "riseMm": 18.000000715255773,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 23,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          62.75204712999697,
+          -56.04844339512096,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999993905622,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.99999993905621,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 24,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          69.19865326319693,
+          -50.09157412340149,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000187354881,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.0000018735488,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 25,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          74.58227040391301,
+          -42.174490092936686,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000061405846,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000061405845,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 26,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          78.63294150868225,
+          -32.694186955877875,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000022519262,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000022519261,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 27,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          81.147549014182,
+          -22.12604669781573,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000078117306,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000078117304,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      }
+    ]
   },
   "after": {
     "passed": true,
@@ -148,16 +2274,28 @@
         {
           "object": "left_boot",
           "status": "clear"
+        },
+        {
+          "object": "right_sole",
+          "status": "clear"
+        },
+        {
+          "object": "right_leg",
+          "status": "clear"
+        },
+        {
+          "object": "right_boot",
+          "status": "clear"
         }
       ]
     },
     "sha256": "0f98e1d7ad49f4afddfcd2240879ae165ad30218080d4aab7d4277e10979ec9e",
-    "samples": 276,
+    "samples": 337,
     "source": {
       "object": "left_sole",
-      "vertex": 26,
+      "vertex": 25,
       "driftMm": 1.7763568394002505e-14,
-      "worstTime": 0.9583333333333334,
+      "worstTime": 1.890625,
       "riseTime": 0.875,
       "dropTime": 0.875,
       "slideMm": 1.7763568394002505e-14,
@@ -201,12 +2339,2124 @@
         "vertex": 65,
         "failures": 0,
         "firstFailure": null
+      },
+      {
+        "object": "right_sole",
+        "maxErrorMm": 0.21285512274967008,
+        "worstTime": 1.7578125,
+        "vertex": 32,
+        "failures": 0,
+        "firstFailure": null
+      },
+      {
+        "object": "right_leg",
+        "maxErrorMm": 0.27698658751365995,
+        "worstTime": 1.3671875,
+        "vertex": 608,
+        "failures": 0,
+        "firstFailure": null
+      },
+      {
+        "object": "right_boot",
+        "maxErrorMm": 0.21286027495629684,
+        "worstTime": 1.3671875,
+        "vertex": 65,
+        "failures": 0,
+        "firstFailure": null
       }
     ],
     "slips": [],
-    "firstFailure": null
+    "firstFailure": null,
+    "swings": [
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 0,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -14,
+          -11,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999833106999,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999833106998,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557301992601e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 1,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -14.852450985817995,
+          0.12604669781572042,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998401125765,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999840112576,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 2,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -17.36705849131775,
+          10.694186955877907,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.999999999999986,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.999999999999986,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998957106264,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999895710626,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 3,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -21.417729596086986,
+          20.174490092936676,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999856824036,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999856824035,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557373046875e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 4,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -26.80134673680306,
+          28.091574123401493,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999997308750025,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999730875002,
+          "riseMm": 18.000000715255744,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 5,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -33.24795287000302,
+          34.048443395120955,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999924324262,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999924324261,
+          "riseMm": 18.000000715255744,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 6,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -40.434288245485305,
+          37.74639560909118,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998829077164,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999882907716,
+          "riseMm": 18.000000715255744,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 7,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -48,
+          39,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999833106996,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999833106996,
+          "riseMm": 18.000000715255744,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 8,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -55.56571175451469,
+          37.74639560909118,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998829077164,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999882907716,
+          "riseMm": 18.000000715255744,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 9,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -62.752047129996974,
+          34.048443395120955,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999924324261,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999924324261,
+          "riseMm": 18.000000715255744,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 10,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -69.19865326319695,
+          28.091574123401493,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999730875004,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999730875003,
+          "riseMm": 18.000000715255744,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 11,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -74.582270403913,
+          20.174490092936697,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998568240365,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.999998568240365,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557373046875e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 12,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -78.63294150868225,
+          10.69418695587791,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999895710626,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999895710626,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 13,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -81.147549014182,
+          0.12604669781570443,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999840112576,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999840112576,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 14,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -82,
+          -10.999999999999995,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999833106997,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999833106996,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557301992601e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 15,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -81.147549014182,
+          -22.126046697815692,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998261014234,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.999998261014234,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 16,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -78.63294150868225,
+          -32.694186955877896,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.9999977050337,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999770503369,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 17,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -74.58227040391301,
+          -42.17449009293669,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998093899585,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.999998093899585,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 18,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -69.19865326319695,
+          -50.091574123401486,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999999353389946,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999935338994,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 19,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -62.75204712999698,
+          -56.048443395120955,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999741889733,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999741889732,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 20,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -55.565711754514695,
+          -59.74639560909118,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999997833062785,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999783306278,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 21,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -48.00000000000001,
+          -61,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999998331069975,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.999998331069975,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 22,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -40.43428824548535,
+          -59.746395609091195,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999783306277,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.999997833062764,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 23,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -33.24795287000303,
+          -56.04844339512096,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999741889732,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999741889732,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 24,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -26.801346736803065,
+          -50.09157412340149,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999999353389924,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999935338992,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 25,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -21.41772959608699,
+          -42.174490092936686,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.9999980938996,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999809389959,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 26,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -17.367058491317742,
+          -32.694186955877875,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999770503372,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999770503372,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "left_sole",
+        "vertex": 27,
+        "start": 0.25,
+        "end": 0.875,
+        "anchorMm": [
+          -14.852450985818002,
+          -22.12604669781573,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999826101419,
+          "worstTime": 0.875,
+          "riseTime": 0.5625,
+          "dropTime": 0.25,
+          "slideMm": 63.999998261014184,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 0,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          82,
+          -11,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000085122886,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000085122885,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557301992601e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 1,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          81.147549014182,
+          0.12604669781572042,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000092128464,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000092128462,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 2,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          78.63294150868225,
+          10.694186955877907,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000147726516,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000147726514,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 3,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          74.58227040391301,
+          20.174490092936676,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000108839923,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000108839922,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557373046875e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 4,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          69.19865326319695,
+          28.091574123401493,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999982890889,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.99999982890889,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557373046875e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 5,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          62.75204712999698,
+          34.048443395120955,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000176340151,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000176340151,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 6,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          55.565711754514695,
+          37.74639560909118,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000134923604,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000134923603,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 7,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          48,
+          39,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000085122886,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000085122885,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 8,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          40.43428824548531,
+          37.74639560909118,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000134923604,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000134923603,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 9,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          33.247952870003026,
+          34.048443395120955,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.0000017634015,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000176340149,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557408574012e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 10,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          26.801346736803062,
+          28.091574123401493,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.999999828908905,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.999999828908905,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557373046875e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 11,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          21.417729596087,
+          20.174490092936697,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000108839924,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000108839924,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557373046875e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 12,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          17.367058491317753,
+          10.69418695587791,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000147726514,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000147726513,
+          "riseMm": 18.00000071525575,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 13,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          14.852450985817995,
+          0.12604669781570443,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000092128462,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000092128461,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557337519738e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 14,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          14,
+          -10.999999999999995,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000085122885,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000085122883,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557301992601e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 15,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          14.852450985817995,
+          -22.126046697815692,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.0000007811731,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000078117309,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 16,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          17.36705849131775,
+          -32.694186955877896,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000022519258,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000022519257,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 17,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          21.417729596086993,
+          -42.17449009293669,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000061405845,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000061405845,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 18,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          26.801346736803055,
+          -50.091574123401486,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000187354883,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000187354881,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 19,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          33.24795287000302,
+          -56.048443395120955,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.9999999390562,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.9999999390562,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 20,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          40.434288245485305,
+          -59.74639560909118,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000035322167,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000035322165,
+          "riseMm": 18.000000715255773,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 21,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          47.99999999999999,
+          -61,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000085122888,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000085122886,
+          "riseMm": 18.000000715255773,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 22,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          55.56571175451465,
+          -59.746395609091195,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000035322165,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000035322164,
+          "riseMm": 18.000000715255773,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 23,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          62.75204712999697,
+          -56.04844339512096,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 63.99999993905622,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.99999993905621,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557195411191e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 24,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          69.19865326319693,
+          -50.09157412340149,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000187354881,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.0000018735488,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 25,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          74.58227040391301,
+          -42.174490092936686,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000061405846,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000061405845,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557230938328e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 26,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          78.63294150868225,
+          -32.694186955877875,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 64,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000022519262,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000022519261,
+          "riseMm": 18.000000715255766,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      },
+      {
+        "continuous": {
+          "status": "clear"
+        },
+        "object": "right_sole",
+        "vertex": 27,
+        "start": 1.25,
+        "end": 1.875,
+        "anchorMm": [
+          81.147549014182,
+          -22.12604669781573,
+          0
+        ],
+        "toleranceMm": 0.001,
+        "minRiseMm": 18,
+        "source": {
+          "driftMm": 63.99999999999999,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 63.99999999999999,
+          "riseMm": 18,
+          "dropMm": 0,
+          "passed": true
+        },
+        "delivered": {
+          "driftMm": 64.00000078117306,
+          "worstTime": 1.875,
+          "riseTime": 1.5625,
+          "dropTime": 1.25,
+          "slideMm": 64.00000078117304,
+          "riseMm": 18.00000071525576,
+          "dropMm": 7.152557266465465e-7,
+          "passed": true
+        },
+        "passed": true
+      }
+    ]
   },
   "fits": [
+    {
+      "object": "left_sole",
+      "errorMm": 1.421142114423207e-14,
+      "target": [
+        -48,
+        -1.2688263138573217e-16,
+        44
+      ],
+      "tipRotation": [
+        0,
+        0,
+        0
+      ]
+    },
     {
       "object": "left_sole",
       "errorMm": 1.4210854715202004e-14,
@@ -220,14 +4470,82 @@
         0,
         0
       ]
+    },
+    {
+      "object": "right_sole",
+      "errorMm": 7.232309988986734e-15,
+      "target": [
+        48,
+        -1.2688263138573217e-16,
+        44
+      ],
+      "tipRotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "object": "right_sole",
+      "errorMm": 1.4210854715202004e-14,
+      "target": [
+        48,
+        -64,
+        44
+      ],
+      "tipRotation": [
+        0,
+        0,
+        0
+      ]
     }
   ],
   "repairs": [
     {
       "object": "left_sole",
-      "sample": 1.375,
+      "hold": {
+        "start": 0,
+        "end": 0.25
+      },
+      "sample": 0.125,
       "authoredTimes": [
-        1.375,
+        0,
+        0.125
+      ]
+    },
+    {
+      "object": "left_sole",
+      "hold": {
+        "start": 0.875,
+        "end": 2
+      },
+      "sample": 1.4375,
+      "authoredTimes": [
+        1.4375,
+        2
+      ]
+    },
+    {
+      "object": "right_sole",
+      "hold": {
+        "start": 0,
+        "end": 1.25
+      },
+      "sample": 0.625,
+      "authoredTimes": [
+        0,
+        0.625
+      ]
+    },
+    {
+      "object": "right_sole",
+      "hold": {
+        "start": 1.875,
+        "end": 2
+      },
+      "sample": 1.9375,
+      "authoredTimes": [
+        1.9375,
         2
       ]
     }
@@ -427,6 +4745,22 @@
           "interpolation": "linear",
           "keys": [
             {
+              "time": 0,
+              "value": [
+                -48,
+                -1.2688263138573217e-16,
+                44
+              ]
+            },
+            {
+              "time": 0.125,
+              "value": [
+                -48,
+                -1.2688263138573217e-16,
+                44
+              ]
+            },
+            {
               "time": 0.25,
               "value": [
                 -48,
@@ -563,7 +4897,7 @@
               ]
             },
             {
-              "time": 1.375,
+              "time": 1.4375,
               "value": [
                 -48,
                 -64,
@@ -584,6 +4918,14 @@
           "target": "rigs.left_sole.tipRotation",
           "interpolation": "smootherstep",
           "keys": [
+            {
+              "time": 0,
+              "value": [
+                0,
+                0,
+                0
+              ]
+            },
             {
               "time": 0.25,
               "value": [
@@ -615,6 +4957,22 @@
           "interpolation": "linear",
           "keys": [
             {
+              "time": 0,
+              "value": [
+                -48,
+                -1.2688263138573217e-16,
+                44
+              ]
+            },
+            {
+              "time": 0.125,
+              "value": [
+                -48,
+                -1.2688263138573217e-16,
+                44
+              ]
+            },
+            {
               "time": 0.25,
               "value": [
                 -48,
@@ -751,7 +5109,7 @@
               ]
             },
             {
-              "time": 1.375,
+              "time": 1.4375,
               "value": [
                 -48,
                 -64,
@@ -772,6 +5130,14 @@
           "target": "rigs.left_leg.tipRotation",
           "interpolation": "smootherstep",
           "keys": [
+            {
+              "time": 0,
+              "value": [
+                0,
+                0,
+                0
+              ]
+            },
             {
               "time": 0.25,
               "value": [
@@ -803,6 +5169,22 @@
           "interpolation": "linear",
           "keys": [
             {
+              "time": 0,
+              "value": [
+                -48,
+                -1.2688263138573217e-16,
+                44
+              ]
+            },
+            {
+              "time": 0.125,
+              "value": [
+                -48,
+                -1.2688263138573217e-16,
+                44
+              ]
+            },
+            {
               "time": 0.25,
               "value": [
                 -48,
@@ -939,7 +5321,7 @@
               ]
             },
             {
-              "time": 1.375,
+              "time": 1.4375,
               "value": [
                 -48,
                 -64,
@@ -960,6 +5342,14 @@
           "target": "rigs.left_boot.tipRotation",
           "interpolation": "smootherstep",
           "keys": [
+            {
+              "time": 0,
+              "value": [
+                0,
+                0,
+                0
+              ]
+            },
             {
               "time": 0.25,
               "value": [
@@ -991,6 +5381,22 @@
           "interpolation": "linear",
           "keys": [
             {
+              "time": 0,
+              "value": [
+                48,
+                -1.2688263138573217e-16,
+                44
+              ]
+            },
+            {
+              "time": 0.625,
+              "value": [
+                48,
+                -1.2688263138573217e-16,
+                44
+              ]
+            },
+            {
               "time": 1.25,
               "value": [
                 48,
@@ -1120,6 +5526,22 @@
             },
             {
               "time": 1.875,
+              "value": [
+                48,
+                -64,
+                44
+              ]
+            },
+            {
+              "time": 1.9375,
+              "value": [
+                48,
+                -64,
+                44
+              ]
+            },
+            {
+              "time": 2,
               "value": [
                 48,
                 -64,
@@ -1133,6 +5555,14 @@
           "interpolation": "smootherstep",
           "keys": [
             {
+              "time": 0,
+              "value": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
               "time": 1.25,
               "value": [
                 0,
@@ -1142,6 +5572,14 @@
             },
             {
               "time": 1.875,
+              "value": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "time": 2,
               "value": [
                 0,
                 0,
@@ -1155,6 +5593,22 @@
           "interpolation": "linear",
           "keys": [
             {
+              "time": 0,
+              "value": [
+                48,
+                -1.2688263138573217e-16,
+                44
+              ]
+            },
+            {
+              "time": 0.625,
+              "value": [
+                48,
+                -1.2688263138573217e-16,
+                44
+              ]
+            },
+            {
               "time": 1.25,
               "value": [
                 48,
@@ -1284,6 +5738,22 @@
             },
             {
               "time": 1.875,
+              "value": [
+                48,
+                -64,
+                44
+              ]
+            },
+            {
+              "time": 1.9375,
+              "value": [
+                48,
+                -64,
+                44
+              ]
+            },
+            {
+              "time": 2,
               "value": [
                 48,
                 -64,
@@ -1297,6 +5767,14 @@
           "interpolation": "smootherstep",
           "keys": [
             {
+              "time": 0,
+              "value": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
               "time": 1.25,
               "value": [
                 0,
@@ -1311,6 +5789,14 @@
                 0,
                 0
               ]
+            },
+            {
+              "time": 2,
+              "value": [
+                0,
+                0,
+                0
+              ]
             }
           ]
         },
@@ -1318,6 +5804,22 @@
           "target": "rigs.right_boot.target",
           "interpolation": "linear",
           "keys": [
+            {
+              "time": 0,
+              "value": [
+                48,
+                -1.2688263138573217e-16,
+                44
+              ]
+            },
+            {
+              "time": 0.625,
+              "value": [
+                48,
+                -1.2688263138573217e-16,
+                44
+              ]
+            },
             {
               "time": 1.25,
               "value": [
@@ -1453,6 +5955,22 @@
                 -64,
                 44
               ]
+            },
+            {
+              "time": 1.9375,
+              "value": [
+                48,
+                -64,
+                44
+              ]
+            },
+            {
+              "time": 2,
+              "value": [
+                48,
+                -64,
+                44
+              ]
             }
           ]
         },
@@ -1460,6 +5978,14 @@
           "target": "rigs.right_boot.tipRotation",
           "interpolation": "smootherstep",
           "keys": [
+            {
+              "time": 0,
+              "value": [
+                0,
+                0,
+                0
+              ]
+            },
             {
               "time": 1.25,
               "value": [
@@ -1470,6 +5996,14 @@
             },
             {
               "time": 1.875,
+              "value": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "time": 2,
               "value": [
                 0,
                 0,

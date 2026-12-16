@@ -30,7 +30,7 @@ const group = z.strictObject({
   hold: timeWindow
     .optional()
     .describe(
-      'Repair existing world controls only during this stance in playback seconds. Use separately from swings.',
+      'Repair existing world controls within this playback window. Swings split it into stances and check the existing transitions.',
     ),
   swings: z
     .array(
@@ -44,7 +44,7 @@ const group = z.strictObject({
     .max(32)
     .default([])
     .describe(
-      'Ordered swing intervals in seconds, lift above the interpolated tip and world anchors for the next stance.',
+      'Ordered release and landing times in seconds, minimum lift in mm and anchors for each next stance. Omit hold to generate swing keys.',
     ),
 })
 export const fitContactsShape = {
@@ -203,14 +203,11 @@ export async function fitContacts(
     throw Error('Swings require the full authored animation duration')
   if (holds.length && (!animation || duration !== animation.duration))
     throw Error('Windowed repair requires the full authored animation duration')
-  const repairs: { object: string; sample: number; authoredTimes: number[] }[] = []
+  const stances: { object: string; followers: string[]; hold: Hold; pose: ReturnType<typeof solve> }[] =
+    []
+  const repairs: { object: string; hold: Hold; sample: number; authoredTimes: number[] }[] = []
   for (const { object, followers, anchors, swings, hold } of groups) {
-    if (hold && (swings.length || hold.end > duration))
-      throw Error('Choose a hold within the clip without swings: ' + object)
-    if (hold) {
-      skinTimes.add(hold.start)
-      skinTimes.add(hold.end)
-    }
+    if (hold && hold.end > duration) throw Error('Choose a hold within the clip: ' + object)
     const poses = [anchors, ...swings.map((s) => s.anchors)]
     const vertices = new Set(anchors.map((a) => a.vertex))
     if (
@@ -237,6 +234,11 @@ export async function fitContacts(
         (swing && (end >= swing.land || swing.land >= duration || swing.liftMm <= contactToleranceMm))
       )
         throw Error('Require separated stance windows and lift above tolerance: ' + object)
+      if (hold) {
+        stances.push({ object, followers, hold: { start, end }, pose: solved[i] })
+        skinTimes.add(start)
+        skinTimes.add(end)
+      }
       for (const a of list) pins.push({ ...a, object, start, end, toleranceMm: contactToleranceMm })
       if (!swing) continue
       const next = new Map(swing.anchors.map((a) => [a.vertex, a.anchorMm]))
@@ -252,6 +254,21 @@ export async function fitContacts(
           minRiseMm: swing.liftMm,
           toleranceMm: contactToleranceMm,
         })
+      }
+      // A repair keeps the authored swing. Include its control times in
+      // the skin audit and apply the same lift and floor checks as a new swing.
+      if (hold && animation) {
+        skinTimes.add((end + swing.land) / 2)
+        for (const name of [object, ...followers]) {
+          for (const track of animation.tracks) {
+            if (!track.target.startsWith('rigs.' + name + '.')) continue
+            for (const key of track.keys) {
+              const t = playbackTime(animation, key.time)
+              if (t > end && t < swing.land) skinTimes.add(t)
+            }
+          }
+        }
+        continue
       }
       keys.push(
         ...swingKeys(solved[i].target, solved[i + 1].target, end, swing.land, swing.liftMm, module),
@@ -306,12 +323,23 @@ export async function fitContacts(
       delivered: worst('delivered'),
       geometry: report.results,
       ...(holds.length && {
-        slips: holds.flatMap(({ object }) => {
+        slips: stances.flatMap(({ object, hold }, stance) => {
           const pin = report.contacts.find(
-            (c) => c.object === object && (!c.source.passed || c.sourceAtSample?.passed === false),
+            (c) =>
+              c.object === object &&
+              c.start === hold.start &&
+              c.end === hold.end &&
+              !c.minRiseMm &&
+              (!c.source.passed || c.sourceAtSample?.passed === false),
           )
           return pin
-            ? [{ object, sample: pin.source.passed ? pin.sourceAtSample!.sample : pin.source.worstTime }]
+            ? [
+                {
+                  object,
+                  stance,
+                  sample: pin.source.passed ? pin.sourceAtSample!.sample : pin.source.worstTime,
+                },
+              ]
             : []
         }),
       }),
@@ -325,19 +353,19 @@ export async function fitContacts(
   let after = before
   for (let attempt = 0; attempt < 8; attempt++) {
     let changed = false
-    for (const { object, sample } of after.slips ?? []) {
-      const group = holds.find((g) => g.object === object)!
+    for (const { stance, sample } of after.slips ?? []) {
+      const { object, followers, pose, hold } = stances[stance]
       const authoredTimes = repairHold(
         changes.animation!,
         frame,
-        [object, ...group.followers],
-        fits.find((f) => f.object === object)!,
-        group.hold!,
+        [object, ...followers],
+        pose,
+        hold,
         sample,
       )
       if (!authoredTimes.length) continue
       changed = true
-      repairs.push({ object, sample, authoredTimes })
+      repairs.push({ object, hold, sample, authoredTimes })
       skinTimes.add(sample)
       for (const t of authoredTimes) skinTimes.add(playbackTime(animation!, t))
     }

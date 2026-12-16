@@ -221,7 +221,7 @@ bodyTrack.keys = [0, 1, 2, 3, 4].map((i) => ({
 }))
 bodyTrack.interpolation = 'bspline'
 stride.animation!.loop = false
-const walking = await fitContacts(evaluate(stride), {
+const walkSettings = {
   groups: ['left', 'right'].map((side, i) => {
     const object = side + '_sole'
     const rim = anchors(object).map(({ vertex, anchorMm }) => ({ vertex, anchorMm }))
@@ -245,7 +245,8 @@ const walking = await fitContacts(evaluate(stride), {
   motion: { fps: 48 },
   hz: 96,
   contactToleranceMm: 0.001,
-})
+}
+const walking = await fitContacts(evaluate(stride), walkSettings)
 writeFileSync(join(dir, 'walk-check.json'), JSON.stringify(walking, null, 2))
 if (walking.status !== 'corrected') throw Error('Walking contact fit: ' + walking.status)
 const unbalanced = patch(stride, walking.changes)
@@ -340,42 +341,47 @@ console.log({
 writeFileSync(join(dir, 'walk.json'), JSON.stringify(walker.scene))
 writeFileSync(join(dir, 'walk.glb'), walkBytes)
 
-// Inject a lateral error after landing. Keep the swing and repair only
-// the left stance, then independently check load support on the new GLB.
+// Inject lateral errors before release and after landing on both legs.
+// Repair the four stances together, keeping all interior swing keys.
 const slidingWalk = structuredClone(walker.scene)
-const left = ['left_sole', 'left_leg', 'left_boot']
-for (const name of left) {
-  const track = slidingWalk.animation!.tracks.find((t) => t.target === 'rigs.' + name + '.target')!
-  const [x, y, z] = track.keys.at(-1)!.value as P
-  track.keys = [...track.keys, { time: 1.375, value: [x + 3, y, z] }, { time: 2, value: [x, y, z] }] as {
-    time: number
-    value: P
-  }[]
+const hold = { start: 0, end: slidingWalk.animation!.duration }
+const expected: number[] = []
+for (const { object, followers, swings } of walkSettings.groups) {
+  const { release, land } = swings[0]
+  const early = release / 2,
+    late = (land + hold.end) / 2
+  expected.push(early, late)
+  for (const name of [object, ...followers]) {
+    const track = slidingWalk.animation!.tracks.find((t) => t.target === 'rigs.' + name + '.target')!
+    const start = track.keys[0].value as P
+    const end = track.keys.at(-1)!.value as P
+    track.keys = [
+      { time: 0, value: start },
+      { time: early, value: [start[0] - 2, start[1], start[2]] },
+      ...track.keys,
+      { time: late, value: [end[0] + 3, end[1], end[2]] },
+      { time: hold.end, value: end },
+    ] as { time: number; value: P }[]
+  }
 }
 const holdRepair = await fitContacts(evaluate(slidingWalk), {
-  groups: [
-    {
-      object: left[0],
-      followers: left.slice(1),
-      hold: { start: 0.875, end: 2 },
-      anchors: anchors(left[0]).map(({ vertex, anchorMm: [x, y, z] }) => ({
-        vertex,
-        anchorMm: [x, y - 64, z] as P,
-      })),
-    },
-  ],
-  contactToleranceMm: 0.001,
-  hz: 96,
-  motion: { fps: 48 },
+  ...walkSettings,
+  groups: walkSettings.groups.map((g) => ({ ...g, hold })),
 })
 writeFileSync(join(dir, 'walk-repair.json'), JSON.stringify(holdRepair, null, 2))
-if (holdRepair.status !== 'corrected' || holdRepair.repairs?.[0].sample !== 1.375)
-  throw Error('Failed to localize walking slip: ' + holdRepair.status)
+if (
+  holdRepair.status !== 'corrected' ||
+  holdRepair.repairs?.length !== expected.length ||
+  expected.some((t, i) => holdRepair.repairs?.[i].sample !== t)
+)
+  throw Error('Failed to localize walking slips: ' + holdRepair.status)
 const repairedWalk = evaluate(patch(slidingWalk, holdRepair.changes))
-const repairedBytes = await glb(repairedWalk, { shot: false, motion: { fps: 48 } })
+const repairedBytes = await glb(repairedWalk, { shot: false, motion: walkSettings.motion })
 const rechecked = await auditGlbSupport(repairedBytes, { ...supportInput, hz: 96 })
 if (!rechecked.passed || rechecked.sha256 !== holdRepair.after.sha256)
   throw Error('Repaired stance failed playback verification')
+if (rechecked.sha256 !== playback.sha256)
+  throw Error('The repaired GLB differs from the walk before injecting slips')
 writeFileSync(join(dir, 'walk-repaired.glb'), repairedBytes)
 console.log({
   slip: holdRepair.before.source.driftMm,
