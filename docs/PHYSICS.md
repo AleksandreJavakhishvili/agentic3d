@@ -693,7 +693,7 @@ The SDK uses one [Rust movement controller](../portable/rigid/src/walk.rs) for n
 
 Rust callers supply a shape cast to `Command::advance`. Return the first opposing hit with its fraction of travel, unit world normal and a stable contact ID. The result includes the new center, vertical speed, step and blocking flags and a support ID. Check `grounded` separately because a steep surface can be observed without supporting the character.
 
-The [SDK adapter](../src/physics/walk.ts) uses `walk_v1` through the native addon or WebAssembly. It caches up to 20 cast replies per movement segment and passes the same segment inputs back to Rust as each reply arrives. Each query runs once. The SDK still supplies collision geometry, support metadata, platform transport and obstacle pushes. Walking games currently require the SDK host.
+The [SDK adapter](../src/physics/walk.ts) uses `walk_v1` through the native addon or WebAssembly. It caches up to 20 cast replies per movement segment and passes the same segment inputs back to Rust as each reply arrives. Each query runs once. The SDK still supplies collision geometry, support metadata, platform transport and obstacle pushes. The [standalone Rust player](../native-agent/README.md#walk-and-search-for-a-jump) supplies its own primitive shape casts for unanimated worlds.
 
 After each walk and carry step, a reverse sweep checks the motion of animated obstacles. It detects obstacles that cross the entire walker in one substep.
 

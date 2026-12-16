@@ -190,12 +190,17 @@ pub(super) fn encode(
             let count = steps * run.substeps() + 1;
             // One shared clock for every moving part. Preserve substep impacts
             // without converting the solver's quaternions through Euler angles.
-            let mut tracks: Vec<_> = run
-                .names
+            let moving: Vec<_> = run
+                .world
+                .bodies()
+                .enumerate()
+                .filter_map(|(i, b)| {
+                    (b.mass.is_some() || run.walkers.contains_key(&i)).then_some(i)
+                })
+                .collect();
+            let mut tracks: Vec<_> = moving
                 .iter()
-                .zip(run.world.bodies())
-                .filter(|(_, b)| b.mass.is_some())
-                .map(|(&name, _)| (name, Vec::new(), Vec::new(), [0.; 4]))
+                .map(|&i| (run.names[i], Vec::new(), Vec::new(), [0.; 4]))
                 .collect();
             if count * tracks.len() as u64 * 2 > 1_000_000 {
                 return Err("Animation exceeds one million GLB samples".into());
@@ -215,7 +220,7 @@ pub(super) fn encode(
                     times.push(stamp);
                     for ((_, positions, rotations, previous), body) in tracks
                         .iter_mut()
-                        .zip(world.bodies().filter(|b| b.mass.is_some()))
+                        .zip(moving.iter().map(|&i| world.body(i).unwrap()))
                     {
                         let v = body.position.map(|x| x as f32);
                         if !v.iter().all(|x| x.is_finite()) {
@@ -232,6 +237,7 @@ pub(super) fn encode(
                 if i % substeps == 0 {
                     run.prepare_tick(1 + i / substeps)?
                 }
+                run.walk_interval((i % substeps) as u8)?;
                 run.world.step_observed(run.h, |world, fraction| {
                     record(world, (i as f64 + fraction) * run.h)
                 })?;

@@ -3,6 +3,7 @@
 //! as the addon. Body indices stay stable for the lifetime of a world.
 mod arc;
 mod sensors;
+mod walking;
 pub use sensors::Sensors;
 mod continuous;
 mod impact;
@@ -160,6 +161,12 @@ impl Rigid {
         self.hits = 0;
         self.supported = false;
         self.rolling = None;
+    }
+    fn allows_pair(&self, other: &Self) -> bool {
+        self.enabled
+            && other.enabled
+            && (self.groups >> 16) & other.groups != 0
+            && (other.groups >> 16) & self.groups != 0
     }
     fn active_groups(&self) -> u32 {
         if self.enabled && !self.sensor {
@@ -383,20 +390,32 @@ impl World {
         Self::with_timing(input, gravity, false)
     }
     pub fn with_timing(input: Vec<Body>, gravity: V, entry: bool) -> Result<Self, &'static str> {
+        Self::with_walkers(input, gravity, entry, &[])
+    }
+    pub fn with_walkers(
+        input: Vec<Body>,
+        gravity: V,
+        entry: bool,
+        walkers: &[usize],
+    ) -> Result<Self, &'static str> {
         let n = input.len();
         let fixed = input.iter().take_while(|b| b.mass.is_none()).count();
         if n > 256
-            || fixed == n
+            || (fixed == n && walkers.is_empty())
+            || walkers.iter().any(|&i| i >= fixed)
             || input[fixed..].iter().any(|b| b.mass.is_none())
             || !length(gravity).is_finite()
         {
-            return Err("Expected up to 256 bodies, fixed first, with at least one dynamic body");
+            return Err(
+                "Expected up to 256 bodies, fixed first, with a dynamic body or registered walker",
+            );
         }
         let angular = input[fixed..].iter().any(|b| b.shape != Shape::Sphere);
         let continuous = input.iter().any(|b| b.ccd);
         if input[..fixed].iter().any(|b| b.ccd) {
             return Err("CCD belongs on dynamic bodies");
         }
+        let spawns = walkers.iter().map(|&i| (i, input[i])).collect();
         let mut bodies: Vec<Rigid> = input
             .into_iter()
             .map(Rigid::new)
@@ -424,7 +443,7 @@ impl World {
             members: vec![],
             seen: vec![],
             resting: vec![],
-            spawns: BTreeMap::new(),
+            spawns,
             stats: Diagnostics::default(),
         })
     }
@@ -594,6 +613,10 @@ impl World {
             return Err("Invalid time interval");
         }
         self.touched.clear();
+        if self.fixed == self.bodies.len() {
+            self.stats.substeps += 1;
+            return observe(self, 1.);
+        }
         self.transmit(h)?;
         if let Some(send) = impacts.as_mut() {
             self.report_impacts(0, 0., send);
@@ -783,6 +806,57 @@ mod tests {
             mass: Some(1.),
             friction: 0.5,
             restitution: 0.,
+        }
+    }
+
+    #[test]
+    fn walk_sweeps_all_primitive_pairs_and_obeys_filters() {
+        use Shape::*;
+        let command = crate::walk::Command {
+            dt: 0.02,
+            gravity: -10.,
+            skin: 1e-4,
+            min_up: 0.7,
+            speed: 1000.,
+            step_height: 0.,
+            snap: 0.,
+            jump_speed: 0.,
+            ballistic: true,
+            axes: [1., 0.],
+            jump: false,
+        };
+        for shape in [Sphere, Box, Cylinder] {
+            for obstacle in [Sphere, Box, Cylinder] {
+                let actor = Body {
+                    shape,
+                    position: [0.; 3],
+                    velocity: [0.; 3],
+                    spin: [0.; 3],
+                    mass: None,
+                    ..moving_box()
+                };
+                let wall = Body {
+                    shape: obstacle,
+                    position: [10., 0., 0.],
+                    ..actor
+                };
+                let mut world =
+                    World::with_walkers(vec![wall, actor], [0., 0., -10.], false, &[1]).unwrap();
+                assert!(world.walk(0, &command, 0.).is_err());
+                let hit = world.walk(1, &command, 0.).unwrap();
+                assert!(
+                    hit.blocked && (hit.position[0] - 8.).abs() < 1e-7,
+                    "{:?}",
+                    hit.position
+                );
+                world.reset_body(1).unwrap();
+                assert_eq!(world.body(1).unwrap().position, actor.position);
+                world.set_collision_groups(0, 1, 0).unwrap();
+                let free = world.walk(1, &command, 0.).unwrap();
+                assert!(!free.blocked && free.position[0] == 20.);
+                world.set_enabled(1, false).unwrap();
+                assert!(world.walk(1, &command, 0.).is_err());
+            }
         }
     }
 

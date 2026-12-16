@@ -249,7 +249,7 @@ impl Trace {
         if self.sensor_records > 20000 {
             return Err("Sensor output budget exceeded. Increase stride.".into());
         }
-        s.run.report_sensors(&mut sample);
+        s.run.report_observations(&mut sample);
         self.samples.push(sample);
         Ok(())
     }

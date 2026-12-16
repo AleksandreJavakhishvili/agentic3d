@@ -450,3 +450,48 @@ mod tests {
         assert_eq!(world.contacts().collect::<Vec<_>>(), [(33, 32)]);
     }
 }
+
+// With fixed orientations, a separating plane can close no faster than
+// the relative translation projected onto its normal. Advance to the plane,
+// then recompute the closest separating feature for curved shapes.
+pub(super) fn cast(rider: &Rigid, target: &Rigid, d: V) -> Result<Option<(f64, V)>> {
+    let flipped = swap(rider, target);
+    let mut probe = rider.clone();
+    let mut t = 0.;
+    let distance = length(d);
+    for _ in 0..64 {
+        probe.body.position = crate::geometry::add(rider.body.position, d, t);
+        let (a, b) = if flipped {
+            (target, &probe)
+        } else {
+            (&probe, target)
+        };
+        let s = Search {
+            a,
+            b,
+            h: 0.,
+            sweep: None,
+            margin: 0.,
+            curve: 0.,
+            speed: 0.,
+            angular: 0.,
+        }
+        .sample(0.)?;
+        let n = if flipped { scale(s.n, -1.) } else { s.n };
+        if t == 0. && s.gap < -1e-9 {
+            return Err("Walking collider overlaps obstacle");
+        }
+        let closing = -dot(&d, &n);
+        if closing <= 1e-7 * distance {
+            return Ok(None);
+        }
+        if s.gap <= 1e-10 {
+            return Ok(Some((t, n)));
+        }
+        t += s.gap / closing;
+        if t > 1. {
+            return Ok(None);
+        }
+    }
+    Err("Walking cast did not converge")
+}

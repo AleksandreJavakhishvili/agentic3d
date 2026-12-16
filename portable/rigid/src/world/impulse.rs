@@ -108,12 +108,7 @@ impl World {
         for &(key, mu) in &candidates {
             let (i, j) = (key / n, key % n);
             let (a, b) = (&self.bodies[i], &self.bodies[j]);
-            if !a.enabled
-                || !b.enabled
-                || (!a.pushed && !b.pushed)
-                || (a.active_groups() >> 16) & b.active_groups() == 0
-                || (b.active_groups() >> 16) & a.active_groups() == 0
-            {
+            if !a.allows_pair(b) || a.sensor || b.sensor || (!a.pushed && !b.pushed) {
                 continue;
             }
             self.stats.checks += 1;

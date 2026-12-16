@@ -54,7 +54,7 @@ The exporter records the initial pose and every solver substep, giving 361 sampl
 
 ![Marble meeting the stop at tick 53](tray.png)
 
-Use an unanimated assembly with `physics.backend` set to `"native"`. Key `physics.bodies` by root box, sphere or cylinder IDs. Set `type` to `"fixed"` or `"dynamic"`.
+Use an unanimated assembly with `physics.backend` set to `"native"`. Key `physics.bodies` by root box, sphere or cylinder IDs. Set `type` to `"fixed"`, `"dynamic"` or [`"kinematic"` with walking settings](#walk-and-search-for-a-jump).
 
 Dynamic spheres, boxes and cylinders default to continuous collision detection (CCD). The solver tests translating and rotating pairs, including brief overlaps between clear endpoint poses. Set `physics.contactTiming` to `"entry"` for first-entry impact timing and slip transitions. The following command tries this on the saved tray without modifying history.
 
@@ -112,9 +112,9 @@ jq --slurpfile replay examples/replays/cargo-push.json \
 
 The tug first contacts the crate at tick 29. At tick 165 the crate touches the dock, scores one point and wins. The result contains `status`, `ticks`, `score`, the last 128 `events` and final body positions in `centersMm`. Setting the recording's x axis to zero leaves the game playing after all 240 ticks.
 
-The standalone player accepts unanimated native rigid assemblies with a dynamic player. It accepts `mode`, `player`, `instructions`, `goal`, `entities`, `rules`, `follow` and `invisibleMeshes`. Each entity can have a directional controller. Every controller receives the same input. Use 1–10,000 ticks total and 1–600 per input run. An optional boolean `action` triggers on a new press. Contact rules fire when a pair first touches, and timer rules fire on multiples of their period.
+The standalone player accepts unanimated native rigid assemblies with a dynamic or walking player. It accepts `mode`, `player`, `instructions`, `goal`, `entities`, `rules`, `follow` and `invisibleMeshes`. Each dynamic entity can have a directional controller. Every controller receives the same input. Use 1–10,000 ticks total and 1–600 per input run. An optional boolean `action` triggers on a new press. Contact rules fire when a pair first touches, and timer rules fire on multiples of their period.
 
-Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, collisions, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, other actions and vehicle or walking controllers.
+Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, collisions, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, other actions and vehicle controllers.
 
 ### Measure impacts and trigger game rules
 
@@ -241,6 +241,28 @@ jq --slurpfile scene examples/orchard.json \
   '. + {scene:$scene[0],trace:{watch:["moon","door","sun0_core"],sampleTicks:[142,143,144]}}' \
   examples/replays/orchard.json | native-agent/target/release/agentic3d replay_game -
 ```
+
+### Walk and search for a jump
+
+Use a root sphere, box or cylinder with `type: "kinematic"`, a matching `shape` and a `walk` object. Use downward Z gravity and keep the character solid. In [Beacon Steps](../examples/beacon-steps.json), the player uses the following settings.
+
+```json
+{"speed":60,"stepHeight":3.1,"snapDistance":3.1,"maxSlope":34,"jumpSpeed":118}
+```
+
+Speeds use mm/s and distances use mm. The default maximum slope is 45 degrees. Automatic steps, ground snapping and jumping default to zero. Set `flight` to `semiImplicit` to replay older recordings. The default is `ballistic`. Horizontal input sets movement direction. A newly pressed action requests one jump on the first substep. A reset restores the spawn pose and clears vertical speed. Read `characters[id]` for ground identity, vertical speed, blocking and step flags.
+
+Find a jump starting with continuous rightward movement and no recorded button presses.
+
+```sh
+jq '{scene:.,inputs:[{x:1,y:0,ticks:147}],from:44,through:72,substeps:[1,2,4,8]}' \
+  examples/beacon-steps.json | native-agent/target/release/agentic3d time_action - |
+  jq '{shared,selected,replay}'
+```
+
+Ticks 49–67 win at all four resolutions. The selected press at tick 58 reaches the beacon at tick 117. The [SDK comparison](../tools/native-physics-parity.mjs) checks the complete search result, successful and missed crossings, sensor events and sampled poses.
+
+The standalone controller sweeps against primitive poses at the start of each walking update. Moving characters resolve in body order. Dynamic bodies see the updated character as an immovable obstacle during integration. Use the SDK for animated platform transport, triangle surfaces, support triggers and platform pushes.
 
 ### Inspect a shape sensor
 

@@ -72,10 +72,7 @@ impl Sensors {
         for pair in &mut self.pairs {
             let (i, j) = (pair.sensor, pair.actor);
             let (a, b) = (&world.bodies[i], &world.bodies[j]);
-            let allowed = a.enabled
-                && b.enabled
-                && (a.groups >> 16) & b.groups != 0
-                && (b.groups >> 16) & a.groups != 0;
+            let allowed = a.allows_pair(b);
             let (hit, crossed) = if allowed {
                 arc::overlap(
                     a,

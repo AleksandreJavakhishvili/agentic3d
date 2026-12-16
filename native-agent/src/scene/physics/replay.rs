@@ -215,8 +215,14 @@ impl<'a> Session<'a> {
                 .get(name)
                 .is_some_and(|b| b.kind == "dynamic")
         };
-        if !dynamic(&game.player) {
-            return Err("Expected dynamic player".into());
+        let walking = |name: &str| {
+            run.config
+                .bodies
+                .get(name)
+                .is_some_and(|b| b.walk.is_some())
+        };
+        if !dynamic(&game.player) && !walking(&game.player) {
+            return Err("Expected dynamic or walking player".into());
         }
         if game
             .invisible_meshes
@@ -264,7 +270,10 @@ impl<'a> Session<'a> {
             }
             if let Some(Object(sensor)) = &entity.sensor {
                 let actor = sensor.watch.as_deref().unwrap_or(&game.player);
-                if !dynamic(actor) || sensor.radius <= 0. || sensor.radius > 10000. {
+                if !(dynamic(actor) || walking(actor))
+                    || sensor.radius <= 0.
+                    || sensor.radius > 10000.
+                {
                     return Err(format!("Invalid radius or watched body for sensor {name}"));
                 }
                 if run.config.bodies.get(name).is_some_and(|b| b.sensor) {
@@ -341,7 +350,7 @@ impl<'a> Session<'a> {
                         run.world.remember_spawn(ids[target.as_str()])?;
                         true
                     }
-                    Action::Reset { .. } => false,
+                    Action::Reset { target } => walking(target),
                     Action::Enable { target, .. } => scene.parts.contains_key(target),
                     Action::Score { amount } => (-10000..=10000).contains(amount),
                     Action::Finish { status } => matches!(status.as_str(), "won" | "lost"),
@@ -409,6 +418,7 @@ impl<'a> Session<'a> {
         for driver in drivers.iter_mut() {
             driver.apply(&mut run.world, run.config.dt, axes)?;
         }
+        run.walk_input = Some((ids[game.player.as_str()], axes, pressed));
         let contacts = run.advance(tick)?;
         for &(a, b, enter, _) in run.sensors.events() {
             events.emit(
@@ -513,6 +523,9 @@ impl<'a> Session<'a> {
                     Action::Reset { target } => {
                         let id = ids[target.as_str()];
                         run.world.reset_body(id)?;
+                        if let Some(state) = run.walkers.get_mut(&id) {
+                            *state = Default::default();
+                        }
                         for driver in drivers.iter_mut() {
                             driver.reset(id);
                         }
@@ -630,7 +643,7 @@ impl<'a> Session<'a> {
         }
         let mut report = json!({"status":status,"ticks":tick,"score":state.score,"events":events.history,"centersMm":positions});
         self.report_camera(&mut report);
-        self.run.report_sensors(&mut report);
+        self.run.report_observations(&mut report);
         if !self.overrides.is_empty() {
             report["collisionOverrides"] = json!(self.overrides);
         }

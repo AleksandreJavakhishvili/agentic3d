@@ -1,6 +1,7 @@
 pub(crate) mod control;
 pub(crate) mod impact;
 pub(crate) mod replay;
+mod walking;
 use super::{
     json, parse, present, quaternion, records, Names, Object, Pose, Scene, Shape, Value, Vector,
 };
@@ -50,6 +51,8 @@ pub(super) struct Config {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Spec {
+    #[serde(default, deserialize_with = "present")]
+    walk: Option<Object<walking::Settings>>,
     #[serde(default)]
     sensor: bool,
     #[serde(rename = "type")]
@@ -294,7 +297,7 @@ impl Config {
         }
         let mut names = Vec::new();
         let mut bodies = Vec::new();
-        for kind in ["fixed", "dynamic"] {
+        for kind in ["fixed", "kinematic", "dynamic"] {
             for (name, spec) in &self.bodies {
                 if spec.kind != kind {
                     continue;
@@ -312,6 +315,17 @@ impl Config {
                     Shape::Sphere => Collider::Sphere,
                     _ => return Err(format!("Unsupported collider for {name}")),
                 };
+                if (kind == "kinematic") != spec.walk.is_some()
+                    || spec.walk.as_ref().is_some_and(|w| {
+                        !w.0.valid()
+                            || spec.sensor
+                            || self.gravity[0] != 0.
+                            || self.gravity[1] != 0.
+                            || self.gravity[2] >= 0.
+                    })
+                {
+                    return Err(format!("Invalid walking body {name}"));
+                }
                 let mass = if kind == "dynamic" {
                     Some(spec.mass.unwrap_or(1.))
                 } else {
@@ -341,10 +355,15 @@ impl Config {
             }
         }
         if bodies.len() != self.bodies.len() {
-            return Err("Expected fixed or dynamic body".into());
+            return Err("Expected fixed, walking or dynamic body".into());
         }
         let layers = Layers::new(&self.bodies)?;
-        let mut world = World::with_timing(bodies, self.gravity, self.timing.is_some())?;
+        let walkers: Vec<_> = names
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &n)| self.bodies[n].walk.is_some().then_some(i))
+            .collect();
+        let mut world = World::with_walkers(bodies, self.gravity, self.timing.is_some(), &walkers)?;
         for (i, &name) in names.iter().enumerate() {
             layers.apply(&mut world, i, &self.bodies[name], None)?;
             if let Some(axis) = self.bodies[name].rotation_axis {
@@ -417,6 +436,8 @@ pub(super) struct Run<'a> {
     pub names: Vec<&'a str>,
     pub world: World,
     impacts: impact::Recorder,
+    pub(super) walkers: BTreeMap<usize, walking::State>,
+    walk_input: Option<(usize, [f64; 2], bool)>,
     sensors: agentic3d_rigid::world::Sensors,
     layers: Layers<'a>,
     config: &'a Config,
@@ -445,6 +466,17 @@ impl<'a> Run<'a> {
         let mut sensors = world.sensors(&sensor_ids)?;
         sensors.order_by(|id| names[id]);
         Ok(Self {
+            walkers: names
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &n)| {
+                    config.bodies[n]
+                        .walk
+                        .is_some()
+                        .then_some((i, walking::State::default()))
+                })
+                .collect(),
+            walk_input: None,
             sensors,
             playback: control.map(|c| c.bind(&names, &world, steps)).transpose()?,
             schedule: Schedule::new(config, &names),
@@ -468,6 +500,7 @@ impl<'a> Run<'a> {
         let mut contacts = BTreeSet::new();
         self.impacts.hits.clear();
         for local in 0..self.config.substeps {
+            self.walk_interval(local)?;
             self.step_interval(tick, local)?;
             for (a, b) in self.world.contacts() {
                 let mut pair = [self.names[a], self.names[b]];
@@ -477,7 +510,8 @@ impl<'a> Run<'a> {
         }
         Ok(contacts)
     }
-    fn report_sensors(&self, output: &mut Value) {
+    fn report_observations(&self, output: &mut Value) {
+        self.report_characters(output);
         if !self.sensors.active() {
             return;
         }
@@ -558,13 +592,13 @@ pub(crate) fn simulate(
         }
         let mut frame =
             json!({"step":tick,"time":tick as f64*config.dt,"motion":motion,"contacts":contacts});
-        run.report_sensors(&mut frame);
+        run.report_observations(&mut frame);
         frames.push(frame);
     }
     let world = &run.world;
     let mut parts = json!({});
     for (&name, b) in names.iter().zip(world.bodies()) {
-        if b.mass.is_some() {
+        if b.mass.is_some() || config.bodies[name].walk.is_some() {
             parts[name] = json!({"position":b.position,"rotation":angles(b.orientation)});
         }
     }

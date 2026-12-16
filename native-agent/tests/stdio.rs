@@ -988,3 +988,44 @@ fn shape_sensor_exit_is_observable_without_node() {
     );
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn walk_and_reset_a_saved_character_without_node() {
+    let home = workspace();
+    let cli = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let scene: Value =
+        serde_json::from_str(include_str!("../../examples/beacon-steps.json")).unwrap();
+    let route: Value =
+        serde_json::from_str(include_str!("../../examples/replays/beacon-steps.json")).unwrap();
+    cli(
+        "replace",
+        json!({"base":1,"label":"Beacon","scene":scene,"select":[]}),
+    );
+    let sim = cli("simulate", json!({"revision":2,"steps":3}));
+    assert_eq!(sim["diagnostics"]["substeps"], 3);
+    assert_eq!(sim["frames"][1]["characters"]["pip"]["ground"], "pier0");
+    let replay = json!({"revision":2,"inputs":route["inputs"]});
+    let win = cli("replay_game", replay);
+    assert_eq!(win["ticks"], 117);
+    assert_eq!(win["status"], "won");
+    assert_eq!(win["characters"]["pip"]["ground"], "ramp");
+    let jump = cli(
+        "sample",
+        json!({"replay":{"inputs":route["inputs"],"tick":58}}),
+    );
+    let position = &jump["parts"]["pip"]["position"];
+    assert_eq!(position[0], -2.);
+    assert!((position[2].as_f64().unwrap() - 15.904166666666667).abs() < 1e-9);
+    let mut reset = scene;
+    reset["game"]["rules"] =
+        json!([{"on":{"type":"timer","ticks":58},"actions":[{"type":"reset","target":"pip"}]}]);
+    let report = cli(
+        "replay_game",
+        json!({"scene":reset,"inputs":[{"x":1,"y":0,"ticks":57},{"x":1,"y":0,"action":true,"ticks":2}]}),
+    );
+    assert_eq!(report["characters"]["pip"]["ground"], "pier0");
+    assert_eq!(report["centersMm"]["pip"], json!([-59., 0., 5.]));
+    fs::remove_dir_all(home).unwrap();
+}

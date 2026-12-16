@@ -160,12 +160,14 @@ function checkGame(scene, inputs, snapshot) {
   const {
     centersMm,
     sensors,
+    characters,
     camera,
     collisionOverrides,
     hidden = [],
     ...report
   } = run('replay_game', { scene, inputs })
   assert.deepEqual(sensors, snapshot.sensors)
+  assert.deepEqual(characters, snapshot.characters)
   assert.deepEqual(collisionOverrides, snapshot.collisionOverrides)
   // Rust iterates attached parts by ID and the SDK follows authored order.
   // Visibility is a set. Event and sensor transition order remains significant.
@@ -176,7 +178,7 @@ function checkGame(scene, inputs, snapshot) {
   } else assert.equal(camera, undefined)
   assert.deepEqual(report, { status, ticks, score, events })
   for (const [name, body] of Object.entries(scene.physics.bodies))
-    if (body.type === 'dynamic') compare(centersMm[name], transforms[name].slice(12, 15), name)
+    if (body.type === 'dynamic' || body.walk) compare(centersMm[name], transforms[name].slice(12, 15), name)
 }
 async function checkTrace(scene, inputs, trace) {
   const actual = run('replay_game', { scene, inputs, trace })
@@ -586,6 +588,35 @@ try {
   } finally {
     crossing.free()
   }
+  const beacon = JSON.parse(readFileSync(new URL('../examples/beacon-steps.json', import.meta.url)))
+  const jump = JSON.parse(readFileSync(new URL('../examples/replays/beacon-steps.json', import.meta.url)))
+  for (const substeps of [1, 2, 4, 8]) {
+    beacon.physics.substeps = substeps
+    for (const inputs of [jump.inputs, [{ x: 1, y: 0, ticks: 147 }]]) {
+      const path = await checkTrace(beacon, inputs, { stride: Math.ceil(substeps / 2), watch: ['pip'] })
+      assert.equal(path.samples.at(-1).status, inputs === jump.inputs ? 'won' : 'lost')
+      const session = await createSession(evaluate(beacon))
+      try {
+        runInputs(session, inputs)
+        checkGame(beacon, inputs, session.snapshot())
+      } finally {
+        session.free()
+      }
+    }
+  }
+  beacon.physics.substeps = 1
+  const crossingSearch = {
+    inputs: [{ x: 1, y: 0, ticks: 147 }],
+    from: 44,
+    through: 72,
+    hold: 1,
+    substeps: [1, 2, 4, 8],
+  }
+  const window = run('time_action', { scene: beacon, ...crossingSearch })
+  assert.deepEqual(window, await timeAction(evaluate(beacon), crossingSearch))
+  assert.deepEqual(window.shared, [{ from: 49, through: 67 }])
+  assert.equal(window.selected, 58)
+  assert.equal(run('replay_game', { scene: beacon, ...window.replay }).status, 'won')
   const signal = JSON.parse(readFileSync(new URL('../examples/signal-run.json', import.meta.url)))
   const pads = JSON.parse(readFileSync(new URL('../examples/replays/signal-run.json', import.meta.url)))
   const puck = await checkTrace(signal, pads.inputs, { stride: 1, watch: ['disc'] })
