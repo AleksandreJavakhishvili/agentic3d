@@ -1,5 +1,7 @@
-//! Fixed-camera, orthographic CPU preview. Meshes and world transforms are
+//! Fixed-camera orthographic preview. Meshes and world transforms are
 //! shared with the offline renderer. Only the lighting and raster pass differ.
+#[cfg(feature = "gpu")]
+mod gpu;
 use super::{
     asset::{cross, unit},
     color, evaluate,
@@ -37,6 +39,9 @@ struct Vertex {
     rgb: Vector,
 }
 pub(super) struct View<'a> {
+    #[cfg(feature = "gpu")]
+    gpu: Option<gpu::Renderer>,
+    transforms: Vec<Pose>,
     frame: Frame<'a>,
     scene: &'a Scene,
     camera: Projection,
@@ -49,7 +54,45 @@ pub(super) struct View<'a> {
     indices: Vec<[usize; 3]>,
 }
 impl<'a> View<'a> {
+    pub fn player(scene: &'a Scene) -> Result<Self, String> {
+        let mode = std::env::var("AGENTIC3D_VIEWPORT").unwrap_or_else(|_| "auto".into());
+        Self::with_mode(scene, &mode)
+    }
+    pub fn with_mode(scene: &'a Scene, mode: &str) -> Result<Self, String> {
+        if !matches!(mode, "auto" | "cpu" | "gpu") {
+            return Err("Expected AGENTIC3D_VIEWPORT=auto, gpu or cpu".into());
+        }
+        #[cfg(not(feature = "gpu"))]
+        if mode == "gpu" {
+            return Err("Rebuild with --features gpu".into());
+        }
+        #[cfg(feature = "gpu")]
+        if mode != "cpu" {
+            let mut view = Self::prepare(scene)?;
+            match gpu::Renderer::new(&view) {
+                Ok(renderer) => {
+                    view.gpu = Some(renderer);
+                    return Ok(view);
+                }
+                Err(e) if mode == "auto" => eprintln!("GPU unavailable ({e}), falling back to CPU"),
+                Err(e) => return Err(e),
+            }
+            view.cpu_buffers();
+            return Ok(view);
+        }
+        Self::new(scene)
+    }
+    fn cpu_buffers(&mut self) {
+        eprintln!("Agentic3D viewport: CPU");
+        self.depth.resize(WIDTH * HEIGHT, 0.);
+        self.shadow.resize(SHADOW * SHADOW, 0.);
+    }
     pub fn new(scene: &'a Scene) -> Result<Self, String> {
+        let mut view = Self::prepare(scene)?;
+        view.cpu_buffers();
+        Ok(view)
+    }
+    fn prepare(scene: &'a Scene) -> Result<Self, String> {
         let mut frame = evaluate(scene, None)?;
         let mut triangles = 0;
         let mut vertices = 0;
@@ -95,15 +138,18 @@ impl<'a> View<'a> {
         };
         Ok(Self {
             scene,
+            #[cfg(feature = "gpu")]
+            gpu: None,
+            transforms: Vec::with_capacity(frame.instances.len()),
             frame,
             camera,
             light,
             light_rgb,
-            depth: vec![0.; WIDTH * HEIGHT],
-            shadow: vec![0.; SHADOW * SHADOW],
+            depth: Vec::new(),
+            shadow: Vec::new(),
             pixels: vec![0; WIDTH * HEIGHT],
-            vertices: Vec::with_capacity(vertices),
-            indices: Vec::with_capacity(triangles),
+            vertices: Vec::new(),
+            indices: Vec::new(),
         })
     }
     pub fn draw(&mut self, names: &[&'a str], world: &World) -> Result<(), String> {
@@ -119,13 +165,21 @@ impl<'a> View<'a> {
                 }),
             );
         }
+        self.transforms.clear();
+        for part in &self.frame.instances {
+            self.transforms
+                .push(world_pose(&part.name, &self.scene.parts, &mut poses)?);
+        }
+        #[cfg(feature = "gpu")]
+        if let Some(renderer) = &mut self.gpu {
+            return renderer.draw(&self.transforms, &mut self.pixels);
+        }
         let half = unit(std::array::from_fn(|k| {
             -self.light.axes[2][k] - self.camera.axes[2][k]
         }))
         .unwrap_or_default();
-        for part in &self.frame.instances {
+        for (part, &pose) in self.frame.instances.iter().zip(&self.transforms) {
             let mesh = &self.frame.meshes[&part.mesh];
-            let pose = world_pose(&part.name, &self.scene.parts, &mut poses)?;
             let mat = &self.scene.materials[part.material];
             let base = color(&mat.color)?;
             let start = self.vertices.len();

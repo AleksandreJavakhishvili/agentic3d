@@ -129,7 +129,7 @@ npm run study
 npm run dev
 ```
 
-To play Cargo Push directly in a native Rust window, run `cargo run --release --locked --manifest-path native-agent/Cargo.toml --features desktop -- play examples/cargo-push.json`. Hold the right arrow to dock the crate. See [native desktop](docs/DESKTOP.md#native-rust-player) for supported games and macOS packaging.
+To play Cargo Push directly in a native Rust window, run `cargo run --release --locked --manifest-path native-agent/Cargo.toml --features desktop -- play examples/cargo-push.json`. Hold the right arrow to dock the crate. See [native desktop](docs/DESKTOP.md#native-rust-player) for supported games and macOS packaging. The optional [GPU viewport](docs/DESKTOP.md#gpu-rendering) supports instanced meshes, shadow mapping and 4× MSAA. The [CPU/GPU comparison](docs/DESKTOP.md#reproduce-the-viewport-comparison) includes timings and image differences.
 
 For the full Electron sandbox host, run `npm run desktop:game -- examples/return-trip.json examples/replays/return-trip.json`. See [desktop game packaging](docs/DESKTOP.md).
 

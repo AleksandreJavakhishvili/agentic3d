@@ -130,7 +130,7 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
     }
     let steps = commands.len().max(1) as u64;
     let mut session = Session::new(&scene, &game, steps)?;
-    let mut view = View::new(&scene)?;
+    let mut view = View::player(&scene)?;
     let mut window = Window::new(&scene.name, WIDTH, HEIGHT, WindowOptions::default())
         .map_err(|e| e.to_string())?;
     window.set_target_fps(60);
@@ -232,5 +232,62 @@ mod tests {
         assert_eq!(reset.tick, 0);
         assert!(reset.events.0.is_empty());
         assert!(start == view.pixels);
+    }
+
+    #[cfg(feature = "gpu")]
+    #[test]
+    #[ignore = "requires a hardware graphics adapter"]
+    fn compare_viewports() {
+        for count in [0, 96] {
+            let mut source: Value =
+                serde_json::from_str(include_str!("../../../../../examples/cargo-push.json"))
+                    .unwrap();
+            for i in 0..count {
+                let x = (i % 16) as f64 * 7.5 - 56.25;
+                let y = if i < 48 { -25. } else { 13. } + ((i / 16) % 3) as f64 * 6.;
+                source["parts"][format!("bead{i}")] = json!({"shape":"sphere","dimensions":[5,5,5],"material":"brass","position":[x,y,2.5]});
+            }
+            let (scene, game) = load(source).unwrap();
+            let mut session = Session::new(&scene, &game, 165).unwrap();
+            let mut cpu = View::new(&scene).unwrap();
+            let mut gpu = View::with_mode(&scene, "gpu").unwrap();
+            let mut timings = [Vec::new(), Vec::new()];
+            let mut worst = 0f64;
+            for sample in 0..=33 {
+                if sample > 0 {
+                    for _ in 0..5 {
+                        session.step([1., 0.], false).unwrap();
+                    }
+                }
+                for i in [sample % 2, 1 - sample % 2] {
+                    let view = if i == 0 { &mut cpu } else { &mut gpu };
+                    let start = Instant::now();
+                    view.draw(&session.run.names, &session.run.world).unwrap();
+                    if sample != 0 {
+                        timings[i].push(start.elapsed().as_secs_f64() * 1e3);
+                    }
+                }
+                let mut error = 0u64;
+                let mut visible = 0;
+                for (&a, &b) in cpu.pixels.iter().zip(&gpu.pixels) {
+                    if a == 0x0b1422 && b == a {
+                        continue;
+                    }
+                    visible += 1;
+                    for shift in [0, 8, 16] {
+                        error += ((a >> shift) & 255u32).abs_diff((b >> shift) & 255u32) as u64;
+                    }
+                }
+                assert!(visible > 100000);
+                worst = worst.max(error as f64 / (3. * visible as f64));
+            }
+            let [cpu_ms, gpu_ms] = timings.map(|mut t| {
+                t.sort_by(f64::total_cmp);
+                t[t.len() / 2]
+            });
+            eprintln!("{count} spheres, median CPU {cpu_ms:.3} ms, GPU {gpu_ms:.3} ms, worst foreground RGB MAE {worst:.3}");
+            assert!(worst < 5.);
+            assert_eq!(session.status, "won");
+        }
     }
 }

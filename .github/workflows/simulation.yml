@@ -18,6 +18,7 @@ jobs:
       - run: cargo test --locked --manifest-path portable/geometry/Cargo.toml
       - run: cargo test --locked --manifest-path native-agent/Cargo.toml
       - run: cargo test --locked --manifest-path native-agent/Cargo.toml --features desktop --bin agentic3d
+      - run: cargo check --locked --manifest-path native-agent/Cargo.toml --features gpu --tests
       - run: npm ci
       - run: rustup target add wasm32-unknown-unknown
       - run: npm run rigid:build

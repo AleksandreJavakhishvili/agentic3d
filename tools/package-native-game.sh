@@ -1,8 +1,13 @@
 #!/bin/bash
 # Build a local, ad-hoc signed macOS game using the optional Rust desktop host.
 set -euo pipefail
+feature=desktop
+if [[ ${1:-} == --gpu ]]; then
+    feature=gpu
+    shift
+fi
 if [[ $(uname -s) != Darwin || $# != 2 || "$2" != *.app ]]; then
-    echo 'Usage on macOS: tools/package-native-game.sh SCENE.json OUTPUT.app' >&2
+    echo 'Usage on macOS: tools/package-native-game.sh [--gpu] SCENE.json OUTPUT.app' >&2
     exit 1
 fi
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -18,7 +23,7 @@ app="$tmp/Game.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$scene" "$app/Contents/Resources/game.json"
 bin="$app/Contents/MacOS/Player"
-cargo build --locked --release --manifest-path "$root/native-agent/Cargo.toml" --features desktop --target-dir "$root/native-agent/target"
+cargo build --locked --release --manifest-path "$root/native-agent/Cargo.toml" --features "$feature" --target-dir "$root/native-agent/target"
 cp "$root/native-agent/target/release/agentic3d" "$bin"
 jq '{scene:.,inputs:[{x:0,y:0,ticks:1}]}' "$app/Contents/Resources/game.json" | "$bin" replay_game - >/dev/null
 id=$(shasum -a 256 "$app/Contents/Resources/game.json" | cut -c1-16)

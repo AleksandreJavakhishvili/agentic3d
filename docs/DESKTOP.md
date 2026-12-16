@@ -24,7 +24,37 @@ tools/package-native-game.sh examples/cargo-push.json "Cargo Push.app"
 open "Cargo Push.app"
 ```
 
-The player supports the same rigid sandbox subset as `replay_game`. It uses a 960 × 640 CPU rasterizer, the authored orthographic camera, the strongest light as a directional source and a shadow map. Materials use opaque preview shading. Glass transmission, multiple lights and depth of field require the offline renderer. The preview accepts up to 500,000 triangles and one million instanced vertices. Run `cargo test --locked --manifest-path native-agent/Cargo.toml --features desktop` for display-independent depth, movement, restart and replay tests.
+The player supports the same rigid sandbox subset as `replay_game`. The default desktop build uses a 960 × 640 CPU rasterizer, the authored orthographic camera, the strongest light as a directional source and a shadow map. Materials use opaque preview shading. Glass transmission, multiple lights and depth of field require the offline renderer. The preview accepts up to 500,000 triangles and one million instanced vertices. Run `cargo test --locked --manifest-path native-agent/Cargo.toml --features desktop` for display-independent depth, movement, restart and replay tests.
+
+### GPU rendering
+
+Build with `gpu` to include both wgpu and the CPU renderer. The player prints its selected backend to stderr. In automatic mode the player tries hardware graphics and falls back to CPU on initialization failure. Set `AGENTIC3D_VIEWPORT=cpu` to force software rendering, or `AGENTIC3D_VIEWPORT=gpu` to require a hardware adapter and fail if unavailable.
+
+```sh
+cargo build --release --locked --manifest-path native-agent/Cargo.toml --features gpu
+AGENTIC3D_VIEWPORT=gpu native-agent/target/release/agentic3d play examples/cargo-push.json
+# Local macOS app with both renderers
+tools/package-native-game.sh --gpu examples/cargo-push.json "Cargo Push GPU.app"
+```
+
+Both paths use the same simulation, camera basis, geometry and hierarchical poses. The GPU stores each indexed mesh once, groups instances by mesh, and draws one batch per mesh in each pass. It uses a directional shadow map, per-pixel lighting and 4× MSAA. The resolved image returns to CPU memory for the existing window, HUD and PNG capture. Device loss during gameplay still requires restarting the player.
+
+#### Reproduce the viewport comparison
+
+```sh
+cargo test --release --locked --manifest-path native-agent/Cargo.toml --features gpu --bin agentic3d compare_viewports -- --ignored --nocapture
+```
+
+The hardware test runs Cargo Push and a second version with 96 decorative spheres (276,480 extra triangles). It requires a hardware adapter even when the default player would fall back. Both renderers draw the same 34 poses from tick 0 to 165 in five-tick steps. After the first frame, the test alternates draw order and reports median milliseconds for 33 draws per renderer. Timings include transform preparation, rendering and GPU readback. They exclude startup, physics, HUD, capture and window presentation. The test also compares every foreground pixel and checks the win.
+
+One local release run at 960 × 640 on Apple M5 Max with Metal produced the following results.
+
+| Scene | CPU median | GPU median | Worst frame mean absolute RGB difference (0–255) |
+|---|---:|---:|---:|
+| Cargo Push | 6.569 ms | 1.403 ms | 1.069 |
+| Cargo Push with 96 spheres | 27.434 ms | 2.738 ms | 3.185 |
+
+Visual differences are expected at silhouettes, highlights and shadow edges. These figures describe this viewport on this machine. Other adapters, scenes and end-to-end game performance need separate measurements.
 
 ## Package a standalone game with Electron
 
