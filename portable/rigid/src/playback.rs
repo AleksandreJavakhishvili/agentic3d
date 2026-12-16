@@ -168,7 +168,7 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
     let (count, steps, rules) = (integer(h[0])?, integer(h[1])?, integer(h[2])?);
     if !(1..=4096).contains(&count)
         || !(2..=30001).contains(&steps)
-        || !(1..=256).contains(&rules)
+        || !(1..=4096).contains(&rules)
         || h[3] < 0.
         || (count + rules) * steps > 4_000_000
     {
@@ -189,15 +189,15 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
     let spans = records.chunks_exact(4).filter(|v| v[0] == 8.).count();
     let views = records.chunks_exact(4).filter(|v| v[0] == 9.).count();
     let size = if capture {
-        if steps > 4096
-            || steps * rules > 128 * 600
-            || rules > 128
-            || !records.chunks_exact(4).all(|r| r[0] == 7.)
+        if steps > 4096 || steps * rules > 128 * 600 || !records.chunks_exact(4).all(|r| r[0] == 7.)
         {
             return None;
         }
         16 * steps * rules
     } else {
+        if rules > 256 {
+            return None;
+        }
         3 * targets + 6 * spans + 9 * views
     };
     if p.len() != size {

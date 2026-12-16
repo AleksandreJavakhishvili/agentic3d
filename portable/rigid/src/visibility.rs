@@ -8,9 +8,10 @@ struct Image {
     h: usize,
     depth: Vec<f64>,
     owner: Vec<u32>,
+    coverage: Vec<bool>,
 }
 impl Image {
-    fn draw(&mut self, id: u32, a: V, b: V, c: V) {
+    fn draw(&mut self, id: u32, selected: bool, a: V, b: V, c: V) {
         if a[2].min(b[2]).min(c[2]) > -0.001 {
             return;
         }
@@ -35,6 +36,9 @@ impl Image {
                 }
                 let z = a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]);
                 let i = y * self.w + x;
+                if selected && z <= -0.001 {
+                    self.coverage[i] = true;
+                }
                 if z <= -0.001 && z > self.depth[i] {
                     self.depth[i] = z;
                     self.owner[i] = id;
@@ -72,12 +76,20 @@ impl Image {
 // half-open crop x0 y0 x1 y1. Mesh records: xyz count, index count, xyz,
 // indices. Object records: mesh, include flag, column-major view matrix.
 // Output: excluded object ordinal (1 based, zero for none), then byte mask in row order.
-fn raster(mut input: &[f64]) -> Option<(u32, Vec<u8>)> {
+enum Output {
+    Mask(u32, Vec<u8>),
+    // Slot zero counts visible pixels. Other slots count pixels hidden
+    // by each nearest non-selected object, indexed by scene ordinal.
+    Coverage(Vec<u32>, bool),
+}
+fn raster(mut input: &[f64]) -> Option<Output> {
     let header = take(&mut input, 10)?;
     let w = integer(header[0])?;
     let h = integer(header[1])?;
     let scale = header[2];
     let auto = header[3] == 1.;
+    let measure = header[3] == 2.;
+    let mut clipped = false;
     let mesh_count = integer(header[4])?;
     let count = integer(header[5])?;
     let [x0, y0, x1, y1] = [
@@ -106,6 +118,11 @@ fn raster(mut input: &[f64]) -> Option<(u32, Vec<u8>)> {
         h,
         depth: vec![f64::NEG_INFINITY; pixels],
         owner: vec![0; pixels],
+        coverage: if measure {
+            vec![false; pixels]
+        } else {
+            Vec::new()
+        },
     };
     let mut include = vec![false];
     let mut points = Vec::<V>::new();
@@ -122,14 +139,32 @@ fn raster(mut input: &[f64]) -> Option<(u32, Vec<u8>)> {
             let [x, y, z] = transform(m, p);
             points.push([w as f64 / 2. + x * scale, h as f64 / 2. - y * scale, z]);
         }
+        let selected = measure && include[id];
+        if selected && !clipped {
+            clipped = indices.iter().any(|&index| {
+                let [x, y, z] = points[index as usize];
+                x < 0. || x > w as f64 || y < 0. || y > h as f64 || z > -0.001
+            });
+        }
         for tri in indices.chunks_exact(3) {
             image.draw(
                 id as u32,
+                selected,
                 points[tri[0] as usize],
                 points[tri[1] as usize],
                 points[tri[2] as usize],
             );
         }
+    }
+    if measure {
+        let mut counts = vec![0; count + 1];
+        for (covered, owner) in image.coverage.into_iter().zip(image.owner) {
+            if covered {
+                let id = owner as usize;
+                counts[if include[id] { 0 } else { id }] += 1;
+            }
+        }
+        return Some(Output::Coverage(counts, clipped));
     }
     let excluded = if auto { image.backdrop(count) } else { 0 };
     let mut words = vec![0u8; pixels];
@@ -142,12 +177,21 @@ fn raster(mut input: &[f64]) -> Option<(u32, Vec<u8>)> {
             }
         }
     }
-    Some((excluded, words))
+    Some(Output::Mask(excluded, words))
 }
 
 pub fn run(p: &mut [f64]) -> i32 {
-    let Some((excluded, words)) = raster(p) else {
-        return -1;
+    let (excluded, words) = match raster(p) {
+        None => return -1,
+        Some(Output::Mask(id, mask)) => (id, mask),
+        Some(Output::Coverage(counts, clipped)) => {
+            p[0] = -2.;
+            p[1] = f64::from(clipped);
+            for (dst, n) in p[2..].iter_mut().zip(counts) {
+                *dst = n as f64;
+            }
+            return 0;
+        }
     };
     if p.len() <= words.len().div_ceil(8) {
         return -1;

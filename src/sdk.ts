@@ -89,6 +89,7 @@ export function openStudio() {
     },
   }
 }
+export { auditGlbVisibility } from './motion-visibility.js'
 export { auditGlbMotion, auditGlbSelfContact } from './playback-audit.js'
 export { glb } from './glb.js'
 export { readShot, fitShot, focusCamera, sceneShot } from './shot.js'

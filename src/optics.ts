@@ -9,6 +9,14 @@ export function basis(position: number[], target: number[], roll = 0) {
   const up = right.clone().cross(forward)
   return { right, up, forward }
 }
+export function orthographicView({ eye, target }: Pick<Scene['camera'], 'eye' | 'target'>) {
+  const { right, up, forward } = basis(eye, target)
+  if (!forward.lengthSq()) throw Error('Camera eye and target coincide')
+  return new Matrix4()
+    .makeBasis(right, up, forward.negate())
+    .setPosition(...eye)
+    .invert()
+}
 export function rotationOf({ right, up, forward }: ReturnType<typeof basis>) {
   return new Quaternion().setFromRotationMatrix(
     new Matrix4().makeBasis(right, up, forward.clone().negate()),

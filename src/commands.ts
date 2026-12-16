@@ -65,13 +65,15 @@ import {
   simulationOverrides,
 } from './motion.js'
 import { captureShape } from './timeline.js'
-import { glb } from './glb.js'
+import { glb, interchangeSchema } from './glb.js'
 import {
   auditGlbMotion,
   playbackShape,
   auditGlbSelfContact,
   selfSweepOptions,
 } from './playback-audit.js'
+import { auditGlbVisibility, visibilityOptions } from './motion-visibility.js'
+import { stageSampler } from './animation.js'
 import { bakeSchema } from './glb-motion.js'
 import { compareRevisions, reviewEdit, revisionResponse, selectFields } from './revisions.js'
 import { qualityShape, renderDimensions } from './tracer.js'
@@ -198,6 +200,7 @@ async function exportFrame(scene: Scene, a: PoseRead) {
 }
 const revisionWrite = { ...write, select: selectFields }
 const output = {
+  interchange: interchangeSchema.optional(),
   motion: bakeSchema
     .optional()
     .describe(
@@ -213,26 +216,37 @@ const playbackInput = {
   motion: bakeSchema,
   shot: output.shot,
   aspect: output.aspect,
+  interchange: output.interchange,
 }
 async function bakeForAudit<T extends z.output<z.ZodObject<typeof playbackInput>>>(
   store: Store,
-  { revision, changes, motion, shot, aspect, replay, simulation, ...checks }: T,
+  { revision, changes, motion, shot, aspect, interchange, replay, simulation, ...checks }: T,
 ) {
   const record = store.get(revision)
-  const bytes = await glb(evaluate(variant(record.scene, changes)), {
+  const frame = evaluate(variant(record.scene, changes))
+  const bytes = await glb(frame, {
+    interchange,
     motion,
     shot,
     aspect,
     replay,
     simulation,
   })
-  return { revision: record.revision, bytes, checks }
+  return { revision: record.revision, bytes, checks, frame }
 }
 export const commands = {
   authoring_guide: command(
-    'Get a compact runnable TypeScript assembly example and units, materials, lighting and render conventions.',
-    {},
-    async () => ({ guide: await readFile(new URL('../docs/COMPOSE.md', import.meta.url), 'utf8') }),
+    'Get assembly conventions or a compact runnable example for animated assemblies with GLB export and shot verification.',
+    { topic: z.enum(['assembly', 'motion']).default('assembly') },
+    async (_, { topic }) => ({
+      guide:
+        topic === 'motion'
+          ? (await readFile(new URL('../examples/motion-starter.ts', import.meta.url), 'utf8')).replace(
+              '../src/sdk.js',
+              './src/sdk.js',
+            )
+          : await readFile(new URL('../docs/COMPOSE.md', import.meta.url), 'utf8'),
+    }),
   ),
   package_motion_lab: command(
     'Build offline cloth, water and wind simulations.',
@@ -890,19 +904,14 @@ export const commands = {
   audit_trajectory: command(
     'Compare source vertices to the rigid or morph-animated GLB at regular intervals and authored key times. Report sampled peak error and first failure. Check world pins across delivered intervals and recheck the source at each reported violation. Set kinematics to compare sampled velocity and acceleration.',
     {
-      ...variantRead,
-      ...captureShape,
+      ...playbackInput,
       ...trajectoryShape,
-      motion: bakeSchema,
-      shot: output.shot,
-      aspect: output.aspect,
     },
-    async (store, { revision, changes, motion, shot, aspect, replay, simulation, ...checks }) => {
-      const record = store.get(revision)
-      const frame = evaluate(variant(record.scene, changes))
-      const bytes = await glb(frame, { motion, shot, aspect, replay, simulation })
+    async (store, args) => {
+      const { revision, frame, bytes, checks } = await bakeForAudit(store, args)
+      const { motion, replay, simulation } = args
       return {
-        revision: record.revision,
+        revision,
         ...(await auditGlbTrajectory(frame, bytes, {
           ...checks,
           duration: motion.duration,
@@ -945,6 +954,18 @@ export const commands = {
     async (store, args) => {
       const { revision, bytes, checks } = await bakeForAudit(store, args)
       return { revision, ...(await auditGlbSupport(bytes, checks)) }
+    },
+  ),
+  audit_motion_visibility: command(
+    'Replay baked geometry against orthographic cameras. Rank shots by gesture visibility and identify blockers. Defaults to the authored camera path.',
+    { ...playbackInput, ...visibilityOptions.shape },
+    async (store, args) => {
+      const { revision, bytes, checks, frame } = await bakeForAudit(store, args)
+      const sample = stageSampler(frame.scene)
+      return {
+        revision,
+        ...(await auditGlbVisibility(bytes, checks, undefined, (t) => sample(t).camera)),
+      }
     },
   ),
   audit_motion: command(
@@ -1094,6 +1115,7 @@ export const commands = {
         ...(args.motion && { replay: args.replay, simulation: args.simulation }),
         shot: args.shot,
         product: args.product,
+        interchange: args.interchange,
         motion: args.motion,
         aspect: args.aspect ?? saved.aspect,
         renderId: args.renderId,

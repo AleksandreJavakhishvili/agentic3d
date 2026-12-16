@@ -1,20 +1,23 @@
 // Emit a self-contained starter for a fresh coding agent. Never write the target.
+import { readFileSync } from 'node:fs'
 import { relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const studio = fileURLToPath(new URL('../', import.meta.url))
-const script = resolve(process.argv[2] ?? 'make.ts')
+const motion = process.argv[2] === '--motion'
+const args = process.argv.slice(motion ? 3 : 2)
+const script = resolve(args[0] ?? 'make.ts')
 const target = relative(studio, script).split(sep).join('/')
-if (
-  process.argv.length > 3 ||
-  !/^(?:[\w.-]+\/)*[\w][\w.-]*\.ts$/.test(target) ||
-  target.startsWith('../')
-) {
+if (args.length > 1 || !/^(?:[\w.-]+\/)*[\w][\w.-]*\.ts$/.test(target) || target.startsWith('../')) {
   throw Error('Expected a .ts file inside studio using simple path components')
 }
-const source =
-  (target.includes('/') ? '../'.repeat(target.split('/').length - 1) : './') + 'src/compose.js'
-console.log(`// Agentic3D starter. Run node --import tsx ${target.split('/').at(-1)} from the script directory.
+const root = target.includes('/') ? '../'.repeat(target.split('/').length - 1) : './'
+if (motion) {
+  const starter = readFileSync(new URL('../examples/motion-starter.ts', import.meta.url), 'utf8')
+  process.stdout.write(starter.replace('../src/sdk.js', root + 'src/sdk.js'))
+} else {
+  const source = root + 'src/compose.js'
+  console.log(`// Agentic3D starter. Run node --import tsx ${target.split('/').at(-1)} from the script directory.
 // Millimetres, Z up, front -Y, vectors [x,y,z]. Rotations XYZ degrees.
 import { compose } from '${source}'
 const { mat, add, box, tube, bandedTube, skin, light, scene, save } = compose('Study')
@@ -37,3 +40,4 @@ light([4,1,4],3,220)
 // Orthographic, 1024 square, 64 samples denoised. Options include backend, width, height, samples, lens:{aperture,focusDistance} in mm.
 // Choose exposure:-8..8 stops OR autoExposure:true. For a dominant floor try autoExposure:{objects:'auto',targetLuma:145} (0..255). Lower the target for dark products. Reuse returned exposure across variants.
 console.log(await save([2,-9,4],[0,0,1],4,{autoExposure:true}))`)
+}

@@ -267,16 +267,17 @@ part(hat, 'ribbon', 'ruby', [0, 0, 6], [38, 36, 7], zero, drum)
 // A raised, faceted five-point badge over a dark enamel backing.
 function badge(id, rise) {
   const ring = Array.from({ length: 10 }, (_, i) => {
-    const angle = i * Math.PI / 5
+    const angle = (i * Math.PI) / 5
     const radius = i % 2 ? 0.445 : 1
     return [-radius * Math.sin(angle), radius * Math.cos(angle), 0]
   })
   const vertices = []
   for (let i = 0; i < 10; i++) {
-    const a = ring[i], b = ring[(i + 1) % 10]
-    const c = [a[0], a[1], -0.16], d = [b[0], b[1], -0.16]
-    vertices.push(0, 0, rise, ...a, ...b, ...a, ...c, ...d, ...a, ...d, ...b,
-      0, 0, -0.16, ...d, ...c)
+    const a = ring[i],
+      b = ring[(i + 1) % 10]
+    const c = [a[0], a[1], -0.16],
+      d = [b[0], b[1], -0.16]
+    vertices.push(0, 0, rise, ...a, ...b, ...a, ...c, ...d, ...a, ...d, ...b, 0, 0, -0.16, ...d, ...c)
   }
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3))
@@ -377,29 +378,12 @@ for (const s of [-1, 1]) {
 }
 const frame = evaluate(scene)
 save('Figaro.json', JSON.stringify(scene, null, 2))
-const raw = Buffer.from(await glb(frame, { shot: false, motion: { fps: 60 } }))
-// Give the three requested meshes their own glTF names and temper metal reflectivity.
-const offset = 20 + raw.readUInt32LE(12),
-  doc = JSON.parse(raw.toString('utf8', 20, offset))
-for (const name of ['shoe_L', 'shoe_R', 'baton']) {
-  const node = doc.nodes.find((n) => n.name === name)
-  const mesh = doc.meshes[node.mesh]
-  if (doc.nodes.filter((n) => n.mesh === node.mesh).length > 1)
-    node.mesh = doc.meshes.push({ ...mesh, name }) - 1
-  else mesh.name = name
-}
-for (const m of doc.materials)
-  if (m.pbrMetallicRoughness.metallicFactor) m.pbrMetallicRoughness.metallicFactor = 0.68
-doc.animations[0].name = 'Nocturne'
-const json = Buffer.from(JSON.stringify(doc))
-const bytes = Buffer.concat([
-  raw.subarray(0, 20),
-  json,
-  Buffer.alloc(-json.length & 3, 32),
-  raw.subarray(offset),
-])
-bytes.writeUInt32LE(bytes.length, 8)
-bytes.writeUInt32LE((json.length + 3) & ~3, 12)
+const bytes = await glb(frame, {
+  shot: false,
+  motion: { fps: 60 },
+  interchange: { namedMeshes: ['shoe_L', 'shoe_R', 'baton'], metalFactor: 0.68, clipName: 'Nocturne' },
+})
+const doc = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
 save('result.glb', bytes)
 const report = await validateBytes(bytes)
 console.log(report.issues.numErrors, report.issues.numWarnings, report.issues.messages.slice(0, 2))
@@ -446,8 +430,9 @@ console.log({
 })
 if (drift > 1e-7 || seam > 1e-6 || clip.duration !== 2) throw Error('motion')
 
-const excursion = ys => 1000 * (Math.max(...ys) - Math.min(...ys))
-const strong = excursion(heights.slice(0, 61)), soft = excursion(heights.slice(60))
+const excursion = (ys) => 1000 * (Math.max(...ys) - Math.min(...ys))
+const strong = excursion(heights.slice(0, 61)),
+  soft = excursion(heights.slice(60))
 const ratio = soft / strong
 console.log({ strong, soft, ratio })
 if (!(ratio >= 0.4 && ratio <= 0.7)) throw Error('beat ratio')

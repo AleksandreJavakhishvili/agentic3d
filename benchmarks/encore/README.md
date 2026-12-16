@@ -49,3 +49,18 @@ node benchmarks/encore/view.mjs --edit --reframe
 ```
 
 With private single-task logs, run the shared calculator as `node benchmarks/lamp/usage.mjs owl-first penguin-first owl-edit penguin-edit`. Publish only aggregate counters.
+
+## Visibility check after review
+
+Run `node --import tsx benchmarks/encore/visibility.mjs` to compare [pixel counts and occluders](visibility.json) from native Rust and WebAssembly against the submitted GLB hashes. This experiment keeps span at 340 mm, target at [0, 0, 107] mm, and resolution at 320 square for both directions. The earlier videos use different framing. The thresholds for this study are 50 visible pixels and half the in-frame silhouette, with clipping disallowed. Each clip has 49 observations including the endpoint.
+
+| Delivery | Minimum visible pixels from right | Minimum from left | Failed samples from right | Failed samples from left |
+|---|---:|---:|---:|---:|
+| Owl | 6 | 103 | 16 | 0 |
+| Revised owl | 11 | 101 | 13 | 0 |
+| Penguin | 194 | 263 | 0 | 0 |
+| Revised penguin | 206 | 265 | 0 | 0 |
+
+At 0.625 s the revised owl's baton occupied only 18 pixels in the right-hand view. The tip covered five and the ferrule two. Most of the apparent shortening therefore came from the viewing angle. The two artists used different meshes for the named baton. Compare each asset with itself across views. The counts cannot establish which character looks better.
+
+Both owl generators now pass the mesh names, clip name and metal factor to the SDK. Running them again produced byte-identical submissions. The original scripts at 256df04 edited the GLB after encoding. The recorded authoring measurements still reflect those original scripts. Loading the saved JSON instead of rerunning the procedural generators changes 64 negative zeros to positive zeros in each binary, so the hashes differ.

@@ -29,6 +29,7 @@ export async function exportProject(
     simulation: options.simulation,
     motion: options.motion ? bakeSettings(frame.scene, options.motion, options) : undefined,
     product,
+    interchange: options.interchange,
     shot:
       product || options.shot === false
         ? false

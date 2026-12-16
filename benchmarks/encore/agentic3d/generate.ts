@@ -354,29 +354,12 @@ for (const s of [-1, 1]) {
 }
 const frame = evaluate(scene)
 save('Figaro.json', JSON.stringify(scene, null, 2))
-const raw = Buffer.from(await glb(frame, { shot: false, motion: { fps: 60 } }))
-// Give the three requested meshes their own glTF names and temper metal reflectivity.
-const offset = 20 + raw.readUInt32LE(12),
-  doc = JSON.parse(raw.toString('utf8', 20, offset))
-for (const name of ['shoe_L', 'shoe_R', 'baton']) {
-  const node = doc.nodes.find((n) => n.name === name)
-  const mesh = doc.meshes[node.mesh]
-  if (doc.nodes.filter((n) => n.mesh === node.mesh).length > 1)
-    node.mesh = doc.meshes.push({ ...mesh, name }) - 1
-  else mesh.name = name
-}
-for (const m of doc.materials)
-  if (m.pbrMetallicRoughness.metallicFactor) m.pbrMetallicRoughness.metallicFactor = 0.68
-doc.animations[0].name = 'Nocturne'
-const json = Buffer.from(JSON.stringify(doc))
-const bytes = Buffer.concat([
-  raw.subarray(0, 20),
-  json,
-  Buffer.alloc(-json.length & 3, 32),
-  raw.subarray(offset),
-])
-bytes.writeUInt32LE(bytes.length, 8)
-bytes.writeUInt32LE((json.length + 3) & ~3, 12)
+const bytes = await glb(frame, {
+  shot: false,
+  motion: { fps: 60 },
+  interchange: { namedMeshes: ['shoe_L', 'shoe_R', 'baton'], metalFactor: 0.68, clipName: 'Nocturne' },
+})
+const doc = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
 save('result.glb', bytes)
 const report = await validateBytes(bytes)
 console.log(report.issues.numErrors, report.issues.numWarnings, report.issues.messages.slice(0, 2))

@@ -1,0 +1,396 @@
+{
+  "options": {
+    "subjects": [
+      "baton"
+    ],
+    "cameras": [
+      {
+        "eye": [
+          480,
+          -1100,
+          420
+        ],
+        "target": [
+          0,
+          0,
+          107
+        ],
+        "span": 340
+      },
+      {
+        "eye": [
+          -720,
+          -1100,
+          420
+        ],
+        "target": [
+          0,
+          0,
+          107
+        ],
+        "span": 340
+      }
+    ],
+    "minPixels": 50,
+    "minFraction": 0.5,
+    "width": 320,
+    "height": 320,
+    "hz": 24
+  },
+  "results": {
+    "agentic3d": {
+      "sha256": "e83133c66fc43b6789a30ba2f973faff40225274d4c539c793eeefa15c8c8f51",
+      "sampleCount": 49,
+      "passed": true,
+      "bestIndex": 1,
+      "results": [
+        {
+          "index": 0,
+          "passed": false,
+          "failures": 16,
+          "firstFailure": {
+            "time": 0.20833333333333334,
+            "visible": 39,
+            "projected": 41,
+            "fraction": 0.9512195121951219,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "tip",
+                "pixels": 2
+              }
+            ],
+            "passed": false
+          },
+          "leastVisible": {
+            "time": 1.5416666666666667,
+            "visible": 6,
+            "projected": 10,
+            "fraction": 0.6,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "tip",
+                "pixels": 4
+              }
+            ],
+            "passed": false
+          },
+          "mostObscured": {
+            "time": 1.5416666666666667,
+            "visible": 6,
+            "projected": 10,
+            "fraction": 0.6,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "tip",
+                "pixels": 4
+              }
+            ],
+            "passed": false
+          }
+        },
+        {
+          "index": 1,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "leastVisible": {
+            "time": 1.25,
+            "visible": 103,
+            "projected": 111,
+            "fraction": 0.9279279279279279,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "ferrule",
+                "pixels": 4
+              },
+              {
+                "object": "tip",
+                "pixels": 4
+              }
+            ],
+            "passed": true
+          },
+          "mostObscured": {
+            "time": 1.4166666666666667,
+            "visible": 110,
+            "projected": 121,
+            "fraction": 0.9090909090909091,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "tip",
+                "pixels": 6
+              },
+              {
+                "object": "ferrule",
+                "pixels": 5
+              }
+            ],
+            "passed": true
+          }
+        }
+      ]
+    },
+    "agentic3d-edit": {
+      "sha256": "d338e12399408e6c33972dff8cb3b7ae92f7ec205bc64588c0cb4c34b3d11401",
+      "sampleCount": 49,
+      "passed": true,
+      "bestIndex": 1,
+      "results": [
+        {
+          "index": 0,
+          "passed": false,
+          "failures": 13,
+          "firstFailure": {
+            "time": 0.20833333333333334,
+            "visible": 39,
+            "projected": 41,
+            "fraction": 0.9512195121951219,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "tip",
+                "pixels": 2
+              }
+            ],
+            "passed": false
+          },
+          "leastVisible": {
+            "time": 0.625,
+            "visible": 11,
+            "projected": 18,
+            "fraction": 0.6111111111111112,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "tip",
+                "pixels": 5
+              },
+              {
+                "object": "ferrule",
+                "pixels": 2
+              }
+            ],
+            "passed": false
+          },
+          "mostObscured": {
+            "time": 0.625,
+            "visible": 11,
+            "projected": 18,
+            "fraction": 0.6111111111111112,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "tip",
+                "pixels": 5
+              },
+              {
+                "object": "ferrule",
+                "pixels": 2
+              }
+            ],
+            "passed": false
+          }
+        },
+        {
+          "index": 1,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "leastVisible": {
+            "time": 1.3333333333333333,
+            "visible": 101,
+            "projected": 110,
+            "fraction": 0.9181818181818182,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "tip",
+                "pixels": 5
+              },
+              {
+                "object": "ferrule",
+                "pixels": 4
+              }
+            ],
+            "passed": true
+          },
+          "mostObscured": {
+            "time": 1.6666666666666667,
+            "visible": 122,
+            "projected": 133,
+            "fraction": 0.9172932330827067,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "tip",
+                "pixels": 6
+              },
+              {
+                "object": "ferrule",
+                "pixels": 5
+              }
+            ],
+            "passed": true
+          }
+        }
+      ]
+    },
+    "blender": {
+      "sha256": "0b0e926a32e0e571a6a8374dbb26eaea5db5ded14e9738d21520706c45c07b2d",
+      "sampleCount": 49,
+      "passed": true,
+      "bestIndex": 1,
+      "results": [
+        {
+          "index": 0,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "leastVisible": {
+            "time": 1.4166666666666667,
+            "visible": 194,
+            "projected": 252,
+            "fraction": 0.7698412698412699,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Wrist",
+                "pixels": 58
+              }
+            ],
+            "passed": true
+          },
+          "mostObscured": {
+            "time": 1.5,
+            "visible": 200,
+            "projected": 260,
+            "fraction": 0.7692307692307693,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Wrist",
+                "pixels": 60
+              }
+            ],
+            "passed": true
+          }
+        },
+        {
+          "index": 1,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "leastVisible": {
+            "time": 0.08333333333333333,
+            "visible": 263,
+            "projected": 337,
+            "fraction": 0.7804154302670623,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Wrist",
+                "pixels": 74
+              }
+            ],
+            "passed": true
+          },
+          "mostObscured": {
+            "time": 0.20833333333333334,
+            "visible": 270,
+            "projected": 349,
+            "fraction": 0.7736389684813754,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Wrist",
+                "pixels": 79
+              }
+            ],
+            "passed": true
+          }
+        }
+      ]
+    },
+    "blender-edit": {
+      "sha256": "120824821b60ea5e4ce2d40f8b7fc9c8d0bd49174724d5893702cc9c948433d2",
+      "sampleCount": 49,
+      "passed": true,
+      "bestIndex": 1,
+      "results": [
+        {
+          "index": 0,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "leastVisible": {
+            "time": 1.375,
+            "visible": 206,
+            "projected": 267,
+            "fraction": 0.7715355805243446,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Wrist",
+                "pixels": 61
+              }
+            ],
+            "passed": true
+          },
+          "mostObscured": {
+            "time": 1.375,
+            "visible": 206,
+            "projected": 267,
+            "fraction": 0.7715355805243446,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Wrist",
+                "pixels": 61
+              }
+            ],
+            "passed": true
+          }
+        },
+        {
+          "index": 1,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "leastVisible": {
+            "time": 0.3333333333333333,
+            "visible": 265,
+            "projected": 339,
+            "fraction": 0.7817109144542773,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Wrist",
+                "pixels": 74
+              }
+            ],
+            "passed": true
+          },
+          "mostObscured": {
+            "time": 0.20833333333333334,
+            "visible": 270,
+            "projected": 349,
+            "fraction": 0.7736389684813754,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Wrist",
+                "pixels": 79
+              }
+            ],
+            "passed": true
+          }
+        }
+      ]
+    }
+  }
+}

@@ -152,7 +152,10 @@ function rulesFor({
 // retaining duplicates so a point can be identified from accessor offsets.
 function playbackGeometry(mesh: Mesh, id: string, allowMorph: boolean) {
   const primitives = mesh.listPrimitives()
-  if (!primitives.length || (allowMorph && primitives.length !== 1))
+  if (
+    !primitives.length ||
+    (allowMorph && primitives.length !== 1 && primitives.some((p) => p.listTargets().length))
+  )
     throw Error('Expected one primitive for deformable playback: ' + id)
   const parts = primitives.map((primitive) => {
     if (primitive.getMode() !== 4 || (!allowMorph && primitive.listTargets().length))
@@ -219,7 +222,7 @@ function localBounds(nodes: Map<string, Node>, module?: WebAssembly.Module, allo
 
 async function decodePlayback(
   bytes: Uint8Array,
-  selected: Set<string>,
+  selection: Set<string> | 'all',
   module?: WebAssembly.Module,
   allowMorph = false,
 ) {
@@ -236,10 +239,12 @@ async function decodePlayback(
   const objects = new Map<string, Node>()
   scene.traverse((node) => {
     const id = node.getName()
-    if (!node.getMesh() || !selected.has(id)) return
+    if (!node.getMesh() || (selection !== 'all' && !selection.has(id))) return
+    if (!id) throw Error('Visibility needs named mesh nodes')
     if (objects.has(id)) throw Error('Ambiguous mesh name: ' + id)
     objects.set(id, node)
   })
+  const selected = selection === 'all' ? new Set(objects.keys()) : selection
   const nodes = new Map<Node, number>()
   for (const id of selected) {
     const object = objects.get(id)
@@ -373,7 +378,7 @@ async function decodePlayback(
       }
     }
   }
-  return { duration, keys, model, packet, morphs, requireInvertibleScale }
+  return { duration, keys, model, packet, morphs, requireInvertibleScale, selected }
 }
 
 function playbackPacket(
@@ -407,13 +412,18 @@ function play(chunks: ArrayLike<number>[], module?: WebAssembly.Module, reserve 
 // Use a uniform time grid, independent of knot density, for finite differences.
 export async function playbackFrames(
   bytes: Uint8Array,
-  selected: Set<string>,
+  selection: Set<string> | 'all',
   grid: number | number[],
   module?: WebAssembly.Module,
   rotating = new Set<string>(),
   mode: 'trajectory' | 'support' = 'support',
 ) {
-  const { duration, model, packet, morphs } = await decodePlayback(bytes, selected, module, true)
+  const { duration, model, packet, morphs, selected } = await decodePlayback(
+    bytes,
+    selection,
+    module,
+    true,
+  )
   const intervals = typeof grid === 'number' ? Math.round(duration * grid) : grid.length - 1
   if (typeof grid === 'number' && (intervals < 2 || intervals >= 600))
     throw Error('Choose a playback rate yielding 3–600 samples')

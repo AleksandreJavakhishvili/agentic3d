@@ -269,6 +269,30 @@ const checks = {
 
 Vertices are zero-based positions in primitive order, counting repeated positions at material boundaries. Recheck indices after remeshing. A travel rule reports `excursionMm`, the sampled maximum minus minimum along one world axis. Its result is evaluated once at the end of the inclusive interval. A projection rule reports `minProjectedMm` and the time of greatest foreshortening over the whole clip. Give the orthographic viewing direction in Z-up coordinates. Rust normalizes it and measures endpoint separation in the view plane. A large span may still be obscured or off screen. Both rules allow the shared millimetre tolerance.
 
+### Locate blockers during playback
+
+Use `audit_motion_visibility` on a project revision. Omit `cameras` to use the authored camera path at each sample. This follows the authoring camera even for an export without a camera. For a delivered GLB, supply candidate orthographic cameras explicitly. A camera span is the full vertical field in millimetres.
+
+```ts
+import { auditGlbVisibility } from './src/sdk.js'
+const report = await auditGlbVisibility(bytes, {
+  subjects: ['baton'],
+  cameras: [480, -720].map(x => ({ eye: [x, -1100, 420], target: [0, 0, 107], span: 340 })),
+  width: 320, height: 320, hz: 24, minPixels: 50, minFraction: 0.5,
+})
+const best = report.results[report.bestIndex]
+console.log(best.passed, best.firstFailure, best.leastVisible, best.mostObscured)
+```
+
+The Rust depth buffer counts pixel centers covered by the union of selected meshes and those still visible after other geometry is drawn. Each observation reports the top three blocking mesh names by pixel count. A low projected area suggests foreshortening or framing. A low visible fraction indicates occlusion. Check individual parts separately when every part must remain visible.
+
+- The fraction uses only in-frame coverage. No coverage yields zero. A selected triangle vertex outside the view or ahead of the near plane fails the clipping check unless `allowClipping` is true. Minimum visible pixels still apply.
+- Cameras rank by fewest failed samples, then greatest minimum visible area, then highest minimum fraction. The first camera breaks ties. Inspect `passed` before accepting a recommendation. Set `timeline: true` for per-sample diagnostics.
+- Supply one animation with uniquely named indexed mesh nodes. Rigid meshes can have multiple material primitives. Morph targets require one primitive per mesh. Bake skins before checking. All surfaces count as opaque and two-sided. The audit ignores lighting, transparency and lens blur. A changing camera supplied to the SDK uses the optional fourth argument, a callback returning a camera for each playback time in seconds.
+- Sampling includes both endpoints and may miss brief occlusion. Choose a rate yielding 3–600 samples. A run permits up to 76,800 mesh poses, 256 million pixel samples and 100 million triangle submissions. Use the output SHA-256 to tie observations to a particular GLB.
+
+The [conductor study](../benchmarks/encore/README.md#visibility-check-after-review) checks both runtimes on four deliveries.
+
 ### Balance during changes of stance
 
 Use `fitBalance(scene, options)` from the SDK or `balance_motion` with a saved revision. For a walking rig, set `minContacts: 1` to allow either sole to lift. Include both support meshes in `objects`. The footprint comes from the sampled geometry. Set `mode: 'keys'` and give the root position track `interpolation: 'bspline'` with evenly spaced controls to vary the weight shift without forcing the root to stop at each control.

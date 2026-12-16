@@ -75,6 +75,7 @@ test('MCP stdio tool discovery, edit, conflict and restore', async (t) => {
     return JSON.parse((reply.content as { text: string }[])[0].text)
   }
   assert.match((await ok('authoring_guide')).guide, /compose\(/)
+  assert.match((await ok('authoring_guide', { topic: 'motion' })).guide, /auditGlbVisibility/)
   const rebound = await ok('calibrate_restitution', measured)
   assert.ok(rebound.linear.holdout.rmsCoefficientError < rebound.constant.holdout.rmsCoefficientError)
   const fitted = await ok('calibrate_impact', calibration)

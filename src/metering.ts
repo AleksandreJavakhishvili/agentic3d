@@ -1,7 +1,6 @@
 import { meshPacket } from './mesh-packet.js'
-import { Matrix4 } from 'three'
 import { z } from 'zod'
-import { basis } from './optics.js'
+import { orthographicView } from './optics.js'
 import { measureForeground, measurePixels } from './metrics.js'
 import type { Frame } from './types.js'
 import { encodeImage, traceRadiance, type Radiance, type TraceOptions } from './tracer.js'
@@ -54,11 +53,7 @@ export function meterMask(
     width * height > 4096 * 4096
   )
     throw RangeError('Expected positive metering dimensions up to 16,777,216 pixels')
-  const { right, up, forward } = basis(camera.eye, camera.target)
-  const view = new Matrix4()
-    .makeBasis(right, up, forward.negate())
-    .setPosition(...camera.eye)
-    .invert()
+  const view = orthographicView(camera)
   const selected = objects && objects !== 'auto' ? new Set(objects) : undefined
   if (selected)
     for (const key of selected)

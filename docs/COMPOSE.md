@@ -81,3 +81,10 @@ For a catalog render and reusable asset together, pass `{ground:{floor}, product
 Add `review: true` inside `product` to get a [standalone interactive review](SHOT.md#standalone-review) of the delivered GLB, with wireframe, studio rotation and download controls.
 
 For closed, open or multi-material tubes, `product: {exclude:[floor], heightMm:200, maxDeviationMm:0.1, review:true}` requests a lighter GLB. Inspect `result.product.detail` for the measured [output-space error and triangle counts](SHOT.md#bounded-detail-reduction).
+
+
+## Animated assemblies
+
+Run `npm run -s brief -- --motion studies/robot/make.ts` to print a [runnable starter](../examples/motion-starter.ts) with imports relative to that path. The command leaves the target untouched. Agents using CLI or MCP can request `authoring_guide` with `{"topic":"motion"}` for a script at the studio root. The example builds a parented mechanism, exports one named loop, checks the support and moving pointer, and saves an editable scene and GLB to the working directory.
+
+The SDK, `compile_glb`, `export` and playback audit commands accept the optional `interchange` settings shown in the starter. Set `namedMeshes` to object IDs when a consumer expects matching glTF node and mesh names. Shared geometry buffers remain shared. Set `clipName` when delivering an animation and `metalFactor` from zero to one to adjust all exported metal materials. These settings leave the source project unchanged. Pass identical settings to the audit and export to compare hashes.

@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { sha256 } from './digest.js'
 import { productSelection, type ProductOptions } from './product.js'
 import { bakeMotion, type BakeOptions } from './glb-motion.js'
@@ -8,7 +9,23 @@ import { addShot, modelBasis } from './shot.js'
 import type { Frame } from './types.js'
 
 import type { CaptureSource } from './timeline.js'
+export const interchangeSchema = z.strictObject({
+  namedMeshes: z
+    .array(z.string().min(1).max(256))
+    .max(2048)
+    .refine((ids) => new Set(ids).size === ids.length, 'Use distinct mesh names')
+    .optional()
+    .describe('Give these object nodes matching mesh names without copying geometry buffers.'),
+  clipName: z.string().trim().min(1).max(256).optional(),
+  metalFactor: z
+    .number()
+    .min(0)
+    .max(1)
+    .optional()
+    .describe('Metallic factor for metal materials in GLB only. Defaults to 1.'),
+})
 export type ExportOptions = CaptureSource & {
+  interchange?: z.input<typeof interchangeSchema>
   product?: ProductOptions
   shot?: boolean
   aspect?: number
@@ -50,6 +67,7 @@ export async function encodeGlb(
     replay,
     simulation,
     product,
+    interchange,
     shot = product === undefined,
     aspect = 4 / 3,
   }: ExportOptions = {},
@@ -57,6 +75,7 @@ export async function encodeGlb(
   if (!motion && (replay || simulation)) throw Error('Animated capture requires motion settings')
   if (product && (shot || motion))
     throw Error('Product export uses a static source without shot or baked motion')
+  const profile = interchangeSchema.optional().parse(interchange)
   const selection = product ? productSelection(model, product) : undefined
   const children: number[] = []
   const nodes: GLTF.INode[] = [{ name: scene.name, ...modelBasis, children }]
@@ -146,7 +165,7 @@ export async function encodeGlb(
       name,
       pbrMetallicRoughness: {
         baseColorFactor: [...new Color(m.color).toArray(), 1],
-        metallicFactor: m.kind === 'metal' ? 1 : 0,
+        metallicFactor: m.kind === 'metal' ? (profile?.metalFactor ?? 1) : 0,
         roughnessFactor: m.roughness,
       },
     }
@@ -209,6 +228,29 @@ export async function encodeGlb(
         ],
       },
     ]
+  }
+  if (profile?.clipName) {
+    if (!doc.animations?.length) throw Error('clipName requires an animation')
+    doc.animations[0].name = profile.clipName
+  }
+  if (profile?.namedMeshes?.length) {
+    const instances = new Map<string, GLTF.INode>()
+    const uses = new Map<number, number>()
+    for (const node of nodes)
+      if (node.mesh !== undefined) {
+        instances.set(node.name!, node)
+        uses.set(node.mesh, (uses.get(node.mesh) ?? 0) + 1)
+      }
+    for (const name of profile.namedMeshes) {
+      const node = instances.get(name)
+      if (node?.mesh === undefined) throw Error('Missing exported object: ' + name)
+      const index = node.mesh,
+        count = uses.get(index)!
+      if (count > 1) {
+        node.mesh = meshes.push({ ...meshes[index], name }) - 1
+        uses.set(index, count - 1)
+      } else meshes[index].name = name
+    }
   }
   doc.buffers = [{ byteLength: size }]
   return { bytes: pack(doc, arrays, size), product: selection?.report }

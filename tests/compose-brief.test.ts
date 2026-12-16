@@ -39,3 +39,19 @@ test('unmodified starter renders a portable assembly', { skip: !process.env.TEST
   assert.equal(Object.keys(frame.model.objects).length, 3)
   assert.equal(PNG.sync.read(readFileSync(join(home, 'result.png'))).width, 1024)
 })
+
+test('motion starter exports and verifies a clip at the requested import depth', (t) => {
+  const dir = mkdtempSync(resolve('tests/brief-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const script = join(dir, 'motion.ts')
+  writeFileSync(script, brief('--motion', script))
+  execFileSync(process.execPath, ['--import', import.meta.resolve('tsx'), script], { cwd: dir })
+  const bytes = readFileSync(join(dir, 'result.glb'))
+  const doc = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
+  assert.equal(doc.animations[0].name, 'Sweep')
+  assert.ok(doc.meshes.some((m: { name: string }) => m.name === 'pointer'))
+  assert.equal(
+    evaluate(JSON.parse(readFileSync(join(dir, 'scene.json'), 'utf8'))).scene.animation?.duration,
+    2,
+  )
+})
