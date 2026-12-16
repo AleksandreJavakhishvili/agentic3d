@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { Matrix4, Vector3, Mesh, AnimationMixer } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { characterSculpt, type CharacterAssembly, type P } from '../src/characters/sculpt.js'
-import { evaluate, glb, openStudio, motionFrames } from '../src/sdk.js'
+import { evaluate, glb, openStudio, motionFrames, selfContactSampler } from '../src/sdk.js'
 import type { Scene } from '../src/types.js'
 
 const dir = process.argv[2]
@@ -147,15 +147,26 @@ writeFileSync(join(dir, 'planted.glb'), bytes)
 const loaded = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
 const mixer = new AnimationMixer(loaded.scene)
 mixer.clipAction(loaded.animations[0]).play()
+const limbs = Object.entries(rigs).map(([id, rig]) => {
+  const leg = loaded.scene.getObjectByName(id)
+  if (!(leg instanceof Mesh) || !leg.geometry.index) throw Error('Missing indexed leg ' + id)
+  const positions = new Array<number>(3 * leg.geometry.attributes.position.count)
+  const check = selfContactSampler({ positions, indices: Array.from(leg.geometry.index.array) })
+  return { leg, rig, check, positions }
+})
 let exportedSlipMm = 0
 for (let i = 0; i <= 192; i++) {
   mixer.setTime(i / 96)
   loaded.scene.updateMatrixWorld()
-  for (const [id, rig] of Object.entries(rigs)) {
-    const leg = loaded.scene.getObjectByName(id)
-    if (!(leg instanceof Mesh)) throw Error('Missing leg ' + id)
-    const tip = leg
-      .getVertexPosition(leg.geometry.attributes.position.count - 2, new Vector3())
+  for (const { leg, rig, check, positions } of limbs) {
+    const point = new Vector3()
+    for (let v = 0; v < positions.length / 3; v++)
+      leg.getVertexPosition(v, point).toArray(positions, 3 * v)
+    const contact = check()
+    if (contact.pairs || contact.collapsed)
+      throw Error('Exported leg contact at ' + i / 96 + ' s on ' + leg.name)
+    const tip = point
+      .fromArray(positions, positions.length - 6)
       .applyMatrix4(leg.matrixWorld)
       .multiplyScalar(1000)
     const [x, y, z] = rig.target
@@ -172,7 +183,8 @@ try {
     scene: frame.scene,
   })
   for (const name of Object.keys(rigs)) {
-    const audit = await studio.call('audit_skin', { revision, name, times })
+    const audit = await studio.call('audit_skin', { revision, name, times, selfContact: true })
+    if (audit.results[0].selfContact?.failedSamples) throw Error('Contact in ' + name)
     console.log(name, audit.results)
   }
   const movie = await studio.call('movie', {

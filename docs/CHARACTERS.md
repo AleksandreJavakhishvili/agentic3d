@@ -69,15 +69,20 @@ Call `audit_skin` with a rig name and sample times in seconds. The first result 
 ```ts
 const report = await studio.call('audit_skin', {
   name: 'arm', times: Array.from({ length: 49 }, (_, i) => i / 24),
+  selfContact: true,
   blends: [80, 100, 120, 140, 160, 180],
 })
 ```
 
-The Rust kernel evaluates the determinant of the deformation Jacobian at each bind vertex. One means locally preserved volume, zero means collapse and a negative value means orientation reversal. Each result includes the minimum, maximum, worst time, zero-based vertex at the minimum and total number of nonpositive vertex samples across times. The command checks only the named rig in local space. It skips physics and game playback. It accepts up to 600 times and 16 alternative widths within 50 million vertex samples.
+The Rust kernel evaluates the determinant of the deformation Jacobian at each bind vertex. One means locally preserved volume, zero means collapse and a negative value means orientation reversal. Each result includes the minimum, maximum, worst time, zero-based vertex at the minimum and total number of nonpositive vertex samples across times. The command checks only the named rig in local space. World targets include simulated parent placement when physics is enabled. This command samples the authored timeline without game inputs. It accepts up to 600 times and 16 alternative widths within 50 million vertex samples.
 
-The returned `changes` can be passed to `edit` at the reported revision. Among candidates with positive minima, the command minimizes the worst absolute deviation from one. Ties favor the current width, then input order. A null patch means the current width won or no width passed. Larger widths can spread bending farther along a limb. Inspect the silhouette before accepting. Positive samples cannot rule out intersections, folds inside triangles or failures between frames.
+Enable `selfContact` to check the actual deformed triangles as well. The [Rust kernel](../portable/rigid/src/self_contact.rs) groups triangles by bounding boxes, tests overlapping pairs on separating axes and counts collapsed triangles separately. The check accepts up to 10 million triangle samples per call and 20 million candidate pairs per pose. Results include `selfContact.failedSamples` and, on failure, the earliest sampled time, count of touching pairs, first pair of zero-based face indices in lexicographic order and collapsed triangle count. The face IDs index triples in the original mesh index buffer.
 
-The example saves `audit.json` before applying the suggested edit. At 12,702 vertices and 49 poses the original 59.56 mm width had 5,380 nonpositive samples. At 180 mm the count fell to zero with a minimum of about 0.451. The command measures local deformation of the continuous skinning map. It does not measure anatomical accuracy.
+The contact check includes tangency and coplanar overlap. Pairs sharing any vertex index are skipped. Split seams can register contact if vertices coincide but have separate indices. This sampled test cannot detect all crossings between samples or establish clearance between separate objects. Use `audit_gaps` for those objects. For an indexed surface outside the rig system, use `selfContactSampler({positions, indices}, wasmModule)` from the SDK and pass successive position arrays to the returned function. The [planted example](../examples/planted.ts) does this on both exported legs at 193 playback times. Omit the module argument on desktop.
+
+The returned `changes` can be passed to `edit` at the reported revision. Among candidates with positive minima and no failures of the requested contact check, the command minimizes the worst absolute deviation from one. Ties favor the current width, then input order. A null patch means the current width won or no width passed. Larger widths can spread bending farther along a limb. Inspect the silhouette before accepting. Positive samples cannot rule out intersections, folds inside triangles or failures between frames.
+
+The arm example saves `audit.json` before applying the suggested edit. Its original width showed self-contact at 17 of 49 samples, first at 2/3 second. The recommended 180 mm width had no detected contact at those samples. At 12,702 vertices and 49 poses the original 59.56 mm width had 5,380 nonpositive samples. At 180 mm the count fell to zero with a minimum of about 0.451. The command measures local deformation of the continuous skinning map. It does not measure anatomical accuracy.
 
 ## Assemble a torso and limbs
 

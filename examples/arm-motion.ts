@@ -90,6 +90,7 @@ try {
   const audit = await studio.call('audit_skin', {
     revision: result.revision,
     name: 'arm',
+    selfContact: true,
     times: Array.from({ length: 49 }, (_, i) => i / 24),
     blends: [80, 100, 120, 140, 160, 180],
   })

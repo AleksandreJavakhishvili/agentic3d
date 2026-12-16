@@ -263,6 +263,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| skin::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn self_contact_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| self_contact::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn skin_world_v1() -> i32 {
         PACKET.with_borrow_mut(|p| skin::world(p))
     }
@@ -422,6 +426,7 @@ pub fn friction_v1(packet: Packet<'_>, refine: bool) -> i32 {
 mod crush;
 mod ik;
 mod skin;
+mod self_contact;
 mod visibility;
 mod mesh_packet;
 mod grid_lod;
@@ -579,6 +584,11 @@ pub fn two_bone_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "skin_v1")]
 pub fn skin_v1(packet: Packet<'_>) -> i32 {
     skin::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "self_contact_v1")]
+pub fn self_contact_v1(packet: Packet<'_>) -> i32 {
+    self_contact::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "skin_world_v1")]

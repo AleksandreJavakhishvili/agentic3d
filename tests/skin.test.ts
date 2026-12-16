@@ -118,6 +118,7 @@ test('saved arm binds without changing the rest shape and accepts target-only ed
   const audit = await studio.call('audit_skin', {
     revision,
     name: 'arm',
+    selfContact: true,
     times: [0, 1],
     blends: [180],
     changes: {
@@ -137,6 +138,9 @@ test('saved arm binds without changing the rest shape and accepts target-only ed
   })
   assert.ok(audit.results[0].nonpositive > 0)
   assert.equal(audit.results[0].worstTime, 1)
+  assert.equal(audit.results[0].selfContact?.failedSamples, 1)
+  assert.equal(audit.results[0].selfContact?.firstFailure?.time, 1)
+  assert.equal(audit.results[1].selfContact?.failedSamples, 0)
   assert.equal(audit.results[1].nonpositive, 0)
   assert.deepEqual(audit.changes, { rigs: { arm: { blend: 180 } } })
   assert.equal((await studio.call('inspect', {})).revision, revision)

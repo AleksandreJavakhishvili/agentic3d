@@ -53,14 +53,24 @@ export function skinAuditSampler(
   }
 }
 
+// Internal borrowed view. Consume before the next sample of the same rig.
+export function skinView(
+  positions: number[],
+  dimensions: MeshPart['dimensions'],
+  module?: WebAssembly.Module,
+) {
+  const sample = sampler(positions, dimensions, false, module)
+  return (rig: Rig, matrix?: readonly number[]) => sample(rig, matrix).subarray(19)
+}
+
 // The input asset stays immutable, even when two actors share a bind mesh.
 export function skinSampler(
   positions: number[],
   dimensions: MeshPart['dimensions'],
   module?: WebAssembly.Module,
 ) {
-  const sample = sampler(positions, dimensions, false, module)
-  return (rig: Rig, matrix?: readonly number[]) => Array.from(sample(rig, matrix).subarray(19))
+  const sample = skinView(positions, dimensions, module)
+  return (rig: Rig, matrix?: readonly number[]) => Array.from(sample(rig, matrix))
 }
 
 export function rigMotion(rest: Frame) {

@@ -782,7 +782,7 @@ export const commands = {
     },
   ),
   audit_skin: command(
-    'Measure local volume change and folds at rig vertices over animation times in seconds. Compare optional blend widths in mm without committing.',
+    'Measure local volume change, folds and optional triangle self-contact over animation times in seconds. Compare optional blend widths in mm without committing.',
     { ...variantRead, ...skinAuditShape },
     async (store, a) => {
       const record = store.get(a.revision)
