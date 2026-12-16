@@ -140,6 +140,57 @@ export function measureSupport(
     marginMm: limitingEdgeXY ? out[2] : null,
   }
 }
+
+// Decoded playback shares immutable rigid meshes across frames and replaces
+// morph meshes per pose. Retain only the preceding footprint within this audit.
+// Per-part load allocation needs the individual patches and uses measureSupport.
+export function playbackFootprint(
+  { objects, planeZ, tolerance }: Pick<Options, 'objects' | 'planeZ' | 'tolerance'>,
+  limit: number,
+  module?: WebAssembly.Module,
+) {
+  type Model = Frame['model']
+  let previous: Model | undefined
+  let footprint: ReturnType<typeof measureSupport>
+  let batch: ReturnType<typeof fixedBatch> | undefined
+  function unchanged(before: Model, after: Model) {
+    for (const name of objects) {
+      const a = before.objects[name]
+      const b = after.objects[name]
+      if (!b || before.meshes[a.mesh] !== after.meshes[b.mesh]) return false
+      for (let i = 0; i < 16; i++) if (a.matrix[i] !== b.matrix[i]) return false
+    }
+    return true
+  }
+  return (frame: Pick<Frame, 'model'>, loadXY: XY | undefined): ReturnType<typeof measureSupport> => {
+    if (!previous || !unchanged(previous, frame.model)) {
+      footprint = measureSupport(frame, { objects, planeZ, tolerance, loadXY }, limit, module)
+      previous = footprint.polygonXY ? frame.model : undefined
+      batch = undefined
+      return footprint
+    }
+    if (!loadXY || footprint.vertices < 3) {
+      const { limitingEdgeXY, ...geometry } = footprint
+      return { ...geometry, marginMm: null }
+    }
+    if (!batch) {
+      batch = fixedBatch('support_margin_v1', 5 + 2 * footprint.vertices, module)
+      batch.packet.set(footprint.polygonXY!.flat(), 5)
+    }
+    batch.packet.set(loadXY)
+    if (batch.run() !== 0) throw Error('Invalid support margin')
+    const p = batch.packet
+    return {
+      ...footprint,
+      marginMm: p[0],
+      limitingEdgeXY: [
+        [p[1], p[2]],
+        [p[3], p[4]],
+      ],
+    }
+  }
+}
+
 export function support(
   frame: Frame,
   args: Options,

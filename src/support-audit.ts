@@ -10,7 +10,7 @@ import { z } from 'zod'
 import { auditFrames, sampleShape } from './audit-frames.js'
 import { expandedPhysics } from './game/prefabs.js'
 import { id } from './id.js'
-import { footprintShape, measureSupport } from './support.js'
+import { footprintShape, measureSupport, playbackFootprint } from './support.js'
 import {
   frictionDemand,
   inertialReaction,
@@ -251,6 +251,10 @@ export async function auditSupport(
   const observations: MotionObservation[] = []
   const recorded: SupportFrame[] = []
   const unchecked: number[] = []
+  const polygonLimit = args.review ? 256 : 4096
+  const module = 'frames' in source ? source.module : undefined
+  const footprint =
+    !sharing && 'frames' in source ? playbackFootprint(args, polygonLimit, module) : undefined
   const bounds = boundsReader()
   const timeline = []
   const polygons: number[][][] = []
@@ -326,7 +330,6 @@ export async function auditSupport(
       if (!loadXY.every(Number.isFinite)) throw Error('Invalid equilibrium projection')
     }
     const forces = dynamic?.reaction ?? equilibrium
-    const module = 'frames' in source ? source.module : undefined
     const couple =
       sharing &&
       dynamic?.reaction.staticFriction !== undefined &&
@@ -342,18 +345,20 @@ export async function auditSupport(
       unresolved,
       capacityCode,
       patches,
-    } = measureSupport(
-      frame,
-      {
-        ...args,
-        loadXY: loadXY ?? undefined,
-      },
-      args.review ? 256 : 4096,
-      module,
-      sharing ? forces?.normalN : undefined,
-      args.normalLimitsN,
-      couple,
-    )
+    } = footprint
+      ? footprint(frame, loadXY ?? undefined)
+      : measureSupport(
+          frame,
+          {
+            ...args,
+            loadXY: loadXY ?? undefined,
+          },
+          polygonLimit,
+          module,
+          sharing ? forces?.normalN : undefined,
+          args.normalLimitsN,
+          couple,
+        )
     if (observer?.footprint && loadXY && areaMm2 > 0) {
       if (!polygonXY || polygonXY.length > 256)
         throw Error('Motion correction requires at most 256 hull vertices per sample')

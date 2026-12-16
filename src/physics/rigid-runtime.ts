@@ -48,6 +48,7 @@ type FixedKernel =
   | 'route_v1'
   | 'support_v1'
   | 'support_friction_v1'
+  | 'support_margin_v1'
   | 'support_balance_v1'
   | 'support_motion_v1'
   | 'support_keys_v1'

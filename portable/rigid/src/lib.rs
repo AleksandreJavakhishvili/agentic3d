@@ -367,6 +367,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| support::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn support_margin_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| support::margin(p))
+    }
+    #[no_mangle]
     pub extern "C" fn support_balance_v1() -> i32 {
         PACKET.with_borrow_mut(|p| support::balance(p))
     }
@@ -830,6 +834,11 @@ pub fn support_friction_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "support_v1")]
 pub fn support_v1(packet: Packet<'_>) -> i32 {
     support::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "support_margin_v1")]
+pub fn support_margin_v1(packet: Packet<'_>) -> i32 {
+    support::margin(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "support_balance_v1")]

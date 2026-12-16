@@ -63,6 +63,34 @@ fn patch(points: &[V], indices: &[f64], cut: f64, footprint: &mut Vec<Point>) {
     }
 }
 
+// Keep the first limiting edge in hull order on a tie.
+fn load_margin(polygon: &[Point], load: Point) -> [f64; 5] {
+    let mut best = [f64::INFINITY, 0., 0., 0., 0.];
+    for (a, b) in edges(polygon) {
+        let d = distance(a, b, load);
+        if d < best[0] {
+            best = [d, a[0], a[1], b[0], b[1]];
+        }
+    }
+    best
+}
+
+// [load X/Y, three reserved values, ordered XY hull from support_v1].
+// Overwrite only the header, leaving the stationary hull for the next pose.
+pub fn margin(p: &mut [f64]) -> i32 {
+    if !(11..=8197).contains(&p.len()) || p.len() % 2 == 0 || p.iter().any(|v| !v.is_finite()) {
+        return -1;
+    }
+    let (head, vertices) = p.split_at_mut(5);
+    let (polygon, _) = vertices.as_chunks::<2>();
+    let best = load_margin(polygon, [head[0], head[1]]);
+    if !best[0].is_finite() {
+        return -1;
+    }
+    head.copy_from_slice(&best);
+    0
+}
+
 // Header: plane Z, tolerance, load present, load X/Y, polygon limit, mesh
 // and instance counts. Output: vertices, area, signed load margin, limiting
 // edge XYXY, per-instance clearances, then the polygon if within the limit.
@@ -139,18 +167,16 @@ fn measure(mut input: &[f64]) -> Option<Vec<f64>> {
     }
     let polygon = hull(footprint);
     out[0] = polygon.len() as f64;
-    let mut margin = f64::INFINITY;
     for (a, b) in edges(&polygon) {
         out[1] += cross(polygon[0], a, b);
-        if header[2] != 0. && polygon.len() >= 3 {
-            let d = distance(a, b, load);
-            if d < margin {
-                margin = d;
-                out[2..7].copy_from_slice(&[d, a[0], a[1], b[0], b[1]]);
-            }
-        }
     }
     out[1] *= 0.5;
+    let mut margin = f64::INFINITY;
+    if header[2] != 0. && polygon.len() >= 3 {
+        let best = load_margin(&polygon, load);
+        margin = best[0];
+        out[2..7].copy_from_slice(&best);
+    }
     if sharing {
         let index = out.len();
         out.resize(index + 1 + 5 * count + usize::from(caps.is_some()), 0.);
@@ -333,6 +359,22 @@ mod tests {
         p.pop();
         assert_eq!(motion(&mut p), -1);
     }
+    #[test]
+    fn stationary_hull_updates_distance_and_limiting_edge() {
+        let mut p = [0., 0., 0., 0., 0., -1., -1., 1., -1., 1., 1., -1., 1.];
+        let original = p;
+        assert_eq!(margin(&mut p), 0);
+        assert_eq!(p[..5], [1., -1., -1., 1., -1.]);
+        p[..2].copy_from_slice(&[2., 0.]);
+        assert_eq!(margin(&mut p), 0);
+        assert_eq!(p[..5], [-1., 1., -1., 1., 1.]);
+        assert_eq!(p[5..], original[5..]);
+        assert_eq!(margin(&mut p[..12]), -1);
+        assert_eq!(margin(&mut p[..9]), -1);
+        p[5] = f64::NAN;
+        assert_eq!(margin(&mut p), -1);
+    }
+
     #[test]
     fn repeated_and_collinear_points() {
         assert_eq!(
