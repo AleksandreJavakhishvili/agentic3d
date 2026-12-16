@@ -333,6 +333,8 @@ test('pinning a deforming tip distinguishes baked slip from source drift', async
   assert.deepEqual(report, await auditGlbTrajectory(frame, coarse, trajectory, wasm))
   assert.equal(report.results[0].failures, 0)
   assert.ok(report.contacts[0].source.driftMm < 1e-10)
+  assert.equal(report.contacts[0].sourceAtSample?.passed, true)
+  assert.ok(report.contacts[0].sourceAtSample!.errorMm < 1e-10)
   assert.equal(report.contacts[0].delivered.passed, false)
   assert.equal(report.passed, false)
   const result = await optimizeMotion(frame, { trajectory, candidates: [4, 16, 32] })

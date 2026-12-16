@@ -161,26 +161,32 @@ test('a faithful export still fails a sliding source contact between off-grid bo
 
 test('parent rotation slips a pinned child between three clean source and delivery samples', async () => {
   const [x, y] = [4, 3] // First corner of the 8 × 6 mm box after scale.
-  const moving = evaluate({
-    ...frame.scene,
-    animation: {
-      duration: 1,
-      loop: false,
-      tracks: [
-        {
-          target: 'parts.hub.rotation',
-          keys: [0, 0.5, 1].map((time) => ({ time, value: [0, 0, time === 0.5 ? 90 : 0] })),
-        },
-        {
-          target: 'parts.hub.position',
-          keys: [0, 0.5, 1].map((time) => ({
-            time,
-            value: time === 0.5 ? [x + y, y - x, 0] : [0, 0, 0],
-          })),
-        },
-      ],
-    },
-  })
+  function turn(degrees: number) {
+    const a = (degrees * Math.PI) / 180
+    const shift = [x - x * Math.cos(a) + y * Math.sin(a), y - x * Math.sin(a) - y * Math.cos(a), 0]
+    return evaluate({
+      ...frame.scene,
+      animation: {
+        duration: 1,
+        loop: false,
+        tracks: [
+          frame.scene.animation!.tracks[1],
+          {
+            target: 'parts.hub.rotation',
+            keys: [0, 0.5, 1].map((time) => ({ time, value: [0, 0, time === 0.5 ? degrees : 0] })),
+          },
+          {
+            target: 'parts.hub.position',
+            keys: [0, 0.5, 1].map((time) => ({
+              time,
+              value: time === 0.5 ? shift : [0, 0, 0],
+            })),
+          },
+        ],
+      },
+    })
+  }
+  const moving = turn(90)
   const bytes = await glb(moving, { shot: false, motion: { fps: 2 } })
   const input = {
     objects: ['hand'],
@@ -198,13 +204,35 @@ test('parent rotation slips a pinned child between three clean source and delive
   assert.equal(continuous.status, 'violation')
   assert.equal(continuous.sample, 0.25)
   assert.ok(Math.abs(continuous.errorMm! - 5 * (1 - Math.SQRT1_2)) < 1e-5)
+  const observed = report.contacts[0].sourceAtSample!
+  assert.equal(observed.sample, 0.25)
+  assert.equal(observed.passed, false)
+  assert.ok(Math.abs(observed.errorMm! - 5 * (1 - Math.SQRT1_2)) < 1e-10)
   const loose = { ...input, toleranceMm: 1.5 }
   assert.equal((await auditGlbTrajectory(moving, bytes, loose)).passed, true)
   const limited = await auditGlbTrajectory(moving, bytes, { ...loose, pinDepth: 0 })
   assert.equal(limited.contacts[0].continuous.status, 'unresolved')
   assert.equal(limited.passed, false)
-  const search = await optimizeMotion(moving, { trajectory: input, candidates: [2] })
-  assert.equal(search.selected, null)
+  assert.equal(limited.contacts[0].sourceAtSample, undefined)
+  // An aliased export hides the turn. A second rate exposes the source
+  // violation, which invalidates both candidates in either order.
+  const path = { ...input, toleranceMm: 50, pins: [{ ...input.pins[0], toleranceMm: 0.1 }] }
+  // Keep total angular travel below the separate half-turn guard.
+  const smaller = turn(60)
+  const hidden = await optimizeMotion(smaller, { trajectory: path, candidates: [1] })
+  assert.equal(hidden.passed, true)
+  for (const candidates of [
+    [1, 2],
+    [2, 1],
+  ]) {
+    const search = await optimizeMotion(smaller, { trajectory: path, candidates, maxRefinements: 3 })
+    assert.equal(search.selected, null)
+    assert.equal(search.sourceFailure?.sourceAtSample?.passed, false)
+    assert.deepEqual(
+      search.results.map((r) => r.passed),
+      [false, false],
+    )
+  }
 })
 
 test('a short STEP excursion is checked at its first instant, including the closing pin boundary', async () => {
@@ -254,6 +282,10 @@ test('a short STEP excursion is checked at its first instant, including the clos
     .contacts
   assert.ok(full.source.passed && full.delivered.passed)
   assert.equal(full.continuous.sample, 0.25)
+  assert.deepEqual(full.sourceAtSample, { sample: 0.25, errorMm: 0, passed: true })
+  assert.equal(swing.sourceAtSample?.passed, true)
+  assert.equal(through.sourceAtSample?.passed, true)
+  assert.equal(before.sourceAtSample, undefined)
   assert.equal(before.passed, true)
   assert.equal(through.continuous.status, 'violation')
   assert.equal(through.continuous.sample, 0.25)

@@ -127,11 +127,14 @@ export async function optimizeMotion(
   if (trajectory)
     for (const name of trajectory.objects) if (!rotating.includes(name)) rotating.push(name)
   const results = []
+  type Pin = Awaited<ReturnType<typeof auditGlbTrajectory>>['contacts'][number]
+  let sourceFailure: Pin | undefined
   type Attempt = { fps: number; extraTimes?: number[] }
   let winner: (Attempt & { bytes: number; sha256: string }) | undefined
   const attempts: Attempt[] = candidates.map((fps) => ({ fps }))
   for (const attempt of attempts) {
     const { fps, extraTimes = [] } = attempt
+    if (sourceFailure && extraTimes.length) continue
     try {
       const motion = { ...attempt, duration }
       // An authored full turn can disappear entirely during coarse baking.
@@ -145,6 +148,9 @@ export async function optimizeMotion(
       const distances = gaps ? await auditGlbGaps(bytes, gaps, module) : undefined
       const audit = geometry ? await auditGlbMotion(bytes, geometry, module) : undefined
       const path = await compare?.(bytes, module)
+      // A denser export can expose a source violation that a smaller,
+      // already passing file hid. The source is shared by every rate.
+      sourceFailure ??= path?.contacts.find((c) => c.sourceAtSample?.passed === false)
       const worst = path?.results.reduce((a, b) => (a.maxErrorMm >= b.maxErrorMm ? a : b))
       const holds = path?.contacts.filter((c) => c.minRiseMm === undefined) ?? []
       const failed = audit?.results.filter((r) => r.failures) ?? []
@@ -204,6 +210,7 @@ export async function optimizeMotion(
       results.push(candidate)
       if (
         (sweep?.passed === false || distances?.passed === false || path?.passed === false) &&
+        !sourceFailure &&
         extraTimes.length < maxRefinements
       ) {
         const next = refinementTime(
@@ -227,7 +234,12 @@ export async function optimizeMotion(
       results.push({ ...attempt, passed: false as const, error: error.message })
     }
   }
+  if (sourceFailure) {
+    winner = undefined
+    for (const result of results) result.passed = false
+  }
   return {
+    ...(sourceFailure && { sourceFailure }),
     passed: !!winner,
     selected: winner
       ? {

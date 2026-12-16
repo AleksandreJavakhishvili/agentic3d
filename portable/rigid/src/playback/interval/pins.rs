@@ -2,6 +2,51 @@
 //! explicit anchor flag, xyz and source matrix at the opening instant.
 //! For an implicit anchor xyz is the source vertex in local millimetres.
 use super::*;
+use crate::mesh_packet::transform;
+
+fn anchor(record: &[f64]) -> Option<V> {
+    match integer(record[0])? {
+        0 => Some(transform(&record[4..], &record[1..4])),
+        1 => Some(vec3(&record[1..])),
+        _ => None,
+    }
+}
+
+fn pin_error(point: V, anchor: V, swing: bool) -> f64 {
+    let delta = sub(point, anchor);
+    if swing {
+        -delta[2]
+    } else {
+        length(delta)
+    }
+}
+
+// One row per failed interval. Reuse the rule's swing flag and opening
+// anchor record, then append the source vertex and matrix at the witness.
+pub fn source_errors(packet: &mut [f64]) -> i32 {
+    if packet.is_empty()
+        || packet.len() % 40 != 0
+        || packet.len() > 256 * 40
+        || !packet.iter().all(|x| x.is_finite())
+    {
+        return -1;
+    }
+    for row in packet.chunks_exact_mut(40) {
+        let Some(origin) = anchor(&row[1..21]) else {
+            return -1;
+        };
+        if row[0] != 0. && row[0] != 1. {
+            return -1;
+        }
+        let point = transform(&row[24..], &row[21..24]);
+        let error = pin_error(point, origin, row[0] == 1.);
+        if !error.is_finite() {
+            return -1;
+        }
+        row[0] = error;
+    }
+    0
+}
 
 struct Pin<'a> {
     path: Vec<&'a Node<'a>>,
@@ -40,8 +85,7 @@ impl Pin<'_> {
             (radius, travel) = propagate(n, times, radius, travel)
         }
         let [x, y, z] = f.at(f.origin, local[1]);
-        let delta = sub([1000. * x, -1000. * z, 1000. * y], self.anchor);
-        let error = if self.swing { -delta[2] } else { length(delta) };
+        let error = pin_error([1000. * x, -1000. * z, 1000. * y], self.anchor, self.swing);
         let bound = if travel == 0. {
             0.
         } else {
@@ -115,15 +159,10 @@ fn solve(packet: &[f64]) -> Option<Vec<[f64; 6]>> {
             || end > *scene.keys.last()?
             || r[4] < 0.
             || integer(r[5])? > 1
-            || integer(r[6])? > 1
         {
             return None;
         }
-        let anchor = if r[6] == 1. {
-            vec3(&r[7..])
-        } else {
-            crate::mesh_packet::transform(&r[10..], &r[7..10])
-        };
+        let anchor = anchor(&r[6..])?;
         let mut path = Vec::new();
         let mut id = shape.node;
         while id > 0 {
@@ -176,4 +215,34 @@ pub fn run(packet: &mut [f64]) -> i32 {
         out.copy_from_slice(&row)
     }
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn source_witness_uses_opening_transform_or_absolute_anchor() {
+        let mut rows = [0.; 80];
+        for row in rows.chunks_exact_mut(40) {
+            row[2] = 2.;
+            row[5] = 3.;
+            row[17] = 1.;
+            row[21] = 10.;
+            row[24] = 1.;
+            row[38] = -4.;
+        }
+        rows[40] = 1.;
+        rows[41] = 1.;
+        rows[44] = 2.;
+        assert_eq!(source_errors(&mut rows), 0);
+        assert_eq!(rows[0], 5.);
+        assert_eq!(rows[40], 6.);
+        assert_eq!(source_errors(&mut rows[..39]), -1);
+        rows[0] = 0.;
+        rows[1] = 2.;
+        assert_eq!(source_errors(&mut rows[..40]), -1);
+        rows[1] = 0.;
+        rows[21] = f64::INFINITY;
+        assert_eq!(source_errors(&mut rows[..40]), -1);
+    }
 }

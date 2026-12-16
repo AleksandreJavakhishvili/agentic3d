@@ -192,7 +192,11 @@ export async function balanceExport(scene: Scene, input: z.input<typeof schema>)
         )
         if (failures.length) centerOn(Math.min(...failures))
       }
-      attempts.push({ ...source, results: delivery.results })
+      attempts.push({
+        ...source,
+        results: delivery.results,
+        ...(delivery.sourceFailure && { sourceFailure: delivery.sourceFailure }),
+      })
       if (delivery.selected)
         return {
           passed: true,

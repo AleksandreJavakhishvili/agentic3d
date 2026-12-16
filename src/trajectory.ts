@@ -118,21 +118,109 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
     return { name, mesh, positions, sampled, constraints, matrices: new Float64Array(times.length * 16) }
   })
   if (!scene.physics) rotationObserver(scene, objects, times, false)
+  type Source = (typeof sources)[number]
+  function sourcePose(model: Frame['model'], source: Source) {
+    const { name, mesh } = source
+    const obj = model.objects[name]
+    if (!obj || obj.mesh !== mesh) throw Error('Source mesh hidden or replaced: ' + name)
+    const positions = model.meshes[mesh].positions
+    if (positions.length !== source.positions.length) throw Error('Source vertex count changed: ' + name)
+    return { positions, matrix: obj.matrix }
+  }
+  function cachedVertex(source: Source, step: number, vertex: number) {
+    const { sampled, positions, matrices } = source
+    const start = (sampled ? step * positions.length : 0) + 3 * vertex
+    return {
+      point: (sampled ?? positions).slice(start, start + 3),
+      matrix: matrices.subarray(step * 16, step * 16 + 16),
+    }
+  }
   let index = 0
   for await (const { model } of timeline(scene, capture).frames(times)) {
-    for (const { name, mesh, positions, sampled, matrices } of sources) {
-      const obj = model.objects[name]
-      if (!obj || obj.mesh !== mesh) throw Error('Source mesh hidden or replaced: ' + name)
-      if (sampled) {
-        const pose = model.meshes[mesh].positions
-        if (pose.length !== positions.length) throw Error('Source vertex count changed: ' + name)
-        sampled.set(pose, index * positions.length)
-      }
-      matrices.set(obj.matrix, index * 16)
+    for (const source of sources) {
+      const { positions, matrix } = sourcePose(model, source)
+      source.sampled?.set(positions, index * positions.length)
+      source.matrices.set(matrix, index * 16)
     }
     index++
   }
   if (index !== times.length) throw Error('Incomplete source trajectory')
+  const encodedEnd = Math.fround(end)
+  const rules = sources.flatMap((source) =>
+    source.constraints.map((pin) => {
+      const { point, matrix } = cachedVertex(source, times.indexOf(pin.start), pin.vertex)
+      return {
+        object: source.name,
+        source,
+        pin,
+        data: [
+          pin.vertex,
+          pin.start,
+          pin.end === end ? encodedEnd : Math.min(pin.end, encodedEnd),
+          pin.toleranceMm ?? toleranceMm,
+          Number(pin.minRiseMm !== undefined),
+          Number(!!pin.anchorMm),
+          ...(pin.anchorMm ?? point),
+          ...matrix,
+        ],
+      }
+    }),
+  )
+
+  // Replay only off-grid witnesses, sorted and grouped so multiple pins
+  // share one timeline and each requested pose is generated once.
+  async function checkWitnesses(
+    intervals: ReturnType<Awaited<ReturnType<typeof playbackFrames>>['pinIntervals']>,
+    module?: WebAssembly.Module,
+  ) {
+    const reports = new Map<number, { sample: number; errorMm: number; passed: boolean }>()
+    const pending = new Map<number, number[]>()
+    const witnesses = intervals.flatMap((interval, i) => {
+      if (interval.status !== 'violation' || interval.sample === undefined) return []
+      const rule = rules[i]
+      // A GLB encodes time as float32. Map its last instant back to the
+      // authored end before sampling a loop or a discrete physics clock.
+      const sample = interval.sample === encodedEnd ? end : interval.sample
+      return [{ rule, sample, i }]
+    })
+    if (!witnesses.length) return reports
+    const width = 40
+    const task = fixedBatch('pin_source_v1', width * witnesses.length, module)
+    for (const [row, { rule, sample }] of witnesses.entries()) {
+      const { source, pin, data } = rule
+      const offset = width * row
+      task.packet.set(data.slice(4), offset)
+      const step = times.indexOf(sample)
+      if (step >= 0) {
+        const { point, matrix } = cachedVertex(source, step, pin.vertex)
+        task.packet.set(point, offset + 21)
+        task.packet.set(matrix, offset + 24)
+      } else {
+        const rows = pending.get(sample) ?? []
+        rows.push(row)
+        pending.set(sample, rows)
+      }
+    }
+    if (pending.size) {
+      const extra = [...pending.keys()].sort((a, b) => a - b)
+      let cursor = 0
+      for await (const { model } of timeline(scene, capture).frames(extra)) {
+        for (const row of pending.get(extra[cursor++])!) {
+          const { source, pin } = witnesses[row].rule
+          const { positions, matrix } = sourcePose(model, source)
+          task.packet.set(positions.slice(3 * pin.vertex, 3 * pin.vertex + 3), row * width + 21)
+          task.packet.set(matrix, row * width + 24)
+        }
+      }
+      if (cursor !== extra.length) throw Error('Incomplete source trajectory')
+    }
+    if (task.run()) throw Error('Invalid source pin witness')
+    for (const [row, { i, sample, rule }] of witnesses.entries()) {
+      const errorMm = task.packet[row * width]
+      reports.set(i, { sample, errorMm, passed: errorMm <= (rule.pin.toleranceMm ?? toleranceMm) })
+    }
+    return reports
+  }
   return async (bytes: Uint8Array, module?: WebAssembly.Module) => {
     const clip = await playbackFrames(
       bytes,
@@ -157,26 +245,8 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
           minRiseMm === undefined ? driftMm <= limit : dropMm <= limit && riseMm + limit >= minRiseMm,
       }
     }
-    const rules = sources.flatMap(({ name, positions, sampled, matrices, constraints }) =>
-      constraints.map((pin) => {
-        const step = times.indexOf(pin.start)
-        const offset = (sampled ? step * positions.length : 0) + 3 * pin.vertex
-        return {
-          object: name,
-          data: [
-            pin.vertex,
-            pin.start,
-            pin.end === end ? clip.duration : Math.min(pin.end, clip.duration),
-            pin.toleranceMm ?? toleranceMm,
-            Number(pin.minRiseMm !== undefined),
-            Number(!!pin.anchorMm),
-            ...(pin.anchorMm ?? (sampled ?? positions).slice(offset, offset + 3)),
-            ...matrices.subarray(step * 16, step * 16 + 16),
-          ],
-        }
-      }),
-    )
     const intervals = rules.length ? clip.pinIntervals(rules, pinDepth) : []
+    const witnesses = await checkWitnesses(intervals, module)
     const contacts = []
     const results = []
     for (const { name, positions, sampled, matrices, constraints } of sources) {
@@ -230,7 +300,9 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
         const source = measurement(task.packet, 5 + i * 14, limit, pin.minRiseMm)
         const delivered = measurement(task.packet, 12 + i * 14, limit, pin.minRiseMm)
         const continuous: (typeof intervals)[number] = intervals[contacts.length]
+        const sourceAtSample = witnesses.get(contacts.length)
         contacts.push({
+          ...(sourceAtSample && { sourceAtSample }),
           continuous,
           ...pin,
           toleranceMm: limit,

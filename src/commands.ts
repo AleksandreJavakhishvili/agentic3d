@@ -888,7 +888,7 @@ export const commands = {
     },
   ),
   audit_trajectory: command(
-    'Compare source vertices to the rigid or morph-animated GLB at regular intervals and authored key times. Report sampled peak error and first failure. Check optional world pins at source samples and across delivered intervals.',
+    'Compare source vertices to the rigid or morph-animated GLB at regular intervals and authored key times. Report sampled peak error and first failure. Check world pins across delivered intervals and recheck the source at each reported violation.',
     {
       ...variantRead,
       ...captureShape,
