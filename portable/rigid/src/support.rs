@@ -1,6 +1,7 @@
 //! Horizontal support on indexed, affine triangle instances. A support
 //! polygon spans separated patches, including the space between feet.
 pub mod keyframes;
+mod shares;
 use crate::geometry::V;
 use crate::mesh_packet::{integer, meshes, take, transform};
 type Point = [f64; 2];
@@ -78,6 +79,9 @@ fn measure(mut input: &[f64]) -> Option<Vec<f64>> {
     }
     let meshes = meshes(&mut input, integer(header[6])?)?;
     let mut out = vec![0.; 7 + count];
+    // Load flag 2 reserves a status and five values per support before the hull.
+    let sharing = header[2] == 2.;
+    let mut patches = Vec::new();
     let mut footprint = Vec::new();
     let mut points = Vec::new();
     let mut corners = 0usize;
@@ -101,6 +105,7 @@ fn measure(mut input: &[f64]) -> Option<Vec<f64>> {
             .map(|&i| points[i as usize][2])
             .fold(f64::INFINITY, f64::min);
         *gap = bottom - plane;
+        let start = footprint.len();
         if gap.abs() <= tolerance + 1e-9 {
             patch(
                 &points,
@@ -108,6 +113,13 @@ fn measure(mut input: &[f64]) -> Option<Vec<f64>> {
                 bottom.max(plane + tolerance),
                 &mut footprint,
             );
+        }
+        if sharing {
+            let patch = &footprint[start..];
+            if patch.iter().flatten().any(|v| !v.is_finite()) {
+                return None;
+            }
+            patches.push(hull(patch.to_vec()));
         }
     }
     if footprint.iter().flatten().any(|x| !x.is_finite()) {
@@ -127,6 +139,20 @@ fn measure(mut input: &[f64]) -> Option<Vec<f64>> {
         }
     }
     out[1] *= 0.5;
+    if sharing {
+        let index = out.len();
+        out.resize(index + 1 + 5 * count, 0.);
+        if margin >= 0. && out[1] > 0. {
+            if let Some(rows) = shares::solve(&patches, &polygon, load) {
+                out[index] = 1.;
+                for (dest, value) in out[index + 1..].iter_mut().zip(rows.into_iter().flatten()) {
+                    *dest = value;
+                }
+            } else {
+                out[index] = -1.;
+            }
+        }
+    }
     if polygon.len() <= limit {
         out.extend(polygon.into_iter().flatten());
     }

@@ -50,6 +50,12 @@ const staticFriction = z
     'Shared coefficient at the support plane. Inertial audits check shear and yaw together. Omit to report demand only.',
   )
 export const supportAuditShape = {
+  loadSharing: z
+    .boolean()
+    .optional()
+    .describe(
+      'Estimate separate normal force ranges and one possible split in N. Requires equilibrium or inertial loads. Excludes shear and yaw constraints.',
+    ),
   ...footprintShape,
   ...sampleShape,
   loads: z.array(load).min(1).max(64),
@@ -113,6 +119,7 @@ export type SupportSample = {
   accelerationFactor?: number
 }
 export const glbSupportShape = {
+  loadSharing: supportAuditShape.loadSharing,
   ...footprintShape,
   loads: z
     .array(
@@ -141,7 +148,7 @@ export const glbSupportShape = {
       'Approximate playback rate. Rounds to a whole number of intervals across the exported clip.',
     ),
 }
-const playbackOptions = z.strictObject(glbSupportShape)
+export const playbackOptions = z.strictObject({ ...glbSupportShape, review: supportAuditShape.review })
 export async function auditGlbSupport(
   bytes: Uint8Array,
   input: z.input<typeof playbackOptions>,
@@ -151,7 +158,7 @@ export async function auditGlbSupport(
   const selected = new Set([...args.objects, ...args.loads.map((l) => l.object)])
   const rotating = new Set(args.loads.filter((l) => l.inertiaKgMm2).map((l) => l.object))
   const source = await playbackFrames(bytes, selected, hz, module, rotating)
-  const result = await auditSupport(source, { ...args, review: false })
+  const result = await auditSupport(source, args)
   return { ...result, sha256: sha256(bytes), duration: source.duration, hz: source.hz }
 }
 
@@ -196,6 +203,8 @@ export async function auditSupport(
   })
   const totalKg = masses.reduce((sum, l) => sum + l.kg, 0)
   if (!Number.isFinite(totalKg)) throw Error('Invalid total mass')
+  if (args.loadSharing && !args.inertial && !args.equilibrium)
+    throw Error('Load sharing requires inertial or equilibrium forces')
   if (args.inertial && args.equilibrium) throw Error('Choose inertial or equilibrium')
   const equilibrium = args.equilibrium && equilibriumForces(totalKg, args.equilibrium)
   const { frames, axis, samples } =
@@ -291,15 +300,17 @@ export async function auditSupport(
       if (!loadXY.every(Number.isFinite)) throw Error('Invalid equilibrium projection')
     }
     const forces = dynamic?.reaction ?? equilibrium
-    const { parts, areaMm2, marginMm, polygonXY, limitingEdgeXY } = measureSupport(
-      frame,
-      {
-        ...args,
-        loadXY: loadXY ?? undefined,
-      },
-      args.review ? 256 : 4096,
-      'frames' in source ? source.module : undefined,
-    )
+    const { parts, areaMm2, marginMm, polygonXY, limitingEdgeXY, reactions, unresolved } =
+      measureSupport(
+        frame,
+        {
+          ...args,
+          loadXY: loadXY ?? undefined,
+        },
+        args.review ? 256 : 4096,
+        'frames' in source ? source.module : undefined,
+        args.loadSharing ? forces?.normalN : undefined,
+      )
     if (observer?.footprint && loadXY && areaMm2 > 0) {
       if (!polygonXY || polygonXY.length > 256)
         throw Error('Motion correction requires at most 256 hull vertices per sample')
@@ -389,7 +400,12 @@ export async function auditSupport(
         } else observations.push({ ...common, evidence })
       }
     } else if (checking) unchecked.push(sample)
+    const normalLoads = embedded.length ? undefined : reactions
     timeline.push({
+      ...(args.loadSharing && {
+        normalLoads: normalLoads ?? null,
+        normalLoadStatus: normalLoads ? 'feasible' : unresolved ? 'unresolved' : 'unsupported',
+      }),
       ...(friction && { friction }),
       limitingEdgeXY,
       ...(forces && { loadXY, edgeMomentNmm }),

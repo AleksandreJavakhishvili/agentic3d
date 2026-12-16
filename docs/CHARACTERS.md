@@ -267,6 +267,28 @@ Rust samples GLB transforms and POSITION morph weights, then converts world posi
 
 Compare more than one sampling rate, including one that falls between exported keys. Linear translation segments change velocity abruptly at knots, so pointwise acceleration estimates can depend strongly on the time grid. Motor limits remain unchecked. Spin inertia is optional. For a sticking foot, also check the contact window for drift. With difficult constraints the keyed balance solver can restart once from the current candidate, prioritizing feasibility over minimum travel. It still requires a full convergence sweep and independent support rechecks.
 
+### Inspect individual support forces
+
+Set `loadSharing: true` in `audit_support` (equilibrium or inertial), `audit_glb_support` or the SDK's `auditGlbSupport`. Set `review: true` to save an offline HTML scrubber. Click the load chart to select a sample. Colored rings mark the centers of pressure for the displayed split. Unloaded parts have no center of pressure.
+
+```ts
+const report = await auditGlbSupport(bytes, {
+  objects: ['left_sole', 'right_sole'], minContacts: 1, planeZ: 0,
+  loads: [{object: 'body', kg: 2}, {object: 'head', kg: 1}],
+  inertial: {gravityMmS2: [0, 0, -9810]},
+  hz: 96, loadSharing: true, review: true,
+})
+console.log(report.review, report.timeline[0].normalLoads)
+```
+
+Each feasible row reports `minN`, `maxN`, `exampleN` in newtons and `centerXY` in world millimetres for every selected support. The example forces together balance the normal demand and the two horizontal moments. Ranges apply individually. Choosing every maximum at once will generally violate force balance.
+
+For a share s, let A be one contact hull and B the hull of all other contacts. The projected load must belong to the weighted sum s A + (1 − s) B. Rust intersects the resulting linear constraints along both polygons' edge normals and coordinate axes. A separate triangulation of the combined hull gives one consistent example, with coincident vertices shared equally. This choice depends on geometry. It cannot determine the actual pressure distribution without information about stiffness and deformation. These ranges exclude shear and yaw constraints. They are separate from the friction certificate.
+
+`normalLoadStatus` is `feasible` for a successful split, `unsupported` for missing compression, penetration, inadequate area or an outside load, and `unresolved` for numerical or complexity limits. The last two return null loads. The optional diagnostic leaves the overall support verdict unchanged. The solver allows 512 total local hull vertices and limits their squared count times the number of supports to four million.
+
+Run the planted example with `--no-movies` to generate `walk-loads.html` and `walk-playback.json`. The example independently sums the forces and moments at each sampled time. The horizontal support model omits leg masses. At the midpoint both feet touch and several load splits are possible.
+
 ### Balance the delivered motion
 
 Use `balance_export` through the CLI or MCP, or `balanceExport(scene, options)` in the SDK. This combines the keyed root solver with export and playback checks. It needs a full animation up to 60 seconds, an animated top-level root, explicit masses and a support plane. Choose `minContacts: 1` when a second support lifts. Provide additional trajectory pins for strict end-contact requirements.

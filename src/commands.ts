@@ -34,7 +34,7 @@ import { simulationStop, observedNames, energyOption } from './physics/monitor.j
 import { joinSweeps, joinSweepsShape } from './join-sweeps.js'
 import { readFile } from 'node:fs/promises'
 import { balanceMotion, balanceMotionShape } from './balance-motion.js'
-import { auditGlbSupport, glbSupportShape, auditSupport, supportAuditShape } from './support-audit.js'
+import { auditGlbSupport, playbackOptions, auditSupport, supportAuditShape } from './support-audit.js'
 import { support, supportShape } from './support.js'
 import { describeBoundaries } from './boundaries.js'
 import { editableFusion, fuseParts, fusionShape } from './fusion.js'
@@ -878,7 +878,7 @@ export const commands = {
       motion: bakeSchema,
       shot: output.shot,
       aspect: output.aspect,
-      ...glbSupportShape,
+      ...playbackOptions.shape,
     },
     async (store, { revision, changes, motion, replay, simulation, shot, aspect, ...checks }) => {
       const record = store.get(revision)

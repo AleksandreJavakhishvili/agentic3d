@@ -10,6 +10,9 @@ type Sample = {
   limitingEdgeXY?: number[][]
   edgeMomentNmm?: number | null
   marginMm: number | null
+  normalLoads?:
+    { object: string; minN: number; maxN: number; exampleN: number; centerXY: number[] | null }[] | null
+  normalLoadStatus?: string
   contacts: number
   friction?: { status: string }
   failures: string[]
@@ -39,12 +42,22 @@ h1{font:normal clamp(30px,5vw,52px) Georgia;margin:0}header,nav,section{display:
 header,section{padding:16px 0}small,footer{color:#a8bac4}output{font:16px monospace}canvas{display:block;width:100%;background:#17252f;border-radius:12px}
 input{width:100%;accent-color:#83ebcc}button{font:inherit;border-radius:20px;background:#253945;color:inherit;border:1px solid #506979;padding:5px 14px}
 button:disabled{opacity:.4}button:enabled{cursor:pointer}footer{margin:16px 0;font-size:14px}p{min-height:1.5em;margin:8px 0}
+#sharing{background:#17252f;padding:16px;border-radius:12px;margin-top:12px}
+#sharing[hidden]{display:none}#sharing h2{font-size:16px;margin:0 0 4px}
+#bands{height:auto;cursor:crosshair;margin:10px 0}
+.force{display:grid;grid-template-columns:1fr 2fr;gap:8px;align-items:center;font:14px monospace;padding:4px 0}
+.force span{overflow-wrap:anywhere}
 </style>
 <header><h1>Support study</h1><div><output id="status"></output><br><small id="proof"></small></div></header>
 <canvas width="1440" height="660" aria-label="Top view of support hull and projected load"></canvas>
 <section><small>World XY · mm &nbsp; / &nbsp; +Y up</small><output id="margin"></output><output id="contacts"></output></section>
 <nav><output id="time"></output><div><button id="first">First failure</button> <button id="worst">Lowest margin</button></div></nav>
 <input id="cursor" type="range" min="0" step="1" aria-label="Sample">
+<div id="sharing" hidden><h2>Normal force by support</h2>
+<small>One possible split over time · click to inspect a sample</small>
+<canvas id="bands" width="1440" height="160" aria-label="Illustrative normal load fractions over the clip"></canvas>
+<div id="forces"></div>
+<small>Each range is independent. These limits use vertical force and tipping moments only. Shear and twist may restrict the split further.</small></div>
 <p id="detail" aria-live="polite"></p>
 <footer>The outline shows the convex contact footprint. The thick segment marks the limiting edge. The dot marks the load on the plane. The faint line tracks its path. Under acceleration a white ring marks the center of mass in plan view. Motion estimates use interior samples. Rotation contributes when inertia is supplied. A ring alone indicates no compressive load.</footer>
 <script>
@@ -56,6 +69,38 @@ function bounds(i){let lo=Infinity,hi=-Infinity;for(const p of points){lo=Math.m
 const [cx,w]=bounds(0),[cy,h]=bounds(1),scale=Math.min(1280/(w||1),540/(h||1))
 const x=p=>720+(p[0]-cx)*scale,y=p=>330-(p[1]-cy)*scale
 function path(list){ctx.beginPath();let move=true;for(const p of list){if(!p){move=true;continue}if(move)ctx.moveTo(x(p),y(p));else ctx.lineTo(x(p),y(p));move=false}}
+const bands=el('bands'),paint=bands.getContext('2d')
+const ink=j=>['#83ebcc','#ffc68c','#b0b6ff','#ff98a6'][j]||'hsl('+(j*137%360)+' 70% 76%)'
+const sharing=rows.some(r=>r.normalLoadStatus)
+el('sharing').hidden=!sharing
+bands.onclick=e=>show(Math.min(rows.length-1,Math.floor(rows.length*e.offsetX/bands.clientWidth)))
+function reactions(i){
+ const list=el('forces'),current=rows[i]
+ list.replaceChildren()
+ const dx=bands.width/rows.length
+ paint.clearRect(0,0,bands.width,bands.height)
+ rows.forEach((r,k)=>{
+   if(!r.normalLoads)return
+   let y=0
+   const total=r.normalLoads.reduce((s,f)=>s+f.exampleN,0)
+   r.normalLoads.forEach((f,j)=>{
+     const h=bands.height*f.exampleN/total
+     paint.fillStyle=ink(j);paint.fillRect(k*dx,y,dx+0.5,h);y+=h
+   })
+ })
+ paint.fillStyle='#10191f';paint.fillRect((i+0.5)*dx-3,0,6,bands.height)
+ paint.fillStyle='#fff';paint.fillRect((i+0.5)*dx-1,0,2,bands.height)
+ if(!current.normalLoads){list.textContent='No split available · '+current.normalLoadStatus;return}
+ current.normalLoads.forEach((f,j)=>{
+   const line=document.createElement('div'),name=document.createElement('span'),force=document.createElement('span')
+   line.className='force';name.style.color=ink(j);name.textContent=f.object
+   force.textContent=f.exampleN.toFixed(2)+' N  ·  range '+f.minN.toFixed(2)+'–'+f.maxN.toFixed(2)+' N'
+   line.append(name,force);list.append(line)
+   if(f.centerXY){
+     ctx.strokeStyle=ink(j);ctx.lineWidth=4;ctx.beginPath();ctx.arc(x(f.centerXY),y(f.centerXY),21,0,2*Math.PI);ctx.stroke()
+   }
+ })
+}
 function show(i){
  cursor.value=i
  const row=rows[i],poly=polygons[i],bad=row.failures.length>0,color=bad?'#ffa575':'#83ebcc'
@@ -71,6 +116,7 @@ function show(i){
    ctx.beginPath();ctx.arc(x(row.centerMm),y(row.centerMm),19,0,2*Math.PI);ctx.stroke()
  }
  if(pathXY[i]){ctx.beginPath();ctx.arc(x(pathXY[i]),y(pathXY[i]),13,0,2*Math.PI);ctx.fillStyle=color;ctx.fill()}
+ if(sharing)reactions(i)
  el('status').style.color=color;el('status').textContent=bad?'Failed':'Passed'
  if(proof){
    const checked=proof.status==='verified' && proof.samples.includes(row.sample)

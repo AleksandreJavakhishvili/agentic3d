@@ -265,10 +265,29 @@ if (!balance.selected || !balance.changes) throw Error('No stable walking delive
 const walker = evaluate(patch(unbalanced, balance.changes))
 const walkBytes = await glb(walker, balance.selected.options)
 const { rates, ...supportInput } = supportChecks
-const playback = await auditGlbSupport(walkBytes, { ...supportInput, hz: 96 })
+const playback = await auditGlbSupport(walkBytes, {
+  ...supportInput,
+  hz: 96,
+  loadSharing: true,
+  review: true,
+})
 if (!playback.passed || playback.sha256 !== balance.selected.sha256)
   throw Error('Walking delivery does not match balance preview')
-writeFileSync(join(dir, 'walk-playback.json'), JSON.stringify(playback, null, 2))
+for (const row of playback.timeline) {
+  const loads = row.normalLoads
+  if (!loads || !row.reaction || !row.loadXY) throw Error('Missing reaction split at ' + row.sample)
+  const total = loads.reduce((sum, r) => sum + r.exampleN, 0)
+  if (Math.abs(total - row.reaction.normalN) > 1e-8) throw Error('Unbalanced normal force')
+  for (const axis of [0, 1]) {
+    const moment = loads.reduce((sum, r) => sum + r.exampleN * (r.centerXY?.[axis] ?? 0), 0)
+    if (Math.abs(moment - total * row.loadXY[axis]) > 1e-6) throw Error('Unbalanced reaction moment')
+  }
+}
+copyFileSync(playback.review!, join(dir, 'walk-loads.html'))
+writeFileSync(
+  join(dir, 'walk-playback.json'),
+  JSON.stringify({ ...playback, review: undefined }, null, 2),
+)
 console.log({
   attempts: balance.attempts.length,
   singleSupport: playback.timeline.filter((t) => t.contacts === 1).length,

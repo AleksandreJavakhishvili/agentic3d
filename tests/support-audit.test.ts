@@ -2,7 +2,9 @@ import './isolated.js'
 import rotorBalance from '../examples/rotor-balance.json' with { type: 'json' }
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { openStudio } from '../src/sdk.js'
+import { readFileSync } from 'node:fs'
+import { rigidWasmFile } from '../src/portable/files.js'
+import { openStudio, glb, evaluate, auditGlbSupport } from '../src/sdk.js'
 import carriage from '../examples/carriage.json' with { type: 'json' }
 import orchard from '../examples/orchard.json' with { type: 'json' }
 
@@ -735,3 +737,58 @@ for (const backend of ['native', 'rapier'] as const)
       }
     },
   )
+
+test('normal load intervals cover the same example split in source, native GLB and WebAssembly', async (t) => {
+  const { studio, revision } = await load(t, carriage)
+  const options = {
+    revision,
+    objects: ['left', 'right'],
+    loads: [{ object: 'base', kg: 1 }],
+    planeZ: 0,
+    loadSharing: true,
+  }
+  await assert.rejects(studio.call('audit_support', options), /requires inertial or equilibrium/)
+  const source = await studio.call('audit_support', {
+    ...options,
+    equilibrium: { effectiveGravityMmS2: [0, 0, -10000] },
+  })
+  const check = (row: (typeof source.timeline)[number]) => {
+    assert.equal(row.normalLoadStatus, 'feasible')
+    const loads = row.normalLoads!
+    assert.equal(loads.length, 2)
+    for (const f of loads) {
+      assert.ok(Math.abs(f.minN - 4) < 1e-6)
+      assert.ok(Math.abs(f.maxN - 6) < 1e-6)
+      assert.ok(Math.abs(f.exampleN - 5) < 1e-6)
+    }
+  }
+  check(source.timeline[0])
+  const inertial = { gravityMmS2: [0, 0, -10000] as [number, number, number] }
+  const exported = await studio.call('audit_glb_support', {
+    ...options,
+    hz: 2,
+    motion: { fps: 4 },
+    shot: false,
+    inertial,
+    review: true,
+  })
+  const html = readFileSync(exported.review!, 'utf8')
+  assert.match(html, /Normal force by support/)
+  const bytes = await glb(evaluate(carriage), { motion: { fps: 4 }, shot: false })
+  const { revision: _, ...input } = options
+  const web = await auditGlbSupport(
+    bytes,
+    { ...input, hz: 2, inertial },
+    new WebAssembly.Module(readFileSync(rigidWasmFile)),
+  )
+  assert.deepEqual(web.timeline, exported.timeline)
+  web.timeline.forEach(check)
+  const tipped = await studio.call('audit_support', {
+    ...options,
+    loads: [{ object: 'payload', kg: 1 }],
+    times: [2],
+    equilibrium: { effectiveGravityMmS2: [0, 0, -10000] },
+  })
+  assert.equal(tipped.timeline[0].normalLoads, null)
+  assert.equal(tipped.timeline[0].normalLoadStatus, 'unsupported')
+})

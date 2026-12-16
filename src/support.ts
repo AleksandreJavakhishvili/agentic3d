@@ -53,6 +53,7 @@ export function measureSupport(
   { objects, planeZ, tolerance, loadXY }: Omit<Options, 'seat' | 'minMargin'>,
   polygonLimit = 256,
   module?: WebAssembly.Module,
+  normalN?: number,
 ) {
   if (!Number.isInteger(polygonLimit) || polygonLimit < 0 || polygonLimit > 4096)
     throw Error('Invalid polygon limit')
@@ -62,10 +63,12 @@ export function measureSupport(
     corners += model.meshes[model.objects[name].mesh].indices.length
     if (corners > 1500000) throw Error('Support check exceeds 500000 triangles')
   }
-  const start = 7 + objects.length
+  const sharing = normalN !== undefined && normalN > 0 && !!loadXY
+  const offset = 7 + objects.length
+  const start = offset + (sharing ? 1 + 5 * objects.length : 0)
   const batch = meshPacket(model, objects, {
     kernel: 'support_v1',
-    prefix: [planeZ, tolerance, Number(!!loadXY), ...(loadXY ?? [0, 0]), polygonLimit],
+    prefix: [planeZ, tolerance, sharing ? 2 : Number(!!loadXY), ...(loadXY ?? [0, 0]), polygonLimit],
     minSize: start + 2 * polygonLimit,
     module,
   })
@@ -77,9 +80,24 @@ export function measureSupport(
     const clearance = out[7 + i]
     return { name, clearance, state: supportState(clearance, tolerance) }
   })
+  const reactions =
+    sharing && out[offset] === 1
+      ? objects.map((object, i) => {
+          const j = offset + 1 + 5 * i
+          const [low, high, fraction] = out.subarray(j, j + 3)
+          return {
+            object,
+            minN: low * normalN,
+            maxN: high * normalN,
+            exampleN: fraction * normalN,
+            centerXY: fraction > 0 ? point(j + 3) : null,
+          }
+        })
+      : undefined
   const limitingEdgeXY: [XY, XY] | undefined = loadXY && vertices >= 3 ? [point(3), point(5)] : undefined
   return {
     parts,
+    ...(sharing && { reactions, unresolved: out[offset] === -1 }),
     allSeated: parts.every((p) => p.state === 'contact'),
     areaMm2: out[1],
     ...(limitingEdgeXY && { limitingEdgeXY }),
