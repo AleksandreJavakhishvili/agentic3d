@@ -1,5 +1,6 @@
 //! Horizontal support on indexed, affine triangle instances. A support
 //! polygon spans separated patches, including the space between feet.
+mod capacity;
 pub mod keyframes;
 mod shares;
 use crate::geometry::V;
@@ -77,10 +78,20 @@ fn measure(mut input: &[f64]) -> Option<Vec<f64>> {
     {
         return None;
     }
+    // Flag 3 adds normalized per-instance limits before the mesh records.
+    let caps = if header[2] == 3. {
+        let limits = take(&mut input, count)?;
+        if limits.iter().any(|v| !(0.0..=1.0).contains(v)) {
+            return None;
+        }
+        Some(limits)
+    } else {
+        None
+    };
     let meshes = meshes(&mut input, integer(header[6])?)?;
     let mut out = vec![0.; 7 + count];
     // Load flag 2 reserves a status and five values per support before the hull.
-    let sharing = header[2] == 2.;
+    let sharing = header[2] == 2. || caps.is_some();
     let mut patches = Vec::new();
     let mut footprint = Vec::new();
     let mut points = Vec::new();
@@ -141,9 +152,17 @@ fn measure(mut input: &[f64]) -> Option<Vec<f64>> {
     out[1] *= 0.5;
     if sharing {
         let index = out.len();
-        out.resize(index + 1 + 5 * count, 0.);
+        out.resize(index + 1 + 5 * count + usize::from(caps.is_some()), 0.);
         if margin >= 0. && out[1] > 0. {
-            if let Some(rows) = shares::solve(&patches, &polygon, load) {
+            if let Some(mut rows) = shares::solve(&patches, &polygon, load) {
+                if let Some(limits) = caps {
+                    out[index + 1 + 5 * count] =
+                        match capacity::fit(&patches, load, limits, &mut rows) {
+                            Some(true) => 1.,
+                            Some(false) => -1.,
+                            None => 0.,
+                        };
+                }
                 out[index] = 1.;
                 for (dest, value) in out[index + 1..].iter_mut().zip(rows.into_iter().flatten()) {
                     *dest = value;

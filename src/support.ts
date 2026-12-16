@@ -54,6 +54,7 @@ export function measureSupport(
   polygonLimit = 256,
   module?: WebAssembly.Module,
   normalN?: number,
+  limits?: Record<string, number>,
 ) {
   if (!Number.isInteger(polygonLimit) || polygonLimit < 0 || polygonLimit > 4096)
     throw Error('Invalid polygon limit')
@@ -64,11 +65,22 @@ export function measureSupport(
     if (corners > 1500000) throw Error('Support check exceeds 500000 triangles')
   }
   const sharing = normalN !== undefined && normalN > 0 && !!loadXY
+  const caps =
+    sharing && limits
+      ? objects.map((name) => Math.min(1, (limits[name] ?? normalN) / normalN))
+      : undefined
   const offset = 7 + objects.length
-  const start = offset + (sharing ? 1 + 5 * objects.length : 0)
+  const start = offset + (sharing ? 1 + 5 * objects.length : 0) + Number(!!caps)
   const batch = meshPacket(model, objects, {
     kernel: 'support_v1',
-    prefix: [planeZ, tolerance, sharing ? 2 : Number(!!loadXY), ...(loadXY ?? [0, 0]), polygonLimit],
+    prefix: [
+      planeZ,
+      tolerance,
+      caps ? 3 : sharing ? 2 : Number(!!loadXY),
+      ...(loadXY ?? [0, 0]),
+      polygonLimit,
+    ],
+    suffix: caps,
     minSize: start + 2 * polygonLimit,
     module,
   })
@@ -87,6 +99,11 @@ export function measureSupport(
           const [low, high, fraction] = out.subarray(j, j + 3)
           return {
             object,
+            ...(limits?.[object] !== undefined && {
+              limitN: limits[object],
+              overload:
+                low > caps![i] + 1e-12 ? 'unavoidable' : high > caps![i] + 1e-12 ? 'possible' : 'none',
+            }),
             minN: low * normalN,
             maxN: high * normalN,
             exampleN: fraction * normalN,
@@ -98,6 +115,7 @@ export function measureSupport(
   return {
     parts,
     ...(sharing && { reactions, unresolved: out[offset] === -1 }),
+    ...(caps && { capacityCode: out[start - 1] }),
     allSeated: parts.every((p) => p.state === 'contact'),
     areaMm2: out[1],
     ...(limitingEdgeXY && { limitingEdgeXY }),

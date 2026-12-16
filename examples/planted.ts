@@ -284,6 +284,19 @@ for (const row of playback.timeline) {
   }
 }
 copyFileSync(playback.review!, join(dir, 'walk-loads.html'))
+// Deliberately low example ratings expose the change from two feet to one.
+const limited = await auditGlbSupport(walkBytes, {
+  ...supportInput,
+  hz: 96,
+  normalLimitsN: { left_sole: 24, right_sole: 24 },
+  review: true,
+})
+for (const row of limited.timeline) {
+  const expected = row.contacts === 1 ? 'overload' : 'conditional'
+  if (row.capacityStatus !== expected) throw Error('Unexpected capacity status at ' + row.sample)
+}
+copyFileSync(limited.review!, join(dir, 'walk-limits.html'))
+writeFileSync(join(dir, 'walk-limits.json'), JSON.stringify({ ...limited, review: undefined }, null, 2))
 writeFileSync(
   join(dir, 'walk-playback.json'),
   JSON.stringify({ ...playback, review: undefined }, null, 2),

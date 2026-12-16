@@ -289,6 +289,34 @@ For a share s, let A be one contact hull and B the hull of all other contacts. T
 
 Run the planted example with `--no-movies` to generate `walk-loads.html` and `walk-playback.json`. The example independently sums the forces and moments at each sampled time. The horizontal support model omits leg masses. At the midpoint both feet touch and several load splits are possible.
 
+### Check maximum normal forces
+
+Set `normalLimitsN` on a source or GLB support audit to require a simultaneous split within the listed caps. This enables load sharing. Each key names a selected support and each value is a nonnegative limit in newtons. An omitted support can carry up to the entire normal load. The same option in the `support` block of `optimize_motion` or `balance_export` gates candidate selection.
+
+```ts
+const limited = await auditGlbSupport(bytes, {
+  ...checks,
+  normalLimitsN: {left_sole: 24, right_sole: 24},
+  review: true,
+})
+const overloads = limited.timeline.filter(t => t.capacityStatus === 'overload')
+```
+
+Each limited support retains its original unconstrained force interval. Its `overload` field is `none`, `possible` or `unavoidable`. Use the row's `capacityStatus` for the combined check.
+
+| Status | Normal force interpretation | Capacity check |
+| --- | --- | --- |
+| `within` | All admissible splits satisfy the caps | Pass |
+| `conditional` | At least one split satisfies every cap, others may exceed one | Pass |
+| `overload` | No split respects every cap at this load and moment | Fail |
+| `unsupported` or `unresolved` | No supported load or the solver could not verify a split | Fail |
+
+On a pass, `exampleN` and `centerXY` provide one simultaneous solution. On overload or an unresolved capacity search, any reported example is unconstrained. The review marks overload samples in orange along the top of the force chart. A conditional result gives no guarantee that a real mechanism will choose the displayed split. The normal-force and friction checks solve separate problems. They do not certify a single distribution satisfying both or model spring stiffness.
+
+Rust constructs the set of attainable centers of pressure by querying extreme points. For each direction it ranks each patch's furthest vertex, allocates the force in rank order up to each limit, then adds the resulting center to a convex hull. A convex combination that reproduces the load gives a candidate split. Rust checks each limit and the resultant force and moments. Insufficient total capacity or a separating direction establishes overload. Numerical stalls and the 128-query limit return unresolved.
+
+The walking example exports `walk-limits.html` and `walk-limits.json` with deliberately low 24 N caps. All 118 single-support observations exceed the limits. All 73 double-support observations are conditional. These are synthetic test limits.
+
 ### Balance the delivered motion
 
 Use `balance_export` through the CLI or MCP, or `balanceExport(scene, options)` in the SDK. This combines the keyed root solver with export and playback checks. It needs a full animation up to 60 seconds, an animated top-level root, explicit masses and a support plane. Choose `minContacts: 1` when a second support lifts. Provide additional trajectory pins for strict end-contact requirements.

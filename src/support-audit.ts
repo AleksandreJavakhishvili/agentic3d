@@ -50,6 +50,14 @@ const staticFriction = z
     'Shared coefficient at the support plane. Inertial audits check shear and yaw together. Omit to report demand only.',
   )
 export const supportAuditShape = {
+  normalLimitsN: z
+    .record(id, z.number().nonnegative())
+    .refine((v) => Object.keys(v).length > 0, 'Specify a support limit')
+    .optional()
+    .describe(
+      'Maximum normal force in newtons by support name. Check all specified limits together. Unlisted supports have no cap.',
+    ),
+
   loadSharing: z
     .boolean()
     .optional()
@@ -120,6 +128,7 @@ export type SupportSample = {
 }
 export const glbSupportShape = {
   loadSharing: supportAuditShape.loadSharing,
+  normalLimitsN: supportAuditShape.normalLimitsN,
   ...footprintShape,
   loads: z
     .array(
@@ -203,7 +212,10 @@ export async function auditSupport(
   })
   const totalKg = masses.reduce((sum, l) => sum + l.kg, 0)
   if (!Number.isFinite(totalKg)) throw Error('Invalid total mass')
-  if (args.loadSharing && !args.inertial && !args.equilibrium)
+  const sharing = args.loadSharing || !!args.normalLimitsN
+  for (const name of Object.keys(args.normalLimitsN ?? {}))
+    if (!objects.includes(name)) throw Error('Unknown limited support: ' + name)
+  if (sharing && !args.inertial && !args.equilibrium)
     throw Error('Load sharing requires inertial or equilibrium forces')
   if (args.inertial && args.equilibrium) throw Error('Choose inertial or equilibrium')
   const equilibrium = args.equilibrium && equilibriumForces(totalKg, args.equilibrium)
@@ -300,7 +312,7 @@ export async function auditSupport(
       if (!loadXY.every(Number.isFinite)) throw Error('Invalid equilibrium projection')
     }
     const forces = dynamic?.reaction ?? equilibrium
-    const { parts, areaMm2, marginMm, polygonXY, limitingEdgeXY, reactions, unresolved } =
+    const { parts, areaMm2, marginMm, polygonXY, limitingEdgeXY, reactions, unresolved, capacityCode } =
       measureSupport(
         frame,
         {
@@ -309,7 +321,8 @@ export async function auditSupport(
         },
         args.review ? 256 : 4096,
         'frames' in source ? source.module : undefined,
-        args.loadSharing ? forces?.normalN : undefined,
+        sharing ? forces?.normalN : undefined,
+        args.normalLimitsN,
       )
     if (observer?.footprint && loadXY && areaMm2 > 0) {
       if (!polygonXY || polygonXY.length > 256)
@@ -401,8 +414,25 @@ export async function auditSupport(
       }
     } else if (checking) unchecked.push(sample)
     const normalLoads = embedded.length ? undefined : reactions
+    const capacityStatus = !normalLoads
+      ? unresolved
+        ? 'unresolved'
+        : 'unsupported'
+      : capacityCode === -1
+        ? 'overload'
+        : capacityCode !== 1
+          ? 'unresolved'
+          : normalLoads.some((r) => r.overload === 'possible')
+            ? 'conditional'
+            : 'within'
+    if (args.normalLimitsN) {
+      if (capacityStatus === 'overload') failures.push('overload')
+      else if (capacityStatus === 'unresolved' || capacityStatus === 'unsupported')
+        failures.push('capacityUnverified')
+    }
     timeline.push({
-      ...(args.loadSharing && {
+      ...(args.normalLimitsN && { capacityStatus }),
+      ...(sharing && {
         normalLoads: normalLoads ?? null,
         normalLoadStatus: normalLoads ? 'feasible' : unresolved ? 'unresolved' : 'unsupported',
       }),

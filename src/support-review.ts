@@ -11,8 +11,18 @@ type Sample = {
   edgeMomentNmm?: number | null
   marginMm: number | null
   normalLoads?:
-    { object: string; minN: number; maxN: number; exampleN: number; centerXY: number[] | null }[] | null
+    | {
+        object: string
+        minN: number
+        maxN: number
+        exampleN: number
+        centerXY: number[] | null
+        limitN?: number
+        overload?: string
+      }[]
+    | null
   normalLoadStatus?: string
+  capacityStatus?: string
   contacts: number
   friction?: { status: string }
   failures: string[]
@@ -81,20 +91,28 @@ function reactions(i){
  paint.clearRect(0,0,bands.width,bands.height)
  rows.forEach((r,k)=>{
    if(!r.normalLoads)return
-   let y=0
+   if(r.capacityStatus==='overload'){paint.fillStyle='#ff7048';paint.fillRect(k*dx,0,dx+0.5,12)}
+   let y=r.capacityStatus==='overload'?12:0
    const total=r.normalLoads.reduce((s,f)=>s+f.exampleN,0)
    r.normalLoads.forEach((f,j)=>{
-     const h=bands.height*f.exampleN/total
+     const h=(bands.height-(r.capacityStatus==='overload'?12:0))*f.exampleN/total
      paint.fillStyle=ink(j);paint.fillRect(k*dx,y,dx+0.5,h);y+=h
    })
  })
  paint.fillStyle='#10191f';paint.fillRect((i+0.5)*dx-3,0,6,bands.height)
  paint.fillStyle='#fff';paint.fillRect((i+0.5)*dx-1,0,2,bands.height)
  if(!current.normalLoads){list.textContent='No split available · '+current.normalLoadStatus;return}
+ if(current.capacityStatus){
+   const note=document.createElement('p')
+   note.textContent=({within:'All normal load splits respect the limits.',conditional:'A compliant split exists. Other splits may overload a support.',overload:'No split meets all limits. Showing an unconstrained example.',unresolved:'Joint limits unresolved. Showing an unconstrained example.'})[current.capacityStatus]
+   note.style.color=current.capacityStatus==='within'?'#83ebcc':'#ffc68c'
+   list.append(note)
+ }
  current.normalLoads.forEach((f,j)=>{
    const line=document.createElement('div'),name=document.createElement('span'),force=document.createElement('span')
    line.className='force';name.style.color=ink(j);name.textContent=f.object
    force.textContent=f.exampleN.toFixed(2)+' N  ·  range '+f.minN.toFixed(2)+'–'+f.maxN.toFixed(2)+' N'
+   if(f.limitN!==undefined)force.textContent+=' · limit '+f.limitN.toFixed(2)+' N · overload '+f.overload
    line.append(name,force);list.append(line)
    if(f.centerXY){
      ctx.strokeStyle=ink(j);ctx.lineWidth=4;ctx.beginPath();ctx.arc(x(f.centerXY),y(f.centerXY),21,0,2*Math.PI);ctx.stroke()

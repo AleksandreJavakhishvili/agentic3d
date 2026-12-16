@@ -43,7 +43,7 @@ fn interval(a: &[Point], b: &[Point], p: Point) -> Option<(f64, f64)> {
 
 // A simultaneous witness, obtained by triangulating about the mean of the
 // outer vertices. Share coincident vertices equally between their owners.
-fn weights(poly: &[Point], p: Point) -> Option<Vec<f64>> {
+pub(super) fn weights(poly: &[Point], p: Point) -> Option<Vec<f64>> {
     let count = poly.len() as f64;
     let center = std::array::from_fn(|k| poly.iter().map(|v| v[k]).sum::<f64>() / count);
     for (i, (a, b)) in edges(poly).enumerate() {

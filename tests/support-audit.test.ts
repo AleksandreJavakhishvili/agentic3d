@@ -792,3 +792,59 @@ test('normal load intervals cover the same example split in source, native GLB a
   assert.equal(tipped.timeline[0].normalLoads, null)
   assert.equal(tipped.timeline[0].normalLoadStatus, 'unsupported')
 })
+
+test('normal limits gate the simultaneous split and keep the original reaction ranges', async (t) => {
+  const { studio, revision } = await load(t, carriage)
+  const common = { objects: ['left', 'right'], loads: [{ object: 'base', kg: 1 }], planeZ: 0 }
+  const audit = (normalLimitsN: Record<string, number>) =>
+    studio.call('audit_support', {
+      ...common,
+      revision,
+      normalLimitsN,
+      equilibrium: { effectiveGravityMmS2: [0, 0, -10000] },
+    })
+  const conditional = await audit({ left: 4.5 })
+  assert.equal(conditional.passed, true)
+  const sample = conditional.timeline[0]
+  assert.equal(sample.capacityStatus, 'conditional')
+  const [a, b] = sample.normalLoads!
+  assert.equal(a.overload, 'possible')
+  assert.equal(a.maxN, 6)
+  assert.ok(a.exampleN <= 4.5 + 1e-9)
+  assert.ok(Math.abs(a.exampleN + b.exampleN - 10) < 1e-9)
+  for (const axis of [0, 1])
+    assert.ok(Math.abs(a.centerXY![axis] * a.exampleN + b.centerXY![axis] * b.exampleN) < 1e-8)
+  assert.equal((await audit({ left: 6, right: 6 })).timeline[0].capacityStatus, 'within')
+  const joint = await audit({ left: 4.5, right: 4.5 })
+  assert.equal(joint.passed, false)
+  assert.equal(joint.timeline[0].capacityStatus, 'overload')
+  assert.ok(joint.timeline[0].normalLoads!.every((r) => r.overload === 'possible'))
+  assert.deepEqual(joint.timeline[0].failures, ['overload'])
+  const tipped = await audit({ left: 3.9 })
+  assert.equal(tipped.timeline[0].normalLoads![0].overload, 'unavoidable')
+  assert.equal(tipped.passed, false)
+  await assert.rejects(audit({ missing: 1 }), /Unknown limited support/)
+  await assert.rejects(audit({ left: -1 }))
+  const bytes = await glb(evaluate(carriage), { motion: { fps: 4 }, shot: false })
+  const options = {
+    ...common,
+    normalLimitsN: { left: 4.5 },
+    hz: 4,
+    inertial: { gravityMmS2: [0, 0, -10000] as [number, number, number] },
+  }
+  const native = await auditGlbSupport(bytes, options)
+  const web = await auditGlbSupport(bytes, options, new WebAssembly.Module(readFileSync(rigidWasmFile)))
+  assert.deepEqual(native.timeline, web.timeline)
+  assert.ok(
+    native.passed &&
+      native.timeline.every(
+        (r) => r.capacityStatus === 'conditional' && r.normalLoads![0].exampleN <= 4.5 + 1e-8,
+      ),
+  )
+  const blocked = await studio.call('optimize_motion', {
+    revision,
+    candidates: [4, 8],
+    support: { ...common, inertial: options.inertial, rates: [4], normalLimitsN: { left: 3 } },
+  })
+  assert.equal(blocked.selected, null)
+})
