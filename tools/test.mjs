@@ -9,11 +9,16 @@ const flags = core
     ? { TEST_RENDER: '1', TEST_CHROME: '1', TEST_CAD_RING: '1' }
     : {}
 const files = core
-  ? ['rigid-rust', 'portable', 'drone', 'validation', 'particles', 'simulation'].map((name) => name + '.test.ts')
+  ? ['rigid-rust', 'portable', 'drone', 'validation', 'particles', 'simulation'].map(
+      (name) => name + '.test.ts',
+    )
   : readdirSync('tests').filter((name) => name.endsWith('.test.ts'))
+// The core suite runs two offline Chrome sessions, including software 3D.
+// Keep them off each other's render budget on shared CI runners.
+const scheduling = core && process.env.CI ? ['--test-concurrency=1'] : []
 const result = spawnSync(
   process.execPath,
-  ['--import', 'tsx', '--test', ...files.map((name) => 'tests/' + name)],
+  ['--import', 'tsx', '--test', ...scheduling, ...files.map((name) => 'tests/' + name)],
   {
     stdio: 'inherit',
     env: { ...process.env, ...flags },
