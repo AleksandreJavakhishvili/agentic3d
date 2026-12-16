@@ -157,3 +157,22 @@ If the checkout moves, rebuild or use the override. The desktop app opens SQLite
 ## Viewer runtime boundaries
 
 The main process starts the shared GET-only HTTP server on a random port bound to `127.0.0.1`. Closing the last window quits the app and stops the server. Other processes on this computer can read the viewer endpoints while it runs. The renderer uses a temporary session, Chromium sandboxing, context isolation and no Node integration or preload bridge. Requests are limited to the viewer origin and local data and blob URLs. New windows, page navigation and permission requests are denied. The app runs without Blender, an agent, an installer or a background service.
+
+## Offline Rust games in the browser
+
+From the repository root, build the CLI with desktop support and the matching WebAssembly player. The last command writes a new file and refuses to overwrite an existing one.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo build --locked --manifest-path native-agent/Cargo.toml --features desktop
+cargo build --locked --manifest-path native-agent/Cargo.toml --release --target wasm32-unknown-unknown --example web_player
+native-agent/target/debug/agentic3d package_web examples/orchard.json native-agent/target/wasm32-unknown-unknown/release/examples/web_player.wasm orchard.html
+```
+
+Open the HTML directly. Move with arrows or WASD, use Space for actions, P to pause or resume, R to restart. Losing focus pauses play. Substitute `--revision ID` for the JSON path to embed a saved game. Use the trusted player built from the same checkout. Packaging embeds executable WASM, scene data and input/display JavaScript. The file needs no server, Node, TypeScript runtime or external assets.
+
+The native rigid game subset shares simulation, camera, rules, HUD and the 960 × 640 software viewport with desktop. Browser frame rate depends on CPU speed. There is no GPU or touchscreen mode in this export. Keep using the sandbox exporter for other game types.
+
+For automated review, call `window.agentic3d.report()` or `window.agentic3d.replay(inputs)` in the page. Replay starts at tick zero, pauses on the resulting frame and returns the Rust report. Supply the inputs array from a recording. Each run accepts x and y in [-1,1], 1–600 ticks and optional boolean action, up to 10,000 total ticks. Invalid recordings leave the current session intact.
+
+After the builds above and `npm ci`, run `node tools/web-player-parity.mjs` with Chrome installed. It opens four local files offline, checks events, scores and terminal ticks against the native CLI, compares each body center within 0.000001 mm and exercises reset, pause and invalid inputs. This checks specific recordings, without guaranteeing identical floating point results for arbitrary games.

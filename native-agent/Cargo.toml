@@ -4,6 +4,12 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[[example]]
+name = "web_player"
+path = "src/web_player.rs"
+crate-type = ["cdylib"]
+test = false
+
 [dependencies]
 indexmap = { version = "2", features = ["serde"] }
 agentic3d-rigid = { path = "../portable/rigid", default-features = false }
@@ -13,8 +19,13 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.10"
 png = "0.17"
 base64 = "0.22"
-rusqlite = { version = "0.37", features = ["bundled"] }
 earcutr = "0.5"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+font8x8 = "0.3"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
 minifb = { version = "0.28", default-features = false, features = ["x11"], optional = true }
 font8x8 = { version = "0.3", optional = true }
 

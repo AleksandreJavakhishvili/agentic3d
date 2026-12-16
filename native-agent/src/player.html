@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agentic3D</title>
+<style>
+body{margin:0;display:grid;place-content:center;min-height:100vh;background:#08121f;color:#dbefff;font:16px system-ui}
+canvas{width:min(100vw,150vh,1200px);height:auto;box-shadow:0 12px 65px #0007}
+output{max-width:80vw;white-space:pre-wrap}
+</style>
+<output>Loading game…</output><canvas hidden></canvas>
+<script type="module">
+const out=document.querySelector('output'), canvas=document.querySelector('canvas')
+const fail=e=>{out.textContent=String(e); canvas.hidden=true}
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
+try {
+  const {instance}=await WebAssembly.instantiate(bytes('@PLAYER@'))
+  const api=instance.exports, scene=bytes('@SCENE@')
+  const message=()=>new TextDecoder().decode(new Uint8Array(api.memory.buffer,api.message(),api.message_len()))
+  function check(result){if(!result)throw Error(message());return result}
+  function send(data){
+    const input=api.reserve_input(data.length)
+    if(!input)throw Error('Input exceeds 32 MB')
+    new Uint8Array(api.memory.buffer,input,data.length).set(data)
+  }
+  send(scene)
+  check(api.start_game())
+  const {width,height,dt}=JSON.parse(message())
+  document.title=JSON.parse(new TextDecoder().decode(scene)).name
+  canvas.width=width
+  canvas.height=height
+  const ctx=canvas.getContext('2d',{alpha:false})
+  const keys=new Set()
+  let paused=false,edge=false,last=0,time=0,finished=false,dirty=true
+  function draw(){
+    const ptr=check(api.draw_game(paused))
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(api.memory.buffer,ptr,width*height*4),width,height),0,0)
+    dirty=false
+  }
+  function pause(value){
+    paused=value
+    keys.clear()
+    edge=false
+    last=0
+    dirty=true
+  }
+  function reset(){
+    check(api.reset_game())
+    finished=false
+    time=0
+    pause(false)
+  }
+  function advance(x,y,action,ticks){
+    finished=check(api.advance(x,y,action,ticks))===2
+    dirty=true
+  }
+  window.agentic3d={
+    report(){check(api.game_report());return JSON.parse(message())},
+    replay(inputs){
+      send(new TextEncoder().encode(JSON.stringify(inputs)))
+      finished=check(api.replay_game())===2
+      time=0
+      pause(true)
+      draw()
+      return this.report()
+    }
+  }
+  addEventListener('blur',()=>pause(true))
+  addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.altKey||e.metaKey)return
+    if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault()
+    if(e.repeat)return
+    if(e.code==='KeyP')return pause(!paused)
+    if(e.code==='KeyR')return reset()
+    if(paused)return
+    if(e.code==='Space')edge=true
+    keys.add(e.code)
+  })
+  addEventListener('keyup',e=>keys.delete(e.code))
+  const down=(arrow,key)=>Number(keys.has('Arrow'+arrow)||keys.has('Key'+key))
+  function frame(now){
+    try{
+      if(!paused&&!finished&&last){
+        time+=Math.min(.1,(now-last)/1000)
+        const ticks=Math.floor(time/dt)
+        if(ticks){
+          advance(down('Right','D')-down('Left','A'),down('Up','W')-down('Down','S'),keys.has('Space')?1:edge?2:0,ticks)
+          edge=false
+          time-=ticks*dt
+        }
+      }
+      last=now
+      if(dirty)draw()
+      requestAnimationFrame(frame)
+    }catch(e){fail(e)}
+  }
+  draw()
+  out.textContent=''
+  canvas.hidden=false
+  requestAnimationFrame(frame)
+}catch(e){fail(e)}
+</script></html>

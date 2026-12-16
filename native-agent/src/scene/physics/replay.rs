@@ -143,6 +143,10 @@ impl Events {
 }
 #[cfg(feature = "desktop")]
 pub(crate) mod desktop;
+#[cfg(any(feature = "desktop", target_arch = "wasm32"))]
+mod overlay;
+#[cfg(target_arch = "wasm32")]
+mod web;
 
 struct Session<'a> {
     game: &'a Game,

@@ -280,6 +280,8 @@ fn main() -> Result<(), String> {
     let args = env::args().skip(1).collect::<Vec<_>>();
     match args.as_slice() {
         #[cfg(feature = "desktop")]
+        [cmd, rest @ ..] if cmd == "package_web" => scene::physics::replay::desktop::package(rest),
+        #[cfg(feature = "desktop")]
         [cmd, rest @ ..] if cmd == "play" => scene::physics::replay::desktop::launch(rest),
         #[cfg(feature = "desktop")]
         [] if scene::physics::replay::desktop::bundled().is_some() => {

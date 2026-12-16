@@ -1,8 +1,8 @@
 //! Optional native desktop front end. Input is sampled on the fixed simulation
 //! clock. The display can skip frames without changing recorded commands.
+use super::overlay::hud;
 use super::{duration, load, Axes, Object, Session, Value};
-use crate::scene::viewport::{View, FOOTER, HEADER, HEIGHT, WIDTH};
-use font8x8::{UnicodeFonts, BASIC_FONTS};
+use crate::scene::viewport::{View, HEIGHT, WIDTH};
 use minifb::{Key, KeyRepeat, Window, WindowOptions};
 use std::{fs, io::BufWriter, path::PathBuf, time::Instant};
 
@@ -22,86 +22,6 @@ fn read(path: PathBuf) -> Result<Value, String> {
     }
     serde_json::from_reader(std::io::BufReader::new(file)).map_err(|e| e.to_string())
 }
-fn text(pixels: &mut [u32], x: usize, y: usize, scale: usize, color: u32, message: &str) {
-    for (i, ch) in message.chars().enumerate() {
-        let left = x + i * 9 * scale;
-        if left + 8 * scale > WIDTH || y + 8 * scale > HEIGHT {
-            break;
-        }
-        let glyph = BASIC_FONTS
-            .get(ch)
-            .unwrap_or_else(|| BASIC_FONTS.get('?').unwrap());
-        for (j, bits) in glyph.iter().enumerate() {
-            for k in 0..8 {
-                if bits & (1 << k) == 0 {
-                    continue;
-                }
-                for r in 0..scale {
-                    let offset = (y + j * scale + r) * WIDTH + left + k * scale;
-                    pixels[offset..offset + scale].fill(color);
-                }
-            }
-        }
-    }
-}
-fn hud(pixels: &mut [u32], name: &str, s: &Session, paused: bool) {
-    let (state, color) = match s.status {
-        "won" => ("WON", 0x65e7c3),
-        "lost" => ("LOST", 0xff816f),
-        _ if paused => ("PAUSED", 0xffcf69),
-        _ => ("LIVE", 0x65e7c3),
-    };
-    pixels[..WIDTH * HEADER].fill(0x101e30);
-    pixels[WIDTH * (HEIGHT - FOOTER)..].fill(0x101e30);
-    text(
-        pixels,
-        28,
-        24,
-        2,
-        0xf3f7ff,
-        &name.chars().take(28).collect::<String>(),
-    );
-    text(pixels, 565, 24, 2, color, state);
-    text(
-        pixels,
-        710,
-        28,
-        1,
-        0xb6cbe2,
-        &format!("SCORE  {} / {}", s.state.score, s.game.goal),
-    );
-    let mut remaining = s.game.instructions.trim();
-    let mut y = if remaining.chars().count() <= 67 {
-        HEIGHT - 33
-    } else {
-        HEIGHT - 46
-    };
-    while !remaining.is_empty() {
-        let end = remaining
-            .char_indices()
-            .nth(67)
-            .map_or(remaining.len(), |(idx, _)| {
-                // Keep at least 60 characters per full line so 180 fit the footer.
-                remaining[..idx]
-                    .char_indices()
-                    .skip(60)
-                    .filter(|(_, c)| c.is_whitespace())
-                    .last()
-                    .map_or(idx, |(i, _)| i)
-            });
-        text(pixels, 28, y, 1, 0xd1e3f6, &remaining[..end]);
-        remaining = remaining[end..].trim_start();
-        y += 15;
-    }
-    text(
-        pixels,
-        655,
-        HEIGHT - 33,
-        1,
-        0x94b1d1,
-        "P  PAUSE   R  RESET   ESC  EXIT",
-    );
-}
 fn capture(path: &str, pixels: &[u32]) -> Result<(), String> {
     let out = fs::File::create_new(path).map_err(|e| format!("{path}: {e}"))?;
     let mut encoder = png::Encoder::new(BufWriter::new(out), WIDTH as u32, HEIGHT as u32);
@@ -118,7 +38,7 @@ fn axis(window: &Window, negative: [Key; 2], positive: [Key; 2]) -> f64 {
     let pressed = |keys: [Key; 2]| keys.into_iter().any(|k| window.is_key_down(k)) as u8 as f64;
     pressed(positive) - pressed(negative)
 }
-pub(crate) fn launch(args: &[String]) -> Result<(), String> {
+fn source(args: &[String]) -> Result<(Value, Option<i64>, &[String]), String> {
     let (source, revision, rest) = if args.first().is_some_and(|s| s == "--revision") {
         let id = args
             .get(1)
@@ -138,6 +58,41 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
             .ok_or("Missing game path")?;
         (read(path)?, None, args.get(1..).unwrap_or_default())
     };
+    Ok((source, revision, rest))
+}
+
+pub(crate) fn package(args: &[String]) -> Result<(), String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use std::io::Write;
+    let (source, revision, rest) = source(args)?;
+    let [player, output] = rest else {
+        return Err("Use package_web SCENE|--revision ID PLAYER.wasm OUTPUT.html".into());
+    };
+    let data = source.to_string();
+    if data.len() > crate::MAX_SOURCE {
+        return Err("Game exceeds 32 MB".into());
+    }
+    let (scene, game) = load(source)?;
+    Session::new(&scene, &game, 1)?;
+    View::new(&scene)?;
+    let wasm = fs::read(player).map_err(|e| e.to_string())?;
+    if !wasm.starts_with(b"\0asm\x01\0\0\0") {
+        return Err("Expected WebAssembly player".into());
+    }
+    let html = include_str!("../../../player.html")
+        .replace("@PLAYER@", &STANDARD.encode(wasm))
+        .replace("@SCENE@", &STANDARD.encode(data));
+    let mut file = fs::File::create_new(output).map_err(|e| e.to_string())?;
+    file.write_all(html.as_bytes()).map_err(|e| e.to_string())?;
+    println!(
+        "{}",
+        serde_json::json!({"path":output,"bytes":html.len(),"revision":revision})
+    );
+    Ok(())
+}
+
+pub(crate) fn launch(args: &[String]) -> Result<(), String> {
+    let (source, revision, rest) = source(args)?;
     if rest.len() > 2 {
         return Err(
             "Use play SCENE [RECORDING [PNG]] or play --revision ID [RECORDING [PNG]]".into(),

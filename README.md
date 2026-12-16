@@ -133,6 +133,8 @@ To play Cargo Push directly in a native Rust window, run `cargo run --release --
 
 Agents can [inspect gameplay in one Rust replay](native-agent/README.md#inspect-gameplay-in-one-pass), watch individual parts and stop on a contact or rule decision. In a [three-game benchmark](benchmarks/cost/README.md#native-replay-observations), collecting six observations per game took 3 calls and 8,289 serialized MCP tokens versus 18 calls and 29,033 tokens with repeated replays. These counts exclude model reasoning and tool discovery.
 
+[Package a standalone offline HTML game](docs/DESKTOP.md#offline-rust-games-in-the-browser) with the same Rust physics, rules and software viewport as desktop. The browser needs WebAssembly and a keyboard.
+
 For the full Electron sandbox host, run `npm run desktop:game -- examples/return-trip.json examples/replays/return-trip.json`. See [desktop game packaging](docs/DESKTOP.md).
 
 For desktop builds, ensure the Electron binary has been downloaded with `node node_modules/electron/install.js` if npm skipped its install script. Run `npm run desktop` and `npm run desktop:test`. This local build is ad hoc signed. See [desktop details](docs/DESKTOP.md).

@@ -8,9 +8,12 @@ mod plate;
 mod prefab;
 mod rounded_box;
 pub(crate) use generators::{describe_generators, normalize};
+#[cfg(not(target_arch = "wasm32"))]
 pub mod glb;
+mod projection;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod render;
-#[cfg(feature = "desktop")]
+#[cfg(any(feature = "desktop", target_arch = "wasm32"))]
 mod viewport;
 pub use asset::obj::import_obj;
 use asset::Asset;

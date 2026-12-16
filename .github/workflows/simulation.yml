@@ -21,6 +21,12 @@ jobs:
       - run: cargo check --locked --manifest-path native-agent/Cargo.toml --features gpu --tests
       - run: npm ci
       - run: rustup target add wasm32-unknown-unknown
+      - name: Compare offline WebAssembly games with native Rust
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --locked --manifest-path native-agent/Cargo.toml --features desktop
+          cargo build --locked --manifest-path native-agent/Cargo.toml --release --target wasm32-unknown-unknown --example web_player
+          node tools/web-player-parity.mjs
       - run: npm run rigid:build
       - run: cargo build --release --locked --manifest-path native-agent/Cargo.toml
       - run: node --import tsx tools/native-parity.mjs

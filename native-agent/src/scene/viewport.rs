@@ -5,7 +5,7 @@ mod gpu;
 use super::{
     asset::{cross, unit},
     color, evaluate,
-    render::{basis, fill_normals},
+    projection::{basis, fill_normals},
     world_pose, Frame, Pose, Scene, Vector,
 };
 use crate::display::srgb;
@@ -193,6 +193,7 @@ impl<'a> View<'a> {
         })
     }
     /// Safety: the window must remain alive until this view drops.
+    #[cfg(feature = "desktop")]
     pub unsafe fn attach(&mut self, window: &minifb::Window) -> Result<bool, String> {
         let mode = std::env::var("AGENTIC3D_PRESENT").unwrap_or_else(|_| "auto".into());
         if mode == "readback" {
