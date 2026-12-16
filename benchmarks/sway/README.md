@@ -77,3 +77,14 @@ for run in a1 b1 a2 b2; do cp agentic3d/result.json "$run/start.json"; done
 (cd a2 && node --import tsx scripts/generate.mjs)
 (cd b2 && node --import tsx generate.mjs)
 ```
+
+## Four steps
+
+[Play the GLB](walk.glb) or generate a two-view video. The [script](walk.mjs) reuses the original robot and authors a two-second forward walk with alternating support, counter-swinging arms and a head tilt. The chain solver generates the leg motion at 48 fps. The Rust audit checks six stance intervals, floor penetration for each sole, four link alignments and two final destinations. Three.js independently samples 481 poses, checking floor clearance, 16 mm peak lift and 160 mm forward travel. This is a kinematic example. It does not simulate weight transfer or prove balance.
+
+![Robot walking from two angles](walk.png)
+
+```sh
+node --import tsx benchmarks/sway/walk.mjs
+node benchmarks/sway/view.mjs --walk /tmp/walk.mp4
+```

@@ -33,6 +33,8 @@ export const chainMotionShape = {
     ),
   fps: z.int().min(1).max(120).default(24),
   planted: playbackShape.planted,
+  contacts: playbackShape.contacts,
+  waypoints: playbackShape.waypoints,
   loop: playbackShape.loop,
   substeps: playbackShape.substeps,
   toleranceMm: playbackShape.toleranceMm,

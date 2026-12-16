@@ -84,6 +84,13 @@ impl Frame {
     fn end(&self, n: &Node, axis: usize, sign: f64) -> V {
         add(self.center(n), self.axes[axis], sign * n.half[axis])
     }
+    // Lowest point of the transformed bounds in glTF world Y.
+    fn bottom(&self, n: &Node) -> f64 {
+        self.center(n)[1]
+            - (0..3)
+                .map(|k| self.axes[k][1].abs() * n.half[k])
+                .sum::<f64>()
+    }
     // For rigid geometry the norm of the affine displacement is convex.
     // Its maximum over the box occurs at a corner and bounds all mesh points.
     fn drift(&self, n: &Node, start: Frame) -> f64 {
@@ -112,6 +119,9 @@ const ID: Frame = Frame {
 // [node count, sample count, rule count, tolerance mm, sample times...],
 // nodes [parent (0 = root), min, max, three (count, step, times, values)],
 // rules [kind, object, joint A, joint B] using one-based indices.
+// Kinds 3 and 4 replace joint indices with inclusive first/last sample
+// indices. Kind 4 also requires ground contact. Kind 5 prevents sinking
+// through the same ground plane anywhere in the clip.
 fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
     if !p.iter().all(|v| v.is_finite()) {
         return None;
@@ -149,12 +159,16 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
             size: Track::read(&mut p, 3)?,
         });
     }
-    if p.len() != 4 * rules {
+    // Kind 6 stores [sample index, point index]. Target centers in
+    // authoring millimetres (Z up) follow the fixed-size rules.
+    let records = take(&mut p, 4 * rules)?;
+    if p.len() != 3 * records.chunks_exact(4).filter(|v| v[0] == 6.).count() {
         return None;
     }
     let mut world = vec![ID; count + 1];
     let mut start = world.clone();
     let mut out = vec![0.; 4 * rules];
+    let mut anchors = vec![ID; rules];
     let mut links = vec![(0usize, 1.); rules];
     for (step, &time) in times.iter().enumerate() {
         for (i, n) in nodes.iter().enumerate() {
@@ -177,7 +191,7 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
         if step == 0 {
             start.copy_from_slice(&world);
         }
-        for (r, rule) in p.chunks_exact(4).enumerate() {
+        for (r, rule) in records.chunks_exact(4).enumerate() {
             let idx = |x| {
                 let k = integer(x)?;
                 (k > 0 && k <= count).then_some(k)
@@ -217,6 +231,40 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
                         continue;
                     }
                     f.drift(n, start[id])
+                }
+                3 | 4 => {
+                    let first = integer(rule[2])?;
+                    let last = integer(rule[3])?;
+                    if first >= last || last >= steps {
+                        return None;
+                    }
+                    if step < first || step > last {
+                        continue;
+                    }
+                    if step == first {
+                        anchors[r] = f;
+                        out[4 * r + 1] = time;
+                    }
+                    let drift = f.drift(n, anchors[r]);
+                    if rule[0] == 4. {
+                        drift.max(f.bottom(n).abs())
+                    } else {
+                        drift
+                    }
+                }
+                5 => (-f.bottom(n)).max(0.),
+                6 => {
+                    let at = integer(rule[2])?;
+                    let point = integer(rule[3])?;
+                    if at >= steps || point >= p.len() / 3 {
+                        return None;
+                    }
+                    if step != at {
+                        continue;
+                    }
+                    out[4 * r + 1] = time;
+                    let [x, y, z] = vec3(&p[3 * point..]);
+                    length(sub(f.center(n), scale([x, z, -y], 0.001)))
                 }
                 _ => return None,
             } * 1000.;

@@ -215,3 +215,26 @@ Each chain names five distinct parts in order. Root and tip positions come from 
 Driven links and middle joints can have independently animated parents, including parents with nonuniform dimensions. They cannot drive another chain input or output. The authoring command excludes physics scenes and deforming chain members. Unreachable or ambiguous samples raise an error with the middle joint and time. The default playback audit checks ten subdivisions per baked interval. A coarse bake can miss a target or exceed a joint tolerance between keys. Use a frame rate that samples intended key times and review the resulting motion. The audit checks link endpoints and requested planted or loop conditions. It does not check collisions, joint limits or dynamic stability.
 
 Run `node --import tsx benchmarks/sway/chains.mjs /tmp/sway.glb` from studio after building the rigid bindings. [Tests](../tests/chain-motion.test.ts) cover unequal link lengths, a rotating parent, the two runtime bindings and history protection.
+
+## Check landings and moving contacts
+
+Use `contacts` to hold a mesh still for part of a clip. Give each stance its own interval. A new interval captures a new reference transform. Use `waypoints` to verify where a part lands. Both options work with `animate_chains`, `audit_motion` and the corresponding SDK methods.
+
+```js
+const result = await auditGlbMotion(readFileSync('benchmarks/sway/walk.glb'), {
+  contacts: [
+    { object: 'leftSole', start: 0, end: 1/12, ground: true },
+    { object: 'leftSole', start: 5/12, end: 13/12, ground: true },
+    { object: 'leftSole', start: 17/12, end: 2, ground: true },
+  ],
+  waypoints: [
+    { object: 'leftSole', time: 0.25, centerMm: [-44, -40, 21] },
+    { object: 'leftSole', time: 2, centerMm: [-44, -170, 5] },
+  ],
+  toleranceMm: 0.1,
+})
+```
+
+Times are seconds rounded to glTF float precision. The sample grid subdivides the union of clip keys, inclusive interval boundaries and waypoint times. Contact error bounds the displacement of all eight corners from the start of that interval. With `ground: true`, error also includes the distance of the lowest bounds point from the floor during stance. A separate floor check measures penetration across the whole clip, including swing. This uses a flat floor at authoring Z = 0 (glTF Y = 0). Rotating or curved soles can have empty space at their bounds corners. For a held tool or a hand on a fixed rail, omit `ground`.
+
+Waypoints measure Euclidean distance to the transformed local bounds center in authoring millimetres, Z up. They can detect a part holding still at the wrong location. Each waypoint and each interval uses one check, plus one per distinct grounded mesh. The combined limit is 256 checks. The [walking example](../benchmarks/sway/walk.mjs) also verifies the exported soles at the vertex level using independent Three.js playback.

@@ -6,6 +6,7 @@ __pycache__/
 .DS_Store
 release/
 portable/target/
+portable/rigid/target/
 /benchmarks/headphones/spin-*/spin.glb
 
 /benchmarks/sway/blender/result.blend*

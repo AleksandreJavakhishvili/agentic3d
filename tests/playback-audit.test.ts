@@ -137,3 +137,76 @@ test('keeps the same physical link ends when the joint positions swap', async ()
   assert.equal(report.results[0].firstFailure, 1)
   assert.ok(Math.abs(report.results[0].maxErrorMm - 20) < 1e-6)
 })
+
+test('contact windows re-anchor after flight and check the floor even in swing', async () => {
+  const clip = (height: number) =>
+    glb(
+      evaluate({
+        ...scene,
+        animation: {
+          duration: 1,
+          tracks: [
+            {
+              target: 'parts.a.position',
+              interpolation: 'linear',
+              keys: [
+                [0, 0, 0.5],
+                [0.25, 0, 0.5],
+                [0.5, 5, height],
+                [0.75, 10, 0.5],
+                [1, 10, 0.5],
+              ].map(([time, x, z]) => ({ time, value: [x, 0, z] })),
+            },
+          ],
+        },
+      }),
+      { shot: false, motion: { fps: 4 } },
+    )
+  const stance = { object: 'a', start: 0, end: 0.25, ground: true }
+  const options = {
+    contacts: [stance, { ...stance, start: 0.75, end: 1 }],
+    toleranceMm: 0.001,
+    substeps: 1,
+  }
+  const data = await clip(4)
+  const result = await auditGlbMotion(data, options)
+  assert.ok(result.passed)
+  assert.deepEqual(await auditGlbMotion(data, options, wasm), result)
+  assert.equal(result.results[1].worstTime, 0.75)
+  assert.equal(result.results.length, 3)
+  const early = await auditGlbMotion(data, {
+    ...options,
+    contacts: [{ ...stance, start: 0.625, end: 1 }],
+  })
+  assert.equal(early.sampleCount, 6)
+  assert.equal(early.results[0].firstFailure, 0.625)
+  const sink = await auditGlbMotion(await clip(-2), options)
+  assert.ok(!sink.passed)
+  assert.equal(sink.results[2].firstFailure, 0.5)
+  assert.ok(Math.abs(sink.results[2].maxErrorMm - 2.5) < 1e-5)
+  for (const end of [1.1, 0.2, 0.25])
+    await assert.rejects(
+      auditGlbMotion(data, { contacts: [{ ...stance, start: 0.25, end }] }),
+      /within clip/,
+    )
+})
+
+test('waypoints catch a 20 mm shortfall even with perfectly stationary landings', async () => {
+  const data = readFileSync(new URL('../benchmarks/sway/walk.glb', import.meta.url))
+  const contacts = [{ object: 'leftSole', start: 1.5, end: 2, ground: true }]
+  const waypoints = [
+    { object: 'rightSole', time: 2, centerMm: [44, -170, 5] as [number, number, number] },
+    { object: 'leftSole', time: 1.91, centerMm: [-44, -190, 5] as [number, number, number] },
+  ]
+  const result = await auditGlbMotion(data, { contacts, waypoints })
+  assert.deepEqual(await auditGlbMotion(data, { contacts, waypoints }, wasm), result)
+  assert.equal(result.passed, false)
+  assert.ok(result.results.slice(0, -1).every((r) => !r.failures))
+  const miss = result.results.at(-1)!
+  assert.equal(miss.firstFailure, Math.fround(1.91))
+  assert.ok(Math.abs(miss.maxErrorMm - 20) < 1e-5)
+  await assert.rejects(
+    auditGlbMotion(data, { waypoints: [{ ...waypoints[0], time: 3 }] }),
+    /exceeds clip/,
+  )
+})

@@ -19,6 +19,33 @@ export const playbackShape = {
     .max(128)
     .default([])
     .describe('Rigid meshes whose bounds must stay fixed through playback.'),
+  waypoints: z
+    .array(
+      z.strictObject({
+        object: name,
+        time: z.number().nonnegative(),
+        centerMm: z.tuple([z.number(), z.number(), z.number()]),
+      }),
+    )
+    .max(128)
+    .default([])
+    .describe(
+      'Check transformed local bounds centers at specified seconds in Agentic3D world coordinates (mm, Z up).',
+    ),
+  contacts: z
+    .array(
+      z.strictObject({
+        object: name,
+        start: z.number().nonnegative(),
+        end: z.number().positive(),
+        ground: z.boolean().default(false),
+      }),
+    )
+    .max(128)
+    .default([])
+    .describe(
+      'Hold a mesh fixed over an inclusive interval in seconds. Ground also checks its bounds touch world Y=0 during stance and never sink below it throughout glTF playback.',
+    ),
   loop: z
     .array(name)
     .max(128)
@@ -33,8 +60,17 @@ export const playbackShape = {
     .describe('Equal subdivisions of each glTF key interval, including both clip endpoints.'),
 }
 const schema = z.strictObject(playbackShape)
-type Rule = { kind: 'link' | 'planted' | 'loop'; object: string; joints?: [string, string] }
-function rulesFor({ chains, planted, loop }: z.output<typeof schema>) {
+type Rule = {
+  kind: 'link' | 'planted' | 'loop' | 'contact' | 'floor' | 'waypoint'
+  time?: number
+  centerMm?: [number, number, number]
+  start?: number
+  end?: number
+  ground?: boolean
+  object: string
+  joints?: [string, string]
+}
+function rulesFor({ chains, planted, contacts, waypoints, loop }: z.output<typeof schema>) {
   const rules: Rule[] = []
   for (const chain of chains) {
     if (chain.length % 2 === 0) throw Error('A chain must end with a joint')
@@ -46,8 +82,16 @@ function rulesFor({ chains, planted, loop }: z.output<typeof schema>) {
     }
   }
   for (const object of planted) rules.push({ kind: 'planted', object })
+  const floors = new Set<string>()
+  for (const contact of contacts) {
+    rules.push({ kind: 'contact', ...contact })
+    if (contact.ground) floors.add(contact.object)
+  }
+  for (const object of floors) rules.push({ kind: 'floor', object })
+  for (const point of waypoints) rules.push({ kind: 'waypoint', ...point })
   for (const object of loop) rules.push({ kind: 'loop', object })
-  if (!rules.length || rules.length > 256) throw Error('Choose 1–256 link, planted or loop checks')
+  if (!rules.length || rules.length > 256)
+    throw Error('Choose 1–256 link, planted, contact, waypoint or loop checks')
   return rules
 }
 
@@ -146,6 +190,20 @@ export async function auditGlbMotion(
     fields.set(path, sampler)
     tracks.set(node, fields)
   }
+  // Match glTF FLOAT inputs and include contact boundaries even between keys.
+  const duration = Math.max(...keys)
+  for (const { start, end } of options.contacts) {
+    const a = Math.fround(start),
+      b = Math.fround(end)
+    if (!(a < b && b <= duration)) throw Error('Contact needs start < end within clip duration')
+    keys.add(a)
+    keys.add(b)
+  }
+  for (const point of options.waypoints) {
+    const at = Math.fround(point.time)
+    if (at > duration) throw Error('Waypoint exceeds clip duration')
+    keys.add(at)
+  }
   const count = (keys.size - 1) * options.substeps + 1
   if (count < 2 || count > 30001 || nodes.size > 4096 || count * (nodes.size + rules.length) > 4_000_000)
     throw Error('Playback needs 2–30001 samples and at most four million node and rule evaluations')
@@ -155,6 +213,8 @@ export async function auditGlbMotion(
     for (let i = 1; i < options.substeps; i++) times.push(start + ((t - start) * i) / options.substeps)
     times.push(t)
   }
+  const sampleIndex = new Map(times.map((t, i) => [t, i]))
+  const at = (time: number) => sampleIndex.get(Math.fround(time))!
   const chunks: ArrayLike<number>[] = [[nodes.size, count, rules.length, options.toleranceMm], times]
   for (const [node] of nodes) {
     const parent = node.getParentNode()
@@ -184,12 +244,18 @@ export async function auditGlbMotion(
     }
   }
   const index = (id: string) => nodes.get(objects.get(id)!)!
-  for (const r of rules)
-    chunks.push([
-      r.kind === 'link' ? 0 : r.kind === 'planted' ? 1 : 2,
-      index(r.object),
-      ...(r.joints?.map(index) ?? [0, 0]),
-    ])
+  const kinds = { link: 0, planted: 1, loop: 2, contact: 3, floor: 5, waypoint: 6 }
+  const points: number[][] = []
+  for (const r of rules) {
+    if (r.kind === 'waypoint') {
+      chunks.push([kinds.waypoint, index(r.object), at(r.time!), points.length])
+      points.push(r.centerMm!)
+      continue
+    }
+    const refs = r.kind === 'contact' ? [at(r.start!), at(r.end!)] : (r.joints?.map(index) ?? [0, 0])
+    chunks.push([r.ground ? 4 : kinds[r.kind], index(r.object), ...refs])
+  }
+  chunks.push(...points)
   const size = chunks.reduce((n, chunk) => n + chunk.length, 0)
   if (size > 8_000_000) throw Error('Playback packet exceeds eight million values')
   const batch = fixedBatch('playback_v1', size, module)

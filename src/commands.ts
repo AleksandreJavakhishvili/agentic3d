@@ -815,7 +815,7 @@ export const commands = {
     },
   ),
   audit_motion: command(
-    'Bake and replay a GLB in memory. Check rigid link endpoints, planted objects and loop closure between exported keys. Returns the GLB digest and errors in mm.',
+    'Bake and replay a GLB in memory. Check rigid link endpoints, timed contacts, waypoints and loop closure between exported keys. Returns the GLB digest and errors in mm.',
     {
       ...variantRead,
       ...captureShape,
