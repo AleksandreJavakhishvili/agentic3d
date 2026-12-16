@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+indexmap = { version = "2", features = ["serde"] }
 agentic3d-rigid = { path = "../portable/rigid", default-features = false }
 agentic3d-geometry = { path = "../portable/geometry" }
 serde = {version = "1", features = ["derive"]}

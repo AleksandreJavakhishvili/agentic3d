@@ -11,6 +11,8 @@ native-agent/target/release/agentic3d play examples/cargo-push.json
 
 Hold the right arrow to push the crate into the dock. Arrow keys or WASD move, Space sends an action, P pauses, R restarts and Escape closes the game. On macOS, use P before switching apps. The simulation uses the scene's fixed timestep and caps accumulated time after a display stall.
 
+For a timing game, run `native-agent/target/release/agentic3d play examples/glide-relay.json`. Tap Space to climb through both rings. Each new press fires a 100 ms thrust pulse. Try tapping 0.6 and 4 seconds after starting. R restarts the flight. To watch the winning run append `examples/replays/glide-relay.json` to the command.
+
 Pass a recording to play it in the window and close on completion. An optional final argument saves the last frame to a new PNG. The process prints the same outcome, event log and final positions as [headless replay](../native-agent/README.md#replay-a-game-without-node).
 
 ```sh

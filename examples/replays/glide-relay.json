@@ -1,0 +1,9 @@
+{
+  "inputs": [
+    { "x": 0, "y": 0, "ticks": 60, "action": false },
+    { "x": 0, "y": 0, "ticks": 8, "action": true },
+    { "x": 0, "y": 0, "ticks": 332, "action": false },
+    { "x": 0, "y": 0, "ticks": 8, "action": true },
+    { "x": 0, "y": 0, "ticks": 152, "action": false }
+  ]
+}

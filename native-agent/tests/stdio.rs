@@ -485,6 +485,22 @@ fn play_inline_sandbox_without_node() {
             "/scene/game/rules/0/actions/0",
             json!({"type":"reset","target":"tug"}),
         ),
+        (
+            "/scene/game/rules/0/on",
+            json!({"type":"enter","entity":"crate"}),
+        ),
+        (
+            "/scene/game/entities/tug",
+            json!({"sensor":{"radius":1,"watch":"dock"}}),
+        ),
+        (
+            "/scene/game/rules/0/actions/0",
+            json!({"type":"force","target":"crate","ticks":0,"newtons":[1,0,0]}),
+        ),
+        (
+            "/scene/game/rules/0/actions/0",
+            json!({"type":"force","target":"dock","ticks":1,"newtons":[1,0,0]}),
+        ),
         ("/inputs/0/ticks", json!(601)),
         ("/inputs/0/x", json!(1.1)),
     ] {
@@ -492,6 +508,7 @@ fn play_inline_sandbox_without_node() {
         *invalid.pointer_mut(path).unwrap() = bad;
         requests.push(request(invalid));
     }
+    let invalid_count = requests.len();
     let mut idle = args.clone();
     idle["inputs"][0]["x"] = json!(0);
     requests.push(request(idle));
@@ -502,18 +519,18 @@ fn play_inline_sandbox_without_node() {
         .map(|s| serde_json::from_str(s).unwrap())
         .collect();
     assert_eq!(lines.len(), requests.len());
-    for line in &lines[..6] {
+    for line in &lines[..invalid_count] {
         assert_eq!(line["result"]["isError"], true);
     }
     let read = |i: usize| {
         serde_json::from_str::<Value>(lines[i]["result"]["content"][0]["text"].as_str().unwrap())
             .unwrap()
     };
-    let idle = read(6);
+    let idle = read(invalid_count);
     assert_eq!(idle["status"], "playing");
     assert_eq!(idle["ticks"], 240);
     assert_eq!(idle["score"], 0);
-    assert_eq!(read(7), cli);
+    assert_eq!(read(invalid_count + 1), cli);
     assert_eq!(fs::read_dir(&home).unwrap().count(), 0);
     fs::remove_dir_all(home).unwrap();
 }

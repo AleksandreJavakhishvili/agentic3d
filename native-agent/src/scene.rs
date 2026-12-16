@@ -348,6 +348,10 @@ struct Pose {
     origin: Vector,
 }
 
+fn dot(a: Vector, b: Vector) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
 fn quaternion(rotation: Vector) -> [f64; 4] {
     let [(x, a), (y, b), (z, c)] = rotation.map(|v| (v.to_radians() * 0.5).sin_cos());
     [

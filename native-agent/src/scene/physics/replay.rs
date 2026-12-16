@@ -1,11 +1,14 @@
 //! Live and recorded game sessions over the same rigid Run used by simulate and GLB.
 use super::{
     control::{Axes, Settings},
-    json, parse, present, valid_load, At, BTreeMap, BTreeSet, Deserialize, Object, Point, Run,
-    Value, Vector,
+    json, parse, present, valid_load, ActiveForce, At, BTreeMap, BTreeSet, Deserialize, Object,
+    Point, Run, Space, Value, Vector,
 };
 use agentic3d_rigid::game::{Decision, State, Status};
+use indexmap::IndexMap;
 use std::collections::VecDeque;
+mod sensor;
+use sensor::{Sensor, Watch};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Game {
@@ -13,12 +16,14 @@ struct Game {
     player: String,
     instructions: String,
     goal: i64,
-    entities: BTreeMap<String, Object<Entity>>,
+    entities: IndexMap<String, Object<Entity>>,
     rules: Vec<Object<Rule>>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Entity {
+    #[serde(default, deserialize_with = "present")]
+    sensor: Option<Object<Sensor>>,
     #[serde(default, deserialize_with = "present")]
     controller: Option<Object<Settings>>,
 }
@@ -37,8 +42,23 @@ struct Rule {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, tag = "type", rename_all = "lowercase")]
 enum Trigger {
-    Contact { entity: String, other: String },
-    Timer { ticks: u64 },
+    Enter {
+        entity: String,
+        #[serde(default, deserialize_with = "present")]
+        other: Option<String>,
+    },
+    Exit {
+        entity: String,
+        #[serde(default, deserialize_with = "present")]
+        other: Option<String>,
+    },
+    Contact {
+        entity: String,
+        other: String,
+    },
+    Timer {
+        ticks: u64,
+    },
     Action {},
 }
 #[derive(Deserialize)]
@@ -49,6 +69,15 @@ enum Action {
     },
     Finish {
         status: String,
+    },
+    Force {
+        target: String,
+        ticks: u64,
+        newtons: Vector,
+        #[serde(default)]
+        space: Space,
+        #[serde(default, deserialize_with = "present")]
+        at: Option<At>,
     },
     Impulse {
         target: String,
@@ -83,6 +112,8 @@ pub(crate) mod desktop;
 
 struct Session<'a> {
     game: &'a Game,
+    scene: &'a super::Scene,
+    watches: IndexMap<&'a str, Watch<'a>>,
     run: Run<'a>,
     ids: BTreeMap<&'a str, usize>,
     drivers: Vec<super::control::Driver>,
@@ -132,9 +163,20 @@ impl<'a> Session<'a> {
             return Err("Expected dynamic player".into());
         }
         let mut drivers = Vec::new();
+        let mut watches = IndexMap::new();
+        let mut poses = super::body_poses(&run.names, &run.world);
         for (name, Object(entity)) in &game.entities {
             if !scene.parts.contains_key(name) {
                 return Err(format!("Unknown entity {name}"));
+            }
+            if let Some(Object(sensor)) = &entity.sensor {
+                let actor = sensor.watch.as_deref().unwrap_or(&game.player);
+                if !dynamic(actor) || sensor.radius <= 0. || sensor.radius > 10000. {
+                    return Err(format!("Invalid radius or watched body for sensor {name}"));
+                }
+                let mut watch = Watch::new(actor, sensor.radius);
+                watch.sample(name, scene, &mut poses)?;
+                watches.insert(name.as_str(), watch);
             }
             if let Some(Object(settings)) = &entity.controller {
                 drivers.push(settings.bind(
@@ -146,6 +188,9 @@ impl<'a> Session<'a> {
         let valid_pair = |a: &str, b: &str| a != b && ids.contains_key(a) && ids.contains_key(b);
         for Object(rule) in &game.rules {
             let valid = match &rule.on {
+                Trigger::Enter { entity, other } | Trigger::Exit { entity, other } => watches
+                    .get(entity.as_str())
+                    .is_some_and(|w| other.as_deref().is_none_or(|a| a == w.actor)),
                 Trigger::Contact { entity, other } => valid_pair(entity, other),
                 Trigger::Timer { ticks } => (1..=10000000).contains(ticks),
                 Trigger::Action {} => true,
@@ -166,6 +211,15 @@ impl<'a> Session<'a> {
                 let valid = match action {
                     Action::Score { amount } => (-10000..=10000).contains(amount),
                     Action::Finish { status } => matches!(status.as_str(), "won" | "lost"),
+                    Action::Force {
+                        target,
+                        ticks,
+                        newtons,
+                        at,
+                        ..
+                    } => {
+                        dynamic(target) && (1..=12000).contains(ticks) && valid_load(*newtons, *at)
+                    }
                     Action::Impulse { target, vector, at } => {
                         dynamic(target) && valid_load(*vector, *at)
                     }
@@ -177,6 +231,8 @@ impl<'a> Session<'a> {
         }
         Ok(Self {
             game,
+            scene,
+            watches,
             run,
             ids,
             drivers,
@@ -196,6 +252,8 @@ impl<'a> Session<'a> {
         let tick = self.tick;
         let Self {
             run,
+            scene,
+            watches,
             game,
             ids,
             drivers,
@@ -211,6 +269,18 @@ impl<'a> Session<'a> {
             driver.apply(&mut run.world, run.config.dt, axes)?;
         }
         let contacts = run.advance(tick)?;
+        if !watches.is_empty() {
+            let mut poses = super::body_poses(&run.names, &run.world);
+            for (&name, watch) in watches.iter_mut() {
+                watch.sample(name, scene, &mut poses)?;
+                if watch.entered {
+                    events.emit(tick, "enter", name, Some(watch.actor));
+                }
+                if watch.exited {
+                    events.emit(tick, "exit", name, Some(watch.actor));
+                }
+            }
+        }
         for &[a, b] in contacts.difference(previous) {
             events.emit(tick, "contact", a, Some(b));
         }
@@ -219,6 +289,8 @@ impl<'a> Session<'a> {
         }
         'rules: for (index, Object(rule)) in game.rules.iter().enumerate() {
             let source = match &rule.on {
+                Trigger::Enter { entity, .. } if watches[entity.as_str()].entered => entity,
+                Trigger::Exit { entity, .. } if watches[entity.as_str()].exited => entity,
                 Trigger::Contact { entity, other } => {
                     let p = pair(entity, other);
                     if !contacts.contains(&p) || previous.contains(&p) {
@@ -262,6 +334,22 @@ impl<'a> Session<'a> {
                             Status::Lost
                         });
                         break 'rules;
+                    }
+                    Action::Force {
+                        target,
+                        ticks,
+                        newtons,
+                        space,
+                        at,
+                    } => {
+                        run.schedule.enqueue(ActiveForce {
+                            index: ids[target.as_str()],
+                            end: tick + ticks,
+                            newtons: *newtons,
+                            space: *space,
+                            at: *at,
+                        })?;
+                        events.emit(tick, "force", target, None);
                     }
                     Action::Impulse { target, vector, at } => {
                         run.world

@@ -1,12 +1,10 @@
 use super::{cross, unit, Vector, MAX_COORDINATE, MAX_TRIANGLES, MAX_VERTICES};
+use crate::scene::dot;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
 fn delta(a: Vector, b: Vector) -> Vector {
     std::array::from_fn(|i| a[i] - b[i])
-}
-fn dot(a: Vector, b: Vector) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 fn convex(points: &[Vector]) -> bool {
     let a = points[0];

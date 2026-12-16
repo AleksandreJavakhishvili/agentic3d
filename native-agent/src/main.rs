@@ -99,7 +99,7 @@ fn tools() -> Vec<Value> {
     }),&["base","label","name","text"]);
     let changes = json!({"type":"object","properties":{"assets":assets,"physics":{"type":["object","null"]},"animation":{"type":["object","null"]},"parameters":{"type":"object"},"shapes":{"type":"object"},"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
     let axis = json!({"type":"number","minimum":-1,"maximum":1});
-    add("replay_game","Play an inline native rigid sandbox until win, loss or end of input. Supports directional controllers, contact, action and timer rules with score, finish and impulse actions. Returns outcome, centers and last 128 events.",
+    add("replay_game","Play an inline native rigid sandbox until win, loss or end of input. Supports directional controllers, sensor enter/exit, contact, action and timer rules with score, finish, impulse and timed force actions. Returns outcome, centers and last 128 events.",
       json!({"scene":{"type":"object"},"inputs":{"type":"array","minItems":1,"maxItems":10000,"description":"1..10000 ticks total","items":{"type":"object","properties":{"ticks":{"type":"integer","minimum":1,"maximum":600},"x":axis,"y":axis,"action":{"type":"boolean"}},"required":["ticks","x","y"],"additionalProperties":false}}}),&["scene","inputs"]);
     let control = json!({"type":"object","description":"Directional control for one dynamic body. Input ticks must sum to steps.","properties":{
         "target":{"type":"string"},"speed":{"type":"number","exclusiveMinimum":0,"maximum":10000},"response":{"type":"number","exclusiveMinimum":0,"maximum":60,"default":10},

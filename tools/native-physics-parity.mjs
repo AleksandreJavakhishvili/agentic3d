@@ -412,6 +412,110 @@ try {
     }
   }
   assert.equal(controllerTicks, 250)
+  // Compare every prefix, including the triggering tick, overlap and coast.
+  const loaded = structuredClone(cargo)
+  delete loaded.physics.bodies.crate.rotationAxis
+  loaded.physics.substeps = 3
+  loaded.physics.forces = [{ target: 'crate', start: 2, end: 3, newtons: [0, 0.5, 0] }]
+  loaded.game.rules = [
+    {
+      on: { type: 'action' },
+      actions: [
+        {
+          type: 'force',
+          target: 'crate',
+          ticks: 4,
+          newtons: [1, 0, 0],
+          space: 'local',
+          at: { local: [0, 3, 0] },
+        },
+      ],
+    },
+    {
+      on: { type: 'timer', ticks: 2 },
+      once: true,
+      actions: [
+        { type: 'force', target: 'crate', ticks: 1, newtons: [0, -1, 0], at: { world: [-12, 0, 6] } },
+      ],
+    },
+  ]
+  const held = await createSession(evaluate(loaded))
+  try {
+    const sequence = []
+    for (let tick = 1; tick <= 10; tick++) {
+      const input = { x: 0, y: 0, action: tick === 1 || tick === 4, ticks: 1 }
+      sequence.push(input)
+      runInputs(held, [input])
+      checkGame(loaded, sequence, held.snapshot())
+    }
+    assert.deepEqual(
+      held
+        .snapshot()
+        .events.filter((e) => e.type === 'force')
+        .map((e) => e.tick),
+      [1, 2, 4],
+    )
+  } finally {
+    held.free()
+  }
+  // Two sensors cross in authored order, one on a moving parent. The tug
+  // traverses the first sphere between samples and ends inside the second.
+  const gates = structuredClone(cargo)
+  gates.physics.bodies.tug.velocity = [1000, 0, 0]
+  gates.physics.bodies.crate.velocity = [100, 0, 0]
+  gates.parts.zip = {
+    shape: 'box',
+    dimensions: [1, 1, 1],
+    material: 'dock',
+    parent: 'tug',
+    position: [21, 0, 2],
+  }
+  gates.parts.arrival = { shape: 'box', dimensions: [1, 1, 1], material: 'dock', position: [-30, 0, 4] }
+  gates.game.entities = {
+    zip: { sensor: { radius: 1, watch: 'crate' } },
+    arrival: { sensor: { radius: 2, watch: 'tug' } },
+  }
+  gates.game.goal = 3
+  gates.game.rules = [
+    { on: { type: 'exit', entity: 'zip', other: 'crate' }, actions: [{ type: 'score', amount: 1 }] },
+    { on: { type: 'enter', entity: 'arrival' }, actions: [{ type: 'score', amount: 1 }] },
+    { on: { type: 'exit', entity: 'arrival' }, actions: [{ type: 'score', amount: 1 }] },
+  ]
+  const crossing = await createSession(evaluate(gates))
+  try {
+    const sequence = [{ x: 0, y: 0, ticks: 3 }]
+    runInputs(crossing, sequence)
+    const snapshot = crossing.snapshot()
+    assert.deepEqual(
+      snapshot.events.slice(0, 3).map((e) => [e.type, e.entity]),
+      [
+        ['enter', 'zip'],
+        ['exit', 'zip'],
+        ['enter', 'arrival'],
+      ],
+    )
+    assert.equal(snapshot.status, 'won')
+    checkGame(gates, sequence, snapshot)
+  } finally {
+    crossing.free()
+  }
+  const glide = JSON.parse(readFileSync(new URL('../examples/glide-relay.json', import.meta.url)))
+  const route = JSON.parse(
+    readFileSync(new URL('../examples/replays/glide-relay.json', import.meta.url)),
+  )
+  for (const [sequence, outcome] of [
+    [route.inputs, { ticks: 475, score: 2, status: 'won' }],
+    [[{ x: 0, y: 0, ticks: 560 }], { ticks: 560, score: 0, status: 'lost' }],
+  ]) {
+    const flight = await createSession(evaluate(glide))
+    try {
+      runInputs(flight, sequence)
+      assert.deepEqual(flight.outcome(), outcome)
+      checkGame(glide, sequence, flight.snapshot())
+    } finally {
+      flight.free()
+    }
+  }
   const timed = structuredClone(cargo)
   timed.game.goal = 3
   timed.game.rules = [

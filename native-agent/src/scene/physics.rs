@@ -1,7 +1,7 @@
 pub(crate) mod control;
 pub(crate) mod replay;
 use super::{
-    json, parse, present, quaternion, records, Names, Object, Scene, Shape, Value, Vector,
+    json, parse, present, quaternion, records, Names, Object, Pose, Scene, Shape, Value, Vector,
 };
 use agentic3d_rigid::world::{Body, Load, Point, Shape as Collider, World};
 use serde::Deserialize;
@@ -82,7 +82,7 @@ enum At {
     Local(Vector),
     World(Vector),
 }
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, Clone, Copy)]
 #[serde(rename_all = "lowercase")]
 enum Space {
     Local,
@@ -118,9 +118,18 @@ impl From<At> for Point {
         }
     }
 }
+struct ActiveForce {
+    index: usize,
+    end: u64,
+    newtons: Vector,
+    space: Space,
+    at: Option<At>,
+}
 struct Schedule<'a> {
     impulses: std::iter::Peekable<std::vec::IntoIter<(usize, &'a Impulse)>>,
-    forces: Vec<(usize, &'a Force)>,
+    pending: std::iter::Peekable<std::vec::IntoIter<(usize, &'a Force)>>,
+    active: Vec<ActiveForce>,
+    loaded: bool,
     loads: Vec<Load>,
 }
 impl<'a> Schedule<'a> {
@@ -145,7 +154,9 @@ impl<'a> Schedule<'a> {
         // Simultaneous forces sum in activation order, then authoring order.
         forces.sort_by_key(|(_, f)| f.start);
         Self {
-            forces,
+            pending: forces.into_iter().peekable(),
+            active: Vec::new(),
+            loaded: false,
             impulses: impulses.into_iter().peekable(),
             loads: vec![Load::default(); names.len()],
         }
@@ -154,27 +165,44 @@ impl<'a> Schedule<'a> {
         while let Some((index, impulse)) = self.impulses.next_if(|(_, i)| i.step == tick) {
             world.impulse(index, impulse.vector, impulse.at.map(Point::from))?;
         }
-        if self.forces.is_empty() {
+        // Rules enqueue after integration. Preserve that order ahead of authored
+        // loads that activate at the start of the following tick.
+        while let Some((index, f)) = self.pending.next_if(|(_, f)| f.start == tick) {
+            self.active.push(ActiveForce {
+                index,
+                end: f.end,
+                newtons: f.newtons,
+                space: f.space,
+                at: f.at,
+            });
+        }
+        if self.active.is_empty() {
+            if self.loaded {
+                world.set_loads(&[])?;
+                self.loaded = false;
+            }
             return Ok(());
         }
         self.loads.fill(Load::default());
-        let mut active = false;
-        for &(index, f) in &self.forces {
-            if f.start > tick {
-                break;
-            }
-            if f.end < tick {
-                continue;
-            }
-            self.loads[index].add_force(
-                world.body(index).ok_or("Unknown force target")?,
+        for f in &self.active {
+            self.loads[f.index].add_force(
+                world.body(f.index).ok_or("Unknown force target")?,
                 f.newtons,
                 matches!(f.space, Space::Local),
                 f.at.map(Point::from),
             );
-            active = true;
         }
-        world.set_loads(if active { &self.loads } else { &[] })
+        self.active.retain(|f| f.end > tick);
+        world.set_loads(&self.loads)?;
+        self.loaded = true;
+        Ok(())
+    }
+    fn enqueue(&mut self, force: ActiveForce) -> Result<(), &'static str> {
+        if self.active.len() >= 4096 {
+            return Err("Too many simultaneous forces");
+        }
+        self.active.push(force);
+        Ok(())
     }
 }
 
@@ -300,6 +328,20 @@ pub(super) fn budget(world: &World, n: usize) -> Result<(), &'static str> {
         return Err("Adaptive simulation work budget exceeded");
     }
     Ok(())
+}
+
+pub(super) fn body_poses<'a>(names: &[&'a str], world: &World) -> BTreeMap<&'a str, Option<Pose>> {
+    let mut poses = BTreeMap::new();
+    for (&name, b) in names.iter().zip(world.bodies()) {
+        poses.insert(
+            name,
+            Some(Pose {
+                origin: b.position,
+                axes: b.axes(),
+            }),
+        );
+    }
+    poses
 }
 
 pub(super) struct Run<'a> {

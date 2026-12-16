@@ -9,17 +9,14 @@ use super::{
     world_pose, Frame, Pose, Scene, Vector,
 };
 use crate::display::srgb;
+use crate::scene::dot;
 use agentic3d_rigid::world::World;
-use std::collections::BTreeMap;
 
 pub(super) const WIDTH: usize = 960;
 pub(super) const HEIGHT: usize = 640;
 pub(super) const HEADER: usize = 64;
 pub(super) const FOOTER: usize = 54;
 const SHADOW: usize = 512;
-fn dot(a: Vector, b: Vector) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
 const MAX_LIGHTS: usize = 32;
 struct Directional {
     direction: Vector,
@@ -231,16 +228,7 @@ impl<'a> View<'a> {
         let _ = (hud_changed, capture);
         self.vertices.clear();
         self.indices.clear();
-        let mut poses = BTreeMap::new();
-        for (&name, b) in names.iter().zip(world.bodies()) {
-            poses.insert(
-                name,
-                Some(Pose {
-                    origin: b.position,
-                    axes: b.axes(),
-                }),
-            );
-        }
+        let mut poses = super::physics::body_poses(names, world);
         self.transforms.clear();
         for part in &self.frame.instances {
             self.transforms

@@ -96,7 +96,25 @@ The tug first contacts the crate at tick 29. At tick 165 the crate touches the d
 
 The standalone player accepts unanimated native rigid assemblies with a dynamic player. Its sandbox fields are `mode`, `player`, `instructions`, `goal`, `entities` and `rules`. Each entity can have a directional controller. Every controller receives the same input. Use 1–10,000 ticks total and 1–600 per input run. An optional boolean `action` triggers on a new press. Contact rules fire when a pair first touches, and timer rules fire on multiples of their period.
 
-Rules support `once`, `minScore` and `touching`, with score, finish and impulse actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, sensors, other actions, cameras that follow the player and vehicle or walking controllers.
+Rules support `once`, `minScore` and `touching`, with score, finish, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, rigid collider sensors, other actions, cameras that follow the player and vehicle or walking controllers.
+
+### Trigger a force when crossing a gate
+
+A game entity can have a spherical sensor with a positive radius up to 10,000 mm. Its center follows the part hierarchy. The sensor watches the player by default or a dynamic body named in `watch`. An `enter` or `exit` rule names the sensor as `entity` and can specify the watched body as `other`. The center of the watched body determines membership, including the boundary. The first sample after a step inside emits an entry. A complete crossing between outside samples emits entry and exit in one tick. The test uses linear relative motion between samples and can miss curved paths.
+
+Sensors emit in entity declaration order before contact and action events. Rules then execute in declaration order. A force triggered on tick T acts from T+1 through T+ticks inclusive (1–12,000 ticks). Each tick resolves local directions and application points using the current pose. Timed forces and pre-scheduled loads add in activation order. The player rejects new rule forces when 4,096 are already active.
+
+```json
+{
+  "on": { "type": "enter", "entity": "first", "other": "glider" },
+  "once": true,
+  "actions": [
+    { "type": "force", "target": "glider", "space": "world", "newtons": [0, 0.1, 0], "ticks": 10 }
+  ]
+}
+```
+
+[Glide Relay](../examples/glide-relay.json) assigns thrust to the action button and scoring to two gates. Its [recording](../examples/replays/glide-relay.json) fires on ticks 61 and 401 and wins at tick 475. Idle flight loses at tick 560. Use the [desktop player](../docs/DESKTOP.md#native-rust-player) to try the timing.
 
 ## Replay directional input
 
