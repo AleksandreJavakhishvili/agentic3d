@@ -1,4 +1,4 @@
-export { balanceExport } from './balance-export.js'
+export { balanceExport, retimeAnimation } from './balance-export.js'
 export { fitContacts } from './characters/fit-contacts.js'
 export { auditGlbTrajectory } from './trajectory.js'
 export { optimizeMotion } from './optimize-motion.js'

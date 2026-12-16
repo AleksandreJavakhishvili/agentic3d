@@ -1,14 +1,22 @@
 import { z } from 'zod'
+import { animationSchema } from './animation.js'
 import { balanceMotionShape, fitBalance } from './balance-motion.js'
 import { optimizeMotion, optimizeMotionShape } from './optimize-motion.js'
 import { evaluate, patch } from './scene.js'
 import { sampleTimes } from './clip.js'
-import { glbSupportShape } from './support-audit.js'
+import { auditSupport, glbSupportShape } from './support-audit.js'
 import type { Scene } from './types.js'
 
 export const balanceExportShape = {
-  root: balanceMotionShape.root,
-  maxShiftMm: balanceMotionShape.maxShiftMm,
+  root: balanceMotionShape.root.optional(),
+  maxShiftMm: balanceMotionShape.maxShiftMm.optional(),
+  timeScales: z
+    .array(z.number().gt(1))
+    .max(15)
+    .default([])
+    .describe(
+      'Retry longer durations in ascending order after the original. Multiply all animation key times and trajectory pin intervals by each factor. Omit root and maxShiftMm together to preserve poses.',
+    ),
   sourceHz: glbSupportShape.hz.describe('Uniform source samples per second across the full animation.'),
   refineStep: balanceMotionShape.refineStep,
   support: optimizeMotionShape.support.unwrap(),
@@ -24,42 +32,117 @@ export const balanceExportShape = {
 }
 const schema = z.strictObject(balanceExportShape)
 
-// A sampled export can have higher apparent acceleration than its source.
-// Refit from the original on each attempt. Never loosen the playback gate.
+// Always scale from the authored clock. Repeated multiplication can drift
+// contact endpoints away from corresponding keys and spline controls.
+export function retimeAnimation(scene: Scene, factor: number) {
+  if (!scene.animation || !Number.isFinite(factor) || factor <= 0)
+    throw Error('Expected animation and positive duration factor')
+  if (scene.physics) throw Error('Retiming requires authored animation without a simulation clock')
+  if (factor === 1) return scene
+  const animation = structuredClone(scene.animation)
+  animation.duration *= factor
+  for (const track of animation.tracks) for (const key of track.keys) key.time *= factor
+  return patch(scene, { animation: animationSchema.parse(animation) })
+}
+
 export async function balanceExport(scene: Scene, input: z.input<typeof schema>) {
-  const { root, maxShiftMm, sourceHz, refineStep, support, trajectory, candidates, reservesMm } =
-    schema.parse(input)
-  const duration = scene.animation?.duration
-  if (!duration || duration > 60 || duration * sourceHz > 599)
-    throw Error('Expected an animation through 60 seconds with at most 600 source samples')
+  const {
+    root,
+    maxShiftMm,
+    sourceHz,
+    refineStep,
+    support,
+    trajectory,
+    candidates,
+    reservesMm,
+    timeScales,
+  } = schema.parse(input)
+  if ((root === undefined) !== (maxShiftMm === undefined))
+    throw Error('Supply root and maxShiftMm together')
+  if (!root && reservesMm.length) throw Error('Extra margins require a root correction')
+  const animation = scene.animation
+  if (!animation) throw Error('Expected an authored animation')
   const { rates, ...checks } = support
-  const times = sampleTimes(duration, sourceHz)
-  if (times.length < 3) throw Error('Choose at least three source samples')
+  const scales = [1, ...new Set(timeScales.sort((a, b) => a - b))]
+  const reserves = [0, ...new Set(reservesMm.sort((a, b) => a - b))]
   const attempts = []
-  for (const reserveMm of [0, ...new Set(reservesMm.sort((a, b) => a - b))]) {
-    const fit = await fitBalance(scene, {
-      ...checks,
-      root,
-      maxShiftMm,
-      mode: 'keys',
-      times,
-      refineStep,
-      minMargin: checks.minMargin + reserveMm,
-    })
-    const source = { reserveMm, status: fit.status, sourceFailures: fit.before.failures }
-    if (fit.status !== 'corrected' && fit.status !== 'balanced') {
-      attempts.push(source)
-      continue
+  for (const timeScale of scales) {
+    const duration = animation.duration * timeScale
+    if (duration > 60 || duration * sourceHz > 599)
+      throw Error('Expected an animation through 60 seconds with at most 600 source samples')
+    const timed = timeScale === 1 ? scene : retimeAnimation(scene, timeScale)
+    const times = sampleTimes(duration, sourceHz)
+    if (times.length < 3) throw Error('Choose at least three source samples')
+    const path = trajectory && {
+      ...trajectory,
+      pins: trajectory.pins?.map((pin) => ({
+        ...pin,
+        start: pin.start * timeScale,
+        end: pin.end * timeScale,
+      })),
     }
-    const changes = fit.status === 'corrected' ? fit.changes : null
-    const candidate = evaluate(changes ? patch(scene, changes) : scene)
-    const delivery = await optimizeMotion(candidate, {
-      support: { ...checks, rates },
-      trajectory,
-      candidates,
-    })
-    attempts.push({ ...source, results: delivery.results })
-    if (delivery.selected) return { passed: true, selected: delivery.selected, changes, attempts }
+    for (const reserveMm of reserves) {
+      const grid = { ...checks, times, summaryOnly: true, review: false }
+      let changes = timeScale === 1 ? null : { animation: timed.animation! }
+      let status: Awaited<ReturnType<typeof fitBalance>>['status']
+      let before: Awaited<ReturnType<typeof auditSupport>>
+      let refined: typeof before | undefined
+      if (root && maxShiftMm !== undefined) {
+        const fit = await fitBalance(timed, {
+          ...checks,
+          root,
+          maxShiftMm,
+          mode: 'keys',
+          times,
+          refineStep,
+          minMargin: checks.minMargin + reserveMm,
+        })
+        before = fit.before
+        refined = fit.refinedBefore
+        status = fit.status
+        if (fit.status === 'corrected') changes = fit.changes
+      } else {
+        before = await auditSupport(timed, grid)
+        refined = refineStep ? await auditSupport(timed, { ...grid, maxStep: refineStep }) : undefined
+        status = before.passed && (!refined || refined.passed) ? 'balanced' : 'rejected'
+      }
+      const failure = [...before.timeline, ...(refined?.timeline ?? [])]
+        .filter((row) => row.failures.length)
+        .sort((a, b) => a.sample - b.sample)[0]
+      const source = {
+        timeScale,
+        duration,
+        reserveMm,
+        status,
+        sourceFailures: before.failures,
+        firstFailure: failure?.sample ?? null,
+        reasons: failure?.failures ?? [],
+        refinedFailures: refined?.failures,
+      }
+      if (status !== 'corrected' && status !== 'balanced') {
+        attempts.push(source)
+        continue
+      }
+      const candidate = evaluate(changes ? patch(scene, changes) : scene)
+      const delivery = await optimizeMotion(candidate, {
+        support: { ...checks, rates },
+        trajectory: path,
+        candidates,
+      })
+      attempts.push({ ...source, results: delivery.results })
+      if (delivery.selected)
+        return {
+          passed: true,
+          selected: {
+            ...delivery.selected,
+            timeScale,
+            duration,
+            ...(path?.pins && { pins: path.pins }),
+          },
+          changes,
+          attempts,
+        }
+    }
   }
   return { passed: false, selected: null, changes: null, attempts }
 }

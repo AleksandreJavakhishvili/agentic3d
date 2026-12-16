@@ -7,6 +7,7 @@ import { characterSculpt, type CharacterAssembly, type P } from '../src/characte
 import {
   auditGlbTrajectory,
   balanceExport,
+  retimeAnimation,
   auditGlbSupport,
   evaluate,
   glb,
@@ -338,6 +339,44 @@ console.log({
 })
 writeFileSync(join(dir, 'walk.json'), JSON.stringify(walker.scene))
 writeFileSync(join(dir, 'walk.glb'), walkBytes)
+
+// Compress the whole walk, then recover a safe duration with poses locked.
+const rushed = retimeAnimation(walker.scene, 0.5)
+const stancePins = pins
+  .filter((p) => p.object.endsWith('_sole'))
+  .flatMap((pin) => {
+    const offset = pin.object === 'left_sole' ? 0 : 1
+    const [x, y, z] = pin.anchorMm
+    return [
+      { ...pin, end: (0.25 + offset) / 2 },
+      { ...pin, start: (0.875 + offset) / 2, end: 1, anchorMm: [x, y - 64, z] as P },
+    ]
+  })
+const recovered = await balanceExport(rushed, {
+  sourceHz: 48,
+  refineStep: 1 / 96,
+  candidates: [48, 64],
+  timeScales: [1.5, 2],
+  support: supportChecks,
+  trajectory: { objects: Object.keys(rigs), hz: 96, toleranceMm: 0.5, pins: stancePins },
+})
+writeFileSync(join(dir, 'walk-timing.json'), JSON.stringify(recovered, null, 2))
+if (!recovered.selected || !recovered.changes || recovered.selected.timeScale === 1)
+  throw Error('Expected the rushed walk to require retiming')
+const restored = evaluate(patch(rushed, recovered.changes))
+const restoredBytes = await glb(restored, recovered.selected.options)
+const restoredAudit = await auditGlbSupport(restoredBytes, {
+  ...supportInput,
+  hz: 96,
+  loadSharing: true,
+  review: true,
+})
+if (!restoredAudit.passed || restoredAudit.sha256 !== recovered.selected.sha256)
+  throw Error('Timing preview differs from delivery')
+writeFileSync(join(dir, 'retimed.glb'), restoredBytes)
+writeFileSync(join(dir, 'retimed.json'), JSON.stringify(restored.scene))
+copyFileSync(restoredAudit.review!, join(dir, 'retimed.html'))
+console.log({ recoveredSeconds: recovered.selected.duration })
 
 // Reconstruct all sole rim positions with an independent glTF player.
 const player = await new GLTFLoader().parseAsync(Uint8Array.from(walkBytes).buffer, '')

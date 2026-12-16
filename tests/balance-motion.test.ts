@@ -310,3 +310,91 @@ test('balance_export returns a revision-safe edit only after checking each deliv
     assert.equal(audit.sha256, result.selected?.sha256)
   }
 })
+
+test('balance_export preserves poses and retimes pins until capped twist passes playback', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const rotation = {
+    target: 'parts.base.rotation',
+    keys: [0, 0.25, 0.5].map((time) => ({ time, value: [0, 0, 180 * time * time] })),
+  }
+  const animation = {
+    duration: 0.5,
+    loop: false,
+    tracks: [
+      rotation,
+      {
+        target: 'parts.sled.position',
+        keys: [
+          { time: 0, value: [0, 0, 11.5] },
+          { time: 0.5, value: [2, 0, 11.5] },
+        ],
+      },
+    ],
+  }
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Rapid turn',
+    scene: JSON.parse(JSON.stringify({ ...carriage, animation })),
+  })
+  const pin = { object: 'left', vertex: 0, start: 0.125, end: 0.5 }
+  const options = {
+    revision,
+    sourceHz: 4,
+    candidates: [8],
+    timeScales: [3, 2, 2],
+    trajectory: { objects: ['left', 'base', 'sled'], hz: 16, toleranceMm: 0.01, pins: [pin] },
+    support: {
+      objects: ['left', 'right'],
+      planeZ: 0,
+      normalLimitsN: { left: 0.41 },
+      rates: [4, 8],
+      loads: [{ object: 'base', kg: 1, inertiaKgMm2: [1000, 0, 0, 0, 1000, 0, 0, 0, 2000] }],
+      inertial: { gravityMmS2: [0, 0, -1000] as [number, number, number], staticFriction: 0.86 },
+    },
+  }
+  const bounded = await studio.call('balance_export', { ...options, timeScales: [2] })
+  assert.equal(bounded.changes, null)
+  assert.equal(bounded.selected, null)
+  assert.deepEqual(bounded.attempts[0].reasons, ['limitedFriction'])
+  assert.equal(bounded.attempts[1].sourceFailures, 0)
+  await assert.rejects(studio.call('balance_export', { ...options, root: 'sled' }), /together/)
+  const result = await studio.call('balance_export', options)
+  assert.ok(result.selected && result.changes, JSON.stringify(result.attempts))
+  assert.equal(result.selected.timeScale, 3)
+  assert.equal(result.selected.duration, 1.5)
+  assert.deepEqual(result.selected.pins, [{ ...pin, start: 0.375, end: 1.5 }])
+  assert.equal(result.attempts[0].firstFailure, 0.25)
+  assert.equal(result.attempts.length, 3)
+  assert.deepEqual(
+    result.changes.animation.tracks,
+    animation.tracks.map((track) => ({
+      ...track,
+      keys: track.keys.map((k) => ({ ...k, time: k.time * 3 })),
+    })),
+  )
+  assert.equal((await studio.call('inspect', {})).revision, revision)
+  const applied = await studio.call('edit', {
+    base: revision,
+    label: 'Verified turn',
+    changes: result.changes,
+  })
+  const { rates, ...checks } = options.support
+  for (const hz of rates) {
+    const replay: { passed: boolean; sha256: string } = await studio.call('audit_glb_support', {
+      revision: applied.revision,
+      ...checks,
+      ...result.selected.options,
+      hz,
+    })
+    assert.ok(replay.passed)
+    assert.equal(replay.sha256, result.selected.sha256)
+  }
+  const unchanged = await studio.call('balance_export', {
+    ...options,
+    revision: applied.revision,
+    trajectory: { ...options.trajectory, pins: result.selected.pins },
+  })
+  assert.equal(unchanged.selected?.timeScale, 1)
+  assert.equal(unchanged.changes, null)
+})

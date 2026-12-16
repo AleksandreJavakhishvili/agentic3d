@@ -323,7 +323,7 @@ The walking example exports `walk-limits.html` and `walk-limits.json` with delib
 
 ### Balance the delivered motion
 
-Use `balance_export` through the CLI or MCP, or `balanceExport(scene, options)` in the SDK. This combines the keyed root solver with export and playback checks. It needs a full animation up to 60 seconds, an animated top-level root, explicit masses and a support plane. Choose `minContacts: 1` when a second support lifts. Provide additional trajectory pins for strict end-contact requirements.
+Use `balance_export` through the CLI or MCP, or `balanceExport(scene, options)` in the SDK. This combines the keyed root solver with export and playback checks. It needs a full animation up to 60 seconds, explicit masses and a support plane. Supply an animated top-level root and a shift limit to allow position changes. Choose `minContacts: 1` when a second support lifts. Provide additional trajectory pins for strict end-contact requirements.
 
 ```ts
 const preview = await studio.call('balance_export', {
@@ -342,6 +342,14 @@ const preview = await studio.call('balance_export', {
 Each attempt starts from the original root keys. The first uses the requested edge margin. Later attempts add each distinct reserve in ascending order to the source margin. All playback rates use the original threshold. Within the first successful attempt the smallest passing export wins. Inspect `attempts` for source failures before correction and per-rate playback evidence. A failed search returns no changes. A passing search can also have null changes if the original already passed. Apply any proposed changes with the original revision as the edit base and use `selected.options` to reproduce the GLB. Compare its hash with `selected.sha256`.
 
 The [walking example](../examples/planted.ts) uses a B-spline body path and includes the arms and hands as additional point masses. Its nominal fit fails nine observations at 96 Hz. Adding 6 mm of source reserve yields a minimum playback margin of 4.23 mm at that rate. See `walk-balance.json` for the search and `walk-playback.json` for the resulting 96 Hz timeline. The contact preview in `walk-check.json` precedes balance correction. Independent playback rechecks the final sole positions. The example omits leg mass and joint torque limits. The sampled margins do not establish continuous physical stability.
+
+### Correct timing with poses locked
+
+Use `balance_export` with `timeScales: [1.25, 1.5, 2]` and omit `root`, `maxShiftMm` and `reservesMm` to allow timing changes alone. The search tries the original duration first, then each distinct multiplier in increasing order until one passes. It tries only the supplied factors. With root correction enabled, each duration gets its own margin retries. All durations must fit the 60-second clip and 600-sample audit limits. Retiming applies to authored tracks without a physics simulation clock.
+
+The SDK helper `retimeAnimation(scene, factor)` scales the duration and every key time together. It accepts any positive factor within the animation format limits. For verified export, `balanceExport` also scales the start and end of every trajectory pin. Pin anchors, distance tolerances, sampling frequencies and load limits stay fixed. Read `selected.pins` for replay intervals, `selected.timeScale` and `selected.duration` for delivery timing, and `attempts` for the first failing source time, reasons and export results. The command leaves the project untouched until you apply the returned edit.
+
+The walking example compresses a two-second walk to one second. The margin fails at 0.75 seconds. At 1.5 seconds the 48 fps bake passes the support checks but the first left sole point drifts 0.048 mm at landing. The 64 fps bake passes both stance intervals for each of 56 rim points within 0.001 mm and passes support at 24, 48 and 96 Hz. Inspect `walk-timing.json`, `retimed.json`, `retimed.glb` and `retimed.html` from the same example run. The checks cover sampled motion and the stated mass model.
 
 ### Select a motion export
 

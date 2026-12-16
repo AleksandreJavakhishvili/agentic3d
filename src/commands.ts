@@ -789,7 +789,7 @@ export const commands = {
     },
   ),
   balance_export: command(
-    'Fit root keys and verify GLB playback at every requested support rate. Retry with extra source margin and return changes only for a passing delivery.',
+    'Verify GLB playback at every requested support rate. Optionally fit root keys or retry longer durations. Return changes only for a passing delivery.',
     { ...read, ...balanceExportShape },
     async (store, { revision, ...input }) => {
       const record = store.get(revision)
