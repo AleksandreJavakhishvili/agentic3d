@@ -1426,3 +1426,55 @@ fn porter_rides_then_pushes_and_can_release_the_crate() {
     }
     std::fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn walker_motor_accelerates_and_exchanges_momentum() {
+    let home = workspace();
+    let mut scene: Value =
+        serde_json::from_str(include_str!("../../examples/porter.json")).unwrap();
+    let bodies = &mut scene["physics"]["bodies"];
+    bodies["tug"]["walk"]["motor"] = json!({"massKg":2,"maxForceN":2});
+    for body in ["deck", "crate", "tug"] {
+        bodies[body]["friction"] = json!(0);
+    }
+    let close = |v: f64, expected: f64| assert!((v - expected).abs() < 1e-7, "{v} vs {expected}");
+    // 2 N / 2 kg for 10 ms gives 10 mm/s per tick. After 40 ticks
+    // of input, the walker reaches the crate at its 50 mm/s limit.
+    for mass in [1., 3., 8.] {
+        for e in [0., 0.5, 1.] {
+            let b = &mut scene["physics"]["bodies"];
+            b["crate"]["mass"] = json!(mass);
+            for body in ["crate", "tug"] {
+                b[body]["restitution"] = json!(e);
+            }
+            let args = json!({"scene":scene,"inputs":[{"ticks":50,"x":0,"y":0},{"ticks":40,"x":1,"y":0},{"ticks":1,"x":0,"y":0}],
+                "trace":{"watch":["tug","crate"],"sampleTicks":[50,51,89,90,91],"impactLog":{"pair":["tug","crate"],"limit":2}}});
+            let out: Value =
+                serde_json::from_str(&run(&home, &["replay_game", "-"], &args.to_string()))
+                    .unwrap();
+            let frames = &out["samples"].as_array().unwrap()[1..]; // skip spawn
+            let speed = |i: usize| {
+                frames[i]["characters"]["tug"]["motorVelocityMmS"][0]
+                    .as_f64()
+                    .unwrap()
+            };
+            let x = |i: usize, id: &str| frames[i]["objects"][id]["matrix"][12].as_f64().unwrap();
+            close(speed(0), 0.);
+            close(speed(1), 10.);
+            close(speed(2), 50.);
+            let hit = &out["impactLog"]["events"][0];
+            assert_eq!(hit["tick"], 90);
+            let impulse = (1. + e) * 50. / (0.5 + 1. / mass);
+            close(hit["normalImpulseKgMmS"].as_f64().unwrap(), impulse);
+            let crate_speed = (x(4, "crate") - x(3, "crate")) / 0.01;
+            close(speed(3), 50. - impulse / 2.);
+            close(mass * crate_speed + 2. * speed(3), 100.);
+            close(crate_speed - speed(3), e * 50.);
+            if mass == 8. && e == 1. {
+                close(speed(4), -20.);
+                close(x(4, "tug") - x(3, "tug"), -0.2);
+            }
+        }
+    }
+    fs::remove_dir_all(home).unwrap();
+}

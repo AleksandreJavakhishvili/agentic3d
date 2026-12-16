@@ -276,6 +276,20 @@ jq -s '{scene:.[0],inputs:.[1].inputs,trace:{watch:["tug","crate"],stride:10,imp
 
 The [recording](../examples/replays/porter.json) rides for 50 ticks. The first push occurs on tick 88 at 50 mm/s and the crate reaches the dock on tick 284. See [motor behavior](../docs/PHYSICS.md#driven-contacts) for the limits of the kinematic approximation.
 
+### Limit walking force
+
+For gradual acceleration, braking and recoil, set `walk.motor` on a kinematic character in the standalone Rust host. Supply both `massKg` and `maxForceN` in the range 0.000001 through 1000000. Keep the rigid body's own mass field unset. Omitting the motor retains the original immediate velocity control.
+
+```sh
+jq -s '.[0].physics.bodies.tug.walk.motor={massKg:2,maxForceN:2} |
+  .[1].inputs[1].ticks=600 | .[1].inputs+=[.[1].inputs[1]] |
+  {scene:.[0],inputs:.[1].inputs}' examples/porter.json examples/replays/porter.json > /tmp/porter-motor.json
+native-agent/target/release/agentic3d replay_game - < /tmp/porter-motor.json |
+  jq '{status,ticks,velocity:.characters.tug.motorVelocityMmS}'
+```
+
+The 3 kg cargo reaches the dock on tick 651 with this recording. For an offline game, set up [web export](#export-a-playable-game-through-mcp) and pipe `jq '{scene,winningInputs:.inputs}' /tmp/porter-motor.json` to `export_game -`. To examine recoil, request a replay trace with `sampleTicks` including 89, 90 and 91. Each sampled character reports the two horizontal motor velocity components in mm/s, excluding platform transport. The standalone CLI, MCP, desktop and WebAssembly players support this option. The TypeScript SDK walker schema does not yet accept it.
+
 ### Drive a rigid body
 
 Animate the position or rotation of a solid root primitive with a kinematic body. Give its collision partner a dynamic body with CCD enabled. The Rust player, simulation command and physics GLB exporter share the same stepping code. Use the [return paddle](../verification/paddle.json) to check the first impact.

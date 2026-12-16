@@ -2,11 +2,70 @@ pub(super) mod platform;
 pub(super) mod surface;
 use super::{Rigid, World};
 use crate::{
-    geometry::{add, dot, length, sub, V},
+    geometry::{add, dot, length, scale, sub, V},
     walk::{Command, Hit, Motion},
 };
 
+#[derive(Clone, Copy)]
+pub(super) struct Motor {
+    pub inverse: f64,
+    acceleration: f64,
+    pub velocity: V,
+}
+impl Motor {
+    fn approach(self, command: &Command) -> V {
+        let target = command.horizontal_motion(1.);
+        let delta = sub(target, self.velocity);
+        let limit = self.acceleration * command.dt;
+        let distance = length(delta);
+        if distance <= limit {
+            target
+        } else {
+            add(self.velocity, delta, limit / distance)
+        }
+    }
+}
+impl Rigid {
+    pub(super) fn receive_motor_impulse(&mut self, solved: V) {
+        // Keep platform travel out of the motor's own velocity. Each CCD
+        // pass sees the previous pass's solved velocity without reapplying drive.
+        if let (Some(m), Some(drive)) = (&mut self.motor, &mut self.walker_drive) {
+            let change = sub(solved, *drive);
+            m.velocity = add(m.velocity, [change[0], change[1], 0.], 1.);
+            *drive = solved;
+        }
+    }
+}
 impl World {
+    /// Configure horizontal drive. The controller owns upright posture,
+    /// jumping and support. Mass affects the rigid impulse solve only.
+    pub fn set_walk_motor(
+        &mut self,
+        id: usize,
+        mass_kg: f64,
+        force_n: f64,
+    ) -> Result<(), &'static str> {
+        if id >= self.fixed
+            || !self.spawns.contains_key(&id)
+            || !(1e-6..=1e6).contains(&mass_kg)
+            || !(1e-6..=1e6).contains(&force_n)
+        {
+            return Err("Expected walker and motor mass and force in [1e-6,1e6]");
+        }
+        self.bodies[id].motor = Some(Motor {
+            inverse: 1. / mass_kg,
+            acceleration: 1000. * force_n / mass_kg,
+            velocity: [0.; 3],
+        });
+        Ok(())
+    }
+    pub fn motor_velocity(&self, id: usize) -> Option<[f64; 2]> {
+        self.bodies
+            .get(id)?
+            .motor
+            .map(|m| [m.velocity[0], m.velocity[1]])
+    }
+
     /// Resolve one character against the current world. Additional characters
     /// observe earlier changes in body order. Sensors never obstruct a walk.
     pub fn walk(
@@ -29,6 +88,7 @@ impl World {
             .get(id)
             .filter(|b| b.inverse == 0. && self.spawns.contains_key(&id) && !b.sensor && b.enabled)
             .ok_or("Expected enabled kinematic walker")?;
+        let mut velocity = actor.motor.map(|m| m.approach(command));
         let mut body = actor.body;
         body.half = body.half.map(|x| x - command.skin);
         let mut probe = Rigid::new(body)?;
@@ -71,7 +131,24 @@ impl World {
                 }
                 Ok(best)
             };
-        let mut motion = command.advance(body.position, vertical_speed, |p, d| cast(p, d, None))?;
+        let mut motion = command.advance_with_walls(
+            body.position,
+            vertical_speed,
+            velocity.map_or_else(
+                || command.horizontal_motion(command.dt),
+                |v| scale(v, command.dt),
+            ),
+            |p, d| cast(p, d, None),
+            |other, wall| {
+                // Static walls cancel inward velocity. Dynamic blockers instead
+                // supply their reaction through the shared contact solver.
+                if other < self.fixed {
+                    if let Some(v) = &mut velocity {
+                        *v = add(*v, wall, -dot(v, &wall).min(0.));
+                    }
+                }
+            },
+        )?;
         let untransported = motion.position;
         if motion.grounded {
             if let Some(path) = paths.iter().find(|p| Some(p.id) == motion.support) {
@@ -108,11 +185,14 @@ impl World {
         if !length(motion.position).is_finite() || !motion.vertical_speed.is_finite() {
             return Err("Invalid walking pose");
         }
+        if let Some(v) = velocity {
+            self.bodies[id].motor.as_mut().unwrap().velocity = v;
+        }
         if self.has_dynamics() {
             // Side contacts see the requested motor speed plus any platform
             // transport. Vertical contact speed follows the resolved rise/fall.
             let mut drive = add(
-                command.horizontal_motion(1.),
+                velocity.unwrap_or_else(|| command.horizontal_motion(1.)),
                 sub(motion.position, untransported),
                 1. / command.dt,
             );

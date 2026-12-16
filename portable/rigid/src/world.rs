@@ -72,6 +72,7 @@ struct Rigid {
     // A walker resolves its pose by casting before rigid drift. Contacts
     // still see the motor speed, including when a crate blocks the cast.
     walker_drive: Option<V>,
+    motor: Option<walking::Motor>,
     supported: bool,
     hits: usize,
     rolling: Option<[f64; 11]>,
@@ -142,6 +143,7 @@ impl Rigid {
             bound,
             travel: [0.; 3],
             walker_drive: None,
+            motor: None,
             supported: false,
             hits: 0,
             rolling: None,
@@ -205,12 +207,15 @@ impl Rigid {
             self.bound,
         ]);
     }
+    fn contact_inverse(&self) -> f64 {
+        self.motor.map_or(self.inverse, |m| m.inverse)
+    }
     fn contact_velocity(&self) -> V {
         self.walker_drive.unwrap_or(self.body.velocity)
     }
     fn endpoint(&self, p: &mut [f64]) {
         p[..22].copy_from_slice(&self.props);
-        p[22] = self.inverse;
+        p[22] = self.contact_inverse();
         p[23..27].copy_from_slice(&self.body.orientation);
         p[27..30].copy_from_slice(&self.body.position);
         p[30] = self.radius;
@@ -488,6 +493,9 @@ impl World {
         let n = self.bodies.len();
         let b = &mut self.bodies[index];
         b.walker_drive = None;
+        if let Some(m) = &mut b.motor {
+            m.velocity = [0.; 3];
+        }
         b.travel = [0.; 3];
         b.hits = 0;
         b.supported = false;
@@ -547,7 +555,7 @@ impl World {
             b.endpoint(&mut frame[4 + BODY * side..4 + BODY * (side + 1)]);
         }
         let b = &self.bodies[j];
-        if b.inverse == 0.
+        if b.contact_inverse() == 0.
             && b.contact_velocity() == [0.; 3]
             && b.body.spin == [0.; 3]
             && b.body.shape == Shape::Box
@@ -602,8 +610,8 @@ impl World {
                 dst[..4].copy_from_slice(&[
                     self.ids[i] as f64,
                     self.ids[j] as f64,
-                    self.bodies[i].inverse,
-                    self.bodies[j].inverse,
+                    self.bodies[i].contact_inverse(),
+                    self.bodies[j].contact_inverse(),
                 ]);
                 dst[4..19].copy_from_slice(&axis[..15]);
             }
@@ -809,6 +817,7 @@ impl World {
             self.stats.budget_hits += p[end + 6] as usize;
             for (&id, v) in self.members.iter().zip(p[speed..end].chunks_exact(6)) {
                 if id < self.fixed {
+                    self.bodies[id].receive_motor_impulse(vec3(v));
                     continue;
                 }
                 let b = &mut self.bodies[id].body;
@@ -948,6 +957,55 @@ mod tests {
                 assert!(world.walk(1, &command, 0.).is_err());
             }
         }
+    }
+
+    #[test]
+    fn walk_motor_limits_diagonal_acceleration_and_clears_on_reset() {
+        let actor = Body {
+            mass: None,
+            velocity: [0.; 3],
+            spin: [0.; 3],
+            position: [0.; 3],
+            ..moving_box()
+        };
+        let wall = Body {
+            position: [3., 0., 0.],
+            half: [1., 20., 20.],
+            ..actor
+        };
+        let mut w = World::with_walkers(vec![wall, actor], [0., 0., -10.], false, &[1]).unwrap();
+        assert!(w.set_walk_motor(0, 1., 1.).is_err());
+        for value in [0., -1., f64::INFINITY, f64::NAN] {
+            assert!(w.set_walk_motor(1, value, 1.).is_err());
+            assert!(w.set_walk_motor(1, 1., value).is_err());
+        }
+        w.set_walk_motor(1, 2., 2.).unwrap();
+        let cmd = crate::walk::Command {
+            dt: 0.02,
+            gravity: -10.,
+            skin: 1e-4,
+            min_up: 0.7,
+            speed: 100.,
+            step_height: 0.,
+            snap: 0.,
+            jump_speed: 0.,
+            ballistic: true,
+            axes: [0.6, 0.8],
+            jump: false,
+        };
+        w.walk(1, &cmd, 0.).unwrap();
+        assert_eq!(w.motor_velocity(1), Some([12., 16.]));
+        w.walk(1, &cmd, 0.).unwrap();
+        let hit = w.walk(1, &cmd, 0.).unwrap();
+        assert!(hit.blocked);
+        let [x, y] = w.motor_velocity(1).unwrap();
+        assert!(x.abs() < 1e-8 && (y - 48.).abs() < 1e-8);
+        w.reset_body(1).unwrap();
+        assert_eq!(w.motor_velocity(1), Some([0.; 2]));
+        w.walk(1, &cmd, 0.).unwrap();
+        assert_eq!(w.motor_velocity(1), Some([12., 16.]));
+        w.set_enabled(1, false).unwrap();
+        assert_eq!(w.motor_velocity(1), Some([0.; 2]));
     }
 
     #[test]

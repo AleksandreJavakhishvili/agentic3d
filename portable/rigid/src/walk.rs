@@ -47,9 +47,19 @@ impl Command {
     }
     pub fn advance<E>(
         &self,
+        p: V,
+        v: f64,
+        cast: impl FnMut(V, V) -> Result<Option<Hit>, E>,
+    ) -> Result<Motion, E> {
+        self.advance_with_walls(p, v, self.horizontal_motion(self.dt), cast, |_, _| {})
+    }
+    pub(crate) fn advance_with_walls<E>(
+        &self,
         mut p: V,
         mut v: f64,
+        mut d: V,
         mut cast: impl FnMut(V, V) -> Result<Option<Hit>, E>,
+        mut wall_hit: impl FnMut(usize, V),
     ) -> Result<Motion, E> {
         let tolerance = 5. * self.skin;
         let walkable = |h: Hit| h.normal[2] >= self.min_up - 1e-7;
@@ -61,7 +71,6 @@ impl Command {
         }
         let mut stepped = false;
         let mut blocked = false;
-        let mut d = self.horizontal_motion(self.dt);
         for _ in 0..4 {
             if norm2(d) <= 1e-16 {
                 break;
@@ -99,6 +108,7 @@ impl Command {
             }
             blocked = true;
             let wall = normalized([x, y, 0.]);
+            wall_hit(hit.id, wall);
             d = add(d, wall, -dot(&d, &wall));
             if norm2(wall) == 0. {
                 break;

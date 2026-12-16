@@ -3,7 +3,15 @@ use agentic3d_rigid::walk::Command;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct Motor {
+    pub mass_kg: f64,
+    pub max_force_n: f64,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct Settings {
+    #[serde(default, deserialize_with = "super::present")]
+    pub motor: Option<Motor>,
     speed: f64,
     #[serde(default)]
     step_height: f64,
@@ -175,6 +183,9 @@ impl Run<'_> {
                 "grounded":s.ground.is_some(),"ground":s.ground.map(|i|self.names[i]),
                 "verticalSpeed":s.speed,"blocked":s.blocked,"stepped":s.stepped
             });
+            if let Some(velocity) = self.world.motor_velocity(id) {
+                output["characters"][self.names[id]]["motorVelocityMmS"] = json!(velocity);
+            }
             if !s.pushes.is_empty() {
                 output["characters"][self.names[id]]["pushes"] = Value::Array(
                     s.pushes

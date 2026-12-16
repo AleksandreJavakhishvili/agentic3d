@@ -399,6 +399,13 @@ impl Config {
         let mut world = World::with_walkers(bodies, self.gravity, entry, &walkers)?;
         for (i, &name) in names.iter().enumerate() {
             layers.apply(&mut world, i, &self.bodies[name], None)?;
+            if let Some(m) = self.bodies[name]
+                .walk
+                .as_ref()
+                .and_then(|w| w.0.motor.as_ref())
+            {
+                world.set_walk_motor(i, m.mass_kg, m.max_force_n)?;
+            }
             if self.bodies[name].contact_surface.is_some() {
                 let part = &scene.parts[name];
                 let asset = part.asset.as_deref().unwrap_or_default();

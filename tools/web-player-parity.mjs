@@ -217,8 +217,7 @@ try {
     on: { type: 'walkPush', entity: 'pip', source: 'gate', minDistanceMm: 80 },
     actions: [{ type: 'score', amount: 1 }],
   }]
-  async function playFixture(scene, ticks = 1, status = 'won') {
-    const inputs = [{ x: 0, y: 0, ticks }]
+  async function playFixture(scene, ticks = 1, status = 'won', inputs = [{ x: 0, y: 0, ticks }]) {
     const sweep = call('export_game', status === 'won' ? { scene, winningInputs: inputs } : { scene })
     assert.ok(!sweep.isError, sweep.content[0].text)
     const asset = JSON.parse(sweep.content[0].text).asset
@@ -230,6 +229,20 @@ try {
     if (status === 'won') assert.equal(first.score, 1)
     return first
   }
+  const motor = read('examples/porter.json')
+  const { tug, crate, deck: floor } = motor.physics.bodies
+  tug.walk.motor = { massKg: 2, maxForceN: 2 }
+  crate.mass = 8
+  for (const body of [crate, tug, floor]) body.friction = 0
+  for (const body of [crate, tug]) body.restitution = 1
+  const bounce = await playFixture(motor, 91, 'playing', [
+    { ticks: 50, x: 0, y: 0 },
+    { ticks: 40, x: 1, y: 0 },
+    { ticks: 1, x: 0, y: 0 },
+  ])
+  assert.ok(Math.abs(bounce.characters.tug.motorVelocityMmS[0] + 20) < 1e-8)
+  assert.ok(Math.abs(bounce.centersMm.tug[0] + 27.2) < 1e-8)
+  assert.ok(Math.abs(bounce.centersMm.crate[0] + 12.8) < 1e-8)
   const paddle = await playFixture(read('verification/paddle.json'), 1, 'playing')
   assert.ok(Math.abs(paddle.centersMm.pip[0] - 38) < 1e-8)
   const deck = await playFixture(turningBridge([-50, 0, 5]), 60, 'playing')
