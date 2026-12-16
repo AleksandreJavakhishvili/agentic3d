@@ -13,7 +13,7 @@ pub mod glb;
 mod projection;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod render;
-#[cfg(any(feature = "desktop", target_arch = "wasm32"))]
+#[cfg(any(feature = "web-export", target_arch = "wasm32"))]
 mod viewport;
 pub use asset::obj::import_obj;
 use asset::Asset;

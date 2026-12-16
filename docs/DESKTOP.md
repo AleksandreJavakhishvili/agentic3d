@@ -175,4 +175,6 @@ The native rigid game subset shares simulation, camera, rules, HUD and the 960 �
 
 For automated review, call `window.agentic3d.report()` or `window.agentic3d.replay(inputs)` in the page. Replay starts at tick zero, pauses on the resulting frame and returns the Rust report. Supply the inputs array from a recording. Each run accepts x and y in [-1,1], 1–600 ticks and optional boolean action, up to 10,000 total ticks. Invalid recordings leave the current session intact.
 
-After the builds above and `npm ci`, run `node tools/web-player-parity.mjs` with Chrome installed. It opens four local files offline, checks events, scores and terminal ticks against the native CLI, compares each body center within 0.000001 mm and exercises reset, pause and invalid inputs. This checks specific recordings, without guaranteeing identical floating point results for arbitrary games.
+For headless CLI and MCP packaging, [configure the Rust exporter](../native-agent/README.md#export-a-playable-game-through-mcp).
+
+After the builds above and `npm ci`, run `node tools/web-player-parity.mjs` with Chrome installed. It opens four local files offline, checks events, scores and terminal ticks against the native CLI, compares each body center within 0.000001 mm and exercises reset, pause and invalid inputs. It compares the native winning PNG with the browser canvas using a mean absolute channel error below 0.1 on a 0–255 scale. This checks specific recordings, without guaranteeing identical floating point results for arbitrary games.

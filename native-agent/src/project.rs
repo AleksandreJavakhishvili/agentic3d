@@ -152,13 +152,18 @@ fn preview(mut scene: Value, args: &Value) -> Result<Value> {
 
 pub fn run(name: &str, args: &Value) -> Result<Value> {
     let rev = number(args, "revision")?;
-    if name == "replay_game" {
+    if matches!(name, "replay_game" | "export_game") {
         let source = match (rev, args.get("scene")) {
             (Some(id), None) => revision_scene(id)?,
             (None, Some(scene)) if scene.is_object() => scene.clone(),
             _ => return Err("Provide exactly one scene or revision".into()),
         };
-        let mut result = scene::physics::replay::play(preview(source, args)?, args)?;
+        let source = preview(source, args)?;
+        let mut result = match name {
+            #[cfg(feature = "web-export")]
+            "export_game" => scene::physics::replay::package::export(source, args)?,
+            _ => scene::physics::replay::play(source, args)?,
+        };
         if let Some(id) = rev {
             result["revision"] = json!(id);
         }

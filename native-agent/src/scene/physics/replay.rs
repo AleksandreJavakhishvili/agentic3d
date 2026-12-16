@@ -143,8 +143,10 @@ impl Events {
 }
 #[cfg(feature = "desktop")]
 pub(crate) mod desktop;
-#[cfg(any(feature = "desktop", target_arch = "wasm32"))]
+#[cfg(any(feature = "web-export", target_arch = "wasm32"))]
 mod overlay;
+#[cfg(all(feature = "web-export", not(target_arch = "wasm32")))]
+pub(crate) mod package;
 #[cfg(target_arch = "wasm32")]
 mod web;
 

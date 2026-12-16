@@ -65,10 +65,12 @@ pub(super) struct View<'a> {
     indices: Vec<[usize; 3]>,
 }
 impl<'a> View<'a> {
+    #[cfg(feature = "desktop")]
     pub fn player(scene: &'a Scene) -> Result<Self, String> {
         let mode = std::env::var("AGENTIC3D_VIEWPORT").unwrap_or_else(|_| "auto".into());
         Self::with_mode(scene, &mode)
     }
+    #[cfg(feature = "desktop")]
     pub fn with_mode(scene: &'a Scene, mode: &str) -> Result<Self, String> {
         if !matches!(mode, "auto" | "cpu" | "gpu") {
             return Err("Expected AGENTIC3D_VIEWPORT=auto, gpu or cpu".into());
@@ -230,7 +232,7 @@ impl<'a> View<'a> {
             }
         }
     }
-    #[cfg(test)]
+    #[cfg(all(test, feature = "desktop"))]
     pub fn draw(&mut self, names: &[&'a str], world: &World) -> Result<(), String> {
         self.frame(names, world, &Default::default(), false, true)
     }

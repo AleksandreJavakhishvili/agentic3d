@@ -24,7 +24,7 @@ jobs:
       - name: Compare offline WebAssembly games with native Rust
         if: runner.os == 'Linux'
         run: |
-          cargo build --locked --manifest-path native-agent/Cargo.toml --features desktop
+          cargo build --locked --manifest-path native-agent/Cargo.toml --features web-export
           cargo build --locked --manifest-path native-agent/Cargo.toml --release --target wasm32-unknown-unknown --example web_player
           node tools/web-player-parity.mjs
       - run: npm run rigid:build

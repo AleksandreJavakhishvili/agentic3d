@@ -12,6 +12,24 @@ Use the absolute executable path with no arguments for an MCP server. On Windows
 
 Use version 1 assemblies with empty parameters, named box, cylinder, cone, sphere and mesh parts, parent transforms and simple matte, metal or glass materials. The [lamp](../examples/assembly.json) exercises three primitive types. Coordinates are in millimetres. The output uses glTF metres and Y up. Camera and lights are validated and excluded from the GLB. Limit source to 32 MB.
 
+## Export a playable game through MCP
+
+Build the headless exporter and its matching WebAssembly player. Set the host environment variable before launching the CLI or MCP server. Use an absolute path to a trusted build. The HTML runs that code when opened.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo build --locked --manifest-path native-agent/Cargo.toml --features web-export
+cargo build --locked --manifest-path native-agent/Cargo.toml --release --target wasm32-unknown-unknown --example web_player
+export AGENTIC3D_WEB_PLAYER="$PWD/native-agent/target/wasm32-unknown-unknown/release/examples/web_player.wasm"
+jq --slurpfile scene examples/orchard.json \
+  '{scene:$scene[0], winningInputs:.inputs}' examples/replays/orchard.json |
+  native-agent/target/debug/agentic3d export_game -
+```
+
+The `web-export` feature needs no window system. The `desktop` and `gpu` builds include it. Tool discovery lists `export_game` only when the host sets the player path. The tool accepts exactly one inline `scene` or saved `revision` and optional temporary `changes` as in `replay_game`. Player and output paths stay under host control.
+
+The tool writes offline HTML and a PNG under a fresh directory in `AGENTIC3D_HOME/exports`. It returns `asset`, `png`, HTML byte count and SHA-256, frame status, tick count and score, plus the revision when used. MCP includes the PNG inline. With no recording it previews tick zero. With `winningInputs` it requires a win in native Rust before writing anything and previews the winning frame. Play always starts at tick zero. The recording stays outside the HTML. This check covers the supplied path through the game. The [browser parity tests](../tools/web-player-parity.mjs) separately compare the exported game with native results.
+
 ## Simulate without Node
 
 Run `simulate` through CLI or MCP against a saved revision. This [tray example](../examples/native-tray.json) uses jq to pass the final pose to the renderer and GLB exporter. The marble first touches the tray at tick 12 and reaches the stop at tick 53.

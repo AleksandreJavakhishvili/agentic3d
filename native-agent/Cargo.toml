@@ -42,5 +42,6 @@ codegen-units = 1
 cc = "1"
 
 [features]
-desktop = ["dep:minifb", "dep:font8x8"]
+web-export = ["dep:font8x8"]
+desktop = ["dep:minifb", "web-export"]
 gpu = ["desktop", "dep:wgpu", "dep:pollster", "dep:bytemuck"]

@@ -4,7 +4,7 @@ use super::overlay::hud;
 use super::{duration, load, Axes, Object, Session, Value};
 use crate::scene::viewport::{View, HEIGHT, WIDTH};
 use minifb::{Key, KeyRepeat, Window, WindowOptions};
-use std::{fs, io::BufWriter, path::PathBuf, time::Instant};
+use std::{fs, path::PathBuf, time::Instant};
 
 pub(crate) fn bundled() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
@@ -21,18 +21,6 @@ fn read(path: PathBuf) -> Result<Value, String> {
         return Err("Game file exceeds 32 MB".into());
     }
     serde_json::from_reader(std::io::BufReader::new(file)).map_err(|e| e.to_string())
-}
-fn capture(path: &str, pixels: &[u32]) -> Result<(), String> {
-    let out = fs::File::create_new(path).map_err(|e| format!("{path}: {e}"))?;
-    let mut encoder = png::Encoder::new(BufWriter::new(out), WIDTH as u32, HEIGHT as u32);
-    encoder.set_color(png::ColorType::Rgb);
-    let mut w = encoder.write_header().map_err(|e| e.to_string())?;
-    let rgb: Vec<_> = pixels
-        .iter()
-        .flat_map(|v| [(v >> 16) as u8, (v >> 8) as u8, *v as u8])
-        .collect();
-    w.write_image_data(&rgb).map_err(|e| e.to_string())?;
-    w.finish().map_err(|e| e.to_string())
 }
 fn axis(window: &Window, negative: [Key; 2], positive: [Key; 2]) -> f64 {
     let pressed = |keys: [Key; 2]| keys.into_iter().any(|k| window.is_key_down(k)) as u8 as f64;
@@ -62,28 +50,12 @@ fn source(args: &[String]) -> Result<(Value, Option<i64>, &[String]), String> {
 }
 
 pub(crate) fn package(args: &[String]) -> Result<(), String> {
-    use base64::{engine::general_purpose::STANDARD, Engine};
-    use std::io::Write;
     let (source, revision, rest) = source(args)?;
     let [player, output] = rest else {
         return Err("Use package_web SCENE|--revision ID PLAYER.wasm OUTPUT.html".into());
     };
-    let data = source.to_string();
-    if data.len() > crate::MAX_SOURCE {
-        return Err("Game exceeds 32 MB".into());
-    }
-    let (scene, game) = load(source)?;
-    Session::new(&scene, &game, 1)?;
-    View::new(&scene)?;
-    let wasm = fs::read(player).map_err(|e| e.to_string())?;
-    if !wasm.starts_with(b"\0asm\x01\0\0\0") {
-        return Err("Expected WebAssembly player".into());
-    }
-    let html = include_str!("../../../player.html")
-        .replace("@PLAYER@", &STANDARD.encode(wasm))
-        .replace("@SCENE@", &STANDARD.encode(data));
-    let mut file = fs::File::create_new(output).map_err(|e| e.to_string())?;
-    file.write_all(html.as_bytes()).map_err(|e| e.to_string())?;
+    let html = super::package::build(source, player.as_ref(), None)?.html;
+    super::package::write(output.as_ref(), html.as_bytes())?;
     println!(
         "{}",
         serde_json::json!({"path":output,"bytes":html.len(),"revision":revision})
@@ -177,7 +149,7 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
         let key = (session.status, session.state.score, paused || !active);
         let changed = previous_hud != Some(key);
         if direct && changed {
-            hud(&mut view.pixels, &scene.name, &session, key.2);
+            hud(&mut view.pixels, &scene.name, &session, key.2, false);
             previous_hud = Some(key);
         }
         if let Some(camera) = &session.camera {
@@ -193,14 +165,14 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
         if direct {
             window.update();
         } else {
-            hud(&mut view.pixels, &scene.name, &session, key.2);
+            hud(&mut view.pixels, &scene.name, &session, key.2, false);
             window
                 .update_with_buffer(&view.pixels, WIDTH, HEIGHT)
                 .map_err(|e| e.to_string())?;
         }
         if finished {
             if let Some(path) = rest.get(1) {
-                capture(path, &view.pixels)?;
+                super::package::capture(path.as_ref(), &view.pixels)?;
             }
             break;
         }

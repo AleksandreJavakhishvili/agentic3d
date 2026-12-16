@@ -65,7 +65,7 @@ fn tools() -> Vec<Value> {
     let mut tools = Vec::new();
     let mut add = |name: &str, description: &str, properties: Value, required: &[&str]| {
         let mut schema = json!({"type":"object","properties":properties,"required":required,"additionalProperties":false});
-        if name == "replay_game" {
+        if matches!(name, "replay_game" | "export_game") {
             schema["oneOf"] = json!([{"required":["revision"]},{"required":["scene"]}]);
         }
         if name == "sample" {
@@ -110,6 +110,11 @@ fn tools() -> Vec<Value> {
     let replay = json!({"type":"object","description":"Freeze a sandbox at tick (default end). Exclusive with time, freeze and motion.","properties":{"inputs":inputs,"tick":{"type":"integer","minimum":0,"maximum":10000}},"required":["inputs"],"additionalProperties":false});
     add("replay_game","Play a native sandbox from exactly one inline scene or saved revision. Optional changes are temporary. Returns outcome, centers and last 128 events. Supply trace to return sampled object matrices, rule counts and a paged timeline instead. Stops after the matching tick.",
       json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"trace":scene::physics::replay::trace::schema(),"inputs":inputs}),&["inputs"]);
+    #[cfg(feature = "web-export")]
+    if std::env::var_os("AGENTIC3D_WEB_PLAYER").is_some_and(|p| !p.is_empty()) {
+        add("export_game","Write offline HTML and a PNG preview from one scene or revision. Optional changes are temporary. Supply winningInputs to require a native win before export and preview the winning frame.",
+          json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"winningInputs":inputs}),&[]);
+    }
     let control = json!({"type":"object","description":"Directional control for one dynamic body. Input ticks must sum to steps.","properties":{
         "target":{"type":"string"},"speed":{"type":"number","exclusiveMinimum":0,"maximum":10000},"response":{"type":"number","exclusiveMinimum":0,"maximum":60,"default":10},
         "inputs":{"type":"array","minItems":1,"maxItems":10000,"items":{"type":"object","properties":{"ticks":{"type":"integer","minimum":1,"maximum":600},"x":axis,"y":axis,"action":{"const":false}},"required":["ticks","x","y"],"additionalProperties":false}}
@@ -225,7 +230,7 @@ fn rpc(line: &[u8]) -> Option<Value> {
         "tools/call" => match call(params) {
             Ok(v) => {
                 let mut content = vec![json!({"type":"text","text":v.to_string()})];
-                if params["name"] == "render" {
+                if params["name"] == "render" || params["name"] == "export_game" {
                     if let Some(path) = v["png"].as_str() {
                         if fs::metadata(path).is_ok_and(|m| m.len() < 3_000_000) {
                             if let Ok(bytes) = fs::read(path) {

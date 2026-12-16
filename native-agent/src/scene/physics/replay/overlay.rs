@@ -23,7 +23,7 @@ fn text(pixels: &mut [u32], x: usize, y: usize, scale: usize, color: u32, messag
         }
     }
 }
-pub(super) fn hud(pixels: &mut [u32], name: &str, s: &Session, paused: bool) {
+pub(super) fn hud(pixels: &mut [u32], name: &str, s: &Session, paused: bool, browser: bool) {
     let (state, color) = match s.status {
         "won" => ("WON", 0x65e7c3),
         "lost" => ("LOST", 0xff816f),
@@ -78,10 +78,23 @@ pub(super) fn hud(pixels: &mut [u32], name: &str, s: &Session, paused: bool) {
         HEIGHT - 33,
         1,
         0x94b1d1,
-        if cfg!(target_arch = "wasm32") {
+        if browser {
             "P  PAUSE   R  RESET"
         } else {
             "P  PAUSE   R  RESET   ESC  EXIT"
         },
     );
+}
+
+pub(super) fn browser_frame<'a>(
+    view: &mut crate::scene::viewport::View<'a>,
+    s: &Session<'a>,
+    paused: bool,
+) -> Result<(), String> {
+    if let Some(camera) = &s.camera {
+        view.set_target(camera.translate(s.scene.camera.0.target));
+    }
+    view.frame(&s.run.names, &s.run.world, &s.hidden(), true, true)?;
+    hud(&mut view.pixels, &s.scene.name, s, paused, true);
+    Ok(())
 }

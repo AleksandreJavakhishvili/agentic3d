@@ -1,6 +1,6 @@
 //! One immutable game per WASM instance. Reset replaces the session, keeping
 //! geometry and the framebuffer. Dropping the instance releases all storage.
-use super::{load, overlay::hud, Game, Session};
+use super::{load, overlay::browser_frame, Game, Session};
 use crate::scene::{
     viewport::{View, HEIGHT, WIDTH},
     Scene,
@@ -121,13 +121,7 @@ pub fn game_report() -> usize {
 #[no_mangle]
 pub fn draw_game(paused: bool) -> usize {
     with_player(|p| {
-        let s = &p.session;
-        if let Some(camera) = &s.camera {
-            p.view.set_target(camera.translate(s.scene.camera.0.target));
-        }
-        p.view
-            .frame(&s.run.names, &s.run.world, &s.hidden(), true, true)?;
-        hud(&mut p.view.pixels, &s.scene.name, s, paused);
+        browser_frame(&mut p.view, &p.session, paused)?;
         for (rgb, pixel) in p.view.pixels.iter().zip(p.rgba.chunks_exact_mut(4)) {
             pixel[..3].copy_from_slice(&rgb.to_be_bytes()[1..]);
         }
