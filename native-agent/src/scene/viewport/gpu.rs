@@ -25,6 +25,7 @@ struct Pass {
     depth: w::TextureView,
 }
 type Row = [f32; 4];
+type Shot = [Row; 7 + super::MAX_LIGHTS * 3];
 pub(super) struct Renderer {
     presenter: Option<Presenter>,
     instance: w::Instance,
@@ -40,7 +41,7 @@ pub(super) struct Renderer {
     batches: Vec<Batch>,
     rows: Vec<[Row; 5]>,
     center: [f64; 3],
-    shot: [Row; 7],
+    shot: Shot,
     uniform: w::Buffer,
     color: w::TextureView,
     output: w::Texture,
@@ -152,7 +153,7 @@ impl Renderer {
         }
         let uniform = device.create_buffer(&w::BufferDescriptor {
             label: Some("Shot"),
-            size: 112,
+            size: std::mem::size_of::<Shot>() as u64,
             usage: w::BufferUsages::UNIFORM | w::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -167,16 +168,22 @@ impl Renderer {
         };
         let [x, y, z] = projection(&view.camera);
         let [a, b, c] = projection(&view.light);
-        let [r, g, blue] = view.light_rgb.map(|v| v as f32);
-        let shot = [
-            x,
-            y,
-            z,
-            a,
-            b,
-            c,
-            [r, g, blue, 2f64.powf(view.scene.exposure) as f32],
+        let mut shot: Shot = [[0.; 4]; 7 + super::MAX_LIGHTS * 3];
+        shot[..6].copy_from_slice(&[x, y, z, a, b, c]);
+        shot[6] = [
+            view.scene.exposure.exp2() as f32,
+            view.lights.len() as f32,
+            0.,
+            0.,
         ];
+        for (rows, light) in shot[7..].chunks_exact_mut(3).zip(&view.lights) {
+            for (row, values) in rows
+                .iter_mut()
+                .zip([light.direction, light.half, light.rgb])
+            {
+                row[..3].copy_from_slice(&values.map(|v| v as f32));
+            }
+        }
         let shadow_size = w::Extent3d {
             width: SHADOW as u32,
             height: SHADOW as u32,

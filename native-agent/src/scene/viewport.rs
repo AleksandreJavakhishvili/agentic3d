@@ -20,6 +20,12 @@ const SHADOW: usize = 512;
 fn dot(a: Vector, b: Vector) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
+const MAX_LIGHTS: usize = 32;
+struct Directional {
+    direction: Vector,
+    half: Vector,
+    rgb: Vector,
+}
 struct Projection {
     axes: [Vector; 3],
     center: Vector,
@@ -39,6 +45,7 @@ struct Vertex {
     screen: Vector,
     shadow: Vector,
     rgb: Vector,
+    shaded: Vector,
 }
 pub(super) struct View<'a> {
     #[cfg(feature = "gpu")]
@@ -48,7 +55,7 @@ pub(super) struct View<'a> {
     scene: &'a Scene,
     camera: Projection,
     light: Projection,
-    light_rgb: Vector,
+    lights: Vec<Directional>,
     depth: Vec<f64>,
     shadow: Vec<f64>,
     pub pixels: Vec<u32>,
@@ -117,20 +124,38 @@ impl<'a> View<'a> {
             width: WIDTH,
             height: HEIGHT,
         };
-        let key = scene
-            .lights
-            .values()
-            .max_by(|a, b| a.power.total_cmp(&b.power));
-        let (axes, light_rgb) = if let Some(l) = key {
-            let rgb = color(&l.color)?;
-            let strength = (l.power / 4000.).sqrt().min(3.);
-            (
-                basis(l.position, l.target, l.roll)?,
-                std::array::from_fn(|k| rgb[k] * strength),
-            )
-        } else {
-            (basis([-1., -1., 2.], [0.; 3], 0.)?, [1.; 3])
+        // Stable order resolves power ties by name. Only the key casts shadows.
+        let mut sources: Vec<_> = scene.lights.values().filter(|l| l.power > 0.).collect();
+        sources.sort_by(|a, b| b.power.total_cmp(&a.power));
+        if sources.len() > MAX_LIGHTS {
+            return Err(format!(
+                "Desktop preview supports up to {MAX_LIGHTS} active lights"
+            ));
+        }
+        let mut axes = basis([-1., -1., 2.], [0.; 3], 0.)?;
+        let mut lights = Vec::new();
+        let mut add = |forward: Vector, rgb: Vector| {
+            let direction = forward.map(|x| -x);
+            let half =
+                unit(std::array::from_fn(|k| direction[k] - camera.axes[2][k])).unwrap_or_default();
+            lights.push(Directional {
+                direction,
+                half,
+                rgb,
+            });
         };
+        if scene.lights.is_empty() {
+            add(axes[2], [1.; 3]);
+        }
+        for (i, l) in sources.into_iter().enumerate() {
+            let frame = basis(l.position, l.target, l.roll)?;
+            if i == 0 {
+                axes = frame;
+            }
+            let strength = (l.power / 4000.).sqrt().min(3.);
+            let [r, g, b, _] = color(&l.color)?;
+            add(frame[2], [r, g, b].map(|x| x * strength));
+        }
         let light = Projection {
             axes,
             center: c.target,
@@ -146,7 +171,7 @@ impl<'a> View<'a> {
             frame,
             camera,
             light,
-            light_rgb,
+            lights,
             depth: Vec::new(),
             shadow: Vec::new(),
             pixels: vec![0; WIDTH * HEIGHT],
@@ -225,29 +250,44 @@ impl<'a> View<'a> {
         if let Some(renderer) = &mut self.gpu {
             return renderer.draw(&self.transforms, &mut self.pixels, hud_changed, capture);
         }
-        let half = unit(std::array::from_fn(|k| {
-            -self.light.axes[2][k] - self.camera.axes[2][k]
-        }))
-        .unwrap_or_default();
+        let exposure = self.scene.exposure.exp2();
         for (part, &pose) in self.frame.instances.iter().zip(&self.transforms) {
             let mesh = &self.frame.meshes[&part.mesh];
             let mat = &self.scene.materials[part.material];
-            let base = color(&mat.color)?;
+            let [r, g, b, _] = color(&mat.color)?;
+            let base = [r, g, b];
             let start = self.vertices.len();
             for i in 0..mesh.positions.len() {
                 let (p, n) = mesh.vertex_world(i, pose, part.dimensions);
-                let diffuse = (-dot(n, self.light.axes[2])).max(0.);
-                let spec = dot(n, half).max(0.).powf(8. + 80. * (1. - mat.roughness));
+                let mut lit = base.map(|v| v * (0.28 + 0.1 * n[2]));
+                let mut key = [0.; 3];
+                for (index, l) in self.lights.iter().enumerate() {
+                    let diffuse = dot(n, l.direction);
+                    if diffuse <= 0. {
+                        continue;
+                    }
+                    let spec = dot(n, l.half).max(0.).powf(8. + 80. * (1. - mat.roughness))
+                        * if mat.kind == "metal" { 0.5 } else { 0.06 };
+                    for k in 0..3 {
+                        let contribution = (base[k] * 0.83 * diffuse + spec) * l.rgb[k];
+                        if index == 0 {
+                            key[k] = contribution;
+                        }
+                        lit[k] += contribution;
+                    }
+                }
+                // Cache both endpoints so the raster loop only blends display colors.
                 let mut rgb = [0.; 3];
+                let mut shaded = [0.; 3];
                 for k in 0..3 {
-                    let value = base[k] * (0.28 + 0.1 * n[2] + 0.83 * diffuse * self.light_rgb[k])
-                        + spec * if mat.kind == "metal" { 0.5 } else { 0.06 };
-                    rgb[k] = srgb(value * 2f64.powf(self.scene.exposure))? as f64;
+                    rgb[k] = srgb(lit[k] * exposure)? as f64;
+                    shaded[k] = srgb((lit[k] - key[k]).max(0.) * exposure)? as f64;
                 }
                 self.vertices.push(Vertex {
                     screen: self.camera.project(p),
                     shadow: self.light.project(p),
                     rgb,
+                    shaded,
                 });
             }
             for t in mesh.indices.chunks_exact(3) {
@@ -286,20 +326,26 @@ impl<'a> View<'a> {
                         std::array::from_fn(|k| a[k] * w[0] + b[k] * w[1] + c[k] * w[2])
                     };
                     let [x, y, z] = interpolate(v[0].shadow, v[1].shadow, v[2].shadow);
-                    let mut shade = 1.;
+                    let mut occlusion = 0.;
                     if x >= 1. && y >= 1. && x < (SHADOW - 1) as f64 && y < (SHADOW - 1) as f64 {
                         for row in y as usize - 1..=y as usize + 1 {
                             let row_z = z + slope[1] * (row as f64 + 0.5 - y);
                             for col in x as usize - 1..=x as usize + 1 {
                                 let receiver = row_z + slope[0] * (col as f64 + 0.5 - x);
                                 if receiver > self.shadow[row * SHADOW + col] + 0.03 {
-                                    shade -= 0.045;
+                                    occlusion += 1. / 9.;
                                 }
                             }
                         }
                     }
-                    let [r, g, b] =
-                        interpolate(v[0].rgb, v[1].rgb, v[2].rgb).map(|c| (c * shade) as u32);
+                    let mut rgb = interpolate(v[0].rgb, v[1].rgb, v[2].rgb);
+                    if occlusion > 0. {
+                        let shaded = interpolate(v[0].shaded, v[1].shaded, v[2].shaded);
+                        for k in 0..3 {
+                            rgb[k] += (shaded[k] - rgb[k]) * occlusion;
+                        }
+                    }
+                    let [r, g, b] = rgb.map(|c| c.round() as u32);
                     self.pixels[idx] = (r << 16) | (g << 8) | b;
                 },
             );

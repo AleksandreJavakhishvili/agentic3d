@@ -24,7 +24,17 @@ tools/package-native-game.sh examples/cargo-push.json "Cargo Push.app"
 open "Cargo Push.app"
 ```
 
-The player supports the same rigid sandbox subset as `replay_game`. The default desktop build uses a 960 × 640 CPU rasterizer, the authored orthographic camera, the strongest light as a directional source and a shadow map. Materials use opaque preview shading. Glass transmission, multiple lights and depth of field require the offline renderer. The preview accepts up to 500,000 triangles and one million instanced vertices. Run `cargo test --locked --manifest-path native-agent/Cargo.toml --features desktop` for display-independent depth, movement, restart and replay tests.
+The player supports the same rigid sandbox subset as `replay_game`. The default desktop build uses a 960 × 640 CPU rasterizer, the authored orthographic camera and opaque preview shading. Use the offline renderer for area light shapes, glass transmission and depth of field. The preview accepts up to 500,000 triangles and one million instanced vertices. Run `cargo test --locked --manifest-path native-agent/Cargo.toml --features desktop` for display-independent depth, movement, restart and replay tests.
+
+### Lighting the game
+
+Both native renderers approximate each scene light as a directional source aimed from its position at its target. The strongest active light casts shadows. Equal powers resolve by name in ascending order. Up to 32 active lights contribute diffuse color and specular highlights. The preview scales intensity by the square root of (power ÷ 4000), capped at 3. A scene with an empty lights object gets a default white light. Set all powers to zero for ambient illumination alone.
+
+To try a blue fill on the shadow side of the crate, add this entry alongside the existing key in the lights object of a copy of Cargo Push.
+
+```json
+{ "fill": { "position": [50, 30, 100], "power": 2500, "size": 50, "color": "#0000ff" } }
+```
 
 ### GPU rendering
 
@@ -59,14 +69,14 @@ The direct path and fallback were tested on macOS arm64 using Metal. Direct pres
 cargo test --release --locked --manifest-path native-agent/Cargo.toml --features gpu --bin agentic3d compare_viewports -- --ignored --nocapture
 ```
 
-The hardware test runs Cargo Push and a second version with 96 decorative spheres (276,480 extra triangles). It requires a hardware adapter even when the default player would fall back. Both renderers draw the same 34 poses from tick 0 to 165 in five-tick steps. After the first frame, the test alternates draw order and reports median milliseconds for 33 draws per renderer. Timings include transform preparation, rendering and GPU readback. They exclude startup, physics, HUD, capture and window presentation. The test also compares every foreground pixel and checks the win.
+The hardware test runs Cargo Push and a second version with the blue fill above and 96 decorative spheres (276,480 extra triangles). It requires a hardware adapter even when the default player would fall back. Both renderers draw the same 34 poses from tick 0 to 165 in five-tick steps. After the first frame, the test alternates draw order and reports median milliseconds for 33 draws per renderer. Timings include transform preparation, rendering and GPU readback. They exclude startup, physics, HUD, capture and window presentation. The test also compares every foreground pixel and checks the win.
 
 One local release run at 960 × 640 on Apple M5 Max with Metal produced the following results.
 
 | Scene | CPU median | GPU median | Worst frame mean absolute RGB difference (0–255) |
 |---|---:|---:|---:|
-| Cargo Push | 6.569 ms | 1.403 ms | 1.069 |
-| Cargo Push with 96 spheres | 27.434 ms | 2.738 ms | 3.185 |
+| Cargo Push | 6.586 ms | 1.413 ms | 0.884 |
+| Cargo Push with 96 spheres and blue fill | 31.923 ms | 4.019 ms | 2.803 |
 
 Visual differences are expected at silhouettes, highlights and shadow edges. These figures describe this viewport on this machine. Other adapters, scenes and end-to-end game performance need separate measurements.
 

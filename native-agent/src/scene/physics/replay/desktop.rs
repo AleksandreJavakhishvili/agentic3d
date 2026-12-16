@@ -255,6 +255,46 @@ mod tests {
         assert!(start == view.pixels);
     }
 
+    fn blue_fill(power: u32) -> Value {
+        json!({"position":[50,30,100],"power":power,"size":50,"color":"#0000ff"})
+    }
+    #[test]
+    fn fill_preserves_other_channels_and_lights_key_shadows() {
+        let mut source: Value =
+            serde_json::from_str(include_str!("../../../../../examples/cargo-push.json")).unwrap();
+        let render = |source: &Value| {
+            let (scene, game) = load(source.clone()).unwrap();
+            let session = Session::new(&scene, &game, 1).unwrap();
+            let mut view = View::new(&scene).unwrap();
+            view.draw(&session.run.names, &session.run.world).unwrap();
+            view.pixels
+        };
+        let key = render(&source);
+        source["lights"]["fill"] = blue_fill(0);
+        assert!(key == render(&source));
+        source["lights"]["fill"] = blue_fill(2500);
+        let both = render(&source);
+        source["lights"]["key"]["power"] = json!(0);
+        source["lights"]["fill"] = blue_fill(0);
+        let ambient = render(&source);
+        let mut in_shadow = 0;
+        let mut in_light = 0;
+        for ((a, b), c) in key.into_iter().zip(both).zip(ambient) {
+            assert_eq!(a >> 8, b >> 8);
+            if (b & 255) > (a & 255) + 10 {
+                if a == c {
+                    in_shadow += 1;
+                } else {
+                    in_light += 1;
+                }
+            }
+        }
+        assert!(
+            in_shadow > 100 && in_light > 10000,
+            "{in_shadow} {in_light}"
+        );
+    }
+
     #[cfg(feature = "gpu")]
     #[test]
     #[ignore = "requires a hardware graphics adapter"]
@@ -263,6 +303,9 @@ mod tests {
             let mut source: Value =
                 serde_json::from_str(include_str!("../../../../../examples/cargo-push.json"))
                     .unwrap();
+            if count > 0 {
+                source["lights"]["fill"] = blue_fill(2500);
+            }
             for i in 0..count {
                 let x = (i % 16) as f64 * 7.5 - 56.25;
                 let y = if i < 48 { -25. } else { 13. } + ((i / 16) % 3) as f64 * 6.;
