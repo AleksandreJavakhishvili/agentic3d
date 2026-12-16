@@ -18,22 +18,47 @@ pub struct PlatformPath {
     pub poses: Vec<PlatformPose>,
 }
 impl PlatformPose {
-    fn apply(self, b: &mut Rigid) -> Result<()> {
+    fn validate(self) -> Result<()> {
         let q2 = self.orientation.iter().map(|x| x * x).sum::<f64>();
         if !(length(self.position).is_finite() && (q2 - 1.).abs() < 1e-6) {
             return Err("Invalid platform pose");
         }
+        Ok(())
+    }
+    fn apply(self, b: &mut Rigid) -> Result<()> {
+        self.validate()?;
         b.body.position = self.position;
         b.body.orientation = self.orientation;
         Ok(())
     }
 }
 impl World {
-    pub fn move_platform(&mut self, id: usize, pose: PlatformPose) -> Result<()> {
-        if id >= self.fixed || self.spawns.contains_key(&id) || self.fixed != self.bodies.len() {
-            return Err("Expected a solid platform in a walking world");
+    /// Prescribe a constant twist for the next interval. The body remains
+    /// infinite mass, so impulses can change only its contact partners.
+    pub fn drive_platform(&mut self, id: usize, end: PlatformPose, h: f64) -> Result<()> {
+        if !(h.is_finite() && h > 0.) {
+            return Err("Invalid drive interval");
         }
-        pose.apply(&mut self.bodies[id])
+        end.validate()?;
+        let body = &mut self.platform(id)?.body;
+        let start = *body;
+        let v = scale(sub(end.position, start.position), 1. / h);
+        let spin = short_arc_spin(start.orientation, end.orientation, h).1;
+        if !length(v).is_finite() || !length(spin).is_finite() {
+            return Err("Invalid drive speed");
+        }
+        body.velocity = v;
+        body.spin = spin;
+        Ok(())
+    }
+    fn platform(&mut self, id: usize) -> Result<&mut Rigid> {
+        if id >= self.fixed || self.spawns.contains_key(&id) || self.bodies[id].sensor {
+            return Err("Expected a solid platform");
+        }
+        Ok(&mut self.bodies[id])
+    }
+    pub fn move_platform(&mut self, id: usize, pose: PlatformPose) -> Result<()> {
+        pose.apply(self.platform(id)?)
     }
 }
 

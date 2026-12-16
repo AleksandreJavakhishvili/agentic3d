@@ -393,7 +393,10 @@ impl Config {
             .enumerate()
             .filter_map(|(i, &n)| self.bodies[n].walk.is_some().then_some(i))
             .collect();
-        let mut world = World::with_walkers(bodies, self.gravity, self.timing.is_some(), &walkers)?;
+        // A prescribed driver can cross a stationary body within one step.
+        // Its speed is independent of the dynamic CCD subdivision schedule.
+        let entry = self.timing.is_some() || (scene.animation.is_some() && walkers.is_empty());
+        let mut world = World::with_walkers(bodies, self.gravity, entry, &walkers)?;
         for (i, &name) in names.iter().enumerate() {
             layers.apply(&mut world, i, &self.bodies[name], None)?;
             if self.bodies[name].contact_surface.is_some() {
@@ -557,13 +560,18 @@ impl<'a> Run<'a> {
         let mut contacts = BTreeSet::new();
         self.impacts.hits.clear();
         for local in 0..self.config.substeps {
-            self.walk_interval((tick - 1) * self.substeps() + u64::from(local))?;
-            self.step_interval(tick, local)?;
-            for (a, b) in self.world.contacts() {
-                let mut pair = [self.names[a], self.names[b]];
-                pair.sort();
-                contacts.insert(pair);
-            }
+            self.intervals(
+                (tick - 1) * self.substeps() + u64::from(local),
+                |run, left, right| {
+                    run.step_interval(tick, local, left, right)?;
+                    for (a, b) in run.world.contacts() {
+                        let mut pair = [run.names[a], run.names[b]];
+                        pair.sort();
+                        contacts.insert(pair);
+                    }
+                    Ok(())
+                },
+            )?;
         }
         Ok(contacts)
     }

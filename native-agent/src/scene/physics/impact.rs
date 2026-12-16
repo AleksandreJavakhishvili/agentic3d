@@ -160,23 +160,32 @@ impl Recorder {
 }
 
 impl super::Run<'_> {
-    pub(super) fn step_interval(&mut self, tick: u64, local: u8) -> Result<(), &'static str> {
+    pub(super) fn step_interval(
+        &mut self,
+        tick: u64,
+        local: u8,
+        left: f64,
+        right: f64,
+    ) -> Result<(), &'static str> {
         let n = self.names.len();
+        let duration = self.h * (right - left);
         let observe = |w: &World, fraction| {
             super::budget(w, n)?;
-            self.sensors.sample(w, local + 1, fraction == 1.)
+            self.sensors
+                .sample(w, local + 1, right == 1. && fraction == 1.)
         };
         if self.impacts.rules.is_empty() && self.impacts.log.is_none() {
-            return self.world.step_observed(self.h, observe);
+            return self.world.step_observed(duration, observe);
         }
         let count = self.config.substeps;
         let index = (tick - 1) * u64::from(count) + u64::from(local);
         self.world.step_reporting(
-            self.h,
+            duration,
             observe,
             Some(&mut |impact| {
-                let fraction = (f64::from(local) + impact.within) / f64::from(count);
-                let seconds = (index as f64 + impact.within) * self.h;
+                let within = left + (right - left) * impact.within;
+                let fraction = (f64::from(local) + within) / f64::from(count);
+                let seconds = (index as f64 + within) * self.h;
                 self.impacts.record(
                     Hit {
                         tick,

@@ -57,7 +57,7 @@ pub(crate) struct State {
     blocked: bool,
 }
 impl Run<'_> {
-    pub(crate) fn walk_interval(&mut self, index: u64) -> Result<(), &'static str> {
+    pub(super) fn walk_interval(&mut self, index: u64) -> Result<(), &'static str> {
         let local = (index % self.substeps()) as u8;
         if self.timeline.is_none() {
             return self.segment(local, true, self.h, &[]);

@@ -235,9 +235,11 @@ pub(super) fn encode(
                 if i % substeps == 0 {
                     run.prepare_tick(1 + i / substeps)?
                 }
-                run.walk_interval(i)?;
-                run.world.step_observed(run.h, |world, fraction| {
-                    record(world, (i as f64 + fraction) * run.h)
+                run.intervals(i, |run, left, right| {
+                    run.world
+                        .step_observed(run.h * (right - left), |world, fraction| {
+                            record(world, (i as f64 + left + (right - left) * fraction) * run.h)
+                        })
                 })?;
             }
             let input = buffer.motion_stream(&times, 1);

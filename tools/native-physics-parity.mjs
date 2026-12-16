@@ -62,7 +62,7 @@ function compareImpact(actual, expected) {
 async function checkClip(asset, scene, result) {
   const gltf = await loadGlb(asset)
   const [clip] = gltf.animations
-  const moving = Object.values(scene.physics.bodies).filter((b) => b.type === 'dynamic')
+  const moving = Object.values(scene.physics.bodies).filter((b) => b.type !== 'fixed')
   assert.equal(clip.tracks.length, moving.length * 2)
   for (const track of clip.tracks) assert.equal(track.times.length, result.diagnostics.substeps + 1)
   const mixer = new AnimationMixer(gltf.scene)
@@ -328,6 +328,20 @@ try {
     if (timing) scene.physics.contactTiming = timing
     await check(scene, 90)
   }
+  // Independent playback must preserve both the hit and the reversal,
+  // even though the paddle returns to its starting pose within a tick.
+  const paddle = JSON.parse(readFileSync(new URL('../verification/paddle.json', import.meta.url)))
+  base = run('replace', { base, label: paddle.name, scene: paddle, select: [] }).revision
+  const driven = run('simulate', { revision: base, steps: 1, stride: 1 })
+  const pose = (x) => ({ centerMm: [x, 0, 5], orientation: [0, 0, 0, 1] })
+  await checkClip(run('export_glb', { motion: { steps: 1 } }).asset, paddle, {
+    diagnostics: driven.diagnostics,
+    frames: [
+      { time: 0.005, motion: { gate: pose(5), pip: pose(8) } },
+      { time: 0.01, motion: { gate: pose(10), pip: pose(18) } },
+      { time: 0.02, motion: { gate: pose(0), pip: pose(38) } },
+    ],
+  })
   const fast = structuredClone(tray)
   fast.physics.gravity = [0, 0, 0]
   fast.physics.substeps = 1

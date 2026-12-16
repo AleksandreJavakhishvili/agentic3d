@@ -687,6 +687,14 @@ This shorter path checks six collider pairs. Only `status: "separated"` reports 
 
 The second pass uses the same pose, filters and compound members. It first tries the axis between centers at closest approach, then examines support planes from both directions of travel and their transverse projections. For each candidate axis, subtract the target's maximum projection from the probe's minimum projection at both endpoints, including any margin. The smaller result, reduced by a floating-point allowance, bounds separation along the entire segment because the translation is linear. The smallest reported bound need not identify the geometrically closest object. Each pair may use a different axis. The result covers the current fixed orientations and target poses only.
 
+## Driven contacts
+
+The standalone Rust host drives animated boxes, spheres and cylinders with prescribed linear and angular velocities. The driver has infinite mass. The solver uses velocity at the contact point, including angular velocity crossed with the offset from the center. In animated dynamic scenes the host uses entry timing with CCD by default. Disabling CCD can miss fast impacts. Use primitive colliders and keep walking controllers and triangle surfaces out of these scenes.
+
+Keys and loop boundaries divide the physics substep. The solver uses a constant velocity and shortest quaternion arc per segment, subdividing long authored turns to preserve revolutions. Impact timestamps refer to the original tick. Curved tracks are approximations. Increase substeps for easing and compound rotations. Use continuous paths with matching loop endpoints because abrupt changes can sweep the collider rapidly across the scene.
+
+[Return paddle](../native-agent/README.md#drive-a-rigid-body) has a 5 mm gap and 1000 mm/s approach speed. With restitution one and a stationary 1 kg marble the impulse is 2000 kg·mm/s. The marble travels 30 mm in the remaining 15 ms. The [CLI test](../native-agent/tests/stdio.rs) also rotates the paddle through 90° and 360°. At radius 8 mm, first contact occurs when 8 cos(θ) = 3 mm. The predicted closing speed is √55 times angular speed in radians per second. The [GLB test](../tools/native-physics-parity.mjs) checks both objects at impact, reversal and tick end in an independent player.
+
 ## Walking characters
 
 The SDK uses one [Rust movement controller](../portable/rigid/src/walk.rs) for native and Rapier worlds. It handles analog movement, ramp following, wall slides, clearance above steps, jump arcs, ceiling hits, steep descents and ground snapping. Ballistic jumps split at the apex and fall for the remaining time after a ceiling hit. The legacy semi-implicit mode remains available for older recordings.

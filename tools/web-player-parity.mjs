@@ -224,11 +224,14 @@ try {
     const asset = JSON.parse(sweep.content[0].text).asset
     await page.goto(pathToFileURL(asset).href + (gpu ? '' : '?renderer=cpu'))
     await page.waitForFunction(() => window.agentic3d?.replay !== undefined)
+    assert.equal(await page.evaluate(() => window.agentic3d.renderer), gpu ? 'webgpu' : 'cpu')
     const first = await page.evaluate((runs) => window.agentic3d.replay(runs), inputs)
     assert.equal(first.status, status)
     if (status === 'won') assert.equal(first.score, 1)
     return first
   }
+  const paddle = await playFixture(read('verification/paddle.json'), 1, 'playing')
+  assert.ok(Math.abs(paddle.centersMm.pip[0] - 38) < 1e-8)
   const deck = await playFixture(turningBridge([-50, 0, 5]), 60, 'playing')
   assert.equal(deck.characters.pip.groundTriangle, 0)
   assert.ok(Math.abs(deck.centersMm.pip[1] + 50) < 1e-7)

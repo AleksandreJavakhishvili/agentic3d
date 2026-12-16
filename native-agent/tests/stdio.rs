@@ -1341,3 +1341,48 @@ fn moving_mesh_preserves_offset_and_floor_under_overhang() {
     }
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn driven_contacts_match_linear_and_angular_impact_equations() {
+    let home = workspace();
+    let mut scene: Value =
+        serde_json::from_str(include_str!("../../verification/paddle.json")).unwrap();
+    let trace = |scene: &Value| {
+        let args = json!({"scene":scene,"inputs":[{"x":0,"y":0,"ticks":1}],
+            "trace":{"watch":["pip","gate"],"stride":1,"impactLog":{"limit":5}}});
+        serde_json::from_str::<Value>(&run(&home, &["replay_game", "-"], &args.to_string()))
+            .unwrap()
+    };
+    let close = |v: &Value, expected: f64| {
+        assert!(
+            (v.as_f64().unwrap() - expected).abs() < 1e-7,
+            "{v} vs {expected}"
+        )
+    };
+    // 5 mm gap, paddle moving at 1000 mm/s. At perfect restitution
+    // the marble leaves at twice that speed with 15 ms still to travel.
+    for steps in [1, 3, 8] {
+        scene["physics"]["substeps"] = json!(steps);
+        let out = trace(&scene);
+        let hit = &out["impactLog"]["events"][0];
+        close(&hit["seconds"], 0.005);
+        close(&hit["fraction"], 0.25);
+        close(&hit["normalImpulseKgMmS"], 2000.);
+        close(&out["samples"][1]["objects"]["pip"]["matrix"][12], 38.);
+        close(&out["samples"][1]["objects"]["gate"]["matrix"][12], 0.);
+    }
+    // Distance to the rotating center plane is 8 cos(theta).
+    // First contact at 3 mm gives a perpendicular lever arm sqrt(55).
+    scene["physics"]["substeps"] = json!(1);
+    for degrees in [90., 360.] {
+        scene["animation"]["tracks"][0] = json!({"target":"parts.gate.rotation","keys":[
+            {"time":0,"value":[0,0,0]},{"time":0.02,"value":[0,0,degrees]}]});
+        let out = trace(&scene);
+        let hit = &out["impactLog"]["events"][0];
+        let omega = f64::to_radians(degrees) / 0.02;
+        close(&hit["seconds"], (3_f64 / 8.).acos() / omega);
+        close(&hit["closingMmS"], 55_f64.sqrt() * omega);
+        close(&hit["normalImpulseKgMmS"], 2. * 55_f64.sqrt() * omega);
+    }
+    std::fs::remove_dir_all(home).unwrap();
+}

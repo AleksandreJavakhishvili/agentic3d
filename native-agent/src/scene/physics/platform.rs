@@ -1,4 +1,4 @@
-//! Bind authored rigid tracks once. Walking segments split at key reversals
+//! Bind authored rigid tracks once. Motion segments split at key reversals
 //! and loop boundaries, without repeating a jump press inside a substep.
 use super::{quaternion, Config, Scene, Vector, World};
 use crate::scene::animation::{Channel, Clip, Track};
@@ -49,8 +49,13 @@ impl<'a> Timeline<'a> {
             }
             return Ok(None);
         };
-        if config.bodies.values().any(|b| b.kind == "dynamic") {
-            return Err("Animated platforms require a walking world".into());
+        if config.bodies.values().any(|b| b.kind == "dynamic")
+            && config
+                .bodies
+                .values()
+                .any(|b| b.walk.is_some() || b.contact_surface.is_some())
+        {
+            return Err("Animated dynamic worlds require primitive solids without walkers".into());
         }
         let mut bindings = BTreeMap::new();
         let mut keys = vec![0.];
@@ -131,11 +136,11 @@ impl<'a> Timeline<'a> {
         cuts.push(end);
         Ok(cuts)
     }
-    pub fn paths(&self, a: f64, b: f64) -> Result<Vec<PlatformPath>, &'static str> {
-        let mut paths = Vec::with_capacity(self.bindings.len());
+    fn counts(&self, a: f64, b: f64) -> Result<Vec<usize>, &'static str> {
+        let mut counts = Vec::with_capacity(self.bindings.len());
         let mut budget = 4096usize;
         let time = |t| self.clip.time(t);
-        for (&id, binding) in &self.bindings {
+        for binding in self.bindings.values() {
             // Sample inside the interval to distinguish full revolutions
             // from stationary endpoints and discontinuous step keys.
             let mut count = 1;
@@ -162,6 +167,14 @@ impl<'a> Timeline<'a> {
             budget = budget
                 .checked_sub(count)
                 .ok_or("Platform rotation budget exceeded")?;
+            counts.push(count);
+        }
+        Ok(counts)
+    }
+    pub fn paths(&self, a: f64, b: f64) -> Result<Vec<PlatformPath>, &'static str> {
+        let mut paths = Vec::with_capacity(self.bindings.len());
+        let time = |t| self.clip.time(t);
+        for ((&id, binding), count) in self.bindings.iter().zip(self.counts(a, b)?) {
             let poses = (1..=count)
                 .map(|i| {
                     binding.pose(time(if i == count {
@@ -174,5 +187,54 @@ impl<'a> Timeline<'a> {
             paths.push(PlatformPath { id, poses });
         }
         Ok(paths)
+    }
+}
+
+impl super::Run<'_> {
+    pub(crate) fn intervals(
+        &mut self,
+        index: u64,
+        mut step: impl FnMut(&mut Self, f64, f64) -> Result<(), &'static str>,
+    ) -> Result<(), &'static str> {
+        if self.timeline.is_none() || !self.walkers.is_empty() {
+            self.walk_interval(index)?;
+            return step(self, 0., 1.);
+        }
+        let start = index as f64 * self.h;
+        let end = (index + 1) as f64 * self.h;
+        let mut a = start;
+        let mut left = 0.;
+        for b in self.timeline.as_ref().unwrap().segments(start, end)? {
+            let counts = self.timeline.as_ref().unwrap().counts(a, b)?;
+            // The samples use powers of two. Keep turns below a half
+            // revolution and evaluate every driver on the same clock.
+            let count = (counts.into_iter().max().unwrap_or(1) / 64).max(1);
+            for j in 1..=count {
+                let t = if j == count {
+                    b
+                } else {
+                    a + (b - a) * (j as f64 / count as f64)
+                };
+                let right = (t - start) / (end - start);
+                let timeline = self.timeline.as_ref().unwrap();
+                let time = timeline.clip.time(t);
+                let targets = timeline
+                    .bindings
+                    .iter()
+                    .map(|(&id, b)| (id, b.pose(time)))
+                    .collect::<Vec<_>>();
+                for &(id, pose) in &targets {
+                    self.world
+                        .drive_platform(id, pose, self.h * (right - left))?;
+                }
+                step(self, left, right)?;
+                for (id, pose) in targets {
+                    self.world.move_platform(id, pose)?;
+                }
+                left = right;
+            }
+            a = b;
+        }
+        Ok(())
     }
 }

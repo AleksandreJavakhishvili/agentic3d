@@ -112,7 +112,7 @@ jq --slurpfile replay examples/replays/cargo-push.json \
 
 The tug first contacts the crate at tick 29. At tick 165 the crate touches the dock, scores one point and wins. The result contains `status`, `ticks`, `score`, the last 128 `events` and final body positions in `centersMm`. Setting the recording's x axis to zero leaves the game playing after all 240 ticks.
 
-The standalone player accepts native rigid assemblies with a dynamic or walking player. Only walking worlds support [animated platforms](#ride-a-moving-platform). It accepts `mode`, `player`, `instructions`, `goal`, `entities`, `rules`, `follow` and `invisibleMeshes`. Each dynamic entity can have a directional controller. Every controller receives the same input. Use 1–10,000 ticks total and 1–600 per input run. An optional boolean `action` triggers on a new press. Contact rules fire when a pair first touches, and timer rules fire on multiples of their period.
+The standalone player accepts native rigid assemblies with a dynamic or walking player. Animated platforms can [carry walkers](#ride-a-moving-platform) or [drive rigid bodies](#drive-a-rigid-body). It accepts `mode`, `player`, `instructions`, `goal`, `entities`, `rules`, `follow` and `invisibleMeshes`. Each dynamic entity can have a directional controller. Every controller receives the same input. Use 1–10,000 ticks total and 1–600 per input run. An optional boolean `action` triggers on a new press. Contact rules fire when a pair first touches, and timer rules fire on multiples of their period.
 
 Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, collisions, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, other actions and vehicle controllers.
 
@@ -264,6 +264,17 @@ Ticks 49–67 win at all four resolutions. The selected press at tick 58 reaches
 
 The standalone controller sweeps against primitive poses at the start of each walking update. Moving characters resolve in body order. Dynamic bodies see the updated character as an immovable obstacle during integration. Use the SDK for animated platform transport and platform pushes.
 
+### Drive a rigid body
+
+Animate the position or rotation of a solid root primitive with a kinematic body. Give its collision partner a dynamic body with CCD enabled. The Rust player, simulation command and physics GLB exporter share the same stepping code. Use the [return paddle](../verification/paddle.json) to check the first impact.
+
+```sh
+jq '{scene:.,inputs:[{ticks:1,x:0,y:0}],trace:{watch:["pip","gate"],stride:1,impactLog:{limit:5}}}' verification/paddle.json |
+  "$agent" replay_game - | jq '{impactLog,final:.samples[-1].objects.pip.matrix[12]}'
+```
+
+The paddle travels 10 mm and returns within one tick. Expect one hit at 0.005 seconds and a final marble center at x = 38 mm. See [driven contacts](../docs/PHYSICS.md#driven-contacts) for timing and limitations.
+
 ### Ride a moving platform
 
 In [Tide Dial](../examples/tide-dial.json) the deck turns a quarter revolution in 90 ticks. The rider stays upright and jumps toward the gem. Run this from the repository root to check the winning tick (123).
@@ -275,7 +286,7 @@ jq --slurpfile scene examples/tide-dial.json '. + {scene:$scene[0]}' examples/re
 
 Give a solid root box, cylinder or sphere a matching kinematic body without `walk`. For an indexed or procedural platform, use [triangle contacts](#move-a-triangle-surface). Animate `parts.ID.position` or `parts.ID.rotation`. Attach decorations as children. The player splits movement at keys and loop boundaries and samples intermediate turns to carry the rider. A replay sample freezes the transforms and removes the tracks.
 
-A platform can translate diagonally and rotate about any axis. A rising flat deck carries the walker sideways for the remaining part of the sweep after landing. For an unobstructed ballistic fall onto a flat lift rising at constant speed, [contact timing](../docs/PHYSICS.md#walking-characters) accounts for gravity and the initial fall speed. The push log measures the upward correction in the landing substep. Later transport counts as riding, so keep substeps fixed when tuning push thresholds. Read the current tick's corrections in `characters[id].pushes`. A blocked correction reports a trapped walker. The standalone player can miss grazing contacts and pushes from a sloped face that translates without rotating. Animated worlds with dynamic bodies still require the SDK.
+A platform can translate diagonally and rotate about any axis. A rising flat deck carries the walker sideways for the remaining part of the sweep after landing. For an unobstructed ballistic fall onto a flat lift rising at constant speed, [contact timing](../docs/PHYSICS.md#walking-characters) accounts for gravity and the initial fall speed. The push log measures the upward correction in the landing substep. Later transport counts as riding, so keep substeps fixed when tuning push thresholds. Read the current tick's corrections in `characters[id].pushes`. A blocked correction reports a trapped walker. The standalone player can miss grazing contacts and pushes from a sloped face that translates without rotating. Use separate scenes for animated walkers and animated rigid body experiments.
 
 [The swing gate test](../verification/swing-gate.json) turns 360 degrees in one tick. Looking at the final gate alone would miss the entire collision. The solver samples yaw at most half a degree apart and shortens the intervals further based on obstacle travel and walker size. This approximation can miss grazing contacts. It rejects more than 4,096 rotation samples per obstacle and movement segment.
 

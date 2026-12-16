@@ -145,6 +145,14 @@ impl Rigid {
     }
     fn advance(&mut self, h: f64) {
         let b = &mut self.body;
+        if self.inverse == 0. {
+            self.travel = scale(b.velocity, h);
+            b.position = add(b.position, self.travel, 1.);
+            if b.spin != [0.; 3] {
+                b.orientation = motion::normalize(motion::turn(b.orientation, b.spin, h));
+            }
+            return;
+        }
         let mut s = [0.; 26];
         s[0] = 1.;
         s[1..4].copy_from_slice(&b.position);
@@ -528,7 +536,12 @@ impl World {
             b.endpoint(&mut frame[4 + BODY * side..4 + BODY * (side + 1)]);
         }
         let b = &self.bodies[j];
-        if b.inverse == 0. && b.body.shape == Shape::Box && !self.bodies[i].constrained {
+        if b.inverse == 0.
+            && b.body.velocity == [0.; 3]
+            && b.body.spin == [0.; 3]
+            && b.body.shape == Shape::Box
+            && !self.bodies[i].constrained
+        {
             policy[20] = match self.bodies[i].body.shape {
                 Shape::Sphere if mu > 0. && self.bodies[i].moment == [0.; 3] => 1.,
                 Shape::Cylinder => 2.,
@@ -658,7 +671,7 @@ impl World {
         let n = self.bodies.len();
         let fixed = self.fixed;
         self.stats.substeps += 1;
-        for b in &mut self.bodies[fixed..] {
+        for b in &mut self.bodies {
             if b.enabled {
                 b.advance(h);
             }

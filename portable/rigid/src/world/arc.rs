@@ -34,7 +34,12 @@ impl Bounds {
         s[..4].copy_from_slice(&b.body.orientation);
         s[4..7].copy_from_slice(&w);
         s[7..10].copy_from_slice(&b.moment);
-        let (speed, angular) = motion::bounds::bounds(&b.props, &s, h);
+        let (speed, angular) = if b.inverse == 0. {
+            let angle = length(w) * h;
+            (angle, angle * angle)
+        } else {
+            motion::bounds::bounds(&b.props, &s, h)
+        };
         out.speed = if entry && speed * b.bound < 1e-10 {
             0.
         } else {
@@ -119,7 +124,7 @@ impl Search<'_> {
     fn sample(&self, t: f64) -> Result<Sample> {
         let at = |body: &Rigid| {
             let mut probe = body.clone();
-            if t > 0. && probe.inverse > 0. {
+            if t > 0. {
                 probe.advance(t * self.h)
             }
             probe.body
