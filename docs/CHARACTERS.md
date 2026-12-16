@@ -2,6 +2,22 @@
 
 Use the shared builders in `src/characters` for anatomy. Keep proportions, pose, clothing, face and presentation in the model file. [Ringside](../examples/ringside-model.ts) builds two fighters with different poses from the same functions.
 
+## Attach existing parts
+
+Use `bind_parts` to make rigid details follow a parent. The command reads the authored rest transforms, converts them into the new parent's frame and checks world-space vertex drift before proposing an edit.
+
+```ts
+const { revision } = await studio.call('inspect', { select: [] })
+const proposal = await studio.call('bind_parts', {
+  revision, parent: 'head', children: ['hat', 'visor', 'badge'],
+})
+await studio.call('edit', { base: revision, label: 'Attach hat', changes: proposal.changes })
+```
+
+Use `parent: null` to detach into world space. The SDK offers `bindParts(evaluate(scene), { parent, children })`. Each selected part becomes a direct child. To keep a nested group intact, select its root alone. A batch accepts up to 256 authored parts and rejects cycles, direct child transform tracks and rest drift above 0.000001 mm. Parent dimensions affect its own mesh only. Changing the parent changes the inherited motion. The check covers the selected parts at rest, so verify the final animation separately.
+
+The [Pip head turn](../benchmarks/pip/README.md#head-turn-and-support-benchmark) checks 61 attachments during GLB playback and tests timing corrections against a grip limit.
+
 ## Build a static arm
 
 Call `character_arm` from the CLI, MCP or SDK. Use the revision from `inspect`, a fresh name and a material in the current project. This example assumes a project with a clay material such as [Twin wedges](../examples/mesh.json).

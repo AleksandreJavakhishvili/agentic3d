@@ -213,3 +213,29 @@ Run `node --import tsx benchmarks/pip/round4/stance.ts` on a Metal ray-tracing M
 The [support tool](../../docs/MODELING.md#check-and-seat-supports) found both boots 0.025 mm below the 0.29 mm pedestal plane. With a 0.001 mm tolerance and an assumed load at XY (0, 0), vertical seating alone gave a −0.0961 mm edge margin. A common horizontal shift of approximately (−0.02648, 0.11305) mm yielded the requested 0.02 mm margin with zero clearance. All eight boot-to-leg and boot-to-toe surface gaps were within 0.001 mm. The assumed load is illustrative. This test evaluates placement and leaves the sole geometry unchanged.
 
 [Round seven](round7/README.md) compares fresh scripts with blind reviews in both orders and separate artist usage counters.
+
+## Head turn and support benchmark
+
+![Pip before, during and after the turn](turn/preview.jpg)
+
+[Movie](turn/turn.mp4) · [Measurements](turn/report.json) · [Lean sample hashes](turn/evidence.json) · [Reproduction script](turn.mjs)
+
+This separate follow-up starts from the round 3 Agentic3D scene. The script binds 61 face, ear and uniform components to the head, raises each boot by 0.37 mm to clear the pedestal and adds two flat pads. An authored turn moves from −8° to 38° of yaw in 100 ms, then eases back. The original one-shot stills and scores remain unchanged.
+
+| Timing strategy | Duration | Source failures at 96 Hz | Refined failures at 192 Hz |
+|---|---:|---:|---:|
+| Authored | 1.5 s | 5 | 10 |
+| Uniform stretch | 1.5625 s | 4 | 8 |
+| Local stretch around first failure | 1.5625 s | 0 | 0 |
+
+The original failed on twist at 0.385417 s. The local search stretched a 250 ms interval by 25% after a 12.5% increase failed. Both 96 and 120 fps bakes then passed. The selected 96 fps GLB held all 130 pad points within 0.001 mm and passed the support checks at 48, 96 and 120.32 Hz. A separate Three.js player measured all attachments relative to the head at 376 instants, including between keys. Peak drift was below 0.000001 mm. The uniform candidate failed before export.
+
+The assumed 60 g head uses uniform ellipsoid inertia and the remaining 40 g acts at the torso center. The horizontal support model uses a shared friction coefficient of 0.35. Lean checks the first failed source instant and the corresponding corrected pose from neighboring samples. These checks depend on the supplied masses, geometry and motion. They do not establish continuous stability, neck torque, collision clearance or real-world performance.
+
+Run from studio after the rigid build. Omit the optional flags to skip the local Lean installation and movie renderer.
+
+```sh
+AGENTIC3D_HOME=$(mktemp -d) node --import tsx benchmarks/pip/turn.mjs "../Pip turn" --lean --movie
+```
+
+The output includes the editable project, baked GLB, both searches, a force scrubber and measurements. With Lean enabled, it also includes standalone proofs and their input packets.

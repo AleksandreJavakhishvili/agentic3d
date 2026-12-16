@@ -1,0 +1,20 @@
+[
+  {
+    "label": "original",
+    "t": 0.3854166666666667,
+    "passed": false,
+    "failures": [
+      "twist"
+    ],
+    "sha256": "19e5d5f8bcf9463748ba09f829c4b3d0556eb844c0155bc191d15d3b039537dd",
+    "leanSha256": "632a66df5c4ef473a8771df6a5b2f08594f937e55f011da0c8d63961ea024bd6"
+  },
+  {
+    "label": "corrected",
+    "t": 0.4166666666666667,
+    "passed": true,
+    "failures": [],
+    "sha256": "7617c3c97c71c956a54a5fc8d6a501a2a77f3a38869a4cbf1e3a427218cf7860",
+    "leanSha256": "1df8985ab77770af562b9f615e9bd5222c16226c340ec950fb2109193682de1e"
+  }
+]

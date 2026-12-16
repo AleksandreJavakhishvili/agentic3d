@@ -1,3 +1,4 @@
+import { bindParts, bindPartsShape } from './bind-parts.js'
 import { balanceExport, balanceExportShape } from './balance-export.js'
 import { fitContacts, fitContactsShape } from './characters/fit-contacts.js'
 import { auditGlbTrajectory, trajectoryShape } from './trajectory.js'
@@ -778,6 +779,14 @@ export const commands = {
       const record = store.get(a.revision)
       const scene = variant(record.scene, a.changes)
       return { revision: record.revision, bodies: inspectMass(evaluate(scene), a.bodies) }
+    },
+  ),
+  bind_parts: command(
+    'Attach authored parts to a parent or detach them with null. Preserve rest poses and check vertex drift before returning an edit. Existing child transform tracks must be removed first.',
+    { ...read, ...bindPartsShape },
+    (store, { revision, ...input }) => {
+      const record = store.get(revision)
+      return { revision: record.revision, ...bindParts(evaluate(record.scene), input) }
     },
   ),
   fit_contacts: command(

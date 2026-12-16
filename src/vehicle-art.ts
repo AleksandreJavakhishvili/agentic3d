@@ -1,4 +1,5 @@
-import { Euler, Matrix4, Vector3 } from 'three'
+import { rotationDegrees } from './pose.js'
+import { Matrix4, Vector3 } from 'three'
 import { poseSampler } from './animated-pose.js'
 import { expandedParts } from './game/prefabs.js'
 import { id, sceneSchema } from './schema.js'
@@ -161,7 +162,6 @@ export function attachVehicleArt(course: unknown, assembly: unknown, options: Ve
     const position = new Vector3().setFromMatrixPosition(matrix).multiplyScalar(scale)
     if (!child) position.add(offset)
     if (!root) position.z += bodyLift
-    const { x, y, z } = new Euler().setFromRotationMatrix(matrix)
     parts[name] = {
       ...part,
       ...(part.asset && { asset: prefix + part.asset }),
@@ -169,7 +169,7 @@ export function attachVehicleArt(course: unknown, assembly: unknown, options: Ve
       material: materialPrefix + part.material,
       position: position.toArray(),
       dimensions: new Vector3(...part.dimensions).multiplyScalar(scale).toArray(),
-      rotation: [(x * 180) / Math.PI, (y * 180) / Math.PI, (z * 180) / Math.PI],
+      rotation: rotationDegrees(matrix),
     }
   }
   if (options.hideChassis) {

@@ -1,0 +1,30 @@
+{
+  "restDriftMm": 3.552713678800501e-15,
+  "attachmentCount": 61,
+  "contactPins": 130,
+  "samples": 376,
+  "maxDriftMm": 1.2821931812016153e-7,
+  "maxAngleRad": 4.2146848510894035e-8,
+  "turnRad": 0.6652099856931465,
+  "uniform": false,
+  "local": true,
+  "duration": 1.5625,
+  "observations": [
+    {
+      "hz": 48,
+      "samples": 74,
+      "minMarginMm": 2.8738226537243143
+    },
+    {
+      "hz": 96,
+      "samples": 149,
+      "minMarginMm": 2.859319608254683
+    },
+    {
+      "hz": 120.32,
+      "samples": 187,
+      "minMarginMm": 2.8683795884070964
+    }
+  ],
+  "sha256": "4abc9fc2d63ae988d4feb0af57d7e696f8a3ecbcc0d752de75dc768f503d808e"
+}
