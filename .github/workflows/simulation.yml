@@ -29,7 +29,7 @@ jobs:
       - run: cargo test --locked --manifest-path portable/rigid/Cargo.toml --target-dir portable/target --lib
       - run: node --import tsx --test tests/rigid-rust.test.ts tests/generated-geometry.test.ts tests/ring.test.ts tests/diamond-cuts.test.ts
       - run: node --import tsx benchmarks/physics/projection-parity.mjs
-      - run: node --import tsx --test tests/mount.test.ts tests/joint-refinement.test.ts tests/joint-projection.test.ts tests/joint-residual.test.ts
+      - run: node --import tsx --test tests/mount.test.ts tests/motor-travel.test.ts tests/joint-refinement.test.ts tests/joint-projection.test.ts tests/joint-residual.test.ts
       - run: node --import tsx --test tests/mesh-contact.test.ts tests/mesh-crossing.test.ts tests/terrain-grid.test.ts
       - run: node --import tsx benchmarks/physics/rigid-boxes.mjs
       - run: node --import tsx benchmarks/physics/rigid-spheres.mjs

@@ -385,7 +385,7 @@ Against the saved previous addon and host, all 633 steps across 15 contact cases
 
 ## Coupled velocity correction
 
-The production `joint_v4` binding runs the full velocity interval in Rust. After pass 16, the [solver](../portable/rigid/src/joint.rs) groups unresolved rows. The [velocity correction](../portable/rigid/src/joint/velocity.rs) constructs unprojected axes using the same Jacobian helper as pose correction. It maps active contacts into each connected system, solves for motor impulses, stops and friction, and only publishes accepted corrections. Contacts can continue through pass 128 without returning control to the host. Single isolated mounts without contacts use one pass.
+The `joint_v4` binding and its successor `joint_v5` run the full velocity interval in Rust. After pass 16, the [solver](../portable/rigid/src/joint.rs) groups unresolved rows. The [velocity correction](../portable/rigid/src/joint/velocity.rs) constructs unprojected axes using the same Jacobian helper as pose correction. It maps active contacts into each connected system, solves for motor impulses, stops and friction, and only publishes accepted corrections. Contacts can continue through pass 128 without returning control to the host. Single isolated mounts without contacts use one pass.
 
 Relative to v2, contact word 65 marks sustained contact. Joint word 14 requests load feedback instead of carrying a term count. Rust computes the weights from contact axes and the projected drive response in endpoint order. The trailer adds the unscaled impulse cap per joint, 22 inertia fields and a quaternion per body, followed by five output counters for accepted normal and friction groups, peak normal and friction factor entries and friction budget rejections. The older bindings remain available for comparison.
 
@@ -408,6 +408,26 @@ The [timing harness](../benchmarks/physics/joint-refinement.mjs) alternates buil
 | Weighted rotor, 120 ticks | 56.734 / 55.413 / 55.100 | 51.087 / 49.443 / 49.012 |
 
 The prior build matched across 633 contact steps, 480 single-mount reaction records and 1,480 game ticks. Both payload sizes retained 63 normal corrections. Native and Wasm matched across 139 ticks including an oblique frictional impact and a reversing sustained carriage. The [binding test](../tests/joint-refinement.test.ts) checks the reactions against a two-lock momentum balance. These checks cover discrete samples and specific fixtures.
+
+## Motor travel and load projection
+
+The [Rust predictor](../portable/rigid/src/joint/travel.rs) handles implicit, exponential and sustained velocity motors. Each world owns one `travel_v1` packet. Motors run in order so two drives on the same body see one another’s motion. Travel stops account for the half step of external acceleration already included by free integration.
+
+The packet starts with body count, drive count, duration, command and pending duration. It stores 34 values per endpoint, six velocity components per endpoint, nine saved values per endpoint and 32 values per drive. Command 0 saves physical velocities and predicts drift. Command 1 with duration zero restores the exact pre-probe state after a collision query. With the original positive duration it restores linear velocity including applied acceleration and removes the temporary angular impulse at the **new** orientation. A free body carries world angular momentum across the rotation. A body locked to an axis carries the spin increment directly. Nested predictions and unmatched restores fail.
+
+The [tick scheduler](../portable/rigid/src/motion/schedule.rs) uses `schedule_v3`. Each eligible motor sample adds its 22-value drive row, twelve velocity components and twelve load components to the earlier twelve fields. Rust computes projected speed, load and capacity before checking whether the motor can use fewer subdivisions. The [joint solver](../portable/rigid/src/joint.rs) uses `joint_v5`, extending v4 with a preparation flag and six external load components per body. All three paths use one projection formula. Preparation adds half of the external kick, resolves the joint constraints and removes the unconstrained kick before full integration. The host still selects eligible drives and supplies target settings.
+
+Build the addon at `0d922fc` in a separate checkout using the same dependencies. Set `prior` to that checkout and run these checks in the current checkout. The Chrome command also exercises offline playback.
+
+```sh
+npm run rigid:build
+TEST_CHROME=1 node --import tsx --test tests/motor-travel.test.ts tests/motor-resolution.test.ts
+node --import tsx benchmarks/physics/replay-parity.mjs "$prior" --predict
+node --import tsx benchmarks/physics/replay-parity.mjs "$prior"
+node --import tsx benchmarks/physics/projection-parity.mjs
+```
+
+The [direct tests](../tests/motor-travel.test.ts) check load equilibrium, signed saturation, travel limits, consecutive drives, exact rollback and rotated inertia on native and WebAssembly. The [replay harness](../benchmarks/physics/replay-parity.mjs) matched the prior game snapshot at each of 3,188 ticks across three prediction modes. Return Trip won at tick 892 with implicit prediction and 893 with exponential and sustained prediction. Dial Catch won at tick 170 in all three modes. The original three game replays matched over another 1,480 ticks. These fixtures measure replay fidelity. They do not establish a speedup or remove the host from the simulation loop.
 
 ## Coupled motor trials
 

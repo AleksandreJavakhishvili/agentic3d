@@ -200,7 +200,8 @@ export function tickSchedule(
   const header = 16
   const stride = properties + 24
   const offset = header + stride * bodies.length
-  const { packet: p, run } = fixedBatch('schedule_v2', offset + 12 * motors)
+  const motorWidth = 12 + 22 + 24
+  const { packet: p, run } = fixedBatch('schedule_v3', offset + motorWidth * motors)
   p[0] = dt
   p[2] = limit ?? 1
   p[3] = bodies.length
@@ -291,7 +292,7 @@ export function tickSchedule(
         preview.restoreTravel(0)
       }
     }
-    for (let i = 0; i < motors; i++) mounts!.sampleMotor(i, p, offset + 12 * i)
+    for (let i = 0; i < motors; i++) mounts!.sampleMotor(i, p, offset + motorWidth * i)
     command(0)
     if (motors) {
       stats.motorExtraSteps! += p[5] - p[4]

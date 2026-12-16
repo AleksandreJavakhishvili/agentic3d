@@ -112,6 +112,14 @@ fn resume(h: &mut [f64]) -> i32 {
 }
 
 pub fn run(p: &mut [f64]) -> i32 {
+    schedule(p, MOTOR)
+}
+
+// A live sample appends the drive row, two endpoint velocities and loads.
+pub fn run_v3(p: &mut [f64]) -> i32 {
+    schedule(p, MOTOR + 22 + 12 + 12)
+}
+fn schedule(p: &mut [f64], stride: usize) -> i32 {
     if p.len() < HEADER {
         return -1;
     }
@@ -131,7 +139,7 @@ pub fn run(p: &mut [f64]) -> i32 {
         return -1;
     }
     let (bodies, motors) = rows.split_at(n * BODY);
-    if motors.len() % MOTOR != 0 || motors.len() / MOTOR > LIMIT {
+    if motors.len() % stride != 0 || motors.len() / stride > LIMIT {
         return -1;
     }
     let mut minimum = 1_f64;
@@ -151,14 +159,30 @@ pub fn run(p: &mut [f64]) -> i32 {
     }
     let mut divisions = minimum;
     let mut requested = minimum;
-    for m in motors.chunks_exact(MOTOR) {
+    for m in motors.chunks_exact(stride) {
         let rate = m[0].max(m[1].max(0.).sqrt());
         let count = (dt * rate / limit).ceil();
         if count > MAX {
             return -3;
         }
         requested = requested.max(count);
-        if count > divisions && !settled(m, dt) {
+        if count <= divisions {
+            continue;
+        }
+        let mut sample = [0.; MOTOR];
+        sample.copy_from_slice(&m[..MOTOR]);
+        if stride != MOTOR && sample[2] >= 0. {
+            let axis = &m[MOTOR..];
+            if axis[18] <= 0. {
+                return -1;
+            }
+            sample[3] = crate::joint::speed(axis, &axis[22..], &axis[28..]);
+            if sample[6] != 0. {
+                sample[6] = crate::joint::acceleration(axis, &axis[34..], &axis[40..]);
+            }
+            sample[7] *= axis[18];
+        }
+        if !settled(&sample, dt) {
             divisions = count;
         }
     }

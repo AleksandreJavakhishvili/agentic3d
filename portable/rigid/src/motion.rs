@@ -36,6 +36,9 @@ fn tensor(p: &[f64], v: V, inverse: bool) -> V {
         std::array::from_fn(|i| v[i] / p[4 + i])
     }
 }
+pub(super) fn momentum(p: &[f64], q: Q, spin: V) -> V {
+    rotate(q, tensor(p, local(q, spin), false))
+}
 pub(super) fn torque(p: &[f64], q: Q, moment: V) -> V {
     if p[0] == 3. {
         return [0.; 3];
@@ -86,7 +89,7 @@ fn step(p: &[f64], s: &mut [f64], h: f64) {
         let momentum = if p[0] == 1. || locked {
             None
         } else {
-            let l = rotate(q, tensor(p, local(q, spin), false));
+            let l = momentum(p, q, spin);
             let mid = turn(q, spin, h / 2.);
             applied = rotate(mid, tensor(p, local(mid, l), true));
             Some(l)

@@ -451,12 +451,20 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| motion::bounds::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn schedule_v3() -> i32 {
+        PACKET.with_borrow_mut(|p| motion::schedule::run_v3(p))
+    }
+    #[no_mangle]
     pub extern "C" fn schedule_v2() -> i32 {
         PACKET.with_borrow_mut(|p| motion::schedule::run(p))
     }
     #[no_mangle]
     pub extern "C" fn rolling_v3() -> i32 {
         PACKET.with_borrow_mut(|p| motion::rolling::run(p))
+    }
+    #[no_mangle]
+    pub extern "C" fn travel_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| joint::travel::run(p))
     }
     #[no_mangle]
     pub extern "C" fn motion_v1() -> i32 {
@@ -493,6 +501,10 @@ mod solver_wasm {
     #[no_mangle]
     pub extern "C" fn displace_v1() -> i32 {
         PACKET.with_borrow_mut(|p| joint::pose::displace(p))
+    }
+    #[no_mangle]
+    pub extern "C" fn joint_v5() -> i32 {
+        PACKET.with_borrow_mut(|p| joint::run_v5(p))
     }
     #[no_mangle]
     pub extern "C" fn joint_v4() -> i32 {
@@ -966,6 +978,11 @@ pub fn bounds_v1(packet: Packet<'_>) -> i32 {
     motion::bounds::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "schedule_v3")]
+pub fn schedule_v3(packet: Packet<'_>) -> i32 {
+    motion::schedule::run_v3(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "schedule_v2")]
 pub fn schedule_v2(packet: Packet<'_>) -> i32 {
     motion::schedule::run(packet)
@@ -974,6 +991,11 @@ pub fn schedule_v2(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "rolling_v3")]
 pub fn rolling_v3(packet: Packet<'_>) -> i32 {
     motion::rolling::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "travel_v1")]
+pub fn travel_v1(packet: Packet<'_>) -> i32 {
+    joint::travel::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "motion_v1")]
@@ -1031,6 +1053,11 @@ pub fn project_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "displace_v1")]
 pub fn displace_v1(packet: Packet<'_>) -> i32 {
     joint::pose::displace(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "joint_v5")]
+pub fn joint_v5(packet: Packet<'_>) -> i32 {
+    joint::run_v5(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "joint_v4")]

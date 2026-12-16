@@ -64,6 +64,8 @@ type FixedKernel =
   | 'rolling_reference_v1'
   | 'ballistic_v1'
   | 'bounds_v1'
+  | 'travel_v1'
+  | 'schedule_v3'
   | 'schedule_v2'
   | 'path_v1'
   | 'cylinders_v1'
@@ -81,6 +83,7 @@ type Native = Record<FixedKernel, (packet: Float64Array) => number> & {
   coupled_v2: (packet: Float64Array) => number
   coupled_v1: (packet: Float64Array) => number
   displace_v1: (packet: Float64Array) => number
+  joint_v5: (packet: Float64Array) => number
   joint_v4: (packet: Float64Array) => number
   joint_v3: (packet: Float64Array) => number
   joint_v1: (packet: Float64Array) => number
@@ -159,6 +162,7 @@ type VariableKernel =
   | 'joint_v1'
   | 'joint_v2'
   | 'displace_v1'
+  | 'joint_v5'
   | 'joint_v4'
   | 'joint_v3'
   | 'coupled_v1'
