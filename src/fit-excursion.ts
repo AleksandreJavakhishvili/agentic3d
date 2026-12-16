@@ -1,0 +1,224 @@
+import { z } from 'zod'
+import { timeWindow } from './animation-clock.js'
+import { bakeSchema } from './glb-motion.js'
+import { glb, interchangeSchema } from './glb.js'
+import { auditGlbMotion, excursionPoint, playbackShape } from './playback-audit.js'
+import { auditGlbVisibility, visibilityOptions } from './motion-visibility.js'
+import { fixedBatch } from './physics/rigid-runtime.js'
+import { evaluate } from './scene.js'
+import { stageSampler } from './animation.js'
+import type { Scene } from './types.js'
+
+export const fitExcursionShape = {
+  object: excursionPoint.object,
+  vertex: excursionPoint.vertex.default('center'),
+  axis: excursionPoint.axis.default('z'),
+  reference: timeWindow.describe('Unchanged reference interval in seconds.'),
+  window: timeWindow.describe('Edited interval. Both ends must already be keyed on all controls.'),
+  controls: z
+    .array(z.string().regex(/^parts\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.(rotation|position)$/))
+    .min(1)
+    .max(32)
+    .refine((a) => new Set(a).size === a.length, 'Duplicate control'),
+  ratio: z.number().positive().max(4),
+  tolerance: z
+    .number()
+    .nonnegative()
+    .max(1)
+    .default(0.015)
+    .describe('Absolute tolerance on the measured ratio.'),
+  fade: z
+    .number()
+    .min(0)
+    .max(0.5)
+    .default(0.15)
+    .describe('Fraction of the window at each edge over which to fade the correction.'),
+  maxAttempts: z.int().min(1).max(16).default(8),
+  motion: bakeSchema,
+  interchange: interchangeSchema.optional(),
+  geometry: z
+    .strictObject({
+      ...playbackShape,
+      excursions: playbackShape.excursions.unwrap().max(126).default([]),
+    })
+    .optional(),
+  visibility: visibilityOptions.optional(),
+}
+const schema = z.strictObject(fitExcursionShape)
+type Settings = z.output<typeof schema>
+type Animation = NonNullable<Scene['animation']>
+
+function prepare(
+  animation: Animation,
+  { controls, window, fade }: Settings,
+  module?: WebAssembly.Module,
+) {
+  const packet = [1, fade]
+  const tracks = controls.map((target) => {
+    const index = animation.tracks.findIndex((t) => t.target === target)
+    const track = animation.tracks[index]
+    if (!track || track.interpolation === 'bspline' || track.interpolation === 'step')
+      throw Error('Expected a continuous keyed control: ' + target)
+    const keys = track.keys
+    const start = keys.findIndex((k) => k.time === window.start)
+    const end = keys.findIndex((k) => k.time === window.end)
+    if (start < 0 || end - start < 2)
+      throw Error('Need both window anchors and at least one interior key: ' + target)
+    const rotation = target.endsWith('.rotation')
+    packet.push(end - start + 1, Number(rotation))
+    const offset = packet.length
+    for (let i = start; i <= end; i++) {
+      const { time, value } = keys[i]
+      if (typeof value === 'number') throw Error('Expected a vector control')
+      if (
+        rotation &&
+        i > start &&
+        value.some((x, j) => Math.abs(x - packet[packet.length - 3 + j]) > 180)
+      )
+        throw Error('Unwrap or subdivide rotations before fitting: ' + target)
+      packet.push(time, ...value)
+    }
+    return { index, start, end, offset }
+  })
+  const batch = fixedBatch('amplitude_v1', packet.length, module)
+  return (gain: number) => {
+    batch.packet.set(packet)
+    batch.packet[0] = gain
+    if (batch.run()) return null
+    const next = structuredClone(animation)
+    for (const { index, start, end, offset } of tracks) {
+      for (let i = start + 1; i < end; i++) {
+        const k = offset + 4 * (i - start) + 1
+        next.tracks[index].keys[i].value = [batch.packet[k], batch.packet[k + 1], batch.packet[k + 2]]
+      }
+    }
+    return next
+  }
+}
+
+type Attempt = {
+  gain: number
+  ratio: number | null
+  travelMm: number | null
+  passed: boolean
+  reason?: string
+}
+// Probe the proportional estimate first. Refine a measured crossing when
+// possible. Otherwise split an unexplored interval, including nonmonotone rigs.
+function nextGain(trials: Attempt[], target: number) {
+  if (!trials.length) return 1
+  const first = trials[0].ratio!
+  const ordered = trials.slice().sort((a, b) => a.gain - b.gain)
+  const fresh = (n: number) => ordered.every((t) => Math.abs(n - t.gain) > 1e-7)
+  const estimate = first > 0 ? Math.min(4, target / first) : 2
+  if (fresh(estimate)) return estimate
+  const gaps = ordered.slice(1).map((b, i) => ({ a: ordered[i], b }))
+  for (const { a, b } of gaps) {
+    if (a.ratio === null || b.ratio === null || (a.ratio - target) * (b.ratio - target) >= 0) continue
+    const t = (target - a.ratio) / (b.ratio - a.ratio)
+    const guess = a.gain + (b.gain - a.gain) * Math.max(0.1, Math.min(0.9, t))
+    if (fresh(guess)) return guess
+  }
+  for (const n of first > target ? [0, 2, 4] : [2, 4, 0]) if (fresh(n)) return n
+  const { a, b } = gaps.sort((x, y) => y.b.gain - y.a.gain - (x.b.gain - x.a.gain))[0]
+  return (a.gain + b.gain) / 2
+}
+
+export async function fitExcursion(
+  scene: Scene,
+  input: z.input<typeof schema>,
+  module?: WebAssembly.Module,
+) {
+  const settings = schema.parse(input)
+  const {
+    object,
+    axis,
+    vertex,
+    reference,
+    window,
+    motion,
+    interchange,
+    geometry,
+    visibility,
+    ratio,
+    tolerance,
+  } = settings
+  const animation = scene.animation
+  if (!animation || animation.timing) throw Error('Fit an authored clip before retiming')
+  if (window.start < reference.end && reference.start < window.end)
+    throw Error('Keep reference and edit windows disjoint')
+  if (Math.max(reference.end, window.end) > Math.min(animation.duration, motion.duration ?? Infinity))
+    throw Error('Both windows must fit within the exported animation')
+  const adjust = prepare(animation, settings, module)
+  const options = { shot: false, motion, ...(interchange && { interchange }) }
+  const excursions = [reference, window].map((interval) => ({
+    ...interval,
+    object,
+    axis,
+    vertex,
+    minMm: 0,
+    maxMm: Number.MAX_VALUE,
+  }))
+  const trials: Attempt[] = []
+  let referenceMm = 0
+  for (let i = 0; i < settings.maxAttempts; i++) {
+    const gain = nextGain(trials, ratio)
+    const candidate = i ? adjust(gain) : animation
+    if (!candidate) {
+      trials.push({ gain, passed: false, travelMm: null, ratio: null, reason: 'control limits' })
+      continue
+    }
+    const frame = evaluate({ ...scene, animation: candidate })
+    const bytes = await glb(frame, options)
+    const audit = await auditGlbMotion(
+      bytes,
+      { ...geometry, excursions: [...excursions, ...(geometry?.excursions ?? [])] },
+      module,
+    )
+    const [base, travelMm] = audit.results
+      .filter((r) => r.kind === 'excursion')
+      .map((r) => r.excursionMm!)
+    if (!i) {
+      if (base < 1e-6) throw Error('Reference excursion is too small to define a ratio')
+      referenceMm = base
+    }
+    const measured = travelMm / referenceMm
+    const reason =
+      Math.abs(base - referenceMm) > 1e-6
+        ? 'reference changed'
+        : Math.abs(measured - ratio) > tolerance
+          ? 'ratio'
+          : !audit.passed
+            ? 'geometry'
+            : undefined
+    const trial: Attempt = {
+      gain,
+      ratio: measured,
+      travelMm,
+      passed: !reason,
+      ...(reason && { reason }),
+    }
+    trials.push(trial)
+    if (reason) continue
+    let view
+    if (visibility) {
+      const sample = stageSampler(frame.scene)
+      view = await auditGlbVisibility(bytes, visibility, module, (t) => sample(t).camera)
+      if (!view.passed) {
+        trial.reason = 'visibility'
+        trial.passed = false
+        continue
+      }
+    }
+    return {
+      passed: true,
+      referenceMm,
+      trials,
+      options,
+      sha256: audit.sha256,
+      bestCamera: view?.bestIndex,
+      changes: i ? { animation: candidate } : null,
+    }
+  }
+  return { passed: false, referenceMm, trials, options, changes: null }
+}

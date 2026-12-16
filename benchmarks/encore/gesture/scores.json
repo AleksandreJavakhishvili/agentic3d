@@ -1,0 +1,70 @@
+{
+  "source": {
+    "changedMetallicFactors": [],
+    "bytes": 228380,
+    "sha256": "f98d4c93ae3e70075f7fd9922cb2094cf5f79c2a6def4b0d66c8471df983fd67",
+    "errors": 0,
+    "warnings": 0,
+    "meshes": 126,
+    "first": 119.24538133881073,
+    "second": 78.43835141108876,
+    "ratio": 0.6577894299169763,
+    "rotationSamples": [
+      121
+    ]
+  },
+  "Agentic3D": {
+    "changedMetallicFactors": [
+      "gold",
+      "bronze"
+    ],
+    "bytes": 228444,
+    "sha256": "589be768931fd87560a037c631c3d06dfe410f1749fb7201d997d8b53d75509d",
+    "errors": 0,
+    "warnings": 0,
+    "meshes": 126,
+    "first": 119.24538133881073,
+    "second": 64.39224718633687,
+    "ratio": 0.5399978302168351,
+    "rotationSamples": [
+      121
+    ],
+    "firstMaxMm": 0,
+    "otherMaxMm": 0,
+    "loopMaxMm": 0.000004042598987366401
+  },
+  "Blender": {
+    "changedMetallicFactors": [],
+    "bytes": 1163100,
+    "sha256": "8cee6a47599e0e01ad98cfde909c174c2e3bb3fa2c8436a727bb33b884fd484c",
+    "errors": 0,
+    "warnings": 0,
+    "meshes": 126,
+    "first": 119.24540566986364,
+    "second": 64.39386133377961,
+    "ratio": 0.5400112563838053,
+    "rotationSamples": [
+      121
+    ],
+    "firstMaxMm": 0.0000870435160446733,
+    "otherMaxMm": 0.00008277469516045481,
+    "loopMaxMm": 0.000005606702316597404
+  },
+  "matched": {
+    "changedMetallicFactors": [],
+    "bytes": 228380,
+    "sha256": "86c59d2f44c9f5e4f9e6bc028ef9b5506849566d49c03d170730a075c4be785f",
+    "errors": 0,
+    "warnings": 0,
+    "meshes": 126,
+    "first": 119.24538133881073,
+    "second": 64.39224718633687,
+    "ratio": 0.5399978302168351,
+    "rotationSamples": [
+      121
+    ],
+    "firstMaxMm": 0,
+    "otherMaxMm": 0,
+    "loopMaxMm": 0.000004042598987366401
+  }
+}

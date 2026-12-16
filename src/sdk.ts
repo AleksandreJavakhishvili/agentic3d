@@ -1,3 +1,4 @@
+export { fitExcursion } from './fit-excursion.js'
 export { routeLimb } from './characters/route-limb.js'
 export { routeMotion } from './route-motion.js'
 export { auditGlbGaps } from './gap-audit.js'

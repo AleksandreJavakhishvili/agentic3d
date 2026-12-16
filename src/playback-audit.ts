@@ -12,11 +12,14 @@ import { meshPacket, type IndexedModel } from './mesh-packet.js'
 import { fixedBatch } from './physics/rigid-runtime.js'
 
 const name = z.string().min(1).max(256)
+export const excursionPoint = {
+  object: name,
+  axis: z.enum(['x', 'y', 'z']),
+  vertex: z.union([z.int().nonnegative(), z.literal('center')]),
+}
 const excursion = z
   .strictObject({
-    object: name,
-    axis: z.enum(['x', 'y', 'z']),
-    vertex: z.int().nonnegative(),
+    ...excursionPoint,
     start: z.number().nonnegative(),
     end: z.number().positive(),
     minMm: z.number().nonnegative(),
@@ -44,7 +47,7 @@ export const playbackShape = {
     .max(128)
     .default([])
     .describe(
-      'Peak-to-peak travel of a zero-based rigid mesh vertex along a world axis in mm (Z up) over an inclusive time window.',
+      'Peak-to-peak travel of a zero-based rigid mesh vertex or local bounds center along a world axis in mm (Z up) over an inclusive time window.',
     ),
   chains: z
     .array(z.array(name).min(3).max(65))
@@ -378,7 +381,11 @@ async function decodePlayback(
       }
     }
   }
-  return { duration, keys, model, packet, morphs, requireInvertibleScale, selected }
+  function centerOf(object: string) {
+    const box = bounds.get(objects.get(object)!)!
+    return [0, 1, 2].map((i) => (box[i] + box[i + 3]) / 2)
+  }
+  return { duration, keys, model, packet, morphs, requireInvertibleScale, selected, centerOf }
 }
 
 function playbackPacket(
@@ -637,7 +644,7 @@ export async function auditGlbMotion(
   const options = schema.parse(input)
   const rules = rulesFor(options)
   const selected = new Set(rules.flatMap((r) => [r.object, ...(r.joints ?? [])]))
-  const { duration, keys, packet, model } = await decodePlayback(bytes, selected, module)
+  const { duration, keys, packet, model, centerOf } = await decodePlayback(bytes, selected, module)
   // Match glTF FLOAT inputs and include contact boundaries even between keys.
   for (const { start, end } of [...options.contacts, ...options.excursions]) {
     const a = Math.fround(start),
@@ -688,7 +695,8 @@ export async function auditGlbMotion(
     if (r.excursion) {
       const { axis, vertex, minMm, maxMm, start, end } = r.excursion
       chunks.push([kinds.excursion, index(r.object), at(start), at(end)])
-      spans.push(['xyz'.indexOf(axis), ...vertexAt(r.object, vertex), minMm, maxMm])
+      const point = vertex === 'center' ? centerOf(r.object) : vertexAt(r.object, vertex)
+      spans.push(['xyz'.indexOf(axis), ...point, minMm, maxMm])
       continue
     }
     if (r.projection) {

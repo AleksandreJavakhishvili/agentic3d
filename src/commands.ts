@@ -1,3 +1,4 @@
+import { fitExcursion, fitExcursionShape } from './fit-excursion.js'
 import { routeLimb, routeLimbShape } from './characters/route-limb.js'
 import { routeMotion, routeMotionShape } from './route-motion.js'
 import { bindParts, bindPartsShape } from './bind-parts.js'
@@ -889,6 +890,16 @@ export const commands = {
         revision: record.revision,
         ...(await auditSkin(evaluate(variant(record.scene, a.changes)), a)),
       }
+    },
+  ),
+  fit_excursion: command(
+    'Match the world travel of a rigid point to a fraction of a reference movement. Preserve boundary keys, check the GLB and optionally commit a passing edit.',
+    { ...write, ...fitExcursionShape, preview: z.boolean().default(true) },
+    async (store, { base, label, preview, ...input }) => {
+      const { changes, ...report } = await fitExcursion(store.get(base).scene, input)
+      const committed = !preview && changes !== null
+      const revision = !preview && changes ? store.edit(base, label, changes).revision : base
+      return { revision, committed, ...report }
     },
   ),
   animate_chains: command(

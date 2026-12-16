@@ -1,6 +1,7 @@
 //! Free rigid motion. Static properties precede per-step state in the batch.
 //! Matrices are column-major, orientations are unit quaternions (x,y,z,w).
 use super::{dot, LIMIT};
+pub(super) mod amplitude;
 pub(super) mod bounds;
 pub(super) mod path;
 pub(super) mod rolling;

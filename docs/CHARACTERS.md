@@ -255,6 +255,28 @@ Times are seconds rounded to glTF float precision. The sample grid subdivides th
 
 Waypoints measure Euclidean distance to the transformed local bounds center in authoring millimetres, Z up. They can detect a part holding still at the wrong location. Each waypoint and each interval uses one check, plus one per distinct grounded mesh. The combined limit is 256 checks. The [walking example](../benchmarks/sway/walk.mjs) also verifies the exported soles at the vertex level using independent Three.js playback.
 
+### Adjust gesture amplitude
+
+Use `fit_excursion` through the command interface or call the SDK directly. This [same-character trial](../benchmarks/encore/gesture/README.md) asks for 54% of the earlier vertical travel with a tolerance of 1.5 percentage points.
+
+```ts
+const fit = await fitExcursion(scene, {
+  object: 'tip',
+  controls: ['parts.armR.rotation', 'parts.elbowR.rotation', 'parts.handR.rotation'],
+  reference: { start: 0, end: 1 },
+  window: { start: 1, end: 2 },
+  ratio: 0.54,
+  tolerance: 0.015,
+  motion: { fps: 60 },
+  geometry: { planted: ['shoe_L', 'shoe_R'], loop: ['baton', 'head'] },
+  interchange: { metalFactor: 0.64, clipName: 'Allegretto', namedMeshes: ['shoe_L', 'shoe_R', 'baton'] },
+})
+```
+
+The default point is the local bounds center and the default axis is world Z. Supply the source export settings to preserve GLB overrides. Rust scales interior position or unwrapped rotation keys relative to the straight line between the two fixed endpoint values. A smooth taper covers 15% of each edge by default. Both anchors and at least one interior key must exist on each continuous control. Use disjoint windows on an authored clip before retiming. Step and B-spline tracks are unsupported.
+
+The SDK measures each exported candidate, including optional geometry and visibility checks. It tries up to eight gains by default, at most sixteen. A miss within the budget does not prove impossibility. Inspect `trials`, then use `changes` and `options` to reproduce a passing edit. The command takes `base` and `label`, previews by default and saves only a changed passing result with `preview: false`. Sampling can miss extrema between frames.
+
 ### Check travel and camera angle
 
 Use these rules in `audit_motion`, `auditGlbMotion` or the geometry settings of `optimize_motion`. The [conductor study](../benchmarks/encore/README.md) uses the same checks on two independent exports.
@@ -267,7 +289,7 @@ const checks = {
 }
 ```
 
-Vertices are zero-based positions in primitive order, counting repeated positions at material boundaries. Recheck indices after remeshing. A travel rule reports `excursionMm`, the sampled maximum minus minimum along one world axis. Its result is evaluated once at the end of the inclusive interval. A projection rule reports `minProjectedMm` and the time of greatest foreshortening over the whole clip. Give the orthographic viewing direction in Z-up coordinates. Rust normalizes it and measures endpoint separation in the view plane. A large span may still be obscured or off screen. Both rules allow the shared millimetre tolerance.
+Use `vertex: "center"` to track the transformed center of a rigid mesh’s local bounds. Vertices are zero-based positions in primitive order, counting repeated positions at material boundaries. Recheck indices after remeshing. A travel rule reports `excursionMm`, the sampled maximum minus minimum along one world axis. Its result is evaluated once at the end of the inclusive interval. A projection rule reports `minProjectedMm` and the time of greatest foreshortening over the whole clip. Give the orthographic viewing direction in Z-up coordinates. Rust normalizes it and measures endpoint separation in the view plane. A large span may still be obscured or off screen. Both rules allow the shared millimetre tolerance.
 
 ### Locate blockers during playback
 
