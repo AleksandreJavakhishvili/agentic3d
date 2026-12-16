@@ -119,17 +119,33 @@ fn axis(window: &Window, negative: [Key; 2], positive: [Key; 2]) -> f64 {
     pressed(positive) - pressed(negative)
 }
 pub(crate) fn launch(args: &[String]) -> Result<(), String> {
-    if args.len() > 3 {
-        return Err("Use play SCENE [RECORDING [PNG]]".into());
+    let (source, revision, rest) = if args.first().is_some_and(|s| s == "--revision") {
+        let id = args
+            .get(1)
+            .and_then(|v| v.parse::<i64>().ok())
+            .filter(|id| (1..=9007199254740991).contains(id))
+            .ok_or("Expected positive revision number")?;
+        (
+            crate::project::revision_scene(id).map_err(|e| e.to_string())?,
+            Some(id),
+            &args[2..],
+        )
+    } else {
+        let path = args
+            .first()
+            .map(PathBuf::from)
+            .or_else(bundled)
+            .ok_or("Missing game path")?;
+        (read(path)?, None, args.get(1..).unwrap_or_default())
+    };
+    if rest.len() > 2 {
+        return Err(
+            "Use play SCENE [RECORDING [PNG]] or play --revision ID [RECORDING [PNG]]".into(),
+        );
     }
-    let path = args
-        .first()
-        .map(PathBuf::from)
-        .or_else(bundled)
-        .ok_or("Missing game path")?;
-    let (scene, game) = load(read(path)?)?;
+    let (scene, game) = load(source)?;
     let mut commands = Vec::new();
-    if let Some(file) = args.get(1) {
+    if let Some(file) = rest.first() {
         let recording = read(file.into())?;
         let inputs: Vec<Object<Axes>> =
             serde_json::from_value(recording["inputs"].clone()).map_err(|e| e.to_string())?;
@@ -217,7 +233,7 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
             &session.run.world,
             &session.hidden(),
             changed,
-            finished && args.len() == 3,
+            finished && rest.len() == 2,
         )?;
         if direct {
             window.update();
@@ -228,7 +244,7 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
                 .map_err(|e| e.to_string())?;
         }
         if finished {
-            if let Some(path) = args.get(2) {
+            if let Some(path) = rest.get(1) {
                 capture(path, &view.pixels)?;
             }
             break;
@@ -237,7 +253,11 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
     if !commands.is_empty() && session.status == "playing" && session.tick < steps {
         return Err("Window closed before playback finished".into());
     }
-    println!("{}", session.report());
+    let mut report = session.report();
+    if let Some(id) = revision {
+        report["revision"] = Value::from(id);
+    }
+    println!("{report}");
     Ok(())
 }
 
@@ -250,8 +270,11 @@ mod tests {
     fn live_input_reaches_the_recorded_pose_and_restart_restores_pixels() {
         let source: Value =
             serde_json::from_str(include_str!("../../../../../examples/cargo-push.json")).unwrap();
-        let expected =
-            replay::play(&json!({"scene":source,"inputs":[{"x":1,"y":0,"ticks":240}]})).unwrap();
+        let expected = replay::play(
+            source.clone(),
+            &json!({"inputs":[{"x":1,"y":0,"ticks":240}]}),
+        )
+        .unwrap();
         let (scene, game) = load(source).unwrap();
         let mut session = Session::new(&scene, &game, 1).unwrap();
         let mut view = View::new(&scene).unwrap();

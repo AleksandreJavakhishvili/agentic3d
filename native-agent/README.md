@@ -84,7 +84,7 @@ The optional [desktop build](../docs/DESKTOP.md#native-rust-player) runs the sam
 
 ## Replay a game without Node
 
-Use `replay_game` through CLI or MCP with an inline scene and input runs. It reads no project history and writes no files. For example, run this from the repository root after building the release executable.
+Use `replay_game` through CLI or MCP with input runs and either an inline scene or a saved revision. Inline replay reads no project history and writes no files. For example, run this from the repository root after building the release executable.
 
 ```sh
 jq --slurpfile replay examples/replays/cargo-push.json \
@@ -97,6 +97,27 @@ The tug first contacts the crate at tick 29. At tick 165 the crate touches the d
 The standalone player accepts unanimated native rigid assemblies with a dynamic player. It accepts `mode`, `player`, `instructions`, `goal`, `entities`, `rules`, `follow` and `invisibleMeshes`. Each entity can have a directional controller. Every controller receives the same input. Use 1–10,000 ticks total and 1–600 per input run. An optional boolean `action` triggers on a new press. Contact rules fire when a pair first touches, and timer rules fire on multiples of their period.
 
 Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, rigid collider sensors, physical body enable/disable, other actions and vehicle or walking controllers.
+
+### Save a game and replay a revision
+
+Use `replace` for a complete scene, then pass its explicit `revision` instead of `scene` to `replay_game`. This works with both normal reports and traces. The revision stays fixed across later edits. A response from a saved game includes that revision number. Supplying both sources or neither is an error.
+
+Run the following from the repository root with a release build. It uses a temporary project.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+jq '{base:1,label:.name,scene:.,select:[]}' examples/lantern-run.json | "$agent" replace -
+jq '. + {revision:2}' examples/replays/lantern-run.json | "$agent" replay_game -
+jq '. + {revision:2,changes:{instances:{lamp0:{position:[-115,-25,0]}}}}' \
+  examples/replays/lantern-run.json | "$agent" replay_game -
+"$agent" edit '{"base":2,"label":"Move lamp","changes":{"instances":{"lamp0":{"position":[-115,-25,0]}}},"select":[]}'
+"$agent" restore '{"base":3,"revision":2,"label":"Undo","select":[]}'
+```
+
+The original scores four. The temporary change scores three and leaves revision 2 untouched. Saving creates revision 3 and restoring appends revision 4. Temporary `changes` work with either replay source. The same patch format powers previews and edits. Replace the entire `game` object or a named prefab definition. Patch individual instance fields. Set a game, named instance or named prefab to null to remove it. Missing references and invalid gameplay settings fail before commit.
+
+The project stores the authored scene. Static GLB export and rendering use its starting geometry. Only gameplay replay and the [desktop player](../docs/DESKTOP.md#native-rust-player) apply game rules. The separate simulation and motion export commands still use explicit physics inputs.
 
 ### Inspect gameplay in one pass
 
@@ -150,7 +171,7 @@ Pass the same recording to `simulate` and `export_glb` using CLI or MCP. This ex
 ```sh
 export AGENTIC3D_HOME="$(mktemp -d)"
 agent=native-agent/target/release/agentic3d
-jq '{base:1,label:.name,scene:del(.game),select:[]}' examples/cargo-push.json | "$agent" replace -
+jq '{base:1,label:.name,scene:.,select:[]}' examples/cargo-push.json | "$agent" replace -
 jq --slurpfile replay examples/replays/cargo-push.json '
   .game.player as $target | $replay[0].inputs as $inputs |
   {steps:($inputs | map(.ticks) | add),
@@ -223,7 +244,7 @@ After installing full host dependencies and building both hosts, run `node --imp
 
 ## Shared project history
 
-The CLI and MCP server expose the same eleven tools. Run `agentic3d help` for schemas. Supply a JSON object after the tool name or use `-` to read the arguments from stdin. The inline `compile_glb` shortcut above works independently of SQLite.
+The CLI and MCP server expose the same tools. Run `agentic3d help` for schemas. Supply a JSON object after the tool name or use `-` to read the arguments from stdin. The inline `compile_glb` shortcut above works independently of SQLite.
 
 Use a new directory to try this example. When opening an existing project, set both hosts to the same absolute `AGENTIC3D_HOME`. Both use `studio.sqlite`. The first host to open an empty workspace seeds revision 1. Rust starts with the lamp and the full host starts with a ring.
 

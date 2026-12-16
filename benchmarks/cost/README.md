@@ -140,3 +140,16 @@ Run from the repository root with npm dependencies installed.
 cargo build --locked --release --manifest-path native-agent/Cargo.toml
 uv run benchmarks/cost/discovery.py replay
 ```
+
+### Reusing a saved game
+
+The same script saves each game once and repeats the trace against its revision. It checks that the entire result matches the inline trace after removing the revision ID.
+
+| Game | Inline trace | Save once | Trace by revision |
+|---|---:|---:|---:|
+| Cargo Push | 1,481 | 632 | 898 |
+| Glide Relay | 2,734 | 1,533 | 1,251 |
+| Lantern Run | 4,074 | 1,808 | 2,315 |
+| Total | 8,289 | 3,973 | 4,464 |
+
+When the games are already saved, referencing them reduced serialized MCP tokens by 46.1%. Saving and tracing once took 8,437 tokens, slightly more than one inline trace per game. At the same message sizes two traces per game cost 12,901 tokens including setup versus 16,578 inline. This extrapolation assumes identical recordings and response sizes. For one-off checks the inline command also avoids creating a project.

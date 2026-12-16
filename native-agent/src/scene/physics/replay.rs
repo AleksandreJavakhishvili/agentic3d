@@ -13,7 +13,7 @@ pub(crate) mod trace;
 use sensor::{Sensor, Watch};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Game {
+pub(in crate::scene) struct Game {
     #[serde(default, deserialize_with = "present")]
     follow: Option<Object<follow::Follow>>,
     #[serde(default, rename = "invisibleMeshes")]
@@ -157,19 +157,26 @@ fn load(mut source: Value) -> Result<(super::Scene, Game), String> {
         .ok_or("Expected scene.game")?;
     let Object(game): Object<Game> =
         serde_json::from_value(game).map_err(|e| format!("Unsupported game: {e}"))?;
-    if game.mode != "sandbox"
-        || !(1..=180).contains(&game.instructions.trim().encode_utf16().count())
-        || !(1..=1000000).contains(&game.goal)
-        || game.rules.len() > 256
-    {
-        return Err("Expected sandbox game with instructions, goal and at most 256 rules".into());
-    }
     let scene = parse(&source.to_string())?;
     Ok((scene, game))
 }
 
+// Use the player's binding checks before committing any playable revision.
+pub(in crate::scene) fn validate(scene: &super::Scene, game: &Game) -> Result<(), String> {
+    Session::new(scene, game, 1).map(|_| ())
+}
+
 impl<'a> Session<'a> {
     fn new(scene: &'a super::Scene, game: &'a Game, steps: u64) -> Result<Self, String> {
+        if game.mode != "sandbox"
+            || !(1..=180).contains(&game.instructions.trim().encode_utf16().count())
+            || !(1..=1000000).contains(&game.goal)
+            || game.rules.len() > 256
+        {
+            return Err(
+                "Expected sandbox game with instructions, goal and at most 256 rules".into(),
+            );
+        }
         let mut run = Run::new(scene, steps, None)?;
         let ids: BTreeMap<_, _> = run
             .names
@@ -497,8 +504,8 @@ fn duration(inputs: &[Object<Axes>]) -> Result<u64, String> {
     }
     Ok(steps)
 }
-pub(crate) fn play(args: &Value) -> Result<Value, String> {
-    let (scene, game) = load(args["scene"].clone())?;
+pub(crate) fn play(source: Value, args: &Value) -> Result<Value, String> {
+    let (scene, game) = load(source)?;
     let inputs: Vec<Object<Axes>> =
         serde_json::from_value(args["inputs"].clone()).map_err(|e| e.to_string())?;
     let steps = duration(&inputs)?;

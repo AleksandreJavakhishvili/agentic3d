@@ -26,13 +26,13 @@ export async function withMcp(args, collect, command = process.execPath) {
 }
 
 // Exclude fixture setup from the measured exchanges.
-export function recordCalls(client) {
+export function recordCalls(client, { includeSetup = false } = {}) {
   const messages = []
   async function call(name, args) {
     const request = { name, arguments: args }
     const reply = await client.callTool(request)
     if (reply.isError) throw Error(JSON.stringify(reply.content))
-    if (name !== 'replace') messages.push(JSON.stringify(request), JSON.stringify(reply))
+    if (includeSetup || name !== 'replace') messages.push(JSON.stringify(request), JSON.stringify(reply))
     return JSON.parse(reply.content[0].text)
   }
   return { messages, call }

@@ -121,6 +121,29 @@ try {
       assert.deepEqual(db.get().scene.assets.wedge, imported)
       assert.deepEqual(cli('audit_meshes'), await execute(db, 'audit_meshes', {}))
     }
+    // Alternate writers in a single history. A normalized full-host scene
+    // must still accept the same recording in the standalone player.
+    const cargo = JSON.parse(readFileSync('examples/cargo-push.json', 'utf8'))
+    const { inputs } = JSON.parse(readFileSync('examples/replays/cargo-push.json', 'utf8'))
+    const { revision } = cli('replace', { base: db.head(), scene: cargo, label: 'Cargo', select: [] })
+    const win = cli('replay_game', { revision, inputs })
+    assert.equal(win.status, 'won')
+    const harder = db.edit(revision, 'Two points', { game: { ...cargo.game, goal: 2 } })
+    const after = cli('replay_game', { revision: harder.revision, inputs })
+    assert.equal(after.status, 'playing')
+    assert.equal(after.score, 1)
+    const reverted = cli('edit', {
+      base: harder.revision,
+      label: 'One point',
+      changes: { game: cargo.game },
+      select: [],
+    })
+    assert.deepEqual(cli('replay_game', { revision: reverted.revision, inputs }), {
+      ...win,
+      revision: reverted.revision,
+    })
+    assert.equal(db.get().scene.game.goal, 1)
+    assert.equal(db.get(harder.revision).scene.game.goal, 2)
   } finally {
     db.close()
   }

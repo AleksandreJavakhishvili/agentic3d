@@ -108,6 +108,8 @@ struct Scene {
     animation: Option<Object<animation::Clip>>,
     #[serde(default, deserialize_with = "present")]
     physics: Option<Object<physics::Config>>,
+    #[serde(default, deserialize_with = "present")]
+    game: Option<Object<physics::replay::Game>>,
 }
 
 #[derive(Deserialize)]
@@ -241,7 +243,9 @@ fn coordinates(v: Vector) -> bool {
 
 impl Scene {
     fn validate(&self) -> Result<(), String> {
-        if let Some(Object(config)) = &self.physics {
+        if let Some(Object(game)) = &self.game {
+            physics::replay::validate(self, game)?;
+        } else if let Some(Object(config)) = &self.physics {
             config.world(self)?;
         }
         if let Some(Object(clip)) = &self.animation {
@@ -550,7 +554,8 @@ impl Part {
 }
 
 fn parse(source: &str) -> Result<Scene, String> {
-    let Object(mut scene): Object<Scene> = serde_json::from_str(source).map_err(|e| e.to_string())?;
+    let Object(mut scene): Object<Scene> =
+        serde_json::from_str(source).map_err(|e| e.to_string())?;
     prefab::expand(&mut scene, source)?;
     scene.validate()?;
     Ok(scene)

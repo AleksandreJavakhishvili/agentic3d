@@ -49,14 +49,16 @@ fn read(db: &Connection, rev: Option<i64>) -> Result<(i64, String)> {
 fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
     for (key, value) in changes.as_object().ok_or("Expected changes object")? {
         match key.as_str() {
-            "physics" | "animation" if value.is_null() => {
+            "physics" | "animation" | "game" if value.is_null() => {
                 scene.as_object_mut().ok_or("Expected object")?.remove(key);
             }
-            "physics" | "animation" | "name" | "exposure" => scene[key] = value.clone(),
+            "physics" | "animation" | "game" | "name" | "exposure" => scene[key] = value.clone(),
             "parameters" | "shapes" | "environment" | "assets" | "camera" | "parts"
-            | "materials" | "lights" => {
-                if matches!(key.as_str(), "parts" | "shapes" | "assets" | "environment")
-                    && scene.get(key).is_none()
+            | "materials" | "lights" | "prefabs" | "instances" => {
+                if matches!(
+                    key.as_str(),
+                    "parts" | "shapes" | "assets" | "environment" | "prefabs" | "instances"
+                ) && scene.get(key).is_none()
                 {
                     scene
                         .as_object_mut()
@@ -65,13 +67,13 @@ fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
                 }
                 let entries = scene[key].as_object_mut().ok_or("Missing assembly field")?;
                 for (name, item) in value.as_object().ok_or("Expected patch object")? {
-                    if matches!(
+                    if matches!(key.as_str(), "parts" | "instances" | "prefabs") && item.is_null() {
+                        entries.remove(name);
+                    } else if matches!(
                         key.as_str(),
-                        "parameters" | "shapes" | "camera" | "assets" | "environment"
+                        "parameters" | "shapes" | "camera" | "assets" | "environment" | "prefabs"
                     ) {
                         entries.insert(name.clone(), item.clone());
-                    } else if key == "parts" && item.is_null() {
-                        entries.remove(name);
                     } else {
                         let fields = item.as_object().ok_or("Expected named fields")?;
                         let target = entries.entry(name).or_insert_with(|| json!({}));
@@ -135,8 +137,33 @@ fn number(args: &Value, key: &str) -> Result<Option<i64>> {
         .transpose()
 }
 
+pub(crate) fn revision_scene(revision: i64) -> Result<Value> {
+    let (_, source) = read(&open()?, Some(revision))?;
+    Ok(serde_json::from_str(&source)?)
+}
+
+fn preview(mut scene: Value, args: &Value) -> Result<Value> {
+    if let Some(changes) = args.get("changes") {
+        scene = patch(scene, changes)?;
+    }
+    scene::normalize(&mut scene)?;
+    Ok(scene)
+}
+
 pub fn run(name: &str, args: &Value) -> Result<Value> {
     let rev = number(args, "revision")?;
+    if name == "replay_game" {
+        let source = match (rev, args.get("scene")) {
+            (Some(id), None) => revision_scene(id)?,
+            (None, Some(scene)) if scene.is_object() => scene.clone(),
+            _ => return Err("Provide exactly one scene or revision".into()),
+        };
+        let mut result = scene::physics::replay::play(preview(source, args)?, args)?;
+        if let Some(id) = rev {
+            result["revision"] = json!(id);
+        }
+        return Ok(result);
+    }
     let select = pointers(args)?;
     let db = open()?;
     if name == "renders" {
@@ -150,11 +177,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     }
     if matches!(name, "simulate" | "sample" | "render" | "export_glb") {
         let (id, source) = read(&db, rev)?;
-        let mut scene = serde_json::from_str(&source)?;
-        if let Some(changes) = args.get("changes") {
-            scene = patch(scene, changes)?
-        }
-        scene::normalize(&mut scene)?;
+        let mut scene = preview(serde_json::from_str(&source)?, args)?;
         if name == "simulate" {
             let steps = number(args, "steps")?.ok_or("Missing steps")?;
             let stride = number(args, "stride")?.unwrap_or(steps);

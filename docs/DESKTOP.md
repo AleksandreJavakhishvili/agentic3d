@@ -28,6 +28,8 @@ tools/package-native-game.sh examples/cargo-push.json "Cargo Push.app"
 open "Cargo Push.app"
 ```
 
+To play a [saved game revision](../native-agent/README.md#save-a-game-and-replay-a-revision), keep the same `AGENTIC3D_HOME` and run `native-agent/target/release/agentic3d play --revision 2`. Recording and capture arguments work as for a scene file. On macOS, `tools/package-native-game.sh --gpu --revision 2 "Lantern Run.app"` copies the selected scene into the app. The packaged game runs independently of the database. Later edits leave the package unchanged.
+
 The player supports the same rigid sandbox subset as `replay_game`. The default desktop build uses a 960 × 640 CPU rasterizer, the authored orthographic camera and opaque preview shading. Use the offline renderer for area light shapes, glass transmission and depth of field. The preview accepts up to 500,000 triangles and one million instanced vertices. Run `cargo test --locked --manifest-path native-agent/Cargo.toml --features desktop` for display-independent depth, movement, restart and replay tests.
 
 ### Lighting the game

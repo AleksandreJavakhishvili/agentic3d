@@ -28,6 +28,24 @@
       846
     ]
   },
+  "cargo-pushSave": {
+    "total": 632,
+    "requests": [
+      611
+    ],
+    "responses": [
+      21
+    ]
+  },
+  "cargo-pushSavedTrace": {
+    "total": 898,
+    "requests": [
+      48
+    ],
+    "responses": [
+      850
+    ]
+  },
   "glide-relayRepeated": {
     "total": 10174,
     "requests": [
@@ -56,6 +74,24 @@
       1131
     ]
   },
+  "glide-relaySave": {
+    "total": 1533,
+    "requests": [
+      1512
+    ],
+    "responses": [
+      21
+    ]
+  },
+  "glide-relaySavedTrace": {
+    "total": 1251,
+    "requests": [
+      116
+    ],
+    "responses": [
+      1135
+    ]
+  },
   "lantern-runRepeated": {
     "total": 14088,
     "requests": [
@@ -82,6 +118,24 @@
     ],
     "responses": [
       2063
+    ]
+  },
+  "lantern-runSave": {
+    "total": 1808,
+    "requests": [
+      1787
+    ],
+    "responses": [
+      21
+    ]
+  },
+  "lantern-runSavedTrace": {
+    "total": 2315,
+    "requests": [
+      248
+    ],
+    "responses": [
+      2067
     ]
   }
 }

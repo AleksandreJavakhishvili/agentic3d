@@ -64,7 +64,11 @@ fn tools() -> Vec<Value> {
     let select = json!({"type":"array","maxItems":32,"items":{"type":"string","maxLength":240,"pattern":"^(?:/(?:[^~/]|~[01])*)+$"},"description":"Scene JSON pointers. Use [] for metadata only."});
     let mut tools = Vec::new();
     let mut add = |name: &str, description: &str, properties: Value, required: &[&str]| {
-        tools.push(json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}}));
+        let mut schema = json!({"type":"object","properties":properties,"required":required,"additionalProperties":false});
+        if name == "replay_game" {
+            schema["oneOf"] = json!([{"required":["revision"]},{"required":["scene"]}]);
+        }
+        tools.push(json!({"name":name,"description":description,"inputSchema":schema}));
     };
     add("compile_glb","Export inline static v1 scene JSON (box, cylinder, cone, sphere, indexed mesh) without camera or history.",json!({"source":{"type":"string","maxLength":MAX_SOURCE},"shot":{"type":"boolean","const":false}}),&["source","shot"]);
     add(
@@ -97,10 +101,10 @@ fn tools() -> Vec<Value> {
         "base":rev,"label":label,"name":{"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
         "text":{"type":"string","minLength":1,"maxLength":8000000}
     }),&["base","label","name","text"]);
-    let changes = json!({"type":"object","properties":{"assets":assets,"physics":{"type":["object","null"]},"animation":{"type":["object","null"]},"parameters":{"type":"object"},"shapes":{"type":"object"},"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
+    let changes = json!({"type":"object","properties":{"assets":assets,"game":{"type":["object","null"]},"prefabs":{"type":"object"},"instances":{"type":"object"},"physics":{"type":["object","null"]},"animation":{"type":["object","null"]},"parameters":{"type":"object"},"shapes":{"type":"object"},"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
     let axis = json!({"type":"number","minimum":-1,"maximum":1});
-    add("replay_game","Play an inline native rigid sandbox until win, loss or end of input. Returns outcome, centers and last 128 events. Supply trace to return sampled object matrices, rule counts and a paged timeline instead. Stops after the matching tick.",
-      json!({"scene":{"type":"object"},"trace":scene::physics::replay::trace::schema(),"inputs":{"type":"array","minItems":1,"maxItems":10000,"description":"1..10000 ticks total","items":{"type":"object","properties":{"ticks":{"type":"integer","minimum":1,"maximum":600},"x":axis,"y":axis,"action":{"type":"boolean"}},"required":["ticks","x","y"],"additionalProperties":false}}}),&["scene","inputs"]);
+    add("replay_game","Play a native sandbox from exactly one inline scene or saved revision. Optional changes are temporary. Returns outcome, centers and last 128 events. Supply trace to return sampled object matrices, rule counts and a paged timeline instead. Stops after the matching tick.",
+      json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"trace":scene::physics::replay::trace::schema(),"inputs":{"type":"array","minItems":1,"maxItems":10000,"description":"1..10000 ticks total","items":{"type":"object","properties":{"ticks":{"type":"integer","minimum":1,"maximum":600},"x":axis,"y":axis,"action":{"type":"boolean"}},"required":["ticks","x","y"],"additionalProperties":false}}}),&["inputs"]);
     let control = json!({"type":"object","description":"Directional control for one dynamic body. Input ticks must sum to steps.","properties":{
         "target":{"type":"string"},"speed":{"type":"number","exclusiveMinimum":0,"maximum":10000},"response":{"type":"number","exclusiveMinimum":0,"maximum":60,"default":10},
         "inputs":{"type":"array","minItems":1,"maxItems":10000,"items":{"type":"object","properties":{"ticks":{"type":"integer","minimum":1,"maximum":600},"x":axis,"y":axis,"action":{"const":false}},"required":["ticks","x","y"],"additionalProperties":false}}
@@ -130,13 +134,13 @@ fn tools() -> Vec<Value> {
     for (name, description, field, schema) in [
         (
             "edit",
-            "Merge scene fields. Replace animation or physics as a whole. Set a named part to null to delete it.",
+            "Merge scene fields. Replace game, animation, physics or a named prefab as a whole. Set a named part or instance to null to delete it.",
             "changes",
             changes,
         ),
         (
             "replace",
-            "Commit a complete scene with assembly, eternity-band or torus generator, diamond cuts, drilled plates or indexed assets.",
+            "Commit a complete scene with sandbox game, assembly, eternity-band or torus generator, diamond cuts, drilled plates or indexed assets.",
             "scene",
             json!({"type":"object"}),
         ),
@@ -183,9 +187,6 @@ fn call(params: &Value) -> Result<Value, String> {
         if args.get(key).is_none() {
             return Err(format!("Missing {key}"));
         }
-    }
-    if name == "replay_game" {
-        return scene::physics::replay::play(args);
     }
     if name == "generators" {
         return Ok(scene::describe_generators());

@@ -647,3 +647,84 @@ fn native_trace_uses_end_of_tick_breakpoints_and_independent_pages() {
     assert_eq!(report["samples"][1]["tick"], 1);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn saved_games_validate_before_commit_and_replay_pinned_revisions() {
+    let home = workspace();
+    let scene: Value =
+        serde_json::from_str(include_str!("../../examples/lantern-run.json")).unwrap();
+    let recording: Value =
+        serde_json::from_str(include_str!("../../examples/replays/lantern-run.json")).unwrap();
+    let inputs = &recording["inputs"];
+    let cli = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let reject = |name: &str, args: Value| {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":name,"arguments":args}});
+        let response: Value = serde_json::from_str(&run(&home, &[], &request.to_string())).unwrap();
+        assert_eq!(response["result"]["isError"], true, "{response}");
+    };
+    let saved = cli(
+        "replace",
+        json!({"base":1,"label":"Lanterns","scene":scene,"select":[]}),
+    );
+    assert_eq!(saved["revision"], 2);
+    let original = cli("replay_game", json!({"revision":2,"inputs":inputs}));
+    assert_eq!(original["status"], "won");
+    assert_eq!(original["revision"], 2);
+    reject(
+        "replay_game",
+        json!({"revision":2,"scene":scene,"inputs":inputs}),
+    );
+    reject("replay_game", json!({"inputs":inputs}));
+    reject("replay_game", json!({"revision":3,"inputs":inputs}));
+    for changes in [
+        json!({"instances":{"lamp0":null}}),
+        json!({"prefabs":{"lantern":null}}),
+        json!({"physics":null}),
+        json!({"game":{"mode":"sandbox"}}),
+    ] {
+        reject(
+            "edit",
+            json!({"base":2,"label":"Invalid","changes":changes}),
+        );
+    }
+    let changes = json!({"instances":{"lamp0":{"position":[-115,-25,0]}}});
+    let preview = cli(
+        "replay_game",
+        json!({"revision":2,"inputs":inputs,"changes":changes}),
+    );
+    assert_eq!(preview["score"], 3);
+    assert_eq!(cli("inspect", json!({"select":[]}))["revision"], 2);
+    let edit = json!({"base":2,"label":"Move lamp","changes":changes,"select":["/instances/lamp0/prefab"]});
+    let moved = cli("edit", edit.clone());
+    assert_eq!(
+        moved["fields"]["/instances/lamp0/prefab"]["value"],
+        "lantern"
+    );
+    reject("edit", edit);
+    let trace = cli(
+        "replay_game",
+        json!({"revision":3,"inputs":inputs,"trace":{"sampleTicks":[30]}}),
+    );
+    assert_eq!(trace["revision"], 3);
+    assert_eq!(trace["samples"][2]["score"], 3);
+    assert_eq!(
+        cli("replay_game", json!({"revision":2,"inputs":inputs})),
+        original
+    );
+    let restored = cli(
+        "restore",
+        json!({"base":3,"label":"Undo","revision":2,"select":[]}),
+    );
+    assert_eq!(restored["revision"], 4);
+    let mut expected = original;
+    expected["revision"] = json!(4);
+    assert_eq!(
+        cli("replay_game", json!({"revision":4,"inputs":inputs})),
+        expected
+    );
+    let export = cli("export_glb", json!({"revision":4}));
+    assert_eq!(export["instances"], 87);
+    fs::remove_dir_all(home).unwrap();
+}
