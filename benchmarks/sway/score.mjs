@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import validator from 'gltf-validator'
 const file = (path) => new URL(path, import.meta.url)
 const parts = JSON.parse(readFileSync(file('agentic3d/start.json'))).parts
-const keys = [
+const original = [
   [0, 0, 200],
   [-30, 12, 158],
   [0, 0, 200],
@@ -52,7 +52,7 @@ function inspect(scene, name) {
     drift: () => points.reduce((m, v, i) => Math.max(m, rest[i].distanceTo(world(v))), 0),
   }
 }
-export async function score(path) {
+export async function score(path, keys = original) {
   const data = readFileSync(path)
   const { issues } = await validator.validateBytes(data)
   if (issues.numErrors) throw Error(JSON.stringify(issues.messages.slice(0, 3)))
@@ -149,8 +149,14 @@ export async function score(path) {
   return stats
 }
 if (process.argv[1] === fileURLToPath(file('score.mjs'))) {
+  const revision = process.argv.includes('--revision')
+  const prefix = revision ? 'revision/' : ''
+  const targets = revision
+    ? [original[0], [-36, 12, 146], original[2], [24, 12, 170], original[4]]
+    : original
   const results = {}
-  for (const id of ['agentic3d', 'blender']) results[id] = await score(file(id + '/result.glb'))
+  for (const id of ['agentic3d', 'blender'])
+    results[id] = await score(file(prefix + id + '/result.glb'), targets)
   console.table(
     Object.entries(results).map(
       ([engine, { bodyTargetMm, linkGapMm, plantDriftMm, faceAttachmentMm, loopVertexMm }]) => ({
@@ -163,5 +169,5 @@ if (process.argv[1] === fileURLToPath(file('score.mjs'))) {
       }),
     ),
   )
-  writeFileSync(file('scores.json'), JSON.stringify(results, null, 2) + '\n')
+  writeFileSync(file(prefix + 'scores.json'), JSON.stringify(results, null, 2) + '\n')
 }

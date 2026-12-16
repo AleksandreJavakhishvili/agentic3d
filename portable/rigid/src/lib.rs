@@ -287,6 +287,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| mesh_packet::drift(p))
     }
     #[no_mangle]
+    pub extern "C" fn playback_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| playback::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn support_v1() -> i32 {
         PACKET.with_borrow_mut(|p| support::run(p))
     }
@@ -445,6 +449,7 @@ mod skin;
 mod self_contact;
 mod visibility;
 mod mesh_packet;
+mod playback;
 mod grid_lod;
 mod support;
 mod lattice;
@@ -640,6 +645,11 @@ pub fn mesh_extents_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "mesh_drift_v1")]
 pub fn mesh_drift_v1(packet: Packet<'_>) -> i32 {
     mesh_packet::drift(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "playback_v1")]
+pub fn playback_v1(packet: Packet<'_>) -> i32 {
+    playback::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "support_v1")]

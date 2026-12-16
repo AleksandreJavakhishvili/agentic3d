@@ -1,0 +1,214 @@
+import { NodeIO, type Node, type AnimationSampler, type Accessor, type Mesh } from '@gltf-transform/core'
+import { KHRLightsPunctual, KHRMaterialsIOR, KHRMaterialsTransmission } from '@gltf-transform/extensions'
+import { z } from 'zod'
+import { sha256 } from './digest.js'
+import { meshPacket, type IndexedModel } from './mesh-packet.js'
+import { fixedBatch } from './physics/rigid-runtime.js'
+
+const name = z.string().min(1).max(256)
+export const playbackShape = {
+  chains: z
+    .array(z.array(name).min(3).max(65))
+    .max(64)
+    .default([])
+    .describe(
+      'Alternating joint, link, joint names. Link ends are face centers along its longest scaled local bounds axis.',
+    ),
+  planted: z
+    .array(name)
+    .max(128)
+    .default([])
+    .describe('Rigid meshes whose bounds must stay fixed through playback.'),
+  loop: z
+    .array(name)
+    .max(128)
+    .default([])
+    .describe('Rigid meshes whose start and end poses must match.'),
+  toleranceMm: z.number().nonnegative().default(0.5),
+  substeps: z
+    .int()
+    .min(1)
+    .max(120)
+    .default(10)
+    .describe('Equal subdivisions of each glTF key interval, including both clip endpoints.'),
+}
+const schema = z.strictObject(playbackShape)
+type Rule = { kind: 'link' | 'planted' | 'loop'; object: string; joints?: [string, string] }
+function rulesFor({ chains, planted, loop }: z.output<typeof schema>) {
+  const rules: Rule[] = []
+  for (const chain of chains) {
+    if (chain.length % 2 === 0) throw Error('A chain must end with a joint')
+    for (let i = 1; i < chain.length; i += 2) {
+      const [a, link, b] = chain.slice(i - 1, i + 2)
+      if (new Set([a, link, b]).size !== 3)
+        throw Error('Use three distinct names for a link and its joints')
+      rules.push({ kind: 'link', object: link, joints: [a, b] })
+    }
+  }
+  for (const object of planted) rules.push({ kind: 'planted', object })
+  for (const object of loop) rules.push({ kind: 'loop', object })
+  if (!rules.length || rules.length > 256) throw Error('Choose 1–256 link, planted or loop checks')
+  return rules
+}
+
+// Measure local indexed geometry once. Reuse the same bounds kernel as product exports.
+function localBounds(nodes: Map<string, Node>, module?: WebAssembly.Module) {
+  const model: IndexedModel = { objects: Object.create(null), meshes: Object.create(null) }
+  const meshIds = new Map<Mesh, string>()
+  for (const [id, node] of nodes) {
+    const mesh = node.getMesh()!
+    const primitives = mesh.listPrimitives()
+    const primitive = primitives[0]
+    if (
+      node.getSkin() ||
+      primitives.length !== 1 ||
+      primitive.getMode() !== 4 ||
+      primitive.listTargets().length
+    )
+      throw Error('Expected a rigid triangle mesh with one primitive: ' + id)
+    const pos = primitive.getAttribute('POSITION')
+    const positions = pos?.getArray(),
+      indices = primitive.getIndices()?.getArray()
+    if (!positions || !indices || pos?.getType() !== 'VEC3' || pos.getNormalized())
+      throw Error('Expected indexed geometry with float positions: ' + id)
+    const key = meshIds.get(mesh) ?? id
+    meshIds.set(mesh, key)
+    model.meshes[key] = { positions, indices }
+    model.objects[id] = {
+      mesh: key,
+      material: '',
+      matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    }
+  }
+  const task = meshPacket(model, [...nodes.keys()], { kernel: 'mesh_extents_v1', module })
+  if (task.run()) throw Error('Invalid playback geometry')
+  return new Map([...nodes.values()].map((node, i) => [node, task.packet.slice(8 * i, 8 * i + 6)]))
+}
+
+export async function auditGlbMotion(
+  bytes: Uint8Array,
+  input: z.input<typeof schema>,
+  module?: WebAssembly.Module,
+) {
+  const options = schema.parse(input)
+  const rules = rulesFor(options)
+  const selected = new Set(rules.flatMap((r) => [r.object, ...(r.joints ?? [])]))
+  const io = new NodeIO().registerExtensions([
+    KHRLightsPunctual,
+    KHRMaterialsIOR,
+    KHRMaterialsTransmission,
+  ])
+  const root = (await io.readBinary(bytes)).getRoot()
+  const scene = root.getDefaultScene() ?? (root.listScenes().length === 1 ? root.listScenes()[0] : null)
+  if (!scene || root.listAnimations().length !== 1)
+    throw Error('Expected a default scene with one animation')
+  const objects = new Map<string, Node>()
+  scene.traverse((node) => {
+    const id = node.getName()
+    if (!node.getMesh() || !selected.has(id)) return
+    if (objects.has(id)) throw Error('Ambiguous mesh name: ' + id)
+    objects.set(id, node)
+  })
+  const nodes = new Map<Node, number>()
+  for (const id of selected) {
+    const object = objects.get(id)
+    if (!object) throw Error('Missing mesh: ' + id)
+    const path: Node[] = []
+    for (let n: Node | null = object; n && !nodes.has(n); n = n.getParentNode()) path.push(n)
+    for (const n of path.reverse()) nodes.set(n, nodes.size + 1)
+  }
+  const bounds = localBounds(objects, module)
+  const tracks = new Map<Node, Map<string, AnimationSampler>>()
+  const keys = new Set([0])
+  const inputs = new Set<Accessor>()
+  for (const channel of root.listAnimations()[0].listChannels()) {
+    const node = channel.getTargetNode(),
+      sampler = channel.getSampler(),
+      path = channel.getTargetPath()
+    if (!node || !sampler || !path) throw Error('Invalid playback channel')
+    const input = sampler.getInput()
+    if (!input || input.getType() !== 'SCALAR') throw Error('Missing sample times')
+    if (!inputs.has(input)) {
+      inputs.add(input)
+      const samples = input.getArray()
+      if (!samples?.length) throw Error('Missing sample times')
+      for (const time of samples) {
+        if (!Number.isFinite(time) || time < 0) throw Error('Invalid playback sample time')
+        keys.add(time)
+        if (keys.size > 30001) throw Error('Too many playback keys')
+      }
+    }
+    if (!nodes.has(node)) continue
+    if (path === 'weights' || sampler.getInterpolation() === 'CUBICSPLINE')
+      throw Error('Expected LINEAR or STEP rigid transforms')
+    const fields = tracks.get(node) ?? new Map<string, AnimationSampler>()
+    if (fields.has(path)) throw Error('Duplicate animation channel')
+    fields.set(path, sampler)
+    tracks.set(node, fields)
+  }
+  const count = (keys.size - 1) * options.substeps + 1
+  if (count < 2 || count > 30001 || nodes.size > 4096 || count * (nodes.size + rules.length) > 4_000_000)
+    throw Error('Playback needs 2–30001 samples and at most four million node and rule evaluations')
+  const times = [0]
+  for (const t of [...keys].sort((a, b) => a - b).slice(1)) {
+    const start = times.at(-1)!
+    for (let i = 1; i < options.substeps; i++) times.push(start + ((t - start) * i) / options.substeps)
+    times.push(t)
+  }
+  const chunks: ArrayLike<number>[] = [[nodes.size, count, rules.length, options.toleranceMm], times]
+  for (const [node] of nodes) {
+    const parent = node.getParentNode()
+    chunks.push([parent ? nodes.get(parent)! : 0], bounds.get(node) ?? [0, 0, 0, 0, 0, 0])
+    for (const [path, rest] of [
+      ['translation', node.getTranslation()],
+      ['rotation', node.getRotation()],
+      ['scale', node.getScale()],
+    ] as const) {
+      const sampler = tracks.get(node)?.get(path)
+      if (!sampler) {
+        chunks.push([1, 0, 0], rest)
+        continue
+      }
+      const input = sampler.getInput()!.getArray(),
+        output = sampler.getOutput()
+      const values = output?.getArray()
+      if (
+        !input ||
+        !values ||
+        output?.getNormalized() ||
+        output?.getType() !== (path === 'rotation' ? 'VEC4' : 'VEC3') ||
+        values.length !== rest.length * input.length
+      )
+        throw Error('Invalid transform channel: ' + node.getName())
+      chunks.push([input.length, Number(sampler.getInterpolation() === 'STEP')], input, values)
+    }
+  }
+  const index = (id: string) => nodes.get(objects.get(id)!)!
+  for (const r of rules)
+    chunks.push([
+      r.kind === 'link' ? 0 : r.kind === 'planted' ? 1 : 2,
+      index(r.object),
+      ...(r.joints?.map(index) ?? [0, 0]),
+    ])
+  const size = chunks.reduce((n, chunk) => n + chunk.length, 0)
+  if (size > 8_000_000) throw Error('Playback packet exceeds eight million values')
+  const batch = fixedBatch('playback_v1', size, module)
+  let offset = 0
+  for (const chunk of chunks) {
+    batch.packet.set(chunk, offset)
+    offset += chunk.length
+  }
+  if (batch.run()) throw Error('Invalid playback transforms, times or link dimensions')
+  const results = rules.map((r, i) => {
+    const [maxErrorMm, worstTime, failures, first] = batch.packet.subarray(i * 4, i * 4 + 4)
+    return { ...r, maxErrorMm, worstTime, failures, firstFailure: failures ? first : null }
+  })
+  return {
+    sha256: sha256(bytes),
+    duration: times.at(-1)!,
+    sampleCount: count,
+    toleranceMm: options.toleranceMm,
+    passed: results.every((r) => !r.failures),
+    results,
+  }
+}

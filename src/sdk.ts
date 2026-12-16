@@ -77,6 +77,7 @@ export function openStudio() {
     },
   }
 }
+export { auditGlbMotion } from './playback-audit.js'
 export { glb } from './glb.js'
 export { readShot, fitShot, focusCamera, sceneShot } from './shot.js'
 export { createRecorder, type Recording } from './game/inputs.js'

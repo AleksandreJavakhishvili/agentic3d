@@ -1,0 +1,262 @@
+//! Rigid glTF playback in metres. Nodes arrive parent-first, with local
+//! bounds and T/R/S channels. No scene-authoring transforms are consulted.
+use crate::geometry::{add, length, rotate, scale, sub, vec3, V};
+use crate::mesh_packet::{integer, take};
+use crate::motion::normalize;
+
+struct Track<'a> {
+    times: &'a [f64],
+    values: &'a [f64],
+    step: bool,
+}
+impl<'a> Track<'a> {
+    fn read(p: &mut &'a [f64], width: usize) -> Option<Self> {
+        let h = take(p, 2)?;
+        let n = integer(h[0])?;
+        if n == 0 || n > 100000 || integer(h[1])? > 1 {
+            return None;
+        }
+        let times = take(p, n)?;
+        if times[0] < 0. || times.windows(2).any(|w| w[0] >= w[1]) {
+            return None;
+        }
+        let values = take(p, n * width)?;
+        if width == 4
+            && values
+                .chunks_exact(4)
+                .any(|q| (q.iter().map(|v| v * v).sum::<f64>() - 1.).abs() > 0.001)
+        {
+            return None;
+        }
+        Some(Self {
+            times,
+            values,
+            step: h[1] != 0.,
+        })
+    }
+    fn sample<const N: usize>(&self, time: f64) -> [f64; N] {
+        let j = self.times.partition_point(|&t| t <= time);
+        let i = j.saturating_sub(1);
+        let a: [f64; N] = std::array::from_fn(|k| self.values[i * N + k]);
+        if j == 0 || j == self.times.len() || self.step {
+            return a;
+        }
+        let b = &self.values[j * N..][..N];
+        let t = (time - self.times[i]) / (self.times[j] - self.times[i]);
+        let (mut l, mut r) = (1. - t, t);
+        if N == 4 {
+            let dot: f64 = a.iter().zip(b).map(|(x, y)| x * y).sum();
+            if dot.abs() < 0.999999 {
+                let angle = dot.abs().acos();
+                l = (l * angle).sin() / angle.sin();
+                r = (r * angle).sin() / angle.sin();
+            }
+            if dot < 0. {
+                r = -r;
+            }
+        }
+        std::array::from_fn(|k| a[k] * l + b[k] * r)
+    }
+}
+struct Node<'a> {
+    parent: usize,
+    center: V,
+    half: V,
+    position: Track<'a>,
+    rotation: Track<'a>,
+    size: Track<'a>,
+}
+#[derive(Clone, Copy)]
+struct Frame {
+    origin: V,
+    axes: [V; 3],
+}
+impl Frame {
+    fn at(&self, mut p: V, v: V) -> V {
+        for (axis, d) in self.axes.iter().zip(v) {
+            p = add(p, *axis, d);
+        }
+        p
+    }
+    fn center(&self, n: &Node) -> V {
+        self.at(self.origin, n.center)
+    }
+    fn end(&self, n: &Node, axis: usize, sign: f64) -> V {
+        add(self.center(n), self.axes[axis], sign * n.half[axis])
+    }
+    // For rigid geometry the norm of the affine displacement is convex.
+    // Its maximum over the box occurs at a corner and bounds all mesh points.
+    fn drift(&self, n: &Node, start: Frame) -> f64 {
+        let mut peak = 0f64;
+        for mask in 0..8 {
+            let p = std::array::from_fn(|k| {
+                n.center[k]
+                    + if mask & (1 << k) == 0 {
+                        n.half[k]
+                    } else {
+                        -n.half[k]
+                    }
+            });
+            peak = peak.max(length(sub(
+                self.at(self.origin, p),
+                start.at(start.origin, p),
+            )));
+        }
+        peak
+    }
+}
+const ID: Frame = Frame {
+    origin: [0.; 3],
+    axes: [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+};
+// [node count, sample count, rule count, tolerance mm, sample times...],
+// nodes [parent (0 = root), min, max, three (count, step, times, values)],
+// rules [kind, object, joint A, joint B] using one-based indices.
+fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
+    if !p.iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    let h = take(&mut p, 4)?;
+    let (count, steps, rules) = (integer(h[0])?, integer(h[1])?, integer(h[2])?);
+    if !(1..=4096).contains(&count)
+        || !(2..=30001).contains(&steps)
+        || !(1..=256).contains(&rules)
+        || h[3] < 0.
+        || (count + rules) * steps > 4_000_000
+    {
+        return None;
+    }
+    let times = take(&mut p, steps)?;
+    if times[0] != 0. || times.windows(2).any(|w| w[0] >= w[1]) {
+        return None;
+    }
+    let mut nodes = Vec::new();
+    for i in 0..count {
+        let record = take(&mut p, 7)?;
+        let parent = integer(record[0])?;
+        let lo = vec3(&record[1..]);
+        let hi = vec3(&record[4..]);
+        let half = scale(sub(hi, lo), 0.5);
+        if parent > i || half.iter().any(|v| *v < 0.) {
+            return None;
+        }
+        nodes.push(Node {
+            parent,
+            center: add(lo, half, 1.),
+            half,
+            position: Track::read(&mut p, 3)?,
+            rotation: Track::read(&mut p, 4)?,
+            size: Track::read(&mut p, 3)?,
+        });
+    }
+    if p.len() != 4 * rules {
+        return None;
+    }
+    let mut world = vec![ID; count + 1];
+    let mut start = world.clone();
+    let mut out = vec![0.; 4 * rules];
+    let mut links = vec![(0usize, 1.); rules];
+    for (step, &time) in times.iter().enumerate() {
+        for (i, n) in nodes.iter().enumerate() {
+            let parent = world[n.parent];
+            let origin = parent.at(parent.origin, n.position.sample(time));
+            let q = normalize(n.rotation.sample(time));
+            let s = n.size.sample::<3>(time);
+            let axes =
+                std::array::from_fn(|k| parent.at([0.; 3], rotate(q, scale(ID.axes[k], s[k]))));
+            if origin
+                .iter()
+                .chain(axes.iter().flatten())
+                .any(|x| !x.is_finite() || x.abs() > 1e20)
+                || axes.iter().any(|&v| length(v) == 0.)
+            {
+                return None;
+            }
+            world[i + 1] = Frame { origin, axes };
+        }
+        if step == 0 {
+            start.copy_from_slice(&world);
+        }
+        for (r, rule) in p.chunks_exact(4).enumerate() {
+            let idx = |x| {
+                let k = integer(x)?;
+                (k > 0 && k <= count).then_some(k)
+            };
+            let id = idx(rule[1])?;
+            let f = world[id];
+            let n = &nodes[id - 1];
+            let err = match integer(rule[0])? {
+                0 => {
+                    let a = idx(rule[2])?;
+                    let b = idx(rule[3])?;
+                    if a == id || b == id || a == b {
+                        return None;
+                    }
+                    let (x, y) = (
+                        world[a].center(&nodes[a - 1]),
+                        world[b].center(&nodes[b - 1]),
+                    );
+                    let gap = |k, sign: f64| {
+                        length(sub(f.end(n, k, sign), x)).max(length(sub(f.end(n, k, -sign), y)))
+                    };
+                    if step == 0 {
+                        let k = (0..3).max_by(|&i, &j| {
+                            (length(f.axes[i]) * n.half[i])
+                                .total_cmp(&(length(f.axes[j]) * n.half[j]))
+                        })?;
+                        if n.half[k] <= 0. {
+                            return None;
+                        }
+                        links[r] = (k, if gap(k, 1.) < gap(k, -1.) { 1. } else { -1. });
+                    }
+                    gap(links[r].0, links[r].1)
+                }
+                1 => f.drift(n, start[id]),
+                2 => {
+                    if step + 1 != steps {
+                        continue;
+                    }
+                    f.drift(n, start[id])
+                }
+                _ => return None,
+            } * 1000.;
+            if !err.is_finite() {
+                return None;
+            }
+            let row = &mut out[4 * r..][..4];
+            if err > row[0] {
+                row[0] = err;
+                row[1] = time;
+            }
+            if err > h[3] {
+                if row[2] == 0. {
+                    row[3] = time;
+                }
+                row[2] += 1.;
+            }
+        }
+    }
+    Some(out)
+}
+pub fn run(p: &mut [f64]) -> i32 {
+    let Some(out) = measure(p) else { return -1 };
+    p[..out.len()].copy_from_slice(&out);
+    0
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn arc_and_step() {
+        let mut t = Track {
+            times: &[0., 1.],
+            values: &[0., 0., 0., 1., 0., 0., -0.6, -0.8],
+            step: false,
+        };
+        let v = rotate(normalize(t.sample(0.5)), [1., 0., 0.]);
+        assert!(length(sub(v, [0.8, 0.6, 0.])) < 1e-12);
+        t.step = true;
+        assert_eq!(t.sample::<4>(0.5), [0., 0., 0., 1.]);
+        assert_eq!(run(&mut [1., 2., 1., 1., 0., 1.]), -1);
+    }
+}

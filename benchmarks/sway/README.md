@@ -41,3 +41,5 @@ node benchmarks/sway/view.mjs /tmp/sway.mp4
 ```
 
 The original artist scripts are archived for review. Run them in copies of the respective folders to preserve the measured files. The [Agentic3D script](agentic3d/generate.mjs) uses the original flat-node layout for its own checks and should run with commit 589fb82 from the artist folder using `node --import tsx generate.mjs`. Use the re-export command above for current builds. The [Blender script](blender/sway.py) runs with `blender -b --factory-startup -P sway.py` and regenerates the editable blend file locally. Blender is only needed to rerun that artist's script. Timing and token totals require new agent tasks to repeat.
+
+The [matched revision](revision/README.md) measures how two fresh agents changed squat depth and verified the delivered animation.

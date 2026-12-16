@@ -5,8 +5,11 @@ import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
+const prefix = process.argv.includes('--revision') ? 'revision/' : ''
 const paths = ['agentic3d/result.glb', 'blender/result.glb']
-const data = paths.map((path) => readFileSync(new URL(path, import.meta.url)).toString('base64'))
+const data = paths.map((path) =>
+  readFileSync(new URL(prefix + path, import.meta.url)).toString('base64'),
+)
 const folder = mkdtempSync(join(tmpdir(), 'sway-'))
 const { outputFiles } = await build({
   stdin: {
@@ -79,7 +82,7 @@ try {
   for (let i = 0; i < 48; i++) {
     await page.evaluate((t) => window.show(t), i / 24)
     const png = await page.screenshot({ path: join(folder, i + '.png') })
-    if (i === 12) writeFileSync(new URL('preview.png', import.meta.url), png)
+    if (i === 12) writeFileSync(new URL(prefix + 'preview.png', import.meta.url), png)
   }
   execFileSync('ffmpeg', [
     '-v',
@@ -97,7 +100,7 @@ try {
     '16',
     '-movflags',
     '+faststart',
-    process.argv[2] ?? 'sway.mp4',
+    process.argv.slice(2).find((s) => s !== '--revision') ?? 'sway.mp4',
   ])
 } finally {
   await browser.close()

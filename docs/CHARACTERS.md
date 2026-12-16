@@ -146,3 +146,34 @@ For swept locks or curls use [guided strand bundles](MODELING.md#guided-strand-b
 ## Rigid attachments during GLB playback
 
 Animated rigid assemblies export a scale-free pivot for each parent with attached rigid parts. A face, handle or wheel hub follows its parent between baked samples without inheriting the parent's mesh dimensions. Read world transforms through the GLB hierarchy when verifying a delivery. Animation channels may target a pivot above the named mesh. Physics scenes, game replays and deforming attachments retain their absolute bake paths. See the [matched character benchmark](../benchmarks/sway/README.md) for independent playback measurements.
+
+## Verify exported joint motion
+
+Use `audit_motion` with a saved revision or temporary changes. It bakes an animated GLB in memory and reads the result back without writing project history. Use the same `motion`, `shot`, `aspect` and simulation or replay settings for delivery. Compare the SHA-256 digest with your delivered bytes. To inspect a GLB directly use the SDK with a trusted, self-contained file.
+
+```ts
+import { auditGlbMotion } from './src/sdk.js'
+import { readFileSync } from 'node:fs'
+
+const checks = {
+  chains: [
+    ['leftHip', 'leftThigh', 'leftKnee', 'leftShin', 'leftAnkle'],
+    ['rightHip', 'rightThigh', 'rightKnee', 'rightShin', 'rightAnkle'],
+  ],
+  planted: ['leftSole', 'rightSole'],
+  loop: ['body', 'head'],
+  toleranceMm: 0.5,
+  substeps: 10,
+}
+const preview = await studio.call('audit_motion', { revision, motion: { fps: 24 }, shot: false, ...checks })
+const delivery = await auditGlbMotion(readFileSync('result.glb'), checks)
+if (!delivery.passed || delivery.sha256 !== preview.sha256) throw Error('Check delivered motion')
+```
+
+The SDK also accepts a rigid WebAssembly module as its third argument. Both bindings use Rust to interpolate local translation, quaternion rotation and scale through the parent hierarchy. Each interval in the union of animation key times receives the requested number of subdivisions. Ten subdivisions of evenly spaced 24 Hz keys give 240 Hz playback checks. Results include peak error, worst time, number of violations and first failing time in seconds per rule.
+
+- Chains alternate joint and link names. Joints are centers of indexed local bounds. A link uses the centers of opposite faces along its longest scaled local axis at the first pose. The end assignment is fixed after that pose. Choose rigid members with clear long axes and joints at those endpoints.
+- Planted checks bound motion of the entire rigid mesh using displacement of the eight local bounds corners from the first pose. Loop checks compare those corners only at the two endpoints. The corner bound may overestimate the motion of curved shapes.
+- Supply one animation and uniquely named rigid meshes with a single indexed triangle primitive. Selected transforms support LINEAR and STEP. Skinned or morphing parts, zero-scale hiding and cubic curves are outside this audit. Use `audit_skin` for authored mesh deformation. The tool checks sampled geometry, without establishing stability, collision freedom or exact continuous-time contact.
+
+See the [matched revision](../benchmarks/sway/revision/README.md) and [negative controls](../tests/playback-audit.test.ts) for working examples.

@@ -9,3 +9,5 @@ portable/target/
 /benchmarks/headphones/spin-*/spin.glb
 
 /benchmarks/sway/blender/result.blend*
+/benchmarks/sway/revision/blender/*.blend*
+/benchmarks/sway/revision/agentic3d/start.json

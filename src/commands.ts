@@ -57,6 +57,8 @@ import {
   simulationOverrides,
 } from './motion.js'
 import { captureShape } from './timeline.js'
+import { glb } from './glb.js'
+import { auditGlbMotion, playbackShape } from './playback-audit.js'
 import { bakeSchema } from './glb-motion.js'
 import { compareRevisions, reviewEdit, revisionResponse, selectFields } from './revisions.js'
 import { qualityShape, renderDimensions } from './tracer.js'
@@ -799,6 +801,28 @@ export const commands = {
         revision: record.revision,
         ...(await auditSkin(evaluate(variant(record.scene, a.changes)), a)),
       }
+    },
+  ),
+  audit_motion: command(
+    'Bake and replay a GLB in memory. Check rigid link endpoints, planted objects and loop closure between exported keys. Returns the GLB digest and errors in mm.',
+    {
+      ...variantRead,
+      ...captureShape,
+      motion: bakeSchema,
+      shot: output.shot,
+      aspect: output.aspect,
+      ...playbackShape,
+    },
+    async (store, { revision, changes, motion, replay, simulation, shot, aspect, ...checks }) => {
+      const record = store.get(revision)
+      const bytes = await glb(evaluate(variant(record.scene, changes)), {
+        motion,
+        replay,
+        simulation,
+        shot,
+        aspect,
+      })
+      return { revision: record.revision, ...(await auditGlbMotion(bytes, checks)) }
     },
   ),
   audit_gaps: command(
