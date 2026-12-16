@@ -225,6 +225,52 @@ pub(crate) fn run(p: &mut [f64]) -> i32 {
     }
 }
 
+fn hinge(x: f64, w: f64) -> f64 {
+    if x == 0. {
+        0.
+    } else if w == 0. {
+        std::f64::consts::PI
+    } else {
+        2. * libm::atan2(if w < 0. { -x } else { x }, w.abs())
+    }
+}
+
+pub(super) fn coordinate(geom: &[f64]) -> f64 {
+    match geom[0] {
+        2. => hinge(geom[90], geom[93]),
+        3. => geom[94],
+        _ => 0.,
+    }
+}
+
+// v2 retains v1 geometry and appends the active scalar coordinate,
+// squared linear gap and eligibility for drift correction.
+pub(crate) fn run_v2(p: &mut [f64]) -> i32 {
+    if p.len() != 243 {
+        return INVALID;
+    }
+    let code = run(&mut p[..240]);
+    if code != 0 {
+        return code;
+    }
+    let mut gap = 0.;
+    let mut aligned = true;
+    for r in p[228..].chunks_exact(2).take(p[95] as usize) {
+        aligned &= r[0].abs() < 1e-6;
+        if r[1] == 0. {
+            gap += r[0] * r[0];
+        }
+    }
+    p[240] = coordinate(p);
+    p[241] = gap;
+    p[242] = aligned as u8 as f64;
+    if gap.is_finite() {
+        0
+    } else {
+        INVALID
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,5 +312,15 @@ mod tests {
         let end = End::read(&body).unwrap();
         assert!(length(sub(end.response([3., 2., 1.]), X)) < 1e-14);
         assert_eq!(end.response([0., 2., 1.]), ZERO);
+    }
+    #[test]
+    fn twist_uses_the_same_branch_for_either_quaternion_sign() {
+        assert_eq!(hinge(0., 0.), 0.);
+        assert_eq!(hinge(-1., 0.), std::f64::consts::PI);
+        for angle in [-3.1_f64, -1., -1e-10, 0., 0.25, 2.9] {
+            let (x, w) = (angle / 2.).sin_cos();
+            assert_eq!(hinge(x, w), hinge(-x, -w));
+            assert!((hinge(x, w) - angle).abs() < 1e-14);
+        }
     }
 }

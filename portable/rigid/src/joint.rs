@@ -1,6 +1,7 @@
 //! Velocity sweeps over coupled contacts and joints. The geometry is fixed for
 //! one interval. Reactions use the projected impulses, before inverse inertia.
 use super::{dot, drive, packet_index as index, relax, LIMIT};
+mod control;
 pub(crate) mod mount;
 pub(crate) mod pose;
 pub(crate) mod projection;
@@ -96,9 +97,7 @@ impl Joint<'_> {
         if m[10] > 0. {
             if m[5] == 2. {
                 let free = v - applied - stopped;
-                let trial = free
-                    + drive::integrate(h, m[11] - free + h * state[2], m[8], state[2], m[13])
-                        .impulse;
+                let trial = free + control::proposal(m, h, free, state[2]).impulse;
                 if (trial.clamp(m[6], m[7]) - v).abs() > 5e-11 {
                     return true;
                 }
@@ -136,14 +135,7 @@ impl Joint<'_> {
                 kick += pair[1] * loads[pair[0] as usize];
             }
             state[2] = m[12] + kick / h;
-            drive::integrate(
-                h,
-                m[11] - (v - previous) + h * state[2],
-                gain,
-                state[2],
-                m[13],
-            )
-            .impulse
+            control::proposal(m, h, v - previous, state[2]).impulse
         } else {
             ((previous * (h * gain) + h * (target - gain * v)) / (1. + h * gain)).clamp(-cap, cap)
         };
@@ -217,7 +209,7 @@ fn solve(
     mut trailer: Option<&mut [f64]>,
     plan: Option<&mut [f64]>,
     mut correction: Option<&mut [f64]>,
-    external: Option<&[f64]>,
+    inputs: Option<control::Inputs<'_>>,
 ) -> Option<i32> {
     if p.len() < 9 || !p.iter().all(|v| v.is_finite()) {
         return None;
@@ -262,20 +254,31 @@ fn solve(
             }
         }
     }
+    let external = inputs.as_ref().map(|data| data.external);
+    let authored = inputs.as_ref().is_some_and(|data| data.reports.is_some());
     let mut joints = Vec::with_capacity(count);
-    for _ in 0..count {
+    for i in 0..count {
         let (meta, rest) = data.split_at_mut_checked(META)?;
         let a = index(meta[0], m)?;
         let b = index(meta[1], m)?;
         let locked = index(meta[4], 6)?;
-        let axial = index(
-            meta[5],
-            if plan.is_some() || correction.is_some() {
-                3
-            } else {
-                2
-            },
-        )? != 0;
+        let max_kind = if authored {
+            6
+        } else if plan.is_some() || correction.is_some() {
+            3
+        } else {
+            2
+        };
+        let has_row = index(meta[5], max_kind)? != 0;
+        let (rows, rest) = rest.split_at_mut_checked(ROW * (locked + usize::from(has_row)))?;
+        if rows.chunks_exact(ROW).any(|r| r[18] <= 0.) {
+            return None;
+        }
+        let (locks, axis) = rows.split_at(ROW * locked);
+        if authored {
+            correction.as_deref_mut()?[i] = control::compile(meta, axis, h, external?[0] == 1.)?;
+        }
+        let axial = meta[5] != 0.;
         let pairs = if correction.is_some() {
             if index(meta[14], 1)? == 1 && meta[5] != 2. {
                 return None;
@@ -287,11 +290,6 @@ fn solve(
         if a == 0 || b == 0 || a == b || meta[6] > meta[7] || meta[10] < 0. || meta[13] < 0. {
             return None;
         }
-        let (rows, rest) = rest.split_at_mut_checked(ROW * (locked + usize::from(axial)))?;
-        if rows.chunks_exact(ROW).any(|r| r[18] <= 0.) {
-            return None;
-        }
-        let (locks, axis) = rows.split_at(ROW * locked);
         let (terms, rest) = rest.split_at_mut_checked(2 * pairs)?;
         for term in terms.chunks_exact(2) {
             let slot = index(term[0], 4 * n)?;
@@ -386,6 +384,9 @@ fn solve(
     if let Some(f) = half {
         kick(bodies, &correction.as_deref()?[count..], &f[1..], -h / 2.);
     }
+    if let Some(out) = inputs.and_then(|i| i.reports).filter(|r| !r.is_empty()) {
+        control::observe(out, &joints, states, bodies, h)?;
+    }
     if let Some(plan) = plan {
         let (used, flags) = plan.split_first_mut()?;
         *used = if end == 16 {
@@ -468,6 +469,28 @@ pub fn run_v4(packet: &mut [f64]) -> i32 {
 
 // v5 appends a preparation flag and six external load values per body.
 pub fn run_v5(packet: &mut [f64]) -> i32 {
+    loaded(packet, None)
+}
+
+// v6 ends with optional eight-value observations per joint and one
+// enable flag. It consumes authored motor fields and writes solver metadata.
+pub fn run_v6(packet: &mut [f64]) -> i32 {
+    let Some((&mut enabled, rest)) = packet.split_last_mut() else {
+        return -1;
+    };
+    let Some(n) = rest.get(2).and_then(|&v| index(v, LIMIT)) else {
+        return -1;
+    };
+    let Some(active) = index(enabled, 1) else {
+        return -1;
+    };
+    let Some(at) = rest.len().checked_sub(n * active * control::REPORT) else {
+        return -1;
+    };
+    let (base, out) = rest.split_at_mut(at);
+    loaded(base, Some(out))
+}
+fn loaded(packet: &mut [f64], reports: Option<&mut [f64]>) -> i32 {
     let Some(m) = packet.get(1).and_then(|&x| index(x, 2 * LIMIT)) else {
         return -1;
     };
@@ -478,9 +501,9 @@ pub fn run_v5(packet: &mut [f64]) -> i32 {
     if !matches!(external[0], 0. | 1.) || !external.iter().all(|x| x.is_finite()) {
         return -1;
     }
-    interval(base, Some(external))
+    interval(base, Some(control::Inputs { external, reports }))
 }
-fn interval(packet: &mut [f64], external: Option<&[f64]>) -> i32 {
+fn interval(packet: &mut [f64], inputs: Option<control::Inputs<'_>>) -> i32 {
     if packet.len() < 9 || packet[4] != 0. {
         return -1;
     }
@@ -509,14 +532,14 @@ fn interval(packet: &mut [f64], external: Option<&[f64]>) -> i32 {
         return -1;
     }
     extra[j + 26 * m..].fill(0.);
-    resident(base, None, Some(extra), external)
+    resident(base, None, Some(extra), inputs)
 }
 
 fn resident(
     packet: &mut [f64],
     plan: Option<&mut [f64]>,
     correction: Option<&mut [f64]>,
-    external: Option<&[f64]>,
+    inputs: Option<control::Inputs<'_>>,
 ) -> i32 {
     if packet.len() < 11 || packet[8] != 0. {
         return -1;
@@ -531,7 +554,7 @@ fn resident(
         return -1;
     }
     let (p, extra) = packet.split_at_mut(offset);
-    match solve(p, Some(extra), plan, correction, external) {
+    match solve(p, Some(extra), plan, correction, inputs) {
         Some(code) if p.iter().all(|x| x.is_finite()) => code,
         _ => -1,
     }

@@ -86,3 +86,25 @@ test('axis restrictions, conflicting spin and singular geometry reject before pu
   input[b + 30] = NaN
   compare(input, -1)
 })
+
+test('mount coordinates are sign invariant and distinguish travel from anchor separation', () => {
+  for (const module of [undefined, wasm]) {
+    const batch = fixedBatch('mount_v2', 243, module)
+    const p = batch.packet
+    for (const sign of [-1, 1]) {
+      p.set(fixture(2, 0))
+      p.set([sign * Math.sin(0.3), 0, 0, sign * Math.cos(0.3)], b + 23)
+      assert.equal(batch.run(), 0)
+      assert.ok(Math.abs(p[240] - 0.6) < 1e-14)
+      assert.deepEqual([...p.slice(241)], [0, 1])
+      p[b + 28] = 0.25
+      assert.equal(batch.run(), 0)
+      assert.deepEqual([...p.slice(241)], [0.0625, 0])
+    }
+    p.set(fixture(3, 0))
+    p[b + 27] = 3
+    assert.equal(batch.run(), 0)
+    assert.deepEqual([...p.slice(240)], [3, 0, 1])
+    assert.equal(fixedBatch('mount_v2', 242, module).run(), -1)
+  }
+})

@@ -154,3 +154,71 @@ for (const module of [undefined, wasm]) {
     assert.equal(batch.run(), -1)
   })
 }
+
+for (const module of [undefined, wasm]) {
+  const label = module ? 'WebAssembly' : 'native'
+  const at = 9 + 15 + 22,
+    state = at + 12,
+    cap = state + 11 + 2,
+    inertia = cap + 1,
+    loads = inertia + 52 + 5,
+    report = loads + 1 + 12
+  // A unit mass translates on X against a fixed endpoint for half a second.
+  function motor(kind: number, observe = true) {
+    const batch = variableBatch('joint_v6', module)
+    const p = batch.resize(report + (observe ? 8 : 0) + 1)
+    p.fill(0)
+    p.set([0, 2, 1, 0.5, 0, 1, 0, at, 0])
+    p.set([1, 2, 0, 1, 0, kind, -1, 0.25, 2, 0, 100, 4, 0, 0, 0], 9)
+    const axis = 9 + 15
+    p[axis] = p[axis + 9] = p[axis + 18] = 1
+    p[inertia + 25] = p[inertia + 51] = 1
+    p[p.length - 1] = Number(observe)
+    return batch
+  }
+  test(label + ' authored motors derive gains, impulse caps and free exponential motion', () => {
+    const position = motor(2, false)
+    position.packet.set([4, 100, 5, 2], 9 + 9)
+    assert.equal(position.run(), 0)
+    assert.equal(position.packet[state], 2)
+    const velocity = motor(3)
+    velocity.packet[9 + 10] = 2
+    assert.equal(velocity.run(), 0)
+    assert.equal(velocity.packet[cap], 1)
+    assert.equal(velocity.packet[state], 1)
+    const integrated = motor(5)
+    assert.equal(integrated.run(), 0)
+    const p = integrated.packet
+    assert.equal(p[report + 3], 1)
+    assert.ok(Math.abs(p[state] - 4 * (1 - Math.exp(-1))) < 1e-14)
+    assert.equal(p[report + 6], p[state])
+    assert.ok(Math.abs(p[report + 7] - 4 / Math.E) < 1e-14)
+  })
+  test(
+    label + ' predicted limits report excess during preparation while passive stops enforce travel',
+    () => {
+      for (const kind of [1, 4, 5, 6]) {
+        const batch = motor(kind)
+        const p = batch.packet
+        p[9 + 13] = p[loads] = 1
+        p[at + 6] = 2
+        assert.equal(batch.run(), 0)
+        assert.equal(p[at + 6], kind === 1 ? 0.5 : 2)
+        assert.equal(p[state + 1], kind === 1 ? -1.5 : 0)
+        assert.equal(p[report + 2], kind === 1 ? 0 : 1.5)
+      }
+    },
+  )
+  test(label + ' rejects invalid motor settings and observation flags', () => {
+    for (const [i, v] of [
+      [9 + 9, 1],
+      [9 + 10, -1],
+      [9 + 14, 1],
+      [report + 8, 2],
+    ]) {
+      const batch = motor(3)
+      batch.packet[i] = v
+      assert.equal(batch.run(), -1)
+    }
+  })
+}

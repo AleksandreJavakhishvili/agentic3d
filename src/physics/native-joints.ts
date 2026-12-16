@@ -3,14 +3,13 @@ import { contactGroups, type jointContacts } from './contact-groups.js'
 import { packInertia } from './motion.js'
 import { fixedBatch, variableBatch } from './rigid-runtime.js'
 import { indexContacts, packContactAxes, packContactState, readContacts, type BodyIds } from './relax.js'
-import { velocityDrive } from './velocity-drive.js'
 import { Quaternion, Vector3 } from 'three'
 import type { PhysicsInput, Solver } from '../physics.js'
 import type { Body } from './native.js'
 import { motion, placement, jointAudit, type JointObserver, type Reaction } from './joint-audit.js'
 import type { Assembly } from './assembly-certificate.js'
 import type { constraint } from './impulse.js'
-import { hingeAngle, jointRotationError } from './joints.js'
+import { jointRotationError } from './joints.js'
 
 type Observer = Parameters<NonNullable<Solver['observeMotors']>>[0]
 type Mount = NonNullable<PhysicsInput['joints']>[number]
@@ -53,7 +52,7 @@ function readBody(body: Body, p: Float64Array, pose: number, speed: number) {
 let mountBatch: ReturnType<typeof fixedBatch> | undefined
 const mountKind = { ball: 0, fixed: 1, hinge: 2, slider: 3 }
 function prepareMount(j: Mount, a: Body, b: Body) {
-  const batch = (mountBatch ??= fixedBatch('mount_v1', 240))
+  const batch = (mountBatch ??= fixedBatch('mount_v2', 243))
   const input = batch.packet
   input[0] = mountKind[j.config.type]
   function endpoint(body: Body, offset: Vector3, frame: Quaternion, at: number) {
@@ -86,14 +85,14 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
   const rb = new Vector3().fromArray(packet, 84)
   const freeAxis = audited ? new Vector3().fromArray(packet, 87) : undefined
   const relative = new Quaternion().fromArray(packet, 90)
-  const value = config.type === 'slider' ? packet[94] : hingeAngle(relative)
+  const value = packet[240],
+    gapSquared = packet[241],
+    aligned = packet[242] === 1
   const reaction = audited ? { linear: new Vector3(), couple: new Vector3() } : undefined
   const count = packet[95]
   const basis = packet.slice(96, 96 + 22 * (count + Number('axis' in config)))
   function row(i: number) {
     const start = i * 22
-    const angular = packet[229 + i * 2] === 1
-    const error = packet[228 + i * 2]
     function product(k: number, v: Vector3) {
       const j = start + k
       return basis[j] * v.x + basis[j + 1] * v.y + basis[j + 2] * v.z
@@ -102,57 +101,53 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
     function speed() {
       return product(0, b.velocity) - product(0, a.velocity) + product(3, a.spin) + product(6, b.spin)
     }
-    return { diagonal, speed, error, angular }
+    return { diagonal, speed }
   }
-  const locked: ReturnType<typeof row>[] = []
-  for (let i = 0; i < count; i++) locked.push(row(i))
-  const axial = 'axis' in config ? row(locked.length) : undefined
-  const driveRow = basis.subarray(22 * locked.length)
+  const axial = 'axis' in config ? row(count) : undefined
+  const driveRow = basis.subarray(22 * count)
   const limits = 'axis' in config ? config.limits : undefined
   const motor = 'axis' in config ? config.motor : undefined
   const mode = motor && 'velocity' in motor && motor.predictTravel
-  const integrated = mode === 'exponential' || mode === 'sustained'
-  function lower(h: number) {
-    return Math.min(0, (limits![0] - value) / h)
+  function controlKind() {
+    if (!axial) return 0
+    if (!motor) return 1
+    if ('position' in motor) return 2
+    if (mode === 'sustained') return 6
+    if (mode === 'exponential') return 5
+    return mode ? 4 : 3
   }
-  function upper(h: number) {
-    return Math.max(0, (limits![1] - value) / h)
-  }
-  function excess(h: number) {
-    if (!limits || !axial) return 0
-    const speed = axial.speed()
-    return speed - clamp(speed, lower(h), upper(h))
-  }
-  let driveGain = 0,
-    driveCap = 0
-  let driveLoad = 0,
-    driveSpeed = 0
-  function proposal(h: number, free: number, load = driveLoad) {
-    return velocityDrive(
-      h,
-      driveSpeed - free + h * load,
-      driveGain,
-      load,
-      motor!.maxEffort * axial!.diagonal,
-    )
-  }
+  const kind = controlKind()
+  // The solver derives interval gains, active stops and both impulse caps.
+  const settings = [
+    count,
+    kind,
+    limits?.[0] ?? 0,
+    limits?.[1] ?? 0,
+    motor?.damping ?? 0,
+    motor && 'stiffness' in motor ? motor.stiffness : 0,
+    motor?.maxEffort ?? 0,
+    0,
+    value,
+    Number(!!limits),
+    0,
+  ]
+  const residual = { linear: 0, angular: 0, excess: 0, gapSquared }
+  let exponential: NonNullable<Reaction['control']>['exponential']
   let projectedSpeed: number | undefined
   const speedBefore = observe && motor && axial ? axial.speed() : 0
   let applied = 0,
     stopped = 0
   return {
-    locked,
+    joint: j,
+    aligned,
+    residual,
     basis,
     a,
     b,
-    excess,
     get rotationError() {
       return jointRotationError(relative, config.type)
     },
     poseError: limits ? Math.abs(value - clamp(value, ...limits)) : 0,
-    resetImpulses() {
-      applied = stopped = driveCap = 0
-    },
     packTravel(p: Float64Array, at: number, target: number) {
       p[at + 5] = target
       p[at + 6] = value
@@ -178,14 +173,7 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
       packLoad(a, p, at + 46)
       packLoad(b, p, at + 52)
     },
-    reaction(h: number, target?: number): Reaction {
-      // A neighboring constraint can still change the endpoint speed
-      // after the last scalar pass. Certify the free drive at that final
-      // speed, leaving the actual applied and stopped impulses unchanged.
-      const exponential =
-        integrated && axial && driveCap
-          ? { load: driveLoad, ...proposal(h, axial.speed() - applied - stopped) }
-          : undefined
+    reaction(target?: number): Reaction {
       return {
         name: j.name,
         type: config.type,
@@ -253,101 +241,66 @@ function block(j: Mount, a: Body, b: Body, observe?: Observer, audited = false) 
           speedAfter: axial.speed(),
         })
     },
-    velocityBlock(h: number, target?: number) {
-      // Predicted drives enforce stops during drift and the final solve.
-      const axis =
-        axial && (limits || target !== undefined) && !(target === undefined && mode) ? axial : undefined
-      const k = motor && 'position' in motor ? motor.stiffness : 0
-      const gain = motor ? motor.damping + h * k : 0
-      const drive =
-        motor && target !== undefined
-          ? 'velocity' in motor
-            ? motor.damping * target
-            : k * (target - value)
-          : 0
-      // An inactive predicted drive still needs its limit checked after the sweep.
-      const observed = axis ?? (limits ? axial : undefined)
-      const coupled = !!(axis && motor && integrated && target !== undefined)
-      driveCap = axis && motor && target !== undefined ? motor.maxEffort * h : 0
-      driveGain = gain
-      driveSpeed = target ?? 0
-      return {
-        a,
-        b,
-        cap: driveCap,
-        size: 15 + 22 * (locked.length + Number(!!observed)),
-        pack(p: Float64Array, at: number, ids: BodyIds, external: number, prepare: boolean) {
-          const first = ids.get(a)!,
-            second = ids.get(b)!
-          if (prepare || coupled) {
-            packLoad(a, p, external + 6 * (first - 1))
-            packLoad(b, p, external + 6 * (second - 1))
+    size: 15 + basis.length,
+    pack(p: Float64Array, at: number, ids: BodyIds, external: number, prepare: boolean, target: number) {
+      const first = ids.get(a)!,
+        second = ids.get(b)!
+      if (prepare || kind >= 5) {
+        packLoad(a, p, external + 6 * (first - 1))
+        packLoad(b, p, external + 6 * (second - 1))
+      }
+      p[at] = first
+      p[at + 1] = second
+      p[at + 2] = a.invMass
+      p[at + 3] = b.invMass
+      p.set(settings, at + 4)
+      p[at + 11] = target
+      p.set(basis, at + 15)
+    },
+    write(p: Float64Array, at: number) {
+      p.fill(0, at, at + 11)
+      p[at + 9] = Number(!!observe && !!motor && !mode)
+      p[at + 10] = speedBefore
+    },
+    read(p: Float64Array, at: number, report: number) {
+      applied = p[at]
+      stopped = p[at + 1]
+      if (p[at + 9] && p[at + 10] !== speedBefore) projectedSpeed = p[at + 10]
+      if (report) {
+        residual.linear = p[report]
+        residual.angular = p[report + 1]
+        residual.excess = p[report + 2]
+        if (reaction && p[report + 3])
+          exponential = {
+            load: p[at + 2],
+            leading: p[report + 4],
+            trailing: p[report + 5],
+            impulse: p[report + 6],
+            drift: p[report + 7],
           }
-          p.set(
-            [
-              first,
-              second,
-              a.invMass,
-              b.invMass,
-              locked.length,
-              axis ? (coupled ? 2 : 1) : observed ? 3 : 0,
-              limits ? lower(h) : -Number.MAX_VALUE,
-              limits ? upper(h) : Number.MAX_VALUE,
-              gain,
-              drive,
-              axis ? driveCap * axis.diagonal : 0,
-              driveSpeed,
-              0, // Rust projects external loads through the drive row.
-              coupled ? motor!.maxEffort * axis!.diagonal : 0,
-              Number(coupled && mode === 'sustained'),
-            ],
-            at,
-          )
-          at += 15
-          const length = 22 * (locked.length + Number(!!observed))
-          p.set(length === basis.length ? basis : basis.subarray(0, length), at)
-        },
-        write(p: Float64Array, at: number) {
-          p[at] = applied
-          p[at + 1] = stopped
-          p[at + 2] = driveLoad
-          p[at + 9] = Number(!!observe && !!axis && !!motor && !mode && target !== undefined)
-          p[at + 10] = speedBefore
-          if (reaction) {
-            reaction.linear.toArray(p, at + 3)
-            reaction.couple.toArray(p, at + 6)
-          } else p.fill(0, at + 3, at + 9)
-        },
-        read(p: Float64Array, at: number) {
-          applied = p[at]
-          stopped = p[at + 1]
-          driveLoad = p[at + 2]
-          if (p[at + 9] && p[at + 10] !== speedBefore) projectedSpeed = p[at + 10]
-          if (reaction) {
-            reaction.linear.fromArray(p, at + 3)
-            reaction.couple.fromArray(p, at + 6)
-          }
-        },
+      }
+      if (reaction) {
+        reaction.linear.fromArray(p, at + 3)
+        reaction.couple.fromArray(p, at + 6)
       }
     },
   }
 }
 
-type VelocityBlock = ReturnType<JointBlock['velocityBlock']>
-
 // One call owns the complete interval, including simultaneous corrections.
-function jointIterations() {
+function jointIterations(targets: Map<string, number>) {
   let batch: ReturnType<typeof variableBatch> | undefined
   return (
     h: number,
-    blocks: VelocityBlock[],
+    blocks: JointBlock[],
     contacts: Contact[],
     refinements: number[],
     stats: RefinementStats & { velocityPasses: number; velocityLimitHits: number },
-    prepare = false,
+    prepare: boolean,
+    monitor = false,
   ) => {
     if (!blocks.length && !contacts.length) return
-    batch ??= variableBatch('joint_v5')
+    batch ??= variableBatch('joint_v6')
     const ids: BodyIds = new Map()
     indexContacts(contacts, ids)
     const geometry = 9 + 66 * contacts.length
@@ -363,9 +316,12 @@ function jointIterations() {
     const inertia = caps + blocks.length
     const counters = inertia + 26 * ids.size
     const external = counters + 5
-    let packet = batch.resize(external + 1 + 6 * ids.size)
+    const reports = external + 1 + 6 * ids.size
+    const last = reports + (monitor ? 8 * blocks.length : 0)
+    let packet = batch.resize(last + 1)
+    packet[last] = Number(monitor)
     packet[external] = Number(prepare)
-    if (!prepare) packet.fill(0, external + 1)
+    if (!prepare) packet.fill(0, external + 1, reports)
     packet.set(refinements, trailer + 2)
     const end = contacts.length ? 128 : blocks.length > 1 ? 16 : 1
     packet.set([contacts.length, ids.size, blocks.length, h, 0, end, refinements.length / 2, loads, 0])
@@ -376,13 +332,13 @@ function jointIterations() {
     }
     let offset = geometry
     for (const block of blocks) {
-      block.pack(packet, offset, ids, external + 1, prepare)
+      block.pack(packet, offset, ids, external + 1, prepare, targets.get(block.joint.name) ?? 0)
       offset += block.size
     }
     packContactAxes(contacts, ids, packet, 9)
     for (let i = 0; i < contacts.length; i++) packet[9 + 66 * i + 65] = Number(contacts[i].sustained)
     for (let i = 0; i < blocks.length; i++) {
-      packet[caps + i] = blocks[i].cap
+      packet[caps + i] = 0
       blocks[i].write(packet, jointState + 11 * i)
     }
     packContactState(contacts, ids, packet, loads)
@@ -399,7 +355,8 @@ function jointIterations() {
     )
     stats.peakFrictionEntries = Math.max(stats.peakFrictionEntries, packet[counters + 3])
     stats.frictionBudgetHits += packet[counters + 4]
-    for (let i = 0; i < blocks.length; i++) blocks[i].read(packet, jointState + 11 * i)
+    for (let i = 0; i < blocks.length; i++)
+      blocks[i].read(packet, jointState + 11 * i, monitor ? reports + 8 * i : 0)
     if (contacts.length) {
       stats.velocityPasses += result || 128
       if (!result) stats.velocityLimitHits++
@@ -437,7 +394,6 @@ function reusableBlock(j: Mount, a: Body, b: Body) {
     // With locked rotations, construction also checks live spin compatibility.
     if (observe || audited || a.spinAxis || b.spinAxis) return block(j, a, b, observe, audited)
     if (cached && first.matches() && second.matches()) {
-      cached.resetImpulses()
       return cached
     }
     cached = block(j, a, b)
@@ -454,11 +410,11 @@ export function nativeJoints(
   stats: ProjectionStats & { velocityPasses: number; velocityLimitHits: number },
   assembly: (b: Body) => Assembly | undefined,
 ) {
-  const iterate = jointIterations()
   let observer: Observer | undefined
   const attached = new Set(joints.flatMap(({ config }) => [config.a, config.b]))
   const excluded = new Map<string, Set<string>>()
   const targets = new Map<string, number>()
+  const iterate = jointIterations(targets)
   const pairs = joints.map((j, index) => {
     const c = j.config
     if (!c.contacts) {
@@ -701,21 +657,14 @@ export function nativeJoints(
           const c = acquire()
           constraints.push(c)
           // Re-enabled mounts can inherit a gap. Repair the pose only.
-          if (c.locked.every((r) => Math.abs(r.error) < 1e-6)) {
+          if (c.aligned) {
             packet[at] = c.basis.length / 22
             packet.set(c.basis, at + 1)
           }
         }
         at += mountWidth
       }
-      iterate(
-        h,
-        constraints.map((c) => c.velocityBlock(h)),
-        [],
-        [],
-        stats,
-        true,
-      )
+      iterate(h, constraints, [], [], stats, true)
       for (let i = 0; i < bodies.length; i++) {
         packet[bodyStart + i * bodyWidth + 37] = bodies[i].spin.length()
         bodies[i].orientation.toArray(packet, orientations + 4 * i)
@@ -749,35 +698,13 @@ export function nativeJoints(
             assembly,
           )
         : undefined
-      const blocks = active.map(({ j, acquire }) => {
-        const constraint = acquire(observer, !!sink)
-        return {
-          joint: j,
-          constraint,
-          target: targets.get(j.name),
-        }
-      })
-      iterate(
-        h,
-        blocks.map(({ constraint, target }) => constraint.velocityBlock(h, target)),
-        contacts,
-        refinements,
-        stats,
-      )
+      const blocks = active.map(({ acquire }) => acquire(observer, !!sink))
+      iterate(h, blocks, contacts, refinements, stats, false, !!record || !!sink)
       if (record)
-        for (const { joint, constraint } of blocks) {
-          let linear = 0,
-            gapSquared = 0,
-            angular = 0
-          for (const row of constraint.locked) {
-            const speed = row.speed()
-            if (row.angular) angular += speed * speed
-            else {
-              linear += speed * speed
-              gapSquared += row.error * row.error
-            }
-          }
-          const excess = constraint.excess(h)
+        for (const constraint of blocks) {
+          const { joint } = constraint
+          let { linear, angular } = constraint.residual
+          const { gapSquared, excess } = constraint.residual
           if (joint.config.type === 'hinge') angular += excess * excess
           else linear += excess * excess
           const overrun = constraint.poseError
@@ -793,11 +720,11 @@ export function nativeJoints(
           )
         }
       if (sink && capture && blocks.length) {
-        const joints = blocks.map((b) => b.constraint.reaction(h, b.target))
+        const joints = blocks.map((b) => b.reaction(targets.get(b.joint.name)))
         sink({ seconds: h, bodies: capture(joints), joints })
       }
       if (observer)
-        for (const { constraint, joint } of blocks) constraint.report(h, motorStart.get(joint))
+        for (const constraint of blocks) constraint.report(h, motorStart.get(constraint.joint))
     },
   }
 }

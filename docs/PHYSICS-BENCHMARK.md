@@ -385,7 +385,7 @@ Against the saved previous addon and host, all 633 steps across 15 contact cases
 
 ## Coupled velocity correction
 
-The `joint_v4` binding and its successor `joint_v5` run the full velocity interval in Rust. After pass 16, the [solver](../portable/rigid/src/joint.rs) groups unresolved rows. The [velocity correction](../portable/rigid/src/joint/velocity.rs) constructs unprojected axes using the same Jacobian helper as pose correction. It maps active contacts into each connected system, solves for motor impulses, stops and friction, and only publishes accepted corrections. Contacts can continue through pass 128 without returning control to the host. Single isolated mounts without contacts use one pass.
+The `joint_v4`, `joint_v5` and `joint_v6` bindings run the full velocity interval in Rust. After pass 16, the [solver](../portable/rigid/src/joint.rs) groups unresolved rows. The [velocity correction](../portable/rigid/src/joint/velocity.rs) constructs unprojected axes using the same Jacobian helper as pose correction. It maps active contacts into each connected system, solves for motor impulses, stops and friction, and only publishes accepted corrections. Contacts can continue through pass 128 without returning control to the host. Single isolated mounts without contacts use one pass.
 
 Relative to v2, contact word 65 marks sustained contact. Joint word 14 requests load feedback instead of carrying a term count. Rust computes the weights from contact axes and the projected drive response in endpoint order. The trailer adds the unscaled impulse cap per joint, 22 inertia fields and a quaternion per body, followed by five output counters for accepted normal and friction groups, peak normal and friction factor entries and friction budget rejections. The older bindings remain available for comparison.
 
@@ -415,7 +415,7 @@ The [Rust predictor](../portable/rigid/src/joint/travel.rs) handles implicit, ex
 
 The packet starts with body count, drive count, duration, command and pending duration. It stores 34 values per endpoint, six velocity components per endpoint, nine saved values per endpoint and 32 values per drive. Command 0 saves physical velocities and predicts drift. Command 1 with duration zero restores the exact pre-probe state after a collision query. With the original positive duration it restores linear velocity including applied acceleration and removes the temporary angular impulse at the **new** orientation. A free body carries world angular momentum across the rotation. A body locked to an axis carries the spin increment directly. Nested predictions and unmatched restores fail.
 
-The [tick scheduler](../portable/rigid/src/motion/schedule.rs) uses `schedule_v3`. Each eligible motor sample adds its 22-value drive row, twelve velocity components and twelve load components to the earlier twelve fields. Rust computes projected speed, load and capacity before checking whether the motor can use fewer subdivisions. The [joint solver](../portable/rigid/src/joint.rs) uses `joint_v5`, extending v4 with a preparation flag and six external load components per body. All three paths use one projection formula. Preparation adds half of the external kick, resolves the joint constraints and removes the unconstrained kick before full integration. The host still selects eligible drives and supplies target settings.
+The [tick scheduler](../portable/rigid/src/motion/schedule.rs) uses `schedule_v3`. Each eligible motor sample adds its 22-value drive row, twelve velocity components and twelve load components to the earlier twelve fields. Rust computes projected speed, load and capacity before checking whether the motor can use fewer subdivisions. The [joint solver](../portable/rigid/src/joint.rs) retains the `joint_v5` layout within v6, extending v4 with a preparation flag and six external load components per body. All three paths use one projection formula. Preparation adds half of the external kick, resolves the joint constraints and removes the unconstrained kick before full integration. The host still selects eligible drives and supplies target settings.
 
 Build the addon at `0d922fc` in a separate checkout using the same dependencies. Set `prior` to that checkout and run these checks in the current checkout. The Chrome command also exercises offline playback.
 
@@ -428,6 +428,22 @@ node --import tsx benchmarks/physics/projection-parity.mjs
 ```
 
 The [direct tests](../tests/motor-travel.test.ts) check load equilibrium, signed saturation, travel limits, consecutive drives, exact rollback and rotated inertia on native and WebAssembly. The [replay harness](../benchmarks/physics/replay-parity.mjs) matched the prior game snapshot at each of 3,188 ticks across three prediction modes. Return Trip won at tick 892 with implicit prediction and 893 with exponential and sustained prediction. Dial Catch won at tick 170 in all three modes. The original three game replays matched over another 1,480 ticks. These fixtures measure replay fidelity. They do not establish a speedup or remove the host from the simulation loop.
+
+## Motor controls and observations
+
+The native and WebAssembly solvers use [joint_v6](../portable/rigid/src/joint.rs). The host packs the five endpoint and lock fields followed by mode, lower and upper bounds, damping, stiffness, maximum effort, target, coordinate, limits enabled and a reserved zero. An axial row follows the locks for every slider and hinge. [Rust](../portable/rigid/src/joint/control.rs) consumes these settings in place, so callers must repack them before the next solve. Rust derives the interval gain, speed limits and impulse cap. During preparation predicted drives report excess speed and defer limiting to travel integration. Passive limits apply immediately.
+
+A final flag of 1 requests eight output words per joint immediately before the flag. They contain the linear and angular sums of squared lock speeds, signed speed excess, free proposal flag, leading and trailing durations, free impulse and drift. A flag of 0 omits these words and skips observation. The free proposal uses the final neighbor velocities and leaves the accepted impulse unchanged.
+
+To reproduce, repeat the [motor travel checks](#motor-travel-and-load-projection) with a built checkout of `c41c407` as `prior`, then run
+
+```sh
+node --import tsx --test tests/mount.test.ts
+node --import tsx benchmarks/physics/rigid-contacts.mjs "$prior"
+node --import tsx benchmarks/physics/joint-refinement.mjs "$prior" --projection
+```
+
+All 4,668 game ticks, 633 contact steps and 480 reaction records matched the prior build. Native and WebAssembly matched over 139 projection ticks. Three paired runs on the development Mac reduced median time by 3–7% for four payloads, 7–13% for 32 payloads and 5–11% for the rotor. These are local results for those fixtures. Both builds still use the Node simulation host.
 
 ## Coupled motor trials
 
@@ -524,6 +540,8 @@ node --import tsx benchmarks/physics/motors.mjs
 ```
 
 The `mount_v1` packet starts with a kind and two 40-value endpoint records. Each record contains the free-motion inertia layout, inverse mass, orientation, position, spin, local anchor and local mount quaternion. Output starts at slot 81 with both world lever arms, the primary direction, relative orientation, axial translation and number of locks. Slots 96 through 227 hold up to six contiguous 22-value velocity rows. The remaining twelve values pair displacement error with an angular flag. The motor row follows all locked rows. A failed calculation leaves the original packet untouched.
+
+The current `mount_v2` adds three outputs at indices 240–242. They hold the hinge angle or slider distance (zero for other mounts), squared linear gap and a drift eligibility flag. Eligibility requires every locked error to be below 1e-6 in magnitude. Pose and velocity solves use the [same signed coordinate](../portable/rigid/src/joint/mount.rs). The binding tests cover equivalent quaternion signs and distinguish free travel from lateral separation.
 
 For a fixed pivot and a body of mass 2 kg with central inertia 4 kg mm² about X, the angular speed change per unit angular impulse is 1 / (4 + 2 L²) for a perpendicular arm L in mm. The binding tests cover L equal to 0, 2, 10,000 and 1,000,000. They check the pivot's tangential speed and the inverse inertia. Rust repeats projection when the squared mass-weighted norm falls below one percent of the original. The tests also check constrained directions, incompatible spin, singular mounts and malformed packets.
 

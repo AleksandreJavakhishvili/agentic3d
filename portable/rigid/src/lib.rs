@@ -483,6 +483,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| relax::coupled::run_v2(p))
     }
     #[no_mangle]
+    pub extern "C" fn mount_v2() -> i32 {
+        PACKET.with_borrow_mut(|p| joint::mount::run_v2(p))
+    }
+    #[no_mangle]
     pub extern "C" fn mount_v1() -> i32 {
         PACKET.with_borrow_mut(|p| joint::mount::run(p))
     }
@@ -501,6 +505,10 @@ mod solver_wasm {
     #[no_mangle]
     pub extern "C" fn displace_v1() -> i32 {
         PACKET.with_borrow_mut(|p| joint::pose::displace(p))
+    }
+    #[no_mangle]
+    pub extern "C" fn joint_v6() -> i32 {
+        PACKET.with_borrow_mut(|p| joint::run_v6(p))
     }
     #[no_mangle]
     pub extern "C" fn joint_v5() -> i32 {
@@ -1030,6 +1038,11 @@ pub fn coupled_v2(packet: Packet<'_>) -> i32 {
 }
 
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "mount_v2")]
+pub fn mount_v2(packet: Packet<'_>) -> i32 {
+    joint::mount::run_v2(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "mount_v1")]
 pub fn mount_v1(packet: Packet<'_>) -> i32 {
     joint::mount::run(packet)
@@ -1053,6 +1066,11 @@ pub fn project_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "displace_v1")]
 pub fn displace_v1(packet: Packet<'_>) -> i32 {
     joint::pose::displace(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "joint_v6")]
+pub fn joint_v6(packet: Packet<'_>) -> i32 {
+    joint::run_v6(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "joint_v5")]

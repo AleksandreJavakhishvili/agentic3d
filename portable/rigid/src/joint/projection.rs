@@ -14,16 +14,6 @@ const DRIFT: usize = 4;
 const POSE: usize = 16;
 const CAP: usize = 24;
 
-fn hinge(x: f64, w: f64) -> f64 {
-    if x == 0. {
-        0.
-    } else if w == 0. {
-        std::f64::consts::PI
-    } else {
-        2. * libm::atan2(if w < 0. { -x } else { x }, w.abs())
-    }
-}
-
 fn endpoint(dest: &mut [f64], body: &[f64], anchor: &[f64]) {
     dest[..23].copy_from_slice(&body[..23]);
     dest[23..27].copy_from_slice(&body[26..30]);
@@ -50,10 +40,8 @@ fn geometry(
         return Err(status);
     }
     let locks = geom[95] as usize;
-    let value = if j[0] == 3. {
-        geom[94]
-    } else if j[4] == 1. {
-        hinge(geom[90], geom[93])
+    let value = if j[4] == 1. || j[0] == 3. {
+        mount::coordinate(geom)
     } else {
         0.
     };
@@ -248,17 +236,6 @@ mod tests {
                 }
                 assert!((mass * p[A + 30] + p[B + 30]).abs() < 1e-10);
             }
-        }
-    }
-
-    #[test]
-    fn twist_uses_the_same_branch_for_either_quaternion_sign() {
-        assert_eq!(hinge(0., 0.), 0.);
-        assert_eq!(hinge(-1., 0.), std::f64::consts::PI);
-        for angle in [-3.1_f64, -1., -1e-10, 0., 0.25, 2.9] {
-            let (x, w) = (angle / 2.).sin_cos();
-            assert_eq!(hinge(x, w), hinge(-x, -w));
-            assert!((hinge(x, w) - angle).abs() < 1e-14);
         }
     }
 }
