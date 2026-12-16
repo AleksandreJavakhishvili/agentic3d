@@ -51,6 +51,14 @@ Each row checks the delivered motion at every requested integer observation rate
 
 The 96 fps robot passed at 24, 48, 120 and 239 Hz. The range caught a failure at 235 Hz and prevented delivery. The denser robot export reproduced the [validated timing example](timing/README.md) byte for byte. The robot uses the rotating body mass model from the sway benchmark. The feeder is a simplified test with a 1 kg moving carriage as its only load, four fixed pads and no motor forces. It keeps the same duration at both bake rates. The [revision test](../../tests/support-rates.test.ts) verifies that an unsuccessful attempt leaves the saved scene untouched.
 
+With timing locked, a single `fit_excursion` request can now select the first passing rate. The feeder starts at 72 fps with a 192 fps ceiling. Two initial attempts correct the travel ratio and pose comparison. The next six attempts use the same solved controls.
+
+| Bake fps | 72 | 96 | 120 | 144 | 168 | 192 |
+|---|---:|---:|---:|---:|---:|---:|
+| Failed grids out of 216 | 147 | 117 | 86 | 55 | 25 | 0 |
+
+The automatic delivery matches the direct 192 fps export byte for byte. This search costs more than specifying a known passing rate. It lets the agent set a ceiling and an attempt budget when the passing rate is unknown.
+
 The results concern these encoded motions and mass assumptions. The observations share an evaluator and are finite samples. They do not establish real-world stability or a universal minimum bake rate. Run from studio after building the rigid runtime.
 
 ```sh

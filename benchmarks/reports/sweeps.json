@@ -96,6 +96,51 @@
     "sha256": "a405678c846f95abe26553c57eaf7fecb7735911bea40b45e53a47752097de59"
   },
   "feeder": {
+    "automatic": {
+      "trials": [
+        {
+          "fps": 72,
+          "reason": "ratio"
+        },
+        {
+          "fps": 72,
+          "reason": "comparison"
+        },
+        {
+          "fps": 72,
+          "reason": "support",
+          "failedGrids": 147
+        },
+        {
+          "fps": 96,
+          "reason": "support",
+          "failedGrids": 117
+        },
+        {
+          "fps": 120,
+          "reason": "support",
+          "failedGrids": 86
+        },
+        {
+          "fps": 144,
+          "reason": "support",
+          "failedGrids": 55
+        },
+        {
+          "fps": 168,
+          "reason": "support",
+          "failedGrids": 25
+        },
+        {
+          "fps": 192,
+          "failedGrids": 0
+        }
+      ],
+      "fps": 192,
+      "bytes": 54576,
+      "sha256": "ef8221e954e130b21b76975d0e4c4c4ba8505d911141cc6d2dd26eaa7a1f68d4",
+      "fixed192Bytes": 54576
+    },
     "rejected72": {
       "requestedRates": 216,
       "uniqueGrids": 216,

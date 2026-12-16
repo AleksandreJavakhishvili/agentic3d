@@ -383,3 +383,37 @@ test('support retries preserve the gain and remap contacts, waypoints, extra pos
   assert.deepEqual(report.results, fit.trials.at(-1)?.comparison?.results)
   assert.equal(report.sha256, saved.sha256)
 })
+
+test('bake retries precede optional timing changes and share their budget on both backends', async () => {
+  const settings = {
+    ...input,
+    smooth: true,
+    motion: { fps: 4, extraTimes: [0.125] },
+    maxBakeFps: 8,
+    maxAttempts: 5,
+    timeScales: [2],
+    support: {
+      objects: ['fixed'],
+      planeZ: -0.5,
+      loads: [{ object: 'slide', kg: 1 }],
+      rates: [8],
+      inertial: { gravityMmS2: [0, 0, -170] as [number, number, number] },
+    },
+  }
+  const fit = await fitExcursionGlb(scene, settings)
+  assert.deepEqual(fit, await fitExcursionGlb(scene, settings, wasm))
+  assert.deepEqual(
+    fit.trials.map((t) => [t.fps, t.reason]),
+    [
+      [4, 'ratio'],
+      [4, 'support'],
+      [6, 'support'],
+      [8, 'support'],
+      [4, undefined],
+    ],
+  )
+  assert.equal(fit.summary.timeScale, 2)
+  const direct = await fitExcursionGlb(scene, { ...settings, maxBakeFps: undefined })
+  assert.deepEqual(fit.bytes, direct.bytes)
+  assert(fit.bytes)
+})

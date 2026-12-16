@@ -100,7 +100,26 @@ test('check all rates before committing a motion edit and retain both failure wi
   assert.deepEqual(miss.summary.sweep?.firstFailure?.reasons, ['margin'])
   assert.equal(miss.summary.sweep?.worstMargin?.requestedHz, 239)
   assert.equal((await studio.call('inspect', {})).revision, base)
-  const saved = await studio.call('fit_excursion', { ...args, motion: { fps: 192 }, support })
+  await assert.rejects(
+    studio.call('fit_excursion', { ...args, support, maxBakeFps: 95 }),
+    /higher source-rate multiple/,
+  )
+  const exhausted = await studio.call('fit_excursion', {
+    ...args,
+    support: { ...model, rates: [239] },
+    maxBakeFps: 192,
+    maxAttempts: 4,
+    summaryOnly: false,
+  })
+  assert(!exhausted.committed && !exhausted.passed)
+  assert.deepEqual(
+    exhausted.trials.map((t) => t.fps),
+    [72, 72, 72, 96],
+  )
+  assert.equal((await studio.call('inspect', {})).revision, base)
+  const saved = await studio.call('fit_excursion', { ...args, support, maxBakeFps: 192, maxAttempts: 8 })
+  assert.equal(saved.options.motion.fps, saved.summary.fps)
+  assert.equal(saved.summary.timeScale, undefined)
   assert(saved.committed && saved.passed)
   const checked = await studio.call('audit_support_rates', {
     revision: saved.revision,
@@ -115,7 +134,7 @@ test('check all rates before committing a motion edit and retain both failure wi
   assert.deepEqual(checked.observations, [])
   const current = await studio.call('inspect', {})
   const selected = await optimizeMotion(evaluate(current.scene), {
-    candidates: [192],
+    candidates: [saved.options.motion.fps!],
     support: { ...support, rates: { fromHz: 235, toHz: 239 } },
   })
   assert.equal(selected.selected?.sha256, saved.sha256)

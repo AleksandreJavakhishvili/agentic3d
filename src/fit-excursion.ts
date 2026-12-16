@@ -9,7 +9,7 @@ import { sampleTimes } from './clip.js'
 import { timeWindow } from './animation-clock.js'
 import { optimizeMotionShape, rotationSubjects } from './optimize-motion.js'
 import { rotationObserver } from './audit-frames.js'
-import { bakeSchema, bakeSettings, bakeTimes } from './glb-motion.js'
+import { bakeRate, bakeSchema, bakeSettings, bakeTimes } from './glb-motion.js'
 import { glb, interchangeSchema } from './glb.js'
 import { auditGlbMotion, excursionPoint, playbackShape, playbackIntervals } from './playback-audit.js'
 import { auditGlbVisibility, visibilityOptions } from './motion-visibility.js'
@@ -49,6 +49,11 @@ export const fitExcursionShape = {
     .default(false)
     .describe(
       'If a scaled edit fails comparison, retry without edge fading within the same attempt budget. All checks remain required.',
+    ),
+  maxBakeFps: bakeRate
+    .optional()
+    .describe(
+      'After failed inertial support with smooth enabled, try higher source-rate multiples up to this ceiling before any timing retries. Each export counts against maxAttempts.',
     ),
   timeScales: balanceExportShape.timeScales.describe(
     'After failed inertial support, retry the whole motion at these duration multipliers above 1 in ascending order. All trials share maxAttempts. Omit to lock timing.',
@@ -136,6 +141,7 @@ function prepare(
 type Ranges = Record<'x' | 'y' | 'z', number>
 type SupportReport = Awaited<ReturnType<typeof observeSupportRates>>
 type Attempt = {
+  fps?: number
   timeScale?: number
   rangesMm?: { reference: Ranges; window: Ranges }
   fade: number
@@ -254,6 +260,13 @@ export async function fitExcursionGlb(
     if (sizes.size !== 1 || solveRate < 1 || Math.abs(solveRate * animation.duration - spans) > 1e-9)
       throw Error('Smooth controls and driven limbs must share one whole-number source rate')
   }
+  const higherRates: number[] = []
+  if (settings.maxBakeFps !== undefined) {
+    if (!smooth || !support?.inertial) throw Error('Bake retries require smoothing and inertial support')
+    for (let fps = motion.fps + solveRate; fps <= settings.maxBakeFps; fps += solveRate)
+      higherRates.push(fps)
+    if (!higherRates.length) throw Error('maxBakeFps must allow a higher source-rate multiple')
+  }
   const rotating = rotationSubjects(support)
   const chains = [...(geometry?.chains ?? []), ...(solve ?? []).map((c) => c.parts)]
   const adjust = prepare(animation, settings, module)
@@ -274,6 +287,7 @@ export async function fitExcursionGlb(
     return {
       passed: trial.passed,
       attempts: trials.length,
+      ...(trial.fps && { fps: trial.fps }),
       ...(trial.reason && { reason: trial.reason }),
       gain: trial.gain,
       fade: trial.fade,
@@ -295,7 +309,9 @@ export async function fitExcursionGlb(
   for (let i = 0; trials.length < settings.maxAttempts; i++) {
     // Gain estimates made with a different fade no longer bracket this curve.
     // The unchanged first trial is shared by both searches.
-    const probes = (restart ? [trials[0], ...trials.slice(restart)] : trials).filter((t) => !t.timeScale)
+    const probes = (restart ? [trials[0], ...trials.slice(restart)] : trials).filter(
+      (t) => !t.timeScale && (!t.fps || t.fps === motion.fps),
+    )
     const gain = retryGain ?? nextGain(probes, ratio)
     retryGain = undefined
     let candidate = i ? adjust(gain, fade) : animation
@@ -313,22 +329,27 @@ export async function fitExcursionGlb(
         continue
       }
     }
-    if (smooth)
-      candidate = resampleControls({ ...scene, animation: candidate }, motion.fps, targets, module)
-        .changes.animation
-    const authored = { ...scene, animation: candidate }
-    // Only a support failure unlocks the slower candidates for this gain.
-    const queue = [1]
-    for (const timeScale of queue) {
+    // Always resample the same solved keys. Smoothing an earlier retry would
+    // change the curve and could accumulate drift across attempts.
+    const solved = { ...scene, animation: candidate }
+    const queue = [{ fps: motion.fps, timeScale: 1 }]
+    const atRate = (fps: number) =>
+      smooth ? { ...solved, ...resampleControls(solved, fps, targets, module).changes } : solved
+    const primary = atRate(motion.fps)
+    for (const { fps, timeScale } of queue) {
       if (trials.length >= settings.maxAttempts) break
       const slowed = timeScale !== 1
+      const refined = fps !== motion.fps
+      const authored = refined ? atRate(fps) : primary
       const frame = evaluate(slowed ? retimeAnimation(authored, timeScale) : authored)
-      const options = slowed
-        ? {
-            ...originalOptions,
-            motion: stretchBake(motion, frame.scene.animation!.duration, timeScale),
-          }
-        : originalOptions
+      const options =
+        slowed || refined
+          ? {
+              ...originalOptions,
+              motion: stretchBake({ ...motion, fps }, frame.scene.animation!.duration, timeScale),
+            }
+          : originalOptions
+      const attemptRate = higherRates.length ? { fps } : {}
       const scaleWindow = <T extends { start: number; end: number }>(w: T) => ({
         ...w,
         start: w.start * timeScale,
@@ -357,7 +378,7 @@ export async function fitExcursionGlb(
       const rangesMm = { reference: source.rangesMm!, window: edited.rangesMm! }
       const base = rangesMm.reference[axis],
         travelMm = rangesMm.window[axis]
-      if (!i && !slowed) {
+      if (!i && !slowed && !refined) {
         if (base < 1e-6) throw Error('Reference excursion is too small to define a ratio')
         referenceMm = base
       }
@@ -365,6 +386,7 @@ export async function fitExcursionGlb(
       // an extremum between knots. Compare both spans on the same delivery.
       if (base < 1e-6) {
         trials.push({
+          ...attemptRate,
           ...(slowed && { timeScale }),
           fade,
           gain,
@@ -387,6 +409,7 @@ export async function fitExcursionGlb(
               ? 'geometry'
               : undefined
       const trial: Attempt = {
+        ...attemptRate,
         ...(slowed && { timeScale }),
         fade,
         gain,
@@ -414,7 +437,7 @@ export async function fitExcursionGlb(
         if (!trial.comparison.passed) {
           trial.passed = false
           trial.reason = 'comparison'
-          if (slowed) continue
+          if (slowed || refined) continue
           if (
             settings.retryWithoutFade &&
             fade > 0 &&
@@ -437,7 +460,10 @@ export async function fitExcursionGlb(
         if (!report.passed) {
           trial.passed = false
           trial.reason = 'support'
-          if (!slowed) queue.push(...scales)
+          if (!slowed && !refined) {
+            for (const rate of higherRates) queue.push({ fps: rate, timeScale: 1 })
+            for (const scale of scales) queue.push({ fps, timeScale: scale })
+          }
           continue
         }
       }

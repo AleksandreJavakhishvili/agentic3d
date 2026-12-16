@@ -43,6 +43,13 @@ const coarse = await fitExcursionGlb(feeder.scene, input)
 assert(!coarse.passed && !coarse.bytes && coarse.summary.reason === 'support')
 const fine = await fitExcursionGlb(feeder.scene, { ...input, motion: { fps: 192 } })
 assert(fine.passed && fine.summary.sweep.failedGrids === 0)
+const automatic = await fitExcursionGlb(feeder.scene, { ...input, maxBakeFps: 192, maxAttempts: 8 })
+assert(automatic.passed)
+assert.equal(automatic.summary.timeScale, undefined)
+assert.equal(automatic.changes.animation.duration, feeder.scene.animation.duration)
+assert.equal(automatic.summary.sweep.failedGrids, 0)
+assert.equal(automatic.summary.fps, 192)
+assert.deepEqual(automatic.bytes, fine.bytes)
 const scores = {
   robot: {
     sparse96: sparse.summary.support,
@@ -51,7 +58,22 @@ const scores = {
     accepted192: timed.summary.sweep,
     sha256: timed.sha256,
   },
-  feeder: { rejected72: coarse.summary.sweep, accepted192: fine.summary.sweep, sha256: fine.sha256 },
+  feeder: {
+    automatic: {
+      trials: automatic.trials.map(({ fps, reason, sweep }) => ({
+        fps,
+        reason,
+        failedGrids: sweep?.failedGrids,
+      })),
+      fps: automatic.summary.fps,
+      bytes: automatic.bytes.length,
+      sha256: automatic.sha256,
+      fixed192Bytes: fine.bytes.length,
+    },
+    rejected72: coarse.summary.sweep,
+    accepted192: fine.summary.sweep,
+    sha256: fine.sha256,
+  },
 }
 writeFileSync(file('sweeps.json'), JSON.stringify(scores, null, 2) + '\n')
 console.log(JSON.stringify(scores, null, 2))
