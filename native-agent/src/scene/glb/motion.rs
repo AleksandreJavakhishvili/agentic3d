@@ -3,18 +3,10 @@
 use super::{json, BTreeMap, Buffer, Value};
 use crate::scene::{
     animation::{delta, Channel, Clip, Mode, Track},
-    Scene, Vector,
+    Scene,
 };
 
-fn quaternion(rotation: Vector) -> [f64; 4] {
-    let [(x, a), (y, b), (z, c)] = rotation.map(|v| (v.to_radians() * 0.5).sin_cos());
-    [
-        x * b * c + a * y * z,
-        a * y * c - x * b * z,
-        a * b * z + x * y * c,
-        a * b * c - x * y * z,
-    ]
-}
+use crate::scene::quaternion;
 
 impl Buffer {
     fn motion_stream(&mut self, values: &[f32], width: usize) -> usize {

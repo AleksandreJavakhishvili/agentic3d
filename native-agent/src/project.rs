@@ -49,10 +49,10 @@ fn read(db: &Connection, rev: Option<i64>) -> Result<(i64, String)> {
 fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
     for (key, value) in changes.as_object().ok_or("Expected changes object")? {
         match key.as_str() {
-            "animation" if value.is_null() => {
+            "physics" | "animation" if value.is_null() => {
                 scene.as_object_mut().ok_or("Expected object")?.remove(key);
             }
-            "animation" | "name" | "exposure" => scene[key] = value.clone(),
+            "physics" | "animation" | "name" | "exposure" => scene[key] = value.clone(),
             "parameters" | "shapes" | "environment" | "assets" | "camera" | "parts"
             | "materials" | "lights" => {
                 if matches!(key.as_str(), "parts" | "shapes" | "assets" | "environment")
@@ -148,13 +148,23 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             .unwrap_or(false);
         return scene::render::list(id, include);
     }
-    if matches!(name, "sample" | "render" | "export_glb") {
+    if matches!(name, "simulate" | "sample" | "render" | "export_glb") {
         let (id, source) = read(&db, rev)?;
         let mut scene = serde_json::from_str(&source)?;
         if let Some(changes) = args.get("changes") {
             scene = patch(scene, changes)?
         }
         scene::normalize(&mut scene)?;
+        if name == "simulate" {
+            let steps = number(args, "steps")?.ok_or("Missing steps")?;
+            let stride = number(args, "stride")?.unwrap_or(steps);
+            return Ok(scene::physics::simulate(
+                id,
+                &scene,
+                steps as u64,
+                stride as u64,
+            )?);
+        }
         if name != "export_glb" || args.get("time").is_some() {
             scene::sample(&mut scene, args)?;
         }

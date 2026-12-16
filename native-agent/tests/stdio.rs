@@ -339,3 +339,85 @@ fn plate_without_node() {
     assert_eq!(bytes(&direct), bytes(&export));
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn simulate_and_render_saved_physics_without_node() {
+    let home = workspace();
+    let cli = |name: &str, args: Value| -> Value {
+        serde_json::from_str(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let scene: Value =
+        serde_json::from_str(include_str!("../../examples/native-tray.json")).unwrap();
+    assert_eq!(
+        cli(
+            "replace",
+            json!({"base":1,"label":"Tray","scene":scene,"select":[]})
+        )["revision"],
+        2
+    );
+    let args = json!({"revision":2,"steps":19,"stride":5});
+    let report = cli("simulate", args.clone());
+    let frames = report["frames"].as_array().unwrap();
+    assert_eq!(
+        frames
+            .iter()
+            .map(|f| f["step"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        [0, 5, 10, 15, 19]
+    );
+    let marble = &frames[1]["motion"]["marble"];
+    let t = 5. / 120.;
+    let z = 50. - 9810. * t * t / 2.;
+    assert!((marble["centerMm"][2].as_f64().unwrap() - z).abs() < 1e-10);
+    assert!(frames
+        .iter()
+        .all(|f| f["contacts"].as_array().unwrap().is_empty()));
+    assert_eq!(
+        report["contactSpans"],
+        json!([{"pair":["marble","tray"],"firstStep":12,"lastStep":12}])
+    );
+    let request = |args: Value| {
+        json!({"jsonrpc":"2.0","method":"tools/call","id":1,"params":{"name":"simulate","arguments":args}}).to_string()
+    };
+    let mut bad = scene["physics"].clone();
+    bad["bodies"]["marble"]["ccd"] = json!(true);
+    let replies = run(
+        &home,
+        &[],
+        &[
+            request(json!({"steps":1,"changes":{"physics":bad}})),
+            request(json!({"steps":10001})),
+            request(args),
+        ]
+        .join("\n"),
+    );
+    let lines: Vec<Value> = replies
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    for line in &lines[..2] {
+        assert_eq!(line["result"]["isError"], true);
+    }
+    let replay: Value =
+        serde_json::from_str(lines[2]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(report, replay);
+    let shot = cli(
+        "render",
+        json!({"changes":report["changes"],"width":80,"height":64,"samples":1}),
+    );
+    assert!(Path::new(shot["png"].as_str().unwrap()).exists());
+    let saved = cli("renders", json!({"includeScene":true}));
+    assert_eq!(
+        saved[0]["scene"]["parts"]["marble"]["position"],
+        frames.last().unwrap()["motion"]["marble"]["centerMm"]
+    );
+    assert!(saved[0]["scene"].get("physics").is_none());
+    let original = cli("inspect", json!({}));
+    assert_eq!(original["revision"], 2);
+    assert_eq!(original["scene"]["physics"], scene["physics"]);
+    assert_eq!(
+        original["scene"]["parts"]["marble"]["position"],
+        scene["parts"]["marble"]["position"]
+    );
+    fs::remove_dir_all(home).unwrap();
+}

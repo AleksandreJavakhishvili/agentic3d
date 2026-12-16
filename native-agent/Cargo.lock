@@ -13,6 +13,7 @@ name = "agentic3d"
 version = "0.1.0"
 dependencies = [
  "agentic3d-geometry",
+ "agentic3d-rigid",
  "base64",
  "cc",
  "earcutr",
@@ -27,6 +28,14 @@ dependencies = [
 name = "agentic3d-geometry"
 version = "0.1.0"
 dependencies = [
+ "libm",
+]
+
+[[package]]
+name = "agentic3d-rigid"
+version = "0.1.0"
+dependencies = [
+ "agentic3d-geometry",
  "libm",
 ]
 

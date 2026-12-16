@@ -1,5 +1,10 @@
-//! Fixed-first collider indices. A negative radius disables a row.
-//! Output pairs are sorted by moving row, then by global collider index.
+//! Shared simulation and geometry kernels for Rust, Node and WebAssembly.
+// Library consumers link a subset of the kernels without any host bindings.
+#![cfg_attr(
+    all(not(feature = "node"), not(target_arch = "wasm32")),
+    allow(dead_code)
+)]
+pub mod world;
 use std::cell::RefCell;
 mod packet;
 use geometry::dot;
@@ -106,7 +111,7 @@ impl Sweep {
 }
 thread_local! {static SCRATCH:RefCell<Sweep>=RefCell::new(Sweep::default());}
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "sweep_v1")]
 pub fn sweep_v1(
     data: napi::bindgen_prelude::Float64Array,
@@ -157,7 +162,7 @@ mod wasm {
 
 // Synchronous single-buffer calls borrow the typed array for the call only.
 // The alias lets napi-derive use FromNapiValue for the slice.
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 type Packet<'a> = &'a mut [f64];
 
 mod normal;
@@ -166,18 +171,18 @@ thread_local! {static NORMAL:RefCell<normal::Solver>=RefCell::new(normal::Solver
 fn solve(packet: &mut [f64], refine: bool) -> i32 {
     NORMAL.with_borrow_mut(|s| s.run(packet, refine).map_or(-1, |peak| peak as i32))
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "spring_v1")]
 pub fn spring_v1(packet: Packet<'_>) -> i32 {
     relax::refinement::links::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "normal_v3")]
 pub fn normal_v3(packet: Packet<'_>) -> i32 {
     relax::refinement::run(packet)
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "normal_v2")]
 pub fn normal_v2(packet: Packet<'_>, refine: bool) -> i32 {
     solve(packet, refine)
@@ -570,15 +575,15 @@ mod solver_wasm {
 }
 
 mod band;
-mod contacts;
 mod contact_frame;
+mod contacts;
 mod friction;
 mod sheet;
 thread_local! {static FRICTION:RefCell<friction::Solver>=RefCell::new(friction::Solver::default());}
 fn friction_solve(packet: &mut [f64], refine: bool) -> i32 {
     FRICTION.with_borrow_mut(|s| s.run(packet, refine))
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "friction_v1")]
 pub fn friction_v1(packet: Packet<'_>, refine: bool) -> i32 {
     friction_solve(packet, refine)
@@ -600,12 +605,12 @@ mod support;
 mod surface_gap;
 mod triangle_tree;
 mod visibility;
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "relax_v2")]
 pub fn relax_v2(packet: Packet<'_>) -> i32 {
     relax::independent::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "relax_v1")]
 pub fn relax_v1(packet: Packet<'_>) -> i32 {
     relax::run(packet)
@@ -644,48 +649,48 @@ mod fibers;
 mod pairs;
 mod point;
 mod sphere;
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "point_response_v1")]
 pub fn point_response_v1(packet: Packet<'_>) -> i32 {
     point::response(packet)
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "point_friction_v1")]
 pub fn point_friction_v1(packet: Packet<'_>) -> i32 {
     point::friction(packet)
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "fibers_v1")]
 pub fn fibers_v1(packet: Packet<'_>) -> i32 {
     fibers::run(packet)
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "pairs_v1")]
 pub fn pairs_v1(packet: Packet<'_>) -> i32 {
     pairs::run(packet)
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "link_sweep_v1")]
 pub fn link_sweep_v1(packet: Packet<'_>) -> i32 {
     sphere::sweep::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "segment_arc_v1")]
 pub fn segment_arc_v1(packet: Packet<'_>) -> i32 {
     sphere::arc::run(packet)
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "strand_v1")]
 pub fn strand_v1(packet: Packet<'_>) -> i32 {
     sphere::strand::run(packet)
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "sphere_v1")]
 pub fn sphere_v1(packet: Packet<'_>) -> i32 {
     sphere::run(packet)
@@ -697,433 +702,434 @@ mod crossing;
 mod geometry;
 mod groom;
 mod loft;
+#[cfg(any(feature = "node", target_arch = "wasm32", test))]
 use agentic3d_geometry::plate;
 mod pair_reference;
 mod rolling_reference;
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "cylinders_v1")]
 pub fn cylinders_v1(packet: Packet<'_>) -> i32 {
     crossing::poly::pair::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "mesh_v2")]
 pub fn mesh_v2(packet: Packet<'_>) -> i32 {
     crossing::mesh::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "contact_frame_v2")]
 pub fn contact_frame_v2(packet: Packet<'_>) -> i32 {
     contact_frame::run_v2(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "contact_frame_v1")]
 pub fn contact_frame_v1(packet: Packet<'_>) -> i32 {
     contact_frame::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "targets_v1")]
 pub fn targets_v1(packet: Packet<'_>) -> i32 {
     contacts::targets(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "sheet_v1")]
 pub fn sheet_v1(packet: Packet<'_>) -> i32 {
     sheet::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "contacts_v3")]
 pub fn contacts_v3(packet: Packet<'_>) -> i32 {
     contacts::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "earliest_v2")]
 pub fn earliest_v2(packet: Packet<'_>) -> i32 {
     crossing::world::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "crossing_v1")]
 pub fn crossing_v1(packet: Packet<'_>) -> i32 {
     crossing::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "boxes_v1")]
 pub fn boxes_v1(packet: Packet<'_>) -> i32 {
     boxes::run(packet)
 }
 
 mod motion;
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "path_v1")]
 pub fn path_v1(packet: Packet<'_>) -> i32 {
     motion::path::run(packet)
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "two_bone_v1")]
 pub fn two_bone_v1(packet: Packet<'_>) -> i32 {
     ik::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "swivel_v1")]
 pub fn swivel_v1(packet: Packet<'_>) -> i32 {
     ik::swivel(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "chain_motion_v1")]
 pub fn chain_motion_v1(packet: Packet<'_>) -> i32 {
     chain::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "skin_v1")]
 pub fn skin_v1(packet: Packet<'_>) -> i32 {
     skin::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "surface_gap_v1")]
 pub fn surface_gap_v1(packet: Packet<'_>) -> i32 {
     surface_gap::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "self_contact_v1")]
 pub fn self_contact_v1(packet: Packet<'_>) -> i32 {
     self_contact::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "self_sweep_v1")]
 pub fn self_sweep_v1(packet: Packet<'_>) -> i32 {
     self_contact::sweep::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "skin_world_v1")]
 pub fn skin_world_v1(packet: Packet<'_>) -> i32 {
     skin::world(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "contact_swing_v1")]
 pub fn contact_swing_v1(packet: Packet<'_>) -> i32 {
     contact_fit::swing(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "contact_fit_v1")]
 pub fn contact_fit_v1(packet: Packet<'_>) -> i32 {
     contact_fit::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "skin_oriented_v1")]
 pub fn skin_oriented_v1(packet: Packet<'_>) -> i32 {
     skin::oriented(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "visibility_v1")]
 pub fn visibility_v1(packet: Packet<'_>) -> i32 {
     visibility::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "screen_lod_v1")]
 pub fn screen_lod_v1(packet: Packet<'_>) -> i32 {
     grid_lod::screen(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "grid_lod_v1")]
 pub fn grid_lod_v1(packet: Packet<'_>) -> i32 {
     grid_lod::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "mesh_extents_v1")]
 pub fn mesh_extents_v1(packet: Packet<'_>) -> i32 {
     mesh_packet::extents(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "mesh_drift_v1")]
 pub fn mesh_drift_v1(packet: Packet<'_>) -> i32 {
     mesh_packet::drift(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "morph_v1")]
 pub fn morph_v1(packet: Packet<'_>) -> i32 {
     mesh_packet::morph(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "trajectory_v1")]
 pub fn trajectory_v1(packet: Packet<'_>) -> i32 {
     mesh_packet::trajectory(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "trajectory_v2")]
 pub fn trajectory_v2(packet: Packet<'_>) -> i32 {
     mesh_packet::trajectory_timed(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "trajectory_v3")]
 pub fn trajectory_v3(packet: Packet<'_>) -> i32 {
     mesh_packet::trajectory_rates(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "trajectory_v4")]
 pub fn trajectory_v4(packet: Packet<'_>) -> i32 {
     mesh_packet::trajectory_loop(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "pin_source_v1")]
 pub fn pin_source_v1(packet: Packet<'_>) -> i32 {
     playback::interval::pins::source_errors(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "pin_intervals_v1")]
 pub fn pin_intervals_v1(packet: Packet<'_>) -> i32 {
     playback::interval::pins::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "gap_intervals_v1")]
 pub fn gap_intervals_v1(packet: Packet<'_>) -> i32 {
     playback::interval::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "route_v1")]
 pub fn route_v1(packet: Packet<'_>) -> i32 {
     route::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "compare_poses_v1")]
 pub fn compare_poses_v1(packet: Packet<'_>) -> i32 {
     playback::compare::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "playback_v1")]
 pub fn playback_v1(packet: Packet<'_>) -> i32 {
     playback::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "playback_v2")]
 pub fn playback_v2(packet: Packet<'_>) -> i32 {
     playback::run_xyz(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "support_friction_v1")]
 pub fn support_friction_v1(packet: Packet<'_>) -> i32 {
     support::friction::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "support_v1")]
 pub fn support_v1(packet: Packet<'_>) -> i32 {
     support::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "support_margin_v1")]
 pub fn support_margin_v1(packet: Packet<'_>) -> i32 {
     support::margin(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "support_balance_v1")]
 pub fn support_balance_v1(packet: Packet<'_>) -> i32 {
     support::balance(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "support_motion_v1")]
 pub fn support_motion_v1(packet: Packet<'_>) -> i32 {
     support::motion(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "support_reaction_v1")]
 pub fn support_reaction_v1(packet: Packet<'_>) -> i32 {
     support::reaction::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "support_keys_v1")]
 pub fn support_keys_v1(packet: Packet<'_>) -> i32 {
     support::keyframes::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "skin_audit_v1")]
 pub fn skin_audit_v1(packet: Packet<'_>) -> i32 {
     skin::audit(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "lattice_v1")]
 pub fn lattice_v1(packet: Packet<'_>) -> i32 {
     lattice::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "crush_body_v2")]
 pub fn crush_body_v2(packet: Packet<'_>) -> i32 {
     crush::paired(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "crush_body_v1")]
 pub fn crush_body_v1(packet: Packet<'_>) -> i32 {
     crush::body(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "crush_v1")]
 pub fn crush_v1(packet: Packet<'_>) -> i32 {
     crush::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "vehicle_v3")]
 pub fn vehicle_v3(packet: Packet<'_>) -> i32 {
     relax::vehicle::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "groom_v1")]
 pub fn groom_v1(packet: Packet<'_>) -> i32 {
     groom::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "loft_v1")]
 pub fn loft_v1(packet: Packet<'_>) -> i32 {
     loft::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "geometry_v1")]
 pub fn geometry_v1(packet: Packet<'_>) -> i32 {
     agentic3d_geometry::geometry_v1(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "plate_v1")]
 pub fn plate_v1(packet: Packet<'_>) -> i32 {
     plate::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "pair_reference_v1")]
 pub fn pair_reference_v1(packet: Packet<'_>) -> i32 {
     pair_reference::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "rolling_reference_v1")]
 pub fn rolling_reference_v1(packet: Packet<'_>) -> i32 {
     rolling_reference::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "ballistic_v1")]
 pub fn ballistic_v1(packet: Packet<'_>) -> i32 {
     ballistic::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "resample_v1")]
 pub fn resample_v1(packet: Packet<'_>) -> i32 {
     motion::resample::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "amplitude_v1")]
 pub fn amplitude_v1(packet: Packet<'_>) -> i32 {
     motion::amplitude::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "bounds_v1")]
 pub fn bounds_v1(packet: Packet<'_>) -> i32 {
     motion::bounds::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "schedule_v3")]
 pub fn schedule_v3(packet: Packet<'_>) -> i32 {
     motion::schedule::run_v3(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "schedule_v2")]
 pub fn schedule_v2(packet: Packet<'_>) -> i32 {
     motion::schedule::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "rolling_v3")]
 pub fn rolling_v3(packet: Packet<'_>) -> i32 {
     motion::rolling::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "travel_v1")]
 pub fn travel_v1(packet: Packet<'_>) -> i32 {
     joint::travel::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "motion_v1")]
 pub fn motion_v1(packet: Packet<'_>) -> i32 {
     motion::run(packet)
 }
 
 mod drive;
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "drive_v1")]
 pub fn drive_v1(packet: Packet<'_>) -> i32 {
     drive::run(packet)
 }
 
 mod islands;
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "islands_v1")]
 pub fn islands_v1(packet: Packet<'_>) -> i32 {
     islands::run(packet)
 }
 
 mod joint;
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "coupled_v1")]
 pub fn coupled_v1(packet: Packet<'_>) -> i32 {
     relax::coupled::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "coupled_v2")]
 pub fn coupled_v2(packet: Packet<'_>) -> i32 {
     relax::coupled::run_v2(packet)
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "mount_v2")]
 pub fn mount_v2(packet: Packet<'_>) -> i32 {
     joint::mount::run_v2(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "mount_v1")]
 pub fn mount_v1(packet: Packet<'_>) -> i32 {
     joint::mount::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "projection_v2")]
 pub fn projection_v2(packet: Packet<'_>) -> i32 {
     joint::projection::run_v2(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "projection_v1")]
 pub fn projection_v1(packet: Packet<'_>) -> i32 {
     joint::projection::run(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "project_v1")]
 pub fn project_v1(packet: Packet<'_>) -> i32 {
     joint::pose::project(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "displace_v1")]
 pub fn displace_v1(packet: Packet<'_>) -> i32 {
     joint::pose::displace(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "joint_v6")]
 pub fn joint_v6(packet: Packet<'_>) -> i32 {
     joint::run_v6(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "joint_v5")]
 pub fn joint_v5(packet: Packet<'_>) -> i32 {
     joint::run_v5(packet)
 }
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "joint_v4")]
 pub fn joint_v4(packet: Packet<'_>) -> i32 {
     joint::run_v4(packet)
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "joint_v3")]
 pub fn joint_v3(packet: Packet<'_>) -> i32 {
     joint::run_v3(packet)
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "joint_v2")]
 pub fn joint_v2(packet: Packet<'_>) -> i32 {
     joint::run_v2(packet)
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "joint_v1")]
 pub fn joint_v1(packet: Packet<'_>) -> i32 {
     joint::run(packet)

@@ -23,6 +23,7 @@ fn endpoint(dest: &mut [f64], body: &[f64], anchor: &[f64]) {
 }
 
 mod refinement;
+#[cfg(any(feature = "node", target_arch = "wasm32", test))]
 pub(crate) use refinement::run_v2;
 
 fn geometry(

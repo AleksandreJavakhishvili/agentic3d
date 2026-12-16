@@ -52,7 +52,7 @@ pub(super) fn torque(p: &[f64], q: Q, moment: V) -> V {
         rotate(q, tensor(p, local(q, moment), true))
     }
 }
-fn step(p: &[f64], s: &mut [f64], h: f64) {
+pub(super) fn step(p: &[f64], s: &mut [f64], h: f64) {
     if s[0] == 0. {
         return;
     }

@@ -8,12 +8,12 @@ use crate::{
     sphere, LIMIT, PAD, SCRATCH,
 };
 pub(crate) const GAP: f64 = 1e-7;
-const HEADER: usize = 12;
-const STRIDE: usize = 23;
+pub(super) const HEADER: usize = 12;
+pub(super) const STRIDE: usize = 23;
 // Eight manifold fields, sixteen XYZ points, then friction, threshold and
 // eligibility for the velocity response batch. Keep the sweep bound last in STRIDE.
-const MATERIAL: usize = 8 + 3 * 16;
-const RECORD: usize = MATERIAL + 3;
+pub(super) const MATERIAL: usize = 8 + 3 * 16;
+pub(super) const RECORD: usize = MATERIAL + 3;
 const MESH: f64 = 3.;
 
 // Collider rows start with position, rotation and half-size, followed by
@@ -281,6 +281,14 @@ fn project(
     Ok(())
 }
 
+pub(super) fn sweep_capacity(n: usize, fixed: usize) -> usize {
+    if n >= 64 && n - fixed >= 16 {
+        32 * (n - fixed)
+    } else {
+        0
+    }
+}
+
 // Header: fixed, total, exclusion count, support gap, seconds, cursor,
 // candidate count (-1 direct), checks, narrow tests, resolved count, material data length,
 // one-based event slot for a mesh response (zero for traversal).
@@ -301,11 +309,7 @@ fn pass(p: &mut [f64]) -> Result<usize, ()> {
     {
         return Err(());
     }
-    let cap = if n >= 64 && n - fixed >= 16 {
-        32 * (n - fixed)
-    } else {
-        0
-    };
+    let cap = sweep_capacity(n, fixed);
     if STRIDE * n + links + h[10] as usize + cap + seen + RECORD > tail.len() {
         return Err(());
     }

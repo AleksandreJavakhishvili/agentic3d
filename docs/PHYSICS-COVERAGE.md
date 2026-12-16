@@ -1,5 +1,9 @@
 # Physics capability review
 
+The [standalone Rust command](../native-agent/README.md#simulate-without-node) covers discrete box, sphere and cylinder dynamics in unanimated assemblies. Its [World](../portable/rigid/src/world.rs) runs integration, pair detection, contact resolution and rolling directly. The broader inventory below includes workflows that still need the full host.
+
+After building the release CLI and running `npm ci` and `npm run rigid:build`, run `node --import tsx tools/native-physics-parity.mjs`. The [comparison](../tools/native-physics-parity.mjs) checks motion, contacts, solver counters and final poses against the full host while the Rust subprocess runs with an empty PATH. Both use shared kernels, so agreement tests orchestration and leaves physical accuracy to separate verification.
+
 This checklist counts workflows an agent can request through Agentic3D's scene format, commands or live world API. It includes both backends and shared engine layers. A dependency's private API does not count. Each row has equal weight for this inventory. The choice of rows favors interactive scenes, asset dynamics and agent verification. It gives no percentage of another library's implementation or physical accuracy.
 
 ## Execution model

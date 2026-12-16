@@ -1,5 +1,6 @@
 //! Shared scene validation, geometry and world transforms.
 mod animation;
+pub(crate) mod physics;
 pub(crate) use animation::sample;
 mod asset;
 mod generators;
@@ -98,6 +99,8 @@ struct Scene {
     environment: Option<Object<Environment>>,
     #[serde(default, deserialize_with = "present")]
     animation: Option<Object<animation::Clip>>,
+    #[serde(default, deserialize_with = "present")]
+    physics: Option<Object<physics::Config>>,
 }
 
 #[derive(Deserialize)]
@@ -231,6 +234,9 @@ fn coordinates(v: Vector) -> bool {
 
 impl Scene {
     fn validate(&self) -> Result<(), String> {
+        if let Some(Object(config)) = &self.physics {
+            config.world(self)?;
+        }
         if let Some(Object(clip)) = &self.animation {
             clip.validate(self)?;
         }
@@ -338,6 +344,16 @@ impl Scene {
 struct Pose {
     axes: [Vector; 3],
     origin: Vector,
+}
+
+fn quaternion(rotation: Vector) -> [f64; 4] {
+    let [(x, a), (y, b), (z, c)] = rotation.map(|v| (v.to_radians() * 0.5).sin_cos());
+    [
+        x * b * c + a * y * z,
+        a * y * c - x * b * z,
+        a * b * z + x * y * c,
+        a * b * c - x * y * z,
+    ]
 }
 
 impl Pose {

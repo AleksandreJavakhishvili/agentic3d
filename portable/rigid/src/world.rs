@@ -1,0 +1,424 @@
+//! Discrete primitive worlds for hosts that own no solver state. Collision
+//! pages, frame preparation, island recovery and rolling use the same kernels
+//! as the addon. Body indices stay stable for the lifetime of a world.
+use crate::{
+    contact_frame::{self, AXIS, BODY, HEADER, POLICY, RECORD as FRAME_ROW},
+    contacts::{self, MATERIAL, RECORD, STRIDE},
+    geometry::{length, vec3, Q, V},
+    motion, relax,
+};
+
+#[derive(Clone, Copy, PartialEq)]
+#[repr(u8)]
+pub enum Shape {
+    Box,
+    Sphere,
+    Cylinder,
+}
+
+#[derive(Clone, Copy)]
+pub struct Body {
+    pub shape: Shape,
+    pub half: V,
+    pub position: V,
+    pub orientation: Q,
+    pub velocity: V,
+    pub spin: V,
+    /// None denotes a fixed body.
+    pub mass: Option<f64>,
+    pub friction: f64,
+    pub restitution: f64,
+}
+struct Rigid {
+    body: Body,
+    props: [f64; 22],
+    inverse: f64,
+    radius: f64,
+    bound: f64,
+    travel: V,
+    supported: bool,
+    hits: usize,
+    rolling: Option<[f64; 10]>,
+}
+impl Rigid {
+    fn new(body: Body) -> Result<Self, &'static str> {
+        let [x, y, z] = body.half;
+        let inv = body.mass.map_or(0., |m| 1. / m);
+        let q2: f64 = body.orientation.iter().map(|x| x * x).sum();
+        if body.half.iter().any(|&x| !(x > 0. && x.is_finite()))
+            || !body
+                .position
+                .iter()
+                .chain(&body.velocity)
+                .chain(&body.spin)
+                .all(|x| x.is_finite())
+            || !((q2 - 1.).abs() < 1e-6
+                && body.friction >= 0.
+                && body.friction.is_finite()
+                && (0. ..=1.).contains(&body.restitution))
+            || body.mass.is_some_and(|_| inv <= 0. || !inv.is_finite())
+            || (body.mass.is_none() && (body.velocity != [0.; 3] || body.spin != [0.; 3]))
+        {
+            return Err("Invalid primitive rigid body");
+        }
+        let mut props = [0.; 22];
+        let r = x.max(y);
+        let (radius, bound, moments) = match body.shape {
+            Shape::Sphere => {
+                props[0] = 1.;
+                let r = r.max(z);
+                (r, r, [2.5 * inv / (r * r); 3])
+            }
+            Shape::Box => (
+                0.,
+                length(body.half),
+                [
+                    3. * inv / (y * y + z * z),
+                    3. * inv / (x * x + z * z),
+                    3. * inv / (x * x + y * y),
+                ],
+            ),
+            Shape::Cylinder => {
+                let t = 12. * inv / (3. * r * r + 4. * z * z);
+                (0., r.hypot(z), [t, t, 2. * inv / (r * r)])
+            }
+        };
+        if !bound.is_finite()
+            || moments
+                .iter()
+                .any(|&m| !m.is_finite() || (inv > 0. && m <= 0.))
+        {
+            return Err("Invalid body inertia");
+        }
+        props[4..7].copy_from_slice(&moments);
+        Ok(Self {
+            body,
+            props,
+            inverse: inv,
+            radius,
+            bound,
+            travel: [0.; 3],
+            supported: false,
+            hits: 0,
+            rolling: None,
+        })
+    }
+    fn advance(&mut self, h: f64, g: V) {
+        let b = &mut self.body;
+        let mut s = [0.; 26];
+        s[0] = 1.;
+        s[1..4].copy_from_slice(&b.position);
+        s[4..7].copy_from_slice(&b.velocity);
+        s[7..10].copy_from_slice(&b.spin);
+        s[10..14].copy_from_slice(&b.orientation);
+        s[14..17].copy_from_slice(&g);
+        motion::step(&self.props, &mut s, h);
+        b.position = vec3(&s[1..]);
+        b.velocity = vec3(&s[4..]);
+        b.spin = vec3(&s[7..]);
+        b.orientation.copy_from_slice(&s[10..14]);
+        self.travel = vec3(&s[20..]);
+        self.hits = 0;
+        self.supported = false;
+        self.rolling = None;
+    }
+    fn collider(&self, p: &mut [f64], i: usize, cutoff: f64) {
+        let b = &self.body;
+        p[..3].copy_from_slice(&b.position);
+        p[3..7].copy_from_slice(&b.orientation);
+        p[7..10].copy_from_slice(&b.half);
+        p[10] = b.shape as u8 as f64;
+        p[11] = i as f64;
+        p[12] = 65537.;
+        p[13] = self.inverse;
+        p[14..17].copy_from_slice(&self.travel);
+        p[17..].copy_from_slice(&[
+            cutoff,
+            b.restitution,
+            self.radius,
+            i as f64,
+            b.friction,
+            self.bound,
+        ]);
+    }
+    fn endpoint(&self, p: &mut [f64]) {
+        p[..22].copy_from_slice(&self.props);
+        p[22] = self.inverse;
+        p[23..27].copy_from_slice(&self.body.orientation);
+        p[27..30].copy_from_slice(&self.body.position);
+        p[30] = self.radius;
+        p[31..34].copy_from_slice(&self.body.velocity);
+        p[34..37].copy_from_slice(&self.body.spin);
+    }
+    fn finish(&mut self, h: f64, g: V) -> Result<(), &'static str> {
+        let b = &mut self.body;
+        if let Some(pre) = self.rolling.filter(|_| self.hits == 1) {
+            let mut p = [0.; 29];
+            p[..2].copy_from_slice(&[h, 1.]);
+            p[2..12].copy_from_slice(&pre);
+            p[12..15].copy_from_slice(&b.velocity);
+            p[15..18].copy_from_slice(&b.spin);
+            p[18..21].copy_from_slice(&g);
+            p[21..24].copy_from_slice(&b.position);
+            p[24..28].copy_from_slice(&b.orientation);
+            if motion::rolling::run(&mut p) != 1 {
+                return Err("Rolling correction failed");
+            }
+            b.position = vec3(&p[21..]);
+            b.orientation.copy_from_slice(&p[24..28]);
+        }
+        if self.supported && length(b.velocity) + length(b.spin) * length(b.half) < 1e-8 {
+            b.velocity = [0.; 3];
+            b.spin = [0.; 3];
+        }
+        if !b
+            .position
+            .iter()
+            .chain(&b.orientation)
+            .chain(&b.velocity)
+            .chain(&b.spin)
+            .all(|v| v.is_finite())
+        {
+            return Err("Nonfinite rigid state");
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+pub struct Diagnostics {
+    pub passes: usize,
+    pub limit_hits: usize,
+    pub normal_blocks: usize,
+    pub friction_blocks: usize,
+    pub budget_hits: usize,
+}
+
+pub struct World {
+    bodies: Vec<Rigid>,
+    fixed: usize,
+    gravity: V,
+    angular: bool,
+    collision: Vec<f64>,
+    solve: Vec<f64>,
+    ids: Vec<usize>,
+    members: Vec<usize>,
+    seen: Vec<f64>,
+    pub stats: Diagnostics,
+}
+
+impl World {
+    /// Fixed bodies first, then moving bodies. Pair order affects projected impulses.
+    pub fn new(input: Vec<Body>, gravity: V) -> Result<Self, &'static str> {
+        let n = input.len();
+        let fixed = input.iter().take_while(|b| b.mass.is_none()).count();
+        if n > 256
+            || fixed == n
+            || input[fixed..].iter().any(|b| b.mass.is_none())
+            || !length(gravity).is_finite()
+        {
+            return Err("Expected up to 256 bodies, fixed first, with at least one dynamic body");
+        }
+        let angular = input[fixed..].iter().any(|b| b.shape != Shape::Sphere);
+        let bodies = input
+            .into_iter()
+            .map(Rigid::new)
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            bodies,
+            fixed,
+            gravity,
+            angular,
+            collision: vec![],
+            solve: vec![],
+            ids: vec![0; n],
+            members: vec![],
+            seen: vec![],
+            stats: Diagnostics::default(),
+        })
+    }
+    pub fn bodies(&self) -> impl Iterator<Item = &Body> {
+        self.bodies.iter().map(|r| &r.body)
+    }
+    pub fn contacts(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        let n = self.bodies.len();
+        self.seen
+            .iter()
+            .map(move |&key| (key as usize / n, key as usize % n))
+    }
+    fn constrain(&mut self, i: usize, j: usize, event: &[f64], h: f64) -> Result<(), &'static str> {
+        let count = event[2] as usize;
+        let mu = event[MATERIAL];
+        let mut packet = [0.; POLICY + HEADER + (3 + FRAME_ROW + 2) * 16];
+        let (policy, frame) = packet.split_at_mut(POLICY);
+        policy[1] = count as f64;
+        policy[4] = h;
+        policy[5] = event[MATERIAL + 1];
+        policy[6] = event[7];
+        frame[1..4].copy_from_slice(&event[4..7]);
+        for (side, k) in [i, j].into_iter().enumerate() {
+            let b = &mut self.bodies[k];
+            b.hits += 1;
+            b.supported |= count >= 3 && b.radius == 0. && b.inverse > 0.;
+            if self.ids[k] == 0 {
+                self.members.push(k);
+                self.ids[k] = self.members.len();
+            }
+            policy[2 + side] = b.body.restitution;
+            policy[8 + side * 3..11 + side * 3].copy_from_slice(&b.travel);
+            b.endpoint(&mut frame[4 + BODY * side..4 + BODY * (side + 1)]);
+        }
+        let b = &self.bodies[j];
+        if b.inverse == 0. && b.body.shape == Shape::Box {
+            policy[20] = match self.bodies[i].body.shape {
+                Shape::Sphere if mu > 0. => 1.,
+                Shape::Cylinder => 2.,
+                _ => 0.,
+            };
+            policy[21..25].copy_from_slice(&b.body.orientation);
+        }
+        frame[HEADER..HEADER + 3 * count].copy_from_slice(&event[8..8 + 3 * count]);
+        if contact_frame::run_v2(&mut packet) != 0 {
+            return Err("Invalid contact frame");
+        }
+        if packet[26] == 1. {
+            let a = &mut self.bodies[i];
+            let mut pre = [0.; 10];
+            pre[0] = a.radius;
+            pre[1..4].copy_from_slice(&event[4..7]);
+            pre[4..7].copy_from_slice(&a.body.velocity);
+            pre[7..].copy_from_slice(&a.body.spin);
+            a.rolling = Some(pre);
+        }
+        let rows = &packet[POLICY + HEADER + count * 3..];
+        for k in 0..count {
+            if self.solve.len() >= 5 + 66 * crate::LIMIT {
+                return Err("Contact limit exceeded");
+            }
+            let src = &rows[k * FRAME_ROW..];
+            let mut row = [0.; 66];
+            for (dst, axis) in row.chunks_exact_mut(22).zip(src.chunks_exact(AXIS)) {
+                dst[..4].copy_from_slice(&[
+                    self.ids[i] as f64,
+                    self.ids[j] as f64,
+                    self.bodies[i].inverse,
+                    self.bodies[j].inverse,
+                ]);
+                dst[4..19].copy_from_slice(&axis[..15]);
+            }
+            row[19] = src[15];
+            row[20] = mu;
+            row[21] = rows[count * FRAME_ROW + 2 * k];
+            row[41] = src[48];
+            self.solve.extend(row);
+        }
+        Ok(())
+    }
+    /// Advance one discrete substep. Reuse buffers across ticks.
+    pub fn step(&mut self, h: f64) -> Result<(), &'static str> {
+        if !(h.is_finite() && h > 0.) {
+            return Err("Invalid time interval");
+        }
+        let n = self.bodies.len();
+        let fixed = self.fixed;
+        for b in &mut self.bodies[fixed..] {
+            b.advance(h, self.gravity);
+        }
+        self.ids.fill(0);
+        self.members.clear();
+        self.seen.clear();
+        self.solve.clear();
+        self.solve.resize(5, 0.);
+        let g = length(self.gravity);
+        let base = contacts::HEADER + STRIDE * n + contacts::sweep_capacity(n, fixed);
+        self.collision.resize(base, 0.);
+        self.collision[..contacts::HEADER].fill(0.);
+        self.collision[..5].copy_from_slice(&[fixed as f64, n as f64, 0., 0.5 * g * h * h, h]);
+        for (i, b) in self.bodies.iter().enumerate() {
+            b.collider(
+                &mut self.collision
+                    [contacts::HEADER + i * STRIDE..contacts::HEADER + (i + 1) * STRIDE],
+                i,
+                2. * g * h,
+            );
+        }
+        for _ in 0..if self.angular { 24 } else { 6 } {
+            let mut penetration = false;
+            let output = base + self.seen.len();
+            self.collision.resize(output + 64 * RECORD, 0.);
+            self.collision[5] = -1.;
+            self.collision[9] = self.seen.len() as f64;
+            self.collision[base..output].copy_from_slice(&self.seen);
+            loop {
+                let count = contacts::run(&mut self.collision);
+                if count < 0 {
+                    return Err("Invalid collision pass");
+                }
+                for k in 0..count as usize {
+                    let at = output + k * RECORD;
+                    let event: [f64; RECORD] = self.collision[at..at + RECORD].try_into().unwrap();
+                    let (i, j) = (event[0] as usize, event[1] as usize);
+                    penetration |= event[7] > contacts::GAP;
+                    if event[2] > 0. {
+                        self.seen.push((i * n + j) as f64);
+                        self.constrain(i, j, &event, h)?;
+                    }
+                    // The page has already moved its colliders. Replay each
+                    // translation after reading the original lever arms.
+                    for (id, sign) in [(i, 1.), (j, -1.)] {
+                        let b = &mut self.bodies[id];
+                        b.body.position = crate::geometry::add(
+                            b.body.position,
+                            vec3(&event[4..]),
+                            sign * event[3] * b.inverse,
+                        );
+                    }
+                }
+                if self.collision[5] < 0. {
+                    break;
+                }
+            }
+            if !penetration {
+                break;
+            }
+        }
+        let count = (self.solve.len() - 5) / 66;
+        if count > 0 {
+            let supported = self.bodies.iter().filter(|b| b.supported).count();
+            let p = &mut self.solve;
+            p[..5].copy_from_slice(&[
+                count as f64,
+                self.members.len() as f64,
+                supported as f64,
+                0.,
+                self.angular as u8 as f64,
+            ]);
+            let speed = p.len() + 4 * count;
+            p.resize(speed, 0.);
+            for &id in &self.members {
+                let b = &self.bodies[id].body;
+                p.extend(b.velocity);
+                p.extend(b.spin);
+            }
+            let end = p.len();
+            p.resize(end + 7, 0.);
+            if relax::independent::run(p) != 0 {
+                return Err("Contact solve failed");
+            }
+            self.stats.passes += p[end] as usize;
+            self.stats.limit_hits += p[end + 1] as usize;
+            self.stats.normal_blocks += p[end + 2] as usize;
+            self.stats.friction_blocks += p[end + 3] as usize;
+            self.stats.budget_hits += p[end + 6] as usize;
+            for (&id, v) in self.members.iter().zip(p[speed..end].chunks_exact(6)) {
+                let b = &mut self.bodies[id].body;
+                b.velocity = vec3(v);
+                b.spin = vec3(&v[3..]);
+            }
+        }
+        for b in &mut self.bodies[fixed..] {
+            b.finish(h, self.gravity)?;
+        }
+        Ok(())
+    }
+}

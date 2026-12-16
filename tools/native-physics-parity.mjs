@@ -1,0 +1,108 @@
+// Run the standalone binary with no PATH. The comparison process uses the
+// full SDK and its addon, with identical authored time steps and materials.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { evaluate } from '../src/scene.ts'
+import { openPhysics } from '../src/physics.ts'
+import { bentScenes } from '../verification/bent.ts'
+import { Euler, Quaternion } from 'three'
+
+const home = mkdtempSync(join(tmpdir(), 'native-physics-'))
+const bin = 'native-agent/target/release/agentic3d' + (process.platform === 'win32' ? '.exe' : '')
+function run(tool, args) {
+  return JSON.parse(
+    execFileSync(bin, [tool, '-'], {
+      input: JSON.stringify(args),
+      env: { ...process.env, AGENTIC3D_HOME: home, PATH: '' },
+      maxBuffer: 16 * 1024 * 1024,
+    }),
+  )
+}
+let base = 1,
+  ticks = 0,
+  peak = 0
+function compare(actual, expected, label) {
+  assert.equal(actual.length, expected.length)
+  for (let i = 0; i < actual.length; i++) {
+    const error = Math.abs(actual[i] - expected[i])
+    peak = Math.max(peak, error)
+    assert.ok(error < 1e-8, label + ' ' + i + ' ' + actual[i] + ' vs ' + expected[i])
+  }
+}
+async function check(scene, steps) {
+  const saved = run('replace', { base, label: scene.name, scene, select: [] })
+  base = saved.revision
+  const result = run('simulate', { revision: base, steps, stride: 1 })
+  const world = await openPhysics(evaluate(scene))
+  try {
+    assert.equal(result.frames.length, steps + 1)
+    for (const [i, frame] of result.frames.entries()) {
+      if (i) world.step()
+      assert.equal(frame.step, i)
+      assert.deepEqual(frame.contacts, world.contacts())
+      const active = result.contactSpans
+        .filter((s) => s.firstStep <= i && i <= s.lastStep)
+        .map((s) => s.pair)
+      assert.deepEqual(active.sort(), world.contacts())
+      for (const name of Object.keys(scene.physics.bodies)) {
+        const expected = world.motion(name)
+        for (const field of ['centerMm', 'orientation', 'velocityMmS', 'spinRadS']) {
+          compare(frame.motion[name][field], expected[field], [scene.name, i, name, field].join(' '))
+        }
+      }
+    }
+    for (const [key, value] of Object.entries(result.diagnostics))
+      assert.equal(value, world.diagnostics()[key], key)
+    for (const [key, part] of Object.entries(result.changes.parts)) {
+      const q = new Quaternion().setFromEuler(
+        new Euler(...part.rotation.map((x) => (x * Math.PI) / 180)),
+      )
+      const expected = world.motion(key)
+      assert.ok(Math.abs(q.dot(new Quaternion(...expected.orientation))) > 1 - 1e-10)
+      compare(part.position, expected.centerMm, 'final position')
+    }
+    ticks += steps
+  } finally {
+    world.free()
+  }
+}
+try {
+  const tray = JSON.parse(readFileSync(new URL('../examples/native-tray.json', import.meta.url)))
+  await check(tray, 180)
+  for (const shape of ['box', 'cylinder']) {
+    const scene = structuredClone(tray)
+    scene.name = shape + ' drop'
+    scene.parts.marble.shape = scene.physics.bodies.marble.shape = shape
+    scene.physics.bodies.marble.velocity = [0, 0, 0]
+    await check(scene, 80)
+  }
+  // More than 64 simultaneous contacts exercises paging and sweep ordering.
+  const dense = structuredClone(tray)
+  delete dense.parts.stop
+  delete dense.physics.bodies.stop
+  const ball = dense.parts.marble,
+    spec = dense.physics.bodies.marble
+  delete dense.parts.marble
+  delete dense.physics.bodies.marble
+  for (let i = 0; i < 72; i++) {
+    const id = 'ball' + i
+    dense.parts[id] = {
+      ...ball,
+      dimensions: [2, 2, 2],
+      position: [(i % 12) * 4 - 22, Math.floor(i / 12) * 4 - 10, 1],
+    }
+    dense.physics.bodies[id] = { ...spec, velocity: [0, 0, 0], restitution: 0 }
+  }
+  await check(dense, 8)
+  for (const { scene } of bentScenes(100)) {
+    delete scene.game
+    for (const body of Object.values(scene.physics.bodies)) body.ccd = false
+    await check(scene, 3)
+  }
+  console.log(JSON.stringify({ scenes: base - 1, ticks, peak }))
+} finally {
+  rmSync(home, { recursive: true, force: true })
+}

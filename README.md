@@ -6,7 +6,7 @@
 
 Agentic3D is a local 3D creation environment operated by external agents. The full CLI, TypeScript SDK and MCP server share one command registry and versioned project store. Review images and models in the browser or [desktop viewer](docs/DESKTOP.md). Two native renderers run independently of third-party 3D applications.
 
-For assemblies, [rigid animation and GLB playback](native-agent/README.md#sample-and-export-motion), [parametric bands, diamond cuts and tori](native-agent/README.md#generate-and-render-jewelry), [CPU rendering](native-agent/README.md#render-a-saved-revision) and [OBJ imports](native-agent/README.md#indexed-assets-and-obj), the [standalone Rust CLI and MCP server](native-agent/README.md) run without Node. For a short working script, see [Author an assembly](docs/COMPOSE.md) or call `authoring_guide` via CLI, SDK or MCP. [Agent and renderer measurements](benchmarks/cost/README.md) include the comparison scripts.
+For assemblies, [discrete physics](native-agent/README.md#simulate-without-node), [rigid animation and GLB playback](native-agent/README.md#sample-and-export-motion), [parametric bands, diamond cuts and tori](native-agent/README.md#generate-and-render-jewelry), [CPU rendering](native-agent/README.md#render-a-saved-revision) and [OBJ imports](native-agent/README.md#indexed-assets-and-obj), the [standalone Rust CLI and MCP server](native-agent/README.md) run without Node. For a short working script, see [Author an assembly](docs/COMPOSE.md) or call `authoring_guide` via CLI, SDK or MCP. [Agent and renderer measurements](benchmarks/cost/README.md) include the comparison scripts.
 
 ## Agentic3D vs Blender
 

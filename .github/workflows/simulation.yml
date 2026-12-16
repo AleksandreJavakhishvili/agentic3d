@@ -23,6 +23,7 @@ jobs:
       - run: cargo build --release --locked --manifest-path native-agent/Cargo.toml
       - run: node --import tsx tools/native-parity.mjs
       - run: node --import tsx tools/native-motion-parity.mjs
+      - run: node --import tsx tools/native-physics-parity.mjs
       - name: Compare native and full host CPU renders
         if: runner.os != 'Windows'
         run: node --import tsx tools/native-render-parity.mjs

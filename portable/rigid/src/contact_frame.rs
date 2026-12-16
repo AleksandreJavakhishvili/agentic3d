@@ -4,10 +4,10 @@
 use crate::geometry::{cross, dot, normalized, quat, scale, sub, vec3, V};
 use crate::motion::{torque, PROPS};
 
-const BODY: usize = PROPS + 15;
-const HEADER: usize = 4 + 2 * BODY;
-const AXIS: usize = 16;
-const RECORD: usize = 3 * AXIS + 2;
+pub(super) const BODY: usize = PROPS + 15;
+pub(super) const HEADER: usize = 4 + 2 * BODY;
+pub(super) const AXIS: usize = 16;
+pub(super) const RECORD: usize = 3 * AXIS + 2;
 
 fn arm(body: &[f64], point: V, normal: V, sign: f64) -> V {
     if body[30] == 0. {
@@ -96,7 +96,7 @@ pub(crate) fn run(p: &mut [f64]) -> i32 {
 // Header: material words, points, two law codes, dt, cutoff, overlap,
 // sustained enabled, travels, accelerations, rolling candidate, support
 // orientation. Outputs: support plane, rolling eligibility.
-const POLICY: usize = 27;
+pub(super) const POLICY: usize = 27;
 
 pub(crate) fn run_v2(packet: &mut [f64]) -> i32 {
     use crate::{geometry::local, packet_index};

@@ -1,6 +1,6 @@
 # Native Agentic3D
 
-The standalone Rust executable supports versioned scene authoring, rigid animation, CPU rendering and export through the CLI and MCP stdio. Run these commands from the repository root with Rust and a C++20 compiler. Cargo builds the project’s CPU renderer into the executable. No npm installation is needed.
+The standalone Rust executable supports versioned scene authoring, discrete physics, rigid animation, CPU rendering and export through the CLI and MCP stdio. Run these commands from the repository root with Rust and a C++20 compiler. Cargo builds the project’s CPU renderer into the executable. No npm installation is needed.
 
 ```sh
 cargo test --locked --manifest-path native-agent/Cargo.toml
@@ -11,6 +11,29 @@ native-agent/target/release/agentic3d compile_glb < examples/assembly.json
 Use the absolute executable path with no arguments for an MCP server. On Windows use the .exe suffix. Set `AGENTIC3D_HOME` to a writable directory. The default is `.local` under the working directory. Both interfaces create a unique directory under `exports` for each successful export and return a JSON receipt with the asset path, byte count, instances and distinct geometries. The server accepts one JSON-RPC message per line. Pass `{"source":"<scene JSON>","shot":false}` to `compile_glb`. The CLI reads the scene directly and always omits the shot.
 
 Use version 1 assemblies with empty parameters, named box, cylinder, cone, sphere and mesh parts, parent transforms and simple matte, metal or glass materials. The [lamp](../examples/assembly.json) exercises three primitive types. Coordinates are in millimetres. The output uses glTF metres and Y up. Camera and lights are validated and excluded from the GLB. Limit source to 32 MB.
+
+## Simulate without Node
+
+Run `simulate` through CLI or MCP against a saved revision. This [tray example](../examples/native-tray.json) uses jq to pass the final pose to the renderer and GLB exporter. The marble first touches the tray at tick 12 and reaches the stop at tick 53.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+printf '{"base":1,"label":"Tray","scene":%s,"select":[]}' "$(cat examples/native-tray.json)" | "$agent" replace -
+"$agent" simulate '{"steps":53,"stride":10}' > "$AGENTIC3D_HOME/report.json"
+jq '.contactSpans' "$AGENTIC3D_HOME/report.json"
+jq '{revision,changes,width:800,height:450,samples:256,denoise:true}' "$AGENTIC3D_HOME/report.json" | "$agent" render -
+jq '{revision,changes}' "$AGENTIC3D_HOME/report.json" | "$agent" export_glb -
+```
+
+![Marble meeting the stop at tick 53](tray.png)
+
+Use an unanimated assembly with `physics.backend` set to `"native"`. Key `physics.bodies` by root box, sphere or cylinder IDs. Set `type` to `"fixed"` or `"dynamic"` and explicitly set `ccd:false` on dynamic bodies. Discrete steps can miss fast collisions. For continuous detection, joints, compound bodies, cloth or Rapier use the full host.
+
+- Default gravity is [0, 0, -9810] mm/s². Set `dt` in seconds (default 1/120, range 0.001 to 1/30) and `substeps` from 1 to 8 (default 1). Dynamic mass defaults to 1 kg. Initial linear and angular velocities use mm/s and rad/s.
+- Supply `steps` from 1 to 10,000. Optional `stride` defaults to the step count. Frames include the initial and final poses. Inclusive `contactSpans` cover every tick even between frames. Orientations use XYZW quaternions.
+- Use `revision` to pin the input or omit it for the latest revision. Simulation leaves history unchanged. Returned `changes` sets the final transforms and removes physics for a static snapshot. Reapply any temporary input overrides alongside these changes. If a final position exceeds the scene bounds, `changes` is null.
+- Limits include 256 bodies, 10,000 body-frame samples and 20 million for bodies² × steps × substeps.
 
 ## Sample and export motion
 
@@ -91,7 +114,7 @@ Use `replace` with `base`, `label` and a complete `scene` to start a different s
 
 Omit `select` for the scene or use up to 32 JSON pointers. Large selected values above 512 bytes return a byte count and SHA-256 digest of the host’s compact JSON representation. Key order and numeric formatting can affect digests.
 
-History and inspection work for other scene types too. Inspection reports `unsupported` when geometry counts are unavailable. Use the [full host](../docs/AGENT-BUILD.md) for other procedural shapes, physics replay, skinned animation and Metal rendering. There is no implicit Node fallback. The [interoperability test](../tools/native-parity.mjs) exercises both hosts on the same temporary database.
+History and inspection work for other scene types too. Inspection reports `unsupported` when geometry counts are unavailable. Use the [full host](../docs/AGENT-BUILD.md) for other procedural shapes, advanced physics, skinned animation and Metal rendering. There is no implicit Node fallback. The [interoperability test](../tools/native-parity.mjs) exercises both hosts on the same temporary database.
 
 ## Indexed assets and OBJ
 

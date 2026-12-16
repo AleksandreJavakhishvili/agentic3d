@@ -4,15 +4,19 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+default = ["node"]
+node = ["dep:napi", "dep:napi-derive", "dep:napi-build"]
+
 [lib]
 crate-type = ["cdylib","rlib"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-napi = { version = "2", default-features = false, features = ["napi6", "dyn-symbols"] }
-napi-derive = "2"
+napi = { optional = true, version = "2", default-features = false, features = ["napi6", "dyn-symbols"] }
+napi-derive = { version = "2", optional = true }
 
 [build-dependencies]
-napi-build = "=2.2.3"
+napi-build = { version = "=2.2.3", optional = true }
 
 [profile.release]
 lto = true

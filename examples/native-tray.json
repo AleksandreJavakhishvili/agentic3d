@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "name": "Brass marble and catch tray",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "brass": { "kind": "metal", "color": "#e5a447", "roughness": 0.22 },
+    "slate": { "kind": "matte", "color": "#224455", "roughness": 0.5 },
+    "rim": { "kind": "matte", "color": "#83c6bf", "roughness": 0.42 }
+  },
+  "parts": {
+    "tray": { "shape": "box", "material": "slate", "dimensions": [120, 48, 6], "position": [0, 0, -3] },
+    "stop": { "shape": "box", "material": "rim", "dimensions": [6, 48, 20], "position": [57, 0, 10] },
+    "marble": {
+      "shape": "sphere",
+      "material": "brass",
+      "dimensions": [12, 12, 12],
+      "position": [-40, 0, 50]
+    }
+  },
+  "physics": {
+    "backend": "native",
+    "substeps": 2,
+    "bodies": {
+      "tray": { "type": "fixed", "shape": "box", "restitution": 0.4 },
+      "stop": { "type": "fixed", "shape": "box", "restitution": 0.7 },
+      "marble": {
+        "type": "dynamic",
+        "ccd": false,
+        "shape": "sphere",
+        "velocity": [260, 0, 0],
+        "restitution": 0.5,
+        "mass": 0.008
+      }
+    }
+  },
+  "camera": { "eye": [-75, -210, 105], "target": [0, 0, 10], "span": 105 },
+  "lights": {
+    "key": { "position": [-50, -80, 145], "power": 4000, "size": 75, "color": "#fff1db" },
+    "fill": { "position": [80, 45, 80], "power": 1800, "size": 55, "color": "#dcfaff" }
+  },
+  "exposure": 0
+}
