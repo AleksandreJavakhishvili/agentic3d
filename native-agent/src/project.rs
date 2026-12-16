@@ -189,13 +189,31 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                 scene::physics::control::recording(args)?,
             )?);
         }
-        if name != "export_glb" || args.get("time").is_some() {
-            scene::sample(&mut scene, args)?;
-        }
+        let replay = if let Some(recording) = args.get("replay") {
+            if ["time", "motion", "freeze"]
+                .iter()
+                .any(|key| args.get(key).is_some())
+            {
+                return Err("Replay cannot be combined with time, motion or freeze".into());
+            }
+            Some(scene::physics::replay::freeze(&mut scene, recording)?)
+        } else {
+            if name == "sample" && args.get("time").is_none() {
+                return Err("Expected time or replay".into());
+            }
+            if name != "export_glb" || args.get("time").is_some() {
+                scene::sample(&mut scene, args)?;
+            }
+            None
+        };
         if name == "sample" {
             scene::counts(&scene.to_string())?;
             return Ok(if select.is_some() {
-                response(id, scene, select)
+                let mut result = response(id, scene, select);
+                if let Some(info) = replay {
+                    result["replay"] = info;
+                }
+                result
             } else {
                 scene
             });
@@ -236,10 +254,13 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                 None
             };
             let mut receipt = compile(&scene.to_string(), playback)?;
+            if let Some(info) = replay {
+                receipt["replay"] = info;
+            }
             receipt["revision"] = json!(id);
             return Ok(receipt);
         }
-        return Ok(scene::render::run(id, scene, args)?);
+        return Ok(scene::render::run(id, scene, args, replay)?);
     }
     if name == "audit_meshes" {
         let (id, mut source) = read(&db, rev)?;

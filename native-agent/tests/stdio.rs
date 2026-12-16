@@ -450,6 +450,7 @@ fn simulate_and_render_saved_physics_without_node() {
     assert!(saved[0]["scene"].get("physics").is_none());
     let original = cli("inspect", json!({}));
     assert_eq!(original["revision"], 2);
+
     assert_eq!(original["scene"]["physics"], scene["physics"]);
     assert_eq!(
         original["scene"]["parts"]["marble"]["position"],
@@ -672,6 +673,40 @@ fn saved_games_validate_before_commit_and_replay_pinned_revisions() {
     let original = cli("replay_game", json!({"revision":2,"inputs":inputs}));
     assert_eq!(original["status"], "won");
     assert_eq!(original["revision"], 2);
+    let frame = cli("sample", json!({"replay":recording}));
+    for key in ["game", "physics", "prefabs", "instances"] {
+        assert!(frame.get(key).is_none());
+    }
+    assert_eq!(frame["camera"], original["camera"]);
+    for hidden in original["hidden"].as_array().unwrap() {
+        assert!(frame["parts"].get(hidden.as_str().unwrap()).is_none());
+    }
+    let shot = cli(
+        "render",
+        json!({"replay":recording,"width":80,"height":64,"samples":1}),
+    );
+    assert_eq!(
+        shot["replay"],
+        json!({"tick":630,"requestedTick":660,"status":"won","score":4})
+    );
+    let gallery = cli("renders", json!({"includeScene":true}));
+    assert_eq!(gallery[0]["replay"], shot["replay"]);
+    assert_eq!(gallery[0]["scene"], frame);
+    assert_eq!(
+        cli("export_glb", json!({"replay":recording}))["replay"],
+        shot["replay"]
+    );
+    assert_eq!(cli("inspect", json!({}))["scene"], scene);
+    reject("sample", json!({}));
+    reject("sample", json!({"replay":{"inputs":inputs,"tick":661}}));
+    reject("sample", json!({"replay":{"inputs":inputs,"tick":null}}));
+    reject(
+        "sample",
+        json!({"replay":{"inputs":inputs,"tick":0,"bad":1}}),
+    );
+    reject("sample", json!({"replay":recording,"time":0}));
+    reject("render", json!({"replay":recording,"freeze":true}));
+    reject("export_glb", json!({"replay":recording,"motion":{}}));
     reject(
         "replay_game",
         json!({"revision":2,"scene":scene,"inputs":inputs}),

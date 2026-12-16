@@ -68,6 +68,9 @@ fn tools() -> Vec<Value> {
         if name == "replay_game" {
             schema["oneOf"] = json!([{"required":["revision"]},{"required":["scene"]}]);
         }
+        if name == "sample" {
+            schema["oneOf"] = json!([{"required":["time"]},{"required":["replay"]}]);
+        }
         tools.push(json!({"name":name,"description":description,"inputSchema":schema}));
     };
     add("compile_glb","Export inline static v1 scene JSON (box, cylinder, cone, sphere, indexed mesh) without camera or history.",json!({"source":{"type":"string","maxLength":MAX_SOURCE},"shot":{"type":"boolean","const":false}}),&["source","shot"]);
@@ -103,8 +106,10 @@ fn tools() -> Vec<Value> {
     }),&["base","label","name","text"]);
     let changes = json!({"type":"object","properties":{"assets":assets,"game":{"type":["object","null"]},"prefabs":{"type":"object"},"instances":{"type":"object"},"physics":{"type":["object","null"]},"animation":{"type":["object","null"]},"parameters":{"type":"object"},"shapes":{"type":"object"},"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
     let axis = json!({"type":"number","minimum":-1,"maximum":1});
+    let inputs = json!({"type":"array","minItems":1,"maxItems":10000,"description":"1..10000 ticks total","items":{"type":"object","properties":{"ticks":{"type":"integer","minimum":1,"maximum":600},"x":axis,"y":axis,"action":{"type":"boolean"}},"required":["ticks","x","y"],"additionalProperties":false}});
+    let replay = json!({"type":"object","description":"Freeze a sandbox at tick (default end). Exclusive with time, freeze and motion.","properties":{"inputs":inputs,"tick":{"type":"integer","minimum":0,"maximum":10000}},"required":["inputs"],"additionalProperties":false});
     add("replay_game","Play a native sandbox from exactly one inline scene or saved revision. Optional changes are temporary. Returns outcome, centers and last 128 events. Supply trace to return sampled object matrices, rule counts and a paged timeline instead. Stops after the matching tick.",
-      json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"trace":scene::physics::replay::trace::schema(),"inputs":{"type":"array","minItems":1,"maxItems":10000,"description":"1..10000 ticks total","items":{"type":"object","properties":{"ticks":{"type":"integer","minimum":1,"maximum":600},"x":axis,"y":axis,"action":{"type":"boolean"}},"required":["ticks","x","y"],"additionalProperties":false}}}),&["inputs"]);
+      json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"trace":scene::physics::replay::trace::schema(),"inputs":inputs}),&["inputs"]);
     let control = json!({"type":"object","description":"Directional control for one dynamic body. Input ticks must sum to steps.","properties":{
         "target":{"type":"string"},"speed":{"type":"number","exclusiveMinimum":0,"maximum":10000},"response":{"type":"number","exclusiveMinimum":0,"maximum":60,"default":10},
         "inputs":{"type":"array","minItems":1,"maxItems":10000,"items":{"type":"object","properties":{"ticks":{"type":"integer","minimum":1,"maximum":600},"x":axis,"y":axis,"action":{"const":false}},"required":["ticks","x","y"],"additionalProperties":false}}
@@ -115,16 +120,18 @@ fn tools() -> Vec<Value> {
     add(
         "sample",
         "Read an animated pose. Freeze removes animation. Use select for revision and fields only.",
-        json!({"revision":rev,"changes":changes,"time":seconds,"select":select,"freeze":{"type":"boolean"}}),
-        &["time"],
+        json!({"revision":rev,"changes":changes,"time":seconds,"replay":replay,"select":select,"freeze":{"type":"boolean"}}),
+        &[],
     );
     add(
         "export_glb",
         "Export GLB without the shot. Use motion.fps for authored tracks, motion.steps for native physics at every substep, or time for a still. Default is the authored rest pose.",
-        json!({"revision":rev,"changes":changes,"time":seconds,"motion":{"type":"object","oneOf":[{"required":["steps"],"not":{"required":["fps"]}},{"not":{"anyOf":[{"required":["steps"]},{"required":["control"]}]}}],"properties":{"control":control,"fps":{"type":"integer","minimum":1,"maximum":240},"steps":{"type":"integer","minimum":1,"maximum":10000}},"additionalProperties":false}}),
+        json!({"revision":rev,"changes":changes,"time":seconds,"replay":replay,"motion":{"type":"object","oneOf":[{"required":["steps"],"not":{"required":["fps"]}},{"not":{"anyOf":[{"required":["steps"]},{"required":["control"]}]}}],"properties":{"control":control,"fps":{"type":"integer","minimum":1,"maximum":240},"steps":{"type":"integer","minimum":1,"maximum":10000}},"additionalProperties":false}}),
         &[],
     );
-    add("render","Trace a sampled scene with the native CPU renderer. Optional changes affect only the saved shot.",scene::render::schema(&rev,&changes),&[]);
+    let mut render = scene::render::schema(&rev, &changes);
+    render["replay"] = replay;
+    add("render","Trace a sampled scene with the native CPU renderer. Optional changes affect only the saved shot.",render,&[]);
     add(
         "renders",
         "List saved PNGs and metrics for a revision, optionally including exact scene snapshots.",

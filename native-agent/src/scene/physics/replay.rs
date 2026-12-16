@@ -513,20 +513,75 @@ pub(crate) fn play(source: Value, args: &Value) -> Result<Value, String> {
     if let Some(options) = args.get("trace") {
         session.events.trace = Some(Box::new(trace::Trace::new(options, &session, steps)?));
     }
-    'play: for Object(input) in inputs {
+    Ok(advance(&mut session, &inputs, steps)?.unwrap_or_else(|| session.report()))
+}
+
+fn advance(
+    session: &mut Session<'_>,
+    inputs: &[Object<Axes>],
+    steps: u64,
+) -> Result<Option<Value>, String> {
+    for Object(input) in inputs {
         let axes = input.axes()?;
-        for _ in 0..input.ticks {
+        for _ in 0..input.ticks.min(steps - session.tick) {
             session.step(axes, input.action)?;
             if let Some(mut trace) = session.events.trace.take() {
-                if trace.after_step(&session, steps)? {
-                    return Ok(trace.finish(session.run.config.dt));
+                if trace.after_step(session, steps)? {
+                    return Ok(Some(trace.finish(session.run.config.dt)));
                 }
                 session.events.trace = Some(trace);
             }
-            if session.status != "playing" {
-                break 'play;
+            if session.tick == steps || session.status != "playing" {
+                return Ok(None);
             }
         }
     }
-    Ok(session.report())
+    Ok(None)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Still {
+    inputs: Vec<Object<Axes>>,
+    #[serde(default, deserialize_with = "present")]
+    tick: Option<u64>,
+}
+
+pub(crate) fn freeze(source: &mut Value, replay: &Value) -> Result<Value, String> {
+    let Object(Still { inputs, tick }) =
+        Object::<Still>::deserialize(replay).map_err(|e| e.to_string())?;
+    let steps = duration(&inputs)?;
+    let requested = tick.unwrap_or(steps);
+    if requested > steps {
+        return Err("Replay tick exceeds recording duration".into());
+    }
+    let scene = parse(&source.to_string())?;
+    let Object(game) = scene.game.as_ref().ok_or("Expected scene.game")?;
+    let mut session = Session::new(&scene, game, steps)?;
+    advance(&mut session, &inputs, requested)?;
+
+    // Expand placed objects so individual instances can move or disappear.
+    // A hidden parent's transform still contributes to its visible children.
+    let hidden = session.hidden();
+    let mut poses = super::body_poses(&session.run.names, &session.run.world);
+    let mut parts = json!({});
+    for (id, part) in &scene.parts {
+        if hidden.contains(id.as_str()) {
+            continue;
+        }
+        let mut visible = part.clone();
+        let pose = crate::scene::world_pose(id, &scene.parts, &mut poses)?;
+        visible.parent = None;
+        visible.position = pose.origin;
+        visible.rotation = crate::scene::prefab::angles(pose.axes);
+        parts[id] = serde_json::to_value(visible).map_err(|e| e.to_string())?;
+    }
+    for key in ["game", "physics", "prefabs", "instances"] {
+        source.as_object_mut().unwrap().remove(key);
+    }
+    source["parts"] = parts;
+    session.report_camera(source);
+    Ok(
+        json!({"requestedTick":requested,"tick":session.tick,"status":session.status,"score":session.state.score}),
+    )
 }

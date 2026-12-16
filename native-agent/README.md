@@ -117,7 +117,20 @@ jq '. + {revision:2,changes:{instances:{lamp0:{position:[-115,-25,0]}}}}' \
 
 The original scores four. The temporary change scores three and leaves revision 2 untouched. Saving creates revision 3 and restoring appends revision 4. Temporary `changes` work with either replay source. The same patch format powers previews and edits. Replace the entire `game` object or a named prefab definition. Patch individual instance fields. Set a game, named instance or named prefab to null to remove it. Missing references and invalid gameplay settings fail before commit.
 
-The project stores the authored scene. Static GLB export and rendering use its starting geometry. Only gameplay replay and the [desktop player](../docs/DESKTOP.md#native-rust-player) apply game rules. The separate simulation and motion export commands still use explicit physics inputs.
+### Capture a played frame
+
+Use the same saved revision and input runs to inspect the world, trace a PNG or export a static GLB. For example, inspect the first pickup in Lantern Run after the camera has moved.
+
+```sh
+frame=$(jq '{revision:2,replay:{inputs,tick:165}}' examples/replays/lantern-run.json)
+echo "$frame" | jq '. + {select:["/parts/pearl/position","/camera"]}' | "$agent" sample -
+echo "$frame" | jq '. + {width:720,height:400,samples:32,denoise:true,sampler:"progressive"}' | "$agent" render -
+echo "$frame" | "$agent" export_glb -
+```
+
+Tick zero shows the initial state. Omit `tick` to request the end of the recording. A win or loss holds its final pose. The `replay` receipt gives `requestedTick`, actual `tick`, `status` and `score`. Lantern Run wins at 630 even when you request 660. Use `sample` without `select` for the bare, reusable scene. It contains visible parts in world coordinates and the tracked camera. The renderer stores that scene and receipt with the PNG. GLB exports geometry without the shot. These captures omit desktop overlays.
+
+The project keeps the authored scene. Without `replay`, static exports and renders start at the authored pose. Use only one of `replay`, animation time sampling or motion export. A replay already freezes the scene, so omit `freeze`. The separate simulation and motion export commands use explicit physics inputs.
 
 ### Inspect gameplay in one pass
 

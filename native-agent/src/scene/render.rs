@@ -242,9 +242,17 @@ fn settings(args: &Value) -> Result<(Settings, Value), String> {
     ))
 }
 
-pub fn run(revision: i64, source: Value, args: &Value) -> Result<Value, String> {
+pub fn run(
+    revision: i64,
+    source: Value,
+    args: &Value,
+    replay: Option<Value>,
+) -> Result<Value, String> {
     let start = Instant::now();
     let (options, mut receipt) = settings(args)?;
+    if let Some(info) = replay {
+        receipt["replay"] = info;
+    }
     let scene = parse(&source.to_string())?;
     let packet = encode(&scene, &source, &options)?;
     let mut pixels = vec![[0f32; 4]; (options.width * options.height) as usize];

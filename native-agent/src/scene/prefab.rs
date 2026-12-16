@@ -65,7 +65,7 @@ fn object_id(prefix: &str, local: &str) -> Result<String, String> {
 
 // Invert Pose::from_xyz on the composed basis. At either Y pole only
 // the combined X/Z rotation is observable, so choose Z = 0.
-fn angles([x, y, z]: [Vector; 3]) -> Vector {
+pub(super) fn angles([x, y, z]: [Vector; 3]) -> Vector {
     let cy = x[0].hypot(y[0]);
     let (rx, rz) = if cy > 1e-12 {
         ((-z[1]).atan2(z[2]), (-y[0]).atan2(x[0]))

@@ -177,8 +177,8 @@ struct Grain {
     bump: f64,
 }
 
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[serde(try_from = "String")]
+#[derive(Deserialize, serde::Serialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(try_from = "String", rename_all = "lowercase")]
 enum Shape {
     Box,
     Sphere,
@@ -186,6 +186,7 @@ enum Shape {
     Cone,
     Mesh,
     Procedural,
+    #[serde(skip_serializing)]
     Generated(usize),
 }
 
@@ -204,17 +205,19 @@ impl TryFrom<String> for Shape {
     }
 }
 
-#[derive(Deserialize, Clone)]
+#[derive(Deserialize, serde::Serialize, Clone)]
 #[serde(deny_unknown_fields)]
 struct Part {
     shape: Shape,
     #[serde(default, deserialize_with = "present")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     asset: Option<String>,
     material: String,
     position: Vector,
     dimensions: Vector,
     #[serde(default)]
     rotation: Vector,
+    #[serde(skip_serializing_if = "Option::is_none")]
     parent: Option<String>,
 }
 

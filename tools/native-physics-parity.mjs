@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { freezeGame } from '../src/game/capture.ts'
 import { traceGame } from '../src/game/trace.ts'
 import { createSession, runInputs } from '../src/game/session.ts'
 import { evaluate } from '../src/scene.ts'
@@ -658,6 +659,33 @@ try {
     watch: ['pearl', 'lamp0_globe', 'lamp3_globe'],
     stride: 41,
   })
+  for (const [scene, recording, tick] of [
+    [cargo, inputs, 29],
+    [glide, route.inputs, 205],
+    [lantern, lanternRun.inputs, 0],
+    [lantern, lanternRun.inputs, 165],
+    [lantern, lanternRun.inputs, 660],
+  ]) {
+    base = run('replace', { base, scene, label: scene.name, select: [] }).revision
+    const replay = { inputs: recording, tick }
+    const actual = evaluate(run('sample', { revision: base, replay }))
+    const expected = evaluate(await freezeGame(scene, replay))
+    for (const key of ['eye', 'target'])
+      compare(actual.scene.camera[key], expected.scene.camera[key], key)
+    const objects = actual.model.objects
+    assert.deepEqual(Object.keys(objects).sort(), Object.keys(expected.model.objects).sort())
+    for (const [name, object] of Object.entries(objects))
+      compare(object.matrix, expected.model.objects[name].matrix, name)
+    const glb = await loadGlb(run('export_glb', { revision: base, replay }).asset)
+    assert.equal(glb.animations.length, 0)
+    const meshes = []
+    glb.scene.traverse((node) => {
+      if (node.isMesh) meshes.push(node)
+    })
+    assert.equal(meshes.length, Object.keys(objects).length)
+    for (const mesh of meshes)
+      compare(mesh.matrix.elements, expected.model.objects[mesh.name].matrix, mesh.name)
+  }
   for (const decision of ['once', 'touching', 'minScore', 'fired']) {
     const index = { once: 1, touching: 2, minScore: 3, fired: 0 }[decision]
     const stopped = await checkTrace(timed, taps, {
