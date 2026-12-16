@@ -1,4 +1,5 @@
-import { chainMotionShape, ChainReachError, solveChains } from './chain-motion.js'
+import { resampleControls } from './smooth-motion.js'
+import { chainTargets, chainMotionShape, ChainReachError, solveChains } from './chain-motion.js'
 import { z } from 'zod'
 import { timeWindow } from './animation-clock.js'
 import { optimizeMotionShape, observeSupportRates, rotationSubjects } from './optimize-motion.js'
@@ -16,7 +17,9 @@ export const fitExcursionShape = {
   object: excursionPoint.object,
   vertex: excursionPoint.vertex.default('center'),
   axis: excursionPoint.axis.default('z'),
-  reference: timeWindow.describe('Unchanged reference interval in seconds.'),
+  reference: timeWindow.describe(
+    'Reference interval in seconds. Smoothing can change interpolated motion between preserved keys.',
+  ),
   window: timeWindow.describe('Edited interval. Both ends must already be keyed on all controls.'),
   controls: z
     .array(z.string().regex(/^parts\.[a-zA-Z][a-zA-Z0-9_-]{0,63}\.(rotation|position)$/))
@@ -38,6 +41,12 @@ export const fitExcursionShape = {
     .describe('Fraction of the window at each edge over which to fade the correction.'),
   maxAttempts: z.int().min(1).max(16).default(8),
   motion: bakeSchema,
+  smooth: z
+    .boolean()
+    .default(false)
+    .describe(
+      'Solve on the original uniform grid and smooth controls and driven limbs across the clip to a higher multiple of its fps. Keeps source poses outside the window, changes between-key motion.',
+    ),
   support: optimizeMotionShape.support,
   solve: chainMotionShape.chains
     .optional()
@@ -107,6 +116,7 @@ type Attempt = {
   gain: number
   ratio: number | null
   travelMm: number | null
+  referenceMm?: number
   passed: boolean
   reason?: string
   observations?: Awaited<ReturnType<typeof observeSupportRates>>
@@ -157,7 +167,25 @@ export async function fitExcursion(
     throw Error('Keep reference and edit windows disjoint')
   if (Math.max(reference.end, window.end) > Math.min(animation.duration, motion.duration ?? Infinity))
     throw Error('Both windows must fit within the exported animation')
-  const { solve, controls, support } = settings
+  const { solve, controls, support, smooth } = settings
+  const driven = chainTargets(solve ?? [])
+  if (controls.some((t) => driven.has(t))) throw Error('Cannot fit a control driven by a chain')
+  const targets = [...controls, ...driven]
+  let solveRate = motion.fps
+  if (smooth) {
+    if (
+      motion.interpolation !== 'LINEAR' ||
+      (motion.duration ?? animation.duration) !== animation.duration
+    )
+      throw Error('Smooth the full clip with LINEAR playback')
+    const sizes = new Set(
+      targets.map((name) => animation.tracks.find((t) => t.target === name)?.keys.length),
+    )
+    const spans = (sizes.values().next().value ?? 0) - 1
+    solveRate = Math.round(spans / animation.duration)
+    if (sizes.size !== 1 || solveRate < 1 || Math.abs(solveRate * animation.duration - spans) > 1e-9)
+      throw Error('Smooth controls and driven limbs must share one whole-number source rate')
+  }
   const rotating = rotationSubjects(support)
   const chains = [...(geometry?.chains ?? []), ...(solve ?? []).map((c) => c.parts)]
   const adjust = prepare(animation, settings, module)
@@ -181,7 +209,7 @@ export async function fitExcursion(
     }
     if (i && solve) {
       try {
-        candidate = solveChains(scene, candidate, solve, motion.fps, module, { ...window, controls })
+        candidate = solveChains(scene, candidate, solve, solveRate, module, { ...window, controls })
           .changes.animation
       } catch (error) {
         if (!(error instanceof ChainReachError)) throw error
@@ -189,6 +217,9 @@ export async function fitExcursion(
         continue
       }
     }
+    if (smooth)
+      candidate = resampleControls({ ...scene, animation: candidate }, motion.fps, targets, module)
+        .changes.animation
     const frame = evaluate({ ...scene, animation: candidate })
     if (rotating.length && !frame.scene.physics)
       rotationObserver(frame.scene, rotating, bakeTimes(bakeSettings(frame.scene, motion)), false)
@@ -205,9 +236,22 @@ export async function fitExcursion(
       if (base < 1e-6) throw Error('Reference excursion is too small to define a ratio')
       referenceMm = base
     }
-    const measured = travelMm / referenceMm
+    // Periodic interpolation preserves every reference knot but can shift
+    // an extremum between knots. Compare both spans on the same delivery.
+    if (base < 1e-6) {
+      trials.push({
+        gain,
+        referenceMm: base,
+        ratio: null,
+        travelMm,
+        passed: false,
+        reason: 'reference too small',
+      })
+      continue
+    }
+    const measured = travelMm / base
     const reason =
-      Math.abs(base - referenceMm) > 1e-6
+      !smooth && Math.abs(base - referenceMm) > 1e-6
         ? 'reference changed'
         : Math.abs(measured - ratio) > tolerance
           ? 'ratio'
@@ -217,6 +261,7 @@ export async function fitExcursion(
     const trial: Attempt = {
       gain,
       ratio: measured,
+      referenceMm: base,
       travelMm,
       passed: !reason,
       ...(reason && { reason }),
@@ -243,12 +288,12 @@ export async function fitExcursion(
     }
     return {
       passed: true,
-      referenceMm,
+      referenceMm: base,
       trials,
       options,
       sha256: audit.sha256,
       bestCamera: view?.bestIndex,
-      changes: i ? { animation: candidate } : null,
+      changes: i || smooth ? { animation: candidate } : null,
     }
   }
   return { passed: false, referenceMm, trials, options, changes: null }

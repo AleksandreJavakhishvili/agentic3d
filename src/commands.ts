@@ -918,7 +918,7 @@ export const commands = {
     },
   ),
   fit_excursion: command(
-    'Match the world travel of a rigid point to a fraction of a reference movement. Use solve to reposition linked limbs while keeping planted endpoints. Preserve boundary keys, check the GLB and optionally commit a passing edit.',
+    'Match the world travel of a rigid point to a fraction of a reference movement. Use solve for linked limbs and smooth for higher-rate playback through the authored poses. Check the GLB and optionally commit a passing edit.',
     { ...write, ...fitExcursionShape, preview: z.boolean().default(true) },
     async (store, { base, label, preview, ...input }) => {
       return motionRevision(

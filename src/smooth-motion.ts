@@ -66,6 +66,21 @@ export async function smoothMotion(
   module?: WebAssembly.Module,
 ) {
   const { fps, controls, ...checks } = schema.parse(input)
+  const { changes, chosen } = resampleControls(scene, fps, controls, module)
+  const report = await optimizeMotion(
+    evaluate({ ...scene, ...changes }),
+    { ...checks, candidates: [fps] },
+    module,
+  )
+  return { ...report, controls: [...chosen], changes: report.passed ? changes : null }
+}
+
+export function resampleControls(
+  scene: Scene,
+  fps: number,
+  controls?: string[],
+  module?: WebAssembly.Module,
+) {
   const animation = scene.animation
   if (!animation || animation.timing || scene.physics)
     throw Error('Smooth an authored clip before simulation or retiming')
@@ -88,10 +103,6 @@ export async function smoothMotion(
       ),
     },
   }
-  const report = await optimizeMotion(
-    evaluate({ ...scene, ...changes }),
-    { ...checks, candidates: [fps] },
-    module,
-  )
-  return { ...report, controls: [...chosen], changes: report.passed ? changes : null }
+
+  return { changes, chosen }
 }

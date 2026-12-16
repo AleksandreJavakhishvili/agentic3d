@@ -257,3 +257,75 @@ test('scale a body gesture and solve only the interior of both planted chains', 
     /driven by a chain/,
   )
 })
+
+test('one revision solves at authored knots, resamples only edited tracks and checks the delivered bytes', async (t) => {
+  const scene = evaluate(robot).scene
+  const args: Parameters<typeof fitExcursion>[1] = {
+    object: 'body',
+    controls: ['parts.body.position'],
+    reference: { start: 0, end: 1 },
+    window: { start: 1, end: 2 },
+    ratio: 0.65,
+    fade: 0,
+    smooth: true,
+    motion: { fps: 96 },
+    maxAttempts: 2,
+    solve: ['left', 'right'].map((side) => ({
+      parts: [side + 'Hip', side + 'Thigh', side + 'Knee', side + 'Shin', side + 'Ankle'],
+      bend: [0, -1, 0],
+    })),
+    geometry: { planted: ['leftSole', 'rightSole'], loop: Object.keys(scene.parts!), toleranceMm: 0.5 },
+    support: {
+      objects: ['leftSole', 'rightSole'],
+      planeZ: 0,
+      loads: [
+        { object: 'body', kg: 2 },
+        { object: 'head', kg: 1 },
+      ],
+      rates: [24, 240],
+      minMargin: 2,
+      inertial: { gravityMmS2: [0, 0, -9810], staticFriction: 0.6 },
+    },
+  }
+  const result = await fitExcursion(scene, args)
+  assert(result.changes && result.passed)
+  assert.equal(result.sha256, (await fitExcursion(scene, args, wasm)).sha256)
+  const last = result.trials.at(-1)!
+  assert.equal(last.ratio, last.travelMm! / result.referenceMm)
+  assert.equal(last.observations?.length, 2)
+  for (const [i, track] of result.changes.animation.tracks.entries()) {
+    const old = scene.animation!.tracks[i]
+    if (track.target === 'parts.head.rotation') assert.deepEqual(track, old)
+    else {
+      assert.equal(track.keys.length, 193)
+      assert.deepEqual(
+        track.keys.filter((k, j) => j % 4 === 0 && k.time <= 1),
+        old.keys.slice(0, 25),
+      )
+    }
+  }
+  await assert.rejects(fitExcursion(scene, { ...args, motion: { fps: 60 } }), /higher integer multiple/)
+  await assert.rejects(
+    fitExcursion(scene, { ...args, motion: { fps: 96, interpolation: 'STEP' } }),
+    /LINEAR/,
+  )
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision: base } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    scene,
+    label: 'Robot',
+  })
+  const edit = { ...args, base, label: 'Soften', preview: false }
+  const failed = await studio.call('fit_excursion', { ...edit, motion: { fps: 72 } })
+  assert(!failed.committed && !failed.passed)
+  assert.equal(failed.trials.at(-1)?.reason, 'support')
+  const saved = await studio.call('fit_excursion', edit)
+  assert(saved.committed)
+  const check = await studio.call('audit_motion', {
+    revision: saved.revision,
+    ...args.geometry,
+    ...saved.options,
+  })
+  assert.equal(check.sha256, result.sha256)
+})

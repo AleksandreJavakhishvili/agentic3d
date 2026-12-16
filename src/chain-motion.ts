@@ -92,6 +92,18 @@ export async function animateChains(
 
 export class ChainReachError extends Error {}
 
+export function chainTargets(chains: z.output<typeof chainMotionShape.chains>) {
+  return new Set(
+    chains.flatMap(({ parts: [, first, joint, second] }) => [
+      'parts.' + first + '.position',
+      'parts.' + first + '.rotation',
+      'parts.' + joint + '.position',
+      'parts.' + second + '.position',
+      'parts.' + second + '.rotation',
+    ]),
+  )
+}
+
 // Generate source tracks independently of export so a revision can run
 // the same solver and check the final GLB once with all constraints.
 export function solveChains(
@@ -106,7 +118,7 @@ export function solveChains(
   const source = evaluate({ ...scene, animation })
   const parts = source.scene.parts ?? {}
   const outputs = new Set<string>()
-  const targets = new Set<string>()
+  const targets = chainTargets(chains)
   for (const { parts: ids } of chains) {
     if (new Set(ids).size !== 5) throw Error('Chain requires five distinct parts')
     for (const name of ids) {
@@ -117,8 +129,6 @@ export function solveChains(
       const name = ids[i]
       if (outputs.has(name)) throw Error('Shared chain output: ' + name)
       outputs.add(name)
-      targets.add('parts.' + name + '.position')
-      if (i !== 2) targets.add('parts.' + name + '.rotation')
     }
   }
   for (const { parts: ids } of chains) {

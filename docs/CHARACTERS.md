@@ -292,6 +292,14 @@ List joint, link, joint, link, joint in order. Give the bend direction in world 
 
 Each driven track must already have linear keys at both window boundaries. Align those times to the bake rate with at least one interior sample. The solver preserves both anchor poses and keys outside the window. Exclude driven channels from `controls`. Use `animateChains` first for a new linkage without keys. To require sampled physical support as well, pass the same `support` object as `optimizeMotion`, including `rates`, support objects, load estimates and inertial settings. Every requested rate must pass on the full clip. Inspect `trials[].observations` for the first failing time, count and minimum margin at each rate. A failure before the edit window may require revisiting the source. See the [multi-rate example](../benchmarks/sway/reduction/README.md#physical-support-follow-up).
 
+### Fit and smooth in one revision
+
+Set `smooth: true` on `fit_excursion` or `fitExcursion` when a higher output rate is needed. The [single-call example](../benchmarks/sway/repeat/generate.mjs) changes body displacement, re-solves the legs and smooths only those channels. The original head track is untouched.
+
+The command infers a shared integer frame rate from the selected controls and driven joint tracks. They must be evenly keyed linear tracks spanning the clip. Choose a higher whole multiple in `motion.fps` and use the full clip with linear playback. The fit and chain solve run at the original key spacing. Rust then inserts poses across the clip, preserving original keys outside the edit window. This can change motion between reference keys. Use the default `smooth: false` to preserve the original interpolation outside the edit.
+
+Read `trials[].referenceMm` and `trials[].travelMm` together. The reported ratio uses the two spans on that trial’s exported clip because extrema can occur between keys. A gain of one can still yield a revision when smoothing is requested. All requested constraints apply to the exported result. A support failure leaves history unchanged. The command never retries with weaker limits.
+
 ### Smooth motion through fixed poses
 
 Use `smooth_motion` or SDK `smoothMotion` to insert intermediate poses on uniformly keyed part position and rotation tracks. For example, after a successful 24 fps gesture fit, check a 72 fps delivery using the same support and geometry requirements.
