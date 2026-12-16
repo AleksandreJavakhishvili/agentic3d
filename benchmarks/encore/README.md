@@ -64,3 +64,20 @@ Run `node --import tsx benchmarks/encore/visibility.mjs` to compare [pixel count
 At 0.625 s the revised owl's baton occupied only 18 pixels in the right-hand view. The tip covered five and the ferrule two. Most of the apparent shortening therefore came from the viewing angle. The two artists used different meshes for the named baton. Compare each asset with itself across views. The counts cannot establish which character looks better.
 
 Both owl generators now pass the mesh names, clip name and metal factor to the SDK. Running them again produced byte-identical submissions. The original scripts at 256df04 edited the GLB after encoding. The recorded authoring measurements still reflect those original scripts. Loading the saved JSON instead of rerunning the procedural generators changes 64 negative zeros to positive zeros in each binary, so the hashes differ.
+
+## Timing the visibility audit
+
+Run `node --import tsx benchmarks/encore/timing.mjs` after building the rigid runtime. This checks every result against the saved visibility reports and times the full SDK call, including GLB decode and animation sampling. Input bytes and the compiled WebAssembly module are prepared before timing. Each entry below is the median of three sequential calls after one warmup. The two versions ran on the same Mac with other work in progress. Treat these as local timings.
+
+| Revised asset | Runtime | 556324c, ms | Shared geometry, ms |
+|---|---|---:|---:|
+| Owl | Native Rust | 622 | 83 |
+| Owl | WebAssembly | 957 | 111 |
+| Penguin | Native Rust | 565 | 255 |
+| Penguin | WebAssembly | 896 | 368 |
+
+Both revised clips use two cameras and 49 times. Rigid views now share a single mesh table. Rust discards potential blockers whose projected bounding boxes cannot overlap the selected region. Deforming meshes share the mesh table across cameras at the same instant only. These measurements cover visibility analysis, excluding authoring and final frame rendering.
+
+[Repeat study](repeat/README.md) · [Original offline review](review.html)
+
+Run `node benchmarks/encore/review.mjs` after scoring and recording the paired movies to package a standalone HTML review with frame stepping, playback speed, revisions and token counts. The original movies use a 278 mm span. The separate visibility audit uses 340 mm.

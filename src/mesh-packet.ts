@@ -25,6 +25,7 @@ export function meshPacket(
     suffix?: ArrayLike<number>
     minSize?: number
     view?: Matrix4
+    extraViews?: { objects: IndexedModel['objects']; view: Matrix4; scale: number }[]
     selected?: Set<string>
     module?: WebAssembly.Module
   },
@@ -32,7 +33,8 @@ export function meshPacket(
   const { prefix = [], suffix = [], minSize = 0, view, selected } = options
   const meshIds = new Map<string, number>()
   const header = prefix.length + 2 + suffix.length
-  let size = header + 18 * names.length
+  const extra = options.extraViews ?? []
+  let size = header + 18 * names.length + extra.length * (1 + 18 * names.length)
   for (const name of names) {
     const { mesh } = model.objects[name]
     if (meshIds.has(mesh)) continue
@@ -53,15 +55,23 @@ export function meshPacket(
     offset += 2 + positions.length + indices.length
   }
   const matrix = new Matrix4()
-  for (const name of names) {
-    const instance = model.objects[name]
-    input[offset] = meshIds.get(instance.mesh)!
-    input[offset + 1] = Number(!selected || selected.has(name))
-    input.set(
-      view ? matrix.fromArray(instance.matrix).premultiply(view).elements : instance.matrix,
-      offset + 2,
-    )
-    offset += 18
+  function instances(objects: IndexedModel['objects'], view?: Matrix4) {
+    for (const name of names) {
+      const instance = objects[name]
+      if (instance.mesh !== model.objects[name].mesh) throw Error('View mesh changed: ' + name)
+      input[offset] = meshIds.get(instance.mesh)!
+      input[offset + 1] = Number(!selected || selected.has(name))
+      input.set(
+        view ? matrix.fromArray(instance.matrix).premultiply(view).elements : instance.matrix,
+        offset + 2,
+      )
+      offset += 18
+    }
+  }
+  instances(model.objects, view)
+  for (const next of extra) {
+    input[offset++] = next.scale
+    instances(next.objects, next.view)
   }
   return batch
 }

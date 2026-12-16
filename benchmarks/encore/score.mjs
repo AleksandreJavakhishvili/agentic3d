@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { auditGlbMotion } from '../../src/playback-audit.ts'
 
 const hz = 96
-const file = (s) => new URL(s, import.meta.url)
+import { file, deliveries } from './study.mjs'
 const shoes = ['shoe_L', 'shoe_R']
 async function score(path) {
   const bytes = readFileSync(file(path + '/result.glb'))
@@ -155,6 +155,5 @@ async function score(path) {
   }
 }
 const scores = {}
-for (const name of ['agentic3d', 'blender', 'agentic3d-edit', 'blender-edit'])
-  scores[name] = await score(name)
+for (const name of deliveries) scores[name] = await score(name)
 writeFileSync(file('scores.json'), JSON.stringify(scores, null, 2) + '\n')

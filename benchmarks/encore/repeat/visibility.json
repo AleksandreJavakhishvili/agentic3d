@@ -1,0 +1,488 @@
+{
+  "options": {
+    "subjects": [
+      "baton"
+    ],
+    "cameras": [
+      {
+        "eye": [
+          480,
+          -1100,
+          420
+        ],
+        "target": [
+          0,
+          0,
+          107
+        ],
+        "span": 340
+      },
+      {
+        "eye": [
+          -720,
+          -1100,
+          420
+        ],
+        "target": [
+          0,
+          0,
+          107
+        ],
+        "span": 340
+      }
+    ],
+    "minPixels": 50,
+    "minFraction": 0.5,
+    "width": 320,
+    "height": 320,
+    "hz": 24
+  },
+  "results": {
+    "agentic3d": {
+      "sha256": "f98d4c93ae3e70075f7fd9922cb2094cf5f79c2a6def4b0d66c8471df983fd67",
+      "sampleCount": 49,
+      "passed": true,
+      "bestIndex": 0,
+      "results": [
+        {
+          "index": 0,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "leastVisible": {
+            "time": 0.5416666666666666,
+            "visible": 197,
+            "projected": 214,
+            "fraction": 0.9205607476635514,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "guard",
+                "pixels": 12
+              },
+              {
+                "object": "tip",
+                "pixels": 5
+              }
+            ],
+            "passed": true
+          },
+          "mostObscured": {
+            "time": 0.4583333333333333,
+            "visible": 203,
+            "projected": 222,
+            "fraction": 0.9144144144144144,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "guard",
+                "pixels": 13
+              },
+              {
+                "object": "tip",
+                "pixels": 6
+              }
+            ],
+            "passed": true
+          }
+        },
+        {
+          "index": 1,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "leastVisible": {
+            "time": 1.4583333333333333,
+            "visible": 135,
+            "projected": 145,
+            "fraction": 0.9310344827586207,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "tip",
+                "pixels": 9
+              },
+              {
+                "object": "grip",
+                "pixels": 1
+              }
+            ],
+            "passed": true
+          },
+          "mostObscured": {
+            "time": 1.375,
+            "visible": 147,
+            "projected": 162,
+            "fraction": 0.9074074074074074,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "tip",
+                "pixels": 11
+              },
+              {
+                "object": "grip",
+                "pixels": 2
+              },
+              {
+                "object": "guard",
+                "pixels": 2
+              }
+            ],
+            "passed": true
+          }
+        }
+      ]
+    },
+    "agentic3d-edit": {
+      "sha256": "f3f7b7c5d2fe7f9a979c5dae6cc5923ae14d691f47d1d0d63c91fc1965a1121d",
+      "sampleCount": 49,
+      "passed": true,
+      "bestIndex": 0,
+      "results": [
+        {
+          "index": 0,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "leastVisible": {
+            "time": 0.5416666666666666,
+            "visible": 197,
+            "projected": 214,
+            "fraction": 0.9205607476635514,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "guard",
+                "pixels": 12
+              },
+              {
+                "object": "tip",
+                "pixels": 5
+              }
+            ],
+            "passed": true
+          },
+          "mostObscured": {
+            "time": 0.4583333333333333,
+            "visible": 203,
+            "projected": 222,
+            "fraction": 0.9144144144144144,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "guard",
+                "pixels": 13
+              },
+              {
+                "object": "tip",
+                "pixels": 6
+              }
+            ],
+            "passed": true
+          }
+        },
+        {
+          "index": 1,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "leastVisible": {
+            "time": 1.4166666666666667,
+            "visible": 141,
+            "projected": 154,
+            "fraction": 0.9155844155844156,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "tip",
+                "pixels": 9
+              },
+              {
+                "object": "grip",
+                "pixels": 4
+              }
+            ],
+            "passed": true
+          },
+          "mostObscured": {
+            "time": 1.4166666666666667,
+            "visible": 141,
+            "projected": 154,
+            "fraction": 0.9155844155844156,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "tip",
+                "pixels": 9
+              },
+              {
+                "object": "grip",
+                "pixels": 4
+              }
+            ],
+            "passed": true
+          }
+        }
+      ]
+    },
+    "blender": {
+      "sha256": "a12ff193bcde32425683fb7185485286f8efeaee23ce622992bd1cd92976c71f",
+      "sampleCount": 49,
+      "passed": true,
+      "bestIndex": 0,
+      "results": [
+        {
+          "index": 0,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "leastVisible": {
+            "time": 1.0833333333333333,
+            "visible": 140,
+            "projected": 256,
+            "fraction": 0.546875,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Finger.001",
+                "pixels": 25
+              },
+              {
+                "object": "Baton trim.001",
+                "pixels": 20
+              },
+              {
+                "object": "Glove",
+                "pixels": 20
+              }
+            ],
+            "passed": true
+          },
+          "mostObscured": {
+            "time": 0,
+            "visible": 153,
+            "projected": 282,
+            "fraction": 0.5425531914893617,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Glove",
+                "pixels": 27
+              },
+              {
+                "object": "Baton trim.001",
+                "pixels": 23
+              },
+              {
+                "object": "Finger.001",
+                "pixels": 21
+              }
+            ],
+            "passed": true
+          }
+        },
+        {
+          "index": 1,
+          "passed": false,
+          "failures": 4,
+          "firstFailure": {
+            "time": 0.4583333333333333,
+            "visible": 37,
+            "projected": 74,
+            "fraction": 0.5,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Finger.001",
+                "pixels": 13
+              },
+              {
+                "object": "Baton tip",
+                "pixels": 8
+              },
+              {
+                "object": "Baton trim.002",
+                "pixels": 6
+              }
+            ],
+            "passed": false
+          },
+          "leastVisible": {
+            "time": 0.5,
+            "visible": 36,
+            "projected": 68,
+            "fraction": 0.5294117647058824,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Baton tip",
+                "pixels": 8
+              },
+              {
+                "object": "Finger.002",
+                "pixels": 7
+              },
+              {
+                "object": "Baton trim.001",
+                "pixels": 6
+              }
+            ],
+            "passed": false
+          },
+          "mostObscured": {
+            "time": 0.4583333333333333,
+            "visible": 37,
+            "projected": 74,
+            "fraction": 0.5,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Finger.001",
+                "pixels": 13
+              },
+              {
+                "object": "Baton tip",
+                "pixels": 8
+              },
+              {
+                "object": "Baton trim.002",
+                "pixels": 6
+              }
+            ],
+            "passed": false
+          }
+        }
+      ]
+    },
+    "blender-edit": {
+      "sha256": "f85f21216726e58588401fabc26165d90d244c9c7d91d50059432f4bafa8851b",
+      "sampleCount": 49,
+      "passed": true,
+      "bestIndex": 0,
+      "results": [
+        {
+          "index": 0,
+          "passed": true,
+          "failures": 0,
+          "firstFailure": null,
+          "leastVisible": {
+            "time": 0.5833333333333334,
+            "visible": 146,
+            "projected": 261,
+            "fraction": 0.5593869731800766,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Finger.001",
+                "pixels": 25
+              },
+              {
+                "object": "Glove",
+                "pixels": 25
+              },
+              {
+                "object": "Baton trim.001",
+                "pixels": 23
+              }
+            ],
+            "passed": true
+          },
+          "mostObscured": {
+            "time": 1.7916666666666667,
+            "visible": 148,
+            "projected": 273,
+            "fraction": 0.5421245421245421,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Glove",
+                "pixels": 25
+              },
+              {
+                "object": "Finger.001",
+                "pixels": 23
+              },
+              {
+                "object": "Baton trim.001",
+                "pixels": 22
+              }
+            ],
+            "passed": true
+          }
+        },
+        {
+          "index": 1,
+          "passed": false,
+          "failures": 9,
+          "firstFailure": {
+            "time": 0.4583333333333333,
+            "visible": 39,
+            "projected": 73,
+            "fraction": 0.5342465753424658,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Finger.001",
+                "pixels": 10
+              },
+              {
+                "object": "Baton tip",
+                "pixels": 7
+              },
+              {
+                "object": "Baton trim.002",
+                "pixels": 6
+              }
+            ],
+            "passed": false
+          },
+          "leastVisible": {
+            "time": 0.5,
+            "visible": 36,
+            "projected": 66,
+            "fraction": 0.5454545454545454,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Finger.001",
+                "pixels": 10
+              },
+              {
+                "object": "Baton tip",
+                "pixels": 6
+              },
+              {
+                "object": "Baton trim.001",
+                "pixels": 5
+              }
+            ],
+            "passed": false
+          },
+          "mostObscured": {
+            "time": 1.25,
+            "visible": 42,
+            "projected": 84,
+            "fraction": 0.5,
+            "clipped": false,
+            "blockers": [
+              {
+                "object": "Finger.001",
+                "pixels": 13
+              },
+              {
+                "object": "Baton trim.001",
+                "pixels": 8
+              },
+              {
+                "object": "Baton tip",
+                "pixels": 7
+              }
+            ],
+            "passed": false
+          }
+        }
+      ]
+    }
+  }
+}

@@ -2,7 +2,8 @@ import { pairedPlayer } from '../paired-player.mjs'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 const edit = process.argv.includes('--edit') ? '-edit' : ''
-const file = (s) => fileURLToPath(new URL(s, import.meta.url))
+import { file as url, repeat } from './study.mjs'
+const file = (s) => fileURLToPath(url(s))
 const labels = ['Agentic3D', 'Blender']
 const reframe = process.argv.includes('--reframe')
 let cameraX
@@ -22,7 +23,7 @@ await pairedPlayer({
   still: reframe ? 15 : 12,
   labels,
   data: labels.map((label) => readFileSync(file(label.toLowerCase() + edit + '/result.glb'), 'base64')),
-  half: 0.139,
+  half: repeat ? 0.17 : 0.139,
   center: 0.107,
   preview: file('preview' + suffix + '.png'),
   movie: file('playback' + suffix + '.mp4'),

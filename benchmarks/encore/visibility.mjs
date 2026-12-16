@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { auditGlbVisibility } from '../../src/sdk.ts'
 import { rigidWasmFile } from '../../src/portable/files.ts'
 import assert from 'node:assert/strict'
-const file = (name) => new URL(name, import.meta.url)
+import { file, deliveries } from './study.mjs'
 const options = {
   subjects: ['baton'],
   cameras: [480, -720].map((x) => ({ eye: [x, -1100, 420], target: [0, 0, 107], span: 340 })),
@@ -16,7 +16,7 @@ const options = {
 const scores = JSON.parse(readFileSync(file('scores.json')))
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
 const results = {}
-for (const name of ['agentic3d', 'agentic3d-edit', 'blender', 'blender-edit']) {
+for (const name of deliveries.toSorted()) {
   const bytes = readFileSync(file(name + '/result.glb'))
   results[name] = await auditGlbVisibility(bytes, options)
   assert.deepEqual(await auditGlbVisibility(bytes, options, wasm), results[name])

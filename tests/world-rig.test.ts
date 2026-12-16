@@ -7,6 +7,7 @@ import { rigidWasmFile } from '../src/portable/files.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import {
   auditGlbSupport,
+  auditGlbVisibility,
   auditGlbGaps,
   auditGlbTrajectory,
   optimizeMotion,
@@ -761,4 +762,20 @@ test('one repair handles three planted poses and verifies both authored swings',
     fitContacts(frame, { ...options, groups: [{ ...group, hold: { start: 0, end: 0.875 } }] }),
     /separated/,
   )
+})
+
+test('simultaneous views use each deformed pose and each camera zoom', async () => {
+  const bytes = await glb(evaluate(input), { motion: { fps: 4 }, shot: false })
+  const options = { subjects: ['front'], width: 80, height: 80, hz: 8, timeline: true }
+  const cameras = [
+    { eye: [0, -50, 10], target: [0, 0, 0], span: 24 },
+    { eye: [0, 50, 10], target: [0, 0, 0], span: 36 },
+  ] as { eye: [number, number, number]; target: [number, number, number]; span: number }[]
+  const pair = await auditGlbVisibility(bytes, { ...options, cameras })
+  assert.deepEqual(pair, await auditGlbVisibility(bytes, { ...options, cameras }, wasm))
+  for (const [i, view] of cameras.entries()) {
+    const single = await auditGlbVisibility(bytes, { ...options, cameras: [view] })
+    assert.deepEqual(pair.results[i].timeline, single.results[0].timeline)
+    assert.ok(new Set(pair.results[i].timeline!.map((t) => t.projected)).size > 1)
+  }
 })

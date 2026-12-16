@@ -29,30 +29,14 @@ export const visibilityOptions = z.strictObject({
 })
 type Options = z.output<typeof visibilityOptions>
 
-function observe(
-  model: IndexedModel,
-  selected: Set<string>,
-  camera: Camera,
-  options: Options,
-  module?: WebAssembly.Module,
-) {
-  const names = Object.keys(model.objects)
-  const { width, height, minPixels, minFraction, allowClipping } = options
-  const batch = meshPacket(model, names, {
-    kernel: 'visibility_v1',
-    module,
-    view: orthographicView(camera),
-    selected,
-    prefix: [width, height, height / camera.span, 2],
-    suffix: [0, 0, width, height],
-  })
-  if (batch.run() || batch.packet[0] !== -2)
-    throw Error('Visibility measurement failed. Check geometry and rebuild the rigid runtime.')
-  const clipped = Boolean(batch.packet[1]),
-    visible = batch.packet[2]
+function observe(names: string[], packet: Float64Array, options: Options) {
+  const { minPixels, minFraction, allowClipping } = options
+  if (packet[0] !== -2) throw Error('Rebuild the rigid runtime for batched visibility')
+  const clipped = Boolean(packet[1]),
+    visible = packet[2]
   const blockers = names
     .flatMap((object, i) => {
-      const pixels = batch.packet[3 + i]
+      const pixels = packet[3 + i]
       return pixels ? [{ object, pixels }] : []
     })
     .sort((a, b) => b.pixels - a.pixels)
@@ -79,15 +63,24 @@ export async function auditGlbVisibility(
   const selected = new Set(options.subjects)
   const cameras = options.cameras?.map((c) => () => c) ?? (cameraAt ? [cameraAt] : [])
   if (!cameras.length) throw Error('Provide cameras or an authored camera sampler')
-  const { samples, frames } = await playbackFrames(bytes, 'all', options.hz, module)
+  const { samples, frames, morphs } = await playbackFrames(bytes, 'all', options.hz, module)
   const renders = samples.length * cameras.length
   if (renders * options.width * options.height > 256_000_000)
     throw Error('Reduce visibility resolution, sample rate or camera count')
   type Observation = ReturnType<typeof observe> & { time: number }
   const rows: Observation[][] = cameras.map(() => [])
-  let i = 0
+  // Rigid poses share mesh buffers. Morph positions change each frame,
+  // so only the simultaneous views can share a packet in that case.
+  const { width, height } = options
+  const views: {
+    objects: IndexedModel['objects']
+    view: ReturnType<typeof orthographicView>
+    scale: number
+  }[] = []
+  let offset = 0
   for (const { model } of frames) {
-    if (!i) {
+    const names = Object.keys(model.objects)
+    if (!offset) {
       for (const name of selected)
         if (!Object.hasOwn(model.objects, name)) throw Error('Missing subject: ' + name)
       const triangles = Object.values(model.objects).reduce(
@@ -97,13 +90,33 @@ export async function auditGlbVisibility(
       if (triangles * renders > 100_000_000)
         throw Error('Reduce visibility geometry, sample rate or camera count')
     }
-    const time = samples[i++]
-    cameras.forEach((sample, j) =>
-      rows[j].push({
-        time,
-        ...observe(model, selected, sceneSchema.shape.camera.parse(sample(time)), options, module),
-      }),
-    )
+    const time = samples[offset++]
+    for (const sample of cameras) {
+      const camera = sceneSchema.shape.camera.parse(sample(time))
+      views.push({ objects: model.objects, view: orthographicView(camera), scale: height / camera.span })
+    }
+    if (!morphs.size && offset < samples.length) continue
+    const [first, ...extraViews] = views
+    const batch = meshPacket({ objects: first.objects, meshes: model.meshes }, names, {
+      kernel: 'visibility_v1',
+      module,
+      selected,
+      view: first.view,
+      extraViews,
+      prefix: [width, height, first.scale, 3],
+      suffix: [views.length, 0, 0, 0],
+    })
+    if (batch.run())
+      throw Error('Visibility measurement failed. Check geometry and rebuild the rigid runtime.')
+    const stride = 3 + names.length
+    for (let j = 0; j < views.length; j++) {
+      const row = rows[j % cameras.length]
+      row.push({
+        time: samples[row.length],
+        ...observe(names, batch.packet.subarray(j * stride, (j + 1) * stride), options),
+      })
+    }
+    views.length = 0
   }
   const results = rows.map((row, index) => {
     const failures = row.filter((r) => !r.passed)
