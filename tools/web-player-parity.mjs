@@ -210,12 +210,18 @@ try {
   }
   // The gate finishes at its initial orientation, so endpoint-only tests miss the push.
   const gate = read('verification/swing-gate.json')
-  const sweep = call('export_game', { scene: gate })
+  gate.game.rules = [{
+    on: { type: 'walkPush', entity: 'pip', source: 'gate', minDistanceMm: 80 },
+    actions: [{ type: 'score', amount: 1 }],
+  }]
+  const sweep = call('export_game', { scene: gate, winningInputs: [{ x: 0, y: 0, ticks: 1 }] })
   assert.ok(!sweep.isError, sweep.content[0].text)
   const asset = JSON.parse(sweep.content[0].text).asset
   await page.goto(pathToFileURL(asset).href + (gpu ? '' : '?renderer=cpu'))
   await page.waitForFunction(() => window.agentic3d?.replay !== undefined)
   const first = await page.evaluate(() => window.agentic3d.replay([{ x: 0, y: 0, ticks: 1 }]))
+  assert.equal(first.status, 'won')
+  assert.equal(first.score, 1)
   const [x, y] = first.centersMm.pip
   const slide = Math.sqrt(91) + 3 * (2 * Math.PI - Math.acos(0.3))
   assert.ok(Math.abs(x + 3) < 0.002 && Math.abs(y - slide) < 0.002)

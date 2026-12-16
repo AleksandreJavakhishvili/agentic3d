@@ -1222,3 +1222,75 @@ fn gate_turn_checks_clearance_and_frictionless_slide() {
     }
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn push_threshold_observes_whole_tick_through_reset() {
+    let home = workspace();
+    let cli = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let mut scene: Value =
+        serde_json::from_str(include_str!("../../verification/swing-gate.json")).unwrap();
+    scene["physics"]["substeps"] = json!(4);
+    scene["game"]["goal"] = json!(2);
+    scene["game"]["rules"] = json!([
+        {"on":{"type":"walkPush","entity":"pip","source":"gate","minDistanceMm":80},"actions":[{"type":"reset","target":"pip"}]},
+        {"on":{"type":"walkPush","entity":"pip"},"actions":[{"type":"score","amount":1}]},
+        {"on":{"type":"walkPush","entity":"pip","minDistanceMm":90},"actions":[{"type":"score","amount":1}]}
+    ]);
+    cli(
+        "replace",
+        json!({"base":1,"label":"Push","scene":scene,"select":[]}),
+    );
+    let stop = json!({"kind":"walkPush","entity":"pip","source":"gate","minDistanceMm":80});
+    let sim = cli(
+        "simulate",
+        json!({"revision":2,"steps":3,"stride":3,"stop":stop}),
+    );
+    let hit = &sim["breakpoint"];
+    assert_eq!(hit["tick"], 1);
+    assert_eq!(hit["firstSubstep"], 1);
+    assert_eq!(hit["lastSubstep"], 4);
+    assert!(hit["distanceMm"].as_f64().unwrap() > 80.);
+    assert!(hit["deltaMm"][1].as_f64().unwrap() < 25.);
+    assert_eq!(sim["frames"][1]["step"], 1);
+    let inputs = json!([{"ticks":3,"x":0,"y":0}]);
+    let trace = cli(
+        "replay_game",
+        json!({"revision":2,"inputs":inputs,"trace":{"stride":3,"stop":stop}}),
+    );
+    assert_eq!(&trace["breakpoint"], hit);
+    let rules: Vec<_> = trace["timeline"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["kind"] == "rule")
+        .collect();
+    assert_eq!(rules.len(), 2);
+    assert_eq!(rules[0]["push"], rules[1]["push"]);
+    assert_eq!(rules[0]["push"]["distanceMm"], hit["distanceMm"]);
+    let end = cli("replay_game", json!({"revision":2,"inputs":inputs}));
+    assert_eq!(end["ticks"], 3);
+    assert_eq!(end["score"], 1);
+    assert_eq!(end["centersMm"]["pip"], json!([-10., 0., 4.]));
+    assert!(end["characters"]["pip"].get("pushes").is_none());
+    for invalid in [
+        json!({"entity":"gate"}),
+        json!({"source":"pier0"}),
+        json!({"source":"pip"}),
+        json!({"source":null}),
+        json!({"minDistanceMm":-1}),
+        json!({"distance":0}),
+    ] {
+        let mut query = stop.clone();
+        query
+            .as_object_mut()
+            .unwrap()
+            .extend(invalid.as_object().unwrap().clone());
+        let args = json!({"revision":2,"inputs":inputs,"trace":{"stop":query}});
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"replay_game","arguments":args}});
+        let response: Value = serde_json::from_str(&run(&home, &[], &request.to_string())).unwrap();
+        assert_eq!(response["result"]["isError"], true, "{response}");
+    }
+    fs::remove_dir_all(home).unwrap();
+}

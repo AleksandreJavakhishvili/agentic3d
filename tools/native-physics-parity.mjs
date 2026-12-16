@@ -189,6 +189,22 @@ async function checkTrace(scene, inputs, trace, positionTolerance = 1e-8) {
     limit: 256,
     ...trace,
   })
+  // Curved primitive normals can differ by roundoff. Compare measured
+  // travel numerically and leave IDs, substeps and decisions exact.
+  const pushes = (report) => [
+    ...(report.breakpoint?.kind === 'walkPush' ? [report.breakpoint] : []),
+    ...report.timeline.flatMap((row) => row.push ? [row.push] : []),
+    ...report.samples.flatMap((sample) =>
+      Object.values(sample.characters ?? {}).flatMap((actor) => actor.pushes ?? [])),
+  ]
+  const observedPushes = pushes(actual)
+  const expectedPushes = pushes(expected)
+  assert.equal(observedPushes.length, expectedPushes.length)
+  observedPushes.forEach(({ distanceMm, deltaMm }, i) => {
+    const target = expectedPushes[i]
+    compare([distanceMm, ...deltaMm], [target.distanceMm, ...target.deltaMm], 'push travel')
+    Object.assign(target, { distanceMm, deltaMm })
+  })
   const { samples, ...summary } = actual
   const { samples: reference, ...full } = expected
   if (trace.impactLog) {
@@ -636,6 +652,19 @@ try {
   const loop = await checkTrace(tide, [{ x: 0, y: 0, ticks: 450 }], { ...follow, stride: 5 })
   assert.equal(loop.samples.at(-1).characters.rider.ground, 'dial')
   compare(loop.samples.at(-1).objects.rider.matrix.slice(12, 15), [0, 12, 3], 'after loop')
+  const gateScene = JSON.parse(readFileSync(new URL('../verification/swing-gate.json', import.meta.url)))
+  const gateWatch = { entity: 'pip', source: 'gate', minDistanceMm: 10 }
+  gateScene.parts.gate.position = [-25, 0, 5]
+  gateScene.animation.tracks = [{
+    target: 'parts.gate.position',
+    keys: [{ time: 0, value: [-25, 0, 5] }, { time: gateScene.physics.dt, value: [0, 0, 5] }],
+  }]
+  gateScene.game.rules = [{ on: { type: 'walkPush', ...gateWatch }, actions: [{ type: 'score', amount: 1 }] }]
+  const pushedTrace = await checkTrace(gateScene, [{ x: 0, y: 0, ticks: 5 }], {
+    stride: 5, stop: { kind: 'walkPush', ...gateWatch },
+  })
+  assert.equal(pushedTrace.breakpoint.tick, 1)
+  assert.equal(pushedTrace.samples.at(-1).status, 'won')
   const sky = JSON.parse(readFileSync(new URL('../examples/skywell.json', import.meta.url)))
   const bridge = JSON.parse(readFileSync(new URL('../examples/replays/skywell.json', import.meta.url)))
   const landing = { entity: 'pip', phase: 'begin', ground: 'deck', triangles: [10, 11] }

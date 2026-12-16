@@ -587,14 +587,37 @@ impl<'a> Run<'a> {
     }
 }
 
-pub(crate) fn support_schema() -> Value {
+pub(crate) fn walking_stop_schema() -> Value {
     let name = json!({"type":"string","minLength":1,"maxLength":64});
-    json!({"type":"object","additionalProperties":false,"properties":{"kind":{"const":"support"},"entity":name,"ground":name,"phase":{"enum":["begin","end"]},"triangles":{"type":"array","minItems":1,"maxItems":256,"items":{"type":"integer","minimum":0}}},"required":["kind","entity","phase"]})
+    json!({"oneOf":[
+        {"type":"object","additionalProperties":false,"properties":{"kind":{"const":"support"},"entity":name,"ground":name,"phase":{"enum":["begin","end"]},"triangles":{"type":"array","minItems":1,"maxItems":256,"items":{"type":"integer","minimum":0}}},"required":["kind","entity","phase"]},
+        {"type":"object","additionalProperties":false,"properties":{"kind":{"const":"walkPush"},"entity":name,"source":name,"minDistanceMm":{"type":"number","minimum":0}},"required":["kind","entity"]}
+    ]})
 }
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 enum Stop {
     Support(walking::Watch),
+    #[serde(rename = "walkPush")]
+    WalkPush(walking::PushWatch),
+}
+
+impl Stop {
+    fn validate(&self, run: &Run) -> Result<(), String> {
+        match self {
+            Self::Support(w) => w.validate(run),
+            Self::WalkPush(w) => w.validate(run),
+        }
+    }
+    fn breakpoint(&self, run: &Run, tick: u64) -> Option<Value> {
+        let (kind, mut hit) = match self {
+            Self::Support(w) => ("support", w.hit(run)?),
+            Self::WalkPush(w) => ("walkPush", w.hit(run)?),
+        };
+        hit["kind"] = json!(kind);
+        hit["tick"] = json!(tick);
+        Some(hit)
+    }
 }
 
 pub(crate) fn simulate(
@@ -613,7 +636,7 @@ pub(crate) fn simulate(
     let stop = options
         .and_then(|v| v.get("stop"))
         .map(|v| {
-            let Stop::Support(watch) = Stop::deserialize(v).map_err(|e| e.to_string())?;
+            let watch = Stop::deserialize(v).map_err(|e| e.to_string())?;
             watch.validate(&run)?;
             Ok::<_, String>(watch)
         })

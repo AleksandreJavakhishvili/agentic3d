@@ -31,7 +31,7 @@ pub(crate) fn schema() -> Value {
         "offset":{"type":"integer","minimum":0,"default":0},
         "limit":{"type":"integer","minimum":1,"maximum":2048,"default":256},
         "stop":{"oneOf":[
-            super::super::support_schema(),
+            super::super::walking_stop_schema(),
             {"type":"object","additionalProperties":false,"properties":{"kind":{"const":"sensor"},"entity":name,"other":name,"phase":{"enum":["begin","end"]}},"required":["kind","entity","other","phase"]},
             {"type":"object","additionalProperties":false,"properties":{"kind":{"const":"event"},"type":{"enum":EVENTS},"entity":name},"required":["kind","type"]},
             {"type":"object","additionalProperties":false,"properties":{"kind":{"const":"rule"},"index":{"type":"integer","minimum":0},"decision":{"enum":DECISIONS,"default":"fired"}},"required":["kind","index"]}
@@ -42,7 +42,6 @@ pub(crate) fn schema() -> Value {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 enum Stop {
-    Support(super::super::walking::Watch),
     Sensor {
         entity: String,
         other: String,
@@ -58,6 +57,8 @@ enum Stop {
         #[serde(default = "fired")]
         decision: String,
     },
+    #[serde(untagged)]
+    Walking(super::super::Stop),
 }
 fn fired() -> String {
     "fired".into()
@@ -141,7 +142,7 @@ impl Trace {
             }
         }
         match &options.stop {
-            Some(Stop::Support(watch)) => watch.validate(&s.run)?,
+            Some(Stop::Walking(watch)) => watch.validate(&s.run)?,
             Some(Stop::Sensor {
                 entity,
                 other,
@@ -212,7 +213,7 @@ impl Trace {
         index: usize,
         result: Decision,
         impact: Option<&super::super::impact::Hit>,
-        support: Option<Value>,
+        observation: Option<(&str, Value)>,
         names: &[&str],
     ) {
         let slot = match result {
@@ -229,8 +230,8 @@ impl Trace {
         );
         self.record(matched, || {
             let mut item = json!({"kind":"rule","tick":tick,"index":index,"decision":decision});
-            if let Some(hit) = support {
-                item["support"] = hit;
+            if let Some((field, hit)) = observation {
+                item[field] = hit;
             }
             if let Some(hit) = impact {
                 item["impact"] = hit.json(names);
@@ -261,7 +262,7 @@ impl Trace {
         Ok(())
     }
     pub fn after_step(&mut self, s: &Session, steps: u64) -> Result<bool, String> {
-        if let Some(Stop::Support(watch)) = &self.options.stop {
+        if let Some(Stop::Walking(watch)) = &self.options.stop {
             self.breakpoint = watch.breakpoint(&s.run, s.tick);
         }
         if let Some(Stop::Sensor {

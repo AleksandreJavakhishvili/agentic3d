@@ -255,6 +255,8 @@ The replay stops at tick 68 on triangle 11 even though the sample stride is 100.
 
 ### Walker pushes
 
+The [Rust player and CLI](../native-agent/README.md#stop-on-a-push) share this rule. For Rust replay breakpoints pass the stop object in `replay_game.trace.stop`.
+
 A rotating gate can move a walker even though two kinematic bodies have no rigid impact impulse. This rule scores when the gate pushes the player at least 10 mm in one physics tick.
 
 ```json

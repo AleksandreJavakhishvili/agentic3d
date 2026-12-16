@@ -176,10 +176,12 @@ impl Run<'_> {
                 "verticalSpeed":s.speed,"blocked":s.blocked,"stepped":s.stepped
             });
             if !s.pushes.is_empty() {
-                output["characters"][self.names[id]]["pushes"]=Value::Array(s.pushes.iter().map(|p|json!({
-                    "entity":self.names[id],"source":self.names[p.source],"firstSubstep":p.first,"lastSubstep":p.last,
-                    "distanceMm":p.distance,"deltaMm":p.delta
-                })).collect());
+                output["characters"][self.names[id]]["pushes"] = Value::Array(
+                    s.pushes
+                        .iter()
+                        .map(|p| p.json(self.names[id], &self.names))
+                        .collect(),
+                );
             }
             if let Some(index) = s.triangle {
                 output["characters"][self.names[id]]["groundTriangle"] = json!(index);
@@ -190,6 +192,15 @@ impl Run<'_> {
 
 type Contact = Option<(usize, Option<usize>)>;
 impl State {
+    // Rule actions can reset the actor before later rules and stop checks
+    // observe the tick. Clear the receipts only at the next tick boundary.
+    pub(super) fn reset_pose(&mut self) {
+        *self = Self {
+            pushes: std::mem::take(&mut self.pushes),
+            ..Default::default()
+        };
+    }
+
     fn contact(&self) -> Contact {
         self.ground.map(|id| (id, self.triangle))
     }
@@ -212,12 +223,6 @@ pub(super) struct Watch {
     triangles: Option<Vec<usize>>,
 }
 impl Watch {
-    pub fn breakpoint(&self, run: &Run, tick: u64) -> Option<Value> {
-        let mut hit = self.hit(run)?;
-        hit["kind"] = json!("support");
-        hit["tick"] = json!(tick);
-        Some(hit)
-    }
     pub fn validate(&self, run: &Run) -> Result<(), String> {
         if !matches!(self.phase.as_str(), "begin" | "end")
             || !run
@@ -268,5 +273,57 @@ impl Watch {
             hit["triangle"] = json!(f);
         }
         Some(hit)
+    }
+}
+
+impl Push {
+    fn json(&self, entity: &str, names: &[&str]) -> Value {
+        json!({"entity":entity,"source":names[self.source],
+               "firstSubstep":self.first,"lastSubstep":self.last,
+               "distanceMm":self.distance,"deltaMm":self.delta})
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct PushWatch {
+    pub entity: String,
+    #[serde(default, deserialize_with = "super::present")]
+    source: Option<String>,
+    #[serde(default)]
+    min_distance_mm: f64,
+}
+impl PushWatch {
+    pub fn validate(&self, run: &Run) -> Result<(), String> {
+        let bodies = &run.config.bodies;
+        if !bodies.get(&self.entity).is_some_and(|b| b.walk.is_some()) {
+            return Err(format!("Expected walking character {}", self.entity));
+        }
+        if let Some(name) = &self.source {
+            if !bodies
+                .get(name)
+                .is_some_and(|b| b.kind == "kinematic" && !b.sensor && b.walk.is_none())
+            {
+                return Err(format!("Expected animated solid {name}"));
+            }
+        }
+        if !self.min_distance_mm.is_finite() || self.min_distance_mm < 0. {
+            return Err("Expected nonnegative minDistanceMm".into());
+        }
+        Ok(())
+    }
+    pub fn hit(&self, run: &Run) -> Option<Value> {
+        let (_, state) = run
+            .walkers
+            .iter()
+            .find(|(id, _)| run.names[**id] == self.entity)?;
+        let push = state.pushes.iter().find(|p| {
+            p.distance >= self.min_distance_mm
+                && self
+                    .source
+                    .as_deref()
+                    .is_none_or(|name| name == run.names[p.source])
+        })?;
+        Some(push.json(&self.entity, &run.names))
     }
 }

@@ -281,6 +281,24 @@ A gate translating horizontally or turning about world Z can push a walker. Vert
 
 The cylindrical walker starts 10 mm from the pivot. Contact starts when its center is 3 mm from the gate centerline, accounting for the gate half-width and walker radius. In the rotating frame the walker then slides 3 mm per radian. The offline browser test checks the final distance along the gate against `sqrt(100 - 9) + 3 × (2π - acos(0.3))` within 0.002 mm.
 
+### Stop on a push
+
+Use `walkPush` in a rule's `on.type`, a replay's `trace.stop.kind` or a simulation's `stop.kind`. Supply the walker ID as `entity`. The optional `source` selects one animated solid. The optional `minDistanceMm` compares total travel from that source within one tick, including all substeps. An agent can inspect the exact corrections in the rule timeline's `push` field, even if the rule resets the walker.
+
+This replay awards one point and stops at tick 1. The walker travels about 85.62 mm along the arc while its net displacement is only about 25.57 mm.
+
+```sh
+jq '
+  .game.rules = [{
+    on:{type:"walkPush",entity:"pip",source:"gate",minDistanceMm:80},
+    actions:[{type:"score",amount:1}]
+  }] |
+  {scene:.,inputs:[{ticks:3,x:0,y:0}],
+   trace:{stride:3,stop:{kind:"walkPush",entity:"pip",source:"gate",minDistanceMm:80}}}
+' verification/swing-gate.json | native-agent/target/release/agentic3d replay_game - |
+  jq '{breakpoint,timeline}'
+```
+
 ### Stop on a landing
 
 In a walking scene, give a fixed root part the body settings `{"type":"fixed","shape":"box","contactSurface":"mesh"}`. Its triangles define the walkable surface. Holes stay open and either winding works. Walking casts use a bounding volume hierarchy and return the original zero-based face index in `characters[id].groundTriangle`. Indexed assets keep double precision for collision queries. Boxes use separating axes, cylinders use an inscribed 64-sided prism, and a sphere tests triangle faces, edges and vertices. Rigid sensors still query the box proxy. This mode supports worlds with walkers and fixed bodies. Use the SDK when dynamic rigid bodies also need mesh contacts.

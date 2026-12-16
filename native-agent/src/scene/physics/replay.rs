@@ -52,6 +52,8 @@ struct Rule {
 #[serde(deny_unknown_fields, tag = "type", rename_all = "lowercase")]
 enum Trigger {
     Support(super::walking::Watch),
+    #[serde(rename = "walkPush")]
+    WalkPush(super::walking::PushWatch),
     Enter {
         entity: String,
         #[serde(default, deserialize_with = "present")]
@@ -295,6 +297,10 @@ impl<'a> Session<'a> {
         let valid_pair = |a: &str, b: &str| a != b && solid(a) && solid(b);
         for (index, Object(rule)) in game.rules.iter().enumerate() {
             let valid = match &rule.on {
+                Trigger::WalkPush(watch) => {
+                    watch.validate(&run)?;
+                    true
+                }
                 Trigger::Support(watch) => {
                     watch.validate(&run)?;
                     true
@@ -464,13 +470,16 @@ impl<'a> Session<'a> {
                 })
         };
         'rules: for (index, Object(rule)) in game.rules.iter().enumerate() {
-            let mut support = None;
+            let mut observation = None;
             let source = match &rule.on {
                 Trigger::Support(watch) => {
-                    support = watch.hit(run);
-                    if support.is_none() {
-                        continue;
-                    }
+                    let Some(hit) = watch.hit(run) else { continue };
+                    observation = Some(("support", hit));
+                    &watch.entity
+                }
+                Trigger::WalkPush(watch) => {
+                    let Some(hit) = watch.hit(run) else { continue };
+                    observation = Some(("push", hit));
                     &watch.entity
                 }
                 Trigger::Enter { entity, other } if boundary(entity, other, true) => entity,
@@ -498,7 +507,7 @@ impl<'a> Session<'a> {
                     index,
                     decision,
                     run.impacts.hits.get(&index),
-                    support,
+                    observation,
                     &run.names,
                 );
             }
@@ -538,7 +547,7 @@ impl<'a> Session<'a> {
                         let id = ids[target.as_str()];
                         run.world.reset_body(id)?;
                         if let Some(state) = run.walkers.get_mut(&id) {
-                            *state = Default::default();
+                            state.reset_pose();
                         }
                         for driver in drivers.iter_mut() {
                             driver.reset(id);
