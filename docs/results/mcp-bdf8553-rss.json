@@ -1,0 +1,38 @@
+{
+  "pin": "bdf85539a2b458ba50e2acd92ec8a15d3bbc048b",
+  "node": "v24.22.1",
+  "results": [
+    {
+      "count": 512,
+      "mode": "cold",
+      "engine": "Agentic3D",
+      "bytes": 40524,
+      "responseBytes": 242,
+      "medianPeakRssBytes": 167804928,
+      "peakRssBytes": [
+        209256448,
+        167821312,
+        168230912,
+        167444480,
+        167149568,
+        167788544
+      ]
+    },
+    {
+      "count": 512,
+      "mode": "cold",
+      "engine": "Sculta",
+      "bytes": 133968,
+      "responseBytes": 101940,
+      "medianPeakRssBytes": 10272768,
+      "peakRssBytes": [
+        10256384,
+        10240000,
+        10289152,
+        10371072,
+        10272768,
+        10272768
+      ]
+    }
+  ]
+}

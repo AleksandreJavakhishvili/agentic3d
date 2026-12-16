@@ -1,0 +1,597 @@
+{
+  "pin": "bdf85539a2b458ba50e2acd92ec8a15d3bbc048b",
+  "node": "v24.22.1",
+  "encoding": "o200k_base",
+  "listings": [
+    {
+      "engine": "Agentic3D",
+      "names": [
+        "describe_input",
+        "compile_glb",
+        "inspect",
+        "edit",
+        "export"
+      ],
+      "bytes": 7541,
+      "tokens": 1750,
+      "result": {
+        "tools": [
+          {
+            "name": "describe_input",
+            "description": "Inspect one tool input or a nested field. Use paths like changes.materials.*. Set full for the complete schema.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "path": {
+                  "description": "Dot-separated input fields. Use * for an array item or map value.",
+                  "type": "string"
+                },
+                "full": {
+                  "description": "Expand all descendants, even large project schemas.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "command"
+              ],
+              "additionalProperties": false
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "compile_glb",
+            "description": "Evaluate inline scene JSON and write a single GLB without modifying the project or history.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "maxLength": 32000000,
+                  "description": "Agentic3D scene JSON"
+                },
+                "replay": {
+                  "type": "object",
+                  "properties": {
+                    "inputs": {
+                      "maxItems": 72000,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 1
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 1
+                          },
+                          "action": {
+                            "type": "boolean"
+                          },
+                          "ticks": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 600
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y",
+                          "ticks"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "tick": {
+                      "description": "Absolute sandbox tick, defaults to the end of the recording",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "inputs"
+                  ],
+                  "additionalProperties": false
+                },
+                "simulation": {
+                  "description": "Details: describe_input (compile_glb, simulation) or CLI help compile_glb simulation",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {}
+                },
+                "interchange": {
+                  "type": "object",
+                  "properties": {
+                    "namedMeshes": {
+                      "description": "Give these object nodes matching mesh names without copying geometry buffers.",
+                      "maxItems": 2048,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    },
+                    "clipName": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "metalFactor": {
+                      "description": "Metallic factor for metal materials in GLB only. Defaults to 1.",
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "motion": {
+                  "description": "Bake animation, simulation or sandbox replay through the captured tick. Zoom, aperture, focus, exposure and power remain static.",
+                  "type": "object",
+                  "properties": {
+                    "fps": {
+                      "default": 30,
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 240
+                    },
+                    "extraTimes": {
+                      "description": "Additional source pose times in seconds, strictly inside the clip and distinct from regular keys at GLB precision.",
+                      "minItems": 1,
+                      "maxItems": 128,
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 60
+                      }
+                    },
+                    "duration": {
+                      "type": "number",
+                      "minimum": 0.001,
+                      "maximum": 60
+                    },
+                    "interpolation": {
+                      "default": "LINEAR",
+                      "type": "string",
+                      "enum": [
+                        "LINEAR",
+                        "STEP"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "shot": {
+                  "type": "boolean"
+                },
+                "product": {
+                  "description": "Details: describe_input (compile_glb, product) or CLI help compile_glb product",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {}
+                },
+                "aspect": {
+                  "type": "number",
+                  "minimum": 0.015625,
+                  "maximum": 64
+                }
+              },
+              "required": [
+                "source"
+              ],
+              "additionalProperties": false
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "inspect",
+            "description": "Read a portable scene, its revision and instance counts.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "select": {
+                  "description": "Return selected scene fields instead of the full scene. Use JSON Pointers or [] for metadata only. Values over 512 bytes return a digest.",
+                  "maxItems": 32,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 240,
+                    "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$"
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "edit",
+            "description": "Commit a partial scene change atomically. Named materials and lights merge field by field.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "base": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991,
+                  "description": "Current revision from inspect"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "select": {
+                  "description": "Return selected scene fields instead of the full scene. Use JSON Pointers or [] for metadata only. Values over 512 bytes return a digest.",
+                  "maxItems": 32,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 240,
+                    "pattern": "^(?:\\/(?:[^~/]|~[01])*)+$"
+                  }
+                },
+                "changes": {
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {},
+                  "description": "Details: describe_input (edit, changes) or CLI help edit changes"
+                }
+              },
+              "required": [
+                "base",
+                "label",
+                "changes"
+              ],
+              "additionalProperties": false
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "export",
+            "description": "Save editable JSON and GLB with camera, approximate spotlights and exact shot metadata.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "changes": {
+                  "description": "Details: describe_input (export, changes) or CLI help export changes",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {}
+                },
+                "replay": {
+                  "type": "object",
+                  "properties": {
+                    "inputs": {
+                      "maxItems": 72000,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 1
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 1
+                          },
+                          "action": {
+                            "type": "boolean"
+                          },
+                          "ticks": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 600
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y",
+                          "ticks"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "tick": {
+                      "description": "Absolute sandbox tick, defaults to the end of the recording",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "inputs"
+                  ],
+                  "additionalProperties": false
+                },
+                "simulation": {
+                  "description": "Details: describe_input (export, simulation) or CLI help export simulation",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {}
+                },
+                "time": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "freeze": {
+                  "description": "Bake both rigid bodies and keyframes into an editable still at time 0–60 seconds.",
+                  "type": "boolean"
+                },
+                "interchange": {
+                  "type": "object",
+                  "properties": {
+                    "namedMeshes": {
+                      "description": "Give these object nodes matching mesh names without copying geometry buffers.",
+                      "maxItems": 2048,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    },
+                    "clipName": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "metalFactor": {
+                      "description": "Metallic factor for metal materials in GLB only. Defaults to 1.",
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "motion": {
+                  "description": "Bake animation, simulation or sandbox replay through the captured tick. Zoom, aperture, focus, exposure and power remain static.",
+                  "type": "object",
+                  "properties": {
+                    "fps": {
+                      "default": 30,
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 240
+                    },
+                    "extraTimes": {
+                      "description": "Additional source pose times in seconds, strictly inside the clip and distinct from regular keys at GLB precision.",
+                      "minItems": 1,
+                      "maxItems": 128,
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 60
+                      }
+                    },
+                    "duration": {
+                      "type": "number",
+                      "minimum": 0.001,
+                      "maximum": 60
+                    },
+                    "interpolation": {
+                      "default": "LINEAR",
+                      "type": "string",
+                      "enum": [
+                        "LINEAR",
+                        "STEP"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "shot": {
+                  "type": "boolean"
+                },
+                "product": {
+                  "description": "Details: describe_input (export, product) or CLI help export product",
+                  "type": "object",
+                  "properties": {},
+                  "additionalProperties": {}
+                },
+                "aspect": {
+                  "type": "number",
+                  "minimum": 0.015625,
+                  "maximum": 64
+                },
+                "renderId": {
+                  "description": "Use a saved render snapshot and its aspect ratio",
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "engine": "Sculta",
+      "names": [
+        "eval",
+        "inspect",
+        "tx",
+        "export"
+      ],
+      "bytes": 3465,
+      "tokens": 1129,
+      "result": {
+        "tools": [
+          {
+            "description": "Run Sculta-Pipe (strict=true default auto-rolls back; auto-lints; out[] exports + inline PNG).\nSculta-Pipe (Z-up, watertight, default m; scalars persist):\n# starts a comment. // is floor division.\nname = expr | op (multi-line |; _tmp local; del(\"name\"); def f(a=1)=expr; [e for i in range(n)], [e for i in xs], [e for (x,z) in pairs] (a mesh list pipes as its union; [..]+[..]; add/cut/union([..])); len(list or string), sum(numbers); math +-*/ // % sqrt sin cos tan asin acos atan atan2 abs pi; + joins strings and numbers (\"tile_\"+i); last exports; pass --scene (CLI) or scene=true (MCP) to export/render ALL parts).\nPrims (at=(x,y,z)|[...], z0=Z, rot=(rx,ry,rz)):\nbox(sx,sy,sz) cyl(r,h,segs=32,axis=z) [6:k*60deg] cone(r0,r1,h,segs=32) sphere(r,segs=32,rings=) icosphere(r,subdiv=1) torus(R,r,segs=32,rings=) pipe(ro,ri,h)\nrevolve([(r,z),...],segs=32) extrude2d([(x,y),...],z0,z1,holes=) loft([(z,[(x,y),...]),...],t=0) sheet([[(x,y,z),...],...],t=0.02,closed=false) gear(z,m=,h=,bore=)\narc_tube(center=,rx=,rz=,start=-90,end=90,r=) tube([(x,y,z),...],r=) thread(r0,r1,pitch,turns) text3d(\"T\",height=,depth=)\nOps (| or op(m,...); add/cut take at=):\nadd(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=z) shell(t,open_top=true) subsurf(levels=1,crease=false)\nbevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|seam|between(a,b)|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]\nmove(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z)\nmat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false) color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units(\"mm\") [m|cm|mm|um|in|ft] clearance(a,b) section(part,z) features(part)\nTopics (inspect): deform(solidify,deform) curves(bezier,nurbs,sweep) uv(unwrap,tangents,decimate,vcolor) remesh(remesh,bisect,load) scene(group,inst,decal_anchor)",
+            "inputSchema": {
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "out": {
+                  "description": "Export/render paths (.png returns inline).",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "part": {
+                  "type": "string"
+                },
+                "scene": {
+                  "description": "All parts.",
+                  "type": "boolean"
+                },
+                "size": {
+                  "type": "integer"
+                },
+                "strict": {
+                  "type": "boolean"
+                },
+                "view": {
+                  "enum": [
+                    "quad",
+                    "front",
+                    "back",
+                    "right",
+                    "left",
+                    "top",
+                    "iso"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code"
+              ],
+              "type": "object"
+            },
+            "name": "eval"
+          },
+          {
+            "description": "Scene invariants, single-part features, full lint/contacts, or topic spec.",
+            "inputSchema": {
+              "properties": {
+                "lint": {
+                  "type": "boolean"
+                },
+                "part": {
+                  "type": "string"
+                },
+                "topic": {
+                  "description": "Spec topic.",
+                  "enum": [
+                    "deform",
+                    "curves",
+                    "uv",
+                    "normals",
+                    "remesh",
+                    "scene"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "name": "inspect"
+          },
+          {
+            "description": "CoW snapshot (eval strict=true already auto-rolls back errors).",
+            "inputSchema": {
+              "properties": {
+                "action": {
+                  "enum": [
+                    "checkpoint",
+                    "rollback",
+                    "undo",
+                    "reset"
+                  ],
+                  "type": "string"
+                },
+                "tag": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "action"
+              ],
+              "type": "object"
+            },
+            "name": "tx"
+          },
+          {
+            "description": "Export .glb/.step/.3mf/.stl/.obj/.svg/.blend/.png (PNGs return inline).",
+            "inputSchema": {
+              "properties": {
+                "part": {
+                  "type": "string"
+                },
+                "path": {
+                  "type": "string"
+                },
+                "paths": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "scene": {
+                  "description": "All parts.",
+                  "type": "boolean"
+                },
+                "size": {
+                  "description": "PNG px.",
+                  "type": "integer"
+                },
+                "view": {
+                  "description": "quad|front|back|right|left|top|iso",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "name": "export"
+          }
+        ]
+      }
+    }
+  ]
+}

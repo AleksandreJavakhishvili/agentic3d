@@ -6,7 +6,7 @@ import { join, resolve, dirname } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
-const pin = 'ad920b892b0e4db71b7876c4367418a1d02ffeca'
+const pin = 'bdf85539a2b458ba50e2acd92ec8a15d3bbc048b'
 const engines = ['Agentic3D', 'Sculta'] as const
 type Engine = (typeof engines)[number]
 
@@ -106,6 +106,45 @@ async function benchmark(repo: string, dir: string) {
     Sculta: [join(repo, 'target/release/sculta-mcp'), '--root', dir],
   }
   const options = { cwd: dir, env: { ...process.env, AGENTIC3D_HOME: dir } }
+  if (process.argv[3] === '--discovery') {
+    const selected = ['compile_glb', 'inspect', 'edit', 'export']
+    const listings = engines.map((engine) => {
+      const [cmd, ...argv] = args[engine]
+      if (engine === 'Agentic3D') argv.push('--compact', '--tools', selected.join(','))
+      const input = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }) + '\n'
+      const reply = JSON.parse(execFileSync(cmd, argv, { ...options, input, encoding: 'utf8' }))
+      assert(!reply.result.nextCursor)
+      const names: string[] = reply.result.tools.map((tool: { name: string }) => tool.name)
+      const expected =
+        engine === 'Agentic3D' ? [...selected, 'describe_input'] : ['eval', 'inspect', 'tx', 'export']
+      assert.deepEqual([...names].sort(), expected.sort())
+      const result = JSON.stringify(reply.result)
+      const tokens = Number(
+        execFileSync(
+          'uv',
+          [
+            'run',
+            '--no-project',
+            '--with',
+            'tiktoken==0.12.0',
+            'python',
+            '-c',
+            'import sys,tiktoken; print(len(tiktoken.get_encoding("o200k_base").encode_ordinary(sys.stdin.read())))',
+          ],
+          { ...options, input: result, encoding: 'utf8' },
+        ),
+      )
+      assert(Number.isSafeInteger(tokens) && tokens > 0)
+      return { engine, names, bytes: Buffer.byteLength(result), tokens, result: reply.result }
+    })
+    console.log(
+      JSON.stringify({ pin, node: process.version, encoding: 'o200k_base', listings }, null, 2),
+    )
+    return
+  }
+  const rss = process.argv[3] === '--rss'
+  assert(rss || !process.argv[3], 'Expected --rss or --discovery')
+  if (rss) assert.equal(process.platform, 'darwin', 'RSS requires macOS /usr/bin/time -l')
   const request = (name: string, params: object) =>
     JSON.stringify({
       jsonrpc: '2.0',
@@ -132,13 +171,11 @@ async function benchmark(repo: string, dir: string) {
     }
   }
   const results = []
-  for (const count of [8, 64, 256, 512]) {
+  for (const count of rss ? [512] : [8, 64, 256, 512]) {
     const input = assembly(count)
-    for (const mode of ['cold', 'warm']) {
+    for (const mode of rss ? ['cold'] : ['cold', 'warm']) {
       const warm = mode === 'warm'
-      const workers = warm
-        ? { Agentic3D: persistent('Agentic3D'), Sculta: persistent('Sculta') }
-        : null
+      const workers = warm ? { Agentic3D: persistent('Agentic3D'), Sculta: persistent('Sculta') } : null
       const samples: Record<Engine, number[]> = { Agentic3D: [], Sculta: [] }
       const responseBytes = new Map<Engine, number>()
       const sizes = new Map<Engine, number>()
@@ -159,11 +196,12 @@ async function benchmark(repo: string, dir: string) {
             if (workers && engine === 'Sculta')
               check(await workers.Sculta.call(request('tx', { action: 'reset' })))
             const [cmd, ...argv] = args[engine]
-            const start = performance.now()
+            let peakBytes = 0
+            const start = rss ? 0 : performance.now()
             let reply: string
             if (workers) reply = await workers[engine].call(line)
             else {
-              const r = spawnSync(cmd, argv, {
+              const r = spawnSync(rss ? '/usr/bin/time' : cmd, rss ? ['-l', cmd, ...argv] : argv, {
                 ...options,
                 input: line,
                 encoding: 'utf8',
@@ -171,9 +209,15 @@ async function benchmark(repo: string, dir: string) {
                 maxBuffer: 8 * 1024 * 1024,
               })
               if (r.status !== 0) throw r.error ?? Error(r.stderr)
+              if (rss) {
+                const match = r.stderr.match(/^\s*(\d+)\s+maximum resident set size\s*$/m)
+                assert(match, r.stderr)
+                peakBytes = Number(match[1])
+                assert(peakBytes > 0)
+              }
               reply = r.stdout
             }
-            const ms = performance.now() - start
+            const sample = rss ? peakBytes : performance.now() - start
             check(reply)
             responseBytes.set(engine, Buffer.byteLength(reply.trimEnd()))
             const artifact =
@@ -190,7 +234,7 @@ async function benchmark(repo: string, dir: string) {
             }
             if (sizes.has(engine)) assert.equal(bytes.length, sizes.get(engine))
             sizes.set(engine, bytes.length)
-            if (i >= 0) samples[engine].push(ms)
+            if (i >= 0) samples[engine].push(sample)
           }
         }
       } finally {
@@ -198,19 +242,26 @@ async function benchmark(repo: string, dir: string) {
         workers?.Sculta.close()
       }
       for (const engine of engines) {
-        const times = samples[engine],
-          sorted = [...times].sort((a, b) => a - b),
-          mid = times.length / 2
-        const medianMs = (sorted[mid - 1] + sorted[mid]) / 2
-        console.error(count, mode, engine, sizes.get(engine), medianMs.toFixed(3))
+        const values = samples[engine],
+          sorted = [...values].sort((a, b) => a - b),
+          mid = values.length / 2
+        const median = (sorted[mid - 1] + sorted[mid]) / 2
+        console.error(
+          count,
+          mode,
+          engine,
+          sizes.get(engine),
+          rss ? median + ' B peak RSS' : median.toFixed(3),
+        )
         results.push({
           count,
           mode,
           engine,
           bytes: sizes.get(engine),
           responseBytes: responseBytes.get(engine),
-          medianMs,
-          times,
+          ...(rss
+            ? { medianPeakRssBytes: median, peakRssBytes: values }
+            : { medianMs: median, times: values }),
         })
       }
     }
