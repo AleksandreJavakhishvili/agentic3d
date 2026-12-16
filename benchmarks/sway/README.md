@@ -148,3 +148,14 @@ node --import tsx benchmarks/sway/mass.mjs
 ```
 
 The walk script checks the selected file against the search digest and runs independent vertex checks in Three.js. The mass script replays the archived deliveries without refitting.
+
+### Trajectory fidelity
+
+The same `--optimize` commands compare all rigid parts against the source at 480 Hz and authored key times with a 0.1 mm maximum vertex error. Both rigs retained the 220 fps selection. In both cases the worst error was on the right shin.
+
+| Rig | 48 fps candidate | 220 fps selection |
+|---|---:|---:|
+| Standard | 0.879 mm | 0.070 mm |
+| Tall | 0.758 mm | 0.063 mm |
+
+The 48 fps candidates passed the link, contact and final waypoint rules. They failed both the trajectory and multi-rate support checks. The [isolated gesture test](../../tests/trajectory.test.ts) shows how trajectory checking changes the selection even without a support model.

@@ -125,6 +125,7 @@ if (optimize) {
   const { hz, ...support } = supportCheck(rotatingLoads(scene.parts), 240)
   const search = await optimizeMotion(frame, {
     candidates: [48, 96, 120, 144, 168, 180, 192, 204, 216, 220, 222, 224, 228, 232, 236, 240],
+    trajectory: { objects: Object.keys(scene.parts), hz: 480, toleranceMm: 0.1 },
     geometry: { ...geometry, chains: chains.map((c) => c.parts) },
     support: { ...support, rates },
   })
@@ -136,6 +137,8 @@ if (optimize) {
             fps: r.fps,
             size: r.bytes,
             geometry: r.failedGeometry,
+            driftMm: r.trajectory.worst.maxErrorMm,
+            object: r.trajectory.worst.object,
             failedRates: r.observations.filter((o) => !o.passed).length,
             min: Math.min(...r.observations.map((o) => o.minimumMarginMm)),
           },

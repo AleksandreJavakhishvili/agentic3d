@@ -250,14 +250,22 @@ function play(chunks: ArrayLike<number>[], module?: WebAssembly.Module, reserve 
 export async function playbackFrames(
   bytes: Uint8Array,
   selected: Set<string>,
-  hz: number,
+  grid: number | number[],
   module?: WebAssembly.Module,
   rotating = new Set<string>(),
 ) {
   const { duration, model, packet } = await decodePlayback(bytes, selected, module)
-  const intervals = Math.round(duration * hz)
-  if (intervals < 2 || intervals >= 600) throw Error('Choose a playback rate yielding 3–600 samples')
-  const samples = Array.from({ length: intervals + 1 }, (_, i) => (duration * i) / intervals)
+  const intervals = typeof grid === 'number' ? Math.round(duration * grid) : grid.length - 1
+  if (typeof grid === 'number' && (intervals < 2 || intervals >= 600))
+    throw Error('Choose a playback rate yielding 3–600 samples')
+  const samples =
+    typeof grid === 'number'
+      ? Array.from({ length: intervals + 1 }, (_, i) => (duration * i) / intervals)
+      : grid
+  if (Math.fround(samples.at(-1)!) !== duration)
+    throw Error('GLB duration differs from source comparison')
+  if (samples.length > 4096 || samples.length * selected.size > 76800)
+    throw Error('Too many source comparison poses')
   const { chunks, index } = packet(samples, selected.size, 0)
   for (const id of selected) chunks.push([7, index(id), Number(rotating.has(id)), 0])
   const matrices = play(chunks, module, 16 * samples.length * selected.size)

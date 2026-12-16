@@ -33,6 +33,69 @@ pub fn transform(m: &[f64], p: &[f64]) -> V {
     std::array::from_fn(|i| m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i])
 }
 
+// Compare a rigid instance across two clips. Local points correspond by
+// vertex index. Each pose contains the source and delivery world matrices.
+// [vertex count, steps, tolerance, source xyz, delivered xyz, poses...]
+// Output: peak mm, worst step, worst vertex, failing poses, first failure.
+pub fn trajectory(packet: &mut [f64]) -> i32 {
+    let Some(result) = trajectory_error(packet) else {
+        return -1;
+    };
+    packet[..5].copy_from_slice(&result);
+    0
+}
+
+fn trajectory_error(mut p: &[f64]) -> Option<[f64; 5]> {
+    let h = take(&mut p, 3)?;
+    let count = integer(h[0])?;
+    let steps = integer(h[1])?;
+    if count == 0
+        || steps < 2
+        || count.checked_mul(steps)? > 64_000_000
+        || h[2] < 0.
+        || !h[2].is_finite()
+    {
+        return None;
+    }
+    let source = take(&mut p, count * 3)?;
+    let delivered = take(&mut p, count * 3)?;
+    if p.len() != steps * 32 || !p.iter().all(|x| x.is_finite()) {
+        return None;
+    }
+    let mut result = [0.; 5];
+    for (step, pair) in p.chunks_exact(32).enumerate() {
+        let mut peak = 0.;
+        for (vertex, (a, b)) in source
+            .chunks_exact(3)
+            .zip(delivered.chunks_exact(3))
+            .enumerate()
+        {
+            let a = transform(pair, a);
+            let b = transform(&pair[16..], b);
+            let squared = (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2);
+            if !squared.is_finite() {
+                return None;
+            }
+            if squared > peak {
+                peak = squared;
+                if peak > result[0] {
+                    result[0] = peak;
+                    result[1] = step as f64;
+                    result[2] = vertex as f64;
+                }
+            }
+        }
+        if peak.sqrt() > h[2] {
+            if result[3] == 0. {
+                result[4] = step as f64;
+            }
+            result[3] += 1.;
+        }
+    }
+    result[0] = result[0].sqrt();
+    Some(result)
+}
+
 // A zero reference length captures one [coordinate count, world xyz...] record
 // per instance. Otherwise compare matching vertices and return the peak drift.
 fn compare(mut input: &[f64]) -> Option<Vec<f64>> {
@@ -153,6 +216,21 @@ pub fn extents(p: &mut [f64]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn trajectory_matches_vertex_and_step() {
+        let mut p = vec![2., 2., 0.1, 0., 0., 0., 1., 0., 0., 0., 0., 0., 1., 0., 0.];
+        let m = [
+            1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.,
+        ];
+        for _ in 0..4 {
+            p.extend(m);
+        }
+        p[15 + 3 * 16] = 4.;
+        let mut truncated = p[..p.len() - 1].to_vec();
+        assert_eq!(trajectory(&mut truncated), -1);
+        assert_eq!(trajectory(&mut p), 0);
+        assert_eq!(&p[..5], &[3., 1., 1., 1., 1.]);
+    }
     #[test]
     fn compares_world_positions_and_rejects_truncated_reference() {
         let mesh = [

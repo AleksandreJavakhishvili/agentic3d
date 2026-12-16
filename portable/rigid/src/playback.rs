@@ -184,7 +184,11 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
     // for support analysis. Reserve output after the input records.
     let capture = records[0] == 7.;
     let size = if capture {
-        if steps > 600 || rules > 128 || !records.chunks_exact(4).all(|r| r[0] == 7.) {
+        if steps > 4096
+            || steps * rules > 128 * 600
+            || rules > 128
+            || !records.chunks_exact(4).all(|r| r[0] == 7.)
+        {
             return None;
         }
         16 * steps * rules

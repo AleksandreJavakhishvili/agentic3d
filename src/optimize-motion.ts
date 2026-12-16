@@ -1,3 +1,4 @@
+import { prepareTrajectory, trajectoryShape } from './trajectory.js'
 import { rotationObserver } from './audit-frames.js'
 import { MotionSamplingError, sampleTimes } from './clip.js'
 import { z } from 'zod'
@@ -22,6 +23,10 @@ export const optimizeMotionShape = {
     .max(16)
     .refine(distinct, 'Choose distinct bake rates')
     .describe('Candidate GLB bake rates in integer fps. Every rate is checked.'),
+  trajectory: z
+    .strictObject(trajectoryShape)
+    .optional()
+    .describe('Check selected vertices against source motion independently of bake rate.'),
   geometry: z.strictObject(playbackShape).optional(),
   support: z
     .strictObject(glbSupportShape)
@@ -44,9 +49,20 @@ export async function optimizeMotion(
   input: z.input<typeof options>,
   module?: WebAssembly.Module,
 ) {
-  const { candidates, geometry, support, duration, ...capture } = options.parse(input)
-  if (!geometry && !support) throw Error('Choose geometry or support checks')
+  const { candidates, geometry, support, trajectory, duration, ...capture } = options.parse(input)
+  if (!geometry && !support && !trajectory)
+    throw Error('Choose geometry or support checks or a source trajectory')
+  const compare = trajectory
+    ? await prepareTrajectory(frame, {
+        ...trajectory,
+        duration,
+        replay: capture.replay,
+        simulation: capture.simulation,
+      })
+    : undefined
   const rotating = support?.loads.filter((l) => l.inertiaKgMm2).map((l) => l.object) ?? []
+  if (trajectory)
+    for (const name of trajectory.objects) if (!rotating.includes(name)) rotating.push(name)
   const results = []
   let winner: { fps: number; bytes: number; sha256: string } | undefined
   for (const fps of candidates) {
@@ -60,6 +76,8 @@ export async function optimizeMotion(
       }
       const bytes = await glb(frame, { ...capture, motion })
       const audit = geometry ? await auditGlbMotion(bytes, geometry, module) : undefined
+      const path = await compare?.(bytes, module)
+      const worst = path?.results.reduce((a, b) => (a.maxErrorMm >= b.maxErrorMm ? a : b))
       const failed = audit?.results.filter((r) => r.failures) ?? []
       const observations = []
       if (support) {
@@ -79,8 +97,9 @@ export async function optimizeMotion(
       const candidate = {
         fps,
         bytes: bytes.byteLength,
-        sha256: audit?.sha256 ?? sha256(bytes),
-        passed: failed.length === 0 && observations.every((o) => o.passed),
+        sha256: audit?.sha256 ?? path?.sha256 ?? sha256(bytes),
+        passed: failed.length === 0 && (path?.passed ?? true) && observations.every((o) => o.passed),
+        ...(path && { trajectory: { passed: path.passed, sampleCount: path.sampleCount, worst } }),
         failedGeometry: failed.length,
         firstGeometryFailure: failed[0] ?? null,
         observations,

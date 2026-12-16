@@ -1,0 +1,120 @@
+import { rotationObserver } from './audit-frames.js'
+import { z } from 'zod'
+import { deforms, sampleTimes } from './clip.js'
+import { id } from './id.js'
+import { sha256 } from './digest.js'
+import { fixedBatch } from './physics/rigid-runtime.js'
+import { playbackFrames } from './playback-audit.js'
+import { bakeSchema, bakeSettings } from './glb-motion.js'
+import { captureShape, timeline } from './timeline.js'
+import type { Frame } from './types.js'
+
+export const trajectoryShape = {
+  objects: z
+    .array(id)
+    .min(1)
+    .max(128)
+    .refine((ids) => new Set(ids).size === ids.length, 'Select distinct objects'),
+  hz: z
+    .number()
+    .positive()
+    .max(1000)
+    .default(120)
+    .describe('Source samples per second. Authored key times and clip endpoints are included.'),
+  toleranceMm: z.number().nonnegative().default(0.5),
+}
+const options = z.strictObject({
+  ...captureShape,
+  ...trajectoryShape,
+  duration: bakeSchema.shape.duration,
+})
+
+// Prepare once so every candidate is judged against the same source poses.
+export async function prepareTrajectory(frame: Frame, input: z.input<typeof options>) {
+  const { objects, hz, toleranceMm, duration, ...capture } = options.parse(input)
+  const { scene } = frame
+  const end = bakeSettings(scene, { duration }, capture).duration
+  const grid = new Set(sampleTimes(end, hz))
+  const animation = scene.animation
+  if (animation && !capture.replay) {
+    if (animation.loop && end / animation.duration > 4096) throw Error('Trajectory exceeds 4096 cycles')
+    const keys = new Set(animation.tracks.flatMap((t) => t.keys.map((k) => k.time)))
+    for (let cycle = 0; cycle * animation.duration < end; cycle++) {
+      const offset = cycle * animation.duration
+      for (const key of keys) {
+        const time = offset + key
+        if (time < end) grid.add(time)
+        if (grid.size > 4096) throw Error('Trajectory exceeds 4096 samples')
+      }
+      if (!animation.loop) break
+    }
+  }
+  const times = [...grid].sort((a, b) => a - b)
+  if (times.length > 4096 || times.length * objects.length > 76800)
+    throw Error('Too many source comparison poses')
+  let remaining = 64_000_000
+  const sources = objects.map((name) => {
+    if (!Object.hasOwn(frame.model.objects, name) || deforms(scene, name))
+      throw Error('Expected a visible rigid source mesh: ' + name)
+    const mesh = frame.model.objects[name].mesh
+    const positions = frame.model.meshes[mesh].positions
+    remaining -= (positions.length / 3) * times.length
+    if (remaining < 0) throw Error('Trajectory exceeds 64 million vertex samples')
+    return { name, mesh, positions, matrices: new Float64Array(times.length * 16) }
+  })
+  if (!scene.physics) rotationObserver(scene, objects, times, false)
+  let index = 0
+  for await (const { model } of timeline(scene, capture).frames(times)) {
+    for (const { name, mesh, matrices } of sources) {
+      const obj = model.objects[name]
+      if (!obj || obj.mesh !== mesh) throw Error('Source mesh hidden or replaced: ' + name)
+      matrices.set(obj.matrix, index * 16)
+    }
+    index++
+  }
+  if (index !== times.length) throw Error('Incomplete source trajectory')
+  return async (bytes: Uint8Array, module?: WebAssembly.Module) => {
+    const clip = await playbackFrames(bytes, new Set(objects), times, module, new Set(objects))
+    const poses = [...clip.frames]
+    const results = sources.map(({ name, positions, matrices }) => {
+      const delivered = poses[0].model
+      const points = delivered.meshes[delivered.objects[name].mesh].positions
+      if (points.length !== positions.length) throw Error('Vertex count changed: ' + name)
+      const offset = 3 + 2 * positions.length
+      const task = fixedBatch('trajectory_v1', offset + times.length * 32, module)
+      task.packet.set([positions.length / 3, times.length, toleranceMm])
+      task.packet.set(positions, 3)
+      task.packet.set(points, 3 + positions.length)
+      for (const [i, { model }] of poses.entries()) {
+        task.packet.set(matrices.subarray(i * 16, i * 16 + 16), offset + i * 32)
+        task.packet.set(model.objects[name].matrix, offset + i * 32 + 16)
+      }
+      if (task.run()) throw Error('Invalid trajectory packet: ' + name)
+      const [maxErrorMm, worst, vertex, failures, first] = task.packet
+      return {
+        object: name,
+        maxErrorMm,
+        worstTime: times[worst],
+        vertex,
+        failures,
+        firstFailure: failures ? times[first] : null,
+      }
+    })
+    return {
+      sha256: sha256(bytes),
+      sampleCount: times.length,
+      toleranceMm,
+      passed: results.every((r) => !r.failures),
+      results,
+    }
+  }
+}
+
+export async function auditGlbTrajectory(
+  frame: Frame,
+  bytes: Uint8Array,
+  input: z.input<typeof options>,
+  module?: WebAssembly.Module,
+) {
+  return (await prepareTrajectory(frame, input))(bytes, module)
+}

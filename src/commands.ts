@@ -1,3 +1,4 @@
+import { auditGlbTrajectory, trajectoryShape } from './trajectory.js'
 import { optimizeMotion, optimizeMotionShape } from './optimize-motion.js'
 import { animateChains, chainMotionShape } from './chain-motion.js'
 import { deliverProduct, deliveryShape } from './delivery.js'
@@ -815,8 +816,33 @@ export const commands = {
       return { revision, committed, ...report }
     },
   ),
+  audit_trajectory: command(
+    'Compare source vertices to the rigid GLB at regular intervals and authored key times. Report per-object peak error and first failure in seconds.',
+    {
+      ...variantRead,
+      ...captureShape,
+      ...trajectoryShape,
+      motion: bakeSchema,
+      shot: output.shot,
+      aspect: output.aspect,
+    },
+    async (store, { revision, changes, motion, shot, aspect, replay, simulation, ...checks }) => {
+      const record = store.get(revision)
+      const frame = evaluate(variant(record.scene, changes))
+      const bytes = await glb(frame, { motion, shot, aspect, replay, simulation })
+      return {
+        revision: record.revision,
+        ...(await auditGlbTrajectory(frame, bytes, {
+          ...checks,
+          duration: motion.duration,
+          replay,
+          simulation,
+        })),
+      }
+    },
+  ),
   optimize_motion: command(
-    'Find the smallest passing rigid GLB among candidate bake rates. Supply geometry or multi-rate support checks. Returns reproducible export options and hashes without saving.',
+    'Find the smallest passing rigid GLB among candidate bake rates. Check geometry, source trajectories or multi-rate support. Returns reproducible export options and hashes without saving.',
     { ...variantRead, ...optimizeMotionShape },
     async (store, { revision, changes, ...input }) => {
       const record = store.get(revision)

@@ -1,3 +1,4 @@
+export { auditGlbTrajectory } from './trajectory.js'
 export { optimizeMotion } from './optimize-motion.js'
 export { auditGlbSupport } from './support-audit.js'
 export { fitBalance } from './balance-motion.js'

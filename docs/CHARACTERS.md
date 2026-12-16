@@ -285,6 +285,26 @@ if (!search.selected) throw Error(JSON.stringify(search.results))
 const bytes = await glb(frame, search.selected.options)
 ```
 
-Use geometry rules from `audit_motion` (chains are arrays of part names) or support rules from `audit_glb_support` with up to 12 observation rates in place of `hz`, or both. The default skips the camera and lights. Set `shot: true` to include them. Check the same revision and changes when exporting. Sampling errors disqualify individual candidates. Invalid requests still raise errors. Specify waypoints for important movements that might disappear at low bake rates. The search only checks the supplied constraints and rates.
+Combine any of the trajectory, geometry and support checks. Geometry uses `audit_motion` rules with arrays of part names for chains. Support uses `audit_glb_support` rules with up to 12 observation rates in place of `hz`. The default skips the camera and lights. Set `shot: true` to include them. Check the same revision and changes when exporting. Sampling errors disqualify individual candidates. Invalid requests still raise errors. Specify waypoints for important movements that might disappear at low bake rates. The search only checks the supplied constraints and rates.
 
 To include spin torque, supply a nine-number `inertiaKgMm2` on a load. Use a symmetric physical tensor about the local bounds center, column-major in the GLB mesh axes at actual size. Omission gives a point mass. The sampled transform must preserve scale and be free of shear. Rust sums shortest quaternion arcs through intervening keys and ancestors. A total of at least half a turn between observations is ambiguous and requires closer sampling. The bound can reject cancelling parent and child rotations. For authored scenes without physics the optimizer also checks rotation travel before baking. Delivered data alone cannot recover rotations already lost during export.
+
+### Compare source and exported motion
+
+Use `audit_trajectory` with a saved revision to compare a proposed GLB against the source. Use `auditGlbTrajectory(frame, bytes, options)` to check an existing delivery. For an export search, supply `trajectory` on `optimize_motion` or `optimizeMotion`. The optimizer prepares the source poses once and evaluates every candidate against the same reference.
+
+```ts
+const trajectory = { objects: ['leftArm', 'leftHand'], hz: 240, toleranceMm: 0.1 }
+const report = await studio.call('audit_trajectory', {
+  revision, motion: { fps: 60 }, shot: false, ...trajectory,
+})
+const search = await studio.call('optimize_motion', {
+  revision, candidates: [30, 60, 120, 240], trajectory,
+})
+```
+
+Rust compares corresponding vertices in world millimetres, including inherited translation, rotation and scale. The report gives each object's worst time and vertex index, maximum error, number of failing poses and first failure. For example, the [wrist regression](../tests/trajectory.test.ts) passes a loop check at 4 fps despite losing an entire turn and return. The trajectory check finds a 7.07 mm error at 1/16 second.
+
+Use matching mesh names, vertex ordering and duration. Supply the same simulation or replay settings as the export. The check covers rigid meshes visible throughout the clip. It includes regular samples, both endpoints and authored key times outside sandbox replay. For a partial export set the same duration in seconds on the SDK comparison. Authored scenes without physics and the GLB player reject ambiguous half-turns between comparison samples. Increase the observation rate in that case. Some motion can still be missed between observations. Geometry checks for link gaps, contact and waypoint placement remain separate.
+
+The comparison supports 128 objects, 4,096 times, 76,800 object poses and 64 million vertex samples per candidate. Select just the affected parts when revising dense assets.
