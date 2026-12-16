@@ -140,9 +140,9 @@ async function check(scene, steps) {
 // This process owns its addon. Mirror every real session packet into the
 // browser module and reject silent fallbacks, including after memory growth.
 const addon = nativeRigid(),
-  nativeStep = addon.world_v3
+  nativeStep = addon.world_v4
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
-const browser = variableBatch('world_v3', wasm)
+const browser = variableBatch('world_v4', wasm)
 const nativeGame = addon.game_v1
 const gameKernel = fixedBatch('game_v1', 16, wasm)
 let transitions = 0
@@ -243,7 +243,7 @@ addon.impulse_v1 = (packet) => {
   return status
 }
 let intervals = 0
-addon.world_v3 = (packet) => {
+addon.world_v4 = (packet) => {
   browser.resize(packet.length).set(packet)
   const count = nativeStep(packet)
   assert.ok(count >= 0)
@@ -598,6 +598,51 @@ try {
       flight.free()
     }
   }
+  const orchard = JSON.parse(readFileSync(new URL('../examples/orchard.json', import.meta.url)))
+  const harvest = JSON.parse(readFileSync(new URL('../examples/replays/orchard.json', import.meta.url)))
+  const startIntervals = intervals
+  const orchardTrace = await checkTrace(orchard, harvest.inputs, {
+    watch: ['moon', 'door', 'sun0_core'],
+    stride: 1,
+  })
+  const win = orchardTrace.samples.at(-1)
+  assert.equal(win.status, 'won')
+  assert.equal(win.tick, 637)
+  assert.equal(win.objects.door.visible, false)
+  assert.equal(intervals - startIntervals, win.tick)
+  // Exercise an attached hierarchy, a sensor watching the paused player, and
+  // scheduled and scripted loads which must not accumulate while it is absent.
+  const pause = structuredClone(glide)
+  pause.parts.canopy.parent = 'nose'
+  pause.parts.first.position = pause.parts.glider.position
+  pause.game.entities.glider = { controller: { speed: 32, response: 5 } }
+  pause.physics.forces = [{ target: 'glider', newtons: [0.1, 0, 0], start: 3, end: 6 }]
+  pause.physics.impulses = [{ target: 'glider', vector: [90, 0, 0], step: 4 }]
+  pause.game.rules = [
+    {
+      once: true,
+      on: { type: 'timer', ticks: 2 },
+      actions: [
+        { type: 'enable', target: 'glider', value: false },
+        { type: 'impulse', target: 'glider', vector: [100, 0, 0] },
+        { type: 'force', target: 'glider', newtons: [1, 0, 0], ticks: 10 },
+      ],
+    },
+    {
+      once: true,
+      on: { type: 'timer', ticks: 5 },
+      actions: [{ type: 'enable', target: 'glider', value: true }],
+    },
+  ]
+  const pauseInput = [{ x: 1, y: 0, ticks: 9 }]
+  const pauseStart = intervals
+  const frozen = await checkTrace(pause, pauseInput, { stride: 1, watch: ['glider', 'canopy', 'nose'] })
+  assert.equal(intervals - pauseStart, 9)
+  assert.equal(frozen.samples[2].objects.canopy.visible, false)
+  assert.equal(frozen.samples[5].objects.canopy.visible, true)
+  assert.deepEqual(frozen.samples[2].objects.glider.matrix, frozen.samples[5].objects.glider.matrix)
+  assert.notDeepEqual(frozen.samples[5].objects.glider.matrix, frozen.samples[6].objects.glider.matrix)
+  await checkTrace(pause, pauseInput, { stride: 1, watch: ['glider'], impactLog: {} })
   const tempo = JSON.parse(readFileSync(new URL('../examples/tempo.json', import.meta.url)))
   const strikes = JSON.parse(readFileSync(new URL('../examples/replays/tempo.json', import.meta.url)))
   const rhythm = await checkTrace(tempo, strikes.inputs, {
@@ -756,6 +801,8 @@ try {
   for (const [scene, recording, tick] of [
     [cargo, inputs, 29],
     [glide, route.inputs, 205],
+    [orchard, harvest.inputs, 320],
+    [pause, pauseInput, 3],
     [prism, unlock.inputs, 121],
     [lantern, lanternRun.inputs, 0],
     [lantern, lanternRun.inputs, 165],
@@ -799,6 +846,6 @@ try {
   addon.game_v1 = nativeGame
   addon.controller_v1 = nativeController
   addon.impulse_v1 = nativeImpulse
-  addon.world_v3 = nativeStep
+  addon.world_v4 = nativeStep
   rmSync(home, { recursive: true, force: true })
 }

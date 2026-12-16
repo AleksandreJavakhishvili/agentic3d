@@ -150,6 +150,7 @@ struct Session<'a> {
     camera: Option<follow::Tracker<'a>>,
     overrides: BTreeMap<&'a str, &'a [String]>,
     disabled: indexmap::IndexSet<&'a str>,
+    attachments: BTreeMap<&'a str, &'a str>,
     watches: IndexMap<&'a str, Watch<'a>>,
     run: Run<'a>,
     ids: BTreeMap<&'a str, usize>,
@@ -206,11 +207,6 @@ impl<'a> Session<'a> {
         if !dynamic(&game.player) {
             return Err("Expected dynamic player".into());
         }
-        let camera = game
-            .follow
-            .as_ref()
-            .map(|Object(f)| f.bind(scene, &game.player, &run))
-            .transpose()?;
         if game
             .invisible_meshes
             .iter()
@@ -218,9 +214,39 @@ impl<'a> Session<'a> {
         {
             return Err("Unknown invisible mesh".into());
         }
+        // A disabled rigid root hides attached visuals. Explicitly hiding an
+        // individual mesh does not disable its parent or sibling colliders.
+        let mut attachments = BTreeMap::new();
+        let mut poses = super::body_poses(&run.names, &run.world);
+        for name in scene.parts.keys() {
+            if attachments.contains_key(name.as_str()) {
+                continue;
+            }
+            // Resolve once to validate missing parents and cycles before walking.
+            crate::scene::world_pose(name, &scene.parts, &mut poses)?;
+            let mut path = Vec::new();
+            let mut root = name.as_str();
+            while let Some(parent) = scene.parts[root].parent.as_deref() {
+                path.push(root);
+                if let Some(&known) = attachments.get(parent) {
+                    root = known;
+                    break;
+                }
+                root = parent;
+            }
+            for child in path {
+                attachments.insert(child, root);
+            }
+        }
+        attachments.retain(|_, root| ids.contains_key(*root));
+        let camera = game
+            .follow
+            .as_ref()
+            .map(|Object(f)| f.bind(scene, &game.player, &run, &attachments))
+            .transpose()?;
+        let disabled = indexmap::IndexSet::new();
         let mut drivers = Vec::new();
         let mut watches = IndexMap::new();
-        let mut poses = super::body_poses(&run.names, &run.world);
         for (name, Object(entity)) in &game.entities {
             if !scene.parts.contains_key(name) {
                 return Err(format!("Unknown entity {name}"));
@@ -231,7 +257,7 @@ impl<'a> Session<'a> {
                     return Err(format!("Invalid radius or watched body for sensor {name}"));
                 }
                 let mut watch = Watch::new(actor, sensor.radius);
-                watch.sample(name, scene, true, &mut poses)?;
+                watch.sample(name, scene, &disabled, &mut poses)?;
                 watches.insert(name.as_str(), watch);
             }
             if let Some(Object(settings)) = &entity.controller {
@@ -296,9 +322,7 @@ impl<'a> Session<'a> {
                         true
                     }
                     Action::Reset { .. } => false,
-                    Action::Enable { target, .. } => {
-                        scene.parts.contains_key(target) && !ids.contains_key(target.as_str())
-                    }
+                    Action::Enable { target, .. } => scene.parts.contains_key(target),
                     Action::Score { amount } => (-10000..=10000).contains(amount),
                     Action::Finish { status } => matches!(status.as_str(), "won" | "lost"),
                     Action::Force {
@@ -322,7 +346,8 @@ impl<'a> Session<'a> {
         Ok(Self {
             camera,
             overrides: BTreeMap::new(),
-            disabled: Default::default(),
+            disabled,
+            attachments,
             game,
             scene,
             watches,
@@ -368,7 +393,7 @@ impl<'a> Session<'a> {
         if !watches.is_empty() {
             let mut poses = super::body_poses(&run.names, &run.world);
             for (&name, watch) in watches.iter_mut() {
-                watch.sample(name, scene, !disabled.contains(name), &mut poses)?;
+                watch.sample(name, scene, disabled, &mut poses)?;
                 if watch.entered {
                     events.emit(tick, "enter", name, Some(watch.actor));
                 }
@@ -455,6 +480,9 @@ impl<'a> Session<'a> {
                         events.emit(tick, "reset", target, None);
                     }
                     Action::Enable { target, value } => {
+                        if let Some(&id) = ids.get(target.as_str()) {
+                            run.world.set_enabled(id, *value)?;
+                        }
                         if *value {
                             disabled.shift_remove(target.as_str());
                         } else {
@@ -486,6 +514,9 @@ impl<'a> Session<'a> {
                         space,
                         at,
                     } => {
+                        if disabled.contains(target.as_str()) {
+                            continue;
+                        }
                         run.schedule.enqueue(ActiveForce {
                             index: ids[target.as_str()],
                             end: tick + ticks,
@@ -496,6 +527,9 @@ impl<'a> Session<'a> {
                         events.emit(tick, "force", target, None);
                     }
                     Action::Impulse { target, vector, at } => {
+                        if disabled.contains(target.as_str()) {
+                            continue;
+                        }
                         run.world
                             .impulse(ids[target.as_str()], *vector, at.map(Point::from))?;
                         events.emit(tick, "impulse", target, None);
@@ -507,7 +541,7 @@ impl<'a> Session<'a> {
             let mut poses = super::body_poses(&run.names, &run.world);
             for (&name, watch) in watches.iter_mut() {
                 watch.rebase();
-                watch.sample(name, scene, !disabled.contains(name), &mut poses)?;
+                watch.sample(name, scene, disabled, &mut poses)?;
             }
         }
         if let Some(camera) = camera {
@@ -526,6 +560,11 @@ impl<'a> Session<'a> {
         self.disabled
             .iter()
             .copied()
+            .chain(
+                self.attachments
+                    .iter()
+                    .filter_map(|(&id, &root)| self.disabled.contains(root).then_some(id)),
+            )
             .chain(self.game.invisible_meshes.iter().map(String::as_str))
             .collect()
     }

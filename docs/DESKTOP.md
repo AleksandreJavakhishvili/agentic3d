@@ -19,6 +19,8 @@ Run `native-agent/target/release/agentic3d play examples/prism-lock.json` to try
 
 Run `native-agent/target/release/agentic3d play examples/tempo.json` to play [Tempo](SANDBOX.md#play-tempo). Accelerate right to hit mint, reverse and release Left at the gold line to coast into amber, then steer up. The pads respond to measured impact speed. Append `examples/replays/tempo.json` to watch the winning route.
 
+Run `native-agent/target/release/agentic3d play examples/orchard.json` for [Moon Orchard](../native-agent/README.md#disable-and-resume-a-rigid-body). Use the arrow keys, collect the upper-left sun to open the gate and press Space to jump the red rail. Append `examples/replays/orchard.json` for a complete run.
+
 Pass a recording to play it in the window and close on completion. An optional final argument saves the last frame to a new PNG. The process prints the same outcome, event log and final positions as [headless replay](../native-agent/README.md#replay-a-game-without-node).
 
 ```sh

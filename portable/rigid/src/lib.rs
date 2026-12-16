@@ -478,6 +478,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| world::impulse::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn world_v4() -> i32 {
+        PACKET.with_borrow_mut(|p| world::packet::run_v4(p))
+    }
+    #[no_mangle]
     pub extern "C" fn world_v3() -> i32 {
         PACKET.with_borrow_mut(|p| world::packet::run_v3(p))
     }
@@ -1059,6 +1063,11 @@ pub fn controller_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "impulse_v1")]
 pub fn impulse_v1(packet: Packet<'_>) -> i32 {
     world::impulse::run(packet)
+}
+#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "world_v4")]
+pub fn world_v4(packet: Packet<'_>) -> i32 {
+    world::packet::run_v4(packet)
 }
 #[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "world_v3")]

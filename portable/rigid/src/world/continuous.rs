@@ -15,7 +15,7 @@ impl World {
         p.resize(schedule::HEADER, 0.);
         p[0] = h;
         p[2] = 1.;
-        for b in self.bodies.iter().filter(|b| b.body.ccd) {
+        for b in self.bodies.iter().filter(|b| b.body.ccd && b.enabled) {
             p[3] += 1.;
             let at = p.len();
             p.resize(at + schedule::BODY, 0.);
@@ -77,7 +77,7 @@ impl World {
             row[13..16].copy_from_slice(&fall);
             row[16] = b.radius;
             row[17] = i as f64;
-            row[18] = b.groups as f64;
+            row[18] = b.active_groups() as f64;
             let bounds = arc::Bounds::new(b, h, fall, self.entry);
             self.bounds[i] = bounds;
             let mut flags = if body.ccd { sweep::CCD } else { 0 };

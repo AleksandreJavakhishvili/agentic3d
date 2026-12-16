@@ -96,7 +96,7 @@ The tug first contacts the crate at tick 29. At tick 165 the crate touches the d
 
 The standalone player accepts unanimated native rigid assemblies with a dynamic player. It accepts `mode`, `player`, `instructions`, `goal`, `entities`, `rules`, `follow` and `invisibleMeshes`. Each entity can have a directional controller. Every controller receives the same input. Use 1–10,000 ticks total and 1–600 per input run. An optional boolean `action` triggers on a new press. Contact rules fire when a pair first touches, and timer rules fire on multiples of their period.
 
-Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, collisions, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, rigid collider sensors, physical body enable/disable, other actions and vehicle or walking controllers.
+Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, collisions, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, rigid collider sensors, other actions and vehicle or walking controllers.
 
 ### Measure impacts and trigger game rules
 
@@ -189,6 +189,18 @@ See the [message size benchmark](../benchmarks/cost/README.md#native-replay-obse
 Use `game.follow` to move the camera with the player or a named `entity`. The default axes are xy. Set `offset` and `deadZone` half widths in mm, `halfLife` in seconds and optional `bounds.min` and `bounds.max` for the anchor. Tracking runs once per simulation tick. The report includes the translated camera eye, target and span. A reset action on a dynamic body restores the original motion and snaps the camera if tracking that body or its child. Scheduled loads continue. A teleport does not sweep sensors through intervening objects.
 
 Use `invisibleMeshes` for static render exclusions. An `enable` action with a nonphysical part as target toggles that part and its game sensor. Collecting a lantern hides its globe, cap and bead. The report lists hidden IDs when any are hidden. Neither rendering path draws hidden meshes or their shadows.
+
+### Disable and resume a rigid body
+
+Use `{"type":"enable","target":"door","value":false}` to remove a fixed or dynamic body from play. It and its attached visuals disappear after the current tick. Future ticks skip integration, contacts, controller pushes and loads for that body. A spherical sensor watching the disabled actor records an exit on the next tick if it was inside. Scheduled loads keep their original end ticks. A later `enable` with `value:true` restores the current pose, velocity and layer mask, including any resets or layer changes made while disabled. Missed impulses never accumulate. Use `collisions` with an empty list when the object should keep moving and stay visible.
+
+[Moon Orchard](../examples/orchard.json) opens its physical gate on the first pickup at tick 143. Trace the player, the gate and the pickup on both sides of the action.
+
+```sh
+jq --slurpfile scene examples/orchard.json \
+  '. + {scene:$scene[0],trace:{watch:["moon","door","sun0_core"],sampleTicks:[142,143,144]}}' \
+  examples/replays/orchard.json | native-agent/target/release/agentic3d replay_game -
+```
 
 ### Trigger a force when crossing a gate
 
@@ -328,6 +340,10 @@ OBJ accepts triangles and planar convex faces with up to 256 corners. Negative i
 Inline assets use flat `positions` and zero-based `indices` arrays with optional per-vertex `normals`. Each axis is centered and fitted to the part dimensions. Flat axes stay flat. Set `reference` with `min` and `extent` to keep the normalization fixed across edits. Triangles must survive conversion to 32-bit positions.
 
 Use `audit_meshes` with optional `changes.assets` to preview replacements without committing. Results count boundary edges, edges shared by more than two faces, winding conflicts, and supplied normals facing away from a triangle. Split indices count as distinct edges. The default page has 16 assets, with `offset` and `limit` up to 64 per page. Repair plans and subdivision evaluation still require the full host.
+
+## Round the edges of a box
+
+Define a named shape such as `{"kind":"roundedBox","size":[118,78,6],"radius":2,"segments":3}` under `shapes`. Set the part's shape to `procedural`, its asset to the shape name and its dimensions to the desired final size. Matching dimensions preserve the authored radius. The default is a unit cube with radius 0.1 and five segments. Use 1–16 segments and a radius strictly below half the shortest side. The generator rejects collapsed vertices at mesh precision. In Moon Orchard the rounded base is visual geometry. A separate box supplies the physical deck.
 
 ## Drill a plate
 

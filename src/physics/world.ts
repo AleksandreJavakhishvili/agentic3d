@@ -51,7 +51,7 @@ export function rigidInterval(
   const indices = new Map(source.map((b, i) => [b, i]))
   const loadIndex = bodies.map((b) => indices.get(b)!)
   const output = header + n * stride
-  const kernel = variableBatch('world_v3')
+  const kernel = variableBatch('world_v4')
   kernel.resize(output + (3 * n * (n - 1)) / 2)
   kernel.packet.set([n, dt, Number(entry), ...gravity])
   bodies.forEach(({ instance: { config, half } }, i) => {
@@ -80,9 +80,8 @@ export function rigidInterval(
     for (let i = 0; i < n; i++) {
       const b = bodies[i],
         at = header + i * stride
-      if (!b.enabled) return false
       p[at + 8] = b.groups
-      if (p[23]) p[at + 29] = Number(pushed.has(b))
+      p[at + 29] = b.enabled ? Number(pushed.has(b)) : 2
       b.position.toArray(p, at + 9)
       b.orientation.toArray(p, at + 12)
       b.velocity.toArray(p, at + 16)

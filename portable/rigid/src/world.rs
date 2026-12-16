@@ -56,6 +56,7 @@ struct Rigid {
     props: [f64; 22],
     inverse: f64,
     groups: u32,
+    enabled: bool,
     acceleration: V,
     moment: V,
     constrained: bool,
@@ -123,6 +124,7 @@ impl Rigid {
             props,
             inverse: inv,
             groups: 65537,
+            enabled: true,
             acceleration: [0.; 3],
             moment: [0.; 3],
             constrained: false,
@@ -155,12 +157,19 @@ impl Rigid {
         self.supported = false;
         self.rolling = None;
     }
+    fn active_groups(&self) -> u32 {
+        if self.enabled {
+            self.groups
+        } else {
+            0
+        }
+    }
     fn collider(&self, p: &mut [f64], i: usize, cutoff: f64) {
         let b = &self.body;
         b.pose(p);
         p[10] = b.shape as u8 as f64;
         p[11] = i as f64;
-        p[12] = self.groups as f64;
+        p[12] = self.active_groups() as f64;
         p[13] = self.inverse;
         p[14..17].copy_from_slice(&self.travel);
         p[17..].copy_from_slice(&[
@@ -312,6 +321,19 @@ impl World {
         }
         Ok(())
     }
+    /// Disable motion and contact participation without losing the current
+    /// pose, velocities, or authored layer mask. No elapsed time is replayed.
+    pub fn set_enabled(&mut self, index: usize, enabled: bool) -> Result<(), &'static str> {
+        let b = self.bodies.get_mut(index).ok_or("Missing rigid body")?;
+        if b.enabled != enabled {
+            b.enabled = enabled;
+            self.clear_contacts(index);
+        }
+        Ok(())
+    }
+    pub fn is_enabled(&self, index: usize) -> bool {
+        self.bodies.get(index).is_some_and(|b| b.enabled)
+    }
     /// Update membership and accepted layers without changing pose or velocity.
     /// The next step checks both bodies' masks, including continuous contacts.
     pub fn set_collision_groups(
@@ -417,9 +439,13 @@ impl World {
     /// collision groups and the loads set for this tick.
     pub fn reset_body(&mut self, index: usize) -> Result<(), &'static str> {
         let spawn = self.spawns.get(&index).ok_or("Missing rigid body spawn")?;
+        self.bodies[index].body = *spawn;
+        self.clear_contacts(index);
+        Ok(())
+    }
+    fn clear_contacts(&mut self, index: usize) {
         let n = self.bodies.len();
         let b = &mut self.bodies[index];
-        b.body = *spawn;
         b.travel = [0.; 3];
         b.hits = 0;
         b.supported = false;
@@ -430,7 +456,6 @@ impl World {
         self.resting.retain(|&(key, _)| unrelated(key));
         self.seen.retain(|&key| unrelated(key as usize));
         self.touched.retain(|&key| unrelated(key as usize));
-        Ok(())
     }
 
     pub fn body(&self, index: usize) -> Option<&Body> {
@@ -604,7 +629,9 @@ impl World {
         let fixed = self.fixed;
         self.stats.substeps += 1;
         for b in &mut self.bodies[fixed..] {
-            b.advance(h);
+            if b.enabled {
+                b.advance(h);
+            }
         }
         self.reset_constraints();
         self.seen.clear();
@@ -680,7 +707,9 @@ impl World {
         }
         self.solve_constraints()?;
         for b in &mut self.bodies[fixed..] {
-            b.finish(h, b.acceleration)?;
+            if b.enabled {
+                b.finish(h, b.acceleration)?;
+            }
         }
         Ok(())
     }

@@ -40,7 +40,7 @@ impl<'a> Watch<'a> {
         &mut self,
         name: &'a str,
         scene: &'a Scene,
-        visible: bool,
+        disabled: &indexmap::IndexSet<&str>,
         poses: &mut BTreeMap<&'a str, Option<Pose>>,
     ) -> Result<(), String> {
         let center = world_pose(name, &scene.parts, poses)?.origin;
@@ -49,6 +49,7 @@ impl<'a> Watch<'a> {
         let Some(start) = self.previous.replace(end) else {
             return Ok(());
         };
+        let visible = !disabled.contains(name) && !disabled.contains(self.actor);
         let hit = visible && dot(end, end) <= self.radius_sq;
         self.entered = hit && !self.inside;
         self.exited = !hit && self.inside;

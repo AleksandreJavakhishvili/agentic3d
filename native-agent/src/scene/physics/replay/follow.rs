@@ -46,6 +46,7 @@ impl Follow {
         scene: &'a Scene,
         player: &'a str,
         run: &Run<'a>,
+        attachments: &super::BTreeMap<&'a str, &'a str>,
     ) -> Result<Tracker<'a>, String> {
         let entity = self.entity.as_deref().unwrap_or(player);
         if !matches!(
@@ -63,7 +64,7 @@ impl Follow {
         let mut tracker = Tracker {
             config: self,
             entity,
-            root: entity,
+            root: attachments.get(entity).copied().unwrap_or(entity),
             alpha: if self.half_life == 0. {
                 1.
             } else {
@@ -73,10 +74,6 @@ impl Follow {
             delta: [0.; 3],
         };
         tracker.advance(scene, run, true)?;
-        // world_pose has already checked this chain for missing parts and cycles.
-        while let Some(parent) = scene.parts[tracker.root].parent.as_deref() {
-            tracker.root = parent;
-        }
         Ok(tracker)
     }
 }

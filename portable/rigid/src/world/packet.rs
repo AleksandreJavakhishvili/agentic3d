@@ -11,9 +11,11 @@ const ROW: usize = 22;
 // v2 appends a load-present flag to the header, then a rotation code
 // (0 free, 1..3 x/y/z, 4 locked), force xyz and moment xyz to each row.
 // v3 adds a count of resting pairs in the input tail and per-body push flags.
+// v4 keeps the v3 layout. The final row word stores pushed (bit 0)
+// and disabled (bit 1), even when there are no resting pairs.
 fn step(packet: &mut [f64], version: usize) -> Option<usize> {
     let extended = version >= 2;
-    let (h, data) = packet.split_at_mut_checked(HEADER + version - 1)?;
+    let (h, data) = packet.split_at_mut_checked(HEADER + version.min(3) - 1)?;
     let width = match version {
         1 => ROW,
         2 => ROW + 7,
@@ -67,12 +69,16 @@ fn step(packet: &mut [f64], version: usize) -> Option<usize> {
             world.set_loads(&loads).ok()?
         }
     }
-    if version == 3 {
+    if version >= 3 {
         let count = packet_index(h[HEADER + 1], n * (n - 1) / 2)?;
-        if count > 0 {
+        if version == 4 || count > 0 {
             for (b, row) in world.bodies.iter_mut().zip(rows.chunks_exact(width)) {
-                b.pushed = packet_index(row[ROW + 7], 1)? != 0;
+                let flags = packet_index(row[ROW + 7], if version == 4 { 3 } else { 1 })?;
+                b.enabled = flags & 2 == 0;
+                b.pushed = b.enabled && flags & 1 != 0;
             }
+        }
+        if count > 0 {
             let mut unique = std::collections::BTreeSet::new();
             for pair in tail.chunks_exact(2).take(count) {
                 let key = packet_index(pair[0], n * n - 1)?;
@@ -146,9 +152,34 @@ pub(crate) fn run_v3(packet: &mut [f64]) -> i32 {
     step(packet, 3).map_or(-1, |n| n as i32)
 }
 
+pub(crate) fn run_v4(packet: &mut [f64]) -> i32 {
+    step(packet, 4).map_or(-1, |n| n as i32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disabled_interval_preserves_velocity_and_does_not_consume_ccd_budget() {
+        let start = HEADER + 2;
+        let mut p = vec![0.; start + ROW + 8];
+        p[..2].copy_from_slice(&[1., 0.01]);
+        let b = &mut p[start..];
+        b[..6].copy_from_slice(&[1., 1., 1., 1., 1., 1.]);
+        b[15] = 1.;
+        b[16] = 1e6;
+        b[29] = 2.;
+        assert_eq!(run_v4(&mut p), 0);
+        assert_eq!(p[start + 9], 0.);
+        assert_eq!(p[start + 16], 1e6);
+        p[start + 29] = 4.;
+        assert_eq!(run_v4(&mut p), -1);
+        p[start + 29] = 0.;
+        p[start + 16] = 100.;
+        assert_eq!(run_v4(&mut p), 0);
+        assert!((p[start + 9] - 1.).abs() < 1e-12);
+    }
 
     #[test]
     fn layer_changes_and_invalid_rows_between_intervals() {

@@ -153,6 +153,7 @@ type VariableKernel =
   | 'world_v1'
   | 'world_v2'
   | 'world_v3'
+  | 'world_v4'
   | 'islands_v1'
   | 'relax_v2'
   | 'relax_v1'

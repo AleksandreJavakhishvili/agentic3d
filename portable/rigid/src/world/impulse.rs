@@ -62,6 +62,9 @@ impl World {
             .get_mut(id)
             .filter(|b| b.inverse > 0.)
             .ok_or("Impulse requires a dynamic body")?;
+        if !b.enabled {
+            return Ok(());
+        }
         let body = &mut b.body;
         let arm = match point {
             Some(Point::World(p)) => sub(p, body.position),
@@ -105,7 +108,9 @@ impl World {
         for &(key, mu) in &candidates {
             let (i, j) = (key / n, key % n);
             let (a, b) = (&self.bodies[i], &self.bodies[j]);
-            if (!a.pushed && !b.pushed)
+            if !a.enabled
+                || !b.enabled
+                || (!a.pushed && !b.pushed)
                 || (a.groups >> 16) & b.groups == 0
                 || (b.groups >> 16) & a.groups == 0
             {

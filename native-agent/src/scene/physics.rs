@@ -190,6 +190,9 @@ impl<'a> Schedule<'a> {
         }
         self.loads.fill(Load::default());
         for f in &self.active {
+            if !world.is_enabled(f.index) {
+                continue;
+            }
             self.loads[f.index].add_force(
                 world.body(f.index).ok_or("Unknown force target")?,
                 f.newtons,
