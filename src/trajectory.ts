@@ -117,7 +117,14 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
   }
   if (index !== times.length) throw Error('Incomplete source trajectory')
   return async (bytes: Uint8Array, module?: WebAssembly.Module) => {
-    const clip = await playbackFrames(bytes, new Set(objects), times, module, new Set(objects), true)
+    const clip = await playbackFrames(
+      bytes,
+      new Set(objects),
+      times,
+      module,
+      new Set(objects),
+      'trajectory',
+    )
     const poses = [...clip.frames]
     const measurement = (packet: Float64Array, offset: number, limit: number, minRiseMm?: number) => {
       const [driftMm, index, slideMm, riseMm, dropMm] = packet.subarray(offset, offset + 5)

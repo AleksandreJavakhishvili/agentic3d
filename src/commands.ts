@@ -1,3 +1,4 @@
+import { balanceExport, balanceExportShape } from './balance-export.js'
 import { fitContacts, fitContactsShape } from './characters/fit-contacts.js'
 import { auditGlbTrajectory, trajectoryShape } from './trajectory.js'
 import { optimizeMotion, optimizeMotionShape } from './optimize-motion.js'
@@ -787,6 +788,14 @@ export const commands = {
       return { revision: record.revision, ...(await fitContacts(evaluate(record.scene), input)) }
     },
   ),
+  balance_export: command(
+    'Fit root keys and verify GLB playback at every requested support rate. Retry with extra source margin and return changes only for a passing delivery.',
+    { ...read, ...balanceExportShape },
+    async (store, { revision, ...input }) => {
+      const record = store.get(revision)
+      return { revision: record.revision, ...(await balanceExport(record.scene, input)) }
+    },
+  ),
   balance_motion: command(
     'Preview a constant or per-key XY correction to an animated root carrying all loads over planted supports. Recheck sampled support and return edit changes only on success.',
     { ...read, ...balanceMotionShape },
@@ -851,7 +860,7 @@ export const commands = {
     },
   ),
   optimize_motion: command(
-    'Find the smallest passing GLB among candidate bake rates. Check source trajectories, rigid geometry or rigid multi-rate support. Returns reproducible export options and hashes without saving.',
+    'Find the smallest passing GLB among candidate bake rates. Check source trajectories, rigid geometry or multi-rate support. Returns reproducible export options and hashes without saving.',
     { ...variantRead, ...optimizeMotionShape },
     async (store, { revision, changes, ...input }) => {
       const record = store.get(revision)
@@ -862,7 +871,7 @@ export const commands = {
     },
   ),
   audit_glb_support: command(
-    'Replay the delivered rigid GLB at a uniform rate and estimate support with explicit masses and optional rotational inertia. Compare different bake and observation rates.',
+    'Replay rigid or morph-animated GLB supports and estimate reactions with explicit masses. Rotational inertia requires rigid loads. Compare different bake and observation rates.',
     {
       ...variantRead,
       ...captureShape,

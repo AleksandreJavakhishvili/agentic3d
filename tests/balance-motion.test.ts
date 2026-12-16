@@ -256,3 +256,57 @@ test('cubic inertial correction agrees across native and WASM with four active c
     })
   }
 })
+
+test('balance_export returns a revision-safe edit only after checking each delivery rate', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const scene = structuredClone(carriage)
+  const keys = scene.animation.tracks[0].keys
+  keys[0].value[0] = keys[2].value[0] = 0
+  keys[1].value[0] = 15
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Offset',
+    scene: JSON.parse(JSON.stringify(scene)),
+  })
+  const options = {
+    revision,
+    root: 'sled',
+    maxShiftMm: 12,
+    sourceHz: 8,
+    refineStep: 1 / 16,
+    candidates: [8],
+    reservesMm: [1, 2],
+    support: {
+      objects: ['left', 'right'],
+      planeZ: 0,
+      minMargin: 2,
+      loads: [{ object: 'payload', kg: 3 }],
+      rates: [4, 8],
+      inertial: { gravityMmS2: [0, 0, -9810] as [number, number, number] },
+    },
+  }
+  const failed = await studio.call('balance_export', { ...options, maxShiftMm: 1 })
+  assert.equal(failed.selected, null)
+  assert.equal(failed.changes, null)
+  const result = await studio.call('balance_export', options)
+  assert.ok(result.changes, JSON.stringify(result.attempts))
+  assert.equal((await studio.call('inspect', {})).revision, revision)
+  const { revision: rev } = await studio.call('edit', {
+    base: revision,
+    label: 'Transfer',
+    changes: result.changes,
+  })
+  const { rates, ...support } = options.support
+  for (const hz of rates) {
+    const audit = await studio.call('audit_glb_support', {
+      revision: rev,
+      ...support,
+      hz,
+      motion: { fps: 8 },
+      shot: false,
+    })
+    assert.equal(audit.passed, true)
+    assert.equal(audit.sha256, result.selected?.sha256)
+  }
+})

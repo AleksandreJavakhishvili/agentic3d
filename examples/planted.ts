@@ -6,6 +6,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { characterSculpt, type CharacterAssembly, type P } from '../src/characters/sculpt.js'
 import {
   auditGlbTrajectory,
+  balanceExport,
+  auditGlbSupport,
   evaluate,
   glb,
   openStudio,
@@ -193,12 +195,30 @@ async function measureSlip(scene: Scene) {
   return maxSlipMm
 }
 // Walk forward in two alternating stances. Each landing moves the sole 64 mm.
+// Illustrative point masses at upper body part centers. No load or
+// rotational inertia is inferred for the flexible legs.
+const audit = {
+  objects: ['left_sole', 'right_sole'],
+  planeZ: 0,
+  times,
+  loads: [
+    { object: 'body', kg: 2 },
+    { object: 'head', kg: 1 },
+    ...['left', 'right'].flatMap((side) => [
+      { object: side + 'Arm', kg: 0.2 },
+      { object: side + 'Hand', kg: 0.1 },
+    ]),
+  ],
+  inertial: { gravityMmS2: [0, 0, -9810] as P, staticFriction: 0.6 },
+}
+
 const stride = structuredClone(frame.scene)
 const bodyTrack = stride.animation!.tracks.find((t) => t.target === 'parts.body.position')!
 bodyTrack.keys = [0, 1, 2, 3, 4].map((i) => ({
   time: i / 2,
   value: [16 * Math.sin((i * Math.PI) / 2), -16 * i, 196] as P,
 }))
+bodyTrack.interpolation = 'bspline'
 stride.animation!.loop = false
 const walking = await fitContacts(evaluate(stride), {
   groups: ['left', 'right'].map((side, i) => {
@@ -227,8 +247,33 @@ const walking = await fitContacts(evaluate(stride), {
 })
 writeFileSync(join(dir, 'walk-check.json'), JSON.stringify(walking, null, 2))
 if (walking.status !== 'corrected') throw Error('Walking contact fit: ' + walking.status)
-const walker = evaluate(patch(stride, walking.changes))
-const walkBytes = await glb(walker, { motion: { fps: 48 }, shot: false })
+const unbalanced = patch(stride, walking.changes)
+const { times: _, ...massModel } = audit
+const supportChecks = { ...massModel, minContacts: 1, minMargin: 3, rates: [24, 48, 96] }
+const balance = await balanceExport(unbalanced, {
+  root: 'body',
+  maxShiftMm: 45,
+  sourceHz: 48,
+  refineStep: 1 / 96,
+  candidates: [48],
+  reservesMm: [3, 6],
+  support: supportChecks,
+  trajectory: { objects: Object.keys(rigs), hz: 96, toleranceMm: 0.5 },
+})
+writeFileSync(join(dir, 'walk-balance.json'), JSON.stringify(balance, null, 2))
+if (!balance.selected || !balance.changes) throw Error('No stable walking delivery')
+const walker = evaluate(patch(unbalanced, balance.changes))
+const walkBytes = await glb(walker, balance.selected.options)
+const { rates, ...supportInput } = supportChecks
+const playback = await auditGlbSupport(walkBytes, { ...supportInput, hz: 96 })
+if (!playback.passed || playback.sha256 !== balance.selected.sha256)
+  throw Error('Walking delivery does not match balance preview')
+writeFileSync(join(dir, 'walk-playback.json'), JSON.stringify(playback, null, 2))
+console.log({
+  attempts: balance.attempts.length,
+  singleSupport: playback.timeline.filter((t) => t.contacts === 1).length,
+  minimumMargin: Math.min(...playback.timeline.map((t) => t.marginMm ?? -Infinity)),
+})
 writeFileSync(join(dir, 'walk.json'), JSON.stringify(walker.scene))
 writeFileSync(join(dir, 'walk.glb'), walkBytes)
 
@@ -353,22 +398,6 @@ try {
     const audit = await studio.call('audit_skin', { revision, name, times, selfContact: true })
     if (audit.results[0].selfContact?.failedSamples) throw Error('Contact in ' + name)
     console.log(name, audit.results)
-  }
-  // Illustrative point masses at upper body part centers. No load or
-  // rotational inertia is inferred for the flexible legs.
-  const audit = {
-    objects: ['left_sole', 'right_sole'],
-    planeZ: 0,
-    times,
-    loads: [
-      { object: 'body', kg: 2 },
-      { object: 'head', kg: 1 },
-      ...['left', 'right'].flatMap((side) => [
-        { object: side + 'Arm', kg: 0.2 },
-        { object: side + 'Hand', kg: 0.1 },
-      ]),
-    ],
-    inertial: { gravityMmS2: [0, 0, -9810] as P, staticFriction: 0.6 },
   }
   const support = await studio.call('audit_support', { ...audit, revision, review: true })
   writeFileSync(join(dir, 'support.json'), JSON.stringify({ ...support, review: undefined }, null, 2))

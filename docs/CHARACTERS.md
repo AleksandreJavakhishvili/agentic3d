@@ -263,9 +263,31 @@ for (const hz of [48, 239, 240]) {
 }
 ```
 
-Rust samples rigid GLB transforms and converts world positions to Z-up millimetres. The same support calculation used by `audit_support` receives the resulting meshes. Supply explicit positive masses in kg. Each mass follows the center of the object's local bounds. Choose an observation rate yielding 3–600 evenly spaced samples including endpoints. The reported rate accounts for rounding to a whole number of intervals. Acceleration and support checks use interior samples. The default rate is 120 Hz.
+Rust samples GLB transforms and POSITION morph weights, then converts world positions to Z-up millimetres. Deforming supports and point loads share a budget of two million sampled vertices. Only rigid loads accept rotational inertia. The same support calculation used by `audit_support` receives the resulting meshes. Supply explicit positive masses in kg. Each mass follows the center of the object's local bounds. Choose an observation rate yielding 3–600 evenly spaced samples including endpoints. The reported rate accounts for rounding to a whole number of intervals. Acceleration and support checks use interior samples. The default rate is 120 Hz.
 
 Compare more than one sampling rate, including one that falls between exported keys. Linear translation segments change velocity abruptly at knots, so pointwise acceleration estimates can depend strongly on the time grid. Motor limits remain unchecked. Spin inertia is optional. For a sticking foot, also check the contact window for drift. With difficult constraints the keyed balance solver can restart once from the current candidate, prioritizing feasibility over minimum travel. It still requires a full convergence sweep and independent support rechecks.
+
+### Balance the delivered motion
+
+Use `balance_export` through the CLI or MCP, or `balanceExport(scene, options)` in the SDK. This combines the keyed root solver with export and playback checks. It needs a full animation up to 60 seconds, an animated top-level root, explicit masses and a support plane. Choose `minContacts: 1` when a second support lifts. Provide additional trajectory pins for strict end-contact requirements.
+
+```ts
+const preview = await studio.call('balance_export', {
+  revision, root: 'body', maxShiftMm: 45,
+  sourceHz: 48, refineStep: 1 / 96,
+  candidates: [48], reservesMm: [3, 6],
+  support: {
+    objects: ['left_sole', 'right_sole'], planeZ: 0, minContacts: 1,
+    minMargin: 3, rates: [24, 48, 96],
+    loads: [{ object: 'body', kg: 2 }, { object: 'head', kg: 1 }],
+    inertial: { gravityMmS2: [0, 0, -9810], staticFriction: 0.6 },
+  },
+})
+```
+
+Each attempt starts from the original root keys. The first uses the requested edge margin. Later attempts add each distinct reserve in ascending order to the source margin. All playback rates use the original threshold. Within the first successful attempt the smallest passing export wins. Inspect `attempts` for source failures before correction and per-rate playback evidence. A failed search returns no changes. A passing search can also have null changes if the original already passed. Apply any proposed changes with the original revision as the edit base and use `selected.options` to reproduce the GLB. Compare its hash with `selected.sha256`.
+
+The [walking example](../examples/planted.ts) uses a B-spline body path and includes the arms and hands as additional point masses. Its nominal fit fails nine observations at 96 Hz. Adding 6 mm of source reserve yields a minimum playback margin of 4.23 mm at that rate. See `walk-balance.json` for the search and `walk-playback.json` for the resulting 96 Hz timeline. The contact preview in `walk-check.json` precedes balance correction. Independent playback rechecks the final sole positions. The example omits leg mass and joint torque limits. The sampled margins do not establish continuous physical stability.
 
 ### Select a motion export
 
@@ -305,7 +327,7 @@ const search = await studio.call('optimize_motion', {
 
 Rust compares corresponding vertices in world millimetres, including inherited translation, rotation and scale. The report gives each object's worst time and vertex index, maximum error, number of failing poses and first failure. For example, the [wrist regression](../tests/trajectory.test.ts) passes a loop check at 4 fps despite losing an entire turn and return. The trajectory check finds a 7.07 mm error at 1/16 second.
 
-Use matching mesh names, vertex ordering and duration. Supply the same simulation or replay settings as the export. The check covers rigid and deforming meshes visible throughout the clip. Rust blends POSITION morph deltas with LINEAR or STEP weights before applying the node transforms. This covers baked rig motion, cloth and dynamic fibers with consistent vertex order. Supply one indexed triangle primitive per selected object. Direct glTF skins and cubic interpolation are unsupported. Geometry and support checks still require rigid objects. It includes regular samples, both endpoints and authored key times outside sandbox replay. For a partial export set the same duration in seconds on the SDK comparison. Authored scenes without physics and the GLB player reject ambiguous half-turns between comparison samples. Increase the observation rate in that case. Some motion can still be missed between observations. Geometry checks for link gaps, contact and waypoint placement remain separate.
+Use matching mesh names, vertex ordering and duration. Supply the same simulation or replay settings as the export. The check covers rigid and deforming meshes visible throughout the clip. Rust blends POSITION morph deltas with LINEAR or STEP weights before applying the node transforms. This covers baked rig motion, cloth and dynamic fibers with consistent vertex order. Supply one indexed triangle primitive per selected object. Direct glTF skins and cubic interpolation are unsupported. The geometry rules in `audit_glb_motion` still require rigid objects. Trajectory comparison includes regular samples, both endpoints and authored key times outside sandbox replay. For a partial export set the same duration in seconds on the SDK comparison. Authored scenes without physics and the GLB player reject ambiguous half-turns between comparison samples. Increase the observation rate in that case. Some motion can still be missed between observations. Geometry checks for link gaps, contact and waypoint placement remain separate.
 
 The comparison supports 128 objects, 4,096 times, 76,800 object poses and 64 million vertex samples per candidate. Deforming sources have a combined limit of two million vertex samples. The delivery allows 128 morph targets per mesh and two million target vertices across selected objects. Select just the affected parts when revising dense assets.
 

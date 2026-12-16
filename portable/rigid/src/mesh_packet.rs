@@ -33,6 +33,71 @@ pub fn transform(m: &[f64], p: &[f64]) -> V {
     std::array::from_fn(|i| m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i])
 }
 
+fn blend(base: &[f64], deltas: &[f64], active: &[(usize, f64)], count: usize, vertex: usize) -> V {
+    let mut point = crate::geometry::vec3(base);
+    for &(k, w) in active {
+        let start = (k * count + vertex) * 3;
+        point = crate::geometry::add(point, crate::geometry::vec3(&deltas[start..]), w);
+    }
+    point
+}
+
+// Materialize local positions for subsequent geometric queries. Packet layout:
+// counts (vertices, frames, targets), base positions, sample times, target
+// deltas, weight track, and a reserved xyz output block for every pose.
+pub fn morph(packet: &mut [f64]) -> i32 {
+    if sample_morph(packet).is_some() {
+        0
+    } else {
+        -1
+    }
+}
+fn sample_morph(packet: &mut [f64]) -> Option<()> {
+    let h = packet.get(..3)?;
+    let count = integer(h[0])?;
+    let steps = integer(h[1])?;
+    let targets = integer(h[2])?;
+    if count == 0
+        || !(1..=600).contains(&steps)
+        || !(1..=128).contains(&targets)
+        || count.checked_mul(steps)? > 2_000_000
+        || count.checked_mul(targets)? > 2_000_000
+    {
+        return None;
+    }
+    let offset = packet.len().checked_sub(count * steps * 3)?;
+    let (input, out) = packet.split_at_mut(offset);
+    if !input.iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    let mut p = input.get(3..)?;
+    let base = take(&mut p, count * 3)?;
+    let times = take(&mut p, steps)?;
+    let deltas = take(&mut p, count * targets * 3)?;
+    let track = Track::channels(&mut p, targets)?;
+    if !p.is_empty() || times[0] < 0. || times.windows(2).any(|w| w[0] >= w[1]) {
+        return None;
+    }
+    let mut active = Vec::new();
+    let mut budget = 128_000_000usize;
+    for (&t, row) in times.iter().zip(out.chunks_exact_mut(count * 3)) {
+        track.weights(t, &mut active);
+        budget = budget.checked_sub(active.len() * count)?;
+        for (i, (b, v)) in base
+            .chunks_exact(3)
+            .zip(row.chunks_exact_mut(3))
+            .enumerate()
+        {
+            let point = blend(b, deltas, &active, count, i);
+            if !point.iter().all(|v| v.is_finite()) {
+                return None;
+            }
+            v.copy_from_slice(&point);
+        }
+    }
+    Some(())
+}
+
 // Contact windows are sorted by vertex. The source position at the
 // opening sample is the default anchor for both clips.
 struct Pin {
@@ -170,11 +235,7 @@ fn trajectory_error(mut p: &[f64]) -> Option<Vec<f64>> {
         {
             let a = transform(pair, a);
             let b = if let Some((_, deltas, _)) = &morph {
-                let mut point = crate::geometry::vec3(b);
-                for &(k, w) in &active {
-                    let start = (k * count + vertex) * 3;
-                    point = crate::geometry::add(point, crate::geometry::vec3(&deltas[start..]), w);
-                }
+                let point = blend(b, deltas, &active, count, vertex);
                 transform(&pair[16..], &point)
             } else {
                 transform(&pair[16..], b)
@@ -402,6 +463,21 @@ mod tests {
         assert_eq!(trajectory_error(&p), Some(vec![1., 1., 0., 1., 1.]));
         p.pop();
         assert_eq!(trajectory_error(&p), None);
+    }
+    #[test]
+    fn morph_stream_reconstructs_poses_and_validates_sizes() {
+        let mut p = vec![
+            1., 3., 1., 1., 2., 3., 0., 0.5, 1., 4., 0., -2., 2., 0., 0., 1., 0., 1.,
+        ];
+        let start = p.len();
+        p.resize(start + 9, 0.);
+        assert_eq!(morph(&mut p), 0);
+        assert_eq!(&p[start..], &[1., 2., 3., 3., 2., 2., 5., 2., 1.]);
+        p[13] = 1.;
+        assert_eq!(morph(&mut p), 0);
+        assert_eq!(&p[start + 3..start + 6], &[1., 2., 3.]);
+        p.pop();
+        assert_eq!(morph(&mut p), -1);
     }
     #[test]
     fn pin_windows_measure_horizontal_and_signed_vertical_extrema() {

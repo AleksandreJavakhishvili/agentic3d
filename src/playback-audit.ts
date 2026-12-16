@@ -277,15 +277,25 @@ async function decodePlayback(
   return { duration, keys, model, packet, morphs }
 }
 
-function play(chunks: ArrayLike<number>[], module?: WebAssembly.Module, reserve = 0) {
+function playbackPacket(
+  kernel: 'playback_v1' | 'morph_v1',
+  chunks: ArrayLike<number>[],
+  module: WebAssembly.Module | undefined,
+  reserve: number,
+) {
   const size = chunks.reduce((n, chunk) => n + chunk.length, reserve)
-  if (size > 8_000_000) throw Error('Playback packet exceeds eight million values')
-  const batch = fixedBatch('playback_v1', size, module)
+  if (size > (kernel === 'playback_v1' ? 8_000_000 : 18_000_000))
+    throw Error('Playback packet exceeds size limit')
+  const batch = fixedBatch(kernel, size, module)
   let offset = 0
   for (const chunk of chunks) {
     batch.packet.set(chunk, offset)
     offset += chunk.length
   }
+  return batch
+}
+function play(chunks: ArrayLike<number>[], module?: WebAssembly.Module, reserve = 0) {
+  const batch = playbackPacket('playback_v1', chunks, module, reserve)
   const code = batch.run()
   if (code === -2)
     throw new MotionSamplingError(
@@ -302,9 +312,9 @@ export async function playbackFrames(
   grid: number | number[],
   module?: WebAssembly.Module,
   rotating = new Set<string>(),
-  allowMorph = false,
+  mode: 'trajectory' | 'support' = 'support',
 ) {
-  const { duration, model, packet, morphs } = await decodePlayback(bytes, selected, module, allowMorph)
+  const { duration, model, packet, morphs } = await decodePlayback(bytes, selected, module, true)
   const intervals = typeof grid === 'number' ? Math.round(duration * grid) : grid.length - 1
   if (typeof grid === 'number' && (intervals < 2 || intervals >= 600))
     throw Error('Choose a playback rate yielding 3–600 samples')
@@ -323,18 +333,58 @@ export async function playbackFrames(
   for (const [name, mesh] of Object.entries(model.meshes)) {
     meshes[name] = { positions: Array.from(mesh.positions), indices: Array.from(mesh.indices) }
   }
+  // Trajectory comparisons blend in the vertex comparison kernel. Support
+  // needs the actual local mesh for each pose, including the previous frame.
+  const animated = new Map<string, Float64Array>()
+  let remaining = 2_000_000
+  if (mode === 'support')
+    for (const [id, morph] of morphs) {
+      if (rotating.has(id)) throw Error('Rotational inertia requires a rigid mesh: ' + id)
+      const base = meshes[model.objects[id].mesh].positions
+      const size = base.length * samples.length
+      remaining -= size / 3
+      if (remaining < 0) throw Error('Playback exceeds two million deforming vertex samples')
+      const batch = playbackPacket(
+        'morph_v1',
+        [
+          [base.length / 3, samples.length, morph.targets.length],
+          base,
+          samples,
+          ...morph.targets,
+          [morph.times.length, Number(morph.step)],
+          morph.times,
+          morph.values,
+        ],
+        module,
+        size,
+      )
+      if (batch.run()) throw Error('Invalid morph playback: ' + id)
+      animated.set(id, batch.packet.slice(-size))
+    }
   function* frames() {
     let offset = 0
-    for (const _ of samples) {
+    for (let i = 0; i < samples.length; i++) {
+      const geometry = animated.size ? Object.assign(Object.create(null), meshes) : meshes
       const objects: IndexedModel['objects'] = Object.create(null)
       for (const id of selected) {
         objects[id] = {
           ...model.objects[id],
           matrix: Array.from(matrices.subarray(offset, offset + 16)),
         }
+        const stream = animated.get(id)
+        if (stream) {
+          const base = meshes[objects[id].mesh]
+          const width = base.positions.length
+          const key = '@pose/' + id
+          objects[id].mesh = key
+          geometry[key] = {
+            indices: base.indices,
+            positions: Array.from(stream.subarray(i * width, (i + 1) * width)),
+          }
+        }
         offset += 16
       }
-      yield { model: { meshes, objects } }
+      yield { model: { meshes: geometry, objects } }
     }
   }
   return {

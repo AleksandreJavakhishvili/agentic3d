@@ -2,10 +2,11 @@ import './isolated.js'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { AnimationMixer, LoopOnce, Mesh, Vector3, Matrix4, Euler } from 'three'
+import { Box3, AnimationMixer, LoopOnce, Mesh, Vector3, Matrix4, Euler } from 'three'
 import { rigidWasmFile } from '../src/portable/files.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import {
+  auditGlbSupport,
   auditGlbTrajectory,
   optimizeMotion,
   fitContacts,
@@ -428,4 +429,39 @@ test('alternating holds and swing lift survive export and reject a lost apex', a
   await assert.rejects(bad(swings.toReversed()), /separated/)
   await assert.rejects(bad([{ ...swings[0], anchors: anchors.slice(1) }]), /same distinct/)
   await assert.rejects(bad([{ ...swings[0], land: 1 }]), /separated/)
+})
+
+test('GLB support uses the moving mesh and rejects fixed inertia on a morphing load', async () => {
+  const frame = evaluate(input)
+  const bytes = await glb(frame, { motion: { fps: 4 } })
+  const options = {
+    objects: ['front'],
+    loads: [{ object: 'front', kg: 1 }],
+    hz: 8,
+    planeZ: -100,
+    inertial: { gravityMmS2: [0, 0, -9810] as [number, number, number] },
+  }
+  const audit = await auditGlbSupport(bytes, options)
+  assert.deepEqual(audit, await auditGlbSupport(bytes, options, wasm))
+  const { scene, animations } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
+  const mixer = new AnimationMixer(scene)
+  mixer.clipAction(animations[0]).play()
+  const front = scene.getObjectByName('front') as Mesh
+  for (const pose of audit.timeline) {
+    mixer.setTime(pose.sample)
+    scene.updateMatrixWorld(true)
+    const box = new Box3()
+    for (let i = 0; i < front.geometry.attributes.position.count; i++)
+      box.expandByPoint(front.getVertexPosition(i, new Vector3()))
+    const p = box.getCenter(new Vector3()).applyMatrix4(front.matrixWorld)
+    const center = new Vector3(p.x, -p.z, p.y).multiplyScalar(1000)
+    assert.ok(center.distanceTo(new Vector3(...pose.centerMm)) < 1e-5)
+  }
+  await assert.rejects(
+    auditGlbSupport(bytes, {
+      ...options,
+      loads: [{ object: 'front', kg: 1, inertiaKgMm2: [1, 0, 0, 0, 1, 0, 0, 0, 1] }],
+    }),
+    /rigid mesh/,
+  )
 })

@@ -31,6 +31,7 @@ type FixedKernel =
   | 'mesh_extents_v1'
   | 'mesh_drift_v1'
   | 'trajectory_v1'
+  | 'morph_v1'
   | 'playback_v1'
   | 'support_v1'
   | 'support_balance_v1'
