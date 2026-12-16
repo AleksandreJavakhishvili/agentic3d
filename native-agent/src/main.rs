@@ -12,11 +12,11 @@ use std::{
 };
 
 const MAX_SOURCE: usize = 32_000_000;
-fn compile(source: &str, fps: Option<u32>) -> Result<Value, String> {
+fn compile(source: &str, motion: Option<scene::glb::Motion>) -> Result<Value, String> {
     if source.len() > MAX_SOURCE {
         return Err("Scene exceeds 32 MB".into());
     }
-    let (bytes, instances, meshes) = scene::glb::export(source, fps)?;
+    let (bytes, instances, meshes) = scene::glb::export(source, motion)?;
     let asset = save(&bytes).map_err(|e| format!("Cannot write GLB: {e}"))?;
     Ok(json!({"asset":asset,"bytes":bytes.len(),"instances":instances,"meshes":meshes}))
 }
@@ -109,8 +109,8 @@ fn tools() -> Vec<Value> {
     );
     add(
         "export_glb",
-        "Export GLB without the shot. Use motion for rigid part tracks or time for a still. Default is the authored rest pose.",
-        json!({"revision":rev,"changes":changes,"time":seconds,"motion":{"type":"object","properties":{"fps":{"type":"integer","minimum":1,"maximum":240,"default":30}},"additionalProperties":false}}),
+        "Export GLB without the shot. Use motion.fps for authored tracks, motion.steps for native physics at every substep, or time for a still. Default is the authored rest pose.",
+        json!({"revision":rev,"changes":changes,"time":seconds,"motion":{"type":"object","maxProperties":1,"properties":{"fps":{"type":"integer","minimum":1,"maximum":240},"steps":{"type":"integer","minimum":1,"maximum":10000}},"additionalProperties":false}}),
         &[],
     );
     add("render","Trace a sampled scene with the native CPU renderer. Optional changes affect only the saved shot.",scene::render::schema(&rev,&changes),&[]);

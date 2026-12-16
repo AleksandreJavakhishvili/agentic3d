@@ -89,7 +89,12 @@ pub fn compile(source: &str) -> Result<(Vec<u8>, usize, usize), String> {
     export(source, None)
 }
 
-pub fn export(source: &str, fps: Option<u32>) -> Result<(Vec<u8>, usize, usize), String> {
+pub enum Motion {
+    Authored(u32),
+    Physics(u64),
+}
+
+pub fn export(source: &str, playback: Option<Motion>) -> Result<(Vec<u8>, usize, usize), String> {
     if source.len() > 32_000_000 {
         return Err("scene source too large".into());
     }
@@ -148,12 +153,8 @@ pub fn export(source: &str, fps: Option<u32>) -> Result<(Vec<u8>, usize, usize),
     }
     let mut doc = json!({"asset":{"version":"2.0","generator":"Agentic3D"},"scene":0,
         "scenes":[{"name":title,"nodes":[0]}]});
-    if let Some(rate) = fps {
-        let clip = scene
-            .animation
-            .as_ref()
-            .ok_or("Expected an animated scene")?;
-        motion::encode(&scene, &clip.0, rate, &mut nodes, &mut buffer, &mut doc)?;
+    if let Some(playback) = playback {
+        motion::encode(&scene, playback, &mut nodes, &mut buffer, &mut doc)?;
     }
     doc["nodes"] = Value::Array(nodes);
     doc["meshes"] = Value::Array(meshes);

@@ -8,7 +8,8 @@ import { join } from 'node:path'
 import { evaluate } from '../src/scene.ts'
 import { openPhysics } from '../src/physics.ts'
 import { bentScenes } from '../verification/bent.ts'
-import { Euler, Quaternion } from 'three'
+import { loadGlb } from './load-verified-glb.mjs'
+import { AnimationMixer, LoopOnce, Euler, Quaternion, Vector3 } from 'three'
 
 const home = mkdtempSync(join(tmpdir(), 'native-physics-'))
 const bin = 'native-agent/target/release/agentic3d' + (process.platform === 'win32' ? '.exe' : '')
@@ -32,10 +33,33 @@ function compare(actual, expected, label) {
     assert.ok(error < 1e-8, label + ' ' + i + ' ' + actual[i] + ' vs ' + expected[i])
   }
 }
+async function checkClip(asset, scene, result) {
+  const gltf = await loadGlb(asset)
+  const [clip] = gltf.animations
+  const moving = Object.values(scene.physics.bodies).filter((b) => b.type === 'dynamic')
+  assert.equal(clip.tracks.length, moving.length * 2)
+  for (const track of clip.tracks) assert.equal(track.times.length, result.steps * result.substeps + 1)
+  const mixer = new AnimationMixer(gltf.scene)
+  const action = mixer.clipAction(clip).setLoop(LoopOnce, 1)
+  action.clampWhenFinished = true
+  action.play()
+  for (const frame of result.frames) {
+    mixer.setTime(Math.fround(frame.time))
+    for (const [name, pose] of Object.entries(frame.motion)) {
+      const joint = gltf.scene.getObjectByName(name).parent
+      const expected = new Vector3(...pose.centerMm)
+      assert.ok(joint.position.distanceTo(expected) < 1e-5 * Math.max(1, expected.length()), name)
+      const q = new Quaternion(...pose.orientation)
+      assert.ok(joint.quaternion.clone().normalize().angleTo(q.normalize()) < 1e-5, name)
+    }
+  }
+}
 async function check(scene, steps) {
   const saved = run('replace', { base, label: scene.name, scene, select: [] })
   base = saved.revision
   const result = run('simulate', { revision: base, steps, stride: 1 })
+  const { asset } = run('export_glb', { revision: base, motion: { steps } })
+  await checkClip(asset, scene, result)
   const world = await openPhysics(evaluate(scene))
   try {
     assert.equal(result.frames.length, steps + 1)
@@ -72,6 +96,11 @@ async function check(scene, steps) {
 try {
   const tray = JSON.parse(readFileSync(new URL('../examples/native-tray.json', import.meta.url)))
   await check(tray, 180)
+  // Reframe the same integration steps as full ticks to inspect every
+  // intermediate sample of the distributed asset, including rebounds.
+  const physics = { ...tray.physics, dt: 1 / 240, substeps: 1 }
+  const reference = run('simulate', { steps: 360, stride: 1, changes: { physics } })
+  await checkClip('native-agent/tray.glb', tray, reference)
   for (const shape of ['box', 'cylinder']) {
     const scene = structuredClone(tray)
     scene.name = shape + ' drop'

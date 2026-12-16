@@ -5,9 +5,8 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import validator from 'gltf-validator'
+import { loadGlb } from './load-verified-glb.mjs'
 import { AnimationMixer, Matrix4, LoopOnce } from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { evaluate } from '../src/scene.ts'
 import { sampleScene } from '../src/animation.ts'
 
@@ -21,12 +20,7 @@ const run = (tool, args = {}) =>
     }),
   )
 const root = new Matrix4().makeRotationX(-Math.PI / 2).scale({ x: 0.001, y: 0.001, z: 0.001 })
-async function load(args, asset = run('export_glb', args).asset) {
-  const bytes = readFileSync(asset)
-  const { issues } = await validator.validateBytes(bytes)
-  assert.equal(issues.numErrors, 0, JSON.stringify(issues.messages.slice(0, 3)))
-  return new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
-}
+const load = (args, asset = run('export_glb', args).asset) => loadGlb(asset)
 function compare(actual, expected, path = '') {
   if (typeof expected === 'number') {
     assert(Math.abs(actual - expected) < 1e-10, path + ' ' + actual + ' != ' + expected)

@@ -26,6 +26,14 @@ jq '{revision,changes,width:800,height:450,samples:256,denoise:true}' "$AGENTIC3
 jq '{revision,changes}' "$AGENTIC3D_HOME/report.json" | "$agent" export_glb -
 ```
 
+For a playable [1.5-second collision clip](tray.glb), run the following command in the same workspace.
+
+```sh
+"$agent" export_glb '{"revision":2,"motion":{"steps":180}}'
+```
+
+The exporter records the initial pose and every solver substep, giving 361 samples per moving channel here. The player interpolates translations and rotations between samples. The GLB carries baked transforms only. Keep the project to rerun physics or inspect contacts. Use 1–10,000 steps within the simulation work limit and one million total channel samples. Omit `fps` and `time` when setting `motion.steps`. The [playback check](../tools/native-physics-parity.mjs) loads the distributed clip and compares every sample with a simulation at 240 Hz.
+
 ![Marble meeting the stop at tick 53](tray.png)
 
 Use an unanimated assembly with `physics.backend` set to `"native"`. Key `physics.bodies` by root box, sphere or cylinder IDs. Set `type` to `"fixed"` or `"dynamic"` and explicitly set `ccd:false` on dynamic bodies. Discrete steps can miss fast collisions. For continuous detection, joints, compound bodies, cloth or Rapier use the full host.

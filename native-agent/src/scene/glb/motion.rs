@@ -1,6 +1,6 @@
 //! GLB rigid motion. Keep scale on the geometry leaf, so parent dimensions
 //! never scale an attachment's translation or shear a rotating child.
-use super::{json, BTreeMap, Buffer, Value};
+use super::{json, BTreeMap, Buffer, Motion, Value};
 use crate::scene::{
     animation::{delta, Channel, Clip, Mode, Track},
     Scene,
@@ -59,12 +59,7 @@ fn samples(
             return Err("Expected transform vector".into());
         };
         if rotation {
-            let mut q = quaternion(v);
-            if q.iter().zip(previous).map(|(x, y)| x * y).sum::<f64>() < 0. {
-                q = q.map(|n| -n)
-            }
-            previous = q;
-            output.extend(q.map(|x| x as f32));
+            output.extend(continuous(quaternion(v), &mut previous));
         } else {
             output.extend(v.map(|x| x as f32))
         }
@@ -112,17 +107,21 @@ fn samples(
     Ok((times, output))
 }
 
+fn continuous(mut q: [f64; 4], previous: &mut [f64; 4]) -> [f32; 4] {
+    if q.iter().zip(*previous).map(|(x, y)| x * y).sum::<f64>() < 0. {
+        q = q.map(|x| -x)
+    }
+    *previous = q;
+    q.map(|x| x as f32)
+}
+
 pub(super) fn encode(
     scene: &Scene,
-    clip: &Clip,
-    fps: u32,
+    playback: Motion,
     nodes: &mut Vec<Value>,
     buffer: &mut Buffer,
     doc: &mut Value,
 ) -> Result<(), String> {
-    if !clip.tracks.iter().any(|t| t.target.starts_with("parts.")) {
-        return Err("Motion requires at least one part track".into());
-    }
     let mut joints = BTreeMap::new();
     let mut roots = Vec::new();
     let mut children = vec![Vec::new(); nodes.len() + scene.parts.len()];
@@ -154,23 +153,89 @@ pub(super) fn encode(
     nodes[0]["children"] = json!(roots);
     let mut samplers = Vec::new();
     let mut channels = Vec::new();
-    let mut budget = 1_000_000;
-    for t in &clip.tracks {
-        let Some(path) = t.target.strip_prefix("parts.") else {
-            continue;
-        };
-        let (name, field) = path.split_once('.').unwrap();
-        let rotation = field == "rotation";
-        let (times, values) = samples(clip, t, rotation, fps, &mut budget)?;
-        let input = buffer.motion_stream(&times, 1);
-        let output = buffer.motion_stream(&values, if rotation { 4 } else { 3 });
-        let mode = if t.interpolation == Mode::Step {
-            "STEP"
-        } else {
-            "LINEAR"
-        };
+    let mut add = |name: &str, rotation: bool, input: usize, output: usize, mode: &str| {
         channels.push(json!({"sampler":samplers.len(),"target":{"node":joints[name],"path":if rotation{"rotation"}else{"translation"}}}));
         samplers.push(json!({"input":input,"output":output,"interpolation":mode}));
+    };
+    match playback {
+        Motion::Authored(fps) => {
+            let clip = &scene
+                .animation
+                .as_ref()
+                .ok_or("Expected an animated scene")?
+                .0;
+            if !clip.tracks.iter().any(|t| t.target.starts_with("parts.")) {
+                return Err("Motion requires at least one part track".into());
+            }
+            let mut budget = 1_000_000;
+            for t in &clip.tracks {
+                let Some(path) = t.target.strip_prefix("parts.") else {
+                    continue;
+                };
+                let (name, field) = path.split_once('.').unwrap();
+                let rotation = field == "rotation";
+                let (times, values) = samples(clip, t, rotation, fps, &mut budget)?;
+                let input = buffer.motion_stream(&times, 1);
+                let output = buffer.motion_stream(&values, if rotation { 4 } else { 3 });
+                let mode = if t.interpolation == Mode::Step {
+                    "STEP"
+                } else {
+                    "LINEAR"
+                };
+                add(name, rotation, input, output, mode);
+            }
+        }
+        Motion::Physics(steps) => {
+            let mut run = crate::scene::physics::Run::new(scene, steps)?;
+            let count = steps * run.substeps() + 1;
+            // One shared clock for every moving part. Preserve substep impacts
+            // without converting the solver's quaternions through Euler angles.
+            let mut tracks: Vec<_> = run
+                .names
+                .iter()
+                .zip(run.world.bodies())
+                .filter(|(_, b)| b.mass.is_some())
+                .map(|(&name, _)| (name, Vec::new(), Vec::new(), [0.; 4]))
+                .collect();
+            if count * tracks.len() as u64 * 2 > 1_000_000 {
+                return Err("Animation exceeds one million GLB samples".into());
+            }
+            let mut times = Vec::new();
+            for i in 0..count {
+                if i > 0 {
+                    run.world.step(run.h)?
+                }
+                times.push((i as f64 * run.h) as f32);
+                for ((_, positions, rotations, previous), body) in tracks
+                    .iter_mut()
+                    .zip(run.world.bodies().filter(|b| b.mass.is_some()))
+                {
+                    let v = body.position.map(|x| x as f32);
+                    if !v.iter().all(|x| x.is_finite()) {
+                        return Err("Physics exceeds GLB coordinate precision".into());
+                    }
+                    positions.extend(v);
+                    rotations.extend(continuous(body.orientation, previous));
+                }
+            }
+            let input = buffer.motion_stream(&times, 1);
+            for (name, positions, rotations, _) in tracks {
+                add(
+                    name,
+                    false,
+                    input,
+                    buffer.motion_stream(&positions, 3),
+                    "LINEAR",
+                );
+                add(
+                    name,
+                    true,
+                    input,
+                    buffer.motion_stream(&rotations, 4),
+                    "LINEAR",
+                );
+            }
+        }
     }
     doc["animations"] = json!([{"name":scene.name,"samplers":samplers,"channels":channels}]);
     Ok(())

@@ -135,6 +135,33 @@ fn angles([x, y, z, w]: [f64; 4]) -> Vector {
     [rx, sy.clamp(-1., 1.).asin(), rz].map(f64::to_degrees)
 }
 
+pub(super) struct Run<'a> {
+    pub names: Vec<&'a str>,
+    pub world: World,
+    config: &'a Config,
+    pub h: f64,
+}
+impl<'a> Run<'a> {
+    pub fn new(scene: &'a Scene, steps: u64) -> Result<Self, String> {
+        let Object(config) = scene.physics.as_ref().ok_or("Missing physics settings")?;
+        let (names, world) = config.world(scene)?;
+        let n = names.len() as u64;
+        if !(1..=10000).contains(&steps) || n * n * steps * u64::from(config.substeps) > 20_000_000
+        {
+            return Err("Simulation budget exceeded. Reduce bodies or steps.".into());
+        }
+        Ok(Self {
+            names,
+            world,
+            config,
+            h: config.dt / f64::from(config.substeps),
+        })
+    }
+    pub fn substeps(&self) -> u64 {
+        u64::from(self.config.substeps)
+    }
+}
+
 pub(crate) fn simulate(
     revision: i64,
     source: &Value,
@@ -145,20 +172,21 @@ pub(crate) fn simulate(
         return Err("Expected steps and stride in 1..10000".into());
     }
     let scene = parse(&source.to_string())?;
-    let Object(config) = scene.physics.as_ref().ok_or("Missing physics settings")?;
-    let (names, mut world) = config.world(&scene)?;
-    let n = names.len() as u64;
-    if n * (1 + steps.div_ceil(stride)) > 10000
-        || n * n * steps * config.substeps as u64 > 20_000_000
-    {
-        return Err("Simulation budget exceeded. Reduce bodies or steps, or increase stride for fewer samples.".into());
+    let Run {
+        names,
+        mut world,
+        config,
+        h,
+    } = Run::new(&scene, steps)?;
+    if names.len() as u64 * (1 + steps.div_ceil(stride)) > 10000 {
+        return Err("Simulation sample budget exceeded. Increase stride.".into());
     }
     let mut frames = Vec::new();
     let mut contacts = BTreeSet::new();
     let mut spans: Vec<([&str; 2], u64, u64)> = Vec::new();
     let mut latest = BTreeMap::<[&str; 2], usize>::new();
     let mut pairs = 0;
-    let h = config.dt / f64::from(config.substeps);
+
     for tick in 0..=steps {
         contacts.clear();
         if tick > 0 {

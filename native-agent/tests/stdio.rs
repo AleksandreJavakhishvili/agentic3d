@@ -341,6 +341,42 @@ fn plate_without_node() {
 }
 
 #[test]
+fn bake_physics_without_node() {
+    let home = workspace();
+    let scene: Value =
+        serde_json::from_str(include_str!("../../examples/native-tray.json")).unwrap();
+    run(
+        &home,
+        &["replace", "-"],
+        &json!({"base":1,"label":"Tray","scene":scene}).to_string(),
+    );
+    let requests=[json!({"steps":0}), json!({"steps":10001}),json!({"steps":2,"fps":60}),json!({"steps":53})].map(|motion|
+        json!({"jsonrpc":"2.0","method":"tools/call","id":1,"params":{"name":"export_glb","arguments":{"revision":2,"motion":motion}}}).to_string());
+    let replies = run(&home, &[], &requests.join("\n"));
+    let lines: Vec<Value> = replies
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 4);
+    for line in &lines[..3] {
+        assert_eq!(line["result"]["isError"], true)
+    }
+    let receipt: Value =
+        serde_json::from_str(lines[3]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(receipt["revision"], 2);
+    let bytes = fs::read(receipt["asset"].as_str().unwrap()).unwrap();
+    let length = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+    let doc: Value = serde_json::from_slice(&bytes[20..20 + length]).unwrap();
+    let samplers = doc["animations"][0]["samplers"].as_array().unwrap();
+    assert_eq!(samplers.len(), 2);
+    assert_eq!(samplers[0]["input"], samplers[1]["input"]);
+    let clock = &doc["accessors"][samplers[0]["input"].as_u64().unwrap() as usize];
+    assert_eq!(clock["count"], 107);
+    assert!((clock["max"][0].as_f64().unwrap() - 53. / 120.).abs() < 1e-7);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn simulate_and_render_saved_physics_without_node() {
     let home = workspace();
     let cli = |name: &str, args: Value| -> Value {

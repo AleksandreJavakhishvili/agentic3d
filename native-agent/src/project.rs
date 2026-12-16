@@ -180,28 +180,32 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             if args.get("time").is_some() {
                 scene.as_object_mut().unwrap().remove("animation");
             }
-            let fps = if let Some(motion) = args.get("motion") {
+            let playback = if let Some(motion) = args.get("motion") {
                 if args.get("time").is_some() {
                     return Err("Use time or motion, not both".into());
                 }
                 if !motion
                     .as_object()
-                    .is_some_and(|m| m.keys().all(|k| k == "fps"))
+                    .is_some_and(|m| m.len() <= 1 && m.keys().all(|k| k == "fps" || k == "steps"))
                 {
-                    return Err("Expected motion with optional fps".into());
+                    return Err("Expected motion with either fps or steps".into());
                 }
-                Some(
-                    number(motion, "fps")?
-                        .unwrap_or(30)
-                        .try_into()
-                        .ok()
-                        .filter(|n: &u32| *n <= 240)
-                        .ok_or("Invalid fps")?,
-                )
+                if let Some(steps) = number(motion, "steps")? {
+                    Some(scene::glb::Motion::Physics(steps as u64))
+                } else {
+                    Some(scene::glb::Motion::Authored(
+                        number(motion, "fps")?
+                            .unwrap_or(30)
+                            .try_into()
+                            .ok()
+                            .filter(|n: &u32| *n <= 240)
+                            .ok_or("Invalid fps")?,
+                    ))
+                }
             } else {
                 None
             };
-            let mut receipt = compile(&scene.to_string(), fps)?;
+            let mut receipt = compile(&scene.to_string(), playback)?;
             receipt["revision"] = json!(id);
             return Ok(receipt);
         }
