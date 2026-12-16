@@ -52,6 +52,7 @@ export const fitContactsShape = {
   motion: bakeSchema,
   hz: trajectoryShape.hz,
   pinSubdivisions: trajectoryShape.pinSubdivisions,
+  kinematics: trajectoryShape.kinematics,
   toleranceMm: trajectoryShape.toleranceMm,
   contactToleranceMm: z.number().positive().default(0.05),
 }
@@ -169,7 +170,8 @@ export async function fitContacts(
   input: z.input<typeof schema>,
   module?: WebAssembly.Module,
 ) {
-  const { groups, motion, hz, toleranceMm, contactToleranceMm, pinSubdivisions } = schema.parse(input)
+  const { groups, motion, hz, toleranceMm, contactToleranceMm, pinSubdivisions, kinematics } =
+    schema.parse(input)
   const { scene } = frame
   const { duration } = bakeSettings(scene, motion)
   if (duration * hz > 599) throw Error('Choose at most 600 skin samples')
@@ -305,7 +307,7 @@ export async function fitContacts(
     const report = await auditGlbTrajectory(
       f,
       bytes,
-      { objects, hz, toleranceMm, pins, duration, pinSubdivisions },
+      { objects, hz, toleranceMm, pins, duration, pinSubdivisions, kinematics },
       module,
     )
     const worst = (kind: 'source' | 'delivered') => {

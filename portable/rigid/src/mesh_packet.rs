@@ -1,5 +1,6 @@
 //! Shared indexed triangles followed by instances with affine matrices.
 use crate::geometry::V;
+mod kinematics;
 pub fn integer(x: f64) -> Option<usize> {
     (x >= 0. && x <= u32::MAX as f64 && x.fract() == 0.).then_some(x as usize)
 }
@@ -150,20 +151,25 @@ impl Pin {
 // [vertex count, steps, tolerance, source xyz, delivered xyz, poses...]
 // Output: peak mm, worst step, worst vertex, failing poses, first failure.
 pub fn trajectory(packet: &mut [f64]) -> i32 {
-    trajectory_packet(packet, false)
+    trajectory_packet(packet, 1)
 }
 pub fn trajectory_timed(packet: &mut [f64]) -> i32 {
-    trajectory_packet(packet, true)
+    trajectory_packet(packet, 2)
 }
-fn trajectory_packet(packet: &mut [f64], timed: bool) -> i32 {
-    let Some(result) = trajectory_error(packet, timed) else {
+// v3 inserts duration, uniform sample count and pose indices after the
+// header and appends six (magnitude, step, vertex) triples to the output.
+pub fn trajectory_rates(packet: &mut [f64]) -> i32 {
+    trajectory_packet(packet, 3)
+}
+fn trajectory_packet(packet: &mut [f64], version: u8) -> i32 {
+    let Some(result) = trajectory_error(packet, version) else {
         return -1;
     };
     packet[..result.len()].copy_from_slice(&result);
     0
 }
 
-fn trajectory_error(mut p: &[f64], timed: bool) -> Option<Vec<f64>> {
+fn trajectory_error(mut p: &[f64], version: u8) -> Option<Vec<f64>> {
     let h = take(&mut p, 3)?;
     let count = integer(h[0])?;
     let steps = integer(h[1])?;
@@ -175,6 +181,12 @@ fn trajectory_error(mut p: &[f64], timed: bool) -> Option<Vec<f64>> {
     {
         return None;
     }
+    let timed = version >= 2;
+    let mut rates = if version == 3 {
+        Some(kinematics::Rates::read(&mut p, count, steps)?)
+    } else {
+        None
+    };
     let source = take(&mut p, count * 3)?;
     let delivered = take(&mut p, count * 3)?;
     let matrices = take(&mut p, steps * 32)?;
@@ -246,6 +258,10 @@ fn trajectory_error(mut p: &[f64], timed: bool) -> Option<Vec<f64>> {
             track.weights(times[step], &mut active);
             remaining = remaining.checked_sub(active.len().checked_mul(count)?)?;
         }
+        let mut observe = rates.as_mut();
+        if observe.as_mut().is_some_and(|r| !r.begin(step)) {
+            observe = None;
+        }
         let mut cursor = 0;
         let mut peak = 0.;
         for (vertex, (a, b)) in source
@@ -260,6 +276,9 @@ fn trajectory_error(mut p: &[f64], timed: bool) -> Option<Vec<f64>> {
             } else {
                 transform(&pair[16..], b)
             };
+            if let Some(r) = observe.as_mut() {
+                r.observe(vertex, [a, b])?;
+            }
             while cursor < pins.len() && pins[cursor].vertex == vertex {
                 pins[cursor].observe(step, a, b)?;
                 cursor += 1;
@@ -293,6 +312,9 @@ fn trajectory_error(mut p: &[f64], timed: bool) -> Option<Vec<f64>> {
                 output.extend([rise_step, drop_step]);
             }
         }
+    }
+    if let Some(r) = rates {
+        r.append(&mut output)
     }
     Some(output)
 }
@@ -481,11 +503,11 @@ mod tests {
         }
         let flag = p.len() + 1;
         p.extend([2., 0., 0., 1., 0., 0., 0., 0., 0., 0., 0., 0.5]);
-        assert_eq!(trajectory_error(&p, false), Some(vec![0.; 5]));
+        assert_eq!(trajectory_error(&p, 1), Some(vec![0.; 5]));
         p[flag] = 1.;
-        assert_eq!(trajectory_error(&p, false), Some(vec![1., 1., 0., 1., 1.]));
+        assert_eq!(trajectory_error(&p, 1), Some(vec![1., 1., 0., 1., 1.]));
         p.pop();
-        assert_eq!(trajectory_error(&p, false), None);
+        assert_eq!(trajectory_error(&p, 1), None);
     }
     #[test]
     fn morph_stream_reconstructs_poses_and_validates_sizes() {

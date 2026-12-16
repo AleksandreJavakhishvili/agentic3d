@@ -363,3 +363,79 @@ test('trajectory samples every simulated tick within a pin and stops at the capt
   assert.equal(audit.sampleCount, 8)
   assert.ok(audit.passed)
 })
+
+test('a stationary vertex hold can hide an abrupt reversal at the end of the stance', async () => {
+  const turn = evaluate({
+    ...frame.scene,
+    animation: {
+      duration: 1,
+      loop: false,
+      tracks: [
+        {
+          target: 'parts.carriage.position',
+          keys: [
+            [0, 0],
+            [0.25, 0],
+            [0.5, 1],
+            [0.75, 0],
+            [1, 0],
+          ].map(([time, x]) => ({ time, value: [x, 0, 0] })),
+        },
+      ],
+    },
+  })
+  const bytes = await glb(turn, { motion: { fps: 4 }, shot: false })
+  const options = {
+    objects: ['carriage'],
+    pins: [{ object: 'carriage', vertex: 0, start: 0, end: 0.24999999 }],
+    hz: 4,
+    toleranceMm: 0.01,
+  }
+  assert.ok((await auditGlbTrajectory(turn, bytes, options)).passed)
+  const strict = { ...options, kinematics: { maxSpeedMmS: 5, maxAccelerationMmS2: 31 } }
+  const audit = await auditGlbTrajectory(turn, bytes, strict)
+  assert.deepEqual(audit, await auditGlbTrajectory(turn, bytes, strict, wasm))
+  assert.equal(audit.passed, false)
+  assert.equal(audit.contacts[0].passed, true)
+  const rates = audit.results[0].kinematics!
+  assert.equal(rates.velocityMmS.source.value, 4)
+  assert.equal(rates.accelerationMmS2.source.value, 32)
+  assert.equal(rates.accelerationMmS2.source.time, 0.5)
+  assert.ok(rates.accelerationMmS2.error.value < 1e-5)
+  const search = await optimizeMotion(turn, { trajectory: strict, candidates: [4], maxRefinements: 3 })
+  assert.equal(search.selected, null)
+  assert.equal(search.results.length, 1)
+})
+
+test('a velocity mismatch can reject a visually close bake and insert a missing source pose', async () => {
+  const pulse = evaluate({
+    ...frame.scene,
+    animation: {
+      duration: 1,
+      loop: false,
+      tracks: [
+        {
+          target: 'parts.carriage.position',
+          keys: [
+            [0, 0],
+            [0.5, 1],
+            [1, 1],
+          ].map(([time, x]) => ({ time, value: [x, 0, 0] })),
+        },
+      ],
+    },
+  })
+  const path = {
+    objects: ['carriage'],
+    hz: 4,
+    toleranceMm: 1,
+    kinematics: { maxVelocityErrorMmS: 0.1, maxAccelerationErrorMmS2: 0.1 },
+  }
+  const search = await optimizeMotion(pulse, { trajectory: path, candidates: [1], maxRefinements: 1 })
+  assert.equal(search.results[0].passed, false)
+  assert.deepEqual(search.selected?.options.motion.extraTimes, [0.5])
+  assert.deepEqual(
+    search,
+    await optimizeMotion(pulse, { trajectory: path, candidates: [1], maxRefinements: 1 }, wasm),
+  )
+})

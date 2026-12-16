@@ -434,7 +434,7 @@ const search = await optimizeMotion(frame, {
 if (search.selected) console.log(search.selected.options.motion)
 ```
 
-The optimizer tries the regular grids first. A retry first tries the self-contact witness time or the midpoint of an unresolved face interval. Otherwise it adds one time from a measured clearance violation, failed pin, peak vertex error or unresolved clearance interval, in that priority order. For example, a missing swing apex uses the source peak height time. A foot dipping below the anchor uses the continuous violation time when available, then the sampled peak drop time. Rust reports these times as `riseTime` and `dropTime` separately from the largest overall displacement at `worstTime`. Source pin failures stop refinement because inserting keys cannot repair the reference.
+The optimizer tries the regular grids first. A retry first tries the self-contact witness time or the midpoint of an unresolved face interval. Otherwise it adds one time from a measured clearance violation, failed pin, velocity or acceleration failure, peak vertex error or unresolved clearance interval, in that priority order. For example, a missing swing apex uses the source peak height time. A foot dipping below the anchor uses the continuous violation time when available, then the sampled peak drop time. Rust reports these times as `riseTime` and `dropTime` separately from the largest overall displacement at `worstTime`. Source pin failures stop refinement because inserting keys cannot repair the reference.
 
 Each retry samples the original source, bakes the entire clip and runs all requested checks again. Geometry and support remain acceptance checks. They do not trigger additional keys on their own. The results include failed attempts. Expect additional compute time. The optimizer selects the smallest passing file among those tried. A passing result only covers the specified checks.
 
@@ -461,6 +461,29 @@ Use matching mesh names, vertex ordering and duration. Supply the same simulatio
 The comparison supports 128 objects, 4,096 times, 76,800 object poses and 64 million vertex samples per candidate. Deforming sources have a combined limit of two million vertex samples. The delivery allows 128 morph targets per mesh and two million target vertices across selected objects. Select just the affected parts when revising dense assets.
 
 Run `node --import tsx --test tests/world-rig.test.ts` to reproduce the [moving parent example](../tests/world-rig.test.ts). At 32 Hz the 4 fps bake drifts 0.0414 mm. The optimizer chooses 16 fps at a 0.01 mm tolerance, with 0.00272 mm peak error. The test also compares the worst time and distance with Three.js playback for both interpolation modes. These figures measure export fidelity on a small rig. They do not measure anatomical realism.
+
+### Check speed and acceleration
+
+Use `kinematics: {}` in `audit_trajectory`, the trajectory input of `optimize_motion` or `balance_export`, or directly in `fit_contacts`. Start by measuring a reference clip. Set limits appropriate to its scale and intended movement. The following limits illustrate the API for a small animated part.
+
+```ts
+const trajectory = {
+  objects: ['carriage'], hz: 96, toleranceMm: 0.2,
+  kinematics: {
+    maxSpeedMmS: 250, maxAccelerationMmS2: 5000,
+    maxVelocityErrorMmS: 10, maxAccelerationErrorMmS2: 500,
+  },
+}
+const report = await studio.call('audit_trajectory', {
+  revision, ...trajectory, motion: { fps: 48 }, shot: false,
+})
+```
+
+Rust measures all vertices in world space after deformation, up to one million per object. Each object's `kinematics` includes `velocityMmS` and `accelerationMmS2`. Each reports peak magnitude, time and vertex for `source`, `delivered` and their vector difference in `error`. Opposite directions at equal speed give a nonzero velocity error. Absolute limits apply to both clips. A source limit failure precludes local export retries. Delivery and error failures can guide `maxRefinements`.
+
+With this option enabled the regular grid divides the clip into at least two equal intervals, rounding the requested interval count up. Use the reported effective `hz` to compare runs. Velocity uses successive positions and reports the interval end. Acceleration uses successive velocities and reports their shared boundary. Extra key and pin samples still count toward geometry and contact checks. They stay out of the differences to avoid artificial spikes from nearly coincident times.
+
+These estimates depend on sampling rate. Short excursions may be missed, STEP jumps can produce large differences, and no estimate spans the loop seam. A peak alone does not establish physical plausibility. In the [walking regression](../benchmarks/walk-repair/walk-repair.json), the right sole’s peak sampled source acceleration fell from 9,216 to about 4,083 mm/s² at 96 Hz after repairing the injected slips.
 
 ### Check a planted vertex
 

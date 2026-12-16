@@ -68,6 +68,18 @@ function refinementTime(
 ) {
   const used = new Set(times.map(Math.fround))
   if (path?.contacts.some((c) => !c.source.passed)) return
+  const rates = path?.results.flatMap((r) => (r.kinematics ? [r.kinematics] : [])) ?? []
+  const motionTimes: number[] = []
+  for (const { velocityMmS, accelerationMmS2, hz } of rates) {
+    for (const measure of [accelerationMmS2, velocityMmS]) {
+      if (!measure.source.passed) return
+      for (const peak of [measure.error, measure.delivered]) {
+        if (peak.passed) continue
+        motionTimes.push(peak.time, peak.time - 1 / hz)
+        if (measure === accelerationMmS2) motionTimes.push(peak.time + 1 / hz)
+      }
+    }
+  }
   const intervals = report?.continuous?.results ?? []
   const errors =
     path?.results.filter((r) => r.failures).sort((a, b) => b.maxErrorMm - a.maxErrorMm) ?? []
@@ -87,6 +99,7 @@ function refinementTime(
             ? c.delivered.dropTime
             : c.source.riseTime,
       ) ?? []),
+    ...motionTimes.filter((t) => t > 0 && t < times.at(-1)!),
     ...errors.map((r) => r.worstTime),
     ...intervals.filter((r) => r.status === 'unresolved').map((r) => r.witness?.sample),
   ]
@@ -195,6 +208,9 @@ export async function optimizeMotion(
             passed: path.passed,
             sampleCount: path.sampleCount,
             worst,
+            ...(trajectory?.kinematics && {
+              kinematics: path.results.map(({ object, kinematics }) => ({ object, ...kinematics })),
+            }),
             ...(holds.length > 0 && {
               holds: {
                 count: holds.length,

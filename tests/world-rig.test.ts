@@ -736,6 +736,15 @@ test('one repair handles three planted poses and verifies both authored swings',
     options,
   )
   assert.equal(stable.status, 'stable')
+  const strict = { ...options, kinematics: { maxAccelerationMmS2: 1 } }
+  const abrupt = await fitContacts(frame, strict)
+  assert.equal(abrupt.status, 'failed')
+  assert.equal(abrupt.changes, null)
+  assert.equal(abrupt.after.firstFailure, null)
+  const rates = abrupt.after.geometry[0].kinematics!
+  assert.equal(rates.passed, false)
+  assert.equal(rates.accelerationMmS2.source.passed, false)
+  assert.deepEqual(abrupt, await fitContacts(frame, strict, wasm))
   for (const apex of [0.2, -0.1]) {
     const blocked = await fitContacts(walk(apex), options)
     assert.equal(blocked.status, 'failed')

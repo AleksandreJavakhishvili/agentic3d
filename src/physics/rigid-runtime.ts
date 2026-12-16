@@ -35,6 +35,7 @@ type FixedKernel =
   | 'mesh_drift_v1'
   | 'trajectory_v1'
   | 'trajectory_v2'
+  | 'trajectory_v3'
   | 'morph_v1'
   | 'playback_v1'
   | 'pin_source_v1'

@@ -16,6 +16,17 @@ export const trajectoryShape = {
     .min(1)
     .max(128)
     .refine((ids) => new Set(ids).size === ids.length, 'Select distinct objects'),
+  kinematics: z
+    .strictObject({
+      maxSpeedMmS: z.number().nonnegative().optional(),
+      maxAccelerationMmS2: z.number().nonnegative().optional(),
+      maxVelocityErrorMmS: z.number().nonnegative().optional(),
+      maxAccelerationErrorMmS2: z.number().nonnegative().optional(),
+    })
+    .optional()
+    .describe(
+      'Measure world vertex speed and acceleration at uniform intervals. Absolute limits apply to source and playback. Error limits compare vectors.',
+    ),
   pinSubdivisions: z
     .int()
     .min(2)
@@ -69,7 +80,12 @@ const options = z.strictObject({
 
 function comparisonTimes(scene: Frame['scene'], end: number, settings: z.output<typeof options>) {
   const { objects, pins = [], pinSubdivisions = 4, hz, ...capture } = settings
-  const grid = new Set(sampleTimes(end, hz))
+  // Use equal intervals for differences, including the final interval.
+  const steps = Math.max(2, Math.ceil(end * hz))
+  const uniform = settings.kinematics
+    ? Array.from({ length: steps + 1 }, (_, i) => (i === steps ? end : end * (i / steps)))
+    : undefined
+  const grid = new Set(uniform ?? sampleTimes(end, hz))
   for (const pin of pins) {
     if (!objects.includes(pin.object)) throw Error('Select pinned object: ' + pin.object)
     if (pin.start >= pin.end || pin.end > end) throw Error('Invalid pin interval: ' + pin.object)
@@ -85,7 +101,7 @@ function comparisonTimes(scene: Frame['scene'], end: number, settings: z.output<
   // Generated times can differ from a regular sample by one rounding
   // error. Keep exact authored keys and contact boundaries unchanged.
   function probe(time: number) {
-    const regular = Math.round(time * hz) / hz
+    const regular = uniform?.[Math.round((time / end) * steps)] ?? Math.round(time * hz) / hz
     if (grid.has(regular) && Math.abs(time - regular) <= 4 * Number.EPSILON * Math.max(1, time)) return
     add(time)
   }
@@ -133,7 +149,37 @@ function comparisonTimes(scene: Frame['scene'], end: number, settings: z.output<
   const times = [...grid].sort((a, b) => a - b)
   if (times.length > 4096 || times.length * objects.length > 76800)
     throw Error('Too many source comparison poses')
-  return times
+  const indices = new Map(times.map((t, i) => [t, i]))
+  return { times, uniformIndices: uniform?.map((time) => indices.get(time)!) }
+}
+
+type Limits = NonNullable<z.output<typeof options>['kinematics']>
+function readRates(
+  packet: Float64Array,
+  offset: number,
+  times: number[],
+  indices: number[],
+  limits: Limits,
+) {
+  function peak(index: number, limit?: number) {
+    const at = offset + 3 * index
+    const [value, step, vertex] = packet.subarray(at, at + 3)
+    return { value, time: times[step], vertex, passed: limit === undefined || value <= limit }
+  }
+  function measure(index: number, maximum?: number, errorLimit?: number) {
+    const source = peak(index, maximum)
+    const delivered = peak(index + 1, maximum)
+    const error = peak(index + 2, errorLimit)
+    return { source, delivered, error, passed: source.passed && delivered.passed && error.passed }
+  }
+  const velocityMmS = measure(0, limits.maxSpeedMmS, limits.maxVelocityErrorMmS)
+  const accelerationMmS2 = measure(3, limits.maxAccelerationMmS2, limits.maxAccelerationErrorMmS2)
+  return {
+    passed: velocityMmS.passed && accelerationMmS2.passed,
+    hz: (indices.length - 1) / times.at(-1)!,
+    velocityMmS,
+    accelerationMmS2,
+  }
 }
 
 // Prepare once so every candidate is judged against the same source poses.
@@ -143,7 +189,8 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
   const capture = { replay, simulation }
   const { scene } = frame
   const end = bakeSettings(scene, { duration }, capture).duration
-  const times = comparisonTimes(scene, end, settings)
+  const { times, uniformIndices } = comparisonTimes(scene, end, settings)
+  const header = uniformIndices ? [end, uniformIndices.length, ...uniformIndices] : []
   let remaining = 64_000_000
   let dynamicBudget = 2_000_000
   const sources = objects.map((name) => {
@@ -151,6 +198,8 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
       throw Error('Expected a visible rigid or deforming source mesh: ' + name)
     const mesh = frame.model.objects[name].mesh
     const positions = frame.model.meshes[mesh].positions
+    if (uniformIndices && positions.length > 3_000_000)
+      throw Error('Kinematics supports up to one million vertices per object')
     remaining -= (positions.length / 3) * times.length
     if (remaining < 0) throw Error('Trajectory exceeds 64 million vertex samples')
     const dynamic = deforms(scene, name)
@@ -298,7 +347,8 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
       const delivered = poses[0].model
       const points = delivered.meshes[delivered.objects[name].mesh].positions
       if (points.length !== positions.length) throw Error('Vertex count changed: ' + name)
-      const offset = 3 + 2 * positions.length
+      const base = 3 + header.length
+      const offset = base + 2 * positions.length
       const morph = clip.morphs.get(name)
       const suffix: ArrayLike<number>[] = []
       if (sampled || morph || constraints.length)
@@ -323,7 +373,7 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
         ])
       let cursor = offset + times.length * 32
       const task = fixedBatch(
-        'trajectory_v2',
+        uniformIndices ? 'trajectory_v3' : 'trajectory_v2',
         suffix.reduce((size, chunk) => size + chunk.length, cursor),
         module,
       )
@@ -332,8 +382,9 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
         cursor += chunk.length
       }
       task.packet.set([positions.length / 3, times.length, toleranceMm])
-      task.packet.set(sampled?.subarray(0, positions.length) ?? positions, 3)
-      task.packet.set(points, 3 + positions.length)
+      task.packet.set(header, 3)
+      task.packet.set(sampled?.subarray(0, positions.length) ?? positions, base)
+      task.packet.set(points, base + positions.length)
       for (const [i, { model }] of poses.entries()) {
         task.packet.set(matrices.subarray(i * 16, i * 16 + 16), offset + i * 32)
         task.packet.set(model.objects[name].matrix, offset + i * 32 + 16)
@@ -358,6 +409,15 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
       }
       results.push({
         object: name,
+        ...(uniformIndices && {
+          kinematics: readRates(
+            task.packet,
+            5 + 14 * constraints.length,
+            times,
+            uniformIndices,
+            settings.kinematics!,
+          ),
+        }),
         maxErrorMm,
         worstTime: times[worst],
         vertex,
@@ -369,7 +429,9 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
       sha256: sha256(bytes),
       sampleCount: times.length,
       toleranceMm,
-      passed: results.every((r) => !r.failures) && contacts.every((c) => c.passed),
+      passed:
+        results.every((r) => !r.failures && r.kinematics?.passed !== false) &&
+        contacts.every((c) => c.passed),
       contacts,
       results,
     }

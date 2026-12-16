@@ -63,6 +63,52 @@
     "geometry": [
       {
         "object": "left_sole",
+        "kinematics": {
+          "passed": true,
+          "hz": 96,
+          "velocityMmS": {
+            "source": {
+              "value": 191.19553145460281,
+              "time": 0.5520833333333334,
+              "vertex": 21,
+              "passed": true
+            },
+            "delivered": {
+              "value": 191.19573942625428,
+              "time": 0.5625,
+              "vertex": 19,
+              "passed": true
+            },
+            "error": {
+              "value": 18.248391427969615,
+              "time": 0.71875,
+              "vertex": 42,
+              "passed": true
+            },
+            "passed": true
+          },
+          "accelerationMmS2": {
+            "source": {
+              "value": 4082.737500000105,
+              "time": 0.5625,
+              "vertex": 0,
+              "passed": true
+            },
+            "delivered": {
+              "value": 4082.7519404926725,
+              "time": 0.5625,
+              "vertex": 0,
+              "passed": true
+            },
+            "error": {
+              "value": 3503.6575359055987,
+              "time": 0.71875,
+              "vertex": 42,
+              "passed": true
+            },
+            "passed": true
+          }
+        },
         "maxErrorMm": 0.21285343749183908,
         "worstTime": 0.3671875,
         "vertex": 52,
@@ -71,6 +117,52 @@
       },
       {
         "object": "left_leg",
+        "kinematics": {
+          "passed": true,
+          "hz": 96,
+          "velocityMmS": {
+            "source": {
+              "value": 191.19553145460213,
+              "time": 0.5833333333333334,
+              "vertex": 22,
+              "passed": true
+            },
+            "delivered": {
+              "value": 191.19570556366187,
+              "time": 0.5729166666666666,
+              "vertex": 0,
+              "passed": true
+            },
+            "error": {
+              "value": 18.24891167858814,
+              "time": 0.40625,
+              "vertex": 48,
+              "passed": true
+            },
+            "passed": true
+          },
+          "accelerationMmS2": {
+            "source": {
+              "value": 4286.136564697314,
+              "time": 0.5625,
+              "vertex": 150,
+              "passed": true
+            },
+            "delivered": {
+              "value": 4307.141201761352,
+              "time": 0.5625,
+              "vertex": 150,
+              "passed": true
+            },
+            "error": {
+              "value": 3503.766772424589,
+              "time": 0.40625,
+              "vertex": 48,
+              "passed": true
+            },
+            "passed": true
+          }
+        },
         "maxErrorMm": 0.2173552951478837,
         "worstTime": 0.3671875,
         "vertex": 553,
@@ -79,6 +171,52 @@
       },
       {
         "object": "left_boot",
+        "kinematics": {
+          "passed": true,
+          "hz": 96,
+          "velocityMmS": {
+            "source": {
+              "value": 191.19553145460281,
+              "time": 0.5520833333333334,
+              "vertex": 18,
+              "passed": true
+            },
+            "delivered": {
+              "value": 191.1957526816342,
+              "time": 0.5625,
+              "vertex": 312,
+              "passed": true
+            },
+            "error": {
+              "value": 18.24847819188814,
+              "time": 0.71875,
+              "vertex": 16,
+              "passed": true
+            },
+            "passed": true
+          },
+          "accelerationMmS2": {
+            "source": {
+              "value": 4082.737499999974,
+              "time": 0.5625,
+              "vertex": 0,
+              "passed": true
+            },
+            "delivered": {
+              "value": 4082.7431514432355,
+              "time": 0.5625,
+              "vertex": 29,
+              "passed": true
+            },
+            "error": {
+              "value": 3503.657535905968,
+              "time": 0.71875,
+              "vertex": 16,
+              "passed": true
+            },
+            "passed": true
+          }
+        },
         "maxErrorMm": 0.21285494709576577,
         "worstTime": 0.3671875,
         "vertex": 65,
@@ -87,6 +225,52 @@
       },
       {
         "object": "right_sole",
+        "kinematics": {
+          "passed": true,
+          "hz": 96,
+          "velocityMmS": {
+            "source": {
+              "value": 191.19553145460281,
+              "time": 1.5416666666666667,
+              "vertex": 3,
+              "passed": true
+            },
+            "delivered": {
+              "value": 191.1952805531899,
+              "time": 1.5729166666666667,
+              "vertex": 4,
+              "passed": true
+            },
+            "error": {
+              "value": 18.24861086748715,
+              "time": 1.7291666666666667,
+              "vertex": 19,
+              "passed": true
+            },
+            "passed": true
+          },
+          "accelerationMmS2": {
+            "source": {
+              "value": 9216.000000000131,
+              "time": 1.9375,
+              "vertex": 22,
+              "passed": true
+            },
+            "delivered": {
+              "value": 9215.985717816802,
+              "time": 1.9375,
+              "vertex": 10,
+              "passed": true
+            },
+            "error": {
+              "value": 3503.644170535293,
+              "time": 1.40625,
+              "vertex": 32,
+              "passed": true
+            },
+            "passed": true
+          }
+        },
         "maxErrorMm": 0.21285512274967008,
         "worstTime": 1.7578125,
         "vertex": 32,
@@ -95,6 +279,52 @@
       },
       {
         "object": "right_leg",
+        "kinematics": {
+          "passed": true,
+          "hz": 96,
+          "velocityMmS": {
+            "source": {
+              "value": 196.07756258075463,
+              "time": 1.5,
+              "vertex": 581,
+              "passed": true
+            },
+            "delivered": {
+              "value": 195.28064580625335,
+              "time": 1.5104166666666667,
+              "vertex": 553,
+              "passed": true
+            },
+            "error": {
+              "value": 21.239488174219332,
+              "time": 1.375,
+              "vertex": 608,
+              "passed": true
+            },
+            "passed": true
+          },
+          "accelerationMmS2": {
+            "source": {
+              "value": 9216.000000000065,
+              "time": 1.9375,
+              "vertex": 3,
+              "passed": true
+            },
+            "delivered": {
+              "value": 9215.982421908531,
+              "time": 1.9375,
+              "vertex": 0,
+              "passed": true
+            },
+            "error": {
+              "value": 4077.9271671123583,
+              "time": 1.3645833333333333,
+              "vertex": 608,
+              "passed": true
+            },
+            "passed": true
+          }
+        },
         "maxErrorMm": 0.27698658751365995,
         "worstTime": 1.3671875,
         "vertex": 608,
@@ -103,6 +333,52 @@
       },
       {
         "object": "right_boot",
+        "kinematics": {
+          "passed": true,
+          "hz": 96,
+          "velocityMmS": {
+            "source": {
+              "value": 191.1955314546035,
+              "time": 1.5416666666666667,
+              "vertex": 30,
+              "passed": true
+            },
+            "delivered": {
+              "value": 191.19528054487571,
+              "time": 1.5729166666666667,
+              "vertex": 15,
+              "passed": true
+            },
+            "error": {
+              "value": 18.2489470367708,
+              "time": 1.7291666666666667,
+              "vertex": 239,
+              "passed": true
+            },
+            "passed": true
+          },
+          "accelerationMmS2": {
+            "source": {
+              "value": 9216.000000000262,
+              "time": 1.9375,
+              "vertex": 56,
+              "passed": true
+            },
+            "delivered": {
+              "value": 9215.980224663703,
+              "time": 1.9375,
+              "vertex": 0,
+              "passed": true
+            },
+            "error": {
+              "value": 3503.644170621471,
+              "time": 1.71875,
+              "vertex": 239,
+              "passed": true
+            },
+            "passed": true
+          }
+        },
         "maxErrorMm": 0.21286027495629684,
         "worstTime": 1.3671875,
         "vertex": 65,
@@ -2318,6 +2594,52 @@
     "geometry": [
       {
         "object": "left_sole",
+        "kinematics": {
+          "passed": true,
+          "hz": 96,
+          "velocityMmS": {
+            "source": {
+              "value": 191.19553145460281,
+              "time": 0.5520833333333334,
+              "vertex": 21,
+              "passed": true
+            },
+            "delivered": {
+              "value": 191.19573942625428,
+              "time": 0.5625,
+              "vertex": 19,
+              "passed": true
+            },
+            "error": {
+              "value": 18.248391427969615,
+              "time": 0.71875,
+              "vertex": 42,
+              "passed": true
+            },
+            "passed": true
+          },
+          "accelerationMmS2": {
+            "source": {
+              "value": 4082.737500000105,
+              "time": 0.5625,
+              "vertex": 0,
+              "passed": true
+            },
+            "delivered": {
+              "value": 4082.7519404926725,
+              "time": 0.5625,
+              "vertex": 0,
+              "passed": true
+            },
+            "error": {
+              "value": 3503.6575359055987,
+              "time": 0.71875,
+              "vertex": 42,
+              "passed": true
+            },
+            "passed": true
+          }
+        },
         "maxErrorMm": 0.21285343749183908,
         "worstTime": 0.3671875,
         "vertex": 52,
@@ -2326,6 +2648,52 @@
       },
       {
         "object": "left_leg",
+        "kinematics": {
+          "passed": true,
+          "hz": 96,
+          "velocityMmS": {
+            "source": {
+              "value": 191.19553145460213,
+              "time": 0.5833333333333334,
+              "vertex": 22,
+              "passed": true
+            },
+            "delivered": {
+              "value": 191.19570556366187,
+              "time": 0.5729166666666666,
+              "vertex": 0,
+              "passed": true
+            },
+            "error": {
+              "value": 18.24891167858814,
+              "time": 0.40625,
+              "vertex": 48,
+              "passed": true
+            },
+            "passed": true
+          },
+          "accelerationMmS2": {
+            "source": {
+              "value": 4286.136564697314,
+              "time": 0.5625,
+              "vertex": 150,
+              "passed": true
+            },
+            "delivered": {
+              "value": 4307.141201761352,
+              "time": 0.5625,
+              "vertex": 150,
+              "passed": true
+            },
+            "error": {
+              "value": 3503.766772424589,
+              "time": 0.40625,
+              "vertex": 48,
+              "passed": true
+            },
+            "passed": true
+          }
+        },
         "maxErrorMm": 0.2173552951478837,
         "worstTime": 0.3671875,
         "vertex": 553,
@@ -2334,6 +2702,52 @@
       },
       {
         "object": "left_boot",
+        "kinematics": {
+          "passed": true,
+          "hz": 96,
+          "velocityMmS": {
+            "source": {
+              "value": 191.19553145460281,
+              "time": 0.5520833333333334,
+              "vertex": 18,
+              "passed": true
+            },
+            "delivered": {
+              "value": 191.1957526816342,
+              "time": 0.5625,
+              "vertex": 312,
+              "passed": true
+            },
+            "error": {
+              "value": 18.24847819188814,
+              "time": 0.71875,
+              "vertex": 16,
+              "passed": true
+            },
+            "passed": true
+          },
+          "accelerationMmS2": {
+            "source": {
+              "value": 4082.737499999974,
+              "time": 0.5625,
+              "vertex": 0,
+              "passed": true
+            },
+            "delivered": {
+              "value": 4082.7431514432355,
+              "time": 0.5625,
+              "vertex": 29,
+              "passed": true
+            },
+            "error": {
+              "value": 3503.657535905968,
+              "time": 0.71875,
+              "vertex": 16,
+              "passed": true
+            },
+            "passed": true
+          }
+        },
         "maxErrorMm": 0.21285494709576577,
         "worstTime": 0.3671875,
         "vertex": 65,
@@ -2342,6 +2756,52 @@
       },
       {
         "object": "right_sole",
+        "kinematics": {
+          "passed": true,
+          "hz": 96,
+          "velocityMmS": {
+            "source": {
+              "value": 191.19553145460281,
+              "time": 1.5416666666666667,
+              "vertex": 3,
+              "passed": true
+            },
+            "delivered": {
+              "value": 191.1952805531899,
+              "time": 1.5729166666666667,
+              "vertex": 4,
+              "passed": true
+            },
+            "error": {
+              "value": 18.24861086748715,
+              "time": 1.7291666666666667,
+              "vertex": 19,
+              "passed": true
+            },
+            "passed": true
+          },
+          "accelerationMmS2": {
+            "source": {
+              "value": 4082.737500000105,
+              "time": 1.5625,
+              "vertex": 0,
+              "passed": true
+            },
+            "delivered": {
+              "value": 4082.7402597266296,
+              "time": 1.5625,
+              "vertex": 0,
+              "passed": true
+            },
+            "error": {
+              "value": 3503.644170535293,
+              "time": 1.40625,
+              "vertex": 32,
+              "passed": true
+            },
+            "passed": true
+          }
+        },
         "maxErrorMm": 0.21285512274967008,
         "worstTime": 1.7578125,
         "vertex": 32,
@@ -2350,6 +2810,52 @@
       },
       {
         "object": "right_leg",
+        "kinematics": {
+          "passed": true,
+          "hz": 96,
+          "velocityMmS": {
+            "source": {
+              "value": 196.07756258075463,
+              "time": 1.5,
+              "vertex": 581,
+              "passed": true
+            },
+            "delivered": {
+              "value": 195.28064580625335,
+              "time": 1.5104166666666667,
+              "vertex": 553,
+              "passed": true
+            },
+            "error": {
+              "value": 21.239488174219332,
+              "time": 1.375,
+              "vertex": 608,
+              "passed": true
+            },
+            "passed": true
+          },
+          "accelerationMmS2": {
+            "source": {
+              "value": 4268.915691513261,
+              "time": 1.5625,
+              "vertex": 118,
+              "passed": true
+            },
+            "delivered": {
+              "value": 4457.613786059201,
+              "time": 1.3333333333333333,
+              "vertex": 607,
+              "passed": true
+            },
+            "error": {
+              "value": 4077.9271671123583,
+              "time": 1.3645833333333333,
+              "vertex": 608,
+              "passed": true
+            },
+            "passed": true
+          }
+        },
         "maxErrorMm": 0.27698658751365995,
         "worstTime": 1.3671875,
         "vertex": 608,
@@ -2358,6 +2864,52 @@
       },
       {
         "object": "right_boot",
+        "kinematics": {
+          "passed": true,
+          "hz": 96,
+          "velocityMmS": {
+            "source": {
+              "value": 191.1955314546035,
+              "time": 1.5416666666666667,
+              "vertex": 30,
+              "passed": true
+            },
+            "delivered": {
+              "value": 191.19528054487571,
+              "time": 1.5729166666666667,
+              "vertex": 15,
+              "passed": true
+            },
+            "error": {
+              "value": 18.2489470367708,
+              "time": 1.7291666666666667,
+              "vertex": 239,
+              "passed": true
+            },
+            "passed": true
+          },
+          "accelerationMmS2": {
+            "source": {
+              "value": 4082.737499999974,
+              "time": 1.5625,
+              "vertex": 0,
+              "passed": true
+            },
+            "delivered": {
+              "value": 4082.7314706470115,
+              "time": 1.5625,
+              "vertex": 62,
+              "passed": true
+            },
+            "error": {
+              "value": 3503.644170621471,
+              "time": 1.71875,
+              "vertex": 239,
+              "passed": true
+            },
+            "passed": true
+          }
+        },
         "maxErrorMm": 0.21286027495629684,
         "worstTime": 1.3671875,
         "vertex": 65,

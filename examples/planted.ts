@@ -366,6 +366,7 @@ for (const { object, followers, swings } of walkSettings.groups) {
 }
 const holdRepair = await fitContacts(evaluate(slidingWalk), {
   ...walkSettings,
+  kinematics: {},
   groups: walkSettings.groups.map((g) => ({ ...g, hold })),
 })
 writeFileSync(join(dir, 'walk-repair.json'), JSON.stringify(holdRepair, null, 2))
