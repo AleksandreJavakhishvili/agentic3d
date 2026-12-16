@@ -39,13 +39,13 @@ Choose Agentic3D when an agent needs to carry a project from modeling through [c
 
 ### Native Rust export
 
-One paired test on an Apple M5 Max exported 512 named boxes. The Rust server exposes only static assembly export. The Node source server loads the full command registry. Sculta returns more diagnostics. All three passed the same geometry checks.
+One paired test on an Apple M5 Max exported 512 named boxes. The Rust server exposes seven tools, including versioned assembly edits. Inline export leaves SQLite unopened. The Node source server loads the full command registry. Sculta returns more diagnostics. All three passed the same geometry checks.
 
 | Median | Agentic3D Rust | Agentic3D Node source | Sculta |
 |---|---:|---:|---:|
-| Cold start + export | 4.39 ms | 402.16 ms | 13.27 ms |
-| Running server + export | 1.21 ms | 2.78 ms | 7.94 ms |
-| Cold peak RSS | 3.28 MiB | 160.39 MiB | 9.87 MiB |
+| Cold start + export | 4.71 ms | 397.34 ms | 12.92 ms |
+| Running server + export | 1.22 ms | 2.55 ms | 7.68 ms |
+| Cold peak RSS | 3.72 MiB | 159.87 MiB | 9.77 MiB |
 | GLB size | 57,916 bytes | 40,524 bytes | 133,968 bytes |
 
 [Measurements and reproduction steps](docs/COMPARISON.md#native-assembly-export). For procedural modeling, try the [editable flange](examples/flange.json) and [hole patterns with clearance checks](docs/MODELING.md#perforated-plates) through the full host.
