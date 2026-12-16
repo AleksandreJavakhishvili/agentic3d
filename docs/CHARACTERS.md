@@ -522,11 +522,37 @@ if (preview.status === 'corrected') {
 }
 ```
 
-Rust builds local and world frames from two independent directions, aligns their axes, then uses the mean offset across anchors to locate the tip. The maximum residual checks consistency. Followers receive the same world target and orientation. Only include meshes sharing the same anatomical pivot and bind axes. Existing target or tip rotation tracks cause an error.
+Rust builds local and world frames from two independent directions, aligns their axes, then uses the mean offset across anchors to locate the tip. The maximum residual checks consistency. Followers receive the same world target and orientation. Only include meshes sharing the same anatomical pivot and bind axes. For existing target or tip rotation tracks, specify a hold window as described below.
 
-The preview checks contact and trajectory fidelity on a GLB with shot metadata disabled. A proposed change must also pass sampled skin determinant and per-mesh self-contact checks. There is a limit of 600 uniform skin samples. The trajectory grid additionally checks authored key times and the contact midpoint. Separate meshes can still intersect. No changes are returned for stable input, inconsistent anchors, failed playback checks or invalid sampled deformation. A coarse bake may require a higher fps. Unreachable poses raise errors.
+The preview checks contact and trajectory fidelity on a GLB with shot metadata disabled. A proposed change must also pass sampled skin determinant and per-mesh self-contact checks. The skin check allows 600 times including uniform samples, stance boundaries, swing keys and repair times. The trajectory grid additionally checks authored key times and the contact midpoint. Separate meshes can still intersect. No changes are returned for stable input, inconsistent anchors, failed playback checks or invalid sampled deformation. A coarse bake may require a higher fps. Unreachable poses raise errors.
 
 The planted example removes both ankle orientation constraints, recovers the poses from the sole rims and exports `sliding.glb`, `repaired.glb` and `contact-repair.json`. The report includes hashes, worst contact drift, per-object export errors and the proposed edits. This exercise uses known fixed anchors. For alternating contacts, add a swing schedule as described below.
+
+### Repair part of an animated stance
+
+Use a group with `hold` when a hand or foot should remain planted for part of an existing animation. Supply the full animation duration and a world-target rig with explicit tip orientation, either a fixed rotation or a track. Each rig can appear once per call. Keep `swings` empty for that group. The following example uses the left sole after it lands in [the walking scene](../examples/planted.ts).
+
+```ts
+const preview = await studio.call('fit_contacts', {
+  revision,
+  groups: [{
+    object: 'left_sole',
+    followers: ['left_leg', 'left_boot'],
+    hold: { start: 0.875, end: 2 },
+    anchors: [
+      { vertex: 0, anchorMm: [-14, -75, 0] },
+      { vertex: 7, anchorMm: [-48, -25, 0] },
+      { vertex: 14, anchorMm: [-82, -75, 0] },
+      { vertex: 21, anchorMm: [-48, -125, 0] },
+    ],
+  }],
+  motion: { fps: 48 }, hz: 96, contactToleranceMm: 0.001,
+})
+```
+
+The fitter uses the measured source slip time to find the contributing position and rotation keys. It fits those keys and the hold boundaries to the anchors, then checks the new clip. It preserves existing keys outside the hold. Interpolation from adjacent keys into and out of the hold can change, so review those transitions. `repairs[].sample` uses playback seconds. `authoredTimes` lists changed control times before timing delays. The fitter tries up to eight passes and returns changes only after verification. A delivery-only failure leaves the controls untouched. Try a finer bake in that case.
+
+The [walking regression](../benchmarks/walk-repair/walk-repair.json) injects 3 mm of lateral slip at 1.375 seconds. It checks 28 sole points across 276 comparison times. Peak sampled drift in the repaired GLB is below 0.000007 mm. The example also checks the repaired file with `auditGlbSupport` at 96 Hz. Run the planted example above to generate `walk-repair.json` and `walk-repaired.glb`.
 
 ### Steer a pinned limb around an obstacle
 

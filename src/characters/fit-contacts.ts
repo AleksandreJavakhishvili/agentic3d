@@ -1,4 +1,5 @@
-import { sourceTime } from '../animation-clock.js'
+import { trackBasis } from '../animation.js'
+import { playbackTime, sourceTime, timeWindow } from '../animation-clock.js'
 import { z } from 'zod'
 import { id } from '../id.js'
 import { sampleTimes } from '../clip.js'
@@ -26,6 +27,11 @@ const group = z.strictObject({
   object: id,
   followers: z.array(id).max(32).default([]).describe('Other rigs sharing this tip and bind axes.'),
   anchors: anchorList,
+  hold: timeWindow
+    .optional()
+    .describe(
+      'Repair existing world controls only during this stance in playback seconds. Use separately from swings.',
+    ),
   swings: z
     .array(
       z.strictObject({
@@ -45,6 +51,7 @@ export const fitContactsShape = {
   groups: z.array(group).min(1).max(32),
   motion: bakeSchema,
   hz: trajectoryShape.hz,
+  pinSubdivisions: trajectoryShape.pinSubdivisions,
   toleranceMm: trajectoryShape.toleranceMm,
   contactToleranceMm: z.number().positive().default(0.05),
 }
@@ -92,20 +99,92 @@ function swingKeys(
   return keys
 }
 
+type Animation = NonNullable<Frame['scene']['animation']>
+type Hold = z.output<typeof timeWindow>
+
+// Replace only the controls contributing to a measured slip. Clip their
+// influence to the stance by inserting boundary keys, preserving all
+// authored keys outside it and each channel's interpolation.
+function repairHold(
+  animation: Animation,
+  frame: Frame,
+  names: string[],
+  pose: ReturnType<typeof solve>,
+  hold: Hold,
+  sample: number,
+) {
+  const time = sourceTime(animation, sample)
+  const edited = new Set<number>()
+  for (const name of names) {
+    const rig = frame.scene.rigs![name]
+    for (const field of ['target', 'tipRotation'] as const) {
+      const target = 'rigs.' + name + '.' + field
+      const track = animation.tracks.find((t) => t.target === target)
+      if (track?.interpolation === 'bspline') throw Error('Unexpected spline on rig control: ' + target)
+      const rest = rig[field]
+      if (!track && rest?.every((x, i) => Math.abs(x - pose[field][i]) < 1e-12)) continue
+      if (!track && !rest) throw Error('Windowed repair needs explicit world tip orientation: ' + name)
+      const keys: Key[] = track ? track.keys.map((k) => ({ time: k.time, value: k.value as P })) : []
+      // The inverse clock can return the next representable float for an
+      // exact key. Reuse the key when it plays at the requested boundary.
+      const boundary = (seconds: number) =>
+        keys.find((k) => playbackTime(animation, k.time) === seconds)?.time ??
+        sourceTime(animation, seconds)
+      const start = boundary(hold.start)
+      const end = boundary(hold.end)
+      const last = animation.timing?.sourceDuration ?? animation.duration
+      // A track holds its first and last values beyond the authored keys.
+      // Retain those poses when the window cuts through an end segment.
+      if (start > 0 && (!keys.length || keys[0].time >= start))
+        keys.unshift({ time: 0, value: keys[0]?.value ?? rest! })
+      if (end < last && (!keys.length || keys[keys.length - 1].time <= end))
+        keys.push({ time: last, value: keys.at(-1)?.value ?? rest! })
+      const channel = { target, interpolation: track?.interpolation, keys }
+      const selected = new Set([start, end])
+      if (keys.length) {
+        const [a, b] = trackBasis(channel, Math.max(start, Math.min(time, end)))
+        for (const i of [a, b])
+          if (keys[i].time >= start && keys[i].time <= end) selected.add(keys[i].time)
+      }
+      let changed = false
+      for (const t of selected) {
+        const key = keys.find((k) => k.time === t)
+        if (key && key.value.every((x, i) => x === pose[field][i])) continue
+        if (key) key.value = pose[field]
+        else keys.push({ time: t, value: pose[field] })
+        changed = true
+        edited.add(t)
+      }
+      if (!changed) continue
+      keys.sort((a, b) => a.time - b.time)
+      if (track) animation.tracks[animation.tracks.indexOf(track)] = channel
+      else animation.tracks.push(channel)
+    }
+  }
+  return [...edited].sort((a, b) => a - b)
+}
+
 export async function fitContacts(
   frame: Frame,
   input: z.input<typeof schema>,
   module?: WebAssembly.Module,
 ) {
-  const { groups, motion, hz, toleranceMm, contactToleranceMm } = schema.parse(input)
+  const { groups, motion, hz, toleranceMm, contactToleranceMm, pinSubdivisions } = schema.parse(input)
   const { scene } = frame
   const { duration } = bakeSettings(scene, motion)
   if (duration * hz > 599) throw Error('Choose at most 600 skin samples')
   const objects = groups.flatMap((g) => [g.object, ...g.followers])
   if (objects.length > 128 || new Set(objects).size !== objects.length)
     throw Error('Choose up to 128 distinct contact rigs')
+  const holds = groups.filter((g) => g.hold)
+  const windowed = new Set(holds.flatMap((g) => [g.object, ...g.followers]))
   for (const name of objects) {
     if (!Object.hasOwn(scene.rigs ?? {}, name)) throw Error('Missing contact rig: ' + name)
+    if (windowed.has(name)) {
+      if (scene.rigs![name].targetSpace !== 'world')
+        throw Error('Windowed repair needs world targets: ' + name)
+      continue
+    }
     if (
       scene.animation?.tracks.some(
         (t) => t.target === 'rigs.' + name + '.target' || t.target === 'rigs.' + name + '.tipRotation',
@@ -122,7 +201,16 @@ export async function fitContacts(
   const moving = groups.some((g) => g.swings.length)
   if (moving && (!animation || duration !== animation.duration))
     throw Error('Swings require the full authored animation duration')
-  for (const { object, followers, anchors, swings } of groups) {
+  if (holds.length && (!animation || duration !== animation.duration))
+    throw Error('Windowed repair requires the full authored animation duration')
+  const repairs: { object: string; sample: number; authoredTimes: number[] }[] = []
+  for (const { object, followers, anchors, swings, hold } of groups) {
+    if (hold && (swings.length || hold.end > duration))
+      throw Error('Choose a hold within the clip without swings: ' + object)
+    if (hold) {
+      skinTimes.add(hold.start)
+      skinTimes.add(hold.end)
+    }
     const poses = [anchors, ...swings.map((s) => s.anchors)]
     const vertices = new Set(anchors.map((a) => a.vertex))
     if (
@@ -140,9 +228,9 @@ export async function fitContacts(
     const solved = poses.map((anchors) => solve(frame, { object, anchors }, module))
     fits.push(...solved)
     for (const [i, list] of poses.entries()) {
-      const start = i ? swings[i - 1].land : 0
+      const start = i ? swings[i - 1].land : (hold?.start ?? 0)
       const swing = swings[i]
-      const end = swing?.release ?? duration
+      const end = swing?.release ?? hold?.end ?? duration
       if (
         start >= end ||
         end > duration ||
@@ -174,6 +262,7 @@ export async function fitContacts(
       )
     }
     if (pins.length > 256) throw Error('Select up to 256 contact and swing checks')
+    if (hold) continue
     for (const key of keys) skinTimes.add(key.time)
     if (animation?.timing)
       for (const key of [...keys, ...rotations]) key.time = sourceTime(animation, key.time)
@@ -189,14 +278,17 @@ export async function fitContacts(
   if (skinTimes.size > 600) throw Error('Choose at most 600 skin samples including swing keys')
   if (fits.some((f) => f.errorMm > contactToleranceMm))
     return { status: 'inconsistent' as const, fits, changes: null }
-  const changes = { rigs, ...(moving && animation ? { animation: { ...animation, tracks } } : {}) }
+  const changes = {
+    rigs,
+    ...((moving || holds.length) && animation ? { animation: { ...animation, tracks } } : {}),
+  }
   const check = async (f: Frame) => {
     const bytes = await glb(f, { motion, shot: false })
     const selfContact = await auditGlbSelfContact(bytes, { objects }, module)
     const report = await auditGlbTrajectory(
       f,
       bytes,
-      { objects, hz, toleranceMm, pins, duration },
+      { objects, hz, toleranceMm, pins, duration, pinSubdivisions },
       module,
     )
     const worst = (kind: 'source' | 'delivered') => {
@@ -213,21 +305,62 @@ export async function fitContacts(
       source: worst('source'),
       delivered: worst('delivered'),
       geometry: report.results,
+      ...(holds.length && {
+        slips: holds.flatMap(({ object }) => {
+          const pin = report.contacts.find(
+            (c) => c.object === object && (!c.source.passed || c.sourceAtSample?.passed === false),
+          )
+          return pin
+            ? [{ object, sample: pin.source.passed ? pin.sourceAtSample!.sample : pin.source.worstTime }]
+            : []
+        }),
+      }),
       firstFailure: report.contacts.find((c) => !c.passed) ?? null,
       ...(moving && { swings: report.contacts.filter((c) => c.minRiseMm) }),
     }
   }
   const before = await check(frame)
   if (before.passed) return { status: 'stable' as const, before, fits, changes: null }
-  const candidate = evaluate(patch(scene, changes))
-  const after = await check(candidate)
-  if (!after.passed) return { status: 'failed' as const, before, after, fits, changes: null }
+  let candidate = frame
+  let after = before
+  for (let attempt = 0; attempt < 8; attempt++) {
+    let changed = false
+    for (const { object, sample } of after.slips ?? []) {
+      const group = holds.find((g) => g.object === object)!
+      const authoredTimes = repairHold(
+        changes.animation!,
+        frame,
+        [object, ...group.followers],
+        fits.find((f) => f.object === object)!,
+        group.hold!,
+        sample,
+      )
+      if (!authoredTimes.length) continue
+      changed = true
+      repairs.push({ object, sample, authoredTimes })
+      skinTimes.add(sample)
+      for (const t of authoredTimes) skinTimes.add(playbackTime(animation!, t))
+    }
+    if (!changed && (attempt > 0 || holds.length === groups.length)) break
+    candidate = evaluate(patch(scene, changes))
+    after = await check(candidate)
+    if (after.passed || !after.slips?.length) break
+  }
+  if (!after.passed) return { status: 'failed' as const, before, after, fits, repairs, changes: null }
+  if (skinTimes.size > 600) throw Error('Choose at most 600 skin samples including repairs')
   const times = [...skinTimes].sort((a, b) => a - b)
   for (const name of objects) {
-    const audit = await auditSkin(candidate, { name, times, selfContact: true })
+    const audit = await auditSkin(candidate, { name, times, selfContact: true }, module)
     const result = audit.results[0]
     if (result.nonpositive || result.selfContact?.failedSamples)
       return { status: 'deformation' as const, name, result, before, after, fits, changes: null }
   }
-  return { status: 'corrected' as const, before, after, fits, changes }
+  return {
+    status: 'corrected' as const,
+    before,
+    after,
+    fits,
+    ...(repairs.length && { repairs }),
+    changes,
+  }
 }

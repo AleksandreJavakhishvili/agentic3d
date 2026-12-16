@@ -340,6 +340,49 @@ console.log({
 writeFileSync(join(dir, 'walk.json'), JSON.stringify(walker.scene))
 writeFileSync(join(dir, 'walk.glb'), walkBytes)
 
+// Inject a lateral error after landing. Keep the swing and repair only
+// the left stance, then independently check load support on the new GLB.
+const slidingWalk = structuredClone(walker.scene)
+const left = ['left_sole', 'left_leg', 'left_boot']
+for (const name of left) {
+  const track = slidingWalk.animation!.tracks.find((t) => t.target === 'rigs.' + name + '.target')!
+  const [x, y, z] = track.keys.at(-1)!.value as P
+  track.keys = [...track.keys, { time: 1.375, value: [x + 3, y, z] }, { time: 2, value: [x, y, z] }] as {
+    time: number
+    value: P
+  }[]
+}
+const holdRepair = await fitContacts(evaluate(slidingWalk), {
+  groups: [
+    {
+      object: left[0],
+      followers: left.slice(1),
+      hold: { start: 0.875, end: 2 },
+      anchors: anchors(left[0]).map(({ vertex, anchorMm: [x, y, z] }) => ({
+        vertex,
+        anchorMm: [x, y - 64, z] as P,
+      })),
+    },
+  ],
+  contactToleranceMm: 0.001,
+  hz: 96,
+  motion: { fps: 48 },
+})
+writeFileSync(join(dir, 'walk-repair.json'), JSON.stringify(holdRepair, null, 2))
+if (holdRepair.status !== 'corrected' || holdRepair.repairs?.[0].sample !== 1.375)
+  throw Error('Failed to localize walking slip: ' + holdRepair.status)
+const repairedWalk = evaluate(patch(slidingWalk, holdRepair.changes))
+const repairedBytes = await glb(repairedWalk, { shot: false, motion: { fps: 48 } })
+const rechecked = await auditGlbSupport(repairedBytes, { ...supportInput, hz: 96 })
+if (!rechecked.passed || rechecked.sha256 !== holdRepair.after.sha256)
+  throw Error('Repaired stance failed playback verification')
+writeFileSync(join(dir, 'walk-repaired.glb'), repairedBytes)
+console.log({
+  slip: holdRepair.before.source.driftMm,
+  repaired: holdRepair.after.delivered.driftMm,
+  support: rechecked.passed,
+})
+
 // Compress the whole walk, then recover a safe duration with poses locked.
 const rushed = retimeAnimation(walker.scene, 0.5)
 const stancePins = pins

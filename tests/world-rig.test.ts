@@ -11,6 +11,8 @@ import {
   auditGlbTrajectory,
   optimizeMotion,
   fitContacts,
+  retimeAnimation,
+  playbackTime,
   openStudio,
   auditGlbMotion,
   evaluate,
@@ -343,9 +345,8 @@ test('pinning a deforming tip distinguishes baked slip from source drift', async
   assert.equal(result.results[0].passed, false)
 })
 
-test('contact fit recovers the end pose, verifies export and only edits on request', async (t) => {
-  const frame = evaluate(input)
-  const anchors = [1, 2, 4, 5].map((vertex) => ({
+function frontAnchors() {
+  return [1, 2, 4, 5].map((vertex) => ({
     vertex,
     anchorMm: [4, vertex === 2 || vertex === 5 ? 2.5 : -2.5, vertex >= 4 ? 3 : -3] as [
       number,
@@ -353,6 +354,11 @@ test('contact fit recovers the end pose, verifies export and only edits on reque
       number,
     ],
   }))
+}
+
+test('contact fit recovers the end pose, verifies export and only edits on request', async (t) => {
+  const frame = evaluate(input)
+  const anchors = frontAnchors()
   const group = { object: 'front', anchors }
   const options = { groups: [group], motion: { fps: 16 }, hz: 32, contactToleranceMm: 0.01 }
   const fit = await fitContacts(frame, options)
@@ -390,14 +396,7 @@ test('contact fit recovers the end pose, verifies export and only edits on reque
 
 test('alternating holds and swing lift survive export and reject a lost apex', async () => {
   const frame = evaluate(input)
-  const anchors = [1, 2, 4, 5].map((vertex) => ({
-    vertex,
-    anchorMm: [4, vertex === 2 || vertex === 5 ? 2.5 : -2.5, vertex >= 4 ? 3 : -3] as [
-      number,
-      number,
-      number,
-    ],
-  }))
+  const anchors = frontAnchors()
   const next = anchors.map(({ vertex, anchorMm: [x, y, z] }) => ({
     vertex,
     anchorMm: [x - 0.5, y, z] as [number, number, number],
@@ -548,4 +547,128 @@ test('a missing swing apex is restored even when lateral travel peaks at landing
   })
   assert.equal(impossible.selected, null)
   assert.equal(impossible.results.length, 1)
+})
+
+test('repair measured world-control slips inside a hold without replacing the surrounding animation', async (t) => {
+  const hold = { start: 0.25, end: 0.75 }
+  const anchors = frontAnchors()
+  const group = { object: 'front', anchors, hold }
+  const options = { groups: [group], motion: { fps: 32 }, hz: 32, contactToleranceMm: 0.01 }
+  const times = [0, 0.25, 0.375, 0.5, 0.625, 0.75, 1]
+  const frame = evaluate({
+    ...input,
+    animation: {
+      ...input.animation,
+      tracks: [
+        ...input.animation.tracks,
+        {
+          target: 'rigs.front.target',
+          interpolation: 'smoothstep',
+          keys: times.map((time, i) => ({ time, value: [4 - [1, 0, 0.4, 0, 0, 0, 0.5][i], -2.5, -3] })),
+        },
+        {
+          target: 'rigs.front.tipRotation',
+          interpolation: 'linear',
+          keys: times.map((time, i) => ({ time, value: [0, 0, [3, 0, 0, 0, 2, 0, 5][i]] })),
+        },
+      ],
+    },
+  })
+  const original = structuredClone(frame.scene)
+  const result = await fitContacts(frame, options)
+  assert.equal(result.status, 'corrected', JSON.stringify(result).slice(0, 1600))
+  assert.deepEqual(
+    result.repairs?.map((r) => r.sample),
+    [0.375, 0.625],
+  )
+  assert.ok(result.before.source.driftMm > 0.39)
+  assert.ok(result.after.source.driftMm < 1e-10)
+  assert.ok(result.after.delivered.driftMm < 0.01)
+  assert.deepEqual(result, await fitContacts(frame, options, wasm))
+  assert.deepEqual(frame.scene, original)
+  const tracks = result.changes.animation!.tracks
+  assert.deepEqual(tracks.slice(0, 2), original.animation!.tracks.slice(0, 2))
+  for (const i of [2, 3]) {
+    const track = original.animation!.tracks[i]
+    assert.equal(tracks[i].interpolation, track.interpolation)
+    for (const j of [0, 3, 6]) assert.deepEqual(tracks[i].keys[j], track.keys[j])
+  }
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Moving hold',
+    scene: frame.scene,
+  })
+  const preview = await studio.call('fit_contacts', { revision, ...options })
+  assert.deepEqual(preview.changes, result.changes)
+  const edited = await studio.call('edit', {
+    base: revision,
+    label: 'Repair hold',
+    changes: result.changes,
+  })
+  const repeat = await studio.call('fit_contacts', { revision: edited.revision, ...options })
+  assert.equal(repeat.status, 'stable')
+  const coarse = await studio.call('fit_contacts', {
+    revision: edited.revision,
+    ...options,
+    motion: { fps: 4 },
+  })
+  assert.equal(coarse.status, 'failed')
+  assert.equal(coarse.changes, null)
+  await assert.rejects(
+    fitContacts(frame, { ...options, groups: [{ object: 'front', anchors }] }),
+    /animated end control/,
+  )
+})
+
+test('retimed holds insert boundary keys in authored seconds and preserve free motion keys', async () => {
+  const source = evaluate({
+    ...input,
+    rigs: { front: { ...input.rigs.front, tipRotation: [0, 0, 0] } },
+    animation: {
+      ...input.animation,
+      tracks: [
+        ...input.animation.tracks,
+        {
+          target: 'rigs.front.target',
+          interpolation: 'linear',
+          keys: [
+            { time: 0, value: [3, -2.5, -3] },
+            { time: 1, value: [3.5, -2.5, -3] },
+          ],
+        },
+      ],
+    },
+  })
+  const frame = evaluate(retimeAnimation(source.scene, 2, { start: 0, end: 0.5 }))
+  const clock = frame.scene.animation!
+  const hold = { start: playbackTime(clock, 0.25), end: playbackTime(clock, 0.75) }
+  const options = {
+    groups: [{ object: 'front', anchors: frontAnchors(), hold }],
+    motion: { fps: 32 },
+    hz: 32,
+    contactToleranceMm: 0.01,
+  }
+  const result = await fitContacts(frame, options)
+  assert.equal(result.status, 'corrected', JSON.stringify(result).slice(0, 1400))
+  assert.deepEqual(
+    result.repairs?.[0].authoredTimes.map((t) => playbackTime(clock, t)),
+    [hold.start, hold.end],
+  )
+  const tracks = result.changes.animation!.tracks
+  assert.equal(tracks.length, 3)
+  assert.deepEqual(
+    tracks[2].keys.map((k) => playbackTime(clock, k.time)),
+    [0, hold.start, hold.end, clock.duration],
+  )
+  assert.deepEqual(tracks[2].keys[0], clock.tracks[2].keys[0])
+  assert.deepEqual(tracks[2].keys.at(-1), clock.tracks[2].keys.at(-1))
+  assert.deepEqual(result.changes.animation!.timing, clock.timing)
+  assert.equal(result.after.selfContact.passed, true)
+  assert.ok(result.after.delivered.driftMm < options.contactToleranceMm)
+  await assert.rejects(
+    fitContacts(frame, { ...options, motion: { fps: 32, duration: 1 } }),
+    /full authored/,
+  )
 })
