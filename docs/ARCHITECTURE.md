@@ -15,6 +15,14 @@ External agent → MCP / CLI / SDK → shared commands → versioned scene → S
 
 The review clients access a read-only loopback server. Agents decide which edits to make through the command layer. Rendering, exporting and simulation run without an open viewer or hosted model.
 
+## Where machine learning can help
+
+An external agent can already propose poses, scene changes, camera angles and lighting through the same commands. For example, it can preview a motion adjustment, check the delivered GLB against the original poses, inspect the [support sweep](CHARACTERS.md#check-a-range-of-observation-rates), and revise its proposal before committing. Saved projects and packaged games remain usable without the proposing model.
+
+A candidate for a future learned component is ranking export settings before an expensive search. A model could predict which bake rate and timing are likely to satisfy the requested constraints. Keep the original constraints and run the same checks on every selected delivery. Fall back to the ordinary search when the proposal fails. This is a design option. No ranking model is trained or bundled.
+
+Evaluate any proposed ranker against a simple deterministic ordering on scenes excluded from training, keeping related revisions in the same split. Track time to first verified delivery, failed tasks, solution quality, inference cost and agent tokens. A faster search can still miss a smaller passing export. Preserve exhaustive selection when users ask for the smallest file. A passed sampled check only establishes the tested properties under the supplied model.
+
 ## Decisions
 
 1. **Keep a single API.** TypeScript types for the SDK and machine-readable input descriptions for CLI and MCP derive from the Zod command registry. New operations go in src/commands.ts. The scene schema is independent of all three transports.

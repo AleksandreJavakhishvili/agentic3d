@@ -1,4 +1,5 @@
 import { balanceExportShape, retimeAnimation } from './balance-export.js'
+import { observeSupportRates, requestedRates } from './support-rates.js'
 import { motionSummary } from './motion-summary.js'
 import { compareGlbMotion, compareMotionShape } from './compare-motion.js'
 import { resampleControls } from './smooth-motion.js'
@@ -6,11 +7,11 @@ import { chainTargets, chainMotionShape, ChainReachError, solveChains } from './
 import { z } from 'zod'
 import { sampleTimes } from './clip.js'
 import { timeWindow } from './animation-clock.js'
-import { optimizeMotionShape, observeSupportRates, rotationSubjects } from './optimize-motion.js'
+import { optimizeMotionShape, rotationSubjects } from './optimize-motion.js'
 import { rotationObserver } from './audit-frames.js'
 import { bakeSchema, bakeSettings, bakeTimes } from './glb-motion.js'
 import { glb, interchangeSchema } from './glb.js'
-import { auditGlbMotion, excursionPoint, playbackShape } from './playback-audit.js'
+import { auditGlbMotion, excursionPoint, playbackShape, playbackIntervals } from './playback-audit.js'
 import { auditGlbVisibility, visibilityOptions } from './motion-visibility.js'
 import { fixedBatch } from './physics/rigid-runtime.js'
 import { evaluate } from './scene.js'
@@ -133,6 +134,7 @@ function prepare(
 }
 
 type Ranges = Record<'x' | 'y' | 'z', number>
+type SupportReport = Awaited<ReturnType<typeof observeSupportRates>>
 type Attempt = {
   timeScale?: number
   rangesMm?: { reference: Ranges; window: Ranges }
@@ -144,7 +146,8 @@ type Attempt = {
   passed: boolean
   reason?: string
   comparison?: Awaited<ReturnType<typeof compareGlbMotion>>
-  observations?: Awaited<ReturnType<typeof observeSupportRates>>
+  observations?: SupportReport['observations']
+  sweep?: SupportReport['sweep']
 }
 // Probe the proportional estimate first. Refine a measured crossing when
 // possible. Otherwise split an unexplored interval, including nonmonotone rigs.
@@ -230,8 +233,8 @@ export async function fitExcursionGlb(
     if (scene.physics || (motion.duration ?? animation.duration) !== animation.duration)
       throw Error('Timing retries require a full authored clip without a simulation clock')
     const longest = animation.duration * scales.at(-1)!
-    if (longest > 60 || support.rates.some((hz) => Math.round(Math.fround(longest) * hz) >= 600))
-      throw Error('Timing retries must fit within 60 seconds and 600 support samples per rate')
+    if (longest > 60) throw Error('Timing retries must fit within 60 seconds')
+    for (const hz of requestedRates(support.rates)) playbackIntervals(Math.fround(longest), hz)
   }
   const driven = chainTargets(solve ?? [])
   if (controls.some((t) => driven.has(t))) throw Error('Cannot fit a control driven by a chain')
@@ -266,8 +269,7 @@ export async function fitExcursionGlb(
   const trials: Attempt[] = []
   // Report the closest measured attempt on rejection, even when subsequent
   // probes go out of reach. Do not attach rejected bytes to the response.
-  let closest: Attempt | undefined
-  let geometrySummary: ReturnType<typeof motionSummary> | undefined
+  const measurements = new Map<Attempt, ReturnType<typeof motionSummary>>()
   function summary(trial: Attempt) {
     return {
       passed: trial.passed,
@@ -280,9 +282,10 @@ export async function fitExcursionGlb(
       travelMm: trial.travelMm,
       ratio: trial.ratio,
       rangesMm: trial.rangesMm,
-      geometry: geometrySummary,
+      geometry: measurements.get(trial),
       ...(trial.comparison && { comparison: motionSummary(trial.comparison) }),
-      ...(trial.observations && { support: trial.observations }),
+      ...(trial.sweep && { sweep: trial.sweep }),
+      ...(!trial.sweep && trial.observations && { support: trial.observations }),
     }
   }
   let referenceMm = 0
@@ -395,10 +398,7 @@ export async function fitExcursionGlb(
         ...(reason && { reason }),
       }
       trials.push(trial)
-      if (!closest || Math.abs(measured - ratio) < Math.abs(closest.ratio! - ratio)) {
-        closest = trial
-        geometrySummary = motionSummary(audit)
-      }
+      measurements.set(trial, motionSummary(audit))
       if (reason) continue
       if (settings.compare) {
         original ??= await glb(evaluate(scene), {
@@ -431,8 +431,10 @@ export async function fitExcursionGlb(
         }
       }
       if (support) {
-        trial.observations = await observeSupportRates(bytes, support, module)
-        if (trial.observations.some((r) => !r.passed)) {
+        const report = await observeSupportRates(bytes, support, module)
+        trial.observations = report.observations
+        if (report.sweep) trial.sweep = report.sweep
+        if (!report.passed) {
           trial.passed = false
           trial.reason = 'support'
           if (!slowed) queue.push(...scales)
@@ -449,7 +451,6 @@ export async function fitExcursionGlb(
           continue
         }
       }
-      if (trial !== closest) geometrySummary = motionSummary(audit)
       return {
         summary: summary(trial),
         passed: true,
@@ -464,6 +465,14 @@ export async function fitExcursionGlb(
       }
     }
   }
+  // A retry may preserve the ratio but fix an earlier failure. Show the
+  // remaining obstacle, not the comparison the retry already passed.
+  const stages = ['ratio', 'geometry', 'comparison', 'support', 'visibility']
+  const closest = [...measurements.keys()].sort(
+    (a, b) =>
+      Math.abs(a.ratio! - ratio) - Math.abs(b.ratio! - ratio) ||
+      stages.indexOf(b.reason!) - stages.indexOf(a.reason!),
+  )[0]
   return {
     summary: summary(closest ?? trials[0]),
     passed: false,

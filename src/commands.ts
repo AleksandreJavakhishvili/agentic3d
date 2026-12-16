@@ -1,3 +1,4 @@
+import { auditGlbSupportRates, rateAuditOptions } from './support-rates.js'
 import { motionSummary } from './motion-summary.js'
 import { compareGlbMotion, comparisonShape } from './compare-motion.js'
 import { smoothMotion, smoothMotionShape } from './smooth-motion.js'
@@ -986,6 +987,14 @@ export const commands = {
     async (store, args) => {
       const { revision, bytes, checks } = await bakeForAudit(store, args)
       return { revision, ...(await auditGlbGaps(bytes, checks)) }
+    },
+  ),
+  audit_support_rates: command(
+    'Check GLB support over several observation rates. Returns the earliest failure and lowest margin. Set summaryOnly false for all requested rates.',
+    { ...playbackInput, ...rateAuditOptions.shape },
+    async (store, args) => {
+      const { revision, bytes, checks } = await bakeForAudit(store, args)
+      return { revision, ...(await auditGlbSupportRates(bytes, checks)) }
     },
   ),
   audit_glb_support: command(

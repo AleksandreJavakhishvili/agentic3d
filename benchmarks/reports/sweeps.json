@@ -1,0 +1,148 @@
+{
+  "robot": {
+    "sparse96": [
+      {
+        "hz": 24,
+        "sampleCount": 59,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "minimumMarginMm": 26.8024289864681
+      },
+      {
+        "hz": 48,
+        "sampleCount": 119,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "minimumMarginMm": 26.4333144831705
+      },
+      {
+        "hz": 120,
+        "sampleCount": 299,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "minimumMarginMm": 24.551180346130277
+      },
+      {
+        "hz": 239.2,
+        "sampleCount": 597,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "minimumMarginMm": 19.45054874820801
+      }
+    ],
+    "missed": {
+      "requestedHz": 235,
+      "hz": 235.2,
+      "sampleCount": 587,
+      "passed": false,
+      "failures": 1,
+      "firstFailure": 0.625,
+      "reasons": [
+        "margin"
+      ],
+      "minimumMarginMm": 17.471883251597934
+    },
+    "rejected96": {
+      "requestedRates": 216,
+      "uniqueGrids": 216,
+      "checkedSamples": 70848,
+      "failedGrids": 2,
+      "firstFailure": {
+        "requestedHz": 232,
+        "hz": 232,
+        "sampleCount": 579,
+        "passed": false,
+        "failures": 1,
+        "firstFailure": 0.625,
+        "reasons": [
+          "margin"
+        ],
+        "minimumMarginMm": 17.700086861142296
+      },
+      "worstMargin": {
+        "requestedHz": 235,
+        "hz": 235.2,
+        "sampleCount": 587,
+        "passed": false,
+        "failures": 1,
+        "firstFailure": 0.625,
+        "reasons": [
+          "margin"
+        ],
+        "minimumMarginMm": 17.471883251597934
+      }
+    },
+    "accepted192": {
+      "requestedRates": 216,
+      "uniqueGrids": 216,
+      "checkedSamples": 70848,
+      "failedGrids": 0,
+      "firstFailure": null,
+      "worstMargin": {
+        "requestedHz": 235,
+        "hz": 235.2,
+        "sampleCount": 587,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "reasons": [],
+        "minimumMarginMm": 24.64954616566865
+      }
+    },
+    "sha256": "a405678c846f95abe26553c57eaf7fecb7735911bea40b45e53a47752097de59"
+  },
+  "feeder": {
+    "rejected72": {
+      "requestedRates": 216,
+      "uniqueGrids": 216,
+      "checkedSamples": 56592,
+      "failedGrids": 147,
+      "firstFailure": {
+        "requestedHz": 179,
+        "hz": 179,
+        "sampleCount": 357,
+        "passed": false,
+        "failures": 13,
+        "firstFailure": 0.0111731843575419,
+        "reasons": [
+          "margin"
+        ],
+        "minimumMarginMm": 4.608048059653214
+      },
+      "worstMargin": {
+        "requestedHz": 239,
+        "hz": 239,
+        "sampleCount": 477,
+        "passed": false,
+        "failures": 23,
+        "firstFailure": 0.012552301255230125,
+        "reasons": [
+          "margin"
+        ],
+        "minimumMarginMm": -2.4879200505727397
+      }
+    },
+    "accepted192": {
+      "requestedRates": 216,
+      "uniqueGrids": 216,
+      "checkedSamples": 56592,
+      "failedGrids": 0,
+      "firstFailure": null,
+      "worstMargin": {
+        "requestedHz": 239,
+        "hz": 239,
+        "sampleCount": 477,
+        "passed": true,
+        "failures": 0,
+        "firstFailure": null,
+        "reasons": [],
+        "minimumMarginMm": 15.29171109743862
+      }
+    },
+    "sha256": "ef8221e954e130b21b76975d0e4c4c4ba8505d911141cc6d2dd26eaa7a1f68d4"
+  }
+}

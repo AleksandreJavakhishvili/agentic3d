@@ -461,6 +461,12 @@ function play(chunks: ArrayLike<number>[], module?: WebAssembly.Module, reserve 
   return batch.packet
 }
 
+export function playbackIntervals(duration: number, hz: number) {
+  const intervals = Math.round(duration * hz)
+  if (intervals < 2 || intervals >= 600) throw Error('Choose a playback rate yielding 3–600 samples')
+  return intervals
+}
+
 // Use a uniform time grid, independent of knot density, for finite differences.
 export async function playbackFrames(
   bytes: Uint8Array,
@@ -470,15 +476,21 @@ export async function playbackFrames(
   rotating = new Set<string>(),
   mode: 'trajectory' | 'support' = 'support',
 ) {
-  const { duration, model, packet, morphs, selected, capture } = await decodePlayback(
-    bytes,
-    selection,
-    module,
-    true,
-  )
-  const intervals = typeof grid === 'number' ? Math.round(duration * grid) : grid.length - 1
-  if (typeof grid === 'number' && (intervals < 2 || intervals >= 600))
-    throw Error('Choose a playback rate yielding 3–600 samples')
+  const clip = await decodePlayback(bytes, selection, module, true)
+  return samplePlayback(clip, grid, module, rotating, mode)
+}
+
+// Each call creates a fresh frame iterator. A rate sweep shares only the
+// decoded GLB, never the finite difference history of a previous grid.
+export function samplePlayback(
+  clip: Awaited<ReturnType<typeof decodePlayback>>,
+  grid: number | number[],
+  module?: WebAssembly.Module,
+  rotating = new Set<string>(),
+  mode: 'trajectory' | 'support' = 'support',
+) {
+  const { duration, model, packet, morphs, selected, capture } = clip
+  const intervals = typeof grid === 'number' ? playbackIntervals(duration, grid) : grid.length - 1
   const samples =
     typeof grid === 'number'
       ? Array.from({ length: intervals + 1 }, (_, i) => (duration * i) / intervals)

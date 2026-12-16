@@ -6,6 +6,8 @@ The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase,
 
 ## Platform evidence
 
+A [216-rate sweep](../benchmarks/reports/README.md#checking-every-integer-rate) rejected two clips that passed narrower checks. The accepted robot and mechanical feeder clips passed every tested rate under their specified loads. The SDK, CLI and MCP expose the same check. These sampled results are sensitive to both key density and observation timing.
+
 The [rolling checks](../tests/rolling-reference.test.ts) cover a drum on a slope and a sphere sliding into pure rolling. In the 100 Hz sphere run with 35 mm/s initial speed, the peak position error decreased from 0.05 mm with default timing to below 0.000001 mm with native entry timing after accounting for friction during sliding. Changing only the drum reference radius from 10.5 to 11 mm failed the spin check on tick 1 while center and velocity stayed within tolerance.
 
 The [solver selection command](PHYSICS.md#compare-and-tune-solver-settings) compares trajectories against analytical tolerances and proposes a revision-pinned edit. The rebound example at 120 Hz with one configured substep reached peak errors below 0.000001 mm with native entry timing, 10.58 mm with native default timing and 21.60 mm with Rapier over 240 ticks. These figures measure the sampled center motion in one frictionless scene. The game ends at the first contact, so `compare_game` checks a shorter interval.

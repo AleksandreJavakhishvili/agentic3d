@@ -18,7 +18,7 @@ import {
   physicalInertia,
   type LoadPose,
 } from './support-forces.js'
-import { playbackFrames } from './playback-audit.js'
+import { decodePlayback, samplePlayback, type playbackFrames } from './playback-audit.js'
 import { sha256 } from './digest.js'
 import type { Frame, Scene } from './types.js'
 
@@ -164,11 +164,25 @@ export async function auditGlbSupport(
   module?: WebAssembly.Module,
 ) {
   const { hz, ...args } = playbackOptions.parse(input)
+  const playback = await prepareGlbSupport(bytes, args, module)
+  return { ...(await playback.check(hz)), sha256: sha256(bytes), duration: playback.duration }
+}
+
+export async function prepareGlbSupport(
+  bytes: Uint8Array,
+  args: Omit<z.output<typeof playbackOptions>, 'hz'>,
+  module?: WebAssembly.Module,
+) {
   const selected = new Set([...args.objects, ...args.loads.map((l) => l.object)])
   const rotating = new Set(args.loads.filter((l) => l.inertiaKgMm2).map((l) => l.object))
-  const source = await playbackFrames(bytes, selected, hz, module, rotating)
-  const result = await auditSupport(source, args)
-  return { ...result, sha256: sha256(bytes), duration: source.duration, hz: source.hz }
+  const clip = await decodePlayback(bytes, selected, module, true)
+  return {
+    duration: clip.duration,
+    async check(hz: number) {
+      const source = samplePlayback(clip, hz, module, rotating)
+      return { ...(await auditSupport(source, args)), hz: source.hz }
+    },
+  }
 }
 
 export async function auditSupport(

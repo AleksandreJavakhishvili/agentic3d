@@ -334,7 +334,7 @@ The supplied file defines the comparison grid and expected poses. The editable s
 
 For agent responses, print `fit.summary` or call `motionSummary(report)` on a playback audit or comparison. Set `summaryOnly: true` on `fit_excursion`, `audit_motion` or `compare_motion` to return a summary with the detailed trials or results array empty. This leaves validation and commit behavior unchanged.
 
-Each group reports its rule count and largest error in mm. Bend and projection groups also include the minimum measured distance. Failed groups identify the first failing object and time in seconds, which can differ from the largest error when tolerances vary. Sample counts refer to the full grid. Individual windows can cover fewer times. A rejected fit summarizes the closest measured ratio, with ties going to the earlier attempt. Only checks reached by that attempt appear. Use detailed results for individual windows and excursion distances.
+Each group reports its rule count and largest error in mm. Bend and projection groups also include the minimum measured distance. Failed groups identify the first failing object and time in seconds, which can differ from the largest error when tolerances vary. Sample counts refer to the full grid. Individual windows can cover fewer times. A rejected fit summarizes the closest measured ratio, with ties going to the attempt that reached the latest verification stage, then to the earlier attempt. Only checks reached by that attempt appear. Use detailed results for individual windows and excursion distances.
 
 Both files need matching named indexed rigid meshes with corresponding local axes. By default their positive durations must match. For a uniformly retimed export, pass `timeScale` to `compareGlbMotion` or `compare_motion` with the expected delivery duration divided by reference duration. The engine checks this ratio and maps corresponding phases using both GLB endpoints. Windows, worst times and first failures use reference seconds. Local timing changes require a different mapping. The default grid combines reference keys with every rule boundary. Set `grid: 'both'` to include added delivery keys and `substeps` up to 120 to subdivide each interval. Limits are 128 groups, 512 object windows, 256 objects, 4096 times and 76800 object-time pairs. Samples may miss changes between them. Matching bounds do not establish mesh or material identity. See the [mechanical example](../benchmarks/feeder/README.md).
 
@@ -441,6 +441,27 @@ for (const hz of [48, 239, 240]) {
 Rust samples GLB transforms and POSITION morph weights, then converts world positions to Z-up millimetres. Deforming supports and point loads share a budget of two million sampled vertices. Only rigid loads accept rotational inertia. The same support calculation used by `audit_support` receives the resulting meshes. Supply explicit positive masses in kg. Each mass follows the center of the object's local bounds. Choose an observation rate yielding 3–600 evenly spaced samples including endpoints. The reported rate accounts for rounding to a whole number of intervals. Acceleration and support checks use interior samples. The default rate is 120 Hz.
 
 Compare more than one sampling rate, including one that falls between exported keys. Linear translation segments change velocity abruptly at knots, so pointwise acceleration estimates can depend strongly on the time grid. Motor limits remain unchecked. Spin inertia is optional. For a sticking foot, also check the contact window for drift. With difficult constraints the keyed balance solver can restart once from the current candidate, prioritizing feasibility over minimum travel. It still requires a full convergence sweep and independent support rechecks.
+
+### Check a range of observation rates
+
+Use `audit_support_rates` on a saved revision or `auditGlbSupportRates` on the exact delivery bytes. Use the same `rates` field in the support settings of `fit_excursion`, `optimize_motion` and `balance_export` to require every grid to pass before accepting the delivery.
+
+```js
+import { readFileSync } from 'node:fs'
+import { auditGlbSupportRates } from './src/sdk.js'
+import { fullBody, supportCheck } from './benchmarks/sway/loads.mjs'
+
+const bytes = readFileSync('benchmarks/sway/dense.glb')
+const { hz, ...checks } = supportCheck(fullBody, 24)
+const result = await auditGlbSupportRates(bytes, {
+  ...checks, rates: { fromHz: hz, toHz: 239 },
+})
+console.log(result.passed, result.summary)
+```
+
+Pass 1–12 distinct rates or integer endpoints from 1 through 1000 Hz inclusive. Each grid needs 3–600 input samples, including both endpoints. Rates rounding to the same number of intervals share a grid. The evaluator decodes once, resets motion history per grid, and reports the earliest failure in playback seconds separately from the lowest defined margin. A missing margin does not imply a pass. Check `passed` and `failedGrids`. Set `summaryOnly: false` on the standalone audit for a row per requested rate, including the effective `hz`.
+
+For ranges, fit summaries expose `sweep` and optimizer candidates expose `supportSweep`. Trial observations retain at most the earliest failure and worst margin. Explicit lists retain the original per-rate observations. See the [two-model regression](../benchmarks/reports/README.md#checking-every-integer-rate) for a sparse check that missed a violation. This is a finite test of the encoded motion and supplied mass assumptions. It cannot establish continuous stability.
 
 ### Inspect individual support forces
 
@@ -572,7 +593,7 @@ if (!search.selected) throw Error(JSON.stringify(search.results))
 const bytes = await glb(frame, search.selected.options)
 ```
 
-Combine any of the trajectory, geometry and support checks. Geometry uses `audit_motion` rules with arrays of part names for chains. Support uses `audit_glb_support` rules with up to 12 observation rates in place of `hz`. The default skips the camera and lights. Set `shot: true` to include them. Check the same revision and changes when exporting. Sampling errors disqualify individual candidates. Invalid requests still raise errors. Specify waypoints for important movements that might disappear at low bake rates. The search only checks the supplied constraints and rates.
+Combine any of the trajectory, geometry and support checks. Geometry uses `audit_motion` rules with arrays of part names for chains. Support uses `audit_glb_support` rules with an explicit list or inclusive integer range of observation rates in place of `hz`. The default skips the camera and lights. Set `shot: true` to include them. Check the same revision and changes when exporting. Sampling errors disqualify individual candidates. Invalid requests still raise errors. Specify waypoints for important movements that might disappear at low bake rates. The search only checks the supplied constraints and rates.
 
 To include spin torque, supply a nine-number `inertiaKgMm2` on a load. Use a symmetric physical tensor about the local bounds center, column-major in the GLB mesh axes at actual size. Omission gives a point mass. The sampled transform must preserve scale and be free of shear. Rust sums shortest quaternion arcs through intervening keys and ancestors. A total of at least half a turn between observations is ambiguous and requires closer sampling. The bound can reject cancelling parent and child rotations. For authored scenes without physics the optimizer also checks rotation travel before baking. Delivered data alone cannot recover rotations already lost during export.
 

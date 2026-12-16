@@ -35,3 +35,24 @@ The initial candidate measured the original motion. The second candidate met the
 | Feeder carriage | 0.614560 | 0.00000611 |
 
 The tolerance was 0.01 mm at original keys. These values measure center displacement error. Joint gaps and support margins are separate checks. The script also records all three axis ranges from a single excursion per window.
+
+## Checking every integer rate
+
+[Reproduction script](sweeps.mjs) · [Measured results](sweeps.json) · [Agent API](../../docs/CHARACTERS.md#check-a-range-of-observation-rates)
+
+Each row checks the delivered motion at every requested integer observation rate from 24 through 239 Hz. Bake fps determines the frequency of exported keys. Observation Hz determines the grid used for estimating acceleration and reactions. The test uses peak-to-peak travel and source-key comparisons alongside the support requirement.
+
+| Motion | Bake fps | Required margin (mm) | Lowest measured margin (mm) | Failed grids out of 216 |
+|---|---:|---:|---:|---:|
+| Robot, 2.5 s | 96 | 18 | 17.472 | 2 |
+| Robot, 2.5 s | 192 | 24 | 24.650 | 0 |
+| Feeder, 2 s | 72 | 15 | −2.488 | 147 |
+| Feeder, 2 s | 192 | 15 | 15.292 | 0 |
+
+The 96 fps robot passed at 24, 48, 120 and 239 Hz. The range caught a failure at 235 Hz and prevented delivery. The denser robot export reproduced the [validated timing example](timing/README.md) byte for byte. The robot uses the rotating body mass model from the sway benchmark. The feeder is a simplified test with a 1 kg moving carriage as its only load, four fixed pads and no motor forces. It keeps the same duration at both bake rates. The [revision test](../../tests/support-rates.test.ts) verifies that an unsuccessful attempt leaves the saved scene untouched.
+
+The results concern these encoded motions and mass assumptions. The observations share an evaluator and are finite samples. They do not establish real-world stability or a universal minimum bake rate. Run from studio after building the rigid runtime.
+
+```sh
+AGENTIC3D_HOME=$(mktemp -d) node --import tsx benchmarks/reports/sweeps.mjs
+```

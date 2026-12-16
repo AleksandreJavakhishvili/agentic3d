@@ -13,7 +13,7 @@ import {
   selfSweepOptions,
 } from './playback-audit.js'
 import { aspectSchema } from './shot.js'
-import { auditGlbSupport, glbSupportShape } from './support-audit.js'
+import { observeSupportRates, supportRates } from './support-rates.js'
 import { captureShape } from './timeline.js'
 import type { Frame } from './types.js'
 
@@ -44,17 +44,7 @@ export const optimizeMotionShape = {
       'Maximum additional source keys per rate. Retry clearance, self-contact or trajectory failures near the reported times.',
     ),
   geometry: z.strictObject(playbackShape).optional(),
-  support: z
-    .strictObject(glbSupportShape)
-    .omit({ summaryOnly: true, hz: true })
-    .extend({
-      rates: z
-        .array(glbSupportShape.hz.unwrap())
-        .min(1)
-        .max(12)
-        .refine(distinct, 'Choose distinct observation rates'),
-    })
-    .optional(),
+  support: supportRates.optional(),
 }
 const options = z.strictObject(optimizeMotionShape)
 
@@ -172,7 +162,11 @@ export async function optimizeMotion(
       const worst = path?.results.reduce((a, b) => (a.maxErrorMm >= b.maxErrorMm ? a : b))
       const holds = path?.contacts.filter((c) => c.minRiseMm === undefined) ?? []
       const failed = audit?.results.filter((r) => r.failures) ?? []
-      const observations = await observeSupportRates(bytes, support, module)
+      const {
+        passed: supported,
+        observations,
+        sweep: supportSweep,
+      } = await observeSupportRates(bytes, support, module)
       const candidate = {
         ...attempt,
         bytes: bytes.byteLength,
@@ -191,7 +185,7 @@ export async function optimizeMotion(
           (distances?.passed ?? true) &&
           failed.length === 0 &&
           (path?.passed ?? true) &&
-          observations.every((o) => o.passed),
+          supported,
         ...(path && {
           trajectory: {
             passed: path.passed,
@@ -213,6 +207,7 @@ export async function optimizeMotion(
         failedGeometry: failed.length,
         firstGeometryFailure: failed[0] ?? null,
         observations,
+        ...(supportSweep && { supportSweep }),
       }
       results.push(candidate)
       if (
@@ -274,28 +269,4 @@ export function rotationSubjects(support: SupportChecks, objects: string[] = [])
       ...objects,
     ]),
   ]
-}
-export async function observeSupportRates(
-  bytes: Uint8Array,
-  support: SupportChecks,
-  module?: WebAssembly.Module,
-) {
-  const observations = []
-  if (support) {
-    const { rates, ...checks } = support
-    for (const hz of rates) {
-      const r = await auditGlbSupport(bytes, { ...checks, hz, summaryOnly: true }, module)
-      const worst = r.timeline.find((t) => t.sample === r.lowestMarginSample)
-      observations.push({
-        hz: r.hz,
-        sampleCount: r.sampleCount,
-        passed: r.passed,
-        failures: r.failures,
-        firstFailure: r.firstFailure,
-        minimumMarginMm: worst?.marginMm ?? null,
-      })
-    }
-  }
-
-  return observations
 }
