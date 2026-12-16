@@ -292,6 +292,27 @@ List joint, link, joint, link, joint in order. Give the bend direction in world 
 
 Each driven track must already have linear keys at both window boundaries. Align those times to the bake rate with at least one interior sample. The solver preserves both anchor poses and keys outside the window. Exclude driven channels from `controls`. Use `animateChains` first for a new linkage without keys. To require sampled physical support as well, pass the same `support` object as `optimizeMotion`, including `rates`, support objects, load estimates and inertial settings. Every requested rate must pass on the full clip. Inspect `trials[].observations` for the first failing time, count and minimum margin at each rate. A failure before the edit window may require revisiting the source. See the [multi-rate example](../benchmarks/sway/reduction/README.md#physical-support-follow-up).
 
+### Compare a revision with its source
+
+Use the same requirements to evaluate exported files or reject a proposed edit before saving.
+
+```js
+const compare = {
+  checks: [
+    { objects: ['body', 'head'], end: 1 },
+    { objects: ['body'], start: 1, gain: 0.65 },
+    { objects: ['head'], mode: 'basis' },
+  ],
+}
+const report = await compareGlbMotion(originalBytes, revisedBytes, compare)
+```
+
+The first rule preserves both poses through second one. The second expects 65% of the body's original world displacement from its original center at second one, preserving its rotation and size. The third allows the head to translate freely. Default mode `pose` checks local bounds corners in world space. Use `center` for position alone or `basis` for corner offsets from the center. Gain defaults to 1 and applies only to position. Windows default to the full clip and include both endpoints. Default tolerance is 0.01 mm.
+
+Pass `compare` into `fitExcursion` to reject failing candidates. For saved projects use the read-only `compare_motion` command with `referenceRevision`, `referenceMotion`, `motion` and the comparison fields at top level. Delivery defaults to the current revision. Optional `revision` and `changes` select and preview a different delivery. Inspect each result's first failure, worst time and peak error alongside the two file hashes.
+
+Both files need equal positive duration and matching named indexed rigid meshes with corresponding local axes. The default grid combines reference keys with every rule boundary. Set `grid: 'both'` to include added delivery keys and `substeps` up to 120 to subdivide each interval. Limits are 128 groups, 512 object windows, 256 objects, 4096 times and 76800 object-time pairs. Samples may miss changes between them. Matching bounds do not establish mesh or material identity. See the [mechanical example](../benchmarks/feeder/README.md).
+
 ### Check which way a joint bends
 
 A connected linkage can still fold in the wrong direction. Pass `bends` to `audit_motion`, `auditGlbMotion` or `animate_chains`. For `fit_excursion` and `smooth_motion`, use `geometry.bends`.

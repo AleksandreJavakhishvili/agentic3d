@@ -246,7 +246,7 @@ function localBounds(nodes: Map<string, Node>, module?: WebAssembly.Module, allo
   }
 }
 
-async function decodePlayback(
+export async function decodePlayback(
   bytes: Uint8Array,
   selection: Set<string> | 'all',
   module?: WebAssembly.Module,
@@ -405,10 +405,32 @@ async function decodePlayback(
     }
   }
   function centerOf(object: string) {
-    const box = bounds.get(objects.get(object)!)!
+    const box = boundsOf(object)
     return [0, 1, 2].map((i) => (box[i] + box[i + 3]) / 2)
   }
-  return { duration, keys, model, packet, morphs, requireInvertibleScale, selected, centerOf }
+  function capture(samples: number[], rotating = new Set<string>()) {
+    if (samples.length > 4096 || samples.length * selected.size > 76800)
+      throw Error('Too many source comparison poses')
+    const { chunks, index } = packet(samples, selected.size, 0)
+    for (const id of selected) chunks.push([7, index(id), Number(rotating.has(id)), 0])
+    const count = 16 * samples.length * selected.size
+    return play(chunks, module, count).subarray(0, count)
+  }
+  function boundsOf(id: string) {
+    return bounds.get(objects.get(id)!)!
+  }
+  return {
+    duration,
+    keys,
+    model,
+    packet,
+    morphs,
+    requireInvertibleScale,
+    selected,
+    centerOf,
+    capture,
+    boundsOf,
+  }
 }
 
 function playbackPacket(
@@ -448,7 +470,7 @@ export async function playbackFrames(
   rotating = new Set<string>(),
   mode: 'trajectory' | 'support' = 'support',
 ) {
-  const { duration, model, packet, morphs, selected } = await decodePlayback(
+  const { duration, model, packet, morphs, selected, capture } = await decodePlayback(
     bytes,
     selection,
     module,
@@ -463,11 +485,7 @@ export async function playbackFrames(
       : grid
   if (Math.fround(samples.at(-1)!) !== duration)
     throw Error('GLB duration differs from source comparison')
-  if (samples.length > 4096 || samples.length * selected.size > 76800)
-    throw Error('Too many source comparison poses')
-  const { chunks, index } = packet(samples, selected.size, 0)
-  for (const id of selected) chunks.push([7, index(id), Number(rotating.has(id)), 0])
-  const matrices = play(chunks, module, 16 * samples.length * selected.size)
+  const matrices = capture(samples, rotating)
   const meshes: import('./types.js').Model['meshes'] = Object.create(null)
   for (const [name, mesh] of Object.entries(model.meshes)) {
     meshes[name] = { positions: Array.from(mesh.positions), indices: Array.from(mesh.indices) }
@@ -659,6 +677,18 @@ export function intervalPacket(
   return batch.packet.slice(0, size)
 }
 
+export function playbackGrid(keys: Set<number>, substeps: number) {
+  const times = [0]
+  for (const t of [...keys].sort((a, b) => a - b).slice(1)) {
+    const start = times.at(-1)!
+    for (let i = 1; i < substeps; i++) times.push(start + ((t - start) * i) / substeps)
+    times.push(t)
+  }
+  const sampleIndex = new Map(times.map((t, i) => [t, i]))
+  const at = (time: number) => sampleIndex.get(Math.fround(time))!
+  return { times, at }
+}
+
 export async function auditGlbMotion(
   bytes: Uint8Array,
   input: z.input<typeof schema>,
@@ -686,14 +716,7 @@ export async function auditGlbMotion(
     throw new MotionSamplingError(
       'Playback needs 2–30001 samples and at most four million node and rule evaluations',
     )
-  const times = [0]
-  for (const t of [...keys].sort((a, b) => a - b).slice(1)) {
-    const start = times.at(-1)!
-    for (let i = 1; i < options.substeps; i++) times.push(start + ((t - start) * i) / options.substeps)
-    times.push(t)
-  }
-  const sampleIndex = new Map(times.map((t, i) => [t, i]))
-  const at = (time: number) => sampleIndex.get(Math.fround(time))!
+  const { times, at } = playbackGrid(keys, options.substeps)
   const { chunks, index } = packet(times, rules.length, options.toleranceMm)
   const kinds = {
     link: 0,

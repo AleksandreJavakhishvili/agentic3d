@@ -1,3 +1,4 @@
+import { compareGlbMotion, compareMotionShape } from './compare-motion.js'
 import { smoothMotion, smoothMotionShape } from './smooth-motion.js'
 import { fitExcursion, fitExcursionShape } from './fit-excursion.js'
 import { routeLimb, routeLimbShape } from './characters/route-limb.js'
@@ -1004,6 +1005,27 @@ export const commands = {
       return {
         revision,
         ...(await auditGlbVisibility(bytes, checks, undefined, (t) => sample(t).camera)),
+      }
+    },
+  ),
+  compare_motion: command(
+    'Compare rigid world poses or scaled displacement in two revision exports. Optional changes apply only to the delivery.',
+    {
+      ...variantRead,
+      referenceRevision: revision,
+      referenceMotion: bakeSchema,
+      motion: bakeSchema,
+      ...compareMotionShape,
+    },
+    async (store, { referenceRevision, referenceMotion, motion, revision, changes, ...checks }) => {
+      const source = store.get(referenceRevision)
+      const record = store.get(revision)
+      const before = await glb(evaluate(source.scene), { motion: referenceMotion, shot: false })
+      const after = await glb(evaluate(variant(record.scene, changes)), { motion, shot: false })
+      return {
+        referenceRevision,
+        revision: record.revision,
+        ...(await compareGlbMotion(before, after, checks)),
       }
     },
   ),

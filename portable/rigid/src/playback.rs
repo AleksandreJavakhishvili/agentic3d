@@ -93,14 +93,17 @@ impl Frame {
     // For rigid geometry the norm of the affine displacement is convex.
     // Its maximum over the box occurs at a corner and bounds all mesh points.
     fn drift(&self, n: &Node, start: Frame) -> f64 {
+        self.box_drift(n.center, n.half, start)
+    }
+    fn box_drift(&self, center: V, half: V, start: Frame) -> f64 {
         let mut peak = 0f64;
         for mask in 0..8 {
             let p = std::array::from_fn(|k| {
-                n.center[k]
+                center[k]
                     + if mask & (1 << k) == 0 {
-                        n.half[k]
+                        half[k]
                     } else {
-                        -n.half[k]
+                        -half[k]
                     }
             });
             peak = peak.max(length(sub(
@@ -115,6 +118,7 @@ const ID: Frame = Frame {
     origin: [0.; 3],
     axes: [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
 };
+pub(crate) mod compare;
 pub(crate) mod interval;
 
 fn read_nodes<'a>(p: &mut &'a [f64], count: usize) -> Option<Vec<Node<'a>>> {

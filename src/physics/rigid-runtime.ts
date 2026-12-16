@@ -41,6 +41,7 @@ type FixedKernel =
   | 'trajectory_v4'
   | 'morph_v1'
   | 'playback_v1'
+  | 'compare_poses_v1'
   | 'pin_source_v1'
   | 'pin_intervals_v1'
   | 'gap_intervals_v1'

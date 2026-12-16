@@ -1,3 +1,4 @@
+import { compareGlbMotion, compareMotionShape } from './compare-motion.js'
 import { resampleControls } from './smooth-motion.js'
 import { chainTargets, chainMotionShape, ChainReachError, solveChains } from './chain-motion.js'
 import { z } from 'zod'
@@ -46,6 +47,12 @@ export const fitExcursionShape = {
     .default(false)
     .describe(
       'Solve on the original uniform grid and smooth controls and driven limbs across the clip to a higher multiple of its fps. Keeps source poses outside the window, changes between-key motion.',
+    ),
+  compare: z
+    .strictObject(compareMotionShape)
+    .optional()
+    .describe(
+      'Require original world poses or scaled motion. With smoothing the original is baked at the source rate.',
     ),
   support: optimizeMotionShape.support,
   solve: chainMotionShape.chains
@@ -119,6 +126,7 @@ type Attempt = {
   referenceMm?: number
   passed: boolean
   reason?: string
+  comparison?: Awaited<ReturnType<typeof compareGlbMotion>>
   observations?: Awaited<ReturnType<typeof observeSupportRates>>
 }
 // Probe the proportional estimate first. Refine a measured crossing when
@@ -199,6 +207,7 @@ export async function fitExcursion(
     maxMm: Number.MAX_VALUE,
   }))
   const trials: Attempt[] = []
+  let original: Uint8Array | undefined
   let referenceMm = 0
   for (let i = 0; i < settings.maxAttempts; i++) {
     const gain = nextGain(trials, ratio)
@@ -268,6 +277,18 @@ export async function fitExcursion(
     }
     trials.push(trial)
     if (reason) continue
+    if (settings.compare) {
+      original ??= await glb(evaluate(scene), {
+        ...options,
+        motion: smooth ? { fps: solveRate } : motion,
+      })
+      trial.comparison = await compareGlbMotion(original, bytes, settings.compare, module)
+      if (!trial.comparison.passed) {
+        trial.passed = false
+        trial.reason = 'comparison'
+        continue
+      }
+    }
     if (support) {
       trial.observations = await observeSupportRates(bytes, support, module)
       if (trial.observations.some((r) => !r.passed)) {

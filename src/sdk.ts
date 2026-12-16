@@ -1,3 +1,7 @@
+// compareGlbMotion(before, after, {checks:[{objects:['body'],start:1,gain:0.65}]})
+// checks original keys. Pass the same settings as fitExcursion's compare option.
+// Use geometry.bends to constrain joint direction during fitting.
+export { compareGlbMotion } from './compare-motion.js'
 // fitExcursion(scene, {object, controls: ['parts.root.position'], reference: {start:0,end:1},
 //   window: {start:1,end:2}, ratio, fade:0, motion:{fps}, smooth:true, solve, geometry, support})
 // scales a second gesture and checks the exported GLB. Use solve: [{parts:[root,link,joint,link2,end],

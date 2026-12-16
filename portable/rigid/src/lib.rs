@@ -347,6 +347,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| route::run(p))
     }
     #[no_mangle]
+    pub extern "C" fn compare_poses_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| playback::compare::run(p))
+    }
+    #[no_mangle]
     pub extern "C" fn playback_v1() -> i32 {
         PACKET.with_borrow_mut(|p| playback::run(p))
     }
@@ -797,6 +801,11 @@ pub fn gap_intervals_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "route_v1")]
 pub fn route_v1(packet: Packet<'_>) -> i32 {
     route::run(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "compare_poses_v1")]
+pub fn compare_poses_v1(packet: Packet<'_>) -> i32 {
+    playback::compare::run(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "playback_v1")]

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { auditGlbMotion, evaluate, glb } from '../../../src/sdk.js'
+import { auditGlbMotion, compareGlbMotion, evaluate, glb } from '../../../src/sdk.js'
 import { checkRevision } from '../check-revision.mjs'
 
 const file = (name) => new URL(name, import.meta.url)
@@ -25,3 +25,13 @@ const knees = await auditGlbMotion(delivered, {
   toleranceMm: 0.001,
 })
 assert(knees.passed && knees.sampleCount === score.sampleCount)
+
+const report = await compareGlbMotion(read('../agentic3d/result.glb'), delivered, {
+  checks: [
+    { objects: Object.keys(input.scene.parts), end: 1 },
+    { objects: ['body'], start: 1, gain: 0.65 },
+    { objects: ['head'], mode: 'basis' },
+  ],
+})
+assert(report.passed && report.sampleCount === 49)
+console.log('Maximum original-key error (mm)', Math.max(...report.results.map((r) => r.maxErrorMm)))

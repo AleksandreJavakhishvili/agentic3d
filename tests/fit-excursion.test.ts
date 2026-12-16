@@ -2,7 +2,7 @@ import './isolated.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { evaluate, openStudio, fitExcursion } from '../src/sdk.js'
+import { evaluate, openStudio, fitExcursion, compareGlbMotion, glb } from '../src/sdk.js'
 import { rigidWasmFile } from '../src/portable/files.js'
 import animation from '../examples/animation.json' with { type: 'json' }
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
@@ -93,4 +93,76 @@ test('only commit passing edits and reproduce preview bytes', async (t) => {
     ...input.geometry,
   })
   assert.equal(playback.sha256, preview.sha256)
+})
+
+test('comparison blocks the wrong gain and verifies a saved revision against its source', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const { revision: base } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Slide',
+    scene,
+  })
+  const args = { ...input, base, label: 'Shorter stroke', preview: false, maxAttempts: 2 }
+  const checks = [
+    { objects: ['marker', 'slide'], end: 1 },
+    { objects: ['marker'], start: 1, gain: 0.5 },
+  ]
+  const miss = await studio.call('fit_excursion', {
+    ...args,
+    compare: { checks: [{ objects: ['marker'] }] },
+  })
+  assert(!miss.committed && !miss.passed)
+  const trial = miss.trials.at(-1)!
+  assert.equal(trial.reason, 'comparison')
+  const failure = trial.comparison!.results[0]
+  assert.equal(failure.worstTime, 1.5)
+  assert(Math.abs(failure.maxErrorMm - 5) < 1e-5)
+  assert.equal((await studio.call('inspect', {})).revision, base)
+  const fit = await studio.call('fit_excursion', { ...args, compare: { checks } })
+  assert(fit.committed)
+  const comparison = await studio.call('compare_motion', {
+    referenceRevision: base,
+    revision: fit.revision,
+    referenceMotion: input.motion,
+    motion: input.motion,
+    checks,
+  })
+  assert(comparison.passed)
+  assert.equal(comparison.sha256, fit.sha256)
+  assert.deepEqual(fit.trials.at(-1)?.comparison?.results, comparison.results)
+})
+test('reference keys, extra delivery keys and transformed object axes are distinguishable', async () => {
+  const clip = (s: typeof scene, fps: number) => glb(evaluate(s), { shot: false, motion: { fps } })
+  const original = await clip(scene, 2)
+  const variant = structuredClone(scene)
+  variant.animation!.tracks.push({
+    target: 'parts.slide.rotation',
+    keys: [0, 45, 0, 0].map((v, i) => ({
+      time: [0, 0.25, 0.5, 2][i],
+      value: [0, 0, v] as [number, number, number],
+    })),
+  })
+  const revised = await clip(variant, 4)
+  const checks = [
+    { objects: ['slide'], mode: 'basis' as const },
+    { objects: ['slide', 'marker'], mode: 'center' as const },
+  ]
+  assert((await compareGlbMotion(original, revised, { checks })).passed)
+  const result = await compareGlbMotion(original, revised, { checks, grid: 'both' })
+  assert.deepEqual(await compareGlbMotion(original, revised, { checks, grid: 'both' }, wasm), result)
+  assert.deepEqual(
+    result.results.map((r) => r.failures),
+    [1, 0, 1],
+  )
+  assert.equal(result.results[0].firstFailure, 0.25)
+  assert(!(await compareGlbMotion(original, revised, { checks, substeps: 2 })).passed)
+  await assert.rejects(
+    compareGlbMotion(original, revised, { checks: [{ objects: ['slide'], start: 2, end: 1 }] }),
+    /reversed/,
+  )
+  await assert.rejects(
+    compareGlbMotion(original, revised, { checks: [{ objects: ['slide'], mode: 'basis', gain: 2 }] }),
+    /ignores translation/,
+  )
 })
