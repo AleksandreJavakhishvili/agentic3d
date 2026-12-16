@@ -15,6 +15,22 @@ export const trajectoryShape = {
     .min(1)
     .max(128)
     .refine((ids) => new Set(ids).size === ids.length, 'Select distinct objects'),
+  pins: z
+    .array(
+      z.strictObject({
+        object: id,
+        vertex: z.number().int().nonnegative(),
+        start: z.number().nonnegative(),
+        end: z.number().positive(),
+        anchorMm: z.tuple([z.number(), z.number(), z.number()]).optional(),
+        toleranceMm: z.number().nonnegative().optional(),
+      }),
+    )
+    .max(256)
+    .optional()
+    .describe(
+      'Hold a zero-based vertex at a world point in mm (Z up) during an inclusive interval in seconds. Defaults to its source position at start and the trajectory tolerance.',
+    ),
   hz: z
     .number()
     .positive()
@@ -31,10 +47,17 @@ const options = z.strictObject({
 
 // Prepare once so every candidate is judged against the same source poses.
 export async function prepareTrajectory(frame: Frame, input: z.input<typeof options>) {
-  const { objects, hz, toleranceMm, duration, ...capture } = options.parse(input)
+  const { objects, pins = [], hz, toleranceMm, duration, ...capture } = options.parse(input)
   const { scene } = frame
   const end = bakeSettings(scene, { duration }, capture).duration
   const grid = new Set(sampleTimes(end, hz))
+  for (const pin of pins) {
+    if (!objects.includes(pin.object)) throw Error('Select pinned object: ' + pin.object)
+    if (pin.start >= pin.end || pin.end > end) throw Error('Invalid pin interval: ' + pin.object)
+    grid.add(pin.start)
+    grid.add(pin.end)
+    grid.add((pin.start + pin.end) / 2)
+  }
   const animation = scene.animation
   if (animation && !capture.replay) {
     if (animation.loop && end / animation.duration > 4096) throw Error('Trajectory exceeds 4096 cycles')
@@ -65,7 +88,10 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
     if (dynamic) dynamicBudget -= (positions.length / 3) * times.length
     if (dynamicBudget < 0) throw Error('Trajectory exceeds two million deforming vertex samples')
     const sampled = dynamic ? new Float64Array(positions.length * times.length) : null
-    return { name, mesh, positions, sampled, matrices: new Float64Array(times.length * 16) }
+    const constraints = pins.filter((pin) => pin.object === name).sort((a, b) => a.vertex - b.vertex)
+    for (const pin of constraints)
+      if (pin.vertex >= positions.length / 3) throw Error('Invalid pin vertex: ' + name)
+    return { name, mesh, positions, sampled, constraints, matrices: new Float64Array(times.length * 16) }
   })
   if (!scene.physics) rotationObserver(scene, objects, times, false)
   let index = 0
@@ -86,14 +112,21 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
   return async (bytes: Uint8Array, module?: WebAssembly.Module) => {
     const clip = await playbackFrames(bytes, new Set(objects), times, module, new Set(objects), true)
     const poses = [...clip.frames]
-    const results = sources.map(({ name, positions, sampled, matrices }) => {
+    const measurement = (packet: Float64Array, offset: number, limit: number) => {
+      const [driftMm, index, slideMm, riseMm, dropMm] = packet.subarray(offset, offset + 5)
+      return { driftMm, worstTime: times[index], slideMm, riseMm, dropMm, passed: driftMm <= limit }
+    }
+    const contacts = []
+    const results = []
+    for (const { name, positions, sampled, matrices, constraints } of sources) {
       const delivered = poses[0].model
       const points = delivered.meshes[delivered.objects[name].mesh].positions
       if (points.length !== positions.length) throw Error('Vertex count changed: ' + name)
       const offset = 3 + 2 * positions.length
       const morph = clip.morphs.get(name)
       const suffix: ArrayLike<number>[] = []
-      if (sampled || morph) suffix.push([Number(!!sampled), morph?.targets.length ?? 0])
+      if (sampled || morph || constraints.length)
+        suffix.push([Number(!!sampled), morph?.targets.length ?? 0])
       if (sampled) suffix.push(sampled.subarray(positions.length))
       if (morph)
         suffix.push(
@@ -103,6 +136,17 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
           morph.times,
           morph.values,
         )
+      for (const pin of constraints)
+        suffix.push([
+          pin.vertex,
+          times.indexOf(pin.start),
+          times.indexOf(pin.end),
+          Number(!!pin.anchorMm),
+          ...(pin.anchorMm ?? [0, 0, 0]),
+          0,
+          0,
+          0,
+        ])
       let cursor = offset + times.length * 32
       const task = fixedBatch(
         'trajectory_v1',
@@ -122,20 +166,33 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
       }
       if (task.run()) throw Error('Invalid trajectory packet: ' + name)
       const [maxErrorMm, worst, vertex, failures, first] = task.packet
-      return {
+      for (const [i, pin] of constraints.entries()) {
+        const limit = pin.toleranceMm ?? toleranceMm
+        const source = measurement(task.packet, 5 + i * 10, limit)
+        const delivered = measurement(task.packet, 10 + i * 10, limit)
+        contacts.push({
+          ...pin,
+          toleranceMm: limit,
+          source,
+          delivered,
+          passed: source.passed && delivered.passed,
+        })
+      }
+      results.push({
         object: name,
         maxErrorMm,
         worstTime: times[worst],
         vertex,
         failures,
         firstFailure: failures ? times[first] : null,
-      }
-    })
+      })
+    }
     return {
       sha256: sha256(bytes),
       sampleCount: times.length,
       toleranceMm,
-      passed: results.every((r) => !r.failures),
+      passed: results.every((r) => !r.failures) && contacts.every((c) => c.passed),
+      contacts,
       results,
     }
   }

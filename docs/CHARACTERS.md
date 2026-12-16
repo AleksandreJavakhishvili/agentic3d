@@ -310,3 +310,23 @@ Use matching mesh names, vertex ordering and duration. Supply the same simulatio
 The comparison supports 128 objects, 4,096 times, 76,800 object poses and 64 million vertex samples per candidate. Deforming sources have a combined limit of two million vertex samples. The delivery allows 128 morph targets per mesh and two million target vertices across selected objects. Select just the affected parts when revising dense assets.
 
 Run `node --import tsx --test tests/world-rig.test.ts` to reproduce the [moving parent example](../tests/world-rig.test.ts). At 32 Hz the 4 fps bake drifts 0.0414 mm. The optimizer chooses 16 fps at a 0.01 mm tolerance, with 0.00272 mm peak error. The test also compares the worst time and distance with Three.js playback for both interpolation modes. These figures measure export fidelity on a small rig. They do not measure anatomical realism.
+
+### Check a planted vertex
+
+Use `pins` in `audit_trajectory` or in the `trajectory` argument of `optimize_motion`. Choose zero-based position indices on objects in the selection. Pin multiple points across the sole to detect foot roll around an otherwise stationary ankle.
+
+```ts
+const trajectory = {
+  objects: ['left_sole', 'right_sole'],
+  hz: 96,
+  pins: ['left_sole', 'right_sole'].flatMap(object =>
+    [7, 21].map(vertex => ({ object, vertex, start: 0, end: 2, toleranceMm: 0.001 }))
+  ),
+}
+const check = await auditGlbTrajectory(frame, bytes, trajectory)
+const slipped = check.contacts.filter(contact => !contact.passed)
+```
+
+Each of up to 256 pins uses the source vertex at the start of its window as a fixed world anchor. Supply `anchorMm: [x, y, z]` to check an absolute location instead. The grid includes both boundaries and the midpoint in seconds. Rust reports separate source and delivered peaks for 3D distance, XY slide, rise and drop in Z. The worst time refers to 3D distance. The pin tolerance defaults to the trajectory tolerance. Both clips must pass. If the source fails, revise the pose or contact window before increasing the export rate. If only delivery fails, the optimizer can try a denser bake. These sampled checks assume fixed contacts on a stationary surface.
+
+Run `AGENTIC3D_HOME=$(mktemp -d) node --import tsx examples/planted.ts /tmp/planted --no-movies` to check both ankles and all 56 sole rim points. Each GLB has a matching `-contacts.json` report. The example compares maximum drift with an independent Three.js player.

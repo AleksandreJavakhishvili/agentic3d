@@ -33,6 +33,41 @@ pub fn transform(m: &[f64], p: &[f64]) -> V {
     std::array::from_fn(|i| m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i])
 }
 
+// Contact windows are sorted by vertex. The source position at the
+// opening sample is the default anchor for both clips.
+struct Pin {
+    vertex: usize,
+    first: usize,
+    last: usize,
+    anchor: Option<V>,
+    peaks: [[f64; 5]; 2],
+}
+
+impl Pin {
+    fn observe(&mut self, step: usize, source: V, delivered: V) -> Option<()> {
+        if !(self.first..=self.last).contains(&step) {
+            return Some(());
+        }
+        let anchor = *self.anchor.get_or_insert(source);
+        for (peak, point) in self.peaks.iter_mut().zip([source, delivered]) {
+            let [x, y, z] = crate::geometry::sub(point, anchor);
+            let lateral = x * x + y * y;
+            let squared = lateral + z * z;
+            if !squared.is_finite() {
+                return None;
+            }
+            if squared > peak[0] || step == self.first {
+                peak[0] = squared;
+                peak[1] = step as f64;
+            }
+            peak[2] = peak[2].max(lateral);
+            peak[3] = peak[3].max(z);
+            peak[4] = peak[4].max(-z);
+        }
+        Some(())
+    }
+}
+
 // Compare an instance across two clips. Local points correspond by
 // vertex index. Each pose contains the source and delivery world matrices.
 // [vertex count, steps, tolerance, source xyz, delivered xyz, poses...]
@@ -41,11 +76,11 @@ pub fn trajectory(packet: &mut [f64]) -> i32 {
     let Some(result) = trajectory_error(packet) else {
         return -1;
     };
-    packet[..5].copy_from_slice(&result);
+    packet[..result.len()].copy_from_slice(&result);
     0
 }
 
-fn trajectory_error(mut p: &[f64]) -> Option<[f64; 5]> {
+fn trajectory_error(mut p: &[f64]) -> Option<Vec<f64>> {
     let h = take(&mut p, 3)?;
     let count = integer(h[0])?;
     let steps = integer(h[1])?;
@@ -85,9 +120,33 @@ fn trajectory_error(mut p: &[f64]) -> Option<[f64; 5]> {
             let track = Track::channels(&mut p, targets)?;
             morph = Some((times, deltas, track));
         }
-        if !p.is_empty() {
+    }
+    // Optional contact records padded to hold both output measurements.
+    // vertex, first, last, explicit anchor flag, xyz, three reserved zeros.
+    if p.len() % 10 != 0 || p.len() > 2560 {
+        return None;
+    }
+    let mut pins = Vec::<Pin>::new();
+    for row in p.chunks_exact(10) {
+        let vertex = integer(row[0])?;
+        let first = integer(row[1])?;
+        let last = integer(row[2])?;
+        if vertex >= count
+            || first >= last
+            || last >= steps
+            || integer(row[3])? > 1
+            || pins.last().is_some_and(|pin| pin.vertex > vertex)
+            || row[7..] != [0.; 3]
+        {
             return None;
         }
+        pins.push(Pin {
+            vertex,
+            first,
+            last,
+            anchor: (row[3] == 1.).then(|| crate::geometry::vec3(&row[4..])),
+            peaks: [[0.; 5]; 2],
+        });
     }
     let mut active = Vec::new();
     let mut remaining = 128_000_000usize;
@@ -102,6 +161,7 @@ fn trajectory_error(mut p: &[f64]) -> Option<[f64; 5]> {
             track.weights(times[step], &mut active);
             remaining = remaining.checked_sub(active.len().checked_mul(count)?)?;
         }
+        let mut cursor = 0;
         let mut peak = 0.;
         for (vertex, (a, b)) in source
             .chunks_exact(3)
@@ -119,6 +179,10 @@ fn trajectory_error(mut p: &[f64]) -> Option<[f64; 5]> {
             } else {
                 transform(&pair[16..], b)
             };
+            while cursor < pins.len() && pins[cursor].vertex == vertex {
+                pins[cursor].observe(step, a, b)?;
+                cursor += 1;
+            }
             let squared = (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2);
             if !squared.is_finite() {
                 return None;
@@ -140,7 +204,13 @@ fn trajectory_error(mut p: &[f64]) -> Option<[f64; 5]> {
         }
     }
     result[0] = result[0].sqrt();
-    Some(result)
+    let mut output = result.to_vec();
+    for pin in pins {
+        for [squared, step, lateral, above, below] in pin.peaks {
+            output.extend([squared.sqrt(), step, lateral.sqrt(), above, below]);
+        }
+    }
+    Some(output)
 }
 
 // A zero reference length captures one [coordinate count, world xyz...] record
@@ -327,11 +397,25 @@ mod tests {
         }
         let flag = p.len() + 1;
         p.extend([2., 0., 0., 1., 0., 0., 0., 0., 0., 0., 0., 0.5]);
-        assert_eq!(trajectory_error(&p), Some([0.; 5]));
+        assert_eq!(trajectory_error(&p), Some(vec![0.; 5]));
         p[flag] = 1.;
-        assert_eq!(trajectory_error(&p), Some([1., 1., 0., 1., 1.]));
+        assert_eq!(trajectory_error(&p), Some(vec![1., 1., 0., 1., 1.]));
         p.pop();
         assert_eq!(trajectory_error(&p), None);
+    }
+    #[test]
+    fn pin_windows_measure_horizontal_and_signed_vertical_extrema() {
+        let mut pin = Pin {
+            vertex: 0,
+            first: 1,
+            last: 2,
+            anchor: Some([1., 2., 3.]),
+            peaks: [[0.; 5]; 2],
+        };
+        pin.observe(0, [100.; 3], [100.; 3]).unwrap();
+        pin.observe(1, [1., 2., 3.], [4., 6., -9.]).unwrap();
+        pin.observe(2, [1., 2., 3.], [1., 2., 5.]).unwrap();
+        assert_eq!(pin.peaks, [[0., 1., 0., 0., 0.], [169., 1., 25., 2., 12.]]);
     }
     #[test]
     fn trajectory_matches_vertex_and_step() {

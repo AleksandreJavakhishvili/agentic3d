@@ -319,3 +319,20 @@ test('four morph weights follow independent playback between baked parent poses'
   const added = await glb(frame, { motion: { fps: 32 } })
   assert.equal((await auditGlbTrajectory(rigid, added, trajectory)).passed, false)
 })
+
+test('pinning a deforming tip distinguishes baked slip from source drift', async () => {
+  const frame = evaluate(input)
+  const pin = { object: 'front', vertex: 1, start: 0, end: 1, toleranceMm: 0.003 }
+  const trajectory = { objects: ['front'], hz: 64, toleranceMm: 1, pins: [pin] }
+  const coarse = await glb(frame, { motion: { fps: 4 } })
+  const report = await auditGlbTrajectory(frame, coarse, trajectory)
+  assert.deepEqual(report, await auditGlbTrajectory(frame, coarse, trajectory, wasm))
+  assert.equal(report.results[0].failures, 0)
+  assert.ok(report.contacts[0].source.driftMm < 1e-10)
+  assert.equal(report.contacts[0].delivered.passed, false)
+  assert.equal(report.passed, false)
+  const result = await optimizeMotion(frame, { trajectory, candidates: [4, 16, 32] })
+  assert.equal(result.selected?.options.motion.fps, 16)
+  assert.ok(Math.abs(report.contacts[0].delivered.slideMm - 0.028531) < 1e-6)
+  assert.equal(result.results[0].passed, false)
+})

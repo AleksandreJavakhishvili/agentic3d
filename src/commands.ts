@@ -817,7 +817,7 @@ export const commands = {
     },
   ),
   audit_trajectory: command(
-    'Compare source vertices to the rigid or morph-animated GLB at regular intervals and authored key times. Report per-object peak error and first failure in seconds.',
+    'Compare source vertices to the rigid or morph-animated GLB at regular intervals and authored key times. Report peak error, first failure and optional vertex contact drift in source and delivery.',
     {
       ...variantRead,
       ...captureShape,

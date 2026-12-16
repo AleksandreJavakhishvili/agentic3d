@@ -99,7 +99,14 @@ export async function optimizeMotion(
         bytes: bytes.byteLength,
         sha256: audit?.sha256 ?? path?.sha256 ?? sha256(bytes),
         passed: failed.length === 0 && (path?.passed ?? true) && observations.every((o) => o.passed),
-        ...(path && { trajectory: { passed: path.passed, sampleCount: path.sampleCount, worst } }),
+        ...(path && {
+          trajectory: {
+            passed: path.passed,
+            sampleCount: path.sampleCount,
+            worst,
+            firstFailedPin: path.contacts.find((c) => !c.passed) ?? null,
+          },
+        }),
         failedGeometry: failed.length,
         firstGeometryFailure: failed[0] ?? null,
         observations,

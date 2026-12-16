@@ -4,7 +4,14 @@ import { join } from 'node:path'
 import { Matrix4, Vector3, Mesh, AnimationMixer } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { characterSculpt, type CharacterAssembly, type P } from '../src/characters/sculpt.js'
-import { evaluate, glb, openStudio, motionFrames, selfContactSampler } from '../src/sdk.js'
+import {
+  auditGlbTrajectory,
+  evaluate,
+  glb,
+  openStudio,
+  motionFrames,
+  selfContactSampler,
+} from '../src/sdk.js'
 import type { Scene } from '../src/types.js'
 
 const dir = process.argv[2]
@@ -140,20 +147,35 @@ const frame = evaluate({
 })
 const times = Array.from({ length: 49 }, (_, i) => i / 24)
 // Inspect the ankle cap and all 28 rim vertices, including heel and toe.
-function slip(id: string, positions: number[], matrix: Matrix4, exported = false) {
-  const [x, y, z] = rigs[id].target
-  const point = new Vector3()
-  function error(index: number, expected: Vector3) {
-    point.fromArray(positions, 3 * index).applyMatrix4(matrix)
-    if (exported) point.set(point.x, -point.z, point.y).multiplyScalar(1000)
-    return point.distanceTo(expected)
+function anchors(object: string) {
+  const [x, y, z] = rigs[object].target
+  const pin = (vertex: number, anchorMm: P) => ({
+    object,
+    vertex,
+    anchorMm,
+    start: 0,
+    end: 2,
+    toleranceMm: 0.001,
+  })
+  if (object.endsWith('_leg')) {
+    const mesh = frame.model.objects[object].mesh
+    return [pin(frame.model.meshes[mesh].positions.length / 3 - 2, [x, y, z])]
   }
-  if (id.endsWith('_leg')) return error(positions.length / 3 - 2, new Vector3(x, y, z))
-  if (!id.endsWith('_sole')) return 0
-  let peak = 0
-  for (let i = 0; i < 28; i++) {
+  if (!object.endsWith('_sole')) return []
+  return Array.from({ length: 28 }, (_, i) => {
     const a = (2 * Math.PI * i) / 28
-    peak = Math.max(peak, error(i, new Vector3(x + 34 * Math.cos(a), y - 11 + 50 * Math.sin(a), z - 44)))
+    return pin(i, [x + 34 * Math.cos(a), y - 11 + 50 * Math.sin(a), z - 44])
+  })
+}
+const pins = Object.keys(rigs).flatMap(anchors)
+function slip(id: string, positions: number[], matrix: Matrix4, exported = false) {
+  const point = new Vector3()
+  let peak = 0
+  for (const { object, vertex, anchorMm } of pins) {
+    if (object !== id) continue
+    point.fromArray(positions, 3 * vertex).applyMatrix4(matrix)
+    if (exported) point.set(point.x, -point.z, point.y).multiplyScalar(1000)
+    peak = Math.max(peak, point.distanceTo(new Vector3(...anchorMm)))
   }
   return peak
 }
@@ -203,7 +225,16 @@ async function exportChecked(name: string, source: typeof frame) {
     }
   }
   if (exportedSlipMm > 0.001) throw Error('Exported ankle or sole drift ' + exportedSlipMm)
-  console.log({ name, exportedSlipMm })
+  const audit = await auditGlbTrajectory(source, bytes, {
+    objects: [...new Set(pins.map((p) => p.object))],
+    pins,
+    hz: 96,
+  })
+  const rustSlipMm = Math.max(...audit.contacts.map((p) => p.delivered.driftMm))
+  if (audit.contacts.some((p) => !p.passed) || Math.abs(rustSlipMm - exportedSlipMm) > 0.00001)
+    throw Error('Inconsistent contact playback')
+  writeFileSync(join(dir, name + '-contacts.json'), JSON.stringify(audit, null, 2))
+  console.log({ name, exportedSlipMm, rustSlipMm })
   writeFileSync(join(dir, name + '.glb'), bytes)
 }
 await exportChecked('planted', frame)

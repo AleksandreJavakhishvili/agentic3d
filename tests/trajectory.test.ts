@@ -88,6 +88,13 @@ test('source comparison disqualifies the smallest file without a hand-authored w
   })
   assert.ok(report.passed)
   assert.equal(report.sha256, search.selected?.sha256)
+  const slipping = await studio.call('audit_trajectory', {
+    revision,
+    ...trajectory,
+    motion: { fps: 16 },
+    pins: [{ object: 'carriage', vertex: 0, start: 0, end: 1 }],
+  })
+  assert.equal(slipping.contacts[0].source.passed, false)
   assert.equal((await studio.call('inspect', {})).revision, revision)
 })
 
@@ -120,4 +127,33 @@ test('an observation grid that aliases a complete turn cannot certify a still po
     animation: { duration: 1, tracks: [frame.scene.animation!.tracks[1]] },
   })
   await assert.rejects(auditGlbTrajectory(stationary, moving, { ...trajectory, hz: 1 }), /half-turn/)
+})
+
+test('a faithful export still fails a sliding source contact between off-grid boundaries', async () => {
+  const bytes = await glb(frame, { motion: { fps: 16 } })
+  const pin = { object: 'carriage', vertex: 0, start: 0.31, end: 0.41 }
+  const options = { ...trajectory, pins: [pin] }
+  const audit = await auditGlbTrajectory(frame, bytes, options)
+  assert.equal(audit.passed, false)
+  assert.equal(audit.results[1].failures, 0)
+  const { source, delivered } = audit.contacts[0]
+  for (const result of [source, delivered]) {
+    assert.equal(result.passed, false)
+    assert.equal(result.worstTime, pin.end)
+    assert.ok(Math.abs(result.slideMm - 1) < 1e-5)
+    assert.ok(result.riseMm + result.dropMm < 1e-5)
+  }
+  const search = await optimizeMotion(frame, { trajectory: options, candidates: [16, 32] })
+  assert.equal(search.selected, null)
+  for (const [change, error] of [
+    [{ vertex: 999 }, /vertex/],
+    [{ object: 'hub' }, /Select pinned/],
+    [{ end: 2 }, /interval/],
+    [{ end: 0.31 }, /interval/],
+  ] as const) {
+    await assert.rejects(
+      auditGlbTrajectory(frame, bytes, { ...trajectory, pins: [{ ...pin, ...change }] }),
+      error,
+    )
+  }
 })
