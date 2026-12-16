@@ -1,3 +1,4 @@
+export { optimizeMotion } from './optimize-motion.js'
 export { auditGlbSupport } from './support-audit.js'
 export { fitBalance } from './balance-motion.js'
 export { animateChains } from './chain-motion.js'

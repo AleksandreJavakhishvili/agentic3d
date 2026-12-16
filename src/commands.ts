@@ -1,3 +1,4 @@
+import { optimizeMotion, optimizeMotionShape } from './optimize-motion.js'
 import { animateChains, chainMotionShape } from './chain-motion.js'
 import { deliverProduct, deliveryShape } from './delivery.js'
 import { groundAssembly, groundShape } from './ground.js'
@@ -814,8 +815,19 @@ export const commands = {
       return { revision, committed, ...report }
     },
   ),
+  optimize_motion: command(
+    'Find the smallest passing rigid GLB among candidate bake rates. Supply geometry or multi-rate support checks. Returns reproducible export options and hashes without saving.',
+    { ...variantRead, ...optimizeMotionShape },
+    async (store, { revision, changes, ...input }) => {
+      const record = store.get(revision)
+      return {
+        revision: record.revision,
+        ...(await optimizeMotion(evaluate(variant(record.scene, changes)), input)),
+      }
+    },
+  ),
   audit_glb_support: command(
-    'Replay the delivered rigid GLB at a uniform rate and estimate support with explicit point masses. Compare different bake and observation rates.',
+    'Replay the delivered rigid GLB at a uniform rate and estimate support with explicit masses and optional rotational inertia. Compare different bake and observation rates.',
     {
       ...variantRead,
       ...captureShape,

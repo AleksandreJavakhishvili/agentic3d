@@ -1,27 +1,16 @@
 // Four alternating steps with separate landing anchors. Dimensions in mm.
 import { readFileSync, writeFileSync } from 'node:fs'
-import { animateChains, evaluate, fitBalance, glb } from '../../src/sdk.js'
+import { animateChains, evaluate, fitBalance, glb, optimizeMotion } from '../../src/sdk.js'
 import { AnimationMixer, Box3, LoopOnce } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { upperBody, fullBody, supportCheck } from './loads.mjs'
-const dense = process.argv.includes('--dense')
+import { upperBody, fullBody, supportCheck, rotatingLoads, rates, bindLegs } from './loads.mjs'
+const optimize = process.argv.includes('--optimize')
+const dense = optimize || process.argv.includes('--dense')
 const scene = JSON.parse(readFileSync(new URL('agentic3d/result.json', import.meta.url)))
 const sides = ['left', 'right']
 const tall = process.argv.includes('--tall')
 const balanced = dense || tall || process.argv.includes('--balanced')
-const rise = tall ? 30 : 0
-if (tall) {
-  scene.parts.body.position[2] += rise
-  for (const side of sides) {
-    const thigh = scene.parts[side + 'Thigh'],
-      shin = scene.parts[side + 'Shin']
-    thigh.dimensions[2] = 70
-    shin.dimensions[2] = 80
-    shin.position[2] = 80
-    scene.parts[side + 'Knee'].position[2] = 120
-    thigh.position[2] = 155
-  }
-}
+const rise = bindLegs(scene, tall)
 const tracks = [],
   chains = [],
   contacts = []
@@ -113,24 +102,64 @@ if (balanced) {
     Math.max(...correction.keyShifts.map((k) => Math.hypot(...k.shiftXY))),
   )
 }
-const fit = await animateChains(scene, {
-  animation,
-  chains,
+const geometry = {
   contacts,
   waypoints: sides.map((side, i) => ({
     object: side + 'Sole',
     time: 2,
     centerMm: [i ? 44 : -44, -170, 5],
   })),
+}
+const fit = await animateChains(scene, {
+  animation,
+  chains,
+  ...geometry,
   fps: dense ? 240 : 48,
   support: dense ? supportCheck(fullBody, 240) : undefined,
 })
 if (!fit.passed)
   throw Error(JSON.stringify({ geometry: fit.audit.results, support: fit.support?.firstFailure }))
-const bytes = await glb(evaluate({ ...scene, ...fit.changes }), {
-  shot: false,
-  motion: { fps: fit.fps },
-})
+let chosen
+const frame = evaluate({ ...scene, ...fit.changes })
+if (optimize) {
+  const { hz, ...support } = supportCheck(rotatingLoads(scene.parts), 240)
+  const search = await optimizeMotion(frame, {
+    candidates: [48, 96, 120, 144, 168, 180, 192, 204, 216, 220, 222, 224, 228, 232, 236, 240],
+    geometry: { ...geometry, chains: chains.map((c) => c.parts) },
+    support: { ...support, rates },
+  })
+  console.table(
+    search.results.map((r) =>
+      r.error
+        ? r
+        : {
+            fps: r.fps,
+            size: r.bytes,
+            geometry: r.failedGeometry,
+            failedRates: r.observations.filter((o) => !o.passed).length,
+            min: Math.min(...r.observations.map((o) => o.minimumMarginMm)),
+          },
+    ),
+  )
+  chosen = search.selected
+  if (!chosen) throw Error('No passing bake')
+  console.log(chosen)
+}
+const bytes = await glb(
+  frame,
+  chosen?.options ?? {
+    shot: false,
+    motion: { fps: fit.fps },
+  },
+)
+if (chosen) {
+  const { createHash } = await import('node:crypto')
+  if (
+    bytes.length !== chosen.bytes ||
+    createHash('sha256').update(bytes).digest('hex') !== chosen.sha256
+  )
+    throw Error('Selected delivery changed')
+}
 // Independent vertex-level playback checks including swing height and travel.
 const { scene: root, animations } = await new GLTFLoader().parseAsync(Uint8Array.from(bytes).buffer, '')
 const mixer = new AnimationMixer(root)
@@ -167,14 +196,18 @@ if (balanced) {
     check.before.timeline.map((t) => t.marginMm),
   )
 }
-const filename = dense
+const filename = optimize
   ? tall
-    ? 'dense-tall.glb'
-    : 'dense.glb'
-  : tall
-    ? 'tall.glb'
-    : balanced
-      ? 'balanced.glb'
-      : 'walk.glb'
+    ? 'optimized-tall.glb'
+    : 'optimized.glb'
+  : dense
+    ? tall
+      ? 'dense-tall.glb'
+      : 'dense.glb'
+    : tall
+      ? 'tall.glb'
+      : balanced
+        ? 'balanced.glb'
+        : 'walk.glb'
 writeFileSync(new URL(filename, import.meta.url), bytes)
-console.log({ peaks, results: fit.audit.results })
+console.log({ peaks, sourceBakeFps: fit.fps, sourceGeometryPassed: fit.audit.passed })

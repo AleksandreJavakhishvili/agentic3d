@@ -34,6 +34,24 @@ impl<'a> Track<'a> {
             step: h[1] != 0.,
         })
     }
+    // Bound angular travel through every intervening quaternion knot.
+    // Comparing only the two observation poses can miss a full turn.
+    fn angular_travel(&self, start: f64, end: f64) -> f64 {
+        if self.times.len() == 1 {
+            return 0.;
+        }
+        let mut prev = normalize(self.sample(start));
+        let mut travel = 0.;
+        let lo = self.times.partition_point(|&t| t <= start);
+        let hi = self.times.partition_point(|&t| t < end);
+        for time in self.times[lo..hi].iter().copied().chain([end]) {
+            let q = normalize(self.sample(time));
+            let dot: f64 = prev.iter().zip(q).map(|(a, b)| a * b).sum();
+            travel += 2. * dot.abs().min(1.).acos();
+            prev = q;
+        }
+        travel
+    }
     fn sample<const N: usize>(&self, time: f64) -> [f64; N] {
         let j = self.times.partition_point(|&t| t <= time);
         let i = j.saturating_sub(1);
@@ -176,6 +194,9 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
     if p.len() != size {
         return None;
     }
+    // Capture field 2 requests a spin check including parent rotations.
+    let spin = capture && records.chunks_exact(4).any(|r| r[2] == 1.);
+    let mut travel = vec![0.; count + 1];
     let mut world = vec![ID; count + 1];
     let mut start = world.clone();
     let mut out = vec![0.; if capture { size } else { 4 * rules }];
@@ -183,6 +204,9 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
     let mut links = vec![(0usize, 1.); rules];
     for (step, &time) in times.iter().enumerate() {
         for (i, n) in nodes.iter().enumerate() {
+            if spin && step > 0 {
+                travel[i + 1] = travel[n.parent] + n.rotation.angular_travel(times[step - 1], time);
+            }
             let parent = world[n.parent];
             let origin = parent.at(parent.origin, n.position.sample(time));
             let q = normalize(n.rotation.sample(time));
@@ -211,6 +235,9 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
             let f = world[id];
             let n = &nodes[id - 1];
             if capture {
+                if rule[2] == 1. && travel[id] >= std::f64::consts::PI - 1e-7 {
+                    return Some(Vec::new());
+                }
                 let offset = 16 * (step * rules + r);
                 let dst = &mut out[offset..offset + 16];
                 // Keep mesh coordinates local. Convert only the world basis
@@ -313,6 +340,9 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
 }
 pub fn run(p: &mut [f64]) -> i32 {
     let Some(out) = measure(p) else { return -1 };
+    if out.is_empty() {
+        return -2;
+    }
     p[..out.len()].copy_from_slice(&out);
     0
 }

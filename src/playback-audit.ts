@@ -1,3 +1,4 @@
+import { MotionSamplingError } from './clip.js'
 import { NodeIO, type Node, type AnimationSampler, type Accessor, type Mesh } from '@gltf-transform/core'
 import { KHRLightsPunctual, KHRMaterialsIOR, KHRMaterialsTransmission } from '@gltf-transform/extensions'
 import { z } from 'zod'
@@ -190,7 +191,9 @@ async function decodePlayback(bytes: Uint8Array, selected: Set<string>, module?:
   function packet(times: number[], ruleCount: number, toleranceMm: number) {
     const count = times.length
     if (count < 2 || count > 30001 || nodes.size > 4096 || count * (nodes.size + ruleCount) > 4_000_000)
-      throw Error('Playback needs 2–30001 samples and at most four million node and rule evaluations')
+      throw new MotionSamplingError(
+        'Playback needs 2–30001 samples and at most four million node and rule evaluations',
+      )
     const chunks: ArrayLike<number>[] = [[nodes.size, count, ruleCount, toleranceMm], times]
     for (const [node] of nodes) {
       const parent = node.getParentNode()
@@ -234,7 +237,12 @@ function play(chunks: ArrayLike<number>[], module?: WebAssembly.Module, reserve 
     batch.packet.set(chunk, offset)
     offset += chunk.length
   }
-  if (batch.run()) throw Error('Invalid playback transforms, times or link dimensions')
+  const code = batch.run()
+  if (code === -2)
+    throw new MotionSamplingError(
+      'Ambiguous half-turn along the rotation path. Increase the observation rate.',
+    )
+  if (code) throw Error('Invalid playback transforms, times or link dimensions')
   return batch.packet
 }
 
@@ -244,13 +252,14 @@ export async function playbackFrames(
   selected: Set<string>,
   hz: number,
   module?: WebAssembly.Module,
+  rotating = new Set<string>(),
 ) {
   const { duration, model, packet } = await decodePlayback(bytes, selected, module)
   const intervals = Math.round(duration * hz)
   if (intervals < 2 || intervals >= 600) throw Error('Choose a playback rate yielding 3–600 samples')
   const samples = Array.from({ length: intervals + 1 }, (_, i) => (duration * i) / intervals)
   const { chunks, index } = packet(samples, selected.size, 0)
-  for (const id of selected) chunks.push([7, index(id), 0, 0])
+  for (const id of selected) chunks.push([7, index(id), Number(rotating.has(id)), 0])
   const matrices = play(chunks, module, 16 * samples.length * selected.size)
   const meshes: import('./types.js').Model['meshes'] = Object.create(null)
   for (const [name, mesh] of Object.entries(model.meshes)) {
@@ -304,7 +313,9 @@ export async function auditGlbMotion(
   }
   const count = (keys.size - 1) * options.substeps + 1
   if (count < 2 || count > 30001)
-    throw Error('Playback needs 2–30001 samples and at most four million node and rule evaluations')
+    throw new MotionSamplingError(
+      'Playback needs 2–30001 samples and at most four million node and rule evaluations',
+    )
   const times = [0]
   for (const t of [...keys].sort((a, b) => a - b).slice(1)) {
     const start = times.at(-1)!

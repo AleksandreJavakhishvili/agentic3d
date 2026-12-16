@@ -263,6 +263,28 @@ for (const hz of [48, 239, 240]) {
 }
 ```
 
-Rust samples rigid GLB transforms and converts world positions to Z-up millimetres. The same support calculation used by `audit_support` receives the resulting meshes. Supply explicit positive masses in kg. Each point mass follows the center of the object's local bounds. Choose an observation rate yielding 3–600 evenly spaced samples including endpoints. The reported rate accounts for rounding to a whole number of intervals. Acceleration and support checks use interior samples. The default rate is 120 Hz.
+Rust samples rigid GLB transforms and converts world positions to Z-up millimetres. The same support calculation used by `audit_support` receives the resulting meshes. Supply explicit positive masses in kg. Each mass follows the center of the object's local bounds. Choose an observation rate yielding 3–600 evenly spaced samples including endpoints. The reported rate accounts for rounding to a whole number of intervals. Acceleration and support checks use interior samples. The default rate is 120 Hz.
 
-Compare more than one sampling rate, including one that falls between exported keys. Linear translation segments change velocity abruptly at knots, so pointwise acceleration estimates can depend strongly on the time grid. This check excludes spin inertia and motor limits. For a sticking foot, also check the contact window for drift. With difficult constraints the keyed balance solver can restart once from the current candidate, prioritizing feasibility over minimum travel. It still requires a full convergence sweep and independent support rechecks.
+Compare more than one sampling rate, including one that falls between exported keys. Linear translation segments change velocity abruptly at knots, so pointwise acceleration estimates can depend strongly on the time grid. Motor limits remain unchecked. Spin inertia is optional. For a sticking foot, also check the contact window for drift. With difficult constraints the keyed balance solver can restart once from the current candidate, prioritizing feasibility over minimum travel. It still requires a full convergence sweep and independent support rechecks.
+
+### Select a motion export
+
+Use `optimize_motion` with a revision or call `optimizeMotion(frame, options)` from the SDK. Supply up to 16 distinct integer bake rates from 1 to 240 fps. The optimizer tests the encoded bytes for each rate. It returns the smallest passing file's size, SHA-256 and export options. Equal sizes favor the lower rate. If all fail, `selected` is null. The command leaves history untouched.
+
+```js
+const search = await optimizeMotion(frame, {
+  candidates: [120, 180, 220, 240],
+  geometry: { contacts, waypoints, chains, toleranceMm: 0.5 },
+  support: {
+    objects: ['leftSole', 'rightSole'], minContacts: 1, planeZ: 0, minMargin: 2,
+    rates: [48, 120, 239, 240, 299], loads,
+    inertial: { gravityMmS2: [0, 0, -9810], staticFriction: 0.6 }
+  }
+})
+if (!search.selected) throw Error(JSON.stringify(search.results))
+const bytes = await glb(frame, search.selected.options)
+```
+
+Use geometry rules from `audit_motion` (chains are arrays of part names) or support rules from `audit_glb_support` with up to 12 observation rates in place of `hz`, or both. The default skips the camera and lights. Set `shot: true` to include them. Check the same revision and changes when exporting. Sampling errors disqualify individual candidates. Invalid requests still raise errors. Specify waypoints for important movements that might disappear at low bake rates. The search only checks the supplied constraints and rates.
+
+To include spin torque, supply a nine-number `inertiaKgMm2` on a load. Use a symmetric physical tensor about the local bounds center, column-major in the GLB mesh axes at actual size. Omission gives a point mass. The sampled transform must preserve scale and be free of shear. Rust sums shortest quaternion arcs through intervening keys and ancestors. A total of at least half a turn between observations is ambiguous and requires closer sampling. The bound can reject cancelling parent and child rotations. For authored scenes without physics the optimizer also checks rotation travel before baking. Delivered data alone cannot recover rotations already lost during export.

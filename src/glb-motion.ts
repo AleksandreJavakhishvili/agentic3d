@@ -1,4 +1,4 @@
-import { deforms, sampleTimes } from './clip.js'
+import { deforms, sampleTimes, MotionSamplingError } from './clip.js'
 import type { GLTF } from '@gltf-transform/core'
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { z } from 'zod'
@@ -93,7 +93,7 @@ export async function bakeMotion(
   const nodes = doc.nodes!
   const { meshes, parents, pivots } = rigidFrames(nodes, frame, capture)
   if (nodes.length * times.length > 1_000_000)
-    throw Error('Motion exceeds one million node samples. Reduce duration or fps.')
+    throw new MotionSamplingError('Motion exceeds one million node samples. Reduce duration or fps.')
   const tracks = new Map<number, Partial<Record<Path, Float32Array>>>()
   // Each distinct sampled deformation contributes a position delta.
   // Reuse poses on release and during holds. -1 denotes the base mesh.
@@ -170,7 +170,7 @@ export async function bakeMotion(
           if (target < 0) {
             morphVertices += delta.length / 3
             if (morphVertices > 2_000_000 || morph.poses.length >= 128)
-              throw Error(
+              throw new MotionSamplingError(
                 'Motion exceeds 128 morph targets per mesh or two million morph vertices. Reduce fps or fiber count.',
               )
             target = morph.poses.push(delta) - 1
@@ -260,6 +260,6 @@ export async function bakeMotion(
     animation.channels.push({ sampler, target: { node, path: 'weights' } })
   }
   if (!animation.channels.length)
-    throw Error('No changing transforms sampled. Check motion settings, shot and fps.')
+    throw new MotionSamplingError('No changing transforms sampled. Check motion settings, shot and fps.')
   doc.animations = [animation]
 }

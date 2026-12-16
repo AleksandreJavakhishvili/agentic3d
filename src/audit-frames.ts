@@ -1,3 +1,4 @@
+import { MotionSamplingError } from './clip.js'
 import { alignedTick } from './recording.js'
 import { rotationTravel } from './animation.js'
 import { Quaternion } from 'three'
@@ -68,7 +69,7 @@ export function auditFrames(
 
 // Accumulate authored travel and simulated body turns between observations.
 // The game renderer uses simulation transforms and only animates the stage.
-function rotationObserver(
+export function rotationObserver(
   scene: Scene,
   names: string[],
   times: number[],
@@ -100,7 +101,7 @@ function rotationObserver(
     }
     function check(i: number, radians: number) {
       if (!Number.isFinite(radians) || radians >= Math.PI - 1e-7)
-        throw Error(
+        throw new MotionSamplingError(
           'Possible half-turn or more for ' +
             name +
             ' between ' +

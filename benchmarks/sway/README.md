@@ -129,3 +129,22 @@ node --import tsx benchmarks/sway/walk.mjs --dense --tall
 node --import tsx benchmarks/sway/mass.mjs
 node --import tsx benchmarks/sway/view.mjs --support /tmp/support.mp4
 ```
+
+## Export size and rotational inertia
+
+The optimizer checked 16 candidate bake rates from 48 to 240 fps, using the same two-second paths as the dense files. The geometry checks cover both legs, six planted intervals, the floor and the final destinations. All 12 observation rates above must also pass the 4.2 kg support model including spin torque. The [load definitions](loads.mjs) approximate each mass as a uniform solid ellipsoid or elliptical cylinder using the part dimensions.
+
+| Selected file | Bytes at 240 fps | Bytes at 220 fps | Minimum margin with spin | Without spin |
+|---|---:|---:|---:|---:|
+| [Standard](optimized.glb) | 185,120 | 176,160 | 2.398 mm | 2.269 mm |
+| [Tall](optimized-tall.glb) | 185,116 | 176,156 | 2.264 mm | 2.134 mm |
+
+220 fps was the smallest passing candidate for both rigs. At 216 fps both failed a support check. The highest observation rate (299 Hz) gave the lowest margin on each selected clip. The direction of the effect of spin depends on the motion. The results cover these tested grids and illustrative inertias only.
+
+```sh
+node --import tsx benchmarks/sway/walk.mjs --optimize
+node --import tsx benchmarks/sway/walk.mjs --optimize --tall
+node --import tsx benchmarks/sway/mass.mjs
+```
+
+The walk script checks the selected file against the search digest and runs independent vertex checks in Three.js. The mass script replays the archived deliveries without refitting.

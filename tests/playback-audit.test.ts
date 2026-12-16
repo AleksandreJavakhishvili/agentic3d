@@ -3,7 +3,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { rigidWasmFile } from '../src/portable/files.js'
-import { auditGlbSupport, auditGlbMotion, evaluate, glb, openStudio } from '../src/sdk.js'
+import {
+  auditGlbSupport,
+  auditGlbMotion,
+  optimizeMotion,
+  evaluate,
+  glb,
+  openStudio,
+} from '../src/sdk.js'
 import { sha256 } from '../src/digest.js'
 import animation from '../examples/animation.json' with { type: 'json' }
 import scores from '../benchmarks/sway/scores.json' with { type: 'json' }
@@ -284,4 +291,100 @@ test('native and WASM playback agree on a changing support footprint and leg loa
     assert.equal(native.lowestMarginSample, web.lowestMarginSample)
     assert.ok(Math.abs(native.timeline.at(-1)!.marginMm! - web.timeline.at(-1)!.marginMm!) < 1e-6)
   }
+})
+
+test('GLB inertia follows a rotating parent and rejects hidden turns', async () => {
+  const spin = async (angle: (t: number) => number) =>
+    glb(
+      evaluate({
+        ...scene,
+        parts: {
+          base: { ...part, dimensions: [120, 120, 10], position: [0, 0, 5] },
+          pivot: { ...part, position: [0, 0, 50] },
+          wheel: { ...part, position: [0, 0, 0], parent: 'pivot' },
+        },
+        animation: {
+          duration: 1,
+          tracks: [
+            {
+              target: 'parts.pivot.rotation',
+              keys: Array.from({ length: 9 }, (_, i) => ({ time: i / 8, value: [0, angle(i / 8), 0] })),
+            },
+          ],
+        },
+      }),
+      { shot: false, motion: { fps: 8 } },
+    )
+  const inertiaKgMm2 = [2000, 0, 0, 0, 3000, 0, 0, 0, 4000]
+  const checks = {
+    objects: ['base'],
+    planeZ: 0,
+    hz: 2,
+    loads: [{ object: 'wheel', kg: 1, inertiaKgMm2 }],
+    inertial: { gravityMmS2: [0, 0, -10000] as [number, number, number] },
+  }
+  const data = await spin((t) => 90 * t * t)
+  const turns = await spin((t) => 720 * t)
+  for (const module of [undefined, wasm]) {
+    const r = await auditGlbSupport(data, checks, module)
+    const row = r.timeline[0]
+    assert.ok(Math.abs(row.reaction!.spinTorqueNmm![1] - 3 * Math.PI) < 1e-5)
+    assert.ok(Math.abs(row.loadXY![0] + 0.3 * Math.PI) < 1e-5)
+    await assert.rejects(auditGlbSupport(turns, checks, module), /half-turn/)
+    assert.ok((await auditGlbSupport(turns, { ...checks, hz: 8 }, module)).passed)
+  }
+  await assert.rejects(
+    auditGlbSupport(data, {
+      ...checks,
+      loads: [{ ...checks.loads[0], inertiaKgMm2: [1, 0, 0, 0, 2, 0, 0, 0, 10] }],
+    }),
+    /tensor/,
+  )
+})
+
+test('selection refuses a lost parent turn and checks all support observation rates', async () => {
+  const frame = evaluate({
+    ...scene,
+    parts: {
+      base: { ...part, dimensions: [120, 120, 10], position: [0, 0, 5] },
+      pivot: { ...part, position: [0, 0, 50] },
+      wheel: { ...part, position: [0, 0, 0], parent: 'pivot' },
+    },
+    animation: {
+      duration: 1,
+      tracks: [
+        {
+          target: 'parts.pivot.rotation',
+          keys: [
+            { time: 0, value: [0, 0, 0] },
+            { time: 1, value: [0, 0, 720] },
+          ],
+        },
+        {
+          target: 'parts.pivot.position',
+          keys: [
+            { time: 0, value: [0, 0, 50] },
+            { time: 1, value: [1, 0, 50] },
+          ],
+        },
+      ],
+    },
+  })
+  const support = {
+    objects: ['base'],
+    planeZ: 0,
+    rates: [8, 16],
+    loads: [{ object: 'wheel', kg: 1, inertiaKgMm2: [1, 0, 0, 0, 1, 0, 0, 0, 1] }],
+    inertial: { gravityMmS2: [0, 0, -10000] as [number, number, number] },
+  }
+  const result = await optimizeMotion(frame, { candidates: [2, 8], support })
+  assert.ok('error' in result.results[0])
+  assert.match(result.results[0].error, /half-turn/)
+  assert.ok('observations' in result.results[1])
+  assert.equal(result.results[1].observations.length, 2)
+  assert.equal(result.selected?.options.motion.fps, 8)
+  const failed = await optimizeMotion(frame, { candidates: [8], support: { ...support, rates: [8, 2] } })
+  assert.equal(failed.selected, null)
+  assert.ok('error' in failed.results[0])
+  assert.match(failed.results[0].error, /half-turn/)
 })

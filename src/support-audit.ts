@@ -22,17 +22,15 @@ import { playbackFrames } from './playback-audit.js'
 import { sha256 } from './digest.js'
 import type { Frame, Scene } from './types.js'
 
+const tensor = z
+  .array(z.number())
+  .length(9)
+  .refine(physicalInertia, 'Expected a symmetric, physically realizable positive inertia tensor')
 const load = z.strictObject({
   object: id,
   kg: z.number().positive().optional().describe('Defaults to the dynamic body mass in kg'),
   inertiaKgMm2: z
-    .union([
-      z.literal('fitted'),
-      z
-        .array(z.number())
-        .length(9)
-        .refine(physicalInertia, 'Expected a symmetric, physically realizable positive inertia tensor'),
-    ])
+    .union([z.literal('fitted'), tensor])
     .optional()
     .describe(
       'Inertial audits only. Include rotation using fitted dynamic mass properties or a column-major local inertia tensor about the center. Defaults to a point mass.',
@@ -117,7 +115,17 @@ export type SupportSample = {
 export const glbSupportShape = {
   ...footprintShape,
   loads: z
-    .array(z.strictObject({ object: id, kg: z.number().positive() }))
+    .array(
+      z.strictObject({
+        object: id,
+        kg: z.number().positive(),
+        inertiaKgMm2: tensor
+          .optional()
+          .describe(
+            'Local column-major tensor about the bounds center. Use kg mm² and the GLB mesh axes.',
+          ),
+      }),
+    )
     .min(1)
     .max(64),
   inertial: supportAuditShape.inertial.unwrap().omit({ checkFriction: true }),
@@ -141,7 +149,8 @@ export async function auditGlbSupport(
 ) {
   const { hz, ...args } = playbackOptions.parse(input)
   const selected = new Set([...args.objects, ...args.loads.map((l) => l.object)])
-  const source = await playbackFrames(bytes, selected, hz, module)
+  const rotating = new Set(args.loads.filter((l) => l.inertiaKgMm2).map((l) => l.object))
+  const source = await playbackFrames(bytes, selected, hz, module, rotating)
   const result = await auditSupport(source, { ...args, review: false })
   return { ...result, sha256: sha256(bytes), duration: source.duration, hz: source.hz }
 }

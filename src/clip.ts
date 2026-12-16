@@ -1,5 +1,8 @@
 import type { Scene } from './types.js'
 
+// A different sample rate may succeed. Invalid input and unrelated engine errors propagate.
+export class MotionSamplingError extends Error {}
+
 export type Pose = Pick<Scene, 'camera' | 'lights' | 'exposure'> & {
   matrices: number[][]
   positions?: Record<string, number[]>

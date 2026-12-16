@@ -2,7 +2,7 @@ import './isolated.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { animateChains, evaluate, openStudio } from '../src/sdk.js'
+import { animateChains, evaluate, openStudio, optimizeMotion, glb } from '../src/sdk.js'
 import { rigidWasmFile } from '../src/portable/files.js'
 import animation from '../examples/animation.json' with { type: 'json' }
 import robot from '../benchmarks/sway/agentic3d/result.json' with { type: 'json' }
@@ -162,4 +162,32 @@ test('rejects unreachable, ambiguous and cyclic inputs', async () => {
   const invalid = structuredClone(actuator)
   invalid.parts!.slide.parent = 'hinge'
   await assert.rejects(animateChains(invalid, input), /Driven chain ancestor/)
+})
+
+test('motion optimizer ranks by bytes, reproduces a selected export and preserves revision', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const fit = await animateChains(actuator, input)
+  const scene = { ...actuator, ...fit.changes }
+  const { revision } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Optimize',
+    scene,
+  })
+  const settings = { candidates: [30, 1, 20], geometry: { chains: [mechanism.parts] } }
+  const r = await studio.call('optimize_motion', { revision, ...settings })
+  assert.ok(r.passed && r.selected)
+  assert.equal(r.selected.options.motion.fps, 20)
+  assert.equal(r.results[1].passed, false)
+  const frame = evaluate(scene)
+  const bytes = await glb(frame, r.selected.options)
+  const { sha256 } = await import('../src/digest.js')
+  assert.equal(sha256(bytes), r.selected.sha256)
+  assert.equal(bytes.length, r.selected.bytes)
+  const failure = await optimizeMotion(frame, { ...settings, candidates: [1] })
+  assert.equal(failure.selected, null)
+  assert.equal(failure.passed, false)
+  await assert.rejects(optimizeMotion(frame, { candidates: [2] }), /geometry or support/)
+  await assert.rejects(optimizeMotion(frame, { ...settings, candidates: [1, 1] }), /distinct/)
+  assert.equal((await studio.call('inspect', {})).revision, revision)
 })
