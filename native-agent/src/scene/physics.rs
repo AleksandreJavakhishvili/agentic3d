@@ -50,6 +50,8 @@ pub(super) struct Config {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Spec {
+    #[serde(default)]
+    sensor: bool,
     #[serde(rename = "type")]
     kind: String,
     #[serde(default, deserialize_with = "present")]
@@ -415,6 +417,7 @@ pub(super) struct Run<'a> {
     pub names: Vec<&'a str>,
     pub world: World,
     impacts: impact::Recorder,
+    sensors: agentic3d_rigid::world::Sensors,
     layers: Layers<'a>,
     config: &'a Config,
     pub h: f64,
@@ -428,13 +431,21 @@ impl<'a> Run<'a> {
         control: Option<control::Recording>,
     ) -> Result<Self, String> {
         let Object(config) = scene.physics.as_ref().ok_or("Missing physics settings")?;
-        let (names, world, layers) = config.world(scene)?;
+        let (names, mut world, layers) = config.world(scene)?;
         let n = names.len() as u64;
         if !(1..=10000).contains(&steps) || n * n * steps * u64::from(config.substeps) > 20_000_000
         {
             return Err("Simulation budget exceeded. Reduce bodies or steps.".into());
         }
+        let sensor_ids: Vec<_> = names
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &name)| config.bodies[name].sensor.then_some(i))
+            .collect();
+        let mut sensors = world.sensors(&sensor_ids)?;
+        sensors.order_by(|id| names[id]);
         Ok(Self {
+            sensors,
             playback: control.map(|c| c.bind(&names, &world, steps)).transpose()?,
             schedule: Schedule::new(config, &names),
             names,
@@ -453,6 +464,7 @@ impl<'a> Run<'a> {
     }
     fn advance(&mut self, tick: u64) -> Result<BTreeSet<[&'a str; 2]>, &'static str> {
         self.prepare_tick(tick)?;
+        self.sensors.begin(&self.world);
         let mut contacts = BTreeSet::new();
         self.impacts.hits.clear();
         for local in 0..self.config.substeps {
@@ -464,6 +476,22 @@ impl<'a> Run<'a> {
             }
         }
         Ok(contacts)
+    }
+    fn report_sensors(&self, output: &mut Value) {
+        if !self.sensors.active() {
+            return;
+        }
+        let overlaps: Vec<_> = self
+            .sensors
+            .overlaps()
+            .iter()
+            .map(|&(a, b)| [self.names[a], self.names[b]])
+            .collect();
+        let events: Vec<_> = self.sensors.events().iter().map(|&(a, b, enter, substep)| {
+            let phase = if enter { "begin" } else { "end" };
+            json!({"sensor":self.names[a],"other":self.names[b],"phase":phase,"substep":substep})
+        }).collect();
+        output["sensors"] = json!({"overlaps":overlaps,"events":events});
     }
     pub fn substeps(&self) -> u64 {
         u64::from(self.config.substeps)
@@ -519,7 +547,7 @@ pub(crate) fn simulate(
         if tick % stride != 0 && tick != steps {
             continue;
         }
-        pairs += contacts.len();
+        pairs += contacts.len() + run.sensors.overlaps().len() + run.sensors.events().len();
         if pairs > 20000 {
             return Err("Contact output budget exceeded. Increase stride.".into());
         }
@@ -528,9 +556,10 @@ pub(crate) fn simulate(
         for (&name, b) in names.iter().zip(world.bodies()) {
             motion[name] = json!({"centerMm":b.position,"orientation":b.orientation,"velocityMmS":b.velocity,"spinRadS":b.spin});
         }
-        frames.push(
-            json!({"step":tick,"time":tick as f64*config.dt,"motion":motion,"contacts":contacts}),
-        );
+        let mut frame =
+            json!({"step":tick,"time":tick as f64*config.dt,"motion":motion,"contacts":contacts});
+        run.report_sensors(&mut frame);
+        frames.push(frame);
     }
     let world = &run.world;
     let mut parts = json!({});

@@ -111,8 +111,8 @@ impl World {
             if !a.enabled
                 || !b.enabled
                 || (!a.pushed && !b.pushed)
-                || (a.groups >> 16) & b.groups == 0
-                || (b.groups >> 16) & a.groups == 0
+                || (a.active_groups() >> 16) & b.active_groups() == 0
+                || (b.active_groups() >> 16) & a.active_groups() == 0
             {
                 continue;
             }

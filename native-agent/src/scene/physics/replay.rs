@@ -267,6 +267,9 @@ impl<'a> Session<'a> {
                 if !dynamic(actor) || sensor.radius <= 0. || sensor.radius > 10000. {
                     return Err(format!("Invalid radius or watched body for sensor {name}"));
                 }
+                if run.config.bodies.get(name).is_some_and(|b| b.sensor) {
+                    return Err(format!("Choose one sensor type for {name}"));
+                }
                 let mut watch = Watch::new(actor, sensor.radius);
                 watch.sample(name, scene, &disabled, &mut poses)?;
                 watches.insert(name.as_str(), watch);
@@ -278,9 +281,15 @@ impl<'a> Session<'a> {
                 )?);
             }
         }
-        let valid_pair = |a: &str, b: &str| a != b && ids.contains_key(a) && ids.contains_key(b);
+        let solid = |id: &str| run.config.bodies.get(id).is_some_and(|body| !body.sensor);
+        let valid_pair = |a: &str, b: &str| a != b && solid(a) && solid(b);
         for (index, Object(rule)) in game.rules.iter().enumerate() {
             let valid = match &rule.on {
+                Trigger::Enter { entity, other } | Trigger::Exit { entity, other }
+                    if run.config.bodies.get(entity).is_some_and(|b| b.sensor) =>
+                {
+                    other.as_deref().is_none_or(solid)
+                }
                 Trigger::Enter { entity, other } | Trigger::Exit { entity, other } => watches
                     .get(entity.as_str())
                     .is_some_and(|w| other.as_deref().is_none_or(|a| a == w.actor)),
@@ -401,6 +410,14 @@ impl<'a> Session<'a> {
             driver.apply(&mut run.world, run.config.dt, axes)?;
         }
         let contacts = run.advance(tick)?;
+        for &(a, b, enter, _) in run.sensors.events() {
+            events.emit(
+                tick,
+                if enter { "enter" } else { "exit" },
+                run.names[a],
+                Some(run.names[b]),
+            );
+        }
         if !watches.is_empty() {
             let mut poses = super::body_poses(&run.names, &run.world);
             for (&name, watch) in watches.iter_mut() {
@@ -421,10 +438,20 @@ impl<'a> Session<'a> {
         }
         let mut reset = false;
         let mut snap = false;
+        let boundary = |entity: &str, other: &Option<String>, enter: bool| {
+            watches
+                .get(entity)
+                .is_some_and(|w| if enter { w.entered } else { w.exited })
+                || run.sensors.events().iter().any(|&(a, b, phase, _)| {
+                    phase == enter
+                        && run.names[a] == entity
+                        && other.as_deref().is_none_or(|id| id == run.names[b])
+                })
+        };
         'rules: for (index, Object(rule)) in game.rules.iter().enumerate() {
             let source = match &rule.on {
-                Trigger::Enter { entity, .. } if watches[entity.as_str()].entered => entity,
-                Trigger::Exit { entity, .. } if watches[entity.as_str()].exited => entity,
+                Trigger::Enter { entity, other } if boundary(entity, other, true) => entity,
+                Trigger::Exit { entity, other } if boundary(entity, other, false) => entity,
                 Trigger::Impact { entity, .. } if run.impacts.hits.contains_key(&index) => entity,
                 Trigger::Contact { entity, other } => {
                     let p = pair(entity, other);
@@ -603,6 +630,7 @@ impl<'a> Session<'a> {
         }
         let mut report = json!({"status":status,"ticks":tick,"score":state.score,"events":events.history,"centersMm":positions});
         self.report_camera(&mut report);
+        self.run.report_sensors(&mut report);
         if !self.overrides.is_empty() {
             report["collisionOverrides"] = json!(self.overrides);
         }

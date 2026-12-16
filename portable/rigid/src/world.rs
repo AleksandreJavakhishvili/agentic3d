@@ -2,6 +2,8 @@
 //! pages, frame preparation, island recovery and rolling use the same kernels
 //! as the addon. Body indices stay stable for the lifetime of a world.
 mod arc;
+mod sensors;
+pub use sensors::Sensors;
 mod continuous;
 mod impact;
 pub use impact::Impact;
@@ -56,6 +58,7 @@ struct Rigid {
     props: [f64; 22],
     inverse: f64,
     groups: u32,
+    sensor: bool,
     enabled: bool,
     acceleration: V,
     moment: V,
@@ -124,6 +127,7 @@ impl Rigid {
             props,
             inverse: inv,
             groups: 65537,
+            sensor: false,
             enabled: true,
             acceleration: [0.; 3],
             moment: [0.; 3],
@@ -158,7 +162,7 @@ impl Rigid {
         self.rolling = None;
     }
     fn active_groups(&self) -> u32 {
-        if self.enabled {
+        if self.enabled && !self.sensor {
             self.groups
         } else {
             0

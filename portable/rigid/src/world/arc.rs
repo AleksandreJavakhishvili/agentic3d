@@ -106,6 +106,7 @@ impl Sample {
     }
 }
 struct Search<'a> {
+    sweep: Option<[&'a Body; 2]>,
     a: &'a Rigid,
     b: &'a Rigid,
     h: f64,
@@ -123,7 +124,10 @@ impl Search<'_> {
             }
             probe.body
         };
-        let (a, b) = (at(self.a), at(self.b));
+        let (a, b) = match self.sweep {
+            Some([a, b]) => (between(a, &self.a.body, t), between(b, &self.b.body, t)),
+            None => (at(self.a), at(self.b)),
+        };
         let delta = sub(a.position, b.position);
         let mut rims = None;
         let (gap, n) = if a.shape == Shape::Sphere {
@@ -229,6 +233,9 @@ impl Search<'_> {
             .checked_sub(1)
             .ok_or("Rotational crossing did not converge. Reduce dt or increase substeps.")?;
         let m = self.sample((l.t + r.t) / 2.)?;
+        if self.sweep.is_some() && m.gap <= 0. {
+            return Ok(Some(m.t));
+        }
         if m.gap > 0. && l.separation(m.n, false).min(r.separation(m.n, false)) > error {
             return Ok(None);
         }
@@ -238,6 +245,103 @@ impl Search<'_> {
         self.first(&m, r, depth + 1, budget)
     }
 }
+fn swap(a: &Rigid, b: &Rigid) -> bool {
+    b.radius > 0. || (a.body.shape == Shape::Cylinder && b.body.shape != Shape::Cylinder)
+}
+
+// Shortest-arc orientation and linear relative translation between accepted
+// solver samples. A sphere's orientation has no effect on overlap.
+fn angle(a: &Body, b: &Body) -> f64 {
+    if a.shape == Shape::Sphere || a.orientation == b.orientation {
+        return 0.;
+    }
+    a.orientation
+        .iter()
+        .zip(b.orientation)
+        .map(|(x, y)| x * y)
+        .sum::<f64>()
+        .abs()
+        .min(1.)
+        .acos()
+}
+fn between(a: &Body, b: &Body, t: f64) -> Body {
+    if t == 0. {
+        return *a;
+    }
+    if t == 1. {
+        return *b;
+    }
+    let mut body = *a;
+    body.position = crate::geometry::lerp(a.position, b.position, t);
+    let h = angle(a, b);
+    if h > 0. {
+        let sign = if a
+            .orientation
+            .iter()
+            .zip(b.orientation)
+            .map(|(x, y)| x * y)
+            .sum::<f64>()
+            < 0.
+        {
+            -1.
+        } else {
+            1.
+        };
+        let (l, r) = (
+            ((1. - t) * h).sin() / h.sin(),
+            sign * (t * h).sin() / h.sin(),
+        );
+        body.orientation = std::array::from_fn(|i| l * a.orientation[i] + r * b.orientation[i]);
+    }
+    body
+}
+
+// Return endpoint overlap and whether a complete transit occurred. The same
+// directional gap tests and adaptive interval rejection power collision CCD.
+pub(super) fn overlap(
+    a: &Rigid,
+    b: &Rigid,
+    p: &Body,
+    q: &Body,
+    check_transit: bool,
+) -> Result<(bool, bool)> {
+    let (a, b, p, q) = if swap(a, b) {
+        (b, a, q, p)
+    } else {
+        (a, b, p, q)
+    };
+    let x = sub(p.position, q.position);
+    let y = sub(a.body.position, b.body.position);
+    let r = a.bound + b.bound + 1e-10;
+    if (0..3).any(|i| x[i].min(y[i]) > r || x[i].max(y[i]) < -r) {
+        return Ok((false, false));
+    }
+    let u = 2. * angle(p, &a.body);
+    let v = 2. * angle(q, &b.body);
+    let search = Search {
+        a,
+        b,
+        h: 1.,
+        sweep: Some([p, q]),
+        margin: 2e-10,
+        curve: u * u * a.bound + v * v * b.bound,
+        speed: u + v,
+        angular: 0.,
+    };
+    let end = search.sample(1.)?;
+    if end.gap <= 1e-10 {
+        return Ok((true, false));
+    }
+    if !check_transit {
+        return Ok((false, false));
+    }
+    let start = search.sample(0.)?;
+    Ok((
+        false,
+        start.gap <= 1e-10 || search.first(&start, &end, 0, &mut 4096)?.is_some(),
+    ))
+}
+
 pub(super) fn entry(
     a: &Rigid,
     b: &Rigid,
@@ -246,12 +350,7 @@ pub(super) fn entry(
     h: f64,
     entry: bool,
 ) -> Result<Option<f64>> {
-    let (a, b) =
-        if b.radius > 0. || (a.body.shape == Shape::Cylinder && b.body.shape != Shape::Cylinder) {
-            (b, a)
-        } else {
-            (a, b)
-        };
+    let (a, b) = if swap(a, b) { (b, a) } else { (a, b) };
     let margin = match (a.body.shape, b.body.shape) {
         (Shape::Sphere, _) => 1e-8,
         (Shape::Box, Shape::Cylinder) => {
@@ -265,6 +364,7 @@ pub(super) fn entry(
         _ => 2e-8,
     };
     let search = Search {
+        sweep: None,
         a,
         b,
         h,

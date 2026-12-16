@@ -162,7 +162,10 @@ impl Recorder {
 impl super::Run<'_> {
     pub(super) fn step_interval(&mut self, tick: u64, local: u8) -> Result<(), &'static str> {
         let n = self.names.len();
-        let observe = |w: &World, _| super::budget(w, n);
+        let observe = |w: &World, fraction| {
+            super::budget(w, n)?;
+            self.sensors.sample(w, local + 1, fraction == 1.)
+        };
         if self.impacts.rules.is_empty() && self.impacts.log.is_none() {
             return self.world.step_observed(self.h, observe);
         }

@@ -114,7 +114,7 @@ The tug first contacts the crate at tick 29. At tick 165 the crate touches the d
 
 The standalone player accepts unanimated native rigid assemblies with a dynamic player. It accepts `mode`, `player`, `instructions`, `goal`, `entities`, `rules`, `follow` and `invisibleMeshes`. Each entity can have a directional controller. Every controller receives the same input. Use 1–10,000 ticks total and 1–600 per input run. An optional boolean `action` triggers on a new press. Contact rules fire when a pair first touches, and timer rules fire on multiples of their period.
 
-Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, collisions, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, rigid collider sensors, other actions and vehicle or walking controllers.
+Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, collisions, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, other actions and vehicle or walking controllers.
 
 ### Measure impacts and trigger game rules
 
@@ -242,11 +242,25 @@ jq --slurpfile scene examples/orchard.json \
   examples/replays/orchard.json | native-agent/target/release/agentic3d replay_game -
 ```
 
+### Inspect a shape sensor
+
+Set `sensor: true` on a fixed or dynamic sphere, box or cylinder in `physics.bodies`. Both layer masks must allow the pair. The sensor observes the full shape of each enabled solid body without applying a collision impulse. Use `enter` or `exit` with the sensor as `entity` and an optional solid body as `other`. Choose one sensor type per entity. Solid contact, impact and touching checks require solid bodies.
+
+In Signal Run the disc enters the first pad at tick 36. To inspect its exit at tick 37, substep 1, run this from the repository root.
+
+```sh
+jq --slurpfile scene examples/signal-run.json \
+  '. + {scene:$scene[0],trace:{watch:["disc"],stop:{kind:"sensor",phase:"end",entity:"pad0",other:"disc"}}}' \
+  examples/replays/signal-run.json | native-agent/target/release/agentic3d replay_game -
+```
+
+The `sensors` report lists current `overlaps` as sensor/body pairs and the tick's `events` with phase and substep. Use stride 1 for a complete history. Shape events precede spherical game triggers. Each authored substep can report a begin and an end for a complete transit. The solver checks accepted intervals with linear translation and shortest-arc rotation. It can miss extra turns or curved movement within an interval. Resetting a pose starts a fresh sweep at the destination.
+
 ### Trigger a force when crossing a gate
 
 A game entity can have a spherical sensor with a positive radius up to 10,000 mm. Its center follows the part hierarchy. The sensor watches the player by default or a dynamic body named in `watch`. An `enter` or `exit` rule names the sensor as `entity` and can specify the watched body as `other`. The center of the watched body determines membership, including the boundary. The first sample after a step inside emits an entry. A complete crossing between outside samples emits entry and exit in one tick. The test uses linear relative motion between samples and can miss curved paths.
 
-Sensors emit in entity declaration order before contact and action events. Rules then execute in declaration order. A force triggered on tick T acts from T+1 through T+ticks inclusive (1–12,000 ticks). Each tick resolves local directions and application points using the current pose. Timed forces and pre-scheduled loads add in activation order. The player rejects new rule forces when 4,096 are already active.
+Spherical game sensors emit in entity declaration order before contact and action events. Rules then execute in declaration order. A force triggered on tick T acts from T+1 through T+ticks inclusive (1–12,000 ticks). Each tick resolves local directions and application points using the current pose. Timed forces and pre-scheduled loads add in activation order. The player rejects new rule forces when 4,096 are already active.
 
 ```json
 {

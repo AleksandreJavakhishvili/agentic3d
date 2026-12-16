@@ -159,13 +159,17 @@ function checkGame(scene, inputs, snapshot) {
   const { status, ticks, score, events, transforms } = snapshot
   const {
     centersMm,
+    sensors,
     camera,
     collisionOverrides,
     hidden = [],
     ...report
   } = run('replay_game', { scene, inputs })
+  assert.deepEqual(sensors, snapshot.sensors)
   assert.deepEqual(collisionOverrides, snapshot.collisionOverrides)
-  assert.deepEqual(hidden, snapshot.hidden)
+  // Rust iterates attached parts by ID and the SDK follows authored order.
+  // Visibility is a set. Event and sensor transition order remains significant.
+  assert.deepEqual(hidden.toSorted(), snapshot.hidden.toSorted())
   if (snapshot.camera) {
     for (const key of ['eye', 'target']) compare(camera[key], snapshot.camera[key], 'camera.' + key)
     assert.equal(camera.span, snapshot.camera.span)
@@ -581,6 +585,23 @@ try {
     checkGame(gates, sequence, snapshot)
   } finally {
     crossing.free()
+  }
+  const signal = JSON.parse(readFileSync(new URL('../examples/signal-run.json', import.meta.url)))
+  const pads = JSON.parse(readFileSync(new URL('../examples/replays/signal-run.json', import.meta.url)))
+  const puck = await checkTrace(signal, pads.inputs, { stride: 1, watch: ['disc'] })
+  assert.equal(puck.samples.at(-1).status, 'won')
+  const left = await checkTrace(signal, pads.inputs, {
+    stop: { kind: 'sensor', entity: 'pad0', other: 'disc', phase: 'end' },
+  })
+  assert.equal(left.breakpoint.tick, 37)
+  for (const inputs of [pads.inputs, [{ x: 1, y: 1, ticks: 36 }], [{ x: 1, y: 0, ticks: 200 }]]) {
+    const session = await createSession(evaluate(signal))
+    try {
+      runInputs(session, inputs)
+      checkGame(signal, inputs, session.snapshot())
+    } finally {
+      session.free()
+    }
   }
   const glide = JSON.parse(readFileSync(new URL('../examples/glide-relay.json', import.meta.url)))
   const route = JSON.parse(

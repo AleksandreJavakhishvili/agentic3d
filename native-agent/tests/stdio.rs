@@ -952,3 +952,39 @@ fn time_action_retimes_a_saved_game_without_node_or_edits() {
     assert_eq!(before, ok("inspect", json!({})));
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn shape_sensor_exit_is_observable_without_node() {
+    let home = workspace();
+    let cli = |name: &str, args: Value| -> Value {
+        serde_json::from_str(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let scene: Value =
+        serde_json::from_str(include_str!("../../examples/signal-run.json")).unwrap();
+    let route: Value =
+        serde_json::from_str(include_str!("../../examples/replays/signal-run.json")).unwrap();
+    cli(
+        "replace",
+        json!({"base":1,"label":"Signal","scene":scene,"select":[]}),
+    );
+    let stationary = cli("simulate", json!({"revision":2,"steps":1}));
+    assert_eq!(
+        stationary["frames"][1]["sensors"],
+        json!({"events":[],"overlaps":[]})
+    );
+    let stop = json!({"kind":"sensor","phase":"end","entity":"pad0","other":"disc"});
+    let trace = cli(
+        "replay_game",
+        json!({"revision":2,"inputs":route["inputs"],"trace":{"watch":["disc"],"stop":stop}}),
+    );
+    let mut expected = stop;
+    expected["tick"] = json!(37);
+    expected["substep"] = json!(1);
+    assert_eq!(trace["breakpoint"], expected);
+    let last = trace["samples"].as_array().unwrap().last().unwrap();
+    assert_eq!(
+        last["sensors"],
+        json!({"overlaps":[],"events":[{"sensor":"pad0","other":"disc","phase":"end","substep":1}]})
+    );
+    fs::remove_dir_all(home).unwrap();
+}

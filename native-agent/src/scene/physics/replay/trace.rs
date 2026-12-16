@@ -31,6 +31,7 @@ pub(crate) fn schema() -> Value {
         "offset":{"type":"integer","minimum":0,"default":0},
         "limit":{"type":"integer","minimum":1,"maximum":2048,"default":256},
         "stop":{"oneOf":[
+            {"type":"object","additionalProperties":false,"properties":{"kind":{"const":"sensor"},"entity":name,"other":name,"phase":{"enum":["begin","end"]}},"required":["kind","entity","other","phase"]},
             {"type":"object","additionalProperties":false,"properties":{"kind":{"const":"event"},"type":{"enum":EVENTS},"entity":name},"required":["kind","type"]},
             {"type":"object","additionalProperties":false,"properties":{"kind":{"const":"rule"},"index":{"type":"integer","minimum":0},"decision":{"enum":DECISIONS,"default":"fired"}},"required":["kind","index"]}
         ]}
@@ -40,6 +41,11 @@ pub(crate) fn schema() -> Value {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 enum Stop {
+    Sensor {
+        entity: String,
+        other: String,
+        phase: String,
+    },
     Event {
         r#type: String,
         #[serde(default, deserialize_with = "present")]
@@ -88,6 +94,7 @@ pub(super) struct Trace {
     timeline: Vec<Value>,
     breakpoint: Option<Value>,
     samples: Vec<Value>,
+    sensor_records: usize,
 }
 
 impl Trace {
@@ -132,6 +139,16 @@ impl Trace {
             }
         }
         match &options.stop {
+            Some(Stop::Sensor {
+                entity,
+                other,
+                phase,
+            }) if !matches!(phase.as_str(), "begin" | "end")
+                || !s.run.config.bodies.get(entity).is_some_and(|b| b.sensor)
+                || !s.run.config.bodies.get(other).is_some_and(|b| !b.sensor) =>
+            {
+                return Err("Expected rigid sensor, nonsensor body and begin or end phase".into())
+            }
             Some(Stop::Event { r#type, entity })
                 if !EVENTS.contains(&r#type.as_str())
                     || entity
@@ -155,6 +172,7 @@ impl Trace {
             timeline: vec![],
             breakpoint: None,
             samples: vec![],
+            sensor_records: 0,
         };
         trace.sample(s)?;
         Ok(trace)
@@ -227,10 +245,33 @@ impl Trace {
         let mut sample =
             json!({"tick":s.tick,"status":s.status,"score":s.state.score,"objects":objects});
         s.report_camera(&mut sample);
+        self.sensor_records += s.run.sensors.overlaps().len() + s.run.sensors.events().len();
+        if self.sensor_records > 20000 {
+            return Err("Sensor output budget exceeded. Increase stride.".into());
+        }
+        s.run.report_sensors(&mut sample);
         self.samples.push(sample);
         Ok(())
     }
     pub fn after_step(&mut self, s: &Session, steps: u64) -> Result<bool, String> {
+        if let Some(Stop::Sensor {
+            entity,
+            other,
+            phase,
+        }) = &self.options.stop
+        {
+            if let Some((_, _, _, substep)) =
+                s.run.sensors.events().iter().find(|&&(a, b, begin, _)| {
+                    s.run.names[a] == entity
+                        && s.run.names[b] == other
+                        && begin == (phase == "begin")
+                })
+            {
+                self.breakpoint = Some(
+                    json!({"kind":"sensor","entity":entity,"other":other,"phase":phase,"tick":s.tick,"substep":substep}),
+                );
+            }
+        }
         let end = s.tick == steps || s.status != "playing" || self.breakpoint.is_some();
         let due = self.options.ticks.as_ref().map_or_else(
             || s.tick % self.options.stride == 0,
